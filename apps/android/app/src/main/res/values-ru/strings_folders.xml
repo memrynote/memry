@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Папка без названия</string>
+    <string name="folders_view_options">Параметры отображения</string>
+    <string name="folders_sort_by">Сортировать по</string>
+    <string name="folders_group_by">Группировать по</string>
+    <string name="folders_group_none">Нет</string>
+    <string name="folders_group_date">Дата</string>
+    <string name="folders_bucket_today">Сегодня</string>
+    <string name="folders_bucket_yesterday">Вчера</string>
+    <string name="folders_bucket_previous_week">Предыдущие 7 дней</string>
+    <string name="folders_bucket_previous_month">Предыдущие 30 дней</string>
+    <string name="folders_bucket_older">Ранее</string>
+    <string name="folders_bucket_undated">Без даты</string>
+    <string name="folders_empty_title">Эта папка пуста</string>
+    <string name="folders_empty_body">На этом устройстве в ней нет ни заметок, ни папок.</string>
+    <string name="folders_missing_title">Этой папки нет в этом хранилище</string>
+    <string name="folders_missing_body">Возможно, она удалена, или на этом устройстве нет записи о ней.</string>
+    <string name="folders_name_field_label">Название</string>
+    <string name="folders_new_inside_place">Внутри %1$s.</string>
+    <string name="folders_rename_dialog_title">Переименовать папку</string>
+    <string name="folders_action_expand_subfolders">Развернуть вложенные папки</string>
+    <string name="folders_action_collapse_subfolders">Свернуть вложенные папки</string>
+    <string name="folders_action_move_to">Переместить папку в</string>
+    <string name="folders_action_delete">Удалить папку</string>
+    <string name="folders_delete_dialog_title">Удалить категорию «%1$s»?</string>
+    <string name="folders_delete_empty_message">Она исчезнет со всех устройств этого аккаунта.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">Вместе с ней удаляется %1$d заметка на всех устройствах этого аккаунта.</item>
+        <item quantity="few">Вместе с ней удаляются %1$d заметки на всех устройствах этого аккаунта.</item>
+        <item quantity="many">Вместе с ней удаляются %1$d заметок на всех устройствах этого аккаунта.</item>
+        <item quantity="other">Вместе с ней удаляются %1$d заметки на всех устройствах этого аккаунта.</item>
+    </plurals>
+</resources>

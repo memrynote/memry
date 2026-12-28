@@ -210,8 +210,7 @@ pub(super) fn remove_table_of_contents(
             continue;
         }
         let list_text = trimmed(doc, list);
-        let list_pos = page.index_of_prefix(&list_text);
-        if list_pos < 0 || list_pos as f64 > page.content_text.unit_len() as f64 * 0.3 {
+        if !page.is_prefix_within_ratio_from_start(&list_text, 0.3) {
             continue;
         }
         let links = doc.query_selector_all(list, "a[href]")?;

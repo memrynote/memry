@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">البحث في الوسوم</string>
+    <string name="tags_empty_title">لا وسوم</string>
+    <string name="tags_empty_body">لا توجد ملاحظة هنا تحمل وسمًا بعد.</string>
+    <string name="tags_loading">جارٍ قراءة هذه الملاحظات</string>
+    <string name="tags_no_notes_title">لا توجد ملاحظات بهذا الوسم</string>
+    <string name="tags_no_notes_body">لا توجد ملاحظة على هذا الجهاز تحمل #%1$s.</string>
+    <string name="tags_actions_title">إجراءات الوسم</string>
+    <string name="tags_new_note_with_tag">ملاحظة جديدة بالوسم #%1$s</string>
+    <string name="tags_action_style">تغيير اللون والأيقونة</string>
+    <string name="tags_action_merge">دمج في…</string>
+    <string name="tags_rename_title">إعادة تسمية #%1$s</string>
+    <string name="tags_rename_field_label">اسم جديد</string>
+    <string name="tags_delete_title">حذف #%1$s؟</string>
+    <string name="tags_delete_confirm">حذف الوسم</string>
+    <string name="tags_merge_title">دمج #%1$s</string>
+    <string name="tags_merge_into_header">دمج في</string>
+    <string name="tags_merge_confirm_title">هل تريد دمج #%1$s في #%2$s؟</string>
+    <string name="tags_merge_confirm_action">دمج</string>
+    <string name="tags_style_color">اللون</string>
+    <string name="tags_style_icon">الأيقونة</string>
+    <string name="tags_style_icon_placeholder">رمز تعبيري</string>
+    <string name="tags_style_no_icon">بلا</string>
+    <string name="tags_style_icon_from_desktop">عُيّنت الأيقونة على جهاز آخر. اكتب رمزًا تعبيريًا لاستبدالها.</string>
+    <string name="tags_style_icon_footer">يظهر بجانب الوسم في الملاحظات والمهام وقائمة الوسوم. مشترك مع أجهزتك الأخرى.</string>
+    <plurals name="tags_note_count">
+        <item quantity="zero">%1$d ملاحظة</item>
+        <item quantity="one">%1$d ملاحظة</item>
+        <item quantity="two">%1$d ملاحظة</item>
+        <item quantity="few">%1$d ملاحظة</item>
+        <item quantity="many">%1$d ملاحظة</item>
+        <item quantity="other">%1$d ملاحظة</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="zero">يحدّثه في كل العناصر (%1$d).</item>
+        <item quantity="one">يحدّثه في كل العناصر (%1$d).</item>
+        <item quantity="two">يحدّثه في كل العناصر (%1$d).</item>
+        <item quantity="few">يحدّثه في كل العناصر (%1$d).</item>
+        <item quantity="many">يحدّثه في كل العناصر (%1$d).</item>
+        <item quantity="other">يحدّثه في كل العناصر (%1$d).</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="zero">سيُزال من العناصر (%1$d). تبقى العناصر.</item>
+        <item quantity="one">سيُزال من العناصر (%1$d). تبقى العناصر.</item>
+        <item quantity="two">سيُزال من العناصر (%1$d). تبقى العناصر.</item>
+        <item quantity="few">سيُزال من العناصر (%1$d). تبقى العناصر.</item>
+        <item quantity="many">سيُزال من العناصر (%1$d). تبقى العناصر.</item>
+        <item quantity="other">سيُزال من العناصر (%1$d). تبقى العناصر.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="zero">ستحصل عناصره (%1$d) على الوسم الذي تختاره. سيُزال #%2$s.</item>
+        <item quantity="one">ستحصل عناصره (%1$d) على الوسم الذي تختاره. سيُزال #%2$s.</item>
+        <item quantity="two">ستحصل عناصره (%1$d) على الوسم الذي تختاره. سيُزال #%2$s.</item>
+        <item quantity="few">ستحصل عناصره (%1$d) على الوسم الذي تختاره. سيُزال #%2$s.</item>
+        <item quantity="many">ستحصل عناصره (%1$d) على الوسم الذي تختاره. سيُزال #%2$s.</item>
+        <item quantity="other">ستحصل عناصره (%1$d) على الوسم الذي تختاره. سيُزال #%2$s.</item>
+    </plurals>
+</resources>

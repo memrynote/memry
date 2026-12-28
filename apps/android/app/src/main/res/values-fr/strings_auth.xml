@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">Restauration de votre session</string>
+    <string name="auth_unavailable_fallback_guidance">Rien n’a été modifié sur cet appareil. Rouvrez Memry plus tard.</string>
+    <string name="auth_action_send_code">Envoyer le code</string>
+    <string name="auth_action_verify">Vérification</string>
+    <string name="auth_action_resend">Envoyer un nouveau code</string>
+    <string name="auth_action_register_device">Terminer la configuration</string>
+    <string name="auth_action_renew_setup">Continuer</string>
+    <string name="auth_action_start_over">Se reconnecter</string>
+    <string name="auth_action_cancel_reconnect">Retour</string>
+    <string name="auth_action_google">Continuer avec Google</string>
+    <string name="auth_action_abandon_provider">Utiliser plutôt un code par e-mail</string>
+    <string name="auth_progress_send_code">Envoi de votre code</string>
+    <string name="auth_progress_verify">Vérification de votre code</string>
+    <string name="auth_progress_resend">Envoi d’un nouveau code</string>
+    <string name="auth_progress_register_device">Configuration de cet appareil</string>
+    <string name="auth_progress_renew_setup">Poursuite</string>
+    <string name="auth_progress_start_over">Déconnexion</string>
+    <string name="auth_progress_google">Connexion avec Google</string>
+    <string name="auth_progress_going_back">Retour</string>
+    <string name="auth_field_email_label">E-mail</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">Code à six chiffres</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">Se connecter à Memry</string>
+    <string name="auth_step_session_expired_title">Votre session a expiré</string>
+    <string name="auth_step_email_detail">Memry vous envoie un code à six chiffres par e-mail. Aucun mot de passe à retenir.</string>
+    <string name="auth_step_awaiting_otp_title">Saisissez votre code</string>
+    <string name="auth_step_awaiting_otp_detail">Memry a envoyé un code à six chiffres à %1$s. Collez-le ou saisissez-le.</string>
+    <string name="auth_step_provider_title">En attente de %1$s</string>
+    <string name="auth_step_provider_detail">Terminez la connexion dans la fenêtre qui s’est ouverte, ou revenez en arrière et utilisez un code par e-mail.</string>
+    <string name="auth_step_setup_pending_title">Configuration de cet appareil</string>
+    <string name="auth_step_setup_pending_detail">Memry enregistre cet appareil sur votre compte.</string>
+    <string name="auth_step_setup_expired_title">Cette connexion a pris un peu trop de temps</string>
+    <string name="auth_step_setup_expired_detail">Memry peut poursuivre sans vous envoyer un autre code.</string>
+    <string name="auth_step_registered_title">Vous êtes connecté</string>
+    <string name="auth_step_registered_detail">Prochaine étape : déverrouiller votre coffre sur cet appareil.</string>
+    <string name="auth_step_refreshing_title">Reconnexion</string>
+    <string name="auth_step_refreshing_detail">Memry renouvelle la session de cet appareil. Rien n’est perdu pendant ce temps.</string>
+    <string name="auth_step_revoked_title">L’accès de cet appareil a été révoqué</string>
+    <string name="auth_step_revoked_detail">Quelqu’un a retiré cet appareil de votre compte. Reconnectez-vous pour utiliser Memry ici.</string>
+</resources>

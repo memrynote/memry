@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Хранилище без названия</string>
+    <string name="vaults_blank_name">Хранилище без названия</string>
+    <string name="vaults_loading">Поиск хранилищ</string>
+    <string name="vaults_opening">Открытие %1$s</string>
+    <string name="vaults_choose_title">Выберите хранилище</string>
+    <string name="vaults_choose_detail">В этом аккаунте их несколько. Memry откроет выбранное вами на этом устройстве.</string>
+    <string name="vaults_open_click_label">Открывает это хранилище на этом устройстве.</string>
+    <string name="vaults_empty_title">Не удалось открыть хранилище</string>
+    <string name="vaults_offline_title">Подключитесь к интернету, чтобы загрузить хранилища</string>
+    <string name="vaults_offline_detail">На этом устройстве ещё нет хранилища. Для первой загрузки Memry нужно подключение к сети.</string>
+    <string name="vaults_unreadable_title">Не удалось загрузить хранилища</string>
+    <string name="vaults_failed_title">Не удалось открыть %1$s</string>
+    <string name="vaults_try_again">Повторить</string>
+    <string name="vaults_checking">Проверка…</string>
+    <string name="vaults_choose_another">Выбрать другое хранилище</string>
+    <string name="vaults_session_expired">Сеанс истёк.</string>
+    <string name="vaults_sign_in_again">Войти снова</string>
+    <string name="vaults_removed_detail">Это хранилище удалено из аккаунта. Его копия остаётся на этом устройстве.</string>
+    <string name="vaults_removed_dismiss">Закрыть</string>
+    <string name="vaults_local_prompt_title">«%1$s» нет в вашем аккаунте</string>
+    <string name="vaults_local_prompt_detail_named_plan">В хранилище «%1$s» на этом устройстве есть заметки, которых нет в вашем аккаунте. Ваш тариф %2$s синхронизирует %3$s, и «%4$s» уже использует его. Ничего не покинет это устройство, пока вы не выберете.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">В хранилище «%1$s» на этом устройстве есть заметки, которых нет в вашем аккаунте. Ваш тариф синхронизирует %2$s, и «%3$s» уже использует его. Ничего не покинет это устройство, пока вы не выберете.</string>
+    <string name="vaults_local_prompt_detail_no_billing">В хранилище «%1$s» на этом устройстве есть заметки, которых нет в вашем аккаунте. В вашем тарифе нет места для ещё одного синхронизируемого хранилища. Ничего не покинет это устройство, пока вы не выберете.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d хранилище</item>
+        <item quantity="few">%1$d хранилища</item>
+        <item quantity="many">%1$d хранилищ</item>
+        <item quantity="other">%1$d хранилища</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Объединить с «%1$s»</string>
+    <string name="vaults_local_prompt_merge_detail">Её заметки перемещаются в «%1$s» и синхронизируются с другими вашими устройствами.</string>
+    <string name="vaults_local_prompt_keep">Оставить на этом устройстве</string>
+    <string name="vaults_local_prompt_keep_detail">Оно остаётся здесь и не синхронизируется. Переключиться на него можно в переключателе хранилищ.</string>
+    <string name="vaults_local_prompt_plans">Планы с большим числом хранилищ</string>
+    <string name="vaults_local_prompt_not_now">Не сейчас</string>
+    <string name="vaults_local_card_detail">Это хранилище остаётся на этом устройстве. Ваш тариф %1$s синхронизирует %2$s, и лимит уже занят.</string>
+    <string name="vaults_plans_sheet_title">Тарифы с большим числом хранилищ</string>
+    <string name="vaults_plans_sheet_detail">Управляйте тарифом в Настройках, когда тарифы станут доступны в этой сборке, или на memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Готово</string>
+</resources>

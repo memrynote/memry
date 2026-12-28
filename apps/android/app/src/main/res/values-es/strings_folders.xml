@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Carpeta sin nombre</string>
+    <string name="folders_view_options">Opciones de vista</string>
+    <string name="folders_sort_by">Ordenar por</string>
+    <string name="folders_group_by">Agrupar por</string>
+    <string name="folders_group_none">Ninguna</string>
+    <string name="folders_group_date">Fecha</string>
+    <string name="folders_bucket_today">Hoy</string>
+    <string name="folders_bucket_yesterday">Ayer</string>
+    <string name="folders_bucket_previous_week">7 días anteriores</string>
+    <string name="folders_bucket_previous_month">30 días anteriores</string>
+    <string name="folders_bucket_older">Anteriores</string>
+    <string name="folders_bucket_undated">Sin fecha</string>
+    <string name="folders_empty_title">Esta carpeta está vacía</string>
+    <string name="folders_empty_body">No contiene notas ni carpetas en este dispositivo.</string>
+    <string name="folders_missing_title">Esta carpeta no está en esta bóveda</string>
+    <string name="folders_missing_body">Puede que se haya eliminado, o este dispositivo no tiene constancia de ella.</string>
+    <string name="folders_name_field_label">Nombre</string>
+    <string name="folders_new_inside_place">Dentro de %1$s.</string>
+    <string name="folders_rename_dialog_title">Renombrar carpeta</string>
+    <string name="folders_action_expand_subfolders">Expandir subcarpetas</string>
+    <string name="folders_action_collapse_subfolders">Contraer subcarpetas</string>
+    <string name="folders_action_move_to">Mover carpeta a</string>
+    <string name="folders_action_delete">Eliminar carpeta</string>
+    <string name="folders_delete_dialog_title">¿Eliminar %1$s?</string>
+    <string name="folders_delete_empty_message">Desaparece de todos los dispositivos de esta cuenta.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">Su %1$d nota se elimina con ella, en todos los dispositivos de esta cuenta.</item>
+        <item quantity="many">Sus %1$d notas se eliminan con ella, en todos los dispositivos de esta cuenta.</item>
+        <item quantity="other">Sus %1$d notas se eliminan con ella, en todos los dispositivos de esta cuenta.</item>
+    </plurals>
+</resources>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">名称为空的文件夹</string>
+    <string name="folders_view_options">视图选项</string>
+    <string name="folders_sort_by">排序方式</string>
+    <string name="folders_group_by">分组方式</string>
+    <string name="folders_group_none">无</string>
+    <string name="folders_group_date">日期</string>
+    <string name="folders_bucket_today">今天</string>
+    <string name="folders_bucket_yesterday">昨天</string>
+    <string name="folders_bucket_previous_week">过去 7 天</string>
+    <string name="folders_bucket_previous_month">过去 30 天</string>
+    <string name="folders_bucket_older">更早</string>
+    <string name="folders_bucket_undated">无日期</string>
+    <string name="folders_empty_title">此文件夹为空</string>
+    <string name="folders_empty_body">此设备上它不包含任何笔记或文件夹。</string>
+    <string name="folders_missing_title">此文件夹不在此仓库中</string>
+    <string name="folders_missing_body">它可能已被移除，或此设备上没有它的记录。</string>
+    <string name="folders_name_field_label">名称</string>
+    <string name="folders_new_inside_place">位于 %1$s 内。</string>
+    <string name="folders_rename_dialog_title">重命名文件夹</string>
+    <string name="folders_action_expand_subfolders">展开子文件夹</string>
+    <string name="folders_action_collapse_subfolders">折叠子文件夹</string>
+    <string name="folders_action_move_to">将文件夹移到</string>
+    <string name="folders_action_delete">删除文件夹</string>
+    <string name="folders_delete_dialog_title">删除“%1$s”？</string>
+    <string name="folders_delete_empty_message">它将从此账户的所有设备中移除。</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="other">其中的 %1$d 篇笔记也将一并从此账户的所有设备中移除。</item>
+    </plurals>
+</resources>

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">جارٍ استعادة جلستك</string>
+    <string name="auth_unavailable_fallback_guidance">لم يتغير شيء على هذا الجهاز. افتح Memry مجددًا لاحقًا.</string>
+    <string name="auth_action_send_code">إرسال الرمز</string>
+    <string name="auth_action_verify">التحقق</string>
+    <string name="auth_action_resend">إرسال رمز جديد</string>
+    <string name="auth_action_register_device">إنهاء الإعداد</string>
+    <string name="auth_action_renew_setup">متابعة</string>
+    <string name="auth_action_start_over">تسجيل الدخول مجددًا</string>
+    <string name="auth_action_cancel_reconnect">رجوع</string>
+    <string name="auth_action_google">المتابعة باستخدام Google</string>
+    <string name="auth_action_abandon_provider">استخدام رمز البريد الإلكتروني بدلًا من ذلك</string>
+    <string name="auth_progress_send_code">جارٍ إرسال رمزك</string>
+    <string name="auth_progress_verify">جارٍ التحقق من رمزك</string>
+    <string name="auth_progress_resend">جارٍ إرسال رمز جديد</string>
+    <string name="auth_progress_register_device">جارٍ إعداد هذا الجهاز</string>
+    <string name="auth_progress_renew_setup">جارٍ المتابعة</string>
+    <string name="auth_progress_start_over">تسجيل الخروج</string>
+    <string name="auth_progress_google">جارٍ تسجيل الدخول عبر Google</string>
+    <string name="auth_progress_going_back">جارٍ الرجوع</string>
+    <string name="auth_field_email_label">البريد الإلكتروني</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">رمز من ستة أرقام</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">تسجيل الدخول إلى Memry</string>
+    <string name="auth_step_session_expired_title">انتهت جلستك</string>
+    <string name="auth_step_email_detail">يرسل إليك Memry رمزًا مكوّنًا من ستة أرقام بالبريد. لا توجد كلمة مرور لتتذكرها.</string>
+    <string name="auth_step_awaiting_otp_title">أدخل رمزك</string>
+    <string name="auth_step_awaiting_otp_detail">أرسل Memry رمزًا مكوّنًا من ستة أرقام إلى %1$s. الصقه أو اكتبه.</string>
+    <string name="auth_step_provider_title">في انتظار %1$s</string>
+    <string name="auth_step_provider_detail">أنهِ تسجيل الدخول في النافذة التي فُتحت، أو ارجع واستخدم رمز البريد الإلكتروني.</string>
+    <string name="auth_step_setup_pending_title">جارٍ إعداد هذا الجهاز</string>
+    <string name="auth_step_setup_pending_detail">يسجّل Memry هذا الجهاز في حسابك.</string>
+    <string name="auth_step_setup_expired_title">استغرق تسجيل الدخول ذلك وقتًا أطول قليلًا من اللازم</string>
+    <string name="auth_step_setup_expired_detail">يمكن لـ Memry المتابعة دون إرسال رمز آخر إليك بالبريد.</string>
+    <string name="auth_step_registered_title">أنت مسجّل الدخول</string>
+    <string name="auth_step_registered_detail">الخطوة التالية: فتح قفل خزنتك على هذا الجهاز.</string>
+    <string name="auth_step_refreshing_title">جارٍ إعادة الاتصال</string>
+    <string name="auth_step_refreshing_detail">يجدد Memry جلسة هذا الجهاز. لا يُفقد شيء أثناء ذلك.</string>
+    <string name="auth_step_revoked_title">أُلغي وصول هذا الجهاز</string>
+    <string name="auth_step_revoked_detail">أزال شخص ما هذا الجهاز من حسابك. سجّل الدخول مجددًا لاستخدام Memry هنا.</string>
+</resources>

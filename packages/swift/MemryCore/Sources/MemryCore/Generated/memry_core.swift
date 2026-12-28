@@ -6273,6 +6273,12 @@ public protocol NotesProtocol: AnyObject, Sendable {
     func attachments(id: String) throws  -> [CachedAttachment]
     
     /**
+     * One block's inline runs from a live note or journal body, reusing the
+     * resident decoded document without extracting the rest of the body.
+     */
+    func blockInline(id: String, blockId: String) throws  -> [InlineRun]?
+    
+    /**
      * One note's body as blocks, for a shell that renders it rather than
      * previewing it.
      *
@@ -6385,6 +6391,15 @@ public protocol NotesProtocol: AnyObject, Sendable {
     func notesTagged(tag: String) throws  -> [NoteSummary]
     
     /**
+     * One note's complete render bundle — summary, body, file, blocks, tables,
+     * comments, metadata, bound attachments and task cards — read in one
+     * consistent snapshot and at most one CRDT log replay.
+     *
+     * `nil` means "no such note", matching [`Self::read`].
+     */
+    func openBundle(id: String) throws  -> NoteReadBundle?
+    
+    /**
      * What a `memry-portal` fence shows of this (source) note.
      *
      * `definition_json` is the fence body. A note this vault does not hold is
@@ -6466,6 +6481,13 @@ public protocol NotesProtocol: AnyObject, Sendable {
      * Every template a note can be made from (N803).
      */
     func templates() throws  -> [TemplateSummary]
+    
+    /**
+     * The `[[` menu's note rows for `query` over this vault's live notes, at
+     * most `limit`, matching [`wiki_link_candidates`] without crossing the
+     * whole vault over FFI on every keystroke.
+     */
+    func wikiLinkCandidates(query: String, limit: UInt32) throws  -> WikiLinkCandidates
     
 }
 /**
@@ -6580,6 +6602,21 @@ open func attachments(id: String)throws  -> [CachedAttachment]  {
     uniffi_memry_core_fn_method_notes_attachments(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * One block's inline runs from a live note or journal body, reusing the
+     * resident decoded document without extracting the rest of the body.
+     */
+open func blockInline(id: String, blockId: String)throws  -> [InlineRun]?  {
+    return try  FfiConverterOptionSequenceTypeInlineRun.lift(try rustCallWithError(FfiConverterTypeCrdtError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_notes_block_inline(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(blockId),uniffiCallStatus
     )
 })
 }
@@ -6798,6 +6835,23 @@ open func notesTagged(tag: String)throws  -> [NoteSummary]  {
 }
     
     /**
+     * One note's complete render bundle — summary, body, file, blocks, tables,
+     * comments, metadata, bound attachments and task cards — read in one
+     * consistent snapshot and at most one CRDT log replay.
+     *
+     * `nil` means "no such note", matching [`Self::read`].
+     */
+open func openBundle(id: String)throws  -> NoteReadBundle?  {
+    return try  FfiConverterOptionTypeNoteReadBundle.lift(try rustCallWithError(FfiConverterTypeCrdtError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_notes_open_bundle(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * What a `memry-portal` fence shows of this (source) note.
      *
      * `definition_json` is the fence body. A note this vault does not hold is
@@ -6940,6 +6994,22 @@ open func templates()throws  -> [TemplateSummary]  {
         uniffiCallStatus in
     uniffi_memry_core_fn_method_notes_templates(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The `[[` menu's note rows for `query` over this vault's live notes, at
+     * most `limit`, matching [`wiki_link_candidates`] without crossing the
+     * whole vault over FFI on every keystroke.
+     */
+open func wikiLinkCandidates(query: String, limit: UInt32)throws  -> WikiLinkCandidates  {
+    return try  FfiConverterTypeWikiLinkCandidates_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_notes_wiki_link_candidates(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),
+        FfiConverterUInt32.lower(limit),uniffiCallStatus
     )
 })
 }
@@ -11997,6 +12067,13 @@ public protocol TasksProtocol: AnyObject, Sendable {
     func parseQuickAdd(input: String, now: String) throws  -> QuickAddParse
     
     /**
+     * Resolves live notes and files by id using metadata-only primary-key
+     * lookups (no CRDT replay), matching [`Self::search_related`]'s kind and
+     * journal-exclusion rules.
+     */
+    func resolveRelated(ids: [String]) throws  -> [RelatedItemRecord]
+    
+    /**
      * Notes and files to offer in the related-item picker.
      */
     func searchRelated(query: String, limit: UInt32) throws  -> [RelatedItemRecord]
@@ -12063,6 +12140,12 @@ public protocol TasksProtocol: AnyObject, Sendable {
      * Every project with its statuses; archived ones only when asked.
      */
     func projects(includeArchived: Bool) throws  -> [ProjectItem]
+    
+    /**
+     * Loads tasks, projects, saved filters, settings, hierarchy tree, and one
+     * page view in a single read snapshot, parsing task payloads once.
+     */
+    func snapshot(query: TaskViewQuery) throws  -> TasksPageSnapshot
     
     /**
      * One Tasks-page query, answered with desktop's rules end to end.
@@ -12901,6 +12984,21 @@ open func parseQuickAdd(input: String, now: String)throws  -> QuickAddParse  {
 }
     
     /**
+     * Resolves live notes and files by id using metadata-only primary-key
+     * lookups (no CRDT replay), matching [`Self::search_related`]'s kind and
+     * journal-exclusion rules.
+     */
+open func resolveRelated(ids: [String])throws  -> [RelatedItemRecord]  {
+    return try  FfiConverterSequenceTypeRelatedItemRecord.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_tasks_resolve_related(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(ids),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Notes and files to offer in the related-item picker.
      */
 open func searchRelated(query: String, limit: UInt32)throws  -> [RelatedItemRecord]  {
@@ -13065,6 +13163,20 @@ open func projects(includeArchived: Bool)throws  -> [ProjectItem]  {
     uniffi_memry_core_fn_method_tasks_projects(
             self.uniffiCloneHandle(),
         FfiConverterBool.lower(includeArchived),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Loads tasks, projects, saved filters, settings, hierarchy tree, and one
+     * page view in a single read snapshot, parsing task payloads once.
+     */
+open func snapshot(query: TaskViewQuery)throws  -> TasksPageSnapshot  {
+    return try  FfiConverterTypeTasksPageSnapshot_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_tasks_snapshot(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeTaskViewQuery_lower(query),uniffiCallStatus
     )
 })
 }
@@ -25439,6 +25551,88 @@ public func FfiConverterTypeNoteProperty_lower(_ value: NoteProperty) -> RustBuf
 
 
 /**
+ * Everything a note screen needs to render one note, read in one snapshot and
+ * at most one CRDT log replay.
+ */
+public struct NoteReadBundle: Equatable, Hashable {
+    public var detail: NoteDetail
+    public var file: NoteFile?
+    public var blocks: [Block]
+    public var tables: [String: TableContent]
+    public var comments: [ReviewComment]
+    public var metadata: NoteMetadata?
+    public var attachments: [String: BlockAttachment]
+    public var taskCards: [String: TaskCard]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(detail: NoteDetail, file: NoteFile?, blocks: [Block], tables: [String: TableContent], comments: [ReviewComment], metadata: NoteMetadata?, attachments: [String: BlockAttachment], taskCards: [String: TaskCard]) {
+        self.detail = detail
+        self.file = file
+        self.blocks = blocks
+        self.tables = tables
+        self.comments = comments
+        self.metadata = metadata
+        self.attachments = attachments
+        self.taskCards = taskCards
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NoteReadBundle: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNoteReadBundle: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NoteReadBundle {
+        return
+            try NoteReadBundle(
+                detail: FfiConverterTypeNoteDetail.read(from: &buf), 
+                file: FfiConverterOptionTypeNoteFile.read(from: &buf), 
+                blocks: FfiConverterSequenceTypeBlock.read(from: &buf), 
+                tables: FfiConverterDictionaryStringTypeTableContent.read(from: &buf), 
+                comments: FfiConverterSequenceTypeReviewComment.read(from: &buf), 
+                metadata: FfiConverterOptionTypeNoteMetadata.read(from: &buf), 
+                attachments: FfiConverterDictionaryStringTypeBlockAttachment.read(from: &buf), 
+                taskCards: FfiConverterDictionaryStringTypeTaskCard.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NoteReadBundle, into buf: inout [UInt8]) {
+        FfiConverterTypeNoteDetail.write(value.detail, into: &buf)
+        FfiConverterOptionTypeNoteFile.write(value.file, into: &buf)
+        FfiConverterSequenceTypeBlock.write(value.blocks, into: &buf)
+        FfiConverterDictionaryStringTypeTableContent.write(value.tables, into: &buf)
+        FfiConverterSequenceTypeReviewComment.write(value.comments, into: &buf)
+        FfiConverterOptionTypeNoteMetadata.write(value.metadata, into: &buf)
+        FfiConverterDictionaryStringTypeBlockAttachment.write(value.attachments, into: &buf)
+        FfiConverterDictionaryStringTypeTaskCard.write(value.taskCards, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteReadBundle_lift(_ buf: RustBuffer) throws -> NoteReadBundle {
+    return try FfiConverterTypeNoteReadBundle.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoteReadBundle_lower(_ value: NoteReadBundle) -> RustBuffer {
+    return FfiConverterTypeNoteReadBundle.lower(value)
+}
+
+
+/**
  * One row of the `notes` projection.
  *
  * `content` is deliberately absent, as it is from the table: the body lives in
@@ -30662,6 +30856,81 @@ public func FfiConverterTypeTaskViewResult_lift(_ buf: RustBuffer) throws -> Tas
 #endif
 public func FfiConverterTypeTaskViewResult_lower(_ value: TaskViewResult) -> RustBuffer {
     return FfiConverterTypeTaskViewResult.lower(value)
+}
+
+
+/**
+ * Everything a Tasks screen needs to load or refresh in one read snapshot,
+ * scanning and parsing `sync_items` once instead of separately for `all`,
+ * `tree`, and `view`.
+ */
+public struct TasksPageSnapshot: Equatable, Hashable {
+    public var tasks: [TaskItem]
+    public var projects: [ProjectItem]
+    public var savedFilters: [SavedFilterItem]
+    public var settings: TaskSettingsItem
+    public var tree: [TaskTreeEntry]
+    public var view: TaskViewResult
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(tasks: [TaskItem], projects: [ProjectItem], savedFilters: [SavedFilterItem], settings: TaskSettingsItem, tree: [TaskTreeEntry], view: TaskViewResult) {
+        self.tasks = tasks
+        self.projects = projects
+        self.savedFilters = savedFilters
+        self.settings = settings
+        self.tree = tree
+        self.view = view
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TasksPageSnapshot: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTasksPageSnapshot: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TasksPageSnapshot {
+        return
+            try TasksPageSnapshot(
+                tasks: FfiConverterSequenceTypeTaskItem.read(from: &buf), 
+                projects: FfiConverterSequenceTypeProjectItem.read(from: &buf), 
+                savedFilters: FfiConverterSequenceTypeSavedFilterItem.read(from: &buf), 
+                settings: FfiConverterTypeTaskSettingsItem.read(from: &buf), 
+                tree: FfiConverterSequenceTypeTaskTreeEntry.read(from: &buf), 
+                view: FfiConverterTypeTaskViewResult.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TasksPageSnapshot, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeTaskItem.write(value.tasks, into: &buf)
+        FfiConverterSequenceTypeProjectItem.write(value.projects, into: &buf)
+        FfiConverterSequenceTypeSavedFilterItem.write(value.savedFilters, into: &buf)
+        FfiConverterTypeTaskSettingsItem.write(value.settings, into: &buf)
+        FfiConverterSequenceTypeTaskTreeEntry.write(value.tree, into: &buf)
+        FfiConverterTypeTaskViewResult.write(value.view, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTasksPageSnapshot_lift(_ buf: RustBuffer) throws -> TasksPageSnapshot {
+    return try FfiConverterTypeTasksPageSnapshot.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTasksPageSnapshot_lower(_ value: TasksPageSnapshot) -> RustBuffer {
+    return FfiConverterTypeTasksPageSnapshot.lower(value)
 }
 
 
@@ -39648,6 +39917,30 @@ fileprivate struct FfiConverterOptionTypeFileTextJobRecord: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeInboxArticle: FfiConverterRustBuffer {
+    typealias SwiftType = InboxArticle?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeInboxArticle.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeInboxArticle.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeInboxArticlePdf: FfiConverterRustBuffer {
     typealias SwiftType = InboxArticlePdf?
 
@@ -39904,6 +40197,30 @@ fileprivate struct FfiConverterOptionTypeNoteMetadata: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeNoteMetadata.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeNoteReadBundle: FfiConverterRustBuffer {
+    typealias SwiftType = NoteReadBundle?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeNoteReadBundle.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeNoteReadBundle.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -40336,6 +40653,30 @@ fileprivate struct FfiConverterOptionSequenceTypeBlock: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterSequenceTypeBlock.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceTypeInlineRun: FfiConverterRustBuffer {
+    typealias SwiftType = [InlineRun]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeInlineRun.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeInlineRun.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -42816,6 +43157,84 @@ fileprivate struct FfiConverterDictionaryStringTypeCalendarZone: FfiConverterRus
         return dict
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDictionaryStringTypeTableContent: FfiConverterRustBuffer {
+    public static func write(_ value: [String: TableContent], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterString.write(key, into: &buf)
+            FfiConverterTypeTableContent.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: TableContent] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [String: TableContent]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterString.read(from: &buf)
+            let value = try FfiConverterTypeTableContent.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDictionaryStringTypeTaskCard: FfiConverterRustBuffer {
+    public static func write(_ value: [String: TaskCard], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterString.write(key, into: &buf)
+            FfiConverterTypeTaskCard.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: TaskCard] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [String: TaskCard]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterString.read(from: &buf)
+            let value = try FfiConverterTypeTaskCard.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDictionaryStringTypeBlockAttachment: FfiConverterRustBuffer {
+    public static func write(_ value: [String: BlockAttachment], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterString.write(key, into: &buf)
+            FfiConverterTypeBlockAttachment.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: BlockAttachment] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [String: BlockAttachment]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterString.read(from: &buf)
+            let value = try FfiConverterTypeBlockAttachment.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
+    }
+}
 private let UNIFFI_RUST_FUTURE_POLL_READY: Int8 = 0
 private let UNIFFI_RUST_FUTURE_POLL_WAKE: Int8 = 1
 
@@ -43318,6 +43737,22 @@ public func inboxConformance(vectorJson: String) -> String  {
 })
 }
 /**
+ * Extract a readable article from fetched HTML with `memry-web` (Defuddle,
+ * `useAsync: false`, no network). Returns `None` when `html` is blank or
+ * exceeds [`MAX_ARTICLE_HTML_BYTES`], when extraction fails, or when no
+ * non-empty markdown is produced.
+ */
+public func extractArticleHtml(html: String, url: String, now: String) -> InboxArticle?  {
+    return try!  FfiConverterOptionTypeInboxArticle.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_func_extract_article_html(
+        FfiConverterString.lower(html),
+        FfiConverterString.lower(url),
+        FfiConverterString.lower(now),uniffiCallStatus
+    )
+})
+}
+/**
  * The one-line preview desktop shows for a body (`extractPreview`, 100).
  */
 public func journalPreview(text: String) -> String  {
@@ -43596,6 +44031,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_func_inbox_conformance() != 10056) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_func_extract_article_html() != 38009) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_func_journal_preview() != 62973) {
@@ -44198,6 +44636,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_notes_attachments() != 62895) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_notes_block_inline() != 61512) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_notes_blocks() != 22042) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -44237,6 +44678,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_notes_notes_tagged() != 60547) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_notes_open_bundle() != 50166) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_notes_portal_slice() != 40009) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -44259,6 +44703,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_notes_templates() != 53193) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_notes_wiki_link_candidates() != 23841) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_noteswriter_append_block_snapshot() != 42475) {
@@ -44726,6 +45173,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_tasks_parse_quick_add() != 35785) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_tasks_resolve_related() != 40088) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_tasks_search_related() != 49394) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -44760,6 +45210,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_tasks_projects() != 993) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_tasks_snapshot() != 3383) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_tasks_view() != 7979) {

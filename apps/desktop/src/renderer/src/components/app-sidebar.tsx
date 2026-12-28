@@ -54,6 +54,7 @@ import { SidebarDrillDownContainer } from '@/components/sidebar/sidebar-drill-do
 import { useSelectedFolder } from '@/contexts/selected-folder-context'
 import { useSidebarRailOrder, useSidebarSectionOrder } from '@/hooks/use-sidebar-section-order'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
+import { useIsItemActive } from '@/hooks/use-is-item-active'
 import { useNavigateToPage } from '@/hooks/use-navigate-to-page'
 import { useSidebarTreeCommands } from '@/components/sidebar/use-sidebar-tree-commands'
 import { useOpenPage } from '@/hooks/use-open-target'
@@ -65,10 +66,10 @@ import { useTabActions } from '@/contexts/tabs'
 import { useSettingsModal } from '@/contexts/settings-modal-context'
 import { notesService } from '@/services/notes-service'
 import { canvasService, type CanvasSummary } from '@/services/canvas-service'
-import { useTasksOptional } from '@/contexts/tasks'
+import { useTaskProjectsOptional } from '@/contexts/tasks'
 import { useAuth } from '@/contexts/auth-context'
 import { SyncStatus } from '@/components/sync/sync-status'
-import { useInboxList } from '@/hooks/use-inbox'
+import { useInboxBadgeCount } from '@/hooks/use-inbox'
 import type { Project } from '@/data/tasks-data'
 import type { AppPage } from '@/App'
 import { getAllSupportedExtensions, getExtension, getFileType } from '@memry/shared/file-types'
@@ -109,9 +110,13 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   viewCounts: Record<string, number>
 }
 
-export function AppSidebar({ currentPage, viewCounts, ...props }: AppSidebarProps) {
+export const AppSidebar = React.memo(function AppSidebar({
+  currentPage,
+  viewCounts,
+  ...props
+}: AppSidebarProps) {
   return <AppSidebarInner currentPage={currentPage} viewCounts={viewCounts} {...props} />
-}
+})
 
 /**
  * Inner sidebar component that has access to the drill-down context.
@@ -180,16 +185,12 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
     return viewCounts['today'] || 0
   }, [viewCounts])
 
-  // Get inbox items count (unfiled items + unviewed reminders)
-  const { items: inboxItems } = useInboxList({ includeSnoozed: false })
-  const inboxCount = useMemo(() => {
-    if (!inboxItems) return 0
-    // Count all items (unfiled by default) but for reminders, only count unviewed ones
-    return inboxItems.filter((item) => item.type !== 'reminder' || !item.viewedAt).length
-  }, [inboxItems])
+  // Get inbox items count (unfiled items + unviewed reminders) without pulling full inbox payloads
+  const inboxCount = useInboxBadgeCount()
 
   // Tab navigation hook
-  const { openSidebarItem, isActiveItem } = useSidebarNavigation()
+  const { openSidebarItem } = useSidebarNavigation()
+  const isActiveItem = useIsItemActive()
   const { updateTabTitleByEntityId } = useTabActions()
   // Plain opens/creations honour the "clicking a page opens a new tab"
   // preference (#1644); openSidebarItem carries it internally for its rows.
@@ -324,10 +325,11 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
     }
   }, [handleCanvasOpen])
 
-  // Active (non-archived) projects, sourced from the same TasksProvider context
-  // the Tasks page reads from. Nullable accessor so the sidebar still renders
+  // Active (non-archived) projects, sourced from the projects-only slice of
+  // TasksProvider so task mutations that leave project metadata/counts intact do
+  // not re-render the sidebar. Nullable accessor so the sidebar still renders
   // if it's ever mounted outside a TasksProvider (see app-sidebar.test.tsx).
-  const tasksContext = useTasksOptional()
+  const tasksContext = useTaskProjectsOptional()
   const activeProjects = useMemo(() => {
     const active = (tasksContext?.projects ?? []).filter((project) => !project.isArchived)
     // The context already hands these over in stored-position order, so the

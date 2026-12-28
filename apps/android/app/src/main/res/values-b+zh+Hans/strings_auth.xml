@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">正在恢复你的会话</string>
+    <string name="auth_unavailable_fallback_guidance">此设备上没有任何更改。请稍后重新打开 Memry。</string>
+    <string name="auth_action_send_code">发送代码</string>
+    <string name="auth_action_verify">验证</string>
+    <string name="auth_action_resend">发送新代码</string>
+    <string name="auth_action_register_device">完成设置</string>
+    <string name="auth_action_renew_setup">继续</string>
+    <string name="auth_action_start_over">重新登录</string>
+    <string name="auth_action_cancel_reconnect">返回</string>
+    <string name="auth_action_google">使用 Google 继续</string>
+    <string name="auth_action_abandon_provider">改用邮件代码</string>
+    <string name="auth_progress_send_code">正在发送你的代码</string>
+    <string name="auth_progress_verify">正在检查你的代码</string>
+    <string name="auth_progress_resend">正在发送新代码</string>
+    <string name="auth_progress_register_device">正在设置此设备</string>
+    <string name="auth_progress_renew_setup">继续中</string>
+    <string name="auth_progress_start_over">退出登录</string>
+    <string name="auth_progress_google">正在使用 Google 登录</string>
+    <string name="auth_progress_going_back">正在返回</string>
+    <string name="auth_field_email_label">电子邮件</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">六位数代码</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">登录 Memry</string>
+    <string name="auth_step_session_expired_title">你的会话已过期</string>
+    <string name="auth_step_email_detail">Memry 会通过邮件向你发送六位数代码，无需记住密码。</string>
+    <string name="auth_step_awaiting_otp_title">输入你的代码</string>
+    <string name="auth_step_awaiting_otp_detail">Memry 已向 %1$s 发送六位数代码。请粘贴或输入。</string>
+    <string name="auth_step_provider_title">正在等待 %1$s</string>
+    <string name="auth_step_provider_detail">请在打开的窗口中完成登录，或返回并使用邮件代码。</string>
+    <string name="auth_step_setup_pending_title">正在设置此设备</string>
+    <string name="auth_step_setup_pending_detail">Memry 正在将此设备注册到你的账户。</string>
+    <string name="auth_step_setup_expired_title">该登录耗时过长</string>
+    <string name="auth_step_setup_expired_detail">Memry 无需再发送代码即可继续。</string>
+    <string name="auth_step_registered_title">你已登录</string>
+    <string name="auth_step_registered_detail">接下来将在此设备上解锁你的仓库。</string>
+    <string name="auth_step_refreshing_title">正在重新连接</string>
+    <string name="auth_step_refreshing_detail">Memry 正在续期此设备的会话。期间不会丢失任何内容。</string>
+    <string name="auth_step_revoked_title">此设备的访问权限已被撤销</string>
+    <string name="auth_step_revoked_detail">有人从你的账户中移除了此设备。请重新登录以在此使用 Memry。</string>
+</resources>

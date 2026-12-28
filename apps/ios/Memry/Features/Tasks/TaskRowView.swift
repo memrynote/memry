@@ -42,18 +42,44 @@ struct TaskRowView: View {
     @State private var completions = 0
 
     var body: some View {
+        let due = store.dueLabel(task)
+        let subtasks = store.rowSubtaskCounts(task)
+        let linkedNotes = store.rowLinkedNoteCount(task)
+        let project = store.project(task.projectId)
+        let statusColor = task.statusId
+            .flatMap { statusId in project?.statuses.first { $0.id == statusId } }
+            .map { Tokens.Palette.color($0.color) }
+        let pushes = store.pushesBranch(task.id, depth: depth)
+        let rowContext = TaskMeta.Context(
+            omitsDay: context.omitsDay,
+            showsProject: context.showsProject,
+            omitsSubtasks: pushes
+        )
+        let meta = TaskMeta.make(
+            due: due,
+            rule: task.repeat,
+            isRepeating: task.isRepeating,
+            subtasks: subtasks,
+            notes: linkedNotes,
+            project: project,
+            context: rowContext
+        )
+        let accessibilityLabel = store.rowAccessibilityLabel(
+            task, due: due, subtasks: subtasks, linkedNotes: linkedNotes, project: project
+        )
+
         HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.medium) {
-            lane
+            lane(statusColor: statusColor)
             if let selection {
-                content.contentShape(.rect).pointerHover(.row).onTapGesture(perform: selection.toggle)
+                content(meta: meta).contentShape(.rect).pointerHover(.row).onTapGesture(perform: selection.toggle)
             } else {
                 // A List cell highlights its NavigationLink already; the
                 // split view's `.plain` button gets no cell highlight.
                 TaskOpenLink(id: task.id) {
-                    if router?.tasksSplit == true { content.pointerHover(.row) } else { content }
+                    if router?.tasksSplit == true { content(meta: meta).pointerHover(.row) } else { content(meta: meta) }
                 }
                     .navigationLinkIndicatorVisibility(.hidden)
-                if pushesBranch { TaskBranchChip(task: task, store: store) }
+                if pushes { TaskBranchChip(task: task, store: store) }
             }
         }
         .padding(.leading, CGFloat(depth) * Tokens.Space.section)
@@ -67,7 +93,7 @@ struct TaskRowView: View {
         .sensoryFeedback(.success, trigger: completions)
         .modifier(TaskRowActions(task: task, store: store, complete: toggleComplete))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(store.rowAccessibilityLabel(task))
+        .accessibilityLabel(accessibilityLabel)
         .accessibilityAddTraits(selection?.isSelected == true || isOpen ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction {
             if let selection { selection.toggle() } else { router?.open(.task(task.id)) }
@@ -84,7 +110,7 @@ struct TaskRowView: View {
             let task = task
             Task { await store.requestDelete(task) }
         }
-        .modifier(TaskBranchAccessibility(enabled: pushesBranch && selection == nil) {
+        .modifier(TaskBranchAccessibility(enabled: pushes && selection == nil) {
             router?.open(.branch(task.id))
         })
         .accessibilityIdentifier("tasks.row.\(task.id)")
@@ -95,16 +121,7 @@ struct TaskRowView: View {
         selection == nil && router?.tasksSplit == true && router?.detailTask == task.id
     }
 
-    /// Children the list does not draw: the chip pushes them instead.
-    private var pushesBranch: Bool { store.pushesBranch(task.id, depth: depth) }
-
-    private var rowContext: TaskMeta.Context {
-        var rowContext = context
-        rowContext.omitsSubtasks = pushesBranch
-        return rowContext
-    }
-
-    @ViewBuilder private var lane: some View {
+    @ViewBuilder private func lane(statusColor: Color?) -> some View {
         if let selection {
             TaskStatusLane(action: selection.toggle, label: TasksCopy.moreSelect, identifier: "tasks.row.select") {
                 TaskSelectionMark(isSelected: selection.isSelected)
@@ -118,13 +135,13 @@ struct TaskRowView: View {
                 TaskStatusIcon(
                     statusType: task.statusType,
                     isDone: task.isDone,
-                    color: store.rowStatus(task).map { Tokens.Palette.color($0.color) }
+                    color: statusColor
                 )
             }
         }
     }
 
-    private var content: some View {
+    private func content(meta: TaskMeta) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.small) {
             VStack(alignment: .leading, spacing: Tokens.Space.tight) {
                 Text(task.title)
@@ -145,7 +162,7 @@ struct TaskRowView: View {
                     .disabled(selection != nil)
                     .accessibilityIdentifier("tasks.row.path")
                 }
-                TaskMetaLine(meta: store.meta(task, context: rowContext))
+                TaskMetaLine(meta: meta)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             TaskPriorityIcon(priority: task.priority)

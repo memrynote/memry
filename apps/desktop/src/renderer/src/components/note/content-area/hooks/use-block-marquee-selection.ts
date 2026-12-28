@@ -77,13 +77,16 @@ interface OriginPoint {
 function getOrderedBlockIds(container: HTMLElement, ids: ReadonlySet<string>): string[] {
   if (ids.size === 0) return []
   const ordered: string[] = []
+  const seen = new Set<string>()
   const all = container.querySelectorAll<HTMLElement>('.bn-block[data-id]')
-  all.forEach((el) => {
-    const id = el.getAttribute('data-id')
-    if (id && ids.has(id) && !ordered.includes(id)) {
+  for (let i = 0; i < all.length; i += 1) {
+    const id = all[i].getAttribute('data-id')
+    if (id && ids.has(id) && !seen.has(id)) {
+      seen.add(id)
       ordered.push(id)
+      if (seen.size === ids.size) break
     }
-  })
+  }
   return ordered
 }
 

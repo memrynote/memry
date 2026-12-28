@@ -96,6 +96,7 @@ impl AccountService {
         }
         *self.phrase.lock().unwrap_or_else(|e| e.into_inner()) = None;
         self.at_rest_keys.clear();
+        self.at_rest_keys.notify_key_changed();
         self.publish_encryption_key_state(EncryptionKeyState::Configured);
         Ok(device_id)
     }
@@ -188,7 +189,9 @@ impl AccountService {
                     "publishing the account keys failed: {error}"
                 );
             }
-            Ok(()) => {}
+            Ok(()) => {
+                self.at_rest_keys.notify_key_changed();
+            }
         }
         Ok(device_id)
     }
@@ -277,6 +280,7 @@ impl AccountService {
             );
         }
         self.at_rest_keys.clear();
+        self.at_rest_keys.notify_key_changed();
         self.publish_encryption_key_state(EncryptionKeyState::Configured);
         Ok(device_id)
     }
@@ -327,6 +331,7 @@ impl AccountService {
         match self.register().await {
             Ok(device_id) => {
                 self.keep_master_key(&master, &verifier, &device_id, true)?;
+                self.at_rest_keys.notify_key_changed();
                 tracing::info!(scope = "Account", "signed a known device back in");
                 Ok(Some(device_id))
             }

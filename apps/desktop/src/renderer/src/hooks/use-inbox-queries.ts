@@ -15,14 +15,12 @@ import type {
 } from '@/lib/inbox-client'
 import {
   inboxService,
-  onInboxCaptured,
   onInboxUpdated,
   onInboxArchived,
-  onInboxFiled,
+  onInboxSnoozed,
   onInboxSnoozeDue,
   onInboxTranscriptionComplete,
   onInboxMetadataComplete,
-  onInboxSnoozed,
   type InboxListInput
 } from '@/services/inbox-service'
 import {
@@ -32,6 +30,7 @@ import {
   LIST_GC_TIME,
   STATS_STALE_TIME
 } from './inbox-query-keys'
+import { subscribeInboxQueryEvents } from './inbox-cache-patch'
 import { useAISettingsContext } from '@/contexts/ai-settings-context'
 
 // =============================================================================
@@ -107,50 +106,7 @@ export function useInboxList(options: UseInboxListOptions = {}): UseInboxListRes
   const total = lastPage?.total ?? 0
   const hasMore = lastPage?.hasMore ?? false
 
-  useEffect(() => {
-    const unsubCaptured = onInboxCaptured(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
-    })
-
-    const unsubUpdated = onInboxUpdated(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
-    })
-
-    const unsubArchived = onInboxArchived(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.archived({}) })
-    })
-
-    const unsubFiled = onInboxFiled(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
-    })
-
-    const unsubSnoozeDue = onInboxSnoozeDue(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.snoozed() })
-    })
-
-    const unsubMetadata = onInboxMetadataComplete(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
-    })
-
-    const unsubTranscription = onInboxTranscriptionComplete(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
-    })
-
-    return () => {
-      unsubCaptured()
-      unsubUpdated()
-      unsubArchived()
-      unsubFiled()
-      unsubSnoozeDue()
-      unsubMetadata()
-      unsubTranscription()
-    }
-  }, [queryClient])
+  useEffect(() => subscribeInboxQueryEvents(queryClient, 'list'), [queryClient])
 
   return {
     items,
@@ -180,7 +136,9 @@ export function useInboxItem(id: string | null): UseInboxItemResult {
     queryKey: inboxKeys.item(id ?? ''),
     queryFn: () => inboxService.get(id!),
     enabled: !!id,
-    staleTime: ITEM_STALE_TIME
+    // A `null` sentinel planted when an open item is archived must never serve stale
+    // for 30s if the user immediately opens the archived item or undoes the archive.
+    staleTime: (q) => (q.state.data === null ? 0 : ITEM_STALE_TIME)
   })
 
   useEffect(() => {
@@ -241,25 +199,7 @@ export function useInboxStats(): UseInboxStatsResult {
     staleTime: STATS_STALE_TIME
   })
 
-  useEffect(() => {
-    const unsubCaptured = onInboxCaptured(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
-    })
-
-    const unsubArchived = onInboxArchived(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
-    })
-
-    const unsubFiled = onInboxFiled(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
-    })
-
-    return () => {
-      unsubCaptured()
-      unsubArchived()
-      unsubFiled()
-    }
-  }, [queryClient])
+  useEffect(() => subscribeInboxQueryEvents(queryClient, 'stats'), [queryClient])
 
   return {
     stats: query.data ?? null,
@@ -269,6 +209,47 @@ export function useInboxStats(): UseInboxStatsResult {
       void query.refetch()
     }
   }
+}
+
+/**
+ * Lightweight sidebar badge count backed by `inbox_get_stats` instead of pulling full
+ * `inbox_list` item payloads at boot. Only queries reminder rows when `itemsByType.reminder > 0`
+ * so viewed reminders are excluded from the badge count.
+ */
+export function useInboxBadgeCount(): number {
+  const queryClient = useQueryClient()
+  const { stats } = useInboxStats()
+  const reminderTotal = stats?.itemsByType?.reminder ?? 0
+  const hasReminders = reminderTotal > 0
+
+  const reminderList = useInboxList({
+    type: 'reminder',
+    includeSnoozed: false,
+    // Fixed backend max (`inbox_items::list` enforces 1..=200): avoids query-key churn
+    // when reminderTotal changes and never exceeds the server cap.
+    limit: 200,
+    enabled: hasReminders
+  })
+
+  useEffect(() => {
+    const invalidateStats = (): void => {
+      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
+    }
+    const unsubSnoozed = onInboxSnoozed(invalidateStats)
+    const unsubSnoozeDue = onInboxSnoozeDue(invalidateStats)
+    const unsubUpdated = onInboxUpdated(invalidateStats)
+    return () => {
+      unsubSnoozed()
+      unsubSnoozeDue()
+      unsubUpdated()
+    }
+  }, [queryClient])
+
+  if (!stats) return 0
+  if (!hasReminders) return stats.totalItems
+  if (reminderList.isLoading && reminderList.items.length === 0) return stats.totalItems
+  const viewedReminders = reminderList.items.filter((item) => Boolean(item.viewedAt)).length
+  return Math.max(0, stats.totalItems - viewedReminders)
 }
 
 // =============================================================================
@@ -305,20 +286,7 @@ export function useInboxSnoozed() {
     staleTime: ITEM_STALE_TIME
   })
 
-  useEffect(() => {
-    const unsubSnoozed = onInboxSnoozed(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.snoozed() })
-    })
-
-    const unsubSnoozeDue = onInboxSnoozeDue(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.snoozed() })
-    })
-
-    return () => {
-      unsubSnoozed()
-      unsubSnoozeDue()
-    }
-  }, [queryClient])
+  useEffect(() => subscribeInboxQueryEvents(queryClient, 'snoozed'), [queryClient])
 
   return query
 }
@@ -389,14 +357,7 @@ export function useInboxArchived(options: ArchivedListOptions = {}): UseInboxLis
   const total = lastPage?.total ?? 0
   const hasMore = lastPage?.hasMore ?? false
 
-  useEffect(() => {
-    const unsubArchived = onInboxArchived(() => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.archived({}) })
-    })
-    return () => {
-      unsubArchived()
-    }
-  }, [queryClient])
+  useEffect(() => subscribeInboxQueryEvents(queryClient, 'archived'), [queryClient])
 
   return {
     items,

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">โฟลเดอร์ที่ไม่มีชื่อ</string>
+    <string name="folders_view_options">ตัวเลือกมุมมอง</string>
+    <string name="folders_sort_by">เรียงตาม</string>
+    <string name="folders_group_by">จัดกลุ่มตาม</string>
+    <string name="folders_group_none">ไม่มี</string>
+    <string name="folders_group_date">วันที่</string>
+    <string name="folders_bucket_today">วันนี้</string>
+    <string name="folders_bucket_yesterday">เมื่อวาน</string>
+    <string name="folders_bucket_previous_week">7 วันที่ผ่านมา</string>
+    <string name="folders_bucket_previous_month">30 วันที่ผ่านมา</string>
+    <string name="folders_bucket_older">เก่ากว่า</string>
+    <string name="folders_bucket_undated">ไม่มีวันที่</string>
+    <string name="folders_empty_title">โฟลเดอร์นี้ว่างเปล่า</string>
+    <string name="folders_empty_body">ไม่มีโน้ตและโฟลเดอร์ในอุปกรณ์นี้</string>
+    <string name="folders_missing_title">โฟลเดอร์นี้ไม่ได้อยู่ในคลังข้อมูลนี้</string>
+    <string name="folders_missing_body">อาจถูกลบไปแล้ว หรืออุปกรณ์นี้ไม่มีข้อมูลของมัน</string>
+    <string name="folders_name_field_label">ชื่อ</string>
+    <string name="folders_new_inside_place">อยู่ใน %1$s</string>
+    <string name="folders_rename_dialog_title">เปลี่ยนชื่อโฟลเดอร์</string>
+    <string name="folders_action_expand_subfolders">ขยายโฟลเดอร์ย่อย</string>
+    <string name="folders_action_collapse_subfolders">ย่อโฟลเดอร์ย่อย</string>
+    <string name="folders_action_move_to">ย้ายโฟลเดอร์ไปที่</string>
+    <string name="folders_action_delete">ลบโฟลเดอร์</string>
+    <string name="folders_delete_dialog_title">ลบ %1$s หรือไม่?</string>
+    <string name="folders_delete_empty_message">จะถูกลบออกจากทุกอุปกรณ์ในบัญชีนี้</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="other">โน้ต %1$d รายการในโฟลเดอร์จะถูกลบไปด้วย บนทุกอุปกรณ์ในบัญชีนี้</item>
+    </plurals>
+</resources>

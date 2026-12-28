@@ -16,22 +16,45 @@
     <string name="error_shell_cancelled_title">Cancelled.</string>
     <string name="error_shell_unrecognised_title">Memry hit a problem it could not identify.</string>
     <string name="error_shell_unrecognised_guidance">As far as Memry can tell nothing was changed. Try again; if it keeps happening it is worth reporting.</string>
+    <string name="error_shell_sync_environment_unrecognised_title">This build of Memry names a server that does not exist.</string>
+    <string name="error_shell_sync_environment_production_refused_title">This build of Memry may not use the live server.</string>
+    <string name="error_shell_sync_environment_missing_title">This build of Memry has no server configured.</string>
+    <string name="error_shell_sync_environment_guidance">It has not contacted anything. Install a build from Google Play.</string>
+
+    <!-- Sign-in -->
+    <string name="error_sign_in_code_not_six_digits_title">A Memry code is six digits.</string>
+    <string name="error_sign_in_code_not_six_digits_guidance">Check the email again and copy the six-digit number from it.</string>
+    <string name="error_sign_in_code_requests_spent_title">Memry has sent all the codes it can to this address for now.</string>
+    <string name="error_sign_in_code_requests_spent_guidance">Check your inbox, including spam. You can ask for another one later.</string>
+
+    <!-- Google sign-in -->
+    <string name="error_google_sign_in_not_configured_title">Signing in with Google is not available in this build of Memry.</string>
+    <string name="error_google_sign_in_not_configured_guidance">You can sign in with your email address instead.</string>
+    <string name="error_google_sign_in_cancelled_title">Google sign-in was cancelled.</string>
+    <string name="error_google_sign_in_no_account_title">This device has no Google account Memry can use.</string>
+    <string name="error_google_sign_in_no_account_guidance">Add a Google account in the device settings, or sign in with your email address instead.</string>
+    <string name="error_google_sign_in_unavailable_title">Memry could not open Google sign-in on this device.</string>
+    <string name="error_google_sign_in_unavailable_guidance">Nothing was signed in. Update Google Play services, or sign in with your email address instead.</string>
+    <string name="error_google_sign_in_provider_refused_title">Google would not complete the sign-in.</string>
+    <string name="error_google_sign_in_provider_refused_guidance">Nothing was signed in. You can try again, or sign in with your email address instead.</string>
+    <string name="error_google_sign_in_token_unreadable_title">Google\'s answer was not one Memry could use.</string>
+    <string name="error_google_sign_in_token_unreadable_guidance">Nothing was signed in. Try again, or sign in with your email address instead.</string>
 
     <!-- Crypto -->
     <string name="error_crypto_invalid_length_title">Memry could not read that data.</string>
-    <string name="error_crypto_invalid_length_guidance">It was not the size Memry expected. Nothing on this %1$s was changed.</string>
+    <string name="error_crypto_invalid_length_guidance">It was not the size Memry expected. Nothing on this device was changed.</string>
     <string name="error_crypto_invalid_parameter_title">Memry could not complete that.</string>
-    <string name="error_crypto_invalid_parameter_guidance">Nothing on this %1$s was changed.</string>
+    <string name="error_crypto_invalid_parameter_guidance">Nothing on this device was changed.</string>
     <string name="error_crypto_decryption_failed_title">Memry could not decrypt that item.</string>
     <string name="error_crypto_decryption_failed_guidance">It was encrypted with a different key, or it was altered. Your other notes are unaffected.</string>
     <string name="error_crypto_encryption_failed_title">Memry could not encrypt that change.</string>
     <string name="error_crypto_encryption_failed_guidance">It was not saved. Try again.</string>
-    <string name="error_crypto_out_of_memory_title">Your %1$s ran out of memory while unlocking.</string>
+    <string name="error_crypto_out_of_memory_title">Your device ran out of memory while unlocking.</string>
     <string name="error_crypto_out_of_memory_guidance">Your recovery phrase was correct. Close a few apps, then try again.</string>
     <string name="error_crypto_invalid_base64_title">Memry could not read an encoded value.</string>
-    <string name="error_crypto_invalid_base64_guidance">It was not valid base64. Nothing on this %1$s was changed.</string>
+    <string name="error_crypto_invalid_base64_guidance">It was not valid base64. Nothing on this device was changed.</string>
     <string name="error_crypto_invalid_hex_title">Memry could not read an encoded value.</string>
-    <string name="error_crypto_invalid_hex_guidance">It was not valid hexadecimal. Nothing on this %1$s was changed.</string>
+    <string name="error_crypto_invalid_hex_guidance">It was not valid hexadecimal. Nothing on this device was changed.</string>
 
     <!-- Recovery -->
     <string name="error_recovery_unknown_word_title">One of those words is not in Memry\'s word list.</string>
@@ -49,7 +72,7 @@
     <string name="error_cbor_field_not_in_ordering_title">Memry could not prepare that item for sync.</string>
     <string name="error_cbor_field_not_in_ordering_guidance">It holds a field this version does not know how to send. Updating Memry may fix it.</string>
     <string name="error_cbor_unencodable_title">Memry could not prepare that item for sync.</string>
-    <string name="error_cbor_unencodable_guidance">A value in it could not be encoded. It stays on this %1$s and was not lost.</string>
+    <string name="error_cbor_unencodable_guidance">A value in it could not be encoded. It stays on this device and was not lost.</string>
     <string name="error_cbor_malformed_title">Memry could not read an item that arrived.</string>
     <string name="error_cbor_malformed_guidance">It was not in a shape this version understands. Updating Memry may fix it.</string>
 
@@ -57,28 +80,28 @@
     <string name="error_compress_incomplete_deflate_stream_title">That note arrived incomplete.</string>
     <string name="error_compress_incomplete_deflate_stream_guidance">Memry declined to overwrite your copy with it. It will be fetched again on the next sync.</string>
     <string name="error_compress_corrupt_title">That note\'s contents could not be unpacked.</string>
-    <string name="error_compress_corrupt_guidance">Memry left the copy on this %1$s as it is. It will be fetched again on the next sync.</string>
+    <string name="error_compress_corrupt_guidance">Memry left the copy on this device as it is. It will be fetched again on the next sync.</string>
 
     <!-- CRDT -->
     <string name="error_crdt_document_busy_title">That note is busy.</string>
     <string name="error_crdt_document_busy_guidance">Another change to it is still being saved. Try again in a moment.</string>
     <string name="error_crdt_undecodable_title">Memry could not read a change that arrived for that note.</string>
-    <string name="error_crdt_undecodable_guidance">The note on this %1$s was left as it is.</string>
+    <string name="error_crdt_undecodable_guidance">The note on this device was left as it is.</string>
     <string name="error_crdt_not_applicable_title">Memry could not apply a change to that note.</string>
-    <string name="error_crdt_not_applicable_guidance">The note on this %1$s was left as it is.</string>
+    <string name="error_crdt_not_applicable_guidance">The note on this device was left as it is.</string>
 
     <!-- API -->
-    <string name="error_api_storage_title">This %1$s could not read its own Memry database.</string>
-    <string name="error_api_storage_guidance">Restart Memry. If it keeps happening, free up storage space on this %1$s.</string>
-    <string name="error_api_unauthorized_title">Memry is no longer signed in on this %1$s.</string>
+    <string name="error_api_storage_title">This device could not read its own Memry database.</string>
+    <string name="error_api_storage_guidance">Restart Memry. If it keeps happening, free up storage space on this device.</string>
+    <string name="error_api_unauthorized_title">Memry is no longer signed in on this device.</string>
     <string name="error_api_unauthorized_guidance">Sign in again to continue.</string>
-    <string name="error_api_device_revoked_title">This %1$s\'s access to your account was revoked.</string>
+    <string name="error_api_device_revoked_title">This device\'s access to your account was revoked.</string>
     <string name="error_api_device_revoked_guidance">Its copy of your vault has been removed. Sign in again to use Memry here.</string>
     <string name="error_api_device_limit_reached_title">Your account is signed in on too many devices.</string>
-    <string name="error_api_device_limit_reached_guidance">Revoke a device you no longer use (Settings → Account → Devices on a signed-in device). Then sign in again on this %1$s.</string>
+    <string name="error_api_device_limit_reached_guidance">Revoke a device you no longer use (Settings → Account → Devices on a signed-in device). Then sign in again on this device.</string>
     <string name="error_api_rate_limited_title">Memry is being asked to slow down.</string>
     <string name="error_api_writes_disabled_title">Memry is read-only right now.</string>
-    <string name="error_api_writes_disabled_guidance">Your changes are saved on this %1$s and will sync once writing is available again.</string>
+    <string name="error_api_writes_disabled_guidance">Your changes are saved on this device and will sync once writing is available again.</string>
     <string name="error_api_upgrade_required_title">This version of Memry is too old to sync.</string>
     <string name="error_api_upgrade_required_guidance">Update Memry from Google Play to start syncing again.</string>
     <string name="error_api_bootstrap_unavailable_title">Memry is syncing the ordinary way.</string>
@@ -91,13 +114,15 @@
     <string name="error_api_invalid_client_identity_title">This copy of Memry cannot identify itself to the server.</string>
     <string name="error_api_invalid_client_identity_guidance">Reinstalling Memry from Google Play should fix it.</string>
     <string name="error_api_vault_limit_reached_title">Your plan has no room for another synced vault.</string>
-    <string name="error_api_vault_limit_reached_guidance">This vault stays on this %1$s. Choose a larger plan, or delete a vault you no longer sync.</string>
+    <string name="error_api_vault_limit_reached_guidance">This vault stays on this device. Choose a larger plan, or delete a vault you no longer sync.</string>
+    <string name="error_api_vault_limit_reached_named_title">“%1$s” is not syncing: your plan has no room for another synced vault.</string>
+    <string name="error_api_vault_limit_reached_named_guidance">It stays on this device. Choose a larger plan, or delete a vault you no longer sync.</string>
     <string name="error_api_payment_required_title">Sync needs a plan.</string>
-    <string name="error_api_payment_required_guidance">Your notes stay on this %1$s. Choose a plan in Settings to sync them.</string>
+    <string name="error_api_payment_required_guidance">Your notes stay on this device. Choose a plan in Settings to sync them.</string>
     <string name="error_api_billing_portal_unavailable_title">This subscription is not managed on memrynote.com.</string>
     <string name="error_api_billing_portal_unavailable_guidance">Manage it where you subscribed: in Google Play under Payments and subscriptions, or in the Apple Account settings of an iPhone or iPad.</string>
-    <string name="error_api_no_master_key_title">This %1$s is not unlocked for your account yet.</string>
-    <string name="error_api_no_master_key_guidance">Enter your recovery phrase, or link this %1$s from another device, then try again.</string>
+    <string name="error_api_no_master_key_title">This device is not unlocked for your account yet.</string>
+    <string name="error_api_no_master_key_guidance">Enter your recovery phrase, or link this device from another device, then try again.</string>
 
     <!-- Auth -->
     <string name="error_auth_invalid_state_title">Memry could not do that from where it is.</string>
@@ -108,14 +133,14 @@
     <string name="error_auth_refresh_blocked_guidance">There is nothing to do. It will retry on its own shortly.</string>
     <string name="error_auth_session_expired_title">Your session has expired.</string>
     <string name="error_auth_session_expired_guidance">Sign in again to continue.</string>
-    <string name="error_auth_no_setup_token_title">Memry could not finish setting up this %1$s.</string>
+    <string name="error_auth_no_setup_token_title">Memry could not finish setting up this device.</string>
     <string name="error_auth_no_setup_token_guidance">Start sign-in again from the beginning.</string>
 
     <!-- SecureStore -->
-    <string name="error_secure_store_locked_title">Memry cannot reach its keys until this %1$s is unlocked.</string>
-    <string name="error_secure_store_locked_guidance">Unlock this %1$s, then open Memry again. Your vault is still here.</string>
+    <string name="error_secure_store_locked_title">Memry cannot reach its keys until this device is unlocked.</string>
+    <string name="error_secure_store_locked_guidance">Unlock this device, then open Memry again. Your vault is still here.</string>
     <string name="error_secure_store_denied_title">Android refused Memry access to its key store.</string>
-    <string name="error_secure_store_denied_guidance">Close Memry and open it again. If it keeps happening, restart this %1$s.</string>
+    <string name="error_secure_store_denied_guidance">Close Memry and open it again. If it keeps happening, restart this device.</string>
     <string name="error_secure_store_failed_title">Memry could not read its keys from the key store.</string>
     <string name="error_secure_store_failed_guidance">Close Memry and open it again.</string>
 
@@ -132,7 +157,7 @@
     <string name="error_storage_corrupt_guidance">Close Memry and open it again. If it keeps happening, restore from your last backup or sync.</string>
     <string name="error_storage_foreign_schema_title">That folder holds a database from another version of Memry.</string>
     <string name="error_storage_foreign_schema_guidance">Nothing was changed. Choose a different vault.</string>
-    <string name="error_storage_out_of_space_title">This %1$s is out of storage.</string>
+    <string name="error_storage_out_of_space_title">This device is out of storage.</string>
     <string name="error_storage_out_of_space_guidance">Free up some space, then try again. Nothing was lost.</string>
     <string name="error_storage_failed_title">Memry could not read or write its database.</string>
     <string name="error_storage_failed_guidance">Close Memry and open it again.</string>
@@ -143,7 +168,7 @@
 
     <!-- Transport -->
     <string name="error_transport_offline_title">You are offline.</string>
-    <string name="error_transport_offline_guidance">Memry will sync when the connection is back. Your changes are saved on this %1$s.</string>
+    <string name="error_transport_offline_guidance">Memry will sync when the connection is back. Your changes are saved on this device.</string>
     <string name="error_transport_timeout_title">The Memry server took too long to answer.</string>
     <string name="error_transport_timeout_guidance">Try again, or wait for the next sync.</string>
     <string name="error_transport_tls_title">Memry could not verify the server\'s certificate.</string>
@@ -152,14 +177,14 @@
     <string name="error_transport_failed_title">Memry could not reach the server.</string>
     <string name="error_transport_failed_guidance">Try again, or wait for the next sync.</string>
     <string name="error_transport_socket_closed_title">Memry\'s live connection closed.</string>
-    <string name="error_transport_socket_closed_guidance">It will reconnect on its own. Your changes are saved on this %1$s.</string>
+    <string name="error_transport_socket_closed_guidance">It will reconnect on its own. Your changes are saved on this device.</string>
     <string name="error_transport_handshake_rejected_title">Memry\'s live connection was refused.</string>
-    <string name="error_transport_handshake_rejected_guidance">Your changes are saved on this %1$s and sync on the next pass.</string>
+    <string name="error_transport_handshake_rejected_guidance">Your changes are saved on this device and sync on the next pass.</string>
 
     <!-- Capture -->
     <string name="error_capture_not_permitted_title">Memry does not have camera access.</string>
     <string name="error_capture_not_permitted_guidance">Allow the camera in Settings, or type the linking code instead.</string>
-    <string name="error_capture_restricted_title">Camera access is blocked on this %1$s.</string>
+    <string name="error_capture_restricted_title">Camera access is blocked on this device.</string>
     <string name="error_capture_restricted_guidance">A device policy controls it, so you cannot turn it on yourself. Type the linking code instead.</string>
     <string name="error_capture_cancelled_title">Scanning was cancelled.</string>
     <string name="error_capture_failed_title">The camera could not start.</string>
@@ -191,7 +216,7 @@
     <string name="error_linking_confirm_mac_invalid_title">Memry could not verify that device.</string>
     <string name="error_linking_confirm_mac_invalid_guidance">The two devices did not agree on a key, so nothing was transferred. Start the link again on another device.</string>
     <string name="error_linking_invalid_vault_transfer_title">Your other device\'s vault list did not arrive intact.</string>
-    <string name="error_linking_invalid_vault_transfer_guidance">Nothing was unlocked on this %1$s. Start the link again on another device.</string>
+    <string name="error_linking_invalid_vault_transfer_guidance">Nothing was unlocked on this device. Start the link again on another device.</string>
     <string name="error_linking_session_expired_title">That linking code has expired.</string>
     <string name="error_linking_session_expired_guidance">Codes are only good for a few minutes. Show a new one on your other device and scan it.</string>
     <string name="error_linking_not_scanned_title">Memry has no linking code to check yet.</string>
@@ -200,10 +225,18 @@
     <string name="error_linking_already_scanned_guidance">Finish that link on another device, or stop it here and scan a new code.</string>
     <string name="error_linking_poll_budget_exhausted_title">Memry is checking with the server too often.</string>
     <string name="error_linking_poll_budget_exhausted_guidance">It will check again shortly. Nothing has been lost.</string>
+    <string name="error_linking_no_answer_title">Memry did not hear back about that code.</string>
+    <string name="error_linking_no_answer_guidance">Check your connection and that your other device still shows the code, then try again.</string>
+    <string name="error_linking_account_mismatch_title">This device is signed in to a different Memry account.</string>
+    <string name="error_linking_account_mismatch_guidance">The code came from a device on another account. Sign in here with that device\'s account, or show a code on a device signed in to this account.</string>
+    <string name="error_linking_code_taken_title">Another device already used that linking code.</string>
+    <string name="error_linking_code_taken_guidance">Show a new code on your other device and scan it.</string>
+    <string name="error_linking_code_inactive_title">That linking code is no longer active.</string>
+    <string name="error_linking_code_inactive_guidance">It was used, cancelled, or replaced by a newer one. Show a new code on your other device and scan it.</string>
 
     <!-- Sync -->
-    <string name="error_sync_locked_title">This %1$s holds no key for your account.</string>
-    <string name="error_sync_locked_guidance">Nothing has been lost. Unlock Memry on this %1$s before it can download your notes.</string>
+    <string name="error_sync_locked_title">This device holds no key for your account.</string>
+    <string name="error_sync_locked_guidance">Nothing has been lost. Unlock Memry on this device before it can download your notes.</string>
     <string name="error_sync_unknown_note_title">This vault has no record of that note.</string>
     <string name="error_sync_unknown_note_guidance">It may have been deleted on another device. Nothing else was changed.</string>
     <string name="error_sync_attachment_unverified_title">This attachment could not be verified.</string>
@@ -212,4 +245,8 @@
     <string name="error_sync_attachment_corrupt_guidance">The file was incomplete or damaged in transit. Try again.</string>
     <string name="error_sync_unsupported_crypto_version_title">This version of Memry is too old to read your synced data.</string>
     <string name="error_sync_unsupported_crypto_version_guidance">Update Memry from Google Play to continue syncing.</string>
+
+    <!-- Vault merge -->
+    <string name="error_vault_merge_blocked_title">“%1$s” has changes that have not synced yet.</string>
+    <string name="error_vault_merge_blocked_guidance">Try again once it has finished syncing. Nothing was moved.</string>
 </resources>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { AppNavigationCommandEvent } from '@memry/contracts/ipc-channels'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { windowApi } from '@/services/window-service'
 
 const BACK_BUTTON = 3
@@ -42,16 +42,15 @@ const startsPress = (stages: Map<number, PressStage>, type: string, button: numb
 }
 
 export const useMouseNavButtons = (): void => {
-  const { navBack, navForward, state } = useTabs()
-  const activeGroupId = state.activeGroupId
+  const { navBack, navForward } = useTabActions()
   const pressStagesRef = useRef(new Map<number, PressStage>())
 
   const navigate = useCallback(
     (command: AppNavigationCommandEvent): void => {
-      if (command.direction === 'back') navBack(activeGroupId)
-      else navForward(activeGroupId)
+      if (command.direction === 'back') navBack()
+      else navForward()
     },
-    [activeGroupId, navBack, navForward]
+    [navBack, navForward]
   )
 
   // WebView2 keeps the side buttons and browser keys from the window, so no `WM_APPCOMMAND`

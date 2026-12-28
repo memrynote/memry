@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Mapp utan namn</string>
+    <string name="folders_view_options">Visningsalternativ</string>
+    <string name="folders_sort_by">Sortera efter</string>
+    <string name="folders_group_by">Gruppera efter</string>
+    <string name="folders_group_none">Ingen</string>
+    <string name="folders_group_date">Datum</string>
+    <string name="folders_bucket_today">Idag</string>
+    <string name="folders_bucket_yesterday">Igår</string>
+    <string name="folders_bucket_previous_week">Föregående 7 dagar</string>
+    <string name="folders_bucket_previous_month">Föregående 30 dagar</string>
+    <string name="folders_bucket_older">Äldre</string>
+    <string name="folders_bucket_undated">Inget datum</string>
+    <string name="folders_empty_title">Den här mappen är tom</string>
+    <string name="folders_empty_body">Den innehåller inga anteckningar och inga mappar på den här enheten.</string>
+    <string name="folders_missing_title">Den här mappen finns inte i det här valvet</string>
+    <string name="folders_missing_body">Den kan ha tagits bort, eller så har den här enheten ingen uppgift om den.</string>
+    <string name="folders_name_field_label">Namn</string>
+    <string name="folders_new_inside_place">I %1$s.</string>
+    <string name="folders_rename_dialog_title">Byt namn på mapp</string>
+    <string name="folders_action_expand_subfolders">Expandera undermappar</string>
+    <string name="folders_action_collapse_subfolders">Komprimera undermappar</string>
+    <string name="folders_action_move_to">Flytta mappen till</string>
+    <string name="folders_action_delete">Radera mapp</string>
+    <string name="folders_delete_dialog_title">Radera %1$s?</string>
+    <string name="folders_delete_empty_message">Den försvinner från alla enheter på det här kontot.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">Dess %1$d anteckning försvinner också, på alla enheter på det här kontot.</item>
+        <item quantity="other">Dess %1$d anteckningar försvinner också, på alla enheter på det här kontot.</item>
+    </plurals>
+</resources>

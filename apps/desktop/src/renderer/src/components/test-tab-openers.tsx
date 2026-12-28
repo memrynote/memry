@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 
 /**
  * The e2e hooks that open a note or folder tab: `memry:test-open-note` and
@@ -9,7 +9,7 @@ import { useTabs } from '@/contexts/tabs'
  * the events are dropped, and the specs resend them until the tab shows.
  */
 export function TestTabOpeners(): null {
-  const { openTab } = useTabs()
+  const { openTab } = useTabActions()
 
   useEffect(() => {
     const openTestNote = (

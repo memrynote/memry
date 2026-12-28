@@ -22,8 +22,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        graph.activityHost.attach(this)
         if (savedInstanceState == null) {
             DebugFlags.apply(intent, graph)
+            if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+                intent.data?.let { graph.appLinks.accept(it) }
+            }
         }
         setContent {
             val appearance by graph.appearance.appearance.collectAsStateWithLifecycle()
@@ -39,5 +43,11 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         DebugFlags.apply(intent, graph)
+        intent.data?.let { graph.appLinks.accept(it) }
+    }
+
+    override fun onDestroy() {
+        graph.activityHost.detach(this)
+        super.onDestroy()
     }
 }

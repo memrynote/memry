@@ -56,6 +56,13 @@ jobs:
         # only the issues a PR introduces, not every pre-existing finding.
         with:
           fetch-depth: 0
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/marketing/**/*.gif
+            !/marketing/**/*.mp4
+            !/marketing/**/*.png
+            !/apps/ios/SpikeEvidence/**/*.png
 
       - uses: millionco/react-doctor@695e46eee203a5d1855020191aa7e9c010a1250e # v2.4.0
         with:

@@ -1,8 +1,8 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getFixedT } from 'i18next'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { PropertiesSettings } from './properties-section'
+import { PROPERTY_VIRTUALIZE_THRESHOLD, PropertiesSettings } from './properties-section'
 import { usePropertyDefinitions } from '@/hooks/use-property-definitions'
 import { commands } from '../../../../generated/bindings'
 import { renderWithProviders as render } from '@tests/utils/render'
@@ -18,7 +18,8 @@ const openTab = vi.fn()
 const closeSettings = vi.fn()
 
 vi.mock('@/contexts/tabs', () => ({
-  useTabs: () => ({ openTab })
+  useTabs: () => ({ openTab }),
+  useTabActions: () => ({ openTab })
 }))
 
 vi.mock('@/contexts/settings-modal-context', () => ({
@@ -343,5 +344,243 @@ describe('PropertiesSettings', () => {
     render(<PropertiesSettings />, { queryClient })
 
     expect(await within(row()).findByText('3 notes')).toBeInTheDocument()
+  })
+
+  it('keeps small lists inline without a nested scroll box and virtualizes lists over the threshold', () => {
+    const makeDefs = (count: number): ReturnType<typeof usePropertyDefinitions>['definitions'] =>
+      Array.from({ length: count }, (_, i) => ({
+        name: `prop_${String(i).padStart(3, '0')}`,
+        type: i % 2 === 0 ? 'select' : 'text',
+        options: i % 2 === 0 ? JSON.stringify([{ value: `Opt ${i}`, color: 'blue' }]) : null,
+        createdAt: '2026-01-01T00:00:00Z',
+        defaultValue: null,
+        color: null
+      }))
+
+    usePropertyDefinitionsMock.mockReturnValue({
+      definitions: makeDefs(PROPERTY_VIRTUALIZE_THRESHOLD),
+      isLoading: false,
+      error: null,
+      refresh,
+      getDefinition: vi.fn(),
+      createDefinition: vi.fn(),
+      updateDefinition: vi.fn()
+    })
+
+    const { container, rerender } = render(<PropertiesSettings />)
+    expect(screen.queryByTestId('properties-virtual-scroll')).toBeNull()
+    const card = container.querySelector('.rounded-xl.border')
+    expect(card?.className).not.toContain('overflow-y-auto')
+    expect(screen.getByText('prop_000')).toBeInTheDocument()
+    expect(screen.getByText('prop_039')).toBeInTheDocument()
+
+    usePropertyDefinitionsMock.mockReturnValue({
+      definitions: makeDefs(80),
+      isLoading: false,
+      error: null,
+      refresh,
+      getDefinition: vi.fn(),
+      createDefinition: vi.fn(),
+      updateDefinition: vi.fn()
+    })
+    rerender(<PropertiesSettings />)
+
+    const scrollBox = screen.getByTestId('properties-virtual-scroll')
+    expect(scrollBox.className).toContain('overflow-y-auto')
+    const renderedItems = scrollBox.querySelectorAll('[role="listitem"]')
+    expect(renderedItems.length).toBeGreaterThan(0)
+    expect(renderedItems.length).toBeLessThan(80)
+    expect(renderedItems[0].getAttribute('aria-setsize')).toBe('80')
+    expect(renderedItems[0].getAttribute('aria-posinset')).toBe('1')
+  })
+
+  it('measures expanded rows and scaled root fonts dynamically so virtualized rows never overlap', async () => {
+    const prevFontSize = document.documentElement.style.fontSize
+    document.documentElement.style.fontSize = '24px'
+
+    const offsetHeightDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (this.dataset.index === undefined) return 0
+        // Expanded row renders the "Used in" heading; collapsed rows are 66px at 24px font size.
+        return this.textContent?.includes('Used in') ? 220 : 66
+      }
+    })
+
+    try {
+      vi.mocked(commands.notesListNotesWithProperty).mockResolvedValue([])
+      const largeDefs = Array.from({ length: 60 }, (_, i) => ({
+        name: `prop_${String(i).padStart(3, '0')}`,
+        type: 'select',
+        options: JSON.stringify([{ value: `Opt ${i}`, color: 'blue' }]),
+        createdAt: '2026-01-01T00:00:00Z',
+        defaultValue: null,
+        color: null
+      }))
+      usePropertyDefinitionsMock.mockReturnValue({
+        definitions: largeDefs,
+        isLoading: false,
+        error: null,
+        refresh,
+        getDefinition: vi.fn(),
+        createDefinition: vi.fn(),
+        updateDefinition: vi.fn()
+      })
+
+      render(<PropertiesSettings />)
+      const scrollBox = screen.getByTestId('properties-virtual-scroll')
+      const row1Before = scrollBox.querySelector<HTMLElement>('[data-index="1"]')
+      expect(row1Before?.style.transform).toBe('translateY(66px)')
+
+      await userEvent.click(screen.getByText('prop_000'))
+
+      const row1After = scrollBox.querySelector<HTMLElement>('[data-index="1"]')
+      expect(row1After?.style.transform).toBe('translateY(220px)')
+    } finally {
+      document.documentElement.style.fontSize = prevFontSize
+      if (offsetHeightDesc) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offsetHeightDesc)
+      }
+    }
+  })
+
+  it('preserves scroll offset via initialOffset when crossing the virtualization threshold', () => {
+    const makeDefs = (count: number): ReturnType<typeof usePropertyDefinitions>['definitions'] =>
+      Array.from({ length: count }, (_, i) => ({
+        name: `prop_${String(i).padStart(3, '0')}`,
+        type: 'text',
+        options: null,
+        createdAt: '2026-01-01T00:00:00Z',
+        defaultValue: null,
+        color: null
+      }))
+
+    usePropertyDefinitionsMock.mockReturnValue({
+      definitions: makeDefs(35),
+      isLoading: false,
+      error: null,
+      refresh,
+      getDefinition: vi.fn(),
+      createDefinition: vi.fn(),
+      updateDefinition: vi.fn()
+    })
+
+    const { container, rerender } = render(<PropertiesSettings />)
+    const card = container.querySelector('.rounded-xl.border') as HTMLElement
+    card.scrollTop = 440
+
+    usePropertyDefinitionsMock.mockReturnValue({
+      definitions: makeDefs(80),
+      isLoading: false,
+      error: null,
+      refresh,
+      getDefinition: vi.fn(),
+      createDefinition: vi.fn(),
+      updateDefinition: vi.fn()
+    })
+    rerender(<PropertiesSettings />)
+
+    const scrollBox = screen.getByTestId('properties-virtual-scroll')
+    const indices = Array.from(scrollBox.querySelectorAll<HTMLElement>('[data-index]')).map((el) =>
+      Number(el.dataset.index)
+    )
+    expect(indices).toContain(10)
+    expect(indices).not.toContain(0)
+  })
+
+  it('mounts row actions DropdownMenu lazily, deletes on confirm, and restores focus on Escape only', async () => {
+    vi.mocked(commands.notesDeletePropertyDefinition).mockResolvedValue(undefined as never)
+    render(<PropertiesSettings />)
+
+    const trigger = screen.getByRole('button', { name: 'Actions for Stage' })
+    expect(trigger).toHaveAttribute('aria-haspopup', 'menu')
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('menu')).toBeNull()
+
+    // Open menu via click, then dismiss with Escape -> focus returns to trigger.
+    await userEvent.click(trigger)
+    expect(await screen.findByRole('menu')).toBeInTheDocument()
+    // Clicking the trigger must not expand the accordion.
+    expect(screen.queryByText('Draft')).toBeNull()
+
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Actions for Stage' }))
+
+    // Re-open and focus an outside element -> outside interaction must not steal focus back.
+    await userEvent.click(screen.getByRole('button', { name: 'Actions for Stage' }))
+    expect(await screen.findByRole('menu')).toBeInTheDocument()
+    const searchInput = screen.getByPlaceholderText('Filter properties...')
+    act(() => {
+      fireEvent.pointerDown(searchInput)
+      searchInput.focus()
+    })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    expect(document.activeElement).not.toBe(
+      screen.getByRole('button', { name: 'Actions for Stage' })
+    )
+
+    // Re-open and delete the property through the confirmation dialog.
+    await userEvent.click(screen.getByRole('button', { name: 'Actions for Stage' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete property' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+
+    await waitFor(() =>
+      expect(commands.notesDeletePropertyDefinition).toHaveBeenCalledWith('Stage')
+    )
+  })
+
+  it('caches parsed JSON options across search typing and tolerates invalid JSON options', () => {
+    const defs: ReturnType<typeof usePropertyDefinitions>['definitions'] = [
+      {
+        name: 'Broken',
+        type: 'select',
+        options: '{not valid json',
+        createdAt: '2026-01-01T00:00:00Z',
+        defaultValue: null,
+        color: null
+      },
+      ...Array.from({ length: 15 }, (_, i) => ({
+        name: `Status_${i}`,
+        type: 'status',
+        options: JSON.stringify({
+          categories: {
+            todo: { label: 'To do', options: [{ value: `A_${i}`, color: 'gray' }] },
+            in_progress: { label: 'Doing', options: [{ value: `B_${i}`, color: 'blue' }] },
+            done: { label: 'Done', options: [{ value: `C_${i}`, color: 'green' }] }
+          }
+        }),
+        createdAt: '2026-01-01T00:00:00Z',
+        defaultValue: null,
+        color: null
+      }))
+    ]
+    usePropertyDefinitionsMock.mockReturnValue({
+      definitions: defs,
+      isLoading: false,
+      error: null,
+      refresh,
+      getDefinition: vi.fn(),
+      createDefinition: vi.fn(),
+      updateDefinition: vi.fn()
+    })
+
+    const parseSpy = vi.spyOn(JSON, 'parse')
+    render(<PropertiesSettings />)
+
+    // Invalid JSON falls back safely to 0 options.
+    const brokenRow = screen.getByText('Broken').closest('div')?.parentElement as HTMLElement
+    expect(within(brokenRow).getByText('0 options')).toBeInTheDocument()
+    // Each of the 16 option-bearing defs is parsed once (not 2x per status def).
+    expect(parseSpy).toHaveBeenCalledTimes(16)
+
+    parseSpy.mockClear()
+    const input = screen.getByPlaceholderText('Filter properties...')
+    for (const q of ['s', 'st', 'sta', 'stat', 'statu', 'status', '']) {
+      fireEvent.change(input, { target: { value: q } })
+    }
+    expect(parseSpy).not.toHaveBeenCalled()
+    parseSpy.mockRestore()
   })
 })

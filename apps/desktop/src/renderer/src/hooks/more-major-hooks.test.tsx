@@ -4,7 +4,6 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  activeItem: vi.fn(),
   getMonthEntries: vi.fn(),
   getYearStats: vi.fn(),
   invalidatePredicate: vi.fn(),
@@ -83,46 +82,45 @@ vi.mock('@/services/tasks-service', () => ({
   }
 }))
 
+const mockTabState = {
+  // useOpenTarget reads the layout to find the pane beside this one.
+  layout: { type: 'leaf', tabGroupId: 'group-1' },
+  activeGroupId: 'group-1',
+  tabGroups: {
+    'group-1': {
+      id: 'group-1',
+      activeTabId: 'tab-note',
+      tabs: [
+        {
+          id: 'tab-note',
+          type: 'note',
+          path: '/notes/a.md',
+          entityId: 'note-a',
+          isPreview: true
+        },
+        { id: 'tab-tasks', type: 'tasks', path: '/tasks', isPreview: false }
+      ]
+    },
+    'group-2': {
+      id: 'group-2',
+      activeTabId: null,
+      tabs: [{ id: 'tab-folder', type: 'folder', path: '/folder', entityId: 'folder-1' }]
+    }
+  }
+}
+
 vi.mock('@/contexts/tabs', () => ({
   useTabActions: () => ({
     dispatch: mocks.tabsDispatch,
     openTab: mocks.openTab,
     setActiveTab: mocks.setActiveTab,
-    splitView: mocks.splitView
+    splitView: mocks.splitView,
+    getState: () => mockTabState
   }),
   useTabSettings: () => ({ restoreSessionOnStart: true, tabCloseButton: 'hover' }),
   useTabs: () => ({
-    state: {
-      // useOpenTarget reads the layout to find the pane beside this one.
-      layout: { type: 'leaf', tabGroupId: 'group-1' },
-      activeGroupId: 'group-1',
-      tabGroups: {
-        'group-1': {
-          id: 'group-1',
-          activeTabId: 'tab-note',
-          tabs: [
-            {
-              id: 'tab-note',
-              type: 'note',
-              path: '/notes/a.md',
-              entityId: 'note-a',
-              isPreview: true
-            },
-            { id: 'tab-tasks', type: 'tasks', path: '/tasks', isPreview: false }
-          ]
-        },
-        'group-2': {
-          id: 'group-2',
-          activeTabId: null,
-          tabs: [{ id: 'tab-folder', type: 'folder', path: '/folder', entityId: 'folder-1' }]
-        }
-      }
-    }
+    state: mockTabState
   })
-}))
-
-vi.mock('./use-is-item-active', () => ({
-  useIsItemActive: () => mocks.activeItem
 }))
 
 vi.mock('@/contexts/settings-modal-context', () => ({
@@ -250,7 +248,6 @@ describe('more major hooks coverage', () => {
     result.current.copyItemLink({ type: 'note', title: 'A', path: '/notes/a.md' } as never)
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('memry:///notes/a.md')
     expect(result.current.isOpenInTab(noteItem)).toBe(true)
-    expect(result.current.isActiveItem).toBe(mocks.activeItem)
   })
 
   it('finds and matches existing tabs by singleton, entity, and path', () => {

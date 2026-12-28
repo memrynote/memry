@@ -14,6 +14,11 @@ class LogTest {
         log.notice("with count", LogDetail.Count(12))
         log.notice("with ms", LogDetail.Milliseconds(450L))
         log.notice("with status", LogDetail.Status(503))
+        log.notice(
+            "with metrics",
+            LogDetail.Metric(MetricName("bodies_owed"), 4L),
+            LogDetail.Metric(MetricName("elevated"), 1L)
+        )
 
         assertEquals(
             listOf(
@@ -21,7 +26,8 @@ class LogTest {
                 LogLevel.NOTICE to "with code [code=api.rateLimited]",
                 LogLevel.NOTICE to "with count [count=12]",
                 LogLevel.NOTICE to "with ms [ms=450]",
-                LogLevel.NOTICE to "with status [status=503]"
+                LogLevel.NOTICE to "with status [status=503]",
+                LogLevel.NOTICE to "with metrics [bodies_owed=4 elevated=1]"
             ),
             lines
         )

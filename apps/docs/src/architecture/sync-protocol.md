@@ -1596,20 +1596,25 @@ route answers 404, and the device asks `POST /sync/crdt/updates/batch` instead.
 ### Native OAuth on mobile
 
 `GET /auth/oauth/google` starts the browser flow and only accepts a `redirect_uri` that is a
-`127.0.0.1` loopback (the desktop app) or the configured web origin. iOS has neither, so mobile does
-not use it. The app signs in with Google's own SDK and posts the resulting ID token to
-`POST /auth/oauth/google/native`, which skips the authorization-code exchange and rejoins the
-browser flow at token validation. Everything after that point — user lookup, entitlement, setup
-token, analytics — is the same code path, so the two entry points cannot drift into two account
-models.
+`127.0.0.1` loopback (the desktop app) or the configured web origin. Mobile apps do not use that
+route. The iOS app obtains a Google ID token through an authorization-code exchange with PKCE in
+`ASWebAuthenticationSession`, and the Android app obtains one through Credential Manager. Both
+post the resulting ID token to `POST /auth/oauth/google/native`, which skips the server-side
+authorization-code exchange and rejoins the browser flow at token validation. Everything after that
+point (user lookup, entitlement, setup token, and analytics) runs through the same code path, so
+the two entry points cannot drift into two account models.
 
 Two consequences worth knowing:
 
-- The route validates the ID token against `GOOGLE_IOS_CLIENT_ID`. When that binding is unset it
-  answers `501` rather than falling back to the web client, because validating against the wrong
-  audience would accept a token minted for a different application.
-- The client ids are also what gate the button. A mobile build without them omits the Google option
-  from the sign-in screen entirely rather than showing one that fails when tapped.
+- The route validates the ID token against the configured mobile client audiences:
+  `GOOGLE_IOS_CLIENT_ID` for iOS and `GOOGLE_ANDROID_SERVER_CLIENT_ID` for Android. It does not
+  pick the audience from `x-memry-client`, because a malformed client header reads as absent and
+  sign-in must not depend on it. When neither binding is set, the route answers `501` rather than
+  falling back to the web client, because validating against the wrong audience would accept a
+  token minted for a different application.
+- A mobile build without a configured client id still shows the Google button on the sign-in
+  screen. Pressing it explains that Google sign-in is unavailable in that build and directs the
+  user to email sign-in.
 
 ### Snapshot revisions
 

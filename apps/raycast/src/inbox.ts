@@ -1,5 +1,6 @@
 import type { Cli } from "./cli/locate";
 import { runMemry } from "./cli/run";
+import { fields } from "./model/fields";
 import { parseFiled, parseFolders, parseFolderSuggestions } from "./model/filing";
 import type { Filed, FolderSuggestion } from "./model/filing";
 import { parseInboxList } from "./model/inbox-item";
@@ -11,12 +12,51 @@ export type InboxView = (typeof INBOX_VIEWS)[number];
 
 export const inboxView = (value: unknown): InboxView | undefined => INBOX_VIEWS.find((view) => view === value);
 
+/** Maximum page size `inbox archived --limit` accepts (`crates/memrynote-cli/src/inbox_reads.rs`). */
+const ARCHIVED_PAGE_SIZE = 200;
+/** Cap concurrent `inbox archived` page spawns on very large archives. */
+const ARCHIVED_CONCURRENCY = 4;
+
 /**
- * Every capture, filed ones included: `inbox list` leaves out only what its flags exclude, so the
- * three views split one answer.
+ * Reads captures for `view` without transferring rows belonging to other views:
+ * - `"inbox"`: active captures only (`inbox list`, excluding archived and snoozed).
+ * - `"snoozed"`: snoozed captures only (`inbox snoozed`).
+ * - `"archived"`: archived captures only (`inbox archived`, paginated past 200).
+ * - omitted: every capture across all views (`inbox list --archived --include-snoozed`).
  */
-export async function listInbox(cli: Cli): Promise<InboxItem[]> {
+export async function listInbox(cli: Cli, view?: InboxView): Promise<InboxItem[]> {
+  if (view === "inbox") return parseInboxList(await runMemry(cli, ["inbox", "list"]));
+  if (view === "snoozed") return parseInboxList(await runMemry(cli, ["inbox", "snoozed"]));
+  if (view === "archived") return listArchived(cli);
   return parseInboxList(await runMemry(cli, ["inbox", "list", "--archived", "--include-snoozed"]));
+}
+
+async function listArchived(cli: Cli): Promise<InboxItem[]> {
+  const first = await runMemry(cli, ["inbox", "archived", "--limit", String(ARCHIVED_PAGE_SIZE)]);
+  const items = parseInboxList(first);
+  const meta = fields(first);
+  const total = meta.get("total");
+  if (meta.get("hasMore") !== true || typeof total !== "number" || !Number.isFinite(total) || total <= items.length) {
+    return items;
+  }
+  const offsets: number[] = [];
+  for (let offset = items.length; offset < total; offset += ARCHIVED_PAGE_SIZE) offsets.push(offset);
+  const seen = new Set(items.map((entry) => entry.id));
+  const combined = [...items];
+  for (let start = 0; start < offsets.length; start += ARCHIVED_CONCURRENCY) {
+    const batch = offsets.slice(start, start + ARCHIVED_CONCURRENCY);
+    const pages = await Promise.all(
+      batch.map((offset) =>
+        runMemry(cli, ["inbox", "archived", "--limit", String(ARCHIVED_PAGE_SIZE), "--offset", String(offset)]),
+      ),
+    );
+    for (const entry of pages.flatMap(parseInboxList)) {
+      if (seen.has(entry.id)) continue;
+      seen.add(entry.id);
+      combined.push(entry);
+    }
+  }
+  return combined;
 }
 
 /**

@@ -100,6 +100,7 @@ async fn at_most_four_chunks_run_at_once() {
             status: LastRunStatus::Writing,
             note_id: Some(id.clone()),
             pause_reason: None,
+            pause_detail: None,
         }
     );
     // One finishes, and the fifth takes its slot.
@@ -186,6 +187,7 @@ async fn a_failed_chunk_waits_for_a_retry() {
             status: LastRunStatus::Failed,
             note_id: Some(id.clone()),
             pause_reason: None,
+            pause_detail: None,
         }
     );
 

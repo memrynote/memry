@@ -4,6 +4,7 @@ import {
   PROBE_PORTS,
   captureHeaders,
   claimToken,
+  createPortProber,
   getTags,
   getFolders,
   pairRequestUrl,
@@ -14,7 +15,8 @@ import {
   postRevoke,
   probeServer,
   requestPair,
-  revokeUrl
+  revokeUrl,
+  type PortCacheStore
 } from './capture-client'
 
 const draft: ArticleCapture = {
@@ -219,6 +221,298 @@ describe('probeServer with an explicit port list', () => {
     ) as unknown as typeof fetch
     const found = await probeServer(fetchFn, [9000, 9001])
     expect(found?.port).toBe(9001)
+  })
+
+  test('breaks ties deterministically in favor of the lowest port even when a higher port responds faster', async () => {
+    const fetchFn = vi.fn(async (url: string) => {
+      if (url === pingUrl(7854)) {
+        return ok({ app: 'memry', paired: true, version: '1' })
+      }
+      if (url === pingUrl(7850)) {
+        await new Promise((r) => setTimeout(r, 15))
+        return ok({ app: 'memry', paired: true, version: '1' })
+      }
+      throw new Error('ECONNREFUSED')
+    }) as unknown as typeof fetch
+
+    const found = await probeServer(fetchFn)
+    expect(found?.port).toBe(7850)
+  })
+
+  test('aborts lower-priority in-flight requests once a higher-priority port responds', async () => {
+    const signals = new Map<string, AbortSignal>()
+    const fetchFn = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.signal) signals.set(url, init.signal)
+      if (url === pingUrl(7849)) {
+        return ok({ app: 'memry', paired: true, version: '1' })
+      }
+      return await new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+      })
+    }) as unknown as typeof fetch
+
+    const found = await probeServer(fetchFn)
+    expect(found?.port).toBe(7849)
+    for (const port of PROBE_PORTS.slice(1)) {
+      expect(signals.get(pingUrl(port))?.aborted).toBe(true)
+    }
+  })
+
+  test('deduplicates repeated ports while keeping priority order', async () => {
+    const calls: string[] = []
+    const fetchFn = vi.fn(async (url: string) => {
+      calls.push(url)
+      if (url === pingUrl(7851)) return ok({ app: 'memry', paired: true, version: '1' })
+      throw new Error('ECONNREFUSED')
+    }) as unknown as typeof fetch
+
+    const found = await probeServer(fetchFn, [7849, 7849, 7851, 7851])
+    expect(found?.port).toBe(7851)
+    expect(calls).toEqual([pingUrl(7849), pingUrl(7851)])
+  })
+})
+
+describe('createPortProber', () => {
+  function memoryStore(initial: number | null = null): PortCacheStore & { value: number | null } {
+    const store = {
+      value: initial,
+      async get() {
+        return store.value
+      },
+      async set(port: number | null) {
+        store.value = port
+      }
+    }
+    return store
+  }
+
+  test('caches the live fallback port and hits it in one fetch on subsequent probes', async () => {
+    const requested: string[] = []
+    const fetchFn = vi.fn(async (url: string) => {
+      requested.push(url)
+      if (url === pingUrl(7854)) return ok({ app: 'memry', paired: true, version: '1' })
+      throw new Error('ECONNREFUSED')
+    }) as unknown as typeof fetch
+
+    const store = memoryStore()
+    const prober = createPortProber({ fetchFn, cacheStore: store })
+
+    const first = await prober.probe()
+    expect(first?.port).toBe(7854)
+    expect(store.value).toBe(7854)
+
+    requested.length = 0
+    const second = await prober.probe()
+    expect(second?.port).toBe(7854)
+    expect(requested).toEqual([pingUrl(7854)])
+  })
+
+  test('hydrates the cached port from session storage across service worker restarts', async () => {
+    const requested: string[] = []
+    const fetchFn = vi.fn(async (url: string) => {
+      requested.push(url)
+      if (url === pingUrl(7855)) return ok({ app: 'memry', paired: true, version: '1' })
+      throw new Error('ECONNREFUSED')
+    }) as unknown as typeof fetch
+
+    const store = memoryStore(7855)
+    const prober = createPortProber({ fetchFn, cacheStore: store })
+
+    const found = await prober.probe()
+    expect(found?.port).toBe(7855)
+    expect(requested).toEqual([pingUrl(7855)])
+  })
+
+  test('fails over cleanly when desktop restarts and moves from port A to port B', async () => {
+    let livePort: number | null = 7854
+    const requested: string[] = []
+    const fetchFn = vi.fn(async (url: string) => {
+      requested.push(url)
+      if (livePort !== null && url === pingUrl(livePort)) {
+        return ok({ app: 'memry', paired: true, version: '1' })
+      }
+      throw new Error('ECONNREFUSED')
+    }) as unknown as typeof fetch
+
+    const store = memoryStore()
+    const prober = createPortProber({ fetchFn, cacheStore: store })
+
+    expect((await prober.probe())?.port).toBe(7854)
+    expect(store.value).toBe(7854)
+
+    // Desktop restarts on a different port.
+    livePort = 7851
+    requested.length = 0
+    expect((await prober.probe())?.port).toBe(7851)
+    expect(store.value).toBe(7851)
+    // Stale port 7854 is tried once first, then skipped in the remaining scan.
+    expect(requested.filter((u) => u === pingUrl(7854))).toHaveLength(1)
+
+    // Next probe hits the new cached port in a single fetch.
+    requested.length = 0
+    expect((await prober.probe())?.port).toBe(7851)
+    expect(requested).toEqual([pingUrl(7851)])
+  })
+
+  test('coalesces concurrent probes into a single network round trip', async () => {
+    const requested: string[] = []
+    const fetchFn = vi.fn(async (url: string) => {
+      requested.push(url)
+      await new Promise((r) => setTimeout(r, 10))
+      if (url === pingUrl(7852)) return ok({ app: 'memry', paired: true, version: '1' })
+      throw new Error('ECONNREFUSED')
+    }) as unknown as typeof fetch
+
+    const store = memoryStore(7852)
+    const prober = createPortProber({ fetchFn, cacheStore: store })
+
+    const [a, b, c] = await Promise.all([prober.probe(), prober.probe(), prober.probe()])
+    expect(a?.port).toBe(7852)
+    expect(b?.port).toBe(7852)
+    expect(c?.port).toBe(7852)
+    expect(requested).toEqual([pingUrl(7852)])
+  })
+
+  test('negative-caches app-closed briefly while allowing immediate retry on fresh probe', async () => {
+    let livePort: number | null = null
+    let currentTime = 1_000
+    const requested: string[] = []
+    const fetchFn = vi.fn(async (url: string) => {
+      requested.push(url)
+      if (livePort !== null && url === pingUrl(livePort)) {
+        return ok({ app: 'memry', paired: true, version: '1' })
+      }
+      throw new Error('ECONNREFUSED')
+    }) as unknown as typeof fetch
+
+    const store = memoryStore(7854)
+    const prober = createPortProber({
+      fetchFn,
+      cacheStore: store,
+      negativeCacheTtlMs: 2_000,
+      now: () => currentTime
+    })
+
+    // App is closed: full scan fails, clears stale session cache.
+    expect(await prober.probe()).toBeNull()
+    expect(store.value).toBeNull()
+    expect(requested).toHaveLength(PROBE_PORTS.length)
+
+    // Rapid passive reopen within TTL hits negative cache with 0 fetches.
+    requested.length = 0
+    currentTime += 500
+    expect(await prober.probe()).toBeNull()
+    expect(requested).toHaveLength(0)
+
+    // Desktop starts; explicit fresh probe (Save / Retry) bypasses negative cache immediately.
+    livePort = 7849
+    const found = await prober.probe({ fresh: true })
+    expect(found?.port).toBe(7849)
+    expect(store.value).toBe(7849)
+  })
+
+  test('expires negative cache after TTL and respects override port changes', async () => {
+    let livePort: number | null = null
+    let overridePort: number | null = null
+    let currentTime = 5_000
+    const requested: string[] = []
+    const fetchFn = vi.fn(async (url: string) => {
+      requested.push(url)
+      if (livePort !== null && url === pingUrl(livePort)) {
+        return ok({ app: 'memry', paired: true, version: '1' })
+      }
+      throw new Error('ECONNREFUSED')
+    }) as unknown as typeof fetch
+
+    const store = memoryStore()
+    const prober = createPortProber({
+      fetchFn,
+      cacheStore: store,
+      getOverridePort: async () => overridePort,
+      negativeCacheTtlMs: 2_000,
+      now: () => currentTime
+    })
+
+    expect(await prober.probe()).toBeNull()
+
+    // Changing override port bypasses previous negative cache and tries override first.
+    overridePort = 9100
+    livePort = 9100
+    requested.length = 0
+    expect((await prober.probe())?.port).toBe(9100)
+    expect(requested).toEqual([pingUrl(9100)])
+
+    // Clearing override ignores out-of-range cached port 9100 and scans PROBE_PORTS.
+    overridePort = null
+    livePort = 7850
+    requested.length = 0
+    expect((await prober.probe())?.port).toBe(7850)
+    expect(requested).not.toContain(pingUrl(9100))
+
+    // App closes, negative cache expires after TTL.
+    livePort = null
+    expect(await prober.probe()).toBeNull()
+    currentTime += 2_001
+    livePort = 7853
+    expect((await prober.probe())?.port).toBe(7853)
+  })
+
+  test('fresh probe bypasses a stale non-fresh in-flight probe and ignores its late null settlement', async () => {
+    let livePort: number | null = null
+    let markStaleInFlight: () => void = () => {}
+    const staleInFlight = new Promise<void>((resolve) => {
+      markStaleInFlight = resolve
+    })
+    let releaseStaleProbe: () => void = () => {}
+    const staleGate = new Promise<void>((resolve) => {
+      releaseStaleProbe = resolve
+    })
+    let stalePendingCalls = 0
+    const requested: string[] = []
+
+    const fetchFn = vi.fn(async (url: string) => {
+      requested.push(url)
+      if (livePort !== null && url === pingUrl(livePort)) {
+        return ok({ app: 'memry', paired: true, version: '1' })
+      }
+      // Hold port 7850 on the initial non-fresh scan after 7849 has already been
+      // probed so it remains in flight while the user clicks Send (`fresh: true`).
+      if (livePort === null && url === pingUrl(7850) && stalePendingCalls === 0) {
+        stalePendingCalls++
+        markStaleInFlight()
+        await staleGate
+      }
+      throw new Error('ECONNREFUSED')
+    }) as unknown as typeof fetch
+
+    const store = memoryStore()
+    const prober = createPortProber({
+      fetchFn,
+      cacheStore: store,
+      negativeCacheTtlMs: 2_000,
+      now: () => 10_000
+    })
+
+    // Start a passive probe while desktop is closed and wait until it is mid-scan.
+    const stalePromise = prober.probe()
+    await staleInFlight
+
+    // Desktop comes up on 7849; user explicitly saves (`fresh: true`).
+    livePort = 7849
+    const freshResult = await prober.probe({ fresh: true })
+    expect(freshResult?.port).toBe(7849)
+    expect(store.value).toBe(7849)
+
+    // The slower older probe now settles null; it must not clear cachedPort or poison negative cache.
+    releaseStaleProbe()
+    expect(await stalePromise).toBeNull()
+    expect(store.value).toBe(7849)
+
+    // Next passive probe still hits cached 7849 in a single fetch.
+    requested.length = 0
+    const next = await prober.probe()
+    expect(next?.port).toBe(7849)
+    expect(requested).toEqual([pingUrl(7849)])
   })
 })
 

@@ -96,6 +96,11 @@ class VaultFiles(
 
     fun vaultsDirectory(): File = paths.vaults
 
+    fun signOutMarker(): File {
+        hardenDirectory(paths.root)
+        return File(paths.root, SIGN_OUT_MARKER_NAME)
+    }
+
     fun vaultDirectory(vaultId: String): File {
         if (vaultId in INVALID_VAULT_IDS || '/' in vaultId || '\u0000' in vaultId) {
             throw failure("the vault identifier is not a usable path component")
@@ -108,15 +113,17 @@ class VaultFiles(
         val opened = open(directory)
         val dataDb = File(directory, DATA_DATABASE_NAME)
         val indexDb = File(directory, INDEX_DATABASE_NAME)
-        if (!attributes.exists(dataDb) || !attributes.exists(indexDb)) {
+        val hasDataDb = attributes.exists(dataDb)
+        val hasIndexDb = attributes.exists(indexDb)
+        if (!hasDataDb && !hasIndexDb) {
             throw failure("the open created no database")
         }
         val confirmed = buildList {
             add(directory)
             val images = File(directory, IMAGES_DIRECTORY_NAME)
             if (attributes.exists(images)) add(images)
-            add(dataDb)
-            add(indexDb)
+            if (hasDataDb) add(dataDb)
+            if (hasIndexDb) add(indexDb)
             val vectorsDb = File(directory, VECTOR_DATABASE_NAME)
             if (attributes.exists(vectorsDb)) add(vectorsDb)
         }
@@ -163,6 +170,7 @@ class VaultFiles(
         const val INDEX_DATABASE_NAME = "index.db"
         const val VECTOR_DATABASE_NAME = "vectors.db"
         const val IMAGES_DIRECTORY_NAME = "images"
+        const val SIGN_OUT_MARKER_NAME = "signed-out"
         private val INVALID_VAULT_IDS = setOf("", ".", "..")
 
         private fun failure(what: String): StorageException.Failed = StorageException.Failed(what)

@@ -33,7 +33,7 @@ const NAME_REQUIRED: &str = "Template name is required";
 /// The [`WRITES`] run on the domain open ([`write`]), the rest on a read open ([`read`]).
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     if WRITES.contains(&parsed.subcommand.as_deref().unwrap_or_default()) {
-        Opener::Domain(write)
+        Opener::domain(write)
     } else {
         Opener::Read(read)
     }

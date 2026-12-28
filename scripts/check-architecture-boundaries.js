@@ -13,9 +13,8 @@ const clientSkippedDirs = new Set(['node_modules', 'assets', 'scripts', 'dist', 
 // transitively through workspace packages — may import either.
 //
 // The browser extension and the landing site are the remaining seeds. The
-// extension pulls in packages/article-extract, which the iOS app also bundles
-// for JavaScriptCore (scripts/generate-ios-article-extract.mjs), so a node
-// builtin there breaks two clients. The rule has outlived two seeds already
+// extension pulls in packages/article-extract, so a node builtin there breaks
+// the extension. The rule has outlived two seeds already
 // (the React Native shell and the WebView editor bundle), which is why the walk
 // is seeded by list and each root is skipped when absent.
 const nonNodeClientRoots = [

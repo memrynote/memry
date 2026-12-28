@@ -301,8 +301,10 @@ fn book_title(library: &Library, state: &RunState, book_id: i64) -> Result<Optio
     let Some(link) = link.filter(|link| link.state == LinkState::Linked) else {
         return Ok(None);
     };
-    let note = read::get(&library.open, &link.note_id, None).map_err(|e| e.to_string())?;
-    Ok(note.map(|note| note.title))
+    let mut resolved =
+        read::titles_and_file_titles(&library.open, std::slice::from_ref(&link.note_id), &[])
+            .map_err(|e| e.to_string())?;
+    Ok(resolved.notes.remove(&link.note_id))
 }
 
 /// `FlushOptions`.

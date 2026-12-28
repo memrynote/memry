@@ -39,6 +39,30 @@ data class UserFacingError(
         get() = if (guidance == null) title else "$title $guidance"
 }
 
+class VaultPlanFullException(val vaultName: String) : Exception() {
+    override fun equals(other: Any?): Boolean = other is VaultPlanFullException && other.vaultName == vaultName
+
+    override fun hashCode(): Int = vaultName.hashCode()
+
+    companion object {
+        private const val SYNC_VAULT_LIMIT_EXCEEDED = "SYNC_VAULT_LIMIT_EXCEEDED"
+
+        fun naming(vaultName: String, error: Throwable): Throwable {
+            val api =
+                when (error) {
+                    is ApiException -> error
+                    is SyncException.Api -> error.source
+                    else -> null
+                }
+            return if (api is ApiException.PaymentRequired && api.code == SYNC_VAULT_LIMIT_EXCEEDED) {
+                VaultPlanFullException(vaultName)
+            } else {
+                error
+            }
+        }
+    }
+}
+
 fun interface ErrorStrings {
     fun get(@StringRes id: Int, vararg args: Any): String
 
@@ -58,11 +82,7 @@ class AndroidErrorStrings(private val context: Context) : ErrorStrings {
 }
 
 @Suppress("TooManyFunctions")
-class ErrorMapping(
-    internal val strings: ErrorStrings,
-    internal val device: ThisDevice,
-    private val log: Log = Log.core
-) {
+class ErrorMapping(internal val strings: ErrorStrings, private val log: Log = Log.core) {
     val cancelled: UserFacingError
         get() =
             copy(
@@ -82,6 +102,22 @@ class ErrorMapping(
                 recourse = UserFacingError.Recourse.RETRY
             )
 
+    val linkingNoAnswer: UserFacingError
+        get() =
+            copy(
+                code = ErrorCode("linking.noAnswer"),
+                title = strings.get(R.string.error_linking_no_answer_title),
+                guidance = strings.get(R.string.error_linking_no_answer_guidance),
+                recourse = UserFacingError.Recourse.RETRY
+            )
+
+    fun vaultMergeBlocked(targetName: String): UserFacingError = copy(
+        code = ErrorCode("vault.mergeBlocked"),
+        title = strings.get(R.string.error_vault_merge_blocked_title, targetName),
+        guidance = strings.get(R.string.error_vault_merge_blocked_guidance),
+        recourse = UserFacingError.Recourse.RETRY
+    )
+
     internal fun copy(
         code: ErrorCode,
         title: String,
@@ -97,6 +133,9 @@ class ErrorMapping(
     )
 
     fun userFacing(error: Throwable): UserFacingError {
+        if (error is VaultPlanFullException) {
+            return userFacing(error)
+        }
         val mapped = mappedCoreError(error) ?: mappedSeamError(error)
         return when {
             mapped != null -> mapped
@@ -139,14 +178,14 @@ class ErrorMapping(
             copy(
                 ErrorCode("crypto.invalidLength"),
                 strings.get(R.string.error_crypto_invalid_length_title),
-                strings.get(R.string.error_crypto_invalid_length_guidance, device.noun)
+                strings.get(R.string.error_crypto_invalid_length_guidance)
             )
 
         is CryptoException.InvalidParameter ->
             copy(
                 ErrorCode("crypto.invalidParameter"),
                 strings.get(R.string.error_crypto_invalid_parameter_title),
-                strings.get(R.string.error_crypto_invalid_parameter_guidance, device.noun)
+                strings.get(R.string.error_crypto_invalid_parameter_guidance)
             )
 
         is CryptoException.DecryptionFailed ->
@@ -167,7 +206,7 @@ class ErrorMapping(
         is CryptoException.OutOfMemory ->
             copy(
                 ErrorCode("crypto.outOfMemory"),
-                strings.get(R.string.error_crypto_out_of_memory_title, device.noun),
+                strings.get(R.string.error_crypto_out_of_memory_title),
                 strings.get(R.string.error_crypto_out_of_memory_guidance),
                 UserFacingError.Recourse.RETRY
             )
@@ -176,14 +215,14 @@ class ErrorMapping(
             copy(
                 ErrorCode("crypto.invalidBase64"),
                 strings.get(R.string.error_crypto_invalid_base64_title),
-                strings.get(R.string.error_crypto_invalid_base64_guidance, device.noun)
+                strings.get(R.string.error_crypto_invalid_base64_guidance)
             )
 
         is CryptoException.InvalidHex ->
             copy(
                 ErrorCode("crypto.invalidHex"),
                 strings.get(R.string.error_crypto_invalid_hex_title),
-                strings.get(R.string.error_crypto_invalid_hex_guidance, device.noun)
+                strings.get(R.string.error_crypto_invalid_hex_guidance)
             )
     }
 
@@ -243,7 +282,7 @@ class ErrorMapping(
             copy(
                 ErrorCode("cbor.unencodable"),
                 strings.get(R.string.error_cbor_unencodable_title),
-                strings.get(R.string.error_cbor_unencodable_guidance, device.noun)
+                strings.get(R.string.error_cbor_unencodable_guidance)
             )
 
         is CborException.Malformed ->
@@ -267,7 +306,7 @@ class ErrorMapping(
             copy(
                 ErrorCode("compress.corrupt"),
                 strings.get(R.string.error_compress_corrupt_title),
-                strings.get(R.string.error_compress_corrupt_guidance, device.noun),
+                strings.get(R.string.error_compress_corrupt_guidance),
                 UserFacingError.Recourse.RETRY_LATER
             )
     }
@@ -285,14 +324,14 @@ class ErrorMapping(
             copy(
                 ErrorCode("crdt.undecodable"),
                 strings.get(R.string.error_crdt_undecodable_title),
-                strings.get(R.string.error_crdt_undecodable_guidance, device.noun)
+                strings.get(R.string.error_crdt_undecodable_guidance)
             )
 
         is CrdtException.NotApplicable ->
             copy(
                 ErrorCode("crdt.notApplicable"),
                 strings.get(R.string.error_crdt_not_applicable_title),
-                strings.get(R.string.error_crdt_not_applicable_guidance, device.noun)
+                strings.get(R.string.error_crdt_not_applicable_guidance)
             )
 
         is CrdtException.Storage -> userFacing(error.source)
@@ -306,22 +345,22 @@ class ErrorMapping(
         is ApiException.Storage ->
             copy(
                 ErrorCode("api.storage"),
-                strings.get(R.string.error_api_storage_title, device.noun),
-                strings.get(R.string.error_api_storage_guidance, device.noun),
+                strings.get(R.string.error_api_storage_title),
+                strings.get(R.string.error_api_storage_guidance),
                 UserFacingError.Recourse.RETRY
             )
 
         is ApiException.Unauthorized ->
             copy(
                 ErrorCode("api.unauthorized"),
-                strings.get(R.string.error_api_unauthorized_title, device.noun),
+                strings.get(R.string.error_api_unauthorized_title),
                 strings.get(R.string.error_api_unauthorized_guidance)
             )
 
         is ApiException.DeviceRevoked ->
             copy(
                 ErrorCode("api.deviceRevoked"),
-                strings.get(R.string.error_api_device_revoked_title, device.noun),
+                strings.get(R.string.error_api_device_revoked_title),
                 strings.get(R.string.error_api_device_revoked_guidance)
             )
 
@@ -329,7 +368,7 @@ class ErrorMapping(
             copy(
                 ErrorCode("api.deviceLimitReached"),
                 strings.get(R.string.error_api_device_limit_reached_title),
-                strings.get(R.string.error_api_device_limit_reached_guidance, device.noun)
+                strings.get(R.string.error_api_device_limit_reached_guidance)
             )
 
         is ApiException.RateLimited ->
@@ -344,7 +383,7 @@ class ErrorMapping(
             copy(
                 ErrorCode("api.writesDisabled"),
                 strings.get(R.string.error_api_writes_disabled_title),
-                strings.get(R.string.error_api_writes_disabled_guidance, device.noun),
+                strings.get(R.string.error_api_writes_disabled_guidance),
                 UserFacingError.Recourse.RETRY_LATER
             )
 
@@ -392,8 +431,8 @@ class ErrorMapping(
         is ApiException.NoMasterKey ->
             copy(
                 ErrorCode("api.noMasterKey"),
-                strings.get(R.string.error_api_no_master_key_title, device.noun),
-                strings.get(R.string.error_api_no_master_key_guidance, device.noun),
+                strings.get(R.string.error_api_no_master_key_title),
+                strings.get(R.string.error_api_no_master_key_guidance),
                 UserFacingError.Recourse.RETRY
             )
     }
@@ -438,7 +477,7 @@ class ErrorMapping(
         is AuthException.NoSetupToken ->
             copy(
                 ErrorCode("auth.noSetupToken"),
-                strings.get(R.string.error_auth_no_setup_token_title, device.noun),
+                strings.get(R.string.error_auth_no_setup_token_title),
                 strings.get(R.string.error_auth_no_setup_token_guidance),
                 UserFacingError.Recourse.RETRY
             )
@@ -460,6 +499,12 @@ class ErrorMapping(
 
     fun userFacing(error: SyncException): UserFacingError = mapSyncError(error)
 
+    fun userFacing(error: VaultPlanFullException): UserFacingError = copy(
+        ErrorCode("api.vaultLimitReached"),
+        strings.get(R.string.error_api_vault_limit_reached_named_title, error.vaultName),
+        strings.get(R.string.error_api_vault_limit_reached_named_guidance)
+    )
+
     private fun statusCopy(status: UShort): UserFacingError =
         if (status >= HTTP_SERVER_ERROR || status == HTTP_REQUEST_TIMEOUT) {
             copy(
@@ -480,13 +525,13 @@ class ErrorMapping(
         copy(
             ErrorCode("api.vaultLimitReached"),
             strings.get(R.string.error_api_vault_limit_reached_title),
-            strings.get(R.string.error_api_vault_limit_reached_guidance, device.noun)
+            strings.get(R.string.error_api_vault_limit_reached_guidance)
         )
     } else {
         copy(
             ErrorCode("api.paymentRequired"),
             strings.get(R.string.error_api_payment_required_title),
-            strings.get(R.string.error_api_payment_required_guidance, device.noun)
+            strings.get(R.string.error_api_payment_required_guidance)
         )
     }
 
@@ -494,5 +539,8 @@ class ErrorMapping(
         private const val HTTP_SERVER_ERROR: UShort = 500u
         private const val HTTP_REQUEST_TIMEOUT: UShort = 408u
         private const val SYNC_VAULT_LIMIT_EXCEEDED = "SYNC_VAULT_LIMIT_EXCEEDED"
+        private val SERVER_CODE_PATTERN = Regex("^[A-Z][A-Z0-9_]{0,63}$")
+
+        fun serverCode(code: String?): String? = code?.takeIf { SERVER_CODE_PATTERN.matches(it) }
     }
 }

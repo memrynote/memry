@@ -176,4 +176,78 @@ describe('getCrdtManifestPage', () => {
       }
     }
   })
+
+  it('returns an empty page for an empty vault', async () => {
+    const h = setup()
+
+    const page = await getCrdtManifestPage(h.db, USER, VAULT, '', 1000)
+
+    expect(page).toEqual({ documents: [], nextCursor: null })
+  })
+
+  it('pages an updates-only vault with many updates per note and exact maxSequenceNum', async () => {
+    const h = setup()
+    for (let n = 0; n < 25; n++) {
+      const noteId = `upd-${String(n).padStart(3, '0')}`
+      for (let seq = 1; seq <= 30; seq++) {
+        insertUpdate(h, noteId, seq)
+      }
+    }
+
+    const pages = await readAll(h, 10)
+
+    expect(pages.map((p) => p.documents.length)).toEqual([10, 10, 5])
+    const docs = pages.flatMap((p) => p.documents)
+    expect(docs).toHaveLength(25)
+    for (let n = 0; n < 25; n++) {
+      expect(docs[n]).toEqual({
+        noteId: `upd-${String(n).padStart(3, '0')}`,
+        floor: 0,
+        snapshot: null,
+        maxSequenceNum: 30
+      })
+    }
+  })
+
+  it('bounds update key scans by snapshot ceiling without dropping trailing update-only notes', async () => {
+    const h = setup()
+    // Snapshots occupy n02, n04, n06 -> for limit=2, snapshot ceiling is n06 (limit+1 = 3).
+    insertSnapshot(h, 'n02', 2, 'rev-2')
+    insertSnapshot(h, 'n04', 4, 'rev-4')
+    insertSnapshot(h, 'n06', 6, 'rev-6')
+    // Updates sit below, equal to, and strictly above the snapshot ceiling.
+    insertUpdate(h, 'n01', 1)
+    insertUpdate(h, 'n01', 7)
+    insertUpdate(h, 'n04', 9)
+    insertUpdate(h, 'n06', 11)
+    insertUpdate(h, 'n08', 3)
+    insertUpdate(h, 'n08', 15)
+    insertFloor(h, 'n05', 5)
+
+    const pages = await readAll(h, 2)
+
+    expect(pages.flatMap((p) => p.documents)).toEqual([
+      { noteId: 'n01', floor: 0, snapshot: null, maxSequenceNum: 7 },
+      {
+        noteId: 'n02',
+        floor: 0,
+        snapshot: { revision: 'rev-2', sequenceNum: 2 },
+        maxSequenceNum: 0
+      },
+      {
+        noteId: 'n04',
+        floor: 0,
+        snapshot: { revision: 'rev-4', sequenceNum: 4 },
+        maxSequenceNum: 9
+      },
+      { noteId: 'n05', floor: 5, snapshot: null, maxSequenceNum: 0 },
+      {
+        noteId: 'n06',
+        floor: 0,
+        snapshot: { revision: 'rev-6', sequenceNum: 6 },
+        maxSequenceNum: 11
+      },
+      { noteId: 'n08', floor: 0, snapshot: null, maxSequenceNum: 15 }
+    ])
+  })
 })

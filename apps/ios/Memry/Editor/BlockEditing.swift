@@ -121,7 +121,7 @@ struct CoreBlockEditor: BlockEditing {
         let vault = vault
         let located = try await executor.run { () throws -> LocatedEdit in
             // A note or block that is gone refuses the edit, as `edit` does.
-            guard let runs = try vault.notes().blocks(id: noteId)?.first(where: { $0.id == blockId })?.inline else { return .refused }
+            guard let runs = try vault.notes().blockInline(id: noteId, blockId: blockId) else { return .refused }
             guard let edit = locate(runs) else { return .notFound }
             return try writer().editBlock(noteId: noteId, edit: edit) ? .landed(edit) : .refused
         }

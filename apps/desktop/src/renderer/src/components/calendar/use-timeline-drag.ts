@@ -61,15 +61,40 @@ export function useTimelineDrag({
 
   useEffect(() => () => cleanupRef.current?.(), [])
 
-  const dayAtClientX = useCallback(
-    (clientX: number, track: HTMLElement): string | null => {
-      const rect = track.getBoundingClientRect()
-      const x = isRtl() ? rect.right - clientX : clientX - rect.left
+  const dayAtOffsetPx = useCallback(
+    (x: number): string | null => {
       const offset = Math.floor(x / dayWidth)
       if (offset < 0 || offset >= timelineWindow.dayCount) return null
       return dateAtOffset(offset, timelineWindow)
     },
-    [dayWidth, timelineWindow, isRtl]
+    [dayWidth, timelineWindow]
+  )
+
+  const trackOffsetFromClientX = useCallback(
+    (clientX: number, track?: HTMLElement | null): number | null => {
+      const rtl = isRtl()
+      const scroller = scrollRef.current
+      const scrollerRect = scroller?.getBoundingClientRect()
+      if (scroller && scrollerRect && scrollerRect.width > 0) {
+        return rtl
+          ? scrollerRect.right - listWidth - clientX + inlineScroll(scroller, true)
+          : clientX - scrollerRect.left - listWidth + inlineScroll(scroller, false)
+      }
+      if (track?.isConnected) {
+        const rect = track.getBoundingClientRect()
+        return rtl ? rect.right - clientX : clientX - rect.left
+      }
+      return null
+    },
+    [scrollRef, listWidth, isRtl]
+  )
+
+  const dayAtClientX = useCallback(
+    (clientX: number, track?: HTMLElement | null): string | null => {
+      const x = trackOffsetFromClientX(clientX, track)
+      return x === null ? null : dayAtOffsetPx(x)
+    },
+    [trackOffsetFromClientX, dayAtOffsetPx]
   )
 
   const dayFromPointer = useCallback(
@@ -93,7 +118,7 @@ export function useTimelineDrag({
       event: React.PointerEvent,
       handlers: {
         onMove: (distance: number, clientX: number) => void
-        onEnd: (moved: boolean, clientX: number) => void
+        onEnd: (moved: boolean, distance: number, clientX: number) => void
       }
     ): void => {
       cleanupRef.current?.()
@@ -134,7 +159,7 @@ export function useTimelineDrag({
       }
       const finish = (commit: boolean): void => {
         cleanup()
-        if (commit) handlers.onEnd(moved, lastX)
+        if (commit) handlers.onEnd(moved, distance(lastX), lastX)
         setPreview(null)
       }
       const up = (e: PointerEvent): void => {
@@ -196,22 +221,27 @@ export function useTimelineDrag({
         '[data-timeline-track]'
       )
       if (!track) return
-      const from = dayAtClientX(event.clientX, track)
+      const startTrackX = trackOffsetFromClientX(event.clientX, track)
+      if (startTrackX === null) return
+      const from = dayAtOffsetPx(startTrackX)
       if (!from) return
       event.preventDefault()
       setPreview({ taskId: task.id, dates: scheduleRange(from, from) })
+      // Never read `track` after pointerdown: vertical virtualization can unmount the row mid-drag.
+      const dayAtPointer = (distance: number, clientX: number): string =>
+        dayAtClientX(clientX) ?? dayAtOffsetPx(startTrackX + distance) ?? from
       runGesture(event, {
-        onMove: (_distance, clientX) => {
-          const to = dayAtClientX(clientX, track) ?? from
+        onMove: (distance, clientX) => {
+          const to = dayAtPointer(distance, clientX)
           setPreview({ taskId: task.id, dates: scheduleRange(from, to) })
         },
-        onEnd: (moved, clientX) => {
-          const to = moved ? (dayAtClientX(clientX, track) ?? from) : from
+        onEnd: (moved, distance, clientX) => {
+          const to = moved ? dayAtPointer(distance, clientX) : from
           onCommit(task, scheduleRange(from, to))
         }
       })
     },
-    [runGesture, dayAtClientX, onCommit]
+    [runGesture, trackOffsetFromClientX, dayAtOffsetPx, dayAtClientX, onCommit]
   )
 
   return { preview, startEdit, startSchedule, dayFromPointer }

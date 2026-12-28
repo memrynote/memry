@@ -9,6 +9,7 @@ import { PORTAL_BLOCK_LANGUAGE } from '@memry/shared/portal-block'
 import { VIEW_BLOCK_LANGUAGE } from '@memry/shared/view-block'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
+import { getLiveProseMirrorView } from './live-prosemirror-view'
 
 const log = createLogger('CodeBlockToolbar')
 
@@ -115,32 +116,58 @@ export const CodeBlockToolbar: FC<CodeBlockToolbarProps> = ({ containerEl }) => 
       if (pickerOpenRef.current) return
       setHovered(null)
     }
-    const remeasure = (): void => setTick((value) => value + 1)
 
     containerEl.addEventListener('pointerover', handlePointerOver)
     containerEl.addEventListener('pointerleave', handlePointerLeave)
+
+    return () => {
+      containerEl.removeEventListener('pointerover', handlePointerOver)
+      containerEl.removeEventListener('pointerleave', handlePointerLeave)
+    }
+  }, [containerEl])
+
+  // Only listen to global window scroll/resize while a code block toolbar is
+  // actually active; idle note tabs do not re-render on unrelated scrolls.
+  useEffect(() => {
+    if (!block) return undefined
+    const remeasure = (): void => setTick((value) => value + 1)
     window.addEventListener('resize', remeasure)
     // Capture: the editor scrolls in an inner container, whose scroll does not
     // bubble to window.
     window.addEventListener('scroll', remeasure, true)
 
     return () => {
-      containerEl.removeEventListener('pointerover', handlePointerOver)
-      containerEl.removeEventListener('pointerleave', handlePointerLeave)
       window.removeEventListener('resize', remeasure)
       window.removeEventListener('scroll', remeasure, true)
     }
-  }, [containerEl])
+  }, [block])
 
   useEditorSelectionChange(() => {
-    const caretBlock = editor.getTextCursorPosition().block
-    if (caretBlock.type !== 'codeBlock' || isDrawnCodeBlock(caretBlock.props.language)) {
-      setFocused(null)
-      return
+    const view = getLiveProseMirrorView(editor)
+    let blockId: string | null = null
+    if (view) {
+      const { $from } = view.state.selection
+      const parent = $from.parent
+      if (parent.type.name !== 'codeBlock' || isDrawnCodeBlock(parent.attrs.language)) {
+        setFocused(null)
+        return
+      }
+      const container = $from.depth >= 1 ? $from.node($from.depth - 1) : null
+      if (container?.type.name === 'blockContainer' && typeof container.attrs.id === 'string') {
+        blockId = container.attrs.id
+      }
+    }
+    if (!blockId) {
+      const caretBlock = editor.getTextCursorPosition().block
+      if (caretBlock.type !== 'codeBlock' || isDrawnCodeBlock(caretBlock.props.language)) {
+        setFocused(null)
+        return
+      }
+      blockId = caretBlock.id
     }
     // `data-id` sits on the block wrapper on some block types and on the
     // content element itself on others, so try the element and then inside it.
-    const wrapper = containerEl?.querySelector(`[data-id="${caretBlock.id}"]`)
+    const wrapper = containerEl?.querySelector(`[data-id="${blockId}"]`)
     const el = wrapper?.matches(CODE_BLOCK_SELECTOR)
       ? wrapper
       : wrapper?.querySelector(CODE_BLOCK_SELECTOR)

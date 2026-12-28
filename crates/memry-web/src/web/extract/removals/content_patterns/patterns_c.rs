@@ -68,11 +68,7 @@ pub(super) fn remove_author_blocks(doc: &mut Document, page: &Page) -> Result<()
         if !(2..=40).contains(&el_words) {
             continue;
         }
-        let pos = page.index_of_prefix(&el_text);
-        if pos < 0 {
-            continue;
-        }
-        if page.distance_from_end(pos, &el_text) > 300 {
+        if !page.is_prefix_within_distance_from_end(&el_text, 300) {
             continue;
         }
         // A "Written by" or "Contact" label...
@@ -141,11 +137,8 @@ pub(super) fn remove_engagement_and_tags(
         if is_a && doc.get_attribute(el, "href").is_some_and(|h| !h.is_empty()) {
             continue;
         }
-        if !is_a {
-            let pos = page.index_of(&el_text);
-            if page.distance_from_end(pos, &el_text) > 200 {
-                continue;
-            }
+        if !is_a && !page.has_distance_from_end_at_most(&el_text, 200) {
+            continue;
         }
         let target = walk_up_to_wrapper(doc, el, &el_text, main);
         doc.remove(target);
@@ -167,11 +160,7 @@ pub(super) fn remove_engagement_and_tags(
         if doc.query_selector(el, &CONTENT_ELEMENT_SELECTOR)?.is_some() {
             continue;
         }
-        let pos = page.index_of(&el_text);
-        if pos < 0 {
-            continue;
-        }
-        if page.distance_from_end(pos, &el_text) > 300 {
+        if !page.is_text_within_distance_from_end(&el_text, 300) {
             continue;
         }
         let links = doc.query_selector_all(el, "a[href]")?;

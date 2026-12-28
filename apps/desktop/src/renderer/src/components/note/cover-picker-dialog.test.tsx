@@ -142,24 +142,26 @@ beforeEach(() => {
 })
 
 describe('CoverPickerDialog tabs', () => {
-  it('opens on washes with all twelve plus an upload tile', async () => {
+  it('opens on washes with all twelve plus an upload tile and skips listing vault attachments', async () => {
     renderPicker()
 
     expect(panel()).toHaveAttribute('data-tab', 'washes')
     expect(screen.getAllByTestId('cover-picker-wash')).toHaveLength(12)
     expect(screen.getByTestId('cover-picker-upload')).toBeInTheDocument()
-    await waitFor(() => expect(listVaultAttachments).toHaveBeenCalled())
+    await waitFor(() => expect(unsplashSearch).toHaveBeenCalledWith({ query: '' }))
+    expect(listVaultAttachments).not.toHaveBeenCalled()
   })
 
-  it('switches to the vault image list and back, showing only images', async () => {
+  it('switches to the vault image list and back, fetching once and showing only images', async () => {
     const user = userEvent.setup()
     renderPicker()
-    await waitFor(() => expect(listVaultAttachments).toHaveBeenCalled())
+    expect(listVaultAttachments).not.toHaveBeenCalled()
 
     await user.click(screen.getByRole('tab', { name: 'From note' }))
     expect(panel()).toHaveAttribute('data-tab', 'fromNote')
     expect(screen.queryByTestId('cover-picker-wash')).not.toBeInTheDocument()
-    const rows = screen.getAllByTestId('cover-picker-row')
+    const rows = await screen.findAllByTestId('cover-picker-row')
+    expect(listVaultAttachments).toHaveBeenCalledTimes(1)
     expect(rows).toHaveLength(1)
     // A card like the Unsplash tiles: the image itself, captioned with the note
     // that owns it rather than the stored filename.
@@ -172,6 +174,11 @@ describe('CoverPickerDialog tabs', () => {
     await user.click(screen.getByRole('tab', { name: 'Washes' }))
     expect(panel()).toHaveAttribute('data-tab', 'washes')
     expect(screen.getAllByTestId('cover-picker-wash')).toHaveLength(12)
+
+    // Returning to From note within the same open session reuses the loaded list.
+    await user.click(screen.getByRole('tab', { name: 'From note' }))
+    expect(screen.getAllByTestId('cover-picker-row')).toHaveLength(1)
+    expect(listVaultAttachments).toHaveBeenCalledTimes(1)
   })
 
   it('shows the upload tab as a single row', async () => {
@@ -275,9 +282,9 @@ describe('CoverPickerDialog apply', () => {
   it('asks for reposition on cmd-enter over a vault image', async () => {
     const user = userEvent.setup()
     const { onApply } = renderPicker()
-    await waitFor(() => expect(listVaultAttachments).toHaveBeenCalled())
 
     await user.click(screen.getByRole('tab', { name: 'From note' }))
+    await screen.findByTestId('cover-picker-row')
     await user.keyboard('{Meta>}{Enter}{/Meta}')
 
     await waitFor(() =>
@@ -300,10 +307,9 @@ describe('CoverPickerDialog apply', () => {
     const user = userEvent.setup()
     listVaultAttachments.mockResolvedValue([])
     renderPicker()
-    await waitFor(() => expect(listVaultAttachments).toHaveBeenCalled())
 
     await user.click(screen.getByRole('tab', { name: 'From note' }))
-    expect(screen.getByTestId('cover-picker-empty')).toBeInTheDocument()
+    expect(await screen.findByTestId('cover-picker-empty')).toBeInTheDocument()
   })
 })
 
@@ -530,5 +536,214 @@ describe('CoverPickerDialog surface', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Upload' }))
     expect(panel().className).toBe(onWashes)
+  })
+})
+
+function makeVaultImages(count: number): VaultAttachmentEntry[] {
+  return Array.from({ length: count }, (_, i) => ({
+    ownerNoteId: `nte_${String(i).padStart(4, '0')}`,
+    ownerNoteTitle: `Note ${String(i).padStart(4, '0')}`,
+    filename: `img-${String(i).padStart(4, '0')}.png`,
+    displayName: `img-${String(i).padStart(4, '0')}.png`,
+    mimeType: 'image/png',
+    size: 4096 + i,
+    type: 'image' as const,
+    modifiedAt: '2026-09-10T00:00:00.000Z'
+  }))
+}
+
+describe('CoverPickerDialog lazy vault load & virtualized fromNote grid', () => {
+  it('never calls listVaultAttachments when user stays on washes, upload, or link', async () => {
+    const user = userEvent.setup()
+    renderPicker()
+
+    await user.click(screen.getByRole('tab', { name: 'Upload' }))
+    await user.click(screen.getByRole('tab', { name: 'Link' }))
+    await user.click(screen.getByRole('tab', { name: 'Washes' }))
+
+    expect(listVaultAttachments).not.toHaveBeenCalled()
+  })
+
+  it('refreshes vault attachments on reopen after closing', async () => {
+    const user = userEvent.setup()
+    const target = noteCoverImageTarget(NOTE_ID, 'Upload failed')
+    const onApply = vi.fn()
+    const onOpenChange = vi.fn()
+    const secondPhoto: VaultAttachmentEntry = {
+      ...PHOTO,
+      ownerNoteId: 'nte_new',
+      ownerNoteTitle: 'Mountains',
+      filename: 'peak.png',
+      displayName: 'peak.png'
+    }
+
+    listVaultAttachments.mockResolvedValueOnce([PHOTO]).mockResolvedValueOnce([PHOTO, secondPhoto])
+
+    const { rerender } = render(
+      <CoverPickerDialog
+        anchor={{ x: 0, y: 0 }}
+        onOpenChange={onOpenChange}
+        target={target}
+        onApply={onApply}
+      />
+    )
+
+    await user.click(screen.getByRole('tab', { name: 'From note' }))
+    expect(await screen.findAllByTestId('cover-picker-row')).toHaveLength(1)
+    expect(listVaultAttachments).toHaveBeenCalledTimes(1)
+
+    // Close and reopen: still 1 call until user visits From note again.
+    rerender(
+      <CoverPickerDialog
+        anchor={null}
+        onOpenChange={onOpenChange}
+        target={target}
+        onApply={onApply}
+      />
+    )
+    rerender(
+      <CoverPickerDialog
+        anchor={{ x: 0, y: 0 }}
+        onOpenChange={onOpenChange}
+        target={target}
+        onApply={onApply}
+      />
+    )
+    expect(listVaultAttachments).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole('tab', { name: 'From note' }))
+    expect(await screen.findAllByTestId('cover-picker-row')).toHaveLength(2)
+    expect(listVaultAttachments).toHaveBeenCalledTimes(2)
+  })
+
+  it('cancels an in-flight vault attachment load on tab switch and fetches cleanly on re-entry', async () => {
+    const user = userEvent.setup()
+    let resolveFirst!: (rows: VaultAttachmentEntry[]) => void
+    listVaultAttachments
+      .mockImplementationOnce(
+        () =>
+          new Promise<VaultAttachmentEntry[]>((resolve) => {
+            resolveFirst = resolve
+          })
+      )
+      .mockResolvedValueOnce([PHOTO])
+
+    renderPicker()
+    await user.click(screen.getByRole('tab', { name: 'From note' }))
+    expect(screen.getByTestId('cover-picker-from-note-loading')).toBeInTheDocument()
+    expect(screen.queryByTestId('cover-picker-empty')).toBeNull()
+
+    // Leave before first request resolves; stale response must be ignored.
+    await user.click(screen.getByRole('tab', { name: 'Washes' }))
+    await act(async () => {
+      resolveFirst([])
+    })
+
+    // Re-enter From note -> triggers a fresh fetch and shows the loaded image.
+    await user.click(screen.getByRole('tab', { name: 'From note' }))
+    expect(await screen.findAllByTestId('cover-picker-row')).toHaveLength(1)
+    expect(listVaultAttachments).toHaveBeenCalledTimes(2)
+  })
+
+  it('recovers from a vault attachment load error without a stuck spinner and retries on tab re-entry', async () => {
+    const user = userEvent.setup()
+    listVaultAttachments
+      .mockRejectedValueOnce(new Error('disk offline'))
+      .mockResolvedValueOnce([PHOTO])
+    renderPicker()
+
+    await user.click(screen.getByRole('tab', { name: 'From note' }))
+    expect(await screen.findByTestId('cover-picker-empty')).toBeInTheDocument()
+    expect(screen.queryByTestId('cover-picker-from-note-loading')).toBeNull()
+    expect(listVaultAttachments).toHaveBeenCalledTimes(1)
+
+    // Switching away and back to From note retries cleanly after a transient error.
+    await user.click(screen.getByRole('tab', { name: 'Washes' }))
+    await user.click(screen.getByRole('tab', { name: 'From note' }))
+    expect(await screen.findAllByTestId('cover-picker-row')).toHaveLength(1)
+    expect(listVaultAttachments).toHaveBeenCalledTimes(2)
+  })
+
+  it('scrolls the highlighted tile back into view on same-row ArrowRight after scrolling away', async () => {
+    listVaultAttachments.mockResolvedValue(makeVaultImages(500))
+
+    const origScrollTo = HTMLElement.prototype.scrollTo
+    HTMLElement.prototype.scrollTo = function (
+      this: HTMLElement,
+      options?: ScrollToOptions | number,
+      y?: number
+    ): void {
+      const nextTop = typeof options === 'number' ? (y ?? 0) : (options?.top ?? this.scrollTop)
+      this.scrollTop = Math.max(0, nextTop)
+    }
+
+    try {
+      const user = userEvent.setup()
+      renderPicker()
+
+      await user.click(screen.getByRole('tab', { name: 'From note' }))
+      await screen.findByTestId('cover-picker-from-note-virtual')
+
+      const scrollPanel = panel()
+      scrollPanel.scrollTop = 2000
+      fireEvent.scroll(scrollPanel)
+      expect(scrollPanel.scrollTop).toBe(2000)
+
+      // Active tile is index 0 (row 0); ArrowRight moves to index 1 (still row 0) and scrolls row 0 back into view.
+      await user.keyboard('{ArrowRight}')
+      expect(scrollPanel.scrollTop).toBeLessThanOrEqual(8)
+      const selectedTile = scrollPanel.querySelector<HTMLElement>(
+        '[data-testid="cover-picker-row"][aria-selected="true"]'
+      )
+      expect(selectedTile).toHaveTextContent('Note 0001')
+    } finally {
+      HTMLElement.prototype.scrollTo = origScrollTo
+    }
+  })
+
+  it('virtualizes a 500-image fromNote grid, navigates past the viewport with ArrowDown, and applies on Enter', async () => {
+    const images = makeVaultImages(500)
+    listVaultAttachments.mockResolvedValue(images)
+    insertExistingAttachment.mockImplementation(
+      (_noteId: string, ownerNoteId: string, filename: string) =>
+        Promise.resolve({ url: `../attachments/${ownerNoteId}/${filename}` })
+    )
+
+    const user = userEvent.setup()
+    const { onApply } = renderPicker()
+
+    await user.click(screen.getByRole('tab', { name: 'From note' }))
+    await screen.findByTestId('cover-picker-from-note-virtual')
+
+    const rows = screen.getAllByTestId('cover-picker-row')
+    const imgs = panel().querySelectorAll('img')
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.length).toBeLessThanOrEqual(24)
+    expect(imgs.length).toBe(rows.length)
+
+    // ArrowDown 10 times steps 30 items down (row 10, index 30 — well past the 3-row viewport).
+    for (let i = 0; i < 10; i++) {
+      await user.keyboard('{ArrowDown}')
+    }
+    const selectedTile = panel().querySelector<HTMLElement>(
+      '[data-testid="cover-picker-row"][aria-selected="true"]'
+    )
+    expect(selectedTile).not.toBeNull()
+    expect(selectedTile).toHaveTextContent('Note 0030')
+
+    // Filtering narrows cleanly and resets selection to the first match.
+    fireEvent.change(screen.getByTestId('cover-picker-search'), { target: { value: 'Note 0499' } })
+    expect(screen.queryByTestId('cover-picker-from-note-virtual')).toBeNull()
+    const narrowed = screen.getAllByTestId('cover-picker-row')
+    expect(narrowed).toHaveLength(1)
+    expect(narrowed[0]).toHaveTextContent('Note 0499')
+
+    await user.keyboard('{Enter}')
+    await waitFor(() =>
+      expect(onApply).toHaveBeenCalledWith(
+        { kind: 'image', ref: '../attachments/nte_0499/img-0499.png' },
+        { reposition: false }
+      )
+    )
   })
 })

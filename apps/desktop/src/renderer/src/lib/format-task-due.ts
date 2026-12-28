@@ -2,7 +2,22 @@ import { getI18n } from 'react-i18next'
 import { getActiveLocale } from '@/lib/active-locale'
 import { formatDate } from '@/lib/format-date'
 import { differenceInCalendarDays } from '@/lib/task-utils'
-import { isHour12 } from '@/lib/time-format'
+import { formatDateWithCache, isHour12 } from '@/lib/time-format'
+
+const WEEKDAY_SHORT_OPTIONS: Intl.DateTimeFormatOptions = { weekday: 'short' }
+const WEEKDAY_SHORT_KEY = 'weekday=short'
+const TIME_12_OPTIONS: Intl.DateTimeFormatOptions = {
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true
+}
+const TIME_12_KEY = 'hour=numeric&hour12=true&minute=2-digit'
+const TIME_24_OPTIONS: Intl.DateTimeFormatOptions = {
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: false
+}
+const TIME_24_KEY = 'hour=numeric&hour12=false&minute=2-digit'
 
 export type DueRelative = 'today' | 'tomorrow' | 'this-week' | 'absolute'
 
@@ -74,7 +89,7 @@ function parseDateOnly(s: string): Date {
 }
 
 function weekdayShort(d: Date): string {
-  return d.toLocaleDateString(getActiveLocale(), { weekday: 'short' })
+  return formatDateWithCache(d, getActiveLocale(), WEEKDAY_SHORT_OPTIONS, WEEKDAY_SHORT_KEY)
 }
 
 function absoluteDate(d: Date): string {
@@ -85,17 +100,21 @@ function formatTime(hhmm: string): string {
   const [h, m] = hhmm.split(':').map(Number)
   const date = new Date()
   date.setHours(h, m, 0, 0)
-  return date.toLocaleTimeString(getActiveLocale(), {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: isHour12()
-  })
+  const use12h = isHour12()
+  return formatDateWithCache(
+    date,
+    getActiveLocale(),
+    use12h ? TIME_12_OPTIONS : TIME_24_OPTIONS,
+    use12h ? TIME_12_KEY : TIME_24_KEY
+  )
 }
 
 function formatTimeFromIso(iso: string): string {
-  return new Date(iso).toLocaleTimeString(getActiveLocale(), {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: isHour12()
-  })
+  const use12h = isHour12()
+  return formatDateWithCache(
+    new Date(iso),
+    getActiveLocale(),
+    use12h ? TIME_12_OPTIONS : TIME_24_OPTIONS,
+    use12h ? TIME_12_KEY : TIME_24_KEY
+  )
 }

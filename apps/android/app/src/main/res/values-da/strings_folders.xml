@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Mappe uden navn</string>
+    <string name="folders_view_options">Visningsindstillinger</string>
+    <string name="folders_sort_by">Sortér efter</string>
+    <string name="folders_group_by">Gruppér efter</string>
+    <string name="folders_group_none">Ingen</string>
+    <string name="folders_group_date">Dato</string>
+    <string name="folders_bucket_today">I dag</string>
+    <string name="folders_bucket_yesterday">I går</string>
+    <string name="folders_bucket_previous_week">Seneste 7 dage</string>
+    <string name="folders_bucket_previous_month">Seneste 30 dage</string>
+    <string name="folders_bucket_older">Ældre</string>
+    <string name="folders_bucket_undated">Ingen dato</string>
+    <string name="folders_empty_title">Denne mappe er tom</string>
+    <string name="folders_empty_body">Den indeholder ingen noter og ingen mapper på denne enhed.</string>
+    <string name="folders_missing_title">Denne mappe findes ikke i denne boks</string>
+    <string name="folders_missing_body">Den kan være fjernet, eller denne enhed kender den ikke.</string>
+    <string name="folders_name_field_label">Navn</string>
+    <string name="folders_new_inside_place">Inde i %1$s.</string>
+    <string name="folders_rename_dialog_title">Omdøb mappe</string>
+    <string name="folders_action_expand_subfolders">Udvid undermapper</string>
+    <string name="folders_action_collapse_subfolders">Skjul undermapper</string>
+    <string name="folders_action_move_to">Flyt mappe til</string>
+    <string name="folders_action_delete">Slet mappe</string>
+    <string name="folders_delete_dialog_title">Vil du slette %1$s?</string>
+    <string name="folders_delete_empty_message">Den forsvinder fra alle enheder på denne konto.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">Dens %1$d note forsvinder også, på alle enheder på denne konto.</item>
+        <item quantity="other">Dens %1$d noter forsvinder også, på alle enheder på denne konto.</item>
+    </plurals>
+</resources>

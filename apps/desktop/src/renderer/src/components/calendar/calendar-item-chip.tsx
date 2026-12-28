@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { memo, useCallback, useMemo } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { calendarColorChipVars } from '@/lib/calendar-colors'
 import { eventTypeChipVars } from '@/lib/event-type-colors'
@@ -59,7 +59,7 @@ function stopDragStart(event: React.SyntheticEvent): void {
   event.stopPropagation()
 }
 
-export function CalendarItemChip({
+export const CalendarItemChip = memo(function CalendarItemChip({
   item,
   clockFormat = '12h',
   isSelected: isSourceSelected = false,
@@ -279,6 +279,6 @@ export function CalendarItemChip({
       )}
     </div>
   )
-}
+})
 
 export default CalendarItemChip

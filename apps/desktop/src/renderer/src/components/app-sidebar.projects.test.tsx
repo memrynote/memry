@@ -141,9 +141,12 @@ vi.mock('@/hooks/use-general-settings', () => ({
 
 vi.mock('@/hooks/use-sidebar-navigation', () => ({
   useSidebarNavigation: () => ({
-    openSidebarItem: mocks.openSidebarItem,
-    isActiveItem: mocks.isActiveItem
+    openSidebarItem: mocks.openSidebarItem
   })
+}))
+
+vi.mock('@/hooks/use-is-item-active', () => ({
+  useIsItemActive: () => mocks.isActiveItem
 }))
 
 vi.mock('@/contexts/tabs', () => ({
@@ -170,7 +173,7 @@ vi.mock('@/components/sync/sync-status', () => ({
 }))
 
 vi.mock('@/hooks/use-inbox', () => ({
-  useInboxList: () => ({ items: [] })
+  useInboxBadgeCount: () => 0
 }))
 
 vi.mock('@/hooks/use-file-drop', () => ({
@@ -190,6 +193,10 @@ vi.mock('@/components/ui/picker', () => ({
 // accessor so the sidebar still renders when no TasksProvider is mounted.
 vi.mock('@/contexts/tasks', () => ({
   useTasksOptional: () => ({
+    projects: mocks.projects,
+    updateProject: mocks.updateProject
+  }),
+  useTaskProjectsOptional: () => ({
     projects: mocks.projects,
     updateProject: mocks.updateProject
   })

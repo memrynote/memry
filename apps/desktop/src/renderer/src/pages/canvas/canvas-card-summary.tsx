@@ -12,6 +12,7 @@ import React from 'react'
 import { CheckCircle, Circle, CalendarClock } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { getActiveLocale } from '@/lib/active-locale'
+import { getCachedDateTimeFormat } from '@/lib/time-format'
 import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { renderTaskDescriptionMarkdown } from '@/components/tasks/task-description-preview'
 import { useT } from '@memry/i18n/renderer'
@@ -19,11 +20,16 @@ import { formatEventTime } from './canvas-cards'
 import { FileCardView, ProjectCardView } from './canvas-reference-card'
 import type { CanvasEntityState } from './use-canvas-entities'
 
+const SHORT_DATE_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+const SHORT_DATE_KEY = 'day=numeric&month=short'
+
 function formatDueDate(dueDate: string | null): string | null {
   if (!dueDate) return null
   const parsed = new Date(`${dueDate}T00:00:00`)
   if (Number.isNaN(parsed.getTime())) return dueDate
-  return parsed.toLocaleDateString(getActiveLocale(), { month: 'short', day: 'numeric' })
+  return getCachedDateTimeFormat(getActiveLocale(), SHORT_DATE_OPTIONS, SHORT_DATE_KEY).format(
+    parsed
+  )
 }
 
 interface CanvasCardSummaryProps {

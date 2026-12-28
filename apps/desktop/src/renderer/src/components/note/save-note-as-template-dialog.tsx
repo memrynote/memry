@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { buildTemplateFromNote, MAX_TEMPLATE_NAME_LENGTH } from '@/lib/note-to-template'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
@@ -39,7 +39,7 @@ function SaveNoteAsTemplateDialogActive({
   onClose
 }: SaveNoteAsTemplateDialogProps) {
   const { t } = useT('notes')
-  const { openTab } = useTabs()
+  const { openTab } = useTabActions()
   const [source, setSource] = useState<TemplateCreateInput | null>(null)
   const [name, setName] = useState('')
   const loadStartedRef = useRef(false)

@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import type { TaskSelectionType } from '@/App'
 
 interface TaskUiStoreState {
@@ -33,27 +33,31 @@ function getSnapshot(): TaskUiStoreState {
   return state
 }
 
+export function getSelectedTaskIds(): Set<string> {
+  return state.selectedTaskIds
+}
+
+export function setTaskSelection(id: string, type: TaskSelectionType): void {
+  updateState({
+    ...state,
+    taskSelectedId: id,
+    taskSelectedType: type
+  })
+}
+
+export function setSelectedTaskIds(ids: Set<string>): void {
+  updateState({
+    ...state,
+    selectedTaskIds: ids
+  })
+}
+
 export function useTaskUiStore() {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 
-  const setSelection = useCallback((id: string, type: TaskSelectionType) => {
-    updateState({
-      ...state,
-      taskSelectedId: id,
-      taskSelectedType: type
-    })
-  }, [])
-
-  const setSelectedTaskIds = useCallback((ids: Set<string>) => {
-    updateState({
-      ...state,
-      selectedTaskIds: ids
-    })
-  }, [])
-
   return {
     ...snapshot,
-    setSelection,
+    setSelection: setTaskSelection,
     setSelectedTaskIds
   }
 }

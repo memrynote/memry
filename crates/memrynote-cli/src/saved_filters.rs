@@ -28,7 +28,7 @@ const WRITES: [&str; 4] = ["create", "update", "reorder", "delete"];
 
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     if WRITES.contains(&parsed.subcommand.as_deref().unwrap_or_default()) {
-        Opener::Domain(write)
+        Opener::domain(write)
     } else {
         Opener::Read(read)
     }

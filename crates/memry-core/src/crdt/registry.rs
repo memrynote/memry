@@ -122,6 +122,21 @@ pub struct Document {
 }
 
 impl Document {
+    /// Opens a fresh, locally owned document that is not registered in any
+    /// [`DocumentRegistry`] and cannot be shared across callers.
+    ///
+    /// Taking ownership of a `Document` by value lets unshared-write paths
+    /// (e.g. `Converter::replace_unshared_body`) enforce at compile time that
+    /// no live shared document is mutated without rollback and that a failed
+    /// write drops the document immediately.
+    pub(crate) fn open_unshared(
+        id: &str,
+        client_id: u64,
+        sink: UpdateSink,
+    ) -> Result<Self, CrdtError> {
+        Self::open(id, client_id, sink)
+    }
+
     /// Opens a document, typing the known roots before anything is applied.
     fn open(id: &str, client_id: u64, sink: UpdateSink) -> Result<Self, CrdtError> {
         let doc = Arc::new(Doc::with_options(Options {

@@ -1,13 +1,11 @@
 import { Form, Icon, List } from "@raycast/api";
 import type { LaunchProps } from "@raycast/api";
-import { usePromise } from "@raycast/utils";
-import { readiness } from "./cli/readiness";
-import { ReadinessView } from "./cli/readiness-ui";
+import { ReadinessView, useReadiness } from "./cli/readiness-ui";
 import { TaskForm } from "./task-form";
 import type { TaskFormValues } from "./task-form";
 
 export default function Command({ draftValues }: LaunchProps<{ draftValues: TaskFormValues }>) {
-  const { data: ready, error } = usePromise(readiness);
+  const { data: ready, error } = useReadiness();
   if (error) {
     return (
       <List>

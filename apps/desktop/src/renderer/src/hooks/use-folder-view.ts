@@ -29,7 +29,7 @@ import type {
   ViewConfig as ContractViewConfig
 } from '@memry/contracts/folder-view-api'
 import type { HeaderTagEdit } from '@memry/contracts/notes-api'
-import { evaluateFilter } from '@/lib/filter-evaluator'
+import { compileFilter } from '@/lib/filter-evaluator'
 import { getColumnLabel } from '@/lib/contract-display-names'
 import { propertiesService } from '@/services/properties-service'
 import { notesService, onTagsChanged } from '@/services/notes-service'
@@ -502,7 +502,8 @@ export function useFolderView({
     if (!filters) return notes
 
     try {
-      return notes.filter((note) => evaluateFilter(note, filters))
+      const matchesFilter = compileFilter(filters)
+      return notes.filter(matchesFilter)
     } catch (err) {
       log.error('Filter evaluation error:', err)
       return notes

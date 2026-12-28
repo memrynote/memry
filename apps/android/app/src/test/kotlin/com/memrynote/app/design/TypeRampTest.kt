@@ -3,6 +3,7 @@ package com.memrynote.app.design
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -58,5 +59,16 @@ class TypeRampTest {
         assertEquals(FontFamily.Serif, Tokens.Typography.editorial.family)
         assertEquals(FontFamily.Serif, Tokens.Typography.welcomeHeadline.family)
         assertEquals(TypeRole.Ramp.SCREEN_TITLE, Tokens.Typography.welcomeHeadline.ramp)
+    }
+
+    @Test
+    fun styleIsStoredValReturningSameTextStyleInstanceWithoutBreakingDataEquality() {
+        assertSame(Tokens.Typography.body.style, Tokens.Typography.body.style)
+        val first = TypeRole(TypeRole.Ramp.BODY)
+        val second = TypeRole(TypeRole.Ramp.BODY)
+        assertEquals(first, second)
+        assertEquals(first.hashCode(), second.hashCode())
+        assertEquals(first.style, second.style)
+        assertSame(first.style, first.style)
     }
 }

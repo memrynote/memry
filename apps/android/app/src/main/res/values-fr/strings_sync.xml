@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Téléchargement des notes · %1$s</string>
+    <string name="sync_strip_notes_of">Téléchargement des notes · %1$s sur %2$s</string>
+    <string name="sync_strip_bodies_count">Téléchargement du contenu des notes · %1$s</string>
+    <string name="sync_strip_bodies_of">Téléchargement du contenu des notes · %1$s sur %2$s</string>
+    <string name="sync_strip_still_working_count">Toujours en cours · %1$s</string>
+    <string name="sync_strip_still_working_of">Toujours en cours · %1$s sur %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Ce qui est déjà arrivé est ci-dessous.</string>
+    <string name="sync_failure_continue">Poursuivre la configuration</string>
+    <string name="sync_refusal_untitled">Sans titre</string>
+    <string name="sync_refusal_title">Un fichier de « %1$s » n’a pas pu être synchronisé</string>
+    <string name="sync_refusal_storage_full">Votre stockage est plein. Le fichier reste sur cet appareil et sera synchronisé dès que vous aurez libéré de l’espace.</string>
+    <string name="sync_refusal_too_large">Ce fichier est trop volumineux pour être synchronisé. Il reste sur cet appareil jusqu’à ce que vous le retiriez de la note.</string>
+    <string name="sync_refusal_not_allowed">Votre compte ne peut pas envoyer ce fichier. Il reste sur cet appareil jusqu’à ce que vous le retiriez de la note.</string>
+    <string name="sync_refusal_plan_inactive">Votre forfait de synchronisation n’est pas actif. Le fichier reste sur cet appareil et sera synchronisé dès que vous l’aurez renouvelé.</string>
+    <string name="sync_refusal_local_frame">Cet appareil n’a pas pu préparer le fichier pour la synchronisation. Il reste sur cet appareil jusqu’à ce que vous le retiriez de la note.</string>
+    <string name="sync_refusal_server_rejected">Le serveur a refusé ce fichier. Il reste sur cet appareil jusqu’à ce que vous le retiriez de la note.</string>
+    <string name="sync_refusal_open_note">Ouvrir la note</string>
+    <string name="sync_refusal_free_up_space">Libérer de l\'espace</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

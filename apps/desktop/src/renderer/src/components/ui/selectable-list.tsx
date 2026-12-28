@@ -44,6 +44,10 @@ export interface SelectableListSectionProps {
   collapsible?: boolean
   /** Default collapsed state (only if collapsible) */
   defaultCollapsed?: boolean
+  /** Controlled collapsed state (only if collapsible); overrides internal state when provided */
+  collapsed?: boolean
+  /** Optional callback when collapsed state toggles */
+  onCollapsedChange?: (collapsed: boolean) => void
   /** Currently selected item ID */
   selectedId?: string | null
   /** Callback when an item is selected */
@@ -62,12 +66,15 @@ export function SelectableListSection({
   count,
   collapsible = false,
   defaultCollapsed = false,
+  collapsed,
+  onCollapsedChange,
   selectedId = null,
   onSelect = noopSelect,
   children,
   className
 }: SelectableListSectionProps) {
-  const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed)
+  const [internalCollapsed, setInternalCollapsed] = useState(defaultCollapsed)
+  const isCollapsed = collapsed ?? internalCollapsed
   const contextValue = useMemo(() => ({ selectedId, onSelect }), [selectedId, onSelect])
 
   return (
@@ -75,7 +82,12 @@ export function SelectableListSection({
       <div className={className}>
         <button
           type="button"
-          onClick={() => collapsible && setIsCollapsed(!isCollapsed)}
+          onClick={() => {
+            if (!collapsible) return
+            const next = !isCollapsed
+            if (collapsed === undefined) setInternalCollapsed(next)
+            onCollapsedChange?.(next)
+          }}
           className={cn(
             'flex items-center gap-2 mb-2 w-full text-start',
             collapsible && 'cursor-pointer group'
@@ -156,6 +168,7 @@ export function SelectableListItem({
   return (
     <button
       type="button"
+      data-selected={isSelected ? 'true' : undefined}
       onClick={() => onSelect(id)}
       className={cn(
         'group relative w-full text-start',

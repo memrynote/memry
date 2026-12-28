@@ -5,7 +5,7 @@ import type { FilterExpression, ViewScope } from '@memry/contracts/folder-view-a
 import type { ResolvedTag } from '@memry/contracts/tag-schema'
 import type { TaskFieldValue } from '@memry/contracts/tasks-api'
 import { Button } from '@/components/ui/button'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { useTabViewState } from '@/hooks/use-tab-view-state'
 import { extractErrorMessage } from '@/lib/ipc-error'
@@ -18,7 +18,7 @@ import { useResolvedTag } from './use-tag-schemas'
 
 export function useFolderViewTagFields(scope: ViewScope) {
   const { t } = useT('notes')
-  const { openTab } = useTabs()
+  const { openTab } = useTabActions()
   const tag = useResolvedTag(scope.kind === 'tag' ? scope.tag : null)
   const fieldTag = tag?.hasFields ? tag : null
   const [linkedFilter, setLinkedFilter] = useTabViewState<string | null>({

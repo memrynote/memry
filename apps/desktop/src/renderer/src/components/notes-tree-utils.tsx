@@ -231,9 +231,11 @@ export function buildTreeFromNotes(
         }
         folderMap.set(currentPath, node)
 
-        if (parentPath && folderMap.has(parentPath)) {
-          const parent = folderMap.get(parentPath)!
-          if (!parent.children.some((c) => c.path === currentPath)) {
+        if (parentPath) {
+          const parent = folderMap.get(parentPath)
+          if (parent) {
+            // `!folderMap.has(currentPath)` above guarantees `node` is brand new
+            // and not yet present in `parent.children`.
             parent.children.push(node)
           }
         }
@@ -250,16 +252,15 @@ export function buildTreeFromNotes(
     ensureFolderInMap(f.path)
   })
 
-  notes.forEach((note) => {
-    const pathParts = note.path.split('/')
-    pathParts.pop()
-
-    if (pathParts.length === 0) {
+  for (let i = 0; i < notes.length; i++) {
+    const note = notes[i]
+    const lastSlash = note.path.lastIndexOf('/')
+    if (lastSlash <= 0) {
       rootNotes.push(note)
     } else {
-      ensureFolderInMap(pathParts.join('/')).notes.push(note)
+      ensureFolderInMap(note.path.slice(0, lastSlash)).notes.push(note)
     }
-  })
+  }
 
   const sortByPosition = compareNotes(sortMode, positions)
   const sortFoldersByPosition = compareFolders<FolderNode>(sortMode, positions)

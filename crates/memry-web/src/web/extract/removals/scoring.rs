@@ -1,7 +1,12 @@
 //! Port of `dist/removals/scoring.js` (`ContentScorer`), number for number.
 
 use std::collections::HashSet;
+
+mod table_layout;
 use std::sync::LazyLock;
+#[doc(hidden)]
+pub use table_layout::table_layout_scans;
+pub(crate) use table_layout::{TableLayoutCache, is_layout_table_center_cell};
 
 use regex::Regex;
 
@@ -11,7 +16,7 @@ use crate::web::extract::constants::{
 use crate::web::extract::dom::{Document, NodeId};
 use crate::web::extract::error::ExtractError;
 use crate::web::extract::utils::dom::collect_element_stats;
-use crate::web::extract::utils::js::{WS, WS_BODY, parse_int, to_lower, trim, utf16_len};
+use crate::web::extract::utils::js::{WS, WS_BODY, to_lower, trim, utf16_len};
 use crate::web::extract::utils::text::count_words;
 
 const CONTENT_INDICATORS: &[&str] = &[
@@ -234,6 +239,14 @@ fn commas(text: &str) -> f64 {
 
 /// `ContentScorer.scoreElement(element)`.
 pub fn score_element(doc: &Document, element: NodeId) -> Result<f64, ExtractError> {
+    score_element_cached(doc, element, None)
+}
+
+pub(crate) fn score_element_cached(
+    doc: &Document,
+    element: NodeId,
+    table_cache: Option<&mut TableLayoutCache>,
+) -> Result<f64, ExtractError> {
     let text = text_of(doc, element);
     let words = count_words(&text);
     let mut score = words as f64;
@@ -282,27 +295,8 @@ pub fn score_element(doc: &Document, element: NodeId) -> Result<f64, ExtractErro
 
     score -= (table_count * 5) as f64;
 
-    if doc.tag_name(element).as_deref() == Some("TD")
-        && let Some(table) = doc.closest(element, "table")?
-    {
-        let table_width = parse_int(&attr_or_empty(doc, table, "width")).unwrap_or(0);
-        let table_align = attr_or_empty(doc, table, "align");
-        let table_class = to_lower(&doc.class_name(table));
-        let is_table_layout = table_width > 400
-            || table_align == "center"
-            || table_class.contains("content")
-            || table_class.contains("article");
-        if is_table_layout {
-            let cells = doc.get_elements_by_tag_name(table, "td");
-            let cell_index = cells.iter().position(|c| *c == element);
-            // `indexOf` is -1 for a cell of a nested table, which is not a centre cell.
-            if let Some(i) = cell_index
-                && i > 0
-                && i + 1 < cells.len()
-            {
-                score += 10.0;
-            }
-        }
+    if is_layout_table_center_cell(doc, element, table_cache) {
+        score += 10.0;
     }
 
     // Link density scales the score down, capped at half.
@@ -320,8 +314,9 @@ pub fn find_best_element(
 ) -> Result<Option<NodeId>, ExtractError> {
     let mut best = None;
     let mut best_score = 0.0;
+    let mut table_cache = TableLayoutCache::new();
     for &element in elements {
-        let score = score_element(doc, element)?;
+        let score = score_element_cached(doc, element, Some(&mut table_cache))?;
         if score > best_score {
             best_score = score;
             best = Some(element);

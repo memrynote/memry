@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Home</string>
+    <string name="shell_tab_notes">Notities</string>
+    <string name="shell_tab_inbox">Inbox</string>
+    <string name="shell_tab_tasks">Taken</string>
+    <string name="shell_tab_journal">Dagboek</string>
+    <string name="shell_tab_calendar">Agenda</string>
+    <string name="shell_tab_more">Menu</string>
+    <string name="shell_settings_title">Instellingen</string>
+    <string name="shell_switch_vault">Andere kluis</string>
+    <string name="shell_quick_capture">Snel vastleggen</string>
+    <string name="shell_page_limitation_detail">%1$s is nog niet klaar op Android. Het werkt op desktop en iPhone.</string>
+    <string name="shell_link_missing_note_title">Deze notitie staat niet in deze kluis</string>
+    <string name="shell_link_missing_task_title">Deze taak staat niet in deze kluis</string>
+    <string name="shell_link_missing_journal_title">Deze dag staat niet in deze kluis</string>
+    <string name="shell_link_missing_project_title">Dit project staat niet in deze kluis</string>
+    <string name="shell_link_missing_inbox_title">Dit inboxitem staat niet in deze kluis</string>
+    <string name="shell_link_missing_calendar_title">Deze afspraak staat niet in deze kluis</string>
+    <string name="shell_link_missing_vault_title">Deze link is voor een andere kluis</string>
+    <string name="shell_link_missing_other_vault_detail">Wissel van kluis om het op dit apparaat te openen.</string>
+    <string name="shell_link_missing_page_off_title">%1$s staat uit op dit apparaat</string>
+    <string name="shell_link_missing_page_off_detail">Zet het aan in Instellingen › Functies om het te openen.</string>
+    <string name="shell_link_missing_new_note_title">Nieuwe notities zijn hier niet beschikbaar</string>
+    <string name="shell_link_missing_capture_title">Snel vastleggen is hier niet beschikbaar</string>
+    <string name="shell_link_missing_new_task_title">Nieuwe taken zijn hier niet beschikbaar</string>
+    <string name="shell_link_missing_write_unavailable_detail">Dit apparaat kan niet naar deze kluis schrijven.</string>
+    <string name="shell_link_missing_done">Gereed</string>
+</resources>

@@ -11,6 +11,7 @@ import { I18nextProvider } from 'react-i18next'
 import type { i18n as I18nInstance } from 'i18next'
 import { createRendererI18n } from '@memry/i18n/renderer'
 import { TagsRow } from './TagsRow'
+import { TAG_INPUT_VIRTUALIZE_THRESHOLD } from './TagInputPopup'
 import type { Tag } from './TagChip'
 
 const suggestions = vi.hoisted(() => ({
@@ -361,6 +362,228 @@ describe('T512: TagsRow - tag add and autocomplete', () => {
     const typescriptInPopup = screen.queryAllByText('typescript')
     // If typescript appears, it should only be in the existing tags row, not the suggestions
     expect(typescriptInPopup.length).toBeLessThanOrEqual(1)
+  })
+
+  it('virtualizes large tag lists above threshold and preserves keyboard nav, filtering, and create-tag', async () => {
+    const user = userEvent.setup()
+    const onAddTag = vi.fn()
+    const onCreateTag = vi.fn()
+    const manyTags: Tag[] = Array.from({ length: 120 }, (_, i) =>
+      createTag(`tag-${i}`, `topic-${String(i).padStart(3, '0')}`, 'blue')
+    )
+
+    // Below threshold renders inline without virtualization.
+    const small = renderWithI18n(
+      <TagsRow
+        tags={[]}
+        availableTags={manyTags.slice(0, TAG_INPUT_VIRTUALIZE_THRESHOLD - 1)}
+        recentTags={[]}
+        onAddTag={onAddTag}
+        onCreateTag={onCreateTag}
+        onRemoveTag={vi.fn()}
+      />
+    )
+    await user.click(screen.getByRole('button', { name: /add tag/i }))
+    expect(screen.queryByTestId('tag-input-virtual-list')).toBeNull()
+    expect(
+      screen.getByText(`topic-${String(TAG_INPUT_VIRTUALIZE_THRESHOLD - 2).padStart(3, '0')}`)
+    ).toBeInTheDocument()
+    small.unmount()
+
+    // Above threshold virtualizes chips and excludes current tags.
+    renderWithI18n(
+      <TagsRow
+        tags={[manyTags[0]]}
+        availableTags={manyTags}
+        recentTags={[]}
+        onAddTag={onAddTag}
+        onCreateTag={onCreateTag}
+        onRemoveTag={vi.fn()}
+      />
+    )
+    await user.click(screen.getByRole('button', { name: /add tag/i }))
+
+    const virtualList = screen.getByTestId('tag-input-virtual-list')
+    const renderedOptions = within(virtualList).getAllByRole('option')
+    expect(renderedOptions.length).toBeGreaterThan(0)
+    expect(renderedOptions.length).toBeLessThan(manyTags.length - 1)
+    expect(within(virtualList).queryByText('topic-000')).toBeNull()
+
+    // ArrowUp wraps to the last offscreen tag, mounts it, and Enter adds it.
+    await user.keyboard('{ArrowUp}{Enter}')
+    expect(onAddTag).toHaveBeenCalledWith('tag-119')
+
+    // Reopen, filter down to a specific tag, select with ArrowDown + Enter.
+    await user.click(screen.getByRole('button', { name: /add tag/i }))
+    const input = screen.getByRole('textbox')
+    await user.type(input, 'topic-095')
+    expect(screen.getByText('topic-095')).toBeInTheDocument()
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(onAddTag).toHaveBeenCalledWith('tag-95')
+
+    // Reopen, type a brand new tag name, and Enter creates it.
+    await user.click(screen.getByRole('button', { name: /add tag/i }))
+    await user.type(screen.getByRole('textbox'), 'brand-new-tag{Enter}')
+    expect(onCreateTag).toHaveBeenCalledWith('brand-new-tag', expect.any(String))
+  })
+
+  it('re-measures scrollMargin when async SuggestedTags mount above virtualized chips', async () => {
+    const user = userEvent.setup()
+    const manyTags: Tag[] = Array.from({ length: 80 }, (_, i) =>
+      createTag(`tag-${i}`, `topic-${String(i).padStart(3, '0')}`, 'blue')
+    )
+    suggestions.tags = []
+
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.dataset.slot === 'picker-list') {
+          return {
+            x: 0,
+            y: 0,
+            top: 0,
+            left: 0,
+            right: 280,
+            bottom: 260,
+            width: 280,
+            height: 260,
+            toJSON: () => ({})
+          }
+        }
+        if (this.dataset.testid === 'tag-input-virtual-list') {
+          const hasSuggested = Boolean(document.querySelector('[data-testid="suggested-tags"]'))
+          const top = hasSuggested ? 96 : 24
+          return {
+            x: 0,
+            y: top,
+            top,
+            left: 0,
+            right: 272,
+            bottom: top + 600,
+            width: 272,
+            height: 600,
+            toJSON: () => ({})
+          }
+        }
+        return {
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          width: 0,
+          height: 0,
+          toJSON: () => ({})
+        }
+      })
+
+    try {
+      const { rerender } = renderWithI18n(
+        <TagsRow
+          tags={[]}
+          availableTags={manyTags}
+          recentTags={[]}
+          noteId="note-1"
+          onAddTag={vi.fn()}
+          onCreateTag={vi.fn()}
+          onRemoveTag={vi.fn()}
+        />
+      )
+      await user.click(screen.getByRole('button', { name: /add tag/i }))
+      const virtualList = screen.getByTestId('tag-input-virtual-list')
+      const firstRowBefore = virtualList.querySelector<HTMLElement>('[data-index="0"]')
+      expect(firstRowBefore?.style.transform).toBe('translateY(0px)')
+
+      // Simulate async suggestions arriving while the popup is open.
+      suggestions.tags = [{ tag: 'topic-001', confidence: 0.9, support: 4 }]
+      rerender(
+        <I18nextProvider i18n={i18nEn}>
+          <TagsRow
+            tags={[]}
+            availableTags={manyTags}
+            recentTags={[]}
+            noteId="note-1"
+            onAddTag={vi.fn()}
+            onCreateTag={vi.fn()}
+            onRemoveTag={vi.fn()}
+          />
+        </I18nextProvider>
+      )
+
+      expect(screen.getByTestId('suggested-tags')).toBeInTheDocument()
+      // Wait for MutationObserver microtask to re-measure scrollMargin.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const firstRowAfter = virtualList.querySelector<HTMLElement>('[data-index="0"]')
+      // virtualRow.start (96) - scrollMargin (96) must stay aligned at 0px relative to container.
+      expect(firstRowAfter?.style.transform).toBe('translateY(0px)')
+    } finally {
+      suggestions.tags = []
+      rectSpy.mockRestore()
+    }
+  })
+
+  it('scrolls back to top when wrapping from virtualized chips into FieldTagRow', async () => {
+    const user = userEvent.setup()
+    const onAddTag = vi.fn()
+    const project = {
+      name: 'project',
+      key: 'project',
+      color: 'sky',
+      icon: null,
+      editable: true,
+      ownFields: [],
+      inherited: [],
+      effectiveFields: [
+        { name: 'Owner', type: 'text' as const, relation: null, definedBy: 'project' }
+      ],
+      hasFields: true,
+      extends: null,
+      ancestors: [],
+      template: null,
+      preset: null,
+      ownPreset: null
+    }
+    const manyTags: Tag[] = [
+      createTag('project', 'project', 'sky'),
+      ...Array.from({ length: 60 }, (_, i) =>
+        createTag(`proj-${i}`, `project-${String(i).padStart(3, '0')}`, 'blue')
+      )
+    ]
+
+    renderWithI18n(
+      <TagsRow
+        tags={[]}
+        availableTags={manyTags}
+        recentTags={[]}
+        onAddTag={onAddTag}
+        onCreateTag={vi.fn()}
+        onRemoveTag={vi.fn()}
+        fieldHints={{ bodyEmpty: false, tags: { project } }}
+      />
+    )
+
+    await user.click(screen.getByRole('button', { name: /add tag/i }))
+    await user.type(screen.getByRole('textbox'), 'proj')
+    expect(screen.getByTestId('tag-input-virtual-list')).toBeInTheDocument()
+
+    const listEl = document.querySelector<HTMLElement>('[data-slot="picker-list"]')!
+    // ArrowUp wraps from FieldTagRow[0] to the last virtualized chip and scrolls down.
+    await user.keyboard('{ArrowUp}')
+    listEl.scrollTop = 420
+
+    // ArrowDown wraps back from the last virtualized chip to FieldTagRow[0] at the top.
+    await user.keyboard('{ArrowDown}')
+    expect(listEl.scrollTop).toBe(0)
+
+    const fieldListbox = document.querySelector<HTMLElement>(
+      '[data-slot="picker-list"] [role="listbox"]'
+    )!
+    const fieldOption = within(fieldListbox).getByRole('option')
+    expect(fieldOption).toHaveAttribute('aria-selected', 'true')
+
+    await user.keyboard('{Enter}')
+    expect(onAddTag).toHaveBeenCalledWith('project')
   })
 })
 

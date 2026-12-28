@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">Alt, hvad du tænker, ét roligt sted.</string>
+    <string name="onboarding_welcome_detail">Noter, opgaver og dagbøger, der forbliver dine. Ingen konto nødvendig – begynd at skrive på denne enhed.</string>
+    <string name="onboarding_welcome_get_started">Kom i gang</string>
+    <string name="onboarding_welcome_continue">Fortsæt</string>
+    <string name="onboarding_welcome_sign_in">Har du allerede en konto? Log ind</string>
+    <string name="onboarding_welcome_open_source">Memry er open source. Læs koden når som helst.</string>
+    <string name="onboarding_trust_title">Sådan holder Memry det privat</string>
+    <string name="onboarding_trust_detail">Tre ting, der er værd at vide, før du starter.</string>
+    <string name="onboarding_fact_encrypted_title">Krypteret, før det forlader enheden</string>
+    <string name="onboarding_fact_encrypted_detail">Din nøgle når aldrig vores servere, så vi kan ikke læse en eneste note.</string>
+    <string name="onboarding_fact_offline_title">Virker uden signal</string>
+    <string name="onboarding_fact_offline_detail">Alt gemmes først på denne enhed. Synkroniseringen indhenter det, når du er online igen.</string>
+    <string name="onboarding_fact_sync_title">Synkronisér, når du vil</string>
+    <string name="onboarding_fact_sync_detail">Tilføj en konto når som helst for at holde alle dine enheder i takt.</string>
+    <string name="onboarding_choice_title">Hvordan vil du starte?</string>
+    <string name="onboarding_choice_detail">Start gratis på denne enhed, eller tag den boks med, du allerede har.</string>
+    <string name="onboarding_choice_local_title">Start på denne enhed</string>
+    <string name="onboarding_choice_free_badge">GRATIS</string>
+    <string name="onboarding_choice_local_detail">Ingen konto, ingen e-mail. Dine noter bliver lige her.</string>
+    <string name="onboarding_choice_sync_title">Log ind og synkronisér</string>
+    <string name="onboarding_choice_sync_detail">Fortsæt, hvor du slap, på dine andre enheder. End-to-end-krypteret.</string>
+    <string name="onboarding_choice_start_writing">Begynd at skrive</string>
+    <string name="onboarding_choice_continue">Fortsæt</string>
+    <string name="onboarding_choice_footnote">Slå synkronisering til senere i Indstillinger – intet går tabt.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

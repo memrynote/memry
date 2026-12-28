@@ -27,7 +27,7 @@
 //! ([`crate::storage::outbox_writes`]).
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 use rusqlite::{Connection, OpenFlags};
@@ -35,10 +35,11 @@ use rusqlite::{Connection, OpenFlags};
 use crate::api::errors::StorageError;
 use crate::crdt::body_writes::{self, BodyObserver};
 use crate::storage::change_log::{ChangeCursor, ChangeDelta, ChangeLog, PublishGuard};
+use crate::storage::clean_close;
 use crate::storage::outbox_writes::{self, OutboxObserver, OutboxSlot};
 use crate::storage::pool::ReaderPool;
 use crate::storage::pragmas;
-pub use crate::storage::pragmas::{BUSY_TIMEOUT_MS, Profile};
+pub use crate::storage::pragmas::{BUSY_TIMEOUT_MS, PoolBudget, Profile};
 use crate::storage::task_writes::{self, TaskObserver};
 
 const STATEMENT_CACHE_CAPACITY: usize = 64;
@@ -56,18 +57,41 @@ pub struct Db {
     /// `data.db-wal` outlives the handle holding every recent write.
     readers: Option<Arc<ReaderPool>>,
     writer: Arc<Shared>,
-    path: Option<PathBuf>,
+    /// On-disk path and optional clean-close sentinel recorder for file-backed
+    /// databases (`None` for in-memory databases). Declared after `readers` and
+    /// `writer` so the last `Db` clone records a clean-close sentinel only after
+    /// every SQLite handle has closed and WAL has checkpointed cleanly.
+    clean_close: Option<Arc<CleanCloseGuard>>,
     /// Calls blocked on `writer` right now ([`Db::writers_waiting`]).
     waiting: Arc<AtomicUsize>,
     observer: Arc<OnceLock<Weak<dyn BodyObserver>>>,
     tasks: Arc<OnceLock<Weak<dyn TaskObserver>>>,
     outbox: Arc<OutboxSlot>,
+    /// Registered resident-cache key for file-backed databases, matching
+    /// `writer`'s connection id so readers share its decoded CRDT documents.
+    resident_id: Option<usize>,
     changes: Option<ChangeLog>,
 }
 
-/// The writer connection.
+/// Records `<db>.clean-close` when the final `Db` handle drops cleanly without
+/// panicking or observing corruption.
+struct CleanCloseGuard {
+    path: PathBuf,
+    armed: AtomicBool,
+}
+
+impl Drop for CleanCloseGuard {
+    fn drop(&mut self) {
+        if self.armed.load(Ordering::SeqCst) && !std::thread::panicking() {
+            let _ = clean_close::record(&self.path);
+        }
+    }
+}
+
+/// The writer connection and per-database read caches freed on close.
 struct Shared {
     conn: Mutex<Connection>,
+    wiki_suggest: Mutex<Option<crate::domain::wiki_suggest_index::VaultSuggestIndex>>,
 }
 
 /// The last user of the connection is gone, so the database is closing, as a
@@ -92,9 +116,19 @@ impl Db {
         Self::open_with(path, Profile::Data)
     }
 
-    /// As [`Db::open`], for a database with another [`Profile`] (`index.db`).
+    /// As [`Db::open`], for a database with another [`Profile`] (`index.db`, `vectors.db`).
     pub fn open_with(path: &Path, profile: Profile) -> Result<Self, StorageError> {
-        Self::open_flags(path, profile, OpenFlags::default())
+        Self::open_flags_with_budget(path, profile, OpenFlags::default(), PoolBudget::PLATFORM)
+    }
+
+    /// As [`Db::open_with`], under an explicit [`PoolBudget`] (for cross-profile
+    /// tests and benchmarks).
+    pub fn open_with_budget(
+        path: &Path,
+        profile: Profile,
+        budget: PoolBudget,
+    ) -> Result<Self, StorageError> {
+        Self::open_flags_with_budget(path, profile, OpenFlags::default(), budget)
     }
 
     pub(super) fn open_flags(
@@ -102,35 +136,53 @@ impl Db {
         profile: Profile,
         flags: OpenFlags,
     ) -> Result<Self, StorageError> {
+        Self::open_flags_with_budget(path, profile, flags, PoolBudget::PLATFORM)
+    }
+
+    fn open_flags_with_budget(
+        path: &Path,
+        profile: Profile,
+        flags: OpenFlags,
+        budget: PoolBudget,
+    ) -> Result<Self, StorageError> {
         let conn =
             Connection::open_with_flags(path, flags).map_err(|err| StorageError::Failed {
                 what: format!("could not open {}: {err}", path.display()),
             })?;
-        pragmas::configure_writer(&conn, profile)?;
+        pragmas::configure_writer_with(&conn, profile, budget)?;
         // The record apply reuses its hot statements through `prepare_cached`
         // (#5231); rusqlite's default of 16 would evict them between items.
         conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
         let changes = match profile {
             Profile::Data => Some(ChangeLog::install(&conn)?),
-            Profile::Index => None,
+            Profile::Index | Profile::Vectors => None,
         };
-        let readers = ReaderPool::open(path, profile)?;
+        let readers = if budget.reader_count(profile) > 0 {
+            Some(Arc::new(ReaderPool::open(path, profile, budget)?))
+        } else {
+            None
+        };
         let writer = Arc::new(Shared {
             conn: Mutex::new(conn),
+            wiki_suggest: Mutex::new(None),
         });
-        {
+        let resident_id = {
             // Registered at its final address, inside the `Arc`.
             let conn = writer.conn.lock().unwrap_or_else(PoisonError::into_inner);
-            crate::crdt::resident::open_connection(&conn);
-        }
+            Some(crate::crdt::resident::open_connection(&conn))
+        };
         Ok(Self {
             writer,
-            readers: Some(Arc::new(readers)),
-            path: Some(path.to_path_buf()),
+            readers,
+            clean_close: Some(Arc::new(CleanCloseGuard {
+                path: path.to_path_buf(),
+                armed: AtomicBool::new(false),
+            })),
             waiting: Arc::default(),
             observer: Arc::default(),
             tasks: Arc::default(),
             outbox: Arc::default(),
+            resident_id,
             changes,
         })
     }
@@ -150,20 +202,80 @@ impl Db {
         Ok(Self {
             writer: Arc::new(Shared {
                 conn: Mutex::new(conn),
+                wiki_suggest: Mutex::new(None),
             }),
             readers: None,
-            path: None,
+            clean_close: None,
             waiting: Arc::default(),
             observer: Arc::default(),
             tasks: Arc::default(),
             outbox: Arc::default(),
+            resident_id: None,
             changes,
         })
     }
 
     /// The on-disk path this database was opened at, or `None` for an in-memory database.
     pub fn path(&self) -> Option<&Path> {
-        self.path.as_deref()
+        self.clean_close
+            .as_deref()
+            .map(|guard| guard.path.as_path())
+    }
+
+    /// Arms recording `<db>.clean-close` once the last `Db` clone closes cleanly
+    /// without panicking or observing `SQLITE_CORRUPT`. Used by `index_db::open_keeping`
+    /// so headless CLI opens preserve the verified clean-close sentinel contract.
+    pub(crate) fn arm_clean_close(&self) {
+        if let Some(guard) = &self.clean_close {
+            guard.armed.store(true, Ordering::SeqCst);
+        }
+    }
+
+    pub(crate) fn disarm_on_corrupt<T>(&self, result: &Result<T, StorageError>) {
+        if let Err(err) = result
+            && err.is_corrupt()
+            && let Some(guard) = &self.clean_close
+        {
+            guard.armed.store(false, Ordering::SeqCst);
+            let _ = clean_close::invalidate(&guard.path);
+        }
+    }
+
+    /// Resident CRDT cache key shared between this database's writer and reader
+    /// pool (`None` for in-memory databases).
+    pub(crate) fn resident_id(&self) -> Option<usize> {
+        self.resident_id
+    }
+
+    /// Per-database cached `[[` suggestion index, cleared when the database closes.
+    pub(crate) fn wiki_suggest_cache(
+        &self,
+    ) -> &Mutex<Option<crate::domain::wiki_suggest_index::VaultSuggestIndex>> {
+        &self.writer.wiki_suggest
+    }
+
+    /// Asks SQLite to release clean cached pages on the writer and idle readers
+    /// (`PRAGMA shrink_memory`) and closes excess idle pooled readers above one.
+    pub fn shrink_memory(&self) {
+        if let Ok(conn) = self.lock_writer() {
+            let _ = conn.execute_batch("PRAGMA shrink_memory");
+        }
+        if let Some(pool) = &self.readers {
+            pool.shrink_memory();
+        }
+    }
+
+    /// Non-blocking [`Db::shrink_memory`]: skips the writer or reader pool if
+    /// another thread holds its mutex, suitable for UI-thread memory warnings.
+    pub fn try_shrink_memory(&self) {
+        if let Ok(conn) = self.writer.conn.try_lock()
+            && conn.is_autocommit()
+        {
+            let _ = conn.execute_batch("PRAGMA shrink_memory");
+        }
+        if let Some(pool) = &self.readers {
+            pool.try_shrink_memory();
+        }
     }
 
     /// Runs `f` against the writer on the blocking pool.
@@ -217,6 +329,7 @@ impl Db {
         if let Some(outbox) = outbox.filter(|_| queued) {
             outbox.outbox_written();
         }
+        self.disarm_on_corrupt(&result);
         result
     }
 
@@ -227,12 +340,14 @@ impl Db {
     where
         F: FnOnce(&mut Connection) -> Result<T, StorageError>,
     {
-        body_writes::recording(false, || {
+        let result = body_writes::recording(false, || {
             let mut guard = self.lock_writer()?;
             let _publish = PublishGuard(self.changes.as_ref());
             f(&mut guard)
         })
-        .0
+        .0;
+        self.disarm_on_corrupt(&result);
+        result
     }
 
     /// Non-blocking check of the in-process dirty-rowid log and `PRAGMA data_version`.
@@ -311,7 +426,7 @@ impl Db {
     where
         F: FnOnce(&Connection) -> Result<T, StorageError>,
     {
-        match &self.readers {
+        let result = match &self.readers {
             Some(pool) => {
                 let reader = pool.checkout()?;
                 f(&reader)
@@ -325,7 +440,9 @@ impl Db {
                 let _restore = QueryOnlyOff(&writer);
                 f(&writer)
             }
-        }
+        };
+        self.disarm_on_corrupt(&result);
+        result
     }
 }
 

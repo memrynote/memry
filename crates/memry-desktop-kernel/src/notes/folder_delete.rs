@@ -77,6 +77,7 @@ use crate::session::OpenVault;
 use crate::vault::app_move::on_disk;
 use crate::vault::config::read_vault_config_strict;
 use crate::vault::config::settings::JournalFollow;
+use crate::vault::consumer::rows::Lane;
 use crate::vault::consumer::{Applied, ChangeSource};
 use crate::vault::journal_format::normalize_journal_folder;
 use crate::vault::journal_rename::{JournalVault, finish_journal_change};
@@ -109,7 +110,7 @@ impl NotesService {
         let exact = check(root, &folder)?;
         let rows = self.tier.rows();
         let lane = rows.lane_of(rows.session_for(&open.vault)?)?;
-        keeps_case_twins(root, &folder, exact, &lane.files().list_paths()?)
+        keeps_case_twins(root, &folder, exact, &lane)
     }
 
     /// [`Self::delete_folder`] with a hook once the folder left the disk, before its notes
@@ -160,15 +161,14 @@ impl NotesService {
         let session = rows.session_for(&open.vault)?;
         let writer = self.tier.device().notes_writer(&open.vault)?;
         let mut lane = rows.lane_of(session)?;
-        let all = lane.files().list_paths()?;
-        keeps_case_twins(root, &folder, exact, &all)?;
-        let gone: Vec<(String, String)> = all
-            .into_iter()
-            .filter(|(_, at)| within(at, &folder))
-            .collect();
+        keeps_case_twins(root, &folder, exact, &lane)?;
+        let gone: Vec<Row> = lane.files().list_within_folder(&folder)?;
         // A note under an exclude pattern is read-only (#3530): a folder holding one stays, and
         // no delete of the note syncs.
-        if gone.iter().any(|(_, at)| open.vault.excluded().covers(at)) {
+        if gone
+            .iter()
+            .any(|row| open.vault.excluded().covers(&row.path))
+        {
             return Err(NotesError::Locked(Refused::Excluded));
         }
         // Capture the clean tree before writing kept copies or trying OS trash; if inspect
@@ -185,17 +185,14 @@ impl NotesService {
         // file was already absent is not miscounted as partially trashed after `take_back`.
         let present_before: Vec<bool> = gone
             .iter()
-            .map(|(_, at)| fs::symlink_metadata(on_disk(root, at)).is_ok())
+            .map(|row| fs::symlink_metadata(on_disk(root, &row.path)).is_ok())
             .collect();
         // A kept note's text goes to the trash with the folder, written in it first
         // (`notes::kept`); one that cannot be written refuses the delete, naming why.
         let mut copies = Vec::new();
-        for (note_id, _) in &gone {
-            let Some(row) = lane.files().by_id(note_id)? else {
-                continue;
-            };
-            match self.write_kept_copy(&lane, open, &row) {
-                Ok(Some(copy)) => copies.push((row, copy)),
+        for row in &gone {
+            match self.write_kept_copy(&lane, open, row) {
+                Ok(Some(copy)) => copies.push((row.clone(), copy)),
                 Ok(None) => {}
                 Err(error) => {
                     take_back(&self.tier.echo(), root, &copies);
@@ -206,13 +203,13 @@ impl NotesService {
                 }
             }
         }
-        let ids: Vec<&str> = gone.iter().map(|(id, _)| id.as_str()).collect();
+        let ids: Vec<&str> = gone.iter().map(|row| row.note_id.as_str()).collect();
         if let Err(error) = lane.begin_folder_delete(&writer, &folder, &ids) {
             take_back(&self.tier.echo(), root, &copies);
             return Err(error.into());
         }
-        for (note_id, _) in &gone {
-            self.tier.on_note_deleting(open, note_id);
+        for row in &gone {
+            self.tier.on_note_deleting(open, &row.note_id);
         }
         // A copy in a hidden folder (one beside a file at its note's path) goes on its own
         // first, so the trash shows it.
@@ -234,10 +231,10 @@ impl NotesService {
             let went = gone
                 .iter()
                 .zip(&present_before)
-                .filter(|((_, at), was_present)| {
+                .filter(|(row, was_present)| {
                     **was_present
                         && matches!(
-                            fs::symlink_metadata(on_disk(root, at)),
+                            fs::symlink_metadata(on_disk(root, &row.path)),
                             Err(error) if error.kind() == ErrorKind::NotFound
                         )
                 })
@@ -281,16 +278,16 @@ impl NotesService {
         }
         // The folder is in the trash: a failure leaves the record, which the next open finishes.
         after_disk().and_then(|()| Ok(lane.folder_deleted_by_app(&writer, &folder, &ids)?))?;
-        for (note_id, at) in &gone {
+        for row in &gone {
             lane.publish(Applied::Removed {
-                note_id: note_id.clone(),
-                path: at.clone(),
+                note_id: row.note_id.clone(),
+                path: row.path.clone(),
                 source: ChangeSource::App,
             });
         }
         drop(lane);
-        for (note_id, _) in &gone {
-            self.tier.on_note_deleted(open, note_id);
+        for row in &gone {
+            self.tier.on_note_deleted(open, &row.note_id);
         }
         Ok(FolderDeleteOutcome::Deleted)
     }
@@ -351,18 +348,18 @@ fn keeps_case_twins(
     root: &Path,
     folder: &str,
     exact: bool,
-    rows: &[(String, String)],
+    lane: &Lane<'_>,
 ) -> Result<(), NotesError> {
     if !exact {
-        return Err(if rows.iter().any(|(_, at)| within(at, folder)) {
+        return Err(if lane.files().has_path_within(folder)? {
             NotesError::FolderCaseTwins
         } else {
             NotesError::FolderNotFound
         });
     }
     let key = folded_key(folder);
-    for (_, at) in rows {
-        if !within(at, folder) && within(&folded_key(at), &key) && kept_in(root, at, folder)? {
+    for (_, at) in lane.paths_folded_within(&key) {
+        if !within(at, folder) && kept_in(root, at, folder)? {
             return Err(NotesError::FolderCaseTwins);
         }
     }

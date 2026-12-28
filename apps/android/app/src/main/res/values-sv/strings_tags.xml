@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">Sök taggar</string>
+    <string name="tags_empty_title">Inga taggar</string>
+    <string name="tags_empty_body">Ingen anteckning här har någon tagg än.</string>
+    <string name="tags_loading">Läser anteckningarna</string>
+    <string name="tags_no_notes_title">Inga anteckningar med den här taggen</string>
+    <string name="tags_no_notes_body">Ingen anteckning på den här enheten har #%1$s.</string>
+    <string name="tags_actions_title">Taggåtgärder</string>
+    <string name="tags_new_note_with_tag">Ny anteckning med #%1$s</string>
+    <string name="tags_action_style">Ändra färg och ikon</string>
+    <string name="tags_action_merge">Slå ihop med…</string>
+    <string name="tags_rename_title">Byt namn på #%1$s</string>
+    <string name="tags_rename_field_label">Nytt namn</string>
+    <string name="tags_delete_title">Radera #%1$s?</string>
+    <string name="tags_delete_confirm">Radera tagg</string>
+    <string name="tags_merge_title">Slå ihop #%1$s</string>
+    <string name="tags_merge_into_header">Slå ihop med</string>
+    <string name="tags_merge_confirm_title">Slå ihop #%1$s med #%2$s?</string>
+    <string name="tags_merge_confirm_action">Sammanfoga</string>
+    <string name="tags_style_color">Färg</string>
+    <string name="tags_style_icon">Ikon</string>
+    <string name="tags_style_icon_placeholder">En emoji</string>
+    <string name="tags_style_no_icon">Ingen</string>
+    <string name="tags_style_icon_from_desktop">Ikonen är satt på en annan enhet. Skriv en emoji för att ersätta den.</string>
+    <string name="tags_style_icon_footer">Visas bredvid taggen i anteckningar, uppgifter och tagglistan. Delas med dina andra enheter.</string>
+    <plurals name="tags_note_count">
+        <item quantity="one">%1$d anteckning</item>
+        <item quantity="other">%1$d anteckningar</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="one">Uppdaterar den i alla %1$d objekt.</item>
+        <item quantity="other">Uppdaterar den i alla %1$d objekt.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="one">Den tas bort från %1$d objekt. Objekten finns kvar.</item>
+        <item quantity="other">Den tas bort från %1$d objekt. Objekten finns kvar.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="one">Dess %1$d objekt får taggen du väljer. #%2$s tas bort.</item>
+        <item quantity="other">Dess %1$d objekt får taggen du väljer. #%2$s tas bort.</item>
+    </plurals>
+</resources>

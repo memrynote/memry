@@ -23,8 +23,8 @@ enum NoteRowStyle: String, CaseIterable, Identifiable {
     }
 }
 
-/// A note's tags and rendered preview, built once per reindex by
-/// `VaultBrowseViewModel.loadDetails` rather than on every row draw.
+/// A note's tags and rendered preview, lazily built on demand for visible rows
+/// by `NoteRowDetailCache` rather than eagerly for every note on reindex.
 struct NoteRowDetail {
     let tags: [String]
     let preview: AttributedString
@@ -37,7 +37,9 @@ struct NoteRowDetail {
         var preview = AttributedString()
         for run in detail.preview {
             var piece = NoteInline.attributed(run, base: Tokens.Typography.caption.font)
-            if NoteInline.isPlainText(run) { Self.drawLiteralWikiLinks(in: &piece) }
+            if NoteInline.isPlainText(run), run.text.contains("[[") {
+                Self.drawLiteralWikiLinks(in: &piece)
+            }
             preview.append(piece)
         }
         preview.link = nil
@@ -164,5 +166,101 @@ struct NoteRowDetailsLoader: ViewModifier {
     private struct Trigger: Equatable {
         let style: NoteRowStyle
         let reindexes: Int?
+    }
+}
+
+/// Bounded lazy cache that keeps raw `NoteListDetail` snapshots and formats
+/// `NoteRowDetail` (`AttributedString` + tag/wiki highlighting) only when a
+/// visible row asks for it. Cache hits verify exact `NoteListDetail` equality
+/// so any preview or tag edit invalidates immediately with zero stale rows.
+@MainActor
+final class NoteRowDetailCache {
+    private final class Entry {
+        let source: NoteListDetail
+        let accent: AccentColor.Palette
+        let rendered: NoteRowDetail
+
+        init(source: NoteListDetail, accent: AccentColor.Palette, rendered: NoteRowDetail) {
+            self.source = source
+            self.accent = accent
+            self.rendered = rendered
+        }
+    }
+
+    private var rawById: [String: NoteListDetail] = [:]
+    private let cache: NSCache<NSString, Entry>
+
+    private(set) var hits = 0
+    private(set) var misses = 0
+
+    init(countLimit: Int = 256) {
+        let cache = NSCache<NSString, Entry>()
+        cache.countLimit = countLimit
+        self.cache = cache
+    }
+
+    var rawSnapshot: [String: NoteListDetail] { rawById }
+
+    nonisolated static func index(_ rows: [NoteListDetail]) -> [String: NoteListDetail] {
+        var indexed: [String: NoteListDetail] = [:]
+        indexed.reserveCapacity(rows.count)
+        for row in rows where indexed[row.noteId] == nil {
+            indexed[row.noteId] = row
+        }
+        return indexed
+    }
+
+    struct Diff: Sendable {
+        let indexed: [String: NoteListDetail]
+        let removedIds: [String]
+        let changed: Bool
+    }
+
+    nonisolated static func diff(rows: [NoteListDetail], against previous: [String: NoteListDetail]) -> Diff {
+        let indexed = index(rows)
+        guard indexed != previous else {
+            return Diff(indexed: indexed, removedIds: [], changed: false)
+        }
+        var removedIds: [String] = []
+        for oldId in previous.keys where indexed[oldId] == nil {
+            removedIds.append(oldId)
+        }
+        return Diff(indexed: indexed, removedIds: removedIds, changed: true)
+    }
+
+    func replace(with next: [String: NoteListDetail], removedIds: [String]? = nil) {
+        if let removedIds {
+            for oldId in removedIds {
+                cache.removeObject(forKey: oldId as NSString)
+            }
+        } else if !rawById.isEmpty {
+            // Evict deleted entries so removed previews do not linger in memory.
+            for oldId in rawById.keys where next[oldId] == nil {
+                cache.removeObject(forKey: oldId as NSString)
+            }
+        }
+        rawById = next
+    }
+
+    func detail(for noteId: String) -> NoteRowDetail? {
+        let key = noteId as NSString
+        guard let raw = rawById[noteId] else {
+            cache.removeObject(forKey: key)
+            return nil
+        }
+        let accent = AccentRuntime.palette
+        if let entry = cache.object(forKey: key), entry.source == raw, entry.accent == accent {
+            hits += 1
+            return entry.rendered
+        }
+        let rendered = NoteRowDetail(raw)
+        cache.setObject(Entry(source: raw, accent: accent, rendered: rendered), forKey: key)
+        misses += 1
+        return rendered
+    }
+
+    func removeAll() {
+        rawById.removeAll()
+        cache.removeAllObjects()
     }
 }

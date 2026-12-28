@@ -46,4 +46,15 @@ impl Bookmarks {
         self.db
             .read_blocking(move |conn| bookmarks::is_bookmarked(conn, &item_type, &item_id))
     }
+
+    /// Every live bookmark id naming `(item_type, item_id)`, using the covering
+    /// `idx_bookmarks_item` index.
+    pub fn live_ids(
+        &self,
+        item_type: String,
+        item_id: String,
+    ) -> Result<Vec<String>, StorageError> {
+        self.db
+            .read_blocking(move |conn| bookmarks::live_ids(conn, &item_type, &item_id))
+    }
 }

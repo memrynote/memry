@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Inicio</string>
+    <string name="shell_tab_notes">Notas</string>
+    <string name="shell_tab_inbox">Bandeja de entrada</string>
+    <string name="shell_tab_tasks">Tareas</string>
+    <string name="shell_tab_journal">Diario</string>
+    <string name="shell_tab_calendar">Calendario</string>
+    <string name="shell_tab_more">Menú</string>
+    <string name="shell_settings_title">Ajustes</string>
+    <string name="shell_switch_vault">Cambiar de bóveda</string>
+    <string name="shell_quick_capture">Captura rápida</string>
+    <string name="shell_page_limitation_detail">%1$s aún no está listo en Android. Funciona en escritorio y en iPhone.</string>
+    <string name="shell_link_missing_note_title">Esta nota no está en esta bóveda</string>
+    <string name="shell_link_missing_task_title">Esta tarea no está en esta bóveda</string>
+    <string name="shell_link_missing_journal_title">Este día no está en esta bóveda</string>
+    <string name="shell_link_missing_project_title">Este proyecto no está en esta bóveda</string>
+    <string name="shell_link_missing_inbox_title">Este elemento de la bandeja de entrada no está en esta bóveda</string>
+    <string name="shell_link_missing_calendar_title">Este evento no está en esta bóveda</string>
+    <string name="shell_link_missing_vault_title">Este enlace es de otra bóveda</string>
+    <string name="shell_link_missing_other_vault_detail">Cambia de bóveda para abrirlo en este dispositivo.</string>
+    <string name="shell_link_missing_page_off_title">%1$s está desactivado en este dispositivo</string>
+    <string name="shell_link_missing_page_off_detail">Actívalo en Ajustes › Funciones para abrirlo.</string>
+    <string name="shell_link_missing_new_note_title">Las notas nuevas no están disponibles aquí</string>
+    <string name="shell_link_missing_capture_title">La captura rápida no está disponible aquí</string>
+    <string name="shell_link_missing_new_task_title">Las tareas nuevas no están disponibles aquí</string>
+    <string name="shell_link_missing_write_unavailable_detail">Este dispositivo no puede escribir en esta bóveda.</string>
+    <string name="shell_link_missing_done">Listo</string>
+</resources>

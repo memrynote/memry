@@ -7,9 +7,10 @@ use serde_json::json;
 use super::tests::{
     NEW, corrupt_reason, key, peer, pull, sealed, storage, stored_text, title_column,
 };
-use super::{ConversationPatch, ITEM_TYPE, create, get, update_fields};
+use super::{ConversationPatch, ITEM_TYPE, create, get, list, update_fields};
 use crate::crypto::agent_envelope::AtRestKey;
 use crate::crypto::agent_payload::open_payload;
+use crate::domain::agent_message::{self, NewMessage};
 use crate::domain::agent_queue::Queue;
 use crate::domain::agent_records::seal_pending;
 use crate::domain::desktop_records::testing::{DEVICE, NOW, open, payload, queued, remote};
@@ -155,4 +156,34 @@ fn sealing_pending_records_flags_a_row_that_will_not_seal_and_seals_the_rest() {
         Ok(())
     })
     .expect("seal pending");
+}
+
+#[test]
+fn a_follow_up_message_moves_its_conversation_to_the_top_of_the_list() {
+    let (db, _dir) = open("agent-conversation-followup-order");
+    db.call_blocking(|conn| {
+        let key = key();
+        let older = create(conn, &key, &NEW, Queue::Outbox, DEVICE, NOW).map_err(storage)?;
+        let newer = create(conn, &key, &NEW, Queue::Outbox, DEVICE, NOW + 10).map_err(storage)?;
+        let content = json!({ "role": "user", "data": { "text": "follow up" } });
+        let follow_up = NewMessage {
+            id: None,
+            conversation_id: &older.id,
+            role: "user",
+            content: &content,
+            attachments: &json!([]),
+            tool_call_id: None,
+            status: "completed",
+        };
+        agent_message::append(conn, &key, &follow_up, Queue::Outbox, DEVICE, NOW + 50)
+            .map_err(storage)?;
+
+        let listed = list(conn, &key, "vault-1").map_err(storage)?;
+        let ids: Vec<&str> = listed.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec![older.id.as_str(), newer.id.as_str()]);
+        // Stored conversation updated_at stays unchanged (no sync clock mutation).
+        assert_eq!(listed[0].updated_at, NOW);
+        Ok(())
+    })
+    .expect("follow-up ordering");
 }

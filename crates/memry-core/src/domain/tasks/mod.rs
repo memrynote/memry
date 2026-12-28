@@ -75,6 +75,7 @@ use super::notes::{iso, next_clock};
 use super::task_merge;
 
 pub mod batch;
+pub mod batch_reads;
 pub mod bulk;
 pub mod create;
 pub mod fields;

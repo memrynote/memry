@@ -3,6 +3,7 @@ import type { ArticleCapture } from '@memry/article-extract'
 import {
   bytesToDataUrl,
   buildScreenshotDraft,
+  encodeBase64,
   planStitch,
   toSelectionCapture
 } from './capture-modes'
@@ -115,10 +116,49 @@ describe('planStitch', () => {
   })
 })
 
-describe('bytesToDataUrl', () => {
-  it('encodes bytes as a base64 data URL', () => {
+describe('encodeBase64 / bytesToDataUrl', () => {
+  it('encodes bytes as a base64 data URL across MIME types', () => {
     expect(bytesToDataUrl(new Uint8Array([104, 105]), 'image/png')).toBe(
       'data:image/png;base64,aGk='
     )
+    expect(bytesToDataUrl(new Uint8Array([37, 80, 68, 70, 45]), 'application/pdf')).toBe(
+      'data:application/pdf;base64,JVBERi0='
+    )
+  })
+
+  it('matches Buffer base64 byte-for-byte across all padding cases and edge lengths', () => {
+    const lengths = [0, 1, 2, 3, 4, 5, 6, 255, 256, 257, 1023, 1024, 1025, 32767, 32768, 32769]
+    for (const len of lengths) {
+      const bytes = new Uint8Array(len)
+      for (let i = 0; i < len; i++) bytes[i] = (i * 31 + 17) & 0xff
+      const expected = Buffer.from(bytes).toString('base64')
+      expect(encodeBase64(bytes)).toBe(expected)
+      expect(bytesToDataUrl(bytes, 'application/octet-stream')).toBe(
+        `data:application/octet-stream;base64,${expected}`
+      )
+    }
+  })
+
+  it('encodes every byte value 0..255 and respects non-zero subarray byteOffset', () => {
+    const all = new Uint8Array(256)
+    for (let i = 0; i < 256; i++) all[i] = i
+    expect(encodeBase64(all)).toBe(Buffer.from(all).toString('base64'))
+
+    const slice = all.subarray(7, 250)
+    expect(encodeBase64(slice)).toBe(Buffer.from(slice).toString('base64'))
+    expect(bytesToDataUrl(slice, 'application/pdf')).toBe(
+      `data:application/pdf;base64,${Buffer.from(slice).toString('base64')}`
+    )
+  })
+
+  it('encodes a 16 MiB PDF buffer without overflowing the call stack and matches Buffer', () => {
+    const size = 16 * 1024 * 1024
+    const buf = new Uint8Array(size)
+    for (let i = 0; i < size; i++) buf[i] = (i * 73 + 11) & 0xff
+    const expected = Buffer.from(buf).toString('base64')
+    const actual = encodeBase64(buf)
+    expect(actual.length).toBe(expected.length)
+    expect(actual).toBe(expected)
+    expect(bytesToDataUrl(buf, 'application/pdf')).toBe(`data:application/pdf;base64,${expected}`)
   })
 })

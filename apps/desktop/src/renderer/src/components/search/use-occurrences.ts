@@ -8,6 +8,7 @@ import { findOccurrences, type Occurrences } from './search-text'
 const log = createLogger('SearchOccurrences')
 /** Typing and arrowing should not fire a body read per intermediate state. */
 const LOAD_DELAY_MS = 80
+const MAX_CACHED_BODIES = 64
 
 const NONE: Occurrences = { lines: [], hits: [] }
 
@@ -25,9 +26,22 @@ export function useOccurrences(
 ): ReadonlyMap<string, Occurrences> {
   const needle = query.trim()
   const cache = useRef({ needle: '', byKey: new Map<string, Occurrences>() })
+  const bodyCache = useRef(new Map<string, string | null>())
   const [version, rerender] = useState(0)
 
   if (cache.current.needle !== needle) cache.current = { needle, byKey: new Map() }
+
+  // Re-evaluate already-loaded bodies synchronously when refining a query,
+  // avoiding redundant IPC reads for notes whose modifiedAt has not changed.
+  if (needle) {
+    for (const item of items) {
+      const key = keyOf(item)
+      if (!cache.current.byKey.has(key) && bodyCache.current.has(key)) {
+        const markdown = bodyCache.current.get(key)
+        cache.current.byKey.set(key, markdown ? findOccurrences(markdown, needle) : NONE)
+      }
+    }
+  }
 
   const missing = items.filter((item) => !cache.current.byKey.has(keyOf(item)))
   const missingToken = missing.map(keyOf).join('|')
@@ -36,14 +50,30 @@ export function useOccurrences(
     if (!needle || missing.length === 0) return undefined
     let cancelled = false
     const target = cache.current
+    const bodies = bodyCache.current
     const timer = setTimeout(() => {
       void Promise.all(
         missing.map(async (item) => {
-          const markdown = await loadBodyMarkdown(item).catch((err: unknown) => {
-            log.warn('Failed to read a note body for search matches', { id: item.id, err })
-            return null
-          })
-          target.byKey.set(keyOf(item), markdown ? findOccurrences(markdown, needle) : NONE)
+          const key = keyOf(item)
+          let markdown: string | null
+          if (bodies.has(key)) {
+            markdown = bodies.get(key) ?? null
+          } else {
+            let failed = false
+            markdown = await loadBodyMarkdown(item).catch((err: unknown) => {
+              failed = true
+              log.warn('Failed to read a note body for search matches', { id: item.id, err })
+              return null
+            })
+            if (!failed) {
+              if (bodies.size >= MAX_CACHED_BODIES) {
+                const oldest = bodies.keys().next().value
+                if (oldest !== undefined) bodies.delete(oldest)
+              }
+              bodies.set(key, markdown)
+            }
+          }
+          target.byKey.set(key, markdown ? findOccurrences(markdown, needle) : NONE)
         })
       ).then(() => {
         if (!cancelled && cache.current === target) rerender((n) => n + 1)

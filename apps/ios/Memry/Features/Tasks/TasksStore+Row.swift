@@ -79,10 +79,18 @@ extension TasksStore {
         projects.filter { $0.archivedAt == nil }
     }
 
-    /// Done and total live subtasks.
+    /// Done and total live subtasks, read directly from `tree[id]?.childIds`
+    /// without scanning `ordered` or allocating an intermediate array.
     func rowSubtaskCounts(_ task: TaskItem) -> (done: Int, total: Int) {
-        let subtasks = subtasks(of: task.id)
-        return (subtasks.filter(\.isDone).count, subtasks.count)
+        guard let childIds = tree[task.id]?.childIds, !childIds.isEmpty else { return (0, 0) }
+        var done = 0
+        var total = 0
+        for id in childIds {
+            guard let child = items[id] else { continue }
+            total += 1
+            if child.isDone { done += 1 }
+        }
+        return (done, total)
     }
 
     /// Notes the task points at: its linked notes, else the note it came from
@@ -101,16 +109,33 @@ extension TasksStore {
 
     /// The row's one VoiceOver sentence.
     func rowAccessibilityLabel(_ task: TaskItem) -> String {
+        rowAccessibilityLabel(
+            task,
+            due: task.isDone ? nil : dueLabel(task),
+            subtasks: rowSubtaskCounts(task),
+            linkedNotes: rowLinkedNoteCount(task),
+            project: project(task.projectId)
+        )
+    }
+
+    /// The row's one VoiceOver sentence built from precomputed row facts so
+    /// `TaskRowView.body` computes due labels, subtask counts, and project
+    /// lookups once per row instead of once per subview.
+    func rowAccessibilityLabel(
+        _ task: TaskItem,
+        due: TaskDueLabel?,
+        subtasks counts: (done: Int, total: Int),
+        linkedNotes notes: Int,
+        project: ProjectItem?
+    ) -> String {
         var parts = [task.title]
         if task.isDone { parts.append(TasksCopy.rowCompletedSuffix) }
         if task.priority > 0 { parts.append(TasksCopy.rowPriority(task.priority)) }
-        if !task.isDone, let due = dueLabel(task) { parts.append(TasksCopy.rowDue(due)) }
-        let counts = rowSubtaskCounts(task)
+        if !task.isDone, let due { parts.append(TasksCopy.rowDue(due)) }
         if counts.total > 0 { parts.append(TasksCopy.rowSubtasks(done: counts.done, total: counts.total)) }
         if task.repeat != nil { parts.append(TasksCopy.rowRepeats) }
-        let notes = rowLinkedNoteCount(task)
         if notes > 0 { parts.append(TasksCopy.rowLinkedNotes(notes)) }
-        if let project = project(task.projectId) { parts.append(TasksCopy.rowProject(project.name)) }
+        if let project { parts.append(TasksCopy.rowProject(project.name)) }
         if !task.tags.isEmpty { parts.append(TasksCopy.rowTags(task.tags)) }
         return parts.joined(separator: ", ")
     }

@@ -501,4 +501,93 @@ describe('SidebarTagList', () => {
 
     expect(screen.queryByRole('textbox', { name: 'rename' })).not.toBeInTheDocument()
   })
+
+  it('virtualizes large expanded tag groups and shares a single ResizeObserver', () => {
+    const observedCount = { instances: 0 }
+    const OriginalResizeObserver = globalThis.ResizeObserver
+    class CountingResizeObserver implements ResizeObserver {
+      callback: ResizeObserverCallback
+      constructor(callback: ResizeObserverCallback) {
+        observedCount.instances += 1
+        this.callback = callback
+      }
+      observe = vi.fn()
+      unobserve = vi.fn()
+      disconnect = vi.fn()
+    }
+    globalThis.ResizeObserver = CountingResizeObserver
+
+    try {
+      mocks.query.tags = Array.from({ length: 200 }, (_, i) => ({
+        tag: `tag-${String(i).padStart(3, '0')}`,
+        count: 200 - i,
+        color: 'blue',
+        categoryId: null,
+        sortOrder: i
+      }))
+
+      renderWithActions({ maxVisible: 6 })
+      fireEvent.click(screen.getByRole('button', { name: '194' }))
+
+      const group = screen.getByTestId('tag-group-uncategorized')
+      const renderedTagButtons = within(group)
+        .getAllByRole('button')
+        .filter((btn) => btn.title.startsWith('tag-'))
+
+      // Virtualized: mounts a bounded viewport window instead of all 200 tags.
+      expect(renderedTagButtons.length).toBeGreaterThan(0)
+      expect(renderedTagButtons.length).toBeLessThan(60)
+      expect(screen.getByTitle('tag-000 (200)')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'showLess' })).toBeInTheDocument()
+
+      // Shared container observer only (plus virtualizer's observers), never 1 per tag.
+      expect(observedCount.instances).toBeLessThanOrEqual(4)
+
+      fireEvent.click(screen.getByTitle('tag-000 (200)'))
+      expect(mocks.openSidebarItem).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'tag', entityId: 'tag-000' })
+      )
+    } finally {
+      globalThis.ResizeObserver = OriginalResizeObserver
+    }
+  })
+
+  it('measures dynamic virtualized tag row heights so scaled fonts never overlap', () => {
+    const offsetHeightDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.dataset.index !== undefined ? 40 : 0
+      }
+    })
+
+    try {
+      mocks.query.tags = Array.from({ length: 80 }, (_, i) => ({
+        tag: `tag-${String(i).padStart(3, '0')}`,
+        count: 80 - i,
+        color: 'blue',
+        categoryId: null,
+        sortOrder: i
+      }))
+
+      renderWithActions({ maxVisible: 6 })
+      fireEvent.click(screen.getByRole('button', { name: '74' }))
+
+      const row0 = screen
+        .getByTestId('tag-group-virtual-scroll')
+        .querySelector<HTMLElement>('[data-index="0"]')
+      const row1 = screen
+        .getByTestId('tag-group-virtual-scroll')
+        .querySelector<HTMLElement>('[data-index="1"]')
+
+      expect(row0).not.toBeNull()
+      expect(row1).not.toBeNull()
+      expect(row0?.className).not.toContain('h-6')
+      expect(row1?.style.transform).toBe('translateY(40px)')
+    } finally {
+      if (offsetHeightDesc) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offsetHeightDesc)
+      }
+    }
+  })
 })

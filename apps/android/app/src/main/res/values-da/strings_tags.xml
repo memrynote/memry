@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">Søg i tags</string>
+    <string name="tags_empty_title">Ingen tags</string>
+    <string name="tags_empty_body">Ingen noter her har et tag endnu.</string>
+    <string name="tags_loading">Læser disse noter</string>
+    <string name="tags_no_notes_title">Ingen noter med dette tag</string>
+    <string name="tags_no_notes_body">Ingen note på denne enhed har #%1$s.</string>
+    <string name="tags_actions_title">Taghandlinger</string>
+    <string name="tags_new_note_with_tag">Ny note med #%1$s</string>
+    <string name="tags_action_style">Skift farve og ikon</string>
+    <string name="tags_action_merge">Flet ind i…</string>
+    <string name="tags_rename_title">Omdøb #%1$s</string>
+    <string name="tags_rename_field_label">Nyt navn</string>
+    <string name="tags_delete_title">Slet #%1$s?</string>
+    <string name="tags_delete_confirm">Slet tag</string>
+    <string name="tags_merge_title">Flet #%1$s</string>
+    <string name="tags_merge_into_header">Flet ind i</string>
+    <string name="tags_merge_confirm_title">Vil du flette #%1$s ind i #%2$s?</string>
+    <string name="tags_merge_confirm_action">Flet</string>
+    <string name="tags_style_color">Farve</string>
+    <string name="tags_style_icon">Ikon</string>
+    <string name="tags_style_icon_placeholder">En emoji</string>
+    <string name="tags_style_no_icon">Ingen</string>
+    <string name="tags_style_icon_from_desktop">Ikonet er valgt på en anden enhed. Skriv en emoji for at erstatte det.</string>
+    <string name="tags_style_icon_footer">Vises ved siden af tagget i noter, opgaver og tagliste. Deles med dine andre enheder.</string>
+    <plurals name="tags_note_count">
+        <item quantity="one">%1$d note</item>
+        <item quantity="other">%1$d noter</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="one">Opdaterer det i %1$d element.</item>
+        <item quantity="other">Opdaterer det i alle %1$d elementer.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="one">Det fjernes fra %1$d element. Elementet bliver.</item>
+        <item quantity="other">Det fjernes fra %1$d elementer. Elementerne bliver.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="one">Dets %1$d elementer får det tag, du vælger. #%2$s fjernes.</item>
+        <item quantity="other">Dets %1$d elementer får det tag, du vælger. #%2$s fjernes.</item>
+    </plurals>
+</resources>

@@ -43,7 +43,9 @@
 //! Desktop drops already-linked ids from the results in the drawer, after the
 //! limit; the shell does the same.
 
-use rusqlite::{Connection, OptionalExtension as _, Row, params};
+use std::collections::{HashMap, HashSet};
+
+use rusqlite::{Connection, OptionalExtension as _, Row, params, params_from_iter};
 
 use crate::api::errors::StorageError;
 use crate::domain::journal;
@@ -131,12 +133,15 @@ pub fn search(
     query: &str,
     limit: usize,
 ) -> Result<Vec<RelatedItem>, StorageError> {
+    if limit == 0 {
+        return Ok(Vec::new());
+    }
     let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return recent_notes(conn, limit);
+    }
     let terms = words(&needle);
     let notes = live_notes(conn)?;
-    if needle.is_empty() {
-        return Ok(notes.into_iter().take(limit).collect());
-    }
     let mut ranked: Vec<(u8, RelatedItem)> = notes
         .into_iter()
         .filter_map(|note| tier(&note, &needle, &terms).map(|tier| (tier, note)))
@@ -178,12 +183,56 @@ pub fn resolve(
     Ok(resolved)
 }
 
+/// Batch limit well below SQLite's default `SQLITE_MAX_VARIABLE_NUMBER` (999).
+const RESOLVE_CHUNK_SIZE: usize = 500;
+
+/// Resolves live notes and files by primary key, returning metadata only (no
+/// CRDT replay) with the same kind and journal-exclusion rules as [`search`].
+///
+/// Missing, deleted, canvas, calendar-event and journal ids are omitted.
+/// Duplicate input ids are deduplicated and returned in first-seen input order.
+pub fn resolve_notes(conn: &Connection, ids: &[String]) -> Result<Vec<RelatedItem>, StorageError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut seen = HashSet::with_capacity(ids.len());
+    let mut unique: Vec<&str> = Vec::with_capacity(ids.len());
+    for id in ids {
+        if seen.insert(id.as_str()) {
+            unique.push(id.as_str());
+        }
+    }
+    let not_journal = journal::not_a_journal_day_qualified("n.id");
+    let mut by_id = HashMap::with_capacity(unique.len());
+    for chunk in unique.chunks(RESOLVE_CHUNK_SIZE) {
+        let placeholders = (1..=chunk.len())
+            .map(|index| format!("?{index}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!(
+            "{NOTE_COLUMNS} WHERE n.id IN ({placeholders}) AND n.deleted_at IS NULL AND {not_journal}"
+        );
+        let mut statement = conn.prepare(&sql).map_err(failed)?;
+        let rows = statement
+            .query_map(params_from_iter(chunk.iter().copied()), read_note)
+            .map_err(failed)?;
+        for row in rows {
+            let item = row.map_err(failed)?;
+            by_id.insert(item.id.clone(), item);
+        }
+    }
+    Ok(unique
+        .into_iter()
+        .filter_map(|id| by_id.remove(id))
+        .collect())
+}
+
 fn resolve_note(conn: &Connection, id: &str) -> Result<LinkState, StorageError> {
     let note = conn
         .query_row(
             &format!(
                 "{NOTE_COLUMNS} WHERE n.id = ?1 AND n.deleted_at IS NULL AND {}",
-                journal::not_a_journal_day("n.id")
+                journal::not_a_journal_day_qualified("n.id")
             ),
             params![id],
             read_note,
@@ -233,10 +282,63 @@ pub(crate) fn date_from_journal_id(id: &str) -> Option<&str> {
 const NOTE_COLUMNS: &str = "SELECT n.id, n.title, n.folder_path, n.emoji, ic.icon_color, n.file_type, n.modified_at \
      FROM notes n LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id";
 
+/// The `limit` most recently modified live notes and files, newest first, with
+/// a total order matching [`live_notes`]. When every live note carries a
+/// `modified_at`, `COALESCE(n.modified_at, n.created_at, 0)` equals
+/// `n.modified_at`, so `idx_notes_live_modified` answers in index order and
+/// stops after `limit` rows.
+fn recent_notes(conn: &Connection, limit: usize) -> Result<Vec<RelatedItem>, StorageError> {
+    let sql_limit = i64::try_from(limit).unwrap_or(i64::MAX);
+    let has_null_modified: bool = conn
+        .prepare_cached(
+            "SELECT EXISTS(SELECT 1 FROM notes WHERE deleted_at IS NULL AND modified_at IS NULL)",
+        )
+        .and_then(|mut stmt| stmt.query_row([], |row| row.get(0)))
+        .map_err(failed)?;
+    if !has_null_modified {
+        let mut statement = conn
+            .prepare_cached(
+                "SELECT n.id, n.title, n.folder_path, n.emoji, ic.icon_color, n.file_type, n.modified_at \
+                 FROM notes n \
+                 LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id \
+                 WHERE n.deleted_at IS NULL \
+                   AND n.id NOT GLOB 'j[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' \
+                   AND NOT EXISTS (SELECT 1 FROM journal_entries j WHERE j.id = n.id) \
+                 ORDER BY n.modified_at DESC, n.id \
+                 LIMIT ?1",
+            )
+            .map_err(failed)?;
+        let rows = statement
+            .query_map([sql_limit], read_note)
+            .map_err(failed)?;
+        return rows.collect::<Result<Vec<_>, _>>().map_err(failed);
+    }
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT n.id, n.title, n.folder_path, n.emoji, ic.icon_color, n.file_type, n.modified_at \
+             FROM ( \
+                 SELECT id, title, folder_path, emoji, file_type, modified_at, created_at \
+                 FROM notes \
+                 WHERE deleted_at IS NULL \
+                   AND id NOT GLOB 'j[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' \
+                   AND id NOT IN (SELECT id FROM journal_entries WHERE id IS NOT NULL) \
+                 ORDER BY COALESCE(modified_at, created_at, 0) DESC, id \
+                 LIMIT ?1 \
+             ) n \
+             LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id \
+             ORDER BY COALESCE(n.modified_at, n.created_at, 0) DESC, n.id",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([sql_limit], read_note)
+        .map_err(failed)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(failed)
+}
+
 /// Every live note and file, newest first, with a total order.
 fn live_notes(conn: &Connection) -> Result<Vec<RelatedItem>, StorageError> {
     let mut statement = conn
-        .prepare(&format!(
+        .prepare_cached(&format!(
             "{NOTE_COLUMNS} WHERE n.deleted_at IS NULL AND {} \
              ORDER BY COALESCE(n.modified_at, n.created_at, 0) DESC, n.id",
             journal::not_a_journal_day("n.id")

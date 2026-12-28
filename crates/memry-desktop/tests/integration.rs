@@ -130,6 +130,8 @@ mod attachment_sources;
 mod attachment_uploads;
 #[path = "attachments.rs"]
 mod attachments;
+#[path = "batch_hydration_desktop.rs"]
+mod batch_hydration_desktop;
 #[path = "billing_service.rs"]
 mod billing_service;
 #[path = "block_refs.rs"]
@@ -186,6 +188,8 @@ mod canvas_outside_links;
 mod canvas_reconcile;
 #[path = "canvas_reconcile_cases.rs"]
 mod canvas_reconcile_cases;
+#[path = "canvas_save_perf_regression.rs"]
+mod canvas_save_perf_regression;
 #[path = "canvas_service.rs"]
 mod canvas_service;
 #[path = "canvas_vault_id.rs"]
@@ -429,6 +433,8 @@ mod metadata_vectors;
 mod move_dir;
 #[path = "move_journal.rs"]
 mod move_journal;
+#[path = "note_fold_empty_paragraphs.rs"]
+mod note_fold_empty_paragraphs;
 #[path = "note_fold_guard.rs"]
 mod note_fold_guard;
 #[path = "note_fold_model_vectors.rs"]
@@ -607,6 +613,8 @@ mod sticky_send;
 mod sync_backend;
 #[path = "sync_host_clients.rs"]
 mod sync_host_clients;
+#[path = "sync_large_notes.rs"]
+mod sync_large_notes;
 #[path = "sync_pack_files.rs"]
 mod sync_pack_files;
 #[path = "tag_definitions_sync.rs"]

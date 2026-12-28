@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Sejf bez nazwy</string>
+    <string name="vaults_blank_name">Sejf bez nazwy</string>
+    <string name="vaults_loading">Szukanie sejfów</string>
+    <string name="vaults_opening">Otwieranie: %1$s</string>
+    <string name="vaults_choose_title">Wybierz sejf</string>
+    <string name="vaults_choose_detail">To konto zawiera więcej niż jeden. Memry otworzy ten, który wybierzesz, na tym urządzeniu.</string>
+    <string name="vaults_open_click_label">Otwiera ten sejf na urządzeniu.</string>
+    <string name="vaults_empty_title">Nie udało się otworzyć sejfu</string>
+    <string name="vaults_offline_title">Połącz się z internetem, aby wczytać sejfy</string>
+    <string name="vaults_offline_detail">To urządzenie nie ma jeszcze sejfu. Memry potrzebuje połączenia, aby pobrać go po raz pierwszy.</string>
+    <string name="vaults_unreadable_title">Nie udało się wczytać sejfów</string>
+    <string name="vaults_failed_title">Nie można otworzyć: %1$s</string>
+    <string name="vaults_try_again">Spróbuj ponownie</string>
+    <string name="vaults_checking">Sprawdzanie…</string>
+    <string name="vaults_choose_another">Wybierz inny sejf</string>
+    <string name="vaults_session_expired">Twoja sesja wygasła.</string>
+    <string name="vaults_sign_in_again">Zaloguj się ponownie</string>
+    <string name="vaults_removed_detail">Ten sejf został usunięty z Twojego konta. Jego kopia pozostaje na urządzeniu.</string>
+    <string name="vaults_removed_dismiss">Odrzuć</string>
+    <string name="vaults_local_prompt_title">„%1$s” nie ma na Twoim koncie</string>
+    <string name="vaults_local_prompt_detail_named_plan">Sejf „%1$s” na tym urządzeniu zawiera notatki, których nie ma na Twoim koncie. Twój plan %2$s synchronizuje %3$s, a „%4$s” już z tego korzysta. Nic nie opuści tego urządzenia, dopóki nie wybierzesz.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">Sejf „%1$s” na tym urządzeniu zawiera notatki, których nie ma na Twoim koncie. Twój plan synchronizuje %2$s, a „%3$s” już z tego korzysta. Nic nie opuści tego urządzenia, dopóki nie wybierzesz.</string>
+    <string name="vaults_local_prompt_detail_no_billing">Sejf „%1$s” na tym urządzeniu zawiera notatki, których nie ma na Twoim koncie. Twój plan nie ma miejsca na kolejny synchronizowany sejf. Nic nie opuści tego urządzenia, dopóki nie wybierzesz.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d sejf</item>
+        <item quantity="few">%1$d sejfy</item>
+        <item quantity="many">%1$d sejfów</item>
+        <item quantity="other">%1$d sejfu</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Scal z sejfem „%1$s”</string>
+    <string name="vaults_local_prompt_merge_detail">Jego notatki zostaną przeniesione do „%1$s” i zsynchronizowane z Twoimi innymi urządzeniami.</string>
+    <string name="vaults_local_prompt_keep">Zachowaj na urządzeniu</string>
+    <string name="vaults_local_prompt_keep_detail">Pozostaje tutaj i nie jest synchronizowany. Przełącz się na niego w przełączniku sejfów.</string>
+    <string name="vaults_local_prompt_plans">Zobacz plany z większą liczbą sejfów</string>
+    <string name="vaults_local_prompt_not_now">Nie teraz</string>
+    <string name="vaults_local_card_detail">Ten sejf pozostaje na tym urządzeniu. Twój plan %1$s synchronizuje: %2$s, i jest już w użyciu.</string>
+    <string name="vaults_plans_sheet_title">Plany z większą liczbą sejfów</string>
+    <string name="vaults_plans_sheet_detail">Zarządzaj swoim planem w Ustawieniach, gdy tylko plany będą dostępne w tej wersji, lub na memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Gotowe</string>
+</resources>

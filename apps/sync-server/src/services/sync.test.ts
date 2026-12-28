@@ -24,6 +24,8 @@ vi.mock('../lib/encoding', () => ({
   safeBase64Decode: vi.fn().mockImplementation((input: string) => {
     return Uint8Array.from(atob(input), (ch) => ch.charCodeAt(0))
   }),
+  importEd25519PublicKey: vi.fn().mockResolvedValue({}),
+  verifyEd25519WithKey: vi.fn().mockResolvedValue(true),
   verifyEd25519: vi.fn().mockResolvedValue(true)
 }))
 
@@ -2344,12 +2346,13 @@ describe('processPushItem', () => {
     expect(result.accepted).toBe(true)
     expect(db.batch).toHaveBeenCalledTimes(2)
     const writeBatch = batches[1]
-    expect(writeBatch).toHaveLength(4)
+    expect(writeBatch).toHaveLength(5)
     expect(writeBatch[0].sql).toContain('INSERT INTO server_cursor_sequence')
     expect(writeBatch[1].sql).toContain('UPDATE server_cursor_sequence')
     expect(writeBatch[2].sql).toContain('INSERT INTO sync_items')
     expect(writeBatch[3].sql).toContain('MAX(0, storage_used + ?)')
     expect(writeBatch[3].binds).toEqual([payloadBytesOf(item) - 50000, 'user-1'])
+    expect(writeBatch[4].sql).toContain('INSERT INTO pack_backfill_dirty')
   })
 
   it('should accept settings updates without top-level clock even if legacy rows have a stored clock', async () => {

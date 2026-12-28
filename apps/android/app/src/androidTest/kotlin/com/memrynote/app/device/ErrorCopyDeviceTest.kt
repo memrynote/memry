@@ -6,7 +6,6 @@ import com.memrynote.app.core.AndroidErrorStrings
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.Log
 import com.memrynote.app.core.RateLimitWait
-import com.memrynote.app.core.ThisDevice
 import com.memrynote.core.ApiException
 import com.memrynote.core.AuthException
 import com.memrynote.core.BackgroundException
@@ -35,7 +34,7 @@ class ErrorCopyDeviceTest {
     fun resolvesEveryErrorSentenceFromRealResources() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val strings = AndroidErrorStrings(context)
-        val mapping = ErrorMapping(strings, ThisDevice(context), Log.capturing { _, _ -> })
+        val mapping = ErrorMapping(strings, Log.capturing { _, _ -> })
 
         val cases =
             shellAndCryptoCases +
@@ -51,6 +50,12 @@ class ErrorCopyDeviceTest {
             assertEquals("title for ${mapped.code.text}", case.title, mapped.title)
             assertEquals("guidance for ${mapped.code.text}", case.guidance, mapped.guidance)
         }
+
+        assertEquals("Memry did not hear back about that code.", mapping.linkingNoAnswer.title)
+        assertEquals(
+            "Check your connection and that your other device still shows the code, then try again.",
+            mapping.linkingNoAnswer.guidance
+        )
 
         assertRateLimitCopy(strings)
     }
@@ -475,6 +480,37 @@ class ErrorCopyDeviceTest {
             LinkingException.PollBudgetExhausted(5000UL),
             "Memry is checking with the server too often.",
             "It will check again shortly. Nothing has been lost."
+        ),
+        ExpectedCopy(
+            LinkingException.Api(ApiException.Status(403u, "LINKING_ACCOUNT_MISMATCH", "")),
+            "This device is signed in to a different Memry account.",
+            "The code came from a device on another account. Sign in here with that device's account, " +
+                "or show a code on a device signed in to this account."
+        ),
+        ExpectedCopy(
+            LinkingException.Api(ApiException.Status(410u, "LINKING_SESSION_EXPIRED", "")),
+            "That linking code has expired.",
+            "Codes are only good for a few minutes. Show a new one on your other device and scan it."
+        ),
+        ExpectedCopy(
+            LinkingException.Api(ApiException.Status(403u, "LINKING_SECRET_INVALID", "")),
+            "That code is not the one your other device is showing.",
+            "Show a new code on your other device and scan it."
+        ),
+        ExpectedCopy(
+            LinkingException.Api(ApiException.Status(409u, "LINKING_CONCURRENT_ATTEMPT", "")),
+            "Another device already used that linking code.",
+            "Show a new code on your other device and scan it."
+        ),
+        ExpectedCopy(
+            LinkingException.Api(ApiException.Status(409u, "LINKING_INVALID_TRANSITION", "")),
+            "That linking code is no longer active.",
+            "It was used, cancelled, or replaced by a newer one. Show a new code on your other device and scan it."
+        ),
+        ExpectedCopy(
+            LinkingException.Api(ApiException.Status(404u, "LINKING_SESSION_NOT_FOUND", "")),
+            "That linking code is no longer active.",
+            "It was used, cancelled, or replaced by a newer one. Show a new code on your other device and scan it."
         ),
         ExpectedCopy(
             SyncException.Locked(),

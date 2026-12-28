@@ -58,7 +58,11 @@ vi.mock('react-i18next', () => ({
 }))
 
 vi.mock('@/lib/filter-evaluator', () => ({
-  evaluateFilter: mocks.evaluateFilter
+  evaluateFilter: mocks.evaluateFilter,
+  compileFilter:
+    (filter: unknown) =>
+    (note: unknown): boolean =>
+      mocks.evaluateFilter(note, filter)
 }))
 
 vi.mock('@/services/properties-service', () => ({

@@ -5,6 +5,7 @@
 //! ([`InboxItems`]), and the reads [`crate::inbox_reads`] shapes come from the core's rows. The
 //! filings, conversions, bulk edits, other captures and undos are [`crate::inbox_filing`]'s.
 
+use memry_core::api::auth::LocalDevice;
 use memry_core::api::errors::StorageError;
 use memry_core::api::inbox::Inbox;
 use memry_core::api::inbox_records::InboxItemRecord;
@@ -57,17 +58,41 @@ pub(crate) const ID: &str = "inbox item id";
 /// A filing journal names the capture ([`Opened::not_filing`]).
 pub(crate) const FILING: &str = "MemryNote is filing this inbox item, or a filing of it did not finish. Open MemryNote and file, archive or delete it there.";
 
-/// The filings that make a note run on the headless writer, the other subcommands on the domain
-/// open; an unknown one opens to read and fails with the usage line.
+/// Read-only inbox commands that only query `data.db` (`inbox_for`) and never touch `index.db`.
+const DATA_READS: [&str; 6] = ["get", "list", "tags", "stats", "archived", "snoozed"];
+
+/// The filings that make a note run on the headless writer, pure reads run on the data-only
+/// domain open, the other subcommands on the full domain open; an unknown one opens to read
+/// and fails with the usage line.
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     let subcommand = parsed.subcommand.as_deref().unwrap_or_default();
-    if PORTED.contains(&subcommand) || inbox_filing::DOMAIN.contains(&subcommand) {
-        Opener::Domain(run)
+    if DATA_READS.contains(&subcommand) {
+        Opener::domain_data(run_read)
+    } else if PORTED.contains(&subcommand) || inbox_filing::DOMAIN.contains(&subcommand) {
+        Opener::domain(run)
     } else if inbox_filing::WRITER.contains(&subcommand) {
         Opener::Writer(inbox_filing::writer)
     } else {
         Opener::Read(|_, _, _| Err(USAGE.into()))
     }
+}
+
+fn run_read(
+    parsed: &ParsedCli,
+    io: &mut dyn CliIo,
+    vault: &VaultContext,
+    device: &LocalDevice,
+) -> CliResult {
+    let core = vault.vault.inbox_for(device);
+    let value = match parsed.subcommand.as_deref().unwrap_or_default() {
+        "get" => core
+            .get(require_first(&parsed.positionals, ID)?.to_owned())
+            .map_err(storage_error)?
+            .map_or(Value::Null, record),
+        _ => inbox_reads::run(&core, parsed)?,
+    };
+    print(io, parsed.json, Some(&value));
+    Ok(())
 }
 
 /// The app's inbox owner for the writes, the core's inbox for the rows the commands print.
@@ -110,11 +135,6 @@ fn run(
     let flag = |key: &str| parsed.flags.get(key);
     let value = match parsed.subcommand.as_deref().unwrap_or_default() {
         "capture" => capture(&inbox, parsed)?,
-        "get" => inbox
-            .core
-            .get(id()?.to_owned())
-            .map_err(storage_error)?
-            .map_or(Value::Null, record),
         "update" => update(&inbox, id()?, flag("title"), flag("content"))?,
         "add-tag" => {
             let id = id()?;

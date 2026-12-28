@@ -11,7 +11,7 @@ import {
   ContextMenuShortcut,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { useT } from '@memry/i18n/renderer'
 
 interface TabBarContextMenuProps {
@@ -29,7 +29,7 @@ export const TabBarContextMenu = ({
   children
 }: TabBarContextMenuProps): React.JSX.Element => {
   const { t: tPhaseF } = useT('common')
-  const { openTab, closeAllTabs } = useTabs()
+  const { openTab, closeAllTabs } = useTabActions()
 
   // Handlers
   const handleNewTab = (): void => {

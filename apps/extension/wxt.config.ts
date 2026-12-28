@@ -5,7 +5,7 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   srcDir: 'src',
-  manifest: {
+  manifest: ({ browser }) => ({
     name: 'Memrynote Web Clipper',
     description: 'Save the page you are reading to Memrynote as a readable note.',
     permissions: ['storage', 'activeTab', 'alarms'],
@@ -14,6 +14,17 @@ export default defineConfig({
     // PDF's own origin on the Send click, per site. Needed to re-fetch a PDF tab
     // with the user's cookies, since content scripts never run in a PDF viewer.
     optional_host_permissions: ['*://*/*'],
+    // Expose only the on-demand extractor module so the minimal content script
+    // can dynamically import it on the first clip without bundling defuddle on
+    // every tab. Chrome/Edge randomize the origin via use_dynamic_url; Firefox
+    // already uses a per-profile UUID and rejects unknown manifest keys.
+    web_accessible_resources: [
+      {
+        resources: ['content-extractor.js'],
+        matches: ['*://*/*'],
+        ...(browser !== 'firefox' ? { use_dynamic_url: true } : {})
+      }
+    ],
     commands: {
       'capture-page': {
         suggested_key: { default: 'Ctrl+Shift+S', mac: 'Command+Shift+S' },
@@ -35,6 +46,35 @@ export default defineConfig({
       gecko_android: {
         strict_min_version: '142.0'
       }
+    }
+  }),
+  hooks: {
+    'vite:build:extendConfig'(entrypoints, viteConfig) {
+      if (entrypoints.length !== 1 || entrypoints[0].name !== 'content-extractor') return
+      const entry =
+        typeof viteConfig.build?.lib === 'object' ? viteConfig.build.lib.entry : undefined
+      if (viteConfig.build && typeof entry === 'string') {
+        // Switch off lib mode so Vite applies full production minification to
+        // the standalone ESM bundle instead of keeping unminified whitespace.
+        viteConfig.build.lib = false
+        viteConfig.build.chunkSizeWarningLimit = 1000
+        viteConfig.build.rollupOptions = {
+          ...viteConfig.build.rollupOptions,
+          input: entry,
+          preserveEntrySignatures: 'exports-only',
+          output: {
+            format: 'es',
+            inlineDynamicImports: true,
+            entryFileNames: 'content-extractor.js'
+          }
+        }
+      }
+      viteConfig.plugins = viteConfig.plugins?.filter((plugin) => {
+        if (!plugin || Array.isArray(plugin) || typeof plugin !== 'object' || !('name' in plugin)) {
+          return true
+        }
+        return plugin.name !== 'wxt:iife-footer' && plugin.name !== 'wxt:iife-anonymous'
+      })
     }
   },
   vite: () => ({

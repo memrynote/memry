@@ -8,6 +8,7 @@
 //! ([`super::tasks_write::after`]). The notes whose header status a write refreshed go to the
 //! shell's follower ([`StatusFollow`]).
 
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::api::auth::LocalDevice;
@@ -20,8 +21,9 @@ use crate::domain::projects::{
     update_status,
 };
 use crate::domain::task_records::TaskRecord;
+use crate::domain::tasks::batch_reads;
 use crate::domain::tasks::list::{self, ListQuery, TagCount, TaskListItem, TaskPage};
-use crate::domain::tasks::stats::{self, TaskStats};
+use crate::domain::tasks::stats::{self, AllTaskStats, DayTaskContext, TaskStats};
 use crate::domain::tasks::{self, TaskPatch, TaskUpdate, UpdateRefusal};
 use crate::domain::{task_links, task_settings};
 use crate::seams::secure_store::SecureStore;
@@ -142,6 +144,13 @@ impl TaskStore {
         self.db.read_blocking(|conn| list::get(conn, id))
     }
 
+    /// Live task titles for `ids`, in one batched read ([`list::titles_by_ids`]).
+    pub fn task_titles(&self, ids: &[String]) -> Result<HashMap<String, String>, StorageError> {
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        self.db
+            .read_blocking(|conn| list::titles_by_ids(conn, &refs))
+    }
+
     /// `tasks:list` ([`list::page`]).
     pub fn list(&self, query: &ListQuery) -> Result<TaskPage, StorageError> {
         self.db.read_blocking(|conn| list::page(conn, query))
@@ -184,6 +193,84 @@ impl TaskStore {
     pub fn overdue(&self, local_now: LocalDateTime) -> Result<Vec<TaskListItem>, StorageError> {
         self.db
             .read_blocking(|conn| stats::overdue(conn, local_now.date()))
+    }
+
+    /// `journal context`: open, unarchived tasks due on `date` plus overdue count,
+    /// without hydrating unrelated tasks. Not on the FFI surface.
+    #[doc(hidden)]
+    pub fn day_context(&self, date: &str) -> Result<DayTaskContext, StorageError> {
+        let date = date.to_owned();
+        self.db
+            .read_blocking(move |conn| stats::day_context(conn, &date))
+    }
+
+    /// Single-query SQL aggregate for CLI `tasks stats` (completed and archived included).
+    pub fn all_stats(&self, date: &str) -> Result<AllTaskStats, StorageError> {
+        let date = date.to_owned();
+        self.db
+            .read_blocking(move |conn| stats::all_stats(conn, &date))
+    }
+
+    /// Open, unarchived live tasks with `due_date = date`, in `(position, id)` order.
+    pub fn open_due_on(&self, date: &str) -> Result<Vec<TaskRecord>, StorageError> {
+        let date = date.to_owned();
+        self.db
+            .read_blocking(move |conn| stats::open_due_on(conn, &date))
+    }
+
+    /// Open, unarchived live tasks with `from <= due_date <= until`, in `(position, id)` order.
+    pub fn open_due_between(
+        &self,
+        from: &str,
+        until: &str,
+    ) -> Result<Vec<TaskRecord>, StorageError> {
+        let (from, until) = (from.to_owned(), until.to_owned());
+        self.db
+            .read_blocking(move |conn| stats::open_due_between(conn, &from, &until))
+    }
+
+    /// Open, unarchived live tasks with non-empty `due_date < date`, in `(position, id)` order.
+    pub fn open_overdue(&self, date: &str) -> Result<Vec<TaskRecord>, StorageError> {
+        let date = date.to_owned();
+        self.db
+            .read_blocking(move |conn| stats::open_overdue(conn, &date))
+    }
+
+    /// One past the largest `position` among live tasks in `project_id`, or `0` if empty.
+    pub fn next_project_position(&self, project_id: &str) -> Result<i64, StorageError> {
+        let project_id = project_id.to_owned();
+        self.db
+            .read_blocking(move |conn| batch_reads::next_project_position(conn, &project_id))
+    }
+
+    /// Which ids among `ids` name a live task, in one chunked pooled read.
+    pub fn existing_ids(&self, ids: &[String]) -> Result<HashSet<String>, StorageError> {
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        self.db
+            .read_blocking(|conn| batch_reads::existing_ids(conn, &refs))
+    }
+
+    /// Distinct note ids referenced (`source_note_id`, `linked_note_ids`) by live tasks in
+    /// `root_ids`, optionally following subtasks breadth-first.
+    pub fn note_refs_for_tasks(
+        &self,
+        root_ids: &[String],
+        include_subtasks: bool,
+    ) -> Result<Vec<String>, StorageError> {
+        let refs: Vec<&str> = root_ids.iter().map(String::as_str).collect();
+        self.db
+            .read_blocking(|conn| batch_reads::note_refs_for_tasks(conn, &refs, include_subtasks))
+    }
+
+    /// Filters `found_ids` to live tasks with no surviving linked note outside `deleting_notes`.
+    pub fn filter_carried_tasks(
+        &self,
+        found_ids: &[String],
+        deleting_notes: &HashSet<String>,
+    ) -> Result<Vec<String>, StorageError> {
+        let refs: Vec<&str> = found_ids.iter().map(String::as_str).collect();
+        self.db
+            .read_blocking(|conn| batch_reads::filter_carried_tasks(conn, &refs, deleting_notes))
     }
 
     /// `tasks:get-linked-tasks` ([`task_links::linked_tasks`]).

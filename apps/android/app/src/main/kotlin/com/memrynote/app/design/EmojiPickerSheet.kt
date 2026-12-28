@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package com.memrynote.app.design
 
 import androidx.compose.foundation.background
@@ -33,11 +35,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -60,36 +64,202 @@ fun EmojiPickerSheet(
     modifier: Modifier = Modifier,
     categoriesOverride: List<EmojiCategory>? = null
 ) {
+    EmojiPickerSheetInternal(
+        current = current,
+        currentColor = null,
+        supportsIconsAndColors = false,
+        onSelect = { icon, _ -> onChoose(icon) },
+        onDismiss = onDismiss,
+        modifier = modifier,
+        categoriesOverride = categoriesOverride
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Suppress("LongParameterList")
+@Composable
+fun EmojiPickerSheet(
+    current: String?,
+    currentColor: String?,
+    onSelect: (icon: String?, iconColor: String?) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    categoriesOverride: List<EmojiCategory>? = null
+) {
+    EmojiPickerSheetInternal(
+        current = current,
+        currentColor = currentColor,
+        supportsIconsAndColors = true,
+        onSelect = onSelect,
+        onDismiss = onDismiss,
+        modifier = modifier,
+        categoriesOverride = categoriesOverride
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Suppress("LongParameterList", "LongMethod")
+@Composable
+private fun EmojiPickerSheetInternal(
+    current: String?,
+    currentColor: String?,
+    supportsIconsAndColors: Boolean,
+    onSelect: (icon: String?, iconColor: String?) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    categoriesOverride: List<EmojiCategory>? = null
+) {
     val context = LocalContext.current
-    var loadedCategories by remember { mutableStateOf(categoriesOverride.orEmpty()) }
+    var loadedCategories by remember(categoriesOverride) {
+        mutableStateOf(categoriesOverride ?: EmojiCatalog.cached().orEmpty())
+    }
     LaunchedEffect(context, categoriesOverride) {
         loadedCategories = categoriesOverride ?: EmojiCatalog.load(context)
     }
 
+    var tab by rememberSaveable {
+        mutableStateOf(if (current?.startsWith("icon:") == true) IconPickerTab.ICONS else IconPickerTab.EMOJI)
+    }
+    var pendingIcon by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedColorRaw by rememberSaveable { mutableStateOf(IconColor.resolve(currentColor).raw) }
+    var showingColorStep by rememberSaveable { mutableStateOf(false) }
+
+    val activePending = pendingIcon
+    val isColorStep = supportsIconsAndColors && showingColorStep && activePending != null
+    val title =
+        if (isColorStep) {
+            stringResource(R.string.design_icon_background_title)
+        } else {
+            stringResource(R.string.design_emoji_sheet_title)
+        }
+
     MemrySheet(
         onDismissRequest = onDismiss,
-        title = stringResource(R.string.design_emoji_sheet_title),
+        title = title,
         modifier = modifier,
         skipPartiallyExpanded = false,
         confirm = {
-            TextButton(
-                onClick = { onChoose(null) },
-                enabled = current != null,
-                modifier =
-                    Modifier.sizeIn(
-                        minWidth = Tokens.Size.minimumHitArea,
-                        minHeight = Tokens.Size.minimumHitArea
-                    )
-            ) {
-                Text(text = stringResource(R.string.design_emoji_remove))
-            }
+            EmojiPickerSheetConfirmButton(
+                isColorStep = isColorStep,
+                hasCurrent = current != null,
+                onDone = { onSelect(activePending, IconColor.resolve(selectedColorRaw).storedValue) },
+                onRemove = { onSelect(null, null) }
+            )
         }
     ) {
-        EmojiPickerContent(
-            current = current,
-            categories = loadedCategories,
-            onChoose = onChoose
-        )
+        if (isColorStep) {
+            IconColorStepContent(
+                pendingIcon = activePending,
+                currentIcon = current,
+                selectedColor = IconColor.resolve(selectedColorRaw),
+                onSelectColor = { selectedColorRaw = it.raw },
+                onBack = { showingColorStep = false },
+                onRemove = { onSelect(null, null) }
+            )
+        } else {
+            GlyphPickerBody(
+                current = current,
+                currentColor = currentColor,
+                supportsIconsAndColors = supportsIconsAndColors,
+                tab = tab,
+                categories = loadedCategories,
+                onSelectTab = { tab = it },
+                onQuickRecolor = { icon ->
+                    pendingIcon = icon
+                    selectedColorRaw = IconColor.resolve(currentColor).raw
+                    showingColorStep = true
+                },
+                onPickGlyph = { chosen ->
+                    if (supportsIconsAndColors) {
+                        pendingIcon = chosen
+                        showingColorStep = true
+                    } else {
+                        onSelect(chosen, null)
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmojiPickerSheetConfirmButton(
+    isColorStep: Boolean,
+    hasCurrent: Boolean,
+    onDone: () -> Unit,
+    onRemove: () -> Unit
+) {
+    if (isColorStep) {
+        TextButton(
+            onClick = onDone,
+            modifier =
+                Modifier
+                    .sizeIn(minWidth = Tokens.Size.minimumHitArea, minHeight = Tokens.Size.minimumHitArea)
+                    .testTag("iconPicker.done")
+        ) {
+            Text(text = stringResource(R.string.design_done))
+        }
+    } else {
+        TextButton(
+            onClick = onRemove,
+            enabled = hasCurrent,
+            modifier =
+                Modifier
+                    .sizeIn(minWidth = Tokens.Size.minimumHitArea, minHeight = Tokens.Size.minimumHitArea)
+                    .testTag("iconPicker.remove")
+        ) {
+            Text(text = stringResource(R.string.design_emoji_remove))
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun GlyphPickerBody(
+    current: String?,
+    currentColor: String?,
+    supportsIconsAndColors: Boolean,
+    tab: IconPickerTab,
+    categories: List<EmojiCategory>,
+    onSelectTab: (IconPickerTab) -> Unit,
+    onQuickRecolor: (String) -> Unit,
+    onPickGlyph: (String) -> Unit
+) {
+    val context = LocalContext.current
+    var query by rememberSaveable { mutableStateOf("") }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (supportsIconsAndColors) {
+            IconPickerTabRow(selectedTab = tab, onSelectTab = onSelectTab)
+            if (current != null && StoredIconKind.parse(current, context).isRenderable) {
+                QuickRecolorRow(
+                    current = current,
+                    currentColor = currentColor,
+                    onClick = { onQuickRecolor(current) }
+                )
+            }
+        }
+        val placeholderRes =
+            if (supportsIconsAndColors && tab == IconPickerTab.ICONS) {
+                R.string.design_icon_search_placeholder
+            } else {
+                R.string.design_emoji_search_placeholder
+            }
+        EmojiSearchField(query = query, placeholder = stringResource(placeholderRes), onQueryChange = { query = it })
+        if (!supportsIconsAndColors || tab == IconPickerTab.EMOJI) {
+            EmojiPickerContent(
+                current = current,
+                categories = categories,
+                query = query,
+                onChoose = { chosen -> if (chosen != null) onPickGlyph(chosen) }
+            )
+        } else {
+            HugeIconsPickerGrid(
+                query = query,
+                current = current,
+                onChoose = onPickGlyph,
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
+            )
+        }
     }
 }
 
@@ -98,10 +268,12 @@ internal fun EmojiPickerContent(
     current: String?,
     categories: List<EmojiCategory>,
     onChoose: (String?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    query: String? = null
 ) {
-    var query by remember { mutableStateOf("") }
-    val trimmedQuery = query.trim()
+    var localQuery by remember { mutableStateOf("") }
+    val activeQuery = query ?: localQuery
+    val trimmedQuery = activeQuery.trim()
     val hasQuery = trimmedQuery.isNotEmpty()
     val searchResults =
         remember(trimmedQuery, categories) {
@@ -113,7 +285,13 @@ internal fun EmojiPickerContent(
     val reduceMotion = rememberReduceMotion()
 
     Column(modifier = modifier.fillMaxWidth()) {
-        EmojiSearchField(query = query, onQueryChange = { query = it })
+        if (query == null) {
+            EmojiSearchField(
+                query = localQuery,
+                placeholder = stringResource(R.string.design_emoji_search_placeholder),
+                onQueryChange = { localQuery = it }
+            )
+        }
         EmojiGrid(
             gridState = gridState,
             hasQuery = hasQuery,
@@ -144,45 +322,16 @@ internal fun EmojiPickerContent(
 }
 
 @Composable
-private fun EmojiSearchField(query: String, onQueryChange: (String) -> Unit) {
-    MemryTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        label = stringResource(R.string.design_emoji_search_placeholder),
-        placeholder = stringResource(R.string.design_emoji_search_placeholder),
+private fun EmojiSearchField(query: String, placeholder: String, onQueryChange: (String) -> Unit) {
+    FilterField(
+        query = query,
+        onQueryChange = onQueryChange,
+        placeholder = placeholder,
         modifier =
             Modifier.padding(
                 horizontal = Tokens.Space.screenInline,
                 vertical = Tokens.Space.small
-            ),
-        leadingIcon = {
-            Icon(
-                imageVector = MemryIcons.search,
-                contentDescription = null,
-                tint = Tokens.Text.secondary.color
             )
-        },
-        trailingIcon =
-            if (query.isNotEmpty()) {
-                {
-                    IconButton(
-                        onClick = { onQueryChange("") },
-                        modifier =
-                            Modifier.sizeIn(
-                                minWidth = Tokens.Size.minimumHitArea,
-                                minHeight = Tokens.Size.minimumHitArea
-                            )
-                    ) {
-                        Icon(
-                            imageVector = MemryIcons.close,
-                            contentDescription = stringResource(R.string.design_emoji_clear_search),
-                            tint = Tokens.Text.secondary.color
-                        )
-                    }
-                }
-            } else {
-                null
-            }
     )
 }
 

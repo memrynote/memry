@@ -31,8 +31,8 @@ test.describe('Agent chat Codex create-task flow', () => {
     await enableManualAgentToolApproval(page)
 
     await openAgentChat(page)
-    // `gpt-5` narrows the list to Codex's own models, so the first row left is a Codex one.
-    await selectAgentModel(page, 'gpt-5', /^GPT-5/i)
+    // The stub answers no `model/list`, so the picker shows the newest built-in Codex models.
+    await selectAgentModel(page, 'astra', /^GPT-6\.3-Astra/)
 
     await sendAgentPrompt(page, 'Create a task from the current note')
 

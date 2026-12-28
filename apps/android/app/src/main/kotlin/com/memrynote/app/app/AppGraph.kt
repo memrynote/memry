@@ -5,10 +5,14 @@ import android.app.Application
 import android.content.Context
 import android.os.Bundle
 import android.os.UserManager
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.memrynote.app.BuildConfig
-import com.memrynote.app.app.scaffold.ScaffoldStore
+import com.memrynote.app.app.links.AppLinks
+import com.memrynote.app.app.shell.VaultTabOrder
 import com.memrynote.app.core.AndroidErrorStrings
 import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.DevicePrefs
@@ -22,50 +26,110 @@ import com.memrynote.app.core.telemetry.Telemetry
 import com.memrynote.app.core.telemetry.TelemetryLaunch
 import com.memrynote.app.core.telemetry.TelemetryQueueStore
 import com.memrynote.app.design.AppearanceState
+import com.memrynote.app.features.auth.AuthStartup
+import com.memrynote.app.features.auth.ShellErrors
+import com.memrynote.app.features.settings.LocalSettings
+import com.memrynote.app.features.sync.AttachmentRefusals
+import com.memrynote.app.features.sync.CoreVaultFillerMint
+import com.memrynote.app.features.sync.LocalSeedingMint
+import com.memrynote.app.features.sync.SyncTelemetry
+import com.memrynote.app.features.sync.VaultFillerMinting
+import com.memrynote.app.features.sync.VaultFilling
+import com.memrynote.app.features.sync.VaultSignals
+import com.memrynote.app.features.sync.VaultWorkScheduler
+import com.memrynote.app.features.sync.WorkManagerVaultWorkScheduler
+import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
+import com.memrynote.app.features.vaults.LocalVaultStore
+import com.memrynote.app.features.vaults.OpenVaultHost
 import com.memrynote.app.seams.AtomicSecretFiles
+import com.memrynote.app.seams.CameraPermission
+import com.memrynote.app.seams.CredentialManagerGoogleSignIn
 import com.memrynote.app.seams.DefaultNetworkSource
 import com.memrynote.app.seams.KeystoreProbe
 import com.memrynote.app.seams.KeystoreSecretBox
 import com.memrynote.app.seams.KeystoreSecureStore
 import com.memrynote.app.seams.OkHttpTransport
+import com.memrynote.app.seams.OkHttpWebFetch
 import com.memrynote.app.seams.PathReachability
 import com.memrynote.app.seams.ProcessExchangeHold
+import com.memrynote.app.seams.QrCodeScanner
 import com.memrynote.app.seams.SecretBox
 import com.memrynote.app.seams.SecretFiles
 import com.memrynote.app.seams.StoragePaths
 import com.memrynote.app.seams.SystemFileAttributes
 import com.memrynote.app.seams.VaultFiles
+import com.memrynote.app.seams.WebFetching
 import com.memrynote.core.RuntimeHost
-import com.memrynote.core.coreVersion
+import com.memrynote.core.Vault
+import com.memrynote.core.VaultSummary
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class AppGraph(application: Application) {
+class AppGraph(
+    application: Application,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    workSchedulerOverride: VaultWorkScheduler? = null
+) : OpenVaultHost {
     val appContext: Context = application.applicationContext
     val syncEnvironmentName: String = BuildConfig.MEMRY_SYNC_ENVIRONMENT
+
+    @Volatile
+    var syncEnvironmentOverride: String? = null
+
+    val activityHost: ActivityHost = ActivityHost(fallbackContext = appContext)
     val executor: CoreExecutor = CoreExecutor()
     val appearance: AppearanceState = AppearanceState()
 
     val thisDevice: ThisDevice by lazy { ThisDevice(appContext) }
-    val errorMapping: ErrorMapping by lazy { ErrorMapping(AndroidErrorStrings(appContext), thisDevice) }
+    val errorMapping: ErrorMapping by lazy { ErrorMapping(AndroidErrorStrings(appContext)) }
+    val shellErrors: ShellErrors by lazy { ShellErrors(AndroidErrorStrings(appContext)) }
     val exceptionHandler: CoroutineExceptionHandler = coreExceptionHandler(mapping = { errorMapping })
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + exceptionHandler)
 
     val paths: StoragePaths by lazy { StoragePaths(appContext) }
     val prefs: DevicePrefs by lazy { DevicePrefs.create(paths, scope) }
+    val tasksPrefs: DataStore<Preferences> by lazy {
+        val parentJob = scope.coroutineContext[kotlinx.coroutines.Job]
+        PreferenceDataStoreFactory.create(
+            scope = CoroutineScope(SupervisorJob(parentJob) + ioDispatcher),
+            produceFile = {
+                val file = paths.dataStore("tasks.preferences_pb")
+                file.parentFile?.mkdirs()
+                file
+            }
+        )
+    }
     val telemetry: Telemetry by lazy {
         Telemetry(
             store = TelemetryQueueStore.inPaths(paths),
             scope = scope
         )
     }
+    val syncTelemetry: SyncTelemetry by lazy {
+        SyncTelemetry(
+            telemetry = telemetry,
+            mapping = errorMapping,
+            scope = scope
+        )
+    }
+    val attachmentRefusals: AttachmentRefusals by lazy { AttachmentRefusals() }
+
+    @Volatile
+    private var processWorkScheduler: VaultWorkScheduler? = workSchedulerOverride
+
+    val workScheduler: VaultWorkScheduler?
+        get() = processWorkScheduler
 
     private val secretBox: SecretBox by lazy { KeystoreSecretBox() }
     private val secretFiles: SecretFiles by lazy { AtomicSecretFiles(paths.secureStore) }
@@ -120,42 +184,93 @@ class AppGraph(application: Application) {
             exchangeHold = exchangeHold
         )
     }
+    val webFetch: WebFetching by lazy { OkHttpWebFetch() }
+    val keyConfirmation: AccountKeyConfirmationStore by lazy { AccountKeyConfirmationStore(prefs) }
+    val cameraPermission: CameraPermission by lazy {
+        CameraPermission(
+            context = appContext,
+            prefs = prefs,
+            host = activityHost,
+            emitter = shell.emitter
+        )
+    }
+    val qrScanner: QrCodeScanner by lazy {
+        QrCodeScanner(
+            context = appContext,
+            permission = cameraPermission,
+            host = activityHost
+        )
+    }
     val launchSnapshot: LaunchSnapshot by lazy { LaunchSnapshot(prefs) }
+    val localSettings: LocalSettings by lazy {
+        LocalSettings(
+            prefs = prefs,
+            telemetry = telemetry,
+            scope = scope
+        )
+    }
+    val tabOrder: VaultTabOrder by lazy { VaultTabOrder(prefs = prefs) }
+    val appLinks: AppLinks by lazy { AppLinks(telemetry = telemetry) }
+    val localVaultStore: LocalVaultStore by lazy {
+        LocalVaultStore(
+            prefs = prefs,
+            telemetry = telemetry,
+            isTablet = thisDevice.isTablet
+        )
+    }
     val lifecycle: AppLifecycle by lazy { AppLifecycle() }
     val runtimeHost: Deferred<RuntimeHost> by lazy {
         scope.async {
             executor.run { RuntimeHost() }
         }
     }
-    val scaffoldStore: ScaffoldStore =
-        ScaffoldStore(
-            readVersion = ::coreVersion,
-            runWork = executor::run
+    val authStartup: AuthStartup by lazy {
+        AuthStartup(
+            app = this,
+            google = {
+                CredentialManagerGoogleSignIn.create(
+                    appContext = appContext,
+                    serverClientId = BuildConfig.MEMRY_GOOGLE_SERVER_CLIENT_ID,
+                    host = activityHost
+                )
+            }
         )
+    }
+    val appFlow: AppFlow by lazy { AppFlow(this) }
+
+    private val openVaultLock = Any()
+    private val _openVault = MutableStateFlow<VaultGraph?>(null)
+    val openVault: StateFlow<VaultGraph?> = _openVault.asStateFlow()
 
     private val started = AtomicBoolean(false)
 
     fun start(application: Application) {
         if (!started.compareAndSet(false, true)) return
+        if (processWorkScheduler == null) {
+            processWorkScheduler = WorkManagerVaultWorkScheduler(appContext)
+        }
 
         // Read smallestScreenWidthDp on the main thread once at launch.
         thisDevice
-        // Start network reachability tracking and register the background exchange hold observer.
-        reachability
+        // Register the background exchange hold observer (ProcessLifecycleOwner requires main thread).
         ProcessLifecycleOwner.get().lifecycle.addObserver(exchangeHold)
         Log.attachTelemetry { message, code, subsystem ->
             telemetry.logged(message, code, subsystem)
         }
         // Start loading the native library and tokio runtime off the main thread.
         runtimeHost.start()
-        // Start the single event-hub consumer.
-        scope.launch { shell.consume() }
+        // Start network reachability tracking and the event-hub consumer off the main thread
+        // so ConnectivityManager IPC, HandlerThread startup, and StoragePaths do not block onCreate.
+        scope.launch(ioDispatcher) { reachability }
+        scope.launch(ioDispatcher) { shell.consume() }
 
-        // Kick off DevicePrefs load, then launch telemetry and report prior exits.
-        prefs.loaded.start()
-        scope.launch {
+        // Load DevicePrefs, restore launch snapshot, start telemetry, and report prior exits off the main thread.
+        scope.launch(ioDispatcher) {
             prefs.loaded.await()
             launchSnapshot.reload()
+            localSettings.reload()
+            tabOrder.reload()
+            appFlow.reloadPrefs()
             TelemetryLaunch.start(
                 prefs = prefs,
                 versionName = BuildConfig.VERSION_NAME,
@@ -171,6 +286,8 @@ class AppGraph(application: Application) {
 
         lifecycle.onForeground {
             shell.foregrounded()
+            authStartup.onForeground()
+            appFlow.onForeground()
             scope.launch { telemetry.becameActive() }
             scope.launch {
                 val host = runtimeHost.await()
@@ -206,6 +323,58 @@ class AppGraph(application: Application) {
         )
     }
 
-    fun openVaultGraph(vaultId: String, directory: File): VaultGraph =
-        VaultGraph(app = this, vaultId = vaultId, directory = directory)
+    fun backgroundVault(): VaultGraph? = openVault.value
+
+    fun fillerMint(): VaultFillerMinting? {
+        val coreSession = authStartup.coreSession ?: return null
+        val coreMint =
+            CoreVaultFillerMint(
+                session = coreSession,
+                executor = executor,
+                signalsFactory = ::VaultSignals,
+                telemetry = syncTelemetry,
+                refusals = attachmentRefusals
+            )
+        return LocalSeedingMint(
+            inner = coreMint,
+            local = localVaultStore,
+            prefs = prefs,
+            executor = executor
+        )
+    }
+
+    override fun openVaultGraph(
+        summary: VaultSummary,
+        vault: Vault,
+        directory: File,
+        filler: VaultFilling?
+    ): VaultGraph {
+        closeVaultGraph()
+        val next =
+            VaultGraph(
+                app = this,
+                summary = summary,
+                vault = vault,
+                directory = directory,
+                filler = filler
+            )
+        synchronized(openVaultLock) {
+            _openVault.value = next
+        }
+        return next
+    }
+
+    override fun pauseVaultSync() {
+        openVault.value?.pauseSync()
+    }
+
+    override fun closeVaultGraph() {
+        val previous =
+            synchronized(openVaultLock) {
+                val held = _openVault.value
+                _openVault.value = null
+                held
+            }
+        previous?.close()
+    }
 }

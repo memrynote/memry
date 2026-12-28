@@ -28,6 +28,7 @@ use crate::api::errors::StorageError;
 use crate::domain::notes::failed;
 use crate::domain::tags;
 use crate::domain::task_records::{self, TaskRecord};
+use crate::storage::tag_folds;
 
 /// The live task rows: a projection row whose stored payload is not a
 /// tombstone. Every query here filters this set.
@@ -182,26 +183,54 @@ pub fn page(conn: &Connection, query: &ListQuery) -> Result<TaskPage, StorageErr
     let direction = if query.descending { "DESC" } else { "ASC" };
     let order = format!("{} {direction}, t.id", query.sort_by.column());
     let wanted: HashSet<String> = query.tags.iter().map(|tag| tags::fold(tag)).collect();
+    let use_folded_tags = !wanted.is_empty() && !tag_folds::has_owed(conn)?;
     let limit = query.limit as usize;
     let offset = query.offset as usize;
+    let mut tag_filter_sql = String::new();
+    let mut tag_filter_args: Vec<SqlValue> = Vec::new();
+    if use_folded_tags {
+        // Choose between `IN` (materializes matching task ids and sorts — fastest for
+        // rare tags) and `EXISTS` (walks `tasks_position` in order and stops at `limit`
+        // — fastest for common tags on early pages sorted by position).
+        let use_exists = query.sort_by == SortBy::Position
+            && offset.saturating_add(limit) <= 200
+            && wanted.iter().all(|fold| {
+                conn.prepare_cached(
+                    "SELECT COUNT(*) FROM (SELECT 1 FROM task_tags WHERE tag_folded = ?1 LIMIT 201)",
+                )
+                .and_then(|mut s| s.query_row([fold], |row| row.get::<_, i64>(0)))
+                .unwrap_or(0)
+                    > 200
+            });
+        for fold in &wanted {
+            if use_exists {
+                tag_filter_sql.push_str(
+                    " AND EXISTS (SELECT 1 FROM task_tags tt WHERE tt.tag_folded = ? AND tt.task_id = t.id)",
+                );
+            } else {
+                tag_filter_sql
+                    .push_str(" AND t.id IN (SELECT task_id FROM task_tags WHERE tag_folded = ?)");
+            }
+            tag_filter_args.push(SqlValue::from(fold.clone()));
+        }
+    }
     // A row is its id, then whether the page's own filters match it (when the
-    // query has any), then its stored tags (when it filters by tag), so a page
-    // without filters reads one column per row. The select list's placeholders
-    // bind before the filter's.
+    // query has any), then its stored tags (when filtering tags in Rust).
     let mut select = String::from("t.id");
     let hit_at = (!matched.sql.is_empty()).then(|| {
         select.push_str(&format!(", COALESCE(1{}, 0)", matched.sql));
         1
     });
-    let tags_at = (!wanted.is_empty()).then(|| {
+    let tags_at = (!wanted.is_empty() && !use_folded_tags).then(|| {
         select.push_str(", t.tags");
         hit_at.map_or(1, |_| 2)
     });
     let mut args = matched.args;
     args.extend(counted.args.iter().cloned());
+    args.extend(tag_filter_args);
     let mut statement = conn
         .prepare(&format!(
-            "SELECT {select} {LIVE}{} ORDER BY {order}",
+            "SELECT {select} {LIVE}{}{tag_filter_sql} ORDER BY {order}",
             counted.sql
         ))
         .map_err(failed)?;
@@ -252,6 +281,33 @@ pub fn get(conn: &Connection, id: &str) -> Result<Option<TaskListItem>, StorageE
     Ok(items(conn, &[id.to_owned()])?.into_iter().next())
 }
 
+/// Live task titles for `ids` (matching [`LIVE`]), in chunked `IN (...)` queries.
+pub fn titles_by_ids(
+    conn: &Connection,
+    ids: &[&str],
+) -> Result<HashMap<String, String>, StorageError> {
+    let mut out = HashMap::new();
+    if ids.is_empty() {
+        return Ok(out);
+    }
+    for chunk in ids.chunks(500) {
+        let ph = vec!["?"; chunk.len()].join(",");
+        let mut statement = conn
+            .prepare(&format!("SELECT t.id, t.title {LIVE} AND t.id IN ({ph})"))
+            .map_err(failed)?;
+        let rows = statement
+            .query_map(params_from_iter(chunk.iter()), |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(failed)?;
+        for row in rows {
+            let (id, title) = row.map_err(failed)?;
+            out.insert(id, title);
+        }
+    }
+    Ok(out)
+}
+
 /// `tasks:get-subtasks` (`getSubtasks`): every live direct subtask, completed
 /// and archived ones included, by position.
 pub fn subtasks(conn: &Connection, parent_id: &str) -> Result<Vec<TaskListItem>, StorageError> {
@@ -267,6 +323,26 @@ pub fn subtasks(conn: &Connection, parent_id: &str) -> Result<Vec<TaskListItem>,
 /// `tasks:get-tags` (`getAllTaskTags`): one row per tag fold over every live
 /// task, archived and completed ones included, most used first; ties by tag.
 pub fn tag_counts(conn: &Connection) -> Result<Vec<TagCount>, StorageError> {
+    if !tag_folds::has_owed(conn)? {
+        let mut statement = conn
+            .prepare_cached(
+                "SELECT MIN(tag), SUM(occ)
+                   FROM task_tags
+                  WHERE sync_live = 1
+                  GROUP BY tag_folded
+                  ORDER BY SUM(occ) DESC, MIN(tag)",
+            )
+            .map_err(failed)?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok(TagCount {
+                    tag: row.get(0)?,
+                    count: row.get(1)?,
+                })
+            })
+            .map_err(failed)?;
+        return rows.collect::<Result<Vec<_>, _>>().map_err(failed);
+    }
     let mut statement = conn
         .prepare(&format!("SELECT t.tags {LIVE} AND t.tags IS NOT NULL"))
         .map_err(failed)?;

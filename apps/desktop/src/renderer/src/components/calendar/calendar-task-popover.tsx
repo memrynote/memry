@@ -18,7 +18,7 @@ import { openTaskInTasksTab } from '@/components/tasks/task-detail-host'
 import { useSubtasks } from '@/hooks/use-subtasks'
 import { useProject } from '@/hooks/use-project'
 import { useNoteTagsQuery } from '@/hooks/use-notes-query'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { useTasksOptional } from '@/contexts/tasks'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { tasksService } from '@/services/tasks-service'
@@ -58,7 +58,7 @@ export function CalendarTaskPopover({
   const { data: parentTask } = useTask(task?.parentId ?? null)
   const { tags: allTags } = useNoteTagsQuery({ enabled: (task?.tags?.length ?? 0) > 0 })
   const tasksContext = useTasksOptional()
-  const { openTab } = useTabs()
+  const { openTab } = useTabActions()
   const { openSidebarItem } = useSidebarNavigation()
   const { t } = useT('calendar')
   const { t: tCommon } = useT('common')

@@ -26,7 +26,7 @@ const GRAPH_USAGE: &str = "Usage: memrynote [--vault <path>] graph data|local";
 /// subcommand wins over `--query`, as it wins over the words.
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     match parsed.subcommand.as_deref() {
-        Some("add-reason" | "clear-reasons") => Opener::Domain(write),
+        Some("add-reason" | "clear-reasons") => Opener::domain(write),
         Some("stats" | "rebuild-index" | "reasons" | "tags") => Opener::Read(read),
         // `app.search` answers `[]` for a query that is blank once trimmed; `run` reports a
         // `--query` given wrong.

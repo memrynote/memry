@@ -93,6 +93,32 @@ enum TaskListEmptyState: Equatable {
     case archived
 }
 
+/// Memoizes `TasksStore.listSections()` across `TaskListBody.body` redraws
+/// (scroll-title collapse, selection toggles, toasts) when neither the vault
+/// snapshot, view result, view state, day key, nor manual orders changed.
+@MainActor
+final class TaskListSectionCache {
+    struct Key: Equatable {
+        let dataVersion: UInt64
+        let resultVersion: UInt64
+        let state: TasksViewState
+        let today: String
+        let orderRevision: String?
+        let ordersRawData: Data?
+    }
+
+    private var lastKey: Key?
+    private var lastSections: [TaskListSection] = []
+
+    func get(for key: Key, build: () -> [TaskListSection]) -> [TaskListSection] {
+        if lastKey == key { return lastSections }
+        let built = build()
+        lastKey = key
+        lastSections = built
+        return built
+    }
+}
+
 extension TasksStore {
     // MARK: Layout
 
@@ -104,25 +130,39 @@ extension TasksStore {
     /// collapsed.
     func listSections(orders: TaskListOrders? = nil) -> [TaskListSection] {
         guard let result else { return [] }
-        _ = scratch[Self.orderRevisionKey]
-        let layout = TaskListRules.sections(
-            result, view: state, items: items, today: today(), orders: orders ?? listOrders
-        )
-        return layout.map { section in
-            let collapsed = section.title != nil && state.collapsedGroups.contains(section.id)
-            return TaskListSection(
-                id: section.id,
-                kind: section.kind,
-                title: section.title,
-                color: section.color,
-                count: section.ids.count,
-                isCollapsed: collapsed,
-                dropBucket: section.dropBucket,
-                rows: collapsed ? [] : section.ids.flatMap { id in
-                    isDateWindow ? [TaskListRow(id: id, depth: 0)] : treeRows(id)
-                }
+        let orderRevision = scratch[Self.orderRevisionKey]
+        let day = today()
+        let activeOrders = orders ?? listOrders
+        let build: () -> [TaskListSection] = {
+            let layout = TaskListRules.sections(
+                result, view: self.state, items: self.items, today: day, orders: activeOrders
             )
+            return layout.map { section in
+                let collapsed = section.title != nil && self.state.collapsedGroups.contains(section.id)
+                return TaskListSection(
+                    id: section.id,
+                    kind: section.kind,
+                    title: section.title,
+                    color: section.color,
+                    count: section.ids.count,
+                    isCollapsed: collapsed,
+                    dropBucket: section.dropBucket,
+                    rows: collapsed ? [] : section.ids.flatMap { id in
+                        self.isDateWindow ? [TaskListRow(id: id, depth: 0)] : self.treeRows(id)
+                    }
+                )
+            }
         }
+        guard orders == nil else { return build() }
+        let cacheKey = TaskListSectionCache.Key(
+            dataVersion: dataVersion,
+            resultVersion: resultVersion,
+            state: state,
+            today: day,
+            orderRevision: orderRevision,
+            ordersRawData: activeOrders.snapshot().rawData
+        )
+        return listSectionCache.get(for: cacheKey, build: build)
     }
 
     /// Today, Tomorrow and Next 7: the core lists each dated task on its own.

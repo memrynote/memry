@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Trezor bez názvu</string>
+    <string name="vaults_blank_name">Trezor bez názvu</string>
+    <string name="vaults_loading">Hledání vašich trezorů</string>
+    <string name="vaults_opening">Otevírání %1$s</string>
+    <string name="vaults_choose_title">Vyberte trezor</string>
+    <string name="vaults_choose_detail">Tento účet obsahuje více trezorů. Memry na tomto zařízení otevře ten, který vyberete.</string>
+    <string name="vaults_open_click_label">Otevře tento trezor v zařízení.</string>
+    <string name="vaults_empty_title">Trezor nelze otevřít</string>
+    <string name="vaults_offline_title">Pro načtení trezorů se připojte k internetu</string>
+    <string name="vaults_offline_detail">Toto zařízení zatím nemá trezor. Memry potřebuje připojení, aby ho poprvé stáhla.</string>
+    <string name="vaults_unreadable_title">Trezory nelze načíst</string>
+    <string name="vaults_failed_title">%1$s nelze otevřít</string>
+    <string name="vaults_try_again">Zkusit znovu</string>
+    <string name="vaults_checking">Kontrola…</string>
+    <string name="vaults_choose_another">Vybrat jiný trezor</string>
+    <string name="vaults_session_expired">Vaše relace vypršela.</string>
+    <string name="vaults_sign_in_again">Přihlásit se znovu</string>
+    <string name="vaults_removed_detail">Tento trezor byl z vašeho účtu odstraněn. Jeho kopie zůstává v zařízení.</string>
+    <string name="vaults_removed_dismiss">Zavřít</string>
+    <string name="vaults_local_prompt_title">„%1$s“ není ve vašem účtu</string>
+    <string name="vaults_local_prompt_detail_named_plan">Trezor „%1$s“ v tomto zařízení obsahuje poznámky, které nejsou ve vašem účtu. Váš tarif %2$s synchronizuje %3$s a „%4$s“ jej už používá. Nic toto zařízení neopustí, dokud si nevyberete.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">Trezor „%1$s“ v tomto zařízení obsahuje poznámky, které nejsou ve vašem účtu. Váš tarif synchronizuje %2$s a „%3$s“ jej už používá. Nic toto zařízení neopustí, dokud si nevyberete.</string>
+    <string name="vaults_local_prompt_detail_no_billing">Trezor „%1$s“ v tomto zařízení obsahuje poznámky, které nejsou ve vašem účtu. Váš tarif nemá místo pro další synchronizovaný trezor. Nic toto zařízení neopustí, dokud si nevyberete.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d trezor</item>
+        <item quantity="few">%1$d trezory</item>
+        <item quantity="many">%1$d trezorů</item>
+        <item quantity="other">%1$d trezorů</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Sloučit do trezoru „%1$s“</string>
+    <string name="vaults_local_prompt_merge_detail">Jeho poznámky se přesunou do „%1$s“ a synchronizují se na vaše ostatní zařízení.</string>
+    <string name="vaults_local_prompt_keep">Ponechat v zařízení</string>
+    <string name="vaults_local_prompt_keep_detail">Zůstane zde a nesynchronizuje se. Přepněte na něj v přepínači trezorů.</string>
+    <string name="vaults_local_prompt_plans">Zobrazit tarify s více trezory</string>
+    <string name="vaults_local_prompt_not_now">Teď ne</string>
+    <string name="vaults_local_card_detail">Tento trezor zůstane na tomto zařízení. Váš plán %1$s synchronizuje %2$s a je využitý.</string>
+    <string name="vaults_plans_sheet_title">Tarify s více trezory</string>
+    <string name="vaults_plans_sheet_detail">Spravujte svůj tarif v Nastavení, jakmile budou tarify v tomto sestavení dostupné, nebo na memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Hotovo</string>
+</resources>

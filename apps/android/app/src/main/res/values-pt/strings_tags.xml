@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">Pesquisar tags</string>
+    <string name="tags_empty_title">Sem tags</string>
+    <string name="tags_empty_body">Nenhuma nota aqui tem tag ainda.</string>
+    <string name="tags_loading">Lendo estas notas</string>
+    <string name="tags_no_notes_title">Nenhuma nota com esta tag</string>
+    <string name="tags_no_notes_body">Nenhuma nota neste dispositivo tem #%1$s.</string>
+    <string name="tags_actions_title">Ações da tag</string>
+    <string name="tags_new_note_with_tag">Nova nota com #%1$s</string>
+    <string name="tags_action_style">Alterar cor e ícone</string>
+    <string name="tags_action_merge">Mesclar em…</string>
+    <string name="tags_rename_title">Renomear #%1$s</string>
+    <string name="tags_rename_field_label">Novo nome</string>
+    <string name="tags_delete_title">Excluir #%1$s?</string>
+    <string name="tags_delete_confirm">Excluir tag</string>
+    <string name="tags_merge_title">Mesclar #%1$s</string>
+    <string name="tags_merge_into_header">Mesclar em</string>
+    <string name="tags_merge_confirm_title">Mesclar #%1$s em #%2$s?</string>
+    <string name="tags_merge_confirm_action">Mesclar</string>
+    <string name="tags_style_color">Cor</string>
+    <string name="tags_style_icon">Ícone</string>
+    <string name="tags_style_icon_placeholder">Um emoji</string>
+    <string name="tags_style_no_icon">Nenhum</string>
+    <string name="tags_style_icon_from_desktop">Ícone definido em outro dispositivo. Digite um emoji para substituí-lo.</string>
+    <string name="tags_style_icon_footer">Aparece ao lado da tag em notas, tarefas e na lista de tags. Compartilhado com seus outros dispositivos.</string>
+    <plurals name="tags_note_count">
+        <item quantity="one">%1$d nota</item>
+        <item quantity="many">%1$d notas</item>
+        <item quantity="other">%1$d notas</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="one">Atualiza em %1$d item.</item>
+        <item quantity="many">Atualiza em todos os %1$d itens.</item>
+        <item quantity="other">Atualiza em todos os %1$d itens.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="one">Ela é removida de %1$d item. O item permanece.</item>
+        <item quantity="many">Ela é removida de %1$d itens. Os itens permanecem.</item>
+        <item quantity="other">Ela é removida de %1$d itens. Os itens permanecem.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="one">Seus %1$d itens recebem a tag que você escolher. #%2$s é removida.</item>
+        <item quantity="many">Seus %1$d itens recebem a tag que você escolher. #%2$s é removida.</item>
+        <item quantity="other">Seus %1$d itens recebem a tag que você escolher. #%2$s é removida.</item>
+    </plurals>
+</resources>

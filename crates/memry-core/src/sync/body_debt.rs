@@ -63,6 +63,20 @@ use super::body_pull::BodyPullReport;
 use super::store::BARE_TOMBSTONE_ITEM_TYPE;
 
 const OWED_PREFIX: &str = "sync.body_owed:";
+/// Exclusive upper bound for `BINARY` range scans over `OWED_PREFIX` (`':'` + 1 == `';'`).
+const OWED_PREFIX_END: &str = "sync.body_owed;";
+
+const _: () = {
+    let start = OWED_PREFIX.as_bytes();
+    let end = OWED_PREFIX_END.as_bytes();
+    assert!(start.len() == end.len() && !start.is_empty());
+    let mut i = 0;
+    while i + 1 < start.len() {
+        assert!(start[i] == end[i]);
+        i += 1;
+    }
+    assert!(start[start.len() - 1] + 1 == end[end.len() - 1]);
+};
 
 /// The longest a failing document waits between pulls, in passes.
 pub const MAX_WAIT_PASSES: u32 = 32;
@@ -80,11 +94,11 @@ fn parse(value: &str) -> Backoff {
 }
 
 fn write(conn: &Connection, doc_id: &str, failures: u32, wait: u32) -> Result<(), StorageError> {
-    conn.execute(
+    conn.prepare_cached(
         "INSERT INTO meta (key, value) VALUES (?1, ?2)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        params![key(doc_id), format!("{failures}:{wait}")],
     )
+    .and_then(|mut stmt| stmt.execute(params![key(doc_id), format!("{failures}:{wait}")]))
     .map_err(failed)?;
     Ok(())
 }
@@ -92,10 +106,11 @@ fn write(conn: &Connection, doc_id: &str, failures: u32, wait: u32) -> Result<()
 /// Records that `doc_id` is owed a body pull. Idempotent: an existing debt
 /// keeps its failure count.
 pub fn owe(conn: &Connection, doc_id: &str) -> Result<(), StorageError> {
-    conn.execute(
+    super::fresh_body::clear(conn, doc_id)?;
+    conn.prepare_cached(
         "INSERT INTO meta (key, value) VALUES (?1, '0:0') ON CONFLICT(key) DO NOTHING",
-        params![key(doc_id)],
     )
+    .and_then(|mut stmt| stmt.execute(params![key(doc_id)]))
     .map_err(failed)?;
     Ok(())
 }
@@ -140,18 +155,16 @@ pub(crate) fn after_pull(
 /// Clears the debt: after a pull that reached the end of the server's log and
 /// stored it all, or when the document is tombstoned.
 pub fn settle(conn: &Connection, doc_id: &str) -> Result<(), StorageError> {
-    conn.execute("DELETE FROM meta WHERE key = ?1", params![key(doc_id)])
+    conn.prepare_cached("DELETE FROM meta WHERE key = ?1")
+        .and_then(|mut stmt| stmt.execute(params![key(doc_id)]))
         .map_err(failed)?;
     Ok(())
 }
 
 pub fn is_owed(conn: &Connection, doc_id: &str) -> Result<bool, StorageError> {
-    conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM meta WHERE key = ?1)",
-        params![key(doc_id)],
-        |row| row.get::<_, bool>(0),
-    )
-    .map_err(failed)
+    conn.prepare_cached("SELECT EXISTS (SELECT 1 FROM meta WHERE key = ?1)")
+        .and_then(|mut stmt| stmt.query_row(params![key(doc_id)], |row| row.get::<_, bool>(0)))
+        .map_err(failed)
 }
 
 /// Every owed document that is still live, in id order. A debt on a
@@ -205,31 +218,70 @@ pub fn debts(conn: &Connection) -> Result<Vec<Debt>, StorageError> {
 }
 
 fn owed_with_state(conn: &Connection) -> Result<Vec<(String, Backoff)>, StorageError> {
-    let mut live = Vec::new();
-    for (doc_id, backoff) in stored(conn)? {
-        if is_deleted_document(conn, &doc_id)? {
-            settle(conn, &doc_id)?;
+    let rows = {
+        let mut statement = conn
+            .prepare_cached(
+                "SELECT substr(m.key, ?3), m.value,
+                        EXISTS (
+                            SELECT 1 FROM sync_items si
+                             WHERE si.item_type IN ('note', 'journal', ?4)
+                               AND si.item_id = substr(m.key, ?3)
+                               AND +si.deleted_at IS NOT NULL
+                        )
+                   FROM meta m
+                  WHERE m.key >= ?1 AND m.key < ?2
+                  ORDER BY m.key",
+            )
+            .map_err(failed)?;
+        statement
+            .query_map(
+                params![
+                    OWED_PREFIX,
+                    OWED_PREFIX_END,
+                    OWED_PREFIX.len() as i64 + 1,
+                    BARE_TOMBSTONE_ITEM_TYPE,
+                ],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, bool>(2)?,
+                    ))
+                },
+            )
+            .map_err(failed)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(failed)?
+    };
+    let mut live = Vec::with_capacity(rows.len());
+    let mut deleted = Vec::new();
+    for (doc_id, value, is_deleted) in rows {
+        if is_deleted {
+            deleted.push(doc_id);
         } else {
-            live.push((doc_id, backoff));
+            live.push((doc_id, parse(&value)));
         }
+    }
+    if !deleted.is_empty() {
+        let txn = nested_tx::begin(conn).map_err(failed)?;
+        for doc_id in &deleted {
+            settle(&txn, doc_id)?;
+        }
+        txn.commit().map_err(failed)?;
     }
     Ok(live)
 }
 
 fn stored(conn: &Connection) -> Result<Vec<(String, Backoff)>, StorageError> {
     let mut statement = conn
-        .prepare(
-            "SELECT substr(key, ?1), value FROM meta
-             WHERE substr(key, 1, ?2) = ?3 ORDER BY key",
+        .prepare_cached(
+            "SELECT substr(key, ?3), value FROM meta
+              WHERE key >= ?1 AND key < ?2 ORDER BY key",
         )
         .map_err(failed)?;
     let rows = statement
         .query_map(
-            params![
-                OWED_PREFIX.len() as i64 + 1,
-                OWED_PREFIX.len() as i64,
-                OWED_PREFIX
-            ],
+            params![OWED_PREFIX, OWED_PREFIX_END, OWED_PREFIX.len() as i64 + 1],
             |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
         )
         .map_err(failed)?
@@ -244,12 +296,11 @@ fn stored(conn: &Connection) -> Result<Vec<(String, Backoff)>, StorageError> {
 /// A `note` or `journal` row deleted here, or a bare tombstone (§5.12.1):
 /// its body must not come back (§7.15).
 pub(crate) fn is_deleted_document(conn: &Connection, doc_id: &str) -> Result<bool, StorageError> {
-    conn.query_row(
-        "SELECT 1 FROM sync_items WHERE item_id = ?1 AND deleted_at IS NOT NULL
+    conn.prepare_cached(
+        "SELECT 1 FROM sync_items WHERE item_id = ?1 AND +deleted_at IS NOT NULL
            AND item_type IN ('note', 'journal', ?2)",
-        params![doc_id, BARE_TOMBSTONE_ITEM_TYPE],
-        |_| Ok(()),
     )
+    .and_then(|mut stmt| stmt.query_row(params![doc_id, BARE_TOMBSTONE_ITEM_TYPE], |_| Ok(())))
     .optional()
     .map_err(failed)
     .map(|found| found.is_some())

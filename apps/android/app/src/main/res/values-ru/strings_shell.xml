@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Главная</string>
+    <string name="shell_tab_notes">Заметки</string>
+    <string name="shell_tab_inbox">Входящие</string>
+    <string name="shell_tab_tasks">Задачи</string>
+    <string name="shell_tab_journal">Журнал</string>
+    <string name="shell_tab_calendar">Календарь</string>
+    <string name="shell_tab_more">Меню</string>
+    <string name="shell_settings_title">Настройки</string>
+    <string name="shell_switch_vault">Сменить хранилище</string>
+    <string name="shell_quick_capture">Быстрая запись</string>
+    <string name="shell_page_limitation_detail">Раздел «%1$s» ещё не готов на Android. Он работает на компьютере и iPhone.</string>
+    <string name="shell_link_missing_note_title">Этой заметки нет в этом хранилище</string>
+    <string name="shell_link_missing_task_title">Этой задачи нет в этом хранилище</string>
+    <string name="shell_link_missing_journal_title">Этого дня нет в этом хранилище</string>
+    <string name="shell_link_missing_project_title">Этого проекта нет в этом хранилище</string>
+    <string name="shell_link_missing_inbox_title">Этого элемента Входящих нет в этом хранилище</string>
+    <string name="shell_link_missing_calendar_title">Этого события нет в этом хранилище</string>
+    <string name="shell_link_missing_vault_title">Эта ссылка для другого хранилища</string>
+    <string name="shell_link_missing_other_vault_detail">Смените хранилище, чтобы открыть это на этом устройстве.</string>
+    <string name="shell_link_missing_page_off_title">%1$s выключено на этом устройстве</string>
+    <string name="shell_link_missing_page_off_detail">Включите в Настройки › Функции, чтобы открыть.</string>
+    <string name="shell_link_missing_new_note_title">Новые заметки здесь недоступны</string>
+    <string name="shell_link_missing_capture_title">Быстрая запись здесь недоступна</string>
+    <string name="shell_link_missing_new_task_title">Новые задачи здесь недоступны</string>
+    <string name="shell_link_missing_write_unavailable_detail">Это устройство не может записывать в это хранилище.</string>
+    <string name="shell_link_missing_done">Готово</string>
+</resources>

@@ -12,7 +12,7 @@ use std::time::Instant;
 
 use async_trait::async_trait;
 use futures_util::StreamExt as _;
-use memry_core::seams::secure_store::SecureStore;
+use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::agent::chat::{
     AgentBackendId, AgentBackendOptions, BackendEvent, BackendEvents, BackendRun, ChatBackend,
     ChatBackends, OneShotRun, StreamTargets,
@@ -856,4 +856,110 @@ fn a_windows_stream_channel_takes_its_conversation_until_the_page_goes() {
     release_page_resources(chat.mocked.webview.app_handle(), "main");
     run(&chat);
     assert_eq!(chat.fetch_channel_data(1).unwrap_err(), "data not found");
+}
+
+#[test]
+fn a_conversation_survives_vault_reopen_and_a_follow_up_keeps_its_context() {
+    let chat = chat();
+    chat.mocked
+        .store
+        .set(SecureStoreKey::MasterKey, vec![9u8; 32])
+        .unwrap();
+
+    let first = chat.create();
+    chat.queue(Script::Events(vec![delta("Noted: 4271.")]));
+    let turn1 = chat.send_text(
+        &first,
+        json!({ "backend": "claude_cli" }),
+        "Remember the secret code is 4271",
+    );
+    assert_eq!(
+        chat.ended(turn1["turnId"].as_str().unwrap())["outcome"],
+        "completed"
+    );
+
+    // Ensure distinct millisecond timestamps between conversations and follow-up turns.
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    let second = chat.create();
+    chat.queue(Script::Events(vec![delta("Okay.")]));
+    let turn_other = chat.send_text(
+        &second,
+        json!({ "backend": "claude_cli" }),
+        "Unrelated chat",
+    );
+    assert_eq!(
+        chat.ended(turn_other["turnId"].as_str().unwrap())["outcome"],
+        "completed"
+    );
+
+    // A follow-up in the first conversation makes it the most recently active chat.
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    chat.queue(Script::Events(vec![delta("Still 4271.")]));
+    let turn2 = chat.send_text(
+        &first,
+        json!({ "backend": "claude_cli" }),
+        "Confirm the code",
+    );
+    assert_eq!(
+        chat.ended(turn2["turnId"].as_str().unwrap())["outcome"],
+        "completed"
+    );
+
+    // Simulate app quit and reopen of the same vault.
+    let vault_path = chat.mocked.vault.clone();
+    chat.mocked.session().close();
+    chat.mocked
+        .session()
+        .open(&vault_path, OpenSource::Select)
+        .unwrap();
+
+    // The reopened vault lists the most recently active conversation first.
+    let listed = chat
+        .invoke("agent_list_conversations", json!({ "vaultId": null }))
+        .unwrap();
+    let ids: Vec<&str> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, vec![first.as_str(), second.as_str()]);
+
+    // The full transcript is recovered from SQLite.
+    let messages = chat.messages(&first);
+    let texts: Vec<&str> = messages
+        .iter()
+        .map(|m| m["content"]["data"]["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        texts,
+        vec![
+            "Remember the secret code is 4271",
+            "Noted: 4271.",
+            "Confirm the code",
+            "Still 4271.",
+        ]
+    );
+
+    // A follow-up after reopen carries the prior transcript in its prompt and stays isolated
+    // from the other conversation.
+    chat.queue(Script::Events(vec![delta("The code is 4271.")]));
+    let turn3 = chat.send_text(
+        &first,
+        json!({ "backend": "claude_cli" }),
+        "What was the code?",
+    );
+    assert_eq!(
+        chat.ended(turn3["turnId"].as_str().unwrap())["outcome"],
+        "completed"
+    );
+    let prompts = chat.turn_prompts();
+    let follow_up_prompt = prompts.last().unwrap();
+    assert!(follow_up_prompt.contains("--- Prior turns ---"));
+    assert!(follow_up_prompt.contains("User: Remember the secret code is 4271"));
+    assert!(follow_up_prompt.contains("Assistant: Noted: 4271."));
+    assert!(follow_up_prompt.contains("User: Confirm the code"));
+    assert!(follow_up_prompt.contains("Assistant: Still 4271."));
+    assert!(follow_up_prompt.ends_with("User: What was the code?"));
+    assert!(!follow_up_prompt.contains("Unrelated chat"));
 }

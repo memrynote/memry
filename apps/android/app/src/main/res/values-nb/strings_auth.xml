@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">Gjenoppretter økten din</string>
+    <string name="auth_unavailable_fallback_guidance">Ingenting på denne enheten ble endret. Åpne Memry igjen senere.</string>
+    <string name="auth_action_send_code">Send kode</string>
+    <string name="auth_action_verify">Bekreft</string>
+    <string name="auth_action_resend">Send en ny kode</string>
+    <string name="auth_action_register_device">Fullfør oppsettet</string>
+    <string name="auth_action_renew_setup">Fortsett</string>
+    <string name="auth_action_start_over">Logg på igjen</string>
+    <string name="auth_action_cancel_reconnect">Tilbake</string>
+    <string name="auth_action_google">Fortsett med Google</string>
+    <string name="auth_action_abandon_provider">Bruk en e-postkode i stedet</string>
+    <string name="auth_progress_send_code">Sender koden din</string>
+    <string name="auth_progress_verify">Sjekker koden din</string>
+    <string name="auth_progress_resend">Sender en ny kode</string>
+    <string name="auth_progress_register_device">Konfigurerer denne enheten</string>
+    <string name="auth_progress_renew_setup">Fortsetter</string>
+    <string name="auth_progress_start_over">Logger av</string>
+    <string name="auth_progress_google">Logger på med Google</string>
+    <string name="auth_progress_going_back">Går tilbake</string>
+    <string name="auth_field_email_label">E-post</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">Sekssifret kode</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">Logg på Memry</string>
+    <string name="auth_step_session_expired_title">Økten din er utløpt</string>
+    <string name="auth_step_email_detail">Memry sender deg en sekssifret kode på e-post. Du trenger ikke huske noe passord.</string>
+    <string name="auth_step_awaiting_otp_title">Skriv inn koden</string>
+    <string name="auth_step_awaiting_otp_detail">Memry sendte en sekssifret kode til %1$s. Lim den inn eller skriv den inn.</string>
+    <string name="auth_step_provider_title">Venter på %1$s</string>
+    <string name="auth_step_provider_detail">Fullfør påloggingen i vinduet som åpnet seg, eller gå tilbake og bruk en e-postkode.</string>
+    <string name="auth_step_setup_pending_title">Konfigurerer denne enheten</string>
+    <string name="auth_step_setup_pending_detail">Memry registrerer denne enheten på kontoen din.</string>
+    <string name="auth_step_setup_expired_title">Påloggingen tok litt for lang tid</string>
+    <string name="auth_step_setup_expired_detail">Memry kan fortsette uten å sende deg en ny kode på e-post.</string>
+    <string name="auth_step_registered_title">Du er logget på</string>
+    <string name="auth_step_registered_detail">Neste steg er å låse opp hvelvet ditt på denne enheten.</string>
+    <string name="auth_step_refreshing_title">Kobler til igjen</string>
+    <string name="auth_step_refreshing_detail">Memry fornyer økten på denne enheten. Ingenting går tapt i mellomtiden.</string>
+    <string name="auth_step_revoked_title">Tilgangen til denne enheten ble tilbakekalt</string>
+    <string name="auth_step_revoked_detail">Noen fjernet denne enheten fra kontoen din. Logg på igjen for å bruke Memry her.</string>
+</resources>

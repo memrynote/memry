@@ -119,13 +119,13 @@ fn shared(per_note: impl Iterator<Item = Vec<String>>) -> HashSet<String> {
 }
 
 fn path_stem(note: &NoteSummary) -> String {
-    match note
-        .folder_path
-        .as_deref()
-        .filter(|folder| !folder.is_empty())
-    {
-        Some(folder) => format!("{folder}/{}", note.title),
-        None => format!("/{}", note.title),
+    path_stem_parts(note.folder_path.as_deref(), &note.title)
+}
+
+pub(crate) fn path_stem_parts(folder_path: Option<&str>, title: &str) -> String {
+    match folder_path.filter(|folder| !folder.is_empty()) {
+        Some(folder) => format!("{folder}/{title}"),
+        None => format!("/{title}"),
     }
 }
 
@@ -142,6 +142,10 @@ fn fuzzy<'a>(entries: &'a [Entry<'a>], query: &str) -> Vec<&'a Entry<'a>> {
 
 fn score(text: &str, query: &[u16]) -> i64 {
     let text: Vec<u16> = text.to_lowercase().encode_utf16().collect();
+    score_utf16(&text, query)
+}
+
+pub(crate) fn score_utf16(text: &[u16], query: &[u16]) -> i64 {
     let (mut total, mut matched, mut run) = (0i64, 0usize, 0i64);
     for (at, &unit) in text.iter().enumerate() {
         if matched == query.len() {

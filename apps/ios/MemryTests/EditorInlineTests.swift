@@ -117,6 +117,171 @@ struct EditorSuggestionTests {
         let items = EditorSuggestions.mention(query: "meeting", titles: ["Meeting notes"], now: .now)
         #expect(items.map(\.id) == ["note:Meeting notes"])
     }
+
+    @Test func async_wiki_candidates_ignore_stale_out_of_order_results() async throws {
+        let editor = RecordingEditor()
+        let model = NoteEditorViewModel(noteId: "note-1", editor: editor)
+        let session = model.session
+        session.model = model
+        let (firstGate, releaseFirst) = AsyncStream<Void>.makeStream()
+        let queries = Mutex<[String]>([])
+        session.wikiCandidates = { query, _ in
+            queries.withLock { $0.append(query) }
+            if query == "D" {
+                for await _ in firstGate { break }
+                return WikiLinkCandidates(
+                    candidates: [WikiLinkCandidate(noteId: "stale", title: "Stale", matchedName: nil, linkTarget: "Stale", folder: nil)],
+                    exact: false
+                )
+            }
+            return WikiLinkCandidates(
+                candidates: [WikiLinkCandidate(noteId: "fresh", title: "Dune", matchedName: nil, linkTarget: "Dune", folder: nil)],
+                exact: true
+            )
+        }
+        let style = BlockText.Style(font: .systemFont(ofSize: 17), ink: .label, titleExists: nil)
+        let block = Block(id: "p1", kind: "paragraph", depth: 0, props: [], inline: [])
+        let field = BlockField(block: block, session: session, style: style, alignment: .natural)
+        session.focusChanged(to: field)
+
+        field.typeKeys("[[D")
+        field.typeKeys("u")
+        for _ in 0..<50 where session.suggestions.isEmpty {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(session.suggestions.map(\.id) == ["note:fresh"])
+
+        releaseFirst.yield()
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(session.suggestions.map(\.id) == ["note:fresh"], "stale earlier response must not overwrite newer suggestions")
+    }
+
+    @Test func return_after_typing_reloads_once_not_twice() async {
+        let editor = RecordingEditor()
+        let model = NoteEditorViewModel(noteId: "note-1", editor: editor)
+        let session = model.session
+        session.model = model
+        var reloads = 0
+        session.reload = { reloads += 1 }
+        let style = BlockText.Style(font: .systemFont(ofSize: 17), ink: .label, titleExists: nil)
+        let block = Block(id: "p1", kind: "paragraph", depth: 0, props: [], inline: [
+            InlineRun(text: "hello", marks: [], markAttrs: [:], target: nil)
+        ])
+        let field = BlockField(block: block, session: session, style: style, alignment: .natural)
+        field.render()
+        session.focusChanged(to: field)
+        field.textView.text = "hello world"
+        field.textView.selectedRange = NSRange(location: 11, length: 0)
+        field.dirty = true
+
+        session.returnPressed(field)
+        await session.tail?.value
+        #expect(reloads == 1, "typing + Return must reload once after commit+split, not twice")
+    }
+
+    @Test func creating_note_from_wiki_suggestion_refreshes_vault_titles() async {
+        let existing = note("Alpha")
+        let reader = MutableListReader(notes: [existing])
+        let readModel = NoteReadViewModel(
+            route: NoteRoute(id: existing.id),
+            reader: reader,
+            initialNotes: [existing]
+        )
+        await readModel.loadIfNeeded()
+        #expect(readModel.titleExists?("NewNote") == false)
+
+        let editor = RecordingEditor()
+        let writer = CreatingNoteWriter { title in
+            let created = NoteSummary(
+                id: "created-\(title)",
+                title: title,
+                folderPath: nil,
+                emoji: nil,
+                iconColor: nil,
+                createdAt: nil,
+                modifiedAt: nil,
+                aliases: []
+            )
+            reader.append(created)
+            return created.id
+        }
+        let editorModel = NoteEditorViewModel(noteId: existing.id, editor: editor, notes: writer)
+        let session = editorModel.session
+        session.model = editorModel
+        session.linkNotes = readModel.vaultNotes
+        session.reload = { await readModel.reload() }
+        session.reloadVault = { await readModel.reload(refreshVault: true) }
+
+        let style = BlockText.Style(font: .systemFont(ofSize: 17), ink: .label, titleExists: readModel.titleExists)
+        let block = Block(id: "p1", kind: "paragraph", depth: 0, props: [], inline: [])
+        let field = BlockField(block: block, session: session, style: style, alignment: .natural)
+        field.render()
+        session.focusChanged(to: field)
+        field.typeKeys("[[NewNote")
+        guard let createRow = session.suggestions.first(where: {
+            if case .create("NewNote", _) = $0.kind { return true }
+            return false
+        }) else {
+            Issue.record("expected Create suggestion for [[NewNote")
+            return
+        }
+        session.choose(createRow)
+        await session.tail?.value
+
+        #expect(readModel.titleExists?("NewNote") == true, "creating via [[NewNote must refresh vaultTitles so link renders resolved")
+        #expect(readModel.vaultNotes.contains { $0.title == "NewNote" })
+    }
+}
+
+private final class MutableListReader: NotesReading, @unchecked Sendable {
+    private let notes: Mutex<[NoteSummary]>
+
+    init(notes: [NoteSummary]) {
+        self.notes = Mutex(notes)
+    }
+
+    func append(_ note: NoteSummary) {
+        notes.withLock { $0.append(note) }
+    }
+
+    func folders() async throws -> [FolderSummary] { [] }
+    func list() async throws -> [NoteSummary] { notes.withLock { $0 } }
+    func read(id: String) async throws -> NoteDetail? {
+        guard let summary = notes.withLock({ $0.first { $0.id == id } }) else { return nil }
+        return NoteDetail(summary: summary, body: NoteBody(text: "", present: true))
+    }
+    func metadata(id: String) async throws -> NoteMetadata? { nil }
+    func resolveWikiTarget(_ target: String) async throws -> NoteLinkTarget? { nil }
+    func blocks(id: String) async throws -> [Block]? { [] }
+    func table(id: String, blockId: String) async throws -> TableContent? { nil }
+    func attachments(id: String) async throws -> [CachedAttachment] { [] }
+    func linkedTasks(noteId: String) async throws -> [LinkedTask] { [] }
+    func comments(id: String) async throws -> [ReviewComment] { [] }
+    func task(id: String) async throws -> TaskCard? { nil }
+    func templates() async throws -> [TemplateSummary] { [] }
+    func reminders(noteId: String) async throws -> [ReminderSummary] { [] }
+    func tags() async throws -> [TagSummary] { [] }
+    func notesTagged(_ tag: String) async throws -> [NoteSummary] { [] }
+    func attachmentForBlock(id: String, url: String) async throws -> BlockAttachment { .unknown }
+    func file(id: String) async throws -> NoteFile? { nil }
+}
+
+private final class CreatingNoteWriter: NotesWriting, @unchecked Sendable {
+    private let onCreate: @Sendable (String) -> String
+
+    init(onCreate: @escaping @Sendable (String) -> String) {
+        self.onCreate = onCreate
+    }
+
+    func create(title: String, folderPath: String?) async throws -> String { onCreate(title) }
+    func rename(id: String, title: String) async throws {}
+    func move(id: String, folderPath: String?) async throws {}
+    func delete(id: String) async throws {}
+    func createFolder(path: String) async throws {}
+    func setFolderIcon(path: String, icon: String?, iconColor: String?) async throws {}
+    func renameFolder(path: String, newName: String) async throws {}
+    func moveFolder(path: String, newParent: String?) async throws {}
+    func deleteFolder(path: String) async throws {}
 }
 
 @Suite("Editor text offsets")

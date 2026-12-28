@@ -83,13 +83,14 @@ enum TaskListRules {
         today: String,
         orders: TaskListOrders
     ) -> [TaskListLayoutSection] {
+        let ordersSnapshot = orders.snapshot()
         func section(
             _ id: String, _ kind: TaskListSection.Kind, _ title: String?, ids: [String],
             isContent: Bool = false, color: String? = nil, bucket: TaskDueBucket? = nil
         ) -> TaskListLayoutSection {
             TaskListLayoutSection(
                 id: id, kind: kind, title: title, titleIsContent: isContent, color: color,
-                ids: orders.ordered(ids, section: id), dropBucket: bucket
+                ids: ordersSnapshot.ordered(ids, section: id), dropBucket: bucket
             )
         }
         let topLevel = rowIds(result.taskIds, tab: view.tab, items: items)
@@ -181,11 +182,6 @@ enum TaskListRules {
         guard !titles.isEmpty else { return nil }
         let project = projectName ?? ""
         return titles.count > 2 ? [project, "…", titles[titles.count - 1]] : [project] + titles
-    }
-
-    /// The live subtasks of `parentId`, in the table's order.
-    static func subtasks(of parentId: String, in tasks: [TaskItem]) -> [TaskItem] {
-        tasks.filter { $0.parentId == parentId && $0.archivedAt == nil }
     }
 }
 

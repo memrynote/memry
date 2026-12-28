@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Ordner ohne Namen</string>
+    <string name="folders_view_options">Ansichtsoptionen</string>
+    <string name="folders_sort_by">Sortieren nach</string>
+    <string name="folders_group_by">Gruppieren nach</string>
+    <string name="folders_group_none">Keine</string>
+    <string name="folders_group_date">Datum</string>
+    <string name="folders_bucket_today">Heute</string>
+    <string name="folders_bucket_yesterday">Gestern</string>
+    <string name="folders_bucket_previous_week">Letzte 7 Tage</string>
+    <string name="folders_bucket_previous_month">Letzte 30 Tage</string>
+    <string name="folders_bucket_older">Älter</string>
+    <string name="folders_bucket_undated">Kein Datum</string>
+    <string name="folders_empty_title">Dieser Ordner ist leer</string>
+    <string name="folders_empty_body">Er enthält auf diesem Gerät keine Notizen und keine Ordner.</string>
+    <string name="folders_missing_title">Dieser Ordner ist nicht in diesem Tresor</string>
+    <string name="folders_missing_body">Er wurde möglicherweise entfernt, oder dieses Gerät kennt ihn nicht.</string>
+    <string name="folders_name_field_label">Name</string>
+    <string name="folders_new_inside_place">In %1$s.</string>
+    <string name="folders_rename_dialog_title">Ordner umbenennen</string>
+    <string name="folders_action_expand_subfolders">Unterordner ausklappen</string>
+    <string name="folders_action_collapse_subfolders">Unterordner einklappen</string>
+    <string name="folders_action_move_to">Ordner verschieben nach</string>
+    <string name="folders_action_delete">Ordner löschen</string>
+    <string name="folders_delete_dialog_title">%1$s löschen?</string>
+    <string name="folders_delete_empty_message">Sie wird von allen Geräten dieses Kontos entfernt.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">Seine %1$d Notiz wird ebenfalls gelöscht, auf allen Geräten dieses Kontos.</item>
+        <item quantity="other">Seine %1$d Notizen werden ebenfalls gelöscht, auf allen Geräten dieses Kontos.</item>
+    </plurals>
+</resources>

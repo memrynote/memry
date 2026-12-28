@@ -7,6 +7,7 @@ import {
 } from '@memry/contracts/tag-objects-api'
 import { CheckSquare, FileText } from '@/lib/icons'
 import { getActiveLocale } from '@/lib/active-locale'
+import { getCachedDateTimeFormat } from '@/lib/time-format'
 import { useTabActions } from '@/contexts/tabs'
 import { useOpenTaskDetail } from '@/components/tasks/task-detail-host'
 import { TagGlyph } from './object-avatar'
@@ -17,11 +18,14 @@ import { openTagTable } from './open-tag-table'
 
 const NEWEST = 2
 
+const SHORT_DATE_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+const SHORT_DATE_KEY = 'day=numeric&month=short'
+
 function shortDate(iso: string | null): string {
   if (!iso) return ''
   const date = new Date(iso.length === 10 ? `${iso}T00:00:00` : iso)
   if (Number.isNaN(date.getTime())) return ''
-  return new Intl.DateTimeFormat(getActiveLocale(), { month: 'short', day: 'numeric' }).format(date)
+  return getCachedDateTimeFormat(getActiveLocale(), SHORT_DATE_OPTIONS, SHORT_DATE_KEY).format(date)
 }
 
 export function LinkedHereOrBacklinks({

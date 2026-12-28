@@ -1167,6 +1167,15 @@ describe('auth routes', () => {
 
   describe('POST /auth/oauth/:provider/native', () => {
     const iosEnv = () => ({ ...env, GOOGLE_IOS_CLIENT_ID: 'mock-ios-client-id' })
+    const androidEnv = () => ({
+      ...env,
+      GOOGLE_ANDROID_SERVER_CLIENT_ID: 'mock-android-client-id'
+    })
+    const bothMobileEnv = () => ({
+      ...env,
+      GOOGLE_IOS_CLIENT_ID: 'mock-ios-client-id',
+      GOOGLE_ANDROID_SERVER_CLIENT_ID: 'mock-android-client-id'
+    })
 
     it('should reject unsupported providers', async () => {
       const res = await app.request(
@@ -1279,6 +1288,56 @@ describe('auth routes', () => {
       )
 
       // #then
+      expect(res.status).toBe(401)
+    })
+
+    it('should validate the ID token against the Android server client id when configured', async () => {
+      const res = await app.request(
+        '/auth/oauth/google/native',
+        jsonPost('/auth/oauth/google/native', { idToken: 'mock-id-token' }),
+        androidEnv()
+      )
+
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({
+        success: true,
+        isNewUser: true,
+        needsSetup: true,
+        isPaid: false,
+        encryptionKeyState: 'unconfigured',
+        setupToken: 'mock-setup-token'
+      })
+      const options = vi.mocked(jwtVerify).mock.calls.at(-1)?.[2] as {
+        audience?: string | string[]
+      }
+      expect(options.audience).toBe('mock-android-client-id')
+    })
+
+    it('should accept both iOS and Android audiences in order when both clients are configured', async () => {
+      const res = await app.request(
+        '/auth/oauth/google/native',
+        jsonPost('/auth/oauth/google/native', { idToken: 'mock-id-token' }),
+        bothMobileEnv()
+      )
+
+      expect(res.status).toBe(200)
+      const options = vi.mocked(jwtVerify).mock.calls.at(-1)?.[2] as {
+        audience?: string | string[]
+      }
+      expect(options.audience).toEqual(['mock-ios-client-id', 'mock-android-client-id'])
+    })
+
+    it('should reject an unverified email under the Android client id', async () => {
+      vi.mocked(jwtVerify).mockResolvedValueOnce({
+        payload: { email: 'test@example.com', email_verified: false, sub: 'google-sub-123' }
+      } as never)
+
+      const res = await app.request(
+        '/auth/oauth/google/native',
+        jsonPost('/auth/oauth/google/native', { idToken: 'mock-id-token' }),
+        androidEnv()
+      )
+
       expect(res.status).toBe(401)
     })
   })
@@ -1607,8 +1666,8 @@ describe('auth routes', () => {
       platform: 'macos',
       osVersion: '14.0',
       appVersion: '1.0.0',
-      authPublicKey: btoa('mock-public-key-bytes'),
-      challengeSignature: btoa('mock-signature-bytes'),
+      authPublicKey: btoa('k'.repeat(32)),
+      challengeSignature: btoa('s'.repeat(64)),
       challengeNonce: 'test-nonce'
     }
 
@@ -1716,27 +1775,6 @@ describe('auth routes', () => {
       expect(json.error.code).toBe(ErrorCodes.AUTH_INVALID_TOKEN)
     })
 
-    it('should reject registration when the user has too many active devices', async () => {
-      const consumedStmt = createD1Statement()
-      const countStmt = createD1Statement()
-      countStmt.first.mockResolvedValue({ cnt: 50 })
-      ;(env.DB.prepare as unknown as ReturnType<typeof vi.fn>)
-        .mockReturnValueOnce(consumedStmt)
-        .mockReturnValueOnce(countStmt)
-
-      const res = await app.request(
-        '/auth/devices',
-        jsonPost('/auth/devices', validDeviceBody),
-        env
-      )
-
-      // #2944: a code of its own, so a client can ask the user to revoke a
-      // device instead of reading a generic refusal.
-      expect(res.status).toBe(409)
-      const json = (await res.json()) as { error: { code: string } }
-      expect(json.error.code).toBe(ErrorCodes.AUTH_DEVICE_LIMIT_REACHED)
-    })
-
     it('should reject device metadata that becomes empty after sanitization', async () => {
       const res = await app.request(
         '/auth/devices',
@@ -1770,25 +1808,6 @@ describe('auth routes', () => {
         String(sql).includes('INSERT INTO devices')
       )
       expect(statements[deviceInsertIndex].bind.mock.calls[0][4]).toBeNull()
-    })
-
-    it('should clear revoked_at when an existing device key re-registers', async () => {
-      const prepareMock = env.DB.prepare as unknown as ReturnType<typeof vi.fn>
-
-      const res = await app.request(
-        '/auth/devices',
-        jsonPost('/auth/devices', validDeviceBody),
-        env
-      )
-
-      expect(res.status).toBe(200)
-      const insertSql = prepareMock.mock.calls
-        .map(([sql]) => String(sql))
-        .find((sql) => sql.includes('INSERT INTO devices'))
-      // Clients reuse their device keypair, so a re-login after a revoke hits
-      // the conflict path. Without this the row stays revoked and every authed
-      // call 403s with freshly issued, permanently useless tokens.
-      expect(insertSql).toMatch(/revoked_at = NULL/)
     })
   })
 

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">Tags durchsuchen</string>
+    <string name="tags_empty_title">Keine Tags</string>
+    <string name="tags_empty_body">Hier hat noch keine Notiz ein Tag.</string>
+    <string name="tags_loading">Notizen werden gelesen</string>
+    <string name="tags_no_notes_title">Keine Notizen mit diesem Tag</string>
+    <string name="tags_no_notes_body">Keine Notiz auf diesem Gerät hat #%1$s.</string>
+    <string name="tags_actions_title">Tag-Aktionen</string>
+    <string name="tags_new_note_with_tag">Neue Notiz mit #%1$s</string>
+    <string name="tags_action_style">Farbe und Symbol ändern</string>
+    <string name="tags_action_merge">Zusammenführen mit…</string>
+    <string name="tags_rename_title">#%1$s umbenennen</string>
+    <string name="tags_rename_field_label">Neuer Name</string>
+    <string name="tags_delete_title">#%1$s löschen?</string>
+    <string name="tags_delete_confirm">Tag löschen</string>
+    <string name="tags_merge_title">#%1$s zusammenführen</string>
+    <string name="tags_merge_into_header">Zusammenführen mit</string>
+    <string name="tags_merge_confirm_title">#%1$s mit #%2$s zusammenführen?</string>
+    <string name="tags_merge_confirm_action">Zusammenführen</string>
+    <string name="tags_style_color">Farbe</string>
+    <string name="tags_style_icon">Symbol</string>
+    <string name="tags_style_icon_placeholder">Ein Emoji</string>
+    <string name="tags_style_no_icon">Keine</string>
+    <string name="tags_style_icon_from_desktop">Symbol auf einem anderen Gerät festgelegt. Gib ein Emoji ein, um es zu ersetzen.</string>
+    <string name="tags_style_icon_footer">Erscheint neben dem Tag in Notizen, Aufgaben und der Tag-Liste. Wird mit deinen anderen Geräten geteilt.</string>
+    <plurals name="tags_note_count">
+        <item quantity="one">%1$d Notiz</item>
+        <item quantity="other">%1$d Notizen</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="one">Aktualisiert es in %1$d Element.</item>
+        <item quantity="other">Aktualisiert es in allen %1$d Elementen.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="one">Es wird von %1$d Element entfernt. Das Element bleibt.</item>
+        <item quantity="other">Es wird von %1$d Elementen entfernt. Die Elemente bleiben.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="one">Seine %1$d Elemente erhalten das gewählte Tag. #%2$s wird entfernt.</item>
+        <item quantity="other">Seine %1$d Elemente erhalten das gewählte Tag. #%2$s wird entfernt.</item>
+    </plurals>
+</resources>

@@ -369,8 +369,14 @@ vi.mock('@/contexts/tabs', () => {
       setTabDeleted: mocks.setTabDeleted,
       updateTabTitleByEntityId: mocks.updateTabTitleByEntityId
     }),
-    // useOpenPage (wiki/backlink navigation preference) reads openTab from here.
-    useTabActions: () => ({ openTab: mocks.openTab }),
+    // useOpenPage (wiki/backlink navigation preference) and NotePage actions read from here.
+    useTabActions: () => ({
+      openTab: mocks.openTab,
+      closeTab: mocks.closeTab,
+      setTabDeleted: mocks.setTabDeleted,
+      updateTabTitleByEntityId: mocks.updateTabTitleByEntityId,
+      saveTabState: tabActions.saveTabState
+    }),
     useTabActionsOptional: () => tabActions,
     useIsTabActive: (tabId: string, groupId?: string) =>
       tabId === mocks.focusedTab.tabId && groupId === mocks.focusedTab.groupId,
@@ -1375,6 +1381,9 @@ describe('NotePage', () => {
     renderWithProviders(<NotePage noteId="note-1" />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'editor.toolbar.showLocalGraph' }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
     expect(screen.getByText('Local graph')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Change markdown' }))
@@ -1565,7 +1574,7 @@ describe('NotePage', () => {
     expect(mocks.refetchNote).toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'editor.toolbar.showLocalGraph' }))
-    expect(screen.getByText('Local graph')).toBeInTheDocument()
+    expect(await screen.findByText('Local graph')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Open full graph' }))
     expect(mocks.openTab).toHaveBeenCalledWith(expect.objectContaining({ type: 'graph' }))
@@ -1574,10 +1583,10 @@ describe('NotePage', () => {
     expect(screen.queryByText('Local graph')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'editor.toolbar.versionHistory' }))
-    expect(screen.getByText('Version Test Note')).toBeInTheDocument()
+    expect(await screen.findByText('Version Test Note')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'editor.toolbar.export' }))
-    expect(screen.getByText('Export Test Note')).toBeInTheDocument()
+    expect(await screen.findByText('Export Test Note')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'editor.toolbar.fullWidth' }))
     await waitFor(() =>
@@ -3304,7 +3313,7 @@ describe('NotePage', () => {
       expect(screen.queryByTestId('move-dialog')).not.toBeInTheDocument()
 
       fireEvent.click(await screen.findByRole('button', { name: 'editor.toolbar.moveToFolder' }))
-      const dialog = screen.getByTestId('move-dialog')
+      const dialog = await screen.findByTestId('move-dialog')
       // current folder is derived from the note path
       expect(dialog).toHaveTextContent('move:note-1:notes')
 
@@ -3529,7 +3538,7 @@ describe('NotePage', () => {
       renderWithProviders(<NotePage noteId="note-1" />)
 
       fireEvent.click(await screen.findByRole('button', { name: 'tree.actions.applyTemplate' }))
-      expect(screen.getByText('Apply template to note-1')).toBeInTheDocument()
+      expect(await screen.findByText('Apply template to note-1')).toBeInTheDocument()
 
       fireEvent.click(screen.getByRole('button', { name: 'Close apply template' }))
       expect(screen.queryByText('Apply template to note-1')).not.toBeInTheDocument()

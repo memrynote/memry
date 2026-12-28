@@ -365,18 +365,29 @@ pub(crate) fn live_items<'a>(
     data: &Connection,
     ids: impl Iterator<Item = &'a str>,
 ) -> Result<HashMap<String, Source>, StorageError> {
-    let ids = id_list(ids)?;
+    let ids_set: HashSet<&str> = ids.collect();
+    if ids_set.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let ids = serde_json::to_string(&ids_set).map_err(|error| StorageError::Failed {
+        what: format!("ids will not serialise: {error}"),
+    })?;
     let mut statement = data
-        .prepare(&format!(
+        .prepare_cached(
             "SELECT n.id, n.title, COALESCE(n.modified_at, n.created_at, 0), 0, f.path \
-             FROM notes n LEFT JOIN note_files f ON f.note_id = n.id \
-             WHERE n.deleted_at IS NULL AND n.id IN (SELECT value FROM json_each(?1)) AND {} \
+             FROM json_each(?1) ids \
+             CROSS JOIN notes n ON n.id = ids.value \
+             LEFT JOIN note_files f ON f.note_id = n.id \
+             WHERE n.deleted_at IS NULL \
+               AND n.id NOT GLOB 'j[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' \
+               AND NOT EXISTS (SELECT 1 FROM journal_entries j WHERE j.id = n.id) \
              UNION ALL \
              SELECT j.id, j.date, COALESCE(j.modified_at, j.created_at, 0), 1, f.path \
-             FROM journal_entries j LEFT JOIN note_files f ON f.note_id = j.id \
-             WHERE j.deleted_at IS NULL AND j.id IN (SELECT value FROM json_each(?1))",
-            crate::domain::journal::not_a_journal_day("n.id")
-        ))
+             FROM json_each(?1) ids \
+             CROSS JOIN journal_entries j ON j.id = ids.value \
+             LEFT JOIN note_files f ON f.note_id = j.id \
+             WHERE j.deleted_at IS NULL",
+        )
         .map_err(failed)?;
     let found = statement
         .query_map(params![ids], |row| {

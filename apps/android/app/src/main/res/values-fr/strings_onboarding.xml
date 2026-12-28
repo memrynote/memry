@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">Tout ce que vous pensez, en un seul endroit calme.</string>
+    <string name="onboarding_welcome_detail">Des notes, des tâches et un journal qui restent à vous. Aucun compte nécessaire : commencez à écrire sur cet appareil.</string>
+    <string name="onboarding_welcome_get_started">Commencer</string>
+    <string name="onboarding_welcome_continue">Continuer</string>
+    <string name="onboarding_welcome_sign_in">Vous avez déjà un compte ? Se connecter</string>
+    <string name="onboarding_welcome_open_source">Memry est open source. Lisez le code quand vous voulez.</string>
+    <string name="onboarding_trust_title">Comment Memry protège votre vie privée</string>
+    <string name="onboarding_trust_detail">Trois choses à savoir avant de commencer.</string>
+    <string name="onboarding_fact_encrypted_title">Chiffré avant de partir</string>
+    <string name="onboarding_fact_encrypted_detail">Votre clé n\'atteint jamais nos serveurs : nous ne pouvons lire aucune note.</string>
+    <string name="onboarding_fact_offline_title">Fonctionne sans réseau</string>
+    <string name="onboarding_fact_offline_detail">Tout est d’abord enregistré sur cet appareil. La synchronisation reprend quand vous êtes de nouveau en ligne.</string>
+    <string name="onboarding_fact_sync_title">Synchronisez quand vous le voulez</string>
+    <string name="onboarding_fact_sync_detail">Ajoutez un compte à tout moment pour garder tous vos appareils synchronisés.</string>
+    <string name="onboarding_choice_title">Comment voulez-vous commencer ?</string>
+    <string name="onboarding_choice_detail">Commencez gratuitement sur cet appareil, ou apportez le coffre que vous avez déjà.</string>
+    <string name="onboarding_choice_local_title">Commencer sur cet appareil</string>
+    <string name="onboarding_choice_free_badge">GRATUIT</string>
+    <string name="onboarding_choice_local_detail">Sans compte, sans e-mail. Vos notes restent ici.</string>
+    <string name="onboarding_choice_sync_title">Se connecter et synchroniser</string>
+    <string name="onboarding_choice_sync_detail">Reprenez là où vous en étiez sur vos autres appareils. Chiffré de bout en bout.</string>
+    <string name="onboarding_choice_start_writing">Commencer à écrire</string>
+    <string name="onboarding_choice_continue">Continuer</string>
+    <string name="onboarding_choice_footnote">Activez la synchronisation plus tard dans Réglages, sans rien perdre.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

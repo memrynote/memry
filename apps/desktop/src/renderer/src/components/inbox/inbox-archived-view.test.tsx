@@ -200,4 +200,107 @@ describe('InboxArchivedView', () => {
     unmount()
     expect(unobserve).toHaveBeenCalled()
   })
+
+  it('virtualizes 550 and 2,000 archived items with bounded DOM nodes while keeping actions and section collapse working', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const makeBatch = (count: number) =>
+      Array.from({ length: count }, (_, i) =>
+        makeItem(`item-${i}`, `Archived item ${i}`, {
+          archivedAt: new Date(Date.UTC(2026, 4, 10, 12, 0, 0) - i * 60_000)
+        })
+      )
+
+    mocks.archivedState.items = makeBatch(550)
+    const { rerender, container } = render(<InboxArchivedView />)
+
+    const rendered550 = container.querySelectorAll('[data-item-id]').length
+    expect(rendered550).toBeGreaterThan(0)
+    expect(rendered550).toBeLessThan(50)
+    const dom550 = container.querySelectorAll('*').length
+
+    mocks.archivedState.items = makeBatch(2000)
+    rerender(<InboxArchivedView />)
+
+    const rendered2000 = container.querySelectorAll('[data-item-id]').length
+    const dom2000 = container.querySelectorAll('*').length
+    expect(rendered2000).toBeGreaterThan(0)
+    expect(rendered2000).toBeLessThan(50)
+    // DOM stays flat when growing from 550 -> 2,000 items.
+    expect(Math.abs(dom2000 - dom550)).toBeLessThan(30)
+
+    const scroller = container.querySelector('[data-inbox-scroll]')
+    expect(scroller?.getAttribute('data-archived-loaded-count')).toBe('2000')
+
+    // Restore and delete actions work on virtualized rows.
+    const firstRow = screen.getAllByRole('listitem')[0]
+    await user.click(within(firstRow).getByRole('button', { name: /restore to inbox/i }))
+    expect(mocks.unarchive.mutate).toHaveBeenCalledWith('item-0')
+
+    await user.click(within(firstRow).getByRole('button', { name: /delete permanently/i }))
+    expect(mocks.deletePermanent.mutate).toHaveBeenCalledWith('item-0')
+
+    // Collapsing a section hides its rows from the virtual list.
+    const sectionBtn = container.querySelector('button[aria-expanded="true"]')
+    expect(sectionBtn).toBeTruthy()
+    await user.click(sectionBtn!)
+    expect(sectionBtn?.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('does not hijack modifier shortcuts, interactive button Enter/Space, or collapsed focused items', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    mocks.archivedState.items = [
+      makeItem('item-1', 'First archived'),
+      makeItem('item-2', 'Second archived')
+    ]
+    mocks.detailState.item = makeItem('item-1', 'First archived detail')
+
+    const { container } = render(<InboxArchivedView />)
+
+    // Modifier shortcuts (Cmd+K, Ctrl+K, Cmd+J, Cmd+ArrowDown) must pass through unprevented.
+    for (const init of [
+      { key: 'k', metaKey: true },
+      { key: 'k', ctrlKey: true },
+      { key: 'j', metaKey: true },
+      { key: 'ArrowDown', metaKey: true }
+    ]) {
+      const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true })
+      document.dispatchEvent(event)
+      expect(event.defaultPrevented).toBe(false)
+    }
+
+    // Focus first item via plain ArrowDown.
+    act(() => {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+      )
+    })
+
+    // Enter/Space fired while focused on an interactive button must not open preview.
+    const restoreBtn = within(screen.getAllByRole('listitem')[0]).getByRole('button', {
+      name: /restore to inbox/i
+    })
+    restoreBtn.focus()
+    const enterOnBtn = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true
+    })
+    restoreBtn.dispatchEvent(enterOnBtn)
+    expect(enterOnBtn.defaultPrevented).toBe(false)
+    expect(screen.queryByLabelText('detail panel')).not.toBeInTheDocument()
+
+    // Collapse the section so the focused item is no longer visible (currentPos < 0).
+    const sectionBtn = container.querySelector('button[aria-expanded="true"]')!
+    await user.click(sectionBtn)
+    expect(sectionBtn.getAttribute('aria-expanded')).toBe('false')
+
+    const enterHidden = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true
+    })
+    document.dispatchEvent(enterHidden)
+    expect(enterHidden.defaultPrevented).toBe(false)
+    expect(screen.queryByLabelText('detail panel')).not.toBeInTheDocument()
+  })
 })

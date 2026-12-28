@@ -37,6 +37,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/marketing/**/*.gif
+            !/marketing/**/*.mp4
+            !/marketing/**/*.png
+            !/apps/ios/SpikeEvidence/**/*.png
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

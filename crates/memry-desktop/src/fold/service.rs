@@ -19,10 +19,11 @@ use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
 
 use super::engine::prepare;
-use super::guard::{FoldLimits, PauseState, load_pause, persist_pause};
+use super::guard::{FoldLimits, PauseState, load_pause};
+use super::invalid_chunks::load_invalid_chunks;
 use super::lookup::{Folded, blocking, fold, source};
 use super::queue::{
-    FoldBackend, FoldLastRun, FoldWriter, NoteIds, Queue, StartNext, execute, job_key,
+    FoldBackend, FoldLastRun, FoldWriter, NoteIds, PersistFlags, Queue, StartNext, execute, job_key,
 };
 use super::sections::ParsedChunk;
 use super::state::{QueueDecision, State, system_now_ms};
@@ -151,10 +152,11 @@ impl FoldService {
     /// persisted pause state so restarts never immediately re-run a failing workload, and drops
     /// cached chunks older than [`CHUNK_RETENTION`].
     pub fn start(&self, vault: &OpenVault) {
-        let persisted = load_pause(&self.settings, vault);
-        self.reset(Some(vault.clone()), persisted);
-        self.backend.forget();
         let cutoff = self.now_ms() - CHUNK_RETENTION.as_millis() as i64;
+        let persisted = load_pause(&self.settings, vault);
+        let invalid = load_invalid_chunks(&self.settings, vault, cutoff);
+        self.reset(Some(vault.clone()), persisted, invalid);
+        self.backend.forget();
         match vault.search.prune_fold_chunks(cutoff) {
             Ok(removed) => tracing::debug!(scope = SCOPE, removed, "pruned old fold chunks"),
             Err(error) => tracing::warn!(scope = SCOPE, "pruning fold chunks failed: {error}"),
@@ -163,41 +165,44 @@ impl FoldService {
 
     /// `stopNoteFold`: lets go of the vault, so its databases close with it.
     pub fn stop(&self) {
-        self.reset(None, None);
+        self.reset(None, None, Default::default());
     }
 
-    fn reset(&self, open: Option<OpenVault>, paused: Option<PauseState>) {
-        lock(&self.state).reset(open, paused);
+    fn reset(
+        &self,
+        open: Option<OpenVault>,
+        paused: Option<PauseState>,
+        invalid_chunks: std::collections::HashMap<String, i64>,
+    ) {
+        lock(&self.state).reset(open, paused, invalid_chunks);
     }
 
     /// Clears persisted pause state and failure memory (called on explicit AI settings changes).
     pub fn clear_pause(&self) {
-        let generation = lock(&self.state).clear_pause();
-        if let Some(generation) = generation {
-            self.persist_current_sync(generation);
+        let cleared = lock(&self.state).clear_pause();
+        if let Some((generation, flags)) = cleared {
+            self.persist_current_sync(generation, flags);
         }
     }
 
-    fn persist_current_sync(&self, generation: u64) {
+    fn persist_current_sync(&self, generation: u64, flags: PersistFlags) {
+        if !flags.any() {
+            return;
+        }
         let _persist = lock(&self.persist_lock);
-        let (open, current) = {
-            let state = lock(&self.state);
-            if state.generation != generation {
-                return;
-            }
-            (
-                state.open.clone(),
-                state.queue.guard.persisted_pause().cloned(),
-            )
-        };
-        if let Some(vault) = open {
-            persist_pause(&self.settings, &vault, current.as_ref());
+        let snapshot = lock(&self.state).persist_snapshot(generation, flags);
+        if let Some(snapshot) = snapshot {
+            snapshot.write(&self.settings);
         }
     }
 
-    async fn persist_current(self: &Arc<Self>, generation: u64) {
+    async fn persist_current(self: &Arc<Self>, generation: u64, flags: PersistFlags) {
+        if !flags.any() {
+            return;
+        }
         let this = self.clone();
-        let _ = tokio::task::spawn_blocking(move || this.persist_current_sync(generation)).await;
+        let _ =
+            tokio::task::spawn_blocking(move || this.persist_current_sync(generation, flags)).await;
     }
 
     /// `note-fold:get` for a reader who asked for `level`, which only goes into the failure log.
@@ -277,29 +282,32 @@ impl FoldService {
                 missing,
                 language,
             } = blocking(move || fold(&id, &vault, &prepared, lookup_writer.as_ref())).await?;
-            let (status, pause_reason) = if !foldable {
-                (FoldStatus::Short, None)
+            let (status, pause_reason, pause_detail) = if !foldable {
+                (FoldStatus::Short, None, None)
             } else if !enabled {
-                (FoldStatus::Off, None)
+                (FoldStatus::Off, None, None)
             } else if let Some(writer) = &writer {
                 let seen = (attempt < 8).then_some(written);
                 match self.queue_missing(note_id, generation, seen, &missing, &language, writer) {
                     Some(decision) => {
-                        if decision.persist_changed {
-                            self.persist_current(generation).await;
-                        }
+                        self.persist_current(generation, decision.persist).await;
                         for id in decision.notify.iter() {
                             (self.on_updated)(id);
                         }
-                        (decision.status, decision.pause_reason)
+                        (
+                            decision.status,
+                            decision.pause_reason,
+                            decision.pause_detail,
+                        )
                     }
                     None => continue,
                 }
             } else {
-                (FoldStatus::NoAgent, None)
+                (FoldStatus::NoAgent, None, None)
             };
             layers.status = status;
             layers.pause_reason = pause_reason;
+            layers.pause_detail = pause_detail;
             layers.agent = writer.map(|writer| writer.label);
             return Ok(Some(layers));
         }
@@ -316,14 +324,15 @@ impl FoldService {
         writer: &FoldWriter,
     ) -> Option<QueueDecision> {
         let mut state = lock(&self.state);
-        let plain = |status, pause_reason| QueueDecision {
+        let plain = |status, pause_reason, pause_detail| QueueDecision {
             status,
             pause_reason,
-            persist_changed: false,
+            pause_detail,
+            persist: PersistFlags::default(),
             notify: NoteIds::default(),
         };
         if state.generation != generation {
-            return Some(plain(FoldStatus::Writing, None));
+            return Some(plain(FoldStatus::Writing, None, None));
         }
         let keys: Vec<String> = missing
             .iter()
@@ -342,24 +351,28 @@ impl FoldService {
         }
         state.opened.insert(note_id.to_owned());
         if missing.is_empty() {
-            return Some(plain(FoldStatus::Ready, None));
+            return Some(plain(FoldStatus::Ready, None, None));
         }
-        if let Some(reason) = state.queue.guard.paused_for(&writer.model_id) {
-            return Some(plain(FoldStatus::Paused, Some(reason)));
+        if let Some(paused) = state.queue.guard.paused_for(&writer.model_id) {
+            return Some(plain(
+                FoldStatus::Paused,
+                Some(paused.reason),
+                paused.detail.clone(),
+            ));
         }
-        let mut persist_changed = false;
+        let mut persist = PersistFlags::default();
         if state.queue.guard.is_paused() {
             // Active agent changed since the pause was recorded: start fresh on the new one.
             state.queue.guard.clear_pause();
             state.queue.last_failure = None;
-            persist_changed = true;
+            persist.pause = true;
         }
         let Some((search, vault_id)) = state
             .open
             .as_ref()
             .map(|open| (open.search.clone(), open.vault_id.clone()))
         else {
-            return Some(plain(FoldStatus::Writing, None));
+            return Some(plain(FoldStatus::Writing, None, None));
         };
         for chunk in missing {
             state
@@ -367,22 +380,27 @@ impl FoldService {
                 .enqueue(note_id, chunk, language, writer, &search, &vault_id);
         }
         let (budget_paused, notify) = self.pump(&mut state);
-        persist_changed |= budget_paused;
+        persist.pause |= budget_paused;
         let in_flight = keys.iter().any(|key| state.queue.jobs.contains_key(key));
         let failed = keys.iter().any(|key| state.queue.failed.contains_key(key));
-        let (status, pause_reason) = if in_flight {
-            (FoldStatus::Writing, None)
-        } else if let Some(reason) = state.queue.guard.paused_for(&writer.model_id) {
-            (FoldStatus::Paused, Some(reason))
+        let (status, pause_reason, pause_detail) = if in_flight {
+            (FoldStatus::Writing, None, None)
+        } else if let Some(paused) = state.queue.guard.paused_for(&writer.model_id) {
+            (
+                FoldStatus::Paused,
+                Some(paused.reason),
+                paused.detail.clone(),
+            )
         } else if failed {
-            (FoldStatus::Failed, None)
+            (FoldStatus::Failed, None, None)
         } else {
-            (FoldStatus::Writing, None)
+            (FoldStatus::Writing, None, None)
         };
         Some(QueueDecision {
             status,
             pause_reason,
-            persist_changed,
+            pause_detail,
+            persist,
             notify,
         })
     }
@@ -403,7 +421,7 @@ impl FoldService {
                     let task = self.runtime.spawn(async move {
                         let outcome = execute(this.backend.as_ref(), &job, this.now_ms()).await;
                         let current_task = tokio::task::id();
-                        let (notified, persist_changed) = {
+                        let (notified, persist) = {
                             let mut state = lock(&this.state);
                             if state.generation != generation
                                 || !state
@@ -416,19 +434,17 @@ impl FoldService {
                             }
                             let finished = state.queue.finish(&job.key, &outcome, this.now_ms());
                             let mut notified = finished.notified;
-                            let mut persist_changed = finished.persist_changed;
+                            let mut persist = finished.persist;
                             if finished.tripped {
                                 state.abort_timers();
                             } else {
                                 let (budget_paused, budget_notified) = this.pump(&mut state);
                                 notified.extend_from(&budget_notified);
-                                persist_changed |= budget_paused;
+                                persist.pause |= budget_paused;
                             }
-                            (notified, persist_changed)
+                            (notified, persist)
                         };
-                        if persist_changed {
-                            this.persist_current(generation).await;
-                        }
+                        this.persist_current(generation, persist).await;
                         for note_id in notified.iter() {
                             (this.on_updated)(note_id);
                         }
@@ -444,26 +460,28 @@ impl FoldService {
         self: &Arc<Self>,
         note_id: Option<String>,
     ) -> Result<Option<FoldLayers>, NotesError> {
-        let Some((target, persist_changed, generation, was_paused)) =
+        let Some((target, persist, generation, was_paused)) =
             lock(&self.state).begin_retry(note_id)
         else {
             return Ok(None);
         };
-        if persist_changed {
-            self.persist_current(generation).await;
-        }
+        self.persist_current(generation, persist).await;
+        let pause_only = PersistFlags {
+            pause: true,
+            invalid_chunks: false,
+        };
         match target {
             Some(target) => {
                 let layers = self.get(&target).await?;
                 let restore = matches!(layers.status, FoldStatus::Off | FoldStatus::NoAgent);
                 if lock(&self.state).settle_empty_probe(generation, restore, false) {
-                    self.persist_current(generation).await;
+                    self.persist_current(generation, pause_only).await;
                 }
                 Ok(Some(layers))
             }
             None => {
                 if lock(&self.state).settle_empty_probe(generation, false, true) {
-                    self.persist_current(generation).await;
+                    self.persist_current(generation, pause_only).await;
                 }
                 if was_paused {
                     self.refresh();

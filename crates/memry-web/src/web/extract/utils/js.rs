@@ -102,6 +102,19 @@ pub fn split_runs(s: &str, separator: impl Fn(char) -> bool) -> Vec<&str> {
     parts
 }
 
+use std::cell::Cell;
+
+thread_local! {
+    static UTF16_SCAN_UNITS: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Number of UTF-16 haystack positions inspected by `Utf16Text::index_of_in` on this thread
+/// (for complexity guard tests).
+#[doc(hidden)]
+pub fn utf16_scan_units() -> usize {
+    UTF16_SCAN_UNITS.with(Cell::get)
+}
+
 /// A string as JS indexes it: UTF-16 code units. `indexOf` positions and `length` of the page
 /// text feed thresholds ("near the start", "within 300 characters of the end").
 pub struct Utf16Text(Vec<u16>);
@@ -121,19 +134,33 @@ impl Utf16Text {
         if needle.is_empty() {
             return 0;
         }
-        let Some(&first) = needle.first() else {
-            return 0;
-        };
-        let last_start = match self.0.len().checked_sub(needle.len()) {
-            Some(n) => n,
-            None => return -1,
-        };
-        for at in 0..=last_start {
-            if self.0[at] == first && &self.0[at..at + needle.len()] == needle {
-                return at as i64;
+        self.index_of_in(needle, 0, self.0.len())
+            .map_or(-1, |pos| pos as i64)
+    }
+
+    /// First starting index `at` with `start <= at < end` where
+    /// `self.0[at..at + needle.len()] == needle`.
+    pub fn index_of_in(&self, needle: &[u16], start: usize, end: usize) -> Option<usize> {
+        let len = self.0.len();
+        if needle.is_empty() {
+            return (start < end && start <= len).then_some(start);
+        }
+        let max_start = len.checked_sub(needle.len())?;
+        let end_exclusive = end.min(max_start + 1);
+        if start >= end_exclusive {
+            return None;
+        }
+        let first = needle[0];
+        let rest = &needle[1..];
+        let haystack = &self.0;
+        for at in start..end_exclusive {
+            if haystack[at] == first && &haystack[at + 1..at + 1 + rest.len()] == rest {
+                UTF16_SCAN_UNITS.with(|c| c.set(c.get() + (at - start + 1)));
+                return Some(at);
             }
         }
-        -1
+        UTF16_SCAN_UNITS.with(|c| c.set(c.get() + (end_exclusive - start)));
+        None
     }
 }
 

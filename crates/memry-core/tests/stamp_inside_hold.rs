@@ -42,12 +42,10 @@ const ALLOWED: &[&str] = &[
     "src/sync/hardening/manifest.rs::run::now_ms",
     "src/sync/pull/items.rs::record_corrupt::now",
     "src/sync/push/wave.rs::pending::now",
-    "src/sync/push.rs::push_records::at",
     "src/sync/push/crdt.rs::push_as_snapshot::at",
     "src/sync/push/crdt.rs::push_as_snapshot::now",
     "src/sync/push/crdt.rs::mark::at",
     "src/sync/push/settle.rs::defer_unsettled::at",
-    "src/sync/push/settle.rs::held_for_unknown_signer::at",
     // A body's `crdt:` cursor.
     "src/sync/body_pull/log_writes.rs::hold_empty_body::now",
     // Feed-restart and first-sync-completed meta.

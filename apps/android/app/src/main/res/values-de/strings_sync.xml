@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Notizen werden geladen · %1$s</string>
+    <string name="sync_strip_notes_of">Notizen werden geladen · %1$s von %2$s</string>
+    <string name="sync_strip_bodies_count">Notizinhalte werden geladen · %1$s</string>
+    <string name="sync_strip_bodies_of">Notizinhalte werden geladen · %1$s von %2$s</string>
+    <string name="sync_strip_still_working_count">Läuft noch · %1$s</string>
+    <string name="sync_strip_still_working_of">Läuft noch · %1$s von %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Was bereits angekommen ist, siehst du unten.</string>
+    <string name="sync_failure_continue">Einrichtung fortsetzen</string>
+    <string name="sync_refusal_untitled">Ohne Titel</string>
+    <string name="sync_refusal_title">Eine Datei in „%1$s“ konnte nicht synchronisiert werden</string>
+    <string name="sync_refusal_storage_full">Dein Speicher ist voll. Die Datei bleibt auf diesem Gerät und wird synchronisiert, sobald du Speicherplatz freigibst.</string>
+    <string name="sync_refusal_too_large">Diese Datei ist zu groß für die Synchronisierung. Sie bleibt auf diesem Gerät, bis du sie aus der Notiz entfernst.</string>
+    <string name="sync_refusal_not_allowed">Dein Konto kann diese Datei nicht hochladen. Sie bleibt auf diesem Gerät, bis du sie aus der Notiz entfernst.</string>
+    <string name="sync_refusal_plan_inactive">Dein Sync-Tarif ist nicht aktiv. Die Datei bleibt auf diesem Gerät und wird synchronisiert, sobald du ihn verlängerst.</string>
+    <string name="sync_refusal_local_frame">Dieses Gerät konnte die Datei nicht für die Synchronisierung vorbereiten. Sie bleibt auf diesem Gerät, bis du sie aus der Notiz entfernst.</string>
+    <string name="sync_refusal_server_rejected">Der Server hat diese Datei abgelehnt. Sie bleibt auf diesem Gerät, bis du sie aus der Notiz entfernst.</string>
+    <string name="sync_refusal_open_note">Notiz öffnen</string>
+    <string name="sync_refusal_free_up_space">Speicherplatz freigeben</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

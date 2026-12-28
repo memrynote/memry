@@ -6,9 +6,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::task::AbortHandle;
 
 use super::FoldStatus;
-use super::guard::{PauseReason, PauseState};
-use super::queue::{NoteIds, Queue};
+use super::guard::{PauseReason, PauseState, persist_pause};
+use super::invalid_chunks::{InvalidChunkRecord, persist_invalid_chunks};
+use super::queue::{NoteIds, PersistFlags, Queue};
 use crate::session::OpenVault;
+use crate::settings::SettingsService;
 
 /// What one vault open holds; a new open or a close starts over.
 #[derive(Default)]
@@ -27,7 +29,12 @@ pub(super) struct State {
 }
 
 impl State {
-    pub fn reset(&mut self, open: Option<OpenVault>, paused: Option<PauseState>) {
+    pub fn reset(
+        &mut self,
+        open: Option<OpenVault>,
+        paused: Option<PauseState>,
+        invalid_chunks: HashMap<String, i64>,
+    ) {
         let limits = self.queue.guard.limits();
         self.queue.clear();
         self.abort_timers();
@@ -36,6 +43,7 @@ impl State {
         if let Some(paused) = paused {
             queue.guard.restore_pause(paused);
         }
+        queue.invalid_chunks.restore(invalid_chunks);
         *self = Self {
             generation,
             open,
@@ -44,18 +52,21 @@ impl State {
         };
     }
 
-    pub fn clear_pause(&mut self) -> Option<u64> {
-        let had_persisted = self.queue.guard.has_persisted_pause();
+    pub fn clear_pause(&mut self) -> Option<(u64, PersistFlags)> {
+        let flags = PersistFlags {
+            pause: self.queue.guard.has_persisted_pause(),
+            invalid_chunks: self.queue.invalid_chunks.clear(),
+        };
         self.queue.guard.clear_pause();
         self.queue.failed.clear();
         self.queue.last_failure = None;
-        had_persisted.then_some(self.generation)
+        flags.any().then_some((self.generation, flags))
     }
 
     pub fn begin_retry(
         &mut self,
         note_id: Option<String>,
-    ) -> Option<(Option<String>, bool, u64, bool)> {
+    ) -> Option<(Option<String>, PersistFlags, u64, bool)> {
         let was_paused = self.queue.guard.is_paused();
         let paused_note = self
             .queue
@@ -68,14 +79,21 @@ impl State {
         if !was_paused && target.is_none() {
             return None;
         }
-        let persist_changed = self.queue.guard.resume();
-        if was_paused {
+        let pause_changed = self.queue.guard.resume();
+        let invalid_changed = if was_paused {
             self.queue.failed.clear();
             self.queue.last_failure = None;
+            self.queue.invalid_chunks.clear()
         } else if let Some(target) = &target {
-            self.queue.forget_failures_of(target);
-        }
-        Some((target, persist_changed, self.generation, was_paused))
+            self.queue.forget_failures_of(target)
+        } else {
+            false
+        };
+        let persist = PersistFlags {
+            pause: pause_changed,
+            invalid_chunks: invalid_changed,
+        };
+        Some((target, persist, self.generation, was_paused))
     }
 
     pub fn settle_empty_probe(
@@ -110,13 +128,51 @@ impl State {
             timer.abort();
         }
     }
+
+    pub fn persist_snapshot(
+        &self,
+        generation: u64,
+        flags: PersistFlags,
+    ) -> Option<PersistSnapshot> {
+        if self.generation != generation || !flags.any() {
+            return None;
+        }
+        let vault = self.open.clone()?;
+        Some(PersistSnapshot {
+            vault,
+            pause: flags
+                .pause
+                .then(|| self.queue.guard.persisted_pause().cloned()),
+            invalid_chunks: flags
+                .invalid_chunks
+                .then(|| self.queue.invalid_chunks.snapshot()),
+        })
+    }
+}
+
+pub(super) struct PersistSnapshot {
+    vault: OpenVault,
+    pause: Option<Option<PauseState>>,
+    invalid_chunks: Option<Vec<InvalidChunkRecord>>,
+}
+
+impl PersistSnapshot {
+    pub fn write(&self, settings: &SettingsService) {
+        if let Some(pause) = &self.pause {
+            persist_pause(settings, &self.vault, pause.as_ref());
+        }
+        if let Some(records) = &self.invalid_chunks {
+            persist_invalid_chunks(settings, &self.vault, records);
+        }
+    }
 }
 
 /// Side effects collected under `state` lock and executed after releasing it.
 pub(super) struct QueueDecision {
     pub status: FoldStatus,
     pub pause_reason: Option<PauseReason>,
-    pub persist_changed: bool,
+    pub pause_detail: Option<String>,
+    pub persist: PersistFlags,
     pub notify: NoteIds,
 }
 

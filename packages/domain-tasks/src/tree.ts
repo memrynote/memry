@@ -38,16 +38,27 @@ export function buildTaskTree<T extends TreeTask>(tasks: readonly T[]): TaskTree
   for (const task of tasks) byId.set(task.id, task)
 
   const loopRoots = findLoopRoots(byId)
+  const hasLoops = loopRoots.size > 0
   const parentOf = (id: string): string | null => {
     const task = byId.get(id)
-    if (!task || task.parentId === null || task.parentId === id || loopRoots.has(id)) return null
+    if (
+      !task ||
+      task.parentId === null ||
+      task.parentId === id ||
+      (hasLoops && loopRoots.has(id))
+    ) {
+      return null
+    }
     return task.parentId
   }
 
   const children = new Map<string, T[]>()
   const roots: T[] = []
   for (const task of tasks) {
-    const parentId = parentOf(task.id)
+    const parentId =
+      task.parentId === null || task.parentId === task.id || (hasLoops && loopRoots.has(task.id))
+        ? null
+        : task.parentId
     if (parentId === null) {
       roots.push(task)
       continue
@@ -95,14 +106,22 @@ export function buildTaskTree<T extends TreeTask>(tasks: readonly T[]): TaskTree
 /** The smallest id of every `parentId` loop. */
 function findLoopRoots(byId: ReadonlyMap<string, TreeTask>): Set<string> {
   const loopRoots = new Set<string>()
-  const settled = new Set<string>()
+  let settled: Set<string> | null = null
 
-  for (const start of byId.keys()) {
-    if (settled.has(start)) continue
-    const path: string[] = []
-    const onPath = new Map<string, number>()
-    let current: string | null = start
-    while (current !== null && byId.has(current) && !settled.has(current)) {
+  for (const [start, startTask] of byId) {
+    const p1 = startTask.parentId
+    if (p1 === null || p1 === start) continue
+    const p1Task = byId.get(p1)
+    if (!p1Task || p1Task.parentId === null || p1Task.parentId === p1) continue
+    if (settled !== null && (settled.has(start) || settled.has(p1))) continue
+
+    settled ??= new Set<string>()
+    const path: string[] = [start]
+    const onPath = new Map<string, number>([[start, 0]])
+    let current: string | null = p1
+    while (current !== null && !settled.has(current)) {
+      const node = byId.get(current)
+      if (!node) break
       const seenAt = onPath.get(current)
       if (seenAt !== undefined) {
         const loop = path.slice(seenAt)
@@ -111,7 +130,7 @@ function findLoopRoots(byId: ReadonlyMap<string, TreeTask>): Set<string> {
       }
       onPath.set(current, path.length)
       path.push(current)
-      const parentId: string | null = byId.get(current)?.parentId ?? null
+      const parentId: string | null = node.parentId
       current = parentId === current ? null : parentId
     }
     for (const id of path) settled.add(id)

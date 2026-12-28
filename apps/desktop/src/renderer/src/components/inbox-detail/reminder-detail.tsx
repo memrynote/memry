@@ -10,7 +10,7 @@ import { inOneHour, tomorrow, nextWeek } from '@/components/snooze/snooze-preset
 import { inboxService } from '@/services/inbox-service'
 import { inboxKeys } from '@/hooks/use-inbox'
 import { useUndoableAction } from '@/hooks/use-undoable-action'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { toast } from 'sonner'
 import { createLogger } from '@/lib/logger'
 import { extractErrorMessage } from '@/lib/ipc-error'
@@ -57,7 +57,7 @@ export function ReminderDetail({ item }: ReminderDetailProps): React.JSX.Element
   const { t } = useT('inbox')
   const metadata = metadataAs<ReminderMetadata | undefined>(item.metadata)
   const queryClient = useQueryClient()
-  const { openTab } = useTabs()
+  const { openTab } = useTabActions()
   const { archiveWithUndo } = useUndoableAction()
   const [isSnoozing, setIsSnoozing] = useState(false)
   const [isArchiving, setIsArchiving] = useState(false)

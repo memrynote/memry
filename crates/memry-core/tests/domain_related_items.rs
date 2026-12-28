@@ -10,13 +10,22 @@
 //! | linked note ids resolve like open-related-vault-item  | `openRelatedVaultItem`              |
 //! | a linked canvas is not on this device                 | core does not subscribe to `canvas` |
 
+use std::collections::HashMap;
+use std::sync::mpsc;
+
+use crate::http_fakes::FakeSecureStore;
+use memry_core::api::task_extras::RelatedItemRecord;
+use memry_core::api::vault::Vault;
+use memry_core::crypto::sodium;
 use memry_core::domain::related_items::{
     self, LinkState, LinkedField, LinkedItem, RECENT_LIMIT, RelatedItem, RelatedKind, SEARCH_LIMIT,
 };
+use memry_core::seams::secure_store::{SecureStore as _, SecureStoreKey};
 use memry_core::storage::migrations::{self, DATA_MIGRATIONS};
 use memry_core::storage::repositories::sync_items::{self, ApplyOutcome, InboundRecord};
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 use serde_json::{Value, json};
+use tempfile::Builder;
 
 const NOW: i64 = 1_760_000_000_000;
 
@@ -267,4 +276,257 @@ fn nothing_linked_resolves_to_nothing() {
             .expect("resolve")
             .is_empty()
     );
+    assert!(
+        related_items::resolve_notes(&conn, &[])
+            .expect("resolve_notes")
+            .is_empty()
+    );
+}
+
+#[test]
+fn resolve_notes_matches_search_parity_across_notes_files_deleted_journals_canvases_and_missing() {
+    let conn = data();
+    note(&conn, "note-rich", "Design Spec", Some("Work/Specs"), 1);
+    conn.execute(
+        "UPDATE notes SET emoji = '📘' WHERE id = 'note-rich'",
+        params![],
+    )
+    .expect("set emoji");
+    conn.execute(
+        "INSERT INTO item_icon_colors (item_type, item_id, icon_color) VALUES ('note', 'note-rich', 'indigo')",
+        params![],
+    )
+    .expect("set icon color");
+    apply(
+        &conn,
+        "note",
+        "note-untitled",
+        json!({"title": "", "modifiedAt": NOW + 2 * 60_000}),
+    );
+    // Filed binary WITHOUT attachment_id (must still resolve as File).
+    apply(
+        &conn,
+        "note",
+        "file-no-attach",
+        json!({"title": "Contract", "fileType": "pdf", "modifiedAt": NOW + 3 * 60_000}),
+    );
+    // Filed binary WITH attachment_id.
+    apply(
+        &conn,
+        "note",
+        "file-with-attach",
+        json!({"title": "Diagram", "fileType": "image", "attachmentId": "att-1", "modifiedAt": NOW + 4 * 60_000}),
+    );
+    note(&conn, "deleted-note", "Removed", None, 5);
+    tombstone(&conn, "note", "deleted-note");
+
+    // Journal day with a shadow notes row (attachments #5730) must stay excluded.
+    apply(
+        &conn,
+        "journal",
+        "j2026-04-16",
+        json!({"date": "2026-04-16"}),
+    );
+    note(&conn, "j2026-04-16", "Shadow journal row", None, 6);
+
+    // Legacy journal id (live and deleted) with a shadow notes row must stay excluded.
+    apply(
+        &conn,
+        "journal",
+        "legacy-journal-live",
+        json!({"date": "2026-04-15"}),
+    );
+    note(&conn, "legacy-journal-live", "Shadow legacy live", None, 7);
+    apply(
+        &conn,
+        "journal",
+        "legacy-journal-deleted",
+        json!({"date": "2026-04-14"}),
+    );
+    tombstone(&conn, "journal", "legacy-journal-deleted");
+    note(
+        &conn,
+        "legacy-journal-deleted",
+        "Shadow legacy deleted",
+        None,
+        8,
+    );
+
+    let requested: Vec<String> = [
+        "file-no-attach",
+        "note-rich",
+        "deleted-note",
+        "j2026-04-16",
+        "j2026-04-17",
+        "legacy-journal-live",
+        "legacy-journal-deleted",
+        "canvas-1",
+        "event-1",
+        "missing-id",
+        "note-untitled",
+        "file-with-attach",
+        // Duplicate of an earlier live id must be deduplicated cleanly.
+        "note-rich",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+
+    let resolved = related_items::resolve_notes(&conn, &requested).expect("resolve_notes");
+    assert_eq!(
+        ids(&resolved),
+        [
+            "file-no-attach",
+            "note-rich",
+            "note-untitled",
+            "file-with-attach"
+        ]
+    );
+    assert_eq!(resolved[0].kind, RelatedKind::File);
+    assert_eq!(resolved[0].file_type, "pdf");
+    assert_eq!(resolved[1].kind, RelatedKind::Note);
+    assert_eq!(resolved[1].emoji.as_deref(), Some("📘"));
+    assert_eq!(resolved[1].icon_color.as_deref(), Some("indigo"));
+    assert_eq!(resolved[1].folder_path.as_deref(), Some("Work/Specs"));
+    assert_eq!(resolved[2].title, "");
+    assert_eq!(resolved[3].kind, RelatedKind::File);
+    assert_eq!(resolved[3].file_type, "image");
+
+    // Exact record-for-record parity with full `search("", usize::MAX)` filtered to requested ids.
+    let all_from_search: HashMap<String, RelatedItem> =
+        related_items::search(&conn, "", usize::MAX)
+            .expect("search all")
+            .into_iter()
+            .map(|item| (item.id.clone(), item))
+            .collect();
+    let expected: Vec<RelatedItem> = [
+        "file-no-attach",
+        "note-rich",
+        "note-untitled",
+        "file-with-attach",
+    ]
+    .into_iter()
+    .map(|id| all_from_search[id].clone())
+    .collect();
+    assert_eq!(resolved, expected);
+    for excluded in [
+        "deleted-note",
+        "j2026-04-16",
+        "j2026-04-17",
+        "legacy-journal-live",
+        "legacy-journal-deleted",
+        "canvas-1",
+        "event-1",
+        "missing-id",
+    ] {
+        assert!(!all_from_search.contains_key(excluded), "{excluded}");
+    }
+}
+
+#[test]
+fn resolve_notes_handles_batches_larger_than_sqlite_chunk_size() {
+    let conn = data();
+    let mut query_ids = Vec::with_capacity(525);
+    for index in 0..525 {
+        let id = format!("chunk-note-{index:04}");
+        note(&conn, &id, &format!("Note {index}"), None, index);
+        query_ids.push(id);
+    }
+    let resolved = related_items::resolve_notes(&conn, &query_ids).expect("resolve_notes");
+    assert_eq!(resolved.len(), 525);
+    assert_eq!(
+        resolved
+            .iter()
+            .map(|item| item.id.as_str())
+            .collect::<Vec<_>>(),
+        query_ids.iter().map(String::as_str).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn tasks_resolve_related_uses_reader_pool_and_matches_search_related() {
+    let dir = Builder::new()
+        .prefix("memry-resolve-related-")
+        .tempdir()
+        .expect("tempdir");
+    let vault = Vault::open(
+        "vault-resolve-related".to_owned(),
+        dir.path().to_string_lossy().into_owned(),
+    )
+    .expect("open vault");
+    let store = FakeSecureStore::new();
+    let (_public, secret) = sodium::sign_seed_keypair(&[7u8; 32]).expect("keypair");
+    store
+        .set(SecureStoreKey::DeviceSigningKey, secret.to_vec())
+        .expect("seed signing key");
+    let tasks = vault.tasks(store).expect("tasks");
+
+    // Empty input returns cleanly without touching SQLite.
+    assert!(tasks.resolve_related(Vec::new()).expect("empty").is_empty());
+
+    let db = vault.db_handle();
+    db.call_blocking(|conn| {
+        note(conn, "n1", "Project Brief", Some("Projects"), 1);
+        apply(
+            conn,
+            "note",
+            "f1",
+            json!({"title": "Spec.pdf", "fileType": "pdf", "modifiedAt": NOW + 2 * 60_000}),
+        );
+        note(conn, "deleted", "Old", None, 3);
+        tombstone(conn, "note", "deleted");
+        apply(
+            conn,
+            "journal",
+            "j2026-04-16",
+            json!({"date": "2026-04-16"}),
+        );
+        note(conn, "j2026-04-16", "Journal shadow", None, 4);
+        Ok(())
+    })
+    .expect("seed notes");
+
+    let target = vec![
+        "f1".to_owned(),
+        "n1".to_owned(),
+        "deleted".to_owned(),
+        "j2026-04-16".to_owned(),
+        "canvas-99".to_owned(),
+        "missing".to_owned(),
+    ];
+
+    // Hold an exclusive write transaction on the writer while `resolve_related`
+    // runs on another thread; because `resolve_related` uses `read_blocking`
+    // (the reader pool), it completes without waiting for the writer.
+    let (writer_entered_tx, writer_entered_rx) = mpsc::channel();
+    let (release_writer_tx, release_writer_rx) = mpsc::channel();
+    let writer = std::thread::spawn(move || {
+        db.call_blocking(move |conn| {
+            conn.execute_batch("BEGIN IMMEDIATE")
+                .expect("begin immediate");
+            writer_entered_tx.send(()).expect("signal entered");
+            release_writer_rx.recv().expect("wait release");
+            conn.execute_batch("ROLLBACK").expect("rollback");
+            Ok(())
+        })
+        .expect("writer call");
+    });
+
+    writer_entered_rx.recv().expect("writer holds lock");
+    let resolved = tasks
+        .resolve_related(target.clone())
+        .expect("resolve_related while writer held");
+    let searched: HashMap<String, RelatedItemRecord> = tasks
+        .search_related(String::new(), u32::MAX)
+        .expect("search_related while writer held")
+        .into_iter()
+        .map(|item| (item.id.clone(), item))
+        .collect();
+    release_writer_tx.send(()).expect("release writer");
+    writer.join().expect("join writer");
+
+    let expected: Vec<RelatedItemRecord> = ["f1", "n1"]
+        .into_iter()
+        .map(|id| searched[id].clone())
+        .collect();
+    assert_eq!(resolved, expected);
 }

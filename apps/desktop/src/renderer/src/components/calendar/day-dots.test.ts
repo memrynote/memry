@@ -139,4 +139,65 @@ describe('buildDayDots', () => {
     expect(result['2026-04-20']).toEqual([color('event'), color('note')])
     expect(color('note')).not.toBe(color('event'))
   })
+
+  it('dots every day of a multi-day span including month boundaries', () => {
+    // #given — an all-day event spanning Apr 29 .. May 2 (exclusive May 3 midnight)
+    const localIso = (year: number, month: number, day: number) =>
+      new Date(year, month - 1, day, 0, 0, 0, 0).toISOString()
+    const items: DayDotsInput[] = [
+      {
+        visualType: 'event',
+        startAt: localIso(2026, 4, 29),
+        endAt: localIso(2026, 5, 3),
+        isAllDay: true
+      },
+      {
+        visualType: 'task',
+        startAt: localIso(2026, 5, 1)
+      }
+    ]
+    // #when
+    const result = buildDayDots(items)
+    // #then
+    expect(result).toEqual({
+      '2026-04-29': [color('event')],
+      '2026-04-30': [color('event')],
+      '2026-05-01': [color('event'), color('task')],
+      '2026-05-02': [color('event')]
+    })
+  })
+
+  it('preserves exact uniqueness-first and VISUAL_TYPE_ORDER tie-breaking on dense days', () => {
+    // #given — 600 items on one day in reverse priority order: 200 note_date, 200 reminder, 200 external_event
+    const startAt = new Date(2026, 3, 20, 10, 0, 0, 0).toISOString()
+    const items: DayDotsInput[] = [
+      ...Array.from({ length: 200 }, () => item('note_date', startAt)),
+      ...Array.from({ length: 200 }, () => item('reminder', startAt)),
+      ...Array.from({ length: 200 }, () => item('external_event', startAt))
+    ]
+    // #when
+    const result = buildDayDots(items)
+    // #then — highest-priority unique types win regardless of input order or duplicate count
+    expect(result['2026-04-20']).toEqual([
+      color('external_event'),
+      color('reminder'),
+      color('note_date')
+    ])
+  })
+
+  it('fills remaining slots in VISUAL_TYPE_ORDER when only two distinct types appear repeatedly', () => {
+    // #given — 3 notes + 2 tasks on the same day
+    const startAt = new Date(2026, 3, 20, 10, 0, 0, 0).toISOString()
+    const items: DayDotsInput[] = [
+      item('note', startAt),
+      item('note', startAt),
+      item('note', startAt),
+      item('task', startAt),
+      item('task', startAt)
+    ]
+    // #when
+    const result = buildDayDots(items)
+    // #then — rank 0 picks [task, note], rank 1 picks [task] first by VISUAL_TYPE_ORDER
+    expect(result['2026-04-20']).toEqual([color('task'), color('note'), color('task')])
+  })
 })

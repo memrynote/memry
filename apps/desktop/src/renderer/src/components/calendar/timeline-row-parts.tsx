@@ -1,6 +1,64 @@
+import { useCallback } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { ChevronDown } from '@/lib/icons'
+import { getCachedDateTimeFormat } from '@/lib/time-format'
 import { cn } from '@/lib/utils'
+import { parseLocalDate } from './date-utils'
+import { inclusiveDays, type TimelineShape } from './timeline-model'
+
+/** `YYYY-MM-DD` to a short label; the year is added only when it is not this one. */
+export type DayFormatter = (date: string) => string
+
+export function useDayFormatter(today: string): DayFormatter {
+  const { i18n } = useT('calendar')
+  const thisYear = today.slice(0, 4)
+  const { language } = i18n
+  return useCallback(
+    (date: string) => {
+      const formatter = date.startsWith(thisYear)
+        ? getCachedDateTimeFormat(
+            language,
+            { month: 'short', day: 'numeric' },
+            'day=numeric&month=short'
+          )
+        : getCachedDateTimeFormat(
+            language,
+            { month: 'short', day: 'numeric', year: 'numeric' },
+            'day=numeric&month=short&year=numeric'
+          )
+      return formatter.format(parseLocalDate(date))
+    },
+    [language, thisYear]
+  )
+}
+
+export function useDescribeShape(
+  formatDay: DayFormatter
+): (shape: TimelineShape, isOverdue?: boolean) => string {
+  const { t } = useT('calendar')
+  return useCallback(
+    (shape: TimelineShape, isOverdue = false) => {
+      const base = (() => {
+        switch (shape.kind) {
+          case 'span':
+            return t('timeline.span', {
+              start: formatDay(shape.start),
+              end: formatDay(shape.end),
+              count: inclusiveDays(shape.start, shape.end)
+            })
+          case 'due':
+            return t('timeline.due', { date: formatDay(shape.date) })
+          case 'start':
+            return t('timeline.starts', { date: formatDay(shape.date) })
+          default:
+            return t('timeline.no-date')
+        }
+      })()
+      return isOverdue ? `${base}, ${t('timeline.overdue')}` : base
+    },
+    [t, formatDay]
+  )
+}
 
 export function ResizeHandle({
   side,

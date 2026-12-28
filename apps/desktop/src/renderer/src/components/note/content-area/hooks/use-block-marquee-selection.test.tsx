@@ -177,6 +177,69 @@ describe('useBlockMarqueeSelection', () => {
     trigger.remove()
   })
 
+  it('orders and deduplicates marquee-selected block ids before Tab indent/outdent', () => {
+    const trigger = document.createElement('div')
+    const blockContainer = document.createElement('div')
+    setRect(trigger, { left: 0, top: 0, width: 200, height: 300, right: 200, bottom: 300 })
+    // Include unselected blocks and a duplicate data-id DOM wrapper to exercise
+    // deduplication and early-exit ordering in getOrderedBlockIds.
+    blockContainer.append(
+      createBlock('first', 10),
+      createBlock('unselected', 40),
+      createBlock('second', 70),
+      createBlock('second', 95),
+      createBlock('third', 120)
+    )
+    trigger.append(blockContainer)
+    document.body.appendChild(trigger)
+
+    marqueeIndentMocks.classifyBlocks.mockImplementation((_ed, ids: string[]) => ({
+      textblocks: ids,
+      taskBlocks: [],
+      other: []
+    }))
+    const editor = {
+      prosemirrorView: { focus: vi.fn(), dom: { blur: vi.fn() } },
+      setTextCursorPosition: vi.fn(),
+      canNestBlock: vi.fn(() => true),
+      nestBlock: vi.fn(),
+      canUnnestBlock: vi.fn(() => true),
+      unnestBlock: vi.fn()
+    }
+
+    const { unmount } = renderHook(() =>
+      useBlockMarqueeSelection({
+        editor,
+        blockContainerRef: { current: blockContainer },
+        triggerContainerEl: trigger
+      })
+    )
+
+    act(() => {
+      trigger.dispatchEvent(mouse('mousedown', { clientX: 0, clientY: 65 }))
+      document.dispatchEvent(mouse('mousemove', { clientX: 150, clientY: 145 }))
+      document.dispatchEvent(mouse('mouseup', { clientX: 150, clientY: 145 }))
+    })
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    })
+
+    expect(marqueeIndentMocks.classifyBlocks).toHaveBeenLastCalledWith(editor, ['second', 'third'])
+    expect(editor.setTextCursorPosition.mock.calls.map(([id]) => id)).toEqual(['second', 'third'])
+
+    editor.setTextCursorPosition.mockClear()
+    act(() => {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true })
+      )
+    })
+    expect(editor.setTextCursorPosition.mock.calls.map(([id]) => id)).toEqual(['third', 'second'])
+
+    unmount()
+    trigger.remove()
+  })
+
   it('deletes only top-level ancestors when a nested child is also selected', () => {
     // Regression: a marquee box selects both a parent block and its nested
     // child (e.g. a list item whose sub-item holds a date/reminder pill).

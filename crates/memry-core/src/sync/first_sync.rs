@@ -69,14 +69,13 @@ use super::body_pull::{BodyPull, BodyPullError, BodyPullReport};
 use super::bootstrap::BootstrapClient;
 use super::diagnostics::RunDiagnostics;
 use super::feed_restart;
-use super::first_sync_store::{
-    metadata_left_behind, pending_metadata_ids, read_meta, record_ref, write_meta,
-};
+use super::first_sync_store::{metadata_left_behind, read_meta, record_ref, write_meta};
 use super::note_body_feed;
 use super::pack_bootstrap::{BodyPackReport, PackBootstrap, RecordPackReport};
 
 mod body_pass;
 mod deleted_ids;
+mod metadata_pass;
 mod open_session;
 mod progress;
 mod reconcile;
@@ -92,6 +91,7 @@ use refs::read_refs_page;
 use super::pull::{PULL_PAGE_LIMIT, PullError, PullLoop};
 use super::store::{self, RECORD_CURSOR_SCOPE};
 pub use body_pass::{BODY_CONCURRENCY_ELEVATED, BODY_CONCURRENCY_STEADY};
+pub use metadata_pass::METADATA_CONCURRENCY_ELEVATED;
 
 /// `meta` keys, data-model §A.2's reserved list.
 pub const META_FIRST_SYNC_COMPLETED: &str = "first_sync.completed";
@@ -345,6 +345,11 @@ impl FirstSync {
         let session = OpenSession(self.bootstrap.clone());
         let passes = self.passes(now_ms, &mut report).await;
         session.close().await;
+        if passes.is_err()
+            && let Some(bootstrap) = &self.bootstrap
+        {
+            bootstrap.prepare_for_resume();
+        }
         passes?;
         self.progress.progress(FirstSyncProgress {
             phase: FirstSyncPhase::Done,
@@ -542,22 +547,6 @@ impl FirstSync {
             }
             self.records_progress(false).await?;
         }
-    }
-
-    /// Pass two: `POST /sync/pull` over the metadata-only rows, newest first.
-    ///
-    /// Newest first is the whole of "recently modified content is available
-    /// first" (FR-028): the rows are ordered by the `modifiedAt` the refs pass
-    /// wrote, so the notes a user is most likely to reach for are typed and
-    /// dated before the rest of the vault is touched.
-    async fn metadata_pass(&self, report: &mut FirstSyncReport) -> Result<(), FirstSyncError> {
-        let outstanding = self.db.call(|conn| pending_metadata_ids(conn)).await?;
-        for chunk in outstanding.chunks(METADATA_CHUNK) {
-            let page = self.pull.fetch_ids(chunk).await?;
-            report.metadata_applied += page.applied;
-            self.records_progress(true).await?;
-        }
-        Ok(())
     }
 
     /// §10.11 rule 1 and 2, applied at the one place a request is built: renew

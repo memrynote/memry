@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Bilik kebal tanpa nama</string>
+    <string name="vaults_blank_name">Bilik kebal dengan nama kosong</string>
+    <string name="vaults_loading">Mencari bilik kebal anda</string>
+    <string name="vaults_opening">Membuka %1$s</string>
+    <string name="vaults_choose_title">Pilih bilik kebal</string>
+    <string name="vaults_choose_detail">Akaun ini menyimpan lebih daripada satu. Memry membuka yang anda pilih pada peranti ini.</string>
+    <string name="vaults_open_click_label">Membuka bilik kebal ini pada peranti ini.</string>
+    <string name="vaults_empty_title">Bilik kebal anda tidak dapat dibuka</string>
+    <string name="vaults_offline_title">Sambung ke internet untuk memuatkan bilik kebal anda</string>
+    <string name="vaults_offline_detail">Peranti ini belum mempunyai bilik kebal. Memry memerlukan sambungan untuk memuat turunnya kali pertama.</string>
+    <string name="vaults_unreadable_title">Bilik kebal anda tidak dapat dimuatkan</string>
+    <string name="vaults_failed_title">%1$s tidak dapat dibuka</string>
+    <string name="vaults_try_again">Cuba lagi</string>
+    <string name="vaults_checking">Menyemak…</string>
+    <string name="vaults_choose_another">Pilih bilik kebal lain</string>
+    <string name="vaults_session_expired">Sesi anda telah tamat tempoh.</string>
+    <string name="vaults_sign_in_again">Log masuk semula</string>
+    <string name="vaults_removed_detail">Bilik kebal itu telah dialih keluar daripada akaun anda. Salinannya kekal pada peranti ini.</string>
+    <string name="vaults_removed_dismiss">Tutup</string>
+    <string name="vaults_local_prompt_title">“%1$s” tiada dalam akaun anda</string>
+    <string name="vaults_local_prompt_detail_named_plan">Bilik kebal “%1$s” pada peranti ini mempunyai nota yang tiada dalam akaun anda. Pelan %2$s anda menyegerakkan %3$s, dan “%4$s” sudah menggunakannya. Tiada apa-apa meninggalkan peranti ini sehingga anda memilih.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">Bilik kebal “%1$s” pada peranti ini mempunyai nota yang tiada dalam akaun anda. Pelan anda menyegerakkan %2$s, dan “%3$s” sudah menggunakannya. Tiada apa-apa meninggalkan peranti ini sehingga anda memilih.</string>
+    <string name="vaults_local_prompt_detail_no_billing">Bilik kebal “%1$s” pada peranti ini mempunyai nota yang tiada dalam akaun anda. Pelan anda tiada ruang untuk bilik kebal disegerakkan yang lain. Tiada apa-apa meninggalkan peranti ini sehingga anda memilih.</string>
+    <plurals name="vaults_count">
+        <item quantity="other">%1$d bilik kebal</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Gabungkan ke dalam “%1$s”</string>
+    <string name="vaults_local_prompt_merge_detail">Notanya dipindahkan ke “%1$s” dan disegerakkan ke peranti anda yang lain.</string>
+    <string name="vaults_local_prompt_keep">Simpan pada peranti ini</string>
+    <string name="vaults_local_prompt_keep_detail">Ia kekal di sini dan tidak disegerakkan. Tukar kepadanya daripada penukar bilik kebal.</string>
+    <string name="vaults_local_prompt_plans">Lihat pelan dengan lebih banyak bilik kebal</string>
+    <string name="vaults_local_prompt_not_now">Bukan sekarang</string>
+    <string name="vaults_local_card_detail">Bilik kebal ini kekal pada peranti ini. Pelan %1$s anda menyegerakkan %2$s, dan ia sedang digunakan.</string>
+    <string name="vaults_plans_sheet_title">Pelan dengan lebih banyak bilik kebal</string>
+    <string name="vaults_plans_sheet_detail">Urus pelan anda dalam Tetapan sebaik sahaja pelan tersedia dalam binaan ini, atau di memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Selesai</string>
+</resources>

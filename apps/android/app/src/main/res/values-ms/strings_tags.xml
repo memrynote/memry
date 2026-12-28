@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">Cari teg</string>
+    <string name="tags_empty_title">Tiada teg</string>
+    <string name="tags_empty_body">Belum ada nota di sini yang membawa teg.</string>
+    <string name="tags_loading">Membaca nota ini</string>
+    <string name="tags_no_notes_title">Tiada nota dengan teg ini</string>
+    <string name="tags_no_notes_body">Tiada nota pada peranti ini yang membawa #%1$s.</string>
+    <string name="tags_actions_title">Tindakan teg</string>
+    <string name="tags_new_note_with_tag">Nota baharu dengan #%1$s</string>
+    <string name="tags_action_style">Tukar warna dan ikon</string>
+    <string name="tags_action_merge">Gabung ke dalam…</string>
+    <string name="tags_rename_title">Namakan semula #%1$s</string>
+    <string name="tags_rename_field_label">Nama baharu</string>
+    <string name="tags_delete_title">Padam #%1$s?</string>
+    <string name="tags_delete_confirm">Padam teg</string>
+    <string name="tags_merge_title">Gabung #%1$s</string>
+    <string name="tags_merge_into_header">Gabung ke dalam</string>
+    <string name="tags_merge_confirm_title">Gabungkan #%1$s ke dalam #%2$s?</string>
+    <string name="tags_merge_confirm_action">Gabungkan</string>
+    <string name="tags_style_color">Warna</string>
+    <string name="tags_style_icon">Ikon</string>
+    <string name="tags_style_icon_placeholder">Sebuah emoji</string>
+    <string name="tags_style_no_icon">Tiada</string>
+    <string name="tags_style_icon_from_desktop">Ikon ditetapkan pada peranti lain. Taip emoji untuk menggantikannya.</string>
+    <string name="tags_style_icon_footer">Ditunjukkan di sebelah teg dalam nota, tugas dan senarai teg. Dikongsi dengan peranti anda yang lain.</string>
+    <plurals name="tags_note_count">
+        <item quantity="other">%1$d nota</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="other">Mengemas kininya dalam kesemua %1$d item.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="other">Ia dialih keluar daripada %1$d item. Item itu kekal.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="other">%1$d itemnya menerima teg yang anda pilih. #%2$s dialih keluar.</item>
+    </plurals>
+</resources>

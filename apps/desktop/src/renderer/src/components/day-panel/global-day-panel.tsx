@@ -1,4 +1,14 @@
-import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
+import { getI18n } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { SidebarTabs } from '@/agent-chat/sidebar-tabs'
 import { TabBarAction } from '@/components/tabs/tab-bar-action'
@@ -10,7 +20,7 @@ import {
   DAY_PANEL_WIDTH_MAX_PX
 } from '@/contexts/day-panel-context'
 import { PanelRightIcon } from '@/lib/icons'
-import { useTabs, useActiveTab } from '@/contexts/tabs'
+import { useTabActions, useActiveTab } from '@/contexts/tabs'
 import { useCalendarView } from '@/contexts/calendar-view-context'
 import { DatePickerCalendar } from '@/components/tasks/date-picker-calendar'
 import { JournalDayPanel } from '@/components/journal'
@@ -42,20 +52,49 @@ const LazyAgentPane = lazy(async () => ({
   default: (await import('@/agent-chat/agent-pane')).AgentPane
 }))
 
+const DAY_PANEL_KEYBOARD_STEP_PX = 16
+
+function isRtlDirection(): boolean {
+  return document.documentElement.dir === 'rtl' || getI18n().dir() === 'rtl'
+}
+
 function DayPanelResizeRail() {
   const { t: tPhaseF } = useT('common')
-  const { width, setWidth, setIsResizing } = useDayPanel()
+  const { getWidth, setWidth, setIsResizing } = useDayPanel()
   const startXRef = useRef(0)
   const startWidthRef = useRef(0)
   const hasDraggedRef = useRef(false)
+  const cleanupResizeRef = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    return () => {
+      cleanupResizeRef.current?.()
+    }
+  }, [])
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault()
+      cleanupResizeRef.current?.()
       startXRef.current = e.clientX
-      startWidthRef.current = width
+      startWidthRef.current = getWidth()
       hasDraggedRef.current = false
       setIsResizing(true)
+
+      const sign = isRtlDirection() ? -1 : 1
+      let didFinish = false
+
+      function finishResize(): void {
+        if (didFinish) return
+        didFinish = true
+        cleanupResizeRef.current = null
+        document.removeEventListener('mousemove', onMouseMove)
+        document.removeEventListener('mouseup', onMouseUp)
+        window.removeEventListener('blur', onWindowBlur)
+        document.body.style.cursor = ''
+        document.body.style.userSelect = ''
+        setIsResizing(false)
+      }
 
       const onMouseMove = (moveEvent: MouseEvent): void => {
         const delta = moveEvent.clientX - startXRef.current
@@ -63,30 +102,54 @@ function DayPanelResizeRail() {
         const maxWidth = Math.min(DAY_PANEL_WIDTH_MAX_PX, window.innerWidth * 0.5)
         const newWidth = Math.min(
           maxWidth,
-          Math.max(DAY_PANEL_WIDTH_MIN_PX, startWidthRef.current - delta)
+          Math.max(DAY_PANEL_WIDTH_MIN_PX, startWidthRef.current - sign * delta)
         )
         setWidth(newWidth)
       }
 
       const onMouseUp = (): void => {
-        setIsResizing(false)
-        document.removeEventListener('mousemove', onMouseMove)
-        document.removeEventListener('mouseup', onMouseUp)
-        document.body.style.cursor = ''
-        document.body.style.userSelect = ''
+        finishResize()
       }
 
+      const onWindowBlur = (): void => {
+        finishResize()
+      }
+
+      cleanupResizeRef.current = finishResize
       document.body.style.cursor = 'col-resize'
       document.body.style.userSelect = 'none'
       document.addEventListener('mousemove', onMouseMove)
       document.addEventListener('mouseup', onMouseUp)
+      window.addEventListener('blur', onWindowBlur)
     },
-    [width, setWidth, setIsResizing]
+    [getWidth, setWidth, setIsResizing]
   )
 
   const handleDoubleClick = useCallback(() => {
     setWidth(DAY_PANEL_WIDTH_DEFAULT_PX)
   }, [setWidth])
+
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (e.key === 'Home') {
+        e.preventDefault()
+        setWidth(DAY_PANEL_WIDTH_DEFAULT_PX)
+        return
+      }
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      e.preventDefault()
+      const sign = isRtlDirection() ? -1 : 1
+      const delta =
+        e.key === 'ArrowRight' ? DAY_PANEL_KEYBOARD_STEP_PX : -DAY_PANEL_KEYBOARD_STEP_PX
+      const maxWidth = Math.min(DAY_PANEL_WIDTH_MAX_PX, window.innerWidth * 0.5)
+      const nextWidth = Math.min(
+        maxWidth,
+        Math.max(DAY_PANEL_WIDTH_MIN_PX, getWidth() - sign * delta)
+      )
+      setWidth(nextWidth)
+    },
+    [getWidth, setWidth]
+  )
 
   return (
     <button
@@ -95,19 +158,36 @@ function DayPanelResizeRail() {
       tabIndex={-1}
       onMouseDown={handleMouseDown}
       onDoubleClick={handleDoubleClick}
+      onKeyDown={handleKeyDown}
       title={tPhaseF('phaseF.componentsDayPanelGlobalDayPanel.dragToResizeDoubleClickToReset')}
-      className="absolute inset-y-0 start-0 z-20 w-4 -translate-x-1/2 cursor-col-resize after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] hover:after:bg-sidebar-border"
+      className="absolute inset-y-0 start-0 z-20 w-4 -translate-x-1/2 rtl:translate-x-1/2 cursor-col-resize after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] hover:after:bg-sidebar-border"
     />
   )
 }
 
 export function GlobalDayPanel({ className }: GlobalDayPanelProps) {
-  const { isOpen, width, isResizing } = useDayPanel()
+  const { isOpen, isResizing, getWidth, subscribeWidth } = useDayPanel()
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const el = containerRef.current
+    if (!el) return undefined
+    if (!isOpen) {
+      el.style.width = '0px'
+      return undefined
+    }
+    const sync = (width: number): void => {
+      el.style.width = `${width}px`
+    }
+    sync(getWidth())
+    return subscribeWidth(sync)
+  }, [isOpen, getWidth, subscribeWidth])
 
   return (
     <div
+      ref={containerRef}
       data-slot="day-panel-container"
-      style={{ width: isOpen ? `${width}px` : 0 }}
+      style={{ width: isOpen ? `${getWidth()}px` : 0 }}
       className={cn(
         // Pinned inside the workspace card (SidebarInset is `relative` and clips to
         // its radius), not to the window: the card's rounded edge wraps it too.
@@ -117,16 +197,27 @@ export function GlobalDayPanel({ className }: GlobalDayPanelProps) {
         className
       )}
     >
-      {isOpen && <GlobalDayPanelContent width={width} />}
+      {isOpen && <GlobalDayPanelContent />}
     </div>
   )
 }
 
-function GlobalDayPanelContent({ width }: { width: number }): React.JSX.Element {
+function GlobalDayPanelContent(): React.JSX.Element {
   const { t, i18n } = useT('journal')
   const { t: tCommon } = useT('common')
-  const { selectedDate, setDate, toggle } = useDayPanel()
-  const { openTab } = useTabs()
+  const { selectedDate, setDate, toggle, getWidth, subscribeWidth } = useDayPanel()
+  const { openTab } = useTabActions()
+  const innerRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const el = innerRef.current
+    if (!el) return undefined
+    const sync = (width: number): void => {
+      el.style.width = `${width}px`
+    }
+    sync(getWidth())
+    return subscribeWidth(sync)
+  }, [getWidth, subscribeWidth])
   const activeTab = useActiveTab()
   const { setAnchorDate } = useCalendarView()
   const { settings: calendarPrefs } = useCalendarPreferences()
@@ -267,8 +358,9 @@ function GlobalDayPanelContent({ width }: { width: number }): React.JSX.Element 
 
   return (
     <div
+      ref={innerRef}
       data-slot="day-panel-inner"
-      style={{ width: `${width}px` }}
+      style={{ width: `${getWidth()}px` }}
       className={cn('relative flex h-full flex-col', 'transition-opacity duration-200 opacity-100')}
     >
       <DayPanelResizeRail />

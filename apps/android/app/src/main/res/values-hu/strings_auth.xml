@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">Munkamenet visszaállítása</string>
+    <string name="auth_unavailable_fallback_guidance">Ezen a készüléken semmi sem változott. Nyissa meg a Memryt később újra.</string>
+    <string name="auth_action_send_code">Kód küldése</string>
+    <string name="auth_action_verify">Ellenőrzés</string>
+    <string name="auth_action_resend">Új kód küldése</string>
+    <string name="auth_action_register_device">Beállítás befejezése</string>
+    <string name="auth_action_renew_setup">Folytatás</string>
+    <string name="auth_action_start_over">Újbóli bejelentkezés</string>
+    <string name="auth_action_cancel_reconnect">Vissza</string>
+    <string name="auth_action_google">Folytatás a Google-lal</string>
+    <string name="auth_action_abandon_provider">E-mailes kód használata helyette</string>
+    <string name="auth_progress_send_code">Kód küldése…</string>
+    <string name="auth_progress_verify">Kód ellenőrzése</string>
+    <string name="auth_progress_resend">Új kód küldése…</string>
+    <string name="auth_progress_register_device">Ez az eszköz beállítása</string>
+    <string name="auth_progress_renew_setup">Folytatás</string>
+    <string name="auth_progress_start_over">Kijelentkezés</string>
+    <string name="auth_progress_google">Bejelentkezés Google-lel</string>
+    <string name="auth_progress_going_back">Visszalépés</string>
+    <string name="auth_field_email_label">E-mail</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">Hatjegyű kód</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">Bejelentkezés a Memrybe</string>
+    <string name="auth_step_session_expired_title">A munkamenete lejárt</string>
+    <string name="auth_step_email_detail">A Memry egy hatjegyű kódot küld e-mailben. Nincs megjegyzendő jelszó.</string>
+    <string name="auth_step_awaiting_otp_title">Adja meg a kódot</string>
+    <string name="auth_step_awaiting_otp_detail">A Memry hatjegyű kódot küldött ide: %1$s. Illessze be vagy írja be.</string>
+    <string name="auth_step_provider_title">Várakozás: %1$s</string>
+    <string name="auth_step_provider_detail">Fejezze be a bejelentkezést a megnyílt ablakban, vagy lépjen vissza, és használjon e-mailes kódot.</string>
+    <string name="auth_step_setup_pending_title">Ez az eszköz beállítása</string>
+    <string name="auth_step_setup_pending_detail">A Memry regisztrálja ezt a készüléket a fiókjában.</string>
+    <string name="auth_step_setup_expired_title">A bejelentkezés kicsit túl sokáig tartott</string>
+    <string name="auth_step_setup_expired_detail">A Memry folytathatja anélkül, hogy újabb kódot küldene e-mailben.</string>
+    <string name="auth_step_registered_title">Bejelentkezett</string>
+    <string name="auth_step_registered_detail">Következő lépés: a széf feloldása ezen a készüléken.</string>
+    <string name="auth_step_refreshing_title">Újracsatlakozás</string>
+    <string name="auth_step_refreshing_detail">A Memry megújítja ennek a készüléknek a munkamenetét. Közben semmi sem vész el.</string>
+    <string name="auth_step_revoked_title">Ennek a készüléknek a hozzáférése vissza lett vonva</string>
+    <string name="auth_step_revoked_detail">Valaki eltávolította ezt a készüléket a fiókjából. Jelentkezzen be újra a Memry itteni használatához.</string>
+</resources>

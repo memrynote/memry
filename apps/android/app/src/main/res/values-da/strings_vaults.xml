@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Unavngivet boks</string>
+    <string name="vaults_blank_name">Boks uden navn</string>
+    <string name="vaults_loading">Leder efter dine bokse</string>
+    <string name="vaults_opening">Åbner %1$s</string>
+    <string name="vaults_choose_title">Vælg en boks</string>
+    <string name="vaults_choose_detail">Denne konto har mere end én. Memry åbner den, du vælger, på denne enhed.</string>
+    <string name="vaults_open_click_label">Åbner denne boks på denne enhed.</string>
+    <string name="vaults_empty_title">Din boks kunne ikke åbnes</string>
+    <string name="vaults_offline_title">Opret forbindelse til internettet for at indlæse dine bokse</string>
+    <string name="vaults_offline_detail">Denne enhed har endnu ingen boks. Memry skal have forbindelse for at hente en første gang.</string>
+    <string name="vaults_unreadable_title">Dine bokse kunne ikke indlæses</string>
+    <string name="vaults_failed_title">%1$s kunne ikke åbnes</string>
+    <string name="vaults_try_again">Prøv igen</string>
+    <string name="vaults_checking">Tjekker…</string>
+    <string name="vaults_choose_another">Vælg en anden boks</string>
+    <string name="vaults_session_expired">Din session er udløbet.</string>
+    <string name="vaults_sign_in_again">Log ind igen</string>
+    <string name="vaults_removed_detail">Den boks blev fjernet fra din konto. Kopien bliver på denne enhed.</string>
+    <string name="vaults_removed_dismiss">Afvis</string>
+    <string name="vaults_local_prompt_title">“%1$s” findes ikke på din konto</string>
+    <string name="vaults_local_prompt_detail_named_plan">Boksen “%1$s” på denne enhed har noter, der ikke er på din konto. Dit %2$s-abonnement synkroniserer %3$s, og “%4$s” bruger det allerede. Intet forlader denne enhed, før du vælger.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">Boksen “%1$s” på denne enhed har noter, der ikke er på din konto. Dit abonnement synkroniserer %2$s, og “%3$s” bruger det allerede. Intet forlader denne enhed, før du vælger.</string>
+    <string name="vaults_local_prompt_detail_no_billing">Boksen “%1$s” på denne enhed har noter, der ikke er på din konto. Dit abonnement har ikke plads til endnu en synkroniseret boks. Intet forlader denne enhed, før du vælger.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d boks</item>
+        <item quantity="other">%1$d bokse</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Flet ind i »%1$s«</string>
+    <string name="vaults_local_prompt_merge_detail">Dens noter flyttes til “%1$s” og synkroniseres til dine andre enheder.</string>
+    <string name="vaults_local_prompt_keep">Behold på denne enhed</string>
+    <string name="vaults_local_prompt_keep_detail">Den bliver her og synkroniseres ikke. Skift til den fra boksvælgeren.</string>
+    <string name="vaults_local_prompt_plans">Se abonnementer med flere bokse</string>
+    <string name="vaults_local_prompt_not_now">Ikke nu</string>
+    <string name="vaults_local_card_detail">Denne boks bliver på denne enhed. Dit %1$s-abonnement synkroniserer %2$s, og det er i brug.</string>
+    <string name="vaults_plans_sheet_title">Abonnementer med flere bokse</string>
+    <string name="vaults_plans_sheet_detail">Administrer dit abonnement i Indstillinger, når abonnementer bliver tilgængelige i denne version, eller på memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Færdig</string>
+</resources>

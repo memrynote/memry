@@ -3,6 +3,7 @@
 //! file, opened under the vault and refusing links, its size classified before a byte is read
 //! (`classifyMarkdownStat`), then by its blocks (`classifyMarkdownContent`).
 
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::PathBuf;
 
@@ -15,11 +16,11 @@ use memry_core::markdown::shared::markdown_class::{
 };
 
 use super::error::{NotesError, SCOPE};
-use super::frontmatter::{FileFields, file_fields};
+use super::frontmatter::{FileFields, file_fields, is_reserved_key};
 use super::view::{
     AttachedFileType, FileView, LargeFileInfo, LargeFileReasonView, NoteListFields,
     NoteListItemView, NoteListOptions, NoteListPageView, NoteView, SizeClass, SortOrder,
-    TranscriptionStatus, dates,
+    SyncNoteMeta, TranscriptionStatus, dates,
 };
 use crate::session::OpenVault;
 use crate::shell::file_open::Resolution;
@@ -89,6 +90,76 @@ pub fn title(open: &OpenVault, note_id: &str) -> Result<Option<String>, NotesErr
         return Ok(None);
     };
     Ok(open_vault_file(&open.path, &listed.path)?.map(|_| listed.title))
+}
+
+/// Resolved titles for batched note and attached-file lookups.
+pub struct ResolvedTitles {
+    pub notes: HashMap<String, String>,
+    pub files: HashMap<String, String>,
+}
+
+/// Batched title lookup for notes ([`title`]) and non-markdown attached files ([`get_file`]'s
+/// title), using one chunked database read instead of per-id `listed_by_id` / `own_file` calls.
+pub fn titles_and_file_titles(
+    open: &OpenVault,
+    note_ids: &[String],
+    file_ids: &[String],
+) -> Result<ResolvedTitles, NotesError> {
+    if note_ids.is_empty() && file_ids.is_empty() {
+        return Ok(ResolvedTitles {
+            notes: HashMap::new(),
+            files: HashMap::new(),
+        });
+    }
+    let mut seen = HashSet::with_capacity(note_ids.len() + file_ids.len());
+    let all_ids: Vec<String> = note_ids
+        .iter()
+        .chain(file_ids.iter())
+        .filter(|id| seen.insert(id.as_str()))
+        .cloned()
+        .collect();
+    let refs = open.vault.note_files().listed_file_refs_by_ids(&all_ids)?;
+    let mut note_titles = HashMap::with_capacity(note_ids.len());
+    let mut note_checked = HashSet::with_capacity(note_ids.len());
+    for id in note_ids {
+        if !note_checked.insert(id.as_str()) {
+            continue;
+        }
+        let Some(row) = refs.get(id) else {
+            continue;
+        };
+        if open_vault_file(&open.path, &row.path)?.is_some() {
+            note_titles.insert(id.clone(), row.title.clone());
+        }
+    }
+    let mut file_titles = HashMap::with_capacity(file_ids.len());
+    let mut file_checked = HashSet::with_capacity(file_ids.len());
+    for id in file_ids {
+        if !file_checked.insert(id.as_str()) {
+            continue;
+        }
+        let Some(row) = refs.get(id) else {
+            continue;
+        };
+        let attached = FileType::of_stored(&row.file_type).and_then(AttachedFileType::of);
+        if attached.is_none() {
+            continue;
+        }
+        match resolve_vault_file(&open.path, &row.path)? {
+            Resolution::Inside(_) => {
+                file_titles.insert(id.clone(), row.title.clone());
+            }
+            Resolution::Missing if row.attachment_id.is_some() => {
+                file_titles.insert(id.clone(), row.title.clone());
+            }
+            Resolution::Missing => {}
+            Resolution::Outside => return Err(NotesError::Outside),
+        }
+    }
+    Ok(ResolvedTitles {
+        notes: note_titles,
+        files: file_titles,
+    })
 }
 
 /// The note whose file is at the vault-relative `path`.
@@ -179,6 +250,67 @@ pub fn list_item(open: &OpenVault, note_id: &str) -> Result<Option<NoteListItemV
     let mut item = listed.map(|note| NoteListItemView::of(note, false));
     fill_task_ids(open, item.as_mut_slice());
     Ok(item)
+}
+
+/// Metadata-only read for a `ChangeSource::Sync` `notes:updated` event.
+/// Matches [`get`] + `NoteView::changes()` (minus `content`/`snippet`) without reading the
+/// `.md` body from disk, scanning markdown blocks, parsing YAML, or computing a snippet.
+pub fn sync_update_meta(
+    open: &OpenVault,
+    note_id: &str,
+) -> Result<Option<SyncNoteMeta>, NotesError> {
+    let Some(mut listed) = open.vault.note_files().listed_by_id(note_id)? else {
+        return Ok(None);
+    };
+    match resolve_vault_file(&open.path, &listed.path)? {
+        Resolution::Inside(_) => {}
+        Resolution::Missing => return Ok(None),
+        Resolution::Outside => return Err(NotesError::Outside),
+    }
+    let stats = match open.search.note_stats(&listed.id) {
+        Ok(stats) => stats,
+        Err(error) => {
+            tracing::warn!(
+                scope = SCOPE,
+                note_id = listed.id,
+                "a note's index row does not read: {error}"
+            );
+            None
+        }
+    };
+    let (_, modified) = dates(&listed);
+    let (word_count, tags) = match stats {
+        Some(stored) if stored.file_hash.is_some() => {
+            let on_disk_hash = open
+                .vault
+                .note_files()
+                .by_id(&listed.id)?
+                .and_then(|file| file.file_hash);
+            if on_disk_hash.is_some() && stored.file_hash == on_disk_hash {
+                let tags = open
+                    .search
+                    .note_tags(&listed.id, stored.stats.header_tags, stored.file_hash)?
+                    .unwrap_or(listed.tags);
+                (Some(stored.stats.word_count), tags)
+            } else {
+                (None, listed.tags)
+            }
+        }
+        _ => (None, listed.tags),
+    };
+    listed
+        .properties
+        .retain(|name, value| !is_reserved_key(name, value));
+    Ok(Some(SyncNoteMeta {
+        id: listed.id,
+        title: listed.title,
+        tags,
+        properties: listed.properties,
+        modified,
+        word_count,
+        emoji: listed.emoji,
+        icon_color: listed.icon_color,
+    }))
 }
 
 pub fn list(open: &OpenVault, options: &NoteListOptions) -> Result<NoteListPageView, NotesError> {

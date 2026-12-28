@@ -58,7 +58,10 @@ struct BackgroundVaultOpen {
             return nil
         }
         let unattached = local.isUnattached(last.id)
-        if !unattached {
+        let target: VaultSummary
+        if unattached {
+            target = last
+        } else {
             guard state == .registered else {
                 Log.auth.notice("signed out, no vault opened in the background")
                 return nil
@@ -67,16 +70,25 @@ struct BackgroundVaultOpen {
                 Log.secureStore.notice("this device is not unlocked, no vault opened in the background")
                 return nil
             }
+            // #8054: require verified ownership of the cached account vault
+            // before opening or syncing in the background (matching
+            // `VaultSelectionViewModel.cachedVault`). Never mutate unverified
+            // cache state here.
+            guard let verified = snapshot.accountVault(store: secureStore) else {
+                Log.auth.notice("cached vault ownership is unverified, no vault opened in the background")
+                return nil
+            }
+            target = verified
         }
         let allowsSync = !unattached && masterKey.map { keyConfirmation.isConfirmed(for: $0) } == true
         if !unattached, !allowsSync {
             Log.auth.notice("local master key is unconfirmed; background vault opened without sync")
         }
         let named = unattached
-            ? local.summary ?? last
-            : CoreVaultRegistry.opened([last], masterKey: masterKey).first ?? last
+            ? local.summary ?? target
+            : CoreVaultRegistry.opened([target], masterKey: masterKey).first ?? target
         do {
-            let opened = try await opener.open(last.id, named: VaultLabel(named).text, mint: allowsSync ? mint : nil)
+            let opened = try await opener.open(target.id, named: VaultLabel(named).text, mint: allowsSync ? mint : nil)
             Log.storage.notice("a vault was opened in the background")
             return BackgroundVault(
                 vault: opened.vault,

@@ -117,12 +117,27 @@ impl ChatRecords for Ephemeral {
     }
 
     fn conversations(&self, vault_id: &str) -> Result<Vec<Conversation>, AgentError> {
+        let mut latest_by_conversation: HashMap<String, i64> = HashMap::new();
+        for message in lock(&self.messages).iter() {
+            latest_by_conversation
+                .entry(message.conversation_id.clone())
+                .and_modify(|ts| *ts = (*ts).max(message.created_at))
+                .or_insert(message.created_at);
+        }
         let mut live: Vec<Conversation> = lock(&self.conversations)
             .values()
             .filter(|(conversation, deleted)| !deleted && conversation.vault_id == vault_id)
             .map(|(conversation, _)| conversation.clone())
             .collect();
-        live.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then(a.id.cmp(&b.id)));
+        live.sort_by(|a, b| {
+            let a_recent = a
+                .updated_at
+                .max(latest_by_conversation.get(&a.id).copied().unwrap_or(0));
+            let b_recent = b
+                .updated_at
+                .max(latest_by_conversation.get(&b.id).copied().unwrap_or(0));
+            b_recent.cmp(&a_recent).then(a.id.cmp(&b.id))
+        });
         Ok(live)
     }
 

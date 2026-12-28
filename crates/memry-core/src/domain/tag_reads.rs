@@ -25,17 +25,19 @@
 //! files only and the note list lists only those. A task counts with its own tags. Each item
 //! counts once per tag, whatever spellings it carries.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use rusqlite::{Connection, params_from_iter};
 
 use crate::api::errors::StorageError;
 use crate::domain::journal_ops::links::id_list;
-use crate::domain::note_list::NoteSort;
 use crate::domain::note_stats::{self, FileTags};
 use crate::domain::notes::failed;
 use crate::domain::tag_admin::{self, default_color};
 use crate::domain::tags::{fold, tag_key};
+
+mod tagged;
+pub use tagged::{TagNotes, tagged, tagged_indexed};
 
 /// One row of the tag list (`TagWithCount`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,7 +69,7 @@ pub struct TaggedNote {
 }
 
 /// A note with when its record pinned each of its tags, by position.
-type WithPins = (TaggedNote, Vec<Option<i64>>);
+pub(super) type WithPins = (TaggedNote, Vec<Option<i64>>);
 
 /// A filed note while its tags are gathered.
 struct Gathered {
@@ -101,14 +103,19 @@ impl Gathered {
             (false, true) => header.chain(body).collect(),
             (false, false) => kept.chain(body).chain(header).collect(),
         };
-        let mut pins = Vec::new();
+        let mut seen = HashSet::with_capacity(ordered.len());
+        let mut pin_by_fold: HashMap<String, Option<i64>> = HashMap::with_capacity(record.len());
+        for (kept, pinned_at) in &record {
+            pin_by_fold.entry(fold(kept)).or_insert(*pinned_at);
+        }
+        let mut pins = Vec::with_capacity(ordered.len());
         for tag in ordered {
-            if note.tags.iter().any(|kept| fold(kept) == fold(tag)) {
+            let key = fold(tag);
+            if !seen.insert(key.clone()) {
                 continue;
             }
             note.tags.push(tag.to_owned());
-            let pin = record.iter().find(|(kept, _)| fold(kept) == fold(tag));
-            pins.push(pin.and_then(|(_, pinned_at)| *pinned_at));
+            pins.push(pin_by_fold.get(&key).copied().flatten());
         }
         (note, pins)
     }
@@ -117,7 +124,7 @@ impl Gathered {
 /// The live notes and journal days that have a file row, by id, each with its tags and when
 /// its record pinned each of them (by position); `only` those whose id is in that JSON array,
 /// each read by its key.
-fn filed(
+pub(super) fn filed(
     data: &Connection,
     files: &HashMap<String, FileTags>,
     only: Option<&str>,
@@ -145,7 +152,7 @@ fn filed_read(
         None => ("", "", ""),
     };
     let mut statement = data
-        .prepare(&format!(
+        .prepare_cached(&format!(
             "SELECT f.note_id, f.path, COALESCE(n.title, j.date), n.emoji, ic.icon_color,
                     COALESCE(n.created_at, j.created_at), COALESCE(n.modified_at, j.modified_at),
                     h.file_hash, j.id IS NOT NULL
@@ -195,7 +202,7 @@ fn filed_read(
         gathered.insert(entry.note.id.clone(), entry);
     }
     let mut statement = data
-        .prepare(&format!(
+        .prepare_cached(&format!(
             "SELECT note_id, tag, pinned_at FROM note_tags WHERE deleted_at IS NULL{one_row}
               ORDER BY note_id, position"
         ))
@@ -212,7 +219,7 @@ fn filed_read(
         }
     }
     let mut statement = data
-        .prepare(&format!(
+        .prepare_cached(&format!(
             "SELECT note_id, tag FROM note_body_tags{one_body} ORDER BY note_id, rowid"
         ))
         .map_err(failed)?;
@@ -279,6 +286,19 @@ pub fn filed_notes(
         .collect())
 }
 
+/// [`filed_notes`] restricted to the ids in the JSON array `ids`, each read by
+/// its key.
+pub fn filed_notes_of(
+    data: &Connection,
+    files: &HashMap<String, FileTags>,
+    ids: &str,
+) -> Result<Vec<TaggedNote>, StorageError> {
+    Ok(filed(data, files, Some(ids))?
+        .into_iter()
+        .map(|(note, _)| note)
+        .collect())
+}
+
 /// Every tag a filed journal day, or a note whose bytes on disk the index measured, carries, one
 /// spelling per tag, each file's as [`of_note`] lists them; `only` the files with those ids. The
 /// files go in Electron's open walk order as far as it has one: `findVaultFiles` takes each
@@ -311,6 +331,40 @@ pub fn used(
 
 /// Each live task's tags, one spelling per tag.
 fn task_tags(data: &Connection) -> Result<Vec<Vec<String>>, StorageError> {
+    let has_corrupt: bool = data
+        .prepare_cached("SELECT EXISTS(SELECT 1 FROM sync_items WHERE corrupt_at IS NOT NULL)")
+        .and_then(|mut s| s.query_row([], |row| row.get(0)))
+        .map_err(failed)?;
+    if !has_corrupt && !crate::storage::tag_folds::has_owed(data)? {
+        let mut statement = data
+            .prepare_cached(
+                "SELECT tt.task_id, tt.tag, tt.tag_folded
+                   FROM task_tags tt
+                  WHERE tt.sync_live = 1",
+            )
+            .map_err(failed)?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(failed)?;
+        let mut by_task: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+        for row in rows {
+            let (id, tag, folded) = row.map_err(failed)?;
+            let tags = by_task.entry(id).or_default();
+            if !tags.iter().any(|(_, kept)| *kept == folded) {
+                tags.push((tag, folded));
+            }
+        }
+        return Ok(by_task
+            .into_values()
+            .map(|list| list.into_iter().map(|(tag, _)| tag).collect())
+            .collect());
+    }
     let mut statement = data
         .prepare(
             "SELECT s.item_id, t.value FROM sync_items s, json_each(s.payload, '$.tags') t
@@ -456,66 +510,4 @@ pub fn all_names(
     let mut names: Vec<String> = names.into_iter().collect();
     names.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
     Ok(names)
-}
-
-/// A tag's colour and its notes (`GetNotesByTagResponse`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TagNotes {
-    /// The definition's, or the default of the tag's name.
-    pub color: String,
-    pub notes: Vec<TaggedNote>,
-}
-
-/// Whether `tag` is `wanted` (`tagIs`), or under it when `descendants` (`tagOrUnder`).
-fn matches(tag: &str, wanted: &str, descendants: bool) -> bool {
-    let key = fold(tag);
-    key == wanted || (descendants && key.starts_with(&format!("{wanted}/")))
-}
-
-/// The notes and journal days carrying `tag` (or a `/` descendant of it), pinned first by
-/// `pinned_at`, the rest by `sort` (`findNotesWithTagInfo`). A note's pin is the one its record
-/// holds for its first matching tag.
-pub fn tagged(
-    data: &Connection,
-    files: &HashMap<String, FileTags>,
-    tag: &str,
-    descendants: bool,
-    sort: NoteSort,
-    ascending: bool,
-) -> Result<TagNotes, StorageError> {
-    let wanted = fold(tag);
-    let mut pinned = Vec::new();
-    let mut rest = Vec::new();
-    for (mut note, pins) in filed(data, files, None)? {
-        let Some(at) = note
-            .tags
-            .iter()
-            .position(|kept| matches(kept, &wanted, descendants))
-        else {
-            continue;
-        };
-        note.pinned_at = pins[at];
-        if note.pinned_at.is_some() {
-            pinned.push(note);
-        } else {
-            rest.push(note);
-        }
-    }
-    pinned.sort_by_key(|note| note.pinned_at);
-    rest.sort_by(|a, b| {
-        let order = match sort {
-            NoteSort::Title => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
-            NoteSort::Created => a.created_at.unwrap_or(0).cmp(&b.created_at.unwrap_or(0)),
-            NoteSort::Modified => a.modified_at.unwrap_or(0).cmp(&b.modified_at.unwrap_or(0)),
-        };
-        if ascending { order } else { order.reverse() }
-    });
-    pinned.extend(rest);
-    let color = tag_admin::definitions(data)?
-        .remove(&tag_key(tag))
-        .map_or_else(|| default_color(tag).to_owned(), |d| d.color);
-    Ok(TagNotes {
-        color,
-        notes: pinned,
-    })
 }

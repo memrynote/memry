@@ -6,7 +6,6 @@ import {
   type AgentMcpInsertAtCursorRequest,
   type AgentMcpInsertAtCursorResponse
 } from '@memry/contracts/agent-mcp-channels'
-import { createWikiLinkInlineContent } from '@/components/note/content-area/wiki-link'
 import { createLogger } from '@/lib/logger'
 import { onAgentMcpRequest } from './agent-requests'
 
@@ -20,8 +19,12 @@ export function applyInsertAtCursor(
   request: AgentMcpInsertAtCursorRequest,
   insert: InsertInline
 ): AgentMcpInsertAtCursorResponse {
+  // Construct the wikiLink node shape directly so MainWindowRoot does not statically
+  // import `wiki-link.tsx` -> `@memry/editor-schema` -> `@blocknote/core` at cold boot.
   const content = request.items.map((item) =>
-    item.type === 'text' ? item.text : createWikiLinkInlineContent(item.title, '')
+    item.type === 'text'
+      ? item.text
+      : { type: 'wikiLink', props: { target: item.title, alias: '' } }
   )
   return insert(request.noteId, content) ? { ok: true } : NOT_OPEN
 }

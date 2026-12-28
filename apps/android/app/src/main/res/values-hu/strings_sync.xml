@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Jegyzetek letöltése · %1$s</string>
+    <string name="sync_strip_notes_of">Jegyzetek letöltése · %1$s / %2$s</string>
+    <string name="sync_strip_bodies_count">Jegyzettartalom letöltése · %1$s</string>
+    <string name="sync_strip_bodies_of">Jegyzettartalom letöltése · %1$s / %2$s</string>
+    <string name="sync_strip_still_working_count">Még folyamatban · %1$s</string>
+    <string name="sync_strip_still_working_of">Még folyamatban · %1$s / %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Ami már megérkezett, alább látható.</string>
+    <string name="sync_failure_continue">Beállítás folytatása</string>
+    <string name="sync_refusal_untitled">Névtelen</string>
+    <string name="sync_refusal_title">Egy fájl nem szinkronizálható itt: „%1$s”</string>
+    <string name="sync_refusal_storage_full">A tárhelye megtelt. A fájl ezen a készüléken marad, és szinkronizálódik, amint helyet szabadít fel.</string>
+    <string name="sync_refusal_too_large">Ez a fájl túl nagy a szinkronizáláshoz. Ezen a készüléken marad, amíg el nem távolítja a jegyzetből.</string>
+    <string name="sync_refusal_not_allowed">A fiókja nem tudja feltölteni ezt a fájlt. Ezen a készüléken marad, amíg el nem távolítja a jegyzetből.</string>
+    <string name="sync_refusal_plan_inactive">A szinkronizálási csomagja nem aktív. A fájl ezen a készüléken marad, és szinkronizálódik, amint megújítja.</string>
+    <string name="sync_refusal_local_frame">Ez a(z) ez az eszköz nem tudta előkészíteni a fájlt a szinkronizáláshoz. Ezen a készüléken marad, amíg el nem távolítja a jegyzetből.</string>
+    <string name="sync_refusal_server_rejected">A szerver elutasította ezt a fájlt. Ezen a készüléken marad, amíg el nem távolítja a jegyzetből.</string>
+    <string name="sync_refusal_open_note">Jegyzet megnyitása</string>
+    <string name="sync_refusal_free_up_space">Hely felszabadítása</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

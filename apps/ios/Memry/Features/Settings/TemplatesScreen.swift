@@ -271,7 +271,7 @@ enum TemplatesCopy {
             """
     )
     static func edited(_ iso: String) -> String? {
-        guard let date = ISO8601DateFormatter.memryFractional.date(from: iso) ?? ISO8601DateFormatter().date(from: iso) else { return nil }
+        guard let date = ISO8601FastParser.parse(iso) else { return nil }
         return String(localized: "Edited \(SettingsLabels.relative(date))")
     }
     static func copyName(_ name: String) -> String { String(localized: "\(name) (Copy)") }
@@ -282,12 +282,4 @@ enum TemplatesCopy {
     static let deleteMessage = String(localized: "Notes already made from it are not changed.")
     static let deleteAction = String(localized: "Delete template")
     static let deleted = String(localized: "Template deleted")
-}
-
-extension ISO8601DateFormatter {
-    static var memryFractional: ISO8601DateFormatter {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }
 }

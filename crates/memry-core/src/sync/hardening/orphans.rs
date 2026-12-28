@@ -97,7 +97,7 @@ impl OrphanRepair {
     pub async fn run(&self, pull: &PullLoop) -> Result<OrphanOutcome, PullError> {
         let mut outcome = OrphanOutcome::default();
         let absent: Vec<String> = {
-            let found = pull.db().call(|conn| links(conn, Parent::Absent)).await?;
+            let found = pull.db().read(|conn| links(conn, Parent::Absent)).await?;
             let fresh: BTreeSet<String> = found
                 .into_iter()
                 .map(|link| link.parent_id)
@@ -113,7 +113,7 @@ impl OrphanRepair {
 
         let orphaned = pull
             .db()
-            .call(|conn| links(conn, Parent::Tombstoned))
+            .read(|conn| links(conn, Parent::Tombstoned))
             .await?;
         if orphaned.is_empty() {
             return Ok(outcome);
@@ -143,53 +143,194 @@ impl OrphanRepair {
     }
 }
 
+/// Projected child-table metadata matching [`LINKS`].
+struct LinkSource {
+    child_type: &'static str,
+    json_key: &'static str,
+    parent_type: &'static str,
+    table: &'static str,
+    parent_col: &'static str,
+    /// Covering index pinned with `INDEXED BY` so `ANALYZE` never falls back
+    /// to a non-covering index that fetches every table row to check `deleted_at`.
+    index_name: &'static str,
+    /// `true` when the projected table's `deleted_at` matches `sync_items.deleted_at`.
+    /// `agent_messages` sets `deleted_at` from JSON `deletedAt` as well, so its
+    /// liveness is checked against `sync_items` when an absent parent is found.
+    filter_projected_live: bool,
+}
+
+const LINK_SOURCES: [LinkSource; 3] = [
+    LinkSource {
+        child_type: "task",
+        json_key: "projectId",
+        parent_type: "project",
+        table: "tasks",
+        parent_col: "project_id",
+        index_name: "idx_tasks_live_project",
+        filter_projected_live: true,
+    },
+    LinkSource {
+        child_type: "calendar_external_event",
+        json_key: "sourceId",
+        parent_type: "calendar_source",
+        table: "calendar_external_events",
+        parent_col: "source_id",
+        index_name: "idx_cal_ext_live_source",
+        filter_projected_live: true,
+    },
+    LinkSource {
+        child_type: "agent_message",
+        json_key: "conversationId",
+        parent_type: "agent_conversation",
+        table: "agent_messages",
+        parent_col: "conversation_id",
+        index_name: "agent_messages_conversation",
+        filter_projected_live: false,
+    },
+];
+
 /// Every live, fully stored child whose parent is in `state` here: of every
 /// link when absent, of the [`CASCADED`] ones when a tombstone.
 pub(crate) fn links(conn: &Connection, state: Parent) -> Result<Vec<Link>, StorageError> {
     let parent_row = match state {
         Parent::Absent => {
             "NOT EXISTS (SELECT 1 FROM sync_items p
-                             WHERE p.item_type = ?3 AND p.item_id = parent)"
+                             WHERE p.item_type = ?1 AND p.item_id = parent)"
         }
         Parent::Tombstoned => {
             "EXISTS (SELECT 1 FROM sync_items p
-                                WHERE p.item_type = ?3 AND p.item_id = parent
+                                WHERE p.item_type = ?1 AND p.item_id = parent
                                   AND p.deleted_at IS NOT NULL)"
         }
     };
-    let mut found = Vec::new();
-    let links: &[(&str, &str, &str)] = match state {
-        Parent::Absent => &LINKS,
-        Parent::Tombstoned => &CASCADED,
+    let has_corrupt: bool = conn
+        .prepare_cached("SELECT EXISTS(SELECT 1 FROM sync_items WHERE corrupt_at IS NOT NULL)")
+        .and_then(|mut s| s.query_row([], |row| row.get(0)))
+        .map_err(failed)?;
+
+    let sources = match state {
+        Parent::Absent => &LINK_SOURCES[..],
+        Parent::Tombstoned => &LINK_SOURCES[..2],
     };
-    for &(child_type, key, parent_type) in links {
-        // `CASE`, not `AND`: SQLite does not promise to test `json_valid`
-        // first, and `json_extract` of a sealed or broken payload throws.
-        let sql = format!(
-            "SELECT item_id, parent FROM (
-               SELECT item_id,
-                      CASE WHEN json_valid(payload) THEN json_extract(payload, ?2) END AS parent
-                 FROM sync_items
-                WHERE item_type = ?1 AND deleted_at IS NULL AND payload IS NOT NULL)
-              WHERE typeof(parent) = 'text' AND parent <> '' AND {parent_row}
-              ORDER BY item_id"
+    let mut found = Vec::new();
+    for src in sources {
+        let live_filter = if src.filter_projected_live {
+            "deleted_at IS NULL AND "
+        } else {
+            ""
+        };
+        let distinct_sql = format!(
+            "WITH distinct_parents AS MATERIALIZED (
+               SELECT DISTINCT {col} AS parent
+                 FROM {table} INDEXED BY {idx}
+                WHERE {live_filter}{col} <> ''
+             )
+             SELECT parent FROM distinct_parents WHERE {parent_row}",
+            col = src.parent_col,
+            table = src.table,
+            idx = src.index_name,
         );
-        let mut statement = conn.prepare(&sql).map_err(failed)?;
-        let rows = statement
-            .query_map(
-                params![child_type, format!("$.{key}"), parent_type],
-                |row| {
+        let bad_parents: Vec<String> = {
+            let mut stmt = conn.prepare_cached(&distinct_sql).map_err(failed)?;
+            let rows = stmt
+                .query_map([src.parent_type], |row| row.get::<_, String>(0))
+                .map_err(failed)?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(failed)?
+        };
+
+        let mut type_links = Vec::new();
+        if !bad_parents.is_empty() {
+            let bad_json =
+                serde_json::to_string(&bad_parents).map_err(|err| StorageError::Failed {
+                    what: err.to_string(),
+                })?;
+            let child_live = if src.filter_projected_live {
+                "c.deleted_at IS NULL AND "
+            } else {
+                ""
+            };
+            let children_sql = format!(
+                "SELECT c.id, c.{col}
+                   FROM {table} c
+                   JOIN sync_items s
+                     ON s.item_type = ?1 AND s.item_id = c.id
+                  WHERE {child_live}c.{col} IN (SELECT value FROM json_each(?2))
+                    AND s.deleted_at IS NULL
+                    AND s.payload IS NOT NULL
+                    AND s.corrupt_at IS NULL
+                  ORDER BY c.id",
+                col = src.parent_col,
+                table = src.table,
+            );
+            let mut stmt = conn.prepare_cached(&children_sql).map_err(failed)?;
+            let rows = stmt
+                .query_map(params![src.child_type, bad_json], |row| {
                     Ok(Link {
-                        child_type: child_type.to_owned(),
+                        child_type: src.child_type.to_owned(),
                         child_id: row.get(0)?,
                         parent_id: row.get(1)?,
                     })
-                },
-            )
-            .map_err(failed)?;
-        for row in rows {
-            found.push(row.map_err(failed)?);
+                })
+                .map_err(failed)?;
+            for row in rows {
+                type_links.push(row.map_err(failed)?);
+            }
         }
+
+        if has_corrupt {
+            // Corrupt payloads are not projected (or hold stale projections);
+            // scan only `corrupt_at IS NOT NULL` rows via `sync_items_corrupt_at`.
+            // `CASE`, not `AND`: SQLite does not promise to test `json_valid`
+            // first, and `json_extract` of a sealed or broken payload throws.
+            let corrupt_parent_row = match state {
+                Parent::Absent => {
+                    "NOT EXISTS (SELECT 1 FROM sync_items p
+                                     WHERE p.item_type = ?3 AND p.item_id = parent)"
+                }
+                Parent::Tombstoned => {
+                    "EXISTS (SELECT 1 FROM sync_items p
+                                        WHERE p.item_type = ?3 AND p.item_id = parent
+                                          AND p.deleted_at IS NOT NULL)"
+                }
+            };
+            let corrupt_sql = format!(
+                "SELECT item_id, parent FROM (
+                   SELECT item_id,
+                          CASE WHEN json_valid(payload) THEN json_extract(payload, ?2) END AS parent
+                     FROM sync_items
+                    WHERE corrupt_at IS NOT NULL
+                      AND item_type = ?1 AND deleted_at IS NULL AND payload IS NOT NULL
+                 )
+                 WHERE typeof(parent) = 'text' AND parent <> '' AND {corrupt_parent_row}
+                 ORDER BY item_id"
+            );
+            let mut stmt = conn.prepare_cached(&corrupt_sql).map_err(failed)?;
+            let rows = stmt
+                .query_map(
+                    params![
+                        src.child_type,
+                        format!("$.{}", src.json_key),
+                        src.parent_type
+                    ],
+                    |row| {
+                        Ok(Link {
+                            child_type: src.child_type.to_owned(),
+                            child_id: row.get(0)?,
+                            parent_id: row.get(1)?,
+                        })
+                    },
+                )
+                .map_err(failed)?;
+            let mut added_corrupt = false;
+            for row in rows {
+                type_links.push(row.map_err(failed)?);
+                added_corrupt = true;
+            }
+            if added_corrupt {
+                type_links.sort_by(|a, b| a.child_id.cmp(&b.child_id));
+            }
+        }
+        found.extend(type_links);
     }
     Ok(found)
 }
@@ -247,3 +388,7 @@ fn failed(error: rusqlite::Error) -> StorageError {
         what: error.to_string(),
     }
 }
+
+#[cfg(test)]
+#[path = "orphans_tests.rs"]
+mod tests;

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Dina-download ang mga tala · %1$s</string>
+    <string name="sync_strip_notes_of">Dina-download ang mga tala · %1$s ng %2$s</string>
+    <string name="sync_strip_bodies_count">Dina-download ang nilalaman ng tala · %1$s</string>
+    <string name="sync_strip_bodies_of">Dina-download ang nilalaman ng tala · %1$s ng %2$s</string>
+    <string name="sync_strip_still_working_count">Ginagawa pa · %1$s</string>
+    <string name="sync_strip_still_working_of">Ginagawa pa · %1$s ng %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Nasa ibaba ang mga dumating na.</string>
+    <string name="sync_failure_continue">Ituloy ang pag-set up</string>
+    <string name="sync_refusal_untitled">Walang pamagat</string>
+    <string name="sync_refusal_title">Hindi ma-sync ang isang file sa “%1$s”</string>
+    <string name="sync_refusal_storage_full">Puno na ang storage mo. Mananatili ang file sa device na ito at magsi-sync kapag nakapagbakante ka na ng espasyo.</string>
+    <string name="sync_refusal_too_large">Masyadong malaki ang file na ito para i-sync. Mananatili ito sa device na ito hangga\'t hindi mo ito inaalis sa tala.</string>
+    <string name="sync_refusal_not_allowed">Hindi ma-upload ng account mo ang file na ito. Mananatili ito sa device na ito hangga\'t hindi mo ito inaalis sa tala.</string>
+    <string name="sync_refusal_plan_inactive">Hindi aktibo ang sync plan mo. Mananatili ang file sa device na ito at magsi-sync kapag na-renew mo ito.</string>
+    <string name="sync_refusal_local_frame">Hindi nahanda ng device na ito ang file para sa sync. Mananatili ito sa device na ito hangga\'t hindi mo ito inaalis sa tala.</string>
+    <string name="sync_refusal_server_rejected">Tinanggihan ng server ang file na ito. Mananatili ito sa device na ito hangga\'t hindi mo ito inaalis sa tala.</string>
+    <string name="sync_refusal_open_note">Buksan ang tala</string>
+    <string name="sync_refusal_free_up_space">Magbakante ng espasyo</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

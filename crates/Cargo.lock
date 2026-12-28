@@ -4359,6 +4359,7 @@ dependencies = [
  "markup5ever 0.40.0",
  "memry-core",
  "memry-test-kit",
+ "memry-web",
  "ort",
  "proptest",
  "regex",

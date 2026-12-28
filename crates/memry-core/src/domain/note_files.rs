@@ -32,8 +32,6 @@
 //! and [`set_hash`] replace it too, and [`set_file_hash`] records a read that
 //! changed nothing else.
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::api::errors::StorageError;
@@ -43,13 +41,19 @@ pub mod attachment_store;
 mod behind;
 mod large;
 mod marks;
+mod queries;
 mod text_files;
 mod unfiled;
 use behind::body_moved_after_stamp;
 
 pub use behind::{behind_bodies, behind_body};
 pub use large::{is_large_file, set_large_file};
+pub(crate) use marks::write as write_mark;
 pub use marks::{LogMark, StampMark, mark_unmarked, stamped_mark};
+pub use queries::{
+    FolderNoteInfo, by_filename_lower, has_path_within, list_folder_move_info, list_within_folder,
+    resolve_delete_targets, rows_of_deleted_notes,
+};
 pub use text_files::{FiledTextFile, filed_text_files, gone_notes, markdown_notes};
 #[cfg(feature = "markdown")]
 pub use unfiled::days_wait;
@@ -189,9 +193,8 @@ pub fn upsert_stats_as(
     mark: StampMark,
 ) -> Result<(), StorageError> {
     let tx = nested_tx::begin(conn).map_err(failed)?;
-    for stat in stats {
-        check_path(&stat.path)?;
-        tx.execute(
+    let mut upsert = tx
+        .prepare_cached(
             "INSERT INTO note_files
                (note_id, path, file_type, mime_type, file_size, content_hash, indexed_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -199,7 +202,12 @@ pub fn upsert_stats_as(
                path = excluded.path, file_type = excluded.file_type,
                mime_type = excluded.mime_type, file_size = excluded.file_size,
                content_hash = excluded.content_hash, indexed_at = excluded.indexed_at",
-            params![
+        )
+        .map_err(failed)?;
+    for stat in stats {
+        check_path(&stat.path)?;
+        upsert
+            .execute(params![
                 stat.note_id,
                 stat.path,
                 stat.file_type,
@@ -207,12 +215,12 @@ pub fn upsert_stats_as(
                 stat.file_size,
                 stat.content_hash,
                 stat.indexed_at
-            ],
-        )
-        .map_err(path_taken(&stat.path))?;
+            ])
+            .map_err(path_taken(&stat.path))?;
         write_file_hash(&tx, &stat.note_id, stat.file_hash.as_deref())?;
         marks::write(&tx, &stat.note_id, stat.indexed_at, mark)?;
     }
+    drop(upsert);
     tx.commit().map_err(failed)
 }
 
@@ -230,15 +238,15 @@ fn write_file_hash(
     file_hash: Option<&str>,
 ) -> Result<(), StorageError> {
     match file_hash {
-        Some(hash) => conn.execute(
-            "INSERT INTO note_file_hashes (note_id, file_hash) VALUES (?1, ?2)
-             ON CONFLICT(note_id) DO UPDATE SET file_hash = excluded.file_hash",
-            params![note_id, hash],
-        ),
-        None => conn.execute(
-            "DELETE FROM note_file_hashes WHERE note_id = ?1",
-            params![note_id],
-        ),
+        Some(hash) => conn
+            .prepare_cached(
+                "INSERT INTO note_file_hashes (note_id, file_hash) VALUES (?1, ?2)
+                 ON CONFLICT(note_id) DO UPDATE SET file_hash = excluded.file_hash",
+            )
+            .and_then(|mut s| s.execute(params![note_id, hash])),
+        None => conn
+            .prepare_cached("DELETE FROM note_file_hashes WHERE note_id = ?1")
+            .and_then(|mut s| s.execute(params![note_id])),
     }
     .map(|_| ())
     .map_err(failed)
@@ -470,37 +478,6 @@ pub fn list_missing_candidates(conn: &Connection) -> Result<Vec<NoteFile>, Stora
         .map_err(failed)
 }
 
-/// The markdown rows of tombstoned notes and journal days, by path, each with whether its note
-/// is owed a move ([`crate::domain::notes::identity::owed_places`]): files a deletion on
-/// another device, or one whose file operation a crash cut short, left in the vault. A note
-/// this vault has no record of is not among them: its record may not have arrived yet, and
-/// a file is not given up on an absence. An owed one is the caller's to decide: a crossing a
-/// crash cut short leaves its record deleted and owed, and its file is the item the next
-/// crossing makes, not a deleted one's (#4258). A tombstoned `notes` row whose id a live journal
-/// day holds is not among them: the id reads as the day (the invariant on `unfiled`'s query, #5786).
-pub fn rows_of_deleted_notes(conn: &Connection) -> Result<Vec<(NoteFile, bool)>, StorageError> {
-    let mut statement = conn
-        .prepare(&format!(
-            "SELECT {COLUMNS},
-                    EXISTS (SELECT 1 FROM note_place_owed o WHERE o.note_id = f.note_id)
-               FROM {ROWS}
-              WHERE f.file_type = 'markdown'
-                AND (EXISTS (SELECT 1 FROM notes n
-                              WHERE n.id = f.note_id AND n.deleted_at IS NOT NULL
-                                AND NOT EXISTS (SELECT 1 FROM journal_entries d
-                                                 WHERE d.id = n.id AND d.deleted_at IS NULL))
-                  OR EXISTS (SELECT 1 FROM journal_entries j
-                              WHERE j.id = f.note_id AND j.deleted_at IS NOT NULL))
-              ORDER BY f.path"
-        ))
-        .map_err(failed)?;
-    statement
-        .query_map([], |row| Ok((row_to_file(row)?, row.get(9)?)))
-        .map_err(failed)?
-        .collect::<Result<_, _>>()
-        .map_err(failed)
-}
-
 /// Every `(note_id, path)`, for a caller that builds its own lookup (the desktop vault tier
 /// keeps a case- and normalization-folded index, which the core does not).
 pub fn list_paths(conn: &Connection) -> Result<Vec<(String, String)>, StorageError> {
@@ -512,35 +489,6 @@ pub fn list_paths(conn: &Connection) -> Result<Vec<(String, String)>, StorageErr
         .map_err(failed)?
         .collect::<Result<_, _>>()
         .map_err(failed)
-}
-
-/// The paths of the `file_type` rows whose file name, lowercased, is one of `names`, grouped
-/// by that name, each group in path order. For the vault tier's embed lookup
-/// (`lookupByFilenames` of `vault/resolve-embed.ts`). The table stores whole paths, so every
-/// row of the type is read, once for a whole batch of names.
-pub fn by_filename_lower(
-    conn: &Connection,
-    file_type: &str,
-    names: &BTreeSet<String>,
-) -> Result<BTreeMap<String, Vec<String>>, StorageError> {
-    let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    if names.is_empty() {
-        return Ok(found);
-    }
-    let mut statement = conn
-        .prepare("SELECT path FROM note_files WHERE file_type = ?1 ORDER BY path")
-        .map_err(failed)?;
-    let rows = statement
-        .query_map(params![file_type], |row| row.get::<_, String>(0))
-        .map_err(failed)?;
-    for path in rows {
-        let path = path.map_err(failed)?;
-        let name = path.rsplit('/').next().unwrap_or(&path).to_lowercase();
-        if names.contains(&name) {
-            found.entry(name).or_default().push(path);
-        }
-    }
-    Ok(found)
 }
 
 /// Writes the flag and nothing else. [`crate::domain::notes::local_only::set`]

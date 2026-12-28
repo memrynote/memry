@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { fuzzySearch, highlightMatches } from './fuzzy-search'
+import { fuzzyScore, fuzzySearch, highlightMatches } from './fuzzy-search'
 
 // Use fake timers for deterministic dates
 beforeEach(() => {
@@ -244,6 +244,53 @@ describe('fuzzySearch', () => {
       const result = fuzzySearch(testItems, 'abcdefgh', ['name'])
       expect(result).toEqual([])
     })
+
+    it('preserves input order on camelCase ties without inventing case-sensitive bonuses', () => {
+      const testItems = [
+        { id: 1, name: 'foobar', description: '' },
+        { id: 2, name: 'fooBar', description: '' }
+      ]
+      expect(fuzzySearch(testItems, 'bar', ['name']).map((item) => item.id)).toEqual([1, 2])
+    })
+
+    it('matches Unicode, Turkish, and CJK titles case-insensitively', () => {
+      const unicodeItems = [
+        { id: 1, name: 'İstanbul Gezisi', description: '' },
+        { id: 2, name: 'İş Planı', description: '' },
+        { id: 3, name: 'プロジェクト計画', description: '' },
+        { id: 4, name: 'RoadMap', description: '' }
+      ]
+      expect(fuzzySearch(unicodeItems, 'iş', ['name']).map((item) => item.id)).toEqual([2])
+      expect(fuzzySearch(unicodeItems, '計画', ['name']).map((item) => item.id)).toEqual([3])
+      expect(fuzzySearch(unicodeItems, 'ist', ['name']).map((item) => item.id)).toEqual([1])
+    })
+
+    it('excludes single-character matches past index 100 whose score is non-positive', () => {
+      const longPrefix = 'a'.repeat(105)
+      const testItems = [
+        { id: 1, name: `${longPrefix}z`, description: '' },
+        { id: 2, name: 'z', description: '' }
+      ]
+      expect(fuzzySearch(testItems, 'z', ['name']).map((item) => item.id)).toEqual([2])
+    })
+  })
+})
+
+describe('fuzzyScore', () => {
+  it('returns 0 for empty query, query longer than text, or non-matching text', () => {
+    expect(fuzzyScore('roadmap', '')).toBe(0)
+    expect(fuzzyScore('ab', 'abc')).toBe(0)
+    expect(fuzzyScore('task', 'ksat')).toBe(0)
+  })
+
+  it('awards start-of-word bonus at index 0 and after space, hyphen, or underscore', () => {
+    const plain = fuzzyScore('xtask', 'task')
+    const afterSpace = fuzzyScore('x task', 'task')
+    const afterHyphen = fuzzyScore('x-task', 'task')
+    const afterUnderscore = fuzzyScore('x_task', 'task')
+    expect(afterSpace).toBeGreaterThan(plain)
+    expect(afterHyphen).toBe(afterSpace)
+    expect(afterUnderscore).toBe(afterSpace)
   })
 })
 

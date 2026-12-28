@@ -40,14 +40,15 @@ vi.mock('@/lib/logger', () => ({
   createLogger: () => mocks.logger
 }))
 
-function SidebarStateProbe(): React.JSX.Element {
+function SidebarStateProbe({ onRender }: { onRender?: () => void }): React.JSX.Element {
+  onRender?.()
   const { state } = useSidebar()
   return <div data-testid="sidebar-state">{state}</div>
 }
 
-function SidebarWidthProbe(): React.JSX.Element {
-  const { sidebarWidth } = useSidebar()
-  return <div data-testid="sidebar-width">{sidebarWidth}</div>
+function getSidebarWrapperWidth(container: HTMLElement): string {
+  const wrapper = container.querySelector<HTMLElement>('[data-slot="sidebar-wrapper"]')
+  return wrapper?.style.getPropertyValue('--sidebar-width') ?? ''
 }
 
 function sidebarToggleShortcutInit(): KeyboardEventInit {
@@ -151,7 +152,6 @@ describe('SidebarProvider shortcuts', () => {
           <SidebarRail />
         </Sidebar>
         <SidebarStateProbe />
-        <SidebarWidthProbe />
       </SidebarProvider>
     )
 
@@ -162,7 +162,8 @@ describe('SidebarProvider shortcuts', () => {
     fireEvent.mouseMove(document, { clientX: 10 })
 
     expect(screen.getByTestId('sidebar-state')).toHaveTextContent('collapsed')
-    expect(screen.getByTestId('sidebar-width')).toHaveTextContent('171')
+    expect(getSidebarWrapperWidth(container)).toBe('171px')
+    expect(localStorage.getItem('sidebar_width')).toBe('171')
 
     fireEvent.mouseUp(document)
   })
@@ -177,7 +178,6 @@ describe('SidebarProvider shortcuts', () => {
           <SidebarRail />
         </Sidebar>
         <SidebarStateProbe />
-        <SidebarWidthProbe />
       </SidebarProvider>
     )
 
@@ -189,7 +189,85 @@ describe('SidebarProvider shortcuts', () => {
     fireEvent.mouseUp(document)
 
     expect(screen.getByTestId('sidebar-state')).toHaveTextContent('expanded')
-    expect(screen.getByTestId('sidebar-width')).toHaveTextContent('296')
+    expect(getSidebarWrapperWidth(container)).toBe('296px')
+    expect(localStorage.getItem('sidebar_width')).toBe('296')
+  })
+
+  it('updates --sidebar-width imperatively during drag with zero child re-renders and persists on mouseup', () => {
+    let probeRenders = 0
+    const { container } = render(
+      <SidebarProvider defaultOpen>
+        <Sidebar side="left">
+          <SidebarRail />
+        </Sidebar>
+        <SidebarStateProbe
+          onRender={() => {
+            probeRenders += 1
+          }}
+        />
+      </SidebarProvider>
+    )
+
+    const rail = container.querySelector<HTMLButtonElement>('[data-sidebar="rail"]')!
+    expect(getSidebarWrapperWidth(container)).toBe('256px')
+
+    fireEvent.mouseDown(rail, { clientX: 256 })
+    const rendersAfterMouseDown = probeRenders
+
+    // 60 live mousemove frames: --sidebar-width tracks every pixel with 0 React re-renders
+    for (let i = 1; i <= 60; i += 1) {
+      fireEvent.mouseMove(document, { clientX: 256 + i })
+      expect(getSidebarWrapperWidth(container)).toBe(`${256 + i}px`)
+    }
+    expect(probeRenders).toBe(rendersAfterMouseDown)
+    expect(localStorage.getItem('sidebar_width')).toBeNull()
+
+    fireEvent.mouseUp(document)
+    expect(localStorage.getItem('sidebar_width')).toBe('316')
+
+    // Double-click resets width and persists without re-rendering consumers
+    const rendersBeforeReset = probeRenders
+    fireEvent.doubleClick(rail)
+    expect(getSidebarWrapperWidth(container)).toBe('256px')
+    expect(localStorage.getItem('sidebar_width')).toBe('256')
+    expect(probeRenders).toBe(rendersBeforeReset)
+
+    // Keyboard resize steps width, clamps to max, and resets on Home with 0 re-renders
+    fireEvent.keyDown(rail, { key: 'ArrowRight' })
+    expect(getSidebarWrapperWidth(container)).toBe('272px')
+    expect(localStorage.getItem('sidebar_width')).toBe('272')
+    fireEvent.keyDown(rail, { key: 'Home' })
+    expect(getSidebarWrapperWidth(container)).toBe('256px')
+    expect(localStorage.getItem('sidebar_width')).toBe('256')
+    expect(probeRenders).toBe(rendersBeforeReset)
+  })
+
+  it('cleans up drag listeners, body styles, and persists width on window blur or unmount', () => {
+    const { container, unmount } = render(
+      <SidebarProvider defaultOpen>
+        <Sidebar side="left">
+          <SidebarRail />
+        </Sidebar>
+      </SidebarProvider>
+    )
+
+    const rail = container.querySelector<HTMLButtonElement>('[data-sidebar="rail"]')!
+    fireEvent.mouseDown(rail, { clientX: 256 })
+    fireEvent.mouseMove(document, { clientX: 300 })
+    expect(document.body.style.cursor).toBe('col-resize')
+
+    fireEvent.blur(window)
+    expect(document.body.style.cursor).toBe('')
+    expect(document.body.style.userSelect).toBe('')
+    expect(localStorage.getItem('sidebar_width')).toBe('300')
+
+    // Unmount mid-drag also cleans up and persists
+    fireEvent.mouseDown(rail, { clientX: 300 })
+    fireEvent.mouseMove(document, { clientX: 340 })
+    unmount()
+    expect(document.body.style.cursor).toBe('')
+    expect(document.body.style.userSelect).toBe('')
+    expect(localStorage.getItem('sidebar_width')).toBe('340')
   })
 
   it('renders the exported desktop sidebar building blocks', () => {
@@ -356,11 +434,14 @@ describe('SidebarProvider open-state persistence', () => {
     )
   })
 
-  it('shares one open state across providers, so a kept vault workspace comes back current', () => {
+  it('shares one open state and width across providers, so a kept vault workspace comes back current', () => {
     // Two vault workspaces: the second is kept mounted but hidden.
     const view = (hideSecond: boolean) => (
       <>
         <SidebarProvider defaultOpen>
+          <Sidebar side="left">
+            <SidebarRail />
+          </Sidebar>
           <SidebarStateProbe />
         </SidebarProvider>
         <Activity mode={hideSecond ? 'hidden' : 'visible'}>
@@ -370,13 +451,23 @@ describe('SidebarProvider open-state persistence', () => {
         </Activity>
       </>
     )
-    const { rerender } = render(view(true))
+    const { container, rerender } = render(view(true))
+
+    const rail = container.querySelector<HTMLButtonElement>('[data-sidebar="rail"]')!
+    fireEvent.mouseDown(rail, { clientX: 256 })
+    fireEvent.mouseMove(document, { clientX: 320 })
+    fireEvent.mouseUp(document)
 
     fireEvent.keyDown(window, { key: 'b', ...sidebarToggleShortcutInit() })
     rerender(view(false))
 
     const states = screen.getAllByTestId('sidebar-state').map((el) => el.textContent)
     expect(states).toEqual(['collapsed', 'collapsed'])
+
+    const widths = Array.from(
+      container.querySelectorAll<HTMLElement>('[data-slot="sidebar-wrapper"]')
+    ).map((el) => el.style.getPropertyValue('--sidebar-width'))
+    expect(widths).toEqual(['320px', '320px'])
   })
 
   it('logs and keeps toggling when the write throws', () => {

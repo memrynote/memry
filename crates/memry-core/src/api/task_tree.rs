@@ -8,7 +8,7 @@
 //! desktop's one-level rule. The write itself stays `set_parent`, which allows
 //! any depth.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::api::errors::StorageError;
 use crate::api::tasks::Tasks;
@@ -76,20 +76,25 @@ impl Tasks {
     }
 }
 
-fn tree_entries(tasks: &[TaskRecord], nested: bool) -> Vec<TaskTreeEntry> {
+pub(crate) fn tree_entries(tasks: &[TaskRecord], nested: bool) -> Vec<TaskTreeEntry> {
     let tree = TaskTree::build(tasks);
     let archived: HashSet<&str> = tasks
         .iter()
         .filter(|task| task.archived_at.is_some())
         .map(|task| task.id.as_str())
         .collect();
-    let children = |id: &str| -> Vec<String> {
-        tree.children_of(id)
+    let mut children_by_id: HashMap<&str, Vec<&str>> = HashMap::with_capacity(tasks.len());
+    for task in tasks {
+        let kids: Vec<&str> = tree
+            .children_of(&task.id)
             .iter()
+            .copied()
             .filter(|child| !archived.contains(*child))
-            .map(|child| (*child).to_owned())
-            .collect()
-    };
+            .collect();
+        if !kids.is_empty() {
+            children_by_id.insert(task.id.as_str(), kids);
+        }
+    }
     tasks
         .iter()
         .map(|task| {
@@ -98,19 +103,23 @@ fn tree_entries(tasks: &[TaskRecord], nested: bool) -> Vec<TaskTreeEntry> {
             let allowed =
                 |target: &str| tree.check_parent(Some(id), target, true, nested).is_none();
             let indent_under = parent.and_then(|parent| {
-                let siblings = children(parent);
-                let at = siblings.iter().position(|sibling| sibling == id)?;
-                let above = siblings.get(at.checked_sub(1)?)?;
-                allowed(above).then(|| above.clone())
+                let siblings = children_by_id.get(parent)?;
+                let at = siblings.iter().position(|&sibling| sibling == id)?;
+                let above = *siblings.get(at.checked_sub(1)?)?;
+                allowed(above).then(|| above.to_owned())
             });
             let outdent_to = parent
                 .and_then(|parent| tree.parent_of(parent))
                 .filter(|grandparent| allowed(grandparent))
                 .map(str::to_owned);
+            let child_ids = children_by_id
+                .get(id)
+                .map(|kids| kids.iter().map(|&kid| kid.to_owned()).collect())
+                .unwrap_or_default();
             TaskTreeEntry {
                 id: task.id.clone(),
                 parent_id: parent.map(str::to_owned),
-                child_ids: children(id),
+                child_ids,
                 indent_under,
                 outdent_to,
                 can_add_subtask: tree.check_parent(None, id, true, nested).is_none(),

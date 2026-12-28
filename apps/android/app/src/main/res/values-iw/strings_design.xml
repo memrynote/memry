@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">חזרה</string>
+    <string name="design_continue_with_google">המשך עם Google</string>
+    <string name="design_or">או</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">סמל</string>
+    <string name="design_emoji_remove">הסרה</string>
+    <string name="design_emoji_search_placeholder">חיפוש אמוג׳י</string>
+    <string name="design_emoji_clear_search">ניקוי החיפוש</string>
+    <string name="design_emoji_no_results">אין אמוג׳י שתואם ל-„%1$s”.</string>
+    <string name="design_emoji_category_people">סמיילים ואנשים</string>
+    <string name="design_emoji_category_nature">חיות וטבע</string>
+    <string name="design_emoji_category_foods">אוכל ושתייה</string>
+    <string name="design_emoji_category_activity">פעילות</string>
+    <string name="design_emoji_category_places">נסיעות ומקומות</string>
+    <string name="design_emoji_category_objects">חפצים</string>
+    <string name="design_emoji_category_symbols">סמלים</string>
+    <string name="design_emoji_category_flags">דגלים</string>
+    <string name="design_undo">ביטול</string>
+    <string name="design_done">סיום</string>
+    <string name="design_icon_tab_emoji">אמוג׳י</string>
+    <string name="design_icon_tab_icons">סמלים</string>
+    <string name="design_icon_search_placeholder">חיפוש סמלים</string>
+    <string name="design_icon_no_results">אין סמלים התואמים ל-״%1$s״.</string>
+    <string name="design_icon_background_title">צבע רקע</string>
+    <string name="design_icon_change_background">שינוי צבע רקע</string>
+    <string name="design_icon_remove">הסרת הסמל</string>
+    <string name="design_icon_color_default">אפור ברירת מחדל</string>
+    <string name="design_icon_color_coral">אלמוג</string>
+    <string name="design_icon_color_pink">ורוד</string>
+    <string name="design_icon_color_orchid">סחלב</string>
+    <string name="design_icon_color_purple">סגול</string>
+    <string name="design_icon_color_indigo">אינדיגו</string>
+    <string name="design_icon_color_cobalt">קובלט</string>
+    <string name="design_icon_color_blue">כחול</string>
+    <string name="design_icon_color_sky">תכלת</string>
+    <string name="design_icon_color_cyan">ציאן</string>
+    <string name="design_icon_color_teal">טורקיז</string>
+    <string name="design_icon_color_emerald">אזמרגד</string>
+    <string name="design_icon_color_green">ירוק</string>
+    <string name="design_icon_color_lime">ליים</string>
+    <string name="design_icon_color_yellow">צהוב</string>
+    <string name="design_icon_color_amber">ענבר</string>
+    <string name="design_icon_color_orange">כתום</string>
+    <string name="design_icon_color_red">אדום</string>
+</resources>

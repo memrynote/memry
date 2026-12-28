@@ -117,6 +117,10 @@ export function SummarizeLongNotesRow({
   )
 
   const showAction = checked && (lastRun?.status === 'failed' || lastRun?.status === 'paused')
+  const pauseDetail =
+    checked && lastRun?.status === 'paused' && lastRun.pauseReason === 'rate_limit'
+      ? lastRun.pauseDetail
+      : null
   const actionStatusText =
     lastRun?.status === 'paused'
       ? t(pauseStatusKey(lastRun.pauseReason))
@@ -134,7 +138,7 @@ export function SummarizeLongNotesRow({
       >
         <div className="flex items-center">
           {showAction && (
-            <span className="me-3 text-xs text-text-secondary">
+            <span className="me-3 text-xs text-text-secondary" title={pauseDetail ?? undefined}>
               {actionStatusText}{' '}
               <Button
                 variant="link"
@@ -154,6 +158,11 @@ export function SummarizeLongNotesRow({
           />
         </div>
       </SettingRow>
+      {pauseDetail && (
+        <p data-testid="summarize-pause-detail" className="pb-2.5 text-xs/4 text-muted-foreground">
+          {pauseDetail}
+        </p>
+      )}
       {checked && agentStatus && agentStatus.resolved === null && (
         <p className="pb-2.5 text-xs/4 text-muted-foreground">
           {t('ai.summarizeLongNotes.noAgent')}{' '}

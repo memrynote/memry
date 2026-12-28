@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Đang tải xuống ghi chú · %1$s</string>
+    <string name="sync_strip_notes_of">Đang tải xuống ghi chú · %1$s/%2$s</string>
+    <string name="sync_strip_bodies_count">Đang tải xuống nội dung ghi chú · %1$s</string>
+    <string name="sync_strip_bodies_of">Đang tải xuống nội dung ghi chú · %1$s/%2$s</string>
+    <string name="sync_strip_still_working_count">Vẫn đang xử lý · %1$s</string>
+    <string name="sync_strip_still_working_of">Vẫn đang xử lý · %1$s/%2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Những gì đã tải về được hiển thị bên dưới.</string>
+    <string name="sync_failure_continue">Tiếp tục thiết lập</string>
+    <string name="sync_refusal_untitled">Không có tiêu đề</string>
+    <string name="sync_refusal_title">Một tệp trong “%1$s” không thể đồng bộ</string>
+    <string name="sync_refusal_storage_full">Bộ nhớ của bạn đã đầy. Tệp ở lại trên thiết bị này và sẽ đồng bộ khi bạn giải phóng dung lượng.</string>
+    <string name="sync_refusal_too_large">Tệp này quá lớn để đồng bộ. Tệp ở lại trên thiết bị này cho đến khi bạn gỡ khỏi ghi chú.</string>
+    <string name="sync_refusal_not_allowed">Tài khoản của bạn không thể tải lên tệp này. Tệp ở lại trên thiết bị này cho đến khi bạn gỡ khỏi ghi chú.</string>
+    <string name="sync_refusal_plan_inactive">Gói đồng bộ của bạn chưa hoạt động. Tệp ở lại trên thiết bị này và sẽ đồng bộ khi bạn gia hạn.</string>
+    <string name="sync_refusal_local_frame">Thiết bị này không thể chuẩn bị tệp để đồng bộ. Tệp ở lại trên thiết bị này cho đến khi bạn gỡ khỏi ghi chú.</string>
+    <string name="sync_refusal_server_rejected">Máy chủ đã từ chối tệp này. Tệp ở lại trên thiết bị này cho đến khi bạn gỡ khỏi ghi chú.</string>
+    <string name="sync_refusal_open_note">Mở ghi chú</string>
+    <string name="sync_refusal_free_up_space">Giải phóng dung lượng</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

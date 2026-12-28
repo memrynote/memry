@@ -4,20 +4,21 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use serde_json::Value as Json;
+use serde_json::{Value as Json, json};
 
-use super::{PullError, PullLoop, PullReport, now_ms};
+use super::{PULL_PAGE_LIMIT, PullError, PullLoop, PullReport, now_ms};
 use crate::api::errors::StorageError;
 use crate::protocol::account::UNKNOWN_SIGNER;
 use crate::protocol::envelope;
+use crate::protocol::http::{ApiRequest, Auth, SYNC_TYPES_HEADER, VAULT_ID_HEADER};
 use crate::storage::repositories::sync_items;
 use crate::sync::apply::{self, Pending};
-use crate::sync::changes_page::ChangesPage;
+use crate::sync::changes_page::{ChangesPage, read_changes_page};
 use crate::sync::crypto_batch;
 use crate::sync::driver::observer::CorruptItem;
 use crate::sync::hardening::purged;
 use crate::sync::hardening::quarantine;
-use crate::sync::note_body_feed::{self, FeedClient, FetchedBodies};
+use crate::sync::note_body_feed::{self, FeedClient, FetchedBodies, NOTE_BODY_SYNC_TYPE};
 use crate::sync::pull_decode::{self, DecodeError, Undecodable, server_cursor};
 use crate::sync::unknown_signer;
 
@@ -307,6 +308,55 @@ impl PullLoop {
             })
             .await?;
         Ok(Some(marked))
+    }
+
+    pub(super) async fn fetch_changes(
+        &self,
+        cursor: Option<&str>,
+        inline: bool,
+    ) -> Result<ChangesPage, PullError> {
+        let mut path = format!("/sync/changes?limit={PULL_PAGE_LIMIT}");
+        if let Some(cursor) = cursor {
+            path.push_str("&cursor=");
+            path.push_str(cursor);
+        }
+        if inline {
+            path.push_str("&inline=1");
+        }
+        let mut request = self.request("GET", &path);
+        if self.bodies.is_some() {
+            let declared = self
+                .declaration
+                .header_value_with(Some(NOTE_BODY_SYNC_TYPE));
+            request = request.header(SYNC_TYPES_HEADER, &declared);
+        }
+        let body: Json = self.http.send_json(request).await?;
+        Ok(read_changes_page(&body))
+    }
+
+    pub(super) async fn fetch_bodies(&self, ids: &[String]) -> Result<Json, PullError> {
+        let mut request = self
+            .request("POST", "/sync/pull")
+            .json(&json!({ "itemIds": ids })); // §5.11.1, defect 50
+        if let Some(bootstrap) = &self.bootstrap {
+            request = bootstrap.elevate(request, now_ms() / 1_000);
+        }
+        Ok(self.http.send_json(request).await?)
+    }
+
+    /// The request every record call is built from: session auth plus §5.3's
+    /// negotiation header plus the vault. Public so the first-sync
+    /// sub-sequence ([`super::first_sync`]) drives `/sync/changes` with the
+    /// identical header set rather than a second, drifting copy of it.
+    pub fn request(&self, method: &str, path: &str) -> ApiRequest {
+        let mut request = ApiRequest::new(method, path)
+            .auth(Auth::Session)
+            // §5.3: negotiation is a header, not a query parameter.
+            .header(SYNC_TYPES_HEADER, &self.declaration.header_value());
+        if let Some(vault_id) = &self.vault_id {
+            request = request.header(VAULT_ID_HEADER, vault_id);
+        }
+        request
     }
 }
 

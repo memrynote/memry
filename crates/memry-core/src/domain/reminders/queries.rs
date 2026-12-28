@@ -11,12 +11,17 @@
 //! desktop filters on its local `triggered` status (calendar chips, provider
 //! write-back, the active lists).
 
+use std::collections::HashSet;
+
 use rusqlite::{Connection, OptionalExtension as _, Params, Row, params};
 
 use crate::api::errors::StorageError;
 use crate::storage::repositories::instants;
 
 use super::{STATUS_PENDING, STATUS_SNOOZED, STATUS_TRIGGERED, TARGET_TASK};
+
+#[path = "queries_batch.rs"]
+mod batch;
 
 /// One reminder row.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -275,19 +280,25 @@ pub(super) fn due_unless(
     skip: impl Fn(&str, i64) -> bool,
 ) -> Result<Vec<DueReminder>, StorageError> {
     let mut statement = conn
-        .prepare(&format!(
-            "SELECT {COLUMNS} FROM {FROM} \
+        .prepare_cached(&format!(
+            "SELECT {} FROM {FROM} \
              WHERE r.deleted_at IS NULL AND r.status IN (?1, ?2) \
-             ORDER BY r.remind_at, r.id"
+             ORDER BY r.remind_at, r.id",
+            batch::BASE_COLUMNS
         ))
         .map_err(failed)?;
     let rows = statement
-        .query_map(params![STATUS_PENDING, STATUS_SNOOZED], reminder_row)
+        .query_map(
+            params![STATUS_PENDING, STATUS_SNOOZED],
+            batch::base_reminder_row,
+        )
         .map_err(failed)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
 
-    let mut due = Vec::new();
+    let mut candidates = Vec::new();
+    let mut note_ids: HashSet<String> = HashSet::new();
+    let mut task_ids: HashSet<String> = HashSet::new();
     for reminder in rows {
         let Some(fire_at_ms) = fire_at_ms(&reminder) else {
             continue;
@@ -298,7 +309,48 @@ pub(super) fn due_unless(
         let Some(fire_at) = instants::to_iso8601(fire_at_ms) else {
             continue;
         };
-        let target = target_of(conn, &reminder)?;
+        match reminder.target_type.as_str() {
+            "note" | "note_date" | "highlight" => {
+                note_ids.insert(reminder.target_id.clone());
+            }
+            TARGET_TASK => {
+                task_ids.insert(reminder.target_id.clone());
+            }
+            _ => {}
+        }
+        candidates.push((reminder, fire_at_ms, fire_at));
+    }
+
+    let candidate_ids: Vec<&str> = candidates.iter().map(|(r, _, _)| r.id.as_str()).collect();
+    let fires_by_id = batch::batch_fires(conn, &candidate_ids)?;
+    let note_titles = batch::batch_note_titles(conn, &note_ids)?;
+    let task_targets = batch::batch_task_targets(conn, &task_ids)?;
+
+    let mut due = Vec::with_capacity(candidates.len());
+    for (mut reminder, fire_at_ms, fire_at) in candidates {
+        if let Some(fires) = fires_by_id.get(&reminder.id) {
+            batch::apply_fires(&mut reminder, fires);
+        }
+        let target = match reminder.target_type.as_str() {
+            "journal" => Target {
+                title: Some(reminder.target_id.clone()),
+                exists: true,
+                ..Target::default()
+            },
+            "note" | "note_date" | "highlight" => {
+                let title = note_titles.get(&reminder.target_id).cloned();
+                Target {
+                    exists: title.is_some(),
+                    title,
+                    ..Target::default()
+                }
+            }
+            TARGET_TASK => task_targets
+                .get(&reminder.target_id)
+                .cloned()
+                .unwrap_or_default(),
+            _ => Target::default(),
+        };
         due.push(DueReminder {
             reminder,
             fire_at,

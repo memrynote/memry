@@ -573,6 +573,8 @@ export const TreeNode = ({
 export type TreeNodeTriggerProps = ComponentProps<typeof m.div> & {
   /** Custom context menu content to render instead of the default "Set Icon" menu */
   contextMenuContent?: ReactNode
+  /** Notified when this row's context menu opens or closes. */
+  onContextMenuOpenChange?: (open: boolean) => void
   /** Whether to show the default icon context menu (default: true) */
   showIconMenu?: boolean
   /** When true, clicking only expands/collapses without triggering selection (faster for folders) */
@@ -595,6 +597,7 @@ export const TreeNodeTrigger = ({
   className,
   onClick,
   contextMenuContent,
+  onContextMenuOpenChange,
   showIconMenu = true,
   expandOnly = false,
   getSubtreeNodeIds,
@@ -844,7 +847,7 @@ export const TreeNodeTrigger = ({
 
   return (
     <>
-      <ContextMenu>
+      <ContextMenu onOpenChange={onContextMenuOpenChange}>
         <ContextMenuTrigger asChild>
           <m.div
             ref={triggerRef}

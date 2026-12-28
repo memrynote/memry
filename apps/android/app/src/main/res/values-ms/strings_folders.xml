@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Folder dengan nama kosong</string>
+    <string name="folders_view_options">Pilihan paparan</string>
+    <string name="folders_sort_by">Isih mengikut</string>
+    <string name="folders_group_by">Kumpulkan mengikut</string>
+    <string name="folders_group_none">Tiada</string>
+    <string name="folders_group_date">Tarikh</string>
+    <string name="folders_bucket_today">Hari ini</string>
+    <string name="folders_bucket_yesterday">Semalam</string>
+    <string name="folders_bucket_previous_week">7 hari sebelumnya</string>
+    <string name="folders_bucket_previous_month">30 hari sebelumnya</string>
+    <string name="folders_bucket_older">Lebih lama</string>
+    <string name="folders_bucket_undated">Tiada tarikh</string>
+    <string name="folders_empty_title">Folder ini kosong</string>
+    <string name="folders_empty_body">Ia tidak mengandungi nota atau folder pada peranti ini.</string>
+    <string name="folders_missing_title">Folder ini tiada dalam bilik kebal ini</string>
+    <string name="folders_missing_body">Ia mungkin telah dialih keluar, atau peranti ini tiada rekodnya.</string>
+    <string name="folders_name_field_label">Nama</string>
+    <string name="folders_new_inside_place">Di dalam %1$s.</string>
+    <string name="folders_rename_dialog_title">Namakan semula folder</string>
+    <string name="folders_action_expand_subfolders">Kembangkan subfolder</string>
+    <string name="folders_action_collapse_subfolders">Kuncupkan subfolder</string>
+    <string name="folders_action_move_to">Alihkan folder ke</string>
+    <string name="folders_action_delete">Padam folder</string>
+    <string name="folders_delete_dialog_title">Padam %1$s?</string>
+    <string name="folders_delete_empty_message">Ia hilang daripada setiap peranti dalam akaun ini.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="other">%1$d notanya turut hilang, pada setiap peranti dalam akaun ini.</item>
+    </plurals>
+</resources>

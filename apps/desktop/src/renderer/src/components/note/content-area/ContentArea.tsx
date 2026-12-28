@@ -6,12 +6,14 @@ import { DelayedSpinner } from '@/components/ui/spinner'
 import {
   memo,
   useCallback,
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
   useRef,
   useState
 } from 'react'
+import { QueryClientContext } from '@tanstack/react-query'
 import {
   SuggestionMenuController,
   GridSuggestionMenuController,
@@ -45,7 +47,7 @@ import {
   AIMenuController,
   getAISlashMenuItems
 } from '@blocknote/xl-ai'
-import { getDiagramSlashMenuItems } from '@blocknote/diagram-block'
+import { getDiagramSlashMenuItems } from './diagram-block'
 import { multiColumnDropCursor } from '@blocknote/xl-multi-column'
 import { getColumnSlashMenuItems } from './columns-slash-menu'
 import { CustomAIMenu } from './ai-menu'
@@ -94,7 +96,11 @@ import { convertCurrentBlockOnPick } from './slash-menu-convert'
 import { useCalloutTypes } from './callout-types-store'
 import { getMathSlashMenuItem } from './math-block'
 import { getWhiteboardSlashMenuItem } from './whiteboard-block'
-import { getChartSlashMenuItem, getNewViewSlashMenuItem, getViewSlashMenuItem } from './view-block'
+import {
+  getChartSlashMenuItem,
+  getNewViewSlashMenuItem,
+  getViewSlashMenuItem
+} from './view-block-spec'
 import { isFromWhiteboard } from './whiteboard-events'
 import { buildTableContent, type TableSize } from './slash-menu-utils'
 import { TableSizePicker } from './table-size-picker'
@@ -111,7 +117,8 @@ import { SlashMenuController } from './slash-menu-controller'
 import { getTaskSlashMenuItem } from './task-block'
 import { TaskPrefetchProvider, useTaskPrefetch } from './task-block/task-prefetch-context'
 import { tasksService } from '@/services/tasks-service'
-import { useTasksOptional } from '@/contexts/tasks'
+import { taskKeys } from '@/features/tasks/task-cache-patch'
+import type { Project as UiProject } from '@/data/tasks-data'
 import { memrySyntaxHighlighter } from '@memry/editor-schema/code-block'
 import { parseQuickAdd } from '@/lib/quick-add-parser'
 import { buildObsidianTaskImport } from '@memry/shared/obsidian-task-import'
@@ -482,7 +489,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   const { isEnabled: isFeatureEnabled } = useFeatureFlags()
   const resolvedPlaceholder = placeholder ?? t('editor.content.placeholder')
 
-  const tasksCtx = useTasksOptional()
+  const queryClient = useContext(QueryClientContext)
   const dismissedBlocksRef = useRef(new Set<string>())
   // blockId -> the draft title `createTaskForDraftBlock` already attempted for
   // it. Not a dismissal: the analyzer never reads it, so an edited title is a
@@ -1664,7 +1671,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
         // Everything that can fail sits inside this try: the project lookup
         // rejects when no vault is open, not just when the create fails.
         try {
-          let projects: any[] = tasksCtx?.projects ?? []
+          let projects: any[] = queryClient?.getQueryData<UiProject[]>(taskKeys.projects()) ?? []
           if (projects.length === 0) {
             const res = await tasksService.listProjects()
             projects = res.projects ?? []
@@ -1771,7 +1778,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     [
       editor,
       noteId,
-      tasksCtx,
+      queryClient,
       completeConverted,
       restoreCheckbox,
       discardTask,
@@ -1951,7 +1958,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
         // Inside the try: `listProjects` rejects when no vault is open, and an
         // unhandled rejection here used to abandon the draft mid-flight.
         try {
-          let projects: any[] = tasksCtx?.projects ?? []
+          let projects: any[] = queryClient?.getQueryData<UiProject[]>(taskKeys.projects()) ?? []
           if (projects.length === 0) {
             const res = await tasksService.listProjects()
             projects = res.projects ?? []
@@ -2043,7 +2050,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
         }
       })()
     },
-    [editor, noteId, tasksCtx, settleCreatedTask]
+    [editor, noteId, queryClient, settleCreatedTask]
   )
 
   // The attachment picker every `/image`, `/media`, `/pdf`, `/file` opens

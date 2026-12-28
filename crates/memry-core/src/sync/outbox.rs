@@ -32,14 +32,16 @@
 use rusqlite::{Connection, params};
 
 use crate::api::errors::StorageError;
-use crate::protocol::crdt_envelope::{MAX_REQUEST_PAYLOAD_CHARS, max_payload_chars};
 use crate::storage::nested_tx;
 
 mod claim;
 mod collapse;
 mod probe;
 mod settle;
-pub use claim::{CrdtCaps, claim, crdt_docs, crdt_docs_without_delete};
+pub use claim::{
+    CrdtCaps, claim, claim_crdt_update_docs, claim_fresh_crdt_docs, crdt_docs,
+    crdt_docs_without_delete,
+};
 pub use collapse::{Collapsed, collapse_records};
 pub use probe::{RecordStats, queued_for, record_stats};
 #[cfg(test)]
@@ -490,22 +492,11 @@ pub fn next_batch_capped(
         // the server answers 413 before any route runs. The cost is an upper
         // bound taken without compressing. The first row always rides, so a
         // batch is never empty.
-        let rows: Vec<OutboxRow> = rows
+        let doc_rows: Vec<OutboxRow> = rows
             .into_iter()
             .take_while(|row| row.is_crdt() && row.item_id == doc_id)
-            .take(caps.rows)
-            .scan((0usize, 0usize), |(chars, bytes), row| {
-                let raw = row.payload.as_deref().map_or(0, <[u8]>::len);
-                let cost = row.payload.as_deref().map_or(0, |_| max_payload_chars(raw));
-                let past_raw = caps.raw_bytes.is_some_and(|cap| *bytes + raw > cap);
-                if *chars > 0 && (*chars + cost > MAX_REQUEST_PAYLOAD_CHARS || past_raw) {
-                    return None;
-                }
-                *chars += cost;
-                *bytes += raw;
-                Some(row)
-            })
             .collect();
+        let rows = claim::cap_crdt_rows(doc_rows, caps);
         return Ok(Some(Batch::Crdt {
             item_type,
             doc_id,

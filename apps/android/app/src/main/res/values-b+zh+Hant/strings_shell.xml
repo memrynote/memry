@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">首頁</string>
+    <string name="shell_tab_notes">筆記</string>
+    <string name="shell_tab_inbox">收件匣</string>
+    <string name="shell_tab_tasks">任務</string>
+    <string name="shell_tab_journal">日誌</string>
+    <string name="shell_tab_calendar">行事曆</string>
+    <string name="shell_tab_more">選單</string>
+    <string name="shell_settings_title">設定</string>
+    <string name="shell_switch_vault">切換儲存庫</string>
+    <string name="shell_quick_capture">快速擷取</string>
+    <string name="shell_page_limitation_detail">%1$s 在 Android 上尚未就緒。目前可在桌面端與 iPhone 上使用。</string>
+    <string name="shell_link_missing_note_title">此筆記不在這個儲存庫中</string>
+    <string name="shell_link_missing_task_title">此任務不在此儲存庫中</string>
+    <string name="shell_link_missing_journal_title">這一天不在此儲存庫中</string>
+    <string name="shell_link_missing_project_title">此專案不在此儲存庫中</string>
+    <string name="shell_link_missing_inbox_title">此收件匣項目不在此儲存庫中</string>
+    <string name="shell_link_missing_calendar_title">此活動不在此儲存庫中</string>
+    <string name="shell_link_missing_vault_title">此連結屬於另一個儲存庫</string>
+    <string name="shell_link_missing_other_vault_detail">切換儲存庫即可在這部裝置上開啟。</string>
+    <string name="shell_link_missing_page_off_title">%1$s在這部裝置上已關閉</string>
+    <string name="shell_link_missing_page_off_detail">請在「設定 › 功能」中開啟以開啟它。</string>
+    <string name="shell_link_missing_new_note_title">這裡無法建立新筆記</string>
+    <string name="shell_link_missing_capture_title">這裡無法使用快速擷取</string>
+    <string name="shell_link_missing_new_task_title">此處無法新增任務</string>
+    <string name="shell_link_missing_write_unavailable_detail">這部裝置無法寫入此儲存庫。</string>
+    <string name="shell_link_missing_done">完成</string>
+</resources>

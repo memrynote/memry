@@ -14,6 +14,7 @@ import type { Tab } from '@/contexts/tabs/types'
 import { TabIdentityProvider } from '@/contexts/tabs/tab-identity'
 import { useTabActions } from '@/contexts/tabs'
 import { useTasksOptional } from '@/contexts/tasks'
+import { useTaskUiStore } from '@/features/tasks/use-task-ui-store'
 import { TabErrorBoundary } from '@/components/tabs/tab-error-boundary'
 import { TaskDetailHost } from '@/components/tasks/task-detail-host'
 import { cn } from '@/lib/utils'
@@ -81,6 +82,50 @@ const LazyVirtualNotePage = React.lazy(async () => ({ default: await pageLoaders
 const LazyHomePage = React.lazy(async () => ({ default: await pageLoaders.home() }))
 const LazyProjectPage = React.lazy(async () => ({ default: await pageLoaders.project() }))
 
+type TasksTabType = 'tasks' | 'all-tasks' | 'today' | 'completed'
+
+interface TasksTabContentProps {
+  tabType: TasksTabType
+  title: string
+}
+
+/**
+ * Isolated subscriber for task tabs so non-task tabs (notes, calendar, inbox,
+ * folder view, canvas, journal, graph, home) do not subscribe to `TasksContext`
+ * or task selection state.
+ */
+const TasksTabContent = ({ tabType, title }: TasksTabContentProps): React.JSX.Element => {
+  const { t: tPhaseF } = useT('common')
+  const tasksContext = useTasksOptional()
+  const { selectedTaskIds, setSelection, setSelectedTaskIds } = useTaskUiStore()
+
+  if (!tasksContext) {
+    return (
+      <div className="h-full p-4 text-gray-500">
+        <div className="text-lg font-medium mb-2">{title}</div>
+        <p className="text-sm text-gray-400">
+          {tPhaseF('phaseF.componentsSplitViewTabContent.taskscontextNotAvailable')}
+        </p>
+      </div>
+    )
+  }
+
+  const selectionId = tabType === 'all-tasks' || tabType === 'tasks' ? 'all' : tabType
+
+  return (
+    <LazyTasksPage
+      selectedId={selectionId}
+      selectedType="view"
+      tasks={tasksContext.tasks}
+      projects={tasksContext.projects}
+      onTasksChange={tasksContext.setTasks}
+      onSelectionChange={setSelection}
+      selectedTaskIds={selectedTaskIds}
+      onSelectedTaskIdsChange={setSelectedTaskIds}
+    />
+  )
+}
+
 interface TabContentProps {
   /** Tab data */
   tab: Tab
@@ -94,10 +139,13 @@ interface TabContentProps {
  * Renders the appropriate view for a tab type, and publishes the tab's identity
  * so the page inside can scope its own state (scroll offset, view state) to it.
  */
-export const TabContent = ({ tab, groupId, className }: TabContentProps): React.JSX.Element => {
+export const TabContent = React.memo(function TabContent({
+  tab,
+  groupId,
+  className
+}: TabContentProps): React.JSX.Element {
   const { t: tPhaseF } = useT('common')
   const { closeTab } = useTabActions()
-  const tasksContext = useTasksOptional()
 
   const handleCloseTab = useCallback((): void => {
     closeTab(tab.id, groupId)
@@ -105,8 +153,7 @@ export const TabContent = ({ tab, groupId, className }: TabContentProps): React.
 
   // FolderViewPage's `useFolderView` keys its live-refresh subscriptions off
   // scope identity — memoized here (independent of the broader `content`
-  // memo below, whose deps include `tasksContext` and can recompute more
-  // often) so scope stays referentially stable across renders that don't
+  // memo below) so scope stays referentially stable across renders that don't
   // actually change the folder/tag.
   const folderScope = useMemo<ViewScope>(
     () => ({ kind: 'folder', path: tab.entityId ?? '' }),
@@ -150,36 +197,8 @@ export const TabContent = ({ tab, groupId, className }: TabContentProps): React.
       case 'tasks':
       case 'all-tasks':
       case 'today':
-      case 'completed': {
-        // Use TasksContext if available
-        if (tasksContext) {
-          // Determine selection based on tab type
-          const selectionId = tab.type === 'all-tasks' || tab.type === 'tasks' ? 'all' : tab.type
-          const selectionType = 'view'
-
-          return (
-            <LazyTasksPage
-              selectedId={selectionId}
-              selectedType={selectionType}
-              tasks={tasksContext.tasks}
-              projects={tasksContext.projects}
-              onTasksChange={tasksContext.setTasks}
-              onSelectionChange={tasksContext.setSelection}
-              selectedTaskIds={tasksContext.selectedTaskIds}
-              onSelectedTaskIdsChange={tasksContext.setSelectedTaskIds}
-            />
-          )
-        }
-        // Fallback if context not available
-        return (
-          <div className="h-full p-4 text-gray-500">
-            <div className="text-lg font-medium mb-2">{tab.title}</div>
-            <p className="text-sm text-gray-400">
-              {tPhaseF('phaseF.componentsSplitViewTabContent.taskscontextNotAvailable')}
-            </p>
-          </div>
-        )
-      }
+      case 'completed':
+        return <TasksTabContent tabType={tab.type} title={tab.title} />
 
       case 'note':
         return <LazyNotePage noteId={tab.entityId} />
@@ -256,7 +275,7 @@ export const TabContent = ({ tab, groupId, className }: TabContentProps): React.
           </div>
         )
     }
-    // Dependencies: tab identity fields and tasksContext for TasksPage props
+    // Dependencies: tab identity fields only (task tabs subscribe inside TasksTabContent)
     // oxlint-disable-next-line react/exhaustive-deps
   }, [
     tab.id,
@@ -264,7 +283,6 @@ export const TabContent = ({ tab, groupId, className }: TabContentProps): React.
     tab.entityId,
     tab.title,
     tab.viewState?.query,
-    tasksContext,
     folderScope,
     tagScope,
     handleCloseTab
@@ -301,7 +319,7 @@ export const TabContent = ({ tab, groupId, className }: TabContentProps): React.
       </TabIdentityProvider>
     </div>
   )
-}
+})
 
 // =============================================================================
 // PLACEHOLDER VIEW (for tab types not yet implemented)

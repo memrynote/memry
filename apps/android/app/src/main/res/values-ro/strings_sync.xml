@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Se descarcă notițele · %1$s</string>
+    <string name="sync_strip_notes_of">Se descarcă notițele · %1$s din %2$s</string>
+    <string name="sync_strip_bodies_count">Se descarcă conținutul notițelor · %1$s</string>
+    <string name="sync_strip_bodies_of">Se descarcă conținutul notițelor · %1$s din %2$s</string>
+    <string name="sync_strip_still_working_count">Încă se lucrează · %1$s</string>
+    <string name="sync_strip_still_working_of">Încă se lucrează · %1$s din %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Ce a sosit deja este mai jos.</string>
+    <string name="sync_failure_continue">Continuați configurarea</string>
+    <string name="sync_refusal_untitled">Fără titlu</string>
+    <string name="sync_refusal_title">Un fișier din „%1$s” nu s-a putut sincroniza</string>
+    <string name="sync_refusal_storage_full">Spațiul de stocare este plin. Fișierul rămâne pe acest dispozitiv și se sincronizează după ce eliberați spațiu.</string>
+    <string name="sync_refusal_too_large">Acest fișier este prea mare pentru sincronizare. Rămâne pe acest dispozitiv până îl eliminați din notiță.</string>
+    <string name="sync_refusal_not_allowed">Contul dvs. nu poate încărca acest fișier. Rămâne pe acest dispozitiv până îl eliminați din notiță.</string>
+    <string name="sync_refusal_plan_inactive">Planul de sincronizare nu este activ. Fișierul rămâne pe acest dispozitiv și se sincronizează după ce îl reînnoiți.</string>
+    <string name="sync_refusal_local_frame">Acest dispozitiv nu a putut pregăti fișierul pentru sincronizare. Rămâne pe acest dispozitiv până îl eliminați din notiță.</string>
+    <string name="sync_refusal_server_rejected">Serverul a refuzat acest fișier. Rămâne pe acest dispozitiv până îl eliminați din notiță.</string>
+    <string name="sync_refusal_open_note">Deschide notița</string>
+    <string name="sync_refusal_free_up_space">Eliberează spațiu</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

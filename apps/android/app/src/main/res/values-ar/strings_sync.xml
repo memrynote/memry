@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">جارٍ تنزيل الملاحظات · %1$s</string>
+    <string name="sync_strip_notes_of">جارٍ تنزيل الملاحظات · %1$s من %2$s</string>
+    <string name="sync_strip_bodies_count">جارٍ تنزيل محتوى الملاحظات · %1$s</string>
+    <string name="sync_strip_bodies_of">جارٍ تنزيل محتوى الملاحظات · %1$s من %2$s</string>
+    <string name="sync_strip_still_working_count">لا يزال العمل جاريًا · %1$s</string>
+    <string name="sync_strip_still_working_of">لا يزال العمل جاريًا · %1$s من %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">ما وصل بالفعل موجود أدناه.</string>
+    <string name="sync_failure_continue">متابعة الإعداد</string>
+    <string name="sync_refusal_untitled">بدون عنوان</string>
+    <string name="sync_refusal_title">تعذّرت مزامنة ملف في “%1$s”</string>
+    <string name="sync_refusal_storage_full">مساحة التخزين ممتلئة. يبقى الملف على هذا الجهاز ويُزامَن بمجرد تحرير مساحة.</string>
+    <string name="sync_refusal_too_large">هذا الملف كبير جدًا للمزامنة. يبقى على هذا الجهاز حتى تزيله من الملاحظة.</string>
+    <string name="sync_refusal_not_allowed">لا يستطيع حسابك رفع هذا الملف. يبقى على هذا الجهاز حتى تزيله من الملاحظة.</string>
+    <string name="sync_refusal_plan_inactive">خطة المزامنة غير نشطة. يبقى الملف على هذا الجهاز ويُزامَن بمجرد تجديدها.</string>
+    <string name="sync_refusal_local_frame">تعذّر على هذا الجهاز تجهيز الملف للمزامنة. يبقى على هذا الجهاز حتى تزيله من الملاحظة.</string>
+    <string name="sync_refusal_server_rejected">رفض الخادم هذا الملف. يبقى على هذا الجهاز حتى تزيله من الملاحظة.</string>
+    <string name="sync_refusal_open_note">فتح الملاحظة</string>
+    <string name="sync_refusal_free_up_space">تحرير مساحة</string>
+    <string name="sync_refusal_dismiss">حسنًا</string>
+</resources>

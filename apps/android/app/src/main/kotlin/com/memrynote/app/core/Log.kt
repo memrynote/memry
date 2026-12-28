@@ -6,6 +6,9 @@ import java.util.concurrent.atomic.AtomicReference
 @JvmInline
 value class ErrorCode(val text: String)
 
+@JvmInline
+value class MetricName(val text: String)
+
 enum class LogLevel {
     DEBUG,
     INFO,
@@ -23,6 +26,8 @@ sealed interface LogDetail {
 
     data class Status(val value: Int) : LogDetail
 
+    data class Metric(val name: MetricName, val value: Long) : LogDetail
+
     val rendered: String
         get() =
             when (this) {
@@ -30,6 +35,7 @@ sealed interface LogDetail {
                 is Count -> "count=$value"
                 is Milliseconds -> "ms=$value"
                 is Status -> "status=$value"
+                is Metric -> "${name.text}=$value"
             }
 }
 
@@ -63,6 +69,10 @@ class Log private constructor(
 
     fun notice(message: String, detail: LogDetail? = null) {
         sink(LogLevel.NOTICE, formatLine(message, detail))
+    }
+
+    fun notice(message: String, first: LogDetail, second: LogDetail, vararg rest: LogDetail) {
+        sink(LogLevel.NOTICE, formatLine(message, listOf(first, second) + rest))
     }
 
     fun error(message: String, detail: LogDetail? = null) {
@@ -114,6 +124,12 @@ class Log private constructor(
 
         internal fun formatLine(message: String, detail: LogDetail?): String =
             if (detail == null) message else "$message [${detail.rendered}]"
+
+        internal fun formatLine(message: String, details: List<LogDetail>): String = if (details.isEmpty()) {
+            message
+        } else {
+            "$message [${details.joinToString(" ") { it.rendered }}]"
+        }
 
         private fun production(subsystem: LogSubsystem): Log {
             val tag = "memry.${subsystem.tagSuffix}"

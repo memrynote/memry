@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">Pretraži oznake</string>
+    <string name="tags_empty_title">Nema oznaka</string>
+    <string name="tags_empty_body">Nijedna bilješka ovdje još nema oznaku.</string>
+    <string name="tags_loading">Čitanje ovih bilješki</string>
+    <string name="tags_no_notes_title">Nema bilješki s ovom oznakom</string>
+    <string name="tags_no_notes_body">Nijedna bilješka na ovom uređaju nema #%1$s.</string>
+    <string name="tags_actions_title">Radnje s oznakom</string>
+    <string name="tags_new_note_with_tag">Nova bilješka s #%1$s</string>
+    <string name="tags_action_style">Promijeni boju i ikonu</string>
+    <string name="tags_action_merge">Spoji u…</string>
+    <string name="tags_rename_title">Preimenuj #%1$s</string>
+    <string name="tags_rename_field_label">Novi naziv</string>
+    <string name="tags_delete_title">Izbrisati #%1$s?</string>
+    <string name="tags_delete_confirm">Izbriši oznaku</string>
+    <string name="tags_merge_title">Spoji #%1$s</string>
+    <string name="tags_merge_into_header">Spoji u</string>
+    <string name="tags_merge_confirm_title">Spojiti #%1$s u #%2$s?</string>
+    <string name="tags_merge_confirm_action">Spoji</string>
+    <string name="tags_style_color">Boja</string>
+    <string name="tags_style_icon">Ikona</string>
+    <string name="tags_style_icon_placeholder">Emoji</string>
+    <string name="tags_style_no_icon">Nijedan</string>
+    <string name="tags_style_icon_from_desktop">Ikona je postavljena na drugom uređaju. Upišite emoji da je zamijenite.</string>
+    <string name="tags_style_icon_footer">Prikazuje se uz oznaku u bilješkama, zadacima i popisu oznaka. Dijeli se s vašim drugim uređajima.</string>
+    <plurals name="tags_note_count">
+        <item quantity="one">%1$d bilješka</item>
+        <item quantity="few">Bilješke: %1$d</item>
+        <item quantity="other">Bilješke: %1$d</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="one">Ažurira je u %1$d stavci.</item>
+        <item quantity="few">Ažurira je u sve %1$d stavke.</item>
+        <item quantity="other">Ažurira je u svih %1$d stavki.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="one">Uklanja se iz %1$d stavke. Stavke ostaju.</item>
+        <item quantity="few">Uklanja se iz %1$d stavke. Stavke ostaju.</item>
+        <item quantity="other">Uklanja se iz %1$d stavki. Stavke ostaju.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="one">Njezine stavke (%1$d) dobivaju oznaku koju odaberete. #%2$s se uklanja.</item>
+        <item quantity="few">Njezine stavke (%1$d) dobivaju oznaku koju odaberete. #%2$s se uklanja.</item>
+        <item quantity="other">Njezine stavke (%1$d) dobivaju oznaku koju odaberete. #%2$s se uklanja.</item>
+    </plurals>
+</resources>

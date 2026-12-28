@@ -18,8 +18,8 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use serde_json::{Value as Json, json};
 
 use crate::api::errors::ApiError;
-use crate::crdt::Refusal;
 use crate::crdt::snapshot_cadence::SnapshotRequests;
+use crate::crdt::{Refusal, SnapshotGate};
 use crate::protocol::crdt_envelope::MAX_UPDATE_PAYLOAD_CHARS;
 use crate::protocol::envelope::EnvelopeError;
 use crate::protocol::http::RetryPolicy;
@@ -66,6 +66,12 @@ pub enum SnapshotFallbackOutcome {
 #[async_trait]
 pub trait SnapshotFallback: Send + Sync {
     async fn push_snapshot(&self, doc_id: &str) -> Result<SnapshotFallbackOutcome, ApiError>;
+
+    /// Returns the pass's [`SnapshotGate`] for `doc_id` when bulk snapshot
+    /// batching through `POST /sync/crdt/snapshot/batch` is enabled.
+    fn batch_gate(&self, _doc_id: &str) -> Option<SnapshotGate> {
+        None
+    }
 }
 
 pub use crate::sync::outbox::DEFERRED_BACKOFF_MAX_MS;
@@ -132,10 +138,20 @@ impl PushCoordinator {
         Ok(self.db.call(|conn| outbox::crdt_docs(conn)).await?)
     }
 
-    fn cooling_down(&self) -> bool {
+    pub(super) fn cooling_down(&self) -> bool {
         self.crdt_pacing
             .as_ref()
             .is_some_and(|pacing| pacing.admission.holding())
+    }
+
+    pub(super) fn crdt_admission(&self) -> Option<&Arc<CrdtAdmission>> {
+        self.crdt_pacing.as_ref().map(|pacing| &pacing.admission)
+    }
+
+    pub(super) fn request_snapshot(&self, doc_id: &str, at: i64) {
+        if let Some(pacing) = &self.crdt_pacing {
+            pacing.requests.request(doc_id, at);
+        }
     }
 
     /// One `POST /sync/crdt/updates` for one document (§7.2), or one snapshot
@@ -256,6 +272,9 @@ impl PushCoordinator {
         };
         self.flush_started(doc_id);
         self.mark(doc_id, PushEvent::Sent).await?;
+        if let Some(tracker) = &self.self_pushed {
+            tracker.invalidate_base();
+        }
         let body: Json = match self.http.send_json(request).await {
             Ok(body) => body,
             Err(error) => {

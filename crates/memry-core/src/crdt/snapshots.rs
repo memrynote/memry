@@ -55,7 +55,7 @@ use super::errors::CrdtError;
 use super::registry::{Document, DocumentRegistry, UpdateSink};
 use super::resident::LogMark;
 use super::update_log;
-use store::{PushedSnapshot, store_pushed_snapshot};
+pub(crate) use store::{PushedSnapshot, store_pushed_snapshot};
 
 pub use super::snapshot_cadence::{SNAPSHOT_MAX_WAIT_MS, SNAPSHOT_QUIET_MS, snapshot_is_due};
 pub use store::{claimed_watermark, stable_watermark};

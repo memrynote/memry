@@ -207,7 +207,12 @@ struct BrowseRowView: View {
             // `NotesListView.body`, which is what lets a restored path reach
             // the same screen without a row existing.
             NavigationLink(value: NoteRoute(id: note.id)) {
-                NoteRowLabel(row: row, note: note, style: rowStyle, detail: model.details[note.id])
+                NoteRowLabel(
+                    row: row,
+                    note: note,
+                    style: rowStyle,
+                    detail: rowStyle == .detailed ? model.detail(for: note.id) : nil
+                )
             }
             .navigationLinkIndicatorVisibility(.hidden)
             .modifier(NoteRowActions(note: note, model: model))

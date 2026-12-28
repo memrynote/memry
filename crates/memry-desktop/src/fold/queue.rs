@@ -16,7 +16,8 @@ use tokio::task::AbortHandle;
 
 use super::agent::FoldAgentChoice;
 use super::guard::{FoldGuard, FoldLimits, PauseReason};
-use super::model::{ChunkAi, build_chunk_prompt, chunk_ai};
+use super::invalid_chunks::InvalidChunks;
+use super::model::{ChunkAi, build_chunk_prompt, model_chunk_ai};
 use super::sections::ParsedChunk;
 
 /// Chunks a model writes at once (`FOLD_CONCURRENCY`).
@@ -57,6 +58,7 @@ pub struct FoldLastRun {
     pub status: LastRunStatus,
     pub note_id: Option<String>,
     pub pause_reason: Option<PauseReason>,
+    pub pause_detail: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -127,11 +129,44 @@ pub enum StartNext {
     BudgetPaused { notified: NoteIds },
 }
 
+/// Which persisted device-local fold settings changed and must be flushed to disk.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PersistFlags {
+    pub pause: bool,
+    pub invalid_chunks: bool,
+}
+
+impl PersistFlags {
+    pub fn any(self) -> bool {
+        self.pause || self.invalid_chunks
+    }
+}
+
+/// Failure classification of [`execute`]: invalid model output is persisted per unchanged chunk
+/// so restarts do not loop on it; backend/process/quota errors stay transient across restarts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExecuteError {
+    InvalidOutput(String),
+    Backend(String),
+}
+
+impl ExecuteError {
+    pub fn message(&self) -> &str {
+        match self {
+            Self::InvalidOutput(msg) | Self::Backend(msg) => msg,
+        }
+    }
+
+    pub fn is_invalid_output(&self) -> bool {
+        matches!(self, Self::InvalidOutput(_))
+    }
+}
+
 /// Outcome of [`Queue::finish`].
 pub struct FinishOutcome {
     pub notified: NoteIds,
-    /// `true` when persisted pause state changed and should be synced to disk.
-    pub persist_changed: bool,
+    /// Which persisted device-local state changed and should be synced to disk.
+    pub persist: PersistFlags,
     pub tripped: bool,
 }
 
@@ -147,6 +182,8 @@ pub struct Queue {
     pub tasks: HashMap<String, AbortHandle>,
     /// Chunks whose last run failed, and the notes that asked; not run again until a retry.
     pub failed: HashMap<String, NoteIds>,
+    /// Unchanged chunk keys whose model output failed validation, persisted across restarts.
+    pub invalid_chunks: InvalidChunks,
     pub last_failure: Option<String>,
     pub last_note_id: Option<String>,
     /// Chunks written so far.
@@ -189,6 +226,11 @@ impl Queue {
         let key = job_key(&cache_key);
         if let Some(asked) = self.failed.get_mut(&key) {
             asked.add(note_id);
+            return;
+        }
+        if self.invalid_chunks.contains(&key) {
+            self.failed.insert(key, NoteIds::of(note_id));
+            self.last_failure = Some(note_id.to_owned());
             return;
         }
         self.last_note_id = Some(note_id.to_owned());
@@ -256,14 +298,14 @@ impl Queue {
     pub fn finish(
         &mut self,
         key: &str,
-        outcome: &Result<(), String>,
+        outcome: &Result<(), ExecuteError>,
         now_ms: i64,
     ) -> FinishOutcome {
         self.tasks.remove(key);
         let Some(job) = self.jobs.remove(key) else {
             return FinishOutcome {
                 notified: NoteIds::default(),
-                persist_changed: false,
+                persist: PersistFlags::default(),
                 tripped: false,
             };
         };
@@ -274,6 +316,7 @@ impl Queue {
                 self.writes += 1;
                 self.written.insert(key.to_owned(), self.writes);
                 self.failed.remove(key);
+                let invalid_changed = self.invalid_chunks.remove(key);
                 if let Some(last) = self.last_failure.clone()
                     && notified.has(&last)
                     && !self.failed.values().any(|ids| ids.has(&last))
@@ -283,15 +326,20 @@ impl Queue {
                 let cleared = self.guard.on_success();
                 FinishOutcome {
                     notified,
-                    persist_changed: cleared,
+                    persist: PersistFlags {
+                        pause: cleared,
+                        invalid_chunks: invalid_changed,
+                    },
                     tripped: false,
                 }
             }
             Err(error) => {
                 self.failed.insert(key.to_owned(), notified.clone());
                 self.last_failure = notified.last().cloned();
+                let invalid_changed =
+                    error.is_invalid_output() && self.invalid_chunks.record(key.to_owned(), now_ms);
                 let paused = self.guard.on_failure(
-                    error,
+                    error.message(),
                     &job.writer.model_id,
                     notified.last().cloned(),
                     now_ms,
@@ -316,13 +364,19 @@ impl Queue {
                     );
                     FinishOutcome {
                         notified,
-                        persist_changed: true,
+                        persist: PersistFlags {
+                            pause: true,
+                            invalid_chunks: invalid_changed,
+                        },
                         tripped: true,
                     }
                 } else {
                     FinishOutcome {
                         notified,
-                        persist_changed: false,
+                        persist: PersistFlags {
+                            pause: false,
+                            invalid_chunks: invalid_changed,
+                        },
                         tripped: false,
                     }
                 }
@@ -348,6 +402,7 @@ impl Queue {
                 status: LastRunStatus::Writing,
                 note_id: self.last_note_id.clone(),
                 pause_reason: None,
+                pause_detail: None,
             };
         }
         if let Some(paused) = self.guard.pause_state() {
@@ -355,6 +410,7 @@ impl Queue {
                 status: LastRunStatus::Paused,
                 note_id: paused.note_id.clone().or_else(|| self.last_failure.clone()),
                 pause_reason: Some(paused.reason),
+                pause_detail: paused.detail.clone(),
             };
         }
         match &self.last_failure {
@@ -362,21 +418,34 @@ impl Queue {
                 status: LastRunStatus::Failed,
                 note_id: Some(note_id.clone()),
                 pause_reason: None,
+                pause_detail: None,
             },
             None => FoldLastRun {
                 status: LastRunStatus::Idle,
                 note_id: None,
                 pause_reason: None,
+                pause_detail: None,
             },
         }
     }
 
-    /// The retry of `retry(noteId)`: the chunks `note_id` asked for may run again.
-    pub fn forget_failures_of(&mut self, note_id: &str) {
-        self.failed.retain(|_, ids| !ids.has(note_id));
+    /// The retry of `retry(noteId)`: the chunks `note_id` asked for may run again. Returns
+    /// `true` when persisted invalid-chunk entries changed.
+    pub fn forget_failures_of(&mut self, note_id: &str) -> bool {
+        let mut forgotten = Vec::new();
+        self.failed.retain(|key, ids| {
+            if ids.has(note_id) {
+                forgotten.push(key.clone());
+                false
+            } else {
+                true
+            }
+        });
         if self.last_failure.as_deref() == Some(note_id) {
             self.last_failure = None;
         }
+        self.invalid_chunks
+            .remove_keys(forgotten.iter().map(String::as_str))
     }
 
     /// The vault closed: nothing queued starts, nothing running reports. Configured limits stay.
@@ -408,7 +477,7 @@ pub async fn execute(
     backend: &dyn FoldBackend,
     job: &StartedJob,
     now_ms: i64,
-) -> Result<(), String> {
+) -> Result<(), ExecuteError> {
     let outcome = write(backend, job, now_ms).await;
     if let Err(error) = &outcome {
         tracing::warn!(
@@ -416,20 +485,30 @@ pub async fn execute(
             chunk_hash = job.cache_key.chunk_hash,
             model_id = job.cache_key.model_id,
             language = job.cache_key.language,
-            "fold chunk failed: {error}"
+            "fold chunk failed: {}",
+            error.message()
         );
     }
     outcome
 }
 
-async fn write(backend: &dyn FoldBackend, job: &StartedJob, now_ms: i64) -> Result<(), String> {
+async fn write(
+    backend: &dyn FoldBackend,
+    job: &StartedJob,
+    now_ms: i64,
+) -> Result<(), ExecuteError> {
     let prompt = build_chunk_prompt(&job.chunk, &job.cache_key.language);
-    let reply = backend.run(&job.writer, &job.vault_id, &prompt).await?;
-    let value: ChunkAi = chunk_ai(&reply, &job.chunk)?;
-    let payload = serde_json::to_string(&value).map_err(|error| error.to_string())?;
+    let reply = backend
+        .run(&job.writer, &job.vault_id, &prompt)
+        .await
+        .map_err(ExecuteError::Backend)?;
+    let value: ChunkAi = model_chunk_ai(&reply, &job.chunk, &job.cache_key.language)
+        .map_err(ExecuteError::InvalidOutput)?;
+    let payload =
+        serde_json::to_string(&value).map_err(|error| ExecuteError::Backend(error.to_string()))?;
     let (search, key) = (job.search.clone(), job.cache_key.clone());
     tokio::task::spawn_blocking(move || search.put_fold_chunk(&key, &payload, now_ms))
         .await
-        .map_err(|error| error.to_string())?
-        .map_err(|error| error.to_string())
+        .map_err(|error| ExecuteError::Backend(error.to_string()))?
+        .map_err(|error| ExecuteError::Backend(error.to_string()))
 }

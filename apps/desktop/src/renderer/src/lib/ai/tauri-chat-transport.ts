@@ -3,15 +3,8 @@ import {
   injectDocumentStateMessages,
   toolDefinitionsToToolSet
 } from '@blocknote/xl-ai'
-import {
-  convertToModelMessages,
-  streamText,
-  type ChatTransport,
-  type UIMessage,
-  type UIMessageChunk
-} from 'ai'
+import type { ChatTransport, UIMessage, UIMessageChunk } from 'ai'
 import { commands, type AiProvider, type InlineAiSettings } from '../../../../generated/bindings'
-import { createLanguageModel } from './language-model'
 
 type ToolDefinitions = Parameters<typeof toolDefinitionsToToolSet>[0]
 
@@ -42,7 +35,10 @@ export class TauriChatTransport implements ChatTransport<UIMessage> {
   }: Parameters<ChatTransport<UIMessage>['sendMessages']>[0]): Promise<
     ReadableStream<UIMessageChunk>
   > {
-    const settings = await this.loadSettings()
+    // Load the Vercel AI SDK and provider adapters on first inline-AI request so
+    // cold NotePage startup does not parse all four provider SDKs when AI is unused.
+    const [settings, { convertToModelMessages, streamText }, { createLanguageModel }] =
+      await Promise.all([this.loadSettings(), import('ai'), import('./language-model')])
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote sends `{ toolDefinitions }` as the body (`sendMessageWithAIRequest.ts`)
     const { toolDefinitions } = (body ?? {}) as { toolDefinitions: ToolDefinitions }
     const result = streamText({

@@ -2,8 +2,11 @@ package com.memrynote.app.seams
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.security.keystore.UserNotAuthenticatedException
 import java.security.GeneralSecurityException
+import java.security.InvalidKeyException
 import java.security.KeyStore
+import java.security.ProviderException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -17,81 +20,173 @@ interface SecretBox {
     fun destroy()
 }
 
+internal data class KeyLookup(val key: SecretKey, val fromCache: Boolean)
+
 internal interface WrappingKeyStore {
     fun get(): SecretKey?
 
     fun getOrCreate(): SecretKey
 
+    fun getWithOrigin(): KeyLookup? = get()?.let { KeyLookup(it, fromCache = false) }
+
+    fun getOrCreateWithOrigin(): KeyLookup = KeyLookup(getOrCreate(), fromCache = false)
+
     fun delete()
+
+    fun invalidate(expected: SecretKey): Boolean = false
 }
 
-internal class AndroidWrappingKeyStore(private val alias: String) : WrappingKeyStore {
-    override fun get(): SecretKey? {
-        val store = loadKeyStore()
-        val entry = store.getEntry(alias, null) as? KeyStore.SecretKeyEntry ?: return null
-        return entry.secretKey
-    }
+internal class AndroidWrappingKeyStore internal constructor(
+    private val loadExisting: () -> SecretKey?,
+    private val generateNew: () -> SecretKey,
+    private val deleteEntry: () -> Unit
+) : WrappingKeyStore {
+    constructor(alias: String) : this(
+        loadExisting = {
+            val store = loadKeyStore()
+            val entry = store.getEntry(alias, null) as? KeyStore.SecretKeyEntry
+            entry?.secretKey
+        },
+        generateNew = {
+            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+            val spec =
+                KeyGenParameterSpec.Builder(
+                    alias,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                )
+                    .setKeySize(KEY_SIZE_BITS)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setRandomizedEncryptionRequired(true)
+                    .build()
+            generator.init(spec)
+            generator.generateKey()
+        },
+        deleteEntry = {
+            val store = loadKeyStore()
+            if (store.containsAlias(alias)) {
+                store.deleteEntry(alias)
+            }
+        }
+    )
 
-    override fun getOrCreate(): SecretKey {
-        get()?.let { return it }
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-        val spec =
-            KeyGenParameterSpec.Builder(
-                alias,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-            )
-                .setKeySize(KEY_SIZE_BITS)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setRandomizedEncryptionRequired(true)
-                .build()
-        generator.init(spec)
-        return generator.generateKey()
-    }
+    private val lock = Any()
 
-    override fun delete() {
-        val store = loadKeyStore()
-        if (store.containsAlias(alias)) {
-            store.deleteEntry(alias)
+    // Caches only the opaque AndroidKeyStore TEE handle (encoded == null); never raw key bytes.
+    @Volatile
+    private var cachedKey: SecretKey? = null
+
+    override fun get(): SecretKey? = getWithOrigin()?.key
+
+    override fun getOrCreate(): SecretKey = getOrCreateWithOrigin().key
+
+    override fun getWithOrigin(): KeyLookup? {
+        cachedKey?.let { return KeyLookup(it, fromCache = true) }
+        return synchronized(lock) {
+            val existing = cachedKey
+            if (existing != null) {
+                KeyLookup(existing, fromCache = true)
+            } else {
+                loadExisting()?.let { loaded ->
+                    cachedKey = loaded
+                    KeyLookup(loaded, fromCache = false)
+                }
+            }
         }
     }
 
-    private fun loadKeyStore(): KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+    override fun getOrCreateWithOrigin(): KeyLookup {
+        cachedKey?.let { return KeyLookup(it, fromCache = true) }
+        return synchronized(lock) {
+            val existing = cachedKey
+            if (existing != null) {
+                KeyLookup(existing, fromCache = true)
+            } else {
+                val fresh = loadExisting() ?: generateNew()
+                cachedKey = fresh
+                KeyLookup(fresh, fromCache = false)
+            }
+        }
+    }
+
+    override fun delete() {
+        synchronized(lock) {
+            cachedKey = null
+            deleteEntry()
+        }
+    }
+
+    override fun invalidate(expected: SecretKey): Boolean = synchronized(lock) {
+        if (cachedKey === expected) {
+            cachedKey = null
+            true
+        } else {
+            false
+        }
+    }
 
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_SIZE_BITS = 256
+
+        private fun loadKeyStore(): KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
     }
 }
 
 class KeystoreSecretBox internal constructor(private val keys: WrappingKeyStore) : SecretBox {
     constructor(alias: String = DEFAULT_ALIAS) : this(AndroidWrappingKeyStore(alias))
 
-    override fun seal(aad: ByteArray, plaintext: ByteArray): ByteArray {
-        val key = keys.getOrCreate()
-        val cipher = Cipher.getInstance(CIPHER_TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key)
-        cipher.updateAAD(aad)
-        val ciphertext = cipher.doFinal(plaintext)
-        val iv = cipher.iv
-        if (iv == null || iv.size != IV_LENGTH_BYTES) {
-            throw GeneralSecurityException("unexpected GCM IV length")
+    override fun seal(aad: ByteArray, plaintext: ByteArray): ByteArray =
+        withKeyRetry(lookup = { keys.getOrCreateWithOrigin() }) { key ->
+            val cipher = Cipher.getInstance(CIPHER_TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            cipher.updateAAD(aad)
+            val ciphertext = cipher.doFinal(plaintext)
+            val iv = cipher.iv
+            if (iv == null || iv.size != IV_LENGTH_BYTES) {
+                throw GeneralSecurityException("unexpected GCM IV length")
+            }
+            val output = ByteArray(1 + IV_LENGTH_BYTES + ciphertext.size)
+            output[0] = FORMAT_VERSION
+            System.arraycopy(iv, 0, output, 1, IV_LENGTH_BYTES)
+            System.arraycopy(ciphertext, 0, output, 1 + IV_LENGTH_BYTES, ciphertext.size)
+            output
         }
-        val output = ByteArray(1 + IV_LENGTH_BYTES + ciphertext.size)
-        output[0] = FORMAT_VERSION
-        System.arraycopy(iv, 0, output, 1, IV_LENGTH_BYTES)
-        System.arraycopy(ciphertext, 0, output, 1 + IV_LENGTH_BYTES, ciphertext.size)
-        return output
-    }
 
     override fun open(aad: ByteArray, sealed: ByteArray): ByteArray {
         validateSealed(sealed)
-        val key = keys.get() ?: throw GeneralSecurityException("wrapping key missing")
-        val cipher = Cipher.getInstance(CIPHER_TRANSFORMATION)
-        val spec = GCMParameterSpec(TAG_LENGTH_BITS, sealed, 1, IV_LENGTH_BYTES)
-        cipher.init(Cipher.DECRYPT_MODE, key, spec)
-        cipher.updateAAD(aad)
-        return cipher.doFinal(sealed, 1 + IV_LENGTH_BYTES, sealed.size - 1 - IV_LENGTH_BYTES)
+        return withKeyRetry(
+            lookup = { keys.getWithOrigin() ?: throw GeneralSecurityException("wrapping key missing") }
+        ) { key ->
+            val cipher = Cipher.getInstance(CIPHER_TRANSFORMATION)
+            val spec = GCMParameterSpec(TAG_LENGTH_BITS, sealed, 1, IV_LENGTH_BYTES)
+            cipher.init(Cipher.DECRYPT_MODE, key, spec)
+            cipher.updateAAD(aad)
+            cipher.doFinal(sealed, 1 + IV_LENGTH_BYTES, sealed.size - 1 - IV_LENGTH_BYTES)
+        }
+    }
+
+    private inline fun <T> withKeyRetry(lookup: () -> KeyLookup, block: (SecretKey) -> T): T {
+        val first = lookup()
+        return try {
+            runWithInvalidation(first.key, block)
+        } catch (e: UserNotAuthenticatedException) {
+            throw e
+        } catch (e: InvalidKeyException) {
+            if (!first.fromCache) throw e
+            val retry = lookup()
+            runWithInvalidation(retry.key, block)
+        }
+    }
+
+    private inline fun <T> runWithInvalidation(key: SecretKey, block: (SecretKey) -> T): T = try {
+        block(key)
+    } catch (e: InvalidKeyException) {
+        keys.invalidate(key)
+        throw e
+    } catch (e: ProviderException) {
+        keys.invalidate(key)
+        throw e
     }
 
     private fun validateSealed(sealed: ByteArray) {

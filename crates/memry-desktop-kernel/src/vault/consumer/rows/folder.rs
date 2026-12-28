@@ -88,4 +88,13 @@ impl Lane<'_> {
     ) -> Result<bool, StorageError> {
         writer.abandon_folder_move(from, to)
     }
+
+    /// Every `(note_id, path)` whose pre-folded key equals `folded_root` or sits under
+    /// `folded_root/`, read from the lane's in-memory [`crate::vault::path_key::PathIndex`].
+    pub(crate) fn paths_folded_within<'a, 'b>(
+        &'a self,
+        folded_root: &'b str,
+    ) -> impl Iterator<Item = (&'a str, &'a str)> + use<'a, 'b> {
+        self.state().index.paths_folded_within(folded_root)
+    }
 }

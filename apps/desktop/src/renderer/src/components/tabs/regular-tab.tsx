@@ -6,7 +6,7 @@
 import { useState, useCallback, memo } from 'react'
 import { X } from '@/lib/icons'
 import type { Tab } from '@/contexts/tabs/types'
-import { useTabs, useTabSettings } from '@/contexts/tabs'
+import { useTabActions, useTabSettings } from '@/contexts/tabs'
 import { TabIcon } from './tab-icon'
 import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
@@ -53,7 +53,7 @@ const RegularTabComponent = ({
   className
 }: RegularTabProps): React.JSX.Element => {
   const { t: tPhaseF } = useT('common')
-  const { setActiveTab, closeTab } = useTabs()
+  const { setActiveTab, closeTab } = useTabActions()
   const settings = useTabSettings()
   const [isHovered, setIsHovered] = useState(false)
 
@@ -207,9 +207,11 @@ export const RegularTab = memo(RegularTabComponent, (prevProps, nextProps) => {
   // Compare relevant tab properties (not lastAccessedAt which changes frequently)
   const prevTab = prevProps.tab
   const nextTab = nextProps.tab
+  if (prevTab === nextTab) return true
   if (prevTab.id !== nextTab.id) return false
   if (prevTab.title !== nextTab.title) return false
   if (prevTab.type !== nextTab.type) return false
+  if (prevTab.entityId !== nextTab.entityId) return false
   if (prevTab.icon !== nextTab.icon) return false
   if (prevTab.emoji !== nextTab.emoji) return false
   if (prevTab.iconColor !== nextTab.iconColor) return false

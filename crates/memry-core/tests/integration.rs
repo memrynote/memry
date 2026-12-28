@@ -24,6 +24,8 @@ mod account_setup;
 mod agent_envelope_vectors;
 #[path = "agent_records_sync.rs"]
 mod agent_records_sync;
+#[path = "api_article_extract.rs"]
+mod api_article_extract;
 #[path = "api_attachment_fetch.rs"]
 mod api_attachment_fetch;
 #[path = "api_content_admin_templates.rs"]
@@ -115,6 +117,8 @@ mod auth_session;
 mod auth_sign_out_marker;
 #[path = "auth_web_callback.rs"]
 mod auth_web_callback;
+#[path = "batch_hydration_perf_guards.rs"]
+mod batch_hydration_perf_guards;
 #[path = "binary_note_files.rs"]
 mod binary_note_files;
 #[path = "block_edit_vectors.rs"]
@@ -201,6 +205,8 @@ mod calendar_write_vectors;
 mod checklist_plain_proptest;
 #[path = "checklist_plain_vectors.rs"]
 mod checklist_plain_vectors;
+#[path = "core_perf_parity.rs"]
+mod core_perf_parity;
 #[path = "corrupt_recovery.rs"]
 mod corrupt_recovery;
 #[path = "crdt_batch_replay_and_checkbox.rs"]
@@ -223,6 +229,16 @@ mod crdt_snapshots;
 mod crdt_snapshots_mru_parallel_decode;
 #[path = "crdt_vectors.rs"]
 mod crdt_vectors;
+#[path = "data_db_0063_perf_guards.rs"]
+mod data_db_0063_perf_guards;
+#[path = "data_db_0064_perf_guards.rs"]
+mod data_db_0064_perf_guards;
+#[path = "data_db_0065_perf_guards.rs"]
+mod data_db_0065_perf_guards;
+#[path = "data_db_0066_perf_guards.rs"]
+mod data_db_0066_perf_guards;
+#[path = "data_db_0067_perf_guards.rs"]
+mod data_db_0067_perf_guards;
 #[path = "delete_attestation_vectors.rs"]
 mod delete_attestation_vectors;
 #[path = "delete_keep.rs"]
@@ -449,6 +465,14 @@ mod inbox_seed_sync;
 mod inbox_suggest_vectors;
 #[path = "inbox_vectors.rs"]
 mod inbox_vectors;
+#[cfg(feature = "markdown")]
+#[path = "index_migration_0017.rs"]
+mod index_migration_0017;
+#[cfg(feature = "markdown")]
+#[path = "index_migration_0018.rs"]
+mod index_migration_0018;
+#[path = "ios_wave2_perf_regressions.rs"]
+mod ios_wave2_perf_regressions;
 #[path = "journal_body.rs"]
 mod journal_body;
 #[path = "journal_day_merge.rs"]
@@ -591,6 +615,8 @@ mod note_embedded_attachments;
 mod note_header_status;
 #[path = "note_link_display.rs"]
 mod note_link_display;
+#[path = "note_list_files_vectors_0062.rs"]
+mod note_list_files_vectors_0062;
 #[path = "note_meta.rs"]
 mod note_meta;
 #[path = "note_refs_move.rs"]
@@ -605,6 +631,8 @@ mod note_stats_vectors;
 mod offline_reconnect;
 #[path = "offset_kind.rs"]
 mod offset_kind;
+#[path = "open_keeping_clean_close.rs"]
+mod open_keeping_clean_close;
 #[path = "outbox_claim_load.rs"]
 mod outbox_claim_load;
 #[path = "outbox_crdt_batch_cap.rs"]
@@ -627,10 +655,14 @@ mod folder_view;
 mod property_reads_load;
 #[path = "push_body_state.rs"]
 mod push_body_state;
+#[path = "push_bulk_upload_batching.rs"]
+mod push_bulk_upload_batching;
 #[path = "push_crdt_flush.rs"]
 mod push_crdt_flush;
 #[path = "push_crdt_pacing.rs"]
 mod push_crdt_pacing;
+#[path = "push_crdt_update_batching.rs"]
+mod push_crdt_update_batching;
 #[path = "push_crdt_update_cap.rs"]
 mod push_crdt_update_cap;
 #[path = "push_delete_wins.rs"]
@@ -673,6 +705,8 @@ mod stamp_inside_hold;
 mod sync_account_key_republish;
 #[path = "sync_applied_records.rs"]
 mod sync_applied_records;
+#[path = "sync_batched_snapshot_pull.rs"]
+mod sync_batched_snapshot_pull;
 #[path = "sync_body_heal.rs"]
 mod sync_body_heal;
 #[path = "sync_body_observers.rs"]
@@ -737,6 +771,8 @@ mod sync_note_body_feed;
 mod sync_note_body_feed_revive;
 #[path = "sync_outbox.rs"]
 mod sync_outbox;
+#[path = "sync_outbox_body_heal_perf.rs"]
+mod sync_outbox_body_heal_perf;
 #[cfg(feature = "markdown")]
 #[path = "sync_project_nested_arrays.rs"]
 mod sync_project_nested_arrays;
@@ -772,6 +808,8 @@ mod tag_definition_sync;
 mod tag_fields;
 #[path = "tag_fold_vectors.rs"]
 mod tag_fold_vectors;
+#[path = "tag_indexes_and_field_holders.rs"]
+mod tag_indexes_and_field_holders;
 #[path = "tag_mint.rs"]
 mod tag_mint;
 #[path = "tag_objects.rs"]
@@ -798,6 +836,8 @@ mod task_views_vectors;
 mod telemetry_send;
 #[path = "text_extract_vectors.rs"]
 mod text_extract_vectors;
+#[path = "token_manager_cache.rs"]
+mod token_manager_cache;
 #[path = "tombstone.rs"]
 mod tombstone;
 #[path = "tombstone_purge.rs"]

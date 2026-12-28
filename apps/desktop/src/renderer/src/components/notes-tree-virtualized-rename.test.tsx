@@ -8,7 +8,7 @@
  */
 
 import type React from 'react'
-import { useEffect, useState } from 'react'
+import { cloneElement, isValidElement, useEffect, useState } from 'react'
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -33,18 +33,20 @@ vi.mock('@/lib/ipc-error', () => ({
   extractErrorMessage: (_err: unknown, fallback: string) => fallback
 }))
 
-// `useOpenTarget` reads layout/activeGroupId off the state, so the stub has to
-// be a believable single-pane layout rather than an empty object. Which pane the
-// tab lands in is proved against the real reducer in
+// `useOpenTarget` reads layout/activeGroupId off `getState()`, so the stub has
+// to be a believable single-pane layout rather than an empty object. Which pane
+// the tab lands in is proved against the real reducer in
 // use-sidebar-navigation.split.test.tsx; here we only care that the rows exist
 // and are wired, in both renderers.
+const mockTabState = {
+  tabGroups: { 'pane-1': { id: 'pane-1', tabs: [], activeTabId: null } },
+  layout: { type: 'leaf', tabGroupId: 'pane-1' },
+  activeGroupId: 'pane-1'
+}
+
 vi.mock('@/contexts/tabs', () => ({
   useTabs: () => ({
-    state: {
-      tabGroups: { 'pane-1': { id: 'pane-1', tabs: [], activeTabId: null } },
-      layout: { type: 'leaf', tabGroupId: 'pane-1' },
-      activeGroupId: 'pane-1'
-    },
+    state: mockTabState,
     openTab: mocks.openTab,
     closeTab: vi.fn()
   }),
@@ -52,7 +54,8 @@ vi.mock('@/contexts/tabs', () => ({
     openTab: mocks.openTab,
     closeTab: vi.fn(),
     updateTabTitleByEntityId: vi.fn(),
-    splitView: mocks.splitView
+    splitView: mocks.splitView,
+    getState: () => mockTabState
   })
 }))
 
@@ -100,13 +103,30 @@ vi.mock('@/components/note/template-selector', () => ({
 }))
 
 // Radix renders menu content only once opened through a real pointer stack.
-// Flattening it keeps every row's menu in the DOM, so a row can be located and
-// its own Rename item clicked directly. Both trees import this same module.
+// Forwarding onContextMenu lets both the per-row plain tree and the hoisted
+// virtualized tree resolve the right-clicked row cleanly.
 vi.mock('@/components/ui/context-menu', () => ({
   ContextMenu: ({ children }: { children: React.ReactNode }) => (
     <div data-testid="row">{children}</div>
   ),
-  ContextMenuTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  ContextMenuTrigger: ({
+    children,
+    onContextMenu
+  }: {
+    children: React.ReactNode
+    onContextMenu?: (e: React.MouseEvent) => void
+  }) => {
+    if (isValidElement<{ onContextMenu?: (e: React.MouseEvent) => void }>(children)) {
+      const existing = children.props.onContextMenu
+      return cloneElement(children, {
+        onContextMenu: (e: React.MouseEvent) => {
+          onContextMenu?.(e)
+          existing?.(e)
+        }
+      })
+    }
+    return <>{children}</>
+  },
   ContextMenuContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   ContextMenuItem: ({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) => (
     <button type="button" onClick={onClick}>
@@ -216,7 +236,9 @@ const setupMocks = (notes: NoteListItem[]) => {
 
 const clickRenameOnProjectsFolder = async () => {
   const user = userEvent.setup()
-  const row = screen.getAllByText('Projects')[0].closest('[data-testid="row"]')
+  const label = screen.getAllByText('Projects')[0]
+  fireEvent.contextMenu(label)
+  const row = label.closest('[data-testid="row"]')
   expect(row).not.toBeNull()
   await user.click(within(row as HTMLElement).getByRole('button', { name: /rename/i }))
 }
@@ -234,7 +256,9 @@ const largeVault = [
 
 const openInNewTabOnNote = async (noteTitle: string) => {
   const user = userEvent.setup()
-  const row = screen.getAllByText(noteTitle)[0].closest('[data-testid="row"]')
+  const label = screen.getAllByText(noteTitle)[0]
+  fireEvent.contextMenu(label)
+  const row = label.closest('[data-testid="row"]')
   expect(row).not.toBeNull()
   await user.click(within(row as HTMLElement).getByRole('button', { name: /open in new tab/i }))
 }
@@ -276,7 +300,9 @@ describe('"Open in New Tab" / "Open to the Side" across the virtualization thres
     renderTree()
 
     const user = userEvent.setup()
-    const row = screen.getAllByText('Projects')[0].closest('[data-testid="row"]')
+    const label = screen.getAllByText('Projects')[0]
+    fireEvent.contextMenu(label)
+    const row = label.closest('[data-testid="row"]')
     await user.click(within(row as HTMLElement).getByRole('button', { name: /open to the side/i }))
 
     // No pane beside this one yet, so the gesture has to make one — and must not
@@ -318,7 +344,9 @@ describe('sidebar folder rename across the virtualization threshold', () => {
     renderTree()
 
     const user = userEvent.setup()
-    const row = screen.getAllByText('Note 0')[0].closest('[data-testid="row"]')
+    const label = screen.getAllByText('Note 0')[0]
+    fireEvent.contextMenu(label)
+    const row = label.closest('[data-testid="row"]')
     expect(row).not.toBeNull()
     await user.click(within(row as HTMLElement).getByRole('button', { name: /rename/i }))
 

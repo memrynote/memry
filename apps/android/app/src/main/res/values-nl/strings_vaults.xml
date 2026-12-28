@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Kluis zonder naam</string>
+    <string name="vaults_blank_name">Kluis zonder naam</string>
+    <string name="vaults_loading">Je kluizen zoeken</string>
+    <string name="vaults_opening">%1$s openen</string>
+    <string name="vaults_choose_title">Kies een kluis</string>
+    <string name="vaults_choose_detail">Dit account bevat er meer dan één. Memry opent op dit apparaat degene die je kiest.</string>
+    <string name="vaults_open_click_label">Opent deze kluis op dit apparaat.</string>
+    <string name="vaults_empty_title">Je kluis kon niet worden geopend</string>
+    <string name="vaults_offline_title">Maak verbinding met internet om je kluizen te laden</string>
+    <string name="vaults_offline_detail">Dit apparaat heeft nog geen kluis. Memry heeft de eerste keer een verbinding nodig om er een te downloaden.</string>
+    <string name="vaults_unreadable_title">Je kluizen konden niet worden geladen</string>
+    <string name="vaults_failed_title">%1$s kon niet worden geopend</string>
+    <string name="vaults_try_again">Opnieuw proberen</string>
+    <string name="vaults_checking">Controleren…</string>
+    <string name="vaults_choose_another">Kies een andere kluis</string>
+    <string name="vaults_session_expired">Je sessie is verlopen.</string>
+    <string name="vaults_sign_in_again">Log opnieuw in</string>
+    <string name="vaults_removed_detail">Die kluis is uit je account verwijderd. De kopie blijft op dit apparaat.</string>
+    <string name="vaults_removed_dismiss">Negeren</string>
+    <string name="vaults_local_prompt_title">“%1$s” staat niet in je account</string>
+    <string name="vaults_local_prompt_detail_named_plan">De kluis “%1$s” op dit apparaat bevat notities die niet in je account staan. Je %2$s-abonnement synchroniseert %3$s en “%4$s” gebruikt dat al. Niets verlaat dit apparaat totdat je kiest.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">De kluis “%1$s” op dit apparaat bevat notities die niet in je account staan. Je abonnement synchroniseert %2$s en “%3$s” gebruikt dat al. Niets verlaat dit apparaat totdat je kiest.</string>
+    <string name="vaults_local_prompt_detail_no_billing">De kluis “%1$s” op dit apparaat bevat notities die niet in je account staan. Je abonnement heeft geen ruimte voor nog een gesynchroniseerde kluis. Niets verlaat dit apparaat totdat je kiest.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d kluis</item>
+        <item quantity="other">%1$d kluizen</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Samenvoegen met “%1$s”</string>
+    <string name="vaults_local_prompt_merge_detail">De notities gaan naar “%1$s” en worden gesynchroniseerd met je andere apparaten.</string>
+    <string name="vaults_local_prompt_keep">Bewaren op dit apparaat</string>
+    <string name="vaults_local_prompt_keep_detail">Hij blijft hier en wordt niet gesynchroniseerd. Schakel ernaar via de kluiswisselaar.</string>
+    <string name="vaults_local_prompt_plans">Bekijk abonnementen met meer kluizen</string>
+    <string name="vaults_local_prompt_not_now">Niet nu</string>
+    <string name="vaults_local_card_detail">Deze kluis blijft op dit apparaat. Je %1$s-abonnement synchroniseert %2$s, en dat is in gebruik.</string>
+    <string name="vaults_plans_sheet_title">Abonnementen met meer kluizen</string>
+    <string name="vaults_plans_sheet_detail">Beheer je abonnement in Instellingen zodra abonnementen beschikbaar zijn in deze versie, of op memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Gereed</string>
+</resources>

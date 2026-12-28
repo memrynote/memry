@@ -94,6 +94,11 @@ vi.mock('@/contexts/tabs', () => ({
     state: { activeGroupId: 'pane-a' },
     dispatch: mocks.tabsDispatch
   }),
+  useTabActions: () => ({
+    openTab: mocks.openTab,
+    setActiveTab: mocks.setActiveTab,
+    dispatch: mocks.tabsDispatch
+  }),
   // The graph filters hook stores its state in the tab; outside a tab it is local.
   useTabActionsOptional: () => null
 }))

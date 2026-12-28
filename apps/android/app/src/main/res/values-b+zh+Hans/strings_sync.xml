@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">正在下载笔记 · %1$s</string>
+    <string name="sync_strip_notes_of">正在下载笔记 · %1$s / %2$s</string>
+    <string name="sync_strip_bodies_count">正在下载笔记内容 · %1$s</string>
+    <string name="sync_strip_bodies_of">正在下载笔记内容 · %1$s / %2$s</string>
+    <string name="sync_strip_still_working_count">仍在处理 · %1$s</string>
+    <string name="sync_strip_still_working_of">仍在处理 · %1$s / %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">已到达的内容显示在下方。</string>
+    <string name="sync_failure_continue">继续设置</string>
+    <string name="sync_refusal_untitled">无标题</string>
+    <string name="sync_refusal_title">“%1$s”中的一个文件无法同步</string>
+    <string name="sync_refusal_storage_full">你的存储空间已满。文件会保留在此设备上，释放空间后会同步。</string>
+    <string name="sync_refusal_too_large">此文件太大，无法同步。它会保留在此设备上，直到你从笔记中移除它。</string>
+    <string name="sync_refusal_not_allowed">你的账户无法上传此文件。它会保留在此设备上，直到你从笔记中移除它。</string>
+    <string name="sync_refusal_plan_inactive">你的同步套餐未激活。文件会保留在此设备上，续订后会同步。</string>
+    <string name="sync_refusal_local_frame">此设备无法为同步准备该文件。它会保留在此设备上，直到你从笔记中移除它。</string>
+    <string name="sync_refusal_server_rejected">服务器拒绝了此文件。它会保留在此设备上，直到你从笔记中移除它。</string>
+    <string name="sync_refusal_open_note">打开笔记</string>
+    <string name="sync_refusal_free_up_space">释放空间</string>
+    <string name="sync_refusal_dismiss">好</string>
+</resources>

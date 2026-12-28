@@ -49,18 +49,24 @@ const addDays = (from: Date, days: number): Date => {
   return copy
 }
 
-const byStartAsc = (a: ProjectLinkedEvent, b: ProjectLinkedEvent): number =>
-  new Date(a.startAt).getTime() - new Date(b.startAt).getTime()
+interface TimedEvent {
+  event: ProjectLinkedEvent
+  startMs: number
+}
+
+const byStartMsAsc = (a: TimedEvent, b: TimedEvent): number => a.startMs - b.startMs
+const byStartMsDesc = (a: TimedEvent, b: TimedEvent): number => b.startMs - a.startMs
 
 export const groupEventsByStart = (
   events: ProjectLinkedEvent[],
   now: Date = new Date()
 ): GroupedEvents[] => {
   const today = startOfDay(now)
-  const tomorrow = addDays(today, 1)
-  const dayAfter = addDays(today, 2)
+  const todayMs = today.getTime()
+  const tomorrowMs = addDays(today, 1).getTime()
+  const dayAfterMs = addDays(today, 2).getTime()
 
-  const groups: Record<EventPeriod, ProjectLinkedEvent[]> = {
+  const groups: Record<EventPeriod, TimedEvent[]> = {
     TODAY: [],
     TOMORROW: [],
     UPCOMING: [],
@@ -68,21 +74,27 @@ export const groupEventsByStart = (
   }
 
   for (const event of events) {
-    const start = new Date(event.startAt).getTime()
-    if (start < today.getTime()) groups.PAST.push(event)
-    else if (start < tomorrow.getTime()) groups.TODAY.push(event)
-    else if (start < dayAfter.getTime()) groups.TOMORROW.push(event)
-    else groups.UPCOMING.push(event)
+    const startMs = Date.parse(event.startAt)
+    const entry = { event, startMs }
+    if (startMs < todayMs) groups.PAST.push(entry)
+    else if (startMs < tomorrowMs) groups.TODAY.push(entry)
+    else if (startMs < dayAfterMs) groups.TOMORROW.push(entry)
+    else groups.UPCOMING.push(entry)
   }
 
   // Soonest first while looking forward; most recent first when looking back.
-  groups.TODAY.sort(byStartAsc)
-  groups.TOMORROW.sort(byStartAsc)
-  groups.UPCOMING.sort(byStartAsc)
-  groups.PAST.sort((a, b) => byStartAsc(b, a))
+  groups.TODAY.sort(byStartMsAsc)
+  groups.TOMORROW.sort(byStartMsAsc)
+  groups.UPCOMING.sort(byStartMsAsc)
+  groups.PAST.sort(byStartMsDesc)
 
   const order: EventPeriod[] = ['TODAY', 'TOMORROW', 'UPCOMING', 'PAST']
-  return order
-    .filter((period) => groups[period].length > 0)
-    .map((period) => ({ period, items: groups[period] }))
+  const result: GroupedEvents[] = []
+  for (const period of order) {
+    const bucket = groups[period]
+    if (bucket.length > 0) {
+      result.push({ period, items: bucket.map((entry) => entry.event) })
+    }
+  }
+  return result
 }

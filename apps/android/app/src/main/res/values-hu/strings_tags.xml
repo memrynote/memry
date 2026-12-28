@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">Címkék keresése</string>
+    <string name="tags_empty_title">Nincsenek címkék</string>
+    <string name="tags_empty_body">Itt még egy jegyzetnek sincs címkéje.</string>
+    <string name="tags_loading">Jegyzetek beolvasása</string>
+    <string name="tags_no_notes_title">Nincsenek jegyzetek ezzel a címkével</string>
+    <string name="tags_no_notes_body">Ezen az eszközön egy jegyzet sem rendelkezik #%1$s címkével.</string>
+    <string name="tags_actions_title">Címkeműveletek</string>
+    <string name="tags_new_note_with_tag">Új jegyzet #%1$s címkével</string>
+    <string name="tags_action_style">Szín és ikon módosítása</string>
+    <string name="tags_action_merge">Egyesítés ezzel…</string>
+    <string name="tags_rename_title">#%1$s átnevezése</string>
+    <string name="tags_rename_field_label">Új név</string>
+    <string name="tags_delete_title">Törli a(z) #%1$s címkét?</string>
+    <string name="tags_delete_confirm">Címke törlése</string>
+    <string name="tags_merge_title">#%1$s egyesítése</string>
+    <string name="tags_merge_into_header">Egyesítés ezzel</string>
+    <string name="tags_merge_confirm_title">Egyesíti a(z) #%1$s címkét ezzel: #%2$s?</string>
+    <string name="tags_merge_confirm_action">Egyesítés</string>
+    <string name="tags_style_color">Szín</string>
+    <string name="tags_style_icon">Ikon</string>
+    <string name="tags_style_icon_placeholder">Egy emoji</string>
+    <string name="tags_style_no_icon">Nincs</string>
+    <string name="tags_style_icon_from_desktop">Az ikon másik eszközön lett beállítva. Írjon be egy emojit a cseréjéhez.</string>
+    <string name="tags_style_icon_footer">A címke mellett jelenik meg a jegyzetekben, feladatokban és a címkelistában. Megosztva a többi eszközével.</string>
+    <plurals name="tags_note_count">
+        <item quantity="one">%1$d jegyzet</item>
+        <item quantity="other">%1$d jegyzet</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="one">Mind a(z) %1$d elemben frissíti.</item>
+        <item quantity="other">Mind a(z) %1$d elemben frissíti.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="one">%1$d elemről eltávolítjuk. Az elemek megmaradnak.</item>
+        <item quantity="other">%1$d elemről eltávolítjuk. Az elemek megmaradnak.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="one">A(z) %1$d eleme a választott címkét kapja. A(z) #%2$s törlődik.</item>
+        <item quantity="other">A(z) %1$d eleme a választott címkét kapja. A(z) #%2$s törlődik.</item>
+    </plurals>
+</resources>

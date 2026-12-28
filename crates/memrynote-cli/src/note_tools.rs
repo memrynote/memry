@@ -56,7 +56,7 @@ const NEEDS_EMBEDDINGS: &str = " It reads the on-device embeddings index, which 
 /// open.
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     if parsed.subcommand.as_deref() == Some("carried-tasks") {
-        return Opener::Domain(carried_tasks);
+        return Opener::domain(carried_tasks);
     }
     match writes(parsed) {
         true => Opener::Writer(|parsed, io, vault, writer| run(parsed, io, vault, Some(writer))),
@@ -241,7 +241,8 @@ fn edit_aliases(
 /// `resolveTitles` (`note-tools.ts:240-255`): each title, in the order given, with the note or
 /// day it names, or null.
 fn resolve_titles(vault: &VaultContext, titles: &[String]) -> Result<Value, CliError> {
-    let found = search(vault)?
+    let found = vault
+        .vault
         .resolve_link_titles(titles.to_vec())
         .map_err(storage_error)?;
     let mut out = Map::new();
@@ -258,7 +259,8 @@ fn resolve_titles(vault: &VaultContext, titles: &[String]) -> Result<Value, CliE
 /// `resolveWikiTarget` (`notes.ts:553-556`): what `Note`, `Note#Heading` or `Note#^block` names,
 /// with the heading to scroll to.
 fn resolve(vault: &VaultContext, target: &str) -> Result<Value, CliError> {
-    let found = search(vault)?
+    let found = vault
+        .vault
         .resolve_link_target(target)
         .map_err(storage_error)?;
     Ok(found.map_or(Value::Null, |(target, heading)| {
@@ -275,7 +277,8 @@ fn resolve(vault: &VaultContext, target: &str) -> Result<Value, CliError> {
 /// `previewByTitle` (`notes.ts:520-532`): the hover card of the markdown note a whole title,
 /// alias or path names.
 fn preview(vault: &VaultContext, title: &str) -> Result<Value, CliError> {
-    let target = search(vault)?
+    let target = vault
+        .vault
         .resolve_link_titles(vec![title.to_owned()])
         .map_err(storage_error)?
         .pop()

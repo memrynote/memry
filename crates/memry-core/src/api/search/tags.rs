@@ -65,10 +65,12 @@ impl Search {
         sort: NoteSort,
         ascending: bool,
     ) -> Result<TagNotes, StorageError> {
-        let files = self.index.read_blocking(note_stats::file_tags)?;
+        let index = self.index.clone();
         let tag = tag.to_owned();
         self.data.read_blocking(move |data| {
-            tag_reads::tagged(data, &files, &tag, descendants, sort, ascending)
+            index.read_blocking(|index| {
+                tag_reads::tagged_indexed(data, index, &tag, descendants, sort, ascending)
+            })
         })
     }
 

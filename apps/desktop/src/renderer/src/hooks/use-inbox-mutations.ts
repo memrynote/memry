@@ -13,6 +13,11 @@ import {
   type BulkTagInput
 } from '@/services/inbox-service'
 import { inboxKeys } from './inbox-query-keys'
+import {
+  patchInboxArchivedInCache,
+  patchInboxDeletedInCache,
+  patchInboxUnarchivedInCache
+} from './inbox-cache-patch'
 
 // =============================================================================
 // Capture Mutations
@@ -109,7 +114,7 @@ export function useArchiveInboxItem() {
     mutationFn: (id: string) => inboxService.archive(id),
     onSuccess: (_, id) => {
       queryClient.removeQueries({ queryKey: inboxKeys.item(id) })
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
+      patchInboxArchivedInCache(queryClient, id, 'local')
       void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
     }
   })
@@ -120,10 +125,8 @@ export function useUnarchiveInboxItem() {
 
   return useMutation({
     mutationFn: (id: string) => requireSuccess(inboxService.unarchive(id), 'Unarchive failed'),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.archived({}) })
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
+    onSuccess: (_, id) => {
+      patchInboxUnarchivedInCache(queryClient, id)
     }
   })
 }
@@ -135,9 +138,7 @@ export function useDeletePermanentInboxItem() {
     mutationFn: (id: string) =>
       requireSuccess(inboxService.deletePermanent(id), 'Permanent delete failed'),
     onSuccess: (_, id) => {
-      queryClient.removeQueries({ queryKey: inboxKeys.item(id) })
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.archived({}) })
-      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
+      patchInboxDeletedInCache(queryClient, id)
     }
   })
 }
@@ -275,6 +276,7 @@ export function useSnoozeInboxItem() {
       void queryClient.invalidateQueries({ queryKey: inboxKeys.item(itemId) })
       void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
       void queryClient.invalidateQueries({ queryKey: inboxKeys.snoozed() })
+      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
     }
   })
 }
@@ -288,6 +290,7 @@ export function useUnsnoozeInboxItem() {
       void queryClient.invalidateQueries({ queryKey: inboxKeys.item(itemId) })
       void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
       void queryClient.invalidateQueries({ queryKey: inboxKeys.snoozed() })
+      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
     }
   })
 }

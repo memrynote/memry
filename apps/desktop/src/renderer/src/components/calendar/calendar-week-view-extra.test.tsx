@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CalendarWeekView } from './calendar-week-view'
 
@@ -16,7 +16,8 @@ const mocks = vi.hoisted(() => ({
   },
   isDragging: false,
   clearSelection: vi.fn(),
-  dragContext: null as null | { dragState: { isDragging: boolean } }
+  dragContext: null as null | { dragState: { isDragging: boolean } },
+  chipRenderCounts: new Map<string, number>()
 }))
 
 vi.mock('@/contexts/drag-context', () => ({
@@ -35,26 +36,32 @@ vi.mock('@/hooks/use-general-settings', () => ({
 }))
 
 vi.mock('./calendar-item-chip', () => ({
-  CalendarItemChip: ({ item, onClick, onDeleteItem, isSelected }: any) => (
-    <div data-visual-type={item.visualType} data-selected={String(isSelected)}>
-      <button
-        type="button"
-        onClick={() =>
-          onClick?.(item, {
-            x: 1,
-            y: 2,
-            width: 3,
-            height: 4
-          })
-        }
-      >
-        chip:{item.title}
-      </button>
-      <button type="button" onClick={() => onDeleteItem?.(item)}>
-        delete:{item.title}
-      </button>
-    </div>
-  )
+  CalendarItemChip: ({ item, onClick, onDeleteItem, isSelected }: any) => {
+    mocks.chipRenderCounts.set(
+      item.projectionId,
+      (mocks.chipRenderCounts.get(item.projectionId) ?? 0) + 1
+    )
+    return (
+      <div data-visual-type={item.visualType} data-selected={String(isSelected)}>
+        <button
+          type="button"
+          onClick={() =>
+            onClick?.(item, {
+              x: 1,
+              y: 2,
+              width: 3,
+              height: 4
+            })
+          }
+        >
+          chip:{item.title}
+        </button>
+        <button type="button" onClick={() => onDeleteItem?.(item)}>
+          delete:{item.title}
+        </button>
+      </div>
+    )
+  }
 }))
 
 vi.mock('./use-week-infinite-scroll', () => ({
@@ -375,5 +382,123 @@ describe('CalendarWeekView all-day strip reveal during task drag', () => {
     ]
     // oxlint-disable-next-line unicorn/no-array-sort, typescript/require-array-sort-compare -- ISO date keys in default order; both sides sort identically
     expect(allDayCalls.map((call) => call.data.dateKey).sort()).toEqual([...expectedDates].sort())
+  })
+})
+
+describe('CalendarWeekView drag memoization, column crossing, and mid-drag refresh', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.selection = null
+    mocks.isDragging = false
+    mocks.dragContext = null
+    mocks.chipRenderCounts.clear()
+  })
+
+  const editable = { canMove: true, canResize: true, canEditText: true, canDelete: true }
+
+  it('crosses columns during drag without rerendering unaffected day columns, handles mid-drag refresh, and cancels on Escape', async () => {
+    const day0Item = {
+      ...timedItem,
+      projectionId: 'event:day0',
+      sourceId: 'day0',
+      title: 'Day 0 Meeting',
+      startAt: '2026-05-10T09:00:00',
+      endAt: '2026-05-10T10:00:00',
+      editability: editable
+    }
+    const day2Item = {
+      ...timedItem,
+      projectionId: 'event:day2',
+      sourceId: 'day2',
+      title: 'Day 2 Focus',
+      startAt: '2026-05-12T11:00:00',
+      endAt: '2026-05-12T12:00:00',
+      editability: editable
+    }
+    const onMoveEvent = vi.fn().mockResolvedValue(undefined)
+
+    const { container, rerender } = render(
+      <CalendarWeekView
+        anchorDate="2026-05-10"
+        items={[day0Item, day2Item]}
+        selectedItemId={null}
+        onMoveEvent={onMoveEvent}
+      />
+    )
+
+    const grid = screen.getByTestId('calendar-week-scroll').firstElementChild as HTMLElement
+    vi.spyOn(grid, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 840,
+      bottom: 1152,
+      width: 840,
+      height: 1152,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    })
+
+    const day2RendersBefore = mocks.chipRenderCounts.get('event:day2') ?? 0
+    const card0 = screen.getByRole('button', { name: 'chip:Day 0 Meeting' }).closest('.cursor-grab')
+    expect(card0).not.toBeNull()
+
+    // Drag across from col 0 (x=40) to col 2 (x=280, start=240, size=120) and +48px down
+    fireEvent.mouseDown(card0 as HTMLElement, { button: 0, clientX: 40, clientY: 100 })
+    for (let px = 1; px <= 48; px++) {
+      act(() => {
+        document.dispatchEvent(
+          new MouseEvent('mousemove', { clientX: px < 24 ? 40 : 280, clientY: 100 + px })
+        )
+      })
+    }
+
+    // Unaffected column's chip did not re-render across all 48 drag mousemoves
+    expect(mocks.chipRenderCounts.get('event:day2')).toBe(day2RendersBefore)
+
+    const ghost = container.querySelector('.pointer-events-none.z-30') as HTMLElement
+    expect(ghost).not.toBeNull()
+    expect(ghost.style.left).toBe('240px')
+    expect(ghost.style.width).toBe('120px')
+
+    // Mid-drag items refresh updates ghost content
+    const refreshedDay0 = { ...day0Item, title: 'Day 0 Synced' }
+    rerender(
+      <CalendarWeekView
+        anchorDate="2026-05-10"
+        items={[refreshedDay0, day2Item]}
+        selectedItemId={null}
+        onMoveEvent={onMoveEvent}
+      />
+    )
+    expect(container.querySelector('.pointer-events-none.z-30')).toHaveTextContent('Day 0 Synced')
+
+    // Dropping commits the refreshed item onto day 2 (2026-05-12)
+    await act(async () => {
+      document.dispatchEvent(new MouseEvent('mouseup', { clientX: 280, clientY: 148 }))
+    })
+    expect(onMoveEvent).toHaveBeenCalledTimes(1)
+    expect(onMoveEvent.mock.calls[0][0]).toBe(refreshedDay0)
+    expect(new Date(onMoveEvent.mock.calls[0][1]).getDate()).toBe(12)
+
+    // Starting another drag and pressing Escape cancels cleanly without committing
+    onMoveEvent.mockClear()
+    const cardAfter = screen
+      .getByRole('button', { name: 'chip:Day 0 Synced' })
+      .closest('.cursor-grab')
+    fireEvent.mouseDown(cardAfter as HTMLElement, { button: 0, clientX: 40, clientY: 100 })
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 40, clientY: 148 }))
+    })
+    expect(container.querySelector('.pointer-events-none.z-30')).toBeInTheDocument()
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    })
+    expect(container.querySelector('.pointer-events-none.z-30')).not.toBeInTheDocument()
+    act(() => {
+      document.dispatchEvent(new MouseEvent('mouseup', { clientX: 40, clientY: 148 }))
+    })
+    expect(onMoveEvent).not.toHaveBeenCalled()
   })
 })

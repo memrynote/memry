@@ -216,6 +216,7 @@ struct CalloutRow<Content: View>: View {
 struct CodeRow: View {
     let language: String?
     let text: String
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.small) {
@@ -228,7 +229,7 @@ struct CodeRow: View {
             // and a wrapped line loses it.
             ScrollView(.horizontal, showsIndicators: false) {
                 // Coloured per language, as desktop's shiki colours it.
-                Text(CodeHighlighter.attributed(text, language: language))
+                Text(CodeHighlighter.attributed(text, language: language, colorScheme: colorScheme))
                     .font(Tokens.Typography.recoveryMaterial.font)
                     .textSelection(.enabled)
             }

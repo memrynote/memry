@@ -3,6 +3,7 @@ import { useState, useMemo, useCallback } from 'react'
 import { Clock, X } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { getActiveLocale } from '@/lib/active-locale'
+import { formatDateWithCache } from '@/lib/time-format'
 import { formatTime } from '@/lib/task-utils'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { useWeekStartsOn } from '@/hooks/use-calendar-preferences'
@@ -35,8 +36,11 @@ function getNextMonday(from: Date): Date {
   return d
 }
 
+const PRESET_DATE_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+const PRESET_DATE_KEY = 'day=numeric&month=short'
+
 function formatPresetDate(date: Date): string {
-  return date.toLocaleDateString(getActiveLocale(), { month: 'short', day: 'numeric' })
+  return formatDateWithCache(date, getActiveLocale(), PRESET_DATE_OPTIONS, PRESET_DATE_KEY)
 }
 
 function getDefaultTime(): string {

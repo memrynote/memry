@@ -7,6 +7,7 @@ import {
   type BlockTypeSelectItem
 } from '@blocknote/react'
 import { useMemo, useRef } from 'react'
+import { updateBlocksBatch } from './block-batch-ops'
 import { getBlockSelection, getMarqueeSelectedBlocks } from './marquee-block-registry'
 
 type SelectedBlock = { id: string; type: string; props: Record<string, unknown> }
@@ -61,12 +62,11 @@ export function ToolbarBlockTypeSelect({ items }: { items?: BlockTypeSelectItem[
           const targets = pendingSelection.current ?? getSelectedBlocks(editor)
           pendingSelection.current = null
           editor.focus()
-          editor.transact(() => {
-            for (const block of targets) {
-              // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the picker item's type/props are runtime strings; BlockNote's updateBlock only accepts the editor's compile-time schema literals
-              editor.updateBlock(block.id, { type: item.type, props: item.props } as never)
-            }
-          })
+          updateBlocksBatch(
+            editor,
+            targets.map((block) => block.id),
+            { type: item.type, props: item.props }
+          )
           getBlockSelection(editor)?.clear()
         }
       }

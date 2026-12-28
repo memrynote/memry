@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">Wszystko, co myślisz, w jednym spokojnym miejscu.</string>
+    <string name="onboarding_welcome_detail">Notatki, zadania i dziennik, które pozostają Twoje. Konto nie jest potrzebne — zacznij pisać na urządzeniu.</string>
+    <string name="onboarding_welcome_get_started">Zaczynamy</string>
+    <string name="onboarding_welcome_continue">Kontynuuj</string>
+    <string name="onboarding_welcome_sign_in">Masz już konto? Zaloguj się</string>
+    <string name="onboarding_welcome_open_source">Memry jest open source. Kod możesz przeczytać w każdej chwili.</string>
+    <string name="onboarding_trust_title">Jak Memry dba o prywatność</string>
+    <string name="onboarding_trust_detail">Trzy rzeczy, które warto wiedzieć przed rozpoczęciem.</string>
+    <string name="onboarding_fact_encrypted_title">Szyfrowane przed wysłaniem</string>
+    <string name="onboarding_fact_encrypted_detail">Twój klucz nigdy nie trafia na nasze serwery, więc nie możemy przeczytać żadnej notatki.</string>
+    <string name="onboarding_fact_offline_title">Działa bez zasięgu</string>
+    <string name="onboarding_fact_offline_detail">Wszystko jest najpierw zapisywane na tym urządzeniu. Synchronizacja nadrobi zaległości, gdy znów będziesz online.</string>
+    <string name="onboarding_fact_sync_title">Synchronizacja, kiedy chcesz</string>
+    <string name="onboarding_fact_sync_detail">Dodaj konto w dowolnym momencie, aby wszystkie urządzenia były zgodne.</string>
+    <string name="onboarding_choice_title">Jak chcesz zacząć?</string>
+    <string name="onboarding_choice_detail">Zacznij za darmo na urządzeniu lub użyj sejfu, który już masz.</string>
+    <string name="onboarding_choice_local_title">Zacznij na urządzeniu</string>
+    <string name="onboarding_choice_free_badge">ZA DARMO</string>
+    <string name="onboarding_choice_local_detail">Bez konta, bez e-maila. Twoje notatki zostają tutaj.</string>
+    <string name="onboarding_choice_sync_title">Zaloguj się i synchronizuj</string>
+    <string name="onboarding_choice_sync_detail">Kontynuuj tam, gdzie skończyłeś na innych urządzeniach. Szyfrowanie end-to-end.</string>
+    <string name="onboarding_choice_start_writing">Zacznij pisać</string>
+    <string name="onboarding_choice_continue">Kontynuuj</string>
+    <string name="onboarding_choice_footnote">Synchronizację włączysz później w Ustawieniach — nic nie przepadnie.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

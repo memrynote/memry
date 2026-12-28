@@ -143,6 +143,10 @@ impl ModelHost {
         }))
     }
 
+    pub fn is_idle(&self) -> bool {
+        self.leases.load(Ordering::SeqCst) == 0
+    }
+
     pub fn release(&self, reason: ReleaseReason) {
         match reason {
             ReleaseReason::Background if self.leases.load(Ordering::SeqCst) > 0 => {}

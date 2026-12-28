@@ -5,7 +5,7 @@ import { Check, Pencil, Trash } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
-import type { ClockFormat } from '@/lib/time-format'
+import { getCachedDateTimeFormat, type ClockFormat } from '@/lib/time-format'
 import { cn } from '@/lib/utils'
 import type { CriticMarkupReviewController } from './use-critic-markup-review'
 import { useT } from '@memry/i18n/renderer'
@@ -154,6 +154,23 @@ export function ReviewCard({
   )
 }
 
+const MONTH_SHORT_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short' }
+const MONTH_SHORT_KEY = 'month=short'
+const TOOLTIP_TIME_12_OPTIONS: Intl.DateTimeFormatOptions = {
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: true
+}
+const TOOLTIP_TIME_12_KEY = 'hour=numeric&hour12=true&minute=2-digit&second=2-digit'
+const TOOLTIP_TIME_24_OPTIONS: Intl.DateTimeFormatOptions = {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false
+}
+const TOOLTIP_TIME_24_KEY = 'hour=2-digit&hour12=false&minute=2-digit&second=2-digit'
+
 function CommentDate({
   createdAt,
   clockFormat
@@ -163,14 +180,18 @@ function CommentDate({
 }): React.JSX.Element {
   const { t, i18n } = useT('notes')
   const date = new Date(createdAt)
-  const monthShort = new Intl.DateTimeFormat(i18n.language, { month: 'short' }).format(date)
+  const monthShort = getCachedDateTimeFormat(
+    i18n.language,
+    MONTH_SHORT_OPTIONS,
+    MONTH_SHORT_KEY
+  ).format(date)
   const dayMonth = `${date.getDate()} ${monthShort}`
-  const tooltipTime = new Intl.DateTimeFormat(i18n.language, {
-    hour: clockFormat === '12h' ? 'numeric' : '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: clockFormat === '12h'
-  }).format(date)
+  const use12h = clockFormat === '12h'
+  const tooltipTime = getCachedDateTimeFormat(
+    i18n.language,
+    use12h ? TOOLTIP_TIME_12_OPTIONS : TOOLTIP_TIME_24_OPTIONS,
+    use12h ? TOOLTIP_TIME_12_KEY : TOOLTIP_TIME_24_KEY
+  ).format(date)
 
   return (
     <TooltipProvider>

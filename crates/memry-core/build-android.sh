@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the committed Kotlin bindings and Android JNI libraries for memry-core.
 #
-#   crates/memry-core/build-android.sh [--release] [--bindings-only]
+#   crates/memry-core/build-android.sh [--release] [--bindings-only | --native-only=ABI]
 #
 # Outputs:
 #   packages/kotlin/MemryCore/src/main/kotlin/com/memrynote/core/memry_core.kt (committed)
@@ -18,15 +18,18 @@ ndk_version="30.0.16248370"
 cargo_ndk_version="4.1.2"
 min_sdk="31"
 
-usage() { echo "usage: build-android.sh [--release] [--bindings-only]"; }
+usage() { echo "usage: build-android.sh [--release] [--bindings-only | --native-only=arm64-v8a|x86_64]"; }
 die() { echo "error: $*" >&2; exit 1; }
 
 cargo_profile="dev"
-bindings_only=0
+mode=all
 for arg in "$@"; do
   case "$arg" in
     --release) cargo_profile="release" ;;
-    --bindings-only) bindings_only=1 ;;
+    --bindings-only|--native-only=arm64-v8a|--native-only=x86_64)
+      [[ "$mode" == all ]] || { usage >&2; exit 2; }
+      mode="$arg"
+      ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
   esac
@@ -60,33 +63,35 @@ trap 'rm -rf -- "$stage"' EXIT
 
 # 1. Bindings from the host library (metadata is target-independent, so CI's
 # freshness check needs no NDK; --no-format keeps output independent of ktlint).
-cargo build --locked -p memry-core --lib -p uniffi-bindgen-swift --bin uniffi-bindgen-swift
-host_lib="$target_dir/debug/libmemry_core.$dylib_suffix"
-[[ -s "$host_lib" ]] || die "expected host cdylib at $host_lib"
-"$target_dir/debug/uniffi-bindgen-swift" \
-  generate \
-  --library "$host_lib" \
-  --language kotlin \
-  --no-format \
-  --out-dir "$stage/bindings"
+# CI checks the committed bindings separately from its per-ABI native builds.
+if [[ "$mode" != --native-only=* ]]; then
+  cargo build --locked -p memry-core --lib -p uniffi-bindgen-swift --bin uniffi-bindgen-swift
+  host_lib="$target_dir/debug/libmemry_core.$dylib_suffix"
+  [[ -s "$host_lib" ]] || die "expected host cdylib at $host_lib"
+  "$target_dir/debug/uniffi-bindgen-swift" \
+    generate \
+    --library "$host_lib" \
+    --language kotlin \
+    --no-format \
+    --out-dir "$stage/bindings"
 
-kotlin_rel="com/memrynote/core/memry_core.kt"
-kotlin_staged="$stage/bindings/$kotlin_rel"
-[[ -s "$kotlin_staged" ]] || die "UniFFI produced no Kotlin binding at $kotlin_rel"
-# UniFFI's unformatted Kotlin templates emit trailing spaces and EOF blank lines
-# that fail `git diff --check`; strip them deterministically across macOS/Linux.
-perl -0777 -i -pe 's/[ \t]+$//mg; s/\n+\z/\n/' "$kotlin_staged"
+  kotlin_rel="com/memrynote/core/memry_core.kt"
+  kotlin_staged="$stage/bindings/$kotlin_rel"
+  [[ -s "$kotlin_staged" ]] || die "UniFFI produced no Kotlin binding at $kotlin_rel"
+  # UniFFI's unformatted Kotlin templates emit trailing spaces and EOF blank lines
+  # that fail `git diff --check`; strip them deterministically across macOS/Linux.
+  perl -0777 -i -pe 's/[ \t]+$//mg; s/\n+\z/\n/' "$kotlin_staged"
 
-kotlin_dest="$package_dir/kotlin/$kotlin_rel"
-mkdir -p "$(dirname "$kotlin_dest")"
-if [[ ! -f "$kotlin_dest" ]] || ! cmp -s "$kotlin_staged" "$kotlin_dest"; then
-  cp "$kotlin_staged" "$kotlin_dest.tmp"
-  mv -f "$kotlin_dest.tmp" "$kotlin_dest"
-fi
-echo "generated Kotlin → ${kotlin_dest#"$repo_root"/}"
-
-if [[ "$bindings_only" == 1 ]]; then
-  exit 0
+  kotlin_dest="$package_dir/kotlin/$kotlin_rel"
+  mkdir -p "$(dirname "$kotlin_dest")"
+  if [[ ! -f "$kotlin_dest" ]] || ! cmp -s "$kotlin_staged" "$kotlin_dest"; then
+    cp "$kotlin_staged" "$kotlin_dest.tmp"
+    mv -f "$kotlin_dest.tmp" "$kotlin_dest"
+  fi
+  echo "generated Kotlin → ${kotlin_dest#"$repo_root"/}"
+  if [[ "$mode" == --bindings-only ]]; then
+    exit 0
+  fi
 fi
 
 # 2. Toolchain and version pin checks.
@@ -126,8 +131,18 @@ if [[ "$actual_cargo_ndk" != "cargo-ndk $cargo_ndk_version" ]]; then
 fi
 
 abis=(arm64-v8a x86_64)
-targets=(aarch64-linux-android x86_64-linux-android)
-for target in "${targets[@]}"; do
+if [[ "$mode" == --native-only=* ]]; then
+  abis=("${mode#*=}")
+fi
+targets=()
+ndk_args=()
+for abi in "${abis[@]}"; do
+  case "$abi" in
+    arm64-v8a) target=aarch64-linux-android ;;
+    x86_64) target=x86_64-linux-android ;;
+  esac
+  targets+=("$target")
+  ndk_args+=(-t "$abi")
   rustup target add "$target" >/dev/null
 done
 
@@ -163,12 +178,12 @@ for target in "${targets[@]}"; do
   )
 done
 
-# 4. Native build for both ABIs. libsodium-sys-stable's configure/make path
+# 4. Native build for the selected ABIs. libsodium-sys-stable's configure/make path
 # reads AR and RANLIB from the environment.
 (
   unset SODIUM_LIB_DIR SODIUM_SHARED SODIUM_USE_PKG_CONFIG SODIUM_DIST_DIR
   AR="$tc/bin/llvm-ar" RANLIB="$tc/bin/llvm-ranlib" \
-    cargo ndk -t arm64-v8a -t x86_64 --platform "$min_sdk" \
+    cargo ndk "${ndk_args[@]}" --platform "$min_sdk" \
       -o "$stage/jniLibs" \
       build --locked -p memry-core --lib --profile "$cargo_profile" \
       "${configs[@]}"
@@ -219,4 +234,4 @@ for abi in "${abis[@]}"; do
   mkdir -p "$package_dir/jniLibs/$abi"
   mv "$stage/jniLibs/$abi/libmemry_core.so" "$package_dir/jniLibs/$abi/libmemry_core.so"
 done
-echo "installed JNI libraries → ${package_dir#"$repo_root"/}/jniLibs/{arm64-v8a,x86_64}/libmemry_core.so"
+echo "installed JNI libraries → ${package_dir#"$repo_root"/}/jniLibs (${abis[*]})"

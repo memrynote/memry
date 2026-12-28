@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Indietro</string>
+    <string name="design_continue_with_google">Continua con Google</string>
+    <string name="design_or">O</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Icona</string>
+    <string name="design_emoji_remove">Rimuovi</string>
+    <string name="design_emoji_search_placeholder">Cerca emoji</string>
+    <string name="design_emoji_clear_search">Cancella ricerca</string>
+    <string name="design_emoji_no_results">Nessuna emoji corrisponde a “%1$s”.</string>
+    <string name="design_emoji_category_people">Faccine e persone</string>
+    <string name="design_emoji_category_nature">Animali e natura</string>
+    <string name="design_emoji_category_foods">Cibo e bevande</string>
+    <string name="design_emoji_category_activity">Attività</string>
+    <string name="design_emoji_category_places">Viaggi e luoghi</string>
+    <string name="design_emoji_category_objects">Oggetti</string>
+    <string name="design_emoji_category_symbols">Simboli</string>
+    <string name="design_emoji_category_flags">Bandiere</string>
+    <string name="design_undo">Annulla</string>
+    <string name="design_done">Fine</string>
+    <string name="design_icon_tab_emoji">Emoji</string>
+    <string name="design_icon_tab_icons">Icone</string>
+    <string name="design_icon_search_placeholder">Cerca icone</string>
+    <string name="design_icon_no_results">Nessuna icona corrisponde a “%1$s”.</string>
+    <string name="design_icon_background_title">Colore di sfondo</string>
+    <string name="design_icon_change_background">Cambia colore di sfondo</string>
+    <string name="design_icon_remove">Rimuovi icona</string>
+    <string name="design_icon_color_default">Grigio predefinito</string>
+    <string name="design_icon_color_coral">Corallo</string>
+    <string name="design_icon_color_pink">Rosa</string>
+    <string name="design_icon_color_orchid">Orchidea</string>
+    <string name="design_icon_color_purple">Viola</string>
+    <string name="design_icon_color_indigo">Indaco</string>
+    <string name="design_icon_color_cobalt">Cobalto</string>
+    <string name="design_icon_color_blue">Blu</string>
+    <string name="design_icon_color_sky">Azzurro</string>
+    <string name="design_icon_color_cyan">Ciano</string>
+    <string name="design_icon_color_teal">Verde acqua</string>
+    <string name="design_icon_color_emerald">Smeraldo</string>
+    <string name="design_icon_color_green">Verde</string>
+    <string name="design_icon_color_lime">Lime</string>
+    <string name="design_icon_color_yellow">Giallo</string>
+    <string name="design_icon_color_amber">Ambra</string>
+    <string name="design_icon_color_orange">Arancione</string>
+    <string name="design_icon_color_red">Rosso</string>
+</resources>

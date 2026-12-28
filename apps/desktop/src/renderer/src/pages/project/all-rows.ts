@@ -53,12 +53,6 @@ const startOfDay = (date: Date): Date =>
 export const daysLeft = (due: Date, now: Date): number =>
   Math.round((startOfDay(due).getTime() - startOfDay(now).getTime()) / 86_400_000)
 
-const earliest = (dates: (Date | null | undefined)[]): Date | null =>
-  dates.reduce<Date | null>((best, d) => (d && (!best || d < best) ? d : best), null)
-
-const latest = (dates: (Date | null | undefined)[]): Date | null =>
-  dates.reduce<Date | null>((best, d) => (d && (!best || d > best) ? d : best), null)
-
 const byDue = (a: AllRow, b: AllRow): number => {
   if (a.due && b.due) return a.due.getTime() - b.due.getTime()
   if (a.due) return -1
@@ -66,9 +60,16 @@ const byDue = (a: AllRow, b: AllRow): number => {
   return a.title.localeCompare(b.title)
 }
 
-const isTaskDone = (task: Task, project: Project): boolean =>
-  Boolean(task.completedAt) ||
-  project.statuses.find((status) => status.id === task.statusId)?.type === 'done'
+function findLinkedNoteId(
+  task: Task,
+  noteById: ReadonlyMap<string, ProjectLinkedNote>
+): string | null {
+  if (task.sourceNoteId && noteById.has(task.sourceNoteId)) return task.sourceNoteId
+  for (const id of task.linkedNoteIds) {
+    if (id && noteById.has(id)) return id
+  }
+  return null
+}
 
 /**
  * The rows of a project's All tab: its notes with the tasks written in or linked
@@ -80,49 +81,71 @@ const isTaskDone = (task: Task, project: Project): boolean =>
  */
 export function buildAllRows(input: AllRowsInput): AllRow[] {
   const { project, notes, events, now, showDone } = input
-  const noteById = new Map(notes.map((note) => [note.id, note]))
+  const noteById = new Map<string, ProjectLinkedNote>()
+  for (const note of notes) noteById.set(note.id, note)
+
+  const doneStatusIds = new Set<string>()
+  for (const status of project.statuses) {
+    if (status.type === 'done') doneStatusIds.add(status.id)
+  }
 
   const tasksById = new Map<string, Task>()
   for (const task of input.projectTasks) tasksById.set(task.id, task)
   for (const task of input.allTasks) {
     if (tasksById.has(task.id)) continue
-    const noteIds = [task.sourceNoteId, ...task.linkedNoteIds]
-    if (noteIds.some((id) => id && noteById.has(id))) tasksById.set(task.id, task)
+    if (findLinkedNoteId(task, noteById) !== null) tasksById.set(task.id, task)
   }
 
   const tasksByNote = new Map<string, AllRow[]>()
   const orphanTasks: AllRow[] = []
   for (const task of tasksById.values()) {
     if (task.parentId !== null || task.archivedAt) continue
-    const noteId = [task.sourceNoteId, ...task.linkedNoteIds].find((id) => id && noteById.has(id))
-    const parent = noteId ? noteById.get(noteId) : undefined
+    const parentId = findLinkedNoteId(task, noteById)
     const row: AllRow = {
       key: `task:${task.id}`,
       type: 'task',
       id: task.id,
       title: task.title,
       emoji: null,
-      parentNoteId: parent?.id ?? null,
+      parentNoteId: parentId,
       start: task.startDate ?? null,
       due: task.dueDate,
       status: null,
-      isDone: isTaskDone(task, project),
+      isDone: Boolean(task.completedAt) || doneStatusIds.has(task.statusId),
       task,
       note: null,
       taskSummary: null,
       event: null
     }
-    if (parent) tasksByNote.set(parent.id, [...(tasksByNote.get(parent.id) ?? []), row])
-    else orphanTasks.push(row)
+    if (parentId !== null) {
+      const bucket = tasksByNote.get(parentId)
+      if (bucket) bucket.push(row)
+      else tasksByNote.set(parentId, [row])
+    } else {
+      orphanTasks.push(row)
+    }
   }
 
-  const visible = (row: AllRow): boolean => showDone || !row.isDone
+  const top: Array<{ row: AllRow; children: AllRow[] }> = []
 
-  const noteRows = notes.map((note) => {
-    const children = (tasksByNote.get(note.id) ?? []).toSorted(byDue)
-    const open = children.filter((child) => !child.isDone)
-    const dated = open.length > 0 ? open : children
-    const isDone = children.length > 0 && open.length === 0
+  for (const note of notes) {
+    const rawChildren = tasksByNote.get(note.id)
+    const children = rawChildren ? rawChildren.toSorted(byDue) : []
+    let openCount = 0
+    for (const child of children) {
+      if (!child.isDone) openCount++
+    }
+    const useOpenOnly = openCount > 0
+    let start: Date | null = null
+    let due: Date | null = null
+    for (const child of children) {
+      if (useOpenOnly && child.isDone) continue
+      const candidateStart = child.start ?? child.due
+      if (candidateStart && (!start || candidateStart < start)) start = candidateStart
+      if (child.due && (!due || child.due > due)) due = child.due
+    }
+    const isDone = children.length > 0 && openCount === 0
+    if (!showDone && isDone) continue
     const row: AllRow = {
       key: `note:${note.id}`,
       type: 'note',
@@ -130,47 +153,58 @@ export function buildAllRows(input: AllRowsInput): AllRow[] {
       title: note.title,
       emoji: note.emoji,
       parentNoteId: null,
-      start: earliest(dated.map((child) => child.start ?? child.due)),
-      due: latest(dated.map((child) => child.due)),
+      start,
+      due,
       status: children.length === 0 ? null : isDone ? 'done' : 'active',
       isDone,
       task: null,
       note,
-      taskSummary: children.length ? { open: open.length, total: children.length } : null,
+      taskSummary: children.length ? { open: openCount, total: children.length } : null,
       event: null
     }
-    return { row, children }
-  })
+    top.push({ row, children })
+  }
 
-  const eventRows = events.map<AllRow>((event) => {
+  for (const row of orphanTasks) {
+    if (showDone || !row.isDone) top.push({ row, children: [] })
+  }
+
+  for (const event of events) {
     const start = new Date(event.startAt)
     const end = event.endAt ? new Date(event.endAt) : start
     const isDone = end < now
-    return {
-      key: `event:${event.id}`,
-      type: 'event',
-      id: event.id,
-      title: event.title,
-      emoji: null,
-      parentNoteId: null,
-      start,
-      due: end,
-      status: isDone ? 'past' : 'upcoming',
-      isDone,
-      task: null,
-      note: null,
-      taskSummary: null,
-      event
+    if (!showDone && isDone) continue
+    top.push({
+      row: {
+        key: `event:${event.id}`,
+        type: 'event',
+        id: event.id,
+        title: event.title,
+        emoji: null,
+        parentNoteId: null,
+        start,
+        due: end,
+        status: isDone ? 'past' : 'upcoming',
+        isDone,
+        task: null,
+        note: null,
+        taskSummary: null,
+        event
+      },
+      children: []
+    })
+  }
+
+  top.sort((a, b) => byDue(a.row, b.row))
+
+  const result: AllRow[] = []
+  for (const entry of top) {
+    result.push(entry.row)
+    for (const child of entry.children) {
+      if (showDone || !child.isDone) result.push(child)
     }
-  })
-
-  const top = [
-    ...noteRows.filter(({ row }) => visible(row)),
-    ...orphanTasks.filter(visible).map((row) => ({ row, children: [] as AllRow[] })),
-    ...eventRows.filter(visible).map((row) => ({ row, children: [] as AllRow[] }))
-  ].toSorted((a, b) => byDue(a.row, b.row))
-
-  return top.flatMap(({ row, children }) => [row, ...children.filter(visible)])
+  }
+  return result
 }
 
 /** Flat sort. A row without a due date stays last in both directions. */

@@ -7,8 +7,15 @@ const mockUseAISettingsContext = vi.hoisted(() =>
   vi.fn(() => ({ enabled: true, isLoading: false, reload: async () => {} }))
 )
 
-vi.mock('../agent-context', () => ({ useAgentOptional: () => null }))
-vi.mock('@/contexts/tabs', () => ({ useTabs: () => ({ openTab: vi.fn() }) }))
+vi.mock('../agent-context', () => ({
+  useAgentActionsOptional: () => null,
+  useAgentMetaOptional: () => null,
+  useAgentApprovalsOptional: () => null
+}))
+vi.mock('@/contexts/tabs', () => ({
+  useTabs: () => ({ openTab: vi.fn() }),
+  useTabActions: () => ({ openTab: vi.fn() })
+}))
 vi.mock('@/contexts/day-panel-context', () => ({ useDayPanel: () => ({ close: vi.fn() }) }))
 vi.mock('@/contexts/ai-settings-context', () => ({
   useAISettingsContext: mockUseAISettingsContext

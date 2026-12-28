@@ -6,6 +6,8 @@
 //! note's file through its property writer, so these writes answer them as [`NoteNames`] and
 //! leave the note's record to that writer.
 
+use std::collections::HashMap;
+
 use rusqlite::{Connection, params};
 
 use super::TaskStore;
@@ -313,6 +315,23 @@ impl TaskStore {
     /// `tasks:project-list-contents` (`getProjectContents`).
     pub fn project_contents(&self, id: &str) -> Result<ProjectContents, StorageError> {
         self.db.read_blocking(|conn| projects::contents(conn, id))
+    }
+
+    /// Batched [`Self::project_contents`] across multiple projects in one read.
+    pub fn project_contents_many(
+        &self,
+        ids: &[String],
+    ) -> Result<HashMap<String, ProjectContents>, StorageError> {
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        self.db
+            .read_blocking(|conn| projects::contents_many(conn, &refs))
+    }
+
+    /// Live project names for `ids` (archived included), in one batched read.
+    pub fn project_names(&self, ids: &[String]) -> Result<HashMap<String, String>, StorageError> {
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        self.db
+            .read_blocking(|conn| projects::names_by_ids(conn, &refs))
     }
 
     /// `tasks:project-list-for-item` (`getProjectsForItem`).

@@ -140,7 +140,8 @@ struct NotesListView: View {
                                 search: model.searcher,
                                 open: { path.append($0) },
                                 openTag: { path.append(TagRoute(name: $0)) },
-                                noteTasks: model.noteTasks
+                                noteTasks: model.noteTasks,
+                                linkIndexStore: model.linkIndexStore
                             )
                             // A note opened over an open one replaces the path at
                             // the same depth: without its own identity the old
@@ -210,9 +211,14 @@ struct NotesListView: View {
                 // after the re-read on Back. The split view re-reads after
                 // every write instead (`NotesDetailColumn`).
                 .onReceive(NotificationCenter.default.publisher(for: NoteReadViewModel.titleSaved)) { _ in
+                    model.markVaultListsStale()
                     Task { await model.refresh() }
                 }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NoteReadViewModel.vaultChanged)) { _ in
+            model.markVaultListsStale()
+            Task { await model.refresh() }
         }
         // A window that narrows to compact width keeps its place (#4344).
         .onChange(of: width) { _, width in
@@ -228,6 +234,7 @@ struct NotesListView: View {
                 guard let id = await model.createNote(in: nil) else { return keys.failed() }
                 keys.made(id) { [writer = model.writer, model] id, title in
                     try await writer?.rename(id: id, title: title)
+                    await model.markVaultListsStale()
                     await model.refresh()
                 }
                 if router.isSplit { router.created(id) }
@@ -251,6 +258,7 @@ struct NotesListView: View {
             guard let vaultId, let writer = model.writer,
                   await NewNoteSeeds.shared.recover(vault: vaultId, reader: model.reader, writer: writer)
             else { return }
+            model.markVaultListsStale()
             requestVaultSync?()
             await model.refresh()
         }

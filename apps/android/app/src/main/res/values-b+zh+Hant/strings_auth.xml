@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">正在還原你的工作階段</string>
+    <string name="auth_unavailable_fallback_guidance">這部裝置上的內容未變更。請稍後再開啟 Memry。</string>
+    <string name="auth_action_send_code">寄送驗證碼</string>
+    <string name="auth_action_verify">驗證</string>
+    <string name="auth_action_resend">寄送新的驗證碼</string>
+    <string name="auth_action_register_device">完成設定</string>
+    <string name="auth_action_renew_setup">繼續</string>
+    <string name="auth_action_start_over">重新登入</string>
+    <string name="auth_action_cancel_reconnect">返回</string>
+    <string name="auth_action_google">使用 Google 繼續</string>
+    <string name="auth_action_abandon_provider">改用電子郵件驗證碼</string>
+    <string name="auth_progress_send_code">正在寄送驗證碼</string>
+    <string name="auth_progress_verify">正在驗證你的驗證碼</string>
+    <string name="auth_progress_resend">正在寄送新的驗證碼</string>
+    <string name="auth_progress_register_device">正在設定這部裝置</string>
+    <string name="auth_progress_renew_setup">繼續中</string>
+    <string name="auth_progress_start_over">正在登出</string>
+    <string name="auth_progress_google">正在使用 Google 登入</string>
+    <string name="auth_progress_going_back">返回中</string>
+    <string name="auth_field_email_label">電子郵件</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">六位數驗證碼</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">登入 Memry</string>
+    <string name="auth_step_session_expired_title">你的登入階段已過期</string>
+    <string name="auth_step_email_detail">Memry 會以電子郵件寄給你六位數驗證碼，不需要記住密碼。</string>
+    <string name="auth_step_awaiting_otp_title">輸入驗證碼</string>
+    <string name="auth_step_awaiting_otp_detail">Memry 已將六位數驗證碼寄到 %1$s。請貼上或輸入。</string>
+    <string name="auth_step_provider_title">正在等待 %1$s</string>
+    <string name="auth_step_provider_detail">請在開啟的視窗中完成登入，或返回改用電子郵件驗證碼。</string>
+    <string name="auth_step_setup_pending_title">正在設定這部裝置</string>
+    <string name="auth_step_setup_pending_detail">Memry 正在將這部裝置註冊到你的帳號。</string>
+    <string name="auth_step_setup_expired_title">登入耗時過久</string>
+    <string name="auth_step_setup_expired_detail">Memry 不需再寄送驗證碼給你，即可繼續。</string>
+    <string name="auth_step_registered_title">你已登入</string>
+    <string name="auth_step_registered_detail">接下來將在這部裝置上解鎖你的資料庫。</string>
+    <string name="auth_step_refreshing_title">重新連線中</string>
+    <string name="auth_step_refreshing_detail">Memry 正在更新這部裝置的登入狀態，過程中不會遺失任何資料。</string>
+    <string name="auth_step_revoked_title">這部裝置的存取權已被撤銷</string>
+    <string name="auth_step_revoked_detail">這部裝置已從你的帳號中移除。請重新登入以在此使用 Memry。</string>
+</resources>

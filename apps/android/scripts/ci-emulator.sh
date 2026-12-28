@@ -61,7 +61,7 @@ preserve_app_results ui
 bash "$script_dir/launch-smoke.sh" \
   "$repo_root/apps/android/app/build/outputs/apk/staging/app-staging.apk" \
   com.memrynote.app.staging \
-  --expect-text 'Core [0-9]' \
+  --expect-text 'Get started' \
   || overall=1
 
 exit "$overall"

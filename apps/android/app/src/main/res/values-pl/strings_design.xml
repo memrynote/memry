@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Wstecz</string>
+    <string name="design_continue_with_google">Kontynuuj z Google</string>
+    <string name="design_or">LUB</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Ikona</string>
+    <string name="design_emoji_remove">Usuń</string>
+    <string name="design_emoji_search_placeholder">Szukaj emoji</string>
+    <string name="design_emoji_clear_search">Wyczyść wyszukiwanie</string>
+    <string name="design_emoji_no_results">Brak emoji pasujących do „%1$s”.</string>
+    <string name="design_emoji_category_people">Buźki i ludzie</string>
+    <string name="design_emoji_category_nature">Zwierzęta i natura</string>
+    <string name="design_emoji_category_foods">Jedzenie i napoje</string>
+    <string name="design_emoji_category_activity">Aktywność</string>
+    <string name="design_emoji_category_places">Podróże i miejsca</string>
+    <string name="design_emoji_category_objects">Obiekty</string>
+    <string name="design_emoji_category_symbols">Symbole</string>
+    <string name="design_emoji_category_flags">Flagi</string>
+    <string name="design_undo">Cofnij</string>
+    <string name="design_done">Gotowe</string>
+    <string name="design_icon_tab_emoji">Emoji</string>
+    <string name="design_icon_tab_icons">Ikony</string>
+    <string name="design_icon_search_placeholder">Szukaj ikon</string>
+    <string name="design_icon_no_results">Brak ikon pasujących do „%1$s”.</string>
+    <string name="design_icon_background_title">Kolor tła</string>
+    <string name="design_icon_change_background">Zmień kolor tła</string>
+    <string name="design_icon_remove">Usuń ikonę</string>
+    <string name="design_icon_color_default">Domyślny szary</string>
+    <string name="design_icon_color_coral">Koralowy</string>
+    <string name="design_icon_color_pink">Różowy</string>
+    <string name="design_icon_color_orchid">Orchidea</string>
+    <string name="design_icon_color_purple">Fioletowy</string>
+    <string name="design_icon_color_indigo">Indygo</string>
+    <string name="design_icon_color_cobalt">Kobaltowy</string>
+    <string name="design_icon_color_blue">Niebieski</string>
+    <string name="design_icon_color_sky">Błękitny</string>
+    <string name="design_icon_color_cyan">Cyjan</string>
+    <string name="design_icon_color_teal">Morski</string>
+    <string name="design_icon_color_emerald">Szmaragdowy</string>
+    <string name="design_icon_color_green">Zielony</string>
+    <string name="design_icon_color_lime">Limonkowy</string>
+    <string name="design_icon_color_yellow">Żółty</string>
+    <string name="design_icon_color_amber">Bursztynowy</string>
+    <string name="design_icon_color_orange">Pomarańczowy</string>
+    <string name="design_icon_color_red">Czerwony</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Nimetön kansio</string>
+    <string name="folders_view_options">Näkymän asetukset</string>
+    <string name="folders_sort_by">Lajitteluperuste</string>
+    <string name="folders_group_by">Ryhmittely</string>
+    <string name="folders_group_none">Ei mitään</string>
+    <string name="folders_group_date">Päivämäärä</string>
+    <string name="folders_bucket_today">Tänään</string>
+    <string name="folders_bucket_yesterday">Eilen</string>
+    <string name="folders_bucket_previous_week">Edelliset 7 päivää</string>
+    <string name="folders_bucket_previous_month">Edelliset 30 päivää</string>
+    <string name="folders_bucket_older">Vanhemmat</string>
+    <string name="folders_bucket_undated">Ei päivämäärää</string>
+    <string name="folders_empty_title">Tämä kansio on tyhjä</string>
+    <string name="folders_empty_body">Siinä ei ole muistiinpanoja eikä kansioita tällä laitteella.</string>
+    <string name="folders_missing_title">Tämä kansio ei ole tässä holvissa</string>
+    <string name="folders_missing_body">Se on ehkä poistettu, tai tällä laitteella ei ole siitä tietoa.</string>
+    <string name="folders_name_field_label">Nimi</string>
+    <string name="folders_new_inside_place">Kohteessa %1$s.</string>
+    <string name="folders_rename_dialog_title">Nimeä kansio uudelleen</string>
+    <string name="folders_action_expand_subfolders">Laajenna alikansiot</string>
+    <string name="folders_action_collapse_subfolders">Sulje alikansiot</string>
+    <string name="folders_action_move_to">Siirrä kansio kohteeseen</string>
+    <string name="folders_action_delete">Poista kansio</string>
+    <string name="folders_delete_dialog_title">Poistetaanko %1$s?</string>
+    <string name="folders_delete_empty_message">Se poistuu kaikilta tämän tilin laitteilta.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">Sen %1$d muistiinpano poistuu samalla kaikilta tämän tilin laitteilta.</item>
+        <item quantity="other">Sen %1$d muistiinpanoa poistuu samalla kaikilta tämän tilin laitteilta.</item>
+    </plurals>
+</resources>

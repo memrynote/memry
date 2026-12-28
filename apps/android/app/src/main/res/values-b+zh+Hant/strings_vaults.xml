@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">未命名的儲存庫</string>
+    <string name="vaults_blank_name">名稱空白的儲存庫</string>
+    <string name="vaults_loading">正在尋找你的儲存庫</string>
+    <string name="vaults_opening">正在開啟 %1$s</string>
+    <string name="vaults_choose_title">選擇儲存庫</string>
+    <string name="vaults_choose_detail">此帳號有多個儲存庫。Memry 會在這部裝置上開啟你選擇的那一個。</string>
+    <string name="vaults_open_click_label">在這部裝置上開啟此儲存庫。</string>
+    <string name="vaults_empty_title">無法開啟你的儲存庫</string>
+    <string name="vaults_offline_title">連上網路以載入你的儲存庫</string>
+    <string name="vaults_offline_detail">這部裝置還沒有儲存庫。Memry 首次需要連線才能下載。</string>
+    <string name="vaults_unreadable_title">無法載入你的儲存庫</string>
+    <string name="vaults_failed_title">無法開啟 %1$s</string>
+    <string name="vaults_try_again">再試一次</string>
+    <string name="vaults_checking">檢查中…</string>
+    <string name="vaults_choose_another">選擇其他儲存庫</string>
+    <string name="vaults_session_expired">你的登入階段已過期。</string>
+    <string name="vaults_sign_in_again">重新登入</string>
+    <string name="vaults_removed_detail">該儲存庫已從你的帳號移除。其副本會保留在這部裝置上。</string>
+    <string name="vaults_removed_dismiss">關閉</string>
+    <string name="vaults_local_prompt_title">「%1$s」不在你的帳號中</string>
+    <string name="vaults_local_prompt_detail_named_plan">這部裝置上的「%1$s」儲存庫有尚未存入帳號的筆記。你的 %2$s 方案可同步 %3$s，「%4$s」已使用此額度。在你做出選擇之前，不會有任何內容離開這部裝置。</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">這部裝置上的「%1$s」儲存庫有尚未存入帳號的筆記。你的方案可同步 %2$s，「%3$s」已使用此額度。在你做出選擇之前，不會有任何內容離開這部裝置。</string>
+    <string name="vaults_local_prompt_detail_no_billing">這部裝置上的「%1$s」儲存庫有尚未存入帳號的筆記。你的方案已無空間容納另一個同步儲存庫。在你做出選擇之前，不會有任何內容離開這部裝置。</string>
+    <plurals name="vaults_count">
+        <item quantity="other">%1$d 個儲存庫</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">合併到「%1$s」</string>
+    <string name="vaults_local_prompt_merge_detail">其筆記會移入「%1$s」，並同步到你的其他裝置。</string>
+    <string name="vaults_local_prompt_keep">保留在這部裝置上</string>
+    <string name="vaults_local_prompt_keep_detail">它會保留在這裡，不會同步。請從儲存庫切換器切換到它。</string>
+    <string name="vaults_local_prompt_plans">查看可有更多儲存庫的方案</string>
+    <string name="vaults_local_prompt_not_now">暫時不要</string>
+    <string name="vaults_local_card_detail">此儲存庫僅保留在這部裝置上。你的 %1$s 方案可同步 %2$s，且已用完。</string>
+    <string name="vaults_plans_sheet_title">包含更多儲存庫的方案</string>
+    <string name="vaults_plans_sheet_detail">待此版本支援方案後，你可以在「設定」中管理方案，或前往 memrynote.com 管理。</string>
+    <string name="vaults_plans_sheet_done">完成</string>
+</resources>

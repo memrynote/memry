@@ -16,6 +16,7 @@ import {
   TextIndentMore
 } from '@/lib/icons'
 import { useT } from '@memry/i18n/renderer'
+import { updateBlocksBatch } from './block-batch-ops'
 
 type TextAlignment = 'left' | 'center' | 'right'
 
@@ -82,13 +83,10 @@ export function ToolbarMoreMenu({ isPinned, onPinnedChange }: ToolbarMoreMenuPro
       alignTableCells(editor, cells, textAlignment)
       return
     }
-    editor.transact(() => {
-      for (const block of blocks) {
-        if (!('textAlignment' in (block.props ?? {}))) continue
-        // oxlint-disable-next-line typescript/no-unnecessary-type-assertion, typescript/no-unsafe-type-assertion -- the compiler needs it: removing it fails typecheck because BlockNote's generic block types differ from what lint infers; BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
-        editor.updateBlock(block.id, { props: { textAlignment } } as never)
-      }
-    })
+    const alignableIds = blocks
+      .filter((block) => 'textAlignment' in (block.props ?? {}))
+      .map((block) => block.id)
+    updateBlocksBatch(editor, alignableIds, { props: { textAlignment } })
   }
 
   return (

@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "Ghi chú hiện tại",
       "removeAttachment": "Gỡ {label}",
-      "placeholder": "Làm bất cứ điều gì với memrynote… @ để đề cập ghi chú, công việc và sự kiện",
+      "placeholder": "Hỏi, hoặc gõ @ để đề cập",
+      "add": "Thêm vào tin nhắn",
       "send": "Gửi",
       "connectedTools": "Công cụ đã kết nối",
       "connectTool": "Kết nối {tool}",
@@ -431,7 +432,6 @@
         "local": "Cục bộ"
       },
       "access": {
-        "vaultOnly": "Chỉ kho",
         "computerAccess": "Truy cập máy tính"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "Tìm kiếm mô hình…",
         "useCustom": "Dùng “{query}”",
         "localEmpty": "Không tìm thấy mô hình — kiểm tra Cài đặt",
-        "localSetup": "Thiết lập trong Cài đặt…",
         "cliSetup": "Chưa phát hiện — thiết lập trong Cài đặt…",
-        "runtimeUnavailable": "Tác nhân không khả dụng — mở Cài đặt…"
+        "runtimeUnavailable": "Tác nhân không khả dụng — mở Cài đặt…",
+        "addProvider": "Kết nối nhà cung cấp khác"
       },
       "settings": {
         "effort": "Mức nỗ lực"
       },
-      "includeCurrentNote": "Bao gồm ghi chú hiện tại",
       "chooseModel": "Chọn mô hình",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "Trung bình",
           "high": "Cao",
           "extraHigh": "Cực cao",
-          "extraHighDefault": "Cực cao (mặc định)",
           "max": "Tối đa"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "Thấp",
           "medium": "Trung bình",
-          "mediumDefault": "Trung bình (mặc định)",
           "high": "Cao",
           "extraHigh": "Cực cao"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "Mặc định",
           "default": "Độ sâu mặc định",
           "high": "Cao",
           "max": "Tối đa"
         }
-      },
-      "permissions": {
-        "access": "Quyền truy cập"
       },
       "modelSettingsLabel": "Cài đặt mô hình tác nhân: {model}, {settings}",
       "queue": {

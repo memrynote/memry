@@ -4,10 +4,12 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   doesTaskEventAffectCalendar,
+  TASK_FOCUS_RECONCILE_INTERVAL_MS,
   taskKeys,
   useTaskWorkspaceData,
   useTaskWorkspaceMutations
 } from './use-task-queries'
+import { APP_QUERY_DEFAULT_OPTIONS } from '@/lib/query-client-options'
 import { replaceOptimisticTaskInCache } from './task-cache-patch'
 import { tasksService } from '@/services/tasks-service'
 
@@ -309,6 +311,73 @@ describe('useTaskWorkspaceData', () => {
     await waitFor(() =>
       expect(vi.mocked(tasksService.list).mock.calls.length).toBeGreaterThan(callsAfterLoad)
     )
+  })
+
+  it('avoids doubling cold-boot task and project reads when synced-records listener goes live mid-initial-fetch', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const tasksDeferred = Promise.withResolvers<{
+      tasks: ReturnType<typeof makeTask>[]
+      hasMore: boolean
+    }>()
+    const projectsDeferred = Promise.withResolvers<{ projects: unknown[] }>()
+    vi.mocked(tasksService.list).mockReturnValueOnce(tasksDeferred.promise as never)
+    vi.mocked(tasksService.listProjects).mockReturnValueOnce(projectsDeferred.promise as never)
+
+    const { result } = renderHook(() => useTaskWorkspaceData({ enabled: true }), {
+      wrapper: createWrapper(queryClient)
+    })
+
+    // Listener goes live while cold-boot queries are still in flight (no data settled yet).
+    expect(tasksService.list).toHaveBeenCalledTimes(1)
+    expect(tasksService.listProjects).toHaveBeenCalledTimes(1)
+    act(() => mocks.synced?.onListening?.())
+
+    await act(async () => {
+      tasksDeferred.resolve({ tasks: [makeTask()], hasMore: false })
+      projectsDeferred.resolve({ projects: [] })
+    })
+
+    await waitFor(() => expect(result.current.tasks).toHaveLength(1))
+    // Neither query restarted or ran a second full scan.
+    expect(tasksService.list).toHaveBeenCalledTimes(1)
+    expect(tasksService.listProjects).toHaveBeenCalledTimes(1)
+  })
+
+  it('throttles window-focus refetches on production staleTime to prevent Alt-Tab IPC storms', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        ...APP_QUERY_DEFAULT_OPTIONS,
+        queries: { ...APP_QUERY_DEFAULT_OPTIONS.queries, retry: false }
+      }
+    })
+    const { result } = renderHook(() => useTaskWorkspaceData({ enabled: true }), {
+      wrapper: createWrapper(queryClient)
+    })
+
+    await waitFor(() => expect(result.current.tasks).toHaveLength(3))
+    const listCallsAfterLoad = vi.mocked(tasksService.list).mock.calls.length
+    const statusCallsAfterLoad = vi.mocked(tasksService.listStatuses).mock.calls.length
+
+    // Immediate Alt-Tab within TASK_FOCUS_RECONCILE_INTERVAL_MS triggers zero refetches.
+    act(() => focusManager.setFocused(false))
+    act(() => focusManager.setFocused(true))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(tasksService.list).toHaveBeenCalledTimes(listCallsAfterLoad)
+    expect(tasksService.listStatuses).toHaveBeenCalledTimes(statusCallsAfterLoad)
+
+    // After TASK_FOCUS_RECONCILE_INTERVAL_MS elapses, window focus performs the safety-net reconcile.
+    const nowSpy = vi
+      .spyOn(Date, 'now')
+      .mockReturnValue(Date.now() + TASK_FOCUS_RECONCILE_INTERVAL_MS + 1000)
+    try {
+      act(() => focusManager.setFocused(false))
+      act(() => focusManager.setFocused(true))
+      await waitFor(() =>
+        expect(vi.mocked(tasksService.list).mock.calls.length).toBeGreaterThan(listCallsAfterLoad)
+      )
+    } finally {
+      nowSpy.mockRestore()
+    }
   })
 
   it('reads the task list again after a reorder', async () => {

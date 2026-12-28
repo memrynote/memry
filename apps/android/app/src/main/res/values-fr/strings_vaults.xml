@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Coffre sans nom</string>
+    <string name="vaults_blank_name">Coffre sans nom</string>
+    <string name="vaults_loading">Recherche de vos coffres</string>
+    <string name="vaults_opening">Ouverture de %1$s</string>
+    <string name="vaults_choose_title">Choisir un coffre</string>
+    <string name="vaults_choose_detail">Ce compte en contient plusieurs. Memry ouvre celui que vous choisissez sur cet appareil.</string>
+    <string name="vaults_open_click_label">Ouvre ce coffre sur cet appareil.</string>
+    <string name="vaults_empty_title">Votre coffre n\'a pas pu être ouvert</string>
+    <string name="vaults_offline_title">Connectez-vous à Internet pour charger vos coffres</string>
+    <string name="vaults_offline_detail">Cet appareil n’a pas encore de coffre. Memry a besoin d’une connexion pour en télécharger un la première fois.</string>
+    <string name="vaults_unreadable_title">Vos coffres n\'ont pas pu être chargés</string>
+    <string name="vaults_failed_title">Impossible d’ouvrir %1$s</string>
+    <string name="vaults_try_again">Réessayer</string>
+    <string name="vaults_checking">Vérification…</string>
+    <string name="vaults_choose_another">Choisir un autre coffre</string>
+    <string name="vaults_session_expired">Votre session a expiré.</string>
+    <string name="vaults_sign_in_again">Se reconnecter</string>
+    <string name="vaults_removed_detail">Ce coffre a été supprimé de votre compte. Sa copie reste sur cet appareil.</string>
+    <string name="vaults_removed_dismiss">Ignorer</string>
+    <string name="vaults_local_prompt_title">« %1$s » n’est pas dans votre compte</string>
+    <string name="vaults_local_prompt_detail_named_plan">Le coffre « %1$s » sur cet appareil contient des notes qui ne sont pas dans votre compte. Votre forfait %2$s synchronise %3$s, et « %4$s » l’utilise déjà. Rien ne quitte cet appareil tant que vous n’avez pas choisi.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">Le coffre « %1$s » sur cet appareil contient des notes qui ne sont pas dans votre compte. Votre forfait synchronise %2$s, et « %3$s » l’utilise déjà. Rien ne quitte cet appareil tant que vous n’avez pas choisi.</string>
+    <string name="vaults_local_prompt_detail_no_billing">Le coffre « %1$s » sur cet appareil contient des notes qui ne sont pas dans votre compte. Votre forfait n’a pas de place pour un autre coffre synchronisé. Rien ne quitte cet appareil tant que vous n’avez pas choisi.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d coffre</item>
+        <item quantity="many">%1$d coffres</item>
+        <item quantity="other">%1$d coffres</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Fusionner dans « %1$s »</string>
+    <string name="vaults_local_prompt_merge_detail">Ses notes sont déplacées dans « %1$s » et synchronisées avec vos autres appareils.</string>
+    <string name="vaults_local_prompt_keep">Garder sur cet appareil</string>
+    <string name="vaults_local_prompt_keep_detail">Il reste ici et n’est pas synchronisé. Passez-y depuis le sélecteur de coffres.</string>
+    <string name="vaults_local_prompt_plans">Voir les forfaits avec plus de coffres</string>
+    <string name="vaults_local_prompt_not_now">Pas maintenant</string>
+    <string name="vaults_local_card_detail">Ce coffre reste sur cet appareil. Votre forfait %1$s synchronise %2$s, et il est utilisé.</string>
+    <string name="vaults_plans_sheet_title">Forfaits avec plus de coffres</string>
+    <string name="vaults_plans_sheet_detail">Gérez votre forfait dans les Paramètres dès que les forfaits seront disponibles dans cette version, ou sur memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Terminé</string>
+</resources>

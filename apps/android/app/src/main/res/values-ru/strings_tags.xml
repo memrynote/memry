@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">Поиск тегов</string>
+    <string name="tags_empty_title">Нет тегов</string>
+    <string name="tags_empty_body">Здесь пока нет заметок с тегами.</string>
+    <string name="tags_loading">Чтение заметок</string>
+    <string name="tags_no_notes_title">Нет заметок с этим тегом</string>
+    <string name="tags_no_notes_body">На этом устройстве нет заметок с #%1$s.</string>
+    <string name="tags_actions_title">Действия с тегами</string>
+    <string name="tags_new_note_with_tag">Новая заметка с #%1$s</string>
+    <string name="tags_action_style">Изменить цвет и значок</string>
+    <string name="tags_action_merge">Объединить с…</string>
+    <string name="tags_rename_title">Переименовать #%1$s</string>
+    <string name="tags_rename_field_label">Новое имя</string>
+    <string name="tags_delete_title">Удалить #%1$s?</string>
+    <string name="tags_delete_confirm">Удалить тег</string>
+    <string name="tags_merge_title">Объединить #%1$s</string>
+    <string name="tags_merge_into_header">Объединить с</string>
+    <string name="tags_merge_confirm_title">Объединить #%1$s с #%2$s?</string>
+    <string name="tags_merge_confirm_action">Слияние</string>
+    <string name="tags_style_color">Цвет</string>
+    <string name="tags_style_icon">Значок</string>
+    <string name="tags_style_icon_placeholder">Эмодзи</string>
+    <string name="tags_style_no_icon">Нет</string>
+    <string name="tags_style_icon_from_desktop">Значок задан на другом устройстве. Введите эмодзи, чтобы заменить его.</string>
+    <string name="tags_style_icon_footer">Показывается рядом с тегом в заметках, задачах и списке тегов. Общее для ваших устройств.</string>
+    <plurals name="tags_note_count">
+        <item quantity="one">%1$d заметка</item>
+        <item quantity="few">Заметок: %1$d</item>
+        <item quantity="many">Заметок: %1$d</item>
+        <item quantity="other">Заметок: %1$d</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="one">Обновляет его в %1$d элементе.</item>
+        <item quantity="few">Обновляет его во всех %1$d элементах.</item>
+        <item quantity="many">Обновляет его во всех %1$d элементах.</item>
+        <item quantity="other">Обновляет его во всех %1$d элементах.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="one">Он удаляется из %1$d элемента. Элементы останутся.</item>
+        <item quantity="few">Он удаляется из %1$d элементов. Элементы останутся.</item>
+        <item quantity="many">Он удаляется из %1$d элементов. Элементы останутся.</item>
+        <item quantity="other">Он удаляется из %1$d элементов. Элементы останутся.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="one">Его элементы (%1$d) получат выбранный тег. #%2$s удаляется.</item>
+        <item quantity="few">Его элементы (%1$d) получат выбранный тег. #%2$s удаляется.</item>
+        <item quantity="many">Его элементы (%1$d) получат выбранный тег. #%2$s удаляется.</item>
+        <item quantity="other">Его элементы (%1$d) получат выбранный тег. #%2$s удаляется.</item>
+    </plurals>
+</resources>

@@ -113,13 +113,30 @@ extension TasksStore {
         await read { try $0.searchRelated(query: query, limit: limit) } ?? []
     }
 
-    /// Titles for the notes and files a hub shows, keyed by id. The core has
-    /// no per-id resolver for project links, so this reads every live note
-    /// and file the picker could offer (`searchRelated` with an empty query)
-    /// and keys them by id.
-    func linkableTitles() async -> [String: RelatedItemRecord] {
-        let all = await searchLinkable("", limit: UInt32.max)
-        return Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    /// Titles and icons for the notes and files a project hub shows (`links`
+    /// plus optional `homeNoteId`), keyed by id. Resolves only the referenced
+    /// ids by primary key through `resolveRelated` (metadata-only, no CRDT
+    /// replay) instead of fetching every note in the vault.
+    func linkableTitles(
+        for links: [ProjectLinkItem],
+        homeNoteId: String? = nil
+    ) async -> [String: RelatedItemRecord] {
+        var ids: [String] = []
+        var seen = Set<String>()
+        for link in links {
+            // Calendar events are resolved separately via `VaultCalendar`.
+            guard ProjectLinkKind(itemType: link.itemType) != .event else { continue }
+            if seen.insert(link.itemId).inserted {
+                ids.append(link.itemId)
+            }
+        }
+        if let homeNoteId, seen.insert(homeNoteId).inserted {
+            ids.append(homeNoteId)
+        }
+        guard !ids.isEmpty else { return [:] }
+        let targetIds = ids
+        let resolved = await read { try $0.resolveRelated(ids: targetIds) } ?? []
+        return Dictionary(resolved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Links a picked note or file.

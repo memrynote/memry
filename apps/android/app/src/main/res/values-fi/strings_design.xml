@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Takaisin</string>
+    <string name="design_continue_with_google">Jatka Googlella</string>
+    <string name="design_or">TAI</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Kuvake</string>
+    <string name="design_emoji_remove">Poista</string>
+    <string name="design_emoji_search_placeholder">Hae emojia</string>
+    <string name="design_emoji_clear_search">Tyhjennä haku</string>
+    <string name="design_emoji_no_results">Mikään emoji ei vastaa hakua ”%1$s”.</string>
+    <string name="design_emoji_category_people">Hymiöt ja ihmiset</string>
+    <string name="design_emoji_category_nature">Eläimet ja luonto</string>
+    <string name="design_emoji_category_foods">Ruoka ja juoma</string>
+    <string name="design_emoji_category_activity">Toiminta</string>
+    <string name="design_emoji_category_places">Matkailu ja paikat</string>
+    <string name="design_emoji_category_objects">Esineet</string>
+    <string name="design_emoji_category_symbols">Symbolit</string>
+    <string name="design_emoji_category_flags">Liput</string>
+    <string name="design_undo">Kumoa</string>
+    <string name="design_done">Valmis</string>
+    <string name="design_icon_tab_emoji">Emoji</string>
+    <string name="design_icon_tab_icons">Kuvakkeet</string>
+    <string name="design_icon_search_placeholder">Hae kuvakkeita</string>
+    <string name="design_icon_no_results">Yksikään kuvake ei vastaa hakua ”%1$s”.</string>
+    <string name="design_icon_background_title">Taustaväri</string>
+    <string name="design_icon_change_background">Vaihda taustaväri</string>
+    <string name="design_icon_remove">Poista kuvake</string>
+    <string name="design_icon_color_default">Oletusharmaa</string>
+    <string name="design_icon_color_coral">Koralli</string>
+    <string name="design_icon_color_pink">Pinkki</string>
+    <string name="design_icon_color_orchid">Orkidea</string>
+    <string name="design_icon_color_purple">Violetti</string>
+    <string name="design_icon_color_indigo">Indigo</string>
+    <string name="design_icon_color_cobalt">Koboltti</string>
+    <string name="design_icon_color_blue">Sininen</string>
+    <string name="design_icon_color_sky">Taivaansininen</string>
+    <string name="design_icon_color_cyan">Syaani</string>
+    <string name="design_icon_color_teal">Sinivihreä</string>
+    <string name="design_icon_color_emerald">Smaragdi</string>
+    <string name="design_icon_color_green">Vihreä</string>
+    <string name="design_icon_color_lime">Limetti</string>
+    <string name="design_icon_color_yellow">Keltainen</string>
+    <string name="design_icon_color_amber">Meripihka</string>
+    <string name="design_icon_color_orange">Oranssi</string>
+    <string name="design_icon_color_red">Punainen</string>
+</resources>

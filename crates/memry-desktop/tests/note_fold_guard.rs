@@ -38,12 +38,14 @@ async fn sustained_validation_failures_pause_dispatch_and_survive_restart() {
 
     let paused = w.until_status(&id, FoldStatus::Paused).await;
     assert_eq!(paused.pause_reason, Some(PauseReason::Failures));
+    assert_eq!(paused.pause_detail, None);
     assert_eq!(
         w.settled_last_run().await,
         FoldLastRun {
             status: LastRunStatus::Paused,
             note_id: Some(id.clone()),
             pause_reason: Some(PauseReason::Failures),
+            pause_detail: None,
         }
     );
     // Chunks 5..10 were never dispatched.
@@ -120,14 +122,34 @@ async fn quota_or_rate_limit_error_pauses_on_first_failure() {
     let paused = w.until_status(&id, FoldStatus::Paused).await;
     assert_eq!(paused.pause_reason, Some(PauseReason::RateLimit));
     assert_eq!(
+        paused.pause_detail.as_deref(),
+        Some("You've hit your limit · resets 5am")
+    );
+    assert_eq!(
         w.settled_last_run().await,
         FoldLastRun {
             status: LastRunStatus::Paused,
             note_id: Some(id.clone()),
             pause_reason: Some(PauseReason::RateLimit),
+            pause_detail: Some("You've hit your limit · resets 5am".into()),
         }
     );
     assert!(w.fake.runs() <= 4, "chunks 5..8 must never start");
+
+    // Reopening the vault preserves the sanitized usage-limit detail for the UI.
+    w.release_all();
+    w.e.close();
+    w.e.open();
+    let after_restart = w.get(&id).await;
+    assert_eq!(after_restart.status, FoldStatus::Paused);
+    assert_eq!(
+        after_restart.pause_detail.as_deref(),
+        Some("You've hit your limit · resets 5am")
+    );
+    assert_eq!(
+        w.fold.last_run().pause_detail.as_deref(),
+        Some("You've hit your limit · resets 5am")
+    );
 }
 
 /// Wake / note changes while paused do not schedule timers or restart background runs.
@@ -185,6 +207,7 @@ async fn unattended_window_budget_caps_successful_bursts_until_resume() {
             status: LastRunStatus::Paused,
             note_id: Some(id.clone()),
             pause_reason: Some(PauseReason::Budget),
+            pause_detail: None,
         }
     );
 

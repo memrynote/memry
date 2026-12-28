@@ -52,11 +52,22 @@ final class VaultSearchIndex {
     /// The index may be behind: reindex soon.
     func schedule() {
         scheduled?.cancel()
-        scheduled = Task { [debounce] in
+        scheduled = Task { [weak self, debounce] in
             try? await Task.sleep(for: debounce)
             guard !Task.isCancelled else { return }
-            await reindex()
+            await self?.reindex()
         }
+    }
+
+    /// Stops any scheduled or in-flight reindex and clears queued follow-ups so
+    /// switching vaults or signing out drops the old vault's `Search` handle
+    /// without running remaining background batches.
+    func cancel() {
+        again = false
+        scheduled?.cancel()
+        scheduled = nil
+        running?.cancel()
+        running = nil
     }
 
     /// Reindexes now, or once more after the reindex in flight, and returns
@@ -67,7 +78,9 @@ final class VaultSearchIndex {
             await running.value
             return
         }
-        let task = Task { await drain() }
+        let task = Task<Void, Never> { [weak self] in
+            await self?.drain()
+        }
         running = task
         await task.value
     }
@@ -87,20 +100,39 @@ final class VaultSearchIndex {
     private func drain() async {
         var succeeded = false
         repeat {
+            guard !Task.isCancelled else {
+                if running?.isCancelled == true { running = nil }
+                return
+            }
             again = false
             do {
                 try await search.reindex()
+                guard !Task.isCancelled else {
+                    if running?.isCancelled == true { running = nil }
+                    return
+                }
                 succeeded = true
                 failure = nil
+            } catch is CancellationError {
+                if running?.isCancelled == true { running = nil }
+                return
             } catch {
+                guard !Task.isCancelled else {
+                    if running?.isCancelled == true { running = nil }
+                    return
+                }
                 succeeded = false
                 let mapped = ErrorMapping.userFacing(error)
                 Log.storage.error("the search index could not be brought up to date", .code(mapped.code))
                 failure = mapped
             }
-        } while again
+        } while again && !Task.isCancelled
         // In the same main-actor turn as the last check of `again`, so a
         // request arriving now starts a new reindex instead of joining this one.
+        guard !Task.isCancelled else {
+            if running?.isCancelled == true { running = nil }
+            return
+        }
         running = nil
         if succeeded {
             reindexed += 1

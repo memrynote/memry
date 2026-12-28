@@ -15,8 +15,10 @@ struct VaultSettingsScope<Content: View>: View {
     let model: VaultSelectionViewModel
     let tasks: TasksStore?
     var tasksFailed = false
+    var sharedBrowse: VaultBrowseViewModel? = nil
     @ViewBuilder let content: (SettingsContext?, VaultBrowseViewModel?) -> Content
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.requestVaultSync) private var requestVaultSync
     @State private var context: SettingsContext?
     @State private var browse: VaultBrowseViewModel?
     @State private var capture: QuickCapture?
@@ -93,11 +95,13 @@ struct VaultSettingsScope<Content: View>: View {
                     ReminderScheduler.shared.scheduleRefill()
                 }
             }
-            let madeBrowse = VaultBrowseViewModel(
+            let madeBrowse = sharedBrowse ?? VaultBrowseViewModel(
                 vault: vault, executor: .shared, filler: model.filler, store: secureStore,
                 semantic: semanticSearch as? SemanticSearch
             )
-            madeBrowse.requestSync = { tasks.scheduleSync() }
+            if madeBrowse.requestSync == nil {
+                madeBrowse.requestSync = requestVaultSync ?? { tasks.scheduleSync() }
+            }
             browse = madeBrowse
             capture = QuickCapture(vault: vault, secureStore: secureStore, tasks: tasks, inbox: inboxStore, browse: madeBrowse)
             context = made

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">Sve što mislite, na jednom mirnom mjestu.</string>
+    <string name="onboarding_welcome_detail">Bilješke, zadaci i dnevnici koji ostaju vaši. Račun nije potreban – počnite pisati na ovom uređaju.</string>
+    <string name="onboarding_welcome_get_started">Započni</string>
+    <string name="onboarding_welcome_continue">Nastavi</string>
+    <string name="onboarding_welcome_sign_in">Već imate račun? Prijavite se</string>
+    <string name="onboarding_welcome_open_source">Memry je otvorenog koda. Kod možete pročitati bilo kada.</string>
+    <string name="onboarding_trust_title">Kako Memry čuva privatnost</string>
+    <string name="onboarding_trust_detail">Tri stvari koje vrijedi znati prije početka.</string>
+    <string name="onboarding_fact_encrypted_title">Šifrirano prije nego što ode</string>
+    <string name="onboarding_fact_encrypted_detail">Vaš ključ nikad ne stiže do naših poslužitelja pa ne možemo pročitati nijednu bilješku.</string>
+    <string name="onboarding_fact_offline_title">Radi bez signala</string>
+    <string name="onboarding_fact_offline_detail">Sve se prvo sprema na ovom uređaju. Sinkronizacija će nadoknaditi kad se vratite na mrežu.</string>
+    <string name="onboarding_fact_sync_title">Sinkronizacija kad je želite</string>
+    <string name="onboarding_fact_sync_detail">Dodajte račun bilo kada kako bi svi vaši uređaji bili usklađeni.</string>
+    <string name="onboarding_choice_title">Kako želite započeti?</string>
+    <string name="onboarding_choice_detail">Počnite besplatno na ovom uređaju ili donesite trezor koji već imate.</string>
+    <string name="onboarding_choice_local_title">Počni na ovom uređaju</string>
+    <string name="onboarding_choice_free_badge">BESPLATNO</string>
+    <string name="onboarding_choice_local_detail">Bez računa, bez e-pošte. Vaše bilješke ostaju upravo ovdje.</string>
+    <string name="onboarding_choice_sync_title">Prijava i sinkronizacija</string>
+    <string name="onboarding_choice_sync_detail">Nastavite gdje ste stali na drugim uređajima. Sveobuhvatno šifrirano.</string>
+    <string name="onboarding_choice_start_writing">Počni pisati</string>
+    <string name="onboarding_choice_continue">Nastavi</string>
+    <string name="onboarding_choice_footnote">Sinkronizaciju uključite kasnije u Postavkama – ništa se ne gubi.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

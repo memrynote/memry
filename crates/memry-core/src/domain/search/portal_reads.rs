@@ -18,7 +18,7 @@ use crate::api::errors::StorageError;
 use crate::domain::journal_ops::links::id_list;
 use crate::domain::note_list::NoteSort;
 use crate::domain::wiki_target::WikiNames;
-use crate::domain::{note_stats, reads, tag_reads, vault_locks};
+use crate::domain::{reads, tag_reads, vault_locks};
 use crate::portal::{extract_anchor, list_doc_blocks, strip_anchor};
 
 use super::{HitKind, NOTES_RANK, failed, links::target_id, note_kind};
@@ -224,8 +224,8 @@ fn candidates(
 ) -> Result<Vec<String>, StorageError> {
     let tagged = match tag {
         Some(tag) => {
-            let files = note_stats::file_tags(index)?;
-            let tagged = tag_reads::tagged(data, &files, tag, false, NoteSort::Modified, false)?;
+            let tagged =
+                tag_reads::tagged_indexed(data, index, tag, false, NoteSort::Modified, false)?;
             Some(
                 tagged
                     .notes

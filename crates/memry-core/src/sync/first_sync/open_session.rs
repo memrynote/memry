@@ -20,11 +20,14 @@ impl Drop for OpenSession {
         let Some(bootstrap) = self.0.take() else {
             return;
         };
+        let Some(session) = bootstrap.take_session_for_close() else {
+            return;
+        };
         match tokio::runtime::Handle::try_current() {
             Ok(runtime) => {
                 let unfinished = CloseUnfinished;
                 runtime.spawn(async move {
-                    bootstrap.close().await;
+                    bootstrap.close_session(session).await;
                     std::mem::forget(unfinished);
                 });
             }

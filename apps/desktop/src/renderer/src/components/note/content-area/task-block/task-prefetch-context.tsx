@@ -17,12 +17,8 @@ import {
   type Task
 } from '@/services/tasks-service'
 import type { TaskParents } from '../hooks/task-block-marquee-indent'
-import { useTasksOptional } from '@/contexts/tasks'
-import {
-  loadNoteTaskProjectContext,
-  resolveNoteTaskProjectId,
-  type NoteTaskProjectContext
-} from '@/lib/note-task-project'
+import { useTaskProjectDefinitionsOptional } from '@/contexts/tasks'
+import { loadNoteProjectIds, resolveNoteTaskProjectId } from '@/lib/note-task-project'
 import { createLogger } from '@/lib/logger'
 import { ACTIVE_TASK_REMINDERS, useReminders } from '@/hooks/use-reminders'
 import { useTaskPreferences } from '@/hooks/use-task-preferences'
@@ -31,10 +27,7 @@ const log = createLogger('TaskPrefetch')
 
 const EMPTY_REMINDER_TASK_IDS: ReadonlySet<string> = new Set()
 
-const EMPTY_PROJECT_CONTEXT: NoteTaskProjectContext = {
-  noteProjectIds: [],
-  settingsDefaultProjectId: null
-}
+const EMPTY_NOTE_PROJECT_IDS: string[] = []
 
 interface TaskPrefetchValue {
   /** 'loading' until the note's linked tasks have been fetched (or failed). */
@@ -105,10 +98,9 @@ export function TaskPrefetchProvider({
 }): ReactElement {
   const [tasksById, setTasksById] = useState<Map<string, Task>>(() => new Map())
   const [status, setStatus] = useState<'loading' | 'ready'>('loading')
-  const [projectContext, setProjectContext] =
-    useState<NoteTaskProjectContext>(EMPTY_PROJECT_CONTEXT)
+  const [noteProjectIds, setNoteProjectIds] = useState<string[]>(EMPTY_NOTE_PROJECT_IDS)
   const [prevNoteId, setPrevNoteId] = useState(noteId)
-  const tasksCtx = useTasksOptional()
+  const projects = useTaskProjectDefinitionsOptional()
   // A ref so Tab over several rows in one pass reads the parents it just set.
   const parentsRef = useRef<Map<string, string | null>>(new Map())
   const [parentsVersion, setParentsVersion] = useState(0)
@@ -137,7 +129,7 @@ export function TaskPrefetchProvider({
   if (noteId !== prevNoteId) {
     setPrevNoteId(noteId)
     setTasksById(new Map())
-    setProjectContext(EMPTY_PROJECT_CONTEXT)
+    setNoteProjectIds(EMPTY_NOTE_PROJECT_IDS)
     setStatus(noteId ? 'loading' : 'ready')
   }
 
@@ -168,16 +160,15 @@ export function TaskPrefetchProvider({
     }
   }, [noteId])
 
-  // The note's project links and the settings default, the two note-scoped
-  // halves of where a new task block would land. Read here rather than per
-  // block so N drafts cost one pair of IPC calls.
+  // The note's project links; paired below with the cached task settings default
+  // so N mounted editors/cards share one settings read instead of N.
   useEffect(() => {
     if (!noteId) return undefined
 
     let cancelled = false
     const load = (): void => {
-      void loadNoteTaskProjectContext(noteId).then((context) => {
-        if (!cancelled) setProjectContext(context)
+      void loadNoteProjectIds(noteId).then((ids) => {
+        if (!cancelled) setNoteProjectIds(ids)
       })
     }
     load()
@@ -193,11 +184,19 @@ export function TaskPrefetchProvider({
     }
   }, [noteId])
 
-  const projects = tasksCtx?.projects
+  const { settings: taskSettings, isLoading: taskSettingsLoading } = useTaskPreferences()
+  const nestedSubtasks = !taskSettingsLoading && taskSettings.nestedSubtasks
+
   const draftProjectId = useMemo(
     () =>
-      noteId ? resolveNoteTaskProjectId({ ...projectContext, projects: projects ?? [] }) : null,
-    [noteId, projectContext, projects]
+      noteId
+        ? resolveNoteTaskProjectId({
+            noteProjectIds,
+            settingsDefaultProjectId: taskSettings.defaultProjectId,
+            projects: projects ?? []
+          })
+        : null,
+    [noteId, noteProjectIds, taskSettings.defaultProjectId, projects]
   )
 
   const { reminders } = useReminders(ACTIVE_TASK_REMINDERS)
@@ -208,9 +207,6 @@ export function TaskPrefetchProvider({
         : EMPTY_REMINDER_TASK_IDS,
     [reminders]
   )
-
-  const { settings: taskSettings, isLoading: taskSettingsLoading } = useTaskPreferences()
-  const nestedSubtasks = !taskSettingsLoading && taskSettings.nestedSubtasks
 
   const value = useMemo<TaskPrefetchValue>(
     () => ({

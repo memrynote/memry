@@ -86,15 +86,17 @@ const boundFrame: FrameSceneElement = {
 function fakeApi(initial: FrameSceneElement[], selectedElementIds: Record<string, boolean> = {}) {
   const listeners = new Set<() => void>()
   const scene = { elements: initial as readonly FrameSceneElement[] }
+  const appState = {
+    isLoading: false,
+    scrollX: 0,
+    scrollY: 0,
+    zoom: { value: 1 },
+    selectedElementIds
+  }
+  const getAppState = vi.fn(() => appState)
   const api = {
     getSceneElementsIncludingDeleted: () => scene.elements,
-    getAppState: () => ({
-      isLoading: false,
-      scrollX: 0,
-      scrollY: 0,
-      zoom: { value: 1 },
-      selectedElementIds
-    }),
+    getAppState,
     onChange: (listener: () => void) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -112,7 +114,12 @@ function fakeApi(initial: FrameSceneElement[], selectedElementIds: Record<string
       for (const listener of listeners) listener()
     })
   }
-  return { api, scene, commit }
+  const fireChange = (): void => {
+    act(() => {
+      for (const listener of listeners) listener()
+    })
+  }
+  return { api, appState, getAppState, scene, commit, fireChange }
 }
 
 function mount(
@@ -309,5 +316,118 @@ describe('CanvasFrameLayer', () => {
     // Laying out is not a drop: nothing is written to notes.
     expect(mocks.apply).not.toHaveBeenCalled()
     expect(mocks.toast.success).toHaveBeenCalledTimes(1)
+  })
+
+  it('repositions all frame chips on pan/zoom with one getAppState read per commit and without rescanning', async () => {
+    const f1: FrameSceneElement = {
+      ...boundFrame,
+      id: 'f1',
+      x: 100,
+      y: 50,
+      width: 200,
+      height: 150
+    }
+    const f2: FrameSceneElement = {
+      ...boundFrame,
+      id: 'f2',
+      x: 500,
+      y: 120,
+      width: 300,
+      height: 200
+    }
+    const f3: FrameSceneElement = {
+      ...boundFrame,
+      id: 'f3',
+      x: 900,
+      y: 200,
+      width: 100,
+      height: 100
+    }
+    const { appState, getAppState, fireChange } = mount([f1, f2, f3])
+    await flush()
+
+    getAppState.mockClear()
+    appState.scrollX = -40
+    appState.scrollY = 20
+    appState.zoom = { value: 2 }
+    fireChange()
+
+    // Synchronous positionChips reads getAppState() ONCE for all 3 chips.
+    expect(getAppState).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('canvas-frame-chip-f1').style.transform).toBe(
+      'translate(520px, 140px) translate(-100%, calc(-100% - 6px))'
+    )
+    expect(screen.getByTestId('canvas-frame-chip-f2').style.transform).toBe(
+      'translate(1520px, 280px) translate(-100%, calc(-100% - 6px))'
+    )
+    expect(screen.getByTestId('canvas-frame-chip-f3').style.transform).toBe(
+      'translate(1920px, 440px) translate(-100%, calc(-100% - 6px))'
+    )
+
+    // rAF process() runs once and skips React re-renders (only 1 more getAppState read).
+    await flush()
+    expect(getAppState).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows and hides the Categorize chip when selectedElementIds changes on the same elements array', async () => {
+    const plain: FrameSceneElement = { ...boundFrame, id: 'f1', customData: null, name: null }
+    const { appState, fireChange } = mount([plain], true, {})
+    await flush()
+    expect(screen.queryByTestId('canvas-frame-chip-f1')).toBeNull()
+
+    appState.selectedElementIds = { f1: true }
+    fireChange()
+    await flush()
+    expect(screen.getByTestId('canvas-frame-chip-f1')).toBeInTheDocument()
+
+    appState.selectedElementIds = {}
+    fireChange()
+    await flush()
+    expect(screen.queryByTestId('canvas-frame-chip-f1')).toBeNull()
+  })
+
+  it('tracks an in-place frame drag and updates the chip transform', async () => {
+    const dragged: FrameSceneElement = { ...boundFrame, id: 'f1', x: 100, y: 50, width: 200 }
+    const { fireChange } = mount([dragged])
+    await flush()
+
+    dragged.x = 350
+    dragged.y = 90
+    fireChange()
+    await flush()
+
+    expect(screen.getByTestId('canvas-frame-chip-f1').style.transform).toBe(
+      'translate(550px, 90px) translate(-100%, calc(-100% - 6px))'
+    )
+  })
+
+  it('updates cardCount and handles membership on in-place card frameId and delete mutations on the same elements array', async () => {
+    const c1 = card('c1', 'f1')
+    const c2 = card('c2', null)
+    const { fireChange } = mount([c1, c2, boundFrame])
+    await flush()
+    expect(screen.getByTestId('canvas-frame-chip-f1').textContent).toContain('"count":1')
+
+    // In-place removal from frame on the same array reference
+    c1.frameId = null
+    fireChange()
+    await flush()
+    expect(screen.getByTestId('canvas-frame-chip-f1').textContent).toContain('"count":0')
+    expect(mocks.toast).toHaveBeenCalledTimes(1)
+
+    // In-place assignment into frame on the same array reference
+    c2.frameId = 'f1'
+    fireChange()
+    await flush()
+    expect(screen.getByTestId('canvas-frame-chip-f1').textContent).toContain('"count":1')
+    expect(mocks.apply).toHaveBeenCalledWith({ entityType: 'note', entityId: 'n-c2' }, tag)
+
+    // In-place deletion of card inside frame updates chip count without offering removal
+    mocks.toast.mockClear()
+    c2.isDeleted = true
+    fireChange()
+    await flush()
+    expect(screen.getByTestId('canvas-frame-chip-f1').textContent).toContain('"count":0')
+    expect(mocks.toast).not.toHaveBeenCalled()
   })
 })

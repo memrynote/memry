@@ -38,6 +38,9 @@ pub enum PauseReason {
     Budget,
 }
 
+/// Maximum character length of a sanitized backend limit message surfaced in UI.
+const MAX_PAUSE_DETAIL_CHARS: usize = 200;
+
 /// Persisted pause record; cleared only by explicit resume/retry or switching the agent/setting.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,6 +49,9 @@ pub struct PauseState {
     pub reason: PauseReason,
     pub note_id: Option<String>,
     pub paused_at: i64,
+    /// Sanitized single-line provider message for [`PauseReason::RateLimit`]; `None` otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 /// Configurable limits for [`FoldGuard`]; production uses [`Default`], tests inject smaller caps.
@@ -128,6 +134,78 @@ const QUOTA_OR_AUTH_MARKERS: [&str; 29] = [
     "not logged in",
 ];
 
+const BACKEND_ERROR_PREFIXES: [&str; 4] = [
+    "claude_cli failed:",
+    "codex_cli failed:",
+    "antigravity_cli failed:",
+    "local_openai_compatible failed:",
+];
+
+fn strip_ansi_and_controls(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' && chars.peek() == Some(&'[') {
+            chars.next();
+            while let Some(&c) = chars.peek() {
+                if (' '..='?').contains(&c) {
+                    chars.next();
+                    continue;
+                }
+                if ('@'..='~').contains(&c) {
+                    chars.next();
+                }
+                break;
+            }
+            continue;
+        }
+        if !ch.is_control() || ch.is_whitespace() {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// Turns a raw backend quota/limit error into a concise single-line user-facing message.
+pub fn sanitize_limit_detail(error: &str) -> Option<String> {
+    let mut rest = error.trim_start();
+    for prefix in BACKEND_ERROR_PREFIXES {
+        if rest
+            .get(..prefix.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+        {
+            rest = &rest[prefix.len()..];
+            break;
+        }
+    }
+    let mut first_non_empty: Option<String> = None;
+    let mut matched: Option<String> = None;
+    for raw_line in rest.lines() {
+        let stripped = strip_ansi_and_controls(raw_line);
+        let collapsed = stripped
+            .split_whitespace()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        if collapsed.is_empty() {
+            continue;
+        }
+        if classify_failure(&collapsed) == FailureKind::QuotaOrAuth {
+            matched = Some(collapsed);
+            break;
+        }
+        if first_non_empty.is_none() {
+            first_non_empty = Some(collapsed);
+        }
+    }
+    let cleaned = matched.or(first_non_empty)?;
+    if cleaned.chars().count() <= MAX_PAUSE_DETAIL_CHARS {
+        return Some(cleaned);
+    }
+    let truncated: String = cleaned.chars().take(MAX_PAUSE_DETAIL_CHARS - 1).collect();
+    Some(format!("{}…", truncated.trim_end()))
+}
+
 pub fn classify_failure(error: &str) -> FailureKind {
     let lower = error.to_ascii_lowercase();
     if QUOTA_OR_AUTH_MARKERS
@@ -207,11 +285,10 @@ impl FoldGuard {
         self.persisted_pause().is_some()
     }
 
-    /// Returns the pause reason when paused for `model_id`.
-    pub fn paused_for(&self, model_id: &str) -> Option<PauseReason> {
+    /// Returns the active pause state when paused for `model_id`.
+    pub fn paused_for(&self, model_id: &str) -> Option<&PauseState> {
         self.pause_state()
             .filter(|state| state.model_id == model_id)
-            .map(|state| state.reason)
     }
 
     /// Restores persisted pause state on vault open / restart.
@@ -293,6 +370,7 @@ impl FoldGuard {
                 reason: PauseReason::Budget,
                 note_id,
                 paused_at: now_ms,
+                detail: None,
             };
             self.breaker = Breaker::Paused(state.clone());
             return Err(state);
@@ -339,6 +417,7 @@ impl FoldGuard {
                 reason: PauseReason::RateLimit,
                 note_id,
                 paused_at: now_ms,
+                detail: sanitize_limit_detail(error),
             };
             self.breaker = Breaker::Paused(state.clone());
             return Some(state);
@@ -350,6 +429,7 @@ impl FoldGuard {
                     reason: PauseReason::Failures,
                     note_id,
                     paused_at: now_ms,
+                    detail: None,
                 };
                 self.breaker = Breaker::Paused(state.clone());
                 Some(state)
@@ -364,6 +444,7 @@ impl FoldGuard {
                         reason: PauseReason::Failures,
                         note_id,
                         paused_at: now_ms,
+                        detail: None,
                     };
                     self.breaker = Breaker::Paused(state.clone());
                     Some(state)
@@ -390,7 +471,12 @@ pub fn load_pause(settings: &SettingsService, vault: &OpenVault) -> Option<Pause
         }
     };
     match serde_json::from_str::<PauseState>(&raw) {
-        Ok(state) => Some(state),
+        Ok(mut state) => {
+            if state.reason != PauseReason::RateLimit {
+                state.detail = None;
+            }
+            Some(state)
+        }
         Err(error) => {
             tracing::warn!(
                 scope = SCOPE,
@@ -422,143 +508,5 @@ pub fn persist_pause(settings: &SettingsService, vault: &OpenVault, state: Optio
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn consecutive_failures_degrade_concurrency_then_trip_breaker() {
-        let mut guard = FoldGuard::default();
-        assert_eq!(guard.effective_concurrency(4), 4);
-        assert!(
-            guard
-                .on_failure("invalid json", "claude_cli:default", Some("n1".into()), 1)
-                .is_none()
-        );
-        assert_eq!(guard.effective_concurrency(4), 1);
-        assert!(
-            guard
-                .on_failure(
-                    "schema mismatch",
-                    "claude_cli:default",
-                    Some("n1".into()),
-                    2
-                )
-                .is_none()
-        );
-        let paused = guard
-            .on_failure(
-                "schema mismatch",
-                "claude_cli:default",
-                Some("n1".into()),
-                3,
-            )
-            .expect("trips on third consecutive failure");
-        assert_eq!(paused.reason, PauseReason::Failures);
-        assert_eq!(guard.effective_concurrency(4), 0);
-        assert_eq!(
-            guard.paused_for("claude_cli:default"),
-            Some(PauseReason::Failures)
-        );
-        assert_eq!(guard.paused_for("codex_cli:default"), None);
-    }
-
-    #[test]
-    fn quota_and_auth_errors_trip_immediately_without_false_positives_on_column_429() {
-        assert_eq!(
-            classify_failure("model reply is not JSON: expected value at line 1 column 429"),
-            FailureKind::Other
-        );
-        for msg in [
-            "claude_cli failed: You've hit your limit · resets 5am",
-            "codex_cli failed: HTTP 429 Too Many Requests",
-            "antigravity_cli failed: quota exhausted",
-            "local_openai_compatible failed: 401 Unauthorized",
-            "local_openai_compatible failed: Forbidden",
-            "local_openai_compatible failed: Payment Required",
-            "codex_cli failed: usage limit reached",
-        ] {
-            let mut guard = FoldGuard::default();
-            let paused = guard
-                .on_failure(msg, "m", None, 10)
-                .unwrap_or_else(|| panic!("expected immediate pause for: {msg}"));
-            assert_eq!(paused.reason, PauseReason::RateLimit, "{msg}");
-        }
-    }
-
-    #[test]
-    fn probing_after_failure_pause_resets_budget_repauses_on_failure_and_recovers_on_success() {
-        let mut guard = FoldGuard::new(FoldLimits {
-            consecutive_failure_limit: 3,
-            window_chunk_limit: 2,
-            budget_window: Duration::from_secs(60),
-        });
-        // Exhaust window before tripping on failures, then verify resume resets the window so the
-        // probe actually runs instead of bouncing immediately into Budget.
-        assert!(guard.try_consume_budget(1_000, "m", None).is_ok());
-        assert!(guard.try_consume_budget(2_000, "m", None).is_ok());
-        guard.restore_pause(PauseState {
-            model_id: "m".into(),
-            reason: PauseReason::Failures,
-            note_id: Some("n1".into()),
-            paused_at: 3_000,
-        });
-        assert!(!guard.resume());
-        assert!(guard.has_persisted_pause());
-        assert_eq!(guard.effective_concurrency(4), 1);
-        assert!(guard.try_consume_budget(3_100, "m", None).is_ok());
-
-        let repaused = guard
-            .on_failure("still invalid", "m", Some("n1".into()), 3_200)
-            .expect("repauses immediately on probe failure");
-        assert_eq!(repaused.reason, PauseReason::Failures);
-
-        assert!(!guard.resume());
-        assert!(guard.on_success(), "probe success clears persistence");
-        assert!(!guard.has_persisted_pause());
-        assert_eq!(guard.effective_concurrency(4), 4);
-    }
-
-    #[test]
-    fn budget_window_caps_unattended_starts_and_expires_after_window() {
-        let mut guard = FoldGuard::new(FoldLimits {
-            consecutive_failure_limit: 3,
-            window_chunk_limit: 2,
-            budget_window: Duration::from_secs(60),
-        });
-        assert!(
-            guard
-                .try_consume_budget(1_000, "m", Some("n1".into()))
-                .is_ok()
-        );
-        assert!(
-            guard
-                .try_consume_budget(2_000, "m", Some("n1".into()))
-                .is_ok()
-        );
-        let paused = guard
-            .try_consume_budget(3_000, "m", Some("n1".into()))
-            .expect_err("third start in window pauses");
-        assert_eq!(paused.reason, PauseReason::Budget);
-        // In-flight success after budget pause must not silently unpause.
-        assert!(!guard.on_success());
-        assert!(guard.is_paused());
-        // Explicit resume clears budget window immediately.
-        assert!(guard.resume());
-        assert!(
-            guard
-                .try_consume_budget(4_000, "m", Some("n1".into()))
-                .is_ok()
-        );
-        // Window expiration frees slots without tripping.
-        assert!(
-            guard
-                .try_consume_budget(65_000, "m", Some("n1".into()))
-                .is_ok()
-        );
-        assert!(
-            guard
-                .try_consume_budget(66_000, "m", Some("n1".into()))
-                .is_ok()
-        );
-    }
-}
+#[path = "guard_tests.rs"]
+mod tests;

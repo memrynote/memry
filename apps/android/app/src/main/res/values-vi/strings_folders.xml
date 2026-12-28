@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Thư mục có tên trống</string>
+    <string name="folders_view_options">Tùy chọn hiển thị</string>
+    <string name="folders_sort_by">Sắp xếp theo</string>
+    <string name="folders_group_by">Nhóm theo</string>
+    <string name="folders_group_none">Không có</string>
+    <string name="folders_group_date">Ngày</string>
+    <string name="folders_bucket_today">Hôm nay</string>
+    <string name="folders_bucket_yesterday">Hôm qua</string>
+    <string name="folders_bucket_previous_week">7 ngày trước</string>
+    <string name="folders_bucket_previous_month">30 ngày trước</string>
+    <string name="folders_bucket_older">Cũ hơn</string>
+    <string name="folders_bucket_undated">Không có ngày</string>
+    <string name="folders_empty_title">Thư mục này trống</string>
+    <string name="folders_empty_body">Thư mục này không có ghi chú hay thư mục nào trên thiết bị này.</string>
+    <string name="folders_missing_title">Thư mục này không có trong kho này</string>
+    <string name="folders_missing_body">Có thể nó đã bị xóa, hoặc thiết bị này không có bản ghi về nó.</string>
+    <string name="folders_name_field_label">Tên</string>
+    <string name="folders_new_inside_place">Bên trong %1$s.</string>
+    <string name="folders_rename_dialog_title">Đổi tên thư mục</string>
+    <string name="folders_action_expand_subfolders">Mở rộng thư mục con</string>
+    <string name="folders_action_collapse_subfolders">Thu gọn thư mục con</string>
+    <string name="folders_action_move_to">Di chuyển thư mục đến</string>
+    <string name="folders_action_delete">Xóa thư mục</string>
+    <string name="folders_delete_dialog_title">Xóa %1$s?</string>
+    <string name="folders_delete_empty_message">Ghi chú sẽ bị xóa khỏi mọi thiết bị trong tài khoản này.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="other">%1$d ghi chú trong đó cũng bị xóa theo, trên mọi thiết bị trong tài khoản này.</item>
+    </plurals>
+</resources>

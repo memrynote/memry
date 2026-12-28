@@ -37,8 +37,12 @@ export interface ScenePersisterOptions {
   save: (scene: string) => Promise<string | void>
   /** Idle time after the last change before a save runs. */
   debounceMs: number
-  /** Baseline for dedupe: the scene as last loaded/persisted. */
-  lastSavedScene: string
+  /**
+   * Baseline for dedupe: the scene as last loaded/persisted. May be passed as a
+   * lazy getter so mount does not pay `JSON.parse` + `JSON.stringify` until a
+   * save actually runs.
+   */
+  lastSavedScene: string | (() => string)
   /** Called when a save fails. The change stays pending and is retried on the next flush/save. */
   onError?: (error: unknown) => void
 }
@@ -103,7 +107,9 @@ export interface ScenePersister {
 
 export function createScenePersister(options: ScenePersisterOptions): ScenePersister {
   const { serialize, signature, save, debounceMs, onError } = options
-  let lastSaved = options.lastSavedScene
+  let lastSavedGetter: (() => string) | null =
+    typeof options.lastSavedScene === 'function' ? options.lastSavedScene : null
+  let lastSaved: string = typeof options.lastSavedScene === 'string' ? options.lastSavedScene : ''
   // Null means "no signature corresponds to what is on disk yet", so the first
   // persist after mount always serializes. It only advances after the scene is
   // known to be on disk (saved, or byte-identical to what is stored), which is
@@ -112,6 +118,14 @@ export function createScenePersister(options: ScenePersisterOptions): ScenePersi
   let timer: ReturnType<typeof setTimeout> | null = null
   // Serializes saves so a flush during an in-flight debounced save waits for it.
   let chain: Promise<void> = Promise.resolve()
+
+  const resolveLastSaved = (): string => {
+    if (lastSavedGetter !== null) {
+      lastSaved = lastSavedGetter()
+      lastSavedGetter = null
+    }
+    return lastSaved
+  }
 
   const persist = async (): Promise<void> => {
     const currentSignature = signature?.() ?? null
@@ -122,11 +136,12 @@ export function createScenePersister(options: ScenePersisterOptions): ScenePersi
     if (scene === null) {
       return
     }
-    if (scene === lastSaved) {
+    if (scene === resolveLastSaved()) {
       lastSignature = currentSignature
       return
     }
     lastSaved = (await save(scene)) ?? scene
+    lastSavedGetter = null
     lastSignature = currentSignature
   }
 
@@ -164,6 +179,7 @@ export function createScenePersister(options: ScenePersisterOptions): ScenePersi
     },
     rebase: (scene): void => {
       lastSaved = scene
+      lastSavedGetter = null
       lastSignature = null
     }
   }
