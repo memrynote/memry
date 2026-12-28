@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { CalendarChannels } from './ipc-channels.ts'
 import { CalendarEventColorSchema, type CalendarEventColor } from './calendar-colors.ts'
+import { UtcTimestampSchema } from './utc-timestamp.ts'
 
 export { CalendarChannels }
 
@@ -48,8 +49,8 @@ export const CreateCalendarEventSchema = z.object({
   title: z.string().min(1).max(200),
   description: z.string().max(5000).optional().nullable(),
   location: z.string().max(500).optional().nullable(),
-  startAt: z.iso.datetime(),
-  endAt: z.iso.datetime().optional().nullable(),
+  startAt: UtcTimestampSchema,
+  endAt: UtcTimestampSchema.optional().nullable(),
   timezone: z.string().min(1).default('UTC'),
   isAllDay: z.boolean().default(false),
   recurrenceRule: JsonRecordSchema.optional().nullable(),
@@ -64,8 +65,8 @@ export const UpdateCalendarEventSchema = z.object({
   title: z.string().min(1).max(200).optional(),
   description: z.string().max(5000).optional().nullable(),
   location: z.string().max(500).optional().nullable(),
-  startAt: z.iso.datetime().optional(),
-  endAt: z.iso.datetime().optional().nullable(),
+  startAt: UtcTimestampSchema.optional(),
+  endAt: UtcTimestampSchema.optional().nullable(),
   timezone: z.string().min(1).optional(),
   isAllDay: z.boolean().optional(),
   recurrenceRule: JsonRecordSchema.optional().nullable(),
@@ -84,7 +85,7 @@ export const CalendarEventOccurrenceScopeSchema = z.enum(['this', 'following', '
 /** One occurrence of a series, named by the series id and its original start. */
 const CalendarEventOccurrenceRefSchema = z.object({
   seriesId: z.string().min(1),
-  originalStartTime: z.iso.datetime(),
+  originalStartTime: UtcTimestampSchema,
   scope: CalendarEventOccurrenceScopeSchema
 })
 
@@ -134,8 +135,8 @@ export const ListLinkedNotesSchema = z.object({
 })
 
 export const GetCalendarRangeSchema = z.object({
-  startAt: z.iso.datetime(),
-  endAt: z.iso.datetime(),
+  startAt: UtcTimestampSchema,
+  endAt: UtcTimestampSchema,
   includeUnselectedSources: z.boolean().default(false),
   // true = completed tasks stay in the range, flagged `task.isCompleted`, for
   // the calendar page to draw faded. Omitted = open tasks only, as every other
@@ -892,7 +893,7 @@ export const DismissCalendarEventAlertSchema = z.object({
 
 export const SnoozeCalendarEventAlertSchema = z.object({
   alertKey: z.string().min(1),
-  snoozeUntil: z.iso.datetime()
+  snoozeUntil: UtcTimestampSchema
 })
 
 export type DismissCalendarEventAlertInput = z.infer<typeof DismissCalendarEventAlertSchema>

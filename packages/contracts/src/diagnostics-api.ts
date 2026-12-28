@@ -6,6 +6,7 @@ import {
   TelemetryRuntimeSchema,
   TelemetrySyncStateSchema
 } from './telemetry-api'
+import { UtcTimestampSchema } from './utc-timestamp'
 
 const SAFE_TOKEN = /^(?!.*@)(?!.*:\/\/)(?!.*[/\\]).{1,64}$/
 const UUID_SHAPED_VALUE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
@@ -28,7 +29,7 @@ export const DiagnosticTriggerSchema = z.object({
 })
 
 export const DiagnosticLogLineSchema = z.object({
-  ts: z.iso.datetime(),
+  ts: UtcTimestampSchema,
   level: z.enum(['info', 'warn', 'error']),
   scope: SafeToken,
   action: SafeToken.optional(),
