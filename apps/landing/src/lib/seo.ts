@@ -131,6 +131,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Insert an equation block with /math in a desktop note, enter LaTeX, and reopen the typeset formula to edit its source.',
     path: '/features/write-equations-in-latex'
   },
+  moveBlocksWithinANote: {
+    title: 'Move blocks within a note — memrynote desktop guide',
+    description:
+      'Drag a block to a new position inside a memrynote desktop note, then reopen the note to check the saved order.',
+    path: '/features/move-blocks-within-a-note'
+  },
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',
     description:

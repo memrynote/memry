@@ -477,6 +477,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes'
   },
   {
+    id: 'move-blocks-within-a-note',
+    title: 'Move blocks within a note',
+    description:
+      'Drag a paragraph, heading or list item to a new position in the same desktop note.',
+    pillar: 'notes',
+    guide: '/features/move-blocks-within-a-note'
+  },
+  {
     id: 'multi-device-crdt-sync',
     title: 'Multi-device CRDT sync',
     description:

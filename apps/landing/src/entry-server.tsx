@@ -21,6 +21,7 @@ import { CalloutsPage } from '@/pages/Callouts'
 import { CreateToggleListPage } from '@/pages/CreateToggleList'
 import { ArrangeBlocksInColumnsPage } from '@/pages/ArrangeBlocksInColumns'
 import { WriteEquationsInLatexPage } from '@/pages/WriteEquationsInLatex'
+import { MoveBlocksWithinANotePage } from '@/pages/MoveBlocksWithinANote'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { JournalFeaturePage } from '@/pages/Journal'
@@ -113,6 +114,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/create-a-toggle-list': () => <CreateToggleListPage />,
   '/features/arrange-blocks-in-columns': () => <ArrangeBlocksInColumnsPage />,
   '/features/write-equations-in-latex': () => <WriteEquationsInLatexPage />,
+  '/features/move-blocks-within-a-note': () => <MoveBlocksWithinANotePage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/journal': () => <JournalFeaturePage />,
