@@ -68,6 +68,7 @@ fun NotesRootScreen(
 
     val canWrite = store.writer != null
     val outline = (phase as? BrowsePhase.Ready)?.outline
+    val expandedSet = remember(expandedPaths) { expandedPaths.toSet() }
     val activeNote = remember(outline, activeNoteId) {
         activeNoteId?.let { id -> outline?.allNotes?.firstOrNull { it.id == id } }
     }
@@ -127,7 +128,7 @@ fun NotesRootScreen(
             collectionsCollapsed = collectionsCollapsed,
             bookmarksCollapsed = bookmarksCollapsed,
             tagsCollapsed = tagsCollapsed,
-            expandedSet = expandedPaths.toSet(),
+            expandedSet = expandedSet,
             selectedFolder = selectedFolder,
             canWrite = canWrite,
             detailFor = { id, dark, accent -> store.detail(id, dark, accent) },

@@ -3,9 +3,19 @@ package com.memrynote.app.core.text
 import android.icu.text.Collator
 import android.icu.text.RuleBasedCollator
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 object NameOrder {
-    val finder: Comparator<String> by lazy { buildFinderComparator() }
+    internal class LocaleComparatorCache(private val builder: (Locale) -> Comparator<String>) {
+        private val byLocale = ConcurrentHashMap<Locale, Comparator<String>>()
+
+        fun forLocale(locale: Locale): Comparator<String> = byLocale.computeIfAbsent(locale, builder)
+    }
+
+    private val finderCache = LocaleComparatorCache(::buildFinderComparator)
+
+    val finder: Comparator<String> =
+        Comparator { a, b -> finderFor(Locale.getDefault()).compare(a, b) }
 
     /**
      * Pure-JVM natural/case-insensitive comparator used as fallback on JVM unit tests
@@ -14,10 +24,15 @@ object NameOrder {
     val naturalJvm: Comparator<String> =
         Comparator { left, right -> compareNatural(left, right) }
 
-    private fun buildFinderComparator(): Comparator<String> {
+    internal fun finderFor(locale: Locale = Locale.getDefault()): Comparator<String> = finderCache.forLocale(locale)
+
+    internal fun resolve(comparator: Comparator<String>, locale: Locale = Locale.getDefault()): Comparator<String> =
+        if (comparator === finder) finderFor(locale) else comparator
+
+    private fun buildFinderComparator(locale: Locale): Comparator<String> {
         val icu =
             try {
-                val base = Collator.getInstance(Locale.getDefault()) as? RuleBasedCollator
+                val base = Collator.getInstance(locale) as? RuleBasedCollator
                 base?.cloneAsThawed()?.apply {
                     strength = Collator.SECONDARY
                     setNumericCollation(true)
