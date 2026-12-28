@@ -342,6 +342,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // H
   {
+    id: 'highlight-important-text-with-callouts',
+    title: 'Highlight important text with callouts',
+    description:
+      'Use /callout to set a warning, tip or instruction apart in a desktop note without retyping it.',
+    pillar: 'notes',
+    guide: '/features/highlight-important-text-with-callouts'
+  },
+  {
     id: 'home-dashboard',
     title: 'Home dashboard',
     description:

@@ -120,6 +120,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/CreateAndEditTable'), 'CreateAndEditTablePage')
   },
   {
+    path: '/features/highlight-important-text-with-callouts',
+    Component: lazyPage(() => import('@/pages/Callouts'), 'CalloutsPage')
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },
