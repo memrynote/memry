@@ -1,17 +1,42 @@
-import { useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  defaultRangeExtractor,
+  useVirtualizer,
+  type Range,
+  type Rect,
+  type Virtualizer
+} from '@tanstack/react-virtual'
 import type { TaskFilterRule } from '@memry/domain-tasks/filtering'
 import { foldTag } from '@memry/shared/tag-fold'
 import { useT } from '@memry/i18n/renderer'
-import { Picker } from '@/components/ui/picker'
+import { Picker, usePickerContext } from '@/components/ui/picker'
 import { priorityConfig, type Priority, type Task } from '@/data/task-model'
 import { dueDateFilterLabel, type Project } from '@/data/tasks-data'
 import type { TaskNoteIndex } from '@/lib/task-note-index'
 import { isValuelessOp } from '@/lib/task-filter-rules'
+import {
+  createObserveScrollElementRect,
+  getRootFontScale,
+  measureVirtualElement,
+  useSearchScrollReset,
+  useVirtualFocusRequest,
+  useVirtualRowKeyboardNav
+} from '@/components/tasks/virtual-picker-utils'
+import { cn } from '@/lib/utils'
 import { TagPanel } from '../filter-panels/tag-panel'
 import { LocationPanel } from '../filter-panels/location-panel'
 import { ruleValueLabels } from './rule-labels'
 
 const K = 'filters.advanced'
+
+export const RULE_VALUE_VIRTUALIZE_THRESHOLD = 30
+const RULE_OPTION_ROW_HEIGHT_PX = 28
+const RULE_OPTION_SECTION_HEIGHT_PX = 24
+const RULE_OPTION_LIST_PADDING_PX = 4
+const RULE_OPTION_VIRTUAL_OVERSCAN = 4
+const RULE_OPTION_INITIAL_RECT: Rect = { width: 232, height: 288 }
+
+const observeRuleOptionScrollRect = createObserveScrollElementRect(RULE_OPTION_INITIAL_RECT)
 
 const PRIORITIES: readonly Priority[] = ['urgent', 'high', 'medium', 'low', 'none']
 const DUE_VALUES = [
@@ -50,6 +75,8 @@ export function RuleValue({
   const { t } = useT('tasks')
   const [open, setOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
+
+  const options = useMemo(() => optionsFor(rule.field, projects, t), [rule.field, projects, t])
 
   if (isValuelessOp(rule.op)) {
     return <div className="h-[26px] flex-1 rounded-[5px] bg-muted/40" />
@@ -140,7 +167,6 @@ export function RuleValue({
   }
 
   const single = rule.field === 'repeat' || rule.field === 'hasTime'
-  const options = optionsFor(rule, projects, t)
   const selected: string[] =
     rule.field === 'repeat' || rule.field === 'hasTime' ? rule.values.slice(0, 1) : rule.values
 
@@ -184,26 +210,7 @@ export function RuleValue({
       <Picker.Trigger asChild>{trigger}</Picker.Trigger>
       <Picker.Content width={240} align="start">
         {options.length > 6 && <Picker.Search placeholder={t(`${K}.values.pick`)} />}
-        <Picker.List filterByLabel>
-          {options.map((option) =>
-            option.section ? (
-              <div
-                key={option.value}
-                className="px-2 pb-0.5 pt-2 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground"
-              >
-                {option.label}
-              </div>
-            ) : (
-              <Picker.Item
-                key={option.value}
-                value={option.value}
-                label={option.label}
-                indicator={single ? 'check' : 'checkbox'}
-                indicatorColor={option.color}
-              />
-            )
-          )}
-        </Picker.List>
+        <RuleValueOptionList options={options} single={single} />
         {rule.field === 'due' && rule.values.includes('custom') && (
           <Picker.Footer>
             <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
@@ -234,12 +241,253 @@ interface ValueOption {
   section?: boolean
 }
 
+function filterValueOptions(
+  options: readonly ValueOption[],
+  searchQuery: string
+): readonly ValueOption[] {
+  const query = searchQuery.trim().toLowerCase()
+  if (!query) return options
+
+  const result: ValueOption[] = []
+  let pendingSection: ValueOption | null = null
+  for (const option of options) {
+    if (option.section) {
+      pendingSection = option
+      continue
+    }
+    if (option.label.toLowerCase().includes(query)) {
+      if (pendingSection) {
+        result.push(pendingSection)
+        pendingSection = null
+      }
+      result.push(option)
+    }
+  }
+  return result
+}
+
+interface VirtualizedRuleValueOptionsProps {
+  options: readonly ValueOption[]
+  single: boolean
+  searchQuery: string
+  scrollRef: React.RefObject<HTMLDivElement | null>
+  resetScrollOnMount: boolean
+}
+
+function VirtualizedRuleValueOptions({
+  options,
+  single,
+  searchQuery,
+  scrollRef,
+  resetScrollOnMount
+}: VirtualizedRuleValueOptionsProps): React.JSX.Element {
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  const getScrollElement = useCallback(() => scrollRef.current, [scrollRef])
+  const getInitialOffset = useCallback(
+    () => (resetScrollOnMount ? 0 : (scrollRef.current?.scrollTop ?? 0)),
+    [resetScrollOnMount, scrollRef]
+  )
+
+  const { rowKeys, keyIndexMap, virtualIndexByKey } = useMemo(() => {
+    const keys: string[] = []
+    const byKey = new Map<string, number>()
+    const virtualByKey = new Map<string, number>()
+    for (let i = 0; i < options.length; i++) {
+      const option = options[i]
+      if (option.section) continue
+      byKey.set(option.value, keys.length)
+      keys.push(option.value)
+      virtualByKey.set(option.value, i)
+    }
+    return { rowKeys: keys, keyIndexMap: byKey, virtualIndexByKey: virtualByKey }
+  }, [options])
+
+  const { rowHeightPx, sectionHeightPx, listPaddingPx } = useMemo(() => {
+    const scale = getRootFontScale()
+    return {
+      rowHeightPx: Math.round(RULE_OPTION_ROW_HEIGHT_PX * scale),
+      sectionHeightPx: Math.round(RULE_OPTION_SECTION_HEIGHT_PX * scale),
+      listPaddingPx: Math.round(RULE_OPTION_LIST_PADDING_PX * scale)
+    }
+  }, [])
+
+  const estimateSize = useCallback(
+    (index: number) => (options[index]?.section ? sectionHeightPx : rowHeightPx),
+    [options, sectionHeightPx, rowHeightPx]
+  )
+  const getItemKey = useCallback((index: number) => options[index]?.value ?? index, [options])
+  const measureElement = useCallback(
+    (
+      element: Element,
+      entry: ResizeObserverEntry | undefined,
+      instance: Virtualizer<HTMLDivElement, Element>
+    ) => measureVirtualElement(element, entry, instance, estimateSize),
+    [estimateSize]
+  )
+
+  const [focusRequest, setFocusRequest] = useVirtualFocusRequest(searchQuery)
+  const focusedVirtualIndex = focusRequest.key
+    ? (virtualIndexByKey.get(focusRequest.key) ?? -1)
+    : -1
+
+  const rangeExtractor = useCallback(
+    (range: Range) => {
+      const base = defaultRangeExtractor(range)
+      if (
+        focusedVirtualIndex < 0 ||
+        focusedVirtualIndex >= options.length ||
+        base.includes(focusedVirtualIndex)
+      ) {
+        return base
+      }
+      return [...base, focusedVirtualIndex].toSorted((a, b) => a - b)
+    },
+    [focusedVirtualIndex, options.length]
+  )
+
+  // oxlint-disable-next-line react/incompatible-library -- @tanstack/react-virtual returns stateful virtualizer methods
+  const virtualizer = useVirtualizer({
+    count: options.length,
+    getScrollElement,
+    estimateSize,
+    getItemKey,
+    measureElement,
+    overscan: RULE_OPTION_VIRTUAL_OVERSCAN,
+    rangeExtractor,
+    scrollMargin: listPaddingPx,
+    scrollPaddingStart: listPaddingPx,
+    scrollPaddingEnd: listPaddingPx,
+    initialRect: RULE_OPTION_INITIAL_RECT,
+    initialOffset: getInitialOffset,
+    observeElementRect: observeRuleOptionScrollRect
+  })
+
+  useVirtualRowKeyboardNav({
+    containerRef,
+    scrollRef,
+    rowKeys,
+    keyIndexMap,
+    virtualIndexByKey,
+    dataKeyAttr: 'data-rule-option-key',
+    searchQuery,
+    virtualizer,
+    focusRequest,
+    setFocusRequest
+  })
+
+  const prevQueryRef = useRef(searchQuery)
+  useLayoutEffect(() => {
+    if (prevQueryRef.current === searchQuery) return
+    prevQueryRef.current = searchQuery
+    virtualizer.scrollToOffset(0)
+  }, [searchQuery, virtualizer])
+
+  return (
+    <div
+      ref={containerRef}
+      data-testid="rule-value-virtual-list"
+      className="relative w-full shrink-0"
+      style={{ height: `${virtualizer.getTotalSize()}px` }}
+    >
+      {virtualizer.getVirtualItems().map((virtualRow) => {
+        const option = options[virtualRow.index]
+        if (!option) return null
+        const selectablePos = option.section ? -1 : (keyIndexMap.get(option.value) ?? -1)
+
+        return (
+          <div
+            key={option.value}
+            data-index={virtualRow.index}
+            ref={virtualizer.measureElement}
+            className="absolute top-0 start-0 end-0"
+            style={{
+              transform: `translateY(${virtualRow.start - virtualizer.options.scrollMargin}px)`
+            }}
+          >
+            {option.section ? (
+              <div className="px-2 pb-0.5 pt-2 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
+                {option.label}
+              </div>
+            ) : (
+              <Picker.Item
+                value={option.value}
+                label={option.label}
+                indicator={single ? 'check' : 'checkbox'}
+                indicatorColor={option.color}
+                className="w-full"
+                aria-setsize={rowKeys.length}
+                aria-posinset={selectablePos + 1}
+                data-rule-option-key={option.value}
+              />
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function RuleValueOptionList({
+  options,
+  single
+}: {
+  options: readonly ValueOption[]
+  single: boolean
+}): React.JSX.Element {
+  const { searchQuery } = usePickerContext()
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const visibleOptions = useMemo(
+    () => filterValueOptions(options, searchQuery),
+    [options, searchQuery]
+  )
+  const isVirtualized = visibleOptions.length >= RULE_VALUE_VIRTUALIZE_THRESHOLD
+  const resetScrollOnMount = useSearchScrollReset(scrollRef, searchQuery, isVirtualized)
+
+  if (visibleOptions.length === 0) {
+    return <Picker.Empty />
+  }
+
+  return (
+    <Picker.List ref={scrollRef} className={cn(isVirtualized && 'max-h-72')}>
+      {isVirtualized ? (
+        <VirtualizedRuleValueOptions
+          options={visibleOptions}
+          single={single}
+          searchQuery={searchQuery}
+          scrollRef={scrollRef}
+          resetScrollOnMount={resetScrollOnMount}
+        />
+      ) : (
+        visibleOptions.map((option) =>
+          option.section ? (
+            <div
+              key={option.value}
+              className="px-2 pb-0.5 pt-2 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground"
+            >
+              {option.label}
+            </div>
+          ) : (
+            <Picker.Item
+              key={option.value}
+              value={option.value}
+              label={option.label}
+              indicator={single ? 'check' : 'checkbox'}
+              indicatorColor={option.color}
+            />
+          )
+        )
+      )}
+    </Picker.List>
+  )
+}
+
 function optionsFor(
-  rule: TaskFilterRule,
+  field: TaskFilterRule['field'],
   projects: readonly Project[],
   t: (key: string) => string
 ): ValueOption[] {
-  switch (rule.field) {
+  switch (field) {
     case 'priority':
       return PRIORITIES.map((p) => ({
         value: p,

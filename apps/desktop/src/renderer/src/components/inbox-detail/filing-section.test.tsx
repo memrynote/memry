@@ -1,12 +1,12 @@
 import { commands } from '../../../../generated/bindings'
-import { act, renderHook, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { notesService } from '@/services/notes-service'
 import { renderWithProviders } from '@tests/utils/render'
 
 import { AISettingsProvider } from '@/contexts/ai-settings-context'
-import { FilingSection, useFilingState } from './filing-section'
+import { FilingSection, FILING_FOLDER_VIRTUALIZE_THRESHOLD, useFilingState } from './filing-section'
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({
@@ -24,7 +24,16 @@ vi.mock('sonner', () => ({
 vi.mock('@/components/ui/popover', () => ({
   Popover: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   PopoverTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  PopoverContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>
+  PopoverContent: ({
+    children,
+    onKeyDown
+  }: {
+    children: React.ReactNode
+    onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>
+  }) => (
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- test double forwards popover key handling
+    <div onKeyDown={onKeyDown}>{children}</div>
+  )
 }))
 
 vi.mock('@/components/filing/tag-autocomplete', () => ({
@@ -473,5 +482,102 @@ describe('FilingSection', () => {
     act(() => result.current.resetFilingState())
     expect(result.current.tags).toEqual([])
     expect(result.current.canFile).toBe(false)
+  })
+
+  it('virtualizes large vault folder lists, supports search narrowing, and handles keyboard nav past viewport', async () => {
+    const folders = Array.from({ length: 200 }, (_, i) => ({
+      path: `Folder-${String(i).padStart(3, '0')}`,
+      iconColor: null,
+      icon: null
+    }))
+    vi.mocked(commands.notesGetFolders).mockResolvedValue(folders)
+    vi.mocked(commands.inboxGetSuggestions).mockResolvedValue({ suggestions: [] })
+
+    const onFolderSelect = vi.fn()
+
+    renderWithProviders(
+      <FilingSection
+        item={item}
+        selectedFolder={{ id: 'Folder-000', name: 'Folder-000', path: 'Folder-000' }}
+        tags={[]}
+        linkedNotes={[]}
+        onFolderSelect={onFolderSelect}
+        onTagsChange={vi.fn()}
+        onLinkedNotesChange={vi.fn()}
+      />
+    )
+
+    const virtualList = await screen.findByTestId('filing-folder-picker-virtual')
+    const mountedRows = virtualList.querySelectorAll('[data-index]')
+    expect(mountedRows.length).toBeGreaterThan(0)
+    expect(mountedRows.length).toBeLessThan(FILING_FOLDER_VIRTUALIZE_THRESHOLD)
+    expect(mountedRows[0].className).toContain('start-0')
+    expect(mountedRows[0].className).toContain('end-0')
+
+    // ArrowUp wraps to the final off-screen folder (Folder-199), Enter selects it.
+    const searchInput = screen.getByPlaceholderText('searchOrCreateFolder')
+    fireEvent.keyDown(searchInput, { key: 'ArrowUp' })
+    expect(screen.getByRole('button', { name: 'Folder-199' })).toBeInTheDocument()
+    fireEvent.keyDown(searchInput, { key: 'Enter' })
+    expect(onFolderSelect).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'Folder-199', path: 'Folder-199' })
+    )
+
+    // Search narrows below threshold and selects matching folder on click.
+    onFolderSelect.mockClear()
+    await userEvent.type(searchInput, 'Folder-137')
+    expect(screen.queryByTestId('filing-folder-picker-virtual')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Folder-137' }))
+    expect(onFolderSelect).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'Folder-137', path: 'Folder-137' })
+    )
+  })
+
+  it('ignores modified arrow keys and does not hijack Enter on focused folder buttons', async () => {
+    vi.mocked(commands.notesGetFolders).mockResolvedValue([
+      { path: 'Alpha', iconColor: null, icon: null },
+      { path: 'Beta', iconColor: null, icon: null }
+    ])
+    vi.mocked(commands.inboxGetSuggestions).mockResolvedValue({ suggestions: [] })
+
+    const onFolderSelect = vi.fn()
+
+    renderWithProviders(
+      <FilingSection
+        item={item}
+        selectedFolder={{ id: 'Alpha', name: 'Alpha', path: 'Alpha' }}
+        tags={[]}
+        linkedNotes={[]}
+        onFolderSelect={onFolderSelect}
+        onTagsChange={vi.fn()}
+        onLinkedNotesChange={vi.fn()}
+      />
+    )
+
+    const betaButtons = await screen.findAllByRole('button', { name: 'Beta' })
+    const searchInput = screen.getByPlaceholderText('searchOrCreateFolder')
+    // Cmd+ArrowDown must not be intercepted
+    const metaDown = new KeyboardEvent('keydown', {
+      key: 'ArrowDown',
+      metaKey: true,
+      bubbles: true,
+      cancelable: true
+    })
+    searchInput.dispatchEvent(metaDown)
+    expect(metaDown.defaultPrevented).toBe(false)
+
+    // Activate first item via ArrowDown, then move focus to Beta button and press Enter:
+    // popover must NOT hijack Enter away from the focused button.
+    fireEvent.keyDown(searchInput, { key: 'ArrowDown' })
+    const betaButton = betaButtons[betaButtons.length - 1]
+    betaButton.focus()
+    const enterEvent = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true
+    })
+    betaButton.dispatchEvent(enterEvent)
+    expect(enterEvent.defaultPrevented).toBe(false)
+    expect(onFolderSelect).not.toHaveBeenCalled()
   })
 })

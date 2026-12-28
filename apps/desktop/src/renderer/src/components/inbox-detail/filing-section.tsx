@@ -4,16 +4,18 @@
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import { Folder, Sparkles, Loader2, Check, Search, Plus, Image as ImageIcon } from '@/lib/icons'
+import { Sparkles, Image as ImageIcon } from '@/lib/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useT } from '@memry/i18n/renderer'
 import { toast } from 'sonner'
 
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Input } from '@/components/ui/input'
 import { TagAutocomplete } from '@/components/filing/tag-autocomplete'
-import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { LinkInput } from './link-input'
+import {
+  FilingFolderPicker,
+  FILING_FOLDER_VIRTUALIZE_THRESHOLD,
+  type SuggestedFolder
+} from './filing-folder-picker'
 import { DRAWER_ROW, DrawerSectionHeading } from '@/components/tasks/drawer-section'
 import { cn } from '@/lib/utils'
 import { confidenceBand } from '@/lib/confidence-band'
@@ -34,8 +36,7 @@ function normalizeFolderPath(folderPath: string): string {
 // Filing section can work with either full or list item types
 type FilingItem = InboxItem | InboxItemListItem
 
-// Extended folder type with AI metadata
-type SuggestedFolder = FolderType & { aiConfidence?: number; aiReason?: string }
+export { FILING_FOLDER_VIRTUALIZE_THRESHOLD }
 
 // =============================================================================
 // Types
@@ -363,189 +364,26 @@ export const FilingSection = ({
 
       {showFolderPicker && (
         <>
-          <Popover
+          <FilingFolderPicker
             open={showAllFolders}
-            onOpenChange={(open) => {
-              setShowAllFolders(open)
-              if (!open) setFolderSearch('')
-            }}
-          >
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                title={t('detail.fileTo')}
-                aria-label={`${t('detail.fileTo')}: ${displayPath}`}
-                className="flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-start text-[13px] leading-[18px] transition-colors hover:bg-surface-active/60 focus-visible:bg-surface-active/60 focus-visible:outline-none data-[state=open]:bg-surface-active/60"
-              >
-                {displayFolder?.icon ? (
-                  <NoteIconDisplay
-                    value={displayFolder.icon}
-                    badge
-                    iconColor={displayFolder.iconColor}
-                    badgeClassName="size-[18px] rounded-[5px] text-[11px]"
-                  />
-                ) : (
-                  <Folder className="size-3.5 shrink-0 text-text-tertiary" aria-hidden="true" />
-                )}
-                <span className="flex min-w-0 flex-1 items-baseline gap-1">
-                  {folderParent && (
-                    <span className="min-w-0 truncate text-text-tertiary">{folderParent} /</span>
-                  )}
-                  <span className="shrink-0 truncate font-medium text-text-primary">
-                    {folderLeaf}
-                  </span>
-                </span>
-                {isLoadingAISuggestions ? (
-                  <Loader2
-                    className="size-3 shrink-0 animate-spin text-text-tertiary"
-                    aria-hidden="true"
-                  />
-                ) : hasAISuggestions ? (
-                  <Sparkles
-                    className="size-3 shrink-0 text-[var(--tint)]"
-                    aria-label={t('detail.ai')}
-                  />
-                ) : null}
-              </button>
-            </PopoverTrigger>
-            <PopoverContent
-              className="w-[var(--radix-popover-trigger-width)] p-0 rounded-md bg-[var(--popover)] border-border shadow-[0_8px_24px_rgba(0,0,0,0.25)]"
-              align="start"
-              sideOffset={4}
-            >
-              {/* Search */}
-              <div className="flex items-center py-2 px-3 gap-2 border-b border-border/40">
-                <Search className="size-3.5 text-muted-foreground/40 shrink-0" />
-                <Input
-                  placeholder={t('detail.searchOrCreateFolder')}
-                  value={folderSearch}
-                  onChange={(e) => setFolderSearch(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && canCreateFolder) {
-                      e.preventDefault()
-                      void handleCreateFolder()
-                    }
-                  }}
-                  className="h-5 p-0 border-0 bg-transparent text-[13px] leading-5 text-foreground placeholder:text-muted-foreground/30 focus-visible:border-transparent focus-visible:ring-0 shadow-none"
-                  // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus moves here only after an explicit user action opens this editor/dialog/search field
-                  autoFocus
-                />
-              </div>
-
-              <div className="max-h-56 overflow-y-auto">
-                {/* Suggested */}
-                {suggestedFolders.length > 0 && !folderSearch.trim() && (
-                  <div className="flex flex-col py-1">
-                    <span className="text-[11px] leading-4 text-text-tertiary px-3 py-1">
-                      {t('detail.suggested')}
-                    </span>
-                    {suggestedFolders.map((folder) => {
-                      const isSelected = selectedFolder?.id === folder.id
-                      return (
-                        <button
-                          type="button"
-                          key={folder.id || 'root-suggested'}
-                          onClick={() => {
-                            onFolderSelect(folder)
-                            setShowAllFolders(false)
-                          }}
-                          className={cn(
-                            'flex items-center gap-2 rounded-sm py-1.5 px-3 mx-1 text-start transition-colors',
-                            isSelected ? 'bg-[var(--tint)]/[0.05]' : 'hover:bg-foreground/[0.03]'
-                          )}
-                        >
-                          {folder.icon ? (
-                            <NoteIconDisplay
-                              value={folder.icon}
-                              badge
-                              iconColor={folder.iconColor}
-                              badgeClassName="size-[18px] rounded-[5px] text-[11px]"
-                            />
-                          ) : (
-                            <Folder className="size-3.5 shrink-0 text-[var(--tint)]" />
-                          )}
-                          <span className="text-[13px] leading-4 text-foreground truncate grow">
-                            {folder.path
-                              ? folder.path.replace(/\//g, ' / ')
-                              : t('detail.notesRoot')}
-                          </span>
-                          {isSelected && <Check className="size-3 shrink-0 text-[var(--tint)]" />}
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-
-                {/* All folders */}
-                <div
-                  className={cn(
-                    'flex flex-col py-1',
-                    suggestedFolders.length > 0 &&
-                      !folderSearch.trim() &&
-                      'border-t border-border/40'
-                  )}
-                >
-                  {canCreateFolder && (
-                    <button
-                      type="button"
-                      onClick={() => void handleCreateFolder()}
-                      disabled={isCreatingFolder}
-                      className="flex items-center gap-2 py-1.5 px-3 mx-1 text-start transition-colors hover:bg-[var(--tint)]/[0.06] rounded-sm disabled:opacity-50"
-                    >
-                      {isCreatingFolder ? (
-                        <Loader2 className="size-3.5 shrink-0 text-[var(--tint)] animate-spin" />
-                      ) : (
-                        <Plus className="size-3.5 shrink-0 text-[var(--tint)]" />
-                      )}
-                      <span className="text-[13px] leading-4 text-[var(--tint)]">
-                        {t('detail.createFolder', { name: trimmedSearch })}
-                      </span>
-                    </button>
-                  )}
-                  {filteredFolders.length === 0 && !canCreateFolder ? (
-                    <p className="text-xs text-muted-foreground text-center py-3">
-                      {t('empty.noFolders')}
-                    </p>
-                  ) : filteredFolders.length === 0 ? null : (
-                    filteredFolders.map((folder) => {
-                      const isSelected = selectedFolder?.id === folder.id
-                      return (
-                        <button
-                          type="button"
-                          key={folder.id}
-                          onClick={() => {
-                            onFolderSelect(folder)
-                            setShowAllFolders(false)
-                          }}
-                          className={cn(
-                            'flex items-center gap-2 rounded-sm py-1.5 px-3 mx-1 text-start transition-colors',
-                            isSelected ? 'bg-foreground/[0.03]' : 'hover:bg-foreground/[0.03]'
-                          )}
-                        >
-                          {folder.icon ? (
-                            <NoteIconDisplay
-                              value={folder.icon}
-                              badge
-                              iconColor={folder.iconColor}
-                              badgeClassName="size-[18px] rounded-[5px] text-[11px]"
-                            />
-                          ) : (
-                            <Folder className="size-3.5 shrink-0 text-muted-foreground" />
-                          )}
-                          <span className="grow text-[13px] leading-4 text-foreground truncate">
-                            {folder.path ? folder.path.replace(/\//g, ' / ') : folder.name}
-                          </span>
-                          {isSelected && (
-                            <Check className="size-3 shrink-0 text-muted-foreground" />
-                          )}
-                        </button>
-                      )
-                    })
-                  )}
-                </div>
-              </div>
-            </PopoverContent>
-          </Popover>
+            onOpenChange={setShowAllFolders}
+            displayFolder={displayFolder}
+            displayPath={displayPath}
+            folderParent={folderParent}
+            folderLeaf={folderLeaf}
+            isLoadingAISuggestions={isLoadingAISuggestions}
+            hasAISuggestions={hasAISuggestions}
+            folderSearch={folderSearch}
+            onFolderSearchChange={setFolderSearch}
+            suggestedFolders={suggestedFolders}
+            filteredFolders={filteredFolders}
+            selectedFolder={selectedFolder}
+            canCreateFolder={canCreateFolder}
+            trimmedSearch={trimmedSearch}
+            isCreatingFolder={isCreatingFolder}
+            onCreateFolder={handleCreateFolder}
+            onFolderSelect={onFolderSelect}
+          />
 
           {folderChips.length > 0 && (
             <div className="flex flex-wrap gap-1 ps-[34px] pe-2 pb-1">
