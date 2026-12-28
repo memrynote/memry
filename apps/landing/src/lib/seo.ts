@@ -113,6 +113,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Turn a paragraph into a callout in a desktop note, change it to a Warning, and fold or reopen it without losing the text.',
     path: '/features/highlight-important-text-with-callouts'
   },
+  createToggleList: {
+    title: 'Create a toggle list — memrynote desktop guide',
+    description:
+      'Insert a toggle list with /toggle in a desktop note, add details under its label, and collapse it to keep the main plan visible.',
+    path: '/features/create-a-toggle-list'
+  },
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',
     description:

@@ -124,6 +124,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/Callouts'), 'CalloutsPage')
   },
   {
+    path: '/features/create-a-toggle-list',
+    Component: lazyPage(() => import('@/pages/CreateToggleList'), 'CreateToggleListPage')
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },
