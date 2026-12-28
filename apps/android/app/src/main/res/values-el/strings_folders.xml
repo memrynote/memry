@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Φάκελος χωρίς όνομα</string>
+    <string name="folders_view_options">Επιλογές προβολής</string>
+    <string name="folders_sort_by">Ταξινόμηση κατά</string>
+    <string name="folders_group_by">Ομαδοποίηση κατά</string>
+    <string name="folders_group_none">Κανένα</string>
+    <string name="folders_group_date">Ημερομηνία</string>
+    <string name="folders_bucket_today">Σήμερα</string>
+    <string name="folders_bucket_yesterday">Χθες</string>
+    <string name="folders_bucket_previous_week">Προηγούμενες 7 ημέρες</string>
+    <string name="folders_bucket_previous_month">Προηγούμενες 30 ημέρες</string>
+    <string name="folders_bucket_older">Παλαιότερα</string>
+    <string name="folders_bucket_undated">Χωρίς ημερομηνία</string>
+    <string name="folders_empty_title">Αυτός ο φάκελος είναι κενός</string>
+    <string name="folders_empty_body">Δεν περιέχει σημειώσεις ούτε φακέλους σε αυτή τη συσκευή.</string>
+    <string name="folders_missing_title">Αυτός ο φάκελος δεν βρίσκεται σε αυτό το θησαυροφυλάκιο</string>
+    <string name="folders_missing_body">Μπορεί να έχει αφαιρεθεί ή αυτή η συσκευή δεν έχει εγγραφή του.</string>
+    <string name="folders_name_field_label">Όνομα</string>
+    <string name="folders_new_inside_place">Μέσα σε %1$s.</string>
+    <string name="folders_rename_dialog_title">Μετονομασία φακέλου</string>
+    <string name="folders_action_expand_subfolders">Ανάπτυξη υποφακέλων</string>
+    <string name="folders_action_collapse_subfolders">Σύμπτυξη υποφακέλων</string>
+    <string name="folders_action_move_to">Μετακίνηση φακέλου σε</string>
+    <string name="folders_action_delete">Διαγραφή φακέλου</string>
+    <string name="folders_delete_dialog_title">Διαγραφή του «%1$s»;</string>
+    <string name="folders_delete_empty_message">Αφαιρείται από κάθε συσκευή αυτού του λογαριασμού.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">Η %1$d σημείωσή του διαγράφεται μαζί του, σε κάθε συσκευή αυτού του λογαριασμού.</item>
+        <item quantity="other">Οι %1$d σημειώσεις του διαγράφονται μαζί του, σε κάθε συσκευή αυτού του λογαριασμού.</item>
+    </plurals>
+</resources>

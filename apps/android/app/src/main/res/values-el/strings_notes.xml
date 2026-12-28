@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Ανάγνωση αυτού του θησαυροφυλακίου</string>
+    <string name="notes_empty_title">Δεν υπάρχουν σημειώσεις σε αυτό το θησαυροφυλάκιο</string>
+    <string name="notes_empty_body">Αυτή η συσκευή δεν περιέχει ακόμη σημειώσεις ή φακέλους για αυτό το θησαυροφυλάκιο.</string>
+    <string name="notes_try_again">Δοκιμάστε ξανά</string>
+    <string name="notes_untitled">Σημείωση χωρίς τίτλο</string>
+    <string name="notes_bookmark_untitled">Χωρίς τίτλο</string>
+    <string name="notes_section_collections">Συλλογές</string>
+    <string name="notes_section_bookmarks">Σελιδοδείκτες</string>
+    <string name="notes_section_tags">Ετικέτες</string>
+    <string name="notes_unplaced_header">Εκτός της λίστας φακέλων</string>
+    <string name="notes_unplaced_footer">Αυτές οι σημειώσεις βρίσκονται σε φακέλους για τους οποίους το θησαυροφυλάκιο δεν έχει εγγραφή.</string>
+    <string name="notes_sort_by">Ταξινόμηση κατά</string>
+    <string name="notes_sort_folders_caption">Οι φάκελοι μένουν σε σειρά Α → Ω σε κάθε λειτουργία χρόνου.</string>
+    <string name="notes_sort_name_asc">Όνομα Α → Ω</string>
+    <string name="notes_sort_name_desc">Όνομα Ω → Α</string>
+    <string name="notes_sort_modified_desc">Τροποποίηση: νεότερα πρώτα</string>
+    <string name="notes_sort_modified_asc">Τροποποίηση: παλαιότερα πρώτα</string>
+    <string name="notes_sort_created_desc">Δημιουργία: νεότερα πρώτα</string>
+    <string name="notes_sort_created_asc">Δημιουργία: παλαιότερα πρώτα</string>
+    <string name="notes_row_style_header">Εμφάνιση σημειώσεων ως</string>
+    <string name="notes_row_style_compact">Συμπαγής</string>
+    <string name="notes_row_style_detailed">Λεπτομερής</string>
+    <string name="notes_more_actions">Περισσότερα</string>
+    <string name="notes_action_search">Αναζήτηση</string>
+    <string name="notes_create_new_note">Νέα σημείωση</string>
+    <string name="notes_create_new_folder">Νέος φάκελος</string>
+    <string name="notes_create_from_template">Από πρότυπο…</string>
+    <string name="notes_new_folder_root_place">Στην κορυφή αυτού του θησαυροφυλακίου.</string>
+    <string name="notes_state_expanded">Αναπτυγμένο</string>
+    <string name="notes_state_collapsed">Συμπτυγμένο</string>
+    <string name="notes_action_open_folder">Άνοιγμα φακέλου</string>
+    <string name="notes_action_rename">Μετονομασία</string>
+    <string name="notes_action_move_to_folder">Μετακίνηση σε φάκελο</string>
+    <string name="notes_action_set_icon">Ορισμός εικονιδίου</string>
+    <string name="notes_action_remove_icon">Αφαίρεση εικονιδίου</string>
+    <string name="notes_action_share_copy">Κοινή χρήση αντιγράφου</string>
+    <string name="notes_action_delete">Διαγραφή</string>
+    <string name="notes_action_delete_note">Διαγραφή σημείωσης</string>
+    <string name="notes_move_top_of_vault">Κορυφή του θησαυροφυλακίου</string>
+    <string name="notes_rename_dialog_title">Μετονομασία σημείωσης</string>
+    <string name="notes_rename_field_label">Τίτλος</string>
+    <string name="notes_rename_dialog_message">Μια σημείωση χωρίς τίτλο εμφανίζεται με την ημερομηνία της μέχρι να αποκτήσει τίτλο.</string>
+    <string name="notes_delete_dialog_title">Διαγραφή αυτής της σημείωσης;</string>
+    <string name="notes_delete_dialog_message">Αφαιρείται από κάθε συσκευή αυτού του λογαριασμού. Ούτε οι άλλες συσκευές σας κρατούν αντίγραφο.</string>
+    <string name="notes_dialog_save">Αποθήκευση</string>
+    <string name="notes_dialog_cancel">Ακύρωση</string>
+    <string name="notes_dialog_create">Δημιουργία</string>
+    <string name="notes_dialog_keep">Διατήρηση</string>
+    <string name="notes_dialog_ok">OK</string>
+    <string name="notes_bookmarks_search_placeholder">Αναζήτηση σελιδοδεικτών</string>
+    <string name="notes_bookmarks_empty_title">Δεν υπάρχουν σελιδοδείκτες</string>
+    <string name="notes_bookmarks_empty_body">Οι σελιδοδείκτες που δημιουργείτε στις άλλες συσκευές σας εμφανίζονται εδώ.</string>
+    <string name="notes_search_no_results_title">Δεν υπάρχουν αποτελέσματα για «%1$s»</string>
+    <string name="notes_search_no_results_body">Ελέγξτε την ορθογραφία ή δοκιμάστε μια νέα αναζήτηση.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="one">Εμφάνιση %1$d σελιδοδείκτη</item>
+        <item quantity="other">Εμφάνιση και των %1$d σελιδοδεικτών</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="one">Εμφάνιση %1$d ετικέτας</item>
+        <item quantity="other">Εμφάνιση και των %1$d ετικετών</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="one">%1$s, %2$d σημείωση</item>
+        <item quantity="other">%1$s, %2$d σημειώσεις</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="one">%1$s, %2$d σημείωση</item>
+        <item quantity="other">%1$s, %2$d σημειώσεις</item>
+    </plurals>
+</resources>

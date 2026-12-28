@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">Caută etichete</string>
+    <string name="tags_empty_title">Nicio etichetă</string>
+    <string name="tags_empty_body">Încă nicio notiță de aici nu are o etichetă.</string>
+    <string name="tags_loading">Se citesc aceste notițe</string>
+    <string name="tags_no_notes_title">Nicio notiță cu această etichetă</string>
+    <string name="tags_no_notes_body">Nicio notiță de pe acest dispozitiv nu are #%1$s.</string>
+    <string name="tags_actions_title">Acțiuni pentru etichetă</string>
+    <string name="tags_new_note_with_tag">Notiță nouă cu #%1$s</string>
+    <string name="tags_action_style">Schimbă culoarea și pictograma</string>
+    <string name="tags_action_merge">Combină în…</string>
+    <string name="tags_rename_title">Redenumește #%1$s</string>
+    <string name="tags_rename_field_label">Nume nou</string>
+    <string name="tags_delete_title">Ștergi #%1$s?</string>
+    <string name="tags_delete_confirm">Șterge eticheta</string>
+    <string name="tags_merge_title">Combină #%1$s</string>
+    <string name="tags_merge_into_header">Combină în</string>
+    <string name="tags_merge_confirm_title">Combinați #%1$s în #%2$s?</string>
+    <string name="tags_merge_confirm_action">Îmbinare</string>
+    <string name="tags_style_color">Culoare</string>
+    <string name="tags_style_icon">Pictogramă</string>
+    <string name="tags_style_icon_placeholder">Un emoji</string>
+    <string name="tags_style_no_icon">Niciuna</string>
+    <string name="tags_style_icon_from_desktop">Pictogramă setată pe alt dispozitiv. Introduceți un emoji pentru a o înlocui.</string>
+    <string name="tags_style_icon_footer">Apare lângă etichetă în notițe, sarcini și lista de etichete. Partajat cu celelalte dispozitive.</string>
+    <plurals name="tags_note_count">
+        <item quantity="one">%1$d notiță</item>
+        <item quantity="few">%1$d notițe</item>
+        <item quantity="other">%1$d notițe</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="one">O actualizează în %1$d element.</item>
+        <item quantity="few">O actualizează în toate cele %1$d elemente.</item>
+        <item quantity="other">O actualizează în toate cele %1$d de elemente.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="one">Este eliminată de pe %1$d element. Elementul rămâne.</item>
+        <item quantity="few">Este eliminată de pe %1$d elemente. Elementele rămân.</item>
+        <item quantity="other">Este eliminată de pe %1$d de elemente. Elementele rămân.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="one">Cele %1$d elemente ale sale primesc eticheta aleasă. #%2$s este eliminată.</item>
+        <item quantity="few">Cele %1$d elemente ale sale primesc eticheta aleasă. #%2$s este eliminată.</item>
+        <item quantity="other">Cele %1$d elemente ale sale primesc eticheta aleasă. #%2$s este eliminată.</item>
+    </plurals>
+</resources>

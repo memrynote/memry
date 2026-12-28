@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">חיפוש תגיות</string>
+    <string name="tags_empty_title">אין תגיות</string>
+    <string name="tags_empty_body">עדיין אין כאן פתקים עם תגית.</string>
+    <string name="tags_loading">קורא את הפתקים</string>
+    <string name="tags_no_notes_title">אין פתקים עם התגית הזו</string>
+    <string name="tags_no_notes_body">אין במכשיר הזה פתקים עם #%1$s.</string>
+    <string name="tags_actions_title">פעולות תגית</string>
+    <string name="tags_new_note_with_tag">פתק חדש עם #%1$s</string>
+    <string name="tags_action_style">שינוי צבע וסמל</string>
+    <string name="tags_action_merge">מיזוג אל…</string>
+    <string name="tags_rename_title">שינוי השם של #%1$s</string>
+    <string name="tags_rename_field_label">שם חדש</string>
+    <string name="tags_delete_title">למחוק את #%1$s?</string>
+    <string name="tags_delete_confirm">מחיקת תגית</string>
+    <string name="tags_merge_title">מיזוג #%1$s</string>
+    <string name="tags_merge_into_header">מיזוג אל</string>
+    <string name="tags_merge_confirm_title">למזג את #%1$s אל #%2$s?</string>
+    <string name="tags_merge_confirm_action">מיזוג</string>
+    <string name="tags_style_color">צבע</string>
+    <string name="tags_style_icon">סמל</string>
+    <string name="tags_style_icon_placeholder">אמוג׳י</string>
+    <string name="tags_style_no_icon">ללא</string>
+    <string name="tags_style_icon_from_desktop">הסמל הוגדר במכשיר אחר. אפשר להקליד אימוג\'י כדי להחליף אותו.</string>
+    <string name="tags_style_icon_footer">מוצג ליד התגית בפתקים, במשימות וברשימת התגיות. משותף עם המכשירים האחרים שלך.</string>
+    <plurals name="tags_note_count">
+        <item quantity="one">%1$d פתקים</item>
+        <item quantity="two">%1$d פתקים</item>
+        <item quantity="other">%1$d פתקים</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="one">מעדכן אותה בכל %1$d הפריטים.</item>
+        <item quantity="two">מעדכן אותה בכל %1$d הפריטים.</item>
+        <item quantity="other">מעדכן אותה בכל %1$d הפריטים.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="one">היא תוסר מ-%1$d פריטים. הפריטים יישארו.</item>
+        <item quantity="two">היא תוסר מ-%1$d פריטים. הפריטים יישארו.</item>
+        <item quantity="other">היא תוסר מ-%1$d פריטים. הפריטים יישארו.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="one">%1$d הפריטים שלה יקבלו את התגית שנבחרה. #%2$s תוסר.</item>
+        <item quantity="two">%1$d הפריטים שלה יקבלו את התגית שנבחרה. #%2$s תוסר.</item>
+        <item quantity="other">%1$d הפריטים שלה יקבלו את התגית שנבחרה. #%2$s תוסר.</item>
+    </plurals>
+</resources>

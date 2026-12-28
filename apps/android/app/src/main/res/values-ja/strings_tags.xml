@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">タグを検索</string>
+    <string name="tags_empty_title">タグなし</string>
+    <string name="tags_empty_body">タグが付いたノートはまだありません。</string>
+    <string name="tags_loading">ノートを読み込み中</string>
+    <string name="tags_no_notes_title">このタグのノートはありません</string>
+    <string name="tags_no_notes_body">このデバイスに #%1$s が付いたノートはありません。</string>
+    <string name="tags_actions_title">タグの操作</string>
+    <string name="tags_new_note_with_tag">#%1$s 付きの新規ノート</string>
+    <string name="tags_action_style">色とアイコンを変更</string>
+    <string name="tags_action_merge">統合先…</string>
+    <string name="tags_rename_title">#%1$s の名前を変更</string>
+    <string name="tags_rename_field_label">新しい名前</string>
+    <string name="tags_delete_title">#%1$s を削除しますか？</string>
+    <string name="tags_delete_confirm">タグの削除</string>
+    <string name="tags_merge_title">#%1$s を統合</string>
+    <string name="tags_merge_into_header">統合先</string>
+    <string name="tags_merge_confirm_title">#%1$s を #%2$s に統合しますか？</string>
+    <string name="tags_merge_confirm_action">結合</string>
+    <string name="tags_style_color">色</string>
+    <string name="tags_style_icon">アイコン</string>
+    <string name="tags_style_icon_placeholder">絵文字</string>
+    <string name="tags_style_no_icon">なし</string>
+    <string name="tags_style_icon_from_desktop">アイコンは別のデバイスで設定されました。置き換えるには絵文字を入力してください。</string>
+    <string name="tags_style_icon_footer">ノート、タスク、タグリストでタグの横に表示されます。ほかのデバイスと共有されます。</string>
+    <plurals name="tags_note_count">
+        <item quantity="other">%1$d 件のノート</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="other">%1$d 件すべてで更新します。</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="other">%1$d 件から削除されます。項目は残ります。</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="other">%1$d 件の項目には選択したタグが付きます。#%2$s は削除されます。</item>
+    </plurals>
+</resources>

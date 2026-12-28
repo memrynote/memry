@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Deze kluis lezen</string>
+    <string name="notes_empty_title">Geen notities in deze kluis</string>
+    <string name="notes_empty_body">Dit apparaat bevat nog geen notities en mappen voor deze kluis.</string>
+    <string name="notes_try_again">Opnieuw proberen</string>
+    <string name="notes_untitled">Notitie zonder titel</string>
+    <string name="notes_bookmark_untitled">Zonder titel</string>
+    <string name="notes_section_collections">Collecties</string>
+    <string name="notes_section_bookmarks">Bladwijzers</string>
+    <string name="notes_section_tags">Tags</string>
+    <string name="notes_unplaced_header">Buiten de mappenlijst</string>
+    <string name="notes_unplaced_footer">Deze notities staan in mappen waarvan deze kluis geen mapgegevens heeft.</string>
+    <string name="notes_sort_by">Sorteer op</string>
+    <string name="notes_sort_folders_caption">Mappen blijven A → Z in elke tijdmodus.</string>
+    <string name="notes_sort_name_asc">Naam A → Z</string>
+    <string name="notes_sort_name_desc">Naam Z → A</string>
+    <string name="notes_sort_modified_desc">Gewijzigd: nieuwste eerst</string>
+    <string name="notes_sort_modified_asc">Gewijzigd: oudste eerst</string>
+    <string name="notes_sort_created_desc">Gemaakt: nieuwste eerst</string>
+    <string name="notes_sort_created_asc">Gemaakt: oudste eerst</string>
+    <string name="notes_row_style_header">Notities tonen als</string>
+    <string name="notes_row_style_compact">Compact</string>
+    <string name="notes_row_style_detailed">Gedetailleerd</string>
+    <string name="notes_more_actions">Meer</string>
+    <string name="notes_action_search">Zoeken</string>
+    <string name="notes_create_new_note">Nieuwe notitie</string>
+    <string name="notes_create_new_folder">Nieuwe map</string>
+    <string name="notes_create_from_template">Vanuit sjabloon…</string>
+    <string name="notes_new_folder_root_place">Bovenaan deze kluis.</string>
+    <string name="notes_state_expanded">Uitgeklapt</string>
+    <string name="notes_state_collapsed">Ingeklapt</string>
+    <string name="notes_action_open_folder">Map openen</string>
+    <string name="notes_action_rename">Wijzig naam</string>
+    <string name="notes_action_move_to_folder">Verplaatsen naar map</string>
+    <string name="notes_action_set_icon">Pictogram instellen</string>
+    <string name="notes_action_remove_icon">Pictogram verwijderen</string>
+    <string name="notes_action_share_copy">Deel een kopie</string>
+    <string name="notes_action_delete">Verwijder</string>
+    <string name="notes_action_delete_note">Notitie verwijderen</string>
+    <string name="notes_move_top_of_vault">Bovenaan de kluis</string>
+    <string name="notes_rename_dialog_title">Notitie hernoemen</string>
+    <string name="notes_rename_field_label">Titel</string>
+    <string name="notes_rename_dialog_message">Een notitie zonder titel wordt op datum getoond tot hij een titel heeft.</string>
+    <string name="notes_delete_dialog_title">Deze notitie verwijderen?</string>
+    <string name="notes_delete_dialog_message">Hij verdwijnt van elk apparaat met dit account. Je andere apparaten bewaren ook geen kopie.</string>
+    <string name="notes_dialog_save">Bewaar</string>
+    <string name="notes_dialog_cancel">Annuleren</string>
+    <string name="notes_dialog_create">Maken</string>
+    <string name="notes_dialog_keep">Behoud</string>
+    <string name="notes_dialog_ok">OK</string>
+    <string name="notes_bookmarks_search_placeholder">Zoek in bladwijzers</string>
+    <string name="notes_bookmarks_empty_title">Geen bladwijzers</string>
+    <string name="notes_bookmarks_empty_body">Bladwijzers die je op je andere apparaten maakt, verschijnen hier.</string>
+    <string name="notes_search_no_results_title">Geen resultaten voor “%1$s”</string>
+    <string name="notes_search_no_results_body">Controleer de spelling of probeer een nieuwe zoekopdracht.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="one">Toon %1$d bladwijzer</item>
+        <item quantity="other">Toon alle %1$d bladwijzers</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="one">Toon %1$d tag</item>
+        <item quantity="other">Toon alle %1$d tags</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="one">%1$s, %2$d notitie</item>
+        <item quantity="other">%1$s, %2$d notities</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="one">%1$s, %2$d notitie</item>
+        <item quantity="other">%1$s, %2$d notities</item>
+    </plurals>
+</resources>

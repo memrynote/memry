@@ -120,6 +120,15 @@ class DevicePrefs(
         val settingsEditorWidth: Preferences.Key<String> = stringPreferencesKey("settings.editor.width")
         val settingsWidgetContent: Preferences.Key<Boolean> = booleanPreferencesKey("settings.widgets.showContent")
         val settingsLastSyncedAt: Preferences.Key<Long> = longPreferencesKey("settings.lastSyncedAt")
+        val notesBrowseSort: Preferences.Key<String> = stringPreferencesKey("notes.browseSort")
+        val notesRowStyle: Preferences.Key<String> = stringPreferencesKey("notes.rowStyle")
+        val notesFolderGrouping: Preferences.Key<String> = stringPreferencesKey("notes.folderGrouping")
+        val notesSectionCollectionsCollapsed: Preferences.Key<Boolean> =
+            booleanPreferencesKey("notes.section.collections.collapsed")
+        val notesSectionBookmarksCollapsed: Preferences.Key<Boolean> =
+            booleanPreferencesKey("notes.section.bookmarks.collapsed")
+        val notesSectionTagsCollapsed: Preferences.Key<Boolean> =
+            booleanPreferencesKey("notes.section.tags.collapsed")
 
         fun settingsFeature(id: String): Preferences.Key<Boolean> = booleanPreferencesKey("settings.features.$id")
     }

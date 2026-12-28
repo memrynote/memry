@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Cartella senza nome</string>
+    <string name="folders_view_options">Opzioni di visualizzazione</string>
+    <string name="folders_sort_by">Ordina per</string>
+    <string name="folders_group_by">Raggruppa per</string>
+    <string name="folders_group_none">Nessuna</string>
+    <string name="folders_group_date">Data</string>
+    <string name="folders_bucket_today">Oggi</string>
+    <string name="folders_bucket_yesterday">Ieri</string>
+    <string name="folders_bucket_previous_week">Ultimi 7 giorni</string>
+    <string name="folders_bucket_previous_month">Ultimi 30 giorni</string>
+    <string name="folders_bucket_older">Più vecchie</string>
+    <string name="folders_bucket_undated">Nessuna data</string>
+    <string name="folders_empty_title">Questa cartella è vuota</string>
+    <string name="folders_empty_body">Non contiene note né cartelle su questo dispositivo.</string>
+    <string name="folders_missing_title">Questa cartella non è in questo vault</string>
+    <string name="folders_missing_body">Potrebbe essere stata rimossa, o questo dispositivo non ne ha traccia.</string>
+    <string name="folders_name_field_label">Nome</string>
+    <string name="folders_new_inside_place">All\'interno di %1$s.</string>
+    <string name="folders_rename_dialog_title">Rinomina cartella</string>
+    <string name="folders_action_expand_subfolders">Espandi sottocartelle</string>
+    <string name="folders_action_collapse_subfolders">Comprimi sottocartelle</string>
+    <string name="folders_action_move_to">Sposta cartella in</string>
+    <string name="folders_action_delete">Elimina cartella</string>
+    <string name="folders_delete_dialog_title">Eliminare %1$s?</string>
+    <string name="folders_delete_empty_message">Viene rimossa da tutti i dispositivi di questo account.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">Anche la sua %1$d nota viene rimossa, su tutti i dispositivi di questo account.</item>
+        <item quantity="many">Anche le sue %1$d note vengono rimosse, su tutti i dispositivi di questo account.</item>
+        <item quantity="other">Anche le sue %1$d note vengono rimosse, su tutti i dispositivi di questo account.</item>
+    </plurals>
+</resources>

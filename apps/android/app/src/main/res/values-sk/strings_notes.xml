@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Číta sa tento trezor</string>
+    <string name="notes_empty_title">V tomto trezore nie sú žiadne poznámky</string>
+    <string name="notes_empty_body">Toto zariadenie zatiaľ neobsahuje žiadne poznámky ani priečinky pre tento trezor.</string>
+    <string name="notes_try_again">Skúsiť znova</string>
+    <string name="notes_untitled">Poznámka bez názvu</string>
+    <string name="notes_bookmark_untitled">Bez názvu</string>
+    <string name="notes_section_collections">Kolekcie</string>
+    <string name="notes_section_bookmarks">Záložky</string>
+    <string name="notes_section_tags">Značky</string>
+    <string name="notes_unplaced_header">Mimo zoznamu priečinkov</string>
+    <string name="notes_unplaced_footer">Tieto poznámky sú v priečinkoch, pre ktoré tento trezor nemá záznam.</string>
+    <string name="notes_sort_by">Zoradiť podľa</string>
+    <string name="notes_sort_folders_caption">Priečinky zostávajú zoradené A → Z v každom časovom režime.</string>
+    <string name="notes_sort_name_asc">Názov A → Z</string>
+    <string name="notes_sort_name_desc">Názov Z → A</string>
+    <string name="notes_sort_modified_desc">Upravené: od najnovších</string>
+    <string name="notes_sort_modified_asc">Upravené: od najstarších</string>
+    <string name="notes_sort_created_desc">Vytvorené: od najnovších</string>
+    <string name="notes_sort_created_asc">Vytvorené: od najstarších</string>
+    <string name="notes_row_style_header">Zobraziť poznámky ako</string>
+    <string name="notes_row_style_compact">Kompaktné</string>
+    <string name="notes_row_style_detailed">Podrobné</string>
+    <string name="notes_more_actions">Viac</string>
+    <string name="notes_action_search">Hľadať</string>
+    <string name="notes_create_new_note">Nová poznámka</string>
+    <string name="notes_create_new_folder">Nový priečinok</string>
+    <string name="notes_create_from_template">Zo šablóny…</string>
+    <string name="notes_new_folder_root_place">V koreni tohto trezoru.</string>
+    <string name="notes_state_expanded">Rozbalené</string>
+    <string name="notes_state_collapsed">Zbalené</string>
+    <string name="notes_action_open_folder">Otvoriť priečinok</string>
+    <string name="notes_action_rename">Premenovať</string>
+    <string name="notes_action_move_to_folder">Presunúť do priečinka</string>
+    <string name="notes_action_set_icon">Nastaviť ikonu</string>
+    <string name="notes_action_remove_icon">Odstrániť ikonu</string>
+    <string name="notes_action_share_copy">Zdieľať kópiu</string>
+    <string name="notes_action_delete">Odstrániť</string>
+    <string name="notes_action_delete_note">Odstrániť poznámku</string>
+    <string name="notes_move_top_of_vault">Koreň trezoru</string>
+    <string name="notes_rename_dialog_title">Premenovať poznámku</string>
+    <string name="notes_rename_field_label">Názov</string>
+    <string name="notes_rename_dialog_message">Poznámka bez názvu sa zobrazuje podľa dátumu, kým názov nedostane.</string>
+    <string name="notes_delete_dialog_title">Vymazať túto poznámku?</string>
+    <string name="notes_delete_dialog_message">Odstráni sa zo všetkých zariadení v tomto účte. Ani vaše ostatné zariadenia si neponechajú jej kópiu.</string>
+    <string name="notes_dialog_save">Uložiť</string>
+    <string name="notes_dialog_cancel">Zrušiť</string>
+    <string name="notes_dialog_create">Vytvoriť</string>
+    <string name="notes_dialog_keep">Ponechať</string>
+    <string name="notes_dialog_ok">OK</string>
+    <string name="notes_bookmarks_search_placeholder">Hľadať v záložkách</string>
+    <string name="notes_bookmarks_empty_title">Žiadne záložky</string>
+    <string name="notes_bookmarks_empty_body">Tu sa zobrazia záložky, ktoré vytvoríte na ostatných zariadeniach.</string>
+    <string name="notes_search_no_results_title">Žiadne výsledky pre „%1$s“</string>
+    <string name="notes_search_no_results_body">Skontrolujte pravopis alebo skúste nové vyhľadávanie.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="one">Zobraziť všetky záložky (%1$d)</item>
+        <item quantity="few">Zobraziť všetky záložky (%1$d)</item>
+        <item quantity="many">Zobraziť všetky záložky (%1$d)</item>
+        <item quantity="other">Zobraziť všetky záložky (%1$d)</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="one">Zobraziť všetky značky (%1$d)</item>
+        <item quantity="few">Zobraziť všetky značky (%1$d)</item>
+        <item quantity="many">Zobraziť všetky značky (%1$d)</item>
+        <item quantity="other">Zobraziť všetky značky (%1$d)</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="one">%1$s, %2$d poznámka</item>
+        <item quantity="few">%1$s, poznámky: %2$d</item>
+        <item quantity="many">%1$s, poznámky: %2$d</item>
+        <item quantity="other">%1$s, poznámky: %2$d</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="one">%1$s, %2$d poznámka</item>
+        <item quantity="few">%1$s, poznámky: %2$d</item>
+        <item quantity="many">%1$s, poznámky: %2$d</item>
+        <item quantity="other">%1$s, poznámky: %2$d</item>
+    </plurals>
+</resources>

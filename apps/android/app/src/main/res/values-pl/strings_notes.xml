@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Odczytywanie sejfu</string>
+    <string name="notes_empty_title">Brak notatek w tym sejfie</string>
+    <string name="notes_empty_body">To urządzenie nie ma jeszcze żadnych notatek ani folderów w tym skarbcu.</string>
+    <string name="notes_try_again">Spróbuj ponownie</string>
+    <string name="notes_untitled">Notatka bez tytułu</string>
+    <string name="notes_bookmark_untitled">Bez tytułu</string>
+    <string name="notes_section_collections">Kolekcje</string>
+    <string name="notes_section_bookmarks">Zakładki</string>
+    <string name="notes_section_tags">Tagi</string>
+    <string name="notes_unplaced_header">Poza listą folderów</string>
+    <string name="notes_unplaced_footer">Te notatki są w folderach, dla których ten sejf nie ma wpisu.</string>
+    <string name="notes_sort_by">Sortuj według</string>
+    <string name="notes_sort_folders_caption">Foldery zawsze są ułożone od A do Z, w każdym trybie czasu.</string>
+    <string name="notes_sort_name_asc">Nazwa A → Z</string>
+    <string name="notes_sort_name_desc">Nazwa Z → A</string>
+    <string name="notes_sort_modified_desc">Data modyfikacji: od najnowszych</string>
+    <string name="notes_sort_modified_asc">Data modyfikacji: od najstarszych</string>
+    <string name="notes_sort_created_desc">Data utworzenia: od najnowszych</string>
+    <string name="notes_sort_created_asc">Data utworzenia: od najstarszych</string>
+    <string name="notes_row_style_header">Pokaż notatki jako</string>
+    <string name="notes_row_style_compact">Kompaktowy</string>
+    <string name="notes_row_style_detailed">Szczegółowy</string>
+    <string name="notes_more_actions">Więcej</string>
+    <string name="notes_action_search">Szukaj</string>
+    <string name="notes_create_new_note">Nowa notatka</string>
+    <string name="notes_create_new_folder">Nowy folder</string>
+    <string name="notes_create_from_template">Z szablonu…</string>
+    <string name="notes_new_folder_root_place">Na głównym poziomie sejfu.</string>
+    <string name="notes_state_expanded">Rozwinięte</string>
+    <string name="notes_state_collapsed">Zwinięte</string>
+    <string name="notes_action_open_folder">Otwórz folder</string>
+    <string name="notes_action_rename">Zmień nazwę</string>
+    <string name="notes_action_move_to_folder">Przenieś do folderu</string>
+    <string name="notes_action_set_icon">Ustaw ikonę</string>
+    <string name="notes_action_remove_icon">Usuń ikonę</string>
+    <string name="notes_action_share_copy">Udostępnij kopię</string>
+    <string name="notes_action_delete">Usuń</string>
+    <string name="notes_action_delete_note">Usuń notatkę</string>
+    <string name="notes_move_top_of_vault">Główny poziom sejfu</string>
+    <string name="notes_rename_dialog_title">Zmień nazwę notatki</string>
+    <string name="notes_rename_field_label">Tytuł</string>
+    <string name="notes_rename_dialog_message">Notatka bez tytułu jest wyświetlana według daty, dopóki go nie otrzyma.</string>
+    <string name="notes_delete_dialog_title">Usunąć tę notatkę?</string>
+    <string name="notes_delete_dialog_message">Zniknie ze wszystkich urządzeń na tym koncie. Inne urządzenia również nie zachowają jej kopii.</string>
+    <string name="notes_dialog_save">Zapisz</string>
+    <string name="notes_dialog_cancel">Anuluj</string>
+    <string name="notes_dialog_create">Utwórz</string>
+    <string name="notes_dialog_keep">Zachowaj</string>
+    <string name="notes_dialog_ok">OK</string>
+    <string name="notes_bookmarks_search_placeholder">Szukaj zakładek</string>
+    <string name="notes_bookmarks_empty_title">Brak zakładek</string>
+    <string name="notes_bookmarks_empty_body">Tutaj pojawią się zakładki utworzone na innych urządzeniach.</string>
+    <string name="notes_search_no_results_title">Brak wyników dla „%1$s”</string>
+    <string name="notes_search_no_results_body">Sprawdź pisownię lub spróbuj nowego wyszukiwania.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="one">Pokaż %1$d zakładkę</item>
+        <item quantity="few">Pokaż wszystkie %1$d zakładki</item>
+        <item quantity="many">Pokaż wszystkie %1$d zakładek</item>
+        <item quantity="other">Pokaż wszystkie %1$d zakładek</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="one">Pokaż %1$d tag</item>
+        <item quantity="few">Pokaż wszystkie %1$d tagi</item>
+        <item quantity="many">Pokaż wszystkie %1$d tagów</item>
+        <item quantity="other">Pokaż wszystkie %1$d tagów</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="one">%1$s, %2$d notatka</item>
+        <item quantity="few">%1$s, notatki: %2$d</item>
+        <item quantity="many">%1$s, notatki: %2$d</item>
+        <item quantity="other">%1$s, notatki: %2$d</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="one">%1$s, %2$d notatka</item>
+        <item quantity="few">%1$s, notatki: %2$d</item>
+        <item quantity="many">%1$s, notatki: %2$d</item>
+        <item quantity="other">%1$s, notatki: %2$d</item>
+    </plurals>
+</resources>

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">Hanapin sa mga tag</string>
+    <string name="tags_empty_title">Walang tag</string>
+    <string name="tags_empty_body">Wala pang tala rito na may tag.</string>
+    <string name="tags_loading">Binabasa ang mga talang ito</string>
+    <string name="tags_no_notes_title">Walang tala na may tag na ito</string>
+    <string name="tags_no_notes_body">Walang tala sa device na ito na may #%1$s.</string>
+    <string name="tags_actions_title">Mga aksyon sa tag</string>
+    <string name="tags_new_note_with_tag">Bagong tala na may #%1$s</string>
+    <string name="tags_action_style">Baguhin ang kulay at icon</string>
+    <string name="tags_action_merge">Pagsamahin sa…</string>
+    <string name="tags_rename_title">Palitan ang pangalan ng #%1$s</string>
+    <string name="tags_rename_field_label">Bagong pangalan</string>
+    <string name="tags_delete_title">Tanggalin ang #%1$s?</string>
+    <string name="tags_delete_confirm">Tanggalin ang tag</string>
+    <string name="tags_merge_title">Pagsamahin ang #%1$s</string>
+    <string name="tags_merge_into_header">Pagsamahin sa</string>
+    <string name="tags_merge_confirm_title">Pagsamahin ang #%1$s sa #%2$s?</string>
+    <string name="tags_merge_confirm_action">Pagsamahin</string>
+    <string name="tags_style_color">Kulay</string>
+    <string name="tags_style_icon">Icon</string>
+    <string name="tags_style_icon_placeholder">Isang emoji</string>
+    <string name="tags_style_no_icon">Wala</string>
+    <string name="tags_style_icon_from_desktop">Itinakda ang icon sa ibang device. Mag-type ng emoji para palitan ito.</string>
+    <string name="tags_style_icon_footer">Ipinapakita sa tabi ng tag sa mga tala, gawain at listahan ng tag. Ibinabahagi sa iyong ibang device.</string>
+    <plurals name="tags_note_count">
+        <item quantity="one">%1$d tala</item>
+        <item quantity="other">%1$d tala</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="one">Ina-update ito sa lahat ng %1$d item.</item>
+        <item quantity="other">Ina-update ito sa lahat ng %1$d item.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="one">Aalisin ito sa %1$d item. Mananatili ang mga item.</item>
+        <item quantity="other">Aalisin ito sa %1$d item. Mananatili ang mga item.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="one">Makukuha ng %1$d item nito ang tag na pipiliin mo. Aalisin ang #%2$s.</item>
+        <item quantity="other">Makukuha ng %1$d item nito ang tag na pipiliin mo. Aalisin ang #%2$s.</item>
+    </plurals>
+</resources>

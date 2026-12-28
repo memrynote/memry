@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Map zonder naam</string>
+    <string name="folders_view_options">Weergaveopties</string>
+    <string name="folders_sort_by">Sorteer op</string>
+    <string name="folders_group_by">Groeperen op</string>
+    <string name="folders_group_none">Geen</string>
+    <string name="folders_group_date">Datum</string>
+    <string name="folders_bucket_today">Vandaag</string>
+    <string name="folders_bucket_yesterday">Gisteren</string>
+    <string name="folders_bucket_previous_week">Afgelopen 7 dagen</string>
+    <string name="folders_bucket_previous_month">Afgelopen 30 dagen</string>
+    <string name="folders_bucket_older">Ouder</string>
+    <string name="folders_bucket_undated">Geen datum</string>
+    <string name="folders_empty_title">Deze map is leeg</string>
+    <string name="folders_empty_body">Er staan geen notities en geen mappen in op dit apparaat.</string>
+    <string name="folders_missing_title">Deze map staat niet in deze kluis</string>
+    <string name="folders_missing_body">Misschien is hij verwijderd, of dit apparaat kent hem niet.</string>
+    <string name="folders_name_field_label">Naam</string>
+    <string name="folders_new_inside_place">In %1$s.</string>
+    <string name="folders_rename_dialog_title">Map hernoemen</string>
+    <string name="folders_action_expand_subfolders">Submappen uitvouwen</string>
+    <string name="folders_action_collapse_subfolders">Submappen samenvouwen</string>
+    <string name="folders_action_move_to">Map verplaatsen naar</string>
+    <string name="folders_action_delete">Map verwijderen</string>
+    <string name="folders_delete_dialog_title">%1$s verwijderen?</string>
+    <string name="folders_delete_empty_message">Hij verdwijnt van elk apparaat met dit account.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">De %1$d notitie erin gaat mee, op elk apparaat met dit account.</item>
+        <item quantity="other">De %1$d notities erin gaan mee, op elk apparaat met dit account.</item>
+    </plurals>
+</resources>

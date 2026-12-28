@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Membaca brankas ini</string>
+    <string name="notes_empty_title">Tidak ada catatan di brankas ini</string>
+    <string name="notes_empty_body">Perangkat ini belum memiliki catatan maupun folder untuk brankas ini.</string>
+    <string name="notes_try_again">Coba lagi</string>
+    <string name="notes_untitled">Catatan tanpa judul</string>
+    <string name="notes_bookmark_untitled">Tanpa judul</string>
+    <string name="notes_section_collections">Koleksi</string>
+    <string name="notes_section_bookmarks">Markah</string>
+    <string name="notes_section_tags">Tag</string>
+    <string name="notes_unplaced_header">Di luar daftar folder</string>
+    <string name="notes_unplaced_footer">Catatan ini ada di folder yang tidak tercatat di brankas ini.</string>
+    <string name="notes_sort_by">Urutkan menurut</string>
+    <string name="notes_sort_folders_caption">Folder tetap A → Z di setiap mode waktu.</string>
+    <string name="notes_sort_name_asc">Nama A → Z</string>
+    <string name="notes_sort_name_desc">Nama Z → A</string>
+    <string name="notes_sort_modified_desc">Diubah: terbaru dulu</string>
+    <string name="notes_sort_modified_asc">Diubah: terlama dulu</string>
+    <string name="notes_sort_created_desc">Dibuat: terbaru dulu</string>
+    <string name="notes_sort_created_asc">Dibuat: terlama dulu</string>
+    <string name="notes_row_style_header">Tampilkan catatan sebagai</string>
+    <string name="notes_row_style_compact">Ringkas</string>
+    <string name="notes_row_style_detailed">Terperinci</string>
+    <string name="notes_more_actions">Lainnya</string>
+    <string name="notes_action_search">Cari</string>
+    <string name="notes_create_new_note">Catatan baru</string>
+    <string name="notes_create_new_folder">Folder baru</string>
+    <string name="notes_create_from_template">Dari templat…</string>
+    <string name="notes_new_folder_root_place">Di tingkat teratas brankas ini.</string>
+    <string name="notes_state_expanded">Diluaskan</string>
+    <string name="notes_state_collapsed">Diciutkan</string>
+    <string name="notes_action_open_folder">Buka folder</string>
+    <string name="notes_action_rename">Ganti nama</string>
+    <string name="notes_action_move_to_folder">Pindahkan ke folder</string>
+    <string name="notes_action_set_icon">Atur ikon</string>
+    <string name="notes_action_remove_icon">Hapus ikon</string>
+    <string name="notes_action_share_copy">Bagikan salinan</string>
+    <string name="notes_action_delete">Hapus</string>
+    <string name="notes_action_delete_note">Hapus catatan</string>
+    <string name="notes_move_top_of_vault">Tingkat teratas brankas</string>
+    <string name="notes_rename_dialog_title">Ganti nama catatan</string>
+    <string name="notes_rename_field_label">Judul</string>
+    <string name="notes_rename_dialog_message">Catatan tanpa judul ditampilkan menurut tanggalnya hingga diberi judul.</string>
+    <string name="notes_delete_dialog_title">Hapus catatan ini?</string>
+    <string name="notes_delete_dialog_message">Catatan akan hilang dari setiap perangkat di akun ini. Perangkat Anda yang lain juga tidak menyimpan salinannya.</string>
+    <string name="notes_dialog_save">Simpan</string>
+    <string name="notes_dialog_cancel">Batal</string>
+    <string name="notes_dialog_create">Buat</string>
+    <string name="notes_dialog_keep">Simpan</string>
+    <string name="notes_dialog_ok">OK</string>
+    <string name="notes_bookmarks_search_placeholder">Cari markah</string>
+    <string name="notes_bookmarks_empty_title">Tidak ada markah</string>
+    <string name="notes_bookmarks_empty_body">Markah yang Anda buat di perangkat lain muncul di sini.</string>
+    <string name="notes_search_no_results_title">Tidak ada hasil untuk “%1$s”</string>
+    <string name="notes_search_no_results_body">Periksa ejaan atau coba pencarian baru.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="other">Tampilkan semua %1$d markah</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="other">Tampilkan semua %1$d tag</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="other">%1$s, %2$d catatan</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="other">%1$s, %2$d catatan</item>
+    </plurals>
+</resources>

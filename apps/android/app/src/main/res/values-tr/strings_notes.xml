@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Bu kasa okunuyor</string>
+    <string name="notes_empty_title">Bu kasada not yok</string>
+    <string name="notes_empty_body">Bu cihazda bu kasa için henüz hiç not ve klasör yok.</string>
+    <string name="notes_try_again">Tekrar dene</string>
+    <string name="notes_untitled">Başlıksız not</string>
+    <string name="notes_bookmark_untitled">Başlıksız</string>
+    <string name="notes_section_collections">Koleksiyonlar</string>
+    <string name="notes_section_bookmarks">Yer imleri</string>
+    <string name="notes_section_tags">Etiketler</string>
+    <string name="notes_unplaced_header">Klasör listesinin dışında</string>
+    <string name="notes_unplaced_footer">Bu notlar, bu kasada klasör kaydı olmayan klasörlerde.</string>
+    <string name="notes_sort_by">Sıralama ölçütü</string>
+    <string name="notes_sort_folders_caption">Klasörler her zaman modunda A → Z sıralı kalır.</string>
+    <string name="notes_sort_name_asc">Ad A → Z</string>
+    <string name="notes_sort_name_desc">Ad Z → A</string>
+    <string name="notes_sort_modified_desc">Değiştirilme tarihi: önce en yeni</string>
+    <string name="notes_sort_modified_asc">Değiştirilme tarihi: önce en eski</string>
+    <string name="notes_sort_created_desc">Oluşturulma tarihi: önce en yeni</string>
+    <string name="notes_sort_created_asc">Oluşturulma tarihi: önce en eski</string>
+    <string name="notes_row_style_header">Notları gösterme biçimi</string>
+    <string name="notes_row_style_compact">Kompakt</string>
+    <string name="notes_row_style_detailed">Ayrıntılı</string>
+    <string name="notes_more_actions">Daha fazla</string>
+    <string name="notes_action_search">Ara</string>
+    <string name="notes_create_new_note">Yeni not</string>
+    <string name="notes_create_new_folder">Yeni klasör</string>
+    <string name="notes_create_from_template">Şablondan…</string>
+    <string name="notes_new_folder_root_place">Bu kasanın en üstünde.</string>
+    <string name="notes_state_expanded">Genişletilmiş</string>
+    <string name="notes_state_collapsed">Daraltılmış</string>
+    <string name="notes_action_open_folder">Klasörü aç</string>
+    <string name="notes_action_rename">Yeniden adlandır</string>
+    <string name="notes_action_move_to_folder">Klasöre taşı</string>
+    <string name="notes_action_set_icon">Simge belirle</string>
+    <string name="notes_action_remove_icon">Simgeyi kaldır</string>
+    <string name="notes_action_share_copy">Kopya paylaş</string>
+    <string name="notes_action_delete">Sil</string>
+    <string name="notes_action_delete_note">Notu sil</string>
+    <string name="notes_move_top_of_vault">Kasanın en üstü</string>
+    <string name="notes_rename_dialog_title">Notu yeniden adlandır</string>
+    <string name="notes_rename_field_label">Başlık</string>
+    <string name="notes_rename_dialog_message">Adsız bir not, bir başlığı olana kadar tarihiyle listelenir.</string>
+    <string name="notes_delete_dialog_title">Bu not silinsin mi?</string>
+    <string name="notes_delete_dialog_message">Bu hesaptaki her cihazdan kaldırılır. Diğer cihazlarınız da bir kopyasını tutmaz.</string>
+    <string name="notes_dialog_save">Kaydet</string>
+    <string name="notes_dialog_cancel">İptal</string>
+    <string name="notes_dialog_create">Oluştur</string>
+    <string name="notes_dialog_keep">Koru</string>
+    <string name="notes_dialog_ok">Tamam</string>
+    <string name="notes_bookmarks_search_placeholder">Yer imlerinde ara</string>
+    <string name="notes_bookmarks_empty_title">Yer imi yok</string>
+    <string name="notes_bookmarks_empty_body">Diğer cihazlarınızda oluşturduğunuz yer imleri burada görünür.</string>
+    <string name="notes_search_no_results_title">“%1$s” için sonuç yok</string>
+    <string name="notes_search_no_results_body">Yazımı kontrol edin veya yeni bir arama deneyin.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="one">%1$d yer iminin tümünü göster</item>
+        <item quantity="other">%1$d yer iminin tümünü göster</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="one">%1$d etiketin tümünü göster</item>
+        <item quantity="other">%1$d etiketin tümünü göster</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="one">%1$s, %2$d not</item>
+        <item quantity="other">%1$s, %2$d not</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="one">%1$s, %2$d not</item>
+        <item quantity="other">%1$s, %2$d not</item>
+    </plurals>
+</resources>

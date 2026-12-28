@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">קורא את הכספת</string>
+    <string name="notes_empty_title">אין פתקים בכספת הזו</string>
+    <string name="notes_empty_body">במכשיר זה עדיין אין פתקים או תיקיות עבור כספת זו.</string>
+    <string name="notes_try_again">ניסיון חוזר</string>
+    <string name="notes_untitled">פתק ללא כותרת</string>
+    <string name="notes_bookmark_untitled">ללא כותרת</string>
+    <string name="notes_section_collections">אוספים</string>
+    <string name="notes_section_bookmarks">סימניות</string>
+    <string name="notes_section_tags">תגיות</string>
+    <string name="notes_unplaced_header">מחוץ לרשימת התיקיות</string>
+    <string name="notes_unplaced_footer">הפתקים האלה נמצאים בתיקיות שאין להן רישום בכספת הזו.</string>
+    <string name="notes_sort_by">מיון לפי</string>
+    <string name="notes_sort_folders_caption">התיקיות נשארות בסדר א׳ → ת׳ בכל מצב זמן.</string>
+    <string name="notes_sort_name_asc">שם א ← ת</string>
+    <string name="notes_sort_name_desc">שם ת ← א</string>
+    <string name="notes_sort_modified_desc">תאריך שינוי: מהחדש לישן</string>
+    <string name="notes_sort_modified_asc">תאריך שינוי: מהישן לחדש</string>
+    <string name="notes_sort_created_desc">תאריך יצירה: מהחדש לישן</string>
+    <string name="notes_sort_created_asc">תאריך יצירה: מהישן לחדש</string>
+    <string name="notes_row_style_header">הצגת פתקים כ־</string>
+    <string name="notes_row_style_compact">דחוס</string>
+    <string name="notes_row_style_detailed">מפורט</string>
+    <string name="notes_more_actions">עוד</string>
+    <string name="notes_action_search">חיפוש</string>
+    <string name="notes_create_new_note">פתק חדש</string>
+    <string name="notes_create_new_folder">תיקייה חדשה</string>
+    <string name="notes_create_from_template">מתבנית…</string>
+    <string name="notes_new_folder_root_place">בראש הכספת הזו.</string>
+    <string name="notes_state_expanded">מורחב</string>
+    <string name="notes_state_collapsed">מכווץ</string>
+    <string name="notes_action_open_folder">פתיחת התיקייה</string>
+    <string name="notes_action_rename">שינוי שם</string>
+    <string name="notes_action_move_to_folder">העברה לתיקייה</string>
+    <string name="notes_action_set_icon">הגדרת סמל</string>
+    <string name="notes_action_remove_icon">הסרת הסמל</string>
+    <string name="notes_action_share_copy">שיתוף עותק</string>
+    <string name="notes_action_delete">מחיקה</string>
+    <string name="notes_action_delete_note">מחיקת פתק</string>
+    <string name="notes_move_top_of_vault">ראש הכספת</string>
+    <string name="notes_rename_dialog_title">שינוי שם הפתק</string>
+    <string name="notes_rename_field_label">כותרת</string>
+    <string name="notes_rename_dialog_message">פתק ללא כותרת מופיע לפי התאריך שלו עד שתהיה לו כותרת.</string>
+    <string name="notes_delete_dialog_title">למחוק את הפתק הזה?</string>
+    <string name="notes_delete_dialog_message">הוא יוסר מכל המכשירים בחשבון הזה. גם במכשירים האחרים שלך לא יישאר עותק שלו.</string>
+    <string name="notes_dialog_save">שמירה</string>
+    <string name="notes_dialog_cancel">ביטול</string>
+    <string name="notes_dialog_create">יצירה</string>
+    <string name="notes_dialog_keep">שמירה</string>
+    <string name="notes_dialog_ok">אישור</string>
+    <string name="notes_bookmarks_search_placeholder">חיפוש בסימניות</string>
+    <string name="notes_bookmarks_empty_title">אין סימניות</string>
+    <string name="notes_bookmarks_empty_body">סימניות שיוצרים במכשירים האחרים שלך מופיעות כאן.</string>
+    <string name="notes_search_no_results_title">אין תוצאות עבור „%1$s”</string>
+    <string name="notes_search_no_results_body">בדוק את האיות או נסה חיפוש חדש.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="one">הצגת כל %1$d הסימניות</item>
+        <item quantity="two">הצגת כל %1$d הסימניות</item>
+        <item quantity="other">הצגת כל %1$d הסימניות</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="one">הצגת כל %1$d התגיות</item>
+        <item quantity="two">הצגת כל %1$d התגיות</item>
+        <item quantity="other">הצגת כל %1$d התגיות</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="one">%1$s, %2$d פתקים</item>
+        <item quantity="two">%1$s, %2$d פתקים</item>
+        <item quantity="other">%1$s, %2$d פתקים</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="one">%1$s, %2$d פתקים</item>
+        <item quantity="two">%1$s, %2$d פתקים</item>
+        <item quantity="other">%1$s, %2$d פתקים</item>
+    </plurals>
+</resources>

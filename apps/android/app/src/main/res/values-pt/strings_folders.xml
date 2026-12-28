@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Pasta com nome em branco</string>
+    <string name="folders_view_options">Opções de visualização</string>
+    <string name="folders_sort_by">Ordenar por</string>
+    <string name="folders_group_by">Agrupar por</string>
+    <string name="folders_group_none">Nenhum</string>
+    <string name="folders_group_date">Data</string>
+    <string name="folders_bucket_today">Hoje</string>
+    <string name="folders_bucket_yesterday">Ontem</string>
+    <string name="folders_bucket_previous_week">7 dias anteriores</string>
+    <string name="folders_bucket_previous_month">30 dias anteriores</string>
+    <string name="folders_bucket_older">Mais antigas</string>
+    <string name="folders_bucket_undated">Sem data</string>
+    <string name="folders_empty_title">Esta pasta está vazia</string>
+    <string name="folders_empty_body">Ela não contém notas nem pastas neste dispositivo.</string>
+    <string name="folders_missing_title">Esta pasta não está neste cofre</string>
+    <string name="folders_missing_body">Ela pode ter sido removida, ou este dispositivo não tem registro dela.</string>
+    <string name="folders_name_field_label">Nome</string>
+    <string name="folders_new_inside_place">Dentro de %1$s.</string>
+    <string name="folders_rename_dialog_title">Renomear pasta</string>
+    <string name="folders_action_expand_subfolders">Expandir subpastas</string>
+    <string name="folders_action_collapse_subfolders">Recolher subpastas</string>
+    <string name="folders_action_move_to">Mover pasta para</string>
+    <string name="folders_action_delete">Excluir pasta</string>
+    <string name="folders_delete_dialog_title">Excluir %1$s?</string>
+    <string name="folders_delete_empty_message">Ela sai de todos os dispositivos desta conta.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">Sua %1$d nota vai junto, em todos os dispositivos desta conta.</item>
+        <item quantity="many">Suas %1$d notas vão junto, em todos os dispositivos desta conta.</item>
+        <item quantity="other">Suas %1$d notas vão junto, em todos os dispositivos desta conta.</item>
+    </plurals>
+</resources>

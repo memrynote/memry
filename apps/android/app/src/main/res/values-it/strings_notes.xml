@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Lettura di questo vault</string>
+    <string name="notes_empty_title">Nessuna nota in questo vault</string>
+    <string name="notes_empty_body">Questo dispositivo non contiene ancora note né cartelle per questo vault.</string>
+    <string name="notes_try_again">Riprova</string>
+    <string name="notes_untitled">Nota senza titolo</string>
+    <string name="notes_bookmark_untitled">Senza titolo</string>
+    <string name="notes_section_collections">Raccolte</string>
+    <string name="notes_section_bookmarks">Segnalibri</string>
+    <string name="notes_section_tags">Tag</string>
+    <string name="notes_unplaced_header">Fuori dall\'elenco delle cartelle</string>
+    <string name="notes_unplaced_footer">Queste note sono in cartelle di cui questo vault non ha traccia.</string>
+    <string name="notes_sort_by">Ordina per</string>
+    <string name="notes_sort_folders_caption">Le cartelle restano in ordine A → Z in ogni modalità di ordinamento per ora.</string>
+    <string name="notes_sort_name_asc">Nome A → Z</string>
+    <string name="notes_sort_name_desc">Nome Z → A</string>
+    <string name="notes_sort_modified_desc">Data di modifica: dalla più recente</string>
+    <string name="notes_sort_modified_asc">Data di modifica: dalla meno recente</string>
+    <string name="notes_sort_created_desc">Data di creazione: dalla più recente</string>
+    <string name="notes_sort_created_asc">Data di creazione: dalla meno recente</string>
+    <string name="notes_row_style_header">Mostra note come</string>
+    <string name="notes_row_style_compact">Compatto</string>
+    <string name="notes_row_style_detailed">Dettagliato</string>
+    <string name="notes_more_actions">Altro</string>
+    <string name="notes_action_search">Cerca</string>
+    <string name="notes_create_new_note">Nuova nota</string>
+    <string name="notes_create_new_folder">Nuova cartella</string>
+    <string name="notes_create_from_template">Da modello…</string>
+    <string name="notes_new_folder_root_place">Nella radice di questo vault.</string>
+    <string name="notes_state_expanded">Espanso</string>
+    <string name="notes_state_collapsed">Compresso</string>
+    <string name="notes_action_open_folder">Apri cartella</string>
+    <string name="notes_action_rename">Rinomina</string>
+    <string name="notes_action_move_to_folder">Sposta in una cartella</string>
+    <string name="notes_action_set_icon">Imposta icona</string>
+    <string name="notes_action_remove_icon">Rimuovi icona</string>
+    <string name="notes_action_share_copy">Condividi una copia</string>
+    <string name="notes_action_delete">Elimina</string>
+    <string name="notes_action_delete_note">Elimina nota</string>
+    <string name="notes_move_top_of_vault">Radice del vault</string>
+    <string name="notes_rename_dialog_title">Rinomina nota</string>
+    <string name="notes_rename_field_label">Titolo</string>
+    <string name="notes_rename_dialog_message">Una nota senza titolo viene elencata con la data finché non ne ha uno.</string>
+    <string name="notes_delete_dialog_title">Eliminare questa nota?</string>
+    <string name="notes_delete_dialog_message">Viene rimossa da tutti i dispositivi di questo account. Neanche gli altri dispositivi ne conservano una copia.</string>
+    <string name="notes_dialog_save">Salva</string>
+    <string name="notes_dialog_cancel">Annulla</string>
+    <string name="notes_dialog_create">Crea</string>
+    <string name="notes_dialog_keep">Mantieni</string>
+    <string name="notes_dialog_ok">OK</string>
+    <string name="notes_bookmarks_search_placeholder">Cerca nei segnalibri</string>
+    <string name="notes_bookmarks_empty_title">Nessun segnalibro</string>
+    <string name="notes_bookmarks_empty_body">Qui compaiono i segnalibri creati sugli altri dispositivi.</string>
+    <string name="notes_search_no_results_title">Nessun risultato per “%1$s”</string>
+    <string name="notes_search_no_results_body">Controlla l\'ortografia o prova una nuova ricerca.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="one">Mostra %1$d segnalibro</item>
+        <item quantity="many">Mostra tutti i %1$d segnalibri</item>
+        <item quantity="other">Mostra tutti i %1$d segnalibri</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="one">Mostra %1$d tag</item>
+        <item quantity="many">Mostra tutti i %1$d tag</item>
+        <item quantity="other">Mostra tutti i %1$d tag</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="one">%1$s, %2$d nota</item>
+        <item quantity="many">%1$s, %2$d note</item>
+        <item quantity="other">%1$s, %2$d note</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="one">%1$s, %2$d nota</item>
+        <item quantity="many">%1$s, %2$d note</item>
+        <item quantity="other">%1$s, %2$d note</item>
+    </plurals>
+</resources>

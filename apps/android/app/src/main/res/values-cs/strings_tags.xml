@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">Hledat štítky</string>
+    <string name="tags_empty_title">Žádné štítky</string>
+    <string name="tags_empty_body">Zatím žádná poznámka nemá štítek.</string>
+    <string name="tags_loading">Čtení těchto poznámek</string>
+    <string name="tags_no_notes_title">Žádné poznámky s tímto štítkem</string>
+    <string name="tags_no_notes_body">Žádná poznámka v tomto zařízení nemá #%1$s.</string>
+    <string name="tags_actions_title">Akce štítku</string>
+    <string name="tags_new_note_with_tag">Nová poznámka s #%1$s</string>
+    <string name="tags_action_style">Změnit barvu a ikonu</string>
+    <string name="tags_action_merge">Sloučit do…</string>
+    <string name="tags_rename_title">Přejmenovat #%1$s</string>
+    <string name="tags_rename_field_label">Nový název</string>
+    <string name="tags_delete_title">Smazat #%1$s?</string>
+    <string name="tags_delete_confirm">Smazat štítek</string>
+    <string name="tags_merge_title">Sloučit #%1$s</string>
+    <string name="tags_merge_into_header">Sloučit do</string>
+    <string name="tags_merge_confirm_title">Sloučit #%1$s do #%2$s?</string>
+    <string name="tags_merge_confirm_action">Sloučit</string>
+    <string name="tags_style_color">Barva</string>
+    <string name="tags_style_icon">Ikona</string>
+    <string name="tags_style_icon_placeholder">Emoji</string>
+    <string name="tags_style_no_icon">Žádné</string>
+    <string name="tags_style_icon_from_desktop">Ikona nastavena na jiném zařízení. Nahradíte ji zadáním emoji.</string>
+    <string name="tags_style_icon_footer">Zobrazuje se vedle štítku v poznámkách, úkolech a seznamu štítků. Sdíleno s vašimi dalšími zařízeními.</string>
+    <plurals name="tags_note_count">
+        <item quantity="one">%1$d poznámka</item>
+        <item quantity="few">Poznámky: %1$d</item>
+        <item quantity="many">Poznámky: %1$d</item>
+        <item quantity="other">Poznámky: %1$d</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="one">Aktualizuje ho v %1$d položce.</item>
+        <item quantity="few">Aktualizuje ho ve všech %1$d položkách.</item>
+        <item quantity="many">Aktualizuje ho ve všech %1$d položkách.</item>
+        <item quantity="other">Aktualizuje ho ve všech %1$d položkách.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="one">Odebere se z %1$d položky. Položky zůstanou.</item>
+        <item quantity="few">Odebere se z %1$d položek. Položky zůstanou.</item>
+        <item quantity="many">Odebere se z %1$d položek. Položky zůstanou.</item>
+        <item quantity="other">Odebere se z %1$d položek. Položky zůstanou.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="one">Položky (%1$d) dostanou štítek, který vyberete. #%2$s se odebere.</item>
+        <item quantity="few">Položky (%1$d) dostanou štítek, který vyberete. #%2$s se odebere.</item>
+        <item quantity="many">Položky (%1$d) dostanou štítek, který vyberete. #%2$s se odebere.</item>
+        <item quantity="other">Položky (%1$d) dostanou štítek, který vyberete. #%2$s se odebere.</item>
+    </plurals>
+</resources>

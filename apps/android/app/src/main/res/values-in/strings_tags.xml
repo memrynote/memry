@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">Cari tag</string>
+    <string name="tags_empty_title">Tidak ada tag</string>
+    <string name="tags_empty_body">Belum ada catatan di sini yang memiliki tag.</string>
+    <string name="tags_loading">Membaca catatan ini</string>
+    <string name="tags_no_notes_title">Tidak ada catatan dengan tag ini</string>
+    <string name="tags_no_notes_body">Tidak ada catatan di perangkat ini yang memiliki #%1$s.</string>
+    <string name="tags_actions_title">Tindakan tag</string>
+    <string name="tags_new_note_with_tag">Catatan baru dengan #%1$s</string>
+    <string name="tags_action_style">Ubah warna dan ikon</string>
+    <string name="tags_action_merge">Gabungkan ke…</string>
+    <string name="tags_rename_title">Ganti nama #%1$s</string>
+    <string name="tags_rename_field_label">Nama baru</string>
+    <string name="tags_delete_title">Hapus #%1$s?</string>
+    <string name="tags_delete_confirm">Hapus tag</string>
+    <string name="tags_merge_title">Gabungkan #%1$s</string>
+    <string name="tags_merge_into_header">Gabungkan ke</string>
+    <string name="tags_merge_confirm_title">Gabungkan #%1$s ke #%2$s?</string>
+    <string name="tags_merge_confirm_action">Gabungkan</string>
+    <string name="tags_style_color">Warna</string>
+    <string name="tags_style_icon">Ikon</string>
+    <string name="tags_style_icon_placeholder">Sebuah emoji</string>
+    <string name="tags_style_no_icon">Tidak ada</string>
+    <string name="tags_style_icon_from_desktop">Ikon diatur di perangkat lain. Ketik emoji untuk menggantinya.</string>
+    <string name="tags_style_icon_footer">Ditampilkan di samping tag di catatan, tugas, dan daftar tag. Dibagikan dengan perangkat Anda yang lain.</string>
+    <plurals name="tags_note_count">
+        <item quantity="other">%1$d catatan</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="other">Memperbaruinya di semua %1$d item.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="other">Tag dihapus dari %1$d item. Itemnya tetap ada.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="other">%1$d itemnya mendapat tag yang Anda pilih. #%2$s dihapus.</item>
+    </plurals>
+</resources>

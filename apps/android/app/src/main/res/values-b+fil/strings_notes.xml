@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Binabasa ang vault na ito</string>
+    <string name="notes_empty_title">Walang tala sa vault na ito</string>
+    <string name="notes_empty_body">Wala pang mga tala o folder ang device na ito para sa vault na ito.</string>
+    <string name="notes_try_again">Subukan ulit</string>
+    <string name="notes_untitled">Talang walang pamagat</string>
+    <string name="notes_bookmark_untitled">Walang pamagat</string>
+    <string name="notes_section_collections">Mga koleksyon</string>
+    <string name="notes_section_bookmarks">Mga bookmark</string>
+    <string name="notes_section_tags">Mga tag</string>
+    <string name="notes_unplaced_header">Labas sa listahan ng folder</string>
+    <string name="notes_unplaced_footer">Nasa mga folder ang mga talang ito na walang tala ng folder sa vault na ito.</string>
+    <string name="notes_sort_by">Ayusin ayon sa</string>
+    <string name="notes_sort_folders_caption">Nananatiling A → Z ang mga folder sa bawat time mode.</string>
+    <string name="notes_sort_name_asc">Pangalan A → Z</string>
+    <string name="notes_sort_name_desc">Pangalan Z → A</string>
+    <string name="notes_sort_modified_desc">Binago: pinakabago muna</string>
+    <string name="notes_sort_modified_asc">Binago: pinakaluma muna</string>
+    <string name="notes_sort_created_desc">Ginawa: pinakabago muna</string>
+    <string name="notes_sort_created_asc">Ginawa: pinakaluma muna</string>
+    <string name="notes_row_style_header">Ipakita ang mga tala bilang</string>
+    <string name="notes_row_style_compact">Compact</string>
+    <string name="notes_row_style_detailed">Detalyado</string>
+    <string name="notes_more_actions">Higit pa</string>
+    <string name="notes_action_search">Maghanap</string>
+    <string name="notes_create_new_note">Bagong tala</string>
+    <string name="notes_create_new_folder">Bagong folder</string>
+    <string name="notes_create_from_template">Mula sa template…</string>
+    <string name="notes_new_folder_root_place">Sa itaas ng vault na ito.</string>
+    <string name="notes_state_expanded">Nakabuka</string>
+    <string name="notes_state_collapsed">Nakatiklop</string>
+    <string name="notes_action_open_folder">Buksan ang folder</string>
+    <string name="notes_action_rename">Palitan ang pangalan</string>
+    <string name="notes_action_move_to_folder">Ilipat sa folder</string>
+    <string name="notes_action_set_icon">Magtakda ng icon</string>
+    <string name="notes_action_remove_icon">Alisin ang icon</string>
+    <string name="notes_action_share_copy">Magbahagi ng kopya</string>
+    <string name="notes_action_delete">Tanggalin</string>
+    <string name="notes_action_delete_note">Tanggalin ang tala</string>
+    <string name="notes_move_top_of_vault">Itaas ng vault</string>
+    <string name="notes_rename_dialog_title">Palitan ang pangalan ng tala</string>
+    <string name="notes_rename_field_label">Pamagat</string>
+    <string name="notes_rename_dialog_message">Nakalista ayon sa petsa nito ang talang walang pamagat hanggang magkaroon ito ng pamagat.</string>
+    <string name="notes_delete_dialog_title">Tanggalin ang talang ito?</string>
+    <string name="notes_delete_dialog_message">Aalis ito sa bawat device sa account na ito. Wala ring kopya nito ang iyong ibang device.</string>
+    <string name="notes_dialog_save">I-save</string>
+    <string name="notes_dialog_cancel">Kanselahin</string>
+    <string name="notes_dialog_create">Gumawa</string>
+    <string name="notes_dialog_keep">Panatilihin</string>
+    <string name="notes_dialog_ok">OK</string>
+    <string name="notes_bookmarks_search_placeholder">Hanapin sa mga bookmark</string>
+    <string name="notes_bookmarks_empty_title">Walang bookmark</string>
+    <string name="notes_bookmarks_empty_body">Lalabas dito ang mga bookmark na ginagawa mo sa iyong ibang device.</string>
+    <string name="notes_search_no_results_title">Walang resulta para sa “%1$s”</string>
+    <string name="notes_search_no_results_body">Suriin ang baybay o subukan ang bagong paghahanap.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="one">Ipakita ang lahat ng %1$d bookmark</item>
+        <item quantity="other">Ipakita ang lahat ng %1$d bookmark</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="one">Ipakita ang lahat ng %1$d tag</item>
+        <item quantity="other">Ipakita ang lahat ng %1$d tag</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="one">%1$s, %2$d tala</item>
+        <item quantity="other">%1$s, %2$d tala</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="one">%1$s, %2$d tala</item>
+        <item quantity="other">%1$s, %2$d tala</item>
+    </plurals>
+</resources>

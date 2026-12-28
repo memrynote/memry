@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">Zoek tags</string>
+    <string name="tags_empty_title">Geen tags</string>
+    <string name="tags_empty_body">Nog geen notitie heeft hier een tag.</string>
+    <string name="tags_loading">Deze notities lezen</string>
+    <string name="tags_no_notes_title">Geen notities met deze tag</string>
+    <string name="tags_no_notes_body">Geen notitie op dit apparaat heeft #%1$s.</string>
+    <string name="tags_actions_title">Tagacties</string>
+    <string name="tags_new_note_with_tag">Nieuwe notitie met #%1$s</string>
+    <string name="tags_action_style">Kleur en pictogram wijzigen</string>
+    <string name="tags_action_merge">Samenvoegen met…</string>
+    <string name="tags_rename_title">#%1$s hernoemen</string>
+    <string name="tags_rename_field_label">Nieuwe naam</string>
+    <string name="tags_delete_title">#%1$s verwijderen?</string>
+    <string name="tags_delete_confirm">Tag verwijderen</string>
+    <string name="tags_merge_title">#%1$s samenvoegen</string>
+    <string name="tags_merge_into_header">Samenvoegen met</string>
+    <string name="tags_merge_confirm_title">#%1$s samenvoegen met #%2$s?</string>
+    <string name="tags_merge_confirm_action">Samenvoegen</string>
+    <string name="tags_style_color">Kleur</string>
+    <string name="tags_style_icon">Pictogram</string>
+    <string name="tags_style_icon_placeholder">Een emoji</string>
+    <string name="tags_style_no_icon">Geen</string>
+    <string name="tags_style_icon_from_desktop">Pictogram ingesteld op een ander apparaat. Typ een emoji om het te vervangen.</string>
+    <string name="tags_style_icon_footer">Wordt naast de tag getoond in notities, taken en de taglijst. Gedeeld met je andere apparaten.</string>
+    <plurals name="tags_note_count">
+        <item quantity="one">%1$d notitie</item>
+        <item quantity="other">%1$d notities</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="one">Werkt hem bij in %1$d item.</item>
+        <item quantity="other">Werkt hem bij in alle %1$d items.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="one">Hij wordt van %1$d item verwijderd. Het item blijft.</item>
+        <item quantity="other">Hij wordt van %1$d items verwijderd. De items blijven.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="one">De %1$d items krijgen de tag die je kiest. #%2$s wordt verwijderd.</item>
+        <item quantity="other">De %1$d items krijgen de tag die je kiest. #%2$s wordt verwijderd.</item>
+    </plurals>
+</resources>

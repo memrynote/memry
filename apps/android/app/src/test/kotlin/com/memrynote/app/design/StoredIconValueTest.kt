@@ -33,4 +33,56 @@ class StoredIconValueTest {
         assertFalse(StoredIconValue.isCustom("Folder"))
         assertFalse(StoredIconValue.isCustom("\uD83C\uDF31"))
     }
+
+    @Test
+    fun storedIconKindParsesEmojiKnownHugeIconCustomAndFallsBackToNone() {
+        val known = setOf("Home01Icon", "Folder01Icon")
+        assertEquals(
+            StoredIconKind.Emoji("\uD83C\uDF31"),
+            StoredIconKind.parse("\uD83C\uDF31") { it in known }
+        )
+        assertEquals(
+            StoredIconKind.HugeIcon("Home01Icon"),
+            StoredIconKind.parse("icon:Home01Icon") { it in known }
+        )
+        assertEquals(
+            StoredIconKind.None,
+            StoredIconKind.parse("icon:UnknownIcon") { it in known }
+        )
+        assertEquals(
+            StoredIconKind.None,
+            StoredIconKind.parse("icon:") { it in known }
+        )
+        assertEquals(
+            StoredIconKind.Custom("badge-1"),
+            StoredIconKind.parse("custom:badge-1") { it in known }
+        )
+        assertEquals(
+            StoredIconKind.None,
+            StoredIconKind.parse("custom:") { it in known }
+        )
+        assertEquals(
+            StoredIconKind.None,
+            StoredIconKind.parse("Folder") { it in known }
+        )
+        assertEquals(
+            StoredIconKind.None,
+            StoredIconKind.parse(null) { it in known }
+        )
+
+        assertEquals("Home 01", StoredIconKind.HugeIcon("Home01Icon").accessibilityLabel)
+        assertEquals("\uD83C\uDF31", StoredIconKind.Emoji("\uD83C\uDF31").accessibilityLabel)
+        assertNull(StoredIconKind.Custom("x").accessibilityLabel)
+        assertNull(StoredIconKind.None.accessibilityLabel)
+    }
+
+    @Test
+    fun savedTextFieldIconPreservesUntouchedDesktopIconByteForByte() {
+        assertEquals("icon:Home01Icon", StoredIconValue.savedTextFieldIcon("icon:Home01Icon", ""))
+        assertEquals("custom:abc", StoredIconValue.savedTextFieldIcon("custom:abc", ""))
+        assertEquals("Folder", StoredIconValue.savedTextFieldIcon("Folder", ""))
+        assertEquals("\uD83D\uDD25", StoredIconValue.savedTextFieldIcon("icon:Home01Icon", "\uD83D\uDD25"))
+        assertNull(StoredIconValue.savedTextFieldIcon("\uD83D\uDD25", ""))
+        assertEquals("\uD83D\uDD25", StoredIconValue.savedTextFieldIcon("\uD83D\uDD25", "\uD83D\uDD25"))
+    }
 }

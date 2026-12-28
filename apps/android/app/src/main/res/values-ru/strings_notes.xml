@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Чтение хранилища</string>
+    <string name="notes_empty_title">В этом хранилище нет заметок</string>
+    <string name="notes_empty_body">На этом устройстве пока нет заметок и папок для этого хранилища.</string>
+    <string name="notes_try_again">Повторить</string>
+    <string name="notes_untitled">Заметка без названия</string>
+    <string name="notes_bookmark_untitled">Без названия</string>
+    <string name="notes_section_collections">Коллекции</string>
+    <string name="notes_section_bookmarks">Закладки</string>
+    <string name="notes_section_tags">Теги</string>
+    <string name="notes_unplaced_header">Вне списка папок</string>
+    <string name="notes_unplaced_footer">Эти заметки лежат в папках, для которых в хранилище нет записи.</string>
+    <string name="notes_sort_by">Сортировать по</string>
+    <string name="notes_sort_folders_caption">Папки всегда идут от А до Я в любом режиме времени.</string>
+    <string name="notes_sort_name_asc">Название: А → Я</string>
+    <string name="notes_sort_name_desc">Название: Я → А</string>
+    <string name="notes_sort_modified_desc">Изменено: сначала новые</string>
+    <string name="notes_sort_modified_asc">Изменено: сначала старые</string>
+    <string name="notes_sort_created_desc">Создано: сначала новые</string>
+    <string name="notes_sort_created_asc">Создано: сначала старые</string>
+    <string name="notes_row_style_header">Показывать заметки</string>
+    <string name="notes_row_style_compact">Компактно</string>
+    <string name="notes_row_style_detailed">Подробно</string>
+    <string name="notes_more_actions">Ещё</string>
+    <string name="notes_action_search">Поиск</string>
+    <string name="notes_create_new_note">Новая заметка</string>
+    <string name="notes_create_new_folder">Новая папка</string>
+    <string name="notes_create_from_template">Из шаблона…</string>
+    <string name="notes_new_folder_root_place">В корне хранилища.</string>
+    <string name="notes_state_expanded">Развёрнуто</string>
+    <string name="notes_state_collapsed">Свёрнуто</string>
+    <string name="notes_action_open_folder">Открыть папку</string>
+    <string name="notes_action_rename">Переименовать</string>
+    <string name="notes_action_move_to_folder">Переместить в папку</string>
+    <string name="notes_action_set_icon">Задать значок</string>
+    <string name="notes_action_remove_icon">Убрать значок</string>
+    <string name="notes_action_share_copy">Поделиться копией</string>
+    <string name="notes_action_delete">Удалить</string>
+    <string name="notes_action_delete_note">Удалить заметку</string>
+    <string name="notes_move_top_of_vault">Корень хранилища</string>
+    <string name="notes_rename_dialog_title">Переименовать заметку</string>
+    <string name="notes_rename_field_label">Название</string>
+    <string name="notes_rename_dialog_message">Заметка без названия показывается по дате, пока у неё нет названия.</string>
+    <string name="notes_delete_dialog_title">Удалить эту заметку?</string>
+    <string name="notes_delete_dialog_message">Она исчезнет со всех устройств этого аккаунта. На других ваших устройствах тоже не останется копии.</string>
+    <string name="notes_dialog_save">Сохранить</string>
+    <string name="notes_dialog_cancel">Отмена</string>
+    <string name="notes_dialog_create">Создать</string>
+    <string name="notes_dialog_keep">Оставить</string>
+    <string name="notes_dialog_ok">ОК</string>
+    <string name="notes_bookmarks_search_placeholder">Поиск по закладкам</string>
+    <string name="notes_bookmarks_empty_title">Нет закладок</string>
+    <string name="notes_bookmarks_empty_body">Здесь появятся закладки, созданные на других ваших устройствах.</string>
+    <string name="notes_search_no_results_title">Нет результатов для «%1$s»</string>
+    <string name="notes_search_no_results_body">Проверьте правописание или попробуйте новый поиск.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="one">Показать %1$d закладку</item>
+        <item quantity="few">Показать все %1$d закладки</item>
+        <item quantity="many">Показать все %1$d закладок</item>
+        <item quantity="other">Показать все %1$d закладки</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="one">Показать %1$d тег</item>
+        <item quantity="few">Показать все %1$d тега</item>
+        <item quantity="many">Показать все %1$d тегов</item>
+        <item quantity="other">Показать все %1$d тега</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="one">%1$s, %2$d заметка</item>
+        <item quantity="few">%1$s, заметок: %2$d</item>
+        <item quantity="many">%1$s, заметок: %2$d</item>
+        <item quantity="other">%1$s, заметок: %2$d</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="one">%1$s, %2$d заметка</item>
+        <item quantity="few">%1$s, заметок: %2$d</item>
+        <item quantity="many">%1$s, заметок: %2$d</item>
+        <item quantity="other">%1$s, заметок: %2$d</item>
+    </plurals>
+</resources>

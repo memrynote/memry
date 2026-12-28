@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Læser denne boks</string>
+    <string name="notes_empty_title">Ingen noter i denne boks</string>
+    <string name="notes_empty_body">Denne enhed indeholder endnu ingen noter eller mapper for dette arkiv.</string>
+    <string name="notes_try_again">Prøv igen</string>
+    <string name="notes_untitled">Note uden titel</string>
+    <string name="notes_bookmark_untitled">Uden titel</string>
+    <string name="notes_section_collections">Samlinger</string>
+    <string name="notes_section_bookmarks">Bogmærker</string>
+    <string name="notes_section_tags">Tags</string>
+    <string name="notes_unplaced_header">Uden for mappelisten</string>
+    <string name="notes_unplaced_footer">Disse noter ligger i mapper, som denne boks ikke har registreret.</string>
+    <string name="notes_sort_by">Sortér efter</string>
+    <string name="notes_sort_folders_caption">Mapper forbliver A → Å i alle tidstilstande.</string>
+    <string name="notes_sort_name_asc">Navn A → Z</string>
+    <string name="notes_sort_name_desc">Navn Z → A</string>
+    <string name="notes_sort_modified_desc">Ændret: nyeste først</string>
+    <string name="notes_sort_modified_asc">Ændret: ældste først</string>
+    <string name="notes_sort_created_desc">Oprettet: nyeste først</string>
+    <string name="notes_sort_created_asc">Oprettet: ældste først</string>
+    <string name="notes_row_style_header">Vis noter som</string>
+    <string name="notes_row_style_compact">Kompakt</string>
+    <string name="notes_row_style_detailed">Detaljeret</string>
+    <string name="notes_more_actions">Mere</string>
+    <string name="notes_action_search">Søg</string>
+    <string name="notes_create_new_note">Ny note</string>
+    <string name="notes_create_new_folder">Ny mappe</string>
+    <string name="notes_create_from_template">Fra skabelon…</string>
+    <string name="notes_new_folder_root_place">Øverst i denne boks.</string>
+    <string name="notes_state_expanded">Foldet ud</string>
+    <string name="notes_state_collapsed">Foldet sammen</string>
+    <string name="notes_action_open_folder">Åbn mappe</string>
+    <string name="notes_action_rename">Omdøb</string>
+    <string name="notes_action_move_to_folder">Flyt til mappe</string>
+    <string name="notes_action_set_icon">Angiv ikon</string>
+    <string name="notes_action_remove_icon">Fjern ikon</string>
+    <string name="notes_action_share_copy">Del en kopi</string>
+    <string name="notes_action_delete">Slet</string>
+    <string name="notes_action_delete_note">Slet note</string>
+    <string name="notes_move_top_of_vault">Øverst i boksen</string>
+    <string name="notes_rename_dialog_title">Omdøb note</string>
+    <string name="notes_rename_field_label">Titel</string>
+    <string name="notes_rename_dialog_message">En unavngivet note vises med sin dato, indtil den får en titel.</string>
+    <string name="notes_delete_dialog_title">Vil du slette denne note?</string>
+    <string name="notes_delete_dialog_message">Den forsvinder fra alle enheder på denne konto. Dine andre enheder beholder heller ingen kopi.</string>
+    <string name="notes_dialog_save">Gem</string>
+    <string name="notes_dialog_cancel">Annullér</string>
+    <string name="notes_dialog_create">Opret</string>
+    <string name="notes_dialog_keep">Behold</string>
+    <string name="notes_dialog_ok">OK</string>
+    <string name="notes_bookmarks_search_placeholder">Søg i bogmærker</string>
+    <string name="notes_bookmarks_empty_title">Ingen bogmærker</string>
+    <string name="notes_bookmarks_empty_body">Bogmærker, du opretter på dine andre enheder, vises her.</string>
+    <string name="notes_search_no_results_title">Ingen resultater for »%1$s«</string>
+    <string name="notes_search_no_results_body">Tjek stavningen, eller prøv en ny søgning.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="one">Vis %1$d bogmærke</item>
+        <item quantity="other">Vis alle %1$d bogmærker</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="one">Vis %1$d tag</item>
+        <item quantity="other">Vis alle %1$d tags</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="one">%1$s, %2$d note</item>
+        <item quantity="other">%1$s, %2$d noter</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="one">%1$s, %2$d note</item>
+        <item quantity="other">%1$s, %2$d noter</item>
+    </plurals>
+</resources>

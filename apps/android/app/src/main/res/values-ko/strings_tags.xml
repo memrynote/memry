@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">태그 검색</string>
+    <string name="tags_empty_title">태그 없음</string>
+    <string name="tags_empty_body">아직 태그가 달린 노트가 없습니다.</string>
+    <string name="tags_loading">노트 읽는 중</string>
+    <string name="tags_no_notes_title">이 태그가 달린 노트 없음</string>
+    <string name="tags_no_notes_body">이 기기에 #%1$s 태그가 달린 노트가 없습니다.</string>
+    <string name="tags_actions_title">태그 메뉴</string>
+    <string name="tags_new_note_with_tag">#%1$s 태그로 새 노트</string>
+    <string name="tags_action_style">색상 및 아이콘 변경</string>
+    <string name="tags_action_merge">병합 대상…</string>
+    <string name="tags_rename_title">#%1$s 이름 바꾸기</string>
+    <string name="tags_rename_field_label">새 이름</string>
+    <string name="tags_delete_title">#%1$s을(를) 삭제하시겠습니까?</string>
+    <string name="tags_delete_confirm">태그 삭제</string>
+    <string name="tags_merge_title">#%1$s 병합</string>
+    <string name="tags_merge_into_header">병합 대상</string>
+    <string name="tags_merge_confirm_title">#%1$s을(를) #%2$s에 병합하시겠습니까?</string>
+    <string name="tags_merge_confirm_action">병합</string>
+    <string name="tags_style_color">색상</string>
+    <string name="tags_style_icon">아이콘</string>
+    <string name="tags_style_icon_placeholder">이모지</string>
+    <string name="tags_style_no_icon">없음</string>
+    <string name="tags_style_icon_from_desktop">다른 기기에서 설정한 아이콘입니다. 바꾸려면 이모티콘을 입력하세요.</string>
+    <string name="tags_style_icon_footer">노트, 작업 및 태그 목록에서 태그 옆에 표시됩니다. 다른 기기와 공유됩니다.</string>
+    <plurals name="tags_note_count">
+        <item quantity="other">노트 %1$d개</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="other">항목 %1$d개 모두에서 업데이트됩니다.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="other">항목 %1$d개에서 제거됩니다. 항목은 유지됩니다.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="other">항목 %1$d개에 선택한 태그가 적용됩니다. #%2$s은(는) 제거됩니다.</item>
+    </plurals>
+</resources>

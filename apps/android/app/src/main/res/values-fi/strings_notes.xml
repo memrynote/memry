@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Luetaan holvia</string>
+    <string name="notes_empty_title">Tässä holvissa ei ole muistiinpanoja</string>
+    <string name="notes_empty_body">Tällä laitteella ei ole vielä muistiinpanoja eikä kansioita tälle holville.</string>
+    <string name="notes_try_again">Yritä uudelleen</string>
+    <string name="notes_untitled">Nimetön muistiinpano</string>
+    <string name="notes_bookmark_untitled">Nimetön</string>
+    <string name="notes_section_collections">Kokoelmat</string>
+    <string name="notes_section_bookmarks">Kirjanmerkit</string>
+    <string name="notes_section_tags">Tunnisteet</string>
+    <string name="notes_unplaced_header">Kansioluettelon ulkopuolella</string>
+    <string name="notes_unplaced_footer">Nämä muistiinpanot ovat kansioissa, joista tällä holvilla ei ole tietoa.</string>
+    <string name="notes_sort_by">Lajitteluperuste</string>
+    <string name="notes_sort_folders_caption">Kansiot pysyvät järjestyksessä A → Z kaikissa aikatiloissa.</string>
+    <string name="notes_sort_name_asc">Nimi A → Ö</string>
+    <string name="notes_sort_name_desc">Nimi Ö → A</string>
+    <string name="notes_sort_modified_desc">Muokattu: uusin ensin</string>
+    <string name="notes_sort_modified_asc">Muokattu: vanhin ensin</string>
+    <string name="notes_sort_created_desc">Luotu: uusin ensin</string>
+    <string name="notes_sort_created_asc">Luotu: vanhin ensin</string>
+    <string name="notes_row_style_header">Näytä muistiinpanot</string>
+    <string name="notes_row_style_compact">Tiivis</string>
+    <string name="notes_row_style_detailed">Yksityiskohtainen</string>
+    <string name="notes_more_actions">Lisää</string>
+    <string name="notes_action_search">Hae</string>
+    <string name="notes_create_new_note">Uusi muistiinpano</string>
+    <string name="notes_create_new_folder">Uusi kansio</string>
+    <string name="notes_create_from_template">Pohjasta…</string>
+    <string name="notes_new_folder_root_place">Tämän holvin ylätasolla.</string>
+    <string name="notes_state_expanded">Laajennettu</string>
+    <string name="notes_state_collapsed">Kutistettu</string>
+    <string name="notes_action_open_folder">Avaa kansio</string>
+    <string name="notes_action_rename">Nimeä uudelleen</string>
+    <string name="notes_action_move_to_folder">Siirrä kansioon</string>
+    <string name="notes_action_set_icon">Aseta kuvake</string>
+    <string name="notes_action_remove_icon">Poista kuvake</string>
+    <string name="notes_action_share_copy">Jaa kopio</string>
+    <string name="notes_action_delete">Poista</string>
+    <string name="notes_action_delete_note">Poista muistiinpano</string>
+    <string name="notes_move_top_of_vault">Holvin ylätaso</string>
+    <string name="notes_rename_dialog_title">Nimeä muistiinpano uudelleen</string>
+    <string name="notes_rename_field_label">Otsikko</string>
+    <string name="notes_rename_dialog_message">Nimetön muistiinpano näytetään päivämääränsä mukaan, kunnes sillä on otsikko.</string>
+    <string name="notes_delete_dialog_title">Poistetaanko muistiinpano?</string>
+    <string name="notes_delete_dialog_message">Se poistuu kaikilta tämän tilin laitteilta. Muillekaan laitteillesi ei jää siitä kopiota.</string>
+    <string name="notes_dialog_save">Tallenna</string>
+    <string name="notes_dialog_cancel">Peruuta</string>
+    <string name="notes_dialog_create">Luo</string>
+    <string name="notes_dialog_keep">Säilytä</string>
+    <string name="notes_dialog_ok">OK</string>
+    <string name="notes_bookmarks_search_placeholder">Hae kirjanmerkeistä</string>
+    <string name="notes_bookmarks_empty_title">Ei kirjanmerkkejä</string>
+    <string name="notes_bookmarks_empty_body">Muilla laitteillasi luomasi kirjanmerkit näkyvät tässä.</string>
+    <string name="notes_search_no_results_title">Ei tuloksia haulle ”%1$s”</string>
+    <string name="notes_search_no_results_body">Tarkista oikeinkirjoitus tai kokeile uutta hakua.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="one">Näytä kaikki %1$d kirjanmerkki</item>
+        <item quantity="other">Näytä kaikki %1$d kirjanmerkkiä</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="one">Näytä kaikki %1$d tunniste</item>
+        <item quantity="other">Näytä kaikki %1$d tunnistetta</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="one">%1$s, %2$d muistiinpano</item>
+        <item quantity="other">%1$s, %2$d muistiinpanoa</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="one">%1$s, %2$d muistiinpano</item>
+        <item quantity="other">%1$s, %2$d muistiinpanoa</item>
+    </plurals>
+</resources>

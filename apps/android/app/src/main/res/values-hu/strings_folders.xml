@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Üres nevű mappa</string>
+    <string name="folders_view_options">Nézetbeállítások</string>
+    <string name="folders_sort_by">Rendezés alapja</string>
+    <string name="folders_group_by">Csoportosítás</string>
+    <string name="folders_group_none">Nincs</string>
+    <string name="folders_group_date">Dátum</string>
+    <string name="folders_bucket_today">Ma</string>
+    <string name="folders_bucket_yesterday">Tegnap</string>
+    <string name="folders_bucket_previous_week">Előző 7 nap</string>
+    <string name="folders_bucket_previous_month">Előző 30 nap</string>
+    <string name="folders_bucket_older">Régebbi</string>
+    <string name="folders_bucket_undated">Nincs dátum</string>
+    <string name="folders_empty_title">Ez a mappa üres</string>
+    <string name="folders_empty_body">Ezen az eszközön nincsenek benne jegyzetek és mappák.</string>
+    <string name="folders_missing_title">Ez a mappa nincs ebben a széfben</string>
+    <string name="folders_missing_body">Lehet, hogy eltávolították, vagy ez az eszköz nem tud róla.</string>
+    <string name="folders_name_field_label">Név</string>
+    <string name="folders_new_inside_place">Ebben: %1$s.</string>
+    <string name="folders_rename_dialog_title">Mappa átnevezése</string>
+    <string name="folders_action_expand_subfolders">Almappák kibontása</string>
+    <string name="folders_action_collapse_subfolders">Almappák összecsukása</string>
+    <string name="folders_action_move_to">Mappa áthelyezése ide</string>
+    <string name="folders_action_delete">Mappa törlése</string>
+    <string name="folders_delete_dialog_title">Törli a(z) „%1$s” kategóriát?</string>
+    <string name="folders_delete_empty_message">Törlődik a fiók összes eszközéről.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">A benne lévő %1$d jegyzet is törlődik a fiók összes eszközéről.</item>
+        <item quantity="other">A benne lévő %1$d jegyzet is törlődik a fiók összes eszközéről.</item>
+    </plurals>
+</resources>

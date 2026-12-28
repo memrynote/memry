@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Čitanje ovog trezora</string>
+    <string name="notes_empty_title">Nema bilješki u ovom trezoru</string>
+    <string name="notes_empty_body">Ovaj uređaj još nema bilješki ni mapa za ovaj trezor.</string>
+    <string name="notes_try_again">Pokušaj ponovno</string>
+    <string name="notes_untitled">Bilješka bez naslova</string>
+    <string name="notes_bookmark_untitled">Bez naslova</string>
+    <string name="notes_section_collections">Zbirke</string>
+    <string name="notes_section_bookmarks">Favoriti</string>
+    <string name="notes_section_tags">Oznake</string>
+    <string name="notes_unplaced_header">Izvan popisa mapa</string>
+    <string name="notes_unplaced_footer">Ove su bilješke u mapama za koje ovaj trezor nema zapis.</string>
+    <string name="notes_sort_by">Sortiraj po</string>
+    <string name="notes_sort_folders_caption">Mape ostaju poredane A → Ž u svakom vremenskom načinu.</string>
+    <string name="notes_sort_name_asc">Naziv A → Z</string>
+    <string name="notes_sort_name_desc">Naziv Z → A</string>
+    <string name="notes_sort_modified_desc">Izmijenjeno: prvo najnovije</string>
+    <string name="notes_sort_modified_asc">Izmijenjeno: prvo najstarije</string>
+    <string name="notes_sort_created_desc">Stvoreno: prvo najnovije</string>
+    <string name="notes_sort_created_asc">Stvoreno: prvo najstarije</string>
+    <string name="notes_row_style_header">Prikaži bilješke kao</string>
+    <string name="notes_row_style_compact">Kompaktno</string>
+    <string name="notes_row_style_detailed">Detaljno</string>
+    <string name="notes_more_actions">Više</string>
+    <string name="notes_action_search">Pretraži</string>
+    <string name="notes_create_new_note">Nova bilješka</string>
+    <string name="notes_create_new_folder">Nova mapa</string>
+    <string name="notes_create_from_template">Iz predloška…</string>
+    <string name="notes_new_folder_root_place">Na vrhu ovog trezora.</string>
+    <string name="notes_state_expanded">Prošireno</string>
+    <string name="notes_state_collapsed">Sažeto</string>
+    <string name="notes_action_open_folder">Otvori mapu</string>
+    <string name="notes_action_rename">Preimenuj</string>
+    <string name="notes_action_move_to_folder">Premjesti u mapu</string>
+    <string name="notes_action_set_icon">Postavi ikonu</string>
+    <string name="notes_action_remove_icon">Ukloni ikonu</string>
+    <string name="notes_action_share_copy">Podijeli kopiju</string>
+    <string name="notes_action_delete">Izbriši</string>
+    <string name="notes_action_delete_note">Izbriši bilješku</string>
+    <string name="notes_move_top_of_vault">Vrh trezora</string>
+    <string name="notes_rename_dialog_title">Preimenuj bilješku</string>
+    <string name="notes_rename_field_label">Naslov</string>
+    <string name="notes_rename_dialog_message">Bilješka bez naslova prikazuje se po datumu dok ga ne dobije.</string>
+    <string name="notes_delete_dialog_title">Izbrisati ovu bilješku?</string>
+    <string name="notes_delete_dialog_message">Uklanja se sa svih uređaja na ovom računu. Ni vaši drugi uređaji ne čuvaju kopiju.</string>
+    <string name="notes_dialog_save">Spremi</string>
+    <string name="notes_dialog_cancel">Odustani</string>
+    <string name="notes_dialog_create">Stvori</string>
+    <string name="notes_dialog_keep">Zadrži</string>
+    <string name="notes_dialog_ok">U redu</string>
+    <string name="notes_bookmarks_search_placeholder">Pretraži favorite</string>
+    <string name="notes_bookmarks_empty_title">Nema favorita</string>
+    <string name="notes_bookmarks_empty_body">Ovdje se prikazuju favoriti koje dodate na drugim uređajima.</string>
+    <string name="notes_search_no_results_title">Nema rezultata za „%1$s”</string>
+    <string name="notes_search_no_results_body">Provjerite pravopis ili pokušajte s novim pretraživanjem.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="one">Prikaži sve favorite (%1$d)</item>
+        <item quantity="few">Prikaži sve favorite (%1$d)</item>
+        <item quantity="other">Prikaži sve favorite (%1$d)</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="one">Prikaži sve oznake (%1$d)</item>
+        <item quantity="few">Prikaži sve oznake (%1$d)</item>
+        <item quantity="other">Prikaži sve oznake (%1$d)</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="one">%1$s, %2$d bilješka</item>
+        <item quantity="few">%1$s, bilješki: %2$d</item>
+        <item quantity="other">%1$s, bilješki: %2$d</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="one">%1$s, %2$d bilješka</item>
+        <item quantity="few">%1$s, bilješki: %2$d</item>
+        <item quantity="other">%1$s, bilješki: %2$d</item>
+    </plurals>
+</resources>

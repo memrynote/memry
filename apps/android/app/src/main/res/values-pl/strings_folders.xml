@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Folder bez nazwy</string>
+    <string name="folders_view_options">Opcje widoku</string>
+    <string name="folders_sort_by">Sortuj według</string>
+    <string name="folders_group_by">Grupuj według</string>
+    <string name="folders_group_none">Brak</string>
+    <string name="folders_group_date">Data</string>
+    <string name="folders_bucket_today">Dzisiaj</string>
+    <string name="folders_bucket_yesterday">Wczoraj</string>
+    <string name="folders_bucket_previous_week">Poprzednie 7 dni</string>
+    <string name="folders_bucket_previous_month">Poprzednie 30 dni</string>
+    <string name="folders_bucket_older">Starsze</string>
+    <string name="folders_bucket_undated">Bez daty</string>
+    <string name="folders_empty_title">Ten folder jest pusty</string>
+    <string name="folders_empty_body">Na tym urządzeniu nie zawiera notatek ani folderów.</string>
+    <string name="folders_missing_title">Tego folderu nie ma w tym sejfie</string>
+    <string name="folders_missing_body">Mógł zostać usunięty lub to urządzenie nie ma o nim informacji.</string>
+    <string name="folders_name_field_label">Nazwa</string>
+    <string name="folders_new_inside_place">W: %1$s.</string>
+    <string name="folders_rename_dialog_title">Zmień nazwę folderu</string>
+    <string name="folders_action_expand_subfolders">Rozwiń podfoldery</string>
+    <string name="folders_action_collapse_subfolders">Zwiń podfoldery</string>
+    <string name="folders_action_move_to">Przenieś folder do</string>
+    <string name="folders_action_delete">Usuń folder</string>
+    <string name="folders_delete_dialog_title">Usunąć kategorię „%1$s”?</string>
+    <string name="folders_delete_empty_message">Zniknie ze wszystkich urządzeń na tym koncie.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">Jego %1$d notatka też zostanie usunięta, na każdym urządzeniu na tym koncie.</item>
+        <item quantity="few">Jego %1$d notatki też zostaną usunięte, na każdym urządzeniu na tym koncie.</item>
+        <item quantity="many">Jego %1$d notatek też zostanie usuniętych, na każdym urządzeniu na tym koncie.</item>
+        <item quantity="other">Jego %1$d notatek też zostanie usuniętych, na każdym urządzeniu na tym koncie.</item>
+    </plurals>
+</resources>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">תיקייה ללא שם</string>
+    <string name="folders_view_options">אפשרויות תצוגה</string>
+    <string name="folders_sort_by">מיון לפי</string>
+    <string name="folders_group_by">קיבוץ לפי</string>
+    <string name="folders_group_none">ללא</string>
+    <string name="folders_group_date">תאריך</string>
+    <string name="folders_bucket_today">היום</string>
+    <string name="folders_bucket_yesterday">אתמול</string>
+    <string name="folders_bucket_previous_week">7 הימים הקודמים</string>
+    <string name="folders_bucket_previous_month">30 הימים הקודמים</string>
+    <string name="folders_bucket_older">ישנים יותר</string>
+    <string name="folders_bucket_undated">ללא תאריך</string>
+    <string name="folders_empty_title">התיקייה הזו ריקה</string>
+    <string name="folders_empty_body">אין בה פתקים ותיקיות במכשיר הזה.</string>
+    <string name="folders_missing_title">התיקייה הזו לא נמצאת בכספת הזו</string>
+    <string name="folders_missing_body">ייתכן שהיא הוסרה, או שאין עליה רישום במכשיר הזה.</string>
+    <string name="folders_name_field_label">שם</string>
+    <string name="folders_new_inside_place">בתוך %1$s.</string>
+    <string name="folders_rename_dialog_title">שינוי שם התיקייה</string>
+    <string name="folders_action_expand_subfolders">הרחבת תיקיות משנה</string>
+    <string name="folders_action_collapse_subfolders">כיווץ תיקיות משנה</string>
+    <string name="folders_action_move_to">העברת התיקייה אל</string>
+    <string name="folders_action_delete">מחיקת התיקייה</string>
+    <string name="folders_delete_dialog_title">למחוק את %1$s?</string>
+    <string name="folders_delete_empty_message">הוא יוסר מכל המכשירים בחשבון הזה.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">%1$d הפתקים שבה יימחקו איתה, בכל המכשירים בחשבון הזה.</item>
+        <item quantity="two">%1$d הפתקים שבה יימחקו איתה, בכל המכשירים בחשבון הזה.</item>
+        <item quantity="other">%1$d הפתקים שבה יימחקו איתה, בכל המכשירים בחשבון הזה.</item>
+    </plurals>
+</resources>

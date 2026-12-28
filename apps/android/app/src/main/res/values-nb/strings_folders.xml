@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Mappe uten navn</string>
+    <string name="folders_view_options">Visningsvalg</string>
+    <string name="folders_sort_by">Sorter etter</string>
+    <string name="folders_group_by">Grupper etter</string>
+    <string name="folders_group_none">Ingen</string>
+    <string name="folders_group_date">Dato</string>
+    <string name="folders_bucket_today">I dag</string>
+    <string name="folders_bucket_yesterday">I går</string>
+    <string name="folders_bucket_previous_week">Forrige 7 dager</string>
+    <string name="folders_bucket_previous_month">Forrige 30 dager</string>
+    <string name="folders_bucket_older">Eldre</string>
+    <string name="folders_bucket_undated">Ingen dato</string>
+    <string name="folders_empty_title">Denne mappen er tom</string>
+    <string name="folders_empty_body">Den inneholder ingen notater og ingen mapper på denne enheten.</string>
+    <string name="folders_missing_title">Denne mappen finnes ikke i dette hvelvet</string>
+    <string name="folders_missing_body">Den kan ha blitt fjernet, eller denne enheten har ingen oppføring av den.</string>
+    <string name="folders_name_field_label">Navn</string>
+    <string name="folders_new_inside_place">Inne i %1$s.</string>
+    <string name="folders_rename_dialog_title">Gi mappen nytt navn</string>
+    <string name="folders_action_expand_subfolders">Utvid undermapper</string>
+    <string name="folders_action_collapse_subfolders">Skjul undermapper</string>
+    <string name="folders_action_move_to">Flytt mappen til</string>
+    <string name="folders_action_delete">Slett mappe</string>
+    <string name="folders_delete_dialog_title">Slette %1$s?</string>
+    <string name="folders_delete_empty_message">Det forsvinner fra alle enheter på denne kontoen.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">Det %1$d notatet følger med, på alle enheter på denne kontoen.</item>
+        <item quantity="other">De %1$d notatene følger med, på alle enheter på denne kontoen.</item>
+    </plurals>
+</resources>

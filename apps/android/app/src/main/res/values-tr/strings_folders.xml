@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Adı boş klasör</string>
+    <string name="folders_view_options">Görünüm seçenekleri</string>
+    <string name="folders_sort_by">Sıralama ölçütü</string>
+    <string name="folders_group_by">Grupla</string>
+    <string name="folders_group_none">Yok</string>
+    <string name="folders_group_date">Tarih</string>
+    <string name="folders_bucket_today">Bugün</string>
+    <string name="folders_bucket_yesterday">Dün</string>
+    <string name="folders_bucket_previous_week">Önceki 7 gün</string>
+    <string name="folders_bucket_previous_month">Önceki 30 gün</string>
+    <string name="folders_bucket_older">Daha eski</string>
+    <string name="folders_bucket_undated">Tarih yok</string>
+    <string name="folders_empty_title">Bu klasör boş</string>
+    <string name="folders_empty_body">Bu cihazda not veya klasör içermiyor.</string>
+    <string name="folders_missing_title">Bu klasör bu kasada değil</string>
+    <string name="folders_missing_body">Kaldırılmış olabilir veya bu cihazda kaydı yok.</string>
+    <string name="folders_name_field_label">Ad</string>
+    <string name="folders_new_inside_place">%1$s içinde.</string>
+    <string name="folders_rename_dialog_title">Klasörü yeniden adlandır</string>
+    <string name="folders_action_expand_subfolders">Alt klasörleri genişlet</string>
+    <string name="folders_action_collapse_subfolders">Alt klasörleri daralt</string>
+    <string name="folders_action_move_to">Klasörü şuraya taşı</string>
+    <string name="folders_action_delete">Klasörü sil</string>
+    <string name="folders_delete_dialog_title">%1$s silinsin mi?</string>
+    <string name="folders_delete_empty_message">Bu hesaptaki her cihazdan kaldırılır.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">İçindeki %1$d not da bu hesaptaki her cihazdan kaldırılır.</item>
+        <item quantity="other">İçindeki %1$d not da bu hesaptaki her cihazdan kaldırılır.</item>
+    </plurals>
+</resources>

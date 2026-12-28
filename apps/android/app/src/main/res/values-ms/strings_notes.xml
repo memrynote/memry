@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Membaca bilik kebal ini</string>
+    <string name="notes_empty_title">Tiada nota dalam bilik kebal ini</string>
+    <string name="notes_empty_body">Peranti ini belum mempunyai nota atau folder untuk peti besi ini.</string>
+    <string name="notes_try_again">Cuba lagi</string>
+    <string name="notes_untitled">Nota tanpa tajuk</string>
+    <string name="notes_bookmark_untitled">Tanpa tajuk</string>
+    <string name="notes_section_collections">Koleksi</string>
+    <string name="notes_section_bookmarks">Penanda halaman</string>
+    <string name="notes_section_tags">Teg</string>
+    <string name="notes_unplaced_header">Di luar senarai folder</string>
+    <string name="notes_unplaced_footer">Nota ini berada dalam folder yang tiada rekod folder dalam bilik kebal ini.</string>
+    <string name="notes_sort_by">Isih mengikut</string>
+    <string name="notes_sort_folders_caption">Folder kekal A → Z dalam setiap mod masa.</string>
+    <string name="notes_sort_name_asc">Nama A → Z</string>
+    <string name="notes_sort_name_desc">Nama Z → A</string>
+    <string name="notes_sort_modified_desc">Diubah suai: terbaharu dahulu</string>
+    <string name="notes_sort_modified_asc">Diubah suai: terlama dahulu</string>
+    <string name="notes_sort_created_desc">Dibuat: terbaharu dahulu</string>
+    <string name="notes_sort_created_asc">Dibuat: terlama dahulu</string>
+    <string name="notes_row_style_header">Tunjukkan nota sebagai</string>
+    <string name="notes_row_style_compact">Padat</string>
+    <string name="notes_row_style_detailed">Terperinci</string>
+    <string name="notes_more_actions">Lagi</string>
+    <string name="notes_action_search">Cari</string>
+    <string name="notes_create_new_note">Nota baharu</string>
+    <string name="notes_create_new_folder">Folder baharu</string>
+    <string name="notes_create_from_template">Daripada templat…</string>
+    <string name="notes_new_folder_root_place">Di bahagian atas bilik kebal ini.</string>
+    <string name="notes_state_expanded">Dikembangkan</string>
+    <string name="notes_state_collapsed">Dikuncupkan</string>
+    <string name="notes_action_open_folder">Buka folder</string>
+    <string name="notes_action_rename">Namakan semula</string>
+    <string name="notes_action_move_to_folder">Alihkan ke folder</string>
+    <string name="notes_action_set_icon">Tetapkan ikon</string>
+    <string name="notes_action_remove_icon">Alih keluar ikon</string>
+    <string name="notes_action_share_copy">Kongsi salinan</string>
+    <string name="notes_action_delete">Padam</string>
+    <string name="notes_action_delete_note">Padam nota</string>
+    <string name="notes_move_top_of_vault">Bahagian atas bilik kebal</string>
+    <string name="notes_rename_dialog_title">Namakan semula nota</string>
+    <string name="notes_rename_field_label">Tajuk</string>
+    <string name="notes_rename_dialog_message">Nota tanpa tajuk disenaraikan mengikut tarikhnya sehingga ia mempunyai tajuk.</string>
+    <string name="notes_delete_dialog_title">Padam nota ini?</string>
+    <string name="notes_delete_dialog_message">Ia hilang daripada setiap peranti dalam akaun ini. Peranti anda yang lain juga tidak menyimpan salinannya.</string>
+    <string name="notes_dialog_save">Simpan</string>
+    <string name="notes_dialog_cancel">Batal</string>
+    <string name="notes_dialog_create">Buat</string>
+    <string name="notes_dialog_keep">Simpan</string>
+    <string name="notes_dialog_ok">OK</string>
+    <string name="notes_bookmarks_search_placeholder">Cari penanda halaman</string>
+    <string name="notes_bookmarks_empty_title">Tiada penanda halaman</string>
+    <string name="notes_bookmarks_empty_body">Penanda halaman yang anda buat pada peranti lain ditunjukkan di sini.</string>
+    <string name="notes_search_no_results_title">Tiada hasil untuk “%1$s”</string>
+    <string name="notes_search_no_results_body">Semak ejaan atau cuba carian baharu.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="other">Tunjukkan semua %1$d penanda halaman</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="other">Tunjukkan semua %1$d teg</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="other">%1$s, %2$d nota</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="other">%1$s, %2$d nota</item>
+    </plurals>
+</resources>
