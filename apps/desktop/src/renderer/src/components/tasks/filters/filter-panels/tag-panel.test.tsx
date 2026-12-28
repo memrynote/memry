@@ -1,22 +1,24 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
-import { TagPanel } from './tag-panel'
+import { TAG_PANEL_VIRTUALIZE_THRESHOLD, TagPanel } from './tag-panel'
 import type { Task } from '@/data/task-model'
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({ t: (key: string) => key })
 }))
 
+const mockTags = vi.fn(() => [
+  { tag: 'MIT', color: 'rose', count: 0, icon: null },
+  { tag: 'work', color: '', count: 0, icon: null }
+])
+
 // The definitions store the display case ('MIT'), while tasks may carry a
 // differently-cased tag ('mit') — this is what the case-insensitive lookups
 // below exercise. Field is `tag`, not `name`.
 vi.mock('@/hooks/use-notes-query', () => ({
   useNoteTagsQuery: () => ({
-    tags: [
-      { tag: 'MIT', color: 'rose', count: 0, icon: null },
-      { tag: 'work', color: '', count: 0, icon: null }
-    ]
+    tags: mockTags()
   })
 }))
 
@@ -52,6 +54,13 @@ const renderPanel = (
 }
 
 describe('TagPanel', () => {
+  beforeEach(() => {
+    mockTags.mockReturnValue([
+      { tag: 'MIT', color: 'rose', count: 0, icon: null },
+      { tag: 'work', color: '', count: 0, icon: null }
+    ])
+  })
+
   it('counts tags from tasks case-insensitively, keyed by the definition display name', () => {
     renderPanel()
     // 'MIT' definition should show count 2 (from lowercase 'mit' tasks),
@@ -87,5 +96,75 @@ describe('TagPanel', () => {
     renderPanel({ searchQuery: 'wo' })
     expect(screen.getByText('work')).toBeInTheDocument()
     expect(screen.queryByText('MIT')).not.toBeInTheDocument()
+  })
+
+  it('virtualizes at and above threshold with case-folded selection, keyboard nav, scroll reset, and logical RTL positioning', async () => {
+    const manyTagDefs = Array.from({ length: 120 }, (_, idx) => ({
+      tag: idx === 0 ? 'AlphaTag' : `Tag-${String(idx).padStart(3, '0')}`,
+      color: 'rose',
+      count: 0,
+      icon: null
+    }))
+    mockTags.mockReturnValue(manyTagDefs)
+    const manyTasks: Task[] = [{ tags: ['alphatag'] } as Task]
+    const onToggleTag = vi.fn()
+
+    const { rerender } = render(
+      <TagPanel
+        searchQuery=""
+        onSearchChange={vi.fn()}
+        selectedTags={['ALPHATAG']}
+        onToggleTag={onToggleTag}
+        onClose={vi.fn()}
+        onGoBack={vi.fn()}
+        tasks={manyTasks}
+      />
+    )
+
+    const virtualEl = screen.getByTestId('tag-panel-virtual')
+    expect(virtualEl).toBeInTheDocument()
+
+    // DOM count is bounded well below 120 rows
+    const rowButtons = virtualEl.querySelectorAll('button[data-tag-key]')
+    expect(rowButtons.length).toBeGreaterThan(0)
+    expect(rowButtons.length).toBeLessThan(TAG_PANEL_VIRTUALIZE_THRESHOLD + 15)
+
+    // Logical RTL positioning classes on virtual wrapper
+    const firstWrapper = virtualEl.firstElementChild as HTMLElement
+    expect(firstWrapper.className).toContain('start-0')
+    expect(firstWrapper.className).toContain('end-0')
+
+    // Case-folded selection & count parity on virtualized row
+    const alphaBtn = screen.getByText('AlphaTag').closest('button')!
+    expect(alphaBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(alphaBtn).toHaveAttribute('data-tag-key', 'AlphaTag')
+    expect(alphaBtn.textContent).toContain('1')
+
+    // Keyboard wraparound from first tag to last tag (Tag-119)
+    const scrollContainer = virtualEl.parentElement!
+    alphaBtn.focus()
+    fireEvent.keyDown(scrollContainer, { key: 'ArrowUp' })
+    await waitFor(() => {
+      const lastBtn = screen.getByText('Tag-119').closest('button')!
+      expect(lastBtn).toHaveFocus()
+      expect(lastBtn).toHaveAttribute('data-tag-key', 'Tag-119')
+    })
+
+    // Narrow search query resets scrollTop and drops below virtualization threshold
+    scrollContainer.scrollTop = 500
+    rerender(
+      <TagPanel
+        searchQuery="Alpha"
+        onSearchChange={vi.fn()}
+        selectedTags={['ALPHATAG']}
+        onToggleTag={onToggleTag}
+        onClose={vi.fn()}
+        onGoBack={vi.fn()}
+        tasks={manyTasks}
+      />
+    )
+    expect(screen.queryByTestId('tag-panel-virtual')).not.toBeInTheDocument()
+    expect(scrollContainer.scrollTop).toBe(0)
+    expect(screen.getByText('AlphaTag')).toBeInTheDocument()
   })
 })

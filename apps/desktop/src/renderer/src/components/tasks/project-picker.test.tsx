@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { I18nextProvider } from 'react-i18next'
 import type { ReactElement } from 'react'
 import type { i18n as I18nInstance } from 'i18next'
 import { createRendererI18n } from '@memry/i18n/renderer'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { ProjectPicker } from './project-picker'
+import { PROJECT_PICKER_VIRTUALIZE_THRESHOLD, ProjectPicker } from './project-picker'
 import { useTasksOptional } from '@/contexts/tasks'
 import type { Project } from '@/data/tasks-data'
 
@@ -347,5 +347,119 @@ describe('ProjectPicker — default project toggle', () => {
     await user.click(screen.getByRole('combobox'))
     expect(toggleFor('All projects')).toHaveAttribute('aria-pressed', 'true')
     expect(toggleFor('Work')).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('exposes native title tooltip text without mounting Radix tooltips per row', async () => {
+    const user = userEvent.setup()
+    renderWithDefault('proj-2')
+
+    await user.click(screen.getByRole('combobox'))
+    expect(toggleFor('Work')).toHaveAttribute('title', 'Default project')
+    expect(toggleFor('Personal')).toHaveAttribute('title', 'Set as default')
+  })
+})
+
+describe('ProjectPicker — virtualization', () => {
+  const makeManyProjects = (count: number): Project[] =>
+    Array.from({ length: count }, (_, idx) => ({
+      id: `proj-${idx}`,
+      name: `Project ${String(idx).padStart(3, '0')}`,
+      description: '',
+      icon: 'inbox',
+      color: '#6366F1',
+      statuses: [],
+      isDefault: false,
+      isArchived: false,
+      createdAt: new Date(),
+      taskCount: idx
+    }))
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(useTasksOptional).mockReturnValue({ addProject: vi.fn() } as never)
+  })
+
+  it('stays inline below threshold and virtualizes at and above threshold', async () => {
+    const user = userEvent.setup()
+    const belowProjects = makeManyProjects(PROJECT_PICKER_VIRTUALIZE_THRESHOLD - 1)
+    const { unmount } = renderWithI18n(
+      <ProjectPicker value="proj-0" onChange={vi.fn()} projects={belowProjects} />
+    )
+
+    await user.click(screen.getByRole('combobox'))
+    expect(screen.queryByTestId('project-picker-virtual')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('option')).toHaveLength(PROJECT_PICKER_VIRTUALIZE_THRESHOLD - 1)
+    unmount()
+
+    const aboveProjects = makeManyProjects(120)
+    renderWithI18n(
+      <ProjectPicker value="proj-0" onChange={vi.fn()} projects={aboveProjects} searchable />
+    )
+
+    await user.click(screen.getByRole('combobox'))
+    expect(screen.getByTestId('project-picker-virtual')).toBeInTheDocument()
+    const renderedOptions = screen.getAllByRole('option')
+    expect(renderedOptions.length).toBeGreaterThan(0)
+    expect(renderedOptions.length).toBeLessThan(40)
+    expect(renderedOptions[0]).toHaveAttribute('aria-setsize', '120')
+    expect(renderedOptions[0]).toHaveAttribute('aria-posinset', '1')
+  })
+
+  it('pins a selected project below the fold and navigates virtualized rows with keyboard', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const manyProjects = makeManyProjects(100)
+
+    renderWithI18n(
+      <ProjectPicker value="proj-0" onChange={onChange} projects={manyProjects} searchable />
+    )
+
+    await user.click(screen.getByRole('combobox'))
+    const content = document.querySelector<HTMLElement>('[data-slot="picker-content"]')!
+    const firstOption = screen.getByRole('option', { name: /Project 000/ })
+    firstOption.focus()
+
+    // ArrowUp wraps to the very last virtualized project (Project 099).
+    fireEvent.keyDown(content, { key: 'ArrowUp' })
+    await waitFor(() => {
+      const lastOption = screen.getByRole('option', { name: /Project 099/ })
+      expect(lastOption).toHaveFocus()
+      expect(lastOption).toHaveAttribute('aria-posinset', '100')
+    })
+
+    // Home jumps back to Project 000, End jumps to Project 099.
+    fireEvent.keyDown(content, { key: 'Home' })
+    await waitFor(() => expect(screen.getByRole('option', { name: /Project 000/ })).toHaveFocus())
+
+    fireEvent.keyDown(content, { key: 'End' })
+    await waitFor(() => expect(screen.getByRole('option', { name: /Project 099/ })).toHaveFocus())
+
+    await user.keyboard('{Enter}')
+    expect(onChange).toHaveBeenCalledWith('proj-99')
+  })
+
+  it('resets scroll offset when filtering across and within the virtualization threshold', async () => {
+    const user = userEvent.setup()
+    const manyProjects = makeManyProjects(100)
+
+    renderWithI18n(
+      <ProjectPicker value="proj-0" onChange={vi.fn()} projects={manyProjects} searchable />
+    )
+
+    await user.click(screen.getByRole('combobox'))
+    const listbox = screen.getByRole('listbox')
+    listbox.scrollTop = 420
+
+    const input = screen.getByRole('textbox')
+    // Narrow from 100 -> 10 (crosses below threshold)
+    await user.type(input, '09')
+    expect(screen.queryByTestId('project-picker-virtual')).not.toBeInTheDocument()
+    expect(listbox.scrollTop).toBe(0)
+
+    // Clear query back to 100 (crosses back above threshold)
+    listbox.scrollTop = 100
+    await user.clear(input)
+    expect(screen.getByTestId('project-picker-virtual')).toBeInTheDocument()
+    expect(listbox.scrollTop).toBe(0)
   })
 })

@@ -1,15 +1,38 @@
-import { useMemo } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  defaultRangeExtractor,
+  useVirtualizer,
+  type Range,
+  type Rect,
+  type Virtualizer
+} from '@tanstack/react-virtual'
 import { FolderKanban, Home } from '@/lib/icons'
 import { ProjectIcon } from '@/components/tasks/project-icon'
 import { cn } from '@/lib/utils'
 import { Picker, usePickerContext, usePickerSearch } from '@/components/ui/picker'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ProjectCreateFooter, useProjectQuickCreate } from './use-project-quick-create'
+import {
+  INITIAL_FOCUS_REQUEST,
+  createObserveScrollElementRect,
+  getRootFontScale,
+  measureVirtualElement,
+  useSearchScrollReset,
+  useVirtualRowKeyboardNav
+} from './virtual-picker-utils'
 import type { Project } from '@/data/tasks-data'
 import { useT } from '@memry/i18n/renderer'
 
 // Sentinel value for the "All projects" option (mapped back to null on change).
 const ALL_VALUE = '__all__'
+
+export const PROJECT_PICKER_VIRTUALIZE_THRESHOLD = 30
+const PROJECT_ROW_HEIGHT_PX = 28
+const PROJECT_LIST_PADDING_PX = 4
+const PROJECT_VIRTUAL_OVERSCAN = 4
+const PROJECT_VIRTUAL_INITIAL_RECT: Rect = { width: 256, height: 288 }
+const PROJECT_SEARCH_FIELDS: (keyof Project)[] = ['name']
+
+const observeProjectScrollRect = createObserveScrollElementRect(PROJECT_VIRTUAL_INITIAL_RECT)
 
 export interface ProjectPickerProps {
   /** Selected project id; null = "All projects" scope (only meaningful with includeAllOption). */
@@ -72,50 +95,232 @@ interface DefaultProjectToggleProps {
 
 // Picker rows are <button>s, so this is a span with button semantics rather than
 // a nested <button>. stopPropagation keeps activation from selecting the row.
+// Uses native `title` + `aria-label` instead of mounting a Radix Tooltip tree per row.
 const DefaultProjectToggle = ({
   name,
   isDefault,
   onToggle
 }: DefaultProjectToggleProps): React.JSX.Element => {
   const { t: tTasks } = useT('tasks')
+  const tooltipText = isDefault
+    ? tTasks('page.projectScope.defaultProject')
+    : tTasks('page.projectScope.setAsDefault')
+
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span
-          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- semantic tag would change default styles/behavior; ARIA role kept to preserve visuals and semantics
-          role="button"
-          tabIndex={0}
-          aria-pressed={isDefault}
-          aria-label={tTasks('page.projectScope.openByDefault', { name })}
-          onClick={(e) => {
-            e.stopPropagation()
-            onToggle()
-          }}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter' && e.key !== ' ') return
-            e.preventDefault()
-            e.stopPropagation()
-            onToggle()
-          }}
-          className={cn(
-            'flex items-center justify-center rounded-sm p-0.5 transition-opacity hover:bg-accent focus-visible:opacity-100 focus-visible:outline-none',
-            isDefault ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-          )}
-        >
-          <Home
-            className={cn(
-              'size-3',
-              isDefault ? 'fill-current text-text-secondary' : 'text-text-tertiary'
+    <span
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- semantic tag would change default styles/behavior; ARIA role kept to preserve visuals and semantics
+      role="button"
+      tabIndex={0}
+      aria-pressed={isDefault}
+      aria-label={tTasks('page.projectScope.openByDefault', { name })}
+      title={tooltipText}
+      onClick={(e) => {
+        e.stopPropagation()
+        onToggle()
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return
+        e.preventDefault()
+        e.stopPropagation()
+        onToggle()
+      }}
+      className={cn(
+        'flex items-center justify-center rounded-sm p-0.5 transition-opacity hover:bg-accent focus-visible:opacity-100 focus-visible:outline-none',
+        isDefault ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+      )}
+    >
+      <Home
+        className={cn(
+          'size-3',
+          isDefault ? 'fill-current text-text-secondary' : 'text-text-tertiary'
+        )}
+      />
+    </span>
+  )
+}
+
+type ProjectPickerRow =
+  | { kind: 'all'; key: string; value: string; label: string }
+  | { kind: 'project'; key: string; value: string; project: Project }
+
+interface VirtualizedProjectRowsProps {
+  rows: readonly ProjectPickerRow[]
+  selectedValue: string | null
+  searchQuery: string
+  scrollRef: React.RefObject<HTMLDivElement | null>
+  resetScrollOnMount: boolean
+  renderDefaultToggle: (projectId: string | null, name: string) => React.ReactNode
+  renderItemTrailing: (project: Project) => React.ReactNode
+}
+
+function VirtualizedProjectRows({
+  rows,
+  selectedValue,
+  searchQuery,
+  scrollRef,
+  resetScrollOnMount,
+  renderDefaultToggle,
+  renderItemTrailing
+}: VirtualizedProjectRowsProps): React.JSX.Element {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const didInitialScrollRef = useRef(false)
+
+  const getScrollElement = useCallback(() => scrollRef.current, [scrollRef])
+  const getInitialOffset = useCallback(
+    () => (resetScrollOnMount ? 0 : (scrollRef.current?.scrollTop ?? 0)),
+    [resetScrollOnMount, scrollRef]
+  )
+
+  const { rowKeys, keyIndexMap } = useMemo(() => {
+    const keys: string[] = []
+    const byKey = new Map<string, number>()
+    for (let i = 0; i < rows.length; i++) {
+      const key = rows[i].key
+      keys.push(key)
+      byKey.set(key, i)
+    }
+    return { rowKeys: keys, keyIndexMap: byKey }
+  }, [rows])
+
+  const selectedRowIndex = selectedValue ? (keyIndexMap.get(selectedValue) ?? -1) : -1
+
+  const { rowHeightPx, listPaddingPx } = useMemo(() => {
+    const scale = getRootFontScale()
+    return {
+      rowHeightPx: Math.round(PROJECT_ROW_HEIGHT_PX * scale),
+      listPaddingPx: Math.round(PROJECT_LIST_PADDING_PX * scale)
+    }
+  }, [])
+
+  const estimateSize = useCallback(() => rowHeightPx, [rowHeightPx])
+  const getItemKey = useCallback((index: number) => rows[index]?.key ?? index, [rows])
+  const measureElement = useCallback(
+    (
+      element: Element,
+      entry: ResizeObserverEntry | undefined,
+      instance: Virtualizer<HTMLDivElement, Element>
+    ) => measureVirtualElement(element, entry, instance, () => rowHeightPx),
+    [rowHeightPx]
+  )
+
+  const [focusRequest, setFocusRequest] = useState(INITIAL_FOCUS_REQUEST)
+  const focusedRowIndex = focusRequest.key ? (keyIndexMap.get(focusRequest.key) ?? -1) : -1
+
+  const rangeExtractor = useCallback(
+    (range: Range) => {
+      const base = defaultRangeExtractor(range)
+      const extras: number[] = []
+      if (selectedRowIndex >= 0 && selectedRowIndex < rows.length) extras.push(selectedRowIndex)
+      if (
+        focusedRowIndex >= 0 &&
+        focusedRowIndex < rows.length &&
+        focusedRowIndex !== selectedRowIndex
+      ) {
+        extras.push(focusedRowIndex)
+      }
+      if (extras.length === 0) return base
+      const merged = new Set(base)
+      for (const idx of extras) merged.add(idx)
+      return [...merged].toSorted((a, b) => a - b)
+    },
+    [selectedRowIndex, focusedRowIndex, rows.length]
+  )
+
+  // oxlint-disable-next-line react/incompatible-library -- @tanstack/react-virtual returns stateful virtualizer methods
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement,
+    estimateSize,
+    getItemKey,
+    measureElement,
+    overscan: PROJECT_VIRTUAL_OVERSCAN,
+    rangeExtractor,
+    scrollMargin: listPaddingPx,
+    scrollPaddingEnd: listPaddingPx,
+    initialRect: PROJECT_VIRTUAL_INITIAL_RECT,
+    initialOffset: getInitialOffset,
+    observeElementRect: observeProjectScrollRect
+  })
+
+  useVirtualRowKeyboardNav({
+    containerRef,
+    scrollRef,
+    rowKeys,
+    keyIndexMap,
+    dataKeyAttr: 'data-project-key',
+    virtualizer,
+    focusRequest,
+    setFocusRequest
+  })
+
+  useLayoutEffect(() => {
+    if (didInitialScrollRef.current) return
+    didInitialScrollRef.current = true
+    if (searchQuery !== '' || selectedRowIndex <= 6) return
+    if ((scrollRef.current?.scrollTop ?? 0) > 0) return
+    virtualizer.scrollToIndex(selectedRowIndex, { align: 'center' })
+  }, [searchQuery, selectedRowIndex, scrollRef, virtualizer])
+
+  const prevQueryRef = useRef(searchQuery)
+  useLayoutEffect(() => {
+    if (prevQueryRef.current === searchQuery) return
+    prevQueryRef.current = searchQuery
+    virtualizer.scrollToOffset(0)
+  }, [searchQuery, virtualizer])
+
+  return (
+    <div
+      ref={containerRef}
+      data-testid="project-picker-virtual"
+      className="relative w-full shrink-0"
+      style={{ height: `${virtualizer.getTotalSize()}px` }}
+    >
+      {virtualizer.getVirtualItems().map((virtualRow) => {
+        const row = rows[virtualRow.index]
+        if (!row) return null
+
+        return (
+          <div
+            key={row.key}
+            data-index={virtualRow.index}
+            ref={virtualizer.measureElement}
+            className="absolute top-0 start-0 end-0"
+            style={{
+              transform: `translateY(${virtualRow.start - virtualizer.options.scrollMargin}px)`
+            }}
+          >
+            {row.kind === 'all' ? (
+              <Picker.Item
+                value={ALL_VALUE}
+                label={row.label}
+                icon={
+                  <span className="size-2.5 shrink-0 rounded-full border-[1.2px] border-solid border-border" />
+                }
+                indicator="check"
+                trailing={renderDefaultToggle(null, row.label)}
+                className="group w-full"
+                aria-setsize={rows.length}
+                aria-posinset={virtualRow.index + 1}
+                data-project-key={row.key}
+              />
+            ) : (
+              <Picker.Item
+                value={row.project.id}
+                label={row.project.name}
+                icon={<ProjectIndicator project={row.project} />}
+                indicator="check"
+                indicatorColor={row.project.color}
+                trailing={renderItemTrailing(row.project)}
+                className="group w-full"
+                aria-setsize={rows.length}
+                aria-posinset={virtualRow.index + 1}
+                data-project-key={row.key}
+              />
             )}
-          />
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="right">
-        {isDefault
-          ? tTasks('page.projectScope.defaultProject')
-          : tTasks('page.projectScope.setAsDefault')}
-      </TooltipContent>
-    </Tooltip>
+          </div>
+        )
+      })}
+    </div>
   )
 }
 
@@ -144,39 +349,64 @@ const ProjectPickerList = ({
   onDefaultProjectChange
 }: ProjectPickerListProps): React.JSX.Element => {
   const { t: tTasks } = useT('tasks')
-  const { searchQuery } = usePickerContext()
-  const filtered = usePickerSearch(projects, ['name'], searchable ? searchQuery : '')
+  const { searchQuery, value: contextValue } = usePickerContext()
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const effectiveQuery = searchable ? searchQuery : ''
+  const filtered = usePickerSearch(projects, PROJECT_SEARCH_FIELDS, effectiveQuery)
 
   // A default that no longer names an active project opens on "All projects".
-  const effectiveDefaultId = projects.find((p) => p.id === defaultProjectId)?.id ?? null
+  const effectiveDefaultId = useMemo(
+    () => (defaultProjectId ? (projects.find((p) => p.id === defaultProjectId)?.id ?? null) : null),
+    [projects, defaultProjectId]
+  )
 
-  const defaultToggle = (projectId: string | null, name: string): React.ReactNode => {
-    if (!onDefaultProjectChange) return undefined
-    const isDefault = effectiveDefaultId === projectId
-    return (
-      <DefaultProjectToggle
-        name={name}
-        isDefault={isDefault}
-        onToggle={() => onDefaultProjectChange(isDefault ? null : projectId)}
-      />
-    )
-  }
+  const rows = useMemo<ProjectPickerRow[]>(() => {
+    const result: ProjectPickerRow[] = []
+    if (includeAllOption) {
+      result.push({ kind: 'all', key: ALL_VALUE, value: ALL_VALUE, label: allOptionLabel })
+    }
+    for (const project of filtered) {
+      result.push({ kind: 'project', key: project.id, value: project.id, project })
+    }
+    return result
+  }, [includeAllOption, allOptionLabel, filtered])
 
-  const itemTrailing = (project: Project): React.ReactNode => {
-    const count = showCounts ? (taskCountByProject?.[project.id] ?? 0) : null
-    const toggle = defaultToggle(project.id, project.name)
-    const actions = renderItemActions?.(project)
-    if (count == null && !toggle && !actions) return undefined
-    return (
-      <div className="flex items-center gap-1">
-        {count != null && count > 0 && (
-          <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
-        )}
-        {toggle}
-        {actions}
-      </div>
-    )
-  }
+  const isVirtualized = rows.length >= PROJECT_PICKER_VIRTUALIZE_THRESHOLD
+  const resetScrollOnMount = useSearchScrollReset(scrollRef, effectiveQuery, isVirtualized)
+
+  const defaultToggle = useCallback(
+    (projectId: string | null, name: string): React.ReactNode => {
+      if (!onDefaultProjectChange) return undefined
+      const isDefault = effectiveDefaultId === projectId
+      return (
+        <DefaultProjectToggle
+          name={name}
+          isDefault={isDefault}
+          onToggle={() => onDefaultProjectChange(isDefault ? null : projectId)}
+        />
+      )
+    },
+    [effectiveDefaultId, onDefaultProjectChange]
+  )
+
+  const itemTrailing = useCallback(
+    (project: Project): React.ReactNode => {
+      const count = showCounts ? (taskCountByProject?.[project.id] ?? 0) : null
+      const toggle = defaultToggle(project.id, project.name)
+      const actions = renderItemActions?.(project)
+      if (count == null && !toggle && !actions) return undefined
+      return (
+        <div className="flex items-center gap-1">
+          {count != null && count > 0 && (
+            <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+          )}
+          {toggle}
+          {actions}
+        </div>
+      )
+    },
+    [showCounts, taskCountByProject, defaultToggle, renderItemActions]
+  )
 
   if (filtered.length === 0 && !includeAllOption) {
     return (
@@ -191,32 +421,48 @@ const ProjectPickerList = ({
     )
   }
 
+  const selectedValue = typeof contextValue === 'string' ? contextValue : null
+
   return (
-    <Picker.List>
-      {includeAllOption && (
-        <Picker.Item
-          value={ALL_VALUE}
-          label={allOptionLabel}
-          icon={
-            <span className="size-2.5 shrink-0 rounded-full border-[1.2px] border-solid border-border" />
-          }
-          indicator="check"
-          trailing={defaultToggle(null, allOptionLabel)}
-          className="group"
+    <Picker.List ref={scrollRef} className={cn(isVirtualized && 'max-h-72')}>
+      {isVirtualized ? (
+        <VirtualizedProjectRows
+          rows={rows}
+          selectedValue={selectedValue}
+          searchQuery={effectiveQuery}
+          scrollRef={scrollRef}
+          resetScrollOnMount={resetScrollOnMount}
+          renderDefaultToggle={defaultToggle}
+          renderItemTrailing={itemTrailing}
         />
+      ) : (
+        <>
+          {includeAllOption && (
+            <Picker.Item
+              value={ALL_VALUE}
+              label={allOptionLabel}
+              icon={
+                <span className="size-2.5 shrink-0 rounded-full border-[1.2px] border-solid border-border" />
+              }
+              indicator="check"
+              trailing={defaultToggle(null, allOptionLabel)}
+              className="group"
+            />
+          )}
+          {filtered.map((project) => (
+            <Picker.Item
+              key={project.id}
+              value={project.id}
+              label={project.name}
+              icon={<ProjectIndicator project={project} />}
+              indicator="check"
+              indicatorColor={project.color}
+              trailing={itemTrailing(project)}
+              className="group"
+            />
+          ))}
+        </>
       )}
-      {filtered.map((project) => (
-        <Picker.Item
-          key={project.id}
-          value={project.id}
-          label={project.name}
-          icon={<ProjectIndicator project={project} />}
-          indicator="check"
-          indicatorColor={project.color}
-          trailing={itemTrailing(project)}
-          className="group"
-        />
-      ))}
     </Picker.List>
   )
 }

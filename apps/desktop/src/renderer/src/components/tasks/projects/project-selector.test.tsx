@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { I18nextProvider } from 'react-i18next'
 import type { ReactElement } from 'react'
 import type { i18n as I18nInstance } from 'i18next'
 import { createRendererI18n } from '@memry/i18n/renderer'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { ProjectSelector } from './project-selector'
+import { ProjectSelector, computeProjectTaskCounts } from './project-selector'
 import { useTasksOptional } from '@/contexts/tasks'
 import type { Project } from '@/data/tasks-data'
 import type { Task } from '@/data/task-model'
@@ -144,5 +144,158 @@ describe('ProjectSelector', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Edit project' }))
 
     expect(onProjectEdit).toHaveBeenCalledWith(projects[0])
+  })
+
+  it('runs archive and delete actions from the hoisted menu and closes the picker', async () => {
+    const user = userEvent.setup()
+    renderSelector('home')
+
+    await user.click(screen.getByRole('combobox'))
+    const workOption = screen.getByRole('option', { name: /work/i })
+    await user.click(within(workOption).getByRole('button', { name: 'More' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Archive project' }))
+
+    expect(onProjectArchive).toHaveBeenCalledWith(projects[0])
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
+
+    await user.click(screen.getByRole('combobox'))
+    const workOptionAgain = screen.getByRole('option', { name: /work/i })
+    await user.click(within(workOptionAgain).getByRole('button', { name: 'More' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Delete project' }))
+
+    expect(onProjectDelete).toHaveBeenCalledWith('work')
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
+  })
+
+  it('closes the hoisted actions menu cleanly and releases body pointer-events if the target project is deleted while open', async () => {
+    const user = userEvent.setup()
+    const { rerender } = renderSelector('home')
+
+    await user.click(screen.getByRole('combobox'))
+    const workOption = screen.getByRole('option', { name: /work/i })
+    await user.click(within(workOption).getByRole('button', { name: 'More' }))
+    expect(screen.getByRole('menuitem', { name: 'Edit project' })).toBeInTheDocument()
+
+    // Remove the targeted project while the Radix modal DropdownMenu is open.
+    rerender(
+      <TooltipProvider>
+        <I18nextProvider i18n={i18nEn}>
+          <ProjectSelector
+            tasks={tasks}
+            projects={projects.filter((p) => p.id !== 'work')}
+            selectedProjectId="home"
+            onProjectSelect={onProjectSelect}
+            onProjectEdit={onProjectEdit}
+            onProjectArchive={onProjectArchive}
+            onProjectDelete={onProjectDelete}
+          />
+        </I18nextProvider>
+      </TooltipProvider>
+    )
+
+    await waitFor(() =>
+      expect(screen.queryByRole('menuitem', { name: 'Edit project' })).not.toBeInTheDocument()
+    )
+    expect(document.body.style.pointerEvents).not.toBe('none')
+
+    // Picker remains interactive after the deleted-while-open cleanup.
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
+  })
+
+  it('closes only the actions menu on Escape and keeps the picker open', async () => {
+    const user = userEvent.setup()
+    renderSelector('home')
+
+    await user.click(screen.getByRole('combobox'))
+    const workOption = screen.getByRole('option', { name: /work/i })
+    const moreTrigger = within(workOption).getByRole('button', { name: 'More' })
+    await user.click(moreTrigger)
+    expect(screen.getByRole('menuitem', { name: 'Edit project' })).toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(screen.queryByRole('menuitem', { name: 'Edit project' })).not.toBeInTheDocument()
+    )
+    expect(screen.getByRole('listbox')).toBeInTheDocument()
+    expect(moreTrigger).toHaveFocus()
+  })
+
+  it('works with virtualized project lists (>= 30 projects) using one hoisted menu', async () => {
+    const user = userEvent.setup()
+    const manyProjects: Project[] = Array.from({ length: 50 }, (_, idx) => ({
+      id: `proj-${idx}`,
+      name: `Project ${idx}`,
+      description: '',
+      icon: 'briefcase',
+      color: '#EF4444',
+      statuses,
+      isDefault: false,
+      isArchived: false,
+      createdAt: new Date(),
+      taskCount: 0
+    }))
+    const manyTasks = [
+      { id: 't-0', projectId: 'proj-0', statusId: 'todo', parentId: null },
+      { id: 't-1', projectId: 'proj-0', statusId: 'done', parentId: null }
+    ] as unknown as Task[]
+
+    renderWithI18n(
+      <ProjectSelector
+        tasks={manyTasks}
+        projects={manyProjects}
+        selectedProjectId="proj-1"
+        onProjectSelect={onProjectSelect}
+        onProjectEdit={onProjectEdit}
+        onProjectArchive={onProjectArchive}
+        onProjectDelete={onProjectDelete}
+      />
+    )
+
+    await user.click(screen.getByRole('combobox'))
+    expect(screen.getByTestId('project-picker-virtual')).toBeInTheDocument()
+
+    const firstOption = screen.getByRole('option', { name: /Project 0/ })
+    await user.click(within(firstOption).getByRole('button', { name: 'More' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Edit project' }))
+
+    expect(onProjectEdit).toHaveBeenCalledWith(manyProjects[0])
+  })
+})
+
+describe('computeProjectTaskCounts', () => {
+  it('matches reference semantics across done, status-less, archived, subtask, and archived-project cases', () => {
+    const active = projects.filter((p) => !p.isArchived)
+    const sampleTasks = [
+      // Counted: active project, top-level, non-archived, todo status
+      { id: 't1', projectId: 'work', statusId: 'todo', parentId: null, archivedAt: null },
+      // Counted: active project, unknown/missing statusId (status?.type !== 'done')
+      { id: 't2', projectId: 'work', statusId: 'missing', parentId: null, archivedAt: null },
+      { id: 't3', projectId: 'work', statusId: null, parentId: null, archivedAt: null },
+      // Excluded: done status
+      { id: 't4', projectId: 'work', statusId: 'done', parentId: null, archivedAt: null },
+      // Excluded: subtask
+      { id: 't5', projectId: 'work', statusId: 'todo', parentId: 't1', archivedAt: null },
+      // Excluded: archived task
+      { id: 't6', projectId: 'work', statusId: 'todo', parentId: null, archivedAt: '2026-01-01' },
+      // Excluded: archived project
+      { id: 't7', projectId: 'old', statusId: 'todo', parentId: null, archivedAt: null },
+      // Excluded: unknown project
+      { id: 't8', projectId: 'unknown', statusId: 'todo', parentId: null, archivedAt: null },
+      // Counted: completedAt set but status is not done (preserves existing predicate)
+      {
+        id: 't9',
+        projectId: 'home',
+        statusId: 'todo',
+        parentId: null,
+        archivedAt: null,
+        completedAt: '2026-01-02'
+      }
+    ] as unknown as Task[]
+
+    expect(computeProjectTaskCounts(active, sampleTasks)).toEqual({
+      work: 3,
+      home: 1
+    })
   })
 })
