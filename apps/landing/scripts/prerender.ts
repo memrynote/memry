@@ -1,9 +1,16 @@
+import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import { buildChangelogRssXml } from '../src/lib/changelog.ts'
-import { buildLlmsTxt, buildRobotsTxt, buildSitemapXml } from '../src/lib/crawl-files.ts'
+import {
+  buildLlmsTxt,
+  buildRobotsTxt,
+  buildSitemapXml,
+  getIndexablePaths,
+  toAbsoluteUrl
+} from '../src/lib/crawl-files.ts'
 import { buildIndexNowKeyFile, INDEXNOW_KEY_FILENAME } from '../src/lib/indexnow.ts'
 import { collectManifestStylesheets, type ViteManifest } from '../src/v2/lib/v2-surface.ts'
 
@@ -23,13 +30,16 @@ const DIST = path.resolve(ROOT, 'dist')
 // JSON-LD is valid anywhere in the document, so it stays where Helmet put it.
 const SEO_TAG_PATTERNS = [
   /<title[^>]*>.*?<\/title>/gi,
-  /<meta[^>]*(?:name|property)=["'](?:description|og:|twitter:)[^>]*\/?>/gi,
+  /<meta[^>]*(?:name|property)=["'](?:description|robots|article:|og:|twitter:)[^>]*\/?>/gi,
   /<link[^>]*rel=["'](?:canonical|alternate)["'][^>]*\/?>/gi
 ]
 
 function extractSeoTags(html: string): { cleaned: string; headTags: string } {
   const extracted: string[] = []
-  let cleaned = html
+  // React emits document metadata before SiteShell. A later <title> can belong to an SVG.
+  const shell = html.indexOf('<div')
+  assert.ok(shell >= 0, 'Missing prerendered site shell')
+  let cleaned = html.slice(0, shell)
 
   for (const pattern of SEO_TAG_PATTERNS) {
     cleaned = cleaned.replace(pattern, (match) => {
@@ -38,7 +48,7 @@ function extractSeoTags(html: string): { cleaned: string; headTags: string } {
     })
   }
 
-  return { cleaned, headTags: extracted.join('\n    ') }
+  return { cleaned: cleaned + html.slice(shell), headTags: extracted.join('\n    ') }
 }
 
 function stripSeoTags(html: string): string {
@@ -154,11 +164,21 @@ async function prerender() {
     const v2Stylesheets = v2StylesheetLinks(manifest)
 
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ssrLoadModule returns an untyped module; ROUTES is a string[] exported by entry-server
-    for (const route of ROUTES as string[]) {
+    const routes = ROUTES as string[]
+    const indexable = new Set(getIndexablePaths())
+    for (const route of indexable) {
+      assert.ok(routes.includes(route), `Sitemap route not prerendered: ${route}`)
+    }
+
+    for (const route of routes) {
       const { html: appHtml } = render(route)
       const { cleaned: withoutSeo, headTags: embeddedHeadTags } = extractSeoTags(appHtml)
       const { cleaned: cleanedAppHtml, preloads } = hoistImagePreloads(withoutSeo)
-      const headTags = markHelmetManagedHeadTags(embeddedHeadTags)
+      let headTags = markHelmetManagedHeadTags(embeddedHeadTags)
+      // Client-only shells (account, checkout) have no Helmet metadata during SSR.
+      if (!indexable.has(route) && !headTags.includes('name="robots"')) {
+        headTags += '\n    <meta data-rh="true" name="robots" content="noindex" />'
+      }
 
       let page = templateWithoutSeo.replace(
         '<div id="root"></div>',
@@ -179,6 +199,23 @@ async function prerender() {
 
       if (headTags) {
         page = page.replace('</head>', `    ${headTags}\n  </head>`)
+      }
+
+      const head = page.slice(0, page.indexOf('</head>'))
+      if (indexable.has(route)) {
+        assert.equal(head.match(/<title\b/g)?.length, 1, `Expected one page title: ${route}`)
+        assert.equal(head.match(/rel="canonical"/g)?.length, 1, `Expected one canonical: ${route}`)
+        assert.ok(
+          head.includes(`rel="canonical" href="${toAbsoluteUrl(route)}"`),
+          `Wrong canonical: ${route}`
+        )
+        assert.doesNotMatch(head, /<meta [^>]*noindex/i, `Blocked sitemap route: ${route}`)
+      } else {
+        assert.match(
+          head,
+          /<meta [^>]*name="robots" content="noindex"/,
+          `Missing noindex: ${route}`
+        )
       }
 
       const dir = path.resolve(DIST, route === '/' ? '' : route.slice(1))
