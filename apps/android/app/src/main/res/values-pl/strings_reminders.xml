@@ -14,16 +14,16 @@
     <string name="reminders_notification_journal_title">Przypomnienie o wpisie w dzienniku</string>
     <string name="reminders_notification_journal_body">Wróć do %1$s</string>
     <string name="reminders_notification_action_dismiss">Odrzuć</string>
-    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
-    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
-    <string name="reminders_notification_test_title">Test reminder</string>
-    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_notification_action_snooze_15m">Drzemka 15 min</string>
+    <string name="reminders_notification_action_snooze_5m">Drzemka 5 min</string>
+    <string name="reminders_notification_test_title">Przypomnienie testowe</string>
+    <string name="reminders_notification_test_body">Tak będą wyglądać powiadomienia o przypomnieniach w Memry.</string>
     <string name="reminders_calendar_fallback_title">Kalendarz</string>
-    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_starting_now">Zaczyna się teraz</string>
     <string name="reminders_calendar_in_progress">W trakcie</string>
-    <string name="reminders_calendar_all_day_today">All day today</string>
-    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
-    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_calendar_all_day_today">Dziś cały dzień</string>
+    <string name="reminders_calendar_all_day_upcoming">Wydarzenie całodniowe</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Zaczyna się za %1$d min</string>
     <string name="reminders_inbox_review_body">Przetwórz dzisiejsze wpisy za jednym spokojnym podejściem.</string>
     <string name="reminders_inbox_test_title">Czas przejrzeć skrzynkę odbiorczą</string>
     <string name="reminders_inbox_test_body">To jest test – tak będą wyglądać codzienne przypomnienia o przeglądzie.</string>
@@ -66,16 +66,16 @@
     <string name="reminders_exact_alarms_off">Przypomnienia mogą docierać z opóźnieniem na tym urządzeniu. Zezwól aplikacji Memry na Alarmy i przypomnienia, aby pojawiały się punktualnie.</string>
     <string name="reminders_exact_alarms_action">Alarmy i przypomnienia</string>
     <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 hour</item>
-        <item quantity="few">Starts in %1$d hours</item>
-        <item quantity="many">Starts in %1$d hours</item>
-        <item quantity="other">Starts in %1$d hours</item>
+        <item quantity="one">Zaczyna się za 1 godzinę</item>
+        <item quantity="few">Zaczyna się za %1$d godziny</item>
+        <item quantity="many">Zaczyna się za %1$d godzin</item>
+        <item quantity="other">Zaczyna się za %1$d godziny</item>
     </plurals>
     <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 day</item>
-        <item quantity="few">Starts in %1$d days</item>
-        <item quantity="many">Starts in %1$d days</item>
-        <item quantity="other">Starts in %1$d days</item>
+        <item quantity="one">Zaczyna się za 1 dzień</item>
+        <item quantity="few">Zaczyna się za %1$d dni</item>
+        <item quantity="many">Zaczyna się za %1$d dni</item>
+        <item quantity="other">Zaczyna się za %1$d dnia</item>
     </plurals>
     <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
         <item quantity="one">Czas przejrzeć 1 element</item>

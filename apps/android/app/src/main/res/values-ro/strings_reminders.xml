@@ -14,16 +14,16 @@
     <string name="reminders_notification_journal_title">Memento pentru jurnal</string>
     <string name="reminders_notification_journal_body">Revezi %1$s</string>
     <string name="reminders_notification_action_dismiss">Închide</string>
-    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
-    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
-    <string name="reminders_notification_test_title">Test reminder</string>
-    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_notification_action_snooze_15m">Amână 15 min</string>
+    <string name="reminders_notification_action_snooze_5m">Amână 5 min</string>
+    <string name="reminders_notification_test_title">Memento de test</string>
+    <string name="reminders_notification_test_body">Așa vor apărea notificările de memento din Memry.</string>
     <string name="reminders_calendar_fallback_title">Calendar</string>
-    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_starting_now">Începe acum</string>
     <string name="reminders_calendar_in_progress">În curs</string>
-    <string name="reminders_calendar_all_day_today">All day today</string>
-    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
-    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_calendar_all_day_today">Toată ziua astăzi</string>
+    <string name="reminders_calendar_all_day_upcoming">Eveniment de o zi</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Începe în %1$d min</string>
     <string name="reminders_inbox_review_body">Procesați capturile de azi într-o singură trecere liniștită.</string>
     <string name="reminders_inbox_test_title">Este timpul să revizuiți inboxul</string>
     <string name="reminders_inbox_test_body">Acesta este un test – așa vor arăta mementourile zilnice pentru revizuire.</string>
@@ -66,14 +66,14 @@
     <string name="reminders_exact_alarms_off">Memento-urile pot ajunge cu întârziere pe acest dispozitiv. Permite Alarme și mementouri pentru Memry ca să alerteze la timp.</string>
     <string name="reminders_exact_alarms_action">Alarme și mementouri</string>
     <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 hour</item>
-        <item quantity="few">Starts in %1$d hours</item>
-        <item quantity="other">Starts in %1$d hours</item>
+        <item quantity="one">Începe în 1 oră</item>
+        <item quantity="few">Începe în %1$d ore</item>
+        <item quantity="other">Începe în %1$d de ore</item>
     </plurals>
     <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 day</item>
-        <item quantity="few">Starts in %1$d days</item>
-        <item quantity="other">Starts in %1$d days</item>
+        <item quantity="one">Începe în 1 zi</item>
+        <item quantity="few">Începe în %1$d zile</item>
+        <item quantity="other">Începe în %1$d de zile</item>
     </plurals>
     <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
         <item quantity="one">E timpul să revizuiți 1 element</item>

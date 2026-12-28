@@ -14,16 +14,16 @@
     <string name="reminders_notification_journal_title">Naplóemlékeztető</string>
     <string name="reminders_notification_journal_body">%1$s újranézése</string>
     <string name="reminders_notification_action_dismiss">Elvetés</string>
-    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
-    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
-    <string name="reminders_notification_test_title">Test reminder</string>
-    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_notification_action_snooze_15m">Szundi 15 p</string>
+    <string name="reminders_notification_action_snooze_5m">Szundi 5 p</string>
+    <string name="reminders_notification_test_title">Teszt emlékeztető</string>
+    <string name="reminders_notification_test_body">Így fognak megjelenni a Memry emlékeztető értesítései.</string>
     <string name="reminders_calendar_fallback_title">Naptár</string>
-    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_starting_now">Most kezdődik</string>
     <string name="reminders_calendar_in_progress">Folyamatban</string>
-    <string name="reminders_calendar_all_day_today">All day today</string>
-    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
-    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_calendar_all_day_today">Ma egész nap</string>
+    <string name="reminders_calendar_all_day_upcoming">Egész napos esemény</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">%1$d perc múlva kezdődik</string>
     <string name="reminders_inbox_review_body">Dolgozza fel a mai rögzítéseket egyetlen nyugodt menetben.</string>
     <string name="reminders_inbox_test_title">Ideje átnézni a Beérkezőket</string>
     <string name="reminders_inbox_test_body">Ez egy teszt – így fognak kinézni a napi átnézési emlékeztetői.</string>
@@ -66,12 +66,12 @@
     <string name="reminders_exact_alarms_off">Az emlékeztetők késhetnek ezen az eszközön. Engedélyezd az Ébresztések és emlékeztetők jogosultságot a Memry számára, hogy időben jelezzenek.</string>
     <string name="reminders_exact_alarms_action">Ébresztések és emlékeztetők</string>
     <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 hour</item>
-        <item quantity="other">Starts in %1$d hours</item>
+        <item quantity="one">1 óra múlva kezdődik</item>
+        <item quantity="other">%1$d óra múlva kezdődik</item>
     </plurals>
     <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 day</item>
-        <item quantity="other">Starts in %1$d days</item>
+        <item quantity="one">1 nap múlva kezdődik</item>
+        <item quantity="other">%1$d nap múlva kezdődik</item>
     </plurals>
     <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
         <item quantity="one">Ideje áttekinteni 1 elemet</item>

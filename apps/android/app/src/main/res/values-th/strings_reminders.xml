@@ -14,16 +14,16 @@
     <string name="reminders_notification_journal_title">การเตือนบันทึกประจำวัน</string>
     <string name="reminders_notification_journal_body">กลับมาดู %1$s</string>
     <string name="reminders_notification_action_dismiss">ปิด</string>
-    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
-    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
-    <string name="reminders_notification_test_title">Test reminder</string>
-    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_notification_action_snooze_15m">เลื่อน 15 นาที</string>
+    <string name="reminders_notification_action_snooze_5m">เลื่อน 5 นาที</string>
+    <string name="reminders_notification_test_title">การเตือนทดสอบ</string>
+    <string name="reminders_notification_test_body">การแจ้งเตือนของ Memry จะแสดงในลักษณะนี้</string>
     <string name="reminders_calendar_fallback_title">ปฏิทิน</string>
-    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_starting_now">กำลังเริ่มตอนนี้</string>
     <string name="reminders_calendar_in_progress">กำลังทำ</string>
-    <string name="reminders_calendar_all_day_today">All day today</string>
-    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
-    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_calendar_all_day_today">ตลอดทั้งวันวันนี้</string>
+    <string name="reminders_calendar_all_day_upcoming">กิจกรรมตลอดวัน</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">เริ่มในอีก %1$d นาที</string>
     <string name="reminders_inbox_review_body">จัดการรายการที่เก็บวันนี้ในรอบเดียวอย่างสบายๆ</string>
     <string name="reminders_inbox_test_title">ถึงเวลาทบทวนกล่องขาเข้าแล้ว</string>
     <string name="reminders_inbox_test_body">นี่คือการทดสอบ การเตือนทบทวนประจำวันจะมีหน้าตาแบบนี้</string>
@@ -66,10 +66,10 @@
     <string name="reminders_exact_alarms_off">การเตือนอาจมาถึงช้ากว่ากำหนดบนอุปกรณ์นี้ อนุญาตการตั้งปลุกและการเตือนสำหรับ Memry เพื่อให้แจ้งเตือนตรงเวลา</string>
     <string name="reminders_exact_alarms_action">การตั้งปลุกและการเตือน</string>
     <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
-        <item quantity="other">Starts in %1$d hours</item>
+        <item quantity="other">เริ่มในอีก %1$d ชั่วโมง</item>
     </plurals>
     <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
-        <item quantity="other">Starts in %1$d days</item>
+        <item quantity="other">เริ่มในอีก %1$d วัน</item>
     </plurals>
     <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
         <item quantity="other">ได้เวลาทบทวน %1$d รายการ</item>

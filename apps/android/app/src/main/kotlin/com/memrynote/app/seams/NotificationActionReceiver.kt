@@ -16,12 +16,24 @@ class NotificationActionReceiver : BroadcastReceiver() {
             } else {
                 null
             }
+        val sourceNotification =
+            if (action == AndroidNotificationCenter.ACTION_SNOOZE_CALENDAR) {
+                ArmedNotifications.decodeNotification(
+                    intent.getStringExtra(AndroidNotificationCenter.EXTRA_NOTIFICATION)
+                )
+            } else {
+                null
+            }
         val graph = (context.applicationContext as? MemryApplication)?.graph
         if (action != null && tap != null && graph != null) {
             val pendingResult = goAsync()
             graph.launchIo {
                 try {
-                    graph.handleNotificationAction(action = action, tap = tap)
+                    graph.handleNotificationAction(
+                        action = action,
+                        tap = tap,
+                        sourceNotification = sourceNotification
+                    )
                 } finally {
                     pendingResult.finish()
                 }

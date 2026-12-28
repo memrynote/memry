@@ -14,16 +14,16 @@
     <string name="reminders_notification_journal_title">Нагадування про запис щоденника</string>
     <string name="reminders_notification_journal_body">Повернутися до %1$s</string>
     <string name="reminders_notification_action_dismiss">Відхилити</string>
-    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
-    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
-    <string name="reminders_notification_test_title">Test reminder</string>
-    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_notification_action_snooze_15m">Відкласти на 15 хв</string>
+    <string name="reminders_notification_action_snooze_5m">Відкласти на 5 хв</string>
+    <string name="reminders_notification_test_title">Тестове нагадування</string>
+    <string name="reminders_notification_test_body">Так виглядатимуть сповіщення про нагадування Memry.</string>
     <string name="reminders_calendar_fallback_title">Календар</string>
-    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_starting_now">Починається зараз</string>
     <string name="reminders_calendar_in_progress">У процесі</string>
-    <string name="reminders_calendar_all_day_today">All day today</string>
-    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
-    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_calendar_all_day_today">Цілий день сьогодні</string>
+    <string name="reminders_calendar_all_day_upcoming">Подія на цілий день</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Почнеться за %1$d хв</string>
     <string name="reminders_inbox_review_body">Розберіть сьогоднішні записи за один спокійний підхід.</string>
     <string name="reminders_inbox_test_title">Час переглянути вхідні</string>
     <string name="reminders_inbox_test_body">Це тест — так виглядатимуть ваші щоденні нагадування про перегляд.</string>
@@ -66,16 +66,16 @@
     <string name="reminders_exact_alarms_off">Нагадування можуть надходити із затримкою на цьому пристрої. Дозвольте для Memry Будильники та нагадування, щоб вони спрацьовували вчасно.</string>
     <string name="reminders_exact_alarms_action">Будильники та нагадування</string>
     <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 hour</item>
-        <item quantity="few">Starts in %1$d hours</item>
-        <item quantity="many">Starts in %1$d hours</item>
-        <item quantity="other">Starts in %1$d hours</item>
+        <item quantity="one">Почнеться за 1 годину</item>
+        <item quantity="few">Почнеться за %1$d години</item>
+        <item quantity="many">Почнеться за %1$d годин</item>
+        <item quantity="other">Почнеться за %1$d години</item>
     </plurals>
     <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 day</item>
-        <item quantity="few">Starts in %1$d days</item>
-        <item quantity="many">Starts in %1$d days</item>
-        <item quantity="other">Starts in %1$d days</item>
+        <item quantity="one">Почнеться за 1 день</item>
+        <item quantity="few">Почнеться за %1$d дні</item>
+        <item quantity="many">Почнеться за %1$d днів</item>
+        <item quantity="other">Почнеться за %1$d дня</item>
     </plurals>
     <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
         <item quantity="one">Час переглянути 1 елемент</item>

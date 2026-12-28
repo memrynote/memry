@@ -14,16 +14,16 @@
     <string name="reminders_notification_journal_title">Peringatan jurnal</string>
     <string name="reminders_notification_journal_body">Lawati semula %1$s</string>
     <string name="reminders_notification_action_dismiss">Tutup</string>
-    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
-    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
-    <string name="reminders_notification_test_title">Test reminder</string>
-    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_notification_action_snooze_15m">Tunda 15 min</string>
+    <string name="reminders_notification_action_snooze_5m">Tunda 5 min</string>
+    <string name="reminders_notification_test_title">Peringatan ujian</string>
+    <string name="reminders_notification_test_body">Beginilah rupa pemberitahuan peringatan Memry anda.</string>
     <string name="reminders_calendar_fallback_title">Kalendar</string>
-    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_starting_now">Bermula sekarang</string>
     <string name="reminders_calendar_in_progress">Sedang dibuat</string>
-    <string name="reminders_calendar_all_day_today">All day today</string>
-    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
-    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_calendar_all_day_today">Sepanjang hari ini</string>
+    <string name="reminders_calendar_all_day_upcoming">Acara sepanjang hari</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Bermula dalam %1$d min</string>
     <string name="reminders_inbox_review_body">Uruskan catatan hari ini dalam satu pusingan yang tenang.</string>
     <string name="reminders_inbox_test_title">Masa untuk menyemak peti masuk anda</string>
     <string name="reminders_inbox_test_body">Ini ujian — peringatan semakan harian anda akan kelihatan begini.</string>
@@ -66,10 +66,10 @@
     <string name="reminders_exact_alarms_off">Peringatan mungkin tiba lewat pada peranti ini. Benarkan Penggera &amp; peringatan untuk Memry supaya ia berbunyi tepat pada masanya.</string>
     <string name="reminders_exact_alarms_action">Penggera &amp; peringatan</string>
     <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
-        <item quantity="other">Starts in %1$d hours</item>
+        <item quantity="other">Bermula dalam %1$d jam</item>
     </plurals>
     <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
-        <item quantity="other">Starts in %1$d days</item>
+        <item quantity="other">Bermula dalam %1$d hari</item>
     </plurals>
     <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
         <item quantity="other">Masa untuk menyemak %1$d item</item>

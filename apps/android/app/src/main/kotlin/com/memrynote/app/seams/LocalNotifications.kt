@@ -310,6 +310,9 @@ class AndroidNotificationCenter(
                 data = notificationUri("${notification.identifier}/$actionName")
                 putExtra(EXTRA_NOTIFICATION_TAP, ArmedNotifications.encodeTap(notification.tap))
                 putExtra(EXTRA_NOTIFICATION_ID, notification.identifier)
+                if (notification.category == NotificationCategory.CALENDAR_ALERT) {
+                    putExtra(EXTRA_NOTIFICATION, ArmedNotifications.encodeNotification(notification))
+                }
             }
         return PendingIntent.getBroadcast(
             context,

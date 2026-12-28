@@ -14,16 +14,16 @@
     <string name="reminders_notification_journal_title">日誌提醒</string>
     <string name="reminders_notification_journal_body">回顧 %1$s</string>
     <string name="reminders_notification_action_dismiss">關閉</string>
-    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
-    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
-    <string name="reminders_notification_test_title">Test reminder</string>
-    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_notification_action_snooze_15m">延後 15 分鐘</string>
+    <string name="reminders_notification_action_snooze_5m">延後 5 分鐘</string>
+    <string name="reminders_notification_test_title">測試提醒</string>
+    <string name="reminders_notification_test_body">你的 Memry 提醒通知將會以此樣式顯示。</string>
     <string name="reminders_calendar_fallback_title">行事曆</string>
-    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_starting_now">即將開始</string>
     <string name="reminders_calendar_in_progress">進行中</string>
-    <string name="reminders_calendar_all_day_today">All day today</string>
-    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
-    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_calendar_all_day_today">今天全天</string>
+    <string name="reminders_calendar_all_day_upcoming">全天活動</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">%1$d 分鐘後開始</string>
     <string name="reminders_inbox_review_body">一次從容處理今天的擷取。</string>
     <string name="reminders_inbox_test_title">該整理收件匣了</string>
     <string name="reminders_inbox_test_body">這是一則測試——每日整理提醒會像這樣顯示。</string>
@@ -66,10 +66,10 @@
     <string name="reminders_exact_alarms_off">此裝置上的提醒可能會延遲送達。請為 Memry 允許「鬧鐘與提醒」權限，以便準時提醒。</string>
     <string name="reminders_exact_alarms_action">鬧鐘與提醒</string>
     <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
-        <item quantity="other">Starts in %1$d hours</item>
+        <item quantity="other">%1$d 小時後開始</item>
     </plurals>
     <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
-        <item quantity="other">Starts in %1$d days</item>
+        <item quantity="other">%1$d 天後開始</item>
     </plurals>
     <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
         <item quantity="other">該回顧 %1$d 個項目了</item>

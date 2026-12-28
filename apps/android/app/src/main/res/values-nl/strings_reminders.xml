@@ -14,16 +14,16 @@
     <string name="reminders_notification_journal_title">Dagboekherinnering</string>
     <string name="reminders_notification_journal_body">%1$s terugzien</string>
     <string name="reminders_notification_action_dismiss">Negeren</string>
-    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
-    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
-    <string name="reminders_notification_test_title">Test reminder</string>
-    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_notification_action_snooze_15m">15 min sluimeren</string>
+    <string name="reminders_notification_action_snooze_5m">5 min sluimeren</string>
+    <string name="reminders_notification_test_title">Testherinnering</string>
+    <string name="reminders_notification_test_body">Zo zien je herinneringsmeldingen van Memry eruit.</string>
     <string name="reminders_calendar_fallback_title">Agenda</string>
-    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_starting_now">Begint nu</string>
     <string name="reminders_calendar_in_progress">Bezig</string>
-    <string name="reminders_calendar_all_day_today">All day today</string>
-    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
-    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_calendar_all_day_today">Vandaag de hele dag</string>
+    <string name="reminders_calendar_all_day_upcoming">Hele dag</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Begint over %1$d min</string>
     <string name="reminders_inbox_review_body">Verwerk de items van vandaag in één rustige ronde.</string>
     <string name="reminders_inbox_test_title">Tijd om je inbox door te nemen</string>
     <string name="reminders_inbox_test_body">Dit is een test – zo zien je dagelijkse herinneringen eruit.</string>
@@ -66,12 +66,12 @@
     <string name="reminders_exact_alarms_off">Herinneringen kunnen op dit apparaat te laat aankomen. Sta Wekkers en herinneringen toe voor Memry zodat ze op tijd afgaan.</string>
     <string name="reminders_exact_alarms_action">Wekkers en herinneringen</string>
     <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 hour</item>
-        <item quantity="other">Starts in %1$d hours</item>
+        <item quantity="one">Begint over 1 uur</item>
+        <item quantity="other">Begint over %1$d uur</item>
     </plurals>
     <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 day</item>
-        <item quantity="other">Starts in %1$d days</item>
+        <item quantity="one">Begint over 1 dag</item>
+        <item quantity="other">Begint over %1$d dagen</item>
     </plurals>
     <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
         <item quantity="one">Tijd om 1 item te reviewen</item>

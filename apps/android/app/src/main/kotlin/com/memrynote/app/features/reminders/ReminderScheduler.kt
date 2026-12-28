@@ -177,13 +177,14 @@ class ReminderScheduler(
         }
     }
 
-    suspend fun clearAll() {
+    suspend fun clearAll(onlyThisVault: Boolean = false) {
         synchronized(refillLock) {
             pendingRefill?.cancel()
             pendingRefill = null
         }
         operations.withLock {
-            removeManagedNotificationsLocked(keepTest = false)
+            val targetVault = if (onlyThisVault) vaultId else null
+            removeManagedNotificationsLocked(keepTest = false, onlyVaultId = targetVault)
         }
     }
 
@@ -340,16 +341,31 @@ class ReminderScheduler(
         _scheduled.value = _scheduled.value.filterNot { it.identifier in idSet }
     }
 
-    private suspend fun removeManagedNotificationsLocked(keepTest: Boolean) {
+    private suspend fun removeManagedNotificationsLocked(keepTest: Boolean, onlyVaultId: String? = null) {
         val matcher: (String) -> Boolean = { id ->
             ReminderNotificationIds.isManagedIdentifier(id) &&
                 (!keepTest || id != ReminderNotificationIds.TEST_IDENTIFIER)
         }
-        val armedIds = center.armed().map { it.identifier }.filter(matcher)
+        val armed = center.armed()
+        val armedIds =
+            armed
+                .filter { entry ->
+                    matcher(entry.identifier) && (onlyVaultId == null || entry.tap.vaultId == onlyVaultId)
+                }
+                .map { it.identifier }
         if (armedIds.isNotEmpty()) {
             center.cancel(armedIds)
         }
-        val deliveredIds = center.deliveredIdentifiers().filter(matcher)
+        val deliveredIds =
+            if (onlyVaultId == null) {
+                center.deliveredIdentifiers().filter(matcher)
+            } else {
+                val ownedIds =
+                    armedIds.toHashSet().apply {
+                        addAll(_scheduled.value.map { it.identifier }.filter(matcher))
+                    }
+                center.deliveredIdentifiers().filter { it in ownedIds }
+            }
         if (deliveredIds.isNotEmpty()) {
             center.removeDelivered(deliveredIds)
         }

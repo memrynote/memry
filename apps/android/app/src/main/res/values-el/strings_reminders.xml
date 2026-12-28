@@ -14,16 +14,16 @@
     <string name="reminders_notification_journal_title">Υπενθύμιση ημερολογίου γραφής</string>
     <string name="reminders_notification_journal_body">Επανεξέταση %1$s</string>
     <string name="reminders_notification_action_dismiss">Απόρριψη</string>
-    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
-    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
-    <string name="reminders_notification_test_title">Test reminder</string>
-    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_notification_action_snooze_15m">Αναβολή 15 λ.</string>
+    <string name="reminders_notification_action_snooze_5m">Αναβολή 5 λ.</string>
+    <string name="reminders_notification_test_title">Δοκιμαστική υπενθύμιση</string>
+    <string name="reminders_notification_test_body">Έτσι θα εμφανίζονται οι ειδοποιήσεις υπενθυμίσεων του Memry.</string>
     <string name="reminders_calendar_fallback_title">Ημερολόγιο</string>
-    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_starting_now">Ξεκινά τώρα</string>
     <string name="reminders_calendar_in_progress">Σε εξέλιξη</string>
-    <string name="reminders_calendar_all_day_today">All day today</string>
-    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
-    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_calendar_all_day_today">Ολοήμερο σήμερα</string>
+    <string name="reminders_calendar_all_day_upcoming">Ολοήμερο συμβάν</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Ξεκινά σε %1$d λ.</string>
     <string name="reminders_inbox_review_body">Επεξεργαστείτε τις σημερινές καταγραφές σε ένα ήρεμο πέρασμα.</string>
     <string name="reminders_inbox_test_title">Ώρα για ανασκόπηση των εισερχομένων σας</string>
     <string name="reminders_inbox_test_body">Αυτή είναι μια δοκιμή — έτσι θα μοιάζουν οι καθημερινές υπενθυμίσεις ανασκόπησης.</string>
@@ -66,12 +66,12 @@
     <string name="reminders_exact_alarms_off">Οι υπενθυμίσεις ενδέχεται να φτάνουν καθυστερημένα σε αυτή τη συσκευή. Επιτρέψτε τα Ξυπνητήρια και υπενθυμίσεις για το Memry ώστε να ειδοποιούν εγκαίρως.</string>
     <string name="reminders_exact_alarms_action">Ξυπνητήρια και υπενθυμίσεις</string>
     <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 hour</item>
-        <item quantity="other">Starts in %1$d hours</item>
+        <item quantity="one">Ξεκινά σε 1 ώρα</item>
+        <item quantity="other">Ξεκινά σε %1$d ώρες</item>
     </plurals>
     <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 day</item>
-        <item quantity="other">Starts in %1$d days</item>
+        <item quantity="one">Ξεκινά σε 1 ημέρα</item>
+        <item quantity="other">Ξεκινά σε %1$d ημέρες</item>
     </plurals>
     <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
         <item quantity="one">Ώρα για επισκόπηση 1 στοιχείου</item>

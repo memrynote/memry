@@ -222,7 +222,8 @@ object CalendarAlertFormat {
                     alertId = alert.alertId,
                     eventId = alert.eventId,
                     dayKey = dayKey,
-                    vaultId = vaultId
+                    vaultId = vaultId,
+                    endAtMs = alert.endAtMs
                 ),
             category = NotificationCategory.CALENDAR_ALERT
         )

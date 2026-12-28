@@ -14,16 +14,16 @@
     <string name="reminders_notification_journal_title">Podsjetnik za dnevnik</string>
     <string name="reminders_notification_journal_body">Ponovno pogledaj %1$s</string>
     <string name="reminders_notification_action_dismiss">Odbaci</string>
-    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
-    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
-    <string name="reminders_notification_test_title">Test reminder</string>
-    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_notification_action_snooze_15m">Odgodi 15 min</string>
+    <string name="reminders_notification_action_snooze_5m">Odgodi 5 min</string>
+    <string name="reminders_notification_test_title">Probni podsjetnik</string>
+    <string name="reminders_notification_test_body">Ovako će izgledati obavijesti podsjetnika iz aplikacije Memry.</string>
     <string name="reminders_calendar_fallback_title">Kalendar</string>
-    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_starting_now">Počinje sada</string>
     <string name="reminders_calendar_in_progress">U tijeku</string>
-    <string name="reminders_calendar_all_day_today">All day today</string>
-    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
-    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_calendar_all_day_today">Cijeli dan danas</string>
+    <string name="reminders_calendar_all_day_upcoming">Cjelodnevni događaj</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Počinje za %1$d min</string>
     <string name="reminders_inbox_review_body">Obradite današnje zapise u jednom mirnom prolazu.</string>
     <string name="reminders_inbox_test_title">Vrijeme je za pregled ulaznog pretinca</string>
     <string name="reminders_inbox_test_body">Ovo je test – ovako će izgledati vaši dnevni podsjetnici na pregled.</string>
@@ -66,14 +66,14 @@
     <string name="reminders_exact_alarms_off">Podsjetnici mogu kasniti na ovom uređaju. Dopustite Alarme i podsjetnike za Memry kako bi se oglašavali na vrijeme.</string>
     <string name="reminders_exact_alarms_action">Alarmi i podsjetnici</string>
     <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 hour</item>
-        <item quantity="few">Starts in %1$d hours</item>
-        <item quantity="other">Starts in %1$d hours</item>
+        <item quantity="one">Počinje za 1 sat</item>
+        <item quantity="few">Počinje za %1$d sata</item>
+        <item quantity="other">Počinje za %1$d sati</item>
     </plurals>
     <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 day</item>
-        <item quantity="few">Starts in %1$d days</item>
-        <item quantity="other">Starts in %1$d days</item>
+        <item quantity="one">Počinje za 1 dan</item>
+        <item quantity="few">Počinje za %1$d dana</item>
+        <item quantity="other">Počinje za %1$d dana</item>
     </plurals>
     <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
         <item quantity="one">Vrijeme je za pregled 1 stavke</item>

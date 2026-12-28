@@ -5,8 +5,13 @@ import com.memrynote.app.app.links.AppLinks
 import com.memrynote.app.app.shell.ShellNavigator
 import com.memrynote.app.app.shell.VaultTab
 import com.memrynote.app.seams.AndroidNotificationCenter
+import com.memrynote.app.seams.ArmedNotification
 import com.memrynote.app.seams.LocalNotificationCenter
+import com.memrynote.app.seams.NotificationAccessChecking
+import com.memrynote.app.seams.NotificationCategory
+import com.memrynote.app.seams.NotificationChannelId
 import com.memrynote.app.seams.NotificationTap
+import com.memrynote.app.seams.ReminderAuthorization
 import java.time.Instant
 
 interface ReminderActionStore {
@@ -24,6 +29,7 @@ interface ReminderActionStore {
 object NotificationResponseRouter {
     private const val REMINDER_SNOOZE_SECONDS = 15L * 60L
     private const val CALENDAR_SNOOZE_MINUTES = 5
+    private const val CALENDAR_SNOOZE_MS = CALENDAR_SNOOZE_MINUTES * 60_000L
 
     fun toAppLink(tap: NotificationTap): AppLink? = when (tap) {
         is NotificationTap.Reminder -> reminderAppLink(tap)
@@ -91,6 +97,95 @@ object NotificationResponseRouter {
         }
     }
 
+    suspend fun applyReminderAction(
+        action: String,
+        tap: NotificationTap.Reminder,
+        store: ReminderActionStore?,
+        center: LocalNotificationCenter
+    ): Boolean {
+        if (tap.reminderId == ReminderScheduler.TEST_REMINDER_ID || tap.reminderId.isEmpty()) return false
+        val ids = ReminderNotificationIds.allReminderIdentifiers(tap.reminderId)
+        center.cancel(ids)
+        center.removeDelivered(ids)
+        val activeStore = store?.takeIf { tap.vaultId == null || tap.vaultId == it.vaultId }
+        return when {
+            activeStore == null -> false
+
+            action == AndroidNotificationCenter.ACTION_DISMISS ->
+                activeStore.isReminderActionable(tap.reminderId) && activeStore.dismissReminder(tap.reminderId)
+
+            action == AndroidNotificationCenter.ACTION_SNOOZE_REMINDER &&
+                activeStore.isReminderActionable(tap.reminderId) -> {
+                val untilIso = ReminderPresets.iso(activeStore.now().plusSeconds(REMINDER_SNOOZE_SECONDS))
+                activeStore.snoozeReminder(tap.reminderId, untilIso)
+            }
+
+            else -> false
+        }
+    }
+
+    suspend fun snoozeCalendarCold(
+        tap: NotificationTap.CalendarAlert,
+        source: ArmedNotification?,
+        center: LocalNotificationCenter,
+        access: NotificationAccessChecking,
+        nowMs: Long
+    ): Boolean {
+        val ids = ReminderNotificationIds.allCalendarIdentifiers(tap.alertId)
+        center.cancel(ids)
+        center.removeDelivered(ids)
+        val fireAtMs = nowMs + CALENDAR_SNOOZE_MS
+        val endAtMs = tap.endAtMs
+        val canSnooze =
+            source != null &&
+                access.status() == ReminderAuthorization.ALLOWED &&
+                (endAtMs == null || fireAtMs < endAtMs)
+        val snoozeId = ReminderNotificationIds.calendarSnoozeIdentifier(tap.alertId)
+        val evictions = if (canSnooze) calendarSnoozeEvictions(snoozeId, center.armed()) else null
+        return if (source != null && evictions != null) {
+            if (evictions.isNotEmpty()) {
+                center.cancel(evictions)
+            }
+            val snoozed =
+                ArmedNotification(
+                    identifier = snoozeId,
+                    channel = NotificationChannelId.REMINDERS,
+                    title = source.title,
+                    body = source.body,
+                    fireAtMs = fireAtMs,
+                    tap = tap,
+                    category = NotificationCategory.CALENDAR_ALERT
+                )
+            center.arm(listOf(snoozed), nowMs)
+            true
+        } else {
+            false
+        }
+    }
+
+    private fun calendarSnoozeEvictions(snoozeId: String, armed: List<ArmedNotification>): List<String>? {
+        val managed = armed.filter { ReminderNotificationIds.isManagedIdentifier(it.identifier) }
+        val limit =
+            NotificationRequestBudget.limit(
+                reserving = ReminderSchedulePlan.WINDOW,
+                otherRequests = armed.size - managed.size
+            )
+        val removable =
+            managed
+                .filter { entry ->
+                    entry.identifier != snoozeId &&
+                        entry.identifier != ReminderNotificationIds.TEST_IDENTIFIER &&
+                        !entry.identifier.endsWith(ReminderNotificationIds.SNOOZE_SUFFIX)
+                }
+                .sortedWith(compareByDescending<ArmedNotification> { it.fireAtMs }.thenByDescending { it.identifier })
+        return NotificationRequestBudget.evictions(
+            identifier = snoozeId,
+            pending = managed.map { it.identifier },
+            limit = limit,
+            candidates = removable.map { it.identifier }
+        )
+    }
+
     private suspend fun handleReminderAction(
         action: String,
         tap: NotificationTap.Reminder,
@@ -98,28 +193,8 @@ object NotificationResponseRouter {
         scheduler: ReminderScheduler?,
         center: LocalNotificationCenter
     ) {
-        if (tap.reminderId == ReminderScheduler.TEST_REMINDER_ID || tap.reminderId.isEmpty()) return
-        val ids = ReminderNotificationIds.allReminderIdentifiers(tap.reminderId)
-        center.cancel(ids)
-        center.removeDelivered(ids)
-        val activeStore = store?.takeIf { tap.vaultId == null || tap.vaultId == it.vaultId } ?: return
-        when (action) {
-            AndroidNotificationCenter.ACTION_DISMISS -> {
-                if (activeStore.isReminderActionable(tap.reminderId)) {
-                    activeStore.dismissReminder(tap.reminderId)
-                    scheduler?.scheduleRefill()
-                }
-            }
-
-            AndroidNotificationCenter.ACTION_SNOOZE_REMINDER -> {
-                if (activeStore.isReminderActionable(tap.reminderId)) {
-                    val untilIso = ReminderPresets.iso(activeStore.now().plusSeconds(REMINDER_SNOOZE_SECONDS))
-                    activeStore.snoozeReminder(tap.reminderId, untilIso)
-                    scheduler?.scheduleRefill()
-                }
-            }
-
-            else -> Unit
+        if (applyReminderAction(action, tap, store, center)) {
+            scheduler?.scheduleRefill()
         }
     }
 

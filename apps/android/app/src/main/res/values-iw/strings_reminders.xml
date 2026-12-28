@@ -14,16 +14,16 @@
     <string name="reminders_notification_journal_title">תזכורת ליומן</string>
     <string name="reminders_notification_journal_body">חזרה אל %1$s</string>
     <string name="reminders_notification_action_dismiss">סגירה</string>
-    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
-    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
-    <string name="reminders_notification_test_title">Test reminder</string>
-    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_notification_action_snooze_15m">נודניק 15 דק׳</string>
+    <string name="reminders_notification_action_snooze_5m">נודניק 5 דק׳</string>
+    <string name="reminders_notification_test_title">תזכורת בדיקה</string>
+    <string name="reminders_notification_test_body">כך יופיעו התראות התזכורת של Memry.</string>
     <string name="reminders_calendar_fallback_title">לוח שנה</string>
-    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_starting_now">מתחיל עכשיו</string>
     <string name="reminders_calendar_in_progress">בתהליך</string>
-    <string name="reminders_calendar_all_day_today">All day today</string>
-    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
-    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_calendar_all_day_today">כל היום היום</string>
+    <string name="reminders_calendar_all_day_upcoming">אירוע לכל היום</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">מתחיל בעוד %1$d דק׳</string>
     <string name="reminders_inbox_review_body">עיבוד הלכידות של היום במעבר אחד ורגוע.</string>
     <string name="reminders_inbox_test_title">הגיע הזמן לעבור על תיבת הנכנסים</string>
     <string name="reminders_inbox_test_body">זו בדיקה — כך ייראו תזכורות הסקירה היומיות שלך.</string>
@@ -66,14 +66,14 @@
     <string name="reminders_exact_alarms_off">תזכורות עלולות להגיע באיחור במכשיר הזה. יש לאפשר שעונים מעוררים ותזכורות עבור Memry כדי שיתריעו בזמן.</string>
     <string name="reminders_exact_alarms_action">שעונים מעוררים ותזכורות</string>
     <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 hour</item>
-        <item quantity="two">Starts in %1$d hours</item>
-        <item quantity="other">Starts in %1$d hours</item>
+        <item quantity="one">מתחיל בעוד שעה</item>
+        <item quantity="two">מתחיל בעוד שעתיים</item>
+        <item quantity="other">מתחיל בעוד %1$d שעות</item>
     </plurals>
     <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 day</item>
-        <item quantity="two">Starts in %1$d days</item>
-        <item quantity="other">Starts in %1$d days</item>
+        <item quantity="one">מתחיל בעוד יום</item>
+        <item quantity="two">מתחיל בעוד יומיים</item>
+        <item quantity="other">מתחיל בעוד %1$d ימים</item>
     </plurals>
     <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
         <item quantity="one">הגיע הזמן לסקור פריט אחד</item>

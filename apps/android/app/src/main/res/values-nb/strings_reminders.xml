@@ -14,16 +14,16 @@
     <string name="reminders_notification_journal_title">Dagbokpåminnelse</string>
     <string name="reminders_notification_journal_body">Se på nytt %1$s</string>
     <string name="reminders_notification_action_dismiss">Lukk</string>
-    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
-    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
-    <string name="reminders_notification_test_title">Test reminder</string>
-    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_notification_action_snooze_15m">Slumre 15 min</string>
+    <string name="reminders_notification_action_snooze_5m">Slumre 5 min</string>
+    <string name="reminders_notification_test_title">Testpåminnelse</string>
+    <string name="reminders_notification_test_body">Slik vil påminnelsesvarslene dine fra Memry se ut.</string>
     <string name="reminders_calendar_fallback_title">Kalender</string>
-    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_starting_now">Starter nå</string>
     <string name="reminders_calendar_in_progress">Pågår</string>
-    <string name="reminders_calendar_all_day_today">All day today</string>
-    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
-    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_calendar_all_day_today">Hele dagen i dag</string>
+    <string name="reminders_calendar_all_day_upcoming">Heldagshendelse</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starter om %1$d min</string>
     <string name="reminders_inbox_review_body">Behandle dagens oppfangninger i én rolig runde.</string>
     <string name="reminders_inbox_test_title">På tide å gå gjennom innboksen</string>
     <string name="reminders_inbox_test_body">Dette er en test – slik ser de daglige påminnelsene om gjennomgang ut.</string>
@@ -66,12 +66,12 @@
     <string name="reminders_exact_alarms_off">Påminnelser kan komme for sent på denne enheten. Tillat Alarmer og påminnelser for Memry slik at de varsler i tide.</string>
     <string name="reminders_exact_alarms_action">Alarmer og påminnelser</string>
     <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 hour</item>
-        <item quantity="other">Starts in %1$d hours</item>
+        <item quantity="one">Starter om 1 time</item>
+        <item quantity="other">Starter om %1$d timer</item>
     </plurals>
     <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 day</item>
-        <item quantity="other">Starts in %1$d days</item>
+        <item quantity="one">Starter om 1 dag</item>
+        <item quantity="other">Starter om %1$d dager</item>
     </plurals>
     <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
         <item quantity="one">På tide å gå gjennom 1 element</item>

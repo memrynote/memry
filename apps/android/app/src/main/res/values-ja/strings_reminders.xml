@@ -14,16 +14,16 @@
     <string name="reminders_notification_journal_title">ジャーナルのリマインダー</string>
     <string name="reminders_notification_journal_body">%1$sを振り返る</string>
     <string name="reminders_notification_action_dismiss">閉じる</string>
-    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
-    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
-    <string name="reminders_notification_test_title">Test reminder</string>
-    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_notification_action_snooze_15m">15分スヌーズ</string>
+    <string name="reminders_notification_action_snooze_5m">5分スヌーズ</string>
+    <string name="reminders_notification_test_title">テストリマインダー</string>
+    <string name="reminders_notification_test_body">Memryのリマインダー通知はこのように表示されます。</string>
     <string name="reminders_calendar_fallback_title">カレンダー</string>
-    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_starting_now">まもなく開始</string>
     <string name="reminders_calendar_in_progress">進行中</string>
-    <string name="reminders_calendar_all_day_today">All day today</string>
-    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
-    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_calendar_all_day_today">今日終日</string>
+    <string name="reminders_calendar_all_day_upcoming">終日イベント</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">%1$d分後に開始</string>
     <string name="reminders_inbox_review_body">今日のキャプチャを一度に落ち着いて処理しましょう。</string>
     <string name="reminders_inbox_test_title">インボックスを確認する時間です</string>
     <string name="reminders_inbox_test_body">これはテストです。毎日の確認リマインダーはこのように表示されます。</string>
@@ -66,10 +66,10 @@
     <string name="reminders_exact_alarms_off">このデバイスではリマインダーが遅れて届くことがあります。時間どおりに通知するには、Memryにアラームとリマインダーを許可してください。</string>
     <string name="reminders_exact_alarms_action">アラームとリマインダー</string>
     <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
-        <item quantity="other">Starts in %1$d hours</item>
+        <item quantity="other">%1$d時間後に開始</item>
     </plurals>
     <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
-        <item quantity="other">Starts in %1$d days</item>
+        <item quantity="other">%1$d日後に開始</item>
     </plurals>
     <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
         <item quantity="other">%1$d 件をレビューする時間です</item>

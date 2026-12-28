@@ -14,16 +14,16 @@
     <string name="reminders_notification_journal_title">Promemoria del diario</string>
     <string name="reminders_notification_journal_body">Rivedi %1$s</string>
     <string name="reminders_notification_action_dismiss">Ignora</string>
-    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
-    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
-    <string name="reminders_notification_test_title">Test reminder</string>
-    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_notification_action_snooze_15m">Posticipa 15 min</string>
+    <string name="reminders_notification_action_snooze_5m">Posticipa 5 min</string>
+    <string name="reminders_notification_test_title">Promemoria di prova</string>
+    <string name="reminders_notification_test_body">Ecco come appariranno le notifiche dei promemoria di Memry.</string>
     <string name="reminders_calendar_fallback_title">Calendario</string>
-    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_starting_now">Inizia ora</string>
     <string name="reminders_calendar_in_progress">In corso</string>
-    <string name="reminders_calendar_all_day_today">All day today</string>
-    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
-    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_calendar_all_day_today">Tutto il giorno oggi</string>
+    <string name="reminders_calendar_all_day_upcoming">Evento di tutto il giorno</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Inizia tra %1$d min</string>
     <string name="reminders_inbox_review_body">Elabora le catture di oggi in un unico passaggio tranquillo.</string>
     <string name="reminders_inbox_test_title">È ora di rivedere la posta in arrivo</string>
     <string name="reminders_inbox_test_body">Questa è una prova: i tuoi promemoria di revisione giornaliera avranno questo aspetto.</string>
@@ -66,14 +66,14 @@
     <string name="reminders_exact_alarms_off">I promemoria potrebbero arrivare in ritardo su questo dispositivo. Consenti Sveglie e promemoria per Memry affinché avvisino in orario.</string>
     <string name="reminders_exact_alarms_action">Sveglie e promemoria</string>
     <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 hour</item>
-        <item quantity="many">Starts in %1$d hours</item>
-        <item quantity="other">Starts in %1$d hours</item>
+        <item quantity="one">Inizia tra 1 ora</item>
+        <item quantity="many">Inizia tra %1$d ore</item>
+        <item quantity="other">Inizia tra %1$d ore</item>
     </plurals>
     <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 day</item>
-        <item quantity="many">Starts in %1$d days</item>
-        <item quantity="other">Starts in %1$d days</item>
+        <item quantity="one">Inizia tra 1 giorno</item>
+        <item quantity="many">Inizia tra %1$d giorni</item>
+        <item quantity="other">Inizia tra %1$d giorni</item>
     </plurals>
     <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
         <item quantity="one">È ora di rivedere 1 elemento</item>

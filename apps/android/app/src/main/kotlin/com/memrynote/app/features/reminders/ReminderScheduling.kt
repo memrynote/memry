@@ -41,12 +41,19 @@ fun startReminderScheduling(graph: VaultGraph) {
 
     graph.shell.onClose {
         appScope.launch {
-            scheduler.clearAll()
-            inbox.clearAll()
+            scheduler.clearAll(onlyThisVault = true)
+            inbox.clearAll(onlyThisVault = true)
         }
     }
 
-    scheduler.scheduleRefill()
+    graph.scope.launch {
+        graph.app.coldNotificationActions.drainPendingForVault(
+            vaultId = graph.vaultId,
+            store = graph.reminderActionStore,
+            scheduler = scheduler
+        )
+        scheduler.scheduleRefill()
+    }
     observeSyncAndLifecycle(graph, scheduler)
     observeModuleToggles(graph, scheduler, inbox)
 }

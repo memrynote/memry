@@ -14,16 +14,16 @@
     <string name="reminders_notification_journal_title">Lời nhắc nhật ký</string>
     <string name="reminders_notification_journal_body">Xem lại %1$s</string>
     <string name="reminders_notification_action_dismiss">Bỏ qua</string>
-    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
-    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
-    <string name="reminders_notification_test_title">Test reminder</string>
-    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_notification_action_snooze_15m">Báo lại sau 15 phút</string>
+    <string name="reminders_notification_action_snooze_5m">Báo lại sau 5 phút</string>
+    <string name="reminders_notification_test_title">Lời nhắc thử nghiệm</string>
+    <string name="reminders_notification_test_body">Thông báo lời nhắc từ Memry sẽ hiển thị như thế này.</string>
     <string name="reminders_calendar_fallback_title">Lịch</string>
-    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_starting_now">Bắt đầu ngay bây giờ</string>
     <string name="reminders_calendar_in_progress">Đang thực hiện</string>
-    <string name="reminders_calendar_all_day_today">All day today</string>
-    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
-    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_calendar_all_day_today">Cả ngày hôm nay</string>
+    <string name="reminders_calendar_all_day_upcoming">Sự kiện cả ngày</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Bắt đầu sau %1$d phút</string>
     <string name="reminders_inbox_review_body">Xử lý các mục ghi lại hôm nay trong một lượt nhẹ nhàng.</string>
     <string name="reminders_inbox_test_title">Đã đến lúc xem lại hộp thư đến</string>
     <string name="reminders_inbox_test_body">Đây là bản thử — lời nhắc xem lại hằng ngày của bạn sẽ trông như thế này.</string>
@@ -66,10 +66,10 @@
     <string name="reminders_exact_alarms_off">Lời nhắc có thể đến trễ trên thiết bị này. Hãy cho phép Báo thức &amp; lời nhắc cho Memry để báo đúng giờ.</string>
     <string name="reminders_exact_alarms_action">Báo thức &amp; lời nhắc</string>
     <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
-        <item quantity="other">Starts in %1$d hours</item>
+        <item quantity="other">Bắt đầu sau %1$d giờ</item>
     </plurals>
     <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
-        <item quantity="other">Starts in %1$d days</item>
+        <item quantity="other">Bắt đầu sau %1$d ngày</item>
     </plurals>
     <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
         <item quantity="other">Đến lúc xem lại %1$d mục</item>

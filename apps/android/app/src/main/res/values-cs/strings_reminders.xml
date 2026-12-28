@@ -14,16 +14,16 @@
     <string name="reminders_notification_journal_title">Připomenutí deníku</string>
     <string name="reminders_notification_journal_body">Připomenout %1$s</string>
     <string name="reminders_notification_action_dismiss">Zavřít</string>
-    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
-    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
-    <string name="reminders_notification_test_title">Test reminder</string>
-    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_notification_action_snooze_15m">Odložit o 15 min</string>
+    <string name="reminders_notification_action_snooze_5m">Odložit o 5 min</string>
+    <string name="reminders_notification_test_title">Testovací připomínka</string>
+    <string name="reminders_notification_test_body">Takto budou vypadat oznámení připomínek z Memry.</string>
     <string name="reminders_calendar_fallback_title">Kalendář</string>
-    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_starting_now">Začíná právě teď</string>
     <string name="reminders_calendar_in_progress">Probíhá</string>
-    <string name="reminders_calendar_all_day_today">All day today</string>
-    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
-    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_calendar_all_day_today">Dnes celý den</string>
+    <string name="reminders_calendar_all_day_upcoming">Celodenní událost</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Začíná za %1$d min</string>
     <string name="reminders_inbox_review_body">Zpracujte dnešní záznamy v jednom klidném průchodu.</string>
     <string name="reminders_inbox_test_title">Čas projít Doručené</string>
     <string name="reminders_inbox_test_body">Toto je test – takto budou vypadat vaše připomenutí denní kontroly.</string>
@@ -66,16 +66,16 @@
     <string name="reminders_exact_alarms_off">Připomínky mohou na tomto zařízení přicházet pozdě. Povolte pro Memry Budíky a připomenutí, aby chodily včas.</string>
     <string name="reminders_exact_alarms_action">Budíky a připomenutí</string>
     <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 hour</item>
-        <item quantity="few">Starts in %1$d hours</item>
-        <item quantity="many">Starts in %1$d hours</item>
-        <item quantity="other">Starts in %1$d hours</item>
+        <item quantity="one">Začíná za 1 hodinu</item>
+        <item quantity="few">Začíná za %1$d hodiny</item>
+        <item quantity="many">Začíná za %1$d hodiny</item>
+        <item quantity="other">Začíná za %1$d hodin</item>
     </plurals>
     <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 day</item>
-        <item quantity="few">Starts in %1$d days</item>
-        <item quantity="many">Starts in %1$d days</item>
-        <item quantity="other">Starts in %1$d days</item>
+        <item quantity="one">Začíná za 1 den</item>
+        <item quantity="few">Začíná za %1$d dny</item>
+        <item quantity="many">Začíná za %1$d dne</item>
+        <item quantity="other">Začíná za %1$d dní</item>
     </plurals>
     <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
         <item quantity="one">Čas zkontrolovat 1 položku</item>

@@ -14,16 +14,16 @@
     <string name="reminders_notification_journal_title">Journalerinnerung</string>
     <string name="reminders_notification_journal_body">%1$s erneut ansehen</string>
     <string name="reminders_notification_action_dismiss">Ausblenden</string>
-    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
-    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
-    <string name="reminders_notification_test_title">Test reminder</string>
-    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_notification_action_snooze_15m">15 Min. schlummern</string>
+    <string name="reminders_notification_action_snooze_5m">5 Min. schlummern</string>
+    <string name="reminders_notification_test_title">Testerinnerung</string>
+    <string name="reminders_notification_test_body">So werden deine Memry-Erinnerungsmitteilungen angezeigt.</string>
     <string name="reminders_calendar_fallback_title">Kalender</string>
-    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_starting_now">Beginnt jetzt</string>
     <string name="reminders_calendar_in_progress">In Arbeit</string>
-    <string name="reminders_calendar_all_day_today">All day today</string>
-    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
-    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_calendar_all_day_today">Heute ganztägig</string>
+    <string name="reminders_calendar_all_day_upcoming">Ganztägiges Ereignis</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Beginnt in %1$d Min.</string>
     <string name="reminders_inbox_review_body">Bearbeite die heutigen Einträge in einem ruhigen Durchgang.</string>
     <string name="reminders_inbox_test_title">Zeit, deinen Eingang durchzusehen</string>
     <string name="reminders_inbox_test_body">Das ist ein Test – so sehen deine täglichen Erinnerungen zur Durchsicht aus.</string>
@@ -66,12 +66,12 @@
     <string name="reminders_exact_alarms_off">Erinnerungen können auf diesem Gerät verspätet ankommen. Erlaube Wecker &amp; Erinnerungen für Memry, damit sie pünktlich auslösen.</string>
     <string name="reminders_exact_alarms_action">Wecker &amp; Erinnerungen</string>
     <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 hour</item>
-        <item quantity="other">Starts in %1$d hours</item>
+        <item quantity="one">Beginnt in 1 Stunde</item>
+        <item quantity="other">Beginnt in %1$d Stunden</item>
     </plurals>
     <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 day</item>
-        <item quantity="other">Starts in %1$d days</item>
+        <item quantity="one">Beginnt in 1 Tag</item>
+        <item quantity="other">Beginnt in %1$d Tagen</item>
     </plurals>
     <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
         <item quantity="one">Zeit, 1 Element durchzusehen</item>

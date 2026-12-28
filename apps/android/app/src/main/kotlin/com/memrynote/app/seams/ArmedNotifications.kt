@@ -56,7 +56,8 @@ sealed interface NotificationTap {
         val alertId: String,
         val eventId: String,
         val dayKey: String,
-        override val vaultId: String? = null
+        override val vaultId: String? = null,
+        val endAtMs: Long? = null
     ) : NotificationTap {
         val routeEventId: String
             get() = if (alertId.startsWith(EXTERNAL_EVENT_PREFIX)) "$EXTERNAL_EVENT_PREFIX$eventId" else eventId

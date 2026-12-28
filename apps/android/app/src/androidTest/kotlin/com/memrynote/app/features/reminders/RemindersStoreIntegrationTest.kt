@@ -9,6 +9,7 @@ import com.memrynote.app.features.notes.CoreNotesReader
 import com.memrynote.app.features.notes.CoreNotesWriter
 import com.memrynote.app.features.notes.reminders.NoteRemindersStore
 import com.memrynote.app.features.tasks.store.TaskDraft
+import com.memrynote.app.seams.AndroidNotificationCenter
 import com.memrynote.app.seams.ArmedNotification
 import com.memrynote.app.seams.LocalNotificationCenter
 import com.memrynote.app.seams.NotificationAccessChecking
@@ -17,6 +18,8 @@ import com.memrynote.app.seams.NotificationTap
 import com.memrynote.app.seams.ReminderAuthorization
 import com.memrynote.app.testing.ScratchVault
 import com.memrynote.core.ProjectDraft
+import com.memrynote.core.Vault
+import java.io.File
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -266,6 +269,120 @@ class RemindersStoreIntegrationTest {
             assertTrue(store.dismiss(remId!!))
             assertTrue(store.live.value.isEmpty())
             assertEquals("dismissed", reader.reminders(noteId).first().status)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Suppress("LongMethod")
+    @Test
+    fun coldProcessSnoozeAndDismissUpdateCoreDatabaseAndRearmWindow() = runTest {
+        val executor = CoreExecutor()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val center = MemoryCenter()
+        val access = MemoryAccess(ReminderAuthorization.ALLOWED)
+        val seedNow = Instant.now()
+        val actionNow = seedNow.plusSeconds(120)
+        val fixedClock = Clock.fixed(actionNow, ZoneOffset.UTC)
+        val pendingFile = File(scratch.directory, "pending_actions.json")
+
+        try {
+            // Seed a task reminder while the vault is open, then close the handle to simulate cold process.
+            val (taskId, remId) =
+                scratch.vault.tasks(scratch.secureStore).use { tasks ->
+                    tasks.ensureInbox()
+                    val inboxId = tasks.projects(includeArchived = false).first { it.isInbox }.id
+                    val tid = tasks.create(taskInput("[agent] cold snooze", inboxId)).created.first()
+                    val remindIso = ReminderPresets.iso(seedNow.plusSeconds(60))
+                    val rid = tasks.addTaskReminder(tid, remindIso, null, "secret body")
+                    tid to rid
+                }
+
+            val coldExecutor =
+                object : ColdVaultActionExecutor {
+                    override suspend fun applyReminderAction(
+                        action: String,
+                        tap: NotificationTap.Reminder
+                    ): ColdActionOutcome {
+                        val vault = executor.run { Vault.open(ScratchVault.VAULT_ID, scratch.directory.path) }
+                        vault.use { opened ->
+                            val tasks = executor.run { opened.tasks(scratch.secureStore) }
+                            tasks.use { handle ->
+                                val store =
+                                    object : ReminderActionStore {
+                                        override val vaultId: String = ScratchVault.VAULT_ID
+
+                                        override fun now(): Instant = fixedClock.instant()
+
+                                        override suspend fun isReminderActionable(reminderId: String): Boolean =
+                                            executor.run { handle.dueReminders(null) }.any {
+                                                it.reminder.id == reminderId && it.targetExists && !it.targetCompleted
+                                            }
+
+                                        override suspend fun dismissReminder(reminderId: String): Boolean {
+                                            executor.run { handle.dismissReminder(reminderId) }
+                                            return true
+                                        }
+
+                                        override suspend fun snoozeReminder(
+                                            reminderId: String,
+                                            untilIso: String
+                                        ): Boolean {
+                                            executor.run { handle.snoozeReminder(reminderId, untilIso) }
+                                            return true
+                                        }
+                                    }
+                                val mutated =
+                                    NotificationResponseRouter.applyReminderAction(action, tap, store, center)
+                                if (mutated) {
+                                    val scheduler =
+                                        ReminderScheduler(
+                                            due = { executor.run { handle.dueReminders(null) } },
+                                            center = center,
+                                            access = access,
+                                            tasksOn = { true },
+                                            clock = fixedClock,
+                                            scope = scope,
+                                            vaultId = ScratchVault.VAULT_ID
+                                        )
+                                    scheduler.refill()
+                                }
+                            }
+                        }
+                        return ColdActionOutcome.APPLIED
+                    }
+                }
+
+            val coldActions =
+                ColdNotificationActions(
+                    center = center,
+                    access = access,
+                    pending = PendingNotificationActions(pendingFile),
+                    coldExecutor = coldExecutor,
+                    clock = fixedClock
+                )
+            val tap = NotificationTap.Reminder(remId, "task", taskId, ScratchVault.VAULT_ID)
+
+            // Cold Snooze 15m with openVault == null updates SQLite and re-arms the snoozed alarm.
+            coldActions.handle(AndroidNotificationCenter.ACTION_SNOOZE_REMINDER, tap, null) { null }
+            val expectedSnoozeMs = actionNow.plusSeconds(15 * 60).toEpochMilli()
+            val armed = center.armed[ReminderNotificationIds.reminderIdentifier(remId)]
+            assertNotNull("Expected cold snooze to re-arm reminder", armed)
+            assertTrue(
+                "Expected snoozed fireAt near now+15m, got ${armed!!.fireAtMs}",
+                kotlin.math.abs(armed.fireAtMs - expectedSnoozeMs) < 2_000L
+            )
+            assertFalse(armed.body.contains("secret body"))
+            val afterSnooze = scratch.vault.tasks(scratch.secureStore).use { it.dueReminders(null) }
+            val snoozedItem = afterSnooze.firstOrNull { it.reminder.id == remId }
+            assertNotNull(snoozedItem)
+            assertEquals("snoozed", snoozedItem!!.reminder.status)
+
+            // Cold Dismiss with openVault == null dismisses in SQLite and clears the armed alarm.
+            coldActions.handle(AndroidNotificationCenter.ACTION_DISMISS, tap, null) { null }
+            assertTrue(center.armed.isEmpty())
+            val afterDismiss = scratch.vault.tasks(scratch.secureStore).use { it.dueReminders(null) }
+            assertTrue(afterDismiss.none { it.reminder.id == remId })
         } finally {
             scope.cancel()
         }

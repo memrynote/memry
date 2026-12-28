@@ -14,16 +14,16 @@
     <string name="reminders_notification_journal_title">Paalala sa talaarawan</string>
     <string name="reminders_notification_journal_body">Balikan ang %1$s</string>
     <string name="reminders_notification_action_dismiss">Isara</string>
-    <string name="reminders_notification_action_snooze_15m">Snooze 15m</string>
-    <string name="reminders_notification_action_snooze_5m">Snooze 5m</string>
-    <string name="reminders_notification_test_title">Test reminder</string>
-    <string name="reminders_notification_test_body">This is how your Memry reminder notifications will look.</string>
+    <string name="reminders_notification_action_snooze_15m">I-snooze nang 15m</string>
+    <string name="reminders_notification_action_snooze_5m">I-snooze nang 5m</string>
+    <string name="reminders_notification_test_title">Pansubok na paalala</string>
+    <string name="reminders_notification_test_body">Ganito lalabas ang mga notification ng paalala mo sa Memry.</string>
     <string name="reminders_calendar_fallback_title">Kalendaryo</string>
-    <string name="reminders_calendar_starting_now">Starting now</string>
+    <string name="reminders_calendar_starting_now">Magsisimula na ngayon</string>
     <string name="reminders_calendar_in_progress">Ginagawa</string>
-    <string name="reminders_calendar_all_day_today">All day today</string>
-    <string name="reminders_calendar_all_day_upcoming">All-day event</string>
-    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Starts in %1$d min</string>
+    <string name="reminders_calendar_all_day_today">Buong araw ngayon</string>
+    <string name="reminders_calendar_all_day_upcoming">Buong araw na kaganapan</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Magsisimula sa loob ng %1$d min</string>
     <string name="reminders_inbox_review_body">Iproseso ang mga itinala ngayong araw sa isang mahinahong pagdaan.</string>
     <string name="reminders_inbox_test_title">Oras na para suriin ang iyong inbox</string>
     <string name="reminders_inbox_test_body">Isa itong pagsubok — ganito ang magiging hitsura ng iyong mga pang-araw-araw na paalala sa pagsusuri.</string>
@@ -66,12 +66,12 @@
     <string name="reminders_exact_alarms_off">Maaaring mahuli ang mga paalala sa device na ito. Payagan ang Mga alarm at paalala para sa Memry upang mag-alerto ito sa oras.</string>
     <string name="reminders_exact_alarms_action">Mga alarm at paalala</string>
     <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 hour</item>
-        <item quantity="other">Starts in %1$d hours</item>
+        <item quantity="one">Magsisimula sa loob ng 1 oras</item>
+        <item quantity="other">Magsisimula sa loob ng %1$d oras</item>
     </plurals>
     <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Starts in 1 day</item>
-        <item quantity="other">Starts in %1$d days</item>
+        <item quantity="one">Magsisimula sa loob ng 1 araw</item>
+        <item quantity="other">Magsisimula sa loob ng %1$d araw</item>
     </plurals>
     <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
         <item quantity="one">Oras na para suriin ang 1 item</item>

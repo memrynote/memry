@@ -151,9 +151,16 @@ class InboxNotifications(
         return access.status() == ReminderAuthorization.ALLOWED
     }
 
-    suspend fun clearAll() {
+    suspend fun clearAll(onlyThisVault: Boolean = false) {
         operations.withLock {
-            val ours = center.armed().map { it.identifier }.filter { it.startsWith(InboxNotificationIds.PREFIX) }
+            val targetVault = if (onlyThisVault) vaultId else null
+            val ours =
+                center.armed()
+                    .filter { entry ->
+                        entry.identifier.startsWith(InboxNotificationIds.PREFIX) &&
+                            (targetVault == null || entry.tap.vaultId == targetVault)
+                    }
+                    .map { it.identifier }
             if (ours.isNotEmpty()) {
                 center.cancel(ours)
             }

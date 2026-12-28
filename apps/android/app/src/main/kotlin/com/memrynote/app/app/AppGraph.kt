@@ -28,7 +28,10 @@ import com.memrynote.app.core.telemetry.TelemetryQueueStore
 import com.memrynote.app.design.AppearanceState
 import com.memrynote.app.features.auth.AuthStartup
 import com.memrynote.app.features.auth.ShellErrors
+import com.memrynote.app.features.reminders.ColdNotificationActions
+import com.memrynote.app.features.reminders.CoreColdVaultActionExecutor
 import com.memrynote.app.features.reminders.NotificationResponseRouter
+import com.memrynote.app.features.reminders.PendingNotificationActions
 import com.memrynote.app.features.settings.LocalSettings
 import com.memrynote.app.features.sync.AttachmentRefusals
 import com.memrynote.app.features.sync.CoreVaultFillerMint
@@ -43,6 +46,7 @@ import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
 import com.memrynote.app.features.vaults.LocalVaultStore
 import com.memrynote.app.features.vaults.OpenVaultHost
 import com.memrynote.app.seams.AndroidNotificationCenter
+import com.memrynote.app.seams.ArmedNotification
 import com.memrynote.app.seams.ArmedNotifications
 import com.memrynote.app.seams.AtomicSecretFiles
 import com.memrynote.app.seams.CameraPermission
@@ -230,6 +234,17 @@ class AppGraph(
             center = notificationCenter
         )
     }
+    val pendingNotificationActions: PendingNotificationActions by lazy {
+        PendingNotificationActions(file = paths.pendingNotificationActions, ioDispatcher = ioDispatcher)
+    }
+    val coldNotificationActions: ColdNotificationActions by lazy {
+        ColdNotificationActions(
+            center = notificationCenter,
+            access = notificationAccess,
+            pending = pendingNotificationActions,
+            coldExecutor = CoreColdVaultActionExecutor(app = this)
+        )
+    }
     val localVaultStore: LocalVaultStore by lazy {
         LocalVaultStore(
             prefs = prefs,
@@ -363,14 +378,16 @@ class AppGraph(
         }
     }
 
-    suspend fun handleNotificationAction(action: String, tap: NotificationTap) {
-        val vault = openVault.value
-        NotificationResponseRouter.handleAction(
+    suspend fun handleNotificationAction(
+        action: String,
+        tap: NotificationTap,
+        sourceNotification: ArmedNotification? = null
+    ) {
+        coldNotificationActions.handle(
             action = action,
             tap = tap,
-            store = vault?.reminderActionStore,
-            scheduler = vault?.reminderScheduler,
-            center = notificationCenter
+            sourceNotification = sourceNotification,
+            openVault = { openVault.value }
         )
     }
 
