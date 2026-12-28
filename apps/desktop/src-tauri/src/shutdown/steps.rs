@@ -104,6 +104,21 @@ async fn flush_windows(app: AppHandle<Wry>, deadline: Deadline) -> Result<(), St
 }
 
 async fn close_vault(app: AppHandle<Wry>) -> Result<(), String> {
+    // On Windows WebView2 batches `localStorage` commits to LevelDB on a 5 s timer until the
+    // controller closes cleanly. Destroying open webviews here — after `stop-sync-runtime` so an
+    // update's "Installing" screen stays up during shutdown, and before `session.close()` and
+    // `flush-telemetry` — triggers `ICoreWebView2Controller::Close()` while the remaining teardown
+    // runs, preventing `app.exit(0)` from dropping quit-time tab state writes.
+    #[cfg(target_os = "windows")]
+    for window in app.webview_windows().values() {
+        if let Err(error) = window.destroy() {
+            tracing::warn!(
+                scope = "Shutdown",
+                label = window.label(),
+                "could not destroy webview during shutdown: {error}"
+            );
+        }
+    }
     // A startup that failed before the vault stage has no session.
     tauri::async_runtime::spawn_blocking(move || match app.try_state::<Session>() {
         Some(session) => session.close(),

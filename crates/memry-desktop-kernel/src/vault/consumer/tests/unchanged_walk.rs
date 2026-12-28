@@ -36,17 +36,27 @@ fn write_at_tick(f: &Fixture, rel: &str, bytes: &[u8], secs: u64) {
     set_mtime_secs(&full, secs);
 }
 
-fn run_open_walk(f: &mut Fixture, forward_all: bool) -> Vec<Applied> {
+fn run_open_walk(f: &mut Fixture, forward_reopen_events: bool) -> Vec<Applied> {
     let (sink, inbox) = inbox(1 << 16);
-    let sink: EventSink = if forward_all {
-        sink
-    } else {
-        Arc::new(move |event| {
-            if matches!(event, VaultEvent::Rescanned { .. }) {
-                sink(event);
-            }
-        })
-    };
+    // Initial reopen `rescan(false)` emits `Added`, `Removed`, and `Rescanned` (never `Changed`);
+    // offline edits are detected by the open walk. Filtering out live OS `Changed` events keeps
+    // delayed Windows NTFS `ReadDirectoryChangesW` directory notifications from test setup out of
+    // the reopen walk assertions.
+    let sink: EventSink = Arc::new(move |event| {
+        let forward = if forward_reopen_events {
+            matches!(
+                event,
+                VaultEvent::Added { .. }
+                    | VaultEvent::Removed { .. }
+                    | VaultEvent::Rescanned { .. }
+            )
+        } else {
+            matches!(event, VaultEvent::Rescanned { .. })
+        };
+        if forward {
+            sink(event);
+        }
+    });
     let watcher = VaultWatcher::start(
         f.root.clone(),
         vec![],
@@ -296,22 +306,37 @@ fn offline_modified_added_and_deleted_md_and_binary_files_are_detected() {
     let facts = run_open_walk(&mut f, true);
 
     assert!(
-        facts
-            .iter()
-            .any(|fact| matches!(fact, Applied::Changed { note_id, .. } if *note_id == edit_md_id)),
-        "offline md edit missed: {facts:?}"
+        facts.iter().any(|fact| matches!(
+            fact,
+            Applied::Changed {
+                note_id,
+                source: ChangeSource::Walk,
+                ..
+            } if *note_id == edit_md_id
+        )),
+        "offline md edit missed by walk: {facts:?}"
     );
     assert!(
-        facts.iter().any(
-            |fact| matches!(fact, Applied::Changed { note_id, .. } if *note_id == edit_size_id)
-        ),
-        "offline binary size edit missed: {facts:?}"
+        facts.iter().any(|fact| matches!(
+            fact,
+            Applied::Changed {
+                note_id,
+                source: ChangeSource::Walk,
+                ..
+            } if *note_id == edit_size_id
+        )),
+        "offline binary size edit missed by walk: {facts:?}"
     );
     assert!(
-        facts.iter().any(
-            |fact| matches!(fact, Applied::Changed { note_id, .. } if *note_id == edit_mtime_id)
-        ),
-        "offline binary mtime edit missed: {facts:?}"
+        facts.iter().any(|fact| matches!(
+            fact,
+            Applied::Changed {
+                note_id,
+                source: ChangeSource::Walk,
+                ..
+            } if *note_id == edit_mtime_id
+        )),
+        "offline binary mtime edit missed by walk: {facts:?}"
     );
     assert!(
         facts

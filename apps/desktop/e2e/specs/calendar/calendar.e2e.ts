@@ -39,7 +39,7 @@ function getSeededCalendarData(): SeededCalendarData {
 }
 
 async function openCalendarWorkspace(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Calendar' }).click()
+  await page.getByRole('button', { name: 'Calendar', exact: true }).click()
   await expect(page.getByTestId('calendar-page')).toBeVisible()
 }
 

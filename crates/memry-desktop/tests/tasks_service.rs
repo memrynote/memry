@@ -333,8 +333,12 @@ fn the_status_commands_write_the_project_and_answer_electrons_envelopes() {
             is_done: None,
         })
         .unwrap();
-    let status = created.status.clone().expect("the new status");
-    assert!(created.success);
+    assert_eq!(
+        created.events,
+        [TaskEvent::ProjectUpdated(f.project.clone())]
+    );
+    let status = created.mutation.status.clone().expect("the new status");
+    assert!(created.mutation.success);
     assert_eq!(
         (status.color.as_str(), status.is_default),
         ("#6b7280", false)
@@ -349,7 +353,11 @@ fn the_status_commands_write_the_project_and_answer_electrons_envelopes() {
             ..Default::default()
         })
         .unwrap();
-    assert_eq!(updated.status.unwrap().name, "In review");
+    assert_eq!(
+        updated.events,
+        [TaskEvent::ProjectUpdated(f.project.clone())]
+    );
+    assert_eq!(updated.mutation.status.unwrap().name, "In review");
 
     let unchanged = f
         .service
@@ -359,23 +367,30 @@ fn the_status_commands_write_the_project_and_answer_electrons_envelopes() {
             ..Default::default()
         })
         .unwrap();
-    assert_eq!(unchanged.status.unwrap().name, "In review");
+    assert_eq!(unchanged.mutation.status.unwrap().name, "In review");
 
-    f.service
+    let reordered = f
+        .service
         .reorder_statuses(StatusReorderInput {
             status_ids: vec![status.id.clone()],
             positions: vec![0],
         })
         .unwrap();
+    assert_eq!(
+        reordered.events,
+        [TaskEvent::ProjectUpdated(f.project.clone())]
+    );
     let listed = f.service.statuses(&f.project).unwrap();
     assert_eq!(
         listed.iter().find(|s| s.id == status.id).unwrap().position,
         0
     );
 
+    let deleted = f.service.delete_status(&status.id).unwrap();
+    assert_eq!(deleted.mutation, StatusMutation::ok(None));
     assert_eq!(
-        f.service.delete_status(&status.id).unwrap(),
-        StatusMutation::ok(None)
+        deleted.events,
+        [TaskEvent::ProjectUpdated(f.project.clone())]
     );
     assert!(
         f.service
@@ -399,9 +414,10 @@ fn the_status_commands_refuse_with_electrons_keys() {
         })
         .unwrap();
     assert_eq!(
-        missing_project,
+        missing_project.mutation,
         StatusMutation::refused(STATUS_CREATE_FAILED)
     );
+    assert!(missing_project.events.is_empty());
 
     let missing_status = f
         .service
@@ -411,18 +427,24 @@ fn the_status_commands_refuse_with_electrons_keys() {
             ..Default::default()
         })
         .unwrap();
-    assert_eq!(missing_status, StatusMutation::refused(STATUS_NOT_FOUND));
-    let wire = serde_json::to_value(&missing_status).unwrap();
+    assert_eq!(
+        missing_status.mutation,
+        StatusMutation::refused(STATUS_NOT_FOUND)
+    );
+    assert!(missing_status.events.is_empty());
+    let wire = serde_json::to_value(&missing_status.mutation).unwrap();
     assert_eq!(
         wire,
         json!({ "success": false, "error": "Status not found" })
     );
 
+    let missing_delete = f.service.delete_status("no-such-status").unwrap();
     assert_eq!(
-        f.service.delete_status("no-such-status").unwrap(),
+        missing_delete.mutation,
         StatusMutation::ok(None),
         "Electron deletes a missing status without complaint"
     );
+    assert!(missing_delete.events.is_empty());
 }
 
 /// `tasks.nestedSubtasks` (`checkParent` in `commands.ts`): off, a subtask cannot take a

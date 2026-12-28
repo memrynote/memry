@@ -69,4 +69,20 @@ describe('Calendar invitation', () => {
     await user.click(button)
     expect(await screen.findByTestId('caldav-connect-form')).toBeVisible()
   })
+
+  it('keeps provider button names distinct from an exact Calendar navigation button', async () => {
+    renderWithProviders(
+      <>
+        <button type="button" aria-label="Calendar">
+          Calendar
+        </button>
+        <CalendarInvitation compact />
+      </>
+    )
+    await screen.findByRole('button', { name: 'Apple Calendar' })
+    expect(screen.getAllByRole('button', { name: /Calendar/ })).toHaveLength(4)
+    expect(screen.getAllByRole('button', { name: 'Calendar' })).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Google Calendar' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Calendar link (ICS)' })).toBeInTheDocument()
+  })
 })
