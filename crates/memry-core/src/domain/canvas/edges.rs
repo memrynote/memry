@@ -35,39 +35,131 @@ pub fn rewrite(index: &Connection, canvas_id: &str, scene: &str) -> Result<(), S
 }
 
 /// Replaces the canvas's refs and edges with pre-extracted `refs` and `edges`.
+/// Skips opening a write transaction on `index.db` when the stored ref and edge
+/// sets are already identical (the common case on drawing-only canvas saves).
 pub fn rewrite_extracted(
     index: &Connection,
     canvas_id: &str,
     refs: &[CanvasEntityRef],
     edges: &[CanvasEntityEdge],
 ) -> Result<(), StorageError> {
+    if stored_matches(index, canvas_id, refs, edges)? {
+        return Ok(());
+    }
     let tx = nested_tx::begin(index).map_err(failed)?;
     clear_in(&tx, canvas_id)?;
-    for card in refs {
-        tx.execute(
-            "INSERT OR IGNORE INTO canvas_entity_refs (canvas_id, entity_type, entity_id)
-             VALUES (?1, ?2, ?3)",
-            params![canvas_id, card.entity_type, card.entity_id],
-        )
-        .map_err(failed)?;
+    if !refs.is_empty() {
+        let mut insert_ref = tx
+            .prepare_cached(
+                "INSERT OR IGNORE INTO canvas_entity_refs (canvas_id, entity_type, entity_id)
+                 VALUES (?1, ?2, ?3)",
+            )
+            .map_err(failed)?;
+        for card in refs {
+            insert_ref
+                .execute(params![canvas_id, card.entity_type, card.entity_id])
+                .map_err(failed)?;
+        }
     }
-    for edge in edges {
-        tx.execute(
-            "INSERT OR IGNORE INTO canvas_entity_edges
-                 (canvas_id, arrow_id, source_type, source_id, target_type, target_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![
-                canvas_id,
-                edge.arrow_id,
-                edge.source.entity_type,
-                edge.source.entity_id,
-                edge.target.entity_type,
-                edge.target.entity_id
-            ],
-        )
-        .map_err(failed)?;
+    if !edges.is_empty() {
+        let mut insert_edge = tx
+            .prepare_cached(
+                "INSERT OR IGNORE INTO canvas_entity_edges
+                     (canvas_id, arrow_id, source_type, source_id, target_type, target_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )
+            .map_err(failed)?;
+        for edge in edges {
+            insert_edge
+                .execute(params![
+                    canvas_id,
+                    edge.arrow_id,
+                    edge.source.entity_type,
+                    edge.source.entity_id,
+                    edge.target.entity_type,
+                    edge.target.entity_id
+                ])
+                .map_err(failed)?;
+        }
     }
     tx.commit().map_err(failed)
+}
+
+/// Whether `canvas_entity_refs` and `canvas_entity_edges` for `canvas_id`
+/// already hold the exact rows `rewrite_extracted` would write.
+fn stored_matches(
+    index: &Connection,
+    canvas_id: &str,
+    refs: &[CanvasEntityRef],
+    edges: &[CanvasEntityEdge],
+) -> Result<bool, StorageError> {
+    let want_refs: HashSet<(&str, &str)> = refs
+        .iter()
+        .map(|r| (r.entity_type.as_str(), r.entity_id.as_str()))
+        .collect();
+    {
+        let mut stmt = index
+            .prepare_cached(
+                "SELECT entity_type, entity_id FROM canvas_entity_refs WHERE canvas_id = ?1",
+            )
+            .map_err(failed)?;
+        let mut rows = stmt.query([canvas_id]).map_err(failed)?;
+        let mut count = 0usize;
+        while let Some(row) = rows.next().map_err(failed)? {
+            let et = col_str(row, 0)?;
+            let ei = col_str(row, 1)?;
+            if !want_refs.contains(&(et, ei)) {
+                return Ok(false);
+            }
+            count += 1;
+        }
+        if count != want_refs.len() {
+            return Ok(false);
+        }
+    }
+
+    // `INSERT OR IGNORE` with PK `(canvas_id, arrow_id)` keeps the first edge per arrow_id.
+    let mut want_edges: HashMap<&str, (&str, &str, &str, &str)> =
+        HashMap::with_capacity(edges.len());
+    for edge in edges {
+        want_edges.entry(edge.arrow_id.as_str()).or_insert((
+            edge.source.entity_type.as_str(),
+            edge.source.entity_id.as_str(),
+            edge.target.entity_type.as_str(),
+            edge.target.entity_id.as_str(),
+        ));
+    }
+    let mut stmt = index
+        .prepare_cached(
+            "SELECT arrow_id, source_type, source_id, target_type, target_id
+             FROM canvas_entity_edges WHERE canvas_id = ?1",
+        )
+        .map_err(failed)?;
+    let mut rows = stmt.query([canvas_id]).map_err(failed)?;
+    let mut count = 0usize;
+    while let Some(row) = rows.next().map_err(failed)? {
+        let arrow = col_str(row, 0)?;
+        let val = (
+            col_str(row, 1)?,
+            col_str(row, 2)?,
+            col_str(row, 3)?,
+            col_str(row, 4)?,
+        );
+        if want_edges.get(arrow) != Some(&val) {
+            return Ok(false);
+        }
+        count += 1;
+    }
+    Ok(count == want_edges.len())
+}
+
+fn col_str<'a>(row: &'a rusqlite::Row<'_>, idx: usize) -> Result<&'a str, StorageError> {
+    row.get_ref(idx)
+        .map_err(failed)?
+        .as_str()
+        .map_err(|error| StorageError::Failed {
+            what: error.to_string(),
+        })
 }
 
 /// Drops the canvas's refs and edges, for a deleted canvas.
@@ -117,6 +209,89 @@ pub fn touching(
     )
 }
 
+/// Live canvas ids, for callers that only filter by canvas liveness and do not need titles.
+pub(crate) fn live_ids(data: &Connection) -> Result<HashSet<String>, StorageError> {
+    let mut statement = data
+        .prepare_cached("SELECT id FROM canvases WHERE deleted_at IS NULL")
+        .map_err(failed)?;
+    statement
+        .query_map([], |row| row.get(0))
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)
+}
+
+/// Unique `(source_id, target_id)` pairs on live canvases touching a note, task or project
+/// card whose id is in the JSON array `ids`. Skips re-reading `canvases` per hop and omits
+/// ordering that the graph deduplication discards.
+pub(crate) fn touching_pairs(
+    index: &Connection,
+    live: &HashSet<String>,
+    ids: &str,
+) -> Result<HashSet<(String, String)>, StorageError> {
+    if live.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let mut statement = index
+        .prepare_cached(
+            "SELECT canvas_id, source_id, target_id
+             FROM canvas_entity_edges
+             WHERE (source_type IN ('note', 'task', 'project')
+               AND source_id IN (SELECT value FROM json_each(?1)))
+             OR (target_type IN ('note', 'task', 'project')
+               AND target_id IN (SELECT value FROM json_each(?1)))",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![ids], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })
+        .map_err(failed)?;
+    let mut pairs = HashSet::new();
+    for row in rows {
+        let (canvas_id, source_id, target_id) = row.map_err(failed)?;
+        if live.contains(&canvas_id) {
+            pairs.insert((source_id, target_id));
+        }
+    }
+    Ok(pairs)
+}
+
+/// Unique `(source_id, target_id)` pairs across all live canvases, skipping `ORDER BY`
+/// and title lookups for the whole-vault graph fallback.
+pub(crate) fn all_pairs(
+    index: &Connection,
+    live: &HashSet<String>,
+) -> Result<HashSet<(String, String)>, StorageError> {
+    if live.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let mut statement = index
+        .prepare_cached("SELECT canvas_id, source_id, target_id FROM canvas_entity_edges")
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })
+        .map_err(failed)?;
+    let mut pairs = HashSet::new();
+    for row in rows {
+        let (canvas_id, source_id, target_id) = row.map_err(failed)?;
+        if live.contains(&canvas_id) {
+            pairs.insert((source_id, target_id));
+        }
+    }
+    Ok(pairs)
+}
+
 /// How many entities each canvas holds, from the refs rather than the scenes
 /// (`listCanvasesWithCounts`). A canvas with none is absent.
 pub fn item_counts(index: &Connection) -> Result<HashMap<String, usize>, StorageError> {
@@ -151,8 +326,11 @@ fn edges_where(
     filter_params: &[&dyn rusqlite::ToSql],
 ) -> Result<Vec<CanvasEdge>, StorageError> {
     let live = live_titles(data)?;
+    if live.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut statement = index
-        .prepare(&format!(
+        .prepare_cached(&format!(
             "SELECT canvas_id, source_type, source_id, target_type, target_id
              FROM canvas_entity_edges {filter} ORDER BY canvas_id, arrow_id"
         ))

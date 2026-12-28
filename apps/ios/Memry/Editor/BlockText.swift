@@ -422,6 +422,32 @@ enum BlockText {
         return out
     }
 
+    private final class CachedTagPill {
+        let asset: UIImageAsset
+        let size: CGSize
+
+        init(asset: UIImageAsset, size: CGSize) {
+            self.asset = asset
+            self.size = size
+        }
+    }
+
+    private static let tagPillCache: NSCache<NSString, CachedTagPill> = {
+        let cache = NSCache<NSString, CachedTagPill>()
+        cache.countLimit = 256
+        return cache
+    }()
+
+    private static func rgbaKey(_ color: UIColor) -> UInt64 {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        color.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let ri = UInt64(min(max((r * 65535).rounded(), 0), 65535))
+        let gi = UInt64(min(max((g * 65535).rounded(), 0), 65535))
+        let bi = UInt64(min(max((b * 65535).rounded(), 0), 65535))
+        let ai = UInt64(min(max((a * 65535).rounded(), 0), 65535))
+        return (ri << 48) | (gi << 32) | (bi << 16) | ai
+    }
+
     /// Desktop's `inline-hash-tag`: `#tag` at 0.9em medium in the tag's
     /// colour, on a 12% fill of it, 8pt across and fully rounded.
     private static func tagPill(_ segment: Segment, style: Style) -> NSAttributedString {
@@ -429,33 +455,64 @@ enum BlockText {
         let name = NoteInline.tagName(of: run)
         let ink = UIColor(NoteInline.tagColor(of: run, colors: style.tagColors))
         let shown = "#" + name
-        let font = UIFont.systemFont(ofSize: style.font.pointSize * 0.9, weight: .medium)
-        let label = Tokens.Palette.label(on: ink)
-        let textSize = NSAttributedString(string: shown, attributes: [.font: font]).size()
-        let padX: CGFloat = 8
-        let padY: CGFloat = 1
-        let size = CGSize(width: ceil(textSize.width + padX * 2), height: ceil(textSize.height + padY * 2))
-        // The label differs per interface style, so the pill holds one drawing
-        // for each and picks at draw time (`StyledPillAttachment`).
-        let asset = UIImageAsset()
-        for interface in [UIUserInterfaceStyle.light, .dark] {
-            let traits = UITraitCollection(userInterfaceStyle: interface)
-            let text = NSAttributedString(
-                string: shown, attributes: [.font: font, .foregroundColor: label.resolvedColor(with: traits)]
-            )
-            let drawing = UIGraphicsImageRenderer(size: size).image { _ in
-                ink.resolvedColor(with: traits).withAlphaComponent(Tokens.Palette.chipFillAlpha).setFill()
-                let bounds = CGRect(origin: .zero, size: size)
-                UIBezierPath(roundedRect: bounds, cornerRadius: min(10, size.height / 2)).fill()
-                text.draw(at: CGPoint(x: padX, y: padY))
-            }
-            asset.register(drawing, with: traits)
+        let currentTraits = UITraitCollection.current
+        let contrast = currentTraits.accessibilityContrast
+        let legibility = currentTraits.legibilityWeight
+        let scale = UIGraphicsImageRendererFormat.preferred().scale
+        let lightTraits = UITraitCollection { traits in
+            traits.userInterfaceStyle = .light
+            traits.accessibilityContrast = contrast
         }
+        let darkTraits = UITraitCollection { traits in
+            traits.userInterfaceStyle = .dark
+            traits.accessibilityContrast = contrast
+        }
+        let lightInk = ink.resolvedColor(with: lightTraits)
+        let darkInk = ink.resolvedColor(with: darkTraits)
+        let fontKey = Int((style.font.pointSize * 100).rounded())
+        let scaleKey = Int((scale * 100).rounded())
+        let cacheKey = "\(shown)|\(fontKey)|\(scaleKey)|\(contrast.rawValue)|\(legibility.rawValue)|\(rgbaKey(lightInk))|\(rgbaKey(darkInk))" as NSString
+
+        let cached: CachedTagPill
+        if let hit = tagPillCache.object(forKey: cacheKey) {
+            cached = hit
+        } else {
+            let font = UIFont.systemFont(ofSize: style.font.pointSize * 0.9, weight: .medium)
+            let label = Tokens.Palette.label(on: ink)
+            let textSize = NSAttributedString(string: shown, attributes: [.font: font]).size()
+            let padX: CGFloat = 8
+            let padY: CGFloat = 1
+            let size = CGSize(width: ceil(textSize.width + padX * 2), height: ceil(textSize.height + padY * 2))
+            // The label differs per interface style, so the pill holds one drawing
+            // for each and picks at draw time (`StyledPillAttachment`).
+            let asset = UIImageAsset()
+            let variants: [(UIUserInterfaceStyle, UITraitCollection, UIColor)] = [
+                (.light, lightTraits, lightInk),
+                (.dark, darkTraits, darkInk),
+            ]
+            for (interface, resolvedTraits, resolvedInk) in variants {
+                let text = NSAttributedString(
+                    string: shown,
+                    attributes: [.font: font, .foregroundColor: label.resolvedColor(with: resolvedTraits)]
+                )
+                let drawing = UIGraphicsImageRenderer(size: size).image { _ in
+                    resolvedInk.withAlphaComponent(Tokens.Palette.chipFillAlpha).setFill()
+                    let bounds = CGRect(origin: .zero, size: size)
+                    UIBezierPath(roundedRect: bounds, cornerRadius: min(10, size.height / 2)).fill()
+                    text.draw(at: CGPoint(x: padX, y: padY))
+                }
+                asset.register(drawing, with: UITraitCollection(userInterfaceStyle: interface))
+            }
+            let entry = CachedTagPill(asset: asset, size: size)
+            tagPillCache.setObject(entry, forKey: cacheKey)
+            cached = entry
+        }
+
         let attachment = StyledPillAttachment(data: nil, ofType: nil)
-        attachment.asset = asset
+        attachment.asset = cached.asset
         // Centre the pill on the line's x-height, as desktop's inline box sits.
-        let y = (style.font.capHeight - size.height) / 2
-        attachment.bounds = CGRect(x: 0, y: y, width: size.width, height: size.height)
+        let y = (style.font.capHeight - cached.size.height) / 2
+        attachment.bounds = CGRect(x: 0, y: y, width: cached.size.width, height: cached.size.height)
         attachment.accessibilityLabel = shown
         let out = NSMutableAttributedString(attachment: attachment)
         out.addAttributes(

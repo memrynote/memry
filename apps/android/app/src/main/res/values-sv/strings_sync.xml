@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Hämtar anteckningar · %1$s</string>
+    <string name="sync_strip_notes_of">Hämtar anteckningar · %1$s av %2$s</string>
+    <string name="sync_strip_bodies_count">Hämtar anteckningsinnehåll · %1$s</string>
+    <string name="sync_strip_bodies_of">Hämtar anteckningsinnehåll · %1$s av %2$s</string>
+    <string name="sync_strip_still_working_count">Arbetar fortfarande · %1$s</string>
+    <string name="sync_strip_still_working_of">Arbetar fortfarande · %1$s av %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Det som redan har kommit visas nedan.</string>
+    <string name="sync_failure_continue">Fortsätt konfigurera</string>
+    <string name="sync_refusal_untitled">Namnlös</string>
+    <string name="sync_refusal_title">En fil i ”%1$s” kunde inte synkroniseras</string>
+    <string name="sync_refusal_storage_full">Ditt lagringsutrymme är fullt. Filen stannar på den här enheten och synkroniseras när du har frigjort utrymme.</string>
+    <string name="sync_refusal_too_large">Filen är för stor för att synkroniseras. Den stannar på den här enheten tills du tar bort den från anteckningen.</string>
+    <string name="sync_refusal_not_allowed">Ditt konto kan inte ladda upp filen. Den stannar på den här enheten tills du tar bort den från anteckningen.</string>
+    <string name="sync_refusal_plan_inactive">Din synkplan är inte aktiv. Filen stannar på den här enheten och synkroniseras när du förnyar den.</string>
+    <string name="sync_refusal_local_frame">Den här enheten kunde inte förbereda filen för synkronisering. Den stannar på den här enheten tills du tar bort den från anteckningen.</string>
+    <string name="sync_refusal_server_rejected">Servern nekade filen. Den stannar på den här enheten tills du tar bort den från anteckningen.</string>
+    <string name="sync_refusal_open_note">Öppna anteckning</string>
+    <string name="sync_refusal_free_up_space">Frigör utrymme</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

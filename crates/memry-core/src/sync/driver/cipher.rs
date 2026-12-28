@@ -241,4 +241,17 @@ impl CrdtCipher for DirectoryCipher {
     fn signer_candidates(&self) -> Vec<String> {
         self.current().cipher.signer_candidates()
     }
+
+    fn open_any(
+        &self,
+        doc_id: &str,
+        packed: &[u8],
+        candidates: &[String],
+    ) -> Result<(usize, Vec<u8>), EnvelopeError> {
+        let current = self.current();
+        for device in candidates {
+            self.check(&current, Some(device));
+        }
+        current.cipher.open_any(doc_id, packed, candidates)
+    }
 }

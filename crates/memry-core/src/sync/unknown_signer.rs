@@ -50,6 +50,8 @@
 //! earlier feat build ended with ` (no longer re-pulled)` (#5429) no longer
 //! ends with the flag, so that given-up row is not adopted again.
 
+use std::collections::HashSet;
+
 use rusqlite::{Connection, params};
 
 use crate::api::errors::{ApiError, StorageError};
@@ -59,7 +61,6 @@ use crate::storage::repositories::sync_items;
 
 use super::apply::Pending;
 use super::first_sync_store::{read_meta, write_meta};
-use super::outbox::{self, OutboxRow};
 use super::pull::{PullError, PullLoop, PullReport};
 
 /// Well-formed re-pulls that left the record out before its hold gives up:
@@ -113,28 +114,25 @@ pub(crate) fn resolve_verified(conn: &Connection, pending: &[Pending]) -> Result
     Ok(())
 }
 
+/// All `(item_type, item_id)` pairs currently held waiting on an unknown signer,
+/// read in one range scan for batched push pre-flight.
+pub(crate) fn waiting_set(conn: &Connection) -> Result<HashSet<(String, String)>, StorageError> {
+    Ok(recorded(conn)?
+        .into_iter()
+        .filter_map(|(item_type, id, value)| waiting(&value).then_some((item_type, id)))
+        .collect())
+}
+
 /// Whether a queued edit of this row waits: its last pulled record was
 /// refused for an unknown signer and is still being re-pulled. Sending the
 /// edit could reverse a delete this device has not verified yet.
+#[cfg(test)]
 pub(crate) fn holds(
     conn: &Connection,
     item_type: &str,
     item_id: &str,
 ) -> Result<bool, StorageError> {
     Ok(read_meta(conn, &key(item_type, item_id))?.is_some_and(|value| waiting(&value)))
-}
-
-/// Why a queued row waits instead of being sent: an upsert of a row
-/// [`holds`] keeps. `None` sends it.
-pub(crate) async fn held(db: &Db, row: &OutboxRow) -> Result<Option<String>, StorageError> {
-    if row.op != outbox::OP_UPSERT {
-        return Ok(None);
-    }
-    let (item_type, item_id) = (row.item_type.clone(), row.item_id.clone());
-    let held = db
-        .call(move |conn| holds(conn, &item_type, &item_id))
-        .await?;
-    Ok(held.then(|| "held: its last pulled record waits on an unknown signer".to_owned()))
 }
 
 /// Whether any refusal waits, after the same migration and adoption as
@@ -384,5 +382,81 @@ fn adopt(conn: &Connection) -> Result<(), StorageError> {
 fn failed(error: rusqlite::Error) -> StorageError {
     StorageError::Failed {
         what: error.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::account::UNKNOWN_SIGNER;
+    use crate::storage::repositories::sync_items::UNKNOWN_SIGNER_ROWS_SQL;
+    use crate::storage::{open_data, test_support::temp_dir};
+
+    #[test]
+    fn unknown_signer_rows_matches_flagged_rows_and_uses_corrupt_at_index() {
+        let dir = temp_dir("unknown-signer-rows");
+        let db = open_data(&dir.path().join("data.db")).expect("db");
+        db.call_blocking(|conn| {
+            let tx = crate::storage::nested_tx::begin(conn).expect("tx");
+            {
+                let mut stmt = tx
+                    .prepare(
+                        "INSERT INTO sync_items
+                           (item_type, item_id, payload, payload_state, updated_at)
+                         VALUES ('note', ?1, '{}', 'full', 1)",
+                    )
+                    .expect("prepare");
+                for i in 0..2_000 {
+                    stmt.execute(params![format!("live-{i:05}")])
+                        .expect("insert");
+                }
+            }
+            tx.commit().expect("commit");
+
+            assert!(sync_items::unknown_signer_rows(conn)?.is_empty());
+
+            // Flag one unknown-signer row and one non-unknown-signer corrupt row.
+            sync_items::mark_corrupt(
+                conn,
+                "note",
+                "live-00010",
+                &format!("could not open the record: signer device `dev-x`{UNKNOWN_SIGNER}"),
+                1_000,
+            )?;
+            sync_items::mark_corrupt(conn, "note", "live-00011", "malformed envelope", 1_001)?;
+
+            assert_eq!(
+                sync_items::unknown_signer_rows(conn)?,
+                vec![("note".to_owned(), "live-00010".to_owned())]
+            );
+            assert!(any_waiting(conn)?);
+
+            for phase in ["pre-ANALYZE", "post-ANALYZE"] {
+                if phase == "post-ANALYZE" {
+                    conn.execute_batch("ANALYZE").expect("analyze");
+                }
+                let mut stmt = conn
+                    .prepare(&format!("EXPLAIN QUERY PLAN {UNKNOWN_SIGNER_ROWS_SQL}"))
+                    .expect("explain");
+                let plan: Vec<String> = stmt
+                    .query_map([UNKNOWN_SIGNER], |row| row.get(3))
+                    .expect("plan")
+                    .collect::<Result<_, _>>()
+                    .expect("collect");
+                assert!(
+                    plan.iter()
+                        .any(|line| line.contains("USING INDEX sync_items_corrupt_at")),
+                    "{phase}: expected sync_items_corrupt_at index in plan: {plan:?}"
+                );
+                assert!(
+                    !plan
+                        .iter()
+                        .any(|line| line == "SCAN sync_items" || line.ends_with("SCAN sync_items")),
+                    "{phase}: unexpected full table scan in plan: {plan:?}"
+                );
+            }
+            Ok(())
+        })
+        .expect("unknown_signer_rows");
     }
 }

@@ -130,6 +130,8 @@ mod attachment_sources;
 mod attachment_uploads;
 #[path = "attachments.rs"]
 mod attachments;
+#[path = "batch_hydration_desktop.rs"]
+mod batch_hydration_desktop;
 #[path = "billing_service.rs"]
 mod billing_service;
 #[path = "block_refs.rs"]
@@ -186,6 +188,8 @@ mod canvas_outside_links;
 mod canvas_reconcile;
 #[path = "canvas_reconcile_cases.rs"]
 mod canvas_reconcile_cases;
+#[path = "canvas_save_perf_regression.rs"]
+mod canvas_save_perf_regression;
 #[path = "canvas_service.rs"]
 mod canvas_service;
 #[path = "canvas_vault_id.rs"]
@@ -291,6 +295,8 @@ mod import_imported_note;
 mod import_runner;
 #[path = "import_task_writes.rs"]
 mod import_task_writes;
+#[path = "import_task_writes_batch.rs"]
+mod import_task_writes_batch;
 #[path = "import_ticktick_reminder.rs"]
 mod import_ticktick_reminder;
 #[path = "importer_apple_notes.rs"]
@@ -317,6 +323,8 @@ mod importer_onenote_pages;
 mod importer_raindrop;
 #[path = "importer_roam.rs"]
 mod importer_roam;
+#[path = "importer_streaming_edges.rs"]
+mod importer_streaming_edges;
 #[path = "importer_ticktick.rs"]
 mod importer_ticktick;
 #[path = "importer_ticktick_dates.rs"]
@@ -425,6 +433,10 @@ mod metadata_vectors;
 mod move_dir;
 #[path = "move_journal.rs"]
 mod move_journal;
+#[path = "note_fold_empty_paragraphs.rs"]
+mod note_fold_empty_paragraphs;
+#[path = "note_fold_guard.rs"]
+mod note_fold_guard;
 #[path = "note_fold_model_vectors.rs"]
 mod note_fold_model_vectors;
 #[path = "note_fold_queue.rs"]
@@ -601,6 +613,8 @@ mod sticky_send;
 mod sync_backend;
 #[path = "sync_host_clients.rs"]
 mod sync_host_clients;
+#[path = "sync_large_notes.rs"]
+mod sync_large_notes;
 #[path = "sync_pack_files.rs"]
 mod sync_pack_files;
 #[path = "tag_definitions_sync.rs"]

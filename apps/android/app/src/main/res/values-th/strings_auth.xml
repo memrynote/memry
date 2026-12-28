@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">กำลังกู้คืนเซสชันของคุณ</string>
+    <string name="auth_unavailable_fallback_guidance">ไม่มีการเปลี่ยนแปลงใดๆ บนอุปกรณ์นี้ ลองเปิด Memry อีกครั้งภายหลัง</string>
+    <string name="auth_action_send_code">ส่งรหัส</string>
+    <string name="auth_action_verify">ยืนยัน</string>
+    <string name="auth_action_resend">ส่งรหัสใหม่</string>
+    <string name="auth_action_register_device">ตั้งค่าให้เสร็จ</string>
+    <string name="auth_action_renew_setup">ดำเนินการต่อ</string>
+    <string name="auth_action_start_over">ลงชื่อเข้าใช้อีกครั้ง</string>
+    <string name="auth_action_cancel_reconnect">ย้อนกลับ</string>
+    <string name="auth_action_google">ดำเนินการต่อด้วย Google</string>
+    <string name="auth_action_abandon_provider">ใช้รหัสทางอีเมลแทน</string>
+    <string name="auth_progress_send_code">กำลังส่งรหัสของคุณ</string>
+    <string name="auth_progress_verify">กำลังตรวจสอบรหัสของคุณ</string>
+    <string name="auth_progress_resend">กำลังส่งรหัสใหม่</string>
+    <string name="auth_progress_register_device">กำลังตั้งค่าอุปกรณ์นี้</string>
+    <string name="auth_progress_renew_setup">กำลังดำเนินการต่อ</string>
+    <string name="auth_progress_start_over">กำลังออกจากระบบ</string>
+    <string name="auth_progress_google">กำลังเข้าสู่ระบบด้วย Google</string>
+    <string name="auth_progress_going_back">กำลังย้อนกลับ</string>
+    <string name="auth_field_email_label">อีเมล</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">รหัสหกหลัก</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">เข้าสู่ระบบ Memry</string>
+    <string name="auth_step_session_expired_title">เซสชันของคุณหมดอายุแล้ว</string>
+    <string name="auth_step_email_detail">Memry จะส่งรหัสหกหลักให้คุณทางอีเมล ไม่ต้องจำรหัสผ่าน</string>
+    <string name="auth_step_awaiting_otp_title">ป้อนรหัสของคุณ</string>
+    <string name="auth_step_awaiting_otp_detail">Memry ส่งรหัสหกหลักไปที่ %1$s วางหรือพิมพ์รหัสนั้น</string>
+    <string name="auth_step_provider_title">กำลังรอ %1$s</string>
+    <string name="auth_step_provider_detail">เข้าสู่ระบบให้เสร็จในหน้าต่างที่เปิดขึ้น หรือย้อนกลับแล้วใช้รหัสทางอีเมล</string>
+    <string name="auth_step_setup_pending_title">กำลังตั้งค่าอุปกรณ์นี้</string>
+    <string name="auth_step_setup_pending_detail">Memry กำลังลงทะเบียนอุปกรณ์นี้กับบัญชีของคุณ</string>
+    <string name="auth_step_setup_expired_title">การเข้าสู่ระบบนั้นใช้เวลานานเกินไป</string>
+    <string name="auth_step_setup_expired_detail">Memry ดำเนินการต่อได้โดยไม่ต้องส่งรหัสใหม่ทางอีเมลให้คุณ</string>
+    <string name="auth_step_registered_title">คุณเข้าสู่ระบบแล้ว</string>
+    <string name="auth_step_registered_detail">ขั้นต่อไปคือปลดล็อกวอลต์ของคุณบนอุปกรณ์นี้</string>
+    <string name="auth_step_refreshing_title">กำลังเชื่อมต่อใหม่</string>
+    <string name="auth_step_refreshing_detail">Memry กำลังต่ออายุเซสชันของอุปกรณ์นี้ จะไม่มีสิ่งใดสูญหายระหว่างนี้</string>
+    <string name="auth_step_revoked_title">การเข้าถึงของอุปกรณ์นี้ถูกเพิกถอน</string>
+    <string name="auth_step_revoked_detail">มีคนลบอุปกรณ์นี้ออกจากบัญชีของคุณ เข้าสู่ระบบอีกครั้งเพื่อใช้ Memry ที่นี่</string>
+</resources>

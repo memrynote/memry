@@ -4,8 +4,11 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { renderHook, waitFor, act } from '@testing-library/react'
-import { commands, type PropertyDefinitionView } from '../../../generated/bindings'
+import { render, renderHook, waitFor, act } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import { VaultScopeProvider } from '@/contexts/vault-scope'
+import { commands, events, type PropertyDefinitionView } from '../../../generated/bindings'
 import {
   usePropertyDefinitions,
   parsePropertyOptions,
@@ -131,6 +134,238 @@ describe('usePropertyDefinitions', () => {
 
       const nonExistent = result.current.getDefinition('nonexistent')
       expect(nonExistent).toBeUndefined()
+    })
+
+    it('matches definition names with exact case sensitivity', async () => {
+      const { result } = renderHook(() => usePropertyDefinitions())
+
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false)
+      })
+
+      expect(result.current.getDefinition('status')).toEqual(mockDefinitions[0])
+      expect(result.current.getDefinition('Status')).toBeUndefined()
+      expect(result.current.getDefinition('STATUS')).toBeUndefined()
+    })
+  })
+
+  // ==========================================================================
+  // Shared Query Cache & Event Invalidation Tests
+  // ==========================================================================
+
+  describe('shared QueryClient caching and invalidation', () => {
+    it('deduplicates concurrent consumers into one cold IPC call and zero warm calls', async () => {
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } }
+      })
+
+      function Consumer({ index }: { index: number }) {
+        const { getDefinition } = usePropertyDefinitions()
+        return <span data-testid={`consumer-${index}`}>{getDefinition('status')?.color ?? ''}</span>
+      }
+
+      const { getByTestId, rerender, unmount } = render(
+        <QueryClientProvider client={client}>
+          {Array.from({ length: 30 }, (_, i) => (
+            <Consumer key={i} index={i} />
+          ))}
+        </QueryClientProvider>
+      )
+
+      await waitFor(() => {
+        expect(getByTestId('consumer-0').textContent).toBe('#3B82F6')
+        expect(getByTestId('consumer-29').textContent).toBe('#3B82F6')
+      })
+
+      expect(commands.notesGetPropertyDefinitions).toHaveBeenCalledTimes(1)
+      expect(events.propertyDefinitionChangedEvent.listen).toHaveBeenCalledTimes(1)
+
+      // Mounting additional consumers while cache is warm triggers zero extra IPC calls.
+      rerender(
+        <QueryClientProvider client={client}>
+          {Array.from({ length: 50 }, (_, i) => (
+            <Consumer key={i} index={i} />
+          ))}
+        </QueryClientProvider>
+      )
+
+      expect(getByTestId('consumer-49').textContent).toBe('#3B82F6')
+      expect(commands.notesGetPropertyDefinitions).toHaveBeenCalledTimes(1)
+      unmount()
+    })
+
+    it('propagates createDefinition and updateDefinition across sibling consumers', async () => {
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } }
+      })
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      )
+
+      const first = renderHook(() => usePropertyDefinitions(), { wrapper })
+      const second = renderHook(() => usePropertyDefinitions(), { wrapper })
+
+      await waitFor(() => {
+        expect(first.result.current.isLoading).toBe(false)
+        expect(second.result.current.isLoading).toBe(false)
+      })
+      expect(commands.notesGetPropertyDefinitions).toHaveBeenCalledTimes(1)
+
+      await act(async () => {
+        await first.result.current.createDefinition({ name: 'newProp', type: 'text' })
+      })
+
+      await waitFor(() => {
+        expect(second.result.current.getDefinition('newProp')?.name).toBe('newProp')
+      })
+
+      await act(async () => {
+        await first.result.current.updateDefinition('status', { color: '#FF0000' })
+      })
+
+      await waitFor(() => {
+        expect(second.result.current.getDefinition('status')?.color).toBe('#FF0000')
+      })
+    })
+
+    it('invalidates on propertyDefinitionChangedEvent and matching vault open, but not hidden vault switch', async () => {
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } }
+      })
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>
+          <VaultScopeProvider vaultPath="/vault-a">{children}</VaultScopeProvider>
+        </QueryClientProvider>
+      )
+
+      const { result } = renderHook(() => usePropertyDefinitions(), { wrapper })
+      await waitFor(() => expect(result.current.isLoading).toBe(false))
+      expect(commands.notesGetPropertyDefinitions).toHaveBeenCalledTimes(1)
+
+      // External property definition change triggers a refetch.
+      vi.mocked(commands.notesGetPropertyDefinitions).mockResolvedValueOnce([
+        ...mockDefinitions,
+        {
+          name: 'owner',
+          type: 'text',
+          options: null,
+          defaultValue: null,
+          createdAt: '',
+          color: null
+        }
+      ])
+      act(() => {
+        for (const [listener] of vi.mocked(events.propertyDefinitionChangedEvent.listen).mock
+          .calls) {
+          listener({ payload: { name: 'owner' } } as never)
+        }
+      })
+
+      await waitFor(() => {
+        expect(result.current.getDefinition('owner')?.name).toBe('owner')
+      })
+      expect(commands.notesGetPropertyDefinitions).toHaveBeenCalledTimes(2)
+
+      // Switching to another vault does not fire a premature refetch for /vault-a.
+      act(() => {
+        for (const [listener] of vi.mocked(events.vaultStatusChangedEvent.listen).mock.calls) {
+          listener({ payload: { isOpen: true, path: '/vault-b' } } as never)
+        }
+      })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(commands.notesGetPropertyDefinitions).toHaveBeenCalledTimes(2)
+
+      // Returning to /vault-a triggers a fresh read.
+      act(() => {
+        for (const [listener] of vi.mocked(events.vaultStatusChangedEvent.listen).mock.calls) {
+          listener({ payload: { isOpen: true, path: '/vault-a' } } as never)
+        }
+      })
+      await waitFor(() => {
+        expect(commands.notesGetPropertyDefinitions).toHaveBeenCalledTimes(3)
+      })
+    })
+
+    it('isolates cached definitions across VaultScopeProvider switches under a shared QueryClient', async () => {
+      const vaultADefs: PropertyDefinitionView[] = [
+        {
+          name: 'vaultAOnly',
+          type: 'text',
+          options: null,
+          defaultValue: null,
+          createdAt: '',
+          color: '#111111'
+        }
+      ]
+      const vaultBDefs: PropertyDefinitionView[] = [
+        {
+          name: 'vaultBOnly',
+          type: 'text',
+          options: null,
+          defaultValue: null,
+          createdAt: '',
+          color: '#222222'
+        }
+      ]
+      vi.mocked(commands.notesGetPropertyDefinitions)
+        .mockResolvedValueOnce(vaultADefs)
+        .mockResolvedValueOnce(vaultBDefs)
+
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } }
+      })
+      let currentScope = '/vault-a'
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>
+          <VaultScopeProvider vaultPath={currentScope}>{children}</VaultScopeProvider>
+        </QueryClientProvider>
+      )
+
+      const { result, rerender } = renderHook(() => usePropertyDefinitions(), { wrapper })
+      await waitFor(() => expect(result.current.isLoading).toBe(false))
+      expect(result.current.getDefinition('vaultAOnly')?.color).toBe('#111111')
+      expect(result.current.getDefinition('vaultBOnly')).toBeUndefined()
+
+      // Switch to vault B under the exact same QueryClient: must fetch vault B and never show vault A data.
+      currentScope = '/vault-b'
+      rerender()
+
+      expect(result.current.getDefinition('vaultAOnly')).toBeUndefined()
+      await waitFor(() => expect(result.current.getDefinition('vaultBOnly')?.color).toBe('#222222'))
+      expect(result.current.getDefinition('vaultAOnly')).toBeUndefined()
+      expect(commands.notesGetPropertyDefinitions).toHaveBeenCalledTimes(2)
+    })
+
+    it('does not flip isLoading to false with empty cache when updateDefinition runs before initial load settles', async () => {
+      let resolveFetch!: (defs: PropertyDefinitionView[]) => void
+      vi.mocked(commands.notesGetPropertyDefinitions).mockImplementationOnce(
+        () =>
+          new Promise<PropertyDefinitionView[]>((resolve) => {
+            resolveFetch = resolve
+          })
+      )
+
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } }
+      })
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      )
+
+      const { result } = renderHook(() => usePropertyDefinitions(), { wrapper })
+      expect(result.current.isLoading).toBe(true)
+
+      await act(async () => {
+        await result.current.updateDefinition('status', { color: '#FF0000' })
+      })
+
+      expect(result.current.isLoading).toBe(true)
+
+      await act(async () => {
+        resolveFetch(mockDefinitions)
+      })
+      await waitFor(() => expect(result.current.isLoading).toBe(false))
+      expect(result.current.definitions).toHaveLength(mockDefinitions.length)
     })
   })
 

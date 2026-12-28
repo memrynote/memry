@@ -9,7 +9,7 @@
 
 import type { CanvasEntityRef } from '@memry/contracts/canvas-api'
 import type { FilterExpression, NoteWithProperties } from '@memry/contracts/folder-view-api'
-import { evaluateFilter } from '@/lib/filter-evaluator'
+import { compileFilter } from '@/lib/filter-evaluator'
 import {
   CANVAS_ITEM_DRAG_MIME,
   CARD_PLACEMENT_GAP,
@@ -56,7 +56,8 @@ export function refsFromViewRows(
   let matching = rows
   if (filter) {
     try {
-      matching = rows.filter((row) => evaluateFilter(row, filter))
+      const matchesFilter = compileFilter(filter)
+      matching = rows.filter(matchesFilter)
     } catch {
       matching = rows
     }

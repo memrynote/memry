@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">Düşündüğünüz her şey, sakin tek bir yerde.</string>
+    <string name="onboarding_welcome_detail">Size ait kalan notlar, görevler ve günlükler. Hesap gerekmez — bu cihaz üzerinde yazmaya başlayın.</string>
+    <string name="onboarding_welcome_get_started">Başlayın</string>
+    <string name="onboarding_welcome_continue">Devam</string>
+    <string name="onboarding_welcome_sign_in">Zaten hesabınız var mı? Giriş yapın</string>
+    <string name="onboarding_welcome_open_source">Memry açık kaynaklıdır. Kodu istediğiniz zaman okuyun.</string>
+    <string name="onboarding_trust_title">Memry gizliliği nasıl korur</string>
+    <string name="onboarding_trust_detail">Başlamadan önce bilmeye değer üç şey.</string>
+    <string name="onboarding_fact_encrypted_title">Çıkmadan önce şifrelenir</string>
+    <string name="onboarding_fact_encrypted_detail">Anahtarınız sunucularımıza hiç ulaşmaz, bu yüzden tek bir notunuzu bile okuyamayız.</string>
+    <string name="onboarding_fact_offline_title">Sinyal olmadan çalışır</string>
+    <string name="onboarding_fact_offline_detail">Her şey önce bu cihaz üzerinde saklanır. Yeniden çevrimiçi olduğunuzda eşitleme yetişir.</string>
+    <string name="onboarding_fact_sync_title">İstediğinizde eşitleyin</string>
+    <string name="onboarding_fact_sync_detail">Tüm cihazlarınızı uyumlu tutmak için istediğiniz zaman hesap ekleyin.</string>
+    <string name="onboarding_choice_title">Nasıl başlamak istersiniz?</string>
+    <string name="onboarding_choice_detail">Bu cihaz üzerinde ücretsiz başlayın veya mevcut kasanızı getirin.</string>
+    <string name="onboarding_choice_local_title">Bu cihaz üzerinde başla</string>
+    <string name="onboarding_choice_free_badge">ÜCRETSİZ</string>
+    <string name="onboarding_choice_local_detail">Hesap yok, e-posta yok. Notlarınız tam burada kalır.</string>
+    <string name="onboarding_choice_sync_title">Giriş yap ve eşitle</string>
+    <string name="onboarding_choice_sync_detail">Diğer cihazlarınızda kaldığınız yerden devam edin. Uçtan uca şifreli.</string>
+    <string name="onboarding_choice_start_writing">Yazmaya başla</string>
+    <string name="onboarding_choice_continue">Devam</string>
+    <string name="onboarding_choice_footnote">Eşitlemeyi daha sonra Ayarlar\'dan açın — hiçbir şey kaybolmaz.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

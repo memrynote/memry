@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">セッションを復元中</string>
+    <string name="auth_unavailable_fallback_guidance">このデバイスでは何も変更されていません。あとで Memry をもう一度開いてください。</string>
+    <string name="auth_action_send_code">コードを送信</string>
+    <string name="auth_action_verify">確認</string>
+    <string name="auth_action_resend">新しいコードを送信</string>
+    <string name="auth_action_register_device">セットアップを完了</string>
+    <string name="auth_action_renew_setup">続ける</string>
+    <string name="auth_action_start_over">再度サインイン</string>
+    <string name="auth_action_cancel_reconnect">戻る</string>
+    <string name="auth_action_google">Google で続行</string>
+    <string name="auth_action_abandon_provider">代わりにメールのコードを使用</string>
+    <string name="auth_progress_send_code">コードを送信中</string>
+    <string name="auth_progress_verify">コードを確認中</string>
+    <string name="auth_progress_resend">新しいコードを送信中</string>
+    <string name="auth_progress_register_device">このデバイスをセットアップ中</string>
+    <string name="auth_progress_renew_setup">続行中</string>
+    <string name="auth_progress_start_over">サインアウト中</string>
+    <string name="auth_progress_google">Google でサインイン中</string>
+    <string name="auth_progress_going_back">戻っています</string>
+    <string name="auth_field_email_label">メール</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">6桁のコード</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">Memry にサインイン</string>
+    <string name="auth_step_session_expired_title">セッションの有効期限が切れました</string>
+    <string name="auth_step_email_detail">Memry から6桁のコードをメールでお送りします。覚えておくパスワードはありません。</string>
+    <string name="auth_step_awaiting_otp_title">コードを入力</string>
+    <string name="auth_step_awaiting_otp_detail">Memry が %1$s に6桁のコードを送信しました。貼り付けるか入力してください。</string>
+    <string name="auth_step_provider_title">%1$s を待っています</string>
+    <string name="auth_step_provider_detail">開いたウインドウでサインインを完了するか、戻ってメールのコードを使用してください。</string>
+    <string name="auth_step_setup_pending_title">このデバイスをセットアップ中</string>
+    <string name="auth_step_setup_pending_detail">Memry はこのデバイスをアカウントに登録しています。</string>
+    <string name="auth_step_setup_expired_title">サインインに少し時間がかかりすぎました</string>
+    <string name="auth_step_setup_expired_detail">Memry は別のコードをメールで送らなくても続行できます。</string>
+    <string name="auth_step_registered_title">サインインしました</string>
+    <string name="auth_step_registered_detail">次に、このデバイスで保管庫のロックを解除します。</string>
+    <string name="auth_step_refreshing_title">再接続中</string>
+    <string name="auth_step_refreshing_detail">Memry はこのデバイスのセッションを更新しています。その間に失われるものはありません。</string>
+    <string name="auth_step_revoked_title">このデバイスのアクセスは取り消されました</string>
+    <string name="auth_step_revoked_detail">誰かがこのデバイスをアカウントから削除しました。ここで Memry を使用するには、再度サインインしてください。</string>
+</resources>

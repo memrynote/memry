@@ -427,6 +427,24 @@ impl Tasks {
         })
     }
 
+    /// Resolves live notes and files by id using metadata-only primary-key
+    /// lookups (no CRDT replay), matching [`Self::search_related`]'s kind and
+    /// journal-exclusion rules.
+    pub fn resolve_related(
+        &self,
+        ids: Vec<String>,
+    ) -> Result<Vec<RelatedItemRecord>, StorageError> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.db.read_blocking(move |conn| {
+            Ok(related_items::resolve_notes(conn, &ids)?
+                .into_iter()
+                .map(RelatedItemRecord::from)
+                .collect())
+        })
+    }
+
     /// A task's linked notes and canvases, each present, missing or not on
     /// this device.
     pub fn linked_items(&self, task_id: String) -> Result<Vec<LinkedItemRecord>, StorageError> {

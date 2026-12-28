@@ -77,12 +77,14 @@ export function SetupWizard({
   } = useAuth()
 
   const [isLoading, setIsLoading] = useState(false)
+  const [emailError, setEmailError] = useState<string | null>(null)
   const [isResending, setIsResending] = useState(false)
   const [recoveryPhrase, setRecoveryPhrase] = useState<string | null>(null)
   const [recoveryPhraseError, setRecoveryPhraseError] = useState(false)
   const [isStartingFresh, setIsStartingFresh] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const containerRef = useRef<HTMLDivElement>(null)
+  const activeResendRef = useRef<symbol | null>(null)
 
   const expiresIn = wizardExpiresAt ? Math.max(0, Math.floor((wizardExpiresAt - now) / 1000)) : 60
 
@@ -129,7 +131,11 @@ export function SetupWizard({
   }, [wizardStep, recoveryPhrase])
 
   useEffect(() => {
-    const resetLoadingTimer = window.setTimeout(() => setIsLoading(false), 0)
+    activeResendRef.current = null
+    const resetLoadingTimer = window.setTimeout(() => {
+      setIsLoading(false)
+      setIsResending(false)
+    }, 0)
     return () => window.clearTimeout(resetLoadingTimer)
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- wizardStep is the trigger: reset loading whenever the step changes
   }, [wizardStep])
@@ -140,6 +146,7 @@ export function SetupWizard({
   const handleEmailSubmit = useCallback(
     (submittedEmail: string) => {
       setIsLoading(true)
+      setEmailError(null)
       clearWizardError()
       requestOtp(submittedEmail)
         .then((result) => {
@@ -150,10 +157,10 @@ export function SetupWizard({
         })
         .catch((err: unknown) => {
           setIsLoading(false)
-          setWizardError(extractErrorMessage(err, t('setup.signIn.errors.sendCode')))
+          setEmailError(extractErrorMessage(err, t('setup.signIn.errors.sendCode')))
         })
     },
-    [requestOtp, setWizardStep, setWizardError, clearWizardError, t]
+    [requestOtp, setWizardStep, clearWizardError, t]
   )
 
   const handleOtpVerify = useCallback(
@@ -176,16 +183,24 @@ export function SetupWizard({
   )
 
   const handleResendOtp = useCallback(() => {
+    if (activeResendRef.current) return
+    const token = Symbol()
+    activeResendRef.current = token
     setIsResending(true)
     clearWizardError()
     resendOtp()
       .then((result) => {
+        if (activeResendRef.current !== token) return
+        activeResendRef.current = null
         setIsResending(false)
+        if (!result) return
         setWizardStep('otp-verification', {
           expiresAt: Date.now() + (result.expiresIn ?? 60) * 1000
         })
       })
       .catch((err: unknown) => {
+        if (activeResendRef.current !== token) return
+        activeResendRef.current = null
         setIsResending(false)
         setWizardError(extractErrorMessage(err, t('setup.otp.resendError')))
       })
@@ -193,6 +208,7 @@ export function SetupWizard({
 
   const handleGoogleClick = useCallback(() => {
     if (isLoading || isOAuthBusy) return
+    setEmailError(null)
     clearWizardError()
     void initOAuth()
   }, [isLoading, isOAuthBusy, initOAuth, clearWizardError])
@@ -278,7 +294,11 @@ export function SetupWizard({
               <EmailEntryForm
                 onSubmit={handleEmailSubmit}
                 isLoading={signInLoading}
-                error={wizardError}
+                error={emailError}
+                onErrorChange={(error) => {
+                  if (wizardError) clearWizardError()
+                  setEmailError(error)
+                }}
               />
 
               <div className="relative py-1">

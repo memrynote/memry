@@ -23,6 +23,7 @@ import {
   cleanupExpiredGoogleCalendarChannels,
   cleanupExpiredLinkingSessions,
   cleanupExpiredOtpCodes,
+  cleanupExpiredRefreshTokens,
   cleanupDeletedDocumentBodies,
   cleanupExpiredTombstones,
   cleanupExpiredUploadSessions,
@@ -82,7 +83,8 @@ const MAX_BODY_BYTES_TELEMETRY = 512 * 1024
 // decoded snapshot the route would have measured.
 const CRDT_REJECTION_EVENT: Record<string, 'snapshot_rejected' | 'updates_rejected'> = {
   '/sync/crdt/snapshot': 'snapshot_rejected',
-  '/sync/crdt/updates': 'updates_rejected'
+  '/sync/crdt/updates': 'updates_rejected',
+  '/sync/crdt/updates/push-batch': 'updates_rejected'
 }
 
 const logOversizedCrdtBody = (path: string, observedBytes: number): void => {
@@ -282,6 +284,7 @@ const scheduled: ExportedHandlerScheduledHandler<Bindings> = async (event, env, 
     ['cleanup_expired_gcal_channels', cleanupExpiredGoogleCalendarChannels(env.DB)],
     ['cleanup_stale_identify_sessions', cleanupStaleIdentifySessions(env.DB)],
     ['cleanup_expired_bootstrap_sessions', cleanupExpiredBootstrapSessions(env.DB)],
+    ['cleanup_expired_refresh_tokens', cleanupExpiredRefreshTokens(env.DB)],
     // Pack backfill (#1839) rides the 6-hourly trigger: it enqueues bounded
     // per-vault backfill messages and the queue consumer builds (#5278, see
     // pack-backfill.ts), resumed via watermarks until every vault is packed.

@@ -48,7 +48,7 @@ import {
   AlertDialogTitle
 } from '@/components/ui/alert-dialog'
 import { journalService } from '@/services/journal-service'
-import { ContentArea, type Block, type HeadingInfo } from '@/components/note'
+import { ContentArea, type HeadingInfo } from '@/components/note'
 import { FoldLevelControl } from '@/components/note/fold/fold-level-control'
 import { FoldSurface } from '@/components/note/fold/fold-surface'
 import { useNoteFold } from '@/components/note/fold/use-note-fold'
@@ -89,7 +89,7 @@ import { ExportDialog } from '@/components/note/export-dialog'
 import { WikiLinkCreateDialog } from '@/components/note/wiki-link-create-dialog'
 import { VersionHistory } from '@/components/note/version-history'
 import { toast } from 'sonner'
-import { useTabs, useActiveTab } from '@/contexts/tabs'
+import { useTabActions, useTabSelector } from '@/contexts/tabs'
 import { useTabIdentity } from '@/contexts/tabs/tab-identity'
 import { useTabViewState } from '@/hooks/use-tab-view-state'
 import { RESTORE_MAX_MS, useTabScrollRestore } from '@/hooks/use-tab-scroll-restore'
@@ -184,23 +184,28 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
   const { t, i18n: _i18n } = useT('journal')
   const { t: commonT } = useT('common')
   const { t: notesT } = useT('notes')
-  const activeTab = useActiveTab()
-  const { openTab, state: tabState } = useTabs()
+  const { openTab } = useTabActions()
   const { openInNewTab, openToTheSide } = useOpenTarget()
   const openTaskDetail = useOpenTaskDetail()
   const identity = useTabIdentity()
+  const isActiveJournal = useTabSelector((state) => {
+    const group = state.tabGroups[state.activeGroupId]
+    if (!group?.activeTabId) return false
+    return group.tabs.find((tg) => tg.id === group.activeTabId)?.type === 'journal'
+  })
   const today = useToday()
   const dateLabels = useMemo(() => createJournalDateLabels(t), [t])
   // The date is read off THIS tab, not off the globally active one: a journal
   // sitting in the inactive pane of a split view would otherwise read another
-  // tab's `date` key, or none at all. Reactive, because `openTab` writes the
-  // date into the tab and the page has to follow it.
-  const tabDate = useMemo(() => {
+  // tab's `date` key, or none at all. Subscribed via a narrow primitive
+  // selector so unrelated tab mutations (`setTabModified`, title, scroll, other
+  // tabs) never re-render JournalPage.
+  const tabDate = useTabSelector((state) => {
     if (!identity) return undefined
-    const tab = tabState.tabGroups[identity.groupId]?.tabs.find((tg) => tg.id === identity.tabId)
+    const tab = state.tabGroups[identity.groupId]?.tabs.find((tg) => tg.id === identity.tabId)
     const raw = tab?.viewState?.[JOURNAL_DATE_KEY]
     return typeof raw === 'string' ? raw : undefined
-  }, [identity, tabState.tabGroups])
+  })
 
   // Get initial date from tab viewState or default to today
   const initialDate = resolveJournalDate(tabDate, today)
@@ -409,7 +414,6 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
 
   // Find in page (Cmd+F)
   const editorContainerRef = useRef<HTMLDivElement>(null)
-  const isActiveJournal = activeTab?.type === 'journal'
   const findInPage = useFindInPage(
     editorContainerRef,
     isActiveJournal && currentViewState.type === 'day'
@@ -868,7 +872,6 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
   // centered content column and the group is shifted as a unit.
   const showGridRail = hasReviewContent && isFullWidth
   const showCanvasRail = hasReviewContent && !isFullWidth && !railHidden
-  const handleContentChange = useCallback((_newBlocks: Block[]) => {}, [])
   const handleLinkClick = useCallback((href: string) => openLink(href), [])
 
   /**
@@ -1492,7 +1495,6 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
                                       })
                                     }
                                     spellCheck={editorSettings.spellCheck}
-                                    onContentChange={handleContentChange}
                                     onMarkdownChange={handleMarkdownChange}
                                     onHeadingsChange={handleHeadingsChange}
                                     onLinkClick={handleLinkClick}
@@ -1519,6 +1521,7 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
                                       onPersistCurrentMarkdown: review.persistCurrentMarkdown,
                                       onPlainMarkdownChange: review.handlePlainMarkdownChange,
                                       onLivePlainMarkdownChange: review.followLivePlainMarkdown,
+                                      onInvalidateReviewUndo: review.invalidateReviewUndo,
                                       onHoveredMarkChange: review.setHoveredMarkId,
                                       onMarkPositionsChange: review.setMarkPositions,
                                       onReplaceMarksFromYjs: review.replaceMarksFromYjs,

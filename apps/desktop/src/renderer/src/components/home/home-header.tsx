@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useRef } from 'react'
 import { useT } from '@memry/i18n/renderer'
-import { useTaskWorkspaceData } from '@/features/tasks/use-task-queries'
+import { useSharedTaskWorkspaceData } from '@/contexts/tasks'
 import { getTaskCounts } from '@/lib/task-utils/task-view-helpers'
 import { useCalendarRange } from '@/hooks/use-calendar-range'
 import { useToday } from '@/hooks/use-today'
@@ -62,7 +62,7 @@ export function HomeHeader({
   // e2e B7 case). Decline the restore for that one path only.
   const suppressCloseAutoFocus = useRef(false)
 
-  const { tasks, projects } = useTaskWorkspaceData({ enabled: true })
+  const { tasks, projects } = useSharedTaskWorkspaceData()
   const tasksDue = getTaskCounts(tasks, 'today', 'view', projects).dueToday
   // Same day, same helper, same query key as the calendar widget on this board, so the two
   // never report different events and the board pays for one range fetch instead of two.

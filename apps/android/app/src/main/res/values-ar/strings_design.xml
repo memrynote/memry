@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">رجوع</string>
+    <string name="design_continue_with_google">المتابعة باستخدام Google</string>
+    <string name="design_or">أو</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">الأيقونة</string>
+    <string name="design_emoji_remove">إزالة</string>
+    <string name="design_emoji_search_placeholder">البحث في الرموز التعبيرية</string>
+    <string name="design_emoji_clear_search">مسح البحث</string>
+    <string name="design_emoji_no_results">لا توجد رموز تعبيرية تطابق “%1$s”.</string>
+    <string name="design_emoji_category_people">الوجوه والأشخاص</string>
+    <string name="design_emoji_category_nature">الحيوانات والطبيعة</string>
+    <string name="design_emoji_category_foods">الطعام والشراب</string>
+    <string name="design_emoji_category_activity">الأنشطة</string>
+    <string name="design_emoji_category_places">السفر والأماكن</string>
+    <string name="design_emoji_category_objects">الأشياء</string>
+    <string name="design_emoji_category_symbols">الرموز</string>
+    <string name="design_emoji_category_flags">الأعلام</string>
+    <string name="design_undo">تراجع</string>
+    <string name="design_done">تم</string>
+    <string name="design_icon_tab_emoji">الرموز التعبيرية</string>
+    <string name="design_icon_tab_icons">الأيقونات</string>
+    <string name="design_icon_search_placeholder">البحث في الأيقونات</string>
+    <string name="design_icon_no_results">لا توجد أيقونات تطابق «%1$s».</string>
+    <string name="design_icon_background_title">لون الخلفية</string>
+    <string name="design_icon_change_background">تغيير لون الخلفية</string>
+    <string name="design_icon_remove">إزالة الأيقونة</string>
+    <string name="design_icon_color_default">رمادي افتراضي</string>
+    <string name="design_icon_color_coral">مرجاني</string>
+    <string name="design_icon_color_pink">وردي</string>
+    <string name="design_icon_color_orchid">أوركيد</string>
+    <string name="design_icon_color_purple">بنفسجي</string>
+    <string name="design_icon_color_indigo">نيلي</string>
+    <string name="design_icon_color_cobalt">كوبالت</string>
+    <string name="design_icon_color_blue">أزرق</string>
+    <string name="design_icon_color_sky">سماوي</string>
+    <string name="design_icon_color_cyan">سماوي فاتح</string>
+    <string name="design_icon_color_teal">أزرق مخضر</string>
+    <string name="design_icon_color_emerald">زمردي</string>
+    <string name="design_icon_color_green">أخضر</string>
+    <string name="design_icon_color_lime">ليموني</string>
+    <string name="design_icon_color_yellow">أصفر</string>
+    <string name="design_icon_color_amber">كهرماني</string>
+    <string name="design_icon_color_orange">برتقالي</string>
+    <string name="design_icon_color_red">أحمر</string>
+</resources>

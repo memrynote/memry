@@ -1398,7 +1398,11 @@
       "description": "Viết các phiên bản ngắn hơn của ghi chú dài bằng tác nhân bạn đã kết nối, để bạn có thể thu gọn ghi chú về các ý chính. Chạy trên thiết bị này.",
       "error": "Không thể cập nhật tóm tắt ghi chú dài",
       "failed": "Lần chạy gần nhất thất bại ·",
+      "pausedFailures": "Đã tạm dừng do lỗi lặp lại ·",
+      "pausedRateLimit": "Đã tạm dừng (đạt giới hạn tác nhân) ·",
+      "pausedBudget": "Đã tạm dừng (đạt giới hạn lô) ·",
       "retry": "Thử lại",
+      "resume": "Tiếp tục",
       "retryError": "Không thể thử tóm tắt lại",
       "noAgent": "Không tìm thấy tác nhân ·",
       "openProviders": "Open Providers"

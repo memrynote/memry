@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Laster ned notater · %1$s</string>
+    <string name="sync_strip_notes_of">Laster ned notater · %1$s av %2$s</string>
+    <string name="sync_strip_bodies_count">Laster ned notatinnhold · %1$s</string>
+    <string name="sync_strip_bodies_of">Laster ned notatinnhold · %1$s av %2$s</string>
+    <string name="sync_strip_still_working_count">Jobber fortsatt · %1$s</string>
+    <string name="sync_strip_still_working_of">Jobber fortsatt · %1$s av %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Det som allerede har kommet, vises nedenfor.</string>
+    <string name="sync_failure_continue">Fortsett oppsettet</string>
+    <string name="sync_refusal_untitled">Uten tittel</string>
+    <string name="sync_refusal_title">En fil i «%1$s» kunne ikke synkroniseres</string>
+    <string name="sync_refusal_storage_full">Lagringsplassen din er full. Filen blir på denne enheten og synkroniseres når du frigjør plass.</string>
+    <string name="sync_refusal_too_large">Denne filen er for stor til å synkroniseres. Den blir på denne enheten til du fjerner den fra notatet.</string>
+    <string name="sync_refusal_not_allowed">Kontoen din kan ikke laste opp denne filen. Den blir på denne enheten til du fjerner den fra notatet.</string>
+    <string name="sync_refusal_plan_inactive">Synkroniseringsabonnementet ditt er ikke aktivt. Filen blir på denne enheten og synkroniseres når du fornyer det.</string>
+    <string name="sync_refusal_local_frame">Denne enheten kunne ikke klargjøre filen for synkronisering. Den blir på denne enheten til du fjerner den fra notatet.</string>
+    <string name="sync_refusal_server_rejected">Serveren avviste denne filen. Den blir på denne enheten til du fjerner den fra notatet.</string>
+    <string name="sync_refusal_open_note">Åpne notat</string>
+    <string name="sync_refusal_free_up_space">Frigjør plass</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

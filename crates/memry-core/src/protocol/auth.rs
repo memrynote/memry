@@ -16,26 +16,24 @@
 //! concurrent caller; a second caller that arrives while the first is on the
 //! wire takes the first's result rather than starting its own.
 
-use std::sync::Arc;
-use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD as BASE64_STANDARD, URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 
-use crate::api::errors::{ApiError, AuthError, CryptoError};
+use crate::api::errors::{AuthError, CryptoError};
 use crate::crypto::sodium;
 use crate::protocol::account_admin::deserialize_encryption_key_state;
-use crate::protocol::http::{ApiRequest, HttpClient, RetryPolicy, TokenProvider};
-use crate::seams::secure_store::{SecureStore, SecureStoreKey};
 
 mod oauth;
 mod routes;
+mod token_manager;
 
 pub use crate::protocol::account_admin::EncryptionKeyState;
 pub use oauth::{NativeOAuthRequest, OAuthCallbackRequest, OAuthSignInResponse};
 pub use routes::AuthRoutes;
+pub use token_manager::{ACCESS_TOKEN_CACHE_TTL, TokenManager};
 
 /// Chapter 02 §2.10 and §2.11, verbatim.
 pub const ACCESS_TOKEN_EXPIRY_SECONDS: u64 = 900;
@@ -322,214 +320,6 @@ pub fn random_nonce() -> String {
         "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{v:02x}{:02x}-{r:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
         b[0], b[1], b[2], b[3], b[4], b[5], b[7], b[9], b[10], b[11], b[12], b[13], b[14], b[15]
     )
-}
-
-// ---------------------------------------------------------------------------
-// The token manager
-// ---------------------------------------------------------------------------
-
-#[derive(Debug, Default)]
-struct RejectionLatch {
-    /// Consecutive 401s on refresh.
-    count: u32,
-    /// When the current window ends. `tokio`'s clock rather than the wall
-    /// clock, because this is a duration the runtime measures and a device
-    /// whose wall clock is wrong (chapter 05 §5.16) must not get a different
-    /// backoff for it.
-    blocked_until: Option<tokio::time::Instant>,
-}
-
-/// Holds the session's tokens and owns chapter 02 §2.10's lifecycle.
-///
-/// The `HttpClient` it refreshes over carries **no** `TokenProvider`, which is
-/// what keeps a 401 on `/auth/refresh` from re-entering refresh.
-pub struct TokenManager {
-    store: Arc<dyn SecureStore>,
-    http: Arc<HttpClient>,
-    /// The single-flight gate. Held across the network call on purpose: a
-    /// second caller waits and then finds the token already replaced.
-    flight: tokio::sync::Mutex<()>,
-    latch: Mutex<RejectionLatch>,
-}
-
-impl TokenManager {
-    pub fn new(store: Arc<dyn SecureStore>, http: Arc<HttpClient>) -> Self {
-        Self {
-            store,
-            http,
-            flight: tokio::sync::Mutex::new(()),
-            latch: Mutex::new(RejectionLatch::default()),
-        }
-    }
-
-    fn read(&self, key: SecureStoreKey) -> Result<Option<String>, AuthError> {
-        let Some(bytes) = self.store.get(key)? else {
-            return Ok(None);
-        };
-        String::from_utf8(bytes)
-            .map(Some)
-            .map_err(|_| AuthError::MalformedToken {
-                what: "secure store entry is not UTF-8".to_string(),
-            })
-    }
-
-    fn write(&self, key: SecureStoreKey, value: &str) -> Result<(), AuthError> {
-        self.store.set(key, value.as_bytes().to_vec())?;
-        Ok(())
-    }
-
-    pub fn access_token_sync(&self) -> Result<Option<String>, AuthError> {
-        self.read(SecureStoreKey::AccessToken)
-    }
-
-    pub fn refresh_token(&self) -> Result<Option<String>, AuthError> {
-        self.read(SecureStoreKey::RefreshToken)
-    }
-
-    pub fn setup_token(&self) -> Result<Option<String>, AuthError> {
-        self.read(SecureStoreKey::SetupToken)
-    }
-
-    pub fn store_setup_token(&self, token: &str) -> Result<(), AuthError> {
-        self.write(SecureStoreKey::SetupToken, token)
-    }
-
-    /// Stores a fresh pair and retires the setup token: chapter 02 §2.3.3
-    /// makes a setup token single-use, so keeping it is keeping a spent
-    /// secret.
-    pub fn store_session(&self, access: &str, refresh: &str) -> Result<(), AuthError> {
-        self.write(SecureStoreKey::AccessToken, access)?;
-        self.write(SecureStoreKey::RefreshToken, refresh)?;
-        self.store.delete(SecureStoreKey::SetupToken)?;
-        self.reset_latch();
-        Ok(())
-    }
-
-    /// Sign-out and revocation, data-model §B: every entry goes; the latch resets even on failure.
-    pub fn clear(&self) -> Result<(), AuthError> {
-        let cleared = self.store.clear();
-        self.reset_latch();
-        Ok(cleared?)
-    }
-
-    fn reset_latch(&self) {
-        let mut latch = self.latch.lock().unwrap_or_else(|e| e.into_inner());
-        *latch = RejectionLatch::default();
-    }
-
-    /// How long refresh is blocked for, or `None` when it may run.
-    /// `Some(0)` means the latch is permanent (chapter 02 §2.10).
-    pub fn refresh_block_ms(&self) -> Option<u64> {
-        let latch = self.latch.lock().unwrap_or_else(|e| e.into_inner());
-        if latch.count >= REFRESH_REJECT_TERMINAL_ATTEMPTS {
-            return Some(0);
-        }
-        let until = latch.blocked_until?;
-        let now = tokio::time::Instant::now();
-        (until > now).then(|| (until - now).as_millis() as u64)
-    }
-
-    /// Records a 401 and arms the next window, which gives a transient 401
-    /// room to clear. The server's two verdicts on the token latch
-    /// permanently at once (chapter 02 §2.10): `AUTH_TOKEN_EXPIRED` is its own
-    /// `exp` passing, and `AUTH_INVALID_TOKEN` a token the server no longer
-    /// holds live, after which it revoked every token of the device (§2.9).
-    fn reject(&self, code: &str) -> AuthError {
-        let mut latch = self.latch.lock().unwrap_or_else(|e| e.into_inner());
-        latch.count += 1;
-        if matches!(code, "AUTH_TOKEN_EXPIRED" | "AUTH_INVALID_TOKEN") {
-            latch.count = REFRESH_REJECT_TERMINAL_ATTEMPTS;
-        }
-        if latch.count >= REFRESH_REJECT_TERMINAL_ATTEMPTS {
-            latch.blocked_until = None;
-            return AuthError::SessionExpired;
-        }
-        let backoff = REFRESH_REJECT_BACKOFF_MS[(latch.count as usize - 1).min(1)];
-        latch.blocked_until = Some(tokio::time::Instant::now() + Duration::from_millis(backoff));
-        AuthError::RefreshBlocked {
-            retry_in_ms: backoff,
-        }
-    }
-
-    /// One refresh, single-flighted and latched.
-    ///
-    /// `stale` is the access token the caller sent. A caller that arrives after
-    /// another has already replaced it gets the current token for free, which
-    /// is the whole point of the single flight.
-    pub async fn refresh(&self, stale: Option<&str>) -> Result<String, AuthError> {
-        let _flight = self.flight.lock().await;
-
-        if let Some(stale) = stale
-            && let Some(current) = self.access_token_sync()?
-            && current != stale
-        {
-            return Ok(current);
-        }
-
-        match self.refresh_block_ms() {
-            Some(0) => return Err(AuthError::SessionExpired),
-            Some(retry_in_ms) => return Err(AuthError::RefreshBlocked { retry_in_ms }),
-            None => {}
-        }
-
-        let Some(refresh_token) = self.refresh_token()? else {
-            return Err(AuthError::SessionExpired);
-        };
-
-        let mut attempt = 0u32;
-        loop {
-            let request = ApiRequest::post("/auth/refresh")
-                .json(&RefreshTokenRequest {
-                    refresh_token: refresh_token.clone(),
-                })
-                // §2.10 owns this ladder, so the HTTP client's own one stays
-                // out of the way: two ladders on the same call would multiply.
-                .retry(RetryPolicy::never());
-
-            match self.http.send_json::<RefreshTokenResponse>(request).await {
-                Ok(response) => {
-                    self.store_session(&response.access_token, &response.refresh_token)?;
-                    return Ok(response.access_token);
-                }
-                // Never retried inline (chapter 02 §2.9): apart from a retry
-                // after a lost answer, a reused refresh token revokes every
-                // token this device holds.
-                Err(ApiError::Unauthorized { code, .. }) => return Err(self.reject(&code)),
-                Err(error) => {
-                    if attempt >= REFRESH_MAX_RETRIES {
-                        return Err(AuthError::Api { source: error });
-                    }
-                    let delay = REFRESH_BACKOFF_BASE_MS.saturating_mul(1u64 << attempt);
-                    attempt += 1;
-                    tokio::time::sleep(Duration::from_millis(delay)).await;
-                }
-            }
-        }
-    }
-}
-
-#[async_trait::async_trait]
-impl TokenProvider for TokenManager {
-    async fn access_token(&self) -> Option<String> {
-        self.access_token_sync().ok().flatten()
-    }
-
-    async fn refresh(&self, stale: &str) -> Result<String, ApiError> {
-        match TokenManager::refresh(self, Some(stale)).await {
-            Ok(token) => Ok(token),
-            Err(AuthError::Api { source }) => Err(source),
-            // A latch window is a wait, not a verdict (§2.10): the session
-            // ends only when the latch turns permanent (#4156).
-            Err(AuthError::RefreshBlocked { retry_in_ms }) => Err(ApiError::RateLimited {
-                retry_after_s: Some(retry_in_ms.div_ceil(1_000)),
-                message: AuthError::RefreshBlocked { retry_in_ms }.to_string(),
-            }),
-            Err(other) => Err(ApiError::Unauthorized {
-                code: "AUTH_INVALID_TOKEN".to_string(),
-                message: other.to_string(),
-            }),
-        }
-    }
 }
 
 #[cfg(test)]

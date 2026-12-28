@@ -42,10 +42,9 @@ use crate::crdt::errors::CrdtError;
 use crate::crdt::registry::{Document, DocumentRegistry, UpdateSink};
 use crate::crdt::text_extract::extract_text;
 use crate::crdt::update_log;
-use crate::domain::body_tags::ALL_NOTE_TAGS;
 use crate::domain::notes::names::parse_stored;
 use crate::domain::task_filter::locale_compare;
-use crate::domain::{tag_admin, tags, template_admin};
+use crate::domain::{reads_tags, template_admin};
 
 /// The device id the read-only document registry runs under.
 ///
@@ -182,77 +181,19 @@ pub struct TagSummary {
 }
 
 /// Every tag in the vault, with its note count (N600).
-///
-/// Ordered by count and then by name, which is the order a tag screen wants:
-/// the tags a user actually uses first, and a stable tie-break so two reads of
-/// an unchanged vault render identically.
-///
-/// **The fold groups, it does not display.** Spellings that share a
-/// `tag_fold` (§13.7.7 tag identity) are one tag, so `Ünal` and `ünal` count
-/// once per note; the name shown is the smallest spelling the rows carry
-/// rather than a lowercased invention. `COLLATE NOCASE` folds ASCII only,
-/// which is why the grouping is `tag_fold`. The colour is the surviving
-/// definition's ([`tag_admin::definitions`]).
+/// Grouped by `tag_fold` (§13.7.7); smallest spelling shown, ordered by count then fold.
 pub fn tags(conn: &Connection) -> Result<Vec<TagSummary>, StorageError> {
-    let definitions = tag_admin::definitions(conn)?;
-    let mut statement = conn
-        .prepare(&format!(
-            "SELECT MIN(t.tag), COUNT(DISTINCT t.note_id) FROM {ALL_NOTE_TAGS} t \
-             JOIN notes n ON n.id = t.note_id AND n.deleted_at IS NULL AND {} \
-             GROUP BY tag_fold(t.tag) \
-             ORDER BY COUNT(DISTINCT t.note_id) DESC, tag_fold(MIN(t.tag)), MIN(t.tag)",
-            crate::domain::journal::not_a_journal_day("n.id")
-        ))
-        .map_err(failed)?;
-    let rows = statement
-        .query_map([], |row| {
-            let name: String = row.get(0)?;
-            Ok(TagSummary {
-                color: definitions
-                    .get(&tags::tag_key(&name))
-                    .map(|d| d.color.clone()),
-                name,
-                note_count: row.get::<_, i64>(1)?.max(0) as u32,
-            })
-        })
-        .map_err(failed)?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(failed)
+    reads_tags::tags(conn)
 }
 
-/// The live notes carrying one tag (N600).
-///
-/// Matched by `tag_fold` (§13.7.7 tag identity), so a screen opened from
-/// `#ünal` finds the note that spelled it `#Ünal` — which is what desktop does
-/// and what the user means. A note carrying two spellings is listed once.
+/// The live notes carrying one tag (N600), matched by `tag_fold` (§13.7.7).
 pub fn notes_tagged(conn: &Connection, tag: &str) -> Result<Vec<NoteSummary>, StorageError> {
-    let mut statement = conn
-        .prepare(&format!(
-            "SELECT n.id, n.title, n.folder_path, n.emoji, ic.icon_color, n.created_at, n.modified_at, n.aliases \
-             FROM notes n \
-             LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id \
-             WHERE n.deleted_at IS NULL AND {} AND EXISTS (SELECT 1 FROM \
-             {ALL_NOTE_TAGS} t WHERE t.note_id = n.id AND tag_fold(t.tag) = tag_fold(?1)) \
-             ORDER BY COALESCE(n.modified_at, n.created_at, 0) DESC, n.id",
-            crate::domain::journal::not_a_journal_day("n.id")
-        ))
-        .map_err(failed)?;
-    let rows = statement.query_map([tag], read_summary).map_err(failed)?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(failed)
+    reads_tags::notes_tagged(conn, tag, read_summary)
 }
 
 /// The live journal days carrying one tag, as summaries titled by their date.
 pub fn journals_tagged(conn: &Connection, tag: &str) -> Result<Vec<NoteSummary>, StorageError> {
-    let mut statement = conn
-        .prepare(&format!(
-            "SELECT j.id, j.date, NULL, NULL, NULL, j.created_at, j.modified_at, a.aliases \
-             FROM journal_entries j LEFT JOIN journal_aliases a ON a.journal_id = j.id \
-             WHERE j.deleted_at IS NULL AND EXISTS (SELECT 1 FROM \
-             {ALL_NOTE_TAGS} t WHERE t.note_id = j.id AND tag_fold(t.tag) = tag_fold(?1)) \
-             ORDER BY COALESCE(j.modified_at, j.created_at, 0) DESC, j.id"
-        ))
-        .map_err(failed)?;
-    let rows = statement.query_map([tag], read_summary).map_err(failed)?;
-    rows.collect::<Result<Vec<_>, _>>().map_err(failed)
+    reads_tags::journals_tagged(conn, tag, read_summary)
 }
 
 /// One template a note can be made from (N803).
@@ -423,16 +364,15 @@ pub fn task_card(conn: &Connection, task_id: &str) -> Result<Option<TaskCard>, S
 /// the work was never there.
 pub fn tasks_for_note(conn: &Connection, note_id: &str) -> Result<Vec<LinkedTask>, StorageError> {
     let mut statement = conn
-        .prepare(
-            "SELECT id, title, completed_at, due_date, source_note_id FROM tasks \
-             WHERE deleted_at IS NULL AND archived_at IS NULL AND ( \
-               source_note_id = ?1 \
-               OR EXISTS ( \
-                 SELECT 1 FROM json_each(COALESCE(linked_note_ids, '[]')) \
-                 WHERE json_each.value = ?1 \
-               ) \
-             ) \
-             ORDER BY COALESCE(due_date, '9999'), position, id",
+        .prepare_cached(
+            "SELECT t.id, t.title, t.completed_at, t.due_date, t.source_note_id FROM tasks t \
+             WHERE t.id IN ( \
+               SELECT id FROM tasks \
+                WHERE source_note_id = ?1 AND deleted_at IS NULL AND archived_at IS NULL \
+               UNION \
+               SELECT task_id FROM task_links WHERE target_type = 'note' AND target_id = ?1 \
+             ) AND t.deleted_at IS NULL AND t.archived_at IS NULL \
+             ORDER BY COALESCE(t.due_date, '9999'), t.position, t.id",
         )
         .map_err(failed)?;
     let rows = statement
@@ -450,7 +390,7 @@ pub fn tasks_for_note(conn: &Connection, note_id: &str) -> Result<Vec<LinkedTask
     rows.collect::<Result<Vec<_>, _>>().map_err(failed)
 }
 
-fn read_summary(row: &Row<'_>) -> Result<NoteSummary, rusqlite::Error> {
+pub(crate) fn read_summary(row: &Row<'_>) -> Result<NoteSummary, rusqlite::Error> {
     Ok(NoteSummary {
         id: row.get(0)?,
         title: row.get(1)?,
@@ -572,29 +512,29 @@ pub fn note_comments(conn: &Connection, id: &str) -> Result<Vec<ReviewComment>, 
 }
 
 /// The body of one document, from whatever the update log already holds.
-///
-/// Chapter 07's downward body feed belongs to the sync tier, not this read.
 fn body(conn: &Connection, doc_id: &str) -> Result<NoteBody, CrdtError> {
-    let present = !update_log::load_plan(conn, doc_id)?.is_empty();
-    let document = document_of(conn, doc_id)?;
-    Ok(NoteBody {
-        text: extract_text(&document)?,
-        present,
-    })
+    let plan = update_log::load_plan(conn, doc_id)?;
+    let present = !plan.is_empty();
+    let text = if present {
+        extract_text(document_from_plan(doc_id, &plan)?.as_ref())?
+    } else {
+        String::new()
+    };
+    Ok(NoteBody { text, present })
 }
 
 /// The document a body id resolves to, rebuilt from the durable log.
-///
-/// Shared by [`body`] and [`note_blocks`], so the text preview and the rendered
-/// blocks are two readings of the **same** document rather than two loads that
-/// could disagree about which updates had arrived.
 pub(crate) fn document_of(conn: &Connection, doc_id: &str) -> Result<Arc<Document>, CrdtError> {
-    // The document id of a note body is the note record's id (chapter 07 §7.1).
     let plan = update_log::load_plan(conn, doc_id)?;
+    document_from_plan(doc_id, &plan)
+}
+
+fn document_from_plan(
+    doc_id: &str,
+    plan: &update_log::LoadPlan,
+) -> Result<Arc<Document>, CrdtError> {
     let sink: UpdateSink = Arc::new(|_, _| {});
     let document = DocumentRegistry::new(READER_DEVICE_ID, sink).get_or_open(doc_id)?;
-    for blob in plan.blobs() {
-        document.apply_durable_update(blob)?;
-    }
+    document.apply_durable_updates(plan.blobs())?;
     Ok(document)
 }

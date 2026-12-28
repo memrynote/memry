@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Hjem</string>
+    <string name="shell_tab_notes">Notater</string>
+    <string name="shell_tab_inbox">Innboks</string>
+    <string name="shell_tab_tasks">Oppgaver</string>
+    <string name="shell_tab_journal">Dagbok</string>
+    <string name="shell_tab_calendar">Kalender</string>
+    <string name="shell_tab_more">Meny</string>
+    <string name="shell_settings_title">Innstillinger</string>
+    <string name="shell_switch_vault">Bytt hvelv</string>
+    <string name="shell_quick_capture">Hurtigoppfanging</string>
+    <string name="shell_page_limitation_detail">%1$s er ikke klar på Android ennå. Det fungerer på datamaskin og iPhone.</string>
+    <string name="shell_link_missing_note_title">Dette notatet finnes ikke i dette hvelvet</string>
+    <string name="shell_link_missing_task_title">Denne oppgaven er ikke i dette hvelvet</string>
+    <string name="shell_link_missing_journal_title">Denne dagen finnes ikke i dette hvelvet</string>
+    <string name="shell_link_missing_project_title">Dette prosjektet finnes ikke i dette hvelvet</string>
+    <string name="shell_link_missing_inbox_title">Dette innbokselementet finnes ikke i dette hvelvet</string>
+    <string name="shell_link_missing_calendar_title">Denne hendelsen finnes ikke i dette hvelvet</string>
+    <string name="shell_link_missing_vault_title">Denne lenken gjelder et annet hvelv</string>
+    <string name="shell_link_missing_other_vault_detail">Bytt hvelv for å åpne det på denne enheten.</string>
+    <string name="shell_link_missing_page_off_title">%1$s er av på denne enheten</string>
+    <string name="shell_link_missing_page_off_detail">Slå det på i Innstillinger › Funksjoner for å åpne det.</string>
+    <string name="shell_link_missing_new_note_title">Nye notater er ikke tilgjengelige her</string>
+    <string name="shell_link_missing_capture_title">Hurtigoppfanging er ikke tilgjengelig her</string>
+    <string name="shell_link_missing_new_task_title">Nye oppgaver er ikke tilgjengelige her</string>
+    <string name="shell_link_missing_write_unavailable_detail">Denne enheten kan ikke skrive til dette hvelvet.</string>
+    <string name="shell_link_missing_done">Ferdig</string>
+</resources>

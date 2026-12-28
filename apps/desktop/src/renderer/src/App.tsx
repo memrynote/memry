@@ -1,6 +1,7 @@
 import {
   Activity,
   lazy,
+  memo,
   Suspense,
   useState,
   useMemo,
@@ -9,12 +10,6 @@ import {
   useLayoutEffect,
   useRef
 } from 'react'
-import { useToday } from '@/hooks/use-today'
-import {
-  commitProjectReorder,
-  resolveProjectReorderTarget
-} from '@/components/sidebar/sidebar-drag-types'
-import type { DragEndEvent } from '@dnd-kit/core'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { APP_QUERY_DEFAULT_OPTIONS } from '@/lib/query-client-options'
 import { VaultScopeProvider } from '@/contexts/vault-scope'
@@ -34,8 +29,6 @@ import { WorkspaceDragStrip } from '@/components/sidebar/workspace-drag-strip'
 import { WindowControls } from '@/components/window-controls'
 import { CaptionButtons } from '@/components/caption-buttons'
 import { Toaster } from '@/components/ui/sonner'
-import { DragProvider, type DragState } from '@/contexts/drag-context'
-import { DroppedPriorityProvider } from '@/contexts/dropped-priority-context'
 import { AIInlineProvider } from '@/contexts/ai-inline-context'
 import { AISettingsProvider, useAISettingsContext } from '@/contexts/ai-settings-context'
 import { DayPanelProvider } from '@/contexts/day-panel-context'
@@ -44,7 +37,6 @@ import { SidebarDrillDownProvider } from '@/contexts/sidebar-drill-down'
 import { SelectedFolderProvider } from '@/contexts/selected-folder-context'
 import { GlobalDayPanel } from '@/components/day-panel'
 import { TaskDragOverlay } from '@/components/tasks/drag-drop'
-import { taskViews } from '@/data/tasks-data'
 import { ThemeProvider } from 'next-themes'
 import { useAltMenuToggle } from '@/lib/alt-menu'
 import { useNativeEditMenu } from '@/lib/native-edit-menu'
@@ -52,7 +44,12 @@ import { useWindowChromeSync } from '@/lib/window-chrome'
 import { whenIdle } from '@/lib/idle-callback'
 
 // Tab System imports
-import { SavedSettingsTabProvider, useActiveTab, useTabs, type TabType } from '@/contexts/tabs'
+import {
+  SavedSettingsTabProvider,
+  useActiveTab,
+  useTabActions,
+  type TabType
+} from '@/contexts/tabs'
 import { TabsCommandBridge } from '@/contexts/tabs/tabs-command-bridge'
 import {
   AppCommandOwners,
@@ -62,15 +59,17 @@ import {
   type CommandImpl
 } from '@/commands'
 import { useRecordRecentlyOpened } from '@/hooks/use-recently-opened'
-import { TasksProvider } from '@/contexts/tasks'
+import {
+  VaultTaskWorkspaceProvider,
+  useTaskWorkspaceProjectsWithCounts,
+  useTaskWorkspaceViewCounts
+} from '@/contexts/tasks/vault-task-workspace-provider'
 import { TabDragProvider, TabErrorBoundary } from '@/components/tabs'
 import { SplitViewContainer } from '@/components/split-view'
 import { ChordIndicator } from '@/components/keyboard'
 import {
   useChordShortcuts,
   useMouseNavButtons,
-  useDragHandlers,
-  useTaskOrder,
   useVault,
   useUndoKeyboardShortcut,
   useReminderNotifications,
@@ -98,7 +97,6 @@ import { useCloseTabsOnEntityDelete } from '@/hooks/use-close-tabs-on-entity-del
 import { useFlushOnQuit } from '@/hooks/use-flush-on-quit'
 import { useStickyOpenTarget } from '@/hooks/use-sticky-open-target'
 import { onSettingsOpenRequested } from '@/services/settings-service'
-import { tasksService } from '@/services/tasks-service'
 import { onInboxOpenItem } from '@/services/inbox-service'
 import { IncidentReportProvider } from '@/components/diagnostics/incident-report-provider'
 import { VaultSwitchingScreen } from '@/components/vault-switching-screen'
@@ -124,9 +122,6 @@ import { markLaunchSurfaceReady } from '@/lib/launch-restore'
 import type { TelemetrySurface } from '@memry/contracts/telemetry-api'
 import { createLogger } from '@/lib/logger'
 import { getStartupTheme, THEME_STORAGE_KEY } from '@/lib/startup-theme'
-import { useTaskWorkspaceData, useTaskWorkspaceMutations } from '@/features/tasks/use-task-queries'
-import { useTaskUiStore } from '@/features/tasks/use-task-ui-store'
-import { getTaskWorkspaceCounts } from '@/lib/task-utils'
 import { AgentFeatureProvider } from '@/agent-chat/agent-feature-provider'
 import { AgentTabTitleSync } from '@/agent-chat/agent-tab-title-sync'
 import { useAgentMcpCurrentNoteResponder } from '@/agent-mcp/current-note-handler'
@@ -179,8 +174,10 @@ export type TaskSelectionType = 'view' | 'project'
 // Combined page type for routing
 export type AppPage = BasePage | 'tasks' | 'home'
 
-// Sidebar badge ids, hoisted so the count pass gets a stable input array.
-const taskViewIds = taskViews.map((view) => view.id)
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- CSS custom properties are not in CSSProperties
+const SIDEBAR_PROVIDER_STYLE = {
+  '--sidebar-offset': `${APP_RAIL_WIDTH_PX}px`
+} as React.CSSProperties
 
 // =============================================================================
 // MAIN APP CONTENT (inside TabProvider)
@@ -229,8 +226,51 @@ const keyToggles = (toggle: () => void, open: () => void): CommandImpl => ({
   run: ({ source }) => (source === 'keyboard' ? toggle() : open())
 })
 
-const AppContent = (): React.JSX.Element => {
-  const { openTab } = useTabs()
+/**
+ * Fires `page_viewed` whenever the active tab type changes. Isolated into a
+ * zero-UI leaf so active-tab switches and `setTabModified` toggles do not
+ * re-render `AppContent`.
+ */
+export function TabPageTelemetry(): null {
+  const activeTab = useActiveTab()
+  const lastTrackedTabTypeRef = useRef<TabType | null>(null)
+
+  useEffect(() => {
+    if (!activeTab) return
+    if (lastTrackedTabTypeRef.current === activeTab.type) return
+    lastTrackedTabTypeRef.current = activeTab.type
+    const surface = TAB_TYPE_TO_SURFACE[activeTab.type]
+    if (!surface) return
+    void trackTelemetry('page_viewed', { surface, action: 'viewed', objectType: activeTab.type })
+    if (activeTab.type !== 'note') {
+      markLaunchSurfaceReady(activeTab.type)
+    }
+  }, [activeTab])
+
+  return null
+}
+
+/**
+ * Isolated leaf for active-tab observers so their `useActiveTab()` subscriptions
+ * stay out of `AppContent`.
+ */
+function ActiveTabObservers({ aiEnabled }: { aiEnabled: boolean }): null {
+  useAgentMcpCurrentNoteResponder({ enabled: aiEnabled })
+  useRecordRecentlyOpened()
+  return null
+}
+
+/**
+ * Isolated leaf for pane chord shortcuts so `useChordShortcuts()`'s `useTabs()`
+ * subscription stays out of `AppContent`.
+ */
+function ChordShortcutIndicator(): React.JSX.Element {
+  const isChordActive = useChordShortcuts()
+  return <ChordIndicator isActive={isChordActive} />
+}
+
+const AppContent = memo(function AppContent(): React.JSX.Element {
+  const { openTab } = useTabActions()
   const [showShortcutsDialog, setShowShortcutsDialog] = useState(false)
   const [activePalette, setActivePalette] = useState<ActivePalette | null>(null)
 
@@ -258,31 +298,13 @@ const AppContent = (): React.JSX.Element => {
     return whenIdle(mountPalette, { timeout: COMMAND_PALETTE_IDLE_TIMEOUT_MS })
   }, [])
 
-  // Fire `page_viewed` whenever the active tab type changes. Only ever surface enums,
-  // never tab titles, file paths, or note IDs.
-  const activeTab = useActiveTab()
   const { enabled: aiEnabled } = useAISettingsContext()
-  useAgentMcpCurrentNoteResponder({ enabled: aiEnabled })
   useAgentMcpInsertAtCursorResponder({ enabled: aiEnabled })
   useAgentMcpDesktopApiResponder({ enabled: aiEnabled })
   useAgentMcpCanvasWriteResponder({ enabled: aiEnabled })
-  useRecordRecentlyOpened()
-  const lastTrackedTabTypeRef = useRef<TabType | null>(null)
-  useEffect(() => {
-    if (!activeTab) return
-    if (lastTrackedTabTypeRef.current === activeTab.type) return
-    lastTrackedTabTypeRef.current = activeTab.type
-    const surface = TAB_TYPE_TO_SURFACE[activeTab.type]
-    if (!surface) return
-    void trackTelemetry('page_viewed', { surface, action: 'viewed', objectType: activeTab.type })
-    if (activeTab.type !== 'note') {
-      markLaunchSurfaceReady(activeTab.type)
-    }
-  }, [activeTab])
 
   // Keyboard shortcuts
   useMouseNavButtons()
-  const isChordActive = useChordShortcuts()
   const { open: openSettings, isOpen: isSettingsOpen } = useSettingsModal()
   const openReadwiseSettings = useCallback(() => openSettings('import:readwise'), [openSettings])
   useAppZoom()
@@ -356,6 +378,8 @@ const AppContent = (): React.JSX.Element => {
 
   return (
     <TabDragProvider>
+      <TabPageTelemetry />
+      <ActiveTabObservers aiEnabled={aiEnabled} />
       <TabsCommandBridge />
       <AppCommandOwners />
       <WorkspaceCommandOwners />
@@ -379,7 +403,7 @@ const AppContent = (): React.JSX.Element => {
       )}
 
       {/* Chord Indicator */}
-      <ChordIndicator isActive={isChordActive} />
+      <ChordShortcutIndicator />
 
       {/* Hint Mode Overlay + Indicator */}
       <HintOverlay />
@@ -416,11 +440,21 @@ const AppContent = (): React.JSX.Element => {
       )}
     </TabDragProvider>
   )
-}
+})
 
 // =============================================================================
 // VAULT WORKSPACE
 // =============================================================================
+
+function VaultAppSidebar({ currentPage }: { currentPage: AppPage }): React.JSX.Element {
+  const viewCounts = useTaskWorkspaceViewCounts()
+  return <AppSidebar currentPage={currentPage} viewCounts={viewCounts} />
+}
+
+function VaultTaskDragOverlay(): React.JSX.Element {
+  const projects = useTaskWorkspaceProjectsWithCounts()
+  return <TaskDragOverlay projects={projects} />
+}
 
 /**
  * Everything that belongs to one open vault: its task data, tabs, sidebar and
@@ -433,162 +467,63 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
   // currentPage is still used for sidebar highlight state
   const [currentPage] = useState<AppPage>('inbox')
 
-  const { tasks, projects } = useTaskWorkspaceData({ enabled: true })
-  const {
-    setProjects,
-    updateTask: handleUpdateTask,
-    deleteTask: handleDeleteTask
-  } = useTaskWorkspaceMutations()
-  const { selectedTaskIds, setSelectedTaskIds: updateSelectedTaskIds } = useTaskUiStore()
-  const selectedTaskIdsRef = useRef(selectedTaskIds)
-
-  useEffect(() => {
-    selectedTaskIdsRef.current = selectedTaskIds
-  }, [selectedTaskIds])
-
-  // Calculate view counts and project task counts in a single pass over the
-  // tasks. Both recompute on every task mutation, so re-filtering the whole list
-  // once per view and once per project is the wrong shape at this level.
-  const todayKey = useToday()
-  const { viewCounts, projectTaskCounts } = useMemo(
-    () => getTaskWorkspaceCounts(tasks, projects, taskViewIds, new Date(`${todayKey}T00:00:00`)),
-    [tasks, projects, todayKey]
-  )
-
-  // Update project task counts
-  const projectsWithCounts = useMemo(() => {
-    return projects.map((project) => ({
-      ...project,
-      taskCount: projectTaskCounts[project.id] ?? 0
-    }))
-  }, [projects, projectTaskCounts])
-
-  const taskOrder = useTaskOrder({ persist: true })
-
-  // Use the comprehensive drag handlers hook
-  const { handleDragEnd: taskDragEnd, droppedPriorities } = useDragHandlers({
-    tasks,
-    projects,
-    onUpdateTask: (...args) => void handleUpdateTask(...args),
-    onDeleteTask: (...args) => void handleDeleteTask(...args),
-    onReorder: taskOrder.applyOrderUpdates,
-    getOrder: taskOrder.getOrder
-  })
-
-  // Combined drag-drop handler (task operations + project reordering)
-  const handleDragEnd = useCallback(
-    (event: DragEndEvent, dragState: DragState) => {
-      const { active, over } = event
-      if (!over) return
-
-      const activeData = active.data.current
-
-      // Handle project reordering in sidebar (not handled by useDragHandlers).
-      // Keyed on the explicit drag type: the old `type === undefined` test also
-      // matched every other untyped sortable in the shared DndContext.
-      const projectReorder = resolveProjectReorderTarget({
-        activeType: activeData?.type,
-        activeId: String(active.id),
-        overId: String(over.id),
-        projectIds: projects.map((p) => p.id)
-      })
-      if (projectReorder) {
-        void commitProjectReorder({
-          projects,
-          target: projectReorder,
-          setProjects,
-          persist: tasksService.reorderProjects
-        })
-        return
-      }
-
-      // Delegate all task operations to useDragHandlers
-      taskDragEnd(event, dragState)
-
-      // Clear selection after task drag
-      if (dragState.isDragging) {
-        updateSelectedTaskIds(new Set<string>())
-      }
-    },
-    [projects, setProjects, taskDragEnd, updateSelectedTaskIds]
-  )
-
-  // Main content with TabProvider and TasksProvider wrapping everything
-  // Wrapped in TabErrorBoundary for graceful error handling
-  const mainContent = (
-    <IncidentReportProvider>
-      <TabErrorBoundary
-        onError={(error, errorInfo) => log.error('Critical error:', error, errorInfo)}
-      >
-        <TasksProvider
-          tasks={tasks}
-          projects={projectsWithCounts}
-          getOrderedTasks={taskOrder.getOrderedTasks}
-        >
-          <DayPanelProvider defaultOpen={true}>
-            <CalendarViewProvider>
-              <AISettingsProvider>
-                <AIInlineProvider>
-                  <HintModeProvider>
-                    <SavedSettingsTabProvider>
-                      <AgentFeatureProvider>
-                        <TabPersistenceManager vaultPath={vaultPath}>
-                          <SettingsModalProvider>
-                            <SelectedFolderProvider>
-                              <SidebarDrillDownProvider>
-                                <AppSidebar currentPage={currentPage} viewCounts={viewCounts} />
-                                {/* Sidebar and workspace read as one surface below the h-9
-                                    title row; the workspace's top-row tab bars sit in that
-                                    row (main.css, data-workspace-card). */}
-                                <SidebarInset
-                                  data-workspace-card=""
-                                  className="flex min-w-0 flex-col overflow-hidden"
-                                >
-                                  <AppContent />
-                                  <VaultSwitchContentCover />
-                                </SidebarInset>
-                                <WorkspaceDragStrip />
-                                {/* Dev-only: window.openReleaseNotesDemo() to preview the tab
-                                    with dummy data (updater never fires in dev). */}
-                                {import.meta.env.DEV && <ReleaseNotesDevTrigger />}
-                              </SidebarDrillDownProvider>
-                              <TaskDragOverlay projects={projectsWithCounts} />
-                              <IosBetaLaunchPrompt />
-                              {/* Last child so paint order puts the chrome overlay above the
-                                  tab-bar's drag-region (OS-level -webkit-app-region hit test picks
-                                  the topmost layer; a drag-region painted over no-drag children eats
-                                  clicks). Lives inside TabProvider for useTabs() back/forward nav. */}
-                              <WindowControls className="pointer-events-auto z-[60]" />
-                            </SelectedFolderProvider>
-                          </SettingsModalProvider>
-                        </TabPersistenceManager>
-                      </AgentFeatureProvider>
-                    </SavedSettingsTabProvider>
-                  </HintModeProvider>
-                </AIInlineProvider>
-              </AISettingsProvider>
-            </CalendarViewProvider>
-          </DayPanelProvider>
-        </TasksProvider>
-      </TabErrorBoundary>
-    </IncidentReportProvider>
+  // Passed as stable `children` to VaultTaskWorkspaceProvider so task selection
+  // and task mutations do not cascade re-renders through the workspace chrome
+  // (AppContent, SplitViewContainer, non-Tasks tabs, WindowControls).
+  const workspaceChrome = useMemo(
+    () => (
+      <DayPanelProvider defaultOpen={true}>
+        <CalendarViewProvider>
+          <AISettingsProvider>
+            <AIInlineProvider>
+              <HintModeProvider>
+                <SavedSettingsTabProvider>
+                  <AgentFeatureProvider>
+                    <TabPersistenceManager vaultPath={vaultPath}>
+                      <SettingsModalProvider>
+                        <SelectedFolderProvider>
+                          <SidebarDrillDownProvider>
+                            <VaultAppSidebar currentPage={currentPage} />
+                            {/* Sidebar and workspace read as one surface below the h-9
+                                title row; the workspace's top-row tab bars sit in that
+                                row (main.css, data-workspace-card). */}
+                            <SidebarInset
+                              data-workspace-card=""
+                              className="flex min-w-0 flex-col overflow-hidden"
+                            >
+                              <AppContent />
+                              <VaultSwitchContentCover />
+                            </SidebarInset>
+                            <WorkspaceDragStrip />
+                            {/* Dev-only: window.openReleaseNotesDemo() to preview the tab
+                                with dummy data (updater never fires in dev). */}
+                            {import.meta.env.DEV && <ReleaseNotesDevTrigger />}
+                          </SidebarDrillDownProvider>
+                          <VaultTaskDragOverlay />
+                          <IosBetaLaunchPrompt />
+                          {/* Last child so paint order puts the chrome overlay above the
+                              tab-bar's drag-region (OS-level -webkit-app-region hit test picks
+                              the topmost layer; a drag-region painted over no-drag children eats
+                              clicks). Lives inside TabProvider for useTabs() back/forward nav. */}
+                          <WindowControls className="pointer-events-auto z-[60]" />
+                        </SelectedFolderProvider>
+                      </SettingsModalProvider>
+                    </TabPersistenceManager>
+                  </AgentFeatureProvider>
+                </SavedSettingsTabProvider>
+              </HintModeProvider>
+            </AIInlineProvider>
+          </AISettingsProvider>
+        </CalendarViewProvider>
+      </DayPanelProvider>
+    ),
+    [vaultPath, currentPage]
   )
 
   return (
     <ThemeSyncManager>
-      <SidebarProvider
-        className="bg-sidebar-rail"
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- CSS custom properties are not in CSSProperties
-        style={{ '--sidebar-offset': `${APP_RAIL_WIDTH_PX}px` } as React.CSSProperties}
-      >
-        <DragProvider
-          tasks={tasks}
-          selectedIds={selectedTaskIds}
-          selectedIdsRef={selectedTaskIdsRef}
-          onDragEnd={(event, state) => handleDragEnd(event, state)}
-        >
-          <DroppedPriorityProvider value={droppedPriorities}>{mainContent}</DroppedPriorityProvider>
-        </DragProvider>
+      <SidebarProvider className="bg-sidebar-rail" style={SIDEBAR_PROVIDER_STYLE}>
+        <VaultTaskWorkspaceProvider>{workspaceChrome}</VaultTaskWorkspaceProvider>
       </SidebarProvider>
     </ThemeSyncManager>
   )

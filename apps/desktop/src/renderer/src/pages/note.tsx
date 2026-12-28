@@ -9,6 +9,8 @@ import { getI18n } from 'react-i18next'
  */
 
 import {
+  lazy,
+  Suspense,
   useState,
   useCallback,
   useEffect,
@@ -21,21 +23,17 @@ import { cn } from '@/lib/utils'
 import { openLink } from '@/lib/external-link-guard'
 import { useReducedMotion } from 'motion/react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ExportDialog } from '@/components/note/export-dialog'
-import { VersionHistory } from '@/components/note/version-history'
-import { SaveNoteAsTemplateDialog } from '@/components/note/save-note-as-template-dialog'
-import { ApplyTemplateToNoteDialog } from '@/components/note/apply-template-to-note-dialog'
 import { EditorErrorBoundary } from '@/components/note/editor-error-boundary'
 import {
   DeleteNoteTasksOption,
   deleteNoteTasks,
   useNoteTasksChoice
 } from '@/components/note/delete-note-tasks'
-import { LargeFileViewer } from '@/components/note/large-file-viewer'
-import type { HeadingItem, HeadingInfo, Block } from '@/components/note'
+import type { HeadingItem, HeadingInfo } from '@/components/note'
 import { NoteLayout, ContentArea } from '@/components/note'
 import { isOutsideAllBlocks } from '@/components/note/content-area/marquee-hit-test'
-import { MindMapView, useMindMap, useMindMapNavigation } from '@/components/note/mind-map'
+import { useMindMap } from '@/components/note/mind-map/use-mind-map'
+import { useMindMapNavigation } from '@/components/note/mind-map/use-mind-map-navigation'
 import { NoteTitle } from '@/components/note/note-title'
 import {
   NEW_NOTE_TITLE,
@@ -50,10 +48,9 @@ import { NoteNamesLine } from '@/components/note/names/note-names-line'
 import { requestNoteNameInput } from '@/components/note/names/note-name-input-request'
 import { NoteCover } from '@/components/note/note-cover'
 import {
-  CoverPickerDialog,
   coverPickerAnchorFrom,
   type CoverPickerAnchor
-} from '@/components/note/cover-picker-dialog'
+} from '@/components/note/cover-picker-anchor'
 import { noteCoverImageTarget } from '@/components/note/cover-image-target'
 import { useVault } from '@/hooks/use-vault'
 import { resolveNoteRelativeUrl } from '@/lib/resolve-note-relative-url'
@@ -102,7 +99,7 @@ import { RESTORE_MAX_MS } from '@/hooks/use-tab-scroll-restore'
 import { useBlockRefScroll } from '@/hooks/use-block-ref-scroll'
 import type { BlockRef } from '@/lib/block-ref'
 import { splitWikiTarget, normalizeHeading } from '@memry/shared/wiki-target'
-import { useTabs, useActiveTab, useIsTabActive } from '@/contexts/tabs'
+import { useTabActions, useActiveTab, useIsTabActive } from '@/contexts/tabs'
 import { useTabIdentity } from '@/contexts/tabs/tab-identity'
 import { useOpenPage, useOpenTarget } from '@/hooks/use-open-target'
 import { useNoteDeleteGuard } from '@/components/note/content-area/portal-flows/use-note-delete-guard'
@@ -140,10 +137,8 @@ import { PageGraphIcon } from '@/lib/icons/page-icons'
 import { Button } from '@/components/ui/button'
 import { Picker } from '@/components/ui/picker'
 import { Switch } from '@/components/ui/switch'
-import { MoveToFolderDialog } from '@/components/folder-view/move-to-folder-dialog'
 import { WikiLinkCreateDialog } from '@/components/note/wiki-link-create-dialog'
 import { extractFolderFromPath } from '@/components/notes-tree-utils'
-import { MoveNoteTasksDialog } from '@/components/note/move-note-tasks-dialog'
 import {
   NoteAttachmentsDialog,
   collectOriginalNames
@@ -166,9 +161,9 @@ import { useHasOwnNoteLock } from '@/lib/vault-locks-store'
 import { LockedNoteNotice } from '@/components/note/locked-note-notice'
 import { NoteFilesDownloadNotice } from '@/components/note/note-files-download-notice'
 import type { DocReadOnly } from '@/sync/yjs-ipc-provider'
+import { isLocalCrdtDocLive } from '@/sync/collaboration-status'
 import { createLogger } from '@/lib/logger'
 import { markLaunchNoteReadable } from '@/lib/launch-restore'
-import { LocalGraphPanel } from '@/components/graph/local-graph-panel'
 import { graphKeys } from '@/hooks/use-graph-data'
 import { NoteBreadcrumb } from '@/components/note/note-breadcrumb'
 import {
@@ -181,14 +176,13 @@ import { FindBar } from '@/components/find-bar/find-bar'
 import { useFindInPage } from '@/hooks/use-find-in-page'
 import { FIND_REQUEST_KEY, readFindRequest } from '@/lib/find-request'
 import { ReadwiseMenuGroup } from '@/components/note/readwise-menu-group'
-import { ReadwiseReimportDialog } from '@/components/note/readwise-reimport-dialog'
 import { useNoteCommands, type NoteCommandId, type NoteDialog } from './note/use-note-commands'
 import { useNoteBody } from './note/use-note-body'
 import { VERSION_HISTORY_REQUEST_KEY } from './note/use-replaced-outside-edit'
 import { useTabViewState } from '@/hooks/use-tab-view-state'
 import { useDialogState } from '@/hooks/use-dialog-state'
 import { useDatabaseReadOnly } from '@/hooks/use-database-read-only'
-import { ReviewBadgeLayer, ReviewRail, useCriticMarkupReview } from '@/components/note/review'
+import { useCriticMarkupReview } from '@/components/note/review/use-critic-markup-review'
 import { AgentReviewSurface, useAgentBodyReview } from '@/components/note/agent-review'
 import { WritingChrome, WritingRail, useWritingTools } from '@/components/note/writing-tools'
 import { FoldSurface } from '@/components/note/fold/fold-surface'
@@ -197,6 +191,50 @@ import { useNoteFold } from '@/components/note/fold/use-note-fold'
 import { useT } from '@memry/i18n/renderer'
 import { getTabIconForFileType } from '@memry/shared/file-types'
 import * as trashQuestion from '@/lib/permanent-delete-question'
+
+// Secondary surfaces and dialogs stay out of NotePage's cold-startup chunk and
+// load on demand only when the note contains comments/large-file content or the
+// user opens the panel/dialog.
+const LazyExportDialog = lazy(async () => ({
+  default: (await import('@/components/note/export-dialog')).ExportDialog
+}))
+const LazyVersionHistory = lazy(async () => ({
+  default: (await import('@/components/note/version-history')).VersionHistory
+}))
+const LazySaveNoteAsTemplateDialog = lazy(async () => ({
+  default: (await import('@/components/note/save-note-as-template-dialog')).SaveNoteAsTemplateDialog
+}))
+const LazyApplyTemplateToNoteDialog = lazy(async () => ({
+  default: (await import('@/components/note/apply-template-to-note-dialog'))
+    .ApplyTemplateToNoteDialog
+}))
+const LazyLargeFileViewer = lazy(async () => ({
+  default: (await import('@/components/note/large-file-viewer')).LargeFileViewer
+}))
+const LazyMindMapView = lazy(async () => ({
+  default: (await import('@/components/note/mind-map/mind-map-view')).MindMapView
+}))
+const LazyLocalGraphPanel = lazy(async () => ({
+  default: (await import('@/components/graph/local-graph-panel')).LocalGraphPanel
+}))
+const LazyCoverPickerDialog = lazy(async () => ({
+  default: (await import('@/components/note/cover-picker-dialog')).CoverPickerDialog
+}))
+const LazyMoveToFolderDialog = lazy(async () => ({
+  default: (await import('@/components/folder-view/move-to-folder-dialog')).MoveToFolderDialog
+}))
+const LazyMoveNoteTasksDialog = lazy(async () => ({
+  default: (await import('@/components/note/move-note-tasks-dialog')).MoveNoteTasksDialog
+}))
+const LazyReadwiseReimportDialog = lazy(async () => ({
+  default: (await import('@/components/note/readwise-reimport-dialog')).ReadwiseReimportDialog
+}))
+const LazyReviewRail = lazy(async () => ({
+  default: (await import('@/components/note/review/review-rail')).ReviewRail
+}))
+const LazyReviewBadgeLayer = lazy(async () => ({
+  default: (await import('@/components/note/review/review-badge-layer')).ReviewBadgeLayer
+}))
 
 const log = createLogger('Page:Note')
 
@@ -262,6 +300,7 @@ export function NotePage({ noteId }: NotePageProps) {
     surface: 'note-page',
     showVersionHistory: () => dialog.show('versionHistory'),
     deleted: isDeleted,
+    crdtBacked: isLocalCrdtDocLive(noteId),
     onSaved: () => {
       if (isLocalGraphOpen && noteId) {
         void queryClient.invalidateQueries({ queryKey: graphKeys.local(noteId) })
@@ -318,7 +357,8 @@ export function NotePage({ noteId }: NotePageProps) {
   } = useNoteLinksQuery(noteId ?? null)
   const { tasks: linkedTasks, isLoading: linkedTasksLoading } = useTasksLinkedToNote(noteId ?? null)
   const { tags: allAvailableTags } = useNoteTagsQuery()
-  const { openTab, setTabDeleted, updateTabTitleByEntityId, closeTab, saveTabState } = useTabs()
+  const { openTab, setTabDeleted, updateTabTitleByEntityId, closeTab, saveTabState } =
+    useTabActions()
   const openTaskDetail = useOpenTaskDetail()
   const activeTab = useActiveTab()
   const { openSidebarItem } = useSidebarNavigation()
@@ -888,10 +928,6 @@ export function NotePage({ noteId }: NotePageProps) {
   }, [])
 
   const handleMarkdownChange = body.onMarkdownChange
-
-  const handleContentChange = useCallback((_blocks: Block[]) => {
-    // Content change is handled via onMarkdownChange
-  }, [])
 
   const review = useCriticMarkupReview({
     markdown: editorInitialContent,
@@ -1848,20 +1884,24 @@ export function NotePage({ noteId }: NotePageProps) {
         writingMode && !isLargeFile && !agentReview ? (
           <WritingRail mode={writingMode} session={writingTools} snapshot={writingSnapshot} />
         ) : hasReviewContent ? (
-          <ReviewRail review={review} targetId={noteId} />
+          <Suspense fallback={null}>
+            <LazyReviewRail review={review} targetId={noteId} />
+          </Suspense>
         ) : undefined
       }
       overlay={
         mindMap.isOpen && mindMap.map ? (
-          <MindMapView
-            map={mindMap.map}
-            noteId={noteId ?? ''}
-            noteTitle={note.title}
-            onActivateNode={mindMapNavigation.activateNode}
-            // oxlint-disable-next-line react/refs -- latest-value ref (callbacks/state mirrored for stable handlers); not render output
-            initialFocusBlockId={activeHeadingRef.current}
-            onFocusChange={handleMindMapFocusChange}
-          />
+          <Suspense fallback={null}>
+            <LazyMindMapView
+              map={mindMap.map}
+              noteId={noteId ?? ''}
+              noteTitle={note.title}
+              onActivateNode={mindMapNavigation.activateNode}
+              // oxlint-disable-next-line react/refs -- latest-value ref (callbacks/state mirrored for stable handlers); not render output
+              initialFocusBlockId={activeHeadingRef.current}
+              onFocusChange={handleMindMapFocusChange}
+            />
+          </Suspense>
         ) : undefined
       }
       onRailHiddenChange={setReviewRailHidden}
@@ -2052,18 +2092,20 @@ export function NotePage({ noteId }: NotePageProps) {
           )}
         >
           {note.sizeClass === 'large-file' ? (
-            <LargeFileViewer
-              key={noteId}
-              noteId={noteId}
-              active={isActiveNote}
-              openFindRef={openLargeFileFindRef}
-              reason={note.largeFile?.reason}
-              measuredBytes={
-                note.largeFile?.reason === 'block-bytes'
-                  ? note.largeFile.largestBlockBytes
-                  : note.largeFile?.fileBytes
-              }
-            />
+            <Suspense fallback={null}>
+              <LazyLargeFileViewer
+                key={noteId}
+                noteId={noteId}
+                active={isActiveNote}
+                openFindRef={openLargeFileFindRef}
+                reason={note.largeFile?.reason}
+                measuredBytes={
+                  note.largeFile?.reason === 'block-bytes'
+                    ? note.largeFile.largestBlockBytes
+                    : note.largeFile?.fileBytes
+                }
+              />
+            </Suspense>
           ) : (
             <EditorErrorBoundary
               noteId={noteId}
@@ -2106,7 +2148,6 @@ export function NotePage({ noteId }: NotePageProps) {
                       void updateEditorSettings({ toolbarMode: sticky ? 'sticky' : 'floating' })
                     }
                     spellCheck={editorSettings.spellCheck}
-                    onContentChange={handleContentChange}
                     onMarkdownChange={handleMarkdownChange}
                     onHeadingsChange={handleHeadingsChange}
                     onLinkClick={handleLinkClick}
@@ -2134,6 +2175,7 @@ export function NotePage({ noteId }: NotePageProps) {
                       onPersistCurrentMarkdown: review.persistCurrentMarkdown,
                       onPlainMarkdownChange: review.handlePlainMarkdownChange,
                       onLivePlainMarkdownChange: review.followLivePlainMarkdown,
+                      onInvalidateReviewUndo: review.invalidateReviewUndo,
                       onHoveredMarkChange: review.setHoveredMarkId,
                       onMarkPositionsChange: review.setMarkPositions,
                       onReplaceMarksFromYjs: review.replaceMarksFromYjs,
@@ -2144,14 +2186,16 @@ export function NotePage({ noteId }: NotePageProps) {
               </FoldSurface>
             </EditorErrorBoundary>
           )}
-          {agentReview ? null : (
-            <ReviewBadgeLayer
-              review={review}
-              targetId={noteId}
-              containerRef={editorContainerRef}
-              // A writing mode borrows the rail, so comments fall back to badges.
-              active={reviewRailHidden || writingMode !== null}
-            />
+          {agentReview || !hasReviewContent ? null : (
+            <Suspense fallback={null}>
+              <LazyReviewBadgeLayer
+                review={review}
+                targetId={noteId}
+                containerRef={editorContainerRef}
+                // A writing mode borrows the rail, so comments fall back to badges.
+                active={reviewRailHidden || writingMode !== null}
+              />
+            </Suspense>
           )}
         </div>
 
@@ -2159,22 +2203,24 @@ export function NotePage({ noteId }: NotePageProps) {
             drags + clicks aren't hijacked by the editor's marquee zone. */}
         {isLocalGraphOpen && noteId && (
           <div data-marquee-ignore>
-            <LocalGraphPanel
-              noteId={noteId}
-              onClose={() => setIsLocalGraphOpen(false)}
-              onOpenFullGraph={() => {
-                openTab({
-                  type: 'graph',
-                  title: 'Graph',
-                  icon: 'graph',
-                  path: '/graph',
-                  isPinned: false,
-                  isModified: false,
-                  isPreview: false,
-                  isDeleted: false
-                })
-              }}
-            />
+            <Suspense fallback={null}>
+              <LazyLocalGraphPanel
+                noteId={noteId}
+                onClose={() => setIsLocalGraphOpen(false)}
+                onOpenFullGraph={() => {
+                  openTab({
+                    type: 'graph',
+                    title: 'Graph',
+                    icon: 'graph',
+                    path: '/graph',
+                    isPinned: false,
+                    isModified: false,
+                    isPreview: false,
+                    isDeleted: false
+                  })
+                }}
+              />
+            </Suspense>
           </div>
         )}
 
@@ -2218,7 +2264,11 @@ export function NotePage({ noteId }: NotePageProps) {
       </div>
 
       {/* Export Dialog */}
-      <ExportDialog {...dialog.bind('export')} noteId={noteId} noteTitle={note.title} />
+      {dialog.is('export') && (
+        <Suspense fallback={null}>
+          <LazyExportDialog {...dialog.bind('export')} noteId={noteId} noteTitle={note.title} />
+        </Suspense>
+      )}
 
       {/* Attachments panel (#1713) */}
       <NoteAttachmentsDialog
@@ -2227,61 +2277,85 @@ export function NotePage({ noteId }: NotePageProps) {
         getOriginalNames={getAttachmentOriginalNames}
       />
 
-      <CoverPickerDialog
-        anchor={coverPickerAnchor}
-        onOpenChange={(next) => {
-          if (!next) setCoverPickerAnchor(null)
-        }}
-        target={coverImageTarget}
-        onApply={(value, { reposition, credit }) => {
-          void setCover(value, credit)
-          setIsRepositioningCover(reposition)
-        }}
-      />
+      {coverPickerAnchor && (
+        <Suspense fallback={null}>
+          <LazyCoverPickerDialog
+            anchor={coverPickerAnchor}
+            onOpenChange={(next) => {
+              if (!next) setCoverPickerAnchor(null)
+            }}
+            target={coverImageTarget}
+            onApply={(value, { reposition, credit }) => {
+              void setCover(value, credit)
+              setIsRepositioningCover(reposition)
+            }}
+          />
+        </Suspense>
+      )}
 
-      <ApplyTemplateToNoteDialog
-        noteId={noteId}
-        isOpen={dialog.is('applyTemplate')}
-        onClose={dialog.close}
-      />
+      {dialog.is('applyTemplate') && (
+        <Suspense fallback={null}>
+          <LazyApplyTemplateToNoteDialog
+            noteId={noteId}
+            isOpen={dialog.is('applyTemplate')}
+            onClose={dialog.close}
+          />
+        </Suspense>
+      )}
 
-      <SaveNoteAsTemplateDialog
-        noteId={noteId}
-        isOpen={dialog.is('saveAsTemplate')}
-        onClose={dialog.close}
-      />
+      {dialog.is('saveAsTemplate') && (
+        <Suspense fallback={null}>
+          <LazySaveNoteAsTemplateDialog
+            noteId={noteId}
+            isOpen={dialog.is('saveAsTemplate')}
+            onClose={dialog.close}
+          />
+        </Suspense>
+      )}
 
       {/* Version History Panel */}
-      <VersionHistory
-        {...dialog.bind('versionHistory')}
-        noteId={noteId}
-        noteTitle={note.title}
-        onRestore={() => {
-          body.dropTyping()
-          refetchNote()
-        }}
-      />
+      {dialog.is('versionHistory') && (
+        <Suspense fallback={null}>
+          <LazyVersionHistory
+            {...dialog.bind('versionHistory')}
+            noteId={noteId}
+            noteTitle={note.title}
+            onRestore={() => {
+              body.dropTyping()
+              refetchNote()
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Move to Folder Dialog */}
-      <MoveToFolderDialog
-        {...dialog.bind('move')}
-        noteIds={[noteId]}
-        currentFolder={
-          note.path.includes('/') ? note.path.slice(0, note.path.lastIndexOf('/')) : ''
-        }
-        noteTitle={note.title}
-        onMove={(targetFolder) => void moveToFolder(targetFolder)}
-      />
+      {dialog.is('move') && (
+        <Suspense fallback={null}>
+          <LazyMoveToFolderDialog
+            {...dialog.bind('move')}
+            noteIds={[noteId]}
+            currentFolder={
+              note.path.includes('/') ? note.path.slice(0, note.path.lastIndexOf('/')) : ''
+            }
+            noteTitle={note.title}
+            onMove={(targetFolder) => void moveToFolder(targetFolder)}
+          />
+        </Suspense>
+      )}
 
       {/* Bring this note's existing tasks to its new project (#2271) */}
-      <MoveNoteTasksDialog
-        isOpen={noteTaskMove.prompt !== null}
-        taskCount={noteTaskMove.prompt?.taskIds.length ?? 0}
-        projectName={noteTaskMove.prompt?.projectName ?? ''}
-        isMoving={noteTaskMove.isMoving}
-        onConfirm={noteTaskMove.confirmMove}
-        onCancel={noteTaskMove.cancelMove}
-      />
+      {noteTaskMove.prompt !== null && (
+        <Suspense fallback={null}>
+          <LazyMoveNoteTasksDialog
+            isOpen={noteTaskMove.prompt !== null}
+            taskCount={noteTaskMove.prompt?.taskIds.length ?? 0}
+            projectName={noteTaskMove.prompt?.projectName ?? ''}
+            isMoving={noteTaskMove.isMoving}
+            onConfirm={noteTaskMove.confirmMove}
+            onCancel={noteTaskMove.cancelMove}
+          />
+        </Suspense>
+      )}
 
       {/* Broken wiki-link create confirmation (#1716) */}
       <WikiLinkCreateDialog
@@ -2290,11 +2364,15 @@ export function NotePage({ noteId }: NotePageProps) {
         onConfirm={(title) => void handleWikiLinkCreateConfirm(title)}
       />
 
-      <ReadwiseReimportDialog
-        {...dialog.bind('readwiseReimport')}
-        title={note.title}
-        onConfirm={() => void readwise.reimport()}
-      />
+      {dialog.is('readwiseReimport') && (
+        <Suspense fallback={null}>
+          <LazyReadwiseReimportDialog
+            {...dialog.bind('readwiseReimport')}
+            title={note.title}
+            onConfirm={() => void readwise.reimport()}
+          />
+        </Suspense>
+      )}
 
       {/* Delete confirmation */}
       <AlertDialog {...dialog.bind('delete')}>

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createMemoryR2, createSqliteD1, type SqliteD1 } from './d1-sqlite'
 import { CRYPTO_VERSION } from '@memry/contracts/crypto'
@@ -397,7 +397,7 @@ describe('one cursor sequence across records and note bodies (#2295)', () => {
 })
 
 describe('R2 put concurrency bound', () => {
-  it('keeps at most 8 puts in flight across a 30-item batch', async () => {
+  it('keeps at most 25 puts in flight across a 40-item batch', async () => {
     let inFlight = 0
     let maxInFlight = 0
     const instrumented = {
@@ -416,15 +416,54 @@ describe('R2 put concurrency bound', () => {
     } as unknown as R2Bucket
 
     const items = await Promise.all(
-      Array.from({ length: 30 }, (_, i) =>
+      Array.from({ length: 40 }, (_, i) =>
         buildItem({ id: `conc-${String(i).padStart(2, '0')}`, clock: { [DEVICE_A]: 1 } })
       )
     )
     const result = await processRecordPushBatch(harness.db, instrumented, USER_ID, DEVICE_A, items)
 
     expect(result.rejected).toEqual([])
-    expect(maxInFlight).toBeGreaterThan(1)
-    expect(maxInFlight).toBeLessThanOrEqual(8)
+    expect(result.accepted).toHaveLength(40)
+    expect(maxInFlight).toBeGreaterThan(8)
+    expect(maxInFlight).toBeLessThanOrEqual(25)
+  })
+
+  it('isolates partial R2 put failures inside a 25-wide wave and refunds only failed bytes', async () => {
+    const failingIds = new Set(['pf-03', 'pf-19', 'pf-28'])
+    const instrumented = {
+      // oxlint-disable-next-line typescript/no-misused-spread -- test wrapper copies the db object and overrides only the methods under test
+      ...storage,
+      put: async (key: string, value: ArrayBuffer) => {
+        for (const id of failingIds) {
+          if (key.includes(`/${id}/`)) {
+            throw new Error('permission denied')
+          }
+        }
+        return storage.put(key, value)
+      }
+    } as unknown as R2Bucket
+
+    const items = await Promise.all(
+      Array.from({ length: 30 }, (_, i) =>
+        buildItem({ id: `pf-${String(i).padStart(2, '0')}`, clock: { [DEVICE_A]: 1 } })
+      )
+    )
+    const result = await processRecordPushBatch(harness.db, instrumented, USER_ID, DEVICE_A, items)
+
+    expect(result.accepted).toHaveLength(27)
+    expect(result.rejected.map((r) => r.id).toSorted()).toEqual(['pf-03', 'pf-19', 'pf-28'])
+
+    const storedTotal = (
+      harness.raw
+        .prepare('SELECT COALESCE(SUM(size_bytes), 0) AS total FROM sync_items WHERE user_id = ?')
+        .get(USER_ID) as { total: number }
+    ).total
+    const used = (
+      harness.raw.prepare('SELECT storage_used FROM users WHERE id = ?').get(USER_ID) as {
+        storage_used: number
+      }
+    ).storage_used
+    expect(used).toBe(storedTotal)
   })
 })
 
@@ -754,5 +793,148 @@ describe('change feed trace fields', () => {
 
     expect(ref).not.toHaveProperty('committedAtMs')
     expect(ref.serverCursor).toBe(1)
+  })
+})
+
+describe('batch Ed25519 verification key caching and security invariants', () => {
+  it('imports each unique signer CryptoKey once per push request across a 20-item single-signer batch and duplicate-id waves', async () => {
+    const importSpy = vi.spyOn(crypto.subtle, 'importKey')
+    try {
+      const items = await Promise.all([
+        ...Array.from({ length: 19 }, (_, i) =>
+          buildItem({ id: `single-${i}`, clock: { [DEVICE_A]: 1 } })
+        ),
+        // Second occurrence of single-0 forces a 2nd wave within the same push request
+        buildItem({ id: 'single-0', clock: { [DEVICE_A]: 2 }, data: 'single-0-v2' })
+      ])
+
+      const result = await push(items)
+      expect(result.rejected).toEqual([])
+      expect(result.accepted).toHaveLength(20)
+      expect(importSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      importSpy.mockRestore()
+    }
+  })
+
+  it('verifies mixed signers independently without cross-contaminating cached keys', async () => {
+    const importSpy = vi.spyOn(crypto.subtle, 'importKey')
+    try {
+      // Build an item claiming DEVICE_A as signer, but signed with DEVICE_B's private key
+      const spoofed = await buildItem({
+        id: 'spoofed',
+        clock: { [DEVICE_A]: 1 },
+        signerDeviceId: DEVICE_B
+      })
+      const forgedAsA: PushItemInput = { ...spoofed, signerDeviceId: DEVICE_A }
+
+      const items = [
+        await buildItem({ id: 'a-1', clock: { [DEVICE_A]: 1 }, signerDeviceId: DEVICE_A }),
+        await buildItem({ id: 'b-1', clock: { [DEVICE_B]: 1 }, signerDeviceId: DEVICE_B }),
+        forgedAsA,
+        await buildItem({ id: 'a-2', clock: { [DEVICE_A]: 1 }, signerDeviceId: DEVICE_A }),
+        await buildItem({ id: 'b-2', clock: { [DEVICE_B]: 1 }, signerDeviceId: DEVICE_B })
+      ]
+
+      const result = await push(items)
+      expect(result.accepted).toEqual(['a-1', 'b-1', 'a-2', 'b-2'])
+      expect(result.rejected).toEqual([
+        { id: 'spoofed', reason: ErrorCodes.SYNC_INVALID_SIGNATURE }
+      ])
+      expect(importSpy).toHaveBeenCalledTimes(2)
+    } finally {
+      importSpy.mockRestore()
+    }
+  })
+
+  it('isolates an invalid-length stored public key and unknown signer from valid signers in the same batch', async () => {
+    const badKeyDevice = 'device-bad-key'
+    harness.raw
+      .prepare(
+        `INSERT INTO devices (id, user_id, name, platform, app_version, auth_public_key, revoked_at, created_at, updated_at)
+         VALUES (?, ?, ?, 'desktop', '1.0.0', ?, NULL, ?, ?)`
+      )
+      .run(badKeyDevice, USER_ID, badKeyDevice, b64(16, 0x33), now(), now())
+
+    const badKeyItem1: PushItemInput = {
+      ...(await buildItem({ id: 'bad-key-1', clock: { [badKeyDevice]: 1 } })),
+      signerDeviceId: badKeyDevice
+    }
+    const badKeyItem2: PushItemInput = {
+      ...(await buildItem({ id: 'bad-key-2', clock: { [badKeyDevice]: 1 } })),
+      signerDeviceId: badKeyDevice
+    }
+    const unknownSignerItem: PushItemInput = {
+      ...(await buildItem({ id: 'unknown-1', clock: { ghost: 1 } })),
+      signerDeviceId: 'device-does-not-exist'
+    }
+
+    const result = await push([
+      await buildItem({ id: 'valid-1', clock: { [DEVICE_A]: 1 } }),
+      badKeyItem1,
+      badKeyItem2,
+      unknownSignerItem,
+      await buildItem({ id: 'valid-2', clock: { [DEVICE_A]: 1 } })
+    ])
+
+    expect(result.accepted).toEqual(['valid-1', 'valid-2'])
+    expect(result.rejected).toEqual([
+      { id: 'bad-key-1', reason: ErrorCodes.VALIDATION_ERROR },
+      { id: 'bad-key-2', reason: ErrorCodes.VALIDATION_ERROR },
+      { id: 'unknown-1', reason: ErrorCodes.AUTH_DEVICE_NOT_FOUND }
+    ])
+  })
+
+  it('never caches signer keys across requests: revoking or rotating a device key takes effect on the very next push', async () => {
+    // Request 1 succeeds and populates request-local key cache for DEVICE_A
+    const first = await push([await buildItem({ id: 'before-revoke', clock: { [DEVICE_A]: 1 } })])
+    expect(first.accepted).toEqual(['before-revoke'])
+
+    // Rotate DEVICE_A's stored public key in D1; next push signed with the old key must fail immediately
+    const rotated = (await crypto.subtle.generateKey({ name: 'Ed25519' }, true, [
+      'sign',
+      'verify'
+    ])) as CryptoKeyPair
+    harness.raw
+      .prepare('UPDATE devices SET auth_public_key = ? WHERE id = ?')
+      .run(await exportRawPublicKey(rotated.publicKey), DEVICE_A)
+
+    const afterRotate = await push([
+      await buildItem({ id: 'stale-key-item', clock: { [DEVICE_A]: 1 } })
+    ])
+    expect(afterRotate.accepted).toEqual([])
+    expect(afterRotate.rejected).toEqual([
+      { id: 'stale-key-item', reason: ErrorCodes.SYNC_INVALID_SIGNATURE }
+    ])
+
+    // Revoke DEVICE_B after a successful push; next push must fail immediately with AUTH_DEVICE_REVOKED
+    const bFirst = await push(
+      [
+        await buildItem({
+          id: 'b-before-revoke',
+          clock: { [DEVICE_B]: 1 },
+          signerDeviceId: DEVICE_B
+        })
+      ],
+      DEVICE_B
+    )
+    expect(bFirst.accepted).toEqual(['b-before-revoke'])
+
+    harness.raw.prepare('UPDATE devices SET revoked_at = ? WHERE id = ?').run(now(), DEVICE_B)
+
+    const bAfterRevoke = await push(
+      [
+        await buildItem({
+          id: 'b-after-revoke',
+          clock: { [DEVICE_B]: 1 },
+          signerDeviceId: DEVICE_B
+        })
+      ],
+      DEVICE_B
+    )
+    expect(bAfterRevoke.accepted).toEqual([])
+    expect(bAfterRevoke.rejected).toEqual([
+      { id: 'b-after-revoke', reason: ErrorCodes.AUTH_DEVICE_REVOKED }
+    ])
   })
 })

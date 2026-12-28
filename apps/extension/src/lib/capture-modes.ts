@@ -80,13 +80,52 @@ export function planStitch(opts: {
   }
 }
 
-// Encode bytes to a base64 data URL. Chunked to avoid blowing the call stack on
-// large screenshots when spreading into String.fromCharCode.
-export function bytesToDataUrl(bytes: Uint8Array, mime: string): string {
-  let binary = ''
-  const chunk = 0x8000
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
+const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+const BASE64_CODES = new Uint8Array(64)
+for (let i = 0; i < 64; i++) BASE64_CODES[i] = BASE64_ALPHABET.charCodeAt(i)
+const BASE64_PAD = 61 // '='
+const asciiDecoder = new TextDecoder('ascii')
+
+type Uint8ArrayWithToBase64 = Uint8Array & { toBase64?: () => string }
+
+// Encode bytes into standard RFC 4648 base64 via a flat byte lookup table +
+// TextDecoder('ascii'), avoiding per-chunk String.fromCharCode spread and btoa
+// ConsString flattening on multi-megabyte PDFs and stitched screenshots.
+export function encodeBase64(bytes: Uint8Array): string {
+  const len = bytes.length
+  if (len === 0) return ''
+  const out = new Uint8Array(Math.ceil(len / 3) * 4)
+  const fullEnd = len - (len % 3)
+  let o = 0
+  for (let i = 0; i < fullEnd; i += 3) {
+    const n = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2]
+    out[o++] = BASE64_CODES[(n >>> 18) & 63]
+    out[o++] = BASE64_CODES[(n >>> 12) & 63]
+    out[o++] = BASE64_CODES[(n >>> 6) & 63]
+    out[o++] = BASE64_CODES[n & 63]
   }
-  return `data:${mime};base64,${btoa(binary)}`
+  const rem = len - fullEnd
+  if (rem === 1) {
+    const n = bytes[fullEnd] << 16
+    out[o++] = BASE64_CODES[(n >>> 18) & 63]
+    out[o++] = BASE64_CODES[(n >>> 12) & 63]
+    out[o++] = BASE64_PAD
+    out[o++] = BASE64_PAD
+  } else if (rem === 2) {
+    const n = (bytes[fullEnd] << 16) | (bytes[fullEnd + 1] << 8)
+    out[o++] = BASE64_CODES[(n >>> 18) & 63]
+    out[o++] = BASE64_CODES[(n >>> 12) & 63]
+    out[o++] = BASE64_CODES[(n >>> 6) & 63]
+    out[o++] = BASE64_PAD
+  }
+  return asciiDecoder.decode(out)
+}
+
+// Encode bytes to a base64 data URL. Prefers native Uint8Array.prototype.toBase64
+// where available (Chrome 140+, Firefox 133+) and falls back to encodeBase64.
+export function bytesToDataUrl(bytes: Uint8Array, mime: string): string {
+  const nativeToBase64 = (bytes as Uint8ArrayWithToBase64).toBase64
+  const base64 =
+    typeof nativeToBase64 === 'function' ? nativeToBase64.call(bytes) : encodeBase64(bytes)
+  return `data:${mime};base64,${base64}`
 }

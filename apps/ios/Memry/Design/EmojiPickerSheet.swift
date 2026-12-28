@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import Synchronization
 
 // Icon & Emoji picker matching desktop's two-step flow:
 // - Default initializer: emoji-only (for surfaces without iconColor/HugeIcons).
@@ -48,21 +49,58 @@ struct EmojiCategory: Identifiable, Equatable, Sendable {
 }
 
 enum EmojiCatalog {
+    private struct Cache: Sendable {
+        var main: [EmojiCategory]?
+        var bundles: [URL: [EmojiCategory]] = [:]
+    }
+
+    private static let cache = Mutex(Cache())
+
     static func load(bundle: Bundle = .main) -> [EmojiCategory] {
-        guard let url = bundle.url(forResource: "emoji", withExtension: "json"),
-              let data = try? Data(contentsOf: url),
-              let raw = try? JSONDecoder().decode([RawCategory].self, from: data)
-        else {
+        let isMain = bundle === Bundle.main
+        if isMain {
+            if let cached = cache.withLock({ $0.main }) { return cached }
+        } else {
+            let url = bundle.bundleURL
+            if let cached = cache.withLock({ $0.bundles[url] }) { return cached }
+        }
+        let loaded = decode(bundle: bundle)
+        guard !loaded.isEmpty else { return [] }
+        if isMain {
+            cache.withLock { $0.main = loaded }
+        } else {
+            let url = bundle.bundleURL
+            cache.withLock { $0.bundles[url] = loaded }
+        }
+        return loaded
+    }
+
+    static func clearCache() {
+        cache.withLock {
+            $0.main = nil
+            $0.bundles.removeAll()
+        }
+    }
+
+    private static func decode(bundle: Bundle) -> [EmojiCategory] {
+        guard let url = bundle.url(forResource: "emoji", withExtension: "json") else {
             Log.interface.error("the emoji list could not be read")
             return []
         }
-        return raw.map { category in
-            EmojiCategory(
-                id: category.id,
-                entries: category.emojis.compactMap { pair in
-                    pair.count == 2 ? EmojiCategory.Entry(emoji: pair[0], searchText: pair[1]) : nil
-                }
-            )
+        do {
+            let data = try Data(contentsOf: url)
+            let raw = try JSONDecoder().decode([RawCategory].self, from: data)
+            return raw.map { category in
+                EmojiCategory(
+                    id: category.id,
+                    entries: category.emojis.compactMap { pair in
+                        pair.count == 2 ? EmojiCategory.Entry(emoji: pair[0], searchText: pair[1]) : nil
+                    }
+                )
+            }
+        } catch {
+            Log.interface.error("the emoji list could not be read")
+            return []
         }
     }
 

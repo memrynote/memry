@@ -65,10 +65,12 @@ impl Search {
         sort: NoteSort,
         ascending: bool,
     ) -> Result<TagNotes, StorageError> {
-        let files = self.index.read_blocking(note_stats::file_tags)?;
+        let index = self.index.clone();
         let tag = tag.to_owned();
         self.data.read_blocking(move |data| {
-            tag_reads::tagged(data, &files, &tag, descendants, sort, ascending)
+            index.read_blocking(|index| {
+                tag_reads::tagged_indexed(data, index, &tag, descendants, sort, ascending)
+            })
         })
     }
 
@@ -120,5 +122,14 @@ impl Search {
                 .map(|tag| definitions.get(&tag_key(tag)).map(|d| d.color.clone()))
                 .collect())
         })
+    }
+
+    /// Marks `note_stats.file_hash` stale for `note_id` without dropping its row or properties
+    /// ([`note_stats::filed_tags::clear_file_hash`]), after a file-only CLI write.
+    #[doc(hidden)]
+    pub fn clear_note_stats_hash(&self, note_id: &str) -> Result<bool, StorageError> {
+        let note_id = note_id.to_owned();
+        self.index
+            .call_blocking(move |index| note_stats::filed_tags::clear_file_hash(index, &note_id))
     }
 }

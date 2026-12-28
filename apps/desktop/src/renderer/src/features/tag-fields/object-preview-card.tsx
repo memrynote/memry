@@ -10,6 +10,7 @@ import { onNoteUpdated } from '@/services/notes-service'
 import { subscribeToEvents } from '@/services/tauri-event'
 import { rereadQueries } from '@/hooks/use-notes-query'
 import { getActiveLocale } from '@/lib/active-locale'
+import { getCachedDateTimeFormat } from '@/lib/time-format'
 import { ArrowUpRight, CheckSquare, Mail, Phone, Users, type AppIcon } from '@/lib/icons'
 import { ObjectAvatar, type ObjectLook } from './object-avatar'
 import { RelationTitles } from './relation-titles'
@@ -40,11 +41,14 @@ function lineIcon(field: ResolvedField, value: unknown): AppIcon {
   return field.type === 'relation' ? Users : CheckSquare
 }
 
+const SHORT_DATE_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+const SHORT_DATE_KEY = 'day=numeric&month=short'
+
 function shortDate(iso: string | null): string | null {
   if (!iso) return null
   const date = new Date(iso.length === 10 ? `${iso}T00:00:00` : iso)
   if (Number.isNaN(date.getTime())) return null
-  return new Intl.DateTimeFormat(getActiveLocale(), { month: 'short', day: 'numeric' }).format(date)
+  return getCachedDateTimeFormat(getActiveLocale(), SHORT_DATE_OPTIONS, SHORT_DATE_KEY).format(date)
 }
 
 export function ObjectPreviewBody({

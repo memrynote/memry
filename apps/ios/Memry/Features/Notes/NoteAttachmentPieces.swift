@@ -118,31 +118,85 @@ struct LocalImage: View {
     let path: URL
     let label: String
     let maxWidth: Double?
+    var reloadToken: Int = 0
+    var onDecodeFailure: (() -> Void)?
+
+    @Environment(\.displayScale) private var displayScale
+    @State private var loaded: (path: URL, maxPixels: Int, reloadToken: Int, image: UIImage?)?
+
+    private var maxPixels: Int {
+        Self.targetPixelSize(maxWidth: maxWidth, displayScale: displayScale)
+    }
+
+    static func targetPixelSize(maxWidth: Double?, displayScale: CGFloat) -> Int {
+        let targetPoints: CGFloat
+        if let maxWidth, maxWidth.isFinite, maxWidth > 0 {
+            targetPoints = min(CGFloat(maxWidth), Tokens.Size.reading)
+        } else {
+            targetPoints = Tokens.Size.reading
+        }
+        return ImageDownsampler.pixelSize(points: targetPoints, scale: displayScale)
+    }
+
+    private var currentImage: UIImage? {
+        if let loaded, loaded.path == path, loaded.maxPixels == maxPixels, loaded.reloadToken == reloadToken {
+            return loaded.image
+        }
+        return ImageThumbnailCache.shared.cached(url: path, maxPixelSize: maxPixels)
+    }
+
+    private var didFail: Bool {
+        if let loaded, loaded.path == path, loaded.maxPixels == maxPixels, loaded.reloadToken == reloadToken {
+            return loaded.image == nil
+        }
+        return false
+    }
 
     var body: some View {
-        if let image = UIImage(contentsOfFile: path.path(percentEncoded: false)) {
-            Group {
-                if LiveTextImage.isSupported {
-                    LiveTextImage(image: image, label: label)
-                } else {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .accessibilityLabel(label)
+        Group {
+            if let image = currentImage {
+                Group {
+                    if LiveTextImage.isSupported {
+                        LiveTextImage(image: image, label: label)
+                    } else {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .accessibilityLabel(label)
+                    }
                 }
+                .frame(maxWidth: maxWidth.map { CGFloat($0) } ?? .infinity)
+                .clipShape(.rect(cornerRadius: Tokens.Radius.card))
+            } else if didFail {
+                // The row says the bytes are here and they would not decode: a
+                // truncated write, or a format this platform does not read. Said
+                // plainly rather than drawn as an empty box.
+                AttachmentPlaceholder(
+                    symbol: "exclamationmark.triangle",
+                    label: label,
+                    detail: String(localized: "This picture could not be opened")
+                )
+            } else {
+                RoundedRectangle(cornerRadius: Tokens.Radius.card)
+                    .fill(Tokens.Canvas.surface.color)
+                    .frame(maxWidth: maxWidth.map { CGFloat($0) } ?? .infinity)
+                    .frame(height: 160)
             }
-            .frame(maxWidth: maxWidth.map { CGFloat($0) } ?? .infinity)
-            .clipShape(.rect(cornerRadius: Tokens.Radius.card))
-        } else {
-            // The row says the bytes are here and they would not decode: a
-            // truncated write, or a format this platform does not read. Said
-            // plainly rather than drawn as an empty box.
-            AttachmentPlaceholder(
-                symbol: "exclamationmark.triangle",
-                label: label,
-                detail: String(localized: "This picture could not be opened")
-            )
         }
+        .task(id: TaskKey(path: path, maxPixels: maxPixels, reloadToken: reloadToken)) {
+            let decoded = await ImageThumbnailCache.shared.load(url: path, maxPixelSize: maxPixels)
+            guard !Task.isCancelled else { return }
+            loaded = (path, maxPixels, reloadToken, decoded)
+            if decoded == nil {
+                onDecodeFailure?()
+            }
+        }
+    }
+
+    private struct TaskKey: Equatable {
+        let path: URL
+        let maxPixels: Int
+        let reloadToken: Int
     }
 }
 

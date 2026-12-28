@@ -53,6 +53,8 @@ pub use canonical::canonical_fragment;
 pub use errors::CrdtError;
 pub use lifecycle::{DocumentLifecycle, DocumentState, LifecycleConfig};
 pub use registry::{Document, DocumentRegistry, NOTE_DOC_ROOTS, client_id_from_device_id};
+#[doc(hidden)]
+pub use resident::read_replays;
 pub use snapshots::{Refusal, SnapshotGate, SnapshotOutcome, SnapshotPusher, SnapshotSealer};
 pub use text_extract::{BODY_FRAGMENT, extract_text};
 pub use update_log::{Namespace, SnapshotRow, UpdateRow};

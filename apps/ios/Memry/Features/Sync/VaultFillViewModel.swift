@@ -73,6 +73,13 @@ final class VaultFillViewModel {
     /// and never called once, and spec-defect 136 is the sixth.
     let filler: any VaultFilling
 
+    /// `true` while `RegistryNotice` above the opened vault is already
+    /// explaining a transient network/server outage (#8099).
+    private(set) var registryOutage: Bool
+    /// Set when `registryOutage` clears while `firstSync` is still in flight
+    /// so a stale transient failure retries once instead of stranding the user.
+    private var retryOnTransientFailure = false
+
     private var hasRun = false
     /// Set by the scene. The drain asks for a round only while it is true.
     private var isForeground = true
@@ -107,9 +114,11 @@ final class VaultFillViewModel {
 
     init(
         filler: any VaultFilling,
+        registryOutage: Bool = false,
         pause: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.filler = filler
+        self.registryOutage = registryOutage
         self.pause = pause
     }
 
@@ -191,6 +200,25 @@ final class VaultFillViewModel {
     func retry() async {
         guard case .failed = phase else { return }
         await run()
+    }
+
+    /// Updates whether `RegistryNotice` is currently explaining a transient
+    /// outage above the vault. When that outage clears, a first sync that had
+    /// failed (or is still failing) for the same outage retries automatically (#8099).
+    func setRegistryOutage(_ active: Bool) async {
+        let cleared = registryOutage && !active
+        registryOutage = active
+        if active {
+            retryOnTransientFailure = false
+            return
+        }
+        guard cleared else { return }
+        if case .filling = phase {
+            retryOnTransientFailure = true
+            return
+        }
+        guard case let .failed(error) = phase, Self.isTransientOutage(error) else { return }
+        await retry()
     }
 
     /// The scene's phase, from the vault scope. The background cancels the
@@ -286,6 +314,7 @@ final class VaultFillViewModel {
     }
 
     private func run() async {
+        retryOnTransientFailure = false
         phase = .filling(nil)
         hear()
         let start = ContinuousClock.now
@@ -302,6 +331,11 @@ final class VaultFillViewModel {
         } catch {
             let mapped = ErrorMapping.userFacing(error)
             Log.sync.error("a first sync did not finish", .code(mapped.code))
+            if retryOnTransientFailure, !registryOutage, Self.isTransientOutage(mapped) {
+                retryOnTransientFailure = false
+                await run()
+                return
+            }
             phase = .failed(mapped)
             quietTask?.cancel()
         }

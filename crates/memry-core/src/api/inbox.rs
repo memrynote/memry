@@ -63,6 +63,11 @@ impl Inbox {
             Ok((records(items), total))
         })
     }
+
+    /// Ids of active link captures still `pending` or `processing` ([`inbox::unfetched_link_ids`]).
+    pub fn unfetched_link_ids(&self) -> Result<Vec<String>, StorageError> {
+        self.db.read_blocking(inbox::unfetched_link_ids)
+    }
 }
 
 #[uniffi::export]

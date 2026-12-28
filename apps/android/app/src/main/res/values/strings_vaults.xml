@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Vault labels -->
+    <string name="vaults_unnamed">Unnamed vault</string>
+    <string name="vaults_blank_name">Vault with a blank name</string>
+
+    <!-- Vault selection phases -->
+    <string name="vaults_loading">Looking for your vaults</string>
+    <string name="vaults_opening">Opening %1$s</string>
+    <string name="vaults_choose_title">Choose a vault</string>
+    <string name="vaults_choose_detail">This account holds more than one. Memry opens the one you pick on this device.</string>
+    <string name="vaults_open_click_label">Opens this vault on this device.</string>
+    <string name="vaults_empty_title">Your vault could not be opened</string>
+    <string name="vaults_offline_title">Connect to the internet to load your vaults</string>
+    <string name="vaults_offline_detail">This device has no vault yet. Memry needs a connection to download one the first time.</string>
+    <string name="vaults_unreadable_title">Your vaults could not be loaded</string>
+    <string name="vaults_failed_title">%1$s could not be opened</string>
+    <string name="vaults_try_again">Try again</string>
+    <string name="vaults_checking">Checking…</string>
+    <string name="vaults_choose_another">Choose another vault</string>
+
+    <!-- Session expiry and removed vault -->
+    <string name="vaults_session_expired">Your session has expired.</string>
+    <string name="vaults_sign_in_again">Sign in again</string>
+    <string name="vaults_removed_detail">That vault was removed from your account. Its copy stays on this device.</string>
+    <string name="vaults_removed_dismiss">Dismiss</string>
+
+    <!-- Local vault limit decision -->
+    <string name="vaults_local_prompt_title">“%1$s” isn’t in your account</string>
+    <string name="vaults_local_prompt_detail_named_plan">The “%1$s” vault on this device has notes that aren’t in your account. Your %2$s plan syncs %3$s, and “%4$s” already uses it. Nothing leaves this device until you choose.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">The “%1$s” vault on this device has notes that aren’t in your account. Your plan syncs %2$s, and “%3$s” already uses it. Nothing leaves this device until you choose.</string>
+    <string name="vaults_local_prompt_detail_no_billing">The “%1$s” vault on this device has notes that aren’t in your account. Your plan has no room for another synced vault. Nothing leaves this device until you choose.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">1 vault</item>
+        <item quantity="other">%1$d vaults</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Merge into “%1$s”</string>
+    <string name="vaults_local_prompt_merge_detail">Its notes move into “%1$s” and sync to your other devices.</string>
+    <string name="vaults_local_prompt_keep">Keep on this device</string>
+    <string name="vaults_local_prompt_keep_detail">It stays here and doesn’t sync. Switch to it from the vault switcher.</string>
+    <string name="vaults_local_prompt_plans">See plans with more vaults</string>
+    <string name="vaults_local_prompt_not_now">Not now</string>
+    <string name="vaults_local_card_detail">This vault stays on this device. Your %1$s plan syncs %2$s, and it is in use.</string>
+    <string name="vaults_plans_sheet_title">Plans with more vaults</string>
+    <string name="vaults_plans_sheet_detail">Manage your plan in Settings once plans are available in this build, or on memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Done</string>
+</resources>

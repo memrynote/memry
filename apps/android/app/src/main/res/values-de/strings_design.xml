@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Zurück</string>
+    <string name="design_continue_with_google">Mit Google fortfahren</string>
+    <string name="design_or">ODER</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Symbol</string>
+    <string name="design_emoji_remove">Entfernen</string>
+    <string name="design_emoji_search_placeholder">Emoji suchen</string>
+    <string name="design_emoji_clear_search">Suche löschen</string>
+    <string name="design_emoji_no_results">Keine Emojis für „%1$s“.</string>
+    <string name="design_emoji_category_people">Smileys &amp; Personen</string>
+    <string name="design_emoji_category_nature">Tiere &amp; Natur</string>
+    <string name="design_emoji_category_foods">Essen &amp; Trinken</string>
+    <string name="design_emoji_category_activity">Aktivität</string>
+    <string name="design_emoji_category_places">Reisen &amp; Orte</string>
+    <string name="design_emoji_category_objects">Objekte</string>
+    <string name="design_emoji_category_symbols">Symbole</string>
+    <string name="design_emoji_category_flags">Flaggen</string>
+    <string name="design_undo">Rückgängig</string>
+    <string name="design_done">Fertig</string>
+    <string name="design_icon_tab_emoji">Emoji</string>
+    <string name="design_icon_tab_icons">Symbole</string>
+    <string name="design_icon_search_placeholder">Symbole durchsuchen</string>
+    <string name="design_icon_no_results">Keine Symbole für „%1$s“ gefunden.</string>
+    <string name="design_icon_background_title">Hintergrundfarbe</string>
+    <string name="design_icon_change_background">Hintergrundfarbe ändern</string>
+    <string name="design_icon_remove">Symbol entfernen</string>
+    <string name="design_icon_color_default">Standardgrau</string>
+    <string name="design_icon_color_coral">Koralle</string>
+    <string name="design_icon_color_pink">Rosa</string>
+    <string name="design_icon_color_orchid">Orchidee</string>
+    <string name="design_icon_color_purple">Lila</string>
+    <string name="design_icon_color_indigo">Indigo</string>
+    <string name="design_icon_color_cobalt">Kobalt</string>
+    <string name="design_icon_color_blue">Blau</string>
+    <string name="design_icon_color_sky">Himmelblau</string>
+    <string name="design_icon_color_cyan">Cyan</string>
+    <string name="design_icon_color_teal">Petrol</string>
+    <string name="design_icon_color_emerald">Smaragd</string>
+    <string name="design_icon_color_green">Grün</string>
+    <string name="design_icon_color_lime">Limette</string>
+    <string name="design_icon_color_yellow">Gelb</string>
+    <string name="design_icon_color_amber">Bernstein</string>
+    <string name="design_icon_color_orange">Orange</string>
+    <string name="design_icon_color_red">Rot</string>
+</resources>

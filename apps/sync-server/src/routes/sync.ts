@@ -5,6 +5,7 @@ import { z } from 'zod'
 import {
   CRDT_MANIFEST_PAGE_LIMIT,
   CrdtSnapshotBaseRevisionSchema,
+  CrdtSnapshotBatchPullRequestSchema,
   CrdtSnapshotCoversThroughSchema,
   PullRequestSchema,
   RecordPushEnvelopeSchema,
@@ -57,20 +58,26 @@ import { captureBusinessEvent, safeWaitUntil, waitUntilCaptured } from '../servi
 import { recordFirstSync, updateDevice } from '../services/device'
 import { getStorageBreakdown } from '../services/storage'
 import {
+  CRDT_UPDATE_BATCH_MAX_NOTES,
+  CRDT_UPDATE_BATCH_MAX_TOTAL_UPDATES,
+  CRDT_UPDATE_BATCH_MAX_UPDATES_PER_NOTE,
   storeUpdatesWithCursor,
+  storeUpdatesBatch,
   getUpdates,
   getBatchUpdates,
   getSnapshotMeta,
   storeSnapshot,
   storeSnapshotBatch,
   getSnapshot,
+  getSnapshotBatch,
   pruneUpdatesBeforeSnapshot,
   pruneUpdatesBeforeSnapshotBatch,
   type SnapshotBatchOutcome,
-  type SnapshotClaim
+  type SnapshotClaim,
+  type UpdateBatchOutcome
 } from '../services/crdt'
 import { getCrdtManifestPage } from '../services/crdt-manifest'
-import { enqueuePackCompaction } from '../services/pack-queue'
+import { enqueuePackCompaction, shouldEnqueuePackNudge } from '../services/pack-queue'
 import { PACK_PURGE_RETRY_DELAY_SECONDS } from '../services/pack-replaced-objects'
 import { listPacks } from '../services/pack-list'
 import { resolveR2PresignConfig } from '../services/r2-presign'
@@ -358,10 +365,14 @@ const manifestRateLimit = createRateLimiter({
   getElevatedLimits: bootstrapRateLimitElevation
 })
 
+// Per device, like sync_push and crdt_*: a reconnect wave across a multi-device
+// account (network flap or deploy restart) must not let devices starve each other
+// while still rate-limiting a single misbehaving client.
 const wsRateLimit = createRateLimiter({
   keyPrefix: 'sync_ws',
   maxRequests: 15,
-  windowSeconds: 60
+  windowSeconds: 60,
+  identifier: deviceIdentifier
 })
 
 sync.get('/ws', wsRateLimit, async (c) => {
@@ -580,13 +591,20 @@ const handleRecordPush = async (c: Context<AppContext>): Promise<Response> => {
       last_sync_at: Math.floor(Date.now() / 1000)
     })
     // Pack compaction nudge (#1839): AFTER the commit above (a failed enqueue
-    // must never fail an already-committed push). Best-effort via waitUntil —
-    // at-least-once delivery + idempotent core make duplicates harmless, and
-    // a lost message only delays packing until the next nudge or backfill.
-    waitUntilCaptured(c, enqueuePackCompaction(c.env, { userId, vaultId }), {
-      source: 'PackQueue',
-      action: 'pack_enqueue_failed'
-    })
+    // must never fail an already-committed push). Coalesced so single-item
+    // pushes do not wake the consumer for no-op `not_ready` checks; every
+    // write still stamps `pack_backfill_dirty` so tails compact on cron.
+    if (
+      shouldEnqueuePackNudge({
+        itemCount: result.accepted.length,
+        maxCursor: result.maxCursor
+      })
+    ) {
+      waitUntilCaptured(c, enqueuePackCompaction(c.env, { userId, vaultId }), {
+        source: 'PackQueue',
+        action: 'pack_enqueue_failed'
+      })
+    }
     // The body purge left pack objects due (protocol 08 §8.13): this delayed
     // message retries their deletion.
     if (result.purgeRetry) {
@@ -838,6 +856,28 @@ const CrdtPushSchema = z.object({
   updates: z.array(z.string().max(MAX_UPDATE_BYTES * 2)).max(100)
 })
 
+const CrdtUpdateBatchPushSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        noteId: NoteIdSchema,
+        updates: z.array(z.unknown())
+      })
+    )
+    .min(1)
+    .max(CRDT_UPDATE_BATCH_MAX_NOTES)
+    .refine(
+      (arr) => new Set(arr.map((item) => item.noteId)).size === arr.length,
+      'Duplicate noteIds are not allowed'
+    )
+    .refine(
+      (arr) =>
+        arr.reduce((sum, item) => sum + item.updates.length, 0) <=
+        CRDT_UPDATE_BATCH_MAX_TOTAL_UPDATES,
+      `Batch exceeds maximum of ${CRDT_UPDATE_BATCH_MAX_TOTAL_UPDATES} total updates`
+    )
+})
+
 const CrdtSnapshotPushSchema = z.object({
   noteId: NoteIdSchema,
   snapshot: z.string(),
@@ -963,6 +1003,145 @@ const handleCrdtUpdatePush = async (c: Context<AppContext>): Promise<Response> =
   })
 
   return c.json({ sequences })
+}
+
+/**
+ * POST /sync/crdt/updates/push-batch.
+ *
+ * Batched sibling of `POST /sync/crdt/updates` for up to 50 distinct documents:
+ * same per-update & per-document bounds, `#2296` hash dedup, atomic storage
+ * reservation, monotonic per-note `sequence_num`, dirty-pack stamping, and one
+ * DO batch `/broadcast` across all notes that inserted new rows. Answers 200
+ * with per-note `results` in request order so one invalid/oversized note never
+ * fails or falsely acks sibling notes.
+ */
+const handleCrdtUpdateBatchPush = async (c: Context<AppContext>): Promise<Response> => {
+  const userId = c.get('userId')!
+  const deviceId = c.get('deviceId')!
+  const vaultId = c.get('vaultId')!
+  const endpoint = getRequestPath(c)
+  const startedAt = Date.now()
+  const body: unknown = await c.req.json()
+  const parsed = parseTransportRequest(CrdtUpdateBatchPushSchema, body, {
+    transport: 'crdt',
+    endpoint,
+    label: 'CRDT updates batch request'
+  })
+
+  const results = Array.from<UpdateBatchOutcome | undefined>({ length: parsed.items.length })
+  const decoded: Array<{ index: number; noteId: string; updates: ArrayBuffer[] }> = []
+
+  parsed.items.forEach((entry, index) => {
+    try {
+      if (entry.updates.length > CRDT_UPDATE_BATCH_MAX_UPDATES_PER_NOTE) {
+        const message = `Too many updates for note (max ${CRDT_UPDATE_BATCH_MAX_UPDATES_PER_NOTE})`
+        logSyncValidationFailure({ transport: 'crdt', endpoint, issue: message })
+        throw new AppError(ErrorCodes.VALIDATION_ERROR, message, 400)
+      }
+      const buffers: ArrayBuffer[] = []
+      for (const rawUpdate of entry.updates) {
+        if (typeof rawUpdate !== 'string' || rawUpdate.length > MAX_UPDATE_BYTES * 2) {
+          const message = 'Invalid CRDT update payload'
+          logSyncValidationFailure({ transport: 'crdt', endpoint, issue: message })
+          throw new AppError(ErrorCodes.VALIDATION_ERROR, message, 400)
+        }
+        buffers.push(decodeCrdtPayload(rawUpdate, endpoint, 'Individual update exceeds 5MB limit'))
+      }
+      decoded.push({ index, noteId: entry.noteId, updates: buffers })
+    } catch (error) {
+      results[index] = {
+        noteId: entry.noteId,
+        accepted: false,
+        reason: error instanceof AppError ? error.code : ErrorCodes.INTERNAL_ERROR
+      }
+    }
+  })
+
+  const totalBytes = decoded.reduce(
+    (sum, entry) => sum + entry.updates.reduce((noteSum, buf) => noteSum + buf.byteLength, 0),
+    0
+  )
+  const totalUpdateCount = decoded.reduce((sum, entry) => sum + entry.updates.length, 0)
+
+  let outcomes: UpdateBatchOutcome[] = []
+  if (decoded.length > 0) {
+    try {
+      outcomes = await storeUpdatesBatch(
+        c.env.DB,
+        userId,
+        vaultId,
+        deviceId,
+        decoded.map(({ noteId, updates }) => ({ noteId, updates })),
+        c.get('client') ?? null
+      )
+    } catch (error) {
+      if (error instanceof AppError && error.code === ErrorCodes.STORAGE_QUOTA_EXCEEDED) {
+        logCrdtTraffic({
+          endpoint,
+          event: 'updates_rejected',
+          noteCount: decoded.length,
+          updateCount: totalUpdateCount,
+          totalBytes,
+          latencyMs: Date.now() - startedAt,
+          reason: error.code
+        })
+      }
+      throw error
+    }
+    decoded.forEach((entry, position) => {
+      results[entry.index] = outcomes[position]
+    })
+  }
+
+  const broadcastTargets = outcomes.filter(
+    (outcome): outcome is Extract<UpdateBatchOutcome, { accepted: true }> & { cursor: number } =>
+      outcome.accepted === true && outcome.cursor !== undefined
+  )
+
+  if (broadcastTargets.length > 0) {
+    const doId = c.env.USER_SYNC_STATE.idFromName(userId)
+    const stub = c.env.USER_SYNC_STATE.get(doId)
+    waitUntilCaptured(
+      c,
+      stub.fetch(
+        new Request(new URL('/broadcast', c.req.url), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            excludeDeviceId: deviceId,
+            vaultId,
+            messages: broadcastTargets.map((outcome) => ({
+              type: 'crdt_updated',
+              noteId: outcome.noteId,
+              cursor: outcome.cursor
+            }))
+          })
+        })
+      ),
+      { source: 'UserSyncState', action: 'crdt_update_broadcast_failed' }
+    )
+  }
+
+  const acceptedOutcomes = outcomes.filter((outcome) => outcome.accepted === true)
+  logCrdtTraffic({
+    endpoint,
+    event: 'updates_stored',
+    noteCount: acceptedOutcomes.length,
+    updateCount: acceptedOutcomes.reduce((sum, outcome) => sum + outcome.sequences.length, 0),
+    totalBytes,
+    latencyMs: Date.now() - startedAt
+  })
+
+  return c.json({
+    results: results.map(
+      (outcome, index) =>
+        outcome ?? {
+          noteId: parsed.items[index].noteId,
+          accepted: false,
+          reason: ErrorCodes.INTERNAL_ERROR
+        }
+    )
+  })
 }
 
 const handleCrdtUpdatePull = async (c: Context<AppContext>): Promise<Response> => {
@@ -1158,11 +1337,19 @@ const handleCrdtSnapshotPush = async (c: Context<AppContext>): Promise<Response>
   if (!claim) await pruneUpdatesBeforeSnapshot(c.env.DB, userId, vaultId, parsed.noteId)
 
   // Snapshot pushes are pack candidates too (#1839): nudge after the store +
-  // prune settle, best-effort, same reasoning as the record push path.
-  waitUntilCaptured(c, enqueuePackCompaction(c.env, { userId, vaultId }), {
-    source: 'PackQueue',
-    action: 'pack_enqueue_failed'
-  })
+  // prune settle, coalesced on cursor stride or payload size.
+  if (
+    shouldEnqueuePackNudge({
+      itemCount: 1,
+      maxCursor: result.cursor,
+      bytes: snapshotBytes.byteLength
+    })
+  ) {
+    waitUntilCaptured(c, enqueuePackCompaction(c.env, { userId, vaultId }), {
+      source: 'PackQueue',
+      action: 'pack_enqueue_failed'
+    })
+  }
 
   // A snapshot is a body write like any other and has to wake the peers the way
   // an incremental does. It is not a duplicate of the update path: a device that
@@ -1343,38 +1530,54 @@ const handleCrdtSnapshotBatchPush = async (c: Context<AppContext>): Promise<Resp
         .map((outcome) => ({ noteId: outcome.noteId, sequenceNum: outcome.sequenceNum }))
     )
 
-    // One nudge for the whole batch — the queue message is per (user, vault),
-    // so fifty of them would be fifty copies of the same work.
-    waitUntilCaptured(c, enqueuePackCompaction(c.env, { userId, vaultId }), {
-      source: 'PackQueue',
-      action: 'pack_enqueue_failed'
-    })
+    // One nudge for the whole batch — coalesced via shouldEnqueuePackNudge so
+    // bulk snapshot uploads pack promptly while 1-note batches wait for stride.
+    let maxSnapshotCursor: number | undefined
+    for (const outcome of accepted) {
+      if (
+        outcome.cursor !== undefined &&
+        (maxSnapshotCursor === undefined || outcome.cursor > maxSnapshotCursor)
+      ) {
+        maxSnapshotCursor = outcome.cursor
+      }
+    }
+    if (
+      shouldEnqueuePackNudge({
+        itemCount: accepted.length,
+        maxCursor: maxSnapshotCursor,
+        bytes: totalBytes
+      })
+    ) {
+      waitUntilCaptured(c, enqueuePackCompaction(c.env, { userId, vaultId }), {
+        source: 'PackQueue',
+        action: 'pack_enqueue_failed'
+      })
+    }
 
     // Same reasoning and same ordering as the single-note path: peers are told
-    // only after the stores AND the prune settle, one `crdt_updated` per note so
-    // the message shape older clients parse is unchanged. Best-effort — the
-    // writes are already durable, so a failed broadcast must not ask the client
-    // to push fifty snapshots again.
+    // only after the stores AND the prune settle, delivered in a single DO
+    // /broadcast fetch that emits one `crdt_updated` frame per note so the
+    // WebSocket message shape older clients parse is unchanged. Best-effort —
+    // the writes are already durable, so a failed broadcast must not ask the
+    // client to push fifty snapshots again.
     const doId = c.env.USER_SYNC_STATE.idFromName(userId)
     const stub = c.env.USER_SYNC_STATE.get(doId)
     waitUntilCaptured(
       c,
-      Promise.all(
-        accepted.map((outcome) =>
-          stub.fetch(
-            new Request(new URL('/broadcast', c.req.url), {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                excludeDeviceId: deviceId,
-                vaultId,
-                type: 'crdt_updated',
-                noteId: outcome.noteId,
-                cursor: outcome.cursor
-              })
-            })
-          )
-        )
+      stub.fetch(
+        new Request(new URL('/broadcast', c.req.url), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            excludeDeviceId: deviceId,
+            vaultId,
+            messages: accepted.map((outcome) => ({
+              type: 'crdt_updated',
+              noteId: outcome.noteId,
+              ...(outcome.cursor !== undefined ? { cursor: outcome.cursor } : {})
+            }))
+          })
+        })
       ),
       { source: 'UserSyncState', action: 'crdt_snapshot_broadcast_failed' }
     )
@@ -1444,14 +1647,68 @@ const handleCrdtSnapshotPull = async (c: Context<AppContext>): Promise<Response>
   })
 }
 
+const handleCrdtSnapshotBatchPull = async (c: Context<AppContext>): Promise<Response> => {
+  const userId = c.get('userId')!
+  const vaultId = c.get('vaultId')!
+  const endpoint = getRequestPath(c)
+  const startedAt = Date.now()
+  const body: unknown = await c.req.json()
+  const parsed = parseTransportRequest(CrdtSnapshotBatchPullRequestSchema, body, {
+    transport: 'crdt',
+    endpoint,
+    label: 'CRDT snapshot batch pull request'
+  })
+
+  const result = await getSnapshotBatch(c.env.DB, c.env.STORAGE, userId, vaultId, parsed.noteIds)
+
+  const snapshots: Record<
+    string,
+    {
+      snapshot: string
+      sequenceNum: number
+      signerDeviceId: string
+      revision: string
+    } | null
+  > = {}
+  let totalBytes = 0
+  for (const [noteId, entry] of Object.entries(result.snapshots)) {
+    if (!entry) {
+      snapshots[noteId] = null
+      continue
+    }
+    totalBytes += entry.snapshotData.byteLength
+    snapshots[noteId] = {
+      snapshot: safeBase64Encode(entry.snapshotData),
+      sequenceNum: entry.sequenceNum,
+      signerDeviceId: entry.signerDeviceId,
+      revision: entry.revision
+    }
+  }
+
+  logCrdtTraffic({
+    endpoint,
+    event: 'snapshot_fetched',
+    noteCount: Object.keys(snapshots).length,
+    totalBytes,
+    latencyMs: Date.now() - startedAt
+  })
+
+  return c.json({
+    snapshots,
+    ...(result.truncated ? { truncated: true } : {})
+  })
+}
+
 const crdtSync = new Hono<AppContext>()
 
 crdtSync.post('/updates', crdtPushRateLimit, handleCrdtUpdatePush)
+crdtSync.post('/updates/push-batch', crdtPushRateLimit, handleCrdtUpdateBatchPush)
 crdtSync.get('/updates', crdtPullRateLimit, handleCrdtUpdatePull)
 crdtSync.post('/updates/batch', crdtBatchPullRateLimit, handleCrdtBatchPull)
 crdtSync.get('/manifest', crdtManifestRateLimit, handleCrdtManifest)
 crdtSync.post('/snapshot', crdtPushRateLimit, handleCrdtSnapshotPush)
 crdtSync.post('/snapshot/batch', crdtPushRateLimit, handleCrdtSnapshotBatchPush)
+crdtSync.post('/snapshots/batch', crdtBatchPullRateLimit, handleCrdtSnapshotBatchPull)
 crdtSync.get('/snapshot/:noteId', crdtPullRateLimit, handleCrdtSnapshotPull)
 
 sync.route('/crdt', crdtSync)

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">Alles, was du denkst, an einem ruhigen Ort.</string>
+    <string name="onboarding_welcome_detail">Notizen, Aufgaben und Journale, die dir gehören. Kein Konto nötig – schreib einfach los auf diesem Gerät.</string>
+    <string name="onboarding_welcome_get_started">Los geht\'s</string>
+    <string name="onboarding_welcome_continue">Weiter</string>
+    <string name="onboarding_welcome_sign_in">Schon ein Konto? Anmelden</string>
+    <string name="onboarding_welcome_open_source">Memry ist Open Source. Lies den Code jederzeit.</string>
+    <string name="onboarding_trust_title">So schützt Memry deine Privatsphäre</string>
+    <string name="onboarding_trust_detail">Drei Dinge, die du vor dem Start wissen solltest.</string>
+    <string name="onboarding_fact_encrypted_title">Verschlüsselt, bevor es das Gerät verlässt</string>
+    <string name="onboarding_fact_encrypted_detail">Dein Schlüssel erreicht nie unsere Server, daher können wir keine einzige Notiz lesen.</string>
+    <string name="onboarding_fact_offline_title">Funktioniert ohne Netz</string>
+    <string name="onboarding_fact_offline_detail">Alles wird zuerst auf diesem Gerät gespeichert. Die Synchronisierung holt auf, sobald du wieder online bist.</string>
+    <string name="onboarding_fact_sync_title">Synchronisieren, wenn du willst</string>
+    <string name="onboarding_fact_sync_detail">Füge jederzeit ein Konto hinzu, um alle deine Geräte synchron zu halten.</string>
+    <string name="onboarding_choice_title">Wie möchtest du beginnen?</string>
+    <string name="onboarding_choice_detail">Starte kostenlos auf diesem Gerät oder bring deinen vorhandenen Tresor mit.</string>
+    <string name="onboarding_choice_local_title">Auf diesem Gerät starten</string>
+    <string name="onboarding_choice_free_badge">KOSTENLOS</string>
+    <string name="onboarding_choice_local_detail">Kein Konto, keine E-Mail. Deine Notizen bleiben genau hier.</string>
+    <string name="onboarding_choice_sync_title">Anmelden und synchronisieren</string>
+    <string name="onboarding_choice_sync_detail">Mach auf deinen anderen Geräten dort weiter, wo du aufgehört hast. Ende-zu-Ende-verschlüsselt.</string>
+    <string name="onboarding_choice_start_writing">Losschreiben</string>
+    <string name="onboarding_choice_continue">Weiter</string>
+    <string name="onboarding_choice_footnote">Aktiviere die Synchronisierung später in den Einstellungen – es geht nichts verloren.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

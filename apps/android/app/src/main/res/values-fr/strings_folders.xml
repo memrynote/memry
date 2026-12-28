@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Dossier sans nom</string>
+    <string name="folders_view_options">Options d\'affichage</string>
+    <string name="folders_sort_by">Trier par</string>
+    <string name="folders_group_by">Regrouper par</string>
+    <string name="folders_group_none">Aucune</string>
+    <string name="folders_group_date">Date</string>
+    <string name="folders_bucket_today">Aujourd\'hui</string>
+    <string name="folders_bucket_yesterday">Hier</string>
+    <string name="folders_bucket_previous_week">7 jours précédents</string>
+    <string name="folders_bucket_previous_month">30 jours précédents</string>
+    <string name="folders_bucket_older">Plus ancien</string>
+    <string name="folders_bucket_undated">Aucune date</string>
+    <string name="folders_empty_title">Ce dossier est vide</string>
+    <string name="folders_empty_body">Il ne contient ni notes ni dossiers sur cet appareil.</string>
+    <string name="folders_missing_title">Ce dossier n\'est pas dans ce coffre</string>
+    <string name="folders_missing_body">Il a peut-être été supprimé, ou cet appareil n\'en a aucune trace.</string>
+    <string name="folders_name_field_label">Nom</string>
+    <string name="folders_new_inside_place">Dans %1$s.</string>
+    <string name="folders_rename_dialog_title">Renommer le dossier</string>
+    <string name="folders_action_expand_subfolders">Déplier les sous-dossiers</string>
+    <string name="folders_action_collapse_subfolders">Replier les sous-dossiers</string>
+    <string name="folders_action_move_to">Déplacer le dossier vers</string>
+    <string name="folders_action_delete">Supprimer le dossier</string>
+    <string name="folders_delete_dialog_title">Supprimer « %1$s » ?</string>
+    <string name="folders_delete_empty_message">Elle disparaît de tous les appareils de ce compte.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">Sa %1$d note part avec lui, sur tous les appareils de ce compte.</item>
+        <item quantity="many">Ses %1$d notes partent avec lui, sur tous les appareils de ce compte.</item>
+        <item quantity="other">Ses %1$d notes partent avec lui, sur tous les appareils de ce compte.</item>
+    </plurals>
+</resources>

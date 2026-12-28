@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use crate::api::errors::StorageError;
 use crate::api::vault::Vault;
 use crate::domain::embedding_input::query_input;
-use crate::domain::search::semantic::{SemanticHit, nearest, wants_semantic};
+use crate::domain::search::semantic::{SemanticHit, nearest_in, wants_semantic};
 use crate::seams::reachability::{Reachability, Reachable};
 use crate::seams::transport::Transport;
 use crate::semantic::download::{self, DownloadEnd, DownloadError};
@@ -111,7 +111,7 @@ impl SemanticSearch {
     pub fn status(&self, vault: Arc<Vault>) -> SemanticStatus {
         let total_notes = vault
             .db_handle()
-            .call_blocking(|conn| live_note_count(conn))
+            .read_blocking(live_note_count)
             .unwrap_or_else(|error| {
                 eprintln!("memry-core: semantic status could not count notes: {error}");
                 0
@@ -285,7 +285,7 @@ impl SemanticSearch {
         let key = self.model.manifest().vector_key;
         let hits = self
             .with_vectors(vault_dir, |conn| {
-                nearest(&vector, VectorStore::new(conn).scan(key)?)
+                nearest_in(&VectorStore::new(conn), key, &vector)
             })
             .map(Option::unwrap_or_default)
             .unwrap_or_else(|error| {

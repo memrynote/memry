@@ -16,10 +16,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@memry/i18n/renderer', () => ({ useT: () => ({ t: mocks.t }) }))
 
 vi.mock('@/agent-chat/agent-context', () => ({
-  useAgentOptional: () => ({
-    state: { pendingApprovals: mocks.pendingApprovals },
-    approveTool: mocks.approveTool
-  })
+  useAgentApprovalsOptional: () => mocks.pendingApprovals,
+  useAgentActionsOptional: () => ({ approveTool: mocks.approveTool })
 }))
 
 vi.mock('@/lib/save-registry', () => ({ flushAllPendingSaves: async () => undefined }))

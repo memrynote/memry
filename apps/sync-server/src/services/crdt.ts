@@ -2,6 +2,7 @@ import type { NoteBodyChange } from '@memry/contracts/sync-api'
 import { getBlob } from './blob'
 import type { FeedSourceBuilder } from './change-feed'
 import { reserveCursors } from './cursor'
+import { markPackKindDirty } from './pack-dirty'
 import { adjustStorageUsed, reserveStorage } from './quota'
 import type { ClientIdentity } from '../lib/client-identity'
 import { safeBase64Encode } from '../lib/encoding'
@@ -194,7 +195,9 @@ export const storeUpdatesWithCursor = async (
 
   let results: D1Result[]
   try {
-    results = await db.batch(cursors.batch(statements))
+    results = await db.batch(
+      cursors.batch([...statements, markPackKindDirty(db, { userId, vaultId }, 'crdt_update', now)])
+    )
   } catch (error) {
     await refundReservation(db, userId, reservedBytes, {
       operation: 'storeUpdates',
@@ -204,7 +207,8 @@ export const storeUpdatesWithCursor = async (
     throw error
   }
 
-  const writeResults = results.slice(results.length - statements.length)
+  // Reserve cursors occupies slots 0..1, followed by `statements`, then the dirty mark.
+  const writeResults = results.slice(2, 2 + statements.length)
   let storedBytes = 0
   let cursor: number | undefined
   const sequences = updates.map((update, position) => {
@@ -499,6 +503,15 @@ export const getBatchUpdates = async (
 }
 
 export {
+  CRDT_UPDATE_BATCH_MAX_NOTES,
+  CRDT_UPDATE_BATCH_MAX_TOTAL_UPDATES,
+  CRDT_UPDATE_BATCH_MAX_UPDATES_PER_NOTE,
+  storeUpdatesBatch,
+  type UpdateBatchInput,
+  type UpdateBatchOutcome
+} from './crdt-updates-batch'
+
+export {
   storeSnapshot,
   storeSnapshotBatch,
   type SnapshotBatchInput,
@@ -556,6 +569,173 @@ export const getSnapshot = async (
     signerDeviceId: row.signer_device_id,
     revision: coalesceRevision(row)
   }
+}
+
+/** Raw snapshot bytes one `POST /sync/crdt/snapshots/batch` response may carry. */
+export const CRDT_SNAPSHOT_BATCH_BYTE_BUDGET = 8 * 1024 * 1024
+
+/** Bounded parallel R2 reads per snapshot batch invocation. */
+const R2_SNAPSHOT_BATCH_CONCURRENCY = 16
+
+export interface SnapshotBatchPullEntry {
+  snapshotData: ArrayBuffer
+  sequenceNum: number
+  signerDeviceId: string
+  revision: string
+}
+
+type SnapshotRow = SnapshotRevisionRow & {
+  note_id: string
+  blob_key: string
+  sequence_num: number
+  signer_device_id: string
+}
+
+/**
+ * Fetches snapshots for up to 50 notes in ONE D1 query + bounded parallel R2
+ * reads, stopping at `byteBudget` so large snapshots never OOM a Worker.
+ *
+ * - A note with no server snapshot maps to `null`.
+ * - A note skipped due to `byteBudget` (or a transiently unavailable R2 blob)
+ *   is omitted from `snapshots` with `truncated: true` so the client re-queues
+ *   it cleanly without losing the rest of the batch.
+ */
+export const getSnapshotBatch = async (
+  db: D1Database,
+  storage: R2Bucket,
+  userId: string,
+  vaultId: string,
+  noteIds: string[],
+  byteBudget = CRDT_SNAPSHOT_BATCH_BYTE_BUDGET
+): Promise<{
+  snapshots: Record<string, SnapshotBatchPullEntry | null>
+  truncated: boolean
+}> => {
+  const uniqueIds = [...new Set(noteIds)]
+  if (uniqueIds.length === 0) {
+    return { snapshots: {}, truncated: false }
+  }
+
+  const perStatement = D1_MAX_BIND_PARAMS - 2
+  const statements: D1PreparedStatement[] = []
+  for (let i = 0; i < uniqueIds.length; i += perStatement) {
+    const chunk = uniqueIds.slice(i, i + perStatement)
+    statements.push(
+      db
+        .prepare(
+          `SELECT id, note_id, blob_key, sequence_num, signer_device_id, created_at, size_bytes, revision
+           FROM crdt_snapshots
+           WHERE user_id = ? AND vault_id = ? AND note_id IN (${chunk.map(() => '?').join(', ')})`
+        )
+        .bind(userId, vaultId, ...chunk)
+    )
+  }
+
+  const queryResults =
+    statements.length === 1
+      ? [await statements[0].all<SnapshotRow>()]
+      : await db.batch<SnapshotRow>(statements)
+
+  const rowByNoteId = new Map<string, SnapshotRow>()
+  for (const result of queryResults) {
+    for (const row of result.results ?? []) {
+      rowByNoteId.set(row.note_id, row)
+    }
+  }
+
+  const snapshots: Record<string, SnapshotBatchPullEntry | null> = {}
+  const toFetch: SnapshotRow[] = []
+  let plannedBytes = 0
+  let truncated = false
+
+  for (const noteId of uniqueIds) {
+    const row = rowByNoteId.get(noteId)
+    if (!row) {
+      snapshots[noteId] = null
+      continue
+    }
+    if (row.size_bytes > byteBudget) {
+      // Single snapshot exceeds the batch budget: omit it so smaller siblings
+      // still fit and the client falls back to single-note GET for this id.
+      truncated = true
+      continue
+    }
+    if (plannedBytes > 0 && plannedBytes + row.size_bytes > byteBudget) {
+      truncated = true
+      break
+    }
+    plannedBytes += row.size_bytes
+    toFetch.push(row)
+  }
+
+  type FetchOutcome =
+    | { kind: 'ok'; noteId: string; entry: SnapshotBatchPullEntry }
+    | { kind: 'deleted'; noteId: string }
+    | { kind: 'unavailable'; noteId: string }
+
+  const fetchOne = async (initialRow: SnapshotRow): Promise<FetchOutcome> => {
+    let row = initialRow
+    let obj = await getBlob(storage, row.blob_key, userId)
+    if (!obj) {
+      const current = await db
+        .prepare(
+          'SELECT id, note_id, blob_key, sequence_num, signer_device_id, created_at, size_bytes, revision FROM crdt_snapshots WHERE user_id = ? AND vault_id = ? AND note_id = ?'
+        )
+        .bind(userId, vaultId, row.note_id)
+        .first<SnapshotRow>()
+      if (!current) {
+        return { kind: 'deleted', noteId: row.note_id }
+      }
+      obj =
+        current.blob_key === row.blob_key ? null : await getBlob(storage, current.blob_key, userId)
+      if (!obj) {
+        logger.warn('Snapshot object unavailable in batch pull', {
+          vaultId,
+          noteId: row.note_id
+        })
+        return { kind: 'unavailable', noteId: row.note_id }
+      }
+      row = current
+    }
+    const snapshotData = await obj.arrayBuffer()
+    return {
+      kind: 'ok',
+      noteId: row.note_id,
+      entry: {
+        snapshotData,
+        sequenceNum: row.sequence_num,
+        signerDeviceId: row.signer_device_id,
+        revision: coalesceRevision(row)
+      }
+    }
+  }
+
+  const fetched: FetchOutcome[] = []
+  for (let i = 0; i < toFetch.length; i += R2_SNAPSHOT_BATCH_CONCURRENCY) {
+    const window = toFetch.slice(i, i + R2_SNAPSHOT_BATCH_CONCURRENCY)
+    fetched.push(...(await Promise.all(window.map(fetchOne))))
+  }
+
+  let actualBytes = 0
+  for (const outcome of fetched) {
+    if (outcome.kind === 'deleted') {
+      snapshots[outcome.noteId] = null
+      continue
+    }
+    if (outcome.kind === 'unavailable') {
+      truncated = true
+      continue
+    }
+    const size = outcome.entry.snapshotData.byteLength
+    if (size > byteBudget || (actualBytes > 0 && actualBytes + size > byteBudget)) {
+      truncated = true
+      continue
+    }
+    actualBytes += size
+    snapshots[outcome.noteId] = outcome.entry
+  }
+
+  return { snapshots, truncated }
 }
 
 /**

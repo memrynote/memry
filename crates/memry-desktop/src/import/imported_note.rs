@@ -59,6 +59,24 @@ pub fn create_with_checklist_tasks(
         Utc::now(),
         &Local,
     );
+    // Commit this note's checklist tasks in one transaction before writing the `.md` file so
+    // no `{task:<id>}` line ever names a row that has not committed yet. If the flush fails
+    // (including a mid-batch refusal or SQLite fault), roll back any tasks that did commit and
+    // abort the note write so no file lands with dangling `{task:<id>}` markers.
+    if !planned.created.is_empty()
+        && let Err(error) = writes.flush()
+    {
+        tracing::warn!(
+            scope = "import",
+            note_id = id.as_str(),
+            %error,
+            "flushing checklist tasks before note write failed; rolling back"
+        );
+        writes.delete_imported_tasks(&id, &planned.created);
+        return Err(NotesError::Storage(
+            memry_core::api::errors::StorageError::Failed { what: error.0 },
+        ));
+    }
     note.content = planned.markdown.clone();
     let created = notes.create(open, note).inspect_err(|error| {
         tracing::warn!(scope = "import", note_id = id.as_str(), %error, "an imported note was not written; rolling back its checklist tasks");

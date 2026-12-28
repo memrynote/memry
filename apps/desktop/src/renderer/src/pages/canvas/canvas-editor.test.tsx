@@ -490,6 +490,42 @@ describe('CanvasEditor persistence safety', () => {
     })
   })
 
+  it('parses the stored scene once on mount and avoids mount-time JSON.stringify', () => {
+    const parseSpy = vi.spyOn(JSON, 'parse')
+    const stringifySpy = vi.spyOn(JSON, 'stringify')
+    try {
+      render(
+        <CanvasEditor
+          canvasId="c1"
+          initialSha256={null}
+          initialUpdatedAt={1}
+          initialScene={STORED_SCENE_WITH_SIDECAR}
+        />
+      )
+
+      const initialData = mocks.excalidrawProps.initialData as () => unknown
+      expect(typeof initialData).toBe('function')
+      expect(initialData()).toEqual({
+        elements: [{ id: 'stroke-1', type: 'freedraw' }],
+        appState: {},
+        files: undefined,
+        scrollToContent: true
+      })
+
+      const sceneParses = parseSpy.mock.calls.filter(
+        ([text]) => text === STORED_SCENE_WITH_SIDECAR
+      ).length
+      const sceneStringifies = stringifySpy.mock.calls.filter(
+        ([value]) => typeof value === 'object' && value !== null && 'elements' in value
+      ).length
+      expect(sceneParses).toBe(1)
+      expect(sceneStringifies).toBe(0)
+    } finally {
+      parseSpy.mockRestore()
+      stringifySpy.mockRestore()
+    }
+  })
+
   it('refuses to mount the editor on an unparseable stored scene', () => {
     const { container } = render(
       <CanvasEditor

@@ -783,5 +783,53 @@ describe('useWikiLinkSuggestions', () => {
 
       expect(mocks.listNotes).toHaveBeenCalledTimes(2)
     })
+
+    it('reuses the pre-indexed cache across keystrokes and updates duplicate-title targets after refresh', async () => {
+      mocks.listNotes.mockResolvedValueOnce({
+        notes: [
+          { id: 'plan-1', title: 'Plan', path: 'Work/Plan.md', aliases: ['Q2'] },
+          { id: 'road-1', title: 'Roadmap', path: 'Roadmap.md', aliases: [] }
+        ]
+      })
+      const { result } = renderHook(() => useWikiLinkSuggestions({ insertInlineContent: vi.fn() }))
+
+      let first = [] as Awaited<ReturnType<typeof result.current.getWikiLinkItems>>
+      let second = [] as Awaited<ReturnType<typeof result.current.getWikiLinkItems>>
+      await act(async () => {
+        first = await result.current.getWikiLinkItems('Pl')
+        second = await result.current.getWikiLinkItems('Q2')
+      })
+
+      expect(mocks.listNotes).toHaveBeenCalledTimes(1)
+      expect(first[0]).toMatchObject({ id: 'plan-1', target: 'Plan' })
+      expect('folder' in first[0] ? first[0].folder : undefined).toBeUndefined()
+      expect(second[0]).toMatchObject({ id: 'plan-1', type: 'noteName', title: 'Q2' })
+
+      // After TTL expiry, a second note named "Plan" makes both disambiguate by path/folder.
+      vi.setSystemTime(new Date('2026-05-10T12:00:06.000Z'))
+      mocks.listNotes.mockResolvedValueOnce({
+        notes: [
+          { id: 'plan-1', title: 'Plan', path: 'Work/Plan.md', aliases: ['Q2'] },
+          { id: 'plan-2', title: 'plan', path: 'Personal/plan.md', aliases: [] }
+        ]
+      })
+
+      let afterRefresh = [] as Awaited<ReturnType<typeof result.current.getWikiLinkItems>>
+      await act(async () => {
+        afterRefresh = await result.current.getWikiLinkItems('plan')
+      })
+
+      expect(mocks.listNotes).toHaveBeenCalledTimes(2)
+      expect(
+        afterRefresh.map((item) => ({
+          id: item.id,
+          target: item.target,
+          folder: 'folder' in item ? item.folder : undefined
+        }))
+      ).toEqual([
+        { id: 'plan-1', target: 'Work/Plan', folder: 'Work' },
+        { id: 'plan-2', target: 'Personal/plan', folder: 'Personal' }
+      ])
+    })
   })
 })

@@ -1,6 +1,7 @@
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import type { Cli } from "./cli/locate";
+import { readDefaultVaultFromRegistry } from "./cli/readiness-cache";
 import { execMemry, preferences, runMemry } from "./cli/run";
 import { addDays, fromLocalDate, localDate } from "./dates";
 import { parseJournalEntry, parseNote } from "./model/note";
@@ -19,7 +20,7 @@ export const shiftDay = (date: string, days: number) => localDate(addDays(fromLo
 
 export async function activeVault(cli: Cli): Promise<string> {
   const selected = preferences().vault;
-  const vault = selected ?? (await currentVault(cli));
+  const vault = selected ?? readDefaultVaultFromRegistry() ?? (await currentVault(cli));
   if (preferences().vault !== selected) throw new Error("The active vault changed. Reopen Journal.");
   if (!statSync(join(vault, ".memry"), { throwIfNoEntry: false })?.isDirectory()) {
     throw new Error("The journal vault is unavailable. Check the Vault preference.");
@@ -29,8 +30,11 @@ export async function activeVault(cli: Cli): Promise<string> {
 
 /** Even an empty day belongs to the vault that answered the read. */
 export async function getEntry(cli: Cli, date: string) {
+  const selected = preferences().vault;
   const vault = await activeVault(cli);
-  const output = await execMemry(cli, ["journal", "get", date], { vault });
+  const output = selected
+    ? await execMemry(cli, ["journal", "get", date], { vault })
+    : await runMemry(cli, ["--vault", vault, "journal", "get", date]);
   if ((await activeVault(cli)) !== vault) throw new Error("The active vault changed. Reopen Journal.");
   return { vault, entry: parseJournalEntry(output) };
 }

@@ -15,8 +15,9 @@
  * @module components/note/content-area/attachment-picker-dialog
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import type { Rect } from '@tanstack/react-virtual'
 import type { VaultAttachmentEntry } from '@memry/contracts/notes-api'
 import { DEFAULT_IMAGE_PREVIEW_WIDTH } from '@memry/editor-schema/blocks'
 import { useT } from '@memry/i18n/renderer'
@@ -25,9 +26,22 @@ import { extractErrorMessage } from '@/lib/ipc-error'
 import { newFileDisplayProps } from './file-block-markers'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
+import {
+  CMDK_VIRTUALIZE_THRESHOLD,
+  resetElementScrollTop,
+  useVirtualizedCmdkList
+} from '@/components/ui/use-virtualized-cmdk'
 import { Kbd } from '@/components/ui/kbd'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { File, FileCode, FileText, Image, Loader2, Music, Search, Upload, Video } from '@/lib/icons'
+
+export const ATTACHMENT_VIRTUALIZE_THRESHOLD = CMDK_VIRTUALIZE_THRESHOLD
+const ATTACHMENT_ROW_HEIGHT_PX = 36
+const ATTACHMENT_LIST_PADDING_PX = 6
+const ATTACHMENT_FALLBACK_SCROLL_MARGIN_PX = 96
+const ATTACHMENT_INITIAL_RECT: Rect = { width: 560, height: 384 }
+const UPLOAD_LEADING_VALUES: readonly string[] = ['__upload__']
+const NO_LEADING_VALUES: readonly string[] = []
 
 /**
  * What the caller is asking for. The kind narrows the vault list and the file
@@ -195,6 +209,100 @@ export function filterVaultAttachments(
   )
 }
 
+interface AttachmentRowContentProps {
+  entry: VaultAttachmentEntry
+}
+
+function AttachmentRowContent({ entry }: AttachmentRowContentProps) {
+  return (
+    <>
+      {rowIcon(entry)}
+      <span className="truncate" title={entry.displayName}>
+        {entry.displayName}
+      </span>
+      <span className="ms-auto shrink-0 ps-3 text-xs text-muted-foreground">
+        {entry.ownerNoteTitle
+          ? `${entry.ownerNoteTitle} · ${formatFileSize(entry.size)}`
+          : formatFileSize(entry.size)}
+      </span>
+    </>
+  )
+}
+
+interface VirtualizedAttachmentRowsProps {
+  entries: readonly VaultAttachmentEntry[]
+  uploading: boolean
+  selectedValue: string
+  resetKey: string
+  resetScrollOnMount: boolean
+  groupRef: React.RefObject<HTMLDivElement | null>
+  onPick: (entry: VaultAttachmentEntry) => void
+}
+
+function VirtualizedAttachmentRows({
+  entries,
+  uploading,
+  selectedValue,
+  resetKey,
+  resetScrollOnMount,
+  groupRef,
+  onPick
+}: VirtualizedAttachmentRowsProps) {
+  const getItemKey = useCallback((entry: VaultAttachmentEntry) => attachmentKey(entry), [])
+
+  const { containerRef, virtualizer } = useVirtualizedCmdkList({
+    items: entries,
+    getItemValue: attachmentKey,
+    getItemKey,
+    leadingValues: uploading ? NO_LEADING_VALUES : UPLOAD_LEADING_VALUES,
+    rowHeightPx: ATTACHMENT_ROW_HEIGHT_PX,
+    listPaddingPx: ATTACHMENT_LIST_PADDING_PX,
+    fallbackScrollMarginPx: ATTACHMENT_FALLBACK_SCROLL_MARGIN_PX,
+    initialRect: ATTACHMENT_INITIAL_RECT,
+    resetKey,
+    resetScrollOnMount,
+    selectedValue,
+    groupRef
+  })
+
+  return (
+    <div
+      ref={containerRef}
+      data-testid="attachment-picker-virtual"
+      className="relative w-full"
+      style={{ height: `${virtualizer.getTotalSize()}px` }}
+    >
+      {virtualizer.getVirtualItems().map((virtualRow) => {
+        const entry = entries[virtualRow.index]
+        if (!entry) return null
+        const key = attachmentKey(entry)
+        return (
+          <div
+            key={key}
+            data-index={virtualRow.index}
+            ref={virtualizer.measureElement}
+            className="absolute top-0 start-0 end-0"
+            style={{
+              transform: `translateY(${virtualRow.start - virtualizer.options.scrollMargin}px)`
+            }}
+          >
+            <CommandItem
+              value={key}
+              onSelect={() => onPick(entry)}
+              aria-setsize={entries.length}
+              aria-posinset={virtualRow.index + 1}
+              className="h-9 gap-2.5 px-2"
+              data-testid="attachment-picker-row"
+            >
+              <AttachmentRowContent entry={entry} />
+            </CommandItem>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export interface AttachmentPickerDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -219,10 +327,12 @@ export function AttachmentPickerDialog({
   const { t } = useT('notes')
   const [entries, setEntries] = useState<VaultAttachmentEntry[]>([])
   const [query, setQuery] = useState('')
+  const [selectedValue, setSelectedValue] = useState('__upload__')
   const [loading, setLoading] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [display, setDisplay] = useState<'embed' | 'link'>(defaultPdfDisplay)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const vaultGroupRef = useRef<HTMLDivElement | null>(null)
 
   // Reopening — even on the same note — flips `loading` back on during render
   // rather than from an effect, the way NoteAttachmentsDialog does.
@@ -233,6 +343,7 @@ export function AttachmentPickerDialog({
     if (openKey !== null) {
       setLoading(true)
       setQuery('')
+      setSelectedValue('__upload__')
       setDisplay(defaultPdfDisplay)
     }
   }
@@ -260,14 +371,35 @@ export function AttachmentPickerDialog({
     // oxlint-disable-next-line react/exhaustive-deps
   }, [open])
 
-  const visible = useMemo(
-    () =>
-      filterVaultAttachments(
-        entries.filter((entry) => attachmentKindMatches(entry.mimeType, kind)),
-        query
-      ),
-    [entries, kind, query]
+  const kindMatched = useMemo(
+    () => entries.filter((entry) => attachmentKindMatches(entry.mimeType, kind)),
+    [entries, kind]
   )
+
+  const visible = useMemo(() => filterVaultAttachments(kindMatched, query), [kindMatched, query])
+
+  const isVirtualized = visible.length > ATTACHMENT_VIRTUALIZE_THRESHOLD
+  const resetKey = `${noteId}:${kind}:${query}`
+  const [mountMeta, setMountMeta] = useState({
+    resetKey,
+    wasVirtualized: isVirtualized,
+    resetOnVirtualMount: false
+  })
+  if (mountMeta.resetKey !== resetKey || mountMeta.wasVirtualized !== isVirtualized) {
+    setMountMeta({
+      resetKey,
+      wasVirtualized: isVirtualized,
+      resetOnVirtualMount:
+        mountMeta.resetKey !== resetKey && !mountMeta.wasVirtualized && isVirtualized
+    })
+  }
+
+  const prevResetKeyRef = useRef(resetKey)
+  useLayoutEffect(() => {
+    if (prevResetKeyRef.current === resetKey) return
+    prevResetKeyRef.current = resetKey
+    resetElementScrollTop(vaultGroupRef.current?.closest<HTMLElement>('[cmdk-list]'))
+  }, [resetKey])
 
   const pick = useCallback(
     async (entry: VaultAttachmentEntry) => {
@@ -331,14 +463,22 @@ export function AttachmentPickerDialog({
         aria-describedby={undefined}
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
-        <Command shouldFilter={false} className="bg-transparent">
+        <Command
+          shouldFilter={false}
+          value={selectedValue}
+          onValueChange={setSelectedValue}
+          className="bg-transparent"
+        >
           <div className="flex items-center gap-2.5 border-b px-3.5" data-cmdk-input-wrapper="">
             <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
             <input
               // oxlint-disable-next-line jsx-a11y/no-autofocus -- input opens inside a popover/dialog the user just invoked, so focus must land here
               autoFocus
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setSelectedValue(uploading ? '' : '__upload__')
+              }}
               placeholder={t(`editor.attachmentPicker.placeholder.${kind}`)}
               className="h-11 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
               data-testid="attachment-picker-search"
@@ -371,28 +511,33 @@ export function AttachmentPickerDialog({
             </CommandGroup>
 
             <CommandGroup
+              ref={vaultGroupRef}
               heading={t('editor.attachmentPicker.vaultHeading')}
               className="p-0 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider"
             >
-              {visible.map((entry) => (
-                <CommandItem
-                  key={attachmentKey(entry)}
-                  value={attachmentKey(entry)}
-                  onSelect={() => void pick(entry)}
-                  className="h-9 gap-2.5 px-2"
-                  data-testid="attachment-picker-row"
-                >
-                  {rowIcon(entry)}
-                  <span className="truncate" title={entry.displayName}>
-                    {entry.displayName}
-                  </span>
-                  <span className="ms-auto shrink-0 ps-3 text-xs text-muted-foreground">
-                    {entry.ownerNoteTitle
-                      ? `${entry.ownerNoteTitle} · ${formatFileSize(entry.size)}`
-                      : formatFileSize(entry.size)}
-                  </span>
-                </CommandItem>
-              ))}
+              {isVirtualized ? (
+                <VirtualizedAttachmentRows
+                  entries={visible}
+                  uploading={uploading}
+                  selectedValue={selectedValue}
+                  resetKey={resetKey}
+                  resetScrollOnMount={mountMeta.resetOnVirtualMount}
+                  groupRef={vaultGroupRef}
+                  onPick={(entry) => void pick(entry)}
+                />
+              ) : (
+                visible.map((entry) => (
+                  <CommandItem
+                    key={attachmentKey(entry)}
+                    value={attachmentKey(entry)}
+                    onSelect={() => void pick(entry)}
+                    className="h-9 gap-2.5 px-2"
+                    data-testid="attachment-picker-row"
+                  >
+                    <AttachmentRowContent entry={entry} />
+                  </CommandItem>
+                ))
+              )}
             </CommandGroup>
 
             {/* Not cmdk's `CommandEmpty`: with `shouldFilter={false}` the

@@ -91,6 +91,10 @@ vi.mock('@/hooks/use-sidebar-navigation', () => ({
   useSidebarNavigation: () => sidebarNavigation
 }))
 
+vi.mock('@/hooks/use-is-item-active', () => ({
+  useIsItemActive: () => sidebarNavigation.isActiveItem
+}))
+
 vi.mock('@/services/notes-service', () => ({
   notesService: notesServiceMock
 }))

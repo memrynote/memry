@@ -58,6 +58,12 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let reachability = Arc::new(DesktopReachability::start(&runtime));
     // The e2e network switch (`e2e_set_network_online`) reaches it here.
     app.manage(reachability.clone());
+    if let Some(online) = app.try_state::<services::TelemetryOnline>() {
+        memry_desktop::telemetry::flush_loop::observe_reachability(
+            reachability.as_ref(),
+            online.0.clone(),
+        );
+    }
     let power = app.state::<PowerMonitor>().sender();
     let power_app = app.clone();
     forward_power(

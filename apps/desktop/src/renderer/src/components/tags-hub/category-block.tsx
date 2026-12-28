@@ -1,9 +1,10 @@
 import * as React from 'react'
-import { useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { useDroppable } from '@dnd-kit/core'
 import { useSortable, SortableContext, rectSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
+import type { TagSchemaSnapshot } from '@memry/contracts/tag-schema-api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -23,7 +24,10 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { GripVertical, MoreHorizontal, Pencil, Trash } from '@/lib/icons'
-import { TagChipItem } from '@/components/tags-hub/tag-chip-item'
+import {
+  TAG_CHIP_VIRTUALIZE_THRESHOLD,
+  TagChipGrid
+} from '@/components/tags-hub/virtualized-tag-chips'
 import { cn } from '@/lib/utils'
 import type { HubTag } from '@/hooks/use-tag-categories'
 
@@ -96,69 +100,39 @@ export interface CategoryBlockProps {
   /** Drops this block's top rule — the rules separate blocks, so the block
       leading the list gets none and sits directly under the action bar. */
   isFirst?: boolean
+  /** Disable dnd-kit hooks and handles when searching or in read-only contexts. */
+  sortable?: boolean
+  schemaSnapshot?: TagSchemaSnapshot
+  hasFieldsLabel?: string
+  getScrollElement?: () => HTMLElement | null
+  activeDragTag?: string | null
+  layoutOffset?: number
   onTagOpen: (tag: string) => void
-  onRename?: (name: string) => void
-  onDelete?: () => void
+  onRename?: (id: string, name: string) => void
+  onDelete?: (id: string) => void
 }
 
-/**
- * One category section in the tag hub: a heading (name + tag count, plus a
- * hover-revealed `⋯` menu carrying rename/delete for real categories)
- * followed by a wrapping row of tag chips. The menu sits directly after the
- * count rather than at the far end of the row, so the whole heading stays
- * one compact cluster on the left lane. `id === null` is the Uncategorized
- * block, which has no menu — and, since it isn't a real category, no drag
- * handle either (it never participates in category reordering).
- *
- * Rename swaps the heading for an inline input (matching the create
- * affordance): Enter commits the trimmed name, Escape reverts. Delete opens
- * the app's `AlertDialog` — its body calls out that tags survive the delete
- * and move to Uncategorized, since that isn't obvious from "Delete".
- *
- * Drag and drop: the block itself is a dnd-kit sortable (category
- * reordering, drag handle only — the heading/rename/delete stay click-only)
- * and its tag row is both a `useDroppable` container (so an empty category
- * can still receive a dropped tag) and a nested `SortableContext` using
- * `rectSortingStrategy` (chips wrap, unlike the vertical list of blocks).
- */
-export function CategoryBlock({
+interface CategoryBlockHeaderProps {
+  id: string | null
+  name: string
+  tagCount: number
+  dragHandleProps?: React.ButtonHTMLAttributes<HTMLButtonElement>
+  onRename?: (id: string, name: string) => void
+  onDelete?: (id: string) => void
+}
+
+function CategoryBlockHeader({
   id,
   name,
-  tags,
-  isFirst = false,
-  onTagOpen,
+  tagCount,
+  dragHandleProps,
   onRename,
   onDelete
-}: CategoryBlockProps): React.JSX.Element {
+}: CategoryBlockHeaderProps): React.JSX.Element {
   const { t } = useT('notes')
   const [isRenaming, setIsRenaming] = useState(false)
   const [draftName, setDraftName] = useState(name)
   const [isDeleteOpen, setIsDeleteOpen] = useState(false)
-
-  const {
-    attributes,
-    listeners,
-    setNodeRef: setSortableNodeRef,
-    transform,
-    transition,
-    isDragging
-  } = useSortable({
-    id: id ?? UNCATEGORIZED_SORTABLE_ID,
-    disabled: id === null,
-    data: { type: 'category' as const, categoryId: id }
-  })
-
-  const { setNodeRef: setDroppableNodeRef, isOver } = useDroppable({
-    id: `tag-container-${id ?? 'uncategorized'}`,
-    data: { type: 'tag-container' as const, categoryId: id }
-  })
-
-  const sectionStyle: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition
-  }
-
-  const tagIds = useMemo(() => tags.map((entry) => entry.tag), [tags])
 
   // Focuses the rename input as soon as it mounts, instead of reacting to
   // `isRenaming` in an effect (same pattern as notes-tree.tsx's
@@ -174,8 +148,8 @@ export function CategoryBlock({
 
   const commitRename = (): void => {
     const trimmed = draftName.trim()
-    if (trimmed) {
-      onRename?.(trimmed)
+    if (trimmed && id !== null) {
+      onRename?.(id, trimmed)
     }
     setIsRenaming(false)
   }
@@ -196,20 +170,12 @@ export function CategoryBlock({
   }
 
   const handleConfirmDelete = (): void => {
-    onDelete?.()
+    if (id !== null) onDelete?.(id)
     setIsDeleteOpen(false)
   }
 
   return (
-    <section
-      ref={setSortableNodeRef}
-      style={sectionStyle}
-      className={cn(
-        'flex flex-col gap-[11px] py-[22px]',
-        !isFirst && 'border-t border-border',
-        isDragging && 'opacity-50'
-      )}
-    >
+    <>
       {/* The 24px handle slot + 4px gap is cancelled by `-ms-7`, so the
           heading text lands on the same left lane as the chips below it
           while the handle itself hangs in the page gutter. The slot is
@@ -217,13 +183,12 @@ export function CategoryBlock({
           headings still start at that lane. */}
       <div className="group -ms-7 flex items-center gap-1">
         <div className="flex h-6 w-6 shrink-0 items-center justify-center">
-          {id !== null && (
+          {id !== null && dragHandleProps && (
             <button
               type="button"
               aria-label={t('tagsHub.category.dragHandle')}
               className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground/50 opacity-0 transition-opacity hover:text-muted-foreground group-hover:opacity-100 cursor-grab active:cursor-grabbing"
-              {...attributes}
-              {...listeners}
+              {...dragHandleProps}
             >
               <GripVertical className="h-3.5 w-3.5" />
             </button>
@@ -247,7 +212,7 @@ export function CategoryBlock({
             {name}
           </h3>
         )}
-        <span className="ms-1.5 text-xs text-muted-foreground/70 tabular-nums">{tags.length}</span>
+        <span className="ms-1.5 text-xs text-muted-foreground/70 tabular-nums">{tagCount}</span>
         {id !== null && !isRenaming && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -293,26 +258,176 @@ export function CategoryBlock({
           </AlertDialogContent>
         </AlertDialog>
       )}
+    </>
+  )
+}
+
+function StaticCategoryBlock({
+  id,
+  name,
+  tags,
+  isFirst = false,
+  schemaSnapshot,
+  hasFieldsLabel,
+  getScrollElement,
+  layoutOffset,
+  onTagOpen,
+  onRename,
+  onDelete
+}: CategoryBlockProps): React.JSX.Element {
+  const { t } = useT('notes')
+  const isVirtualized = tags.length > TAG_CHIP_VIRTUALIZE_THRESHOLD && Boolean(getScrollElement)
+
+  return (
+    <section
+      className={cn('flex flex-col gap-[11px] py-[22px]', !isFirst && 'border-t border-border')}
+    >
+      <CategoryBlockHeader
+        id={id}
+        name={name}
+        tagCount={tags.length}
+        onRename={onRename}
+        onDelete={onDelete}
+      />
+      <div
+        className={
+          isVirtualized
+            ? 'w-full'
+            : tagDropZoneClasses({ isOver: false, isEmpty: tags.length === 0 })
+        }
+      >
+        {tags.length === 0 ? (
+          t('tagsHub.category.emptyHint')
+        ) : (
+          <TagChipGrid
+            tags={tags}
+            categoryId={id}
+            sortable={false}
+            onTagOpen={onTagOpen}
+            schemaSnapshot={schemaSnapshot}
+            hasFieldsLabel={hasFieldsLabel}
+            getScrollElement={getScrollElement}
+            layoutOffset={layoutOffset}
+          />
+        )}
+      </div>
+    </section>
+  )
+}
+
+function SortableCategoryBlock({
+  id,
+  name,
+  tags,
+  isFirst = false,
+  schemaSnapshot,
+  hasFieldsLabel,
+  getScrollElement,
+  activeDragTag,
+  layoutOffset,
+  onTagOpen,
+  onRename,
+  onDelete
+}: CategoryBlockProps): React.JSX.Element {
+  const { t } = useT('notes')
+
+  const {
+    attributes,
+    listeners,
+    setNodeRef: setSortableNodeRef,
+    transform,
+    transition,
+    isDragging
+  } = useSortable({
+    id: id ?? UNCATEGORIZED_SORTABLE_ID,
+    disabled: id === null,
+    data: { type: 'category' as const, categoryId: id }
+  })
+
+  const { setNodeRef: setDroppableNodeRef, isOver } = useDroppable({
+    id: `tag-container-${id ?? 'uncategorized'}`,
+    data: { type: 'tag-container' as const, categoryId: id }
+  })
+
+  const sectionStyle: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition
+  }
+
+  const tagIds = useMemo(() => tags.map((entry) => entry.tag), [tags])
+  const isVirtualized = tags.length > TAG_CHIP_VIRTUALIZE_THRESHOLD && Boolean(getScrollElement)
+
+  return (
+    <section
+      ref={setSortableNodeRef}
+      style={sectionStyle}
+      className={cn(
+        'flex flex-col gap-[11px] py-[22px]',
+        !isFirst && 'border-t border-border',
+        isDragging && 'opacity-50'
+      )}
+    >
+      <CategoryBlockHeader
+        id={id}
+        name={name}
+        tagCount={tags.length}
+        dragHandleProps={id !== null ? { ...attributes, ...listeners } : undefined}
+        onRename={onRename}
+        onDelete={onDelete}
+      />
 
       <SortableContext items={tagIds} strategy={rectSortingStrategy}>
         <div
           ref={setDroppableNodeRef}
-          className={tagDropZoneClasses({ isOver, isEmpty: tags.length === 0 })}
+          className={
+            isVirtualized
+              ? cn(
+                  '-m-1 w-full rounded-lg border border-transparent p-1 transition-colors',
+                  isOver && 'border-primary/30 bg-primary/5'
+                )
+              : tagDropZoneClasses({ isOver, isEmpty: tags.length === 0 })
+          }
         >
-          {tags.length === 0
-            ? t('tagsHub.category.emptyHint')
-            : tags.map((tag) => (
-                <TagChipItem
-                  key={tag.tag}
-                  tag={tag}
-                  categoryId={id}
-                  onOpen={() => onTagOpen(tag.tag)}
-                />
-              ))}
+          {tags.length === 0 ? (
+            t('tagsHub.category.emptyHint')
+          ) : (
+            <TagChipGrid
+              tags={tags}
+              categoryId={id}
+              sortable
+              onTagOpen={onTagOpen}
+              schemaSnapshot={schemaSnapshot}
+              hasFieldsLabel={hasFieldsLabel}
+              getScrollElement={getScrollElement}
+              activeDragTag={activeDragTag}
+              layoutOffset={layoutOffset}
+            />
+          )}
         </div>
       </SortableContext>
     </section>
   )
 }
+
+/**
+ * One category section in the tag hub: a heading (name + tag count, plus a
+ * hover-revealed `⋯` menu carrying rename/delete for real categories)
+ * followed by a wrapping row of tag chips. The menu sits directly after the
+ * count rather than at the far end of the row, so the whole heading stays
+ * one compact cluster on the left lane. `id === null` is the Uncategorized
+ * block, which has no menu — and, since it isn't a real category, no drag
+ * handle either (it never participates in category reordering).
+ *
+ * When `sortable` is false (e.g. during search), skips dnd-kit hooks and
+ * renders lightweight non-sortable chips.
+ */
+export const CategoryBlock = memo(function CategoryBlock(
+  props: CategoryBlockProps
+): React.JSX.Element {
+  if (props.sortable === false) {
+    return <StaticCategoryBlock {...props} />
+  }
+  return <SortableCategoryBlock {...props} />
+})
 
 export default CategoryBlock

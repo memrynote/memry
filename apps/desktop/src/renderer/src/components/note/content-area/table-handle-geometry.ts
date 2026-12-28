@@ -1,3 +1,5 @@
+import type { Selection } from '@tiptap/pm/state'
+
 export const CELL_SELECTOR = '[data-content-type="table"] td, [data-content-type="table"] th'
 
 /**
@@ -56,6 +58,38 @@ export interface FocusRing {
   blockSize: number
   rowIndex: number
   colIndex: number
+}
+
+/**
+ * Document position of the enclosing `tableCell` or `tableHeader` node for
+ * `selection`, or null when the caret is outside any table. O(depth) with zero
+ * DOM calls.
+ */
+export function findTableCellPos(selection: Selection): number | null {
+  const { $from } = selection
+  for (let depth = $from.depth; depth > 0; depth--) {
+    const name = $from.node(depth).type.name
+    if (name === 'tableCell' || name === 'tableHeader') {
+      return $from.before(depth)
+    }
+  }
+  return null
+}
+
+/** Shallow value equality for two measured focus rings. */
+export function sameFocusRing(a: FocusRing | null, b: FocusRing | null): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return (
+    a.wrapper === b.wrapper &&
+    a.cell === b.cell &&
+    a.inlineStart === b.inlineStart &&
+    a.blockStart === b.blockStart &&
+    a.inlineSize === b.inlineSize &&
+    a.blockSize === b.blockSize &&
+    a.rowIndex === b.rowIndex &&
+    a.colIndex === b.colIndex
+  )
 }
 
 /**

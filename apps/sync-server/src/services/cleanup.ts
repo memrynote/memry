@@ -17,6 +17,7 @@ import { reclaimUnusedPresignedChunks } from './presigned-chunk-reclaim'
 import { chunkHeldSql } from './chunk-holds'
 import { adjustStorageUsed } from './quota'
 import { IDENTIFY_SESSION_TTL_SECONDS } from './telemetry-identify'
+import { releaseUploadSessionChunks } from './upload-chunk-release'
 
 const logger = createLogger('Cleanup')
 
@@ -45,6 +46,83 @@ export const cleanupExpiredBootstrapSessions = async (db: D1Database): Promise<n
     .bind(now)
     .run()
   return result.meta.changes ?? 0
+}
+
+// Retention grace past token expiry or rotation before a dead refresh_tokens
+// row is reaped. Well above ROTATION_GRACE_SECONDS (15 minutes in auth.ts), so
+// lost-response retries and clock skew stay untouched while rotated rows still
+// reap within a day. Deleting a revoked row past this window preserves theft
+// detection: rotateRefreshToken revokes the device's session whenever a
+// presented token matches neither a live row nor an active grace rotation.
+export const REFRESH_TOKEN_CLEANUP_GRACE_SECONDS = 24 * 60 * 60
+export const REFRESH_TOKEN_CLEANUP_BATCH_SIZE = 500
+export const REFRESH_TOKEN_CLEANUP_MAX_BATCHES = 10
+
+export const cleanupExpiredRefreshTokens = async (db: D1Database): Promise<number> => {
+  const cutoff = Math.floor(Date.now() / 1000) - REFRESH_TOKEN_CLEANUP_GRACE_SECONDS
+  let deleted = 0
+  let hasMoreExpired = true
+  let hasMoreRotated = true
+
+  for (
+    let batch = 0;
+    batch < REFRESH_TOKEN_CLEANUP_MAX_BATCHES && (hasMoreExpired || hasMoreRotated);
+    batch++
+  ) {
+    const statements: D1PreparedStatement[] = []
+    const kinds: Array<'expired' | 'rotated'> = []
+
+    if (hasMoreExpired) {
+      statements.push(
+        db
+          .prepare(
+            `DELETE FROM refresh_tokens
+             WHERE id IN (
+               SELECT id FROM refresh_tokens
+               WHERE expires_at < ?
+               LIMIT ?
+             )`
+          )
+          .bind(cutoff, REFRESH_TOKEN_CLEANUP_BATCH_SIZE)
+      )
+      kinds.push('expired')
+    }
+
+    if (hasMoreRotated) {
+      statements.push(
+        db
+          .prepare(
+            `DELETE FROM refresh_tokens
+             WHERE id IN (
+               SELECT id FROM refresh_tokens
+               WHERE revoked = 1 AND rotated_at IS NOT NULL AND rotated_at < ?
+               LIMIT ?
+             )`
+          )
+          .bind(cutoff, REFRESH_TOKEN_CLEANUP_BATCH_SIZE)
+      )
+      kinds.push('rotated')
+    }
+
+    const results = await db.batch(statements)
+    for (const [index, result] of results.entries()) {
+      const changes = result.meta.changes ?? 0
+      deleted += changes
+      if (changes < REFRESH_TOKEN_CLEANUP_BATCH_SIZE) {
+        if (kinds[index] === 'expired') hasMoreExpired = false
+        else hasMoreRotated = false
+      }
+    }
+  }
+
+  if (deleted > 0) {
+    logger.info('Expired refresh tokens deleted', {
+      count: deleted,
+      capReached: hasMoreExpired || hasMoreRotated
+    })
+  }
+
+  return deleted
 }
 
 export const cleanupExpiredUploadSessions = async (
@@ -92,30 +170,7 @@ export const cleanupExpiredUploadSessions = async (
     await reclaimUnusedPresignedChunks(db, storage, session)
 
     const uploadedChunks = parseUploadedChunkHashes(session.uploaded_chunks)
-    for (const hash of uploadedChunks) {
-      const chunk = await db
-        .prepare(
-          'SELECT id, ref_count, r2_key FROM blob_chunks WHERE user_id = ? AND vault_id = ? AND hash = ?'
-        )
-        .bind(session.user_id, session.vault_id, hash)
-        .first<{ id: string; ref_count: number; r2_key: string }>()
-
-      if (!chunk) continue
-
-      if (chunk.ref_count <= 1) {
-        try {
-          await storage.delete(chunk.r2_key)
-        } catch {
-          // R2 delete may fail if chunk already disappeared; proceed with D1 cleanup
-        }
-        await db.prepare('DELETE FROM blob_chunks WHERE id = ?').bind(chunk.id).run()
-      } else {
-        await db
-          .prepare('UPDATE blob_chunks SET ref_count = ref_count - 1 WHERE id = ?')
-          .bind(chunk.id)
-          .run()
-      }
-    }
+    await releaseUploadSessionChunks(db, storage, session.user_id, session.vault_id, uploadedChunks)
 
     const result = await db
       .prepare('DELETE FROM upload_sessions WHERE id = ? AND user_id = ? AND vault_id = ?')
@@ -343,7 +398,11 @@ const withRecordPacksCleared = async (
   now: number
 ): Promise<ExpiredTombstoneRow[]> => {
   const byVault = new Map<string, ExpiredTombstoneRow[]>()
-  for (const row of rows) byVault.set(row.vault_id, [...(byVault.get(row.vault_id) ?? []), row])
+  for (const row of rows) {
+    const group = byVault.get(row.vault_id)
+    if (group) group.push(row)
+    else byVault.set(row.vault_id, [row])
+  }
   const free: ExpiredTombstoneRow[] = []
   for (const [vaultId, vaultRows] of byVault) {
     const scope = { userId: vaultRows[0].user_id, vaultId }

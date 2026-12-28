@@ -230,9 +230,12 @@ vi.mock('@/hooks/use-general-settings', () => ({
 
 vi.mock('@/hooks/use-sidebar-navigation', () => ({
   useSidebarNavigation: () => ({
-    openSidebarItem: mocks.openSidebarItem,
-    isActiveItem: mocks.isActiveItem
+    openSidebarItem: mocks.openSidebarItem
   })
+}))
+
+vi.mock('@/hooks/use-is-item-active', () => ({
+  useIsItemActive: () => mocks.isActiveItem
 }))
 
 vi.mock('@/contexts/tabs', () => ({
@@ -269,7 +272,8 @@ vi.mock('@/components/sync/sync-status', () => ({
 }))
 
 vi.mock('@/hooks/use-inbox', () => ({
-  useInboxList: () => ({ items: mocks.inboxItems })
+  useInboxBadgeCount: () =>
+    mocks.inboxItems.filter((item) => item.type !== 'reminder' || !item.viewedAt).length
 }))
 
 // A drop has no path: the real helper stages each file in the shell and hands the import the copies.

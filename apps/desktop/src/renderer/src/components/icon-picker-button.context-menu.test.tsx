@@ -120,4 +120,23 @@ describe('IconPickerButton opened from a row context menu', () => {
 
     expect(document.activeElement).toBe(item)
   })
+
+  it('opens on trigger click, closes on Escape, and restores focus to the trigger with real Radix Popover', async () => {
+    render(
+      <IconPickerButton hasIcon={false} onIconChange={() => {}} ariaLabel="Pick icon">
+        *
+      </IconPickerButton>
+    )
+
+    const trigger = screen.getByRole('button', { name: 'Pick icon' })
+    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog')
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+
+    fireEvent.click(trigger)
+    expect(await screen.findByRole('dialog', { name: 'Emoji and icon picker' })).toBeTruthy()
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Emoji and icon picker' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Pick icon' }))
+  })
 })

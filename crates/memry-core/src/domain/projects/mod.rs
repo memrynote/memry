@@ -36,9 +36,9 @@
 //!   of project **names**), not a link row, so linking, unlinking, renaming
 //!   and deleting rewrite that property on the note — see [`links`].
 //!
-//! Those are separate transactions, ordered so that a crash between two of
-//! them leaves a state desktop already tolerates (the other items first, the
-//! project last, the note names after the project they describe).
+//! Those writes run together inside one transaction, so a crash mid-operation
+//! rolls back cleanly instead of leaving half-moved tasks or a half-deleted
+//! project.
 //!
 //! ## The inbound path
 //!
@@ -65,6 +65,8 @@ mod status_list;
 mod statuses;
 mod write;
 
+use std::collections::HashMap;
+
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::api::errors::StorageError;
@@ -77,7 +79,8 @@ use super::task_merge;
 use super::tasks::Inbound;
 
 pub use contents::{
-    LinkedEvent, LinkedFile, LinkedNote, ProjectContents, ProjectRef, contents, projects_for_item,
+    LinkedEvent, LinkedFile, LinkedNote, ProjectContents, ProjectRef, contents, contents_many,
+    names_by_ids, projects_for_item,
 };
 pub use delete::{TaskDisposition, delete, delete_leaving_notes};
 pub use inbox_seed::inbox_is_seed;
@@ -201,16 +204,18 @@ pub fn list(conn: &Connection, include_archived: bool) -> Result<Vec<Project>, S
 
 /// One live project by id, archived or not.
 pub fn get(conn: &Connection, project_id: &str) -> Result<Option<Project>, StorageError> {
-    conn.query_row(
-        "SELECT id, name, description, color, icon, position, is_inbox, archived_at,
-                home_note_id
-           FROM projects
-          WHERE id = ?1 AND deleted_at IS NULL",
-        params![project_id],
-        read_project,
-    )
-    .optional()
-    .map_err(failed)
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT id, name, description, color, icon, position, is_inbox, archived_at,
+                    home_note_id
+               FROM projects
+              WHERE id = ?1 AND deleted_at IS NULL",
+        )
+        .map_err(failed)?;
+    statement
+        .query_row(params![project_id], read_project)
+        .optional()
+        .map_err(failed)
 }
 
 /// The Inbox, or `None` when no project carries the flag.
@@ -236,7 +241,7 @@ pub fn inbox(conn: &Connection) -> Result<Option<Project>, StorageError> {
 /// A project's status columns, in `position` order.
 pub fn statuses(conn: &Connection, project_id: &str) -> Result<Vec<Status>, StorageError> {
     let mut statement = conn
-        .prepare(
+        .prepare_cached(
             "SELECT id, project_id, name, color, position, COALESCE(is_default, 0),
                     COALESCE(is_done, 0), created_at
                FROM project_statuses
@@ -255,6 +260,77 @@ pub fn statuses(conn: &Connection, project_id: &str) -> Result<Vec<Status>, Stor
     Ok(statuses)
 }
 
+/// Every live status across every live project, in `(project_id, position, id)` order.
+pub(crate) fn all_statuses(conn: &Connection) -> Result<Vec<Status>, StorageError> {
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT s.id, s.project_id, s.name, s.color, s.position, COALESCE(s.is_default, 0),
+                    COALESCE(s.is_done, 0), s.created_at
+               FROM project_statuses s
+               JOIN projects p ON p.id = s.project_id AND p.deleted_at IS NULL
+              WHERE s.deleted_at IS NULL
+              ORDER BY s.project_id, s.position, s.id",
+        )
+        .map_err(failed)?;
+    let rows = statement.query_map([], read_status).map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
+}
+
+/// Every live project's status columns, grouped by `project_id` in `position` order.
+pub fn statuses_by_project(
+    conn: &Connection,
+    include_archived: bool,
+) -> Result<HashMap<String, Vec<Status>>, StorageError> {
+    let mut statement = conn
+        .prepare(
+            "SELECT s.id, s.project_id, s.name, s.color, s.position, COALESCE(s.is_default, 0),
+                    COALESCE(s.is_done, 0), s.created_at
+               FROM project_statuses s
+               JOIN projects p ON p.id = s.project_id
+              WHERE p.deleted_at IS NULL
+                AND (?1 = 1 OR p.archived_at IS NULL)
+                AND s.deleted_at IS NULL
+              ORDER BY s.project_id, s.position, s.id",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![i64::from(include_archived)], read_status)
+        .map_err(failed)?;
+
+    let mut grouped: HashMap<String, Vec<Status>> = HashMap::new();
+    for row in rows {
+        let status = row.map_err(failed)?;
+        grouped
+            .entry(status.project_id.clone())
+            .or_default()
+            .push(status);
+    }
+    Ok(grouped)
+}
+
+/// The status in `target` a task moved there from `source` lands on.
+pub(crate) fn equivalent_status_from(target: &[Status], source: Option<&Status>) -> Option<Status> {
+    let default = target.iter().find(|status| status.is_default).cloned();
+    let Some(source) = source else {
+        return default;
+    };
+    if source.is_done
+        && let Some(done) = target.iter().find(|status| status.is_done)
+    {
+        return Some(done.clone());
+    }
+    if source.is_default && default.is_some() {
+        return default;
+    }
+    if let Some(in_progress) = target
+        .iter()
+        .find(|status| !status.is_default && !status.is_done)
+    {
+        return Some(in_progress.clone());
+    }
+    default
+}
+
 /// The status in `target_project_id` a task moved there from `source_status_id`
 /// lands on, as desktop's `getEquivalentStatus` resolves it
 /// (`apps/desktop/src/main/database/queries/projects.ts:314`).
@@ -270,29 +346,11 @@ pub fn equivalent_status(
     source_status_id: Option<&str>,
 ) -> Result<Option<Status>, StorageError> {
     let target = statuses(conn, target_project_id)?;
-    let default = target.iter().find(|status| status.is_default).cloned();
     let source = match source_status_id {
         Some(id) => status_by_id(conn, id)?,
         None => None,
     };
-    let Some(source) = source else {
-        return Ok(default);
-    };
-    if source.is_done
-        && let Some(done) = target.iter().find(|status| status.is_done)
-    {
-        return Ok(Some(done.clone()));
-    }
-    if source.is_default && default.is_some() {
-        return Ok(default);
-    }
-    if let Some(in_progress) = target
-        .iter()
-        .find(|status| !status.is_default && !status.is_done)
-    {
-        return Ok(Some(in_progress.clone()));
-    }
-    Ok(default)
+    Ok(equivalent_status_from(&target, source.as_ref()))
 }
 
 /// Task counts for every live project (archived ones only when asked for), in

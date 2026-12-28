@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Laman utama</string>
+    <string name="shell_tab_notes">Nota</string>
+    <string name="shell_tab_inbox">Peti masuk</string>
+    <string name="shell_tab_tasks">Tugas</string>
+    <string name="shell_tab_journal">Jurnal</string>
+    <string name="shell_tab_calendar">Kalendar</string>
+    <string name="shell_tab_more">Menu</string>
+    <string name="shell_settings_title">Tetapan</string>
+    <string name="shell_switch_vault">Tukar bilik kebal</string>
+    <string name="shell_quick_capture">Catatan Pantas</string>
+    <string name="shell_page_limitation_detail">%1$s belum sedia pada Android lagi. Ia berfungsi pada desktop dan iPhone.</string>
+    <string name="shell_link_missing_note_title">Nota ini tiada dalam bilik kebal ini</string>
+    <string name="shell_link_missing_task_title">Tugasan ini tiada dalam bilik kebal ini</string>
+    <string name="shell_link_missing_journal_title">Hari ini tiada dalam bilik kebal ini</string>
+    <string name="shell_link_missing_project_title">Projek ini tiada dalam bilik kebal ini</string>
+    <string name="shell_link_missing_inbox_title">Item peti masuk ini tiada dalam bilik kebal ini</string>
+    <string name="shell_link_missing_calendar_title">Acara ini tiada dalam bilik kebal ini</string>
+    <string name="shell_link_missing_vault_title">Pautan ini untuk bilik kebal lain</string>
+    <string name="shell_link_missing_other_vault_detail">Tukar bilik kebal untuk membukanya pada peranti ini.</string>
+    <string name="shell_link_missing_page_off_title">%1$s dimatikan pada peranti ini</string>
+    <string name="shell_link_missing_page_off_detail">Hidupkannya dalam Tetapan › Ciri untuk membukanya.</string>
+    <string name="shell_link_missing_new_note_title">Nota baharu tidak tersedia di sini</string>
+    <string name="shell_link_missing_capture_title">Catatan pantas tidak tersedia di sini</string>
+    <string name="shell_link_missing_new_task_title">Tugasan baharu tidak tersedia di sini</string>
+    <string name="shell_link_missing_write_unavailable_detail">Peranti ini tidak boleh menulis ke bilik kebal ini.</string>
+    <string name="shell_link_missing_done">Selesai</string>
+</resources>

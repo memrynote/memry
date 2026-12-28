@@ -52,35 +52,30 @@ struct NoteReadView: View {
         open: ((NoteRoute) -> Void)? = nil,
         openTag: ((String) -> Void)? = nil,
         noteTasks: (any NoteTaskWriting)? = nil,
-        notifications: NotificationCenter = .default
+        notifications: NotificationCenter = .default,
+        initialNotes: [NoteSummary] = [],
+        initialTags: [TagSummary] = [],
+        linkIndexStore: VaultLinkIndexStore? = nil
     ) {
         self.open = open
         self.openTag = openTag
         scrollKey = "note.\(route.id)"
         _actions = State(initialValue: NotePageActions(noteId: route.id, writer: writer))
-        _backlinks = State(
-            initialValue: BacklinksViewModel(noteId: route.id, search: search)
-        )
+        _backlinks = State(initialValue: BacklinksViewModel(noteId: route.id, search: search))
         _unlinkedMentions = State(
             initialValue: UnlinkedMentionsViewModel(
                 noteId: route.id, search: search, reader: reader, editor: editor
             )
         )
-        _reminders = State(
-            initialValue: NoteRemindersViewModel(
-                noteId: route.id, reader: reader, writer: writer
-            )
-        )
-        _linkedTasks = State(
-            initialValue: LinkedTasksViewModel(noteId: route.id, reader: reader)
-        )
+        _reminders = State(initialValue: NoteRemindersViewModel(noteId: route.id, reader: reader, writer: writer))
+        _linkedTasks = State(initialValue: LinkedTasksViewModel(noteId: route.id, reader: reader))
         _taskActions = State(initialValue: NoteTaskActions(noteId: route.id, tasks: noteTasks))
         _model = State(
             initialValue: NoteReadViewModel(
-                route: route,
-                reader: reader,
-                filler: filler,
-                reachability: PathReachability.forAttachments
+                route: route, reader: reader, filler: filler,
+                reachability: PathReachability.forAttachments,
+                initialNotes: initialNotes, initialTags: initialTags,
+                linkIndexStore: linkIndexStore
             )
         )
         _composer = State(

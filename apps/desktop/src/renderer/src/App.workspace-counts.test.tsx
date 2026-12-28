@@ -216,6 +216,8 @@ vi.mock('@/features/tasks/use-task-queries', () => ({
 }))
 
 vi.mock('@/features/tasks/use-task-ui-store', () => ({
+  getSelectedTaskIds: () => new Set<string>(),
+  setSelectedTaskIds: vi.fn(),
   useTaskUiStore: () => ({ selectedTaskIds: new Set<string>(), setSelectedTaskIds: vi.fn() })
 }))
 
@@ -223,7 +225,8 @@ vi.mock('@/contexts/tabs', () => ({
   SavedSettingsTabProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useTabs: () => ({ openTab }),
   useTabActions: () => tabActions,
-  useActiveTab: () => ({ type: 'inbox' })
+  useActiveTab: () => ({ type: 'inbox' }),
+  useActiveTabIdentity: () => ({ type: 'inbox', entityId: '', path: '/inbox' })
 }))
 
 vi.mock('@/contexts/tabs/tabs-command-bridge', () => ({

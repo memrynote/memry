@@ -2256,6 +2256,9 @@
       "writing": "Se scrie…",
       "writtenBy": "Scris de {agent}",
       "retry": "Ultima rulare a eșuat · Reîncearcă",
+      "pausedFailures": "Întrerupt după erori repetate · Reia",
+      "pausedRateLimit": "Întrerupt (limita agentului atinsă) · Reia",
+      "pausedBudget": "Întrerupt (limita lotului atinsă) · Reia",
       "captionOff": "Activează Rezumă notițele lungi în Setări → AI",
       "captionNoAgent": "Niciun agent conectat · Setări → AI",
       "unknownAgent": "AI"

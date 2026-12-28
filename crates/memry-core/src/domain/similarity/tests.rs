@@ -1,6 +1,8 @@
 //! Electron's `similarity/index.test.ts`, case for case, over an in-memory store whose
 //! `nearest` is the exact cosine search `vec_note_similar` answers.
 
+use std::cell::Cell;
+
 use super::*;
 use crate::domain::similarity::scoring::cosine_similarity;
 
@@ -18,6 +20,8 @@ struct Store {
     links: Vec<(String, String)>,
     /// Notes whose vector is still stored after the note is gone.
     pruned: Vec<String>,
+    single_vector_calls: Cell<usize>,
+    batch_vector_calls: Cell<usize>,
 }
 
 impl Store {
@@ -44,11 +48,28 @@ impl SimilarityStore for Store {
     }
 
     fn vector(&self, note_id: &str) -> Result<Option<Vec<f32>>, StorageError> {
+        self.single_vector_calls
+            .set(self.single_vector_calls.get() + 1);
         Ok(self
             .notes
             .iter()
             .find(|n| n.id == note_id)
             .and_then(|n| n.vector.clone()))
+    }
+
+    fn vectors_by_ids(
+        &self,
+        note_ids: &[String],
+    ) -> Result<HashMap<String, Vec<f32>>, StorageError> {
+        self.batch_vector_calls
+            .set(self.batch_vector_calls.get() + 1);
+        let wanted: HashSet<&str> = note_ids.iter().map(String::as_str).collect();
+        Ok(self
+            .notes
+            .iter()
+            .filter(|n| wanted.contains(n.id.as_str()))
+            .filter_map(|n| n.vector.clone().map(|v| (n.id.clone(), v)))
+            .collect())
     }
 
     fn nearest(&self, vector: &[f32], k: usize) -> Result<Vec<(String, f64)>, StorageError> {
@@ -258,4 +279,30 @@ fn calibration_maps_the_floor_to_0_and_clamps() {
     assert_eq!(calibrate_similarity(0.2), 0.0);
     assert!((calibrate_similarity(0.8) - 0.5).abs() < 1e-12);
     assert_eq!(calibrate_similarity(1.2), 1.0);
+}
+
+#[test]
+fn group_notes_uses_single_batch_vector_call_and_skips_empty_input() {
+    let mut store = Store::default();
+    store.add("s1", "health/s1.md", Some(&[1.0, 0.1, 0.0]), &["sleep"]);
+    store.add("s2", "health/s2.md", Some(&[0.9, 0.2, 0.0]), &["sleep"]);
+    store.add("empty", "x/empty.md", None, &[]);
+
+    let empty = group_notes(&store, &[]).unwrap();
+    assert_eq!(empty.status, SimilarityStatus::Ready);
+    assert_eq!(store.batch_vector_calls.get(), 0);
+    assert_eq!(store.single_vector_calls.get(), 0);
+
+    let ids = vec![
+        "s1".to_owned(),
+        "empty".to_owned(),
+        "s2".to_owned(),
+        "s1".to_owned(),
+    ];
+    let grouped = group_notes(&store, &ids).unwrap();
+    assert_eq!(store.batch_vector_calls.get(), 1);
+    assert_eq!(store.single_vector_calls.get(), 0);
+    assert_eq!(grouped.missing, vec!["empty"]);
+    assert_eq!(grouped.groups.len(), 1);
+    assert_eq!(grouped.groups[0].note_ids, vec!["s1", "s2"]);
 }

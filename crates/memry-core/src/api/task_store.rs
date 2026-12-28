@@ -8,31 +8,33 @@
 //! ([`super::tasks_write::after`]). The notes whose header status a write refreshed go to the
 //! shell's follower ([`StatusFollow`]).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
-
-use rusqlite::Connection;
 
 use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, StorageError};
 use crate::api::tasks_write::{after, now_ms, source_notes};
 use crate::domain::calendar::LocalDateTime;
+use crate::domain::notes::failed;
 use crate::domain::projects::{
     self, NewStatus, Status, StatusPatch, create_status, delete_status, reorder_statuses,
     update_status,
 };
 use crate::domain::task_records::TaskRecord;
+use crate::domain::tasks::batch_reads;
 use crate::domain::tasks::list::{self, ListQuery, TagCount, TaskListItem, TaskPage};
-use crate::domain::tasks::stats::{self, TaskStats};
+use crate::domain::tasks::stats::{self, AllTaskStats, DayTaskContext, TaskStats};
 use crate::domain::tasks::{self, TaskPatch, TaskUpdate, UpdateRefusal};
 use crate::domain::{task_links, task_settings};
 use crate::seams::secure_store::SecureStore;
-use crate::storage::Db;
+use crate::storage::{Db, nested_tx};
 
+mod import_batch;
 mod project_writes;
 mod saved_filters;
 mod writes;
 
+pub use import_batch::{ImportTaskOp, ImportTaskOutcome};
 pub use project_writes::{NoteNames, ProjectRefusal, StoredProject};
 pub use saved_filters::SavedFilterEdit;
 pub use writes::NewDesktopTask;
@@ -101,20 +103,6 @@ impl TaskStore {
         }
     }
 
-    /// [`after`]'s bookkeeping for a write that committed. The notes whose header status it
-    /// refreshed in their records go to the vault's follower.
-    fn bookkeep(
-        &self,
-        conn: &Connection,
-        write: &tasks::TaskWrite,
-        before: &HashMap<String, (String, String)>,
-        device_id: &str,
-        now: i64,
-    ) {
-        let (_, notes) = after(conn, write, before, device_id, now);
-        self.follow.reached(notes);
-    }
-
     /// Desktop's `updateTask`: every field of `patch` in one transaction
     /// ([`tasks::update::apply`]). `Ok(Err(_))` is a refusal desktop answers
     /// with `{ success: false, error }`; nothing was written. `allow_nested`
@@ -129,12 +117,26 @@ impl TaskStore {
         let device_id = self.device_id.clone();
         self.db.call_blocking(move |conn| {
             let now = now_ms();
-            let before = source_notes(conn)?;
-            let update =
-                tasks::update::apply(conn, &id, &patch, local_now, allow_nested, &device_id, now)?;
-            if let Ok(update) = &update {
-                self.bookkeep(conn, &update.write, &before, &device_id, now);
-            }
+            let (update, notes) = {
+                let tx = nested_tx::begin(conn).map_err(failed)?;
+                let before = source_notes(&tx)?;
+                let update = tasks::update::apply(
+                    &tx,
+                    &id,
+                    &patch,
+                    local_now,
+                    allow_nested,
+                    &device_id,
+                    now,
+                )?;
+                let notes = match &update {
+                    Ok(update) => after(&tx, &update.write, &before, &device_id, now).1,
+                    Err(_) => Vec::new(),
+                };
+                tx.commit().map_err(failed)?;
+                (update, notes)
+            };
+            self.follow.reached(notes);
             Ok(update)
         })
     }
@@ -142,6 +144,13 @@ impl TaskStore {
     /// `tasks:get` ([`list::get`]).
     pub fn get(&self, id: &str) -> Result<Option<TaskListItem>, StorageError> {
         self.db.read_blocking(|conn| list::get(conn, id))
+    }
+
+    /// Live task titles for `ids`, in one batched read ([`list::titles_by_ids`]).
+    pub fn task_titles(&self, ids: &[String]) -> Result<HashMap<String, String>, StorageError> {
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        self.db
+            .read_blocking(|conn| list::titles_by_ids(conn, &refs))
     }
 
     /// `tasks:list` ([`list::page`]).
@@ -186,6 +195,84 @@ impl TaskStore {
     pub fn overdue(&self, local_now: LocalDateTime) -> Result<Vec<TaskListItem>, StorageError> {
         self.db
             .read_blocking(|conn| stats::overdue(conn, local_now.date()))
+    }
+
+    /// `journal context`: open, unarchived tasks due on `date` plus overdue count,
+    /// without hydrating unrelated tasks. Not on the FFI surface.
+    #[doc(hidden)]
+    pub fn day_context(&self, date: &str) -> Result<DayTaskContext, StorageError> {
+        let date = date.to_owned();
+        self.db
+            .read_blocking(move |conn| stats::day_context(conn, &date))
+    }
+
+    /// Single-query SQL aggregate for CLI `tasks stats` (completed and archived included).
+    pub fn all_stats(&self, date: &str) -> Result<AllTaskStats, StorageError> {
+        let date = date.to_owned();
+        self.db
+            .read_blocking(move |conn| stats::all_stats(conn, &date))
+    }
+
+    /// Open, unarchived live tasks with `due_date = date`, in `(position, id)` order.
+    pub fn open_due_on(&self, date: &str) -> Result<Vec<TaskRecord>, StorageError> {
+        let date = date.to_owned();
+        self.db
+            .read_blocking(move |conn| stats::open_due_on(conn, &date))
+    }
+
+    /// Open, unarchived live tasks with `from <= due_date <= until`, in `(position, id)` order.
+    pub fn open_due_between(
+        &self,
+        from: &str,
+        until: &str,
+    ) -> Result<Vec<TaskRecord>, StorageError> {
+        let (from, until) = (from.to_owned(), until.to_owned());
+        self.db
+            .read_blocking(move |conn| stats::open_due_between(conn, &from, &until))
+    }
+
+    /// Open, unarchived live tasks with non-empty `due_date < date`, in `(position, id)` order.
+    pub fn open_overdue(&self, date: &str) -> Result<Vec<TaskRecord>, StorageError> {
+        let date = date.to_owned();
+        self.db
+            .read_blocking(move |conn| stats::open_overdue(conn, &date))
+    }
+
+    /// One past the largest `position` among live tasks in `project_id`, or `0` if empty.
+    pub fn next_project_position(&self, project_id: &str) -> Result<i64, StorageError> {
+        let project_id = project_id.to_owned();
+        self.db
+            .read_blocking(move |conn| batch_reads::next_project_position(conn, &project_id))
+    }
+
+    /// Which ids among `ids` name a live task, in one chunked pooled read.
+    pub fn existing_ids(&self, ids: &[String]) -> Result<HashSet<String>, StorageError> {
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        self.db
+            .read_blocking(|conn| batch_reads::existing_ids(conn, &refs))
+    }
+
+    /// Distinct note ids referenced (`source_note_id`, `linked_note_ids`) by live tasks in
+    /// `root_ids`, optionally following subtasks breadth-first.
+    pub fn note_refs_for_tasks(
+        &self,
+        root_ids: &[String],
+        include_subtasks: bool,
+    ) -> Result<Vec<String>, StorageError> {
+        let refs: Vec<&str> = root_ids.iter().map(String::as_str).collect();
+        self.db
+            .read_blocking(|conn| batch_reads::note_refs_for_tasks(conn, &refs, include_subtasks))
+    }
+
+    /// Filters `found_ids` to live tasks with no surviving linked note outside `deleting_notes`.
+    pub fn filter_carried_tasks(
+        &self,
+        found_ids: &[String],
+        deleting_notes: &HashSet<String>,
+    ) -> Result<Vec<String>, StorageError> {
+        let refs: Vec<&str> = found_ids.iter().map(String::as_str).collect();
+        self.db
+            .read_blocking(|conn| batch_reads::filter_carried_tasks(conn, &refs, deleting_notes))
     }
 
     /// `tasks:get-linked-tasks` ([`task_links::linked_tasks`]).

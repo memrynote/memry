@@ -2,199 +2,69 @@
  * Resolves the entities referenced by visible canvas cards into a live
  * title/status/dangling map.
  *
- * Fetch-on-visible with a small cache (C2): only the entities whose cards are
- * currently on screen are loaded, and each is loaded once. Live one-way IPC
- * events keep the cached state fresh — a note/task edited in its own tab
- * updates its card here with no polling. `get(id) === null` (or an archived
- * task/event) is the dangling signal.
+ * Fetch-on-visible backed by a bounded LRU cache + in-flight deduplicator
+ * (`canvas-entity-cache.ts`): only visible cards stay in this hook's returned
+ * map, while recently loaded entities remain cached across pan-out and tab
+ * switches and stay fresh via single-owner live Tauri event listeners.
  */
 
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import {
-  notesService,
-  onNoteUpdated,
-  onNoteDeleted,
-  onNoteRenamed,
-  onNoteMoved,
-  type FileMetadata
-} from '@/services/notes-service'
-import {
-  tasksService,
-  onTaskChange,
-  onTaskUpdated,
-  onTaskDeleted,
-  onTaskCompleted,
-  onProjectUpdated,
-  onProjectDeleted
-} from '@/services/tasks-service'
-import { calendarService, onCalendarChanged } from '@/services/calendar-service'
-import { subscribeToEvents } from '@/services/tauri-event'
 import { createLogger } from '@/lib/logger'
-import { trackRendererError } from '@/lib/telemetry-diagnostics'
 import { entityKey, type CanvasCardRef } from './canvas-cards'
+import {
+  DANGLING,
+  getCachedCanvasEntity,
+  getCanvasEntityFetchToken,
+  isCanvasEntityFetchTokenCurrent,
+  isNoteEntityListenerReady,
+  loadCanvasEntity,
+  onNoteEntityListenerReady,
+  shallowEqualEntityState,
+  subscribeCanvasEntityCache,
+  type CanvasEntityState
+} from './canvas-entity-cache'
 import type { CanvasEntityType } from '@memry/contracts/canvas-api'
 
 const log = createLogger('SpatialCanvas')
 
-export type CanvasEntityState =
-  | { status: 'loading' }
-  | { status: 'dangling' }
-  | {
-      status: 'ready'
-      kind: 'note'
-      title: string
-      emoji: string | null
-      iconColor?: string | null
-      body: string
-    }
-  | { status: 'ready'; kind: 'task'; title: string; completed: boolean; dueDate: string | null }
-  | {
-      status: 'ready'
-      kind: 'calendar_event'
-      title: string
-      startAt: string
-      endAt: string | null
-      isAllDay: boolean
-    }
-  | {
-      status: 'ready'
-      kind: 'project'
-      title: string
-      color: string
-      description: string | null
-      taskCount: number
-      completedCount: number
-      overdueCount: number
-    }
-  | {
-      status: 'ready'
-      kind: 'file'
-      title: string
-      fileType: FileMetadata['fileType']
-      /** Vault-relative, so the card can say which folder the file lives in. */
-      path: string
-      absolutePath: string
-      fileSize: number | null
-    }
-
+export type { CanvasEntityState }
 export { entityKey }
 
 type EntityMap = ReadonlyMap<string, CanvasEntityState>
+type EntityEntry = readonly [string, CanvasEntityState]
 
 type Action =
-  | { type: 'set'; key: string; state: CanvasEntityState }
-  | { type: 'prune'; keep: ReadonlySet<string> }
+  | { type: 'setMany'; entries: readonly EntityEntry[] }
+  | { type: 'pruneAndSeed'; keep: ReadonlySet<string>; entries: readonly EntityEntry[] }
 
-// oxlint-disable-next-line typescript/consistent-return -- the switch is exhaustive over the action/entity union, so every path returns
+function applyEntries(base: EntityMap, entries: readonly EntityEntry[]): EntityMap {
+  let next: Map<string, CanvasEntityState> | null = null
+  for (const [key, value] of entries) {
+    const existing = (next ?? base).get(key)
+    if (existing && shallowEqualEntityState(existing, value)) {
+      continue
+    }
+    next ??= new Map(base)
+    next.set(key, value)
+  }
+  return next ?? base
+}
+
+// oxlint-disable-next-line typescript/consistent-return -- the switch is exhaustive over the action union
 function reducer(state: EntityMap, action: Action): EntityMap {
   switch (action.type) {
-    case 'set': {
-      const existing = state.get(action.key)
-      if (existing && shallowEqual(existing, action.state)) {
-        return state
-      }
-      const next = new Map(state)
-      next.set(action.key, action.state)
-      return next
-    }
-    case 'prune': {
-      let changed = false
-      const next = new Map(state)
+    case 'setMany':
+      return applyEntries(state, action.entries)
+    case 'pruneAndSeed': {
+      let next: Map<string, CanvasEntityState> | null = null
       for (const key of state.keys()) {
         if (!action.keep.has(key)) {
+          next ??= new Map(state)
           next.delete(key)
-          changed = true
         }
       }
-      return changed ? next : state
-    }
-  }
-}
-
-function shallowEqual(a: CanvasEntityState, b: CanvasEntityState): boolean {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Object.keys is string[]; keys come from a CanvasEntityState value
-  const ak = Object.keys(a) as (keyof CanvasEntityState)[]
-  const bk = Object.keys(b)
-  if (ak.length !== bk.length) {
-    return false
-  }
-  return ak.every(
-    (key) => (a as Record<string, unknown>)[key] === (b as Record<string, unknown>)[key]
-  )
-}
-
-const DANGLING: CanvasEntityState = { status: 'dangling' }
-
-// oxlint-disable-next-line typescript/consistent-return -- the switch is exhaustive over the action/entity union, so every path returns
-async function loadEntity(
-  entityType: CanvasEntityType,
-  entityId: string
-): Promise<CanvasEntityState> {
-  switch (entityType) {
-    case 'note': {
-      const note = await notesService.get(entityId)
-      if (!note) return DANGLING
-      return {
-        status: 'ready',
-        kind: 'note',
-        title: note.title,
-        emoji: note.emoji ?? null,
-        iconColor: note.iconColor ?? null,
-        body: note.content
-      }
-    }
-    case 'task': {
-      const task = await tasksService.get(entityId)
-      if (!task || task.archivedAt) return DANGLING
-      return {
-        status: 'ready',
-        kind: 'task',
-        title: task.title,
-        completed: task.completedAt !== null,
-        dueDate: task.dueDate
-      }
-    }
-    case 'calendar_event': {
-      const event = await calendarService.getEvent(entityId)
-      if (!event || event.archivedAt) return DANGLING
-      return {
-        status: 'ready',
-        kind: 'calendar_event',
-        title: event.title,
-        startAt: event.startAt,
-        endAt: event.endAt,
-        isAllDay: event.isAllDay
-      }
-    }
-    case 'project': {
-      // The list is the one read that carries task counts; projects are few, so
-      // reading all of them to find one costs less than a second round trip.
-      const { projects } = await tasksService.listProjects()
-      const project = projects.find((candidate) => candidate.id === entityId)
-      if (!project || project.archivedAt) return DANGLING
-      return {
-        status: 'ready',
-        kind: 'project',
-        title: project.name,
-        color: project.color,
-        description: project.description,
-        taskCount: project.taskCount,
-        completedCount: project.completedCount,
-        overdueCount: project.overdueCount
-      }
-    }
-    case 'file': {
-      const file = await notesService.getFile(entityId)
-      if (!file) return DANGLING
-      return {
-        status: 'ready',
-        kind: 'file',
-        title: file.title,
-        fileType: file.fileType,
-        path: file.path,
-        absolutePath: file.absolutePath,
-        fileSize: file.fileSize
-      }
+      const afterPrune = next ?? state
+      return applyEntries(afterPrune, action.entries)
     }
   }
 }
@@ -221,26 +91,45 @@ export function useCanvasEntities(visibleRefs: readonly CanvasCardRef[]): Entity
   }, [visibleRefs])
   const wantedSignature = useMemo(() => Array.from(wanted.keys()).toSorted().join('|'), [wanted])
   const wantedRef = useRef(wanted)
-  // Notes and files are read only once the note listeners are live: a note changed between a
-  // read and its listener going live sent its event to nobody, and reading again to cover that
-  // would open every note twice (`notes_get` counts one `note_opened` per read).
-  const [listening, setListening] = useState(false)
-  // Declared before the load effect so it runs first and the load effect reads
-  // the fresh map (effects fire in declaration order).
+  // Notes and files are read only once the shared note listeners are live: a
+  // note changed between a read and its listener going live sent its event to
+  // nobody, and reading again would count `note_opened` twice.
+  const [listening, setListening] = useState<boolean>(() => isNoteEntityListenerReady())
   useEffect(() => {
     wantedRef.current = wanted
   }, [wanted])
 
-  // Everything currently loaded/loading, so events can target only live cards.
   const loadedRef = useRef<Set<string>>(new Set())
-  // Cancellation is per-hook, not per-effect: an effect re-run for a changed
-  // visible set must not cancel a still-wanted load (dispatch is gated on the
-  // key still being in loadedRef, which prune removes).
   const mountedRef = useRef(true)
   useEffect(() => {
+    const loaded = loadedRef.current
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      // Clear held keys on unmount or `<Activity>` hide so a subsequent reveal
+      // re-seeds from the cache or refetches keys invalidated while hidden.
+      loaded.clear()
+    }
+  }, [])
+
+  // Subscribe once to the shared entity cache so live updates push into this hook.
+  useEffect(() => {
+    const unsubReady = onNoteEntityListenerReady(() => {
+      if (mountedRef.current) setListening(true)
+    })
+    const unsubCache = subscribeCanvasEntityCache({
+      heldKeys: () => loadedRef.current,
+      onUpdate: (updates) => {
+        if (!mountedRef.current) return
+        const relevant = updates.filter(([key]) => loadedRef.current.has(key))
+        if (relevant.length > 0) {
+          dispatch({ type: 'setMany', entries: relevant })
+        }
+      }
+    })
+    return () => {
+      unsubReady()
+      unsubCache()
     }
   }, [])
 
@@ -248,110 +137,79 @@ export function useCanvasEntities(visibleRefs: readonly CanvasCardRef[]): Entity
     if (!listening) return
     const current = wantedRef.current
     const keep = new Set(current.keys())
-    dispatch({ type: 'prune', keep })
+
     for (const key of loadedRef.current) {
       if (!keep.has(key)) {
         loadedRef.current.delete(key)
       }
     }
 
+    const immediateEntries: EntityEntry[] = []
+    const toFetch: Array<{ key: string; entityType: CanvasEntityType; entityId: string }> = []
+
     for (const [key, ref] of current) {
       if (loadedRef.current.has(key)) {
         continue
       }
       loadedRef.current.add(key)
-      dispatch({ type: 'set', key, state: { status: 'loading' } })
-      void loadEntity(ref.entityType, ref.entityId)
-        .then((state) => {
-          if (mountedRef.current && loadedRef.current.has(key)) {
-            dispatch({ type: 'set', key, state })
-          }
-        })
-        .catch((err: unknown) => {
-          if (mountedRef.current && loadedRef.current.has(key)) {
-            log.error('Failed to load canvas card entity', err)
-            dispatch({ type: 'set', key, state: { status: 'dangling' } })
-          }
-        })
+      const cached = getCachedCanvasEntity(key)
+      if (cached) {
+        immediateEntries.push([key, cached])
+      } else {
+        immediateEntries.push([key, { status: 'loading' }])
+        toFetch.push({ key, entityType: ref.entityType, entityId: ref.entityId })
+      }
     }
+
+    // One batched prune + cache-hit/loading commit instead of N dispatches.
+    dispatch({ type: 'pruneAndSeed', keep, entries: immediateEntries })
+
+    if (toFetch.length === 0) return
+
+    // Fetch missing entities in parallel and commit only still-current results
+    // in one batch, re-checking each key's fetch token at commit time so a key
+    // invalidated while a slower sibling was still in flight cannot revert.
+    void Promise.all(
+      toFetch.map(
+        async ({
+          key,
+          entityType,
+          entityId
+        }): Promise<{
+          entry: EntityEntry
+          token: ReturnType<typeof getCanvasEntityFetchToken>
+        } | null> => {
+          const token = getCanvasEntityFetchToken(key)
+          try {
+            const state = await loadCanvasEntity(entityType, entityId)
+            return isCanvasEntityFetchTokenCurrent(key, token)
+              ? { entry: [key, state], token }
+              : null
+          } catch (err: unknown) {
+            if (!isCanvasEntityFetchTokenCurrent(key, token)) return null
+            log.error('Failed to load canvas card entity', err)
+            return { entry: [key, DANGLING], token }
+          }
+        }
+      )
+    ).then((resolved) => {
+      if (!mountedRef.current) return
+      const liveEntries: EntityEntry[] = []
+      for (const item of resolved) {
+        if (
+          item &&
+          loadedRef.current.has(item.entry[0]) &&
+          isCanvasEntityFetchTokenCurrent(item.entry[0], item.token)
+        ) {
+          liveEntries.push(item.entry)
+        }
+      }
+      if (liveEntries.length > 0) {
+        dispatch({ type: 'setMany', entries: liveEntries })
+      }
+    })
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- dependency is an intentional re-run trigger (token/identity), not read by the effect
   }, [wantedSignature, listening])
-
-  // Live updates. Refetch (or apply payload) only for entities we hold.
-  useEffect(() => {
-    const has = (key: string): boolean => loadedRef.current.has(key)
-    const refresh = (entityType: CanvasEntityType, entityId: string): void => {
-      const key = entityKey(entityType, entityId)
-      if (!has(key)) {
-        return
-      }
-      void loadEntity(entityType, entityId)
-        .then((state) => dispatch({ type: 'set', key, state }))
-        .catch((err: unknown) => {
-          log.error('Failed to refresh canvas card entity', err)
-          trackRendererError('canvas_card_refresh', err)
-          dispatch({ type: 'set', key, state: { status: 'dangling' } })
-        })
-    }
-
-    const markDangling = (entityType: CanvasEntityType, entityId: string): void => {
-      const key = entityKey(entityType, entityId)
-      if (has(key)) dispatch({ type: 'set', key, state: DANGLING })
-    }
-    // A project card shows task counts, and a task event does not say which
-    // project it moved counts in (a delete carries only the task id), so every
-    // held project card rereads.
-    const refreshProjects = (): void => {
-      for (const ref of wantedRef.current.values()) {
-        if (ref.entityType === 'project') refresh('project', ref.entityId)
-      }
-    }
-    // Notes and filed files share one id space and one event stream; `refresh`
-    // only rereads the kind a card actually holds.
-    const refreshNoteOrFile = (id: string): void => {
-      refresh('note', id)
-      refresh('file', id)
-    }
-
-    const unsubscribes = [
-      subscribeToEvents(
-        [
-          (live) => onNoteUpdated((event) => refreshNoteOrFile(event.id), live),
-          (live) => onNoteRenamed((event) => refreshNoteOrFile(event.id), live),
-          (live) => onNoteMoved((event) => refresh('file', event.id), live),
-          (live) =>
-            onNoteDeleted((event) => {
-              markDangling('note', event.id)
-              markDangling('file', event.id)
-            }, live)
-        ],
-        () => setListening(true)
-      ),
-      onTaskChange(['created', 'moved'], refreshProjects),
-      onTaskUpdated((event) => {
-        refresh('task', event.id)
-        refreshProjects()
-      }),
-      onTaskCompleted((event) => {
-        refresh('task', event.id)
-        refreshProjects()
-      }),
-      onTaskDeleted((event) => {
-        markDangling('task', event.id)
-        refreshProjects()
-      }),
-      onProjectUpdated((event) => refresh('project', event.id)),
-      onProjectDeleted((event) => markDangling('project', event.id)),
-      onCalendarChanged((event) => {
-        if (event.entityType === 'calendar_event') {
-          refresh('calendar_event', event.id)
-        }
-      })
-    ]
-    return () => {
-      unsubscribes.forEach((unsubscribe) => unsubscribe())
-    }
-  }, [])
 
   return entities
 }

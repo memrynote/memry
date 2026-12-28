@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">Đang khôi phục phiên làm việc</string>
+    <string name="auth_unavailable_fallback_guidance">Không có gì trên thiết bị này bị thay đổi. Hãy mở lại Memry sau.</string>
+    <string name="auth_action_send_code">Gửi mã</string>
+    <string name="auth_action_verify">Xác minh</string>
+    <string name="auth_action_resend">Gửi mã mới</string>
+    <string name="auth_action_register_device">Hoàn tất thiết lập</string>
+    <string name="auth_action_renew_setup">Tiếp tục</string>
+    <string name="auth_action_start_over">Đăng nhập lại</string>
+    <string name="auth_action_cancel_reconnect">Quay lại</string>
+    <string name="auth_action_google">Tiếp tục với Google</string>
+    <string name="auth_action_abandon_provider">Dùng mã qua email</string>
+    <string name="auth_progress_send_code">Đang gửi mã</string>
+    <string name="auth_progress_verify">Đang kiểm tra mã</string>
+    <string name="auth_progress_resend">Đang gửi mã mới</string>
+    <string name="auth_progress_register_device">Đang thiết lập thiết bị này</string>
+    <string name="auth_progress_renew_setup">Đang tiếp tục</string>
+    <string name="auth_progress_start_over">Đăng xuất</string>
+    <string name="auth_progress_google">Đang đăng nhập bằng Google</string>
+    <string name="auth_progress_going_back">Đang quay lại</string>
+    <string name="auth_field_email_label">Email</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">Mã sáu chữ số</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">Đăng nhập Memry</string>
+    <string name="auth_step_session_expired_title">Phiên của bạn đã hết hạn</string>
+    <string name="auth_step_email_detail">Memry gửi cho bạn mã sáu chữ số qua email. Không cần nhớ mật khẩu.</string>
+    <string name="auth_step_awaiting_otp_title">Nhập mã</string>
+    <string name="auth_step_awaiting_otp_detail">Memry đã gửi mã sáu chữ số đến %1$s. Hãy dán hoặc nhập mã.</string>
+    <string name="auth_step_provider_title">Đang chờ %1$s</string>
+    <string name="auth_step_provider_detail">Hãy hoàn tất đăng nhập trong cửa sổ vừa mở, hoặc quay lại và dùng mã qua email.</string>
+    <string name="auth_step_setup_pending_title">Đang thiết lập thiết bị này</string>
+    <string name="auth_step_setup_pending_detail">Memry đang đăng ký thiết bị này vào tài khoản của bạn.</string>
+    <string name="auth_step_setup_expired_title">Lần đăng nhập đó mất hơi lâu</string>
+    <string name="auth_step_setup_expired_detail">Memry có thể tiếp tục mà không cần gửi thêm mã qua email.</string>
+    <string name="auth_step_registered_title">Bạn đã đăng nhập</string>
+    <string name="auth_step_registered_detail">Tiếp theo là mở khóa kho trên thiết bị này.</string>
+    <string name="auth_step_refreshing_title">Đang kết nối lại</string>
+    <string name="auth_step_refreshing_detail">Memry đang gia hạn phiên của thiết bị này. Không có gì bị mất trong lúc đó.</string>
+    <string name="auth_step_revoked_title">Quyền truy cập của thiết bị này đã bị thu hồi</string>
+    <string name="auth_step_revoked_detail">Ai đó đã xóa thiết bị này khỏi tài khoản của bạn. Hãy đăng nhập lại để dùng Memry ở đây.</string>
+</resources>

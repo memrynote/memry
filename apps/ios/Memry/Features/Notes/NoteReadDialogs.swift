@@ -48,6 +48,7 @@ struct NoteReadDialogs: ViewModifier {
                         // The note is gone: leave its page rather than keep
                         // showing it.
                         guard actions.deleted else { return }
+                        NotificationCenter.default.post(name: NoteReadViewModel.vaultChanged, object: nil)
                         dismiss()
                     }
                 }
@@ -61,7 +62,7 @@ struct NoteReadDialogs: ViewModifier {
                     moving = false
                     Task {
                         await actions.move(to: folder)
-                        await model.reload()
+                        await model.reload(refreshVault: true)
                     }
                 }, folders: moveFolders)
                 .task { moveFolders = await model.moveDestinations() }

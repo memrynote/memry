@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect, useCallback, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useSidebarSortMode } from './use-sidebar-sort-mode'
 import { useSidebarTreeViewOptions } from './use-sidebar-tree-view-options'
 import {
@@ -7,6 +8,13 @@ import {
   useNoteMutations,
   type NoteListItem
 } from '@/hooks/use-notes-query'
+import {
+  diffNotesForPositions,
+  FOLDER_CONFIGS_KEY,
+  folderConfigQueryKey,
+  parentFolderOf,
+  TEMPLATES_LIST_KEY
+} from './note-cache-patch'
 import { notesService } from '@/services/notes-service'
 import { templatesService } from '@/services/templates-service'
 import {
@@ -69,6 +77,8 @@ export interface NoteTreeData {
   setNotePositions: React.Dispatch<React.SetStateAction<Record<string, number>>>
   folderTemplateNames: Map<string, string>
   setFolderTemplateNames: React.Dispatch<React.SetStateAction<Map<string, string>>>
+  /** Lazily loads and caches a single folder's template name on demand (e.g. context menu open). */
+  ensureFolderTemplateName: (folderPath: string) => void
   computeTargetFolder: (selectedIds: string[]) => string
   /** Notes in the vault that the pages fetched so far do not cover. */
   hiddenNoteCount: number
@@ -101,6 +111,42 @@ export function useNoteTreeData(): NoteTreeData {
   // with no data and `isLoading` flips back to true. Hold the page already on
   // screen so "load more" grows the tree instead of collapsing it to a skeleton.
   const loadedPageRef = useRef<LoadedPage>(EMPTY_PAGE)
+  const queryClient = useQueryClient()
+  const [trackedClient, setTrackedClient] = useState(queryClient)
+  const [settledNotes, setSettledNotes] = useState<NoteListItem[] | null>(null)
+  const [positionsVersion, setPositionsVersion] = useState(0)
+  const [folderRefreshBatch, setFolderRefreshBatch] = useState<readonly string[]>([])
+  const [folderTemplateNames, setFolderTemplateNames] = useState<Map<string, string>>(new Map())
+  const [notePositions, setNotePositions] = useState<Record<string, number>>({})
+  // Only folders whose context menu has been opened (or whose template was explicitly set)
+  // fetch `notes_get_folder_config`, avoiding an O(folders) boot IPC storm on large vaults.
+  const requestedFoldersRef = useRef<Set<string>>(new Set())
+  const pendingPositionFoldersRef = useRef<Set<string>>(new Set())
+  const folderRefreshSeqRef = useRef<Map<string, number>>(new Map())
+  const positionsGenerationRef = useRef(0)
+  const templateLoadRunRef = useRef(0)
+  const mountedRef = useRef(true)
+
+  // Reset vault-scoped refs and cached page before reading `loadedPageRef` when switching clients.
+  if (trackedClient !== queryClient) {
+    setTrackedClient(queryClient)
+    // oxlint-disable-next-line react/refs -- reset vault-scoped refs synchronously on QueryClient switch
+    loadedPageRef.current = EMPTY_PAGE
+    // oxlint-disable-next-line react/refs -- reset vault-scoped tracking ref on QueryClient switch
+    requestedFoldersRef.current = new Set()
+    // oxlint-disable-next-line react/refs -- reset pending folder position queue on QueryClient switch
+    pendingPositionFoldersRef.current = new Set()
+    // oxlint-disable-next-line react/refs -- reset per-folder sequence map on QueryClient switch
+    folderRefreshSeqRef.current = new Map()
+    // oxlint-disable-next-line react/refs -- invalidate in-flight per-folder position fetches on QueryClient switch
+    positionsGenerationRef.current += 1
+    setSettledNotes(null)
+    setFolderTemplateNames(new Map())
+    setNotePositions({})
+    setFolderRefreshBatch([])
+    setPositionsVersion((v) => v + 1)
+  }
+
   // oxlint-disable-next-line react/refs -- latest-value ref (callbacks/state mirrored for stable handlers); not render output
   if (!isPageLoading && loadedPageRef.current.notes !== fetchedNotes) {
     // oxlint-disable-next-line react/refs -- latest-value ref (callbacks/state mirrored for stable handlers); not render output
@@ -122,48 +168,179 @@ export function useNoteTreeData(): NoteTreeData {
     refetch: refreshFolders
   } = useNoteFoldersQuery()
 
-  const [folderTemplateNames, setFolderTemplateNames] = useState<Map<string, string>>(new Map())
-  const [notePositions, setNotePositions] = useState<Record<string, number>>({})
-
   useEffect(() => {
-    const loadFolderTemplateNames = async () => {
-      if (folders.length === 0) return
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
+  const hydrateFolderTemplates = useCallback(
+    async (paths: readonly string[]) => {
+      if (paths.length === 0) return
+      const currentRun = ++templateLoadRunRef.current
       try {
-        const templatesResponse = await templatesService.list()
+        const templatesResponse = await queryClient.fetchQuery({
+          queryKey: TEMPLATES_LIST_KEY,
+          queryFn: () => templatesService.list(),
+          staleTime: 60_000,
+          gcTime: 5 * 60 * 1000
+        })
+        if (!mountedRef.current || currentRun !== templateLoadRunRef.current) return
         const templatesMap = new Map(templatesResponse.templates.map((t) => [t.id, t.name]))
 
-        const namesMap = new Map<string, string>()
-        await Promise.all(
-          folders.map(async (f) => {
+        if (templatesMap.size === 0) {
+          setFolderTemplateNames((prev) => {
+            if (prev.size === 0) return prev
+            let changed = false
+            const next = new Map(prev)
+            for (const folderPath of paths) {
+              if (next.delete(folderPath)) changed = true
+            }
+            return changed ? next : prev
+          })
+          return
+        }
+
+        const resolvedEntries = await Promise.all(
+          paths.map(async (folderPath): Promise<[string, string | null]> => {
             try {
-              const config = await notesService.getFolderConfig(f.path)
+              const config = await queryClient.fetchQuery({
+                queryKey: folderConfigQueryKey(folderPath),
+                queryFn: () => notesService.getFolderConfig(folderPath),
+                staleTime: Infinity,
+                gcTime: 5 * 60 * 1000
+              })
               if (config?.template) {
-                const templateName = templatesMap.get(config.template)
-                if (templateName) {
-                  namesMap.set(f.path, templateName)
-                }
+                return [folderPath, templatesMap.get(config.template) ?? null]
               }
+              return [folderPath, null]
             } catch {
-              // Ignore errors for individual folders
+              return [folderPath, null]
             }
           })
         )
 
-        setFolderTemplateNames(namesMap)
+        if (!mountedRef.current || currentRun !== templateLoadRunRef.current) return
+        setFolderTemplateNames((prev) => {
+          let changed = false
+          const next = new Map(prev)
+          for (const [folderPath, templateName] of resolvedEntries) {
+            if (templateName) {
+              if (next.get(folderPath) !== templateName) {
+                next.set(folderPath, templateName)
+                changed = true
+              }
+            } else if (next.delete(folderPath)) {
+              changed = true
+            }
+          }
+          return changed ? next : prev
+        })
       } catch (err) {
         log.error('Failed to load folder template names', err)
       }
-    }
+    },
+    [queryClient]
+  )
 
-    void loadFolderTemplateNames()
-  }, [folders])
+  const ensureFolderTemplateName = useCallback(
+    (folderPath: string) => {
+      if (!folderPath) return
+      requestedFoldersRef.current.add(folderPath)
+      void hydrateFolderTemplates([folderPath])
+    },
+    [hydrateFolderTemplates]
+  )
+
+  // Re-evaluate already-requested folders whenever a cached folder-config or template list
+  // query is invalidated or updated (external `.folder.md` edits, sync, or template changes).
+  useEffect(() => {
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== 'updated') return
+      const isInvalidation = event.action.type === 'invalidate'
+      const isManualUpdate = event.action.type === 'success' && event.action.manual === true
+      if (!isInvalidation && !isManualUpdate) return
+      const key = event.query.queryKey
+      const isFolderConfig = key[0] === FOLDER_CONFIGS_KEY[0] && key[1] === FOLDER_CONFIGS_KEY[1]
+      const isTemplatesList = key[0] === TEMPLATES_LIST_KEY[0] && key[1] === TEMPLATES_LIST_KEY[1]
+      if (isTemplatesList) {
+        const targets = [...requestedFoldersRef.current]
+        if (targets.length > 0) void hydrateFolderTemplates(targets)
+      } else if (isFolderConfig) {
+        const folderPath = typeof key[2] === 'string' ? key[2] : null
+        if (folderPath) {
+          if (requestedFoldersRef.current.has(folderPath)) {
+            void hydrateFolderTemplates([folderPath])
+          }
+        } else {
+          const targets = [...requestedFoldersRef.current]
+          if (targets.length > 0) void hydrateFolderTemplates(targets)
+        }
+      }
+    })
+    return () => {
+      unsubscribe()
+    }
+  }, [queryClient, hydrateFolderTemplates])
+
+  // Track note membership changes in render so same-folder renames and deletes patch
+  // `notePositions` in place with 0 IPCs, single creates/moves enqueue only the affected
+  // folders for independent `getPositions(folder)` refreshes, and vault switches /
+  // empty-vault first notes / bulk deltas fall back to `getAllPositions()`.
+  if (trackedClient === queryClient && !isPageLoading && settledNotes !== fetchedNotes) {
+    setSettledNotes(fetchedNotes)
+    if (settledNotes !== null) {
+      const diff = diffNotesForPositions(settledNotes, fetchedNotes)
+      if (diff.membershipChanged) {
+        // oxlint-disable-next-line react/refs -- invalidate in-flight per-folder refreshes when scheduling full getAllPositions
+        positionsGenerationRef.current += 1
+        // oxlint-disable-next-line react/refs -- clear queued per-folder refreshes superseded by full getAllPositions
+        pendingPositionFoldersRef.current.clear()
+        setPositionsVersion((v) => v + 1)
+      } else {
+        if (diff.renamedPaths.length > 0 || diff.removedPaths.length > 0) {
+          setNotePositions((prev) => {
+            let changed = false
+            let next = prev
+            for (const removedPath of diff.removedPaths) {
+              if (!(removedPath in next)) continue
+              if (!changed) {
+                next = { ...prev }
+                changed = true
+              }
+              delete next[removedPath]
+            }
+            for (const { oldPath, newPath } of diff.renamedPaths) {
+              if (!(oldPath in next)) continue
+              if (!changed) {
+                next = { ...prev }
+                changed = true
+              }
+              next[newPath] = next[oldPath]
+              delete next[oldPath]
+            }
+            return changed ? next : prev
+          })
+        }
+        if (diff.affectedFolders.length > 0) {
+          for (const folder of diff.affectedFolders) {
+            // oxlint-disable-next-line react/refs -- accumulate dirty folders across batched renders before effect flush
+            pendingPositionFoldersRef.current.add(folder)
+          }
+          setFolderRefreshBatch(diff.affectedFolders)
+        }
+      }
+    }
+  }
 
   useEffect(() => {
+    if (positionsVersion < 0) return undefined
+    let cancelled = false
     const fetchPositions = async () => {
       try {
         const result = await trackWorkspaceLoad(notesService.getAllPositions())
-        if (result.success) {
+        if (!cancelled && result.success) {
           setNotePositions(result.positions)
         }
       } catch (err) {
@@ -171,8 +348,63 @@ export function useNoteTreeData(): NoteTreeData {
       }
     }
     void fetchPositions()
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies, react/refs -- dependency is an intentional re-run trigger (token/identity), not read by the effect; latest-value ref (callbacks/state mirrored for stable handlers); not render output
-  }, [notes])
+    return () => {
+      cancelled = true
+    }
+  }, [positionsVersion])
+
+  // Each dirty folder runs an independent `getPositions(folder)` keyed by per-folder sequence
+  // and vault generation so back-to-back events for different folders never cancel each other.
+  useEffect(() => {
+    const generation = positionsGenerationRef.current
+    const loadFolder = async (folderPath: string, nextSeq: number): Promise<void> => {
+      try {
+        const res = await notesService.getPositions(folderPath)
+        if (
+          !mountedRef.current ||
+          positionsGenerationRef.current !== generation ||
+          folderRefreshSeqRef.current.get(folderPath) !== nextSeq ||
+          !res.success
+        ) {
+          return
+        }
+        setNotePositions((prev) => {
+          let changed = false
+          let next = prev
+          const nextByPath = new Map(res.positions.map((row) => [row.path, row.position]))
+          for (const key of Object.keys(next)) {
+            if (!key.endsWith('/') && parentFolderOf(key) === folderPath && !nextByPath.has(key)) {
+              if (!changed) {
+                next = { ...prev }
+                changed = true
+              }
+              delete next[key]
+            }
+          }
+          for (const [path, position] of nextByPath) {
+            if (next[path] !== position) {
+              if (!changed) {
+                next = { ...prev }
+                changed = true
+              }
+              next[path] = position
+            }
+          }
+          return changed ? next : prev
+        })
+      } catch (err) {
+        log.error('Failed to fetch folder positions', { folderPath, err })
+      }
+    }
+
+    const foldersToFetch = new Set([...pendingPositionFoldersRef.current, ...folderRefreshBatch])
+    pendingPositionFoldersRef.current.clear()
+    for (const folderPath of foldersToFetch) {
+      const nextSeq = (folderRefreshSeqRef.current.get(folderPath) ?? 0) + 1
+      folderRefreshSeqRef.current.set(folderPath, nextSeq)
+      void loadFolder(folderPath, nextSeq)
+    }
+  }, [folderRefreshBatch])
 
   const unfilteredTree = useMemo(() => {
     // oxlint-disable-next-line react/refs -- latest-value ref (callbacks/state mirrored for stable handlers); not render output
@@ -236,6 +468,7 @@ export function useNoteTreeData(): NoteTreeData {
     setNotePositions,
     folderTemplateNames,
     setFolderTemplateNames,
+    ensureFolderTemplateName,
     computeTargetFolder,
     // oxlint-disable-next-line react/refs -- latest-value ref (callbacks/state mirrored for stable handlers); not render output
     hiddenNoteCount: page.hasMore ? Math.max(page.total - notes.length, 0) : 0,

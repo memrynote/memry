@@ -107,6 +107,12 @@ fn in_batch(root: &Path) -> bool {
         .contains(root)
 }
 
+/// Whether `root` still has a held journal batch waiting for [`follow_after_batch`], ignoring
+/// test-only pause hooks so the consumer keeps polling `IDLE` until a paused follow unpauses.
+pub(crate) fn has_held_batch(root: &Path) -> bool {
+    in_batch(root)
+}
+
 /// For the consumer once its queue went quiet: whether its batch held days in `root`, so the
 /// follow runs ([`follow_after_batch`]).
 pub(crate) fn batch_held(root: &Path) -> bool {

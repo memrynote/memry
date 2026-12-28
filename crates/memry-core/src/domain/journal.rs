@@ -198,6 +198,21 @@ pub(crate) fn not_a_journal_day(id: &str) -> String {
     )
 }
 
+/// Correlated form of [`not_a_journal_day`] for point lookups where
+/// `qualified_id` names a table-qualified column (for example `n.id`), so
+/// SQLite probes `journal_entries`'s primary key per matched row instead of
+/// scanning the whole table.
+pub(crate) fn not_a_journal_day_qualified(qualified_id: &str) -> String {
+    debug_assert!(
+        qualified_id.contains('.'),
+        "qualified column required for correlated NOT EXISTS: {qualified_id}"
+    );
+    format!(
+        "{qualified_id} NOT GLOB 'j[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' \
+         AND NOT EXISTS (SELECT 1 FROM journal_entries je WHERE je.id = {qualified_id})"
+    )
+}
+
 /// Whether this vault holds a live journal entry with this record id.
 pub fn journal_exists(conn: &Connection, id: &str) -> bool {
     conn.query_row(

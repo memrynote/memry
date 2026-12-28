@@ -170,12 +170,12 @@
     "linkCodeInactive": "Questo codice di collegamento non è più attivo. È stato usato, annullato o sostituito da uno più recente. Mostra un nuovo codice sull'altro dispositivo e scansionalo.",
     "recoveryPhraseMismatch": "La frase di recupero non corrisponde. Riprova.",
     "cannotRemoveCurrentDevice": "Impossibile rimuovere il dispositivo corrente",
-    "initiateOAuthFailed": "Impossibile avviare OAuth",
+    "initiateOAuthFailed": "Impossibile avviare l'accesso con Google. Riprova o accedi con l'email.",
     "retryOAuthFailed": "Impossibile riaprire il browser per l'accesso. Avvia di nuovo l'accesso.",
     "oauthExpired": "L'accesso è scaduto. Riprova.",
     "oauthInvalidResponse": "Impossibile ottenere un link di accesso valido. Riprova.",
     "oauthCancelled": "L'accesso con Google è stato annullato. Riprova.",
-    "setupFirstDeviceOAuthFailed": "Impossibile configurare il primo dispositivo tramite OAuth"
+    "setupFirstDeviceOAuthFailed": "Impossibile completare l'accesso con Google. Riprova o accedi con l'email."
   },
   "bookmark": {
     "alreadyBookmarked": "L'elemento è già tra i segnalibri",

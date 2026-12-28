@@ -2,7 +2,7 @@
 //! and its supervisor. With no vault open, or no supervisor running (signed out, no account),
 //! each answers as Electron answers with no engine: idle, nothing queued, empty lists.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use memry_core::api::errors::StorageError;
 use memry_core::domain::app_settings::SettingsChange;
@@ -359,6 +359,19 @@ pub struct NoteSyncState {
     pub last_rejected_at: Option<i64>,
 }
 
+impl From<body_state::NoteSyncState> for NoteSyncState {
+    fn from(state: body_state::NoteSyncState) -> Self {
+        Self {
+            state: state.state.into(),
+            waiting_since: state.waiting_since,
+            last_sent_at: state.last_sent_at,
+            body_confirmed_at: state.body_confirmed_at,
+            last_failed_at: state.last_failed_at,
+            last_rejected_at: state.last_rejected_at,
+        }
+    }
+}
+
 /// `GET_NOTE_SYNC_STATE`: `None` for an id with no live note, or with no vault open.
 pub fn note_sync_state(
     open: Option<&OpenVault>,
@@ -370,14 +383,30 @@ pub fn note_sync_state(
         .vault
         .db_handle()
         .read_blocking(move |conn| body_state::note_sync_state(conn, &note_id, sync_eligible))?;
-    Ok(state.map(|state| NoteSyncState {
-        state: state.state.into(),
-        waiting_since: state.waiting_since,
-        last_sent_at: state.last_sent_at,
-        body_confirmed_at: state.body_confirmed_at,
-        last_failed_at: state.last_failed_at,
-        last_rejected_at: state.last_rejected_at,
-    }))
+    Ok(state.map(NoteSyncState::from))
+}
+
+/// `GET_NOTE_SYNC_STATE` for many notes in one database read: unknown or deleted ids are absent
+/// from the returned map, and with no vault open the map is empty.
+pub fn note_sync_states(
+    open: Option<&OpenVault>,
+    note_ids: Vec<String>,
+    sync_eligible: bool,
+) -> Result<HashMap<String, NoteSyncState>, StorageError> {
+    let Some(open) = open else {
+        return Ok(HashMap::new());
+    };
+    if note_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let states = open.vault.db_handle().read_blocking(move |conn| {
+        let refs: Vec<&str> = note_ids.iter().map(String::as_str).collect();
+        body_state::note_sync_states(conn, &refs, sync_eligible)
+    })?;
+    Ok(states
+        .into_iter()
+        .map(|(id, state)| (id, NoteSyncState::from(state)))
+        .collect())
 }
 
 /// `UnsentNoteReason`.
@@ -477,13 +506,28 @@ pub struct LargeNotesResult {
     pub notes: Vec<LargeNoteEntry>,
 }
 
-/// `GET_LARGE_NOTES`: the candidates are read under the database, the files measured outside it.
+/// `GET_LARGE_NOTES`: indexed candidates are read under the database, the files measured outside
+/// it. Relies on the running vault walk/watcher keeping `note_files.file_size` and
+/// `note_large_files` current.
 pub fn large_notes(open: Option<&OpenVault>) -> Result<LargeNotesResult, StorageError> {
+    large_notes_with(open, body_state::large_note_candidates)
+}
+
+/// [`large_notes`] for headless callers (`memrynote sync large-notes`) that open the vault
+/// without a vault walk or watcher, so every live syncing markdown file is `stat()`ed on disk.
+pub fn large_notes_uncached(open: Option<&OpenVault>) -> Result<LargeNotesResult, StorageError> {
+    large_notes_with(open, body_state::all_large_note_candidates)
+}
+
+fn large_notes_with(
+    open: Option<&OpenVault>,
+    read_candidates: fn(
+        &rusqlite::Connection,
+    ) -> Result<Vec<body_state::LargeNoteCandidate>, StorageError>,
+) -> Result<LargeNotesResult, StorageError> {
     let (candidates, root) = match open {
         Some(open) => (
-            open.vault
-                .db_handle()
-                .read_blocking(body_state::large_note_candidates)?,
+            open.vault.db_handle().read_blocking(read_candidates)?,
             Some(open.path.clone()),
         ),
         None => (Vec::new(), None),

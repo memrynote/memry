@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">노트 다운로드 중 · %1$s</string>
+    <string name="sync_strip_notes_of">노트 다운로드 중 · %2$s 중 %1$s</string>
+    <string name="sync_strip_bodies_count">노트 내용 다운로드 중 · %1$s</string>
+    <string name="sync_strip_bodies_of">노트 내용 다운로드 중 · %2$s 중 %1$s</string>
+    <string name="sync_strip_still_working_count">아직 작업 중 · %1$s</string>
+    <string name="sync_strip_still_working_of">아직 작업 중 · %2$s 중 %1$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">이미 도착한 내용은 아래에 있습니다.</string>
+    <string name="sync_failure_continue">설정 계속하기</string>
+    <string name="sync_refusal_untitled">제목 없음</string>
+    <string name="sync_refusal_title">“%1$s”의 파일을 동기화할 수 없습니다</string>
+    <string name="sync_refusal_storage_full">저장 공간이 가득 찼습니다. 파일은 이 기기에 남아 있으며 공간을 확보하면 동기화됩니다.</string>
+    <string name="sync_refusal_too_large">이 파일은 너무 커서 동기화할 수 없습니다. 노트에서 제거할 때까지 이 기기에 남아 있습니다.</string>
+    <string name="sync_refusal_not_allowed">계정에서 이 파일을 업로드할 수 없습니다. 노트에서 제거할 때까지 이 기기에 남아 있습니다.</string>
+    <string name="sync_refusal_plan_inactive">동기화 플랜이 활성 상태가 아닙니다. 파일은 이 기기에 남아 있으며 갱신하면 동기화됩니다.</string>
+    <string name="sync_refusal_local_frame">이 기기에서 동기화할 파일을 준비할 수 없습니다. 노트에서 제거할 때까지 이 기기에 남아 있습니다.</string>
+    <string name="sync_refusal_server_rejected">서버가 이 파일을 거부했습니다. 노트에서 제거할 때까지 이 기기에 남아 있습니다.</string>
+    <string name="sync_refusal_open_note">노트 열기</string>
+    <string name="sync_refusal_free_up_space">공간 확보</string>
+    <string name="sync_refusal_dismiss">확인</string>
+</resources>

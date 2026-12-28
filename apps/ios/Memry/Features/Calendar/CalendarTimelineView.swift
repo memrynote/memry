@@ -20,28 +20,19 @@ struct CalendarTimelineView: View {
     static let axisHeight: CGFloat = 40
 
     static func groups(_ store: CalendarStore) -> (window: TimelineModel.Window, groups: [TimelineModel.Group]) {
-        let settings = store.state.timeline
-        let window = TimelineModel.window(anchor: store.anchor, zoom: settings.zoom, weekStartsOn: store.weekStartsOn)
-        let range = CalendarPeriods.window(.timeline, anchor: store.anchor, weekStartsOn: store.weekStartsOn, zoom: settings.zoom)
-        let groups = TimelineModel.groups(
-            tasks: store.tasks?.ordered ?? [],
-            projects: store.tasks?.projects ?? [],
-            events: store.items(in: range),
-            window: window, today: store.today, settings: settings
-        )
-        return (window, groups)
+        let snapshot = store.timelineSnapshot()
+        return (snapshot.window, snapshot.groups)
     }
 
     /// The header subtitle: grouping and what the rows hold.
     static func summary(_ store: CalendarStore) -> String {
-        let rows = groups(store).groups.flatMap(\.rows)
-        let tasks = rows.filter { if case .task = $0 { true } else { false } }.count
-        return CalendarCopy.timelineSummary(store.state.timeline.groupBy, tasks: tasks, events: rows.count - tasks)
+        let snapshot = store.timelineSnapshot()
+        return CalendarCopy.timelineSummary(store.state.timeline.groupBy, tasks: snapshot.taskCount, events: snapshot.eventCount)
     }
 
     var body: some View {
         let settings = store.state.timeline
-        let (window, groups) = Self.groups(store)
+        let snapshot = store.timelineSnapshot()
         let dayWidth = CGFloat(TimelineModel.dayWidth(settings.zoom))
         VStack(spacing: Tokens.Space.small) {
             Picker(CalendarCopy.zoom, selection: $store.state.timeline.zoom) {
@@ -51,16 +42,16 @@ struct CalendarTimelineView: View {
             .padding(.horizontal, Tokens.Space.inset + Tokens.Space.tight)
             .pullToQuickOpenOnSurface()
             .accessibilityIdentifier("calendar.timeline.zoom")
-            if groups.isEmpty {
+            if snapshot.groups.isEmpty {
                 ContentUnavailableView(CalendarCopy.timelineEmptyTitle, systemImage: "chart.bar.xaxis", description: Text(CalendarCopy.timelineEmptyBody))
                     .pullToQuickOpenOnSurface()
             } else {
                 ScrollView(.vertical) {
                     HStack(alignment: .top, spacing: 0) {
-                        titleColumn(groups)
+                        titleColumn(snapshot.displayRows)
                         ScrollViewReader { proxy in
                             ScrollView(.horizontal) {
-                                canvas(groups, window: window, dayWidth: dayWidth)
+                                canvas(snapshot.displayRows, window: snapshot.window, dayWidth: dayWidth)
                             }
                             .scrollIndicators(.hidden)
                             .onAppear { proxy.scrollTo("timeline.today", anchor: .center) }
@@ -79,7 +70,7 @@ struct CalendarTimelineView: View {
 
     // MARK: Title column
 
-    private func titleColumn(_ groups: [TimelineModel.Group]) -> some View {
+    private func titleColumn(_ displayRows: [CalendarTimelineDisplayRow]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             // Paper 07: "Tasks · Sep" names the column and the anchor month.
             Text("\(CalendarCopy.timelineTasks) · \(CalendarDates.start(of: store.anchor).formatted(.dateTime.month(.abbreviated)))")
@@ -87,30 +78,34 @@ struct CalendarTimelineView: View {
                 .foregroundStyle(Tokens.Text.secondary.color)
                 .frame(height: Self.axisHeight, alignment: .bottomLeading)
                 .padding(.bottom, Tokens.Space.tight)
-            ForEach(groups) { group in
-                // Paper 07: a dot in the group's colour, the name, the count.
-                HStack(spacing: Tokens.Space.tight + 1) {
-                    Circle()
-                        .fill(group.color.flatMap { Tokens.Calendar.hue(hex: $0)?.rail.color }
-                            ?? (group.heading == .events ? Tokens.Calendar.indigo.rail.color : Tokens.Text.tertiary.color))
-                        .frame(width: 6, height: 6)
-                    Text(heading(group.heading))
-                        .font(Tokens.Typography.caption.font.weight(.semibold))
-                        .foregroundStyle(Tokens.Text.primary.color)
-                        .lineLimit(1)
-                    if group.heading != .events {
-                        Text("\(group.rows.count)")
-                            .font(Tokens.Typography.caption.font)
-                            .foregroundStyle(Tokens.Text.tertiary.color)
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(displayRows) { displayRow in
+                    switch displayRow {
+                    case let .header(group):
+                        // Paper 07: a dot in the group's colour, the name, the count.
+                        HStack(spacing: Tokens.Space.tight + 1) {
+                            Circle()
+                                .fill(group.color.flatMap { Tokens.Calendar.hue(hex: $0)?.rail.color }
+                                    ?? (group.heading == .events ? Tokens.Calendar.indigo.rail.color : Tokens.Text.tertiary.color))
+                                .frame(width: 6, height: 6)
+                            Text(heading(group.heading))
+                                .font(Tokens.Typography.caption.font.weight(.semibold))
+                                .foregroundStyle(Tokens.Text.primary.color)
+                                .lineLimit(1)
+                            if group.heading != .events {
+                                Text("\(group.rows.count)")
+                                    .font(Tokens.Typography.caption.font)
+                                    .foregroundStyle(Tokens.Text.tertiary.color)
+                            }
+                        }
+                        .padding(.bottom, Tokens.Space.tight)
+                        .frame(height: Self.rowHeight, alignment: .bottomLeading)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isHeader)
+                    case let .item(row):
+                        rowTitle(row)
+                            .frame(height: Self.rowHeight, alignment: .leading)
                     }
-                }
-                .padding(.bottom, Tokens.Space.tight)
-                .frame(height: Self.rowHeight, alignment: .bottomLeading)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-                ForEach(group.rows) { row in
-                    rowTitle(row)
-                        .frame(height: Self.rowHeight, alignment: .leading)
                 }
             }
         }
@@ -153,7 +148,7 @@ struct CalendarTimelineView: View {
 
     // MARK: Canvas
 
-    private func canvas(_ groups: [TimelineModel.Group], window: TimelineModel.Window, dayWidth: CGFloat) -> some View {
+    private func canvas(_ displayRows: [CalendarTimelineDisplayRow], window: TimelineModel.Window, dayWidth: CGFloat) -> some View {
         let width = CGFloat(window.dayCount) * dayWidth
         let todayX = max(0, CGFloat(TimelineModel.offset(store.today, window)) * dayWidth)
         return VStack(alignment: .leading, spacing: 0) {
@@ -168,11 +163,15 @@ struct CalendarTimelineView: View {
                 today: store.today, weekStartsOn: store.weekStartsOn
             )
                 .frame(width: width, height: Self.axisHeight)
-            ForEach(groups) { group in
-                summaryRow(group, dayWidth: dayWidth).frame(width: width, height: Self.rowHeight)
-                ForEach(group.rows) { row in
-                    barRow(row, window: window, dayWidth: dayWidth)
-                        .frame(width: width, height: Self.rowHeight)
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(displayRows) { displayRow in
+                    switch displayRow {
+                    case let .header(group):
+                        summaryRow(group, dayWidth: dayWidth).frame(width: width, height: Self.rowHeight)
+                    case let .item(row):
+                        barRow(row, window: window, dayWidth: dayWidth)
+                            .frame(width: width, height: Self.rowHeight)
+                    }
                 }
             }
         }

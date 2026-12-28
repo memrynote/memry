@@ -7,7 +7,12 @@ import { ParentTaskRow } from '@/components/tasks/parent-task-row'
 import { SectionDivider, type SectionDividerVariant } from '@/components/tasks/section-divider'
 import { type UrgencyLevel } from '@/lib/task-utils'
 import { createLookupContext, isTaskCompletedFast } from '@/lib/lookup-utils'
-import { getTopLevelTasks, getSubtasks, calculateProgress } from '@/lib/subtask-utils'
+import {
+  buildSubtasksMap,
+  getTopLevelTasks,
+  getSubtasks,
+  calculateProgress
+} from '@/lib/subtask-utils'
 import type { Task } from '@/data/task-model'
 import type { Project, Status } from '@/data/tasks-data'
 
@@ -118,6 +123,8 @@ export const TaskGroup = ({
 
   const lookupContext = useMemo(() => createLookupContext(projects), [projects])
   const taskIds = useMemo(() => topLevelTasks.map((t) => t.id), [topLevelTasks])
+  const sourceTasks = allTasks || tasks
+  const subtasksByParent = useMemo(() => buildSubtasksMap(sourceTasks), [sourceTasks])
 
   if (topLevelCount === 0) return null
 
@@ -132,7 +139,7 @@ export const TaskGroup = ({
 
             const completed = isTaskCompletedFast(task, lookupContext.completionMap)
             const isCheckedForSelection = selectedIds?.has(task.id) ?? false
-            const subtasks = getSubtasks(task.id, allTasks || tasks)
+            const subtasks = getSubtasks(task.id, sourceTasks, subtasksByParent)
             const progress = calculateProgress(subtasks)
             const hasSubtasksFlag = subtasks.length > 0
             const isExpanded = expandedIds?.has(task.id) ?? false
@@ -216,6 +223,8 @@ export const StatusTaskGroup = ({
 }: StatusTaskGroupProps): React.JSX.Element | null => {
   const topLevelTasks = getTopLevelTasks(tasks)
   const topLevelCount = topLevelTasks.length
+  const sourceTasks = allTasks || tasks
+  const subtasksByParent = useMemo(() => buildSubtasksMap(sourceTasks), [sourceTasks])
 
   if (topLevelCount === 0) return null
 
@@ -229,7 +238,7 @@ export const StatusTaskGroup = ({
           {topLevelTasks.map((task) => {
             const completed = status.type === 'done'
             const isCheckedForSelection = selectedIds?.has(task.id) ?? false
-            const subtasks = getSubtasks(task.id, allTasks || tasks)
+            const subtasks = getSubtasks(task.id, sourceTasks, subtasksByParent)
             const progress = calculateProgress(subtasks)
             const hasSubtasksFlag = subtasks.length > 0
             const isExpanded = expandedIds?.has(task.id) ?? false

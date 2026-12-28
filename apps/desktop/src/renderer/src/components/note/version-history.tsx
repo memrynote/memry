@@ -7,8 +7,25 @@ import { getI18n } from 'react-i18next'
  *
  * @module components/note/version-history
  */
-import React, { useState, useEffect, useCallback, useRef } from 'react'
+import React, {
+  memo,
+  useState,
+  useEffect,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef
+} from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  defaultRangeExtractor,
+  measureElement as defaultMeasureElement,
+  observeElementRect,
+  useVirtualizer,
+  type Range,
+  type Rect,
+  type Virtualizer
+} from '@tanstack/react-virtual'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
 import { formatDate } from '@/lib/format-date'
@@ -48,9 +65,33 @@ import {
 } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
-import { notesService, type SnapshotDetail } from '@/services/notes-service'
+import { notesService, type NoteVersion, type SnapshotDetail } from '@/services/notes-service'
 import { formatDistanceToNow } from 'date-fns'
 import { useT } from '@memry/i18n/renderer'
+
+export const VERSION_HISTORY_VIRTUALIZE_THRESHOLD = 30
+const VERSION_ROW_HEIGHT_PX = 88
+const VERSION_VIRTUAL_OVERSCAN = 5
+const VERSION_VIRTUAL_INITIAL_RECT: Rect = { width: 480, height: 520 }
+
+function getRootFontScale(): number {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return 1
+  const px = Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize)
+  return Number.isFinite(px) && px > 0 ? px / 16 : 1
+}
+
+function observeScrollElementRect<T extends Element>(
+  instance: Virtualizer<T, Element>,
+  cb: (rect: Rect) => void
+): void | (() => void) {
+  return observeElementRect(instance, (rect) => {
+    if (rect.height === 0 && rect.width === 0) {
+      cb(VERSION_VIRTUAL_INITIAL_RECT)
+      return
+    }
+    cb(rect)
+  })
+}
 
 // ============================================================================
 // Types
@@ -93,6 +134,195 @@ function getReasonLabel(reason: string, autoSavedLabel: string): string {
  */
 function getReasonIcon(): React.ReactNode {
   return <Clock className="h-3 w-3" />
+}
+
+interface VersionHistoryRowProps {
+  version: NoteVersion
+  index: number
+  isLast: boolean
+  isSelected: boolean
+  onSelect: (snapshotId: string) => void
+}
+
+const VersionHistoryRow = memo(function VersionHistoryRow({
+  version,
+  index,
+  isLast,
+  isSelected,
+  onSelect
+}: VersionHistoryRowProps): React.JSX.Element {
+  const { t } = useT('notes')
+  const relativeTime = useMemo(
+    () => formatDistanceToNow(new Date(version.createdAt), { addSuffix: true }),
+    [version.createdAt]
+  )
+
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(version.id)}
+      className={cn(
+        // `block`: as an inline-block, WebKit lines each row up on a text
+        // baseline and adds 8px above it that Chromium does not.
+        'block w-full text-start px-3 py-2.5 rounded-md transition-colors',
+        'hover:bg-muted/50 focus-visible:outline-none',
+        isSelected && 'bg-muted'
+      )}
+    >
+      <div className="flex items-start gap-3">
+        {/* Timeline indicator */}
+        <div className="flex flex-col items-center pt-1">
+          <div
+            className={cn(
+              'w-2 h-2 rounded-full',
+              index === 0 ? 'bg-primary' : 'bg-muted-foreground/30'
+            )}
+          />
+          {!isLast && <div className="w-px h-10 bg-muted-foreground/20 mt-1" />}
+        </div>
+
+        {/* Content */}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium truncate">{version.title}</span>
+            {/* An outside write holds text the file no longer has. */}
+            {index === 0 && !version.outsideWrite && (
+              <span className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded">
+                {t('versionHistory.latest')}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
+            {getReasonIcon()}
+            <span>{getReasonLabel(version.reason, t('versionHistory.autoSaved'))}</span>
+            <span>•</span>
+            <span>{t('versionHistory.words', { count: version.wordCount })}</span>
+          </div>
+          <div className="text-xs text-muted-foreground mt-1">{relativeTime}</div>
+        </div>
+
+        {/* Actions */}
+        <div className="flex items-center gap-1">
+          {isSelected && <ChevronRight className="h-4 w-4 text-muted-foreground" />}
+        </div>
+      </div>
+    </button>
+  )
+})
+
+interface VirtualizedVersionListProps {
+  noteId: string
+  versions: readonly NoteVersion[]
+  selectedVersion: string | null
+  onSelect: (snapshotId: string) => void
+}
+
+function VirtualizedVersionList({
+  noteId,
+  versions,
+  selectedVersion,
+  onSelect
+}: VirtualizedVersionListProps): React.JSX.Element {
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const getScrollElement = useCallback(() => scrollRef.current, [])
+
+  useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0
+  }, [noteId])
+
+  const selectedIndex = useMemo(() => {
+    if (!selectedVersion) return -1
+    return versions.findIndex((version) => version.id === selectedVersion)
+  }, [versions, selectedVersion])
+
+  const rangeExtractor = useCallback(
+    (range: Range) => {
+      const base = defaultRangeExtractor(range)
+      if (selectedIndex < 0 || selectedIndex >= versions.length) return base
+      if (base.includes(selectedIndex)) return base
+      return [...base, selectedIndex].toSorted((a, b) => a - b)
+    },
+    [selectedIndex, versions.length]
+  )
+
+  const estimatedRowHeight = useMemo(
+    () => Math.round(VERSION_ROW_HEIGHT_PX * getRootFontScale()),
+    []
+  )
+  const estimateSize = useCallback(() => estimatedRowHeight, [estimatedRowHeight])
+  const getItemKey = useCallback((index: number) => versions[index]?.id ?? index, [versions])
+
+  const measureElement = useCallback(
+    (
+      element: Element,
+      entry: ResizeObserverEntry | undefined,
+      instance: Virtualizer<HTMLDivElement, Element>
+    ): number => {
+      const measured = defaultMeasureElement(element, entry, instance)
+      if (measured > 0) return measured
+      const rectHeight = Math.ceil(element.getBoundingClientRect().height)
+      if (rectHeight > 0) return rectHeight
+      return estimatedRowHeight
+    },
+    [estimatedRowHeight]
+  )
+
+  // oxlint-disable-next-line react/incompatible-library -- @tanstack/react-virtual returns stateful virtualizer methods
+  const virtualizer = useVirtualizer({
+    count: versions.length,
+    getScrollElement,
+    estimateSize,
+    getItemKey,
+    measureElement,
+    overscan: VERSION_VIRTUAL_OVERSCAN,
+    paddingStart: 8,
+    paddingEnd: 8,
+    rangeExtractor,
+    initialRect: VERSION_VIRTUAL_INITIAL_RECT,
+    observeElementRect: observeScrollElementRect
+  })
+
+  return (
+    <div
+      ref={scrollRef}
+      data-testid="version-history-virtual-scroll"
+      className="h-full overflow-y-auto [scrollbar-gutter:stable]"
+    >
+      <div
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized spacer inside scroll container
+        role="list"
+        className="relative w-full"
+        style={{ height: `${virtualizer.getTotalSize()}px` }}
+      >
+        {virtualizer.getVirtualItems().map((virtualRow) => {
+          const version = versions[virtualRow.index]
+          if (!version) return null
+
+          return (
+            <div
+              key={version.id}
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized row wrapper for absolute positioning
+              role="listitem"
+              aria-setsize={versions.length}
+              aria-posinset={virtualRow.index + 1}
+              data-index={virtualRow.index}
+              ref={virtualizer.measureElement}
+              className="absolute top-0 start-0 end-0 pb-1"
+              style={{ transform: `translateY(${virtualRow.start}px)` }}
+            >
+              <VersionHistoryRow
+                version={version}
+                index={virtualRow.index}
+                isLast={virtualRow.index === versions.length - 1}
+                isSelected={selectedVersion === version.id}
+                onSelect={onSelect}
+              />
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
 }
 
 // ============================================================================
@@ -215,6 +445,13 @@ function VersionHistorySession({
     [t]
   )
 
+  const handleSelectVersionSync = useCallback(
+    (snapshotId: string) => {
+      void handleSelectVersion(snapshotId)
+    },
+    [handleSelectVersion]
+  )
+
   /**
    * Restore a version.
    */
@@ -292,6 +529,9 @@ function VersionHistorySession({
     }
   }, [noteId, queryClient, versionToDelete, selectedVersion, t])
 
+  const isVirtualized =
+    !loading && !errorMessage && versions.length >= VERSION_HISTORY_VIRTUALIZE_THRESHOLD
+
   return (
     <>
       <SheetContent className="w-full sm:max-w-2xl flex flex-col">
@@ -321,105 +561,59 @@ function VersionHistorySession({
         <div className="flex-1 flex overflow-hidden">
           {/* Version List */}
           <div className={cn('flex-1 overflow-hidden', showPreview && 'max-w-[280px]')}>
-            <ScrollArea className="h-full">
-              {loading ? (
-                <div className="flex items-center justify-center py-12">
-                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-                </div>
-              ) : errorMessage ? (
-                <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <AlertCircle className="h-8 w-8 text-destructive mb-2" />
-                  <p className="text-sm text-muted-foreground">{errorMessage}</p>
-                  <Button
-                    variant="link"
-                    size="sm"
-                    onClick={() => {
-                      void queryClient.invalidateQueries({
-                        queryKey: ['notes', 'versions', noteId]
-                      })
-                    }}
-                  >
-                    {tCommon('button.retry')}
-                  </Button>
-                </div>
-              ) : versions.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <History className="h-8 w-8 text-muted-foreground/50 mb-2" />
-                  <p className="text-sm text-muted-foreground">{t('versionHistory.empty')}</p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {t('versionHistory.emptyDescription')}
-                  </p>
-                </div>
-              ) : (
-                <div className="py-2 space-y-1">
-                  {versions.map((version, index) => {
-                    const isSelected = selectedVersion === version.id
-                    const createdAt = new Date(version.createdAt)
-
-                    return (
-                      <button
-                        type="button"
+            {isVirtualized ? (
+              <VirtualizedVersionList
+                noteId={noteId}
+                versions={versions}
+                selectedVersion={selectedVersion}
+                onSelect={handleSelectVersionSync}
+              />
+            ) : (
+              <ScrollArea className="h-full">
+                {loading ? (
+                  <div className="flex items-center justify-center py-12">
+                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                  </div>
+                ) : errorMessage ? (
+                  <div className="flex flex-col items-center justify-center py-12 text-center">
+                    <AlertCircle className="h-8 w-8 text-destructive mb-2" />
+                    <p className="text-sm text-muted-foreground">{errorMessage}</p>
+                    <Button
+                      variant="link"
+                      size="sm"
+                      onClick={() => {
+                        void queryClient.invalidateQueries({
+                          queryKey: ['notes', 'versions', noteId]
+                        })
+                      }}
+                    >
+                      {tCommon('button.retry')}
+                    </Button>
+                  </div>
+                ) : versions.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-12 text-center">
+                    <History className="h-8 w-8 text-muted-foreground/50 mb-2" />
+                    <p className="text-sm text-muted-foreground">{t('versionHistory.empty')}</p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {t('versionHistory.emptyDescription')}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="py-2 space-y-1">
+                    {versions.map((version, index) => (
+                      <VersionHistoryRow
                         key={version.id}
-                        onClick={() => void handleSelectVersion(version.id)}
-                        className={cn(
-                          // `block`: as an inline-block, WebKit lines each row up on a text
-                          // baseline and adds 8px above it that Chromium does not.
-                          'block w-full text-start px-3 py-2.5 rounded-md transition-colors',
-                          'hover:bg-muted/50 focus-visible:outline-none',
-                          isSelected && 'bg-muted'
-                        )}
-                      >
-                        <div className="flex items-start gap-3">
-                          {/* Timeline indicator */}
-                          <div className="flex flex-col items-center pt-1">
-                            <div
-                              className={cn(
-                                'w-2 h-2 rounded-full',
-                                index === 0 ? 'bg-primary' : 'bg-muted-foreground/30'
-                              )}
-                            />
-                            {index < versions.length - 1 && (
-                              <div className="w-px h-10 bg-muted-foreground/20 mt-1" />
-                            )}
-                          </div>
-
-                          {/* Content */}
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-medium truncate">{version.title}</span>
-                              {/* An outside write holds text the file no longer has. */}
-                              {index === 0 && !version.outsideWrite && (
-                                <span className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded">
-                                  {t('versionHistory.latest')}
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
-                              {getReasonIcon()}
-                              <span>
-                                {getReasonLabel(version.reason, t('versionHistory.autoSaved'))}
-                              </span>
-                              <span>•</span>
-                              <span>{t('versionHistory.words', { count: version.wordCount })}</span>
-                            </div>
-                            <div className="text-xs text-muted-foreground mt-1">
-                              {formatDistanceToNow(createdAt, { addSuffix: true })}
-                            </div>
-                          </div>
-
-                          {/* Actions */}
-                          <div className="flex items-center gap-1">
-                            {isSelected && (
-                              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                            )}
-                          </div>
-                        </div>
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-            </ScrollArea>
+                        version={version}
+                        index={index}
+                        isLast={index === versions.length - 1}
+                        isSelected={selectedVersion === version.id}
+                        onSelect={handleSelectVersionSync}
+                      />
+                    ))}
+                  </div>
+                )}
+              </ScrollArea>
+            )}
           </div>
 
           {/* Preview Panel */}

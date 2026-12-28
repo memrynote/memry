@@ -151,3 +151,36 @@ fn read_file_meta_handles_duplicate_keys_and_trailing_invalid_json() {
     let broken = r#"{"memry":{"id":"ok","createdAt":1,"updatedAt":2},"elements":[1,2"#;
     assert_eq!(read_file_meta(broken, 99), None);
 }
+
+#[test]
+fn write_js_f64_matches_number_to_string_for_every_edge_float() {
+    use crate::markdown::frontmatter::js::number_to_string;
+
+    let samples = [
+        0.0_f64,
+        -0.0,
+        1.0,
+        -1.0,
+        100.0,
+        60.0,
+        120.5,
+        -80.25,
+        0.000001,
+        1e-7,
+        1e21,
+        1.2345e-10,
+        0.1 + 0.2,
+        123456789012345680000.0,
+        ((1_i64 << 53) as f64),
+        (-(1_i64 << 53) as f64),
+        ((1_i64 << 53) as f64) + 2.0,
+        f64::MIN_POSITIVE,
+        f64::MAX,
+        -f64::MAX,
+    ];
+    for x in samples {
+        let mut out = String::new();
+        super::write_js_f64(x, &mut out);
+        assert_eq!(out, number_to_string(x), "mismatch for {x:?}");
+    }
+}

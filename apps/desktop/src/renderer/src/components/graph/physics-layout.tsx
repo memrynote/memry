@@ -1,11 +1,23 @@
 import { useEffect, useRef } from 'react'
 import { useSigma } from '@react-sigma/core'
 import type Graph from 'graphology'
-import { GraphPhysics, type GraphPhysicsOptions, type NodePosition } from '@/lib/graph-physics'
+import type { GraphSettings } from '@memry/contracts/graph-api'
+import {
+  GraphPhysics,
+  SETTLE_TICK_LIMIT,
+  type GraphPhysicsOptions,
+  type NodePosition
+} from '@/lib/graph-physics'
+import type { PhysicsSettleResponse } from '@/lib/graph-physics-kernel'
 import { refreshSigmaIfMeasurable } from '@/lib/sigma-refresh'
 
-/** Upper bound on the synchronous pre-settle, so a huge vault cannot lock the frame forever. */
-const SETTLE_TICK_LIMIT = 400
+/**
+ * Node count at or above which `SettledPhysics` offloads the 400-tick settle
+ * pass to a dedicated Web Worker so the main thread stays responsive (0 ms UI
+ * block). Below this threshold, synchronous SoA settling finishes in < 3 ms —
+ * faster than Worker startup latency — and stays synchronous in jsdom tests.
+ */
+export const WORKER_SETTLE_NODE_THRESHOLD = 250
 
 /**
  * A physics frame only moves nodes, so this repaints the motion without asking
@@ -147,7 +159,22 @@ export function LivePhysics({
   return null
 }
 
-/** Same forces, run to rest in one pass — the static arrangement when live motion is off. */
+function createSettleWorker(): Worker | null {
+  if (typeof Worker === 'undefined') return null
+  try {
+    return new Worker(new URL('../../lib/graph-physics.worker.ts', import.meta.url), {
+      type: 'module'
+    })
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Same forces, run to rest in one pass — the static arrangement when live
+ * motion is off (or reduced motion is enabled). Large graphs settle inside a
+ * dedicated Web Worker so the renderer main thread never freezes.
+ */
 export function SettledPhysics({
   graph,
   handleRef,
@@ -165,16 +192,91 @@ export function SettledPhysics({
 }): null {
   const sigma = useSigma()
   const physicsRef = useRef<GraphPhysics | null>(null)
+  const runSettleRef = useRef<() => void>(() => {})
   const onLayoutChangeRef = useLatest(onLayoutChange)
 
   useEffect(() => {
     const physics = new GraphPhysics(graph, options)
     physicsRef.current = physics
-    const settleAndPaint = (): void => {
-      settle(physics)
+    let disposed = false
+    let activeRequestId = 0
+    let activeWorker: Worker | null = null
+    let detachWorkerListeners: (() => void) | null = null
+
+    const terminateWorker = (): void => {
+      detachWorkerListeners?.()
+      detachWorkerListeners = null
+      if (!activeWorker) return
+      activeWorker.terminate()
+      activeWorker = null
+    }
+
+    const paintAndNotify = (): void => {
+      if (disposed) return
       if (sigma.getGraph() === graph) refreshSigmaIfMeasurable(sigma)
       onLayoutChangeRef.current?.(physics.snapshot())
     }
+
+    const settleSynchronously = (): void => {
+      physics.settle(SETTLE_TICK_LIMIT)
+      paintAndNotify()
+    }
+
+    const settleAndPaint = (): void => {
+      if (disposed) return
+      const requestId = ++activeRequestId
+      terminateWorker()
+
+      if (physics.nodeCount < WORKER_SETTLE_NODE_THRESHOLD || typeof Worker === 'undefined') {
+        settleSynchronously()
+        return
+      }
+
+      const worker = createSettleWorker()
+      if (!worker) {
+        settleSynchronously()
+        return
+      }
+
+      activeWorker = worker
+      const { request, transfer, nodeIds } = physics.exportSettlePayload(
+        requestId,
+        SETTLE_TICK_LIMIT
+      )
+
+      const handleMessage = (event: MessageEvent<PhysicsSettleResponse>): void => {
+        if (disposed || event.data.requestId !== activeRequestId) return
+        terminateWorker()
+        if (!physics.applySettledResult(event.data, nodeIds)) return
+        paintAndNotify()
+      }
+
+      const handleError = (event: Event): void => {
+        event.preventDefault()
+        if (disposed || requestId !== activeRequestId) return
+        terminateWorker()
+        settleSynchronously()
+      }
+
+      worker.addEventListener('message', handleMessage)
+      worker.addEventListener('error', handleError)
+      worker.addEventListener('messageerror', handleError)
+      detachWorkerListeners = () => {
+        worker.removeEventListener('message', handleMessage)
+        worker.removeEventListener('error', handleError)
+        worker.removeEventListener('messageerror', handleError)
+      }
+
+      try {
+        worker.postMessage(request, transfer)
+      } catch {
+        if (disposed || requestId !== activeRequestId) return
+        terminateWorker()
+        settleSynchronously()
+      }
+    }
+
+    runSettleRef.current = settleAndPaint
     settleAndPaint()
 
     if (handleRef) {
@@ -193,6 +295,10 @@ export function SettledPhysics({
     }
 
     return () => {
+      disposed = true
+      activeRequestId++
+      terminateWorker()
+      runSettleRef.current = () => {}
       if (handleRef) handleRef.current = null
       physicsRef.current = null
       physics.destroy()
@@ -206,17 +312,75 @@ export function SettledPhysics({
     const physics = physicsRef.current
     if (!physics?.sync()) return
     physics.reheat()
-    settle(physics)
-    if (sigma.getGraph() === graph) refreshSigmaIfMeasurable(sigma)
-    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-ref-to-parent -- the ref holds the latest save callback (useLatest), not a DOM node; the settled positions only exist after this effect runs
-    onLayoutChangeRef.current?.(physics.snapshot())
-  }, [revision, graph, sigma, onLayoutChangeRef])
+    runSettleRef.current()
+  }, [revision])
 
   return null
 }
 
-function settle(physics: GraphPhysics): void {
-  for (let i = 0; i < SETTLE_TICK_LIMIT && !physics.isSettled; i++) {
-    physics.tick()
-  }
+export function LayoutManager({
+  layout,
+  animate,
+  graph,
+  revision,
+  physicsHandleRef,
+  physicsOptions,
+  onLayoutChange
+}: {
+  layout: GraphSettings['layout']
+  animate: boolean
+  graph: Graph
+  revision: number
+  physicsHandleRef: React.RefObject<PhysicsHandle | null>
+  physicsOptions: GraphPhysicsOptions | undefined
+  onLayoutChange: LayoutChangeHandler | undefined
+}): React.JSX.Element | null {
+  useEffect(() => {
+    if (layout === 'circular') {
+      applyCircularLayout(graph)
+    } else if (layout === 'random') {
+      applyRandomLayout(graph)
+    }
+    // A patch can add nodes the static layouts have never placed.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- revision re-runs the layout when the graph gained nodes
+  }, [layout, graph, revision])
+
+  if (layout !== 'forceatlas2') return null
+
+  return animate ? (
+    <LivePhysics
+      graph={graph}
+      handleRef={physicsHandleRef}
+      revision={revision}
+      options={physicsOptions}
+      onLayoutChange={onLayoutChange}
+    />
+  ) : (
+    <SettledPhysics
+      graph={graph}
+      handleRef={physicsHandleRef}
+      revision={revision}
+      options={physicsOptions}
+      onLayoutChange={onLayoutChange}
+    />
+  )
+}
+
+function applyCircularLayout(graph: Graph): void {
+  const nodes = graph.nodes()
+  const count = nodes.length
+  if (count === 0) return
+  const radius = 100 + count * 3
+  nodes.forEach((node, i) => {
+    const angle = (2 * Math.PI * i) / count
+    graph.setNodeAttribute(node, 'x', Math.cos(angle) * radius)
+    graph.setNodeAttribute(node, 'y', Math.sin(angle) * radius)
+  })
+}
+
+function applyRandomLayout(graph: Graph): void {
+  graph.forEachNode((node) => {
+    graph.setNodeAttribute(node, 'x', (Math.random() - 0.5) * 1000)
+    graph.setNodeAttribute(node, 'y', (Math.random() - 0.5) * 1000)
+  })
 }

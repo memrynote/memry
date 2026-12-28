@@ -40,7 +40,7 @@ struct ProjectHubView: View {
                     .accessibilityIdentifier("tasks.projectHub.notFound")
             }
         }
-        .task(id: ProjectStatsKey(projects: store.projects, tasks: store.ordered)) { await reload() }
+        .task(id: ProjectHubReloadKey(projectId: projectId, store: store)) { await reload() }
         .onAppear {
             guard !openTracked else { return }
             openTracked = true
@@ -188,14 +188,37 @@ struct ProjectHubView: View {
         async let stats = store.projectStatsById()
         async let links = store.projectLinks(projectId)
         async let tasks = store.projectTasks(projectId)
-        async let titles = store.linkableTitles()
-        hub = await ProjectHubData(
-            stats: stats[projectId],
-            links: links ?? hub.links,
+        let resolvedLinks = await links ?? hub.links
+        guard let currentProject = store.project(projectId) else { return }
+        let homeNoteId = currentProject.homeNoteId
+        let titles = await store.linkableTitles(for: resolvedLinks, homeNoteId: homeNoteId)
+        let resolvedStats = await stats[projectId]
+        let resolvedTasks = await tasks ?? hub.tasks
+        guard !Task.isCancelled, let latestProject = store.project(projectId) else { return }
+        hub = ProjectHubData(
+            stats: resolvedStats,
+            links: resolvedLinks,
             titles: titles,
-            tasks: tasks ?? hub.tasks,
-            homeNoteId: store.project(projectId)?.homeNoteId
+            tasks: resolvedTasks,
+            homeNoteId: latestProject.homeNoteId
         )
+    }
+}
+
+/// Reloads the hub only when this project, its own tasks, or a sync pass
+/// changes — edits to tasks in other projects stay silent.
+struct ProjectHubReloadKey: Equatable {
+    let projectId: String
+    let project: ProjectItem?
+    let projectTasks: [TaskItem]
+    let syncPasses: Int
+
+    @MainActor
+    init(projectId: String, store: TasksStore) {
+        self.projectId = projectId
+        project = store.project(projectId)
+        projectTasks = store.ordered.filter { $0.projectId == projectId }
+        syncPasses = store.syncPasses
     }
 }
 

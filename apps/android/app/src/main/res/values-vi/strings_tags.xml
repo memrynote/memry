@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">Tìm thẻ</string>
+    <string name="tags_empty_title">Không có thẻ</string>
+    <string name="tags_empty_body">Chưa có ghi chú nào ở đây mang thẻ.</string>
+    <string name="tags_loading">Đang đọc các ghi chú này</string>
+    <string name="tags_no_notes_title">Không có ghi chú nào có thẻ này</string>
+    <string name="tags_no_notes_body">Không có ghi chú nào trên thiết bị này mang #%1$s.</string>
+    <string name="tags_actions_title">Thao tác với thẻ</string>
+    <string name="tags_new_note_with_tag">Ghi chú mới với #%1$s</string>
+    <string name="tags_action_style">Đổi màu và biểu tượng</string>
+    <string name="tags_action_merge">Gộp vào…</string>
+    <string name="tags_rename_title">Đổi tên #%1$s</string>
+    <string name="tags_rename_field_label">Tên mới</string>
+    <string name="tags_delete_title">Xóa #%1$s?</string>
+    <string name="tags_delete_confirm">Xóa thẻ</string>
+    <string name="tags_merge_title">Gộp #%1$s</string>
+    <string name="tags_merge_into_header">Gộp vào</string>
+    <string name="tags_merge_confirm_title">Gộp #%1$s vào #%2$s?</string>
+    <string name="tags_merge_confirm_action">Hợp nhất</string>
+    <string name="tags_style_color">Màu</string>
+    <string name="tags_style_icon">Biểu tượng</string>
+    <string name="tags_style_icon_placeholder">Một emoji</string>
+    <string name="tags_style_no_icon">Không có</string>
+    <string name="tags_style_icon_from_desktop">Biểu tượng được đặt trên thiết bị khác. Nhập một emoji để thay thế.</string>
+    <string name="tags_style_icon_footer">Hiển thị cạnh thẻ trong ghi chú, công việc và danh sách thẻ. Được chia sẻ với các thiết bị khác của bạn.</string>
+    <plurals name="tags_note_count">
+        <item quantity="other">%1$d ghi chú</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="other">Cập nhật thẻ trong cả %1$d mục.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="other">Thẻ sẽ bị gỡ khỏi %1$d mục. Các mục vẫn được giữ.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="other">%1$d mục của thẻ sẽ nhận thẻ bạn chọn. #%2$s sẽ bị gỡ.</item>
+    </plurals>
+</resources>

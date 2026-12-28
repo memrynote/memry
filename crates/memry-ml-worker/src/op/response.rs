@@ -2,8 +2,8 @@
 
 use super::wire::{Reader, cut, put_str, put_u32s};
 use super::{
-    EMBEDDING_DIMENSION, MAX_AUDIO_WINDOWS, MAX_FAILED_MESSAGE, MAX_MANIFEST_FILES,
-    MAX_MANIFEST_STRING, Manifest, ManifestFile, OpError,
+    EMBEDDING_DIMENSION, MAX_AUDIO_WINDOWS, MAX_EMBED_BATCH_ITEMS, MAX_FAILED_MESSAGE,
+    MAX_MANIFEST_FILES, MAX_MANIFEST_STRING, Manifest, ManifestFile, OpError,
 };
 use crate::frame::Frame;
 
@@ -16,6 +16,7 @@ const EMBEDDED: u8 = 0x85;
 const MANIFEST: u8 = 0x86;
 const AUDIO_OPENED: u8 = 0x87;
 const PAGE_SIZE: u8 = 0x88;
+const EMBEDDED_BATCH: u8 = 0x89;
 const REJECTED: u8 = 0xfe;
 const FAILED: u8 = 0xff;
 
@@ -48,6 +49,8 @@ pub enum Response {
     },
     /// [`EMBEDDING_DIMENSION`] values.
     Embedded(Vec<f32>),
+    /// Up to [`MAX_EMBED_BATCH_ITEMS`] embeddings of [`EMBEDDING_DIMENSION`] values each.
+    EmbeddedBatch(Vec<Vec<f32>>),
     Manifest(Manifest),
     /// The op ran in a healthy worker and the input is the fault: an image it cannot decode.
     /// Nothing about the model or the worker is wrong, so the app counts it toward no breaker.
@@ -67,6 +70,7 @@ impl Response {
             Self::PageSize { .. } => "page-size",
             Self::AudioOpened { .. } => "audio-opened",
             Self::Embedded(_) => "embedded",
+            Self::EmbeddedBatch(_) => "embedded-batch",
             Self::Manifest(_) => "manifest",
             Self::Rejected(_) => "rejected",
             Self::Failed(_) => "failed",
@@ -104,6 +108,18 @@ impl Response {
                     out.extend_from_slice(&value.to_be_bytes());
                 }
                 EMBEDDED
+            }
+            Self::EmbeddedBatch(vectors) => {
+                put_u32s(
+                    &mut out,
+                    &[u32::try_from(vectors.len()).unwrap_or(u32::MAX)],
+                );
+                for values in vectors {
+                    for value in values {
+                        out.extend_from_slice(&value.to_be_bytes());
+                    }
+                }
+                EMBEDDED_BATCH
             }
             Self::Manifest(manifest) => {
                 put_str(&mut out, &manifest.repo);
@@ -174,6 +190,21 @@ impl Response {
                     values.push(f32::from_bits(r.u32()?));
                 }
                 Self::Embedded(values)
+            }
+            EMBEDDED_BATCH => {
+                let count = r.u32()?;
+                if count > MAX_EMBED_BATCH_ITEMS {
+                    return Err(OpError::TooLarge(op));
+                }
+                let mut vectors = Vec::with_capacity(count as usize);
+                for _ in 0..count {
+                    let mut values = Vec::with_capacity(EMBEDDING_DIMENSION);
+                    for _ in 0..EMBEDDING_DIMENSION {
+                        values.push(f32::from_bits(r.u32()?));
+                    }
+                    vectors.push(values);
+                }
+                Self::EmbeddedBatch(vectors)
             }
             MANIFEST => {
                 let repo = r.string_within(MAX_MANIFEST_STRING)?;

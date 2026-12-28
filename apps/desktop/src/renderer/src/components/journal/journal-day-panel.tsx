@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { useCalendarRange } from '@/hooks/use-calendar-range'
 import { useToday } from '@/hooks/use-today'
 import { tasksService, onTaskChange, type TaskListItem } from '@/services/tasks-service'
+import { doesTaskEventAffectCalendar } from '@/features/tasks/use-task-queries'
 import { useTasksContext } from '@/contexts/tasks'
 import { useTabActions } from '@/contexts/tabs'
 import type { Priority } from '@/data/task-model'
@@ -13,6 +14,7 @@ import { ChevronDown } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { localDayRange } from '@/lib/local-day-range'
+import { formatDateWithCache } from '@/lib/time-format'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { useFeatureFlags } from '@/hooks/use-feature-flags'
 import { useT } from '@memry/i18n/renderer'
@@ -121,7 +123,8 @@ export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPan
   })
 
   useEffect(() => {
-    const refresh = () => {
+    const refresh = (change?: Parameters<Parameters<typeof onTaskChange>[1]>[0], id?: string) => {
+      if (!doesTaskEventAffectCalendar(queryClient, change, id)) return
       void queryClient.invalidateQueries({ queryKey: ['journal-day-panel', 'tasks', date] })
       if (isToday) {
         void queryClient.invalidateQueries({ queryKey: ['journal-day-panel', 'overdue-count'] })
@@ -250,6 +253,18 @@ export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPan
     (projectId: string) => projectMap.get(projectId)?.statuses ?? [],
     [projectMap]
   )
+  const taskRowHandlers = useMemo(
+    () => ({
+      onStatusChange: (id: string, statusId: string) => void handleStatusChange(id, statusId),
+      onPriorityChange: (id: string, priority: Priority) => void handlePriorityChange(id, priority),
+      onNavigate: handleNavigateToTask
+    }),
+    [handleStatusChange, handlePriorityChange, handleNavigateToTask]
+  )
+  const handleUnscheduleTask = useCallback(
+    (id: string) => void handleScheduleTask(id, null),
+    [handleScheduleTask]
+  )
 
   if (!showTimeline && !(showTasks && tasks.length > 0)) return null
 
@@ -309,12 +324,8 @@ export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPan
                   </button>
                 )
               }
-              handlers={{
-                onStatusChange: (...args) => void handleStatusChange(...args),
-                onPriorityChange: (...args) => void handlePriorityChange(...args),
-                onNavigate: handleNavigateToTask
-              }}
-              onUnscheduleTask={(id) => void handleScheduleTask(id, null)}
+              handlers={taskRowHandlers}
+              onUnscheduleTask={handleUnscheduleTask}
             />
           )}
         </>
@@ -323,7 +334,10 @@ export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPan
   )
 }
 
+const SHORT_DATE_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+const SHORT_DATE_KEY = 'day=numeric&month=short'
+
 function formatShortDate(iso: string, locale: string): string {
   const d = new Date(iso + 'T00:00:00')
-  return d.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
+  return formatDateWithCache(d, locale, SHORT_DATE_OPTIONS, SHORT_DATE_KEY)
 }

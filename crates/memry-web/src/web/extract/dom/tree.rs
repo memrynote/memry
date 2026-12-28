@@ -216,6 +216,47 @@ impl Document {
         out
     }
 
+    /// First descendant element of `root` in pre-order whose stored `local_name` equals `name`.
+    /// Matches `get_elements_by_tag_name(root, name).first()` for lowercase ASCII `name`.
+    pub fn first_element_by_local_name(&self, root: NodeId, name: &str) -> Option<NodeId> {
+        let mut found = None;
+        self.walk_until(root, false, &mut |n| {
+            if self.element(n).is_some_and(|e| e.name == name) {
+                found = Some(n);
+                true
+            } else {
+                false
+            }
+        });
+        found
+    }
+
+    /// Last descendant element of `root` in pre-order whose stored `local_name` equals `name`.
+    /// Matches `get_elements_by_tag_name(root, name).last()` for lowercase ASCII `name`.
+    pub fn last_element_by_local_name(&self, root: NodeId, name: &str) -> Option<NodeId> {
+        let mut cur = self.last_child(root)?;
+        while let Some(child) = self.last_child(cur) {
+            cur = child;
+        }
+        loop {
+            if self.element(cur).is_some_and(|e| e.name == name) {
+                return Some(cur);
+            }
+            if let Some(prev) = self.node(cur).prev {
+                cur = prev;
+                while let Some(child) = self.last_child(cur) {
+                    cur = child;
+                }
+            } else {
+                let parent = self.parent_node(cur)?;
+                if parent == root {
+                    return None;
+                }
+                cur = parent;
+            }
+        }
+    }
+
     /// Pre-order walk below `id`. With `skip_template` an element named `template` is visited
     /// but not entered, as linkedom's `querySelector` does.
     pub(super) fn walk(&self, id: NodeId, skip_template: bool, visit: &mut dyn FnMut(NodeId)) {

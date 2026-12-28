@@ -1,5 +1,12 @@
 import type React from 'react'
-import { createRef, useEffect, type Dispatch, type SetStateAction } from 'react'
+import {
+  cloneElement,
+  createRef,
+  isValidElement,
+  useEffect,
+  type Dispatch,
+  type SetStateAction
+} from 'react'
 import { act, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -28,6 +35,7 @@ const mocks = vi.hoisted(() => ({
   openTab: vi.fn(),
   scrollToIndex: vi.fn(),
   openPagesInNewTab: true,
+  contextMenuOpenChange: undefined as ((open: boolean) => void) | undefined,
   // Last options the tree handed the virtualizer, so a test can drive the
   // rangeExtractor the real virtualizer would call.
   virtualizerOptions: null as {
@@ -75,8 +83,37 @@ vi.mock('@tanstack/react-virtual', () => ({
 }))
 
 vi.mock('@/components/ui/context-menu', () => ({
-  ContextMenu: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  ContextMenuTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  ContextMenu: ({
+    children,
+    onOpenChange
+  }: {
+    children: React.ReactNode
+    onOpenChange?: (open: boolean) => void
+  }) => {
+    mocks.contextMenuOpenChange = onOpenChange
+    return <div>{children}</div>
+  },
+  ContextMenuTrigger: ({
+    children,
+    onContextMenu
+  }: {
+    children: React.ReactNode
+    onContextMenu?: (e: React.MouseEvent) => void
+  }) => {
+    if (isValidElement<{ onContextMenu?: (e: React.MouseEvent) => void }>(children)) {
+      const existing = children.props.onContextMenu
+      return cloneElement(children, {
+        onContextMenu: (e: React.MouseEvent) => {
+          onContextMenu?.(e)
+          existing?.(e)
+          if (!e.defaultPrevented) {
+            mocks.contextMenuOpenChange?.(true)
+          }
+        }
+      })
+    }
+    return <>{children}</>
+  },
   ContextMenuContent: ({ children }: { children: React.ReactNode }) => (
     <div data-testid="context-menu">{children}</div>
   ),
@@ -355,10 +392,14 @@ describe('VirtualizedNotesTree', () => {
     const onNewNoteFromNote = vi.fn()
     renderTree({ onNewNoteFromNote })
 
-    const items = screen.getAllByRole('button', { name: 'New note from this note' })
-    expect(items).toHaveLength(1)
+    // PDF note has no "New note from this note" item
+    fireEvent.contextMenu(screen.getByText('Root'))
+    expect(screen.queryByRole('button', { name: 'New note from this note' })).toBeNull()
 
-    fireEvent.click(items[0])
+    // Markdown note offers "New note from this note"
+    fireEvent.contextMenu(screen.getByText('Alpha'))
+    const item = screen.getByRole('button', { name: 'New note from this note' })
+    fireEvent.click(item)
     expect(onNewNoteFromNote).toHaveBeenCalledWith(workNote)
   })
 
@@ -423,14 +464,25 @@ describe('VirtualizedNotesTree', () => {
     const user = userEvent.setup()
     const props = renderTree({ selectedIds: ['folder-Work', 'note-root'] })
 
-    // The context-menu mock renders every row's menu inline.
-    expect(screen.getAllByText('New folder with selection (2 items)')).toHaveLength(2)
-    expect(screen.getAllByText('Bookmark 2 items')).toHaveLength(2)
-    expect(screen.getAllByText('Delete 2 items')).toHaveLength(2)
-    const moveItems = screen.getAllByText('Move 2 items to…')
-    expect(moveItems).toHaveLength(2)
-    await user.click(moveItems[0])
+    // Right-clicking the selected folder opens the bulk selection menu
+    fireEvent.contextMenu(screen.getByText('Work'))
+    expect(screen.getByText('New folder with selection (2 items)')).toBeInTheDocument()
+    expect(screen.getByText('Bookmark 2 items')).toBeInTheDocument()
+    expect(screen.getByText('Delete 2 items')).toBeInTheDocument()
+    await user.click(screen.getByText('Move 2 items to…'))
     expect(props.selectionActions.onMoveSelection).toHaveBeenCalledTimes(1)
+
+    // Right-clicking the selected note also opens the bulk selection menu
+    fireEvent.contextMenu(screen.getByText('Root'))
+    expect(screen.getByText('New folder with selection (2 items)')).toBeInTheDocument()
+    expect(screen.getByText('Bookmark 2 items')).toBeInTheDocument()
+    expect(screen.getByText('Delete 2 items')).toBeInTheDocument()
+    expect(screen.getByText('Move 2 items to…')).toBeInTheDocument()
+
+    // Right-clicking an unselected note still shows its single-item menu
+    fireEvent.contextMenu(screen.getByText('Alpha'))
+    expect(screen.queryByText('Delete 2 items')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument()
   })
 
   it('supports folder actions, owner-driven expansion, and bulk delete keyboard shortcuts', async () => {
@@ -551,6 +603,9 @@ describe('VirtualizedNotesTree', () => {
       })
     )
 
+    // Folder context menu actions
+    fireEvent.contextMenu(folderRow)
+
     await user.click(screen.getByRole('button', { name: 'New Note' }))
     expect(props.onCreateNote).toHaveBeenCalledWith('Work')
 
@@ -563,36 +618,35 @@ describe('VirtualizedNotesTree', () => {
     await user.click(screen.getByRole('button', { name: 'Clear Default Template' }))
     expect(props.onClearFolderTemplate).toHaveBeenCalledWith('Work')
 
-    const removeIconButtons = screen.getAllByRole('button', { name: 'Remove Icon' })
-    await user.click(removeIconButtons[0])
+    await user.click(screen.getByRole('button', { name: 'Remove Icon' }))
     expect(props.onSetFolderIcon).toHaveBeenCalledWith('Work', null)
-    await user.click(removeIconButtons[1])
+
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
+    expect(props.onRenameFolder).toHaveBeenCalledWith('Work')
+
+    // The folder row's own "Reveal in Finder" (#2205) reveals the folder itself.
+    await user.click(screen.getByRole('button', { name: 'Reveal in Finder' }))
+    expect(props.onRevealFolderInFinder).toHaveBeenCalledWith('Work')
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(props.onDeleteFolder).toHaveBeenCalledWith('Work')
+
+    // Note context menu actions
+    fireEvent.contextMenu(noteRow)
+
+    await user.click(screen.getByRole('button', { name: 'Remove Icon' }))
     expect(props.onSetNoteIcon).toHaveBeenCalledWith('note-work', null)
 
-    const renameButtons = screen.getAllByRole('button', { name: 'Rename' })
-    await user.click(renameButtons[0])
-    expect(props.onRenameFolder).toHaveBeenCalledWith('Work')
-    await user.click(renameButtons[1])
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
     expect(props.onRenameNote).toHaveBeenCalledWith(workNote)
 
-    await user.click(screen.getAllByRole('button', { name: 'Open in External Editor' })[0])
+    await user.click(screen.getByRole('button', { name: 'Open in External Editor' }))
     expect(props.onOpenExternal).toHaveBeenCalledWith(workNote)
 
-    // The folder row's own "Reveal in Finder" (#2205) renders ahead of the
-    // note rows' — all three share the label (folder Work, note Alpha inside
-    // it, root-level note Root), so the folder's click must reveal the folder
-    // itself and never a note.
-    const revealButtons = screen.getAllByRole('button', { name: 'Reveal in Finder' })
-    expect(revealButtons).toHaveLength(3)
-    await user.click(revealButtons[0])
-    expect(props.onRevealFolderInFinder).toHaveBeenCalledWith('Work')
-    await user.click(revealButtons[1])
+    await user.click(screen.getByRole('button', { name: 'Reveal in Finder' }))
     expect(props.onRevealInFinder).toHaveBeenCalledWith(workNote)
 
-    const deleteButtons = screen.getAllByRole('button', { name: 'Delete' })
-    await user.click(deleteButtons[0])
-    expect(props.onDeleteFolder).toHaveBeenCalledWith('Work')
-    await user.click(deleteButtons[1])
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
     expect(props.onDeleteNote).toHaveBeenCalledWith(workNote)
   })
 
@@ -641,8 +695,8 @@ describe('VirtualizedNotesTree', () => {
       const user = userEvent.setup()
       renderTree({ tree: deepTree })
 
-      // Work's row comes first, so its pair of items does too.
-      await user.click(screen.getAllByRole('button', { name: 'Expand All Subfolders' })[0])
+      fireEvent.contextMenu(folderRow('Work'))
+      await user.click(screen.getByRole('button', { name: 'Expand All Subfolders' }))
       expect(screen.getByText('Leaf')).toBeInTheDocument()
       expect(storedExpanded()).toEqual([
         'folder-Other',
@@ -651,7 +705,8 @@ describe('VirtualizedNotesTree', () => {
         'folder-Work/Project/Deep'
       ])
 
-      await user.click(screen.getAllByRole('button', { name: 'Collapse All Subfolders' })[0])
+      fireEvent.contextMenu(folderRow('Work'))
+      await user.click(screen.getByRole('button', { name: 'Collapse All Subfolders' }))
       expect(screen.queryByText('Project')).not.toBeInTheDocument()
       // Only Work's subtree closed; the unrelated folder kept its state.
       expect(storedExpanded()).toEqual(['folder-Other'])
@@ -1129,6 +1184,7 @@ describe('VirtualizedNotesTree', () => {
       const user = userEvent.setup()
       renderPaired()
 
+      fireEvent.contextMenu(pageRow())
       await user.click(screen.getByRole('button', { name: 'Open Folder View' }))
       expect(mocks.openTab.mock.lastCall?.[0]).toMatchObject({ type: 'folder', entityId: 'Page' })
     })

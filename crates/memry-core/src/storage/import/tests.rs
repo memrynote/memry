@@ -203,3 +203,158 @@ fn note_files_are_stored_without_a_hash_and_keep_local_only() {
         0
     );
 }
+
+#[test]
+fn put_file_hashes_batches_over_1k_rows_and_preserves_note_body_dirty_parity() {
+    use crate::domain::note_files;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut writer = ImportWriter::create(dir.path()).unwrap();
+    let now_ms = 1_760_000_000_000_i64;
+    let total = 1_200usize;
+    let ahead_count = 700usize;
+
+    let note_files_in: Vec<ImportNoteFile> = (0..total)
+        .map(|i| ImportNoteFile {
+            note_id: format!("n{i:04}"),
+            path: format!("folder/n{i:04}.md"),
+            file_type: "markdown".into(),
+            mime_type: Some("text/markdown".into()),
+            file_size: Some(64),
+            local_only: false,
+        })
+        .collect();
+    writer.put_note_files(&note_files_in, now_ms).unwrap();
+
+    // `put_note_files` already marks every markdown row at `now_ms`, so deleting marks for
+    // `ahead` rows exercises migration 0063's `note_body_dirty_note_file_marks_delete` trigger.
+    assert_eq!(
+        writer.row_count(Staged::Data, "note_file_marks").unwrap() as usize,
+        total
+    );
+    let docs: Vec<ImportDocument> = (0..total)
+        .map(|i| ImportDocument {
+            doc_id: format!("n{i:04}"),
+            state: vec![1, 2, 3],
+            watermark: None,
+            created_at: now_ms,
+        })
+        .collect();
+    writer.put_documents(&docs, now_ms).unwrap();
+
+    let hashes: Vec<ImportFileHash> = (0..total)
+        .map(|i| ImportFileHash {
+            note_id: format!("n{i:04}"),
+            content_hash: format!("ch-{i:04}"),
+            file_hash: if i % 3 == 0 {
+                None
+            } else {
+                Some(format!("fh-{i:04}"))
+            },
+            ahead: i < ahead_count,
+        })
+        .collect();
+    writer.put_file_hashes(&hashes, now_ms).unwrap();
+
+    let conn = writer.conn(Staged::Data);
+    // Ahead rows have no mark and `indexed_at = now_ms - 1`; non-ahead rows keep their mark at `now_ms`.
+    let mark_count: i64 = conn
+        .query_row("SELECT COUNT(*) FROM note_file_marks", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(mark_count as usize, total - ahead_count);
+
+    let ahead_rows: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM note_files WHERE indexed_at = ?1 AND content_hash IS NOT NULL",
+            [now_ms - 1],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(ahead_rows as usize, ahead_count);
+
+    // Migration 0063 `note_body_dirty` must hold every ahead row (created_at now_ms > indexed_at now_ms - 1)
+    // and zero non-ahead rows, matching `note_files::behind_bodies`.
+    let mut dirty: Vec<String> = conn
+        .prepare("SELECT note_id FROM note_body_dirty ORDER BY note_id")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let expected_ahead: Vec<String> = (0..ahead_count).map(|i| format!("n{i:04}")).collect();
+    assert_eq!(dirty, expected_ahead);
+    let behind = note_files::behind_bodies(conn).unwrap();
+    dirty.sort();
+    assert_eq!(behind, dirty);
+
+    // Empty input is a clean no-op.
+    writer.put_file_hashes(&[], now_ms).unwrap();
+}
+
+#[test]
+fn put_file_hashes_is_atomic_on_missing_or_non_markdown_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut writer = ImportWriter::create(dir.path()).unwrap();
+    let now_ms = 1_760_000_000_000_i64;
+    writer
+        .put_note_files(
+            &[
+                ImportNoteFile {
+                    note_id: "md1".into(),
+                    path: "md1.md".into(),
+                    file_type: "markdown".into(),
+                    mime_type: None,
+                    file_size: Some(10),
+                    local_only: false,
+                },
+                ImportNoteFile {
+                    note_id: "pdf1".into(),
+                    path: "doc.pdf".into(),
+                    file_type: "pdf".into(),
+                    mime_type: Some("application/pdf".into()),
+                    file_size: Some(100),
+                    local_only: false,
+                },
+            ],
+            now_ms,
+        )
+        .unwrap();
+    // `put_note_files` already created `md1`'s mark at `now_ms`.
+    // `ahead = true` row (`md1`) runs first, then `ahead = false` row (`pdf1` or `missing`) fails.
+    for bad_id in ["pdf1", "missing"] {
+        let err = writer
+            .put_file_hashes(
+                &[
+                    ImportFileHash {
+                        note_id: "md1".into(),
+                        content_hash: "ch".into(),
+                        file_hash: Some("fh".into()),
+                        ahead: true,
+                    },
+                    ImportFileHash {
+                        note_id: bad_id.into(),
+                        content_hash: "ch2".into(),
+                        file_hash: None,
+                        ahead: false,
+                    },
+                ],
+                now_ms,
+            )
+            .unwrap_err();
+        assert!(matches!(err, StorageError::NotFound { .. }), "{err:?}");
+        // Atomicity: `md1` must remain untouched with its original NULL content_hash and mark intact.
+        let md1 = writer.note_file("md1").unwrap().unwrap();
+        assert_eq!(md1.content_hash, None);
+        assert_eq!(md1.file_hash, None);
+        assert_eq!(md1.indexed_at, now_ms);
+        let has_mark: bool = writer
+            .conn(Staged::Data)
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM note_file_marks WHERE note_id = 'md1')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(has_mark, "rollback must keep md1's mark for {bad_id}");
+    }
+}

@@ -134,33 +134,77 @@ impl Converter {
         writing: Option<WritingFrontmatter>,
         embeds: &dyn EmbedResolver,
     ) -> bool {
-        let run = |txn: &mut TransactionMut| {
+        let env = self.env(Some(embeds));
+        let Ok(Some((prepared, pm_doc))) = catch_unwind(AssertUnwindSafe(|| {
+            apply::prepare_seed_for_fragment(&env, markdown, note_path, writing)
+        })) else {
+            return false;
+        };
+        let rehearse = |txn: &mut TransactionMut| {
             let fragment = yrs::WriteTxn::get_or_insert_xml_fragment(txn, BODY_FRAGMENT);
-            apply::seed_fragment(
-                &self.env(Some(embeds)),
-                markdown,
-                note_path,
-                writing.clone(),
+            apply::apply_built_seed(
+                &prepared,
+                &pm_doc,
                 txn,
                 &fragment,
-                true,
+                CriticMarks::FromMarkdown,
             )
         };
-        if !self.rehearse(doc, run) {
+        if !self.rehearse(doc, rehearse) {
             return false;
         }
+        self.apply_seed_direct(&env, doc, &prepared, &pm_doc, true)
+    }
+
+    /// [`Self::seed_body`] without the rehearsal copy, for a locally owned, unshared
+    /// [`Document`] that is dropped on failure. Taking `doc` by value enforces at
+    /// compile time that no shared document can be passed and no caller can observe
+    /// a half-seeded document when `None` is returned. Set `record_source` to `false`
+    /// when only the fragment tree is read (e.g. plain-text extraction) and
+    /// `markdownSource` is never consulted.
+    pub(crate) fn seed_unshared_body(
+        &self,
+        doc: Document,
+        markdown: &str,
+        note_path: Option<&str>,
+        writing: Option<WritingFrontmatter>,
+        embeds: &dyn EmbedResolver,
+        record_source: bool,
+    ) -> Option<Document> {
+        let env = self.env(Some(embeds));
+        let Ok(Some((prepared, pm_doc))) = catch_unwind(AssertUnwindSafe(|| {
+            apply::prepare_seed_for_fragment(&env, markdown, note_path, writing)
+        })) else {
+            return None;
+        };
+        self.apply_seed_direct(&env, &doc, &prepared, &pm_doc, record_source)
+            .then_some(doc)
+    }
+
+    fn apply_seed_direct(
+        &self,
+        env: &Env<'_>,
+        doc: &Document,
+        prepared: &PreparedSeed,
+        pm_doc: &crate::markdown::pm::Node,
+        record_source: bool,
+    ) -> bool {
         let seeded = doc.write(|txn| {
             catch_unwind(AssertUnwindSafe(|| {
                 let fragment = yrs::WriteTxn::get_or_insert_xml_fragment(txn, BODY_FRAGMENT);
-                apply::seed_fragment(
-                    &self.env(Some(embeds)),
-                    markdown,
-                    note_path,
-                    writing,
+                if !apply::apply_built_seed(
+                    prepared,
+                    pm_doc,
                     txn,
                     &fragment,
-                    true,
-                )
+                    CriticMarks::FromMarkdown,
+                ) {
+                    return false;
+                }
+                if record_source {
+                    apply::record_markdown_source(env, txn, &prepared.plain_text, BODY_FRAGMENT);
+                }
+                true
             }))
             .unwrap_or(false)
         });
@@ -184,8 +228,10 @@ impl Converter {
                         body.dropped_elements = stats.dropped_elements;
                     }
                     None => {
-                        body.unrepresentable = canonical::find_unrepresentable_nodes(txn, fragment);
-                        body.dropped_elements = canonical::dropped_elements(txn, fragment);
+                        let (unrepresentable, dropped_elements, _) =
+                            canonical::fallback_read_stats(txn, fragment, usize::MAX);
+                        body.unrepresentable = unrepresentable;
+                        body.dropped_elements = dropped_elements;
                     }
                 }
                 Some(body)
@@ -240,13 +286,11 @@ impl Converter {
                         stats.dropped_elements == 0 && stats.lost == 0 && stats.roots <= max_roots
                     }
                     None => {
-                        body.unrepresentable = canonical::find_unrepresentable_nodes(txn, fragment);
-                        body.dropped_elements = canonical::dropped_elements(txn, fragment);
-                        if max_roots == 1 {
-                            canonical::read_is_lossless(txn, fragment)
-                        } else {
-                            canonical::read_is_lossless_in_roots(txn, fragment)
-                        }
+                        let (unrepresentable, dropped_elements, lossless) =
+                            canonical::fallback_read_stats(txn, fragment, max_roots);
+                        body.unrepresentable = unrepresentable;
+                        body.dropped_elements = dropped_elements;
+                        lossless
                     }
                 };
                 Some((body, lossless))
@@ -336,14 +380,25 @@ impl Converter {
         if rehearsal != ReplaceOutcome::Replaced {
             return rehearsal;
         }
-        self.replace_unshared_body(doc, markdown, options)
+        self.replace_body_direct(doc, markdown, options)
     }
 
-    /// [`Self::replace_body`] without the rehearsal, for a document nothing else holds: one a
-    /// caller authors a new note's first body in and drops unless the answer is `Replaced`.
-    /// The write runs once, on `doc` itself, so anything but `Replaced` may leave `doc` half
-    /// written.
+    /// [`Self::replace_body`] without the rehearsal copy, for a locally owned, unshared
+    /// [`Document`] whose updates are only committed when the answer is `Replaced`.
+    ///
+    /// Taking `doc` by value enforces at compile time that no shared document can be
+    /// passed and that `doc` is dropped before returning, so no caller can observe a
+    /// half-written document on `Failed`, `RefusedLargeFile`, or `Changed`.
     pub(crate) fn replace_unshared_body(
+        &self,
+        doc: Document,
+        markdown: &str,
+        options: ReplaceOptions,
+    ) -> ReplaceOutcome {
+        self.replace_body_direct(&doc, markdown, options)
+    }
+
+    fn replace_body_direct(
         &self,
         doc: &Document,
         markdown: &str,

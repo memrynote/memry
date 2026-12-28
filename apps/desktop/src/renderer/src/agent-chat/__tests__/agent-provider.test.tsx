@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type {
@@ -23,7 +23,32 @@ vi.mock('@/services/agent-service', () => ({
   }
 }))
 
-import { AgentProvider, useAgent } from '../agent-context'
+import { VaultScopeProvider } from '@/contexts/vault-scope'
+import {
+  AgentProvider,
+  useAgentActions,
+  useAgentApprovals,
+  useAgentMessages,
+  useAgentMeta
+} from '../agent-context'
+
+function useAgent() {
+  const actions = useAgentActions()
+  const meta = useAgentMeta()
+  const pendingApprovals = useAgentApprovals()
+  const messagesByConversation = useAgentMessages()
+  return useMemo(
+    () => ({
+      ...actions,
+      state: {
+        ...meta,
+        pendingApprovals,
+        messagesByConversation
+      }
+    }),
+    [actions, meta, pendingApprovals, messagesByConversation]
+  )
+}
 
 const claudeStatus: AgentBackendStatus = {
   backend: 'claude_cli',
@@ -115,6 +140,7 @@ describe('AgentProvider', () => {
   }
 
   beforeEach(() => {
+    localStorage.clear()
     eventHandler = null
     unsubscribe = vi.fn()
     agentApi = {
@@ -453,8 +479,87 @@ describe('AgentProvider', () => {
     await waitFor(() => expect(result.current.state.error).toBe('conversation load failed'))
   })
 
+  it('preserves concurrent streamed messages and unhydrated state when editing trust list', async () => {
+    const { result } = renderHook(() => useAgent(), { wrapper })
+
+    await waitFor(() => expect(result.current.state.sourceWindowId).toBe('window-1'))
+
+    // Unhydrated conversation: editTrustList updates trustList without fabricating an empty transcript.
+    expect(result.current.state.messagesByConversation[conversation.id]).toBeUndefined()
+    expect(result.current.state.hydratedConversationIds).not.toContain(conversation.id)
+
+    await act(async () => {
+      await result.current.editTrustList({
+        conversationId: conversation.id,
+        add: ['vault_create_task']
+      })
+    })
+
+    expect(result.current.state.conversations[conversation.id].trustList).toEqual([
+      'vault_create_task'
+    ])
+    expect(result.current.state.messagesByConversation[conversation.id]).toBeUndefined()
+    expect(result.current.state.hydratedConversationIds).not.toContain(conversation.id)
+
+    // Hydrated conversation with concurrent streamed message arriving while editTrustList is in flight.
+    await act(async () => {
+      await result.current.loadConversation(conversation.id)
+    })
+
+    let resolveTrust!: (value: Conversation) => void
+    agentApi.editTrustList.mockReturnValueOnce(
+      new Promise<Conversation>((resolve) => {
+        resolveTrust = resolve
+      })
+    )
+
+    let trustPromise!: Promise<void>
+    act(() => {
+      trustPromise = result.current.editTrustList({
+        conversationId: conversation.id,
+        add: ['vault_update_note']
+      })
+    })
+
+    const concurrentMessage: Message = {
+      ...message,
+      id: 'message-concurrent',
+      content: { role: 'assistant', data: { text: 'Streamed while saving trust list' } },
+      createdAt: 200,
+      updatedAt: 200
+    }
+    act(() => {
+      eventHandler?.({ kind: 'message_upserted', message: concurrentMessage })
+    })
+
+    await act(async () => {
+      resolveTrust({ ...conversation, trustList: ['vault_create_task', 'vault_update_note'] })
+      await trustPromise
+    })
+
+    expect(result.current.state.conversations[conversation.id].trustList).toEqual([
+      'vault_create_task',
+      'vault_update_note'
+    ])
+    expect(result.current.state.messagesByConversation[conversation.id]).toEqual([
+      message,
+      concurrentMessage
+    ])
+  })
+
   it('requires an AgentProvider', () => {
-    expect(() => renderHook(() => useAgent())).toThrow('useAgent must be used within AgentProvider')
+    expect(() => renderHook(() => useAgentActions())).toThrow(
+      'useAgentActions must be used within AgentProvider'
+    )
+    expect(() => renderHook(() => useAgentMeta())).toThrow(
+      'useAgentMeta must be used within AgentProvider'
+    )
+    expect(() => renderHook(() => useAgentApprovals())).toThrow(
+      'useAgentApprovals must be used within AgentProvider'
+    )
+    expect(() => renderHook(() => useAgentMessages())).toThrow(
+      'useAgentMessages must be used within AgentProvider'
+    )
   })
 
   describe('assistant text streaming', () => {
@@ -637,6 +742,184 @@ describe('AgentProvider', () => {
       const second = messages.find((candidate) => candidate.id === 'message-2')
       expect(streamedText(result.current.state)).toBe('Readyab')
       expect(second?.content.role === 'assistant' ? second.content.data.text : null).toBe('xy')
+    })
+  })
+
+  describe('conversation recovery across restart', () => {
+    it('restores the last active conversation for the same vault after remount', async () => {
+      const vaultOneWrapper = ({ children }: { children: ReactNode }) => (
+        <VaultScopeProvider vaultPath="/vault/one">
+          <AgentProvider>{children}</AgentProvider>
+        </VaultScopeProvider>
+      )
+
+      const first = renderHook(() => useAgent(), { wrapper: vaultOneWrapper })
+      await waitFor(() =>
+        expect(first.result.current.state.conversations[conversation.id]).toEqual(conversation)
+      )
+
+      await act(async () => {
+        await first.result.current.loadConversation(conversation.id)
+      })
+      expect(first.result.current.state.activeConversationId).toBe(conversation.id)
+      first.unmount()
+
+      agentApi.loadConversation.mockClear()
+
+      const reopened = renderHook(() => useAgent(), { wrapper: vaultOneWrapper })
+      await waitFor(() => {
+        expect(reopened.result.current.state.activeConversationId).toBe(conversation.id)
+        expect(reopened.result.current.state.messagesByConversation[conversation.id]).toEqual([
+          message
+        ])
+      })
+      expect(agentApi.loadConversation).toHaveBeenCalledWith({ id: conversation.id })
+      reopened.unmount()
+
+      agentApi.loadConversation.mockClear()
+
+      // A different vault must never inherit /vault/one's active conversation.
+      const vaultTwoWrapper = ({ children }: { children: ReactNode }) => (
+        <VaultScopeProvider vaultPath="/vault/two">
+          <AgentProvider>{children}</AgentProvider>
+        </VaultScopeProvider>
+      )
+      const otherVault = renderHook(() => useAgent(), { wrapper: vaultTwoWrapper })
+      await waitFor(() =>
+        expect(otherVault.result.current.state.conversations[conversation.id]).toEqual(conversation)
+      )
+      expect(otherVault.result.current.state.activeConversationId).toBeNull()
+      expect(agentApi.loadConversation).not.toHaveBeenCalled()
+    })
+
+    it('does not re-open a conversation that was explicitly cleared before restart', async () => {
+      const vaultWrapper = ({ children }: { children: ReactNode }) => (
+        <VaultScopeProvider vaultPath="/vault/one">
+          <AgentProvider>{children}</AgentProvider>
+        </VaultScopeProvider>
+      )
+
+      const first = renderHook(() => useAgent(), { wrapper: vaultWrapper })
+      await waitFor(() =>
+        expect(first.result.current.state.conversations[conversation.id]).toEqual(conversation)
+      )
+      await act(async () => {
+        await first.result.current.loadConversation(conversation.id)
+      })
+      act(() => {
+        first.result.current.clearActiveConversation()
+      })
+      first.unmount()
+
+      agentApi.loadConversation.mockClear()
+
+      const reopened = renderHook(() => useAgent(), { wrapper: vaultWrapper })
+      await waitFor(() =>
+        expect(reopened.result.current.state.conversations[conversation.id]).toEqual(conversation)
+      )
+      expect(reopened.result.current.state.activeConversationId).toBeNull()
+      expect(agentApi.loadConversation).not.toHaveBeenCalled()
+    })
+
+    it('refreshes backend statuses and restores persisted conversation when history becomes persisted', async () => {
+      let onConversationsChangedCb: ((payload: { conversationId: string }) => void) | null = null
+      agentApi.onConversationsChanged.mockImplementation(
+        (cb: (payload: { conversationId: string }) => void) => {
+          onConversationsChangedCb = cb
+          return () => {}
+        }
+      )
+
+      const vaultWrapper = ({ children }: { children: ReactNode }) => (
+        <VaultScopeProvider vaultPath="/vault/one">
+          <AgentProvider>{children}</AgentProvider>
+        </VaultScopeProvider>
+      )
+
+      // First run: activate conversation-1 so it is persisted for /vault/one.
+      const first = renderHook(() => useAgent(), { wrapper: vaultWrapper })
+      await waitFor(() =>
+        expect(first.result.current.state.conversations[conversation.id]).toEqual(conversation)
+      )
+      await act(async () => {
+        await first.result.current.loadConversation(conversation.id)
+      })
+      first.unmount()
+
+      // Second run: vault opens before keychain/master key is ready -> ephemeral, empty list.
+      agentApi.listConversations.mockResolvedValueOnce([])
+      agentApi.getBackendStatuses.mockResolvedValueOnce({
+        ...backendStatuses,
+        historyPersisted: false
+      })
+      agentApi.loadConversation.mockClear()
+
+      const reopened = renderHook(() => useAgent(), { wrapper: vaultWrapper })
+      await waitFor(() =>
+        expect(reopened.result.current.state.backendStatuses?.historyPersisted).toBe(false)
+      )
+      expect(reopened.result.current.state.activeConversationId).toBeNull()
+
+      // Master key becomes available -> store moves to disk and notifies conversations changed.
+      agentApi.listConversations.mockResolvedValueOnce([conversation])
+      agentApi.getBackendStatuses.mockResolvedValueOnce({
+        ...backendStatuses,
+        historyPersisted: true
+      })
+
+      await act(async () => {
+        onConversationsChangedCb?.({ conversationId: '' })
+      })
+
+      await waitFor(() => {
+        expect(reopened.result.current.state.backendStatuses?.historyPersisted).toBe(true)
+        expect(reopened.result.current.state.activeConversationId).toBe(conversation.id)
+      })
+    })
+
+    it('does not let an in-flight auto-restore hijack a newer selection or fire twice', async () => {
+      const vaultWrapper = ({ children }: { children: ReactNode }) => (
+        <VaultScopeProvider vaultPath="/vault/one">
+          <AgentProvider>{children}</AgentProvider>
+        </VaultScopeProvider>
+      )
+
+      localStorage.setItem('memry:agent-active-conversation:/vault/one', conversation.id)
+
+      let resolveRestore: (value: {
+        conversation: Conversation
+        messages: Message[]
+      }) => void = () => {}
+      const pendingRestore = new Promise<{ conversation: Conversation; messages: Message[] }>(
+        (resolve) => {
+          resolveRestore = resolve
+        }
+      )
+      agentApi.loadConversation.mockReturnValueOnce(pendingRestore)
+
+      const reopened = renderHook(() => useAgent(), { wrapper: vaultWrapper })
+      await waitFor(() => expect(agentApi.loadConversation).toHaveBeenCalledTimes(1))
+
+      // An overlapping refresh while auto-restore is pending must not trigger a duplicate restore.
+      await act(async () => {
+        await reopened.result.current.refreshConversations()
+      })
+      expect(agentApi.loadConversation).toHaveBeenCalledTimes(1)
+
+      // User clears the active conversation while auto-restore is still in flight.
+      act(() => {
+        reopened.result.current.clearActiveConversation()
+      })
+      expect(localStorage.getItem('memry:agent-active-conversation:/vault/one')).toBeNull()
+
+      // When the stale auto-restore finally resolves, it must not hijack activeConversationId or localStorage.
+      await act(async () => {
+        resolveRestore({ conversation, messages: [message] })
+        await pendingRestore
+      })
+
+      expect(reopened.result.current.state.activeConversationId).toBeNull()
+      expect(localStorage.getItem('memry:agent-active-conversation:/vault/one')).toBeNull()
     })
   })
 })

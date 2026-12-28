@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">Alles wat je denkt, op één rustige plek.</string>
+    <string name="onboarding_welcome_detail">Notities, taken en dagboeken die van jou blijven. Geen account nodig — begin met schrijven op dit apparaat.</string>
+    <string name="onboarding_welcome_get_started">Aan de slag</string>
+    <string name="onboarding_welcome_continue">Doorgaan</string>
+    <string name="onboarding_welcome_sign_in">Heb je al een account? Log in</string>
+    <string name="onboarding_welcome_open_source">Memry is open source. Lees de code wanneer je wilt.</string>
+    <string name="onboarding_trust_title">Hoe Memry het privé houdt</string>
+    <string name="onboarding_trust_detail">Drie dingen om te weten voordat je begint.</string>
+    <string name="onboarding_fact_encrypted_title">Versleuteld voordat het vertrekt</string>
+    <string name="onboarding_fact_encrypted_detail">Je sleutel bereikt onze servers nooit, dus we kunnen geen enkele notitie lezen.</string>
+    <string name="onboarding_fact_offline_title">Werkt zonder bereik</string>
+    <string name="onboarding_fact_offline_detail">Alles wordt eerst op dit apparaat opgeslagen. Synchronisatie haalt het in zodra je weer online bent.</string>
+    <string name="onboarding_fact_sync_title">Synchroniseer wanneer jij wilt</string>
+    <string name="onboarding_fact_sync_detail">Voeg op elk moment een account toe om al je apparaten gelijk te houden.</string>
+    <string name="onboarding_choice_title">Hoe wil je beginnen?</string>
+    <string name="onboarding_choice_detail">Begin gratis op dit apparaat, of neem de kluis mee die je al hebt.</string>
+    <string name="onboarding_choice_local_title">Begin op dit apparaat</string>
+    <string name="onboarding_choice_free_badge">GRATIS</string>
+    <string name="onboarding_choice_local_detail">Geen account, geen e-mail. Je notities blijven hier.</string>
+    <string name="onboarding_choice_sync_title">Inloggen en synchroniseren</string>
+    <string name="onboarding_choice_sync_detail">Ga verder waar je was op je andere apparaten. End-to-end versleuteld.</string>
+    <string name="onboarding_choice_start_writing">Begin met schrijven</string>
+    <string name="onboarding_choice_continue">Doorgaan</string>
+    <string name="onboarding_choice_footnote">Zet synchronisatie later aan in Instellingen — er gaat niets verloren.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

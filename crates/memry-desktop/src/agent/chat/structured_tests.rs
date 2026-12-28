@@ -15,6 +15,7 @@ struct Scripted {
     events: Vec<BackendEvent>,
     hang: bool,
     prompts: Mutex<Vec<String>>,
+    cancels: Mutex<Vec<CancellationToken>>,
 }
 
 fn replying(events: Vec<BackendEvent>) -> Scripted {
@@ -22,6 +23,7 @@ fn replying(events: Vec<BackendEvent>) -> Scripted {
         events,
         hang: false,
         prompts: Mutex::default(),
+        cancels: Mutex::default(),
     }
 }
 
@@ -37,6 +39,7 @@ impl ChatBackend for Scripted {
 
     async fn run_oneshot(&self, run: OneShotRun) -> Result<BackendEvents, String> {
         self.prompts.lock().unwrap().push(run.prompt);
+        self.cancels.lock().unwrap().push(run.cancel);
         let events = futures_util::stream::iter(self.events.clone());
         Ok(if self.hang {
             Box::pin(events.chain(futures_util::stream::pending()))
@@ -131,6 +134,40 @@ async fn a_stopped_run_fails_even_when_its_backend_never_ends_the_stream() {
     let text = tokio::spawn(async move { complete_text(&backend, run(cancel)).await });
     stop.cancel();
     assert_eq!(text.await.unwrap(), Err("claude_cli run stopped".into()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_hung_one_shot_run_times_out_and_cancels_only_the_child_token() {
+    let backend = Scripted {
+        hang: true,
+        ..replying(vec![delta("partial")])
+    };
+    let parent = CancellationToken::new();
+    let outcome =
+        complete_text_with_timeout(&backend, run(parent.clone()), Duration::from_secs(10)).await;
+    assert_eq!(outcome, Err("claude_cli timed out after 10s".into()));
+    assert!(
+        !parent.is_cancelled(),
+        "timeout must not poison parent turn"
+    );
+    let child = backend.cancels.lock().unwrap()[0].clone();
+    assert!(child.is_cancelled(), "timeout must cancel the backend run");
+}
+
+#[tokio::test]
+async fn later_terminal_error_supersedes_transient_reconnecting_error() {
+    let backend = replying(vec![
+        BackendEvent::Error {
+            message: "Reconnecting... 1/5".into(),
+        },
+        BackendEvent::Error {
+            message: "usage limit reached".into(),
+        },
+    ]);
+    assert_eq!(
+        complete_text(&backend, run(CancellationToken::new())).await,
+        Err("claude_cli failed: usage limit reached".into())
+    );
 }
 
 #[tokio::test]

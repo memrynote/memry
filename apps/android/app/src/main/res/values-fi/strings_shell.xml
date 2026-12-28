@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Etusivu</string>
+    <string name="shell_tab_notes">Muistiinpanot</string>
+    <string name="shell_tab_inbox">Saapuneet</string>
+    <string name="shell_tab_tasks">Tehtävät</string>
+    <string name="shell_tab_journal">Päiväkirja</string>
+    <string name="shell_tab_calendar">Kalenteri</string>
+    <string name="shell_tab_more">Valikko</string>
+    <string name="shell_settings_title">Asetukset</string>
+    <string name="shell_switch_vault">Vaihda holvia</string>
+    <string name="shell_quick_capture">Pikakirjaus</string>
+    <string name="shell_page_limitation_detail">%1$s ei ole vielä valmis Androidille. Se toimii työpöydällä ja iPhonella.</string>
+    <string name="shell_link_missing_note_title">Tämä muistiinpano ei ole tässä holvissa</string>
+    <string name="shell_link_missing_task_title">Tämä tehtävä ei ole tässä holvissa</string>
+    <string name="shell_link_missing_journal_title">Tämä päivä ei ole tässä holvissa</string>
+    <string name="shell_link_missing_project_title">Tämä projekti ei ole tässä holvissa</string>
+    <string name="shell_link_missing_inbox_title">Tämä Saapuneiden kohde ei ole tässä holvissa</string>
+    <string name="shell_link_missing_calendar_title">Tämä tapahtuma ei ole tässä holvissa</string>
+    <string name="shell_link_missing_vault_title">Tämä linkki on toiseen holviin</string>
+    <string name="shell_link_missing_other_vault_detail">Vaihda holvia avataksesi sen tällä laitteella.</string>
+    <string name="shell_link_missing_page_off_title">%1$s ei ole käytössä tällä laitteella</string>
+    <string name="shell_link_missing_page_off_detail">Ota se käyttöön kohdassa Asetukset › Ominaisuudet avataksesi sen.</string>
+    <string name="shell_link_missing_new_note_title">Uudet muistiinpanot eivät ole käytettävissä täällä</string>
+    <string name="shell_link_missing_capture_title">Pikakirjaus ei ole käytettävissä täällä</string>
+    <string name="shell_link_missing_new_task_title">Uudet tehtävät eivät ole käytettävissä täällä</string>
+    <string name="shell_link_missing_write_unavailable_detail">Tämä laite ei voi kirjoittaa tähän holviin.</string>
+    <string name="shell_link_missing_done">Valmis</string>
+</resources>

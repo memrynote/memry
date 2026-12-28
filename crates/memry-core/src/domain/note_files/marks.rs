@@ -31,31 +31,43 @@ pub enum StampMark {
 }
 
 /// Records the mark of the row of `note_id` stamped `indexed_at`.
-pub(super) fn write(
+pub(crate) fn write(
     conn: &Connection,
     note_id: &str,
     indexed_at: i64,
     mark: StampMark,
 ) -> Result<(), StorageError> {
-    let (server, local) = match mark {
-        StampMark::Kept => return Ok(()),
-        StampMark::Now => (
-            next("?1"),
-            next(&format!("'{LOCAL_NAMESPACE_PREFIX}' || ?1")),
-        ),
-        StampMark::At(mark) => (mark.server.to_string(), mark.local.to_string()),
-    };
-    conn.execute(
-        &format!(
-            "INSERT INTO note_file_marks (note_id, indexed_at, server_seq, local_seq)
-             VALUES (?1, ?2, {server}, {local})
-             ON CONFLICT(note_id) DO UPDATE SET indexed_at = excluded.indexed_at,
-               server_seq = excluded.server_seq, local_seq = excluded.local_seq"
-        ),
-        params![note_id, indexed_at],
-    )
-    .map(|_| ())
-    .map_err(failed)
+    match mark {
+        StampMark::Kept => Ok(()),
+        StampMark::Now => {
+            let mut stmt = conn
+                .prepare_cached(&format!(
+                    "INSERT INTO note_file_marks (note_id, indexed_at, server_seq, local_seq)
+                     VALUES (?1, ?2, {server}, {local})
+                     ON CONFLICT(note_id) DO UPDATE SET indexed_at = excluded.indexed_at,
+                       server_seq = excluded.server_seq, local_seq = excluded.local_seq",
+                    server = next("?1"),
+                    local = next(&format!("'{LOCAL_NAMESPACE_PREFIX}' || ?1")),
+                ))
+                .map_err(failed)?;
+            stmt.execute(params![note_id, indexed_at])
+                .map(|_| ())
+                .map_err(failed)
+        }
+        StampMark::At(mark) => {
+            let mut stmt = conn
+                .prepare_cached(
+                    "INSERT INTO note_file_marks (note_id, indexed_at, server_seq, local_seq)
+                     VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT(note_id) DO UPDATE SET indexed_at = excluded.indexed_at,
+                       server_seq = excluded.server_seq, local_seq = excluded.local_seq",
+                )
+                .map_err(failed)?;
+            stmt.execute(params![note_id, indexed_at, mark.server, mark.local])
+                .map(|_| ())
+                .map_err(failed)
+        }
+    }
 }
 
 /// The SQL of one past the highest sequence the log `doc_id` (an SQL expression) has claimed.

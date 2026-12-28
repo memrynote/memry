@@ -202,6 +202,11 @@ fn every_drawn_edge_exists() {
             AuthState::SessionExpired,
         ),
         (
+            AuthState::Refreshing,
+            AuthEvent::DeviceRevoked,
+            AuthState::Revoked,
+        ),
+        (
             AuthState::SessionExpired,
             AuthEvent::RefreshSucceeded,
             AuthState::Registered,
@@ -1663,4 +1668,32 @@ async fn key_material_reads_encryption_key_state() {
         material.encryption_key_state,
         Some(EncryptionKeyState::Unconfigured)
     );
+}
+
+/// #8038: an explicit `session.refresh()` that discovers `AUTH_DEVICE_REVOKED`
+/// must not retry or block `mark_revoked()` behind `AuthState::Refreshing`.
+#[tokio::test(start_paused = true)]
+async fn a_revoked_refresh_returns_device_revoked_immediately_and_allows_mark_revoked() {
+    let (session, transport, store) = registered(vec![error_response(
+        403,
+        "AUTH_DEVICE_REVOKED",
+        "Device has been revoked",
+    )])
+    .await;
+
+    let error = session.refresh().await.unwrap_err();
+    assert!(
+        matches!(
+            error,
+            AuthError::Api {
+                source: ApiError::DeviceRevoked { .. }
+            }
+        ),
+        "expected DeviceRevoked, got {error:?}"
+    );
+    assert_eq!(transport.calls_to("/auth/refresh").len(), 1);
+
+    assert_eq!(session.mark_revoked().unwrap(), AuthState::Revoked);
+    assert_eq!(store.text(SecureStoreKey::AccessToken), None);
+    assert_eq!(store.text(SecureStoreKey::RefreshToken), None);
 }

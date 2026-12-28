@@ -82,9 +82,11 @@ export interface DragProviderProps {
   /** All tasks for lookup */
   tasks: Task[]
   /** Selected task IDs for multi-drag */
-  selectedIds: Set<string>
+  selectedIds?: Set<string>
   /** Live selected task IDs to use before React commits the next render */
   selectedIdsRef?: RefObject<Set<string>>
+  /** Non-subscribing getter for selected task IDs so selection changes do not re-render DragProvider */
+  getSelectedIds?: () => Set<string>
   /** Callback when drag starts */
   onDragStart?: (event: DragStartEvent, state: DragState) => void
   /** Callback during drag over */
@@ -94,6 +96,8 @@ export interface DragProviderProps {
   /** Callback when drag is cancelled */
   onDragCancel?: () => void
 }
+
+const EMPTY_SELECTED_IDS = new Set<string>()
 
 // ============================================================================
 // INITIAL STATE
@@ -368,6 +372,7 @@ export const DragProvider = ({
   tasks,
   selectedIds,
   selectedIdsRef,
+  getSelectedIds,
   onDragStart: onDragStartCallback,
   onDragOver: onDragOverCallback,
   onDragEnd: onDragEndCallback,
@@ -434,7 +439,8 @@ export const DragProvider = ({
       }
 
       // Determine if this is part of a multi-select
-      const activeSelectedIds = selectedIdsRef?.current ?? selectedIds
+      const activeSelectedIds =
+        getSelectedIds?.() ?? selectedIdsRef?.current ?? selectedIds ?? EMPTY_SELECTED_IDS
       const isPartOfSelection = activeSelectedIds.has(draggedId)
       const shouldMultiDrag = isPartOfSelection && activeSelectedIds.size > 1
 
@@ -488,7 +494,7 @@ export const DragProvider = ({
       // Call external callback
       onDragStartCallback?.(event, newState)
     },
-    [tasks, selectedIds, selectedIdsRef, onDragStartCallback]
+    [tasks, selectedIds, selectedIdsRef, getSelectedIds, onDragStartCallback]
   )
 
   // Handle drag over

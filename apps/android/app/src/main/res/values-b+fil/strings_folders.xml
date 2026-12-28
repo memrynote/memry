@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Folder na walang pangalan</string>
+    <string name="folders_view_options">Mga opsyon sa view</string>
+    <string name="folders_sort_by">Ayusin ayon sa</string>
+    <string name="folders_group_by">I-grupo ayon sa</string>
+    <string name="folders_group_none">Wala</string>
+    <string name="folders_group_date">Petsa</string>
+    <string name="folders_bucket_today">Ngayong araw</string>
+    <string name="folders_bucket_yesterday">Kahapon</string>
+    <string name="folders_bucket_previous_week">Nakaraang 7 araw</string>
+    <string name="folders_bucket_previous_month">Nakaraang 30 araw</string>
+    <string name="folders_bucket_older">Mas luma</string>
+    <string name="folders_bucket_undated">Walang petsa</string>
+    <string name="folders_empty_title">Walang laman ang folder na ito</string>
+    <string name="folders_empty_body">Wala itong tala at folder sa device na ito.</string>
+    <string name="folders_missing_title">Wala sa vault na ito ang folder na ito</string>
+    <string name="folders_missing_body">Maaaring inalis ito, o walang tala nito ang device na ito.</string>
+    <string name="folders_name_field_label">Pangalan</string>
+    <string name="folders_new_inside_place">Sa loob ng %1$s.</string>
+    <string name="folders_rename_dialog_title">Palitan ang pangalan ng folder</string>
+    <string name="folders_action_expand_subfolders">I-expand ang mga subfolder</string>
+    <string name="folders_action_collapse_subfolders">I-collapse ang mga subfolder</string>
+    <string name="folders_action_move_to">Ilipat ang folder sa</string>
+    <string name="folders_action_delete">Tanggalin ang folder</string>
+    <string name="folders_delete_dialog_title">Tanggalin ang %1$s?</string>
+    <string name="folders_delete_empty_message">Aalis ito sa bawat device sa account na ito.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">Kasama nitong mawawala ang %1$d tala nito, sa bawat device sa account na ito.</item>
+        <item quantity="other">Kasama nitong mawawala ang %1$d tala nito, sa bawat device sa account na ito.</item>
+    </plurals>
+</resources>

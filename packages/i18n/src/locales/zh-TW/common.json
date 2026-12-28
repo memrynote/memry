@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "目前的筆記",
       "removeAttachment": "移除 {label}",
-      "placeholder": "讓 memrynote 幫你做任何事…輸入 @ 可提及筆記、任務與活動",
+      "placeholder": "提問，或輸入 @ 提及",
+      "add": "加入訊息",
       "send": "傳送",
       "connectedTools": "已連線的工具",
       "connectTool": "連結 {tool}",
@@ -431,7 +432,6 @@
         "local": "本機"
       },
       "access": {
-        "vaultOnly": "僅限儲存庫",
         "computerAccess": "電腦存取"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "搜尋模型…",
         "useCustom": "使用「{query}」",
         "localEmpty": "找不到模型——請檢查設定",
-        "localSetup": "前往設定進行設定…",
         "cliSetup": "未偵測到——前往設定進行設定…",
-        "runtimeUnavailable": "無法使用代理程式——開啟設定…"
+        "runtimeUnavailable": "無法使用代理程式——開啟設定…",
+        "addProvider": "連接其他供應商"
       },
       "settings": {
         "effort": "推理強度"
       },
-      "includeCurrentNote": "包含目前的筆記",
       "chooseModel": "選擇模型",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "中",
           "high": "高",
           "extraHigh": "超高",
-          "extraHighDefault": "超高（預設）",
           "max": "最高"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "低",
           "medium": "中",
-          "mediumDefault": "中（預設）",
           "high": "高",
           "extraHigh": "超高"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "預設",
           "default": "預設深度",
           "high": "高",
           "max": "最大"
         }
-      },
-      "permissions": {
-        "access": "存取權"
       },
       "modelSettingsLabel": "代理程式模型設定：{model}，{settings}",
       "queue": {

@@ -554,3 +554,50 @@ async fn an_import_keeps_more_than_50_tags_and_a_tag_past_50_units() {
     }
     assert!(run.e.read("Markdown/tagged.md").contains(&long));
 }
+
+/// If flushing a note's batched checklist tasks fails (e.g. a mid-batch SQLite fault on one
+/// task), the note file is never written with dangling `{task:<id>}` markers and any tasks
+/// that did commit in the same chunk are rolled back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_note_whose_checklist_batch_flush_fails_rolls_back_and_writes_no_file() {
+    let run = Run::new();
+    run.sink
+        .open
+        .vault
+        .db_handle()
+        .call_blocking(|conn| {
+            conn.execute_batch(
+                "CREATE TRIGGER fail_doomed_task BEFORE INSERT ON tasks \
+                 WHEN NEW.title = 'Doomed' \
+                 BEGIN SELECT RAISE(ABORT, 'injected insert failure'); END",
+            )
+            .unwrap();
+            Ok(())
+        })
+        .unwrap();
+    let writes = task_writes(&run.sink.open, &run.store).with_batching();
+
+    let result = create_imported_note(
+        &run.sink.notes,
+        &run.sink.open,
+        &writes,
+        NewNoteFile {
+            title: "Checklist".to_owned(),
+            content: "- [ ] First\n- [ ] Doomed\n".to_owned(),
+            ..NewNoteFile::default()
+        },
+    );
+
+    assert!(
+        result.is_err(),
+        "failed checklist flush must fail note write"
+    );
+    assert!(
+        run.e.rows().is_empty(),
+        "no note file written on flush failure"
+    );
+    assert!(
+        run.live_tasks().is_empty(),
+        "already-committed checklist tasks are rolled back"
+    );
+}

@@ -1,6 +1,21 @@
-// Writes apps/ios/Memry/Resources/hugeicons.json.zlib from the same
+// Writes apps/ios/Memry/Resources/hugeicons.bin from the same
 // @hugeicons/core-free-icons package the desktop picker uses, so desktop
-// `icon:<HugeIconsName>` values render natively on iOS and iPadOS.
+// `icon:<HugeIconsName>` values render natively on iOS and iPadOS without
+// decompressing or parsing the full 5,700+ icon catalog on first lookup.
+//
+// Format (HIC1, little-endian):
+//   Header (24 bytes):
+//     magic "HIC1" (4) | iconCount (u32) | chunkSize (u32) |
+//     chunkCount (u32) | nameBytesLength (u32) | reserved=0 (u32)
+//   Name offsets: (iconCount + 1) * u32 (byte offsets into name bytes)
+//   Name bytes:   concatenated UTF-8 icon names in strictly sorted byte order
+//   Chunk table:  chunkCount * (compressedOffset u32, compressedLength u32, uncompressedLength u32)
+//   Payloads:     concatenated RFC 1951 raw-deflate blocks (level 9).
+//                 Each decompressed chunk holds up to `chunkSize` sequential icon records:
+//                   primitiveCount (u16)
+//                   primitiveCount * (flags u8, pathLen u16, [strokeWidth f64 if flags&0x80], pathBytes)
+//                 where flags&0x03 is PaintMode (0=stroke, 1=fill, 2=fillAndStroke)
+//                 and default strokeWidth (flags&0x80 == 0) is 1.5.
 //
 //   node scripts/generate-ios-hugeicons-data.mjs
 import { createRequire } from 'node:module'
@@ -8,6 +23,12 @@ import { writeFileSync } from 'node:fs'
 import { deflateRawSync } from 'node:zlib'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import path from 'node:path'
+
+const CHUNK_SIZE = 64
+const DEFAULT_STROKE_WIDTH = 1.5
+const FLAG_CUSTOM_STROKE_WIDTH = 0x80
+const HEADER_SIZE = 24
+const CHUNK_ENTRY_SIZE = 12
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(root, 'apps/desktop/package.json'))
@@ -160,17 +181,43 @@ function convertPrimitive(tag, attrs) {
   const mode = hasFill && hasStroke ? 2 : hasFill ? 1 : 0
   const strokeWidth = attrs.strokeWidth ? round(Number(attrs.strokeWidth)) : 1.5
 
-  if (mode === 0 && strokeWidth === 1.5) {
-    return d
+  return { path: d, mode, strokeWidth }
+}
+
+function encodeChunk(entries) {
+  const parts = []
+  for (const primitives of entries) {
+    if (primitives.length > 0xffff) {
+      throw new Error(`Icon primitive count exceeds UInt16: ${primitives.length}`)
+    }
+    const countBuf = Buffer.allocUnsafe(2)
+    countBuf.writeUInt16LE(primitives.length, 0)
+    parts.push(countBuf)
+
+    for (const primitive of primitives) {
+      const pathBuf = Buffer.from(primitive.path, 'utf8')
+      if (pathBuf.length > 0xffff) {
+        throw new Error(`SVG path byte length exceeds UInt16: ${pathBuf.length}`)
+      }
+      const hasCustomWidth = primitive.strokeWidth !== DEFAULT_STROKE_WIDTH
+      const flags = (primitive.mode & 0x03) | (hasCustomWidth ? FLAG_CUSTOM_STROKE_WIDTH : 0)
+      const header = Buffer.allocUnsafe(hasCustomWidth ? 11 : 3)
+      header[0] = flags
+      header.writeUInt16LE(pathBuf.length, 1)
+      if (hasCustomWidth) {
+        header.writeDoubleLE(primitive.strokeWidth, 3)
+      }
+      parts.push(header, pathBuf)
+    }
   }
-  return strokeWidth === 1.5 ? [d, mode] : [d, mode, strokeWidth]
+  return Buffer.concat(parts)
 }
 
 const keys = Object.keys(icons)
   .filter((k) => k.endsWith('Icon') && k[0] === k[0].toUpperCase())
-  .toSorted()
+  .toSorted((a, b) => Buffer.compare(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8')))
 
-const catalog = {}
+const entries = []
 for (const name of keys) {
   const arr = icons[name]
   if (!Array.isArray(arr)) continue
@@ -180,15 +227,57 @@ for (const name of keys) {
     if (converted) primitives.push(converted)
   }
   if (primitives.length > 0) {
-    catalog[name] = primitives
+    entries.push({ name, nameBuf: Buffer.from(name, 'utf8'), primitives })
   }
 }
 
-const json = Buffer.from(JSON.stringify(catalog), 'utf8')
-const compressed = deflateRawSync(json, { level: 9 })
-const out = path.join(root, 'apps/ios/Memry/Resources/hugeicons.json.zlib')
-writeFileSync(out, compressed)
+for (let i = 1; i < entries.length; i++) {
+  if (Buffer.compare(entries[i - 1].nameBuf, entries[i].nameBuf) >= 0) {
+    throw new Error(`Icon names not strictly sorted at index ${i}: ${entries[i].name}`)
+  }
+}
+
+const iconCount = entries.length
+const chunkCount = iconCount === 0 ? 0 : Math.ceil(iconCount / CHUNK_SIZE)
+
+const nameOffsets = Buffer.allocUnsafe((iconCount + 1) * 4)
+let nameOffset = 0
+for (let i = 0; i < iconCount; i++) {
+  nameOffsets.writeUInt32LE(nameOffset, i * 4)
+  nameOffset += entries[i].nameBuf.length
+}
+nameOffsets.writeUInt32LE(nameOffset, iconCount * 4)
+const nameBytes = Buffer.concat(entries.map((entry) => entry.nameBuf))
+
+const chunkTable = Buffer.allocUnsafe(chunkCount * CHUNK_ENTRY_SIZE)
+const compressedChunks = []
+let payloadOffset = 0
+let totalRawChunkBytes = 0
+
+for (let c = 0; c < chunkCount; c++) {
+  const slice = entries.slice(c * CHUNK_SIZE, (c + 1) * CHUNK_SIZE).map((entry) => entry.primitives)
+  const rawChunk = encodeChunk(slice)
+  const compressedChunk = deflateRawSync(rawChunk, { level: 9 })
+  chunkTable.writeUInt32LE(payloadOffset, c * CHUNK_ENTRY_SIZE)
+  chunkTable.writeUInt32LE(compressedChunk.length, c * CHUNK_ENTRY_SIZE + 4)
+  chunkTable.writeUInt32LE(rawChunk.length, c * CHUNK_ENTRY_SIZE + 8)
+  compressedChunks.push(compressedChunk)
+  payloadOffset += compressedChunk.length
+  totalRawChunkBytes += rawChunk.length
+}
+
+const header = Buffer.allocUnsafe(HEADER_SIZE)
+header.write('HIC1', 0, 4, 'ascii')
+header.writeUInt32LE(iconCount, 4)
+header.writeUInt32LE(CHUNK_SIZE, 8)
+header.writeUInt32LE(chunkCount, 12)
+header.writeUInt32LE(nameBytes.length, 16)
+header.writeUInt32LE(0, 20)
+
+const archive = Buffer.concat([header, nameOffsets, nameBytes, chunkTable, ...compressedChunks])
+const out = path.join(root, 'apps/ios/Memry/Resources/hugeicons.bin')
+writeFileSync(out, archive)
 console.log(
-  `wrote ${Object.keys(catalog).length} icons to ${out} ` +
-    `(${(json.length / 1024).toFixed(1)} KB raw -> ${(compressed.length / 1024).toFixed(1)} KB zlib)`
+  `wrote ${iconCount} icons (${chunkCount} chunks x ${CHUNK_SIZE}) to ${out} ` +
+    `(${(totalRawChunkBytes / 1024).toFixed(1)} KB raw chunks -> ${(archive.length / 1024).toFixed(1)} KB archive)`
 )

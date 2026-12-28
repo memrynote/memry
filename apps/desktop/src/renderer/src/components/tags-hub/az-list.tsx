@@ -1,11 +1,18 @@
 import * as React from 'react'
 import { useT } from '@memry/i18n/renderer'
-import { TagChipContent } from '@/components/tags-hub/tag-chip-item'
+import type { TagSchemaSnapshot } from '@memry/contracts/tag-schema-api'
+import {
+  TAG_CHIP_VIRTUALIZE_THRESHOLD,
+  TagChipGrid
+} from '@/components/tags-hub/virtualized-tag-chips'
 import type { HubTag } from '@/hooks/use-tag-categories'
 
 export interface AzListProps {
   tags: HubTag[]
   onTagOpen: (tag: string) => void
+  schemaSnapshot?: TagSchemaSnapshot
+  hasFieldsLabel?: string
+  getScrollElement?: () => HTMLElement | null
 }
 
 /**
@@ -14,8 +21,15 @@ export interface AzListProps {
  * buttons, not sortables: a flat alphabetical list has no order to rearrange
  * and no category to drop into, so there is no drag affordance at all.
  */
-export function AzList({ tags, onTagOpen }: AzListProps): React.JSX.Element {
+export function AzList({
+  tags,
+  onTagOpen,
+  schemaSnapshot,
+  hasFieldsLabel,
+  getScrollElement
+}: AzListProps): React.JSX.Element {
   const { t } = useT('notes')
+  const isVirtualized = tags.length > TAG_CHIP_VIRTUALIZE_THRESHOLD && Boolean(getScrollElement)
 
   return (
     <section className="flex flex-col gap-[11px] py-[22px]">
@@ -28,18 +42,16 @@ export function AzList({ tags, onTagOpen }: AzListProps): React.JSX.Element {
       {tags.length === 0 ? (
         <div className="text-xs text-muted-foreground/80">{t('tagsHub.azList.empty')}</div>
       ) : (
-        <div className="flex flex-wrap gap-2">
-          {tags.map((tag) => (
-            <button
-              key={tag.tag}
-              type="button"
-              onClick={() => onTagOpen(tag.tag)}
-              title={`${tag.tag} (${tag.count})`}
-              className="flex min-w-0 rounded-[7px]"
-            >
-              <TagChipContent tag={tag} />
-            </button>
-          ))}
+        <div className={isVirtualized ? 'w-full' : 'flex flex-wrap gap-2'}>
+          <TagChipGrid
+            tags={tags}
+            categoryId={null}
+            sortable={false}
+            onTagOpen={onTagOpen}
+            schemaSnapshot={schemaSnapshot}
+            hasFieldsLabel={hasFieldsLabel}
+            getScrollElement={getScrollElement}
+          />
         </div>
       )}
     </section>

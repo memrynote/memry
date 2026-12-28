@@ -6,7 +6,9 @@
 //! `objects`, ...) [`crate::tag_fields`]'s.
 
 use std::collections::HashMap;
+use std::path::Path;
 
+use memry_core::domain::note_stats::FiledNoteTagRow;
 use memry_core::domain::tag_rename::RenameJob;
 use memry_core::domain::tags::tag_key;
 use memry_core::domain::task_filter::locale_compare;
@@ -14,8 +16,8 @@ use memry_desktop::session::HeadlessWriter;
 use memry_desktop::tags::Hub;
 use serde_json::{Value, json};
 
-use crate::context::{VaultContext, notes_error};
-use crate::note_record::record;
+use crate::context::{VaultContext, notes_error, storage_error};
+use crate::note_record::{frontmatter_tags, read_parallel, tag_note_item};
 use crate::notes::find;
 use crate::output::print;
 use crate::parse::ParsedCli;
@@ -187,37 +189,26 @@ impl Tally {
     }
 }
 
-/// `allTaggedNotes`: the notes, then the journal days, each as `readNote` reads it.
-fn tagged_notes(vault: &VaultContext) -> Result<Vec<Value>, CliError> {
-    let fail = |error: memry_core::api::errors::StorageError| CliError(error.to_string());
-    let files = vault.vault.note_files();
-    let query = |include_journals| memry_core::domain::note_list::NoteListQuery {
-        limit: if include_journals { u32::MAX } else { 10_000 },
-        include_journals,
-        ..Default::default()
-    };
-    let notes = files.list_notes(query(false)).map_err(fail)?.notes;
-    let days = files.list_notes(query(true)).map_err(fail)?.notes;
-    notes
+/// Fills any missing/stale `indexed_header_tags` via frontmatter-only reads from disk, opening
+/// zero files when every row was satisfied by `index.db` `note_stats`.
+fn resolve_tags(root: &Path, rows: &mut [FiledNoteTagRow]) -> Result<(), CliError> {
+    let missing: Vec<usize> = rows
         .iter()
-        .chain(
-            days.iter()
-                .filter(|row| row.journal_date.is_some())
-                .take(10_000),
-        )
-        .map(|row| record(&vault.root, row))
-        .collect()
-}
-
-fn note_tags(note: &Value) -> Vec<&str> {
-    note["tags"]
-        .as_array()
-        .map(|tags| tags.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default()
+        .enumerate()
+        .filter_map(|(idx, row)| row.indexed_header_tags.is_none().then_some(idx))
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let read = read_parallel(&missing, |&idx| frontmatter_tags(root, &rows[idx].path))?;
+    for (idx, tags) in missing.into_iter().zip(read) {
+        rows[idx].indexed_header_tags = Some(tags);
+    }
+    Ok(())
 }
 
 /// `countUniqueTags`: one per key, the last spelling of it, blank ones dropped.
-fn unique_tags<'a>(tags: &[&'a str]) -> Vec<&'a str> {
+fn unique_tags(tags: &[String]) -> Vec<&str> {
     let mut unique: Vec<(String, &str)> = Vec::new();
     for tag in tags {
         let key = tag_key(tag);
@@ -236,20 +227,27 @@ fn unique_tags<'a>(tags: &[&'a str]) -> Vec<&'a str> {
 /// `list`: every tag the notes, days, tasks and captures carry and every defined one, with its
 /// colour and counts, by name as `localeCompare` sorts.
 fn list(vault: &VaultContext) -> Result<Vec<TagRecord>, CliError> {
-    let fail = |error: memry_core::api::errors::StorageError| CliError(error.to_string());
+    let mut rows = vault.vault.filed_note_tags().map_err(storage_error)?;
+    resolve_tags(&vault.root, &mut rows)?;
     let mut tally = Tally::default();
-    for note in tagged_notes(vault)? {
-        for tag in unique_tags(&note_tags(&note)) {
+    for row in &rows {
+        let tags = row.indexed_header_tags.as_deref().unwrap_or_default();
+        for tag in unique_tags(tags) {
             tally.bump(tag, 1, |record| &mut record.note_count);
         }
     }
-    for task in vault.vault.task_tag_counts().map_err(fail)? {
+    for task in vault.vault.task_tag_counts().map_err(storage_error)? {
         tally.bump(&task.tag, task.count, |record| &mut record.task_count);
     }
-    for (tag, count) in vault.vault.inbox_tag_counts().map_err(fail)? {
+    for (tag, count) in vault.vault.inbox_tag_counts().map_err(storage_error)? {
         tally.bump(&tag, count, |record| &mut record.inbox_count);
     }
-    for definition in vault.vault.tag_schema_definitions().map_err(fail)?.values() {
+    for definition in vault
+        .vault
+        .tag_schema_definitions()
+        .map_err(storage_error)?
+        .values()
+    {
         tally.entry(&definition.name, &definition.color).color = definition.color.clone();
     }
     let mut records = tally.records;
@@ -270,33 +268,28 @@ fn listed(vault: &VaultContext, name: &str, color: &str) -> Result<Value, CliErr
 fn notes(vault: &VaultContext, name: &str) -> Result<Value, CliError> {
     let name = normalized(name)?;
     let key = tag_key(name);
-    let color = list(vault)?
-        .into_iter()
-        .find(|record| tag_key(&record.name) == key)
-        .map_or_else(|| DEFAULT_COLOR.to_owned(), |record| record.color);
-    let mut tagged: Vec<Value> = tagged_notes(vault)?
-        .into_iter()
-        .filter(|note| note_tags(note).iter().any(|tag| tag_key(tag) == key))
-        .collect();
-    let modified = |note: &Value| note["modifiedAt"].as_str().unwrap_or_default().to_owned();
-    tagged.sort_by(|a, b| locale_compare(&modified(b), &modified(a)));
-    let items: Vec<Value> = tagged
-        .into_iter()
-        .map(|note| {
-            json!({
-                "id": note["id"],
-                "path": note["path"],
-                "title": note["title"],
-                "created": note["createdAt"],
-                "modified": note["modifiedAt"],
-                "tags": note["tags"],
-                "wordCount": note["wordCount"],
-                "isPinned": false,
-                "pinnedAt": null,
-                "emoji": note["emoji"],
-            })
+    let color = vault
+        .vault
+        .tag_schema_definitions()
+        .map_err(storage_error)?
+        .values()
+        .find(|definition| tag_key(&definition.name) == key)
+        .map_or_else(|| DEFAULT_COLOR.to_owned(), |d| d.color.clone());
+    let mut rows = vault.vault.filed_note_tags().map_err(storage_error)?;
+    resolve_tags(&vault.root, &mut rows)?;
+    let matched: Vec<&FiledNoteTagRow> = rows
+        .iter()
+        .filter(|row| {
+            row.indexed_header_tags
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .any(|tag| tag_key(tag) == key)
         })
         .collect();
+    let mut items = read_parallel(&matched, |row| tag_note_item(&vault.root, row))?;
+    let modified = |note: &Value| note["modified"].as_str().unwrap_or_default().to_owned();
+    items.sort_by(|a, b| locale_compare(&modified(b), &modified(a)));
     Ok(json!({
         "tag": name,
         "color": color,
@@ -317,7 +310,10 @@ fn set_color(
     Hub::of_notes(&writer.open, &writer.notes)
         .map_err(notes_error)?
         .set_color(name, color)
-        .map_err(|error| CliError(error.to_string()))?;
+        .map_err(|error| match error {
+            memry_desktop::tags::TagsError::Storage(error) => storage_error(error),
+            error => CliError(error.to_string()),
+        })?;
     listed(vault, name, color)
 }
 

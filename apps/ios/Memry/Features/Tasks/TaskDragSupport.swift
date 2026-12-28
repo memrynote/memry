@@ -78,51 +78,158 @@ enum TaskReorder {
 struct TaskListOrders {
     static let key = "task-orders"
 
+    /// A decoded snapshot of every section's manual order for one layout pass,
+    /// avoiding repeated `UserDefaults` reads and JSON decoding per section.
+    struct Snapshot: Sendable {
+        let orders: [String: [String]]
+        let rawData: Data?
+
+        func order(for section: String) -> [String]? {
+            orders[section]
+        }
+
+        /// `getOrderedTasks`: the saved order first, then anything new in the
+        /// order it came.
+        func ordered(_ ids: [String], section: String) -> [String] {
+            guard let saved = order(for: section), !saved.isEmpty else { return ids }
+            let present = Set(ids)
+            var seen = Set<String>()
+            var result: [String] = []
+            result.reserveCapacity(ids.count)
+            for id in saved where present.contains(id) && seen.insert(id).inserted {
+                result.append(id)
+            }
+            result += ids.filter { !seen.contains($0) }
+            return result
+        }
+    }
+
     var defaults: UserDefaults = .standard
     /// Scopes the orders to one vault (desktop keeps one vault per window, so
     /// its `task-orders` key needs no scope; the phone switches vaults).
     var vaultId: String?
 
-    private var key: String { vaultId.map { "\(Self.key).\($0)" } ?? Self.key }
+    private var storageKey: String { vaultId.map { "\(Self.key).\($0)" } ?? Self.key }
 
-    private struct Stored: Codable {
+    fileprivate struct Stored: Codable {
         var orders: [String: [String]] = [:]
     }
 
-    private var stored: Stored {
-        guard let data = defaults.data(forKey: key),
-              let decoded = try? JSONDecoder().decode(Stored.self, from: data)
-        else { return Stored() }
-        return decoded
+    static func clearCache() {
+        TaskListOrdersCache.shared.clear()
+    }
+
+    /// Reads the cached orders for this `(defaults, key)`, validating against
+    /// the current `UserDefaults` payload once so external writes are visible
+    /// immediately without re-decoding unchanged JSON.
+    func snapshot() -> Snapshot {
+        TaskListOrdersCache.shared.snapshot(defaults: defaults, key: storageKey)
     }
 
     func order(for section: String) -> [String]? {
-        stored.orders[section]
+        snapshot().order(for: section)
     }
 
     /// `applyOrderUpdates`: sets each section's order; `nil` forgets it.
     func apply(_ updates: [String: [String]?]) {
-        var next = stored
+        var next = Stored(orders: snapshot().orders)
         for (section, order) in updates {
             next.orders[section] = order
         }
         if let data = try? JSONEncoder().encode(next) {
-            defaults.set(data, forKey: key)
+            defaults.set(data, forKey: storageKey)
+            TaskListOrdersCache.shared.store(defaults: defaults, key: storageKey, rawData: data, orders: next.orders)
         }
     }
 
     /// `getOrderedTasks`: the saved order first, then anything new in the
     /// order it came.
     func ordered(_ ids: [String], section: String) -> [String] {
-        guard let saved = order(for: section), !saved.isEmpty else { return ids }
-        let present = Set(ids)
-        var seen = Set<String>()
-        var result: [String] = []
-        for id in saved where present.contains(id) && seen.insert(id).inserted {
-            result.append(id)
+        snapshot().ordered(ids, section: section)
+    }
+}
+
+/// Process-wide in-memory cache of decoded `TaskListOrders`, keyed by
+/// `(ObjectIdentifier(defaults), storageKey)` and validated against the raw
+/// `UserDefaults` bytes. Cleared on `UserDefaults.didChangeNotification` and on
+/// vault switch / sign-out via `VaultMediaCaches.clearAll()`.
+private final class TaskListOrdersCache: @unchecked Sendable {
+    static let shared = TaskListOrdersCache()
+
+    private struct CacheKey: Hashable {
+        let defaultsId: ObjectIdentifier
+        let key: String
+    }
+
+    private struct Entry {
+        weak var defaults: UserDefaults?
+        let rawData: Data?
+        let orders: [String: [String]]
+    }
+
+    private let lock = NSLock()
+    private var entries: [CacheKey: Entry] = [:]
+    private var observer: NSObjectProtocol?
+
+    private init() {
+        observer = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] notification in
+            guard let self else { return }
+            if let changed = notification.object as? UserDefaults {
+                self.invalidate(defaults: changed)
+            } else {
+                self.clear()
+            }
         }
-        result += ids.filter { !seen.contains($0) }
-        return result
+    }
+
+    deinit {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    func snapshot(defaults: UserDefaults, key: String) -> TaskListOrders.Snapshot {
+        let rawData = defaults.data(forKey: key)
+        let cacheKey = CacheKey(defaultsId: ObjectIdentifier(defaults), key: key)
+        return lock.withLock {
+            if let existing = entries[cacheKey], existing.defaults === defaults, existing.rawData == rawData {
+                return TaskListOrders.Snapshot(orders: existing.orders, rawData: rawData)
+            }
+            let decoded: [String: [String]]
+            if let rawData, let parsed = try? JSONDecoder().decode(TaskListOrders.Stored.self, from: rawData) {
+                decoded = parsed.orders
+            } else {
+                decoded = [:]
+            }
+            if entries.count >= 64 {
+                entries = entries.filter { $0.value.defaults != nil }
+                if entries.count >= 64 { entries.removeAll(keepingCapacity: true) }
+            }
+            entries[cacheKey] = Entry(defaults: defaults, rawData: rawData, orders: decoded)
+            return TaskListOrders.Snapshot(orders: decoded, rawData: rawData)
+        }
+    }
+
+    func store(defaults: UserDefaults, key: String, rawData: Data, orders: [String: [String]]) {
+        let cacheKey = CacheKey(defaultsId: ObjectIdentifier(defaults), key: key)
+        lock.withLock {
+            entries[cacheKey] = Entry(defaults: defaults, rawData: rawData, orders: orders)
+        }
+    }
+
+    func invalidate(defaults: UserDefaults) {
+        let targetId = ObjectIdentifier(defaults)
+        lock.withLock {
+            entries = entries.filter { key, entry in
+                key.defaultsId != targetId && entry.defaults != nil
+            }
+        }
+    }
+
+    func clear() {
+        lock.withLock { entries.removeAll(keepingCapacity: false) }
     }
 }
 
@@ -152,6 +259,17 @@ enum TaskDueBucket: String, CaseIterable, Sendable {
     }
 }
 
+/// Precomputed destinations for VoiceOver move-up / move-down actions on a
+/// top-level row, resolved in O(1) instead of scanning `section.rows` per row.
+struct TaskRowMoveTargets: Equatable, Sendable {
+    /// Offset of this row in `section.rows`.
+    let index: Int
+    /// Destination index in `section.rows` to move up one top-level slot, or `nil` if already first.
+    let upDestination: Int?
+    /// Destination index in `section.rows` to move down one top-level slot, or `nil` if already last.
+    let downDestination: Int?
+}
+
 /// One List row of the flattened list: a group's header (`row == nil`) or a
 /// task row under it. Headers are rows rather than `Section` headers so that
 /// one `onMove` sees every destination, including another group: a List moves
@@ -161,17 +279,37 @@ struct TaskListFlatItem: Identifiable, Equatable {
     let section: Int
     let row: TaskListRow?
     let sectionId: String
+    /// Precomputed VoiceOver move targets for top-level rows; `nil` for headers and subtasks.
+    let moveTargets: TaskRowMoveTargets?
 
     var id: String { row.map { "row:\($0.id)" } ?? "header:\(sectionId)" }
 
     /// The sections in list order: each titled section's header, then its rows.
     static func items(_ sections: [TaskListSection]) -> [TaskListFlatItem] {
-        sections.enumerated().flatMap { index, section in
-            let header = section.title == nil
-                ? []
-                : [TaskListFlatItem(section: index, row: nil, sectionId: section.id)]
-            return header + section.rows.map { TaskListFlatItem(section: index, row: $0, sectionId: section.id) }
+        let capacity = sections.reduce(0) { $0 + ($1.title == nil ? 0 : 1) + $1.rows.count }
+        var result: [TaskListFlatItem] = []
+        result.reserveCapacity(capacity)
+        for (sectionIndex, section) in sections.enumerated() {
+            if section.title != nil {
+                result.append(TaskListFlatItem(
+                    section: sectionIndex, row: nil, sectionId: section.id, moveTargets: nil
+                ))
+            }
+            var topPlace = 0
+            for row in section.rows {
+                let targets: TaskRowMoveTargets?
+                if row.depth == 0 {
+                    targets = section.moveTargets(topPlace: topPlace)
+                    topPlace += 1
+                } else {
+                    targets = nil
+                }
+                result.append(TaskListFlatItem(
+                    section: sectionIndex, row: row, sectionId: section.id, moveTargets: targets
+                ))
+            }
         }
+        return result
     }
 }
 

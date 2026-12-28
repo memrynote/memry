@@ -42,6 +42,8 @@ mod agent_local_provider;
 mod agent_mcp;
 #[path = "agent_note_actions.rs"]
 mod agent_note_actions;
+#[path = "agent_permissions.rs"]
+mod agent_permissions;
 #[path = "agent_preferences.rs"]
 mod agent_preferences;
 #[path = "agent_preview.rs"]
@@ -112,6 +114,8 @@ mod import_catalog;
 mod import_sources;
 #[path = "import_start.rs"]
 mod import_start;
+#[path = "import_start_batch.rs"]
+mod import_start_batch;
 #[path = "inbox.rs"]
 mod inbox;
 #[path = "inbox_batch.rs"]
@@ -150,6 +154,8 @@ mod journal;
 mod journal_calendar;
 #[path = "migration.rs"]
 mod migration;
+#[path = "migration_telemetry.rs"]
+mod migration_telemetry;
 #[path = "ml_embedding_lane.rs"]
 mod ml_embedding_lane;
 #[path = "nav_input.rs"]

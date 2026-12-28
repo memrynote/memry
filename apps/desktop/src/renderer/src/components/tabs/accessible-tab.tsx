@@ -6,7 +6,7 @@
 import { useRef, useEffect } from 'react'
 import { X } from '@/lib/icons'
 import type { Tab } from '@/contexts/tabs/types'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { TabIcon } from './tab-icon'
 import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
@@ -41,7 +41,7 @@ export const AccessibleTab = ({
   className
 }: AccessibleTabProps): React.JSX.Element => {
   const { t: tPhaseF } = useT('common')
-  const { setActiveTab, closeTab } = useTabs()
+  const { setActiveTab, closeTab } = useTabActions()
   const tabRef = useRef<HTMLButtonElement>(null)
 
   // Focus when marked as focused (keyboard navigation)

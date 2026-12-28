@@ -76,6 +76,20 @@ impl PullLoop {
                 still_open(&txn)?;
                 let advanced = match advance {
                     Some(advance) => {
+                        if !advance.self_echoes.is_empty() {
+                            let mut stamp = txn
+                                .prepare_cached(
+                                    "UPDATE sync_items SET server_cursor = ?3
+                                     WHERE item_type = ?1 AND item_id = ?2
+                                       AND (server_cursor IS NULL OR server_cursor < ?3)",
+                                )
+                                .map_err(sqlite_failed)?;
+                            for (item_type, item_id, cursor) in &advance.self_echoes {
+                                stamp
+                                    .execute(rusqlite::params![item_type, item_id, cursor])
+                                    .map_err(sqlite_failed)?;
+                            }
+                        }
                         // Stamped under the writer, as `body_pull::store_update` says why.
                         let advanced = note_body_feed::land_and_advance(
                             &txn,
@@ -264,9 +278,11 @@ impl PullLoop {
     }
 }
 
-/// What a feed page commits with its records: its bodies and cursor.
+/// What a feed page commits with its records: its bodies, self-authored echo
+/// cursors, and feed cursor.
 pub(super) struct Advance {
     pub bodies: FetchedBodies,
+    pub self_echoes: Vec<(String, String, i64)>,
     pub cursor: Option<String>,
     /// Whether the page reached the head of the feed. A refused page at the head is still
     /// the head: the cursor moves past it, so a run from cursor 0 ends there and the next

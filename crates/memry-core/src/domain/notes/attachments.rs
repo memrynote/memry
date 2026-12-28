@@ -181,6 +181,18 @@ fn edit_references(
     )
 }
 
+/// Parses a `notes.attachment_references` JSON column, returning empty on `None` or
+/// malformed JSON.
+pub(crate) fn parse_attachment_references(raw: Option<&str>) -> Vec<String> {
+    let Some(json) = raw else {
+        return Vec::new();
+    };
+    if json.is_empty() || json == "[]" {
+        return Vec::new();
+    }
+    serde_json::from_str::<Vec<String>>(json).unwrap_or_default()
+}
+
 /// The note's current reference list, or empty when the column is null.
 ///
 /// Empty here means "this row carries none", which is the local fact. It is
@@ -201,10 +213,7 @@ pub fn read_attachment_references(
             what: error.to_string(),
         })?
         .flatten();
-    Ok(raw
-        .as_deref()
-        .and_then(|json| serde_json::from_str::<Vec<String>>(json).ok())
-        .unwrap_or_default())
+    Ok(parse_attachment_references(raw.as_deref()))
 }
 
 /// The two name sets desktop's `reconcileRenamedAttachments` keeps apart, for

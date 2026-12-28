@@ -1,27 +1,81 @@
 /**
  * CanvasCardBody — the one body an item card renders, in both states.
  *
- * The idle card and the active card mount the SAME component tree; `interactive`
- * only decides whether the leaves are writable. That is what makes the
- * double-click a no-op visually: there is no "preview" layout to swap out, so
- * nothing can shift, resize, or re-typeset when a card becomes editable.
- *
- * Notes are the one asymmetry: editing needs <ContentArea> (Yjs binding, task
- * auto-conversion, upload handling), while an idle card only needs to paint, so
- * it mounts the light read-only editor in canvas-note-body.tsx. Both render
- * through `editorSchema`, so the output matches.
+ * Tasks and calendar events mount the same component tree in both states with
+ * `interactive` toggling editability. Notes render a lightweight static React
+ * preview (`CanvasNoteBody`) while idle so cards never instantiate BlockNote or
+ * `TaskPrefetchProvider` until activated, then lazy-load `<EmbeddedNoteEditor>`
+ * (`<ContentArea>`) on activation with `<CanvasNoteBody>` as both the Suspense
+ * and error fallback.
  */
 
-import React from 'react'
+import React, { Component, Suspense, lazy, type ErrorInfo, type ReactNode } from 'react'
 import { NoteIconDisplay } from '@/lib/render-note-icon'
+import { createLogger } from '@/lib/logger'
 import { useT } from '@memry/i18n/renderer'
 import type { CanvasEntityState } from './use-canvas-entities'
 import { CanvasNoteBody } from './canvas-note-body'
-import { EmbeddedNoteEditor } from './embedded-note-editor'
 import { CanvasTaskEditor } from './canvas-task-editor'
 import { CanvasEventEditor } from './canvas-event-editor'
 import { ReferenceCardBody } from './canvas-reference-card'
 import { isEditableInPlace, type CanvasCardRef } from './canvas-cards'
+
+const log = createLogger('CanvasCardBody')
+
+// Lazy-loaded so opening a canvas with idle note cards never pulls BlockNote,
+// ContentArea, Mermaid, or PDF chunks until the user actually activates a card.
+const LazyEmbeddedNoteEditor = lazy(async () => {
+  const mod = await import('./embedded-note-editor')
+  return { default: mod.EmbeddedNoteEditor }
+})
+
+interface NoteEditorErrorBoundaryProps {
+  resetKey: string
+  fallback: ReactNode
+  children: ReactNode
+}
+
+interface NoteEditorErrorBoundaryState {
+  hasError: boolean
+  failedKey: string | null
+}
+
+class NoteEditorErrorBoundary extends Component<
+  NoteEditorErrorBoundaryProps,
+  NoteEditorErrorBoundaryState
+> {
+  state: NoteEditorErrorBoundaryState = { hasError: false, failedKey: null }
+
+  static getDerivedStateFromError(): Partial<NoteEditorErrorBoundaryState> {
+    return { hasError: true }
+  }
+
+  static getDerivedStateFromProps(
+    props: NoteEditorErrorBoundaryProps,
+    state: NoteEditorErrorBoundaryState
+  ): Partial<NoteEditorErrorBoundaryState> | null {
+    if (state.hasError && state.failedKey !== null && state.failedKey !== props.resetKey) {
+      return { hasError: false, failedKey: null }
+    }
+    return null
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo): void {
+    log.error('Failed to mount embedded canvas note editor', {
+      noteId: this.props.resetKey,
+      error,
+      componentStack: info.componentStack
+    })
+    this.setState({ failedKey: this.props.resetKey })
+  }
+
+  render(): ReactNode {
+    if (this.state.hasError) {
+      return this.props.fallback
+    }
+    return this.props.children
+  }
+}
 
 interface NoteCardHeaderProps {
   emoji: string | null
@@ -72,6 +126,7 @@ const NoteCardBody = ({
   interactive: boolean
 }): React.JSX.Element => {
   const note = state?.status === 'ready' && state.kind === 'note' ? state : null
+  const preview = <CanvasNoteBody markdown={note?.body ?? ''} noteId={noteId} />
   return (
     <>
       <NoteCardHeader
@@ -88,9 +143,13 @@ const NoteCardBody = ({
         */}
       <div data-canvas-note-content="" className="flex min-h-0 flex-1 flex-col px-3 pb-3">
         {interactive ? (
-          <EmbeddedNoteEditor noteId={noteId} />
+          <NoteEditorErrorBoundary resetKey={noteId} fallback={preview}>
+            <Suspense fallback={preview}>
+              <LazyEmbeddedNoteEditor noteId={noteId} />
+            </Suspense>
+          </NoteEditorErrorBoundary>
         ) : (
-          <CanvasNoteBody markdown={note?.body ?? ''} noteId={noteId} />
+          preview
         )}
       </div>
     </>

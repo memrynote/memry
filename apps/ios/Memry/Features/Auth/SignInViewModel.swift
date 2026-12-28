@@ -58,6 +58,7 @@ final class SignInViewModel {
     private(set) var codeRequestsUsed = 0
     private var requestedAddress: String?
 
+    private let startedExpired: Bool
     private let session: any AuthSessionProtocol
     private let executor: CoreExecutor
     /// T165. The shell's half of a Google sign-in: the consent sheet and the
@@ -75,6 +76,7 @@ final class SignInViewModel {
         state: AuthState,
         google: GoogleSignInFlow? = nil
     ) {
+        startedExpired = state == .sessionExpired
         self.session = session
         self.executor = executor
         self.state = state
@@ -84,6 +86,16 @@ final class SignInViewModel {
     // MARK: - What the screen shows
 
     var step: SignInStep { SignInStep(state) }
+
+    // An attempt changes the form, not the expired session behind it.
+    var isReconnecting: Bool {
+        switch state {
+        case .awaitingOtp, .awaitingProviderToken, .setupPending, .setupExpired: startedExpired
+        default: false
+        }
+    }
+
+    var rootState: AuthState { isReconnecting ? .sessionExpired : state }
 
     /// `DESIGN.md`: "An error with no mapping still renders a title and an
     /// identifying code." Only that one. A stable code under every message is
@@ -101,7 +113,9 @@ final class SignInViewModel {
         switch action {
         case .sendCode: return !trimmedEmail.isEmpty
         case .verify: return !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        case .resend, .registerDevice, .renewSetup, .startOver: return true
+        case .resend, .registerDevice, .renewSetup: return true
+        case .startOver: return state == .revoked
+        case .cancelReconnect: return isReconnecting
         // Offered whether or not this build is configured: pressing it says so,
         // which is more than a disabled button ever says.
         case .signInWithGoogle, .abandonProviderSignIn: return true
@@ -117,7 +131,11 @@ final class SignInViewModel {
         case .resend: await resend()
         case .registerDevice: await registerDevice()
         case .renewSetup: await renewSetup()
-        case .startOver: await startOver()
+        case .startOver:
+            guard state == .revoked else { return }
+            await perform(action) { _ = try await $0.signOut() }
+            code = ""
+        case .cancelReconnect: await cancelReconnect()
         case .signInWithGoogle: await signInWithGoogle()
         case .abandonProviderSignIn: await abandonProviderSignIn()
         }
@@ -200,14 +218,18 @@ final class SignInViewModel {
         await registerIfPending()
     }
 
-    /// §C.1's `SessionExpired -> SignedOut` and `Revoked -> SignedOut`.
-    ///
-    /// `sign_out` clears the five keychain entries and nothing else, which is
-    /// all there is to clear at this point in the phase; the databases and
-    /// `images/` are **T159's**, and so is recording why a revocation happened.
-    private func startOver() async {
-        await perform(.startOver) { _ = try await $0.signOut() }
+    private func cancelReconnect() async {
+        guard isReconnecting else { return }
         code = ""
+        await perform(.cancelReconnect) { [executor, state] session in
+            _ = try await executor.run {
+                switch state {
+                case .awaitingProviderToken: try session.abandonProviderSignIn()
+                case .setupPending, .setupExpired: try session.abandonSetup()
+                default: try session.abandonEmailSignIn()
+                }
+            }
+        }
     }
 
     // MARK: - Google, T148's other half

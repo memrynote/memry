@@ -1,9 +1,12 @@
-import { lazy, Suspense, useCallback, useState } from 'react'
+import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 
 const LazyEmojiPicker = lazy(async () => ({
   default: (await import('@/components/note/note-title/EmojiPicker')).EmojiPicker
 }))
+
+const TRIGGER_BUTTON_CLASS =
+  'flex h-5 w-5 items-center justify-center rounded text-base leading-none'
 
 interface IconPickerButtonProps {
   /** Glyph shown inside the clickable button (default icon or custom emoji/icon). */
@@ -49,6 +52,9 @@ export function IconPickerButton({
   onColorChange
 }: IconPickerButtonProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const wasOpenRef = useRef(false)
+  const interactedOutsideRef = useRef(false)
 
   const isControlled = pickerOpen !== undefined
   const isPickerOpen = isControlled ? pickerOpen : uncontrolledOpen
@@ -63,6 +69,19 @@ export function IconPickerButton({
     },
     [isControlled, onPickerOpenChange]
   )
+
+  useLayoutEffect(() => {
+    if (!wasOpenRef.current && isPickerOpen) {
+      interactedOutsideRef.current = false
+    } else if (wasOpenRef.current && !isPickerOpen) {
+      const active = document.activeElement
+      if (!interactedOutsideRef.current && (!active || active === document.body)) {
+        triggerRef.current?.focus()
+      }
+      interactedOutsideRef.current = false
+    }
+    wasOpenRef.current = isPickerOpen
+  }, [isPickerOpen])
 
   const handleSelect = useCallback(
     (value: string) => {
@@ -83,6 +102,29 @@ export function IconPickerButton({
     setPickerOpen(false)
   }, [setPickerOpen])
 
+  if (!isPickerOpen) {
+    return (
+      <div className="shrink-0 flex items-center gap-0.5">
+        {leading}
+
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            setPickerOpen(true)
+          }}
+          className={TRIGGER_BUTTON_CLASS}
+          aria-label={ariaLabel}
+          aria-haspopup="dialog"
+          aria-expanded={false}
+        >
+          {children}
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div className="shrink-0 flex items-center gap-0.5">
       {leading}
@@ -90,9 +132,10 @@ export function IconPickerButton({
       <Popover open={isPickerOpen} onOpenChange={setPickerOpen}>
         <PopoverTrigger asChild>
           <button
+            ref={triggerRef}
             type="button"
             onClick={(e) => e.stopPropagation()}
-            className="flex h-5 w-5 items-center justify-center rounded text-base leading-none"
+            className={TRIGGER_BUTTON_CLASS}
             aria-label={ariaLabel}
           >
             {children}
@@ -110,6 +153,11 @@ export function IconPickerButton({
           sticky="always"
           className="w-auto border-0 bg-transparent p-0 shadow-none"
           onClick={(e) => e.stopPropagation()}
+          onInteractOutside={(e) => {
+            if (!(e.target instanceof Node && triggerRef.current?.contains(e.target))) {
+              interactedOutsideRef.current = true
+            }
+          }}
         >
           <Suspense fallback={null}>
             <LazyEmojiPicker

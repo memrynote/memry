@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useAppUpdater } from '@/hooks/use-app-updater'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { stashReleaseNotes, takeReleaseNotesTabPlan } from './release-notes-tab'
 
 /**
@@ -17,7 +17,7 @@ import { stashReleaseNotes, takeReleaseNotesTabPlan } from './release-notes-tab'
  */
 export function UpdateReleaseNotesTabOpener(): null {
   const { state } = useAppUpdater()
-  const { openTab } = useTabs()
+  const { openTab } = useTabActions()
   const openedRef = useRef(false)
 
   // Park the notes of whatever update has surfaced, for the session that follows the

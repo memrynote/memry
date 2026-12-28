@@ -1,4 +1,7 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { taskKeys } from '@/features/tasks/task-cache-patch'
+import { useTasksOptional } from '@/contexts/tasks'
 import { renderWithProviders as render } from '@tests/utils/render'
 import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -286,6 +289,7 @@ vi.mock('@blocknote/shadcn', () => ({
 }))
 
 vi.mock('@blocknote/xl-ai', () => ({
+  AIExtension: vi.fn(() => vi.fn(() => ({ key: 'ai' }))),
   AIMenuController: () => <div data-testid="ai-menu" />,
   AIToolbarButton: () => <button type="button">ask ai</button>,
   getAISlashMenuItems: vi.fn(() => [{ title: 'AI Write', aliases: ['ai'] }])
@@ -384,7 +388,9 @@ vi.mock('@/hooks/use-sidebar-navigation', () => ({
 }))
 
 vi.mock('@/contexts/tasks', () => ({
-  useTasksOptional: vi.fn(() => ({ projects: [] }))
+  useTasksOptional: vi.fn(() => ({ projects: [] })),
+  useTaskProjectsOptional: vi.fn(() => ({ projects: [] })),
+  useTaskProjectDefinitionsOptional: vi.fn(() => [])
 }))
 
 vi.mock('@/lib/url-metadata', () => ({
@@ -1447,7 +1453,16 @@ describe('ContentArea', () => {
     const windowMarks = () => shown.review!.marks.map(({ id, start, end }) => [id, start, end])
     const editorSaves = (text: string) =>
       act(() => vi.mocked(useEditorSync).mock.lastCall![0].onMarkdownChange!(text))
-    return { shown, liveText, windowMarks, editorSaves, windowSaves }
+    return {
+      shown,
+      liveText,
+      setEditorText: (text: string) => {
+        editorText = text
+      },
+      windowMarks,
+      editorSaves,
+      windowSaves
+    }
   }
 
   const docMarks = (doc: Y.Doc) =>
@@ -1570,6 +1585,32 @@ describe('ContentArea', () => {
 
     await waitFor(() => expect(shown.review!.marks[0]?.body).toBe('edited there'))
     expect(windowMarks()).toEqual([['c-1', 16, 20]])
+  })
+
+  it('hydrates plainMarkdown from the live editor when a remote comment arrives on a 0-mark note', async () => {
+    const doc = new Y.Doc()
+    const { shown, setEditorText } = bindReviewWindow(doc, 'Initial paragraph.')
+    expect(shown.review!.marks).toEqual([])
+    expect(shown.review!.plainMarkdown).toBe('Initial paragraph.')
+
+    // Device A types new text while live markdown tracking is paused (0 marks).
+    const updatedBody = 'Initial paragraph.\n\nAdded paragraph with target word.'
+    setEditorText(updatedBody)
+    const targetStart = updatedBody.indexOf('target')
+    const remoteComment: CriticMarkupMark = {
+      id: 'c-remote',
+      kind: 'comment',
+      visibleText: 'target',
+      start: targetStart,
+      end: targetStart + 'target'.length,
+      body: 'remote comment'
+    }
+
+    // Device B adds the first comment via Yjs: marks transition 0 -> 1.
+    act(() => doc.transact(() => writeCriticMarkupMarksToYDoc(doc, [remoteComment]), 'remote'))
+
+    await waitFor(() => expect(shown.review!.marks).toHaveLength(1))
+    await waitFor(() => expect(shown.review!.plainMarkdown).toBe(updatedBody))
   })
 
   it('leaves a comment another device resolved out after typing here, with one copy of each other', async () => {
@@ -2615,18 +2656,32 @@ describe('ContentArea', () => {
     expect(await slashController.getItems('database')).toEqual([])
   })
 
-  it('registers the wiki-link edit plugin, prepended, through the undo-safe wrapper', () => {
+  it('registers the wiki-link edit plugin, prepended at editor creation, without post-mount registerPlugin', () => {
     render(<ContentArea noteId="note-1" />)
 
-    const call = contentAreaMocks.registerPlugin.mock.calls.find(
+    // Static plugins are built into the editor's initial extensions so mount
+    // triggers zero post-mount reconfigures / y-prosemirror `_forceRerender`s.
+    const postMountCall = contentAreaMocks.registerPlugin.mock.calls.find(
       ([plugin]) => plugin?.spec?.key === WIKI_LINK_EDIT_PLUGIN_KEY
     )
-    expect(call).toBeDefined()
+    expect(postMountCall).toBeUndefined()
 
-    // Prepended, or the default Backspace keymap deletes the chip before the
-    // plugin ever sees the key.
-    const [plugin, handlePlugins] = call!
-    expect(handlePlugins(plugin, ['existing'])).toEqual([plugin, 'existing'])
+    const notePluginsFactory = (contentAreaMocks.blockNoteOptions?.extensions ?? []).at(-1)
+    const extensions =
+      typeof notePluginsFactory === 'function'
+        ? notePluginsFactory({ editor: contentAreaMocks.editor })
+        : notePluginsFactory
+    expect(extensions?.key).toBe('memryNotePlugins')
+
+    const prependExt = extensions.tiptapExtensions?.find(
+      (ext: { name?: string }) => ext?.name === 'memryNotePrependPlugins'
+    )
+    expect(prependExt).toBeDefined()
+    expect(prependExt.config.priority).toBeGreaterThan(10_000)
+    const plugins = prependExt.config.addProseMirrorPlugins()
+    expect(
+      plugins.some((p: { spec?: { key?: unknown } }) => p?.spec?.key === WIKI_LINK_EDIT_PLUGIN_KEY)
+    ).toBe(true)
   })
 
   it('offers a "link to note" slash item that hands over to the [[ menu', async () => {
@@ -3785,5 +3840,65 @@ describe('ContentArea', () => {
       ])
     )
     expect(contentAreaMocks.toastError).not.toHaveBeenCalled()
+  })
+
+  it('resolves projects from query cache during checkbox conversion without subscribing to TasksContext', async () => {
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(taskKeys.projects(), [
+      {
+        id: 'cached-project',
+        name: 'Cached Project',
+        description: '',
+        icon: 'folder',
+        color: '#3b82f6',
+        statuses: [],
+        isDefault: true,
+        isArchived: false,
+        createdAt: new Date(1),
+        taskCount: 0
+      }
+    ])
+    vi.mocked(useTasksOptional).mockClear()
+    contentAreaMocks.tasksService.listProjects.mockClear()
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ContentArea noteId="note-1" initialContent="- [ ] cached checklist" />
+      </QueryClientProvider>
+    )
+
+    // ContentArea must not subscribe to TasksContext on render.
+    expect(useTasksOptional).not.toHaveBeenCalled()
+
+    fireEvent.contextMenu(screen.getByText('checklist target'))
+    await waitFor(() =>
+      expect(contentAreaMocks.tasksService.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          projectId: 'cached-project'
+        })
+      )
+    )
+    expect(contentAreaMocks.tasksService.listProjects).not.toHaveBeenCalled()
+  })
+
+  it('falls back to tasksService.listProjects when project cache is empty', async () => {
+    const queryClient = new QueryClient()
+    contentAreaMocks.tasksService.listProjects.mockClear()
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ContentArea noteId="note-1" initialContent="- [ ] uncached checklist" />
+      </QueryClientProvider>
+    )
+
+    fireEvent.contextMenu(screen.getByText('checklist target'))
+    await waitFor(() =>
+      expect(contentAreaMocks.tasksService.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          projectId: 'project-1'
+        })
+      )
+    )
+    expect(contentAreaMocks.tasksService.listProjects).toHaveBeenCalledTimes(1)
   })
 })

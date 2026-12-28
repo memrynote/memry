@@ -9,7 +9,7 @@
 //! are one transaction, and a file with a queue row keeps its attempts and its
 //! retry window, so a pass cut off anywhere converges on the next.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::{self, Read};
 use std::sync::{Arc, LazyLock};
 
@@ -148,21 +148,32 @@ pub struct BackfillReport {
 
 /// One pass over every live note (`backfillUnsyncedAttachmentsWith`).
 pub async fn backfill(db: &Db, vault: Arc<dyn VaultFiles>) -> Result<BackfillReport, StorageError> {
-    let notes = db.call(|conn| live_notes(conn, None)).await?;
-    let refusals = Arc::new(db.call(|conn| upload_queue::refusals(conn)).await?);
+    let (notes, refusals) = db
+        .read(|conn| Ok((live_notes(conn, None)?, upload_queue::refusals(conn)?)))
+        .await?;
+    let refusals = Arc::new(refusals);
     let ids: BTreeSet<String> = notes.iter().map(|note| note.id.clone()).collect();
     let file_notes: FileNotes = notes
         .iter()
         .filter(|note| !note.markdown)
         .filter_map(|n| Some((n.path.clone()?, (n.id.clone(), n.attachment_id.is_some()))))
         .collect();
+    let attachment_folders = attachment_folder_entries(vault.as_ref());
     let mut report = BackfillReport::default();
     for note in notes {
         if note.local_only {
             continue;
         }
-        let found = embedded_of(vault.as_ref(), &note)
-            .and_then(|embedded| note_files(vault.as_ref(), &note, embedded, &ids, &file_notes));
+        let found = embedded_of(vault.as_ref(), &note).and_then(|embedded| {
+            note_files(
+                vault.as_ref(),
+                &note,
+                embedded,
+                &ids,
+                &file_notes,
+                attachment_folders.as_ref(),
+            )
+        });
         let files = match found {
             Ok(files) => files,
             Err(error) => {
@@ -170,6 +181,13 @@ pub async fn backfill(db: &Db, vault: Arc<dyn VaultFiles>) -> Result<BackfillRep
                 continue;
             }
         };
+        // `backfill_note` only adds queue rows, rename moves, or pre-record
+        // `count_known` rows; for a markdown note with neither on-disk files nor
+        // references, `ChangePlan::for_note` is guaranteed empty regardless of
+        // existing `attachment_files` rows, so skip acquiring the writer lock.
+        if note.markdown && files.is_empty() && note.references.is_empty() {
+            continue;
+        }
         let (vault, id, refusals) = (vault.clone(), note.id.clone(), refusals.clone());
         let written = db
             .call(move |conn| backfill_note(conn, vault.as_ref(), &refusals, &note, files))
@@ -202,7 +220,7 @@ pub async fn queue_note_files(
 ) -> Result<usize, StorageError> {
     let id = note_id.to_owned();
     let Some(note) = db
-        .call(move |conn| live_notes(conn, Some(&id)))
+        .read(move |conn| live_notes(conn, Some(&id)))
         .await?
         .pop()
     else {
@@ -216,14 +234,17 @@ pub async fn queue_note_files(
     };
     let embedded = embedded_of(vault.as_ref(), &note).map_err(unreadable)?;
     let (embedded, ids, file_notes) = db
-        .call(move |conn| {
+        .read(move |conn| {
             let (ids, file_notes) = owners_of(conn, &embedded)?;
             Ok((embedded, ids, file_notes))
         })
         .await?;
     let files =
-        note_files(vault.as_ref(), &note, embedded, &ids, &file_notes).map_err(unreadable)?;
-    let refusals = db.call(|conn| upload_queue::refusals(conn)).await?;
+        note_files(vault.as_ref(), &note, embedded, &ids, &file_notes, None).map_err(unreadable)?;
+    if files.is_empty() && note.references.is_empty() {
+        return Ok(0);
+    }
+    let refusals = db.read(upload_queue::refusals).await?;
     db.call(move |conn| backfill_note(conn, vault.as_ref(), &refusals, &note, files))
         .await
 }
@@ -274,6 +295,24 @@ fn embedded_of(vault: &dyn VaultFiles, note: &NoteRow) -> io::Result<Vec<String>
     }
 }
 
+/// Entry names directly under `<vault>/attachments/`, ASCII-lowercased so
+/// case-insensitive filesystems never falsely skip a matching folder. Returns
+/// `Some(empty)` when `attachments/` does not exist, and `None` on any other
+/// I/O error so callers fall back to probing per note and preserve errors.
+fn attachment_folder_entries(vault: &dyn VaultFiles) -> Option<HashSet<String>> {
+    let dir = match std::fs::read_dir(vault.root().join("attachments")) {
+        Ok(dir) => dir,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Some(HashSet::new()),
+        Err(_) => return None,
+    };
+    let mut entries = HashSet::new();
+    for entry in dir {
+        let entry = entry.ok()?;
+        entries.insert(entry.file_name().to_string_lossy().to_ascii_lowercase());
+    }
+    Some(entries)
+}
+
 /// The files to offer for `note`: a file note's own file, its own folder, and
 /// what its `body` embeds outside every note's folder (the folder scan owns
 /// those) and outside a file note that has its bytes on their way.
@@ -283,8 +322,26 @@ fn note_files(
     embedded: Vec<String>,
     note_ids: &BTreeSet<String>,
     file_notes: &FileNotes,
+    attachment_folders: Option<&HashSet<String>>,
 ) -> io::Result<Vec<String>> {
-    let mut found = own_folder_files(vault, &note.id)?;
+    let may_have_folder = match attachment_folders {
+        Some(entries)
+            if note.id.is_ascii()
+                && !note.id.is_empty()
+                && !note.id.contains('/')
+                && !note.id.contains('\\')
+                && note.id != "."
+                && note.id != ".." =>
+        {
+            entries.contains(&note.id.to_ascii_lowercase())
+        }
+        _ => true,
+    };
+    let mut found = if may_have_folder {
+        own_folder_files(vault, &note.id)?
+    } else {
+        Vec::new()
+    };
     for file in embedded {
         let keep = match file.strip_prefix("attachments/") {
             Some(rest) => {

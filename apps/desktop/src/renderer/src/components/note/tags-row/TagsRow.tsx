@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import type { Tag } from './TagChip'
 import { TagChip } from './TagChip'
@@ -38,7 +38,7 @@ export const TagsRow = memo(function TagsRow({
   noteId
 }: TagsRowProps) {
   const { t } = useT('notes')
-  const currentTagIds = tags.map((tag) => tag.id)
+  const currentTagIds = useMemo(() => tags.map((tag) => tag.id), [tags])
 
   if (hideWhenEmpty && tags.length === 0) return null
 

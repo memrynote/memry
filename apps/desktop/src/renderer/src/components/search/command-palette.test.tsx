@@ -29,7 +29,10 @@ vi.mock('@memry/i18n/renderer', () => ({
     i18n: { resolvedLanguage: 'en', language: 'en' }
   })
 }))
-vi.mock('@/contexts/tabs', () => ({ useTabs: () => ({ openTab }) }))
+vi.mock('@/contexts/tabs', () => ({
+  useTabs: () => ({ openTab }),
+  useTabActions: () => ({ openTab })
+}))
 vi.mock('@/hooks/use-vault', () => ({ useVault: () => vaultStatus }))
 vi.mock('@/lib/telemetry', () => ({ trackTelemetry: vi.fn() }))
 vi.mock('@/services/search-service', async (importActual) => ({

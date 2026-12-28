@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "Поточна нотатка",
       "removeAttachment": "Прибрати {label}",
-      "placeholder": "Робіть що завгодно з memrynote… @, щоб згадати нотатки, завдання й події",
+      "placeholder": "Запитайте або введіть @, щоб згадати",
+      "add": "Додати до повідомлення",
       "send": "Надіслати",
       "connectedTools": "Підключені інструменти",
       "connectTool": "Підключити {tool}",
@@ -431,7 +432,6 @@
         "local": "Локальний"
       },
       "access": {
-        "vaultOnly": "Лише сховище",
         "computerAccess": "Доступ до комп’ютера"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "Шукати моделі…",
         "useCustom": "Використати «{query}»",
         "localEmpty": "Моделей не знайдено — перевірте налаштування",
-        "localSetup": "Перейти до налаштувань…",
         "cliSetup": "Не виявлено — перейдіть до налаштувань…",
-        "runtimeUnavailable": "Агент недоступний — відкрийте налаштування…"
+        "runtimeUnavailable": "Агент недоступний — відкрийте налаштування…",
+        "addProvider": "Підключити іншого провайдера"
       },
       "settings": {
         "effort": "Зусилля"
       },
-      "includeCurrentNote": "Додати поточну нотатку",
       "chooseModel": "Вибрати модель",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "Середній",
           "high": "Високий",
           "extraHigh": "Надвисокий",
-          "extraHighDefault": "Надвисокий (за замовчуванням)",
           "max": "Максимальний"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "Низький",
           "medium": "Середній",
-          "mediumDefault": "Середній (за замовчуванням)",
           "high": "Високий",
           "extraHigh": "Надвисокий"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "Типово",
           "default": "Типова глибина",
           "high": "Висока",
           "max": "Максимальна"
         }
-      },
-      "permissions": {
-        "access": "Доступ"
       },
       "modelSettingsLabel": "Налаштування моделі агента: {model}, {settings}",
       "queue": {

@@ -1,11 +1,14 @@
 import { useState, useCallback, useRef, useLayoutEffect, useMemo } from 'react'
-import { Input } from '@/components/ui/input'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
+  defaultRangeExtractor,
+  measureElement as defaultMeasureElement,
+  observeElementRect,
+  useVirtualizer,
+  type Range,
+  type Rect,
+  type Virtualizer
+} from '@tanstack/react-virtual'
+import { Input } from '@/components/ui/input'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,88 +20,49 @@ import {
   AlertDialogTitle
 } from '@/components/ui/alert-dialog'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import {
-  Search,
-  MoreHorizontal,
-  Pencil,
-  Trash2,
-  ChevronDown,
-  ChevronUp,
-  Plus,
-  AlertTriangle
-} from '@/lib/icons'
+import { Search } from '@/lib/icons'
 import { toast } from 'sonner'
 import { usePropertyDefinitions } from '@/hooks/use-property-definitions'
 import { notesService } from '@/services/notes-service'
 import { extractErrorMessage } from '@/lib/ipc-error'
-import { trackRendererError, trackRendererLog } from '@/lib/telemetry-diagnostics'
-import {
-  getTagColors,
-  tagLabelColor,
-  withAlpha,
-  COLOR_ROWS,
-  TAG_COLORS,
-  COLOR_NAMES
-} from '@/components/note/tags-row/tag-colors'
+import { trackRendererError } from '@/lib/telemetry-diagnostics'
+import { COLOR_ROWS, TAG_COLORS, COLOR_NAMES } from '@/components/note/tags-row/tag-colors'
 import { cn } from '@/lib/utils'
-import { getPropertyLabel, getStatusCategoryLabel } from '@/lib/contract-display-names'
+import { getPropertyLabel } from '@/lib/contract-display-names'
 import { SettingsHeader, SETTINGS_CARD } from '@/components/settings/settings-primitives'
-import { PROPERTY_TYPE_CONFIG } from '@/components/note/info-section/types'
 import { useT } from '@memry/i18n/renderer'
-import { PropertyNotesList, usePropertyUsage } from './property-notes-list'
-import type {
-  SelectOption,
-  StatusCategories,
-  StatusCategoryKey
-} from '@memry/contracts/property-types'
+import { usePropertyUsage } from './property-notes-list'
+import {
+  OPTION_TYPES,
+  PropertyDefinitionRow,
+  getParsedDefinitionOptions,
+  type IndexedPropertyDefinition
+} from './property-definition-row'
+import type { PropertyUsage } from '@memry/contracts/properties-api'
+import type { StatusCategoryKey } from '@memry/contracts/property-types'
 
-const STATUS_CATEGORY_ORDER: StatusCategoryKey[] = ['todo', 'in_progress', 'done']
+export const PROPERTY_VIRTUALIZE_THRESHOLD = 40
+const PROPERTY_ROW_HEIGHT_PX = 44
+const PROPERTY_VIRTUAL_OVERSCAN = 6
+const PROPERTY_VIRTUAL_INITIAL_RECT: Rect = { width: 560, height: 480 }
 
-// Only these carry options to manage. Deleting any other definition removes
-// nothing from the notes, and the next index pass infers it straight back.
-const OPTION_TYPES = new Set(['status', 'select', 'multiselect'])
-
-// Malformed options JSON in the index DB silently renders as "no options" —
-// report once per session so stored-data corruption is at least countable.
-let optionsParseFailureReported = false
-function reportOptionsParseFailure(): void {
-  if (optionsParseFailureReported) return
-  optionsParseFailureReported = true
-  trackRendererLog('warn', 'property_options_parse_failed', 'Properties')
+function getRootFontScale(): number {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return 1
+  const px = Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize)
+  return Number.isFinite(px) && px > 0 ? px / 16 : 1
 }
 
-function parseOptions(optionsJson: string | null): SelectOption[] {
-  if (!optionsJson) return []
-  try {
-    const parsed = JSON.parse(optionsJson)
-    if (Array.isArray(parsed)) return parsed
-    return []
-  } catch {
-    reportOptionsParseFailure()
-    return []
-  }
-}
-
-function parseCategories(optionsJson: string | null): StatusCategories | null {
-  if (!optionsJson) return null
-  try {
-    const parsed = JSON.parse(optionsJson)
-    if (parsed?.categories) return parsed.categories
-    return null
-  } catch {
-    reportOptionsParseFailure()
-    return null
-  }
-}
-
-/** Every option a select, multi-select or status definition lists. */
-function optionValues(def: { type: string; options: string | null }): string[] {
-  if (def.type !== 'status') return parseOptions(def.options).map((o) => o.value)
-  const categories = parseCategories(def.options)
-  if (!categories) return []
-  return STATUS_CATEGORY_ORDER.flatMap((key) =>
-    (categories[key]?.options ?? []).map((o) => o.value)
-  )
+function observeScrollElementRect<T extends Element>(
+  instance: Virtualizer<T, Element>,
+  cb: (rect: Rect) => void
+): void | (() => void) {
+  return observeElementRect(instance, (rect) => {
+    if (rect.height === 0 && rect.width === 0) {
+      cb(PROPERTY_VIRTUAL_INITIAL_RECT)
+      return
+    }
+    cb(rect)
+  })
 }
 
 export function PropertiesSettings() {
@@ -115,10 +79,227 @@ export function PropertiesSettings() {
   )
 }
 
+interface VirtualizedPropertyListProps {
+  items: readonly IndexedPropertyDefinition[]
+  scrollRef: React.RefObject<HTMLDivElement | null>
+  usage: Map<string, PropertyUsage>
+  expandedDef: string | null
+  editingOption: { propertyName: string; oldValue: string } | null
+  editValue: string
+  editInputRef: React.RefObject<HTMLInputElement | null>
+  addingOption: string | null
+  addingStatusOption: { propertyName: string; categoryKey: StatusCategoryKey } | null
+  newOptionName: string
+  addInputRef: React.RefObject<HTMLInputElement | null>
+  onToggleExpand: (name: string) => void
+  onDeleteRequest: (name: string) => void
+  onStartEdit: (propertyName: string, optionValue: string) => void
+  onEditChange: (value: string) => void
+  onConfirmEdit: (propertyName: string, oldValue: string, nextValue: string) => void
+  onCancelEdit: () => void
+  onRemoveOption: (propertyName: string, optionValue: string) => void
+  onColorClick: (propertyName: string, optionValue: string) => void
+  onStartAddOption: (propertyName: string) => void
+  onStartAddStatusOption: (propertyName: string, categoryKey: StatusCategoryKey) => void
+  onNewOptionNameChange: (value: string) => void
+  onConfirmAddOption: (propertyName: string) => void
+  onCancelAddOption: () => void
+  onConfirmAddStatusOption: (propertyName: string, categoryKey: StatusCategoryKey) => void
+  onCancelAddStatusOption: () => void
+}
+
+function VirtualizedPropertyList({
+  items,
+  scrollRef,
+  usage,
+  expandedDef,
+  editingOption,
+  editValue,
+  editInputRef,
+  addingOption,
+  addingStatusOption,
+  newOptionName,
+  addInputRef,
+  onToggleExpand,
+  onDeleteRequest,
+  onStartEdit,
+  onEditChange,
+  onConfirmEdit,
+  onCancelEdit,
+  onRemoveOption,
+  onColorClick,
+  onStartAddOption,
+  onStartAddStatusOption,
+  onNewOptionNameChange,
+  onConfirmAddOption,
+  onCancelAddOption,
+  onConfirmAddStatusOption,
+  onCancelAddStatusOption
+}: VirtualizedPropertyListProps): React.JSX.Element {
+  const [openMenuDef, setOpenMenuDef] = useState<string | null>(null)
+  const getScrollElement = useCallback(() => scrollRef.current, [scrollRef])
+  const getInitialOffset = useCallback(() => scrollRef.current?.scrollTop ?? 0, [scrollRef])
+
+  const handleMenuOpenChange = useCallback((propertyName: string, open: boolean) => {
+    setOpenMenuDef((current) => {
+      if (open) return propertyName
+      return current === propertyName ? null : current
+    })
+  }, [])
+
+  const pinnedIndices = useMemo(() => {
+    const names = new Set<string>()
+    if (expandedDef) names.add(expandedDef)
+    if (openMenuDef) names.add(openMenuDef)
+    if (editingOption) names.add(editingOption.propertyName)
+    if (addingOption) names.add(addingOption)
+    if (addingStatusOption) names.add(addingStatusOption.propertyName)
+    if (names.size === 0) return []
+    const pinned: number[] = []
+    for (let i = 0; i < items.length; i++) {
+      if (names.has(items[i].def.name)) pinned.push(i)
+    }
+    return pinned
+  }, [items, expandedDef, openMenuDef, editingOption, addingOption, addingStatusOption])
+
+  const rangeExtractor = useCallback(
+    (range: Range) => {
+      const base = defaultRangeExtractor(range)
+      if (pinnedIndices.length === 0) return base
+      const merged = new Set(base)
+      for (const idx of pinnedIndices) merged.add(idx)
+      return [...merged].toSorted((a, b) => a - b)
+    },
+    [pinnedIndices]
+  )
+
+  const estimatedRowHeight = useMemo(
+    () => Math.round(PROPERTY_ROW_HEIGHT_PX * getRootFontScale()),
+    []
+  )
+  const estimateRowSize = useCallback(() => estimatedRowHeight, [estimatedRowHeight])
+  const getItemKey = useCallback((index: number) => items[index]?.def.name ?? index, [items])
+
+  const measureElement = useCallback(
+    (
+      element: Element,
+      entry: ResizeObserverEntry | undefined,
+      instance: Virtualizer<HTMLDivElement, Element>
+    ): number => {
+      const measured = defaultMeasureElement(element, entry, instance)
+      if (measured > 0) return measured
+      const rectHeight = Math.ceil(element.getBoundingClientRect().height)
+      if (rectHeight > 0) return rectHeight
+      return estimatedRowHeight
+    },
+    [estimatedRowHeight]
+  )
+
+  // oxlint-disable-next-line react/incompatible-library -- @tanstack/react-virtual returns stateful virtualizer methods
+  const virtualizer = useVirtualizer({
+    count: items.length,
+    getScrollElement,
+    estimateSize: estimateRowSize,
+    getItemKey,
+    measureElement,
+    overscan: PROPERTY_VIRTUAL_OVERSCAN,
+    rangeExtractor,
+    initialRect: PROPERTY_VIRTUAL_INITIAL_RECT,
+    initialOffset: getInitialOffset,
+    observeElementRect: observeScrollElementRect
+  })
+
+  // Re-measure visible rows immediately when accordion expansion or inline editors
+  // change row height (covers environments like jsdom where ResizeObserver does not
+  // fire on DOM mutations). Calling measureElement on mounted nodes preserves cached
+  // measurements instead of wiping them back to estimateSize.
+  const didMountRef = useRef(false)
+  useLayoutEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true
+      return
+    }
+    const container = scrollRef.current
+    if (!container) return
+    for (const row of container.querySelectorAll<HTMLElement>(
+      ':scope > [role="list"] > [data-index]'
+    )) {
+      virtualizer.measureElement(row)
+    }
+  }, [expandedDef, editingOption, addingOption, addingStatusOption, scrollRef, virtualizer])
+
+  return (
+    <div
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized spacer inside SETTINGS_CARD
+      role="list"
+      className="relative w-full shrink-0"
+      style={{ height: `${virtualizer.getTotalSize()}px` }}
+    >
+      {virtualizer.getVirtualItems().map((virtualRow) => {
+        const parsed = items[virtualRow.index]
+        if (!parsed) return null
+        const name = parsed.def.name
+        const editingOptionValue =
+          editingOption && editingOption.propertyName === name ? editingOption.oldValue : null
+        const isAddingHere = addingOption === name
+        const statusCategoryHere =
+          addingStatusOption && addingStatusOption.propertyName === name
+            ? addingStatusOption.categoryKey
+            : null
+
+        return (
+          <div
+            key={name}
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized row wrapper for absolute positioning
+            role="listitem"
+            aria-setsize={items.length}
+            aria-posinset={virtualRow.index + 1}
+            data-index={virtualRow.index}
+            ref={virtualizer.measureElement}
+            className={cn(
+              'absolute top-0 start-0 end-0',
+              virtualRow.index > 0 && 'border-t border-border'
+            )}
+            style={{ transform: `translateY(${virtualRow.start}px)` }}
+          >
+            <PropertyDefinitionRow
+              item={parsed}
+              used={usage.get(name)}
+              isExpanded={expandedDef === name}
+              editingOptionValue={editingOptionValue}
+              editValue={editingOptionValue !== null ? editValue : ''}
+              editInputRef={editInputRef}
+              isAddingOption={isAddingHere}
+              addingStatusCategory={statusCategoryHere}
+              newOptionName={isAddingHere || statusCategoryHere ? newOptionName : ''}
+              addInputRef={addInputRef}
+              onToggleExpand={onToggleExpand}
+              onDeleteRequest={onDeleteRequest}
+              onMenuOpenChange={handleMenuOpenChange}
+              onStartEdit={onStartEdit}
+              onEditChange={onEditChange}
+              onConfirmEdit={onConfirmEdit}
+              onCancelEdit={onCancelEdit}
+              onRemoveOption={onRemoveOption}
+              onColorClick={onColorClick}
+              onStartAddOption={onStartAddOption}
+              onStartAddStatusOption={onStartAddStatusOption}
+              onNewOptionNameChange={onNewOptionNameChange}
+              onConfirmAddOption={onConfirmAddOption}
+              onCancelAddOption={onCancelAddOption}
+              onConfirmAddStatusOption={onConfirmAddStatusOption}
+              onCancelAddStatusOption={onCancelAddStatusOption}
+            />
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 function PropertyManager() {
   const { t } = useT('settings')
   const { t: tCommon } = useT('common')
-  const { t: tNotes } = useT('notes')
   const { definitions, isLoading, error, refresh } = usePropertyDefinitions()
   const usage = usePropertyUsage()
   const [search, setSearch] = useState('')
@@ -141,6 +322,7 @@ function PropertyManager() {
   } | null>(null)
   const editInputRef = useRef<HTMLInputElement>(null)
   const addInputRef = useRef<HTMLInputElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
 
   // Focus the active edit/add inputs when those modes are entered. useLayoutEffect
   // is the right primitive for DOM focus work and is exempt from the
@@ -158,13 +340,71 @@ function PropertyManager() {
     }
   }, [addingOption, addingStatusOption])
 
-  const visibleDefs = useMemo(
+  // Index definitions once for fast search; `def.options` JSON is parsed lazily
+  // per visible row and cached via `getParsedDefinitionOptions`.
+  const indexedDefs = useMemo<IndexedPropertyDefinition[]>(
     () =>
-      definitions.filter((d) =>
-        getPropertyLabel(d.name).toLowerCase().includes(search.toLowerCase())
-      ),
-    [definitions, search]
+      definitions.map((def) => {
+        const label = getPropertyLabel(def.name)
+        return {
+          def,
+          label,
+          labelLower: label.toLowerCase(),
+          hasOptions: OPTION_TYPES.has(def.type)
+        }
+      }),
+    [definitions]
   )
+
+  const defByName = useMemo(() => {
+    const map = new Map<string, IndexedPropertyDefinition>()
+    for (const item of indexedDefs) map.set(item.def.name, item)
+    return map
+  }, [indexedDefs])
+
+  const visibleDefs = useMemo(() => {
+    const query = search.toLowerCase()
+    if (!query) return indexedDefs
+    return indexedDefs.filter((item) => item.labelLower.includes(query))
+  }, [indexedDefs, search])
+
+  const handleToggleExpand = useCallback((name: string) => {
+    setExpandedDef((current) => (current === name ? null : name))
+  }, [])
+
+  const handleStartEdit = useCallback((propertyName: string, optionValue: string) => {
+    setEditingOption({ propertyName, oldValue: optionValue })
+    setEditValue(optionValue)
+  }, [])
+
+  const handleCancelEdit = useCallback(() => {
+    setEditingOption(null)
+  }, [])
+
+  const handleColorClick = useCallback((propertyName: string, optionValue: string) => {
+    setColorEdit({ propertyName, optionValue })
+  }, [])
+
+  const handleStartAddOption = useCallback((propertyName: string) => {
+    setAddingOption(propertyName)
+    setNewOptionName('')
+  }, [])
+
+  const handleCancelAddOption = useCallback(() => {
+    setAddingOption(null)
+  }, [])
+
+  const handleStartAddStatusOption = useCallback(
+    (propertyName: string, categoryKey: StatusCategoryKey) => {
+      setAddingStatusOption({ propertyName, categoryKey })
+      setNewOptionName('')
+    },
+    []
+  )
+
+  const handleCancelAddStatusOption = useCallback(() => {
+    setAddingStatusOption(null)
+  }, [])
 
   const handleRenameOption = useCallback(
     async (propertyName: string, oldValue: string, newValue: string) => {
@@ -175,8 +415,8 @@ function PropertyManager() {
       }
       // A rename onto another option would merge their notes for good (#3517); the command
       // refuses it too. The field stays open for another name.
-      const def = definitions.find((d) => d.name === propertyName)
-      if (def && optionValues(def).includes(value)) {
+      const indexed = defByName.get(propertyName)
+      if (indexed && getParsedDefinitionOptions(indexed.def).optionValues.includes(value)) {
         toast.error(t('errors:property.optionExists', { value }))
         return
       }
@@ -190,7 +430,14 @@ function PropertyManager() {
       }
       setEditingOption(null)
     },
-    [definitions, refresh, t]
+    [defByName, refresh, t]
+  )
+
+  const handleConfirmEditSync = useCallback(
+    (propertyName: string, oldValue: string, nextValue: string) => {
+      void handleRenameOption(propertyName, oldValue, nextValue)
+    },
+    [handleRenameOption]
   )
 
   const handleRemoveOption = useCallback(
@@ -205,6 +452,13 @@ function PropertyManager() {
       }
     },
     [refresh, t]
+  )
+
+  const handleRemoveOptionSync = useCallback(
+    (propertyName: string, optionValue: string) => {
+      void handleRemoveOption(propertyName, optionValue)
+    },
+    [handleRemoveOption]
   )
 
   const handleColorChange = useCallback(
@@ -243,7 +497,7 @@ function PropertyManager() {
     async (propertyName: string) => {
       if (!newOptionName.trim()) return
       const color =
-        COLOR_NAMES[((visibleDefs.length + Math.random() * 10) % COLOR_NAMES.length) | 0]
+        COLOR_NAMES[((definitions.length + Math.random() * 10) % COLOR_NAMES.length) | 0]
       try {
         await notesService.addPropertyOption(propertyName, {
           value: newOptionName.trim(),
@@ -257,14 +511,21 @@ function PropertyManager() {
       }
       setAddingOption(null)
     },
-    [newOptionName, visibleDefs.length, refresh, t]
+    [newOptionName, definitions.length, refresh, t]
+  )
+
+  const handleConfirmAddOptionSync = useCallback(
+    (propertyName: string) => {
+      void handleAddOption(propertyName)
+    },
+    [handleAddOption]
   )
 
   const handleAddStatusOption = useCallback(
     async (propertyName: string, categoryKey: StatusCategoryKey) => {
       if (!newOptionName.trim()) return
       const color =
-        COLOR_NAMES[((visibleDefs.length + Math.random() * 10) % COLOR_NAMES.length) | 0]
+        COLOR_NAMES[((definitions.length + Math.random() * 10) % COLOR_NAMES.length) | 0]
       try {
         await notesService.addStatusOption(propertyName, categoryKey, {
           value: newOptionName.trim(),
@@ -278,7 +539,14 @@ function PropertyManager() {
       }
       setAddingStatusOption(null)
     },
-    [newOptionName, visibleDefs.length, refresh, t]
+    [newOptionName, definitions.length, refresh, t]
+  )
+
+  const handleConfirmAddStatusOptionSync = useCallback(
+    (propertyName: string, categoryKey: StatusCategoryKey) => {
+      void handleAddStatusOption(propertyName, categoryKey)
+    },
+    [handleAddStatusOption]
   )
 
   if (isLoading) {
@@ -293,6 +561,8 @@ function PropertyManager() {
     return <p className="text-xs/4 text-muted-foreground">{t('properties.empty')}</p>
   }
 
+  const isVirtualized = visibleDefs.length > PROPERTY_VIRTUALIZE_THRESHOLD
+
   return (
     <div className="flex flex-col">
       <div className="relative pb-6">
@@ -300,259 +570,98 @@ function PropertyManager() {
         <Input
           placeholder={t('properties.filterPlaceholder')}
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            setSearch(e.target.value)
+            if (scrollRef.current) scrollRef.current.scrollTop = 0
+          }}
           className="ps-8 h-8 text-xs/4 rounded-lg border-border bg-transparent"
         />
       </div>
 
-      <div className={cn(SETTINGS_CARD, 'max-h-[60vh] overflow-y-auto')}>
-        {visibleDefs.length === 0 && (
+      <div
+        ref={scrollRef}
+        data-testid={isVirtualized ? 'properties-virtual-scroll' : undefined}
+        className={cn(
+          SETTINGS_CARD,
+          isVirtualized && 'max-h-[60vh] overflow-y-auto [scrollbar-gutter:stable]'
+        )}
+      >
+        {visibleDefs.length === 0 ? (
           <p className="text-xs/4 text-muted-foreground py-4 text-center">
             {t('properties.noMatch', { query: search })}
           </p>
-        )}
-        {visibleDefs.map((def) => {
-          const isExpanded = expandedDef === def.name
-          const hasOptions = OPTION_TYPES.has(def.type)
-          const used = usage.get(def.name)
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- def.type is a string in the IPC DTO; unknown types fall through to the undefined config handled below
-          const config = PROPERTY_TYPE_CONFIG[def.type as keyof typeof PROPERTY_TYPE_CONFIG]
-          const options = parseOptions(def.options)
-          const categories = def.type === 'status' ? parseCategories(def.options) : null
-          const optionCount = categories
-            ? STATUS_CATEGORY_ORDER.reduce(
-                (sum, key) => sum + (categories[key]?.options.length ?? 0),
-                0
-              )
-            : options.length
-          const typeLabel = tNotes(`properties.types.${def.type}`, {
-            defaultValue: config?.label ?? def.type
+        ) : isVirtualized ? (
+          <VirtualizedPropertyList
+            items={visibleDefs}
+            scrollRef={scrollRef}
+            usage={usage}
+            expandedDef={expandedDef}
+            editingOption={editingOption}
+            editValue={editValue}
+            editInputRef={editInputRef}
+            addingOption={addingOption}
+            addingStatusOption={addingStatusOption}
+            newOptionName={newOptionName}
+            addInputRef={addInputRef}
+            onToggleExpand={handleToggleExpand}
+            onDeleteRequest={setDeleteTarget}
+            onStartEdit={handleStartEdit}
+            onEditChange={setEditValue}
+            onConfirmEdit={handleConfirmEditSync}
+            onCancelEdit={handleCancelEdit}
+            onRemoveOption={handleRemoveOptionSync}
+            onColorClick={handleColorClick}
+            onStartAddOption={handleStartAddOption}
+            onStartAddStatusOption={handleStartAddStatusOption}
+            onNewOptionNameChange={setNewOptionName}
+            onConfirmAddOption={handleConfirmAddOptionSync}
+            onCancelAddOption={handleCancelAddOption}
+            onConfirmAddStatusOption={handleConfirmAddStatusOptionSync}
+            onCancelAddStatusOption={handleCancelAddStatusOption}
+          />
+        ) : (
+          visibleDefs.map((parsed) => {
+            const name = parsed.def.name
+            const editingOptionValue =
+              editingOption && editingOption.propertyName === name ? editingOption.oldValue : null
+            const isAddingHere = addingOption === name
+            const statusCategoryHere =
+              addingStatusOption && addingStatusOption.propertyName === name
+                ? addingStatusOption.categoryKey
+                : null
+
+            return (
+              <PropertyDefinitionRow
+                key={name}
+                item={parsed}
+                used={usage.get(name)}
+                isExpanded={expandedDef === name}
+                editingOptionValue={editingOptionValue}
+                editValue={editingOptionValue !== null ? editValue : ''}
+                editInputRef={editInputRef}
+                isAddingOption={isAddingHere}
+                addingStatusCategory={statusCategoryHere}
+                newOptionName={isAddingHere || statusCategoryHere ? newOptionName : ''}
+                addInputRef={addInputRef}
+                onToggleExpand={handleToggleExpand}
+                onDeleteRequest={setDeleteTarget}
+                onStartEdit={handleStartEdit}
+                onEditChange={setEditValue}
+                onConfirmEdit={handleConfirmEditSync}
+                onCancelEdit={handleCancelEdit}
+                onRemoveOption={handleRemoveOptionSync}
+                onColorClick={handleColorClick}
+                onStartAddOption={handleStartAddOption}
+                onStartAddStatusOption={handleStartAddStatusOption}
+                onNewOptionNameChange={setNewOptionName}
+                onConfirmAddOption={handleConfirmAddOptionSync}
+                onCancelAddOption={handleCancelAddOption}
+                onConfirmAddStatusOption={handleConfirmAddStatusOptionSync}
+                onCancelAddStatusOption={handleCancelAddStatusOption}
+              />
+            )
           })
-
-          return (
-            <div key={def.name}>
-              {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- row header toggles an accordion; the chevron control inside is the keyboard path */}
-              <div
-                className="flex items-center justify-between min-h-11 py-2 shrink-0 group cursor-pointer"
-                onClick={() => setExpandedDef(isExpanded ? null : def.name)}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  {isExpanded ? (
-                    <ChevronUp className="w-3 h-3 text-muted-foreground shrink-0" />
-                  ) : (
-                    <ChevronDown className="w-3 h-3 text-muted-foreground shrink-0" />
-                  )}
-                  <span className="text-[13px]/4 text-foreground truncate">
-                    {getPropertyLabel(def.name)}
-                  </span>
-                  <span className="text-xs/4 text-muted-foreground shrink-0">{typeLabel}</span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0 ms-4">
-                  {used && used.mismatchCount > 0 && (
-                    <span
-                      className="flex text-amber-600 dark:text-amber-400"
-                      title={t('properties.usage.mismatchCount', {
-                        count: used.mismatchCount,
-                        type: typeLabel
-                      })}
-                    >
-                      <AlertTriangle className="size-3.5" aria-hidden="true" />
-                      <span className="sr-only">
-                        {t('properties.usage.mismatchCount', {
-                          count: used.mismatchCount,
-                          type: typeLabel
-                        })}
-                      </span>
-                    </span>
-                  )}
-                  {hasOptions && (
-                    <span className="text-xs/4 text-muted-foreground tabular-nums">
-                      {t('properties.optionCount', { count: optionCount })}
-                    </span>
-                  )}
-                  <span className="text-xs/4 text-muted-foreground tabular-nums">
-                    {t('properties.usage.noteCount', { count: used?.noteCount ?? 0 })}
-                  </span>
-                  {!hasOptions && <span className="size-5.5" aria-hidden="true" />}
-                  {hasOptions && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          type="button"
-                          onClick={(e) => e.stopPropagation()}
-                          aria-label={t('properties.v2.actionsAria', {
-                            name: getPropertyLabel(def.name)
-                          })}
-                          className="p-1 rounded text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 hover:text-foreground transition-all"
-                        >
-                          <MoreHorizontal className="w-3.5 h-3.5" />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem
-                          onClick={() => setDeleteTarget(def.name)}
-                          className="text-destructive focus:text-destructive"
-                        >
-                          <Trash2 className="w-4 h-4 me-2" />
-                          {t('properties.actions.deleteProperty')}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
-                </div>
-              </div>
-
-              {isExpanded && (
-                <div className="pb-3">
-                  {def.type === 'status' && categories
-                    ? STATUS_CATEGORY_ORDER.map((catKey) => {
-                        const cat = categories[catKey]
-                        if (!cat) return null
-                        return (
-                          <div key={catKey} className="mb-2">
-                            <div className="flex items-center justify-between py-1">
-                              <span className="text-xs/4 text-muted-foreground">
-                                {getStatusCategoryLabel(catKey, cat.label)}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setAddingStatusOption({
-                                    propertyName: def.name,
-                                    categoryKey: catKey
-                                  })
-                                  setNewOptionName('')
-                                }}
-                                aria-label={t('properties.addOption')}
-                                className="text-muted-foreground hover:text-foreground"
-                              >
-                                <Plus className="w-3 h-3" />
-                              </button>
-                            </div>
-                            {cat.options.map((opt) => (
-                              <OptionRow
-                                key={opt.value}
-                                option={opt}
-                                propertyName={def.name}
-                                isEditing={
-                                  editingOption?.propertyName === def.name &&
-                                  editingOption?.oldValue === opt.value
-                                }
-                                editValue={editValue}
-                                editInputRef={editInputRef}
-                                onStartEdit={() => {
-                                  setEditingOption({
-                                    propertyName: def.name,
-                                    oldValue: opt.value
-                                  })
-                                  setEditValue(opt.value)
-                                }}
-                                onEditChange={setEditValue}
-                                onConfirmEdit={() =>
-                                  void handleRenameOption(def.name, opt.value, editValue)
-                                }
-                                onCancelEdit={() => setEditingOption(null)}
-                                onRemove={() => void handleRemoveOption(def.name, opt.value)}
-                                onColorClick={() =>
-                                  setColorEdit({
-                                    propertyName: def.name,
-                                    optionValue: opt.value
-                                  })
-                                }
-                              />
-                            ))}
-                            {addingStatusOption?.propertyName === def.name &&
-                              addingStatusOption.categoryKey === catKey && (
-                                <div className="flex items-center gap-2 ps-5 py-1">
-                                  <Input
-                                    ref={addInputRef}
-                                    value={newOptionName}
-                                    onChange={(e) => setNewOptionName(e.target.value)}
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter')
-                                        void handleAddStatusOption(def.name, catKey)
-                                      if (e.key === 'Escape') setAddingStatusOption(null)
-                                    }}
-                                    onBlur={() => {
-                                      if (!newOptionName.trim()) setAddingStatusOption(null)
-                                    }}
-                                    placeholder={t('properties.optionNamePlaceholder')}
-                                    className="h-6 text-[13px]/4 px-1.5 flex-1"
-                                  />
-                                </div>
-                              )}
-                          </div>
-                        )
-                      })
-                    : options.map((opt) => (
-                        <OptionRow
-                          key={opt.value}
-                          option={opt}
-                          propertyName={def.name}
-                          isEditing={
-                            editingOption?.propertyName === def.name &&
-                            editingOption?.oldValue === opt.value
-                          }
-                          editValue={editValue}
-                          editInputRef={editInputRef}
-                          onStartEdit={() => {
-                            setEditingOption({ propertyName: def.name, oldValue: opt.value })
-                            setEditValue(opt.value)
-                          }}
-                          onEditChange={setEditValue}
-                          onConfirmEdit={() =>
-                            void handleRenameOption(def.name, opt.value, editValue)
-                          }
-                          onCancelEdit={() => setEditingOption(null)}
-                          onRemove={() => void handleRemoveOption(def.name, opt.value)}
-                          onColorClick={() =>
-                            setColorEdit({ propertyName: def.name, optionValue: opt.value })
-                          }
-                        />
-                      ))}
-                  {hasOptions && def.type !== 'status' && (
-                    <>
-                      {addingOption === def.name ? (
-                        <div className="flex items-center gap-2 ps-5 py-1">
-                          <Input
-                            ref={addInputRef}
-                            value={newOptionName}
-                            onChange={(e) => setNewOptionName(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') void handleAddOption(def.name)
-                              if (e.key === 'Escape') setAddingOption(null)
-                            }}
-                            onBlur={() => {
-                              if (!newOptionName.trim()) setAddingOption(null)
-                            }}
-                            placeholder={t('properties.optionNamePlaceholder')}
-                            className="h-6 text-[13px]/4 px-1.5 flex-1"
-                          />
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAddingOption(def.name)
-                            setNewOptionName('')
-                          }}
-                          className="flex items-center gap-1.5 ps-5 py-1 text-xs/4 text-muted-foreground hover:text-foreground"
-                        >
-                          <Plus className="w-3 h-3" />
-                          {t('properties.addOption')}
-                        </button>
-                      )}
-                    </>
-                  )}
-                  <p className="pt-2 pb-1 text-xs/4 text-muted-foreground">
-                    {t('properties.usage.heading')}
-                  </p>
-                  <PropertyNotesList name={def.name} typeLabel={typeLabel} />
-                </div>
-              )}
-            </div>
-          )
-        })}
+        )}
       </div>
 
       <p className="text-xs/4 text-muted-foreground pt-2">
@@ -614,89 +723,6 @@ function PropertyManager() {
           </div>
         </DialogContent>
       </Dialog>
-    </div>
-  )
-}
-
-function OptionRow({
-  option,
-  propertyName: _propertyName,
-  isEditing,
-  editValue,
-  editInputRef,
-  onStartEdit,
-  onEditChange,
-  onConfirmEdit,
-  onCancelEdit,
-  onRemove,
-  onColorClick
-}: {
-  option: SelectOption
-  propertyName: string
-  isEditing: boolean
-  editValue: string
-  editInputRef: React.RefObject<HTMLInputElement | null>
-  onStartEdit: () => void
-  onEditChange: (value: string) => void
-  onConfirmEdit: () => void
-  onCancelEdit: () => void
-  onRemove: () => void
-  onColorClick: () => void
-}) {
-  const { t } = useT('settings')
-  const colors = getTagColors(option.color)
-
-  return (
-    <div className="flex items-center gap-2 ps-5 py-1 group/option">
-      <button
-        type="button"
-        onClick={onColorClick}
-        className="w-2.5 h-2.5 rounded-full shrink-0 hover:scale-125 transition-transform"
-        style={{ backgroundColor: colors.text }}
-        title={t('properties.changeColorTitle')}
-        aria-label={t('properties.changeColorTitle')}
-      />
-      {isEditing ? (
-        <Input
-          ref={editInputRef}
-          value={editValue}
-          onChange={(e) => onEditChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') onConfirmEdit()
-            if (e.key === 'Escape') onCancelEdit()
-          }}
-          onBlur={() => onConfirmEdit()}
-          className="h-6 text-[13px]/4 px-1.5 flex-1"
-        />
-      ) : (
-        <span
-          className="text-[13px]/4 text-foreground flex-1 truncate rounded-[10px] px-2 py-0.5"
-          style={{
-            backgroundColor: withAlpha(colors.text, 0.12),
-            color: tagLabelColor(colors.text)
-          }}
-        >
-          {option.value}
-        </span>
-      )}
-      <div className="flex items-center gap-0.5 opacity-0 group-hover/option:opacity-100 focus-within:opacity-100 transition-opacity">
-        <button
-          type="button"
-          onClick={onStartEdit}
-          className="p-0.5 rounded text-muted-foreground hover:text-foreground"
-          title={t('properties.renameTitle')}
-        >
-          <Pencil className="w-3 h-3" />
-        </button>
-        <button
-          type="button"
-          onClick={onRemove}
-          className="p-0.5 rounded text-muted-foreground hover:text-destructive"
-          title={t('properties.removeTitle')}
-        >
-          <Trash2 className="w-3 h-3" />
-        </button>
-      </div>
     </div>
   )
 }

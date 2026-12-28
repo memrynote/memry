@@ -21,7 +21,7 @@ use std::sync::Arc;
 use super::links::{BacklinkContextView, units};
 use crate::session::OpenVault;
 use crate::vault::file_types::{FileType, extension, file_type_of_extension};
-use crate::vault::note_file::read_note;
+use crate::vault::note_file::read_note_text;
 
 const SCOPE: &str = "unlinked_mentions";
 
@@ -87,8 +87,8 @@ fn mentions_in(root: &Path, source: IncomingLink, names: &[String]) -> Option<Un
     if file_type_of_extension(&extension(&path)) != Some(FileType::Markdown) {
         return None;
     }
-    let raw = match read_note(root, &path) {
-        Ok(Some(file)) => file.raw,
+    let raw = match read_note_text(root, &path) {
+        Ok(Some(raw)) => raw,
         Ok(None) => return None,
         Err(error) => {
             tracing::warn!(

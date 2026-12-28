@@ -102,7 +102,35 @@ struct VaultOutline: Equatable, Sendable {
     /// The paths that carry a `folder_config` row, as opposed to folders
     /// derived from a note's `folderPath`. Only these can be deleted as
     /// folders; the rest disappear with their notes.
-    var configuredPaths: Set<String> = []
+    let configuredPaths: Set<String>
+    /// Per-snapshot memoization for sorted browse/search rows. Excluded from
+    /// equality so two snapshots with identical folders and notes compare equal,
+    /// while any insert, rename, move or delete builds a new `VaultOutline`
+    /// with a fresh cache.
+    let rowCache: VaultOutlineCache
+
+    init(
+        roots: [FolderNode],
+        rootNotes: [NoteSummary],
+        unplacedNotes: [NoteSummary],
+        noteCount: Int,
+        configuredPaths: Set<String> = []
+    ) {
+        self.roots = roots
+        self.rootNotes = rootNotes
+        self.unplacedNotes = unplacedNotes
+        self.noteCount = noteCount
+        self.configuredPaths = configuredPaths
+        rowCache = VaultOutlineCache()
+    }
+
+    static func == (lhs: VaultOutline, rhs: VaultOutline) -> Bool {
+        lhs.noteCount == rhs.noteCount
+            && lhs.roots == rhs.roots
+            && lhs.rootNotes == rhs.rootNotes
+            && lhs.unplacedNotes == rhs.unplacedNotes
+            && lhs.configuredPaths == rhs.configuredPaths
+    }
 
     /// Whether `path` or anything under it has a `folder_config` row.
     func hasConfiguredFolder(within path: String) -> Bool {

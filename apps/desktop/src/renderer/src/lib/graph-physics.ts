@@ -1,18 +1,18 @@
 import type Graph from 'graphology'
+import {
+  DEFAULT_PHYSICS_SETTINGS,
+  DRAG_ALPHA_TARGET,
+  REHEAT_ALPHA,
+  RESTORED_ALPHA,
+  SETTLE_TICK_LIMIT,
+  SoaPhysicsKernel,
+  sanitizeCoordinate,
+  type GraphPhysicsOptions,
+  type PhysicsSettleRequest,
+  type PhysicsSettleResponse
+} from './graph-physics-kernel'
 
-interface PhysicsNode {
-  id: string
-  x: number
-  y: number
-  vx: number
-  vy: number
-  fx: number | null
-  fy: number | null
-  /** Held where the user dropped it: survives release and is saved with the layout. */
-  pinned: boolean
-  radius: number
-  degree: number
-}
+export { REHEAT_ALPHA, RESTORED_ALPHA, SETTLE_TICK_LIMIT, type GraphPhysicsOptions }
 
 /** Graph attribute that marks a node the user pinned; shared with the renderer's pin markers. */
 export const PINNED_ATTRIBUTE = 'pinned'
@@ -23,167 +23,214 @@ export interface NodePosition {
   pinned?: boolean
 }
 
-function createNode(id: string, attrs: Record<string, unknown>): PhysicsNode {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- graphology attributes are an untyped bag; layout writes numeric x/y
-  const x = (attrs.x as number) ?? 0
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- graphology attributes are an untyped bag; layout writes numeric x/y
-  const y = (attrs.y as number) ?? 0
-  const pinned = attrs[PINNED_ATTRIBUTE] === true
-  return {
-    id,
-    x,
-    y,
-    vx: 0,
-    vy: 0,
-    fx: pinned ? x : null,
-    fy: pinned ? y : null,
-    pinned,
-    radius: 0,
-    degree: 0
-  }
+export interface SettleTransferPayload {
+  request: PhysicsSettleRequest
+  transfer: Transferable[]
+  nodeIds: string[]
 }
 
-interface PhysicsLink {
-  source: PhysicsNode
-  target: PhysicsNode
-  /** How hard this link pulls, damped by the busier of its two endpoints. */
-  strength: number
-  /** Share of the correction applied to the source, so hubs move less than leaves. */
-  bias: number
+function readAttrNumber(attrs: Record<string, unknown>, key: string, fallback: number): number {
+  const value = attrs[key]
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
 }
 
-export interface GraphPhysicsOptions {
-  linkDistance?: number
-  chargeStrength?: number
-  centeringStrength?: number
-  alphaDecay?: number
-  velocityDecay?: number
-  collidePadding?: number
-  /**
-   * Energy the simulation starts with. Lower when nodes already start from a
-   * saved layout, so reopening does not shake an arrangement that was at rest.
-   */
-  initialAlpha?: number
-}
-
-const DEFAULTS: Required<GraphPhysicsOptions> = {
-  linkDistance: 45,
-  chargeStrength: -220,
-  centeringStrength: 0.045,
-  // ~300 ticks from alpha 1 down to alphaMin, matching d3-force's feel.
-  alphaDecay: 0.0228,
-  velocityDecay: 0.38,
-  collidePadding: 3,
-  initialAlpha: 1
-}
-
-/** Start energy for a graph restored from a saved layout: enough to fold in new nodes. */
-export const RESTORED_ALPHA = 0.1
-
-const ALPHA_MIN = 0.001
-
-/** Energy injected when the graph is nudged back to life (filters, focus, reset). */
-export const REHEAT_ALPHA = 0.35
-
-/** Alpha the simulation is held at while a node is being dragged, so neighbours keep reacting. */
-const DRAG_ALPHA_TARGET = 0.3
-
-/**
- * Repulsion falls off as 1/d², so past a few link-lengths it is noise. Ignoring
- * those pairs is what keeps the tick O(n) instead of O(n²) on a large vault.
- */
-const REPULSION_CUTOFF_FACTOR = 6
-
-/** Collision passes per tick — more is stabler, but each one costs a full neighbour sweep. */
-const COLLIDE_ITERATIONS = 1
-
-/**
- * Grid cells are addressed by one number, so a tick never builds a key string.
- * `(cellX + OFFSET) * STRIDE + (cellY + OFFSET)` stays exact in a double well
- * past any coordinate a layout reaches, and two cells can only share a key when
- * they sit a whole `STRIDE` of rows apart: `key(x, y) === key(x', y')` forces
- * `y' - y === (x - x') * STRIDE`. Cells inside one 3x3 neighbourhood are at most
- * two rows apart, so they can never collide — no pair is visited twice or missed
- * — and anything that does share a bucket is millions of cells away, far outside
- * the distance cutoff both sweeps already apply.
- */
-const CELL_KEY_OFFSET = 1 << 20
-const CELL_KEY_STRIDE = 1 << 21
-
-function cellKey(cellX: number, cellY: number): number {
-  return (cellX + CELL_KEY_OFFSET) * CELL_KEY_STRIDE + (cellY + CELL_KEY_OFFSET)
+function computeNodeRadius(attrs: Record<string, unknown>, collidePadding: number): number {
+  const size = readAttrNumber(attrs, 'size', 4)
+  const radius = size * 1.2 + collidePadding
+  return radius > 0 ? radius : 1
 }
 
 /**
  * A continuously-running force simulation bound to a graphology graph.
  *
- * Unlike a one-shot layout, this never "finishes" on its own terms: it cools
- * toward rest, can be reheated, and holds a dragged node fixed while the rest of
- * the graph reacts to it. The caller owns the clock — call `tick()` once per
- * animation frame and render.
- *
- * Deliberately dependency-free: the desktop lockfile is pinned and adding a
- * force library re-resolves shared transitive deps across the whole workspace.
+ * Backed by a Structure-of-Arrays typed-array kernel (`SoaPhysicsKernel`) with
+ * a flat Barnes-Hut quadtree for repulsion and a flat spatial hash table for
+ * collision separation. The caller owns the clock — call `tick()` once per
+ * animation frame and render, or export a settle payload to the physics worker.
  */
 export class GraphPhysics {
   private readonly graph: Graph
-  private readonly settings: Required<GraphPhysicsOptions>
-  private readonly nodes: PhysicsNode[] = []
-  private readonly nodesById = new Map<string, PhysicsNode>()
-  private readonly links: PhysicsLink[] = []
+  private readonly kernel: SoaPhysicsKernel
+  private nodeIds: string[] = []
+  private nodeAttrs: Array<Record<string, unknown>> = []
+  private readonly nodeIndexById = new Map<string, number>()
+  private pinnedFlags = new Uint8Array(0)
   /** Edge keys currently modelled, so `sync` can tell a rewire from a no-op. */
   private linkKeys = new Set<string>()
-  private readonly cutoff: number
-  /**
-   * Neighbour grid, kept alive between ticks so the hot loop allocates nothing.
-   * `buildGrid` is the only writer and resets both halves before it bins a
-   * single node. Instance state, never module state: the main graph and the
-   * local-graph panel each run their own simulation at the same time.
-   */
-  private readonly grid = new Map<number, PhysicsNode[]>()
-  private readonly cellPool: PhysicsNode[][] = []
-  private alphaValue = 1
-  private alphaTarget = 0
   private destroyed = false
 
   constructor(graph: Graph, options: GraphPhysicsOptions = {}) {
     this.graph = graph
-    this.settings = { ...DEFAULTS, ...options }
-    this.cutoff = this.settings.linkDistance * REPULSION_CUTOFF_FACTOR
-    this.alphaValue = this.settings.initialAlpha
+    const settings = { ...DEFAULT_PHYSICS_SETTINGS, ...options }
+    this.kernel = new SoaPhysicsKernel(settings)
 
+    const count = graph.order
+    const x = new Float64Array(count)
+    const y = new Float64Array(count)
+    const vx = new Float64Array(count)
+    const vy = new Float64Array(count)
+    const fx = new Float64Array(count)
+    const fy = new Float64Array(count)
+    const radius = new Float64Array(count)
+    const pinnedFlags = new Uint8Array(count)
+    const nodeIds: string[] = []
+    const nodeAttrs: Array<Record<string, unknown>> = []
+
+    let idx = 0
     graph.forEachNode((id, attrs) => {
-      const node = createNode(id, attrs)
-      node.radius = (attrs.size ?? 4) * 1.2 + this.settings.collidePadding
-      this.nodes.push(node)
-      this.nodesById.set(id, node)
+      const nx = readAttrNumber(attrs, 'x', 0)
+      const ny = readAttrNumber(attrs, 'y', 0)
+      const isPinned = attrs[PINNED_ATTRIBUTE] === true
+      nodeIds.push(id)
+      nodeAttrs.push(attrs)
+      this.nodeIndexById.set(id, idx)
+      x[idx] = nx
+      y[idx] = ny
+      fx[idx] = isPinned ? nx : Number.NaN
+      fy[idx] = isPinned ? ny : Number.NaN
+      radius[idx] = computeNodeRadius(attrs, settings.collidePadding)
+      pinnedFlags[idx] = isPinned ? 1 : 0
+      idx++
     })
+
+    this.nodeIds = nodeIds
+    this.nodeAttrs = nodeAttrs
+    this.pinnedFlags = pinnedFlags
+    this.kernel.nodeCount = idx
+    this.kernel.x = x
+    this.kernel.y = y
+    this.kernel.vx = vx
+    this.kernel.vy = vy
+    this.kernel.fx = fx
+    this.kernel.fy = fy
+    this.kernel.radius = radius
 
     this.rebuildLinks()
   }
 
   get alpha(): number {
-    return this.alphaValue
+    return this.kernel.alpha
+  }
+
+  get nodeCount(): number {
+    return this.kernel.nodeCount
   }
 
   get isSettled(): boolean {
-    if (this.destroyed || this.nodes.length === 0) return true
-    return this.alphaValue < ALPHA_MIN
+    if (this.destroyed) return true
+    return this.kernel.isSettled
   }
 
   /** Advance one step and publish the new positions to the graph. */
   tick(): void {
-    if (this.destroyed || this.nodes.length === 0) return
-
-    this.alphaValue += (this.alphaTarget - this.alphaValue) * this.settings.alphaDecay
-
-    this.applyLinks()
-    this.applyRepulsion()
-    this.applyCentering()
-    this.integrate()
-    for (let i = 0; i < COLLIDE_ITERATIONS; i++) this.applyCollision()
-
+    if (this.destroyed || this.kernel.nodeCount === 0) return
+    this.kernel.tick()
     this.syncPositions()
+  }
+
+  /**
+   * Run up to `limit` ticks synchronously until settled, publishing positions
+   * to the graph once at the end.
+   */
+  settle(limit: number = SETTLE_TICK_LIMIT): number {
+    if (this.destroyed || this.kernel.nodeCount === 0) return 0
+    const ticks = this.kernel.settle(limit)
+    this.syncPositions()
+    return ticks
+  }
+
+  /**
+   * Snapshot the simulation's typed arrays for off-thread settling in a Web
+   * Worker. Buffers are copied so transferring them never detaches the live
+   * instance's state.
+   */
+  exportSettlePayload(
+    requestId: number,
+    tickLimit: number = SETTLE_TICK_LIMIT
+  ): SettleTransferPayload {
+    const k = this.kernel
+    const n = k.nodeCount
+    const m = k.linkCount
+
+    const x = k.x.slice(0, n)
+    const y = k.y.slice(0, n)
+    const vx = k.vx.slice(0, n)
+    const vy = k.vy.slice(0, n)
+    const fx = k.fx.slice(0, n)
+    const fy = k.fy.slice(0, n)
+    const radius = k.radius.slice(0, n)
+    const linkSource = k.linkSource.slice(0, m)
+    const linkTarget = k.linkTarget.slice(0, m)
+    const linkStrength = k.linkStrength.slice(0, m)
+    const linkBias = k.linkBias.slice(0, m)
+
+    const request: PhysicsSettleRequest = {
+      requestId,
+      nodeCount: n,
+      x,
+      y,
+      vx,
+      vy,
+      fx,
+      fy,
+      radius,
+      linkSource,
+      linkTarget,
+      linkStrength,
+      linkBias,
+      alpha: k.alpha,
+      alphaTarget: k.alphaTarget,
+      settings: k.settings,
+      tickLimit
+    }
+
+    const transfer: Transferable[] = [
+      x.buffer,
+      y.buffer,
+      vx.buffer,
+      vy.buffer,
+      fx.buffer,
+      fy.buffer,
+      radius.buffer,
+      linkSource.buffer,
+      linkTarget.buffer,
+      linkStrength.buffer,
+      linkBias.buffer
+    ]
+
+    return { request, transfer, nodeIds: this.nodeIds.slice() }
+  }
+
+  /**
+   * Apply positions returned from the settle worker back into the kernel and
+   * publish them to the graph. Skips nodes dropped or pinned since the snapshot.
+   */
+  applySettledResult(result: PhysicsSettleResponse, expectedNodeIds: readonly string[]): boolean {
+    if (this.destroyed) return false
+
+    const k = this.kernel
+    const count = Math.min(expectedNodeIds.length, result.x.length, result.y.length)
+    for (let i = 0; i < count; i++) {
+      const id = expectedNodeIds[i]
+      const currentIdx = this.nodeIndexById.get(id)
+      if (currentIdx === undefined) continue
+      if (this.pinnedFlags[currentIdx] === 1) continue
+
+      const nextX = result.x[i]
+      const nextY = result.y[i]
+      if (!Number.isFinite(nextX) || !Number.isFinite(nextY)) continue
+
+      k.x[currentIdx] = nextX
+      k.y[currentIdx] = nextY
+      k.vx[currentIdx] = Number.isFinite(result.vx[i]) ? result.vx[i] : 0
+      k.vy[currentIdx] = Number.isFinite(result.vy[i]) ? result.vy[i] : 0
+    }
+
+    if (Number.isFinite(result.alpha)) {
+      k.alpha = result.alpha
+    }
+    this.syncPositions()
+    return true
   }
 
   /**
@@ -195,30 +242,76 @@ export class GraphPhysics {
   sync(): boolean {
     if (this.destroyed) return false
 
+    const prevCount = this.kernel.nodeCount
+    const prevX = this.kernel.x
+    const prevY = this.kernel.y
+    const prevVx = this.kernel.vx
+    const prevVy = this.kernel.vy
+    const prevFx = this.kernel.fx
+    const prevFy = this.kernel.fy
+    const prevPinned = this.pinnedFlags
+    const prevIndexById = new Map(this.nodeIndexById)
+
+    const nextCount = this.graph.order
+    const x = new Float64Array(nextCount)
+    const y = new Float64Array(nextCount)
+    const vx = new Float64Array(nextCount)
+    const vy = new Float64Array(nextCount)
+    const fx = new Float64Array(nextCount)
+    const fy = new Float64Array(nextCount)
+    const radius = new Float64Array(nextCount)
+    const pinnedFlags = new Uint8Array(nextCount)
+    const nextIds: string[] = []
+    const nextAttrs: Array<Record<string, unknown>> = []
+    this.nodeIndexById.clear()
+
     let structureChanged = false
-    const surviving: PhysicsNode[] = []
-    const present = new Set<string>()
+    let idx = 0
+    const collidePadding = this.kernel.settings.collidePadding
 
     this.graph.forEachNode((id, attrs) => {
-      present.add(id)
-      let node = this.nodesById.get(id)
-      if (!node) {
-        node = createNode(id, attrs)
-        this.nodesById.set(id, node)
+      const prevIdx = prevIndexById.get(id)
+      nextIds.push(id)
+      nextAttrs.push(attrs)
+      this.nodeIndexById.set(id, idx)
+
+      if (prevIdx !== undefined) {
+        x[idx] = prevX[prevIdx]
+        y[idx] = prevY[prevIdx]
+        vx[idx] = prevVx[prevIdx]
+        vy[idx] = prevVy[prevIdx]
+        fx[idx] = prevFx[prevIdx]
+        fy[idx] = prevFy[prevIdx]
+        pinnedFlags[idx] = prevPinned[prevIdx]
+      } else {
+        const nx = readAttrNumber(attrs, 'x', 0)
+        const ny = readAttrNumber(attrs, 'y', 0)
+        const isPinned = attrs[PINNED_ATTRIBUTE] === true
+        x[idx] = nx
+        y[idx] = ny
+        fx[idx] = isPinned ? nx : Number.NaN
+        fy[idx] = isPinned ? ny : Number.NaN
+        pinnedFlags[idx] = isPinned ? 1 : 0
         structureChanged = true
       }
-      node.radius = (attrs.size ?? 4) * 1.2 + this.settings.collidePadding
-      surviving.push(node)
+
+      radius[idx] = computeNodeRadius(attrs, collidePadding)
+      idx++
     })
 
-    for (const id of this.nodesById.keys()) {
-      if (present.has(id)) continue
-      this.nodesById.delete(id)
-      structureChanged = true
-    }
+    if (idx !== prevCount) structureChanged = true
 
-    this.nodes.length = 0
-    for (const node of surviving) this.nodes.push(node)
+    this.nodeIds = nextIds
+    this.nodeAttrs = nextAttrs
+    this.pinnedFlags = pinnedFlags
+    this.kernel.nodeCount = idx
+    this.kernel.x = x
+    this.kernel.y = y
+    this.kernel.vx = vx
+    this.kernel.vy = vy
+    this.kernel.fx = fx
+    this.kernel.fy = fy
+    this.kernel.radius = radius
 
     const previousLinkKeys = this.linkKeys
     this.rebuildLinks()
@@ -233,24 +326,24 @@ export class GraphPhysics {
 
   reheat(alpha: number = REHEAT_ALPHA): void {
     if (this.destroyed) return
-    if (this.alphaValue < alpha) this.alphaValue = alpha
+    if (this.kernel.alpha < alpha) this.kernel.alpha = alpha
   }
 
   /** Fix a node at its current position and keep the simulation warm while it is held. */
   grab(nodeId: string): void {
-    const node = this.nodesById.get(nodeId)
-    if (!node || this.destroyed) return
-    node.fx = node.x
-    node.fy = node.y
-    this.alphaTarget = DRAG_ALPHA_TARGET
+    const idx = this.nodeIndexById.get(nodeId)
+    if (idx === undefined || this.destroyed) return
+    this.kernel.fx[idx] = this.kernel.x[idx]
+    this.kernel.fy[idx] = this.kernel.y[idx]
+    this.kernel.alphaTarget = DRAG_ALPHA_TARGET
     this.reheat(DRAG_ALPHA_TARGET)
   }
 
   dragTo(nodeId: string, x: number, y: number): void {
-    const node = this.nodesById.get(nodeId)
-    if (!node || this.destroyed) return
-    node.fx = x
-    node.fy = y
+    const idx = this.nodeIndexById.get(nodeId)
+    if (idx === undefined || this.destroyed) return
+    this.kernel.fx[idx] = sanitizeCoordinate(x)
+    this.kernel.fy[idx] = sanitizeCoordinate(y)
   }
 
   /**
@@ -258,54 +351,61 @@ export class GraphPhysics {
    * one stays where it is, so a click on a pinned node does not free it.
    */
   release(nodeId: string): void {
-    const node = this.nodesById.get(nodeId)
-    if (!node || this.destroyed) return
-    if (!node.pinned) {
-      node.fx = null
-      node.fy = null
+    const idx = this.nodeIndexById.get(nodeId)
+    if (idx === undefined || this.destroyed) return
+    if (this.pinnedFlags[idx] === 0) {
+      this.kernel.fx[idx] = Number.NaN
+      this.kernel.fy[idx] = Number.NaN
     }
-    this.alphaTarget = 0
+    this.kernel.alphaTarget = 0
   }
 
   /** End a drag with the node fixed where it was dropped. */
   pin(nodeId: string): void {
-    const node = this.nodesById.get(nodeId)
-    if (!node || this.destroyed) return
-    node.pinned = true
-    node.fx = node.fx ?? node.x
-    node.fy = node.fy ?? node.y
-    node.x = node.fx
-    node.y = node.fy
-    node.vx = 0
-    node.vy = 0
-    this.alphaTarget = 0
-    this.setPinnedAttribute(node.id, true)
+    const idx = this.nodeIndexById.get(nodeId)
+    if (idx === undefined || this.destroyed) return
+    const k = this.kernel
+    const px = Number.isNaN(k.fx[idx]) ? k.x[idx] : k.fx[idx]
+    const py = Number.isNaN(k.fy[idx]) ? k.y[idx] : k.fy[idx]
+    this.pinnedFlags[idx] = 1
+    k.fx[idx] = px
+    k.fy[idx] = py
+    k.x[idx] = px
+    k.y[idx] = py
+    k.vx[idx] = 0
+    k.vy[idx] = 0
+    k.alphaTarget = 0
+    this.setPinnedAttribute(nodeId, true)
   }
 
   unpin(nodeId: string): void {
-    const node = this.nodesById.get(nodeId)
-    if (!node || this.destroyed || !node.pinned) return
-    node.pinned = false
-    node.fx = null
-    node.fy = null
-    this.setPinnedAttribute(node.id, false)
+    const idx = this.nodeIndexById.get(nodeId)
+    if (idx === undefined || this.destroyed || this.pinnedFlags[idx] === 0) return
+    this.pinnedFlags[idx] = 0
+    this.kernel.fx[idx] = Number.NaN
+    this.kernel.fy[idx] = Number.NaN
+    this.setPinnedAttribute(nodeId, false)
     this.reheat()
   }
 
   /** Current positions, for saving. Pinned nodes report their held spot. */
   snapshot(): Record<string, NodePosition> {
     const positions: Record<string, NodePosition> = {}
-    for (const node of this.nodes) {
-      if (!Number.isFinite(node.x) || !Number.isFinite(node.y)) continue
-      positions[node.id] = node.pinned
-        ? { x: node.x, y: node.y, pinned: true }
-        : { x: node.x, y: node.y }
+    const k = this.kernel
+    const n = k.nodeCount
+    for (let i = 0; i < n; i++) {
+      const nx = k.x[i]
+      const ny = k.y[i]
+      if (!Number.isFinite(nx) || !Number.isFinite(ny)) continue
+      const id = this.nodeIds[i]
+      positions[id] = this.pinnedFlags[i] === 1 ? { x: nx, y: ny, pinned: true } : { x: nx, y: ny }
     }
     return positions
   }
 
   isPinned(nodeId: string): boolean {
-    return this.nodesById.get(nodeId)?.pinned ?? false
+    const idx = this.nodeIndexById.get(nodeId)
+    return idx !== undefined && this.pinnedFlags[idx] === 1
   }
 
   private setPinnedAttribute(nodeId: string, pinned: boolean): void {
@@ -316,228 +416,101 @@ export class GraphPhysics {
 
   destroy(): void {
     this.destroyed = true
-    this.nodes.length = 0
-    this.links.length = 0
+    this.nodeIds = []
+    this.nodeAttrs = []
+    this.nodeIndexById.clear()
+    this.pinnedFlags = new Uint8Array(0)
     this.linkKeys.clear()
-    this.nodesById.clear()
-    this.grid.clear()
-    this.cellPool.length = 0
-  }
-
-  /**
-   * Bin every node into a uniform grid of `cellSize`.
-   *
-   * The map and the cell arrays outlive the tick, so this is where they are
-   * reset and the only place they are: the map is emptied up front, and the
-   * pool cursor rewinds to zero so each array is truncated the moment it is
-   * handed out again. Nothing from the previous pass can survive into this one.
-   */
-  private buildGrid(cellSize: number): void {
-    this.grid.clear()
-    let pooled = 0
-
-    for (const node of this.nodes) {
-      const key = cellKey(Math.floor(node.x / cellSize), Math.floor(node.y / cellSize))
-      const occupied = this.grid.get(key)
-      if (occupied) {
-        occupied.push(node)
-        continue
-      }
-
-      let cell = this.cellPool[pooled]
-      if (cell) cell.length = 0
-      else {
-        cell = []
-        this.cellPool[pooled] = cell
-      }
-      pooled++
-      cell.push(node)
-      this.grid.set(key, cell)
-    }
+    this.kernel.destroy()
   }
 
   /** Rederive every spring from the graph's current edges. */
   private rebuildLinks(): void {
-    this.links.length = 0
+    const n = this.kernel.nodeCount
+    const degrees = new Int32Array(n)
+    const maxEdges = this.graph.size
+    const sources = new Int32Array(maxEdges)
+    const targets = new Int32Array(maxEdges)
     this.linkKeys = new Set<string>()
-    for (const node of this.nodes) node.degree = 0
 
+    let linkCount = 0
     this.graph.forEachEdge((edge) => {
-      const [sourceId, targetId] = this.graph.extremities(edge)
+      const sourceId = this.graph.source(edge)
+      const targetId = this.graph.target(edge)
       // Self-loops collapse to a zero-length spring and blow the solver up.
       if (sourceId === targetId) return
-      const source = this.nodesById.get(sourceId)
-      const target = this.nodesById.get(targetId)
-      if (!source || !target) return
-      source.degree++
-      target.degree++
+      const s = this.nodeIndexById.get(sourceId)
+      const t = this.nodeIndexById.get(targetId)
+      if (s === undefined || t === undefined) return
+      degrees[s]++
+      degrees[t]++
       this.linkKeys.add(edge)
-      this.links.push({ source, target, strength: 0, bias: 0 })
+      sources[linkCount] = s
+      targets[linkCount] = t
+      linkCount++
     })
 
-    for (const link of this.links) {
-      const total = link.source.degree + link.target.degree
-      link.strength = 1 / Math.min(link.source.degree, link.target.degree)
-      link.bias = total === 0 ? 0.5 : link.source.degree / total
+    const linkSource = linkCount === maxEdges ? sources : sources.subarray(0, linkCount)
+    const linkTarget = linkCount === maxEdges ? targets : targets.subarray(0, linkCount)
+    const linkStrength = new Float64Array(linkCount)
+    const linkBias = new Float64Array(linkCount)
+
+    for (let i = 0; i < linkCount; i++) {
+      const ds = degrees[linkSource[i]]
+      const dt = degrees[linkTarget[i]]
+      const total = ds + dt
+      linkStrength[i] = 1 / (ds < dt ? ds : dt)
+      linkBias[i] = total === 0 ? 0.5 : ds / total
     }
-  }
 
-  /** Springs pulling each linked pair toward `linkDistance`. */
-  private applyLinks(): void {
-    const { linkDistance } = this.settings
-    for (const link of this.links) {
-      const { source, target } = link
-      const dx = target.x + target.vx - source.x - source.vx
-      const dy = target.y + target.vy - source.y - source.vy
-      const distance = Math.hypot(dx, dy) || 1e-6
-      const push = ((distance - linkDistance) / distance) * this.alphaValue * link.strength
-      const fx = dx * push
-      const fy = dy * push
-
-      target.vx -= fx * link.bias
-      target.vy -= fy * link.bias
-      source.vx += fx * (1 - link.bias)
-      source.vy += fy * (1 - link.bias)
-    }
-  }
-
-  /**
-   * Inverse-square repulsion between nearby nodes. A uniform grid sized to the
-   * cutoff keeps each node comparing against a handful of neighbours.
-   */
-  private applyRepulsion(): void {
-    const { chargeStrength } = this.settings
-    const cutoff = this.cutoff
-    const cutoffSquared = cutoff * cutoff
-    this.buildGrid(cutoff)
-
-    for (const node of this.nodes) {
-      const cellX = Math.floor(node.x / cutoff)
-      const cellY = Math.floor(node.y / cutoff)
-
-      for (let ox = -1; ox <= 1; ox++) {
-        for (let oy = -1; oy <= 1; oy++) {
-          const cell = this.grid.get(cellKey(cellX + ox, cellY + oy))
-          if (!cell) continue
-
-          for (const other of cell) {
-            if (other === node) continue
-            let dx = other.x - node.x
-            let dy = other.y - node.y
-            let distanceSquared = dx * dx + dy * dy
-            if (distanceSquared > cutoffSquared) continue
-
-            if (distanceSquared === 0) {
-              // Deterministic nudge so coincident nodes still separate.
-              dx = 1e-3
-              dy = 1e-3
-              distanceSquared = dx * dx + dy * dy
-            }
-
-            const push = (chargeStrength * this.alphaValue) / distanceSquared
-            node.vx += dx * push
-            node.vy += dy * push
-          }
-        }
-      }
-    }
-  }
-
-  /** Weak pull toward the origin so the graph stays a graph and not a diaspora. */
-  private applyCentering(): void {
-    const pull = this.settings.centeringStrength * this.alphaValue
-    for (const node of this.nodes) {
-      node.vx -= node.x * pull
-      node.vy -= node.y * pull
-    }
-  }
-
-  private integrate(): void {
-    const friction = 1 - this.settings.velocityDecay
-    for (const node of this.nodes) {
-      if (node.fx !== null) {
-        node.x = node.fx
-        node.vx = 0
-      } else {
-        node.vx *= friction
-        node.x += node.vx
-      }
-
-      if (node.fy !== null) {
-        node.y = node.fy
-        node.vy = 0
-      } else {
-        node.vy *= friction
-        node.y += node.vy
-      }
-    }
-  }
-
-  /** Position-based separation so node discs never overlap — the "cell" packing. */
-  private applyCollision(): void {
-    let maxRadius = 0
-    for (const node of this.nodes) maxRadius = Math.max(maxRadius, node.radius)
-    const cellSize = Math.max(maxRadius * 2, 1)
-    this.buildGrid(cellSize)
-
-    for (const node of this.nodes) {
-      const cellX = Math.floor(node.x / cellSize)
-      const cellY = Math.floor(node.y / cellSize)
-
-      for (let ox = -1; ox <= 1; ox++) {
-        for (let oy = -1; oy <= 1; oy++) {
-          const cell = this.grid.get(cellKey(cellX + ox, cellY + oy))
-          if (!cell) continue
-
-          for (const other of cell) {
-            if (other === node || other.id <= node.id) continue
-            const minimum = node.radius + other.radius
-            let dx = other.x - node.x
-            let dy = other.y - node.y
-            let distance = Math.hypot(dx, dy)
-            if (distance >= minimum) continue
-
-            if (distance === 0) {
-              dx = 1e-3
-              dy = 1e-3
-              distance = Math.hypot(dx, dy)
-            }
-
-            const overlap = ((minimum - distance) / distance) * 0.5
-            const shiftX = dx * overlap
-            const shiftY = dy * overlap
-
-            if (other.fx === null) other.x += shiftX
-            if (other.fy === null) other.y += shiftY
-            if (node.fx === null) node.x -= shiftX
-            if (node.fy === null) node.y -= shiftY
-          }
-        }
-      }
-    }
+    this.kernel.linkCount = linkCount
+    this.kernel.linkSource = linkSource
+    this.kernel.linkTarget = linkTarget
+    this.kernel.linkStrength = linkStrength
+    this.kernel.linkBias = linkBias
   }
 
   /**
    * Publish this tick's positions onto the graph, without announcing them.
    *
-   * `setNodeAttribute` emits a `nodeAttributesUpdated` per axis — two graphology
-   * events per node per frame. Sigma is the only subscriber (`bindGraphHandlers`),
-   * and all its handler does for a moved node is re-run the node reducer and
-   * schedule a partial refresh. Neither is needed here: the caller refreshes
-   * sigma itself immediately after every tick, and sigma's indexation pass reads
-   * x/y straight back off the graph for every node, so the frame is painted from
-   * these exact values either way. Writing into the node's live attribute object
-   * skips the announcement and keeps the value identical to the bit.
-   *
-   * Only nodes this simulation owns are touched, so anything added to the graph
-   * after construction keeps whatever position put it there.
+   * Writing into each node's live attribute object skips `setNodeAttribute`'s
+   * per-axis `nodeAttributesUpdated` events (2N events/frame) while keeping the
+   * values readable via `getNodeAttribute` and Sigma's indexation pass.
    */
   private syncPositions(): void {
-    for (const node of this.nodes) {
-      if (!this.graph.hasNode(node.id)) continue
-      const attributes = this.graph.getNodeAttributes(node.id)
-      attributes.x = node.x
-      attributes.y = node.y
+    const graph = this.graph
+    const ids = this.nodeIds
+    const x = this.kernel.x
+    const y = this.kernel.y
+    const n = this.kernel.nodeCount
+
+    // For small graphs (e.g. LocalGraphPanel, which calls `replaceNodeAttributes`
+    // on attribute-only refetches), look up live attribute objects directly.
+    if (n <= 256) {
+      for (let i = 0; i < n; i++) {
+        const id = ids[i]
+        if (!graph.hasNode(id)) continue
+        const attributes = graph.getNodeAttributes(id)
+        attributes.x = x[i]
+        attributes.y = y[i]
+      }
+      return
+    }
+
+    // For large graphs, write directly into cached live attribute references.
+    // Canary on node 0 catches bulk attribute replacements if any caller ever swaps them.
+    const nodeAttrs = this.nodeAttrs
+    if (graph.hasNode(ids[0]) && graph.getNodeAttributes(ids[0]) !== nodeAttrs[0]) {
+      for (let i = 0; i < n; i++) {
+        const id = ids[i]
+        if (graph.hasNode(id)) nodeAttrs[i] = graph.getNodeAttributes(id)
+      }
+    }
+
+    for (let i = 0; i < n; i++) {
+      const attributes = nodeAttrs[i]
+      attributes.x = x[i]
+      attributes.y = y[i]
     }
   }
 }

@@ -7,6 +7,8 @@ import {
   collectFolderPaths,
   filterCanvasTree,
   flattenVisible,
+  folderCanvasCounts,
+  folderCanvasCountsWithOwned,
   canDrop,
   folderSubtreeDepth,
   rewriteExpandedFolderPaths,
@@ -465,5 +467,44 @@ describe('uniqueFolderName', () => {
     // `Untitled Folder` beside `untitled folder` is a collision the store
     // refuses, so the UI must not offer the name.
     expect(uniqueFolderName('Untitled Folder', ['untitled folder'])).toBe('Untitled Folder 2')
+  })
+})
+
+describe('folderCanvasCountsWithOwned', () => {
+  it('matches rebuilding the full tree with owned canvases across case and Unicode forms', () => {
+    const visibleCanvases = [
+      canvas('c1', 'Alpha', 'Work'),
+      canvas('c2', 'Beta', 'Work/Q3'),
+      canvas('c3', 'Gamma', 'Yağmur'.normalize('NFC'))
+    ]
+    const ownedCanvases: CanvasSummary[] = [
+      { ...canvas('o1', 'NoteBoard', 'work'), ownerNoteId: 'n1' },
+      { ...canvas('o2', 'DeepBoard', 'work/q3/sub'), ownerNoteId: 'n2' },
+      { ...canvas('o3', 'EmptyHolder', 'Empty'), ownerNoteId: 'n3' },
+      { ...canvas('o4', 'UnicodeBoard', 'YAĞMUR'.normalize('NFD')), ownerNoteId: 'n4' },
+      { ...canvas('o5', 'RootOwned', null), ownerNoteId: 'n5' },
+      { ...canvas('o6', 'UnshownFolder', 'HiddenOnly'), ownerNoteId: 'n6' }
+    ]
+    const folders = [
+      folder('Work'),
+      folder('Work/Q3'),
+      folder('Empty'),
+      folder('Yağmur'.normalize('NFC'))
+    ]
+
+    const visibleTree = buildCanvasTree(visibleCanvases, folders)
+    const fastCounts = folderCanvasCountsWithOwned(visibleTree, ownedCanvases)
+    const rebuiltCounts = folderCanvasCounts(
+      buildCanvasTree([...visibleCanvases, ...ownedCanvases], folders)
+    )
+
+    for (const [path, count] of fastCounts) {
+      expect(count).toBe(rebuiltCounts.get(path))
+    }
+    expect(fastCounts.get('Work')).toBe(4)
+    expect(fastCounts.get('Work/Q3')).toBe(2)
+    expect(fastCounts.get('Empty')).toBe(1)
+    expect(fastCounts.get('Yağmur'.normalize('NFC'))).toBe(2)
+    expect(fastCounts.has('HiddenOnly')).toBe(false)
   })
 })

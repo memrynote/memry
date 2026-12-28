@@ -127,15 +127,17 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				App/AppLink.swift,
+				Design/HugeIconArchive.swift,
 				Design/HugeIcons.swift,
 				Design/MemryMark.swift,
+				Design/SVGPathParser.swift,
 				Design/StoredIconView.swift,
 				Design/ThisDevice.swift,
 				Design/Tokens.swift,
 				"Design/Tokens+Calendar.swift",
 				"Design/Tokens+IconColors.swift",
 				"Design/Tokens+Journal.swift",
-				Resources/hugeicons.json.zlib,
+				Resources/hugeicons.bin,
 			);
 			target = F0000006 /* MemryWidgets */;
 		};

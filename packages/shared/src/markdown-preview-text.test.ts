@@ -70,4 +70,47 @@ describe('markdownPreviewText', () => {
     expect(text!.length).toBeLessThanOrEqual(41)
     expect(markdownPreviewText('---\n```js\nx\n```\n<!-- only -->')).toBeNull()
   })
+
+  it('handles unclosed frontmatter, CRLF line endings, frontmatter-only docs, and tilde fences', () => {
+    // Unclosed frontmatter keeps body text (leading `---` is dropped as a thematic break).
+    expect(markdownPreviewText('---\ntitle: Unclosed\nBody line')).toBe('title: Unclosed Body line')
+
+    // CRLF frontmatter with whitespace-padded delimiters and `----` inside frontmatter.
+    expect(
+      markdownPreviewText('  ---  \r\ntitle: CRLF\r\n----\r\n  ---  \r\nFirst line\r\nSecond line')
+    ).toBe('First line Second line')
+
+    // Frontmatter ending at EOF with no trailing newline produces null.
+    expect(markdownPreviewText('---\ntitle: Only\n---')).toBeNull()
+
+    // Tilde fences are skipped just like backtick fences.
+    expect(markdownPreviewText('Before\n~~~\nconst hidden = 1\n~~~\nAfter')).toBe('Before After')
+  })
+
+  it('preserves exact maxLength boundaries, surrogate pairs, and exits early on huge notes', () => {
+    // Exact fit (no ellipsis) vs 1 char over (ellipsis).
+    expect(markdownPreviewText('a'.repeat(20), 20)).toBe('a'.repeat(20))
+    expect(markdownPreviewText(`${'a'.repeat(19)}\nb`, 20)).toBe(`${'a'.repeat(19)}…`)
+    expect(markdownPreviewText(`${'a'.repeat(18)}\nb`, 20)).toBe(`${'a'.repeat(18)} b`)
+
+    // Emoji / surrogate pairs and non-Latin text remain intact when within limit.
+    expect(markdownPreviewText('Hello 🚀👨‍👩‍👧‍👦 日本語 مرحبا', 100)).toBe('Hello 🚀👨‍👩‍👧‍👦 日本語 مرحبا')
+
+    // Blank-line-heavy document followed by content still finds the opening text.
+    expect(markdownPreviewText(`${'\n'.repeat(200)}Opening line\n\nSecond line`)).toBe(
+      'Opening line Second line'
+    )
+
+    // 5,000-line note produces the exact opening preview without scanning all 5,000 lines.
+    const opening = 'First paragraph of a very large note with **bold** and [[Link|display]].'
+    const filler = Array.from({ length: 5000 }, (_, i) => `Filler line ${i} with text.`).join('\n')
+    const huge = `---\ntitle: Large\n---\n\n${opening}\n${filler}`
+    const preview = markdownPreviewText(huge, 80)
+    expect(preview).not.toBeNull()
+    expect(preview!.startsWith('First paragraph of a very large note with bold and display.')).toBe(
+      true
+    )
+    expect(preview!.endsWith('…')).toBe(true)
+    expect(preview!.length).toBeLessThanOrEqual(81)
+  })
 })

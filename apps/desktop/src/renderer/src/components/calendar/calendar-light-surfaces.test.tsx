@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createWrapper } from '@tests/utils/render'
 import { CalendarSidebar } from './calendar-sidebar'
 import { CalendarToolbar } from './calendar-toolbar'
 import { getSubLabel } from './calendar-toolbar-utils'
@@ -10,8 +11,9 @@ import { GlobalDayPanel } from '@/components/day-panel/global-day-panel'
 const dayPanel = vi.hoisted(() => ({
   isOpen: true,
   selectedDate: '2026-05-10',
-  width: 360,
   isResizing: false,
+  getWidth: vi.fn(() => 360),
+  subscribeWidth: vi.fn(() => () => {}),
   setDate: vi.fn(),
   setWidth: vi.fn(),
   setIsResizing: vi.fn()
@@ -45,6 +47,7 @@ vi.mock('@/contexts/day-panel-context', () => ({
 }))
 
 vi.mock('@/contexts/tabs', () => ({
+  useTabActions: () => ({ openTab: tabs.openTab }),
   useTabs: () => ({ openTab: tabs.openTab }),
   useActiveTab: () => tabs.activeTab
 }))
@@ -136,7 +139,7 @@ describe('calendar lightweight surfaces', () => {
     vi.clearAllMocks()
     dayPanel.isOpen = true
     dayPanel.selectedDate = '2026-05-10'
-    dayPanel.width = 360
+    dayPanel.getWidth.mockReturnValue(360)
     dayPanel.isResizing = false
     tabs.activeTab = { type: 'journal' }
     calendarPreferences.settings = { dayCellClickBehavior: 'journal' }
@@ -247,7 +250,7 @@ describe('calendar lightweight surfaces', () => {
   it('routes global day panel date picks and resizes the panel rail', async () => {
     const user = userEvent.setup()
 
-    render(<GlobalDayPanel />)
+    render(<GlobalDayPanel />, { wrapper: createWrapper() })
 
     expect(screen.getByTestId('day-panel-calendar')).toHaveTextContent('activity:yes')
     await user.click(screen.getByRole('button', { name: 'select panel date' }))

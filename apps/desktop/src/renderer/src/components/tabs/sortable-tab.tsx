@@ -3,6 +3,7 @@
  * Wrapper that enables drag-to-reorder functionality for tabs
  */
 
+import { memo } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { Tab } from '@/contexts/tabs/types'
@@ -20,10 +21,7 @@ interface SortableTabProps {
   isActive: boolean
 }
 
-/**
- * Sortable wrapper for RegularTab with dnd-kit integration and context menu
- */
-export const SortableTab = ({ tab, groupId, isActive }: SortableTabProps): React.JSX.Element => {
+const SortableTabComponent = ({ tab, groupId, isActive }: SortableTabProps): React.JSX.Element => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } =
     useSortable({
       id: tab.id,
@@ -65,7 +63,7 @@ export const SortableTab = ({ tab, groupId, isActive }: SortableTabProps): React
         {...attributes}
         {...listeners}
       >
-        <TabHoverPreview tab={tab}>
+        <TabHoverPreview tab={tab} disabled={isDragging}>
           <RegularTab
             tab={tab}
             groupId={groupId}
@@ -80,5 +78,28 @@ export const SortableTab = ({ tab, groupId, isActive }: SortableTabProps): React
     </TabContextMenu>
   )
 }
+
+export const SortableTab = memo(SortableTabComponent, (prevProps, nextProps) => {
+  if (prevProps.groupId !== nextProps.groupId) return false
+  if (prevProps.isActive !== nextProps.isActive) return false
+
+  const prevTab = prevProps.tab
+  const nextTab = nextProps.tab
+  if (prevTab === nextTab) return true
+  return (
+    prevTab.id === nextTab.id &&
+    prevTab.title === nextTab.title &&
+    prevTab.type === nextTab.type &&
+    prevTab.path === nextTab.path &&
+    prevTab.entityId === nextTab.entityId &&
+    prevTab.icon === nextTab.icon &&
+    prevTab.emoji === nextTab.emoji &&
+    prevTab.iconColor === nextTab.iconColor &&
+    prevTab.isPreview === nextTab.isPreview &&
+    prevTab.isModified === nextTab.isModified &&
+    prevTab.isPinned === nextTab.isPinned &&
+    prevTab.isDeleted === nextTab.isDeleted
+  )
+})
 
 export default SortableTab

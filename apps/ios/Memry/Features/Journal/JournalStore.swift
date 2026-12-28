@@ -33,6 +33,27 @@ struct JournalVaultContext {
     let metadataWriter: (any NoteMetadataWriting)?
     let search: (any VaultSearching)?
     let noteTasks: (any NoteTaskWriting)?
+    let linkIndexStore: VaultLinkIndexStore?
+
+    init(
+        reader: any NotesReading,
+        filler: (any VaultFilling)?,
+        writer: (any NotesWriting)?,
+        editor: (any BlockEditing)?,
+        metadataWriter: (any NoteMetadataWriting)?,
+        search: (any VaultSearching)?,
+        noteTasks: (any NoteTaskWriting)?,
+        linkIndexStore: VaultLinkIndexStore? = nil
+    ) {
+        self.reader = reader
+        self.filler = filler
+        self.writer = writer
+        self.editor = editor
+        self.metadataWriter = metadataWriter
+        self.search = search
+        self.noteTasks = noteTasks
+        self.linkIndexStore = linkIndexStore
+    }
 }
 
 @MainActor
@@ -57,6 +78,20 @@ final class JournalStore {
     /// moves no record, so the pass pulls no body for it; the shown day
     /// pulls its own on this signal (JP040 external updates).
     private(set) var syncPasses = 0
+
+    // MARK: Active-window leases & freshness stamps
+
+    @ObservationIgnored var activeDayLeases: [UUID: Set<String>] = [:]
+    @ObservationIgnored var activeMonthLeases: [UUID: Set<String>] = [:]
+    @ObservationIgnored var activeYearLeases: [UUID: Set<Int64>] = [:]
+    @ObservationIgnored var activeReminderLeases: [UUID: Set<String>] = [:]
+    @ObservationIgnored var lastLoadedDay: String?
+    @ObservationIgnored var lastLoadedMonth: String?
+    @ObservationIgnored var lastLoadedYear: Int64?
+    @ObservationIgnored var lastLoadedReminder: String?
+    @ObservationIgnored private var monthStamps: [String: (generation: Int, today: String)] = [:]
+    @ObservationIgnored private var yearStamps: [Int64: (generation: Int, today: String)] = [:]
+    @ObservationIgnored var writeSequence = 0
 
     // MARK: State
 
@@ -96,6 +131,7 @@ final class JournalStore {
         do {
             let day = try await executor.run { try core.day(date: date) }
             days[date] = .some(day)
+            lastLoadedDay = date
             return day
         } catch {
             guard !Task.isCancelled else { return nil }
@@ -119,11 +155,15 @@ final class JournalStore {
     func loadMonth(year: Int, month: Int) async -> JournalMonthRecord? {
         let core = core
         let today = today
+        let stampGeneration = generation
         do {
             let record = try await executor.run {
                 try core.month(year: Int64(year), month: UInt32(month), today: today)
             }
-            months[Self.monthKey(year: year, month: month)] = record
+            let key = Self.monthKey(year: year, month: month)
+            months[key] = record
+            monthStamps[key] = (stampGeneration, today)
+            lastLoadedMonth = key
             streak = record.streak
             return record
         } catch {
@@ -133,14 +173,33 @@ final class JournalStore {
         }
     }
 
+    /// Reads a month only if it is absent or stale for the current generation/day,
+    /// avoiding a duplicate `.task(id: reloadKey)` query right after `refresh()`
+    /// or `afterWrite()` already refreshed it.
+    @discardableResult
+    func loadMonthIfNeeded(year: Int, month: Int) async -> JournalMonthRecord? {
+        let key = Self.monthKey(year: year, month: month)
+        if let cached = months[key],
+           let stamp = monthStamps[key],
+           stamp.generation == generation,
+           stamp.today == today {
+            return cached
+        }
+        return await loadMonth(year: year, month: month)
+    }
+
     /// Reads a year's twelve cards and totals.
     @discardableResult
     func loadYear(_ year: Int) async -> JournalYearRecord? {
         let core = core
         let today = today
+        let stampGeneration = generation
         do {
             let record = try await executor.run { try core.year(year: Int64(year), today: today) }
-            years[Int64(year)] = record
+            let key = Int64(year)
+            years[key] = record
+            yearStamps[key] = (stampGeneration, today)
+            lastLoadedYear = key
             streak = record.streak
             return record
         } catch {
@@ -148,6 +207,19 @@ final class JournalStore {
             report(error)
             return nil
         }
+    }
+
+    /// Reads a year only if absent or stale for the current generation/day.
+    @discardableResult
+    func loadYearIfNeeded(_ year: Int) async -> JournalYearRecord? {
+        let key = Int64(year)
+        if let cached = years[key],
+           let stamp = yearStamps[key],
+           stamp.generation == generation,
+           stamp.today == today {
+            return cached
+        }
+        return await loadYear(year)
     }
 
     /// The streak counted from the local today (D3).
@@ -162,6 +234,7 @@ final class JournalStore {
         let core = core
         if let list = await read({ _ in try core.reminders(date: date) }) {
             reminders[date] = list
+            lastLoadedReminder = date
         }
     }
 
@@ -179,22 +252,46 @@ final class JournalStore {
         String(format: "%04d-%02d", year, month)
     }
 
-    /// Re-reads everything a screen has shown (after a sync pass or a write
-    /// made elsewhere). Days stay keyed, so an open page updates in place.
-    func refresh() async {
-        for date in days.keys { await loadDay(date) }
-        for key in months.keys {
-            let (year, month) = JournalDates.yearMonth(key + "-01")
-            await loadMonth(year: year, month: month)
-        }
-        for year in years.keys { await loadYear(Int(year)) }
-        for date in reminders.keys { await loadReminders(date) }
-        if settings != nil { await loadSettings() }
+    func bumpGeneration() {
         generation += 1
     }
 
-    /// A sync pass finished: re-read what is loaded and tell the shown day.
+    func applyRefreshBatch(_ batch: JournalRefreshBatch, keeping targets: JournalRefreshTargets, today: String) {
+        evictInactive(keeping: targets)
+        for (date, record) in batch.days where targets.days.contains(date) { days[date] = record }
+        for (key, record) in batch.months where targets.months.contains(key) { months[key] = record }
+        for (year, record) in batch.years where targets.years.contains(year) { years[year] = record }
+        for (date, list) in batch.reminders where targets.reminders.contains(date) { reminders[date] = list }
+        if let streak = batch.streak { self.streak = streak }
+        if let settings = batch.settings { self.settings = settings }
+
+        generation += 1
+        for key in batch.months.keys where targets.months.contains(key) {
+            monthStamps[key] = (generation, today)
+        }
+        for year in batch.years.keys where targets.years.contains(year) {
+            yearStamps[year] = (generation, today)
+        }
+        if let error = batch.firstError { report(error) }
+    }
+
+    func evictInactive(keeping targets: JournalRefreshTargets) {
+        for key in Array(days.keys) where !targets.days.contains(key) { days.removeValue(forKey: key) }
+        for key in Array(months.keys) where !targets.months.contains(key) {
+            months.removeValue(forKey: key)
+            monthStamps.removeValue(forKey: key)
+        }
+        for key in Array(years.keys) where !targets.years.contains(key) {
+            years.removeValue(forKey: key)
+            yearStamps.removeValue(forKey: key)
+        }
+        for key in Array(reminders.keys) where !targets.reminders.contains(key) { reminders.removeValue(forKey: key) }
+    }
+
+    /// A sync pass finished: invalidate shared note links, re-read active keys,
+    /// and tell the shown day.
     func syncFinished() async {
+        context?.linkIndexStore?.invalidate()
         await refresh()
         syncPasses += 1
     }
@@ -210,9 +307,17 @@ final class JournalStore {
         let core = core
         do {
             let value = try await executor.run { try work(core) }
+            writeSequence += 1
             failure = nil
-            if let date { await afterWrite(date) }
+            var refreshed: (month: String?, year: Int64?) = (nil, nil)
+            if let date { refreshed = await afterWrite(date) }
             generation += 1
+            if let monthKey = refreshed.month, let stamp = monthStamps[monthKey] {
+                monthStamps[monthKey] = (generation, stamp.today)
+            }
+            if let yearKey = refreshed.year, let stamp = yearStamps[yearKey] {
+                yearStamps[yearKey] = (generation, stamp.today)
+            }
             requestSync?()
             return value
         } catch {
@@ -241,14 +346,20 @@ final class JournalStore {
 
     /// What a write to `date` changes on screen: the day, its month, its year
     /// and the streak, when those were being shown.
-    private func afterWrite(_ date: String) async {
+    private func afterWrite(_ date: String) async -> (month: String?, year: Int64?) {
         await loadDay(date)
         let (year, month) = JournalDates.yearMonth(date)
-        if months[Self.monthKey(year: year, month: month)] != nil {
-            await loadMonth(year: year, month: month)
+        let monthKey = Self.monthKey(year: year, month: month)
+        var refreshedMonth: String?
+        if months[monthKey] != nil, await loadMonth(year: year, month: month) != nil {
+            refreshedMonth = monthKey
         }
-        if years[Int64(year)] != nil { await loadYear(year) }
+        var refreshedYear: Int64?
+        if years[Int64(year)] != nil, await loadYear(year) != nil {
+            refreshedYear = Int64(year)
+        }
         if reminders[date] != nil { await loadReminders(date) }
+        return (refreshedMonth, refreshedYear)
     }
 
     // MARK: Errors

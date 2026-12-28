@@ -82,7 +82,7 @@ export default defineConfig({
     // Extension build output (WXT).
     '**/.wxt/**',
     '**/.output/**',
-    // Swift app: the JS under it is generated bundles (editor, article-extract).
+    // Swift app: the JS under it is generated bundles (block-render, whiteboard).
     'apps/ios/**',
     // apps/raycast is its own npm package; its `@raycast/api` types resolve only after `npm ci` in
     // that folder, and type-aware rules misfire on the unresolved types (#7720). Raycast CI lints it

@@ -80,7 +80,7 @@ describe('CategoryBlock', () => {
     await userEvent.clear(input)
     await userEvent.type(input, 'Job{Enter}')
 
-    expect(onRename).toHaveBeenCalledWith('Job')
+    expect(onRename).toHaveBeenCalledWith('cat-1', 'Job')
   })
 
   it('warns that tags survive before deleting', async () => {
@@ -92,7 +92,7 @@ describe('CategoryBlock', () => {
 
     expect(await screen.findByText(/tags will move to uncategorized/i)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /^delete$/i }))
-    expect(onDelete).toHaveBeenCalled()
+    expect(onDelete).toHaveBeenCalledWith('cat-1')
   })
 
   it('exposes a drag handle on a real category', () => {

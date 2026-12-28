@@ -133,36 +133,18 @@ impl AuthSession {
             }),
         }
     }
+}
 
+#[uniffi::export]
+impl AuthSession {
     /// Drops a first-device setup that has a setup token and no device yet
     /// (`SetupPending` or `SetupExpired`), so the user can sign in again
     /// without a restart. Only the setup token goes: the device key and any
     /// master key stay. It walks the drawn edges, `SetupTokenExpired` then
-    /// `SetupNotRenewable`, rather than adding one. Rust-only.
+    /// `SetupNotRenewable`, rather than adding one.
     pub fn abandon_setup(&self) -> Result<AuthState, AuthError> {
         let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
         self.abandon_pending_setup(&mut pending)
-    }
-
-    fn abandon_pending_setup(&self, pending: &mut PendingSignIn) -> Result<AuthState, AuthError> {
-        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        let expired = match *state {
-            AuthState::SetupPending => super::transition(&state, &AuthEvent::SetupTokenExpired),
-            AuthState::SetupExpired => Some(AuthState::SetupExpired),
-            _ => None,
-        };
-        let Some(next) =
-            expired.and_then(|expired| self.next_state(&expired, &AuthEvent::SetupNotRenewable))
-        else {
-            return Err(AuthError::InvalidState {
-                action: "abandon a setup".to_string(),
-                state: state_name(&state),
-            });
-        };
-        self.store.delete(SecureStoreKey::SetupToken)?;
-        *pending = PendingSignIn::default();
-        *state = next.clone();
-        Ok(next)
     }
 
     /// The code screen stays open through setup. Back discards the email attempt, not
@@ -183,6 +165,29 @@ impl AuthSession {
                 state: state_name(&state),
             }),
         }
+    }
+}
+
+impl AuthSession {
+    fn abandon_pending_setup(&self, pending: &mut PendingSignIn) -> Result<AuthState, AuthError> {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let expired = match *state {
+            AuthState::SetupPending => super::transition(&state, &AuthEvent::SetupTokenExpired),
+            AuthState::SetupExpired => Some(AuthState::SetupExpired),
+            _ => None,
+        };
+        let Some(next) =
+            expired.and_then(|expired| self.next_state(&expired, &AuthEvent::SetupNotRenewable))
+        else {
+            return Err(AuthError::InvalidState {
+                action: "abandon a setup".to_string(),
+                state: state_name(&state),
+            });
+        };
+        self.store.delete(SecureStoreKey::SetupToken)?;
+        *pending = PendingSignIn::default();
+        *state = next.clone();
+        Ok(next)
     }
 
     /// The edge is checked before anything is cleared. An attempt still waiting
@@ -264,6 +269,7 @@ impl AuthSession {
         .into_iter()
         .filter_map(|key| self.store.delete(key).err().map(|error| (key, error)))
         .collect();
+        self.tokens.invalidate_access_token_cache();
         if kept.is_empty() {
             self.sign_out_marker.store_cleared();
         } else {

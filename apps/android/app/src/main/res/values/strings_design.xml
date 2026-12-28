@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Back</string>
+    <string name="design_continue_with_google">Continue with Google</string>
+    <string name="design_or">OR</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Icon</string>
+    <string name="design_emoji_remove">Remove</string>
+    <string name="design_emoji_search_placeholder">Search emoji</string>
+    <string name="design_emoji_clear_search">Clear search</string>
+    <string name="design_emoji_no_results">No emoji match \u201C%1$s\u201D.</string>
+    <string name="design_emoji_category_people">Smileys &amp; people</string>
+    <string name="design_emoji_category_nature">Animals &amp; nature</string>
+    <string name="design_emoji_category_foods">Food &amp; drink</string>
+    <string name="design_emoji_category_activity">Activity</string>
+    <string name="design_emoji_category_places">Travel &amp; places</string>
+    <string name="design_emoji_category_objects">Objects</string>
+    <string name="design_emoji_category_symbols">Symbols</string>
+    <string name="design_emoji_category_flags">Flags</string>
+    <string name="design_undo">Undo</string>
+    <string name="design_done">Done</string>
+    <string name="design_icon_tab_emoji">Emoji</string>
+    <string name="design_icon_tab_icons">Icons</string>
+    <string name="design_icon_search_placeholder">Search icons</string>
+    <string name="design_icon_no_results">No icons match \u201C%1$s\u201D.</string>
+    <string name="design_icon_background_title">Background color</string>
+    <string name="design_icon_change_background">Change background color</string>
+    <string name="design_icon_remove">Remove icon</string>
+    <string name="design_icon_color_default">Default gray</string>
+    <string name="design_icon_color_coral">Coral</string>
+    <string name="design_icon_color_pink">Pink</string>
+    <string name="design_icon_color_orchid">Orchid</string>
+    <string name="design_icon_color_purple">Purple</string>
+    <string name="design_icon_color_indigo">Indigo</string>
+    <string name="design_icon_color_cobalt">Cobalt</string>
+    <string name="design_icon_color_blue">Blue</string>
+    <string name="design_icon_color_sky">Sky</string>
+    <string name="design_icon_color_cyan">Cyan</string>
+    <string name="design_icon_color_teal">Teal</string>
+    <string name="design_icon_color_emerald">Emerald</string>
+    <string name="design_icon_color_green">Green</string>
+    <string name="design_icon_color_lime">Lime</string>
+    <string name="design_icon_color_yellow">Yellow</string>
+    <string name="design_icon_color_amber">Amber</string>
+    <string name="design_icon_color_orange">Orange</string>
+    <string name="design_icon_color_red">Red</string>
+</resources>

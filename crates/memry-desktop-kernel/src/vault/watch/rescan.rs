@@ -104,15 +104,24 @@ impl Reconciler {
         // With nothing missing no add can be a rename, and the open's index walk lists adds.
         // The pass still ends with its signal: the consumer orders its own open walk after it.
         if missing.is_empty() && !with_changes {
+            let added_count = added.len();
+            drop(added);
+            drop(listed);
+            if let Some(slot) = self.open_walk.take() {
+                *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(walk);
+            }
             let event = VaultEvent::Rescanned {
                 missing: 0,
                 removed: 0,
-                added: added.len(),
+                added: added_count,
                 changed: 0,
                 removals_withheld: withheld,
             };
             self.end_pass(event, HashSet::new(), now);
             return Ok(true);
+        }
+        if !with_changes {
+            self.open_walk.take();
         }
         // Edited since indexed: a later modification time, or another size. An edit that keeps
         // both (a sync tool restoring times, a same-length change) is not seen here; reading
@@ -270,7 +279,7 @@ pub(super) struct RescanReport {
     /// The deletes it tracks, whose removals its `removed` counts.
     waiting_notes: HashSet<String>,
     /// When the last window the pass opened ends ([`Reconciler::end_pass`]).
-    due: Instant,
+    pub(super) due: Instant,
 }
 
 /// Whether `path` is inside one of the folders (vault-relative, `/`-separated).

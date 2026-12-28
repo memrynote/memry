@@ -8,6 +8,36 @@
   display: none !important;
 }
 
+/* Inverted polarity when a window hides more blocks than it shows: hide blocks
+   by default and decorate only the K visible blocks and their ancestors,
+   keeping DecorationSet mapping O(K) instead of O(N) on large source notes.
+   Direct-child combinators scope hiding to this editor's own block groups so a
+   nested portal inside a visible block keeps its own polarity. */
+.portal-window
+  .portal-window-default-hide
+  > .bn-block-group
+  > .bn-block-outer:not(.portal-window-visible):not(.portal-window-ancestor),
+.portal-window
+  .portal-window-default-hide
+  > .bn-block-group
+  > .bn-block-column-list
+  > .bn-block-column
+  > .bn-block-outer:not(.portal-window-visible):not(.portal-window-ancestor),
+.portal-window
+  :is(.portal-window-visible, .portal-window-branch)
+  > .bn-block
+  > .bn-block-group
+  > .bn-block-outer:not(.portal-window-visible):not(.portal-window-ancestor),
+.portal-window
+  :is(.portal-window-visible, .portal-window-branch)
+  > .bn-block
+  > .bn-block-group
+  > .bn-block-column-list
+  > .bn-block-column
+  > .bn-block-outer:not(.portal-window-visible):not(.portal-window-ancestor) {
+  display: none !important;
+}
+
 /* The anchor (` ^id`) that addresses a block is plumbing, not prose. */
 .portal-window .portal-window-anchor {
   color: var(--muted-foreground);

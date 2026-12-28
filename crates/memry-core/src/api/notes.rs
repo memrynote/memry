@@ -10,11 +10,12 @@
 use std::collections::HashMap;
 
 use crate::api::errors::StorageError;
-use crate::crdt::blocks::{Block, TableContent};
+use crate::crdt::blocks::{Block, InlineRun, TableContent};
 use crate::crdt::comments::ReviewComment;
 use crate::crdt::errors::CrdtError;
 use crate::domain::attachments::{self, BlockAttachment, CachedAttachment};
 use crate::domain::bookmarks::{self, BookmarkEntry};
+use crate::domain::note_bundle::{self, NoteReadBundle};
 use crate::domain::note_file::{self, NoteFile};
 use crate::domain::note_meta::{self, NoteMetadata};
 use crate::domain::note_previews::{self, NoteListDetail};
@@ -24,6 +25,7 @@ use crate::domain::reads::{
     TaskCard, TemplateSummary,
 };
 use crate::domain::wiki_suggest::{self, WikiLinkCandidates};
+use crate::domain::wiki_suggest_index;
 use crate::portal::{PortalSlice, PortalStatus, resolve_portal};
 use crate::storage::Db;
 
@@ -88,7 +90,7 @@ impl Notes {
 
     /// Tags and rendered preview runs for the detailed note list.
     pub fn list_details(&self) -> Result<Vec<NoteListDetail>, StorageError> {
-        self.db.call_blocking(|conn| note_previews::list(conn))
+        note_previews::list_from_db(&self.db)
     }
 
     /// The tasks linked to one note (N807).
@@ -187,7 +189,7 @@ impl Notes {
     /// this vault does not hold reads as `nil`.
     pub fn full_width(&self, id: String) -> Result<Option<bool>, StorageError> {
         self.db
-            .call_blocking(move |conn| notes::full_width(conn, &id))
+            .read_blocking(move |conn| notes::full_width(conn, &id))
     }
 
     /// What a `[[wiki link]]` points at: by vault path when the note half
@@ -222,9 +224,48 @@ impl Notes {
         // The closure cannot return `CrdtError`, so the inner result is carried
         // out whole and unwrapped here. Mapping it to `StorageError` on the way
         // through would collapse `Undecodable` into "storage failure".
+        let cache_id = self.db.resident_id();
         self.db
-            .read_blocking(|conn| Ok(reads::note(conn, &id)))
+            .read_blocking(move |conn| Ok(note_bundle::note(conn, cache_id, &id)))
             .map_err(CrdtError::from)?
+    }
+
+    /// One note's complete render bundle — summary, body, file, blocks, tables,
+    /// comments, metadata, bound attachments and task cards — read in one
+    /// consistent snapshot and at most one CRDT log replay.
+    ///
+    /// `nil` means "no such note", matching [`Self::read`].
+    pub fn open_bundle(&self, id: String) -> Result<Option<NoteReadBundle>, CrdtError> {
+        let cache_id = self.db.resident_id();
+        self.db
+            .read_blocking(move |conn| Ok(note_bundle::open(conn, cache_id, &id)))
+            .map_err(CrdtError::from)?
+    }
+
+    /// One block's inline runs from a live note or journal body, reusing the
+    /// resident decoded document without extracting the rest of the body.
+    pub fn block_inline(
+        &self,
+        id: String,
+        block_id: String,
+    ) -> Result<Option<Vec<InlineRun>>, CrdtError> {
+        let cache_id = self.db.resident_id();
+        self.db
+            .read_blocking(move |conn| {
+                Ok(note_bundle::block_inline(conn, cache_id, &id, &block_id))
+            })
+            .map_err(CrdtError::from)?
+    }
+
+    /// The `[[` menu's note rows for `query` over this vault's live notes, at
+    /// most `limit`, matching [`wiki_link_candidates`] without crossing the
+    /// whole vault over FFI on every keystroke.
+    pub fn wiki_link_candidates(
+        &self,
+        query: String,
+        limit: u32,
+    ) -> Result<WikiLinkCandidates, StorageError> {
+        wiki_suggest_index::candidates_from_db(&self.db, &query, limit as usize)
     }
 
     /// One note's body as blocks, for a shell that renders it rather than
@@ -239,8 +280,9 @@ impl Notes {
     /// `NoteBody.text` are two readings of one document rebuilt from one update
     /// log, and `tests/crdt_blocks.rs` holds them to the same lines.
     pub fn blocks(&self, id: String) -> Result<Option<Vec<Block>>, CrdtError> {
+        let cache_id = self.db.resident_id();
         self.db
-            .read_blocking(|conn| Ok(reads::note_blocks(conn, &id)))
+            .read_blocking(move |conn| Ok(note_bundle::note_blocks(conn, cache_id, &id)))
             .map_err(CrdtError::from)?
     }
 
@@ -273,8 +315,9 @@ impl Notes {
     /// `nil` is "there is no such table here" — no such note, or a block id
     /// that holds something else.
     pub fn table(&self, id: String, block_id: String) -> Result<Option<TableContent>, CrdtError> {
+        let cache_id = self.db.resident_id();
         self.db
-            .read_blocking(move |conn| Ok(reads::note_table(conn, &id, &block_id)))
+            .read_blocking(move |conn| Ok(note_bundle::note_table(conn, cache_id, &id, &block_id)))
             .map_err(CrdtError::from)?
     }
 
@@ -288,8 +331,9 @@ impl Notes {
     /// The offsets are into the note's flattened text and may cross blocks,
     /// so binding one to a block is the shell's job.
     pub fn comments(&self, id: String) -> Result<Vec<ReviewComment>, CrdtError> {
+        let cache_id = self.db.resident_id();
         self.db
-            .read_blocking(move |conn| Ok(reads::note_comments(conn, &id)))
+            .read_blocking(move |conn| Ok(note_bundle::note_comments(conn, cache_id, &id)))
             .map_err(CrdtError::from)?
     }
 
@@ -309,7 +353,7 @@ impl Notes {
     /// opens as a body. Fetch the bytes with `VaultSync::fetch_attachment`.
     pub fn file(&self, id: String) -> Result<Option<NoteFile>, StorageError> {
         self.db
-            .call_blocking(move |conn| note_file::for_note(conn, &id))
+            .read_blocking(move |conn| note_file::for_note(conn, &id))
     }
 
     /// What one body block's `url` points at (Q4).
@@ -330,7 +374,7 @@ impl Notes {
         url: String,
     ) -> Result<BlockAttachment, StorageError> {
         self.db
-            .call_blocking(move |conn| attachments::resolve_for_block(conn, &id, &url))
+            .read_blocking(move |conn| attachments::resolve_for_block(conn, &id, &url))
     }
 }
 

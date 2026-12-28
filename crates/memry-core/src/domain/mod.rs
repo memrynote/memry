@@ -57,6 +57,7 @@ pub mod journal;
 pub mod journal_ops;
 pub mod journal_rules;
 pub mod link_reads;
+pub mod note_bundle;
 #[cfg(feature = "vec")]
 pub mod note_embeddings;
 pub mod note_file;
@@ -82,6 +83,7 @@ pub mod property_admin;
 #[cfg(feature = "markdown")]
 pub mod property_values;
 pub mod reads;
+pub(crate) mod reads_tags;
 pub mod readwise;
 pub mod readwise_highlights;
 pub mod recently_opened;
@@ -97,6 +99,7 @@ pub mod similarity;
 pub mod sticky_draft;
 pub mod tag_admin;
 pub mod tag_body_rename;
+pub(crate) mod tag_carriers;
 pub mod tag_categories;
 pub(crate) mod tag_definition_merge;
 pub mod tag_fields;
@@ -114,6 +117,7 @@ pub mod tag_schema_refs;
 pub mod tag_views;
 pub mod tags;
 pub mod task_activity;
+pub(crate) mod task_field_holders;
 pub mod task_filter;
 pub mod task_links;
 pub mod task_merge;
@@ -136,6 +140,7 @@ pub mod vault_locks;
 #[cfg(feature = "vec")]
 pub mod voice_embeddings;
 pub mod wiki_suggest;
+pub mod wiki_suggest_index;
 pub mod wiki_target;
 #[cfg(feature = "markdown")]
 pub mod write_back;

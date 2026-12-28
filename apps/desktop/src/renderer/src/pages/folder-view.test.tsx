@@ -53,9 +53,13 @@ const mocks = vi.hoisted(() => ({
     // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- widens the mock field; tests assign other values later
     activeView: null as unknown,
     notes: [] as unknown[],
+    serverTotal: undefined as number | undefined,
+    // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- widens the mock field; tests assign summary entries later
+    summaries: {} as Record<string, unknown>,
     hasMore: false
   },
-  loadMore: vi.fn(async () => {})
+  loadMore: vi.fn(async () => {}),
+  loadAll: vi.fn(async () => [])
 }))
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -76,7 +80,11 @@ vi.mock('@/contexts/tabs', () => ({
     getActiveTab: mocks.getActiveTab
   }),
   // useOpenPage (open-preference plumbing) reads openTab from here.
-  useTabActions: () => ({ openTab: mocks.openTab }),
+  useTabActions: () => ({
+    openTab: mocks.openTab,
+    closeTab: mocks.closeTab,
+    getActiveTabSnapshot: mocks.getActiveTab
+  }),
   useActiveTab: () => mocks.activeTab,
   // The page's view name and search now live in the tab; outside a tab provider
   // the hook degrades to plain local state, which is what these tests exercise.
@@ -160,6 +168,7 @@ vi.mock('@/hooks/use-folder-view', () => ({
     },
     notes: mocks.folderState.notes,
     totalNotes: mocks.folderState.notes.length,
+    serverTotal: mocks.folderState.serverTotal ?? mocks.folderState.notes.length,
     unfilteredCount: mocks.folderState.notes.length,
     isLoading: mocks.folderState.isLoading,
     error: mocks.folderState.error,
@@ -181,7 +190,7 @@ vi.mock('@/hooks/use-folder-view', () => ({
     builtInColumns: [{ id: 'title', displayName: 'Title' }],
     formulas: [],
     formulasMap: {},
-    summaries: {},
+    summaries: mocks.folderState.summaries,
     addFormula: mocks.addFormula,
     updateFormula: mocks.updateFormula,
     deleteFormula: mocks.deleteFormula,
@@ -191,7 +200,10 @@ vi.mock('@/hooks/use-folder-view', () => ({
     updateNoteHeaderTags: mocks.updateNoteHeaderTags,
     updateNoteIcons: mocks.updateNoteIcons,
     hasMore: mocks.folderState.hasMore,
-    loadMore: mocks.loadMore
+    isFetchingMore: false,
+    notesDataUpdatedAt: 1,
+    loadMore: mocks.loadMore,
+    loadAll: mocks.loadAll
   })
 }))
 
@@ -405,7 +417,9 @@ vi.mock('@/components/folder-view/folder-table-view', () => ({
     onMoveToFolder,
     onCreateNote,
     onClearAll,
-    onSelectionChange
+    onSelectionChange,
+    hasMore,
+    onLoadMore
   }: {
     notes: Array<{ id: string; title: string }>
     onNoteOpen: (id: string) => void
@@ -421,9 +435,16 @@ vi.mock('@/components/folder-view/folder-table-view', () => ({
     onCreateNote: () => void
     onClearAll: () => void
     onSelectionChange: (selection: Set<string>) => void
+    hasMore?: boolean
+    onLoadMore?: () => void
   }) => (
     <div>
       <span>{notes[0]?.title}</span>
+      {hasMore && onLoadMore && (
+        <button type="button" onClick={onLoadMore}>
+          Load more rows
+        </button>
+      )}
       <button type="button" onClick={() => onNoteOpen('note-1')}>
         Open note
       </button>
@@ -594,6 +615,8 @@ describe('FolderViewPage', () => {
     mocks.folderState.folderNotFound = false
     mocks.folderState.activeView = null
     mocks.folderState.notes = [note]
+    mocks.folderState.serverTotal = undefined
+    mocks.folderState.summaries = {}
     mocks.folderState.hasMore = false
     mocks.getActiveTab.mockReturnValue({ id: 'folder-tab' })
     mocks.activeTab = { id: 'tab-1' }
@@ -607,15 +630,128 @@ describe('FolderViewPage', () => {
     mocks.deleteNote.mockResolvedValue({ success: true })
   })
 
-  it('loads every page of a folder larger than one page', () => {
+  it('keeps incremental pagination on demand for unsorted and modified ASC views instead of draining on mount', () => {
     mocks.folderState.hasMore = true
+    mocks.folderState.serverTotal = 2150
+    const first = renderWithProviders(
+      <FolderViewPage scope={{ kind: 'folder', path: 'Work/Plans' }} />
+    )
+
+    expect(mocks.loadMore).not.toHaveBeenCalled()
+    expect(mocks.loadAll).not.toHaveBeenCalled()
+    expect(screen.getByText('2150 notes')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load more rows' }))
+    expect(mocks.loadMore).toHaveBeenCalledTimes(1)
+    first.unmount()
+
+    mocks.loadMore.mockClear()
+    mocks.loadAll.mockClear()
+    mocks.folderState.activeView = {
+      id: 'modified-asc',
+      name: 'Modified ASC',
+      columns: [{ id: 'title', displayName: 'Title', width: 150 }],
+      order: [{ property: 'modified', direction: 'asc' }],
+      showSummaries: false
+    }
     renderWithProviders(<FolderViewPage scope={{ kind: 'folder', path: 'Work/Plans' }} />)
-    expect(mocks.loadMore).toHaveBeenCalled()
+    expect(mocks.loadAll).not.toHaveBeenCalled()
+    expect(mocks.loadMore).not.toHaveBeenCalled()
+  })
+
+  it('bulk-loads remaining pages when sort order diverges from server modified ASC or when client-side filter, groupBy, summary, or formula sort is active', () => {
+    mocks.folderState.hasMore = true
+    mocks.folderState.activeView = {
+      id: 'title-asc',
+      name: 'Default',
+      columns: [{ id: 'title', displayName: 'Title', width: 150 }],
+      order: [{ property: 'title', direction: 'asc' }],
+      showSummaries: false
+    }
+    const titleSorted = renderWithProviders(
+      <FolderViewPage scope={{ kind: 'folder', path: 'Work/Plans' }} />
+    )
+    expect(mocks.loadAll).toHaveBeenCalledTimes(1)
+    expect(mocks.loadMore).not.toHaveBeenCalled()
+    titleSorted.unmount()
+
+    mocks.loadAll.mockClear()
+    mocks.folderState.activeView = {
+      id: 'modified-desc',
+      name: 'Newest First',
+      columns: [{ id: 'title', displayName: 'Title', width: 150 }],
+      order: [{ property: 'modified', direction: 'desc' }],
+      showSummaries: false
+    }
+    const modDesc = renderWithProviders(
+      <FolderViewPage scope={{ kind: 'folder', path: 'Work/Plans' }} />
+    )
+    expect(mocks.loadAll).toHaveBeenCalledTimes(1)
+    modDesc.unmount()
+
+    mocks.loadAll.mockClear()
+    mocks.folderState.activeView = {
+      id: 'filtered',
+      name: 'Filtered',
+      columns: [{ id: 'title', displayName: 'Title', width: 150 }],
+      filters: 'status == "done"',
+      order: [],
+      showSummaries: false
+    }
+    const first = renderWithProviders(
+      <FolderViewPage scope={{ kind: 'folder', path: 'Work/Plans' }} />
+    )
+    expect(mocks.loadAll).toHaveBeenCalledTimes(1)
+    expect(mocks.loadMore).not.toHaveBeenCalled()
+    first.unmount()
+
+    mocks.loadAll.mockClear()
+    mocks.folderState.activeView = {
+      id: 'grouped',
+      name: 'Grouped',
+      columns: [{ id: 'title', displayName: 'Title', width: 150 }],
+      groupBy: { property: 'folder', direction: 'asc' },
+      order: [],
+      showSummaries: false
+    }
+    const second = renderWithProviders(
+      <FolderViewPage scope={{ kind: 'folder', path: 'Work/Plans' }} />
+    )
+    expect(mocks.loadAll).toHaveBeenCalledTimes(1)
+    second.unmount()
+
+    mocks.loadAll.mockClear()
+    mocks.folderState.summaries = { wordCount: { type: 'sum' } }
+    mocks.folderState.activeView = {
+      id: 'summaries',
+      name: 'Summaries',
+      columns: [{ id: 'title', displayName: 'Title', width: 150 }],
+      order: [],
+      showSummaries: true
+    }
+    const third = renderWithProviders(
+      <FolderViewPage scope={{ kind: 'folder', path: 'Work/Plans' }} />
+    )
+    expect(mocks.loadAll).toHaveBeenCalledTimes(1)
+    third.unmount()
+
+    mocks.loadAll.mockClear()
+    mocks.folderState.summaries = {}
+    mocks.folderState.activeView = {
+      id: 'formula-sorted',
+      name: 'Formula Sorted',
+      columns: [{ id: 'title', displayName: 'Title', width: 150 }],
+      order: [{ property: 'formula.score', direction: 'desc' }],
+      showSummaries: false
+    }
+    renderWithProviders(<FolderViewPage scope={{ kind: 'folder', path: 'Work/Plans' }} />)
+    expect(mocks.loadAll).toHaveBeenCalledTimes(1)
   })
 
   it('does not load more once every page is in', () => {
     renderWithProviders(<FolderViewPage scope={{ kind: 'folder', path: 'Work/Plans' }} />)
     expect(mocks.loadMore).not.toHaveBeenCalled()
+    expect(mocks.loadAll).not.toHaveBeenCalled()
   })
 
   it('drives the standard folder table workflows', async () => {

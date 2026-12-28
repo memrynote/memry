@@ -6,7 +6,8 @@
  * `title` and `project` order with `String.prototype.localeCompare` (ICU root
  * collation), which the `task-filtering` vectors pin.
  */
-import type { Priority, StatusType } from '../parsing/types.ts'
+import type { Priority } from '../parsing/types.ts'
+import { buildStatusOrderLookup } from '../status-lookup.ts'
 import { buildTaskTree } from '../tree.ts'
 import {
   filterByCompletion,
@@ -20,8 +21,16 @@ import {
   filterByStatuses,
   filterByTags
 } from './dimensions.ts'
-import { countTaskFilterRules, matchesTaskFilterExpression } from './expression.ts'
+import { compileTaskFilterExpression, countTaskFilterRules } from './expression.ts'
 import type { FilterProject, FilterTask, TaskFilters, TaskNoteIndex, TaskSort } from './types.ts'
+
+const PRIORITY_ORDER = {
+  urgent: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+  none: 4
+} satisfies Record<Priority, number>
 
 const hasLocation = (filters: TaskFilters): boolean =>
   (filters.folderPaths?.length ?? 0) > 0 || (filters.noteIds?.length ?? 0) > 0
@@ -46,81 +55,84 @@ export const sortTasksAdvanced = <T extends FilterTask>(
   sort: TaskSort,
   projects: readonly FilterProject[]
 ): T[] => {
-  const priorityOrder = {
-    urgent: 0,
-    high: 1,
-    medium: 2,
-    low: 3,
-    none: 4
-  } satisfies Record<Priority, number>
+  const dir = sort.direction === 'desc' ? -1 : 1
 
-  const sorted = tasks.toSorted((a, b) => {
-    let comparison = 0
-
-    switch (sort.field) {
-      // `folder` and `note` order rows by the note they came from, which lives
-      // in the note index the grouping layer holds, not on the task. The group
-      // order is decided there, and `note` groups then follow the note body.
-      // Here the due date orders the rest: folder groups, and tasks the body
-      // does not carry.
-      case 'folder':
-      case 'note':
-      case 'dueDate': {
-        comparison = compareNullable(a.dueDate, b.dueDate, (x, y) => x.getTime() - y.getTime())
-
+  switch (sort.field) {
+    // `folder` and `note` order rows by the note they came from, which lives
+    // in the note index the grouping layer holds, not on the task. The group
+    // order is decided there, and `note` groups then follow the note body.
+    // Here the due date orders the rest: folder groups, and tasks the body
+    // does not carry.
+    case 'folder':
+    case 'note':
+    case 'dueDate':
+      return tasks.toSorted((a, b) => {
+        let comparison = compareNullable(a.dueDate, b.dueDate, (x, y) => x.getTime() - y.getTime())
         if (comparison === 0 && a.dueDate && b.dueDate) {
           comparison = compareNullable(a.dueTime, b.dueTime, (x, y) => x.localeCompare(y))
         }
-        break
-      }
+        return dir === -1 ? -comparison : comparison
+      })
 
-      case 'priority':
-        comparison = priorityOrder[a.priority] - priorityOrder[b.priority]
-        break
+    case 'priority':
+      return tasks.toSorted((a, b) => {
+        const comparison = PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]
+        return dir === -1 ? -comparison : comparison
+      })
 
-      case 'createdAt':
-        comparison = a.createdAt.getTime() - b.createdAt.getTime()
-        break
+    case 'createdAt':
+      return tasks.toSorted((a, b) => {
+        const comparison = a.createdAt.getTime() - b.createdAt.getTime()
+        return dir === -1 ? -comparison : comparison
+      })
 
-      case 'title':
-        comparison = a.title.localeCompare(b.title)
-        break
+    case 'title':
+      return tasks.toSorted((a, b) => {
+        const comparison = a.title.localeCompare(b.title)
+        return dir === -1 ? -comparison : comparison
+      })
 
-      case 'status': {
-        const statusTypeOrder = { todo: 0, in_progress: 1, done: 2 } satisfies Record<
-          StatusType,
-          number
-        >
-        const getStatusOrder = (task: T): number => {
-          const proj = projects.find((p) => p.id === task.projectId)
-          const status = proj?.statuses.find((s) => s.id === task.statusId)
-          if (!status) return 99
-          return statusTypeOrder[status.type] * 100 + status.order
+    case 'status': {
+      const orderByProject = buildStatusOrderLookup(projects)
+      const keyed = tasks.map((task) => ({
+        task,
+        order: orderByProject.get(task.projectId)?.get(task.statusId) ?? 99
+      }))
+      keyed.sort((a, b) => {
+        const comparison = a.order - b.order
+        return dir === -1 ? -comparison : comparison
+      })
+      return keyed.map((entry) => entry.task)
+    }
+
+    case 'project': {
+      const projectNameById = new Map<string, string>()
+      for (const project of projects) {
+        if (!projectNameById.has(project.id)) {
+          projectNameById.set(project.id, project.name || '')
         }
-        comparison = getStatusOrder(a) - getStatusOrder(b)
-        break
       }
+      return tasks.toSorted((a, b) => {
+        const projectA = projectNameById.get(a.projectId) ?? ''
+        const projectB = projectNameById.get(b.projectId) ?? ''
+        const comparison = projectA.localeCompare(projectB)
+        return dir === -1 ? -comparison : comparison
+      })
+    }
 
-      case 'project': {
-        const projectA = projects.find((p) => p.id === a.projectId)?.name || ''
-        const projectB = projects.find((p) => p.id === b.projectId)?.name || ''
-        comparison = projectA.localeCompare(projectB)
-        break
-      }
-
-      case 'completedAt':
-        comparison = compareNullable(
+    case 'completedAt':
+      return tasks.toSorted((a, b) => {
+        const comparison = compareNullable(
           a.completedAt,
           b.completedAt,
           (x, y) => x.getTime() - y.getTime()
         )
-        break
-    }
+        return dir === -1 ? -comparison : comparison
+      })
 
-    return sort.direction === 'desc' ? -comparison : comparison
-  })
-
-  return sorted
+    default:
+      return [...tasks]
+  }
 }
 
 const applyFilterChain = <T extends FilterTask>(
@@ -167,8 +179,8 @@ const applyFilterChain = <T extends FilterTask>(
 
   const expression = filters.expression
   if (expression) {
-    const ctx = { now, weekStartsOn, noteIndex }
-    result = result.filter((task) => matchesTaskFilterExpression(task, expression, ctx))
+    const matches = compileTaskFilterExpression(expression, { now, weekStartsOn, noteIndex })
+    result = result.filter(matches)
   }
 
   return result

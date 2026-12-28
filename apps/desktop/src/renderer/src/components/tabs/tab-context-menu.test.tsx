@@ -187,4 +187,213 @@ describe('TabContextMenu', () => {
       expect(mocks.toastError).not.toHaveBeenCalled()
     })
   })
+
+  describe('lazy menu item disabled state (hasOtherTabs / hasTabsToRight)', () => {
+    const readMenuDisabledState = async (
+      tabs: Tab[],
+      targetIndex: number
+    ): Promise<{ closeOthersDisabled: boolean; closeRightDisabled: boolean }> => {
+      const group = makeGroup(tabs)
+      vi.mocked(commands.shellShowContextMenu).mockClear()
+      vi.mocked(commands.shellShowContextMenu).mockResolvedValueOnce(null)
+
+      const { unmount } = render(
+        <TabProvider initialState={makeState([group])}>
+          <TabContextMenu tab={tabs[targetIndex]} groupId={group.id}>
+            <button type="button">target-tab</button>
+          </TabContextMenu>
+        </TabProvider>
+      )
+
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'target-tab' }))
+
+      await waitFor(() => {
+        expect(commands.shellShowContextMenu).toHaveBeenCalledTimes(1)
+      })
+
+      const items = vi.mocked(commands.shellShowContextMenu).mock.calls[0][0]
+      const closeOthers = items.find((item) => item.id === 'close-others')
+      const closeRight = items.find((item) => item.id === 'close-right')
+      unmount()
+      return {
+        closeOthersDisabled: Boolean(closeOthers?.disabled),
+        closeRightDisabled: Boolean(closeRight?.disabled)
+      }
+    }
+
+    it('computes disabled flags accurately for only, first, middle, last, and pinned tabs', async () => {
+      const onlyTab = [makeTab({ title: 'Only' })]
+      expect(await readMenuDisabledState(onlyTab, 0)).toEqual({
+        closeOthersDisabled: true,
+        closeRightDisabled: true
+      })
+
+      const threeTabs = [
+        makeTab({ title: 'First' }),
+        makeTab({ title: 'Middle' }),
+        makeTab({ title: 'Last' })
+      ]
+      expect(await readMenuDisabledState(threeTabs, 0)).toEqual({
+        closeOthersDisabled: false,
+        closeRightDisabled: false
+      })
+      expect(await readMenuDisabledState(threeTabs, 1)).toEqual({
+        closeOthersDisabled: false,
+        closeRightDisabled: false
+      })
+      expect(await readMenuDisabledState(threeTabs, 2)).toEqual({
+        closeOthersDisabled: false,
+        closeRightDisabled: true
+      })
+
+      const pinnedAndRegular = [
+        makeTab({ title: 'Pinned', isPinned: true }),
+        makeTab({ title: 'Regular' })
+      ]
+      expect(await readMenuDisabledState(pinnedAndRegular, 0)).toEqual({
+        closeOthersDisabled: false,
+        closeRightDisabled: false
+      })
+
+      const onlyPinned = [makeTab({ title: 'OnlyPinned', isPinned: true })]
+      expect(await readMenuDisabledState(onlyPinned, 0)).toEqual({
+        closeOthersDisabled: true,
+        closeRightDisabled: true
+      })
+    })
+  })
+
+  it('opens the context menu via Shift+F10, ContextMenu key, and macOS Ctrl+Click', async () => {
+    const tab = makeTab({ title: 'Keyboard Tab' })
+    const group = makeGroup([tab, makeTab({ title: 'Other' })])
+
+    vi.mocked(commands.shellShowContextMenu).mockClear()
+    vi.mocked(commands.shellShowContextMenu).mockResolvedValue(null)
+
+    render(
+      <TabProvider initialState={makeState([group])}>
+        <TabContextMenu tab={tab} groupId={group.id}>
+          <button type="button">Keyboard Tab</button>
+        </TabContextMenu>
+      </TabProvider>
+    )
+
+    const trigger = screen.getByRole('button', { name: 'Keyboard Tab' })
+
+    fireEvent.keyDown(trigger, { key: 'F10', shiftKey: true })
+    await waitFor(() => expect(commands.shellShowContextMenu).toHaveBeenCalledTimes(1))
+
+    fireEvent.keyDown(trigger, { key: 'ContextMenu' })
+    await waitFor(() => expect(commands.shellShowContextMenu).toHaveBeenCalledTimes(2))
+
+    fireEvent.contextMenu(trigger, { button: 0, ctrlKey: true })
+    await waitFor(() => expect(commands.shellShowContextMenu).toHaveBeenCalledTimes(3))
+  })
+
+  it('ignores menu selection when the target tab was closed while the menu was open', async () => {
+    const firstTab = makeTab({ title: 'First' })
+    const secondTab = makeTab({ title: 'Second' })
+    const group = makeGroup([firstTab, secondTab])
+    const initialState = makeState([group])
+    let latestState = initialState
+    let closeTabFn: ((tabId: string, groupId?: string) => void) | null = null
+
+    const Controller = ({
+      onUpdate
+    }: {
+      onUpdate: (state: TabSystemState, closeTab: (tabId: string, groupId?: string) => void) => void
+    }): null => {
+      const { state, closeTab } = useTabs()
+      onUpdate(state, closeTab)
+      return null
+    }
+
+    let resolveMenu!: (choice: string | null) => void
+    vi.mocked(commands.shellShowContextMenu).mockImplementationOnce(
+      () =>
+        new Promise<string | null>((resolve) => {
+          resolveMenu = resolve
+        })
+    )
+
+    render(
+      <TabProvider initialState={initialState}>
+        <Controller
+          onUpdate={(state, closeTab) => {
+            latestState = state
+            closeTabFn = closeTab
+          }}
+        />
+        <TabContextMenu tab={secondTab} groupId={group.id}>
+          <button type="button">Second</button>
+        </TabContextMenu>
+      </TabProvider>
+    )
+
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Second' }))
+
+    // Close the target tab while the native menu is still open
+    closeTabFn!(secondTab.id, group.id)
+    await waitFor(() => {
+      expect(latestState.tabGroups[group.id].tabs.map((t) => t.id)).toEqual([firstTab.id])
+    })
+
+    // User clicks "Duplicate" on the stale menu — must not resurrect the closed tab
+    resolveMenu('duplicate')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(latestState.tabGroups[group.id].tabs.map((t) => t.id)).toEqual([firstTab.id])
+  })
+
+  it('does not invert pin intent when pin state flips while the context menu is open', async () => {
+    const tab = makeTab({ title: 'Pin Race', isPinned: false })
+    const group = makeGroup([tab])
+    const initialState = makeState([group])
+    let latestState = initialState
+    let pinTabFn: ((tabId: string, groupId?: string) => void) | null = null
+
+    const Controller = ({
+      onUpdate
+    }: {
+      onUpdate: (state: TabSystemState, pinTab: (tabId: string, groupId?: string) => void) => void
+    }): null => {
+      const { state, pinTab } = useTabs()
+      onUpdate(state, pinTab)
+      return null
+    }
+
+    let resolveMenu!: (choice: string | null) => void
+    vi.mocked(commands.shellShowContextMenu).mockImplementationOnce(
+      () =>
+        new Promise<string | null>((resolve) => {
+          resolveMenu = resolve
+        })
+    )
+
+    render(
+      <TabProvider initialState={initialState}>
+        <Controller
+          onUpdate={(state, pinTab) => {
+            latestState = state
+            pinTabFn = pinTab
+          }}
+        />
+        <TabContextMenu tab={tab} groupId={group.id}>
+          <button type="button">Pin Race</button>
+        </TabContextMenu>
+      </TabProvider>
+    )
+
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Pin Race' }))
+
+    // Another trigger pins the tab while the "Pin" menu item is still open
+    pinTabFn!(tab.id, group.id)
+    await waitFor(() => {
+      expect(latestState.tabGroups[group.id].tabs[0]?.isPinned).toBe(true)
+    })
+
+    // User clicks "Pin" on the menu — must stay pinned, not toggle back to unpinned
+    resolveMenu('pin')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(latestState.tabGroups[group.id].tabs[0]?.isPinned).toBe(true)
+  })
 })

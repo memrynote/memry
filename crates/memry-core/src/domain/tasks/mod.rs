@@ -65,16 +65,17 @@ use rusqlite::Connection;
 use serde_json::Value;
 
 use crate::api::errors::StorageError;
-use crate::storage::repositories::Change;
 use crate::storage::repositories::sync_items::{self, InboundRecord};
+use crate::storage::repositories::{Change, StoredPayload};
 use crate::sync::field_merge::TASK_SYNCABLE_FIELDS;
 use crate::sync::outbox::{self, Durable};
 use crate::sync::versioned_apply::TASK_FIELDS;
 
-use super::notes::{iso, next_clock, require_payload};
+use super::notes::{iso, next_clock};
 use super::task_merge;
 
 pub mod batch;
+pub mod batch_reads;
 pub mod bulk;
 pub mod create;
 pub mod fields;
@@ -325,6 +326,28 @@ pub fn set_tags(
     )
 }
 
+/// [`set_tags`] inside a transaction the caller already holds, avoiding a
+/// per-task savepoint during bulk tag rewrites.
+pub(crate) fn set_tags_in(
+    tx: &Connection,
+    task_id: &str,
+    tags: &[String],
+    device_id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    edit_merged_in(
+        tx,
+        ITEM_TYPE,
+        &TASK_SYNCABLE_FIELDS,
+        task_id,
+        vec![("tags", Change::set(super::tags::dedupe(tags.to_vec())))],
+        device_id,
+        now_ms,
+    )?;
+    outbox::enqueue(tx, &outbox::Change::upsert(ITEM_TYPE, task_id), now_ms)?;
+    Ok(())
+}
+
 /// Tombstones the task.
 pub fn delete(
     conn: &Connection,
@@ -415,7 +438,21 @@ pub(crate) fn edit_merged_in(
     device_id: &str,
     now_ms: i64,
 ) -> Result<String, StorageError> {
-    let stored = require_payload(tx, item_type, item_id)?;
+    let Some(row) = sync_items::load(tx, item_type, item_id)? else {
+        return Err(StorageError::Failed {
+            what: format!("no sync item {item_type}/{item_id}"),
+        });
+    };
+    let Some(raw) = row.payload else {
+        return Err(StorageError::Failed {
+            what: format!(
+                "sync item {item_type}/{item_id} has no payload yet; pull its body before editing it"
+            ),
+        });
+    };
+    let stored = StoredPayload::parse(&raw).map_err(|error| StorageError::Failed {
+        what: format!("{item_type}/{item_id} payload will not parse: {error}"),
+    })?;
     // Pushed before the field clocks are computed, because `modifiedAt` **is**
     // one of `PROJECT_SYNCABLE_FIELDS` (§6.7) even though it is none of
     // `TASK_SYNCABLE_FIELDS`, and its clock must tick on the type that merges
@@ -426,7 +463,15 @@ pub(crate) fn edit_merged_in(
     let field_clocks = task_merge::next_field_clocks(stored.object(), fields, &touched, device_id)?;
     changes.push(("clock", Change::Set(clock)));
     changes.push(("fieldClocks", Change::Set(field_clocks)));
-    sync_items::apply_local_edit_in(tx, item_type, item_id, &changes, now_ms)
+    sync_items::apply_local_edit_with_stored_in(
+        tx,
+        item_type,
+        item_id,
+        stored,
+        row.deleted_at,
+        &changes,
+        now_ms,
+    )
 }
 
 /// `Some` is the value, `None` is §13.4's explicit clear.

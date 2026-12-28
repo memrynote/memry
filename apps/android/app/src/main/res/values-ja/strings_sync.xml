@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">ノートをダウンロード中 · %1$s</string>
+    <string name="sync_strip_notes_of">ノートをダウンロード中 · %1$s / %2$s</string>
+    <string name="sync_strip_bodies_count">ノートの内容をダウンロード中 · %1$s</string>
+    <string name="sync_strip_bodies_of">ノートの内容をダウンロード中 · %1$s / %2$s</string>
+    <string name="sync_strip_still_working_count">処理中 · %1$s</string>
+    <string name="sync_strip_still_working_of">処理中 · %1$s / %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">すでに届いたものは下に表示されています。</string>
+    <string name="sync_failure_continue">設定を続ける</string>
+    <string name="sync_refusal_untitled">無題</string>
+    <string name="sync_refusal_title">「%1$s」内のファイルを同期できませんでした</string>
+    <string name="sync_refusal_storage_full">ストレージがいっぱいです。ファイルはこのデバイスに保存され、空き容量を確保すると同期されます。</string>
+    <string name="sync_refusal_too_large">このファイルは大きすぎて同期できません。ノートから削除するまで、このデバイスに保存されます。</string>
+    <string name="sync_refusal_not_allowed">お使いのアカウントではこのファイルをアップロードできません。ノートから削除するまで、このデバイスに保存されます。</string>
+    <string name="sync_refusal_plan_inactive">同期プランが有効ではありません。ファイルはこのデバイスに保存され、プランを更新すると同期されます。</string>
+    <string name="sync_refusal_local_frame">このデバイスでは同期用のファイルを準備できませんでした。ノートから削除するまで、このデバイスに保存されます。</string>
+    <string name="sync_refusal_server_rejected">サーバーがこのファイルを拒否しました。ノートから削除するまで、このデバイスに保存されます。</string>
+    <string name="sync_refusal_open_note">ノートを開く</string>
+    <string name="sync_refusal_free_up_space">空き容量を増やす</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

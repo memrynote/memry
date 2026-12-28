@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">Minden gondolata, egyetlen csendes helyen.</string>
+    <string name="onboarding_welcome_detail">Jegyzetek, feladatok és naplók, amelyek az Öné maradnak. Nem kell fiók – kezdjen írni ezen az eszközön.</string>
+    <string name="onboarding_welcome_get_started">Kezdés</string>
+    <string name="onboarding_welcome_continue">Folytatás</string>
+    <string name="onboarding_welcome_sign_in">Már van fiókja? Bejelentkezés</string>
+    <string name="onboarding_welcome_open_source">A Memry nyílt forráskódú. A kódot bármikor elolvashatja.</string>
+    <string name="onboarding_trust_title">Így őrzi meg a Memry a magánszférát</string>
+    <string name="onboarding_trust_detail">Három dolog, amit érdemes tudni a kezdés előtt.</string>
+    <string name="onboarding_fact_encrypted_title">Titkosítva, mielőtt elhagyná az eszközt</string>
+    <string name="onboarding_fact_encrypted_detail">A kulcsa sosem jut el a szervereinkre, így egyetlen jegyzetét sem olvashatjuk el.</string>
+    <string name="onboarding_fact_offline_title">Térerő nélkül is működik</string>
+    <string name="onboarding_fact_offline_detail">Minden először ezen a készüléken tárolódik. A szinkronizálás utoléri, amikor újra online lesz.</string>
+    <string name="onboarding_fact_sync_title">Szinkronizálás, amikor szeretné</string>
+    <string name="onboarding_fact_sync_detail">Bármikor hozzáadhat fiókot, hogy minden eszköze összhangban legyen.</string>
+    <string name="onboarding_choice_title">Hogyan szeretne kezdeni?</string>
+    <string name="onboarding_choice_detail">Kezdjen ingyen ezen az eszközön, vagy hozza a meglévő széfjét.</string>
+    <string name="onboarding_choice_local_title">Kezdés ezen az eszközön</string>
+    <string name="onboarding_choice_free_badge">INGYENES</string>
+    <string name="onboarding_choice_local_detail">Nincs fiók, nincs e-mail. A jegyzetei itt maradnak.</string>
+    <string name="onboarding_choice_sync_title">Bejelentkezés és szinkronizálás</string>
+    <string name="onboarding_choice_sync_detail">Folytassa ott, ahol a többi eszközén abbahagyta. Végpontok közötti titkosítással.</string>
+    <string name="onboarding_choice_start_writing">Írás megkezdése</string>
+    <string name="onboarding_choice_continue">Folytatás</string>
+    <string name="onboarding_choice_footnote">A szinkronizálást később a Beállításokban kapcsolhatja be – semmi sem vész el.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

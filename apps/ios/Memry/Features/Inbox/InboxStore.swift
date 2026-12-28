@@ -39,11 +39,11 @@ struct InboxToast: Equatable {
 final class InboxStore {
     // MARK: Data
 
-    private(set) var items: [InboxItemRecord] = [] { didSet { countBadge() } }
+    private(set) var items: [InboxItemRecord] = [] { didSet { groupingCache.visibleRevision &+= 1; countBadge() } }
     private(set) var typeCounts: [InboxTypeCount] = []
     private(set) var stats: InboxStatsRecord?
     private(set) var recentFolders: [String] = []
-    private(set) var archivedItems: [InboxItemRecord] = []
+    private(set) var archivedItems: [InboxItemRecord] = [] { didSet { groupingCache.archivedRevision &+= 1 } }
     private(set) var panel: InboxPanelRecord?
     private(set) var patterns: InboxPatternRecord?
     private(set) var history: [InboxItemRecord] = []
@@ -52,10 +52,10 @@ final class InboxStore {
     // MARK: Session state (00 audit: "Filter state stays per session")
 
     var view: InboxView = .inbox
-    var typeFilter: Set<String> = []
+    var typeFilter: Set<String> = [] { didSet { groupingCache.visibleRevision &+= 1 } }
     var archivedSearch = ""
     /// Rows removed optimistically while their write is in flight.
-    private(set) var hidden: Set<String> = [] { didSet { countBadge() } }
+    private(set) var hidden: Set<String> = [] { didSet { groupingCache.visibleRevision &+= 1; countBadge() } }
     /// Rows captured in this session, for the fresh-capture fade.
     private(set) var fresh: Set<String> = []
     /// Each opened capture's file download that is running or failed, by
@@ -78,6 +78,10 @@ final class InboxStore {
     /// The app group the Share extension writes to (D7); nil in tests and
     /// wherever the entitlement is missing, which turns sharing off.
     @ObservationIgnored var shareRoot: URL?
+    /// Serializes and deduplicates known-link digest writes off `@MainActor`.
+    @ObservationIgnored let knownLinksPublisher: KnownLinksPublisher
+    /// Memoizes Today / Yesterday / Older buckets across selection redraws.
+    @ObservationIgnored let groupingCache = InboxGroupingCache()
 
     // MARK: Dependencies
 
@@ -108,7 +112,8 @@ final class InboxStore {
         writer: (any NotesWriterProtocol)? = nil,
         tasks: (any TasksProtocol)? = nil,
         executor: CoreExecutor = .shared,
-        transcription: InboxTranscription = .onDevice
+        transcription: InboxTranscription = .onDevice,
+        knownLinksPublisher: KnownLinksPublisher = .shared
     ) {
         self.core = core
         self.vaultId = vaultId
@@ -119,6 +124,7 @@ final class InboxStore {
         self.tasks = tasks
         self.executor = executor
         self.transcription = transcription
+        self.knownLinksPublisher = knownLinksPublisher
     }
 
     /// Runs other core work (notes) on the core queue.
@@ -130,7 +136,8 @@ final class InboxStore {
 
     /// The list the Inbox view draws: active rows, the type filter applied.
     var visibleItems: [InboxItemRecord] {
-        Self.filtered(items.filter { !hidden.contains($0.id) }, types: typeFilter)
+        let active = hidden.isEmpty ? items : items.filter { !hidden.contains($0.id) }
+        return Self.filtered(active, types: typeFilter)
     }
 
     /// The type filter's rule: every row with no type chosen, else the rows of
@@ -248,7 +255,7 @@ final class InboxStore {
             }
             if !background { failure = nil }
             scheduleNotifications()
-            publishKnownLinks()
+            await publishKnownLinks()
         } catch {
             report(error)
         }

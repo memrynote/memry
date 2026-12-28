@@ -120,6 +120,27 @@ extension KeyWindowSuites {
             #expect(try await settledOffset(page) == scrolled, "the keys moving pulled the page back to the caret")
         }
 
+        @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+        func a_lower_line_stays_visible_as_the_keyboard_opens(clipped: Bool) async throws {
+            let page = try await page(lineAt: 100)
+            defer { close(page) }
+            page.session.accessory.removeFromSuperview()
+            page.scroll.contentInset = .zero
+            let row = page.field.textView
+            let caret = try #require(row.selectedTextRange?.end)
+            let lineBefore = row.convert(row.caretRect(for: caret), to: page.scroll)
+            let target = page.scroll.bounds.maxY - (clipped ? 0 : 150)
+            row.frame.origin.y += target - lineBefore.midY
+            let keyboardTop = page.screen.bounds.maxY - 300
+
+            post(UIResponder.keyboardWillShowNotification, on: page.screen)
+
+            // The lazy stack drops offscreen rows as soon as the viewport shrinks.
+            let line = row.convert(row.caretRect(for: caret), to: page.screen.coordinateSpace)
+            #expect(line.maxY <= keyboardTop)
+            #expect(row.isFirstResponder)
+        }
+
         @Test(.timeLimit(.minutes(1))) func a_line_the_keys_cover_as_they_move_is_revealed() async throws {
             let page = try await page(lineAt: 100)
             defer { close(page) }

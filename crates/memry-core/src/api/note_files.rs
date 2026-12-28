@@ -29,6 +29,9 @@ use crate::domain::properties;
 use crate::domain::{owed_file_aliases, owed_file_body};
 use crate::storage::{Db, nested_tx};
 
+mod batch;
+mod folder;
+
 /// A task projection's checked commit holds the writer until its rename finishes.
 #[cfg(feature = "markdown")]
 pub struct TaskStatusCommit<'a> {

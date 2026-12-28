@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Folder tanpa nama</string>
+    <string name="folders_view_options">Opsi tampilan</string>
+    <string name="folders_sort_by">Urutkan menurut</string>
+    <string name="folders_group_by">Kelompokkan menurut</string>
+    <string name="folders_group_none">Tidak ada</string>
+    <string name="folders_group_date">Tanggal</string>
+    <string name="folders_bucket_today">Hari ini</string>
+    <string name="folders_bucket_yesterday">Kemarin</string>
+    <string name="folders_bucket_previous_week">7 hari sebelumnya</string>
+    <string name="folders_bucket_previous_month">30 hari sebelumnya</string>
+    <string name="folders_bucket_older">Lebih lama</string>
+    <string name="folders_bucket_undated">Tanpa tanggal</string>
+    <string name="folders_empty_title">Folder ini kosong</string>
+    <string name="folders_empty_body">Folder ini tidak berisi catatan atau folder di perangkat ini.</string>
+    <string name="folders_missing_title">Folder ini tidak ada di brankas ini</string>
+    <string name="folders_missing_body">Mungkin sudah dihapus, atau perangkat ini tidak memiliki catatannya.</string>
+    <string name="folders_name_field_label">Nama</string>
+    <string name="folders_new_inside_place">Di dalam %1$s.</string>
+    <string name="folders_rename_dialog_title">Ganti nama folder</string>
+    <string name="folders_action_expand_subfolders">Luaskan subfolder</string>
+    <string name="folders_action_collapse_subfolders">Ciutkan subfolder</string>
+    <string name="folders_action_move_to">Pindahkan folder ke</string>
+    <string name="folders_action_delete">Hapus folder</string>
+    <string name="folders_delete_dialog_title">Hapus %1$s?</string>
+    <string name="folders_delete_empty_message">Catatan akan hilang dari setiap perangkat di akun ini.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="other">%1$d catatannya ikut terhapus, di setiap perangkat di akun ini.</item>
+    </plurals>
+</resources>

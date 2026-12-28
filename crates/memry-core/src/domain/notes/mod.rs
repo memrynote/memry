@@ -238,6 +238,7 @@ pub fn delete(
             crate::domain::canvas::delete_owned_in(tx, note_id, device_id, now_ms)?;
             leave_projects::leave_projects(tx, note_id, device_id, now_ms)?;
             record_deleted_note(tx, note_id, now_ms)?;
+            crate::sync::fresh_body::clear(tx, note_id)?;
             tombstone_local(tx, ITEM_TYPE, note_id, device_id, now_ms)
         },
     )
@@ -297,9 +298,18 @@ pub(crate) fn edit_in(
     device_id: &str,
     now_ms: i64,
 ) -> Result<String, StorageError> {
-    let mut merged = stamp(tx, item_type, item_id, device_id, now_ms)?;
+    let (stored, deleted_at) = require_payload_row(tx, item_type, item_id)?;
+    let mut merged = vec![
+        (
+            "clock",
+            Change::Set(next_clock(stored.object(), device_id)?),
+        ),
+        ("modifiedAt", Change::set(iso(now_ms)?)),
+    ];
     merged.extend(changes);
-    sync_items::apply_local_edit_in(tx, item_type, item_id, &merged, now_ms)
+    sync_items::apply_local_edit_with_stored_in(
+        tx, item_type, item_id, stored, deleted_at, &merged, now_ms,
+    )
 }
 
 /// Writes a row that does not exist yet: the create half of §13.2 rule 3.
@@ -441,6 +451,15 @@ pub(crate) fn require_payload(
     item_type: &str,
     item_id: &str,
 ) -> Result<StoredPayload, StorageError> {
+    require_payload_row(tx, item_type, item_id).map(|(stored, _)| stored)
+}
+
+/// The stored payload and `deleted_at` of a row that must have a payload.
+pub(crate) fn require_payload_row(
+    tx: &Connection,
+    item_type: &str,
+    item_id: &str,
+) -> Result<(StoredPayload, Option<i64>), StorageError> {
     let Some(row) = sync_items::load(tx, item_type, item_id)? else {
         return Err(StorageError::Failed {
             what: format!("no sync item {item_type}/{item_id}"),
@@ -453,7 +472,10 @@ pub(crate) fn require_payload(
             ),
         });
     };
-    StoredPayload::parse(&stored).map_err(refuse(item_type, item_id))
+    Ok((
+        StoredPayload::parse(&stored).map_err(refuse(item_type, item_id))?,
+        row.deleted_at,
+    ))
 }
 
 /// `clock` with this device's tick advanced by one (§6.1).

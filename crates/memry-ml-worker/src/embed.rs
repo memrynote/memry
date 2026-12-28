@@ -74,6 +74,13 @@ impl Embedder {
                 .engine()
                 .and_then(|engine| engine.embed_text(&text).map_err(|e| e.to_string()))
                 .map(|values| Response::Embedded(values.to_vec())),
+            Request::EmbedTextBatch { texts } => self.engine().and_then(|engine| {
+                let mut out = Vec::with_capacity(texts.len());
+                for text in &texts {
+                    out.push(engine.embed_text(text).map_err(|e| e.to_string())?.to_vec());
+                }
+                Ok(Response::EmbeddedBatch(out))
+            }),
             Request::EmbedImage {
                 bytes,
                 text,

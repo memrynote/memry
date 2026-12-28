@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">כל מה שעובר לך בראש, במקום שקט אחד.</string>
+    <string name="onboarding_welcome_detail">פתקים, משימות ויומנים שנשארים שלך. בלי צורך בחשבון — אפשר להתחיל לכתוב במכשיר הזה.</string>
+    <string name="onboarding_welcome_get_started">מתחילים</string>
+    <string name="onboarding_welcome_continue">המשך</string>
+    <string name="onboarding_welcome_sign_in">כבר יש לך חשבון? התחברות</string>
+    <string name="onboarding_welcome_open_source">Memry הוא קוד פתוח. אפשר לקרוא את הקוד בכל עת.</string>
+    <string name="onboarding_trust_title">איך Memry שומר על הפרטיות</string>
+    <string name="onboarding_trust_detail">שלושה דברים שכדאי לדעת לפני שמתחילים.</string>
+    <string name="onboarding_fact_encrypted_title">מוצפן לפני שהוא יוצא</string>
+    <string name="onboarding_fact_encrypted_detail">המפתח שלך לעולם לא מגיע לשרתים שלנו, ולכן אין לנו אפשרות לקרוא אף פתק.</string>
+    <string name="onboarding_fact_offline_title">עובד גם בלי קליטה</string>
+    <string name="onboarding_fact_offline_detail">הכול נשמר קודם במכשיר הזה. הסנכרון משלים את החסר כשחוזרים לרשת.</string>
+    <string name="onboarding_fact_sync_title">סנכרון כשרוצים</string>
+    <string name="onboarding_fact_sync_detail">אפשר להוסיף חשבון בכל עת כדי שכל המכשירים שלך יישארו מתואמים.</string>
+    <string name="onboarding_choice_title">איך תרצו להתחיל?</string>
+    <string name="onboarding_choice_detail">אפשר להתחיל בחינם במכשיר הזה, או להביא את הכספת שכבר יש לך.</string>
+    <string name="onboarding_choice_local_title">התחלה במכשיר הזה</string>
+    <string name="onboarding_choice_free_badge">חינם</string>
+    <string name="onboarding_choice_local_detail">בלי חשבון, בלי אימייל. הפתקים שלך נשארים כאן.</string>
+    <string name="onboarding_choice_sync_title">התחברות וסנכרון</string>
+    <string name="onboarding_choice_sync_detail">אפשר להמשיך מאיפה שהפסקת במכשירים האחרים שלך. מוצפן מקצה לקצה.</string>
+    <string name="onboarding_choice_start_writing">להתחיל לכתוב</string>
+    <string name="onboarding_choice_continue">המשך</string>
+    <string name="onboarding_choice_footnote">אפשר להפעיל סנכרון מאוחר יותר בהגדרות — שום דבר לא הולך לאיבוד.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

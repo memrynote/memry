@@ -81,20 +81,17 @@ pub fn claude_args(
     .map(OsString::from)
     .to_vec();
     if let Some((config, _)) = mcp {
-        args.extend([
-            "--mcp-config".into(),
-            config.as_os_str().to_owned(),
-            "--strict-mcp-config".into(),
-        ]);
+        args.extend(["--mcp-config".into(), config.as_os_str().to_owned()]);
     }
-    args.extend(["--no-session-persistence", "--tools"].map(OsString::from));
+    args.extend(["--strict-mcp-config", "--no-session-persistence", "--tools"].map(OsString::from));
     args.push(built_in.into());
     if computer {
         args.extend(["--add-dir", "/", "--permission-mode", "dontAsk"].map(OsString::from));
     }
-    if let Some((_, allowed)) = mcp
-        && !computer
-    {
+    // Under `--permission-mode dontAsk`, Claude Code auto-denies any MCP tool not listed in
+    // `--allowed-tools`, so computer-access turns must still allow the vault MCP tools (writes
+    // still stop at MemryNote's own write gate, and explicit deny rules remain enforced).
+    if let Some((_, allowed)) = mcp {
         let mut allowed = vec![allowed.to_owned()];
         if permissions.web_search_enabled {
             allowed.extend(WEB_TOOLS.map(str::to_owned));
@@ -310,6 +307,11 @@ fn translate_single(object: &Object, emitted_text: bool) -> BackendEvent {
         }
         Some("message_stop") => return BackendEvent::MessageStop,
         Some("result") => {
+            if truthy(event.get("is_error")) {
+                return BackendEvent::Error {
+                    message: claude_result_error(event),
+                };
+            }
             if let Some(result) = event.get("result").and_then(Value::as_str) {
                 return if emitted_text {
                     BackendEvent::Noop
@@ -320,6 +322,11 @@ fn translate_single(object: &Object, emitted_text: bool) -> BackendEvent {
                 };
             }
         }
+        Some("error") => {
+            return BackendEvent::Error {
+                message: claude_error_message(event),
+            };
+        }
         Some(
             "system" | "message_start" | "message_delta" | "content_block_stop" | "tool_progress"
             | "rate_limit_event",
@@ -329,6 +336,36 @@ fn translate_single(object: &Object, emitted_text: bool) -> BackendEvent {
     BackendEvent::Unknown {
         raw: Value::Object(event.clone()),
     }
+}
+
+fn non_empty_str(value: Option<&Value>) -> Option<&str> {
+    value
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+}
+
+fn claude_result_error(event: &Object) -> String {
+    if let Some(result) = non_empty_str(event.get("result")) {
+        return result.trim().to_owned();
+    }
+    if let Some(errors) = event.get("errors").and_then(Value::as_array) {
+        let joined: Vec<&str> = errors
+            .iter()
+            .filter_map(|item| non_empty_str(Some(item)).map(str::trim))
+            .collect();
+        if !joined.is_empty() {
+            return joined.join("; ");
+        }
+    }
+    claude_error_message(event)
+}
+
+fn claude_error_message(event: &Object) -> String {
+    non_empty_str(event.get("error").and_then(|e| e.get("message")))
+        .or_else(|| non_empty_str(event.get("error")))
+        .or_else(|| non_empty_str(event.get("message")))
+        .map(|s| s.trim().to_owned())
+        .unwrap_or_else(|| "Claude CLI reported an error".to_owned())
 }
 
 #[cfg(test)]

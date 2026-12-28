@@ -7,20 +7,24 @@ import { DraggableTaskChip } from './draggable-task-chip'
 import {
   dateFromDayIndex,
   dayIndexFromDate,
+  getSpanBounds,
+  getTodayDateKey,
+  getWeekdayLabels,
   getWeekViewStart,
-  isMultiDaySpan,
   isToday,
   isWeekend,
-  parseLocalDate,
-  spanEndDateKey,
-  spanStartDateKey,
-  toLocalDateKey
+  parseLocalDate
 } from './date-utils'
 import { MarqueeSelectionOverlay } from './marquee-selection-overlay'
 import { CalendarQuickCreateDialog } from './calendar-quick-create-dialog'
-import { assignLanes } from './overlap-layout'
+import {
+  CalendarTimedEvents,
+  EMPTY_POSITIONED_ITEMS,
+  layoutTimedItems,
+  type PositionedTimedItem
+} from './calendar-timed-events'
 import { useTimeGridMarquee } from './use-time-grid-marquee'
-import { useEventDrag, isEventMovable, isEventResizable } from './use-event-drag'
+import { useEventDrag } from './use-event-drag'
 import { useScrollToCurrentTime } from './use-scroll-to-current-time'
 import { useTabScrollRestore } from '@/hooks/use-tab-scroll-restore'
 import { CALENDAR_SCROLL_KEYS } from '@/pages/calendar-view-state'
@@ -42,22 +46,7 @@ const ALL_DAY_ROW_PADDING = 8
 const HOURS = Array.from({ length: 24 }, (_, i) => i)
 const GRID_LINE_BG =
   'repeating-linear-gradient(to bottom, transparent, transparent 47px, var(--grid-line-color) 47px, var(--grid-line-color) 48px)'
-const SUNDAY_START = new Date(2020, 5, 7)
-
-function getEventPosition(item: CalendarProjectionItem): { top: number; height: number } {
-  const start = new Date(item.startAt)
-  const top = start.getHours() * HOUR_HEIGHT + start.getMinutes() * (HOUR_HEIGHT / 60)
-  const endMs = item.endAt ? new Date(item.endAt).getTime() : start.getTime() + 3600000
-  const durationMinutes = (endMs - start.getTime()) / 60000
-  return { top, height: Math.max(durationMinutes * (HOUR_HEIGHT / 60), 24) }
-}
-
-function getWeekdayLabels(locale: string, weekday: 'short' | 'narrow'): string[] {
-  const formatter = new Intl.DateTimeFormat(locale, { weekday })
-  return Array.from({ length: 7 }, (_, i) =>
-    formatter.format(new Date(SUNDAY_START.getFullYear(), SUNDAY_START.getMonth(), 7 + i))
-  )
-}
+const EMPTY_ALL_DAY_ITEMS: CalendarProjectionItem[] = []
 
 interface CalendarWeekViewProps {
   anchorDate: string
@@ -167,8 +156,8 @@ export function CalendarWeekView({
     start: vi.start,
     size: vi.size
   }))
-  const dayNames = useMemo(() => getWeekdayLabels(i18n.language, 'short'), [i18n.language])
-  const dayNamesShort = useMemo(() => getWeekdayLabels(i18n.language, 'narrow'), [i18n.language])
+  const dayNames = useMemo(() => getWeekdayLabels(i18n.language, 0, 'short'), [i18n.language])
+  const dayNamesShort = useMemo(() => getWeekdayLabels(i18n.language, 0, 'narrow'), [i18n.language])
 
   const getColumnElement = useCallback((dayIndex: number): HTMLElement | null => {
     const grid = gridRef.current
@@ -202,11 +191,96 @@ export function CalendarWeekView({
     [virtualizer]
   )
 
+  // Multi-day items leave the per-day buckets entirely: they render as one bar
+  // across the columns they cover, in lanes stacked above the single-day chips.
+  const {
+    positionedByDate,
+    itemsById,
+    timedDateByProjectionId,
+    allDayByDate,
+    maxAllDayPerDay,
+    spanBars,
+    spanLaneCount
+  } = useMemo(() => {
+    const timed = new Map<string, CalendarProjectionItem[]>()
+    const allDay = new Map<string, CalendarProjectionItem[]>()
+    const byId = new Map<string, CalendarProjectionItem>()
+    const timedDateById = new Map<string, string>()
+    const bars: {
+      item: CalendarProjectionItem
+      startDate: string
+      endDate: string
+      dayCount: number
+      lane: number
+    }[] = []
+    const laneEndDate: string[] = []
+
+    const spans: { item: CalendarProjectionItem; startDate: string; endDate: string }[] = []
+
+    for (const item of items) {
+      byId.set(item.projectionId, item)
+      const { startKey, endKey, isMultiDay } = getSpanBounds(item)
+      if (isMultiDay) {
+        spans.push({ item, startDate: startKey, endDate: endKey })
+        continue
+      }
+      const target = item.isAllDay ? allDay : timed
+      if (!item.isAllDay) {
+        timedDateById.set(item.projectionId, startKey)
+      }
+      const bucket = target.get(startKey)
+      if (bucket) {
+        bucket.push(item)
+      } else {
+        target.set(startKey, [item])
+      }
+    }
+
+    const positioned = new Map<string, PositionedTimedItem[]>()
+    for (const [dateKey, dayItems] of timed) {
+      positioned.set(dateKey, layoutTimedItems(dayItems, HOUR_HEIGHT))
+    }
+
+    spans.sort(
+      (a, b) => a.startDate.localeCompare(b.startDate) || b.endDate.localeCompare(a.endDate)
+    )
+
+    for (const span of spans) {
+      let lane = laneEndDate.findIndex((end) => end < span.startDate)
+      if (lane === -1) lane = laneEndDate.length
+      laneEndDate[lane] = span.endDate
+      bars.push({
+        ...span,
+        dayCount: dayIndexFromDate(span.endDate) - dayIndexFromDate(span.startDate) + 1,
+        lane
+      })
+    }
+    let maxCount = 0
+    for (const bucket of allDay.values()) {
+      if (bucket.length > maxCount) maxCount = bucket.length
+    }
+    return {
+      positionedByDate: positioned,
+      itemsById: byId,
+      timedDateByProjectionId: timedDateById,
+      allDayByDate: allDay,
+      maxAllDayPerDay: maxCount,
+      spanBars: bars,
+      spanLaneCount: laneEndDate.length
+    }
+  }, [items])
+
+  const handleCommitMove = useCallback(
+    (item: CalendarProjectionItem, startAt: string, endAt: string) =>
+      onMoveEvent?.(itemsById.get(item.projectionId) ?? item, startAt, endAt),
+    [itemsById, onMoveEvent]
+  )
+
   const { drag, startMove, startResize, wasDragged } = useEventDrag({
     gridRef,
     dateForColumn,
     columnIndexAtClientX,
-    onCommit: (item, startAt, endAt) => onMoveEvent?.(item, startAt, endAt)
+    onCommit: handleCommitMove
   })
 
   const handleChipClick = useCallback(
@@ -232,64 +306,6 @@ export function CalendarWeekView({
   // `useWeekInfiniteScroll` already positions from on first layout.
   useTabScrollRestore({ getScrollElement: getScrollEl, key: CALENDAR_SCROLL_KEYS.week })
 
-  // Multi-day items leave the per-day buckets entirely: they render as one bar
-  // across the columns they cover, in lanes stacked above the single-day chips.
-  const { timedByDate, allDayByDate, maxAllDayPerDay, spanBars, spanLaneCount } = useMemo(() => {
-    const timed = new Map<string, CalendarProjectionItem[]>()
-    const allDay = new Map<string, CalendarProjectionItem[]>()
-    const bars: {
-      item: CalendarProjectionItem
-      startDate: string
-      endDate: string
-      dayCount: number
-      lane: number
-    }[] = []
-    const laneEndDate: string[] = []
-
-    const spans = items.flatMap((item) =>
-      isMultiDaySpan(item)
-        ? [{ item, startDate: spanStartDateKey(item), endDate: spanEndDateKey(item) }]
-        : []
-    )
-    spans.sort(
-      (a, b) => a.startDate.localeCompare(b.startDate) || b.endDate.localeCompare(a.endDate)
-    )
-
-    for (const span of spans) {
-      let lane = laneEndDate.findIndex((end) => end < span.startDate)
-      if (lane === -1) lane = laneEndDate.length
-      laneEndDate[lane] = span.endDate
-      bars.push({
-        ...span,
-        dayCount: dayIndexFromDate(span.endDate) - dayIndexFromDate(span.startDate) + 1,
-        lane
-      })
-    }
-
-    for (const item of items) {
-      if (isMultiDaySpan(item)) continue
-      const dateKey = toLocalDateKey(item.startAt)
-      const target = item.isAllDay ? allDay : timed
-      const bucket = target.get(dateKey)
-      if (bucket) {
-        bucket.push(item)
-      } else {
-        target.set(dateKey, [item])
-      }
-    }
-    let maxCount = 0
-    for (const bucket of allDay.values()) {
-      if (bucket.length > maxCount) maxCount = bucket.length
-    }
-    return {
-      timedByDate: timed,
-      allDayByDate: allDay,
-      maxAllDayPerDay: maxCount,
-      spanBars: bars,
-      spanLaneCount: laneEndDate.length
-    }
-  }, [items])
-
   const allDayRowCount = maxAllDayPerDay + spanLaneCount
   const spanLanesHeight = spanLaneCount * (ALL_DAY_CHIP_HEIGHT + ALL_DAY_CHIP_GAP)
 
@@ -308,6 +324,7 @@ export function CalendarWeekView({
     const now = new Date()
     return now.getHours() * HOUR_HEIGHT + now.getMinutes() * (HOUR_HEIGHT / 60)
   })
+  const todayKey = getTodayDateKey()
 
   return (
     <div
@@ -330,7 +347,7 @@ export function CalendarWeekView({
           <div className="relative" style={{ width: totalSize, height: HEADER_HEIGHT }}>
             {virtualItems.map((vi) => {
               const date = dateForDayIndex(vi.index)
-              const isCurrent = isToday(date)
+              const isCurrent = date === todayKey
               const dayNum = parseInt(date.slice(-2), 10)
               const dayOfWeek = parseLocalDate(date).getDay()
               return (
@@ -384,7 +401,7 @@ export function CalendarWeekView({
             <div className="relative" style={{ width: totalSize, height: allDayRowHeight }}>
               {virtualItems.map((vi) => {
                 const date = dateForDayIndex(vi.index)
-                const dayAllDay = allDayByDate.get(date) ?? []
+                const dayAllDay = allDayByDate.get(date) ?? EMPTY_ALL_DAY_ITEMS
                 return (
                   <div
                     key={vi.key}
@@ -504,8 +521,12 @@ export function CalendarWeekView({
           >
             {virtualItems.map((vi) => {
               const date = dateForDayIndex(vi.index)
-              const dayItems = timedByDate.get(date) ?? []
-              const today = isToday(date)
+              const positionedItems = positionedByDate.get(date) ?? EMPTY_POSITIONED_ITEMS
+              const columnDraggingId =
+                drag && timedDateByProjectionId.get(drag.projectionId) === date
+                  ? drag.projectionId
+                  : null
+              const today = date === todayKey
 
               return (
                 // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- pointer-only gesture or key-interception wrapper; not itself a control, keyboard paths live on the controls inside
@@ -527,56 +548,19 @@ export function CalendarWeekView({
                   onDoubleClick={(e) => handlers.onDoubleClick(e, vi.index)}
                 >
                   <CalendarTimedColumnDroppable date={date} hourHeight={HOUR_HEIGHT}>
-                    {assignLanes(dayItems).map(({ item, lane, laneCount }) => {
-                      const pos = getEventPosition(item)
-                      const widthPct = 100 / laneCount
-                      const leftPct = lane * widthPct
-                      const movable = isEventMovable(item)
-                      const resizable = isEventResizable(item)
-                      const isDraggingThis = drag?.projectionId === item.projectionId
-                      return (
-                        // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- pointer-only gesture or key-interception wrapper; not itself a control, keyboard paths live on the controls inside
-                        <div
-                          key={item.projectionId}
-                          className={cn(
-                            'absolute z-10 px-0.5',
-                            movable && 'cursor-grab',
-                            isDraggingThis && 'opacity-40'
-                          )}
-                          style={{
-                            top: pos.top,
-                            height: pos.height,
-                            left: `${leftPct}%`,
-                            width: `${widthPct}%`
-                          }}
-                          onMouseDown={movable ? (e) => startMove(e, item, vi.index) : undefined}
-                        >
-                          <CalendarItemChip
-                            item={item}
-                            clockFormat={clockFormat}
-                            layout="block"
-                            isSelected={item.sourceId === selectedItemId}
-                            onClick={handleChipClick}
-                            onDeleteItem={onDeleteItem}
-                            onAddToProject={onAddToProject}
-                          />
-                          {resizable && (
-                            <>
-                              {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- pointer-only gesture or key-interception wrapper; not itself a control, keyboard paths live on the controls inside */}
-                              <div
-                                className="absolute inset-x-0 top-0 h-1.5 cursor-ns-resize"
-                                onMouseDown={(e) => startResize(e, item, vi.index, 'start')}
-                              />
-                              {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- pointer-only gesture or key-interception wrapper; not itself a control, keyboard paths live on the controls inside */}
-                              <div
-                                className="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize"
-                                onMouseDown={(e) => startResize(e, item, vi.index, 'end')}
-                              />
-                            </>
-                          )}
-                        </div>
-                      )
-                    })}
+                    <CalendarTimedEvents
+                      items={positionedItems}
+                      columnIndex={vi.index}
+                      selectedItemId={selectedItemId}
+                      draggingProjectionId={columnDraggingId}
+                      clockFormat={clockFormat}
+                      paddingClassName="px-0.5"
+                      onChipClick={handleChipClick}
+                      onDeleteItem={onDeleteItem}
+                      onAddToProject={onAddToProject}
+                      onStartMove={startMove}
+                      onStartResize={startResize}
+                    />
 
                     {today && (
                       <div
@@ -628,7 +612,7 @@ export function CalendarWeekView({
             {drag &&
               (() => {
                 const targetColumn = virtualItems.find((v) => v.index === drag.columnIndex)
-                const draggedItem = items.find((it) => it.projectionId === drag.projectionId)
+                const draggedItem = itemsById.get(drag.projectionId)
                 if (!targetColumn || !draggedItem) return null
                 return (
                   <div

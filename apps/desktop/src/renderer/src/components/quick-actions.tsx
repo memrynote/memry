@@ -1,3 +1,4 @@
+import { memo, useCallback } from 'react'
 import { Archive } from '@/lib/icons'
 import { useT } from '@memry/i18n/renderer'
 
@@ -9,27 +10,35 @@ interface QuickActionsProps {
   itemId: string
   onArchive: (id: string) => void
   onSnooze?: (id: string, snoozeUntil: string) => void
+  onSnoozeOpenChange?: (open: boolean) => void
   variant?: 'row' | 'card'
   className?: string
 }
 
-const QuickActions = ({
+const QuickActions = memo(function QuickActions({
   itemId,
   onArchive,
   onSnooze,
+  onSnoozeOpenChange,
   variant = 'row',
   className
-}: QuickActionsProps): React.JSX.Element => {
+}: QuickActionsProps): React.JSX.Element {
   const { t } = useT('inbox')
 
-  const handleArchive = (e: React.MouseEvent): void => {
-    e.stopPropagation()
-    onArchive(itemId)
-  }
+  const handleArchive = useCallback(
+    (e: React.MouseEvent): void => {
+      e.stopPropagation()
+      onArchive(itemId)
+    },
+    [itemId, onArchive]
+  )
 
-  const handleSnooze = (snoozeUntil: string): void => {
-    onSnooze?.(itemId, snoozeUntil)
-  }
+  const handleSnooze = useCallback(
+    (snoozeUntil: string): void => {
+      onSnooze?.(itemId, snoozeUntil)
+    },
+    [itemId, onSnooze]
+  )
 
   const isRow = variant === 'row'
 
@@ -41,7 +50,13 @@ const QuickActions = ({
       aria-label={t('quickActions.groupAria')}
     >
       {/* Snooze button - with dropdown picker */}
-      {onSnooze && <QuickSnoozeButton onSnooze={handleSnooze} showLabel={false} />}
+      {onSnooze && (
+        <QuickSnoozeButton
+          onSnooze={handleSnooze}
+          showLabel={false}
+          onOpenChange={onSnoozeOpenChange}
+        />
+      )}
 
       {/* Archive button */}
       <Tooltip>
@@ -60,13 +75,13 @@ const QuickActions = ({
             )}
             aria-label={t('quickActions.archiveItem')}
           >
-            <Archive className={isRow ? 'size-4' : 'size-4'} aria-hidden="true" />
+            <Archive className="size-4" aria-hidden="true" />
           </button>
         </TooltipTrigger>
         <TooltipContent side="bottom">{t('quickActions.archive')}</TooltipContent>
       </Tooltip>
     </div>
   )
-}
+})
 
 export { QuickActions, type QuickActionsProps }

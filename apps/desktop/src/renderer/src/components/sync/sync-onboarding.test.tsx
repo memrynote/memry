@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -117,7 +118,19 @@ describe('sync onboarding components', () => {
     const user = userEvent.setup()
     const submit = vi.fn()
 
-    render(<EmailEntryForm onSubmit={submit} isLoading={false} error={null} defaultEmail="bad" />)
+    function Form() {
+      const [error, setError] = useState<string | null>(null)
+      return (
+        <EmailEntryForm
+          onSubmit={submit}
+          isLoading={false}
+          error={error}
+          onErrorChange={setError}
+          defaultEmail="bad"
+        />
+      )
+    }
+    render(<Form />)
 
     fireEvent.submit(screen.getByLabelText('setup.email.label').closest('form')!)
     expect(screen.getByRole('alert')).toHaveTextContent('setup.email.invalid')

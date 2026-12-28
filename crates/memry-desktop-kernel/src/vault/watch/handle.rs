@@ -1,11 +1,15 @@
 //! The worker's queue, and what the rest of the app may put on it.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{SyncSender, TrySendError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use super::event::EventSink;
+use crate::vault::walk::Walk;
+
+/// One-shot handoff of the initial start-rescan walk to the consumer's open walk.
+pub(crate) type SharedWalk = Arc<Mutex<Option<Walk>>>;
 
 pub(super) enum Msg {
     Paths(Vec<PathBuf>),
@@ -17,6 +21,10 @@ pub(super) enum Msg {
     Rehome(String),
     /// The file reported new at this vault-relative path is this note's now.
     Named(String, String),
+    /// Wakes a blocked worker when `resync`, `limit`, `overflow`, or `stop` is flagged.
+    Resync,
+    Wake,
+    Stop,
 }
 
 /// What a rescan does with a file no row names.
@@ -35,11 +43,25 @@ pub enum NewFiles {
 pub struct WatchHandle {
     tx: SyncSender<Msg>,
     resync: Arc<AtomicBool>,
+    open_walk: SharedWalk,
 }
 
 impl WatchHandle {
-    pub(super) fn new(tx: SyncSender<Msg>, resync: Arc<AtomicBool>) -> Self {
-        Self { tx, resync }
+    pub(super) fn new(tx: SyncSender<Msg>, resync: Arc<AtomicBool>, open_walk: SharedWalk) -> Self {
+        Self {
+            tx,
+            resync,
+            open_walk,
+        }
+    }
+
+    /// Takes the vault walk recorded by the initial start rescan, if any, so the consumer's
+    /// open walk does not walk the directory tree a second time.
+    pub(crate) fn take_open_walk(&self) -> Option<Walk> {
+        self.open_walk
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
     }
 
     /// Reports `rel` again at the next debounce ([`Reconciler::forget`]): a report that named a
@@ -96,7 +118,13 @@ impl WatchHandle {
     /// The consumer dropped events: everything reported is forgotten and a rescan with
     /// changes compares the disk with the rows, which hold what was applied.
     pub fn resync(&self) {
-        self.resync.store(true, Ordering::Relaxed);
+        self.resync.store(true, Ordering::Release);
+        let _ = self.tx.try_send(Msg::Resync);
+    }
+
+    /// Wakes the worker thread to exit immediately after `stop` is flagged.
+    pub(super) fn wake_stop(&self) {
+        let _ = self.tx.try_send(Msg::Stop);
     }
 }
 
@@ -137,7 +165,7 @@ mod tests {
     fn a_rehome_the_queue_cannot_take_resyncs() {
         let (tx, _rx) = sync_channel(1);
         let resync = Arc::new(AtomicBool::new(false));
-        let handle = WatchHandle::new(tx, resync.clone());
+        let handle = WatchHandle::new(tx, resync.clone(), SharedWalk::default());
         handle.rehome("a.md".to_owned());
         assert!(!resync.load(Ordering::Relaxed));
         handle.rehome("b.md".to_owned());

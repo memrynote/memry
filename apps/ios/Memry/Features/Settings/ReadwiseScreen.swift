@@ -77,9 +77,7 @@ struct ReadwiseDisplay: Equatable {
     }
 
     private static func date(_ iso: String) -> Date? {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
+        ISO8601FastParser.parse(iso)
     }
 }
 

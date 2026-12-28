@@ -4,7 +4,7 @@
 //! its order.
 
 use memry_core::api::errors::StorageError;
-use memry_core::api::task_store::NewDesktopTask;
+use memry_core::api::task_store::{ImportTaskOp, ImportTaskOutcome, NewDesktopTask};
 use memry_core::domain::calendar::LocalDateTime;
 use memry_core::domain::task_activity::ActivityQuery;
 use memry_core::domain::tasks::{Completing, Patch, TaskPatch, TaskUpdate, TaskWrite};
@@ -50,6 +50,20 @@ impl TasksService {
             fields: input.fields,
         };
         self.create_unchecked(task)
+    }
+
+    /// Applies a chunk of imported task writes in one SQLite transaction.
+    pub fn apply_import_batch(
+        &self,
+        ops: Vec<ImportTaskOp>,
+        allow_nested: bool,
+    ) -> Result<Vec<ImportTaskOutcome>, StorageError> {
+        self.store.apply_import_batch(ops, allow_nested)
+    }
+
+    /// The local wall-clock anchor a completion uses when `completed_at` is given or absent.
+    pub fn complete_anchor(&self, completed_at: Option<&str>) -> LocalDateTime {
+        completed_at.and_then(local_at).unwrap_or_else(self.now)
     }
 
     /// The domain's `createTask` without `TaskCreateSchema`'s bounds, as Electron's importers
@@ -444,9 +458,10 @@ impl TasksService {
     ) -> Result<TaskWritten<BulkMutation>, StorageError> {
         let changed = write.changed_ids();
         let count = ids.iter().filter(|id| changed.contains(id)).count();
+        let live = self.existing_ids(ids)?;
         let mut events = Vec::new();
         for id in ids {
-            if self.get(id)?.is_some() {
+            if live.contains(id) {
                 events.push(event(id.clone()));
             }
         }

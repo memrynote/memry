@@ -14,8 +14,9 @@ const mocks = vi.hoisted(() => ({
   groups: new Map<string, any>(),
   dayPanel: {
     isOpen: false,
-    width: 320,
-    isResizing: false
+    isResizing: false,
+    getWidth: (): number => 320,
+    subscribeWidth: () => () => {}
   }
 }))
 
@@ -27,6 +28,7 @@ vi.mock('@dnd-kit/core', () => ({
 
 vi.mock('@/contexts/tabs', () => ({
   useTabs: () => ({ dispatch: mocks.dispatch }),
+  useTabActions: () => ({ dispatch: mocks.dispatch }),
   useTabGroup: (groupId: string) => mocks.groups.get(groupId)
 }))
 
@@ -77,8 +79,9 @@ describe('TabPaneWithDropZones', () => {
     ])
     mocks.dayPanel = {
       isOpen: false,
-      width: 320,
-      isResizing: false
+      isResizing: false,
+      getWidth: () => 320,
+      subscribeWidth: () => () => {}
     }
   })
 
@@ -106,7 +109,12 @@ describe('TabPaneWithDropZones', () => {
   })
 
   it('renders active content, empty panes, and day-panel margin state', () => {
-    mocks.dayPanel = { isOpen: true, width: 280, isResizing: false }
+    mocks.dayPanel = {
+      isOpen: true,
+      isResizing: false,
+      getWidth: () => 280,
+      subscribeWidth: () => () => {}
+    }
     const { rerender } = render(<TabPaneWithDropZones groupId="main" isActive />)
 
     expect(screen.getByText('tab bar main')).toBeInTheDocument()

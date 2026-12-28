@@ -144,6 +144,24 @@ fn main() {
                 }
                 _ => Response::Embedded(vec![std::process::id() as f32; EMBEDDING_DIMENSION]),
             },
+            Request::EmbedTextBatch { texts } => {
+                let mut vectors = Vec::with_capacity(texts.len());
+                for text in texts {
+                    match text.as_str() {
+                        "hang" => park_forever(),
+                        hang if hang.starts_with("hang:") => {
+                            let _ = std::fs::write(&hang["hang:".len()..], b"");
+                            park_forever()
+                        }
+                        crash if crash.starts_with("crash") => std::process::abort(),
+                        nan if nan.starts_with("nan") => {
+                            vectors.push(vec![f32::NAN; EMBEDDING_DIMENSION]);
+                        }
+                        _ => vectors.push(vec![std::process::id() as f32; EMBEDDING_DIMENSION]),
+                    }
+                }
+                Response::EmbeddedBatch(vectors)
+            }
             Request::EmbedImage { bytes, .. } if bytes.starts_with(b"corrupt") => {
                 Response::Rejected("the image cannot be decoded".into())
             }

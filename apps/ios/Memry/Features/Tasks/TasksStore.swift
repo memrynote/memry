@@ -55,12 +55,16 @@ final class TasksStore {
     /// Every live task in `position` order.
     private(set) var ordered: [TaskItem] = []
     private(set) var projects: [ProjectItem] = []
+    private(set) var projectsById: [String: ProjectItem] = [:]
     private(set) var savedFilters: [SavedFilterItem] = []
     private(set) var settings: TaskSettingsItem?
     private(set) var result: TaskViewResult?
     /// Every live task's place in the tree and the moves it allows (the core's
     /// `Tasks::tree`), by id.
     private(set) var tree: [String: TaskTreeEntry] = [:]
+    @ObservationIgnored private(set) var dataVersion: UInt64 = 0
+    @ObservationIgnored private(set) var resultVersion: UInt64 = 0
+    @ObservationIgnored let listSectionCache = TaskListSectionCache()
 
     // MARK: State
 
@@ -146,23 +150,19 @@ final class TasksStore {
         isLoading = true
         defer { isLoading = false }
         let core = core
+        let zone = timeZone()
+        queriedTimeZone = zone
+        let query = TaskListRules.query(state, now: clock(), zone: zone, weekStartsOn: weekStartsOn)
         do {
-            let loaded = try await executor.run {
-                // A vault with no Inbox gets desktop's, so a new task has a project.
-                _ = try core.ensureInbox()
-                return (
-                    try core.all(),
-                    try core.projects(includeArchived: true),
-                    try core.savedFilters(),
-                    try core.taskSettings(),
-                    try core.tree()
-                )
+            var snapshot = try await executor.run { try core.snapshot(query: query) }
+            // A vault with no Inbox gets desktop's, so a new task has a project.
+            if !snapshot.projects.contains(where: \.isInbox) {
+                snapshot = try await executor.run {
+                    _ = try core.ensureInbox()
+                    return try core.snapshot(query: query)
+                }
             }
-            apply(tasks: loaded.0, tree: loaded.4)
-            projects = loaded.1
-            savedFilters = loaded.2
-            settings = loaded.3
-            try await query()
+            apply(snapshot: snapshot, zone: zone)
             failure = nil
         } catch {
             report(error)
@@ -172,16 +172,26 @@ final class TasksStore {
     /// Re-reads tasks and the page query (after a write or a sync).
     func refresh() async {
         let core = core
+        let zone = timeZone()
+        queriedTimeZone = zone
+        let query = TaskListRules.query(state, now: clock(), zone: zone, weekStartsOn: weekStartsOn)
         do {
-            let loaded = try await executor.run {
-                (try core.all(), try core.projects(includeArchived: true), try core.savedFilters(), try core.tree())
-            }
-            apply(tasks: loaded.0, tree: loaded.3)
-            projects = loaded.1
-            savedFilters = loaded.2
-            try await query()
+            let snapshot = try await executor.run { try core.snapshot(query: query) }
+            apply(snapshot: snapshot, zone: zone)
         } catch {
             report(error)
+        }
+    }
+
+    private func apply(snapshot: TasksPageSnapshot, zone: TimeZone) {
+        apply(tasks: snapshot.tasks, tree: snapshot.tree)
+        projects = snapshot.projects
+        projectsById = Dictionary(snapshot.projects.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        savedFilters = snapshot.savedFilters
+        settings = snapshot.settings
+        if zone == timeZone() {
+            result = snapshot.view
+            resultVersion &+= 1
         }
     }
 
@@ -192,7 +202,10 @@ final class TasksStore {
         queriedTimeZone = zone
         let query = TaskListRules.query(state, now: clock(), zone: zone, weekStartsOn: weekStartsOn)
         let answer = try await executor.run { try core.view(query: query) }
-        if zone == timeZone() { result = answer }
+        if zone == timeZone() {
+            result = answer
+            resultVersion &+= 1
+        }
     }
 
     /// Re-query the open list locally; a sync pass need not run or succeed.
@@ -211,6 +224,7 @@ final class TasksStore {
         tree = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         ordered = tasks
         items = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        dataVersion &+= 1
     }
 
     // MARK: Writing
@@ -261,12 +275,7 @@ final class TasksStore {
     /// Reads without refreshing or syncing.
     func read<T: Sendable>(_ work: @escaping @Sendable (any TasksProtocol) throws -> T) async -> T? {
         let core = core
-        do {
-            return try await executor.run { try work(core) }
-        } catch {
-            report(error)
-            return nil
-        }
+        do { return try await executor.run { try work(core) } } catch { report(error); return nil }
     }
 
     /// Reverts the last undoable change.

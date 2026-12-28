@@ -1,0 +1,5 @@
+# script=deleteAtStart condition=idle candidate=A2
+step=0 call=deleteSurroundingText(1,0)[empty] text="" sel=0..0 composing=false expectedComposing=false
+step=1 call=deleteSurroundingText(1,0)[nonEmpty] text="Editor spike heading" sel=0..0 composing=false expectedComposing=false
+step=2 call=sendKeyEvent(KEYCODE_DEL) text="Editor spike heading" sel=0..0 composing=false expectedComposing=false
+step=3 call=hardware(KEYCODE_DEL) text="Editor spike heading" sel=0..0 composing=false expectedComposing=false

@@ -57,6 +57,19 @@ pub trait SimilarityStore {
     fn ai_enabled_setting(&self) -> Result<Option<String>, StorageError>;
     /// The note's stored similarity vector, `None` when it has none yet.
     fn vector(&self, note_id: &str) -> Result<Option<Vec<f32>>, StorageError>;
+    /// Stored similarity vectors for `note_ids`, omitting any note that has none yet.
+    fn vectors_by_ids(
+        &self,
+        note_ids: &[String],
+    ) -> Result<HashMap<String, Vec<f32>>, StorageError> {
+        let mut out = HashMap::new();
+        for id in note_ids {
+            if let Some(vector) = self.vector(id)? {
+                out.insert(id.clone(), vector);
+            }
+        }
+        Ok(out)
+    }
     /// The `k` stored vectors nearest `vector`, closest first, with their cosine
     /// distance (`1 - cosine`).
     fn nearest(&self, vector: &[f32], k: usize) -> Result<Vec<(String, f64)>, StorageError>;
@@ -262,15 +275,22 @@ pub fn group_notes(
         return Ok(groups);
     }
     let mut seen = HashSet::new();
-    let mut items: Vec<(String, Vec<f32>)> = Vec::new();
-    for id in note_ids
+    let unique_ids: Vec<String> = note_ids
         .iter()
-        .filter(|id| seen.insert(*id))
+        .filter(|id| seen.insert(id.as_str()))
         .take(MAX_CLUSTER_NOTES)
-    {
-        match store.vector(id)? {
-            Some(vector) => items.push((id.clone(), vector)),
-            None => groups.missing.push(id.clone()),
+        .cloned()
+        .collect();
+    let mut vectors = if unique_ids.is_empty() {
+        HashMap::new()
+    } else {
+        store.vectors_by_ids(&unique_ids)?
+    };
+    let mut items: Vec<(String, Vec<f32>)> = Vec::with_capacity(vectors.len());
+    for id in unique_ids {
+        match vectors.remove(&id) {
+            Some(vector) => items.push((id, vector)),
+            None => groups.missing.push(id),
         }
     }
     let Clusters {

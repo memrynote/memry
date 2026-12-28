@@ -69,7 +69,7 @@ extension InboxStore {
             await self?.write(background: true) { try $0.completeLink(id: id, title: title, description: description, metadataJson: json) }
             guard let page, let article = await InboxArticle.extract(html: page.html, url: url) else { return }
             await self?.write(background: true) {
-                try $0.completeArticle(id: id, contentMarkdown: article.markdown, metadataJson: article.metadataJson)
+                try $0.enrichArticle(itemId: id, article: article, heroPath: nil)
             }
         }
     }
@@ -101,12 +101,12 @@ extension InboxStore {
         }
         var metadata: [String: Any] = ["mimeType": mime]
         var thumbnail: String?
-        if mime.hasPrefix("image/"), let image = UIImage(data: data) {
-            metadata["width"] = Int(image.size.width * image.scale)
-            metadata["height"] = Int(image.size.height * image.scale)
+        if mime.hasPrefix("image/"), let dims = ImageDownsampler.pixelDimensions(data: data) {
+            metadata["width"] = dims.width
+            metadata["height"] = dims.height
             metadata["format"] = (filename as NSString).pathExtension.lowercased()
             metadata["hasExif"] = false
-            thumbnail = storeThumbnail(image, id: id)
+            thumbnail = storeThumbnail(data, id: id)
         } else if mime == "application/pdf", let document = PDFDocument(data: data) {
             metadata["pageCount"] = document.pageCount
             metadata["hasText"] = !(document.string ?? "").isEmpty
@@ -149,14 +149,13 @@ extension InboxStore {
         }
     }
 
-    /// `thumbnail.jpg` beside the image, at most 400 points on its long side.
-    private func storeThumbnail(_ image: UIImage, id: String) -> String? {
-        guard let vaultDirectory else { return nil }
-        let longest = max(image.size.width, image.size.height)
-        let scale = min(1, 400 / max(longest, 1))
-        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-        let small = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-        guard let data = small.jpegData(compressionQuality: 0.8) else { return nil }
+    /// `thumbnail.jpg` beside the image, downsampled directly via ImageIO to at
+    /// most 800 pixels on its long side without decoding the full bitmap.
+    private func storeThumbnail(_ sourceData: Data, id: String) -> String? {
+        guard let vaultDirectory,
+              let small = ImageDownsampler.decode(data: sourceData, maxPixelSize: 800),
+              let data = small.jpegData(compressionQuality: 0.8)
+        else { return nil }
         let relative = "attachments/inbox/\(id)/thumbnail.jpg"
         do {
             try data.write(to: vaultDirectory.appendingPathComponent(relative), options: .atomic)

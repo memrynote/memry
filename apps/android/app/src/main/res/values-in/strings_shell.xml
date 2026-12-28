@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Beranda</string>
+    <string name="shell_tab_notes">Catatan</string>
+    <string name="shell_tab_inbox">Kotak masuk</string>
+    <string name="shell_tab_tasks">Tugas</string>
+    <string name="shell_tab_journal">Jurnal</string>
+    <string name="shell_tab_calendar">Kalender</string>
+    <string name="shell_tab_more">Menu</string>
+    <string name="shell_settings_title">Pengaturan</string>
+    <string name="shell_switch_vault">Ganti brankas</string>
+    <string name="shell_quick_capture">Tangkap Cepat</string>
+    <string name="shell_page_limitation_detail">%1$s belum siap di Android. Fitur ini berfungsi di desktop dan iPhone.</string>
+    <string name="shell_link_missing_note_title">Catatan ini tidak ada di brankas ini</string>
+    <string name="shell_link_missing_task_title">Tugas ini tidak ada di brankas ini</string>
+    <string name="shell_link_missing_journal_title">Hari ini tidak ada di brankas ini</string>
+    <string name="shell_link_missing_project_title">Proyek ini tidak ada di brankas ini</string>
+    <string name="shell_link_missing_inbox_title">Item kotak masuk ini tidak ada di brankas ini</string>
+    <string name="shell_link_missing_calendar_title">Acara ini tidak ada di brankas ini</string>
+    <string name="shell_link_missing_vault_title">Tautan ini untuk brankas lain</string>
+    <string name="shell_link_missing_other_vault_detail">Ganti brankas untuk membukanya di perangkat ini.</string>
+    <string name="shell_link_missing_page_off_title">%1$s nonaktif di perangkat ini</string>
+    <string name="shell_link_missing_page_off_detail">Aktifkan di Pengaturan › Fitur untuk membukanya.</string>
+    <string name="shell_link_missing_new_note_title">Catatan baru tidak tersedia di sini</string>
+    <string name="shell_link_missing_capture_title">Catat cepat tidak tersedia di sini</string>
+    <string name="shell_link_missing_new_task_title">Tugas baru tidak tersedia di sini</string>
+    <string name="shell_link_missing_write_unavailable_detail">Perangkat ini tidak dapat menulis ke brankas ini.</string>
+    <string name="shell_link_missing_done">Selesai</string>
+</resources>

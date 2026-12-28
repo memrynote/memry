@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "当前笔记",
       "removeAttachment": "移除 {label}",
-      "placeholder": "在 memrynote 中做任何事…输入 @ 提及笔记、任务和日程",
+      "placeholder": "提问，或输入 @ 提及",
+      "add": "添加到消息",
       "send": "发送",
       "connectedTools": "已连接的工具",
       "connectTool": "连接 {tool}",
@@ -431,7 +432,6 @@
         "local": "本地"
       },
       "access": {
-        "vaultOnly": "仅限仓库",
         "computerAccess": "计算机访问"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "搜索模型…",
         "useCustom": "使用“{query}”",
         "localEmpty": "未找到模型——请检查设置",
-        "localSetup": "在设置中配置…",
         "cliSetup": "未检测到——在设置中配置…",
-        "runtimeUnavailable": "智能体不可用——打开设置…"
+        "runtimeUnavailable": "智能体不可用——打开设置…",
+        "addProvider": "连接其他提供商"
       },
       "settings": {
         "effort": "推理强度"
       },
-      "includeCurrentNote": "包含当前笔记",
       "chooseModel": "选择模型",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "中",
           "high": "高",
           "extraHigh": "超高",
-          "extraHighDefault": "超高（默认）",
           "max": "最高"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "低",
           "medium": "中",
-          "mediumDefault": "中（默认）",
           "high": "高",
           "extraHigh": "超高"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "默认",
           "default": "默认深度",
           "high": "高",
           "max": "最大"
         }
-      },
-      "permissions": {
-        "access": "访问权限"
       },
       "modelSettingsLabel": "智能体模型设置：{model}，{settings}",
       "queue": {

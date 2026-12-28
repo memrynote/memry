@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">Lahat ng iniisip mo, sa iisang tahimik na lugar.</string>
+    <string name="onboarding_welcome_detail">Mga tala, gawain at talaarawan na iyo lang. Walang kailangang account — magsimulang magsulat sa device na ito.</string>
+    <string name="onboarding_welcome_get_started">Magsimula</string>
+    <string name="onboarding_welcome_continue">Magpatuloy</string>
+    <string name="onboarding_welcome_sign_in">May account na? Mag-sign in</string>
+    <string name="onboarding_welcome_open_source">Open source ang Memry. Basahin ang code anumang oras.</string>
+    <string name="onboarding_trust_title">Paano ito pinananatiling pribado ng Memry</string>
+    <string name="onboarding_trust_detail">Tatlong bagay na dapat malaman bago ka magsimula.</string>
+    <string name="onboarding_fact_encrypted_title">Naka-encrypt bago ito umalis</string>
+    <string name="onboarding_fact_encrypted_detail">Hindi kailanman nakakarating sa aming mga server ang iyong key, kaya wala kaming mababasang kahit isang tala.</string>
+    <string name="onboarding_fact_offline_title">Gumagana kahit walang signal</string>
+    <string name="onboarding_fact_offline_detail">Sa device na ito muna iniimbak ang lahat. Hahabol ang sync kapag online ka na ulit.</string>
+    <string name="onboarding_fact_sync_title">Mag-sync kapag gusto mo</string>
+    <string name="onboarding_fact_sync_detail">Magdagdag ng account anumang oras para magkasabay ang lahat ng iyong device.</string>
+    <string name="onboarding_choice_title">Paano mo gustong magsimula?</string>
+    <string name="onboarding_choice_detail">Magsimula nang libre sa device na ito, o dalhin ang vault na mayroon ka na.</string>
+    <string name="onboarding_choice_local_title">Magsimula sa device na ito</string>
+    <string name="onboarding_choice_free_badge">LIBRE</string>
+    <string name="onboarding_choice_local_detail">Walang account, walang email. Mananatili rito ang iyong mga tala.</string>
+    <string name="onboarding_choice_sync_title">Mag-sign in at mag-sync</string>
+    <string name="onboarding_choice_sync_detail">Ituloy kung saan ka huminto sa iyong ibang device. End-to-end encrypted.</string>
+    <string name="onboarding_choice_start_writing">Magsimulang magsulat</string>
+    <string name="onboarding_choice_continue">Magpatuloy</string>
+    <string name="onboarding_choice_footnote">I-on ang sync mamaya sa Mga setting — walang mawawala.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

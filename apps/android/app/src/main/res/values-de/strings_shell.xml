@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Start</string>
+    <string name="shell_tab_notes">Notizen</string>
+    <string name="shell_tab_inbox">Eingang</string>
+    <string name="shell_tab_tasks">Aufgaben</string>
+    <string name="shell_tab_journal">Journal</string>
+    <string name="shell_tab_calendar">Kalender</string>
+    <string name="shell_tab_more">Menü</string>
+    <string name="shell_settings_title">Einstellungen</string>
+    <string name="shell_switch_vault">Tresor wechseln</string>
+    <string name="shell_quick_capture">Schnellerfassung</string>
+    <string name="shell_page_limitation_detail">%1$s ist auf Android noch nicht verfügbar. Es funktioniert auf dem Desktop und auf dem iPhone.</string>
+    <string name="shell_link_missing_note_title">Diese Notiz ist nicht in diesem Tresor</string>
+    <string name="shell_link_missing_task_title">Diese Aufgabe befindet sich nicht in diesem Tresor</string>
+    <string name="shell_link_missing_journal_title">Dieser Tag ist nicht in diesem Tresor</string>
+    <string name="shell_link_missing_project_title">Dieses Projekt ist nicht in diesem Tresor</string>
+    <string name="shell_link_missing_inbox_title">Dieses Eingangselement ist nicht in diesem Tresor</string>
+    <string name="shell_link_missing_calendar_title">Dieser Termin ist nicht in diesem Tresor</string>
+    <string name="shell_link_missing_vault_title">Dieser Link gehört zu einem anderen Tresor</string>
+    <string name="shell_link_missing_other_vault_detail">Wechsle den Tresor, um es auf diesem Gerät zu öffnen.</string>
+    <string name="shell_link_missing_page_off_title">%1$s ist auf diesem Gerät deaktiviert</string>
+    <string name="shell_link_missing_page_off_detail">Aktiviere es unter Einstellungen › Funktionen, um es zu öffnen.</string>
+    <string name="shell_link_missing_new_note_title">Neue Notizen sind hier nicht verfügbar</string>
+    <string name="shell_link_missing_capture_title">Schnellerfassung ist hier nicht verfügbar</string>
+    <string name="shell_link_missing_new_task_title">Neue Aufgaben sind hier nicht verfügbar</string>
+    <string name="shell_link_missing_write_unavailable_detail">Dieses Gerät kann nicht in diesen Tresor schreiben.</string>
+    <string name="shell_link_missing_done">Fertig</string>
+</resources>

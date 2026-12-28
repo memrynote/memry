@@ -48,6 +48,16 @@ import { tagsService } from '@/services/tags-service'
 import { useTabActionsOptional } from '@/contexts/tabs'
 import { createLogger } from '@/lib/logger'
 import type { NoteEventSource } from '../../../generated/bindings'
+import {
+  FOLDER_CONFIGS_KEY,
+  folderConfigQueryKey,
+  patchNoteCreatedInLists,
+  patchNoteDeletedInLists,
+  patchNoteInCache,
+  patchNoteMovedInLists,
+  patchNoteRenamedInLists,
+  patchNoteUpdatedInLists
+} from './note-cache-patch'
 
 /**
  * Minimum spacing between notes-list refetches driven by background index-build
@@ -225,17 +235,68 @@ export const bySource =
   (event: { source: NoteEventSource }): void =>
     request(event.source !== 'sync')
 
-const noteListTriggers: RefreshTriggers = (request) =>
-  subscribeToEvents(
-    [
-      (live) => onNoteCreated(bySource(request), live),
-      (live) => onNoteDeleted(bySource(request), live),
-      (live) => onNoteUpdated(bySource(request), live),
-      (live) => onNoteRenamed(() => request(true), live),
-      (live) => onNoteMoved(() => request(true), live)
-    ],
-    () => request(true)
-  )
+/**
+ * Maximum inline cache patches inside a continuous burst (`REFETCH_BURST_MS` gap) before
+ * switching to the burst-coalesced `request()` refresher. Single-note and small multi-select
+ * actions (<= 4 events) patch in place with 0 `notes_list` IPCs, while bulk bursts (folder
+ * renames moving hundreds of notes, sync pulls, or bulk imports) avoid O(burst * N) array
+ * copies and coalesce into one authoritative list read.
+ */
+const INLINE_PATCH_BURST_LIMIT = 4
+
+function createNoteListTriggers(queryClient: QueryClient): RefreshTriggers {
+  return (request) => {
+    let burstCount = 0
+    let lastEventAt = 0
+
+    const tryInlinePatch = (patch: () => boolean, urgent: boolean): void => {
+      const now = Date.now()
+      if (now - lastEventAt > REFETCH_BURST_MS) {
+        burstCount = 0
+      }
+      lastEventAt = now
+      burstCount += 1
+      if (burstCount > INLINE_PATCH_BURST_LIMIT || !patch()) {
+        request(urgent)
+      }
+    }
+
+    return subscribeToEvents(
+      [
+        (live) =>
+          onNoteCreated((event) => {
+            tryInlinePatch(
+              () => patchNoteCreatedInLists(queryClient, event),
+              event.source !== 'sync'
+            )
+          }, live),
+        (live) =>
+          onNoteDeleted((event) => {
+            tryInlinePatch(
+              () => patchNoteDeletedInLists(queryClient, event),
+              event.source !== 'sync'
+            )
+          }, live),
+        (live) =>
+          onNoteUpdated((event) => {
+            tryInlinePatch(
+              () => patchNoteUpdatedInLists(queryClient, event),
+              event.source !== 'sync'
+            )
+          }, live),
+        (live) =>
+          onNoteRenamed((event) => {
+            tryInlinePatch(() => patchNoteRenamedInLists(queryClient, event), true)
+          }, live),
+        (live) =>
+          onNoteMoved((event) => {
+            tryInlinePatch(() => patchNoteMovedInLists(queryClient, event), true)
+          }, live)
+      ],
+      () => request(true)
+    )
+  }
+}
 
 // =============================================================================
 // Query Keys
@@ -256,7 +317,9 @@ export const notesKeys = {
   links: (id: string) => [...notesKeys.all, 'links', id] as const,
   tags: () => [...notesKeys.all, 'tags'] as const,
   tagCategories: () => [...notesKeys.all, 'tag-categories'] as const,
-  folders: () => [...notesKeys.all, 'folders'] as const
+  folders: () => [...notesKeys.all, 'folders'] as const,
+  folderConfigs: () => FOLDER_CONFIGS_KEY,
+  folderConfig: (path: string) => folderConfigQueryKey(path)
 }
 
 // =============================================================================
@@ -408,7 +471,8 @@ export function useNote(id: string | null, options: UseNoteOptions = {}): UseNot
           }, live),
         (live) =>
           onNoteUpdated((event) => {
-            if (event.id === id) invalidate()
+            if (event.id !== id) return
+            if (!patchNoteInCache(queryClient, id, event)) invalidate()
           }, live),
         (live) =>
           onNoteRenamed((event) => {
@@ -499,7 +563,10 @@ export function useNotesList(options: UseNotesListOptions = {}): UseNotesListRes
     queryFn: () => notesService.list(listOptions),
     enabled,
     staleTime: NOTE_STALE_TIME,
-    gcTime: NOTES_LIST_GC_TIME
+    gcTime: NOTES_LIST_GC_TIME,
+    // Each row carries fresh `Date` instances so TanStack's `replaceEqualDeep` can never reuse
+    // IPC rows, and on inline patches that shift index 0 it otherwise deep-walks all 15k rows.
+    structuralSharing: false
   })
 
   // One shared refresher re-reads every mounted list on note events (`noteListTriggers`).
@@ -507,7 +574,7 @@ export function useNotesList(options: UseNotesListOptions = {}): UseNotesListRes
     const { request, release } = holdQueryRefresher(
       queryClient,
       notesKeys.lists(),
-      noteListTriggers
+      createNoteListTriggers(queryClient)
     )
 
     // The background index build (vault open on a not-yet-indexed vault) writes
@@ -545,7 +612,7 @@ export function useNotesList(options: UseNotesListOptions = {}): UseNotesListRes
     const { request, release } = holdQueryRefresher(
       queryClient,
       notesKeys.lists(),
-      noteListTriggers
+      createNoteListTriggers(queryClient)
     )
     const refresh = (): void => request(true)
     const unsubJournal = subscribeToEvents(
@@ -693,6 +760,7 @@ export function useNoteFoldersQuery(options: { enabled?: boolean } = {}) {
       }),
     onSuccess: (result, { folderPath, patch }) => {
       void queryClient.invalidateQueries({ queryKey: notesKeys.folders() })
+      void queryClient.invalidateQueries({ queryKey: notesKeys.folderConfig(folderPath) })
       if (result.success) {
         tabActions?.updateTabIconByEntityId(folderPath, 'folder', {
           ...('icon' in patch ? { emoji: patch.icon } : {}),
@@ -854,8 +922,23 @@ export function useNoteMutations() {
       if (result.success && result.note) {
         // Update single note cache
         queryClient.setQueryData(notesKeys.note(variables.id), result.note)
-        // Invalidate lists in background
-        void queryClient.invalidateQueries({ queryKey: notesKeys.lists() })
+        const patched = patchNoteUpdatedInLists(queryClient, {
+          id: result.note.id,
+          changes: {
+            title: result.note.title,
+            tags: result.note.tags,
+            modified: result.note.modified,
+            wordCount: result.note.wordCount,
+            emoji: result.note.emoji,
+            iconColor: result.note.iconColor,
+            localOnly: result.note.localOnly,
+            aliases: result.note.aliases
+          },
+          source: 'internal'
+        })
+        if (!patched) {
+          void queryClient.invalidateQueries({ queryKey: notesKeys.lists() })
+        }
       }
     }
   })
@@ -879,8 +962,18 @@ export function useNoteMutations() {
       unwrapIpcResult(await notesService.rename(id, newTitle), 'errors:note.renameFailed'),
     onSuccess: (result, variables) => {
       if (result.note) {
+        const previous = queryClient.getQueryData<Note | null>(notesKeys.note(variables.id))
         queryClient.setQueryData(notesKeys.note(variables.id), result.note)
-        void queryClient.invalidateQueries({ queryKey: notesKeys.lists() })
+        const patched = patchNoteRenamedInLists(queryClient, {
+          id: result.note.id,
+          oldPath: previous?.path,
+          newPath: result.note.path,
+          newTitle: result.note.title,
+          modified: result.note.modified
+        })
+        if (!patched) {
+          void queryClient.invalidateQueries({ queryKey: notesKeys.lists() })
+        }
       }
     }
   })

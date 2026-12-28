@@ -2256,6 +2256,9 @@
       "writing": "Skriver…",
       "writtenBy": "Skrivet av {agent}",
       "retry": "Senaste körningen misslyckades · Försök igen",
+      "pausedFailures": "Pausad efter upprepade fel · Fortsätt",
+      "pausedRateLimit": "Pausad (agentgräns nådd) · Fortsätt",
+      "pausedBudget": "Pausad (batchgräns nådd) · Fortsätt",
       "captionOff": "Slå på Sammanfatta långa anteckningar i Inställningar → AI",
       "captionNoAgent": "Ingen agent ansluten · Inställningar → AI",
       "unknownAgent": "AI"

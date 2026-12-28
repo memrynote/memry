@@ -53,7 +53,19 @@ pub(crate) fn keeps_kind_followed(
     id: &str,
     (old, new): (&str, &str),
 ) -> Result<bool, IdentityError> {
-    Ok(keeps_kind(&days.1, writer, id, new)? || days.0.day_of(old) == days.1.day_of(new))
+    let date = writer.journal_date(id)?;
+    Ok(keeps_kind_followed_for(days, date.as_deref(), (old, new)))
+}
+
+/// [`keeps_kind_followed`] with a pre-fetched `journal_date` (`journal_entries.date`), avoiding a
+/// per-note SQLite lookup when moving a folder carrying many notes.
+pub(crate) fn keeps_kind_followed_for(
+    days: &(JournalDays, JournalDays),
+    journal_date: Option<&str>,
+    (old, new): (&str, &str),
+) -> bool {
+    let new_day = days.1.day_of(new);
+    new_day.as_deref() == journal_date || days.0.day_of(old) == new_day
 }
 
 /// The owed moves of the files a move of the journal folder carried (`(id, old, new)`), settled

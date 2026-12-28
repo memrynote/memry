@@ -5,14 +5,11 @@ import { CalendarQuickCreateDialog } from './calendar-quick-create-dialog'
 import { DraggableTaskChip } from './draggable-task-chip'
 import {
   getMonthGridDays,
+  getSpanBounds,
+  getTodayDateKey,
   getWeekdayLabels,
-  isMultiDaySpan,
-  isToday,
   isSameMonth,
-  isWeekend,
-  spanEndDateKey,
-  spanStartDateKey,
-  toLocalDateKey
+  isWeekend
 } from './date-utils'
 import { useMonthGridMarquee } from './use-month-grid-marquee'
 import { useContainerWidth } from '@/hooks/use-container-width'
@@ -25,7 +22,9 @@ const SPAN_BAR_TOP = 30
 const SPAN_BAR_HEIGHT = 20
 const SPAN_BAR_GAP = 2
 
-interface WeekSpanBar {
+const EMPTY_ITEMS: CalendarProjectionItem[] = []
+
+export interface WeekSpanBar {
   item: CalendarProjectionItem
   columnStart: number
   columnEnd: number
@@ -34,30 +33,44 @@ interface WeekSpanBar {
   continuesAfter: boolean
 }
 
+export interface MonthWeekRow {
+  weekDays: string[]
+  bars: WeekSpanBar[]
+  laneCount: number
+}
+
+export interface MonthGridModel {
+  weeks: MonthWeekRow[]
+  singleDayByDate: Map<string, CalendarProjectionItem[]>
+}
+
+interface PrecomputedSpan {
+  item: CalendarProjectionItem
+  startKey: string
+  endKey: string
+}
+
 /**
- * Clips every multi-day item to one week row and stacks the clipped segments
+ * Clips pre-parsed multi-day spans to one week row and stacks the clipped segments
  * into lanes, so a span renders as a single continuous bar across the row.
  */
-function buildWeekSpanBars(items: CalendarProjectionItem[], weekDays: string[]) {
+function buildWeekSpanBars(spans: readonly PrecomputedSpan[], weekDays: readonly string[]) {
   const rowStart = weekDays[0]
   const rowEnd = weekDays[weekDays.length - 1]
-  const segments = items.flatMap((item) => {
-    if (!isMultiDaySpan(item)) return []
-    const start = spanStartDateKey(item)
-    const end = spanEndDateKey(item)
-    if (end < rowStart || start > rowEnd) return []
-    const clippedStart = start < rowStart ? rowStart : start
-    const clippedEnd = end > rowEnd ? rowEnd : end
-    return [
-      {
-        item,
-        columnStart: weekDays.indexOf(clippedStart),
-        columnEnd: weekDays.indexOf(clippedEnd),
-        continuesBefore: start < rowStart,
-        continuesAfter: end > rowEnd
-      }
-    ]
-  })
+  const segments: Omit<WeekSpanBar, 'lane'>[] = []
+
+  for (const { item, startKey, endKey } of spans) {
+    if (endKey < rowStart || startKey > rowEnd) continue
+    const clippedStart = startKey < rowStart ? rowStart : startKey
+    const clippedEnd = endKey > rowEnd ? rowEnd : endKey
+    segments.push({
+      item,
+      columnStart: weekDays.indexOf(clippedStart),
+      columnEnd: weekDays.indexOf(clippedEnd),
+      continuesBefore: startKey < rowStart,
+      continuesAfter: endKey > rowEnd
+    })
+  }
   segments.sort((a, b) => a.columnStart - b.columnStart || b.columnEnd - a.columnEnd)
 
   const laneEndColumn: number[] = []
@@ -69,6 +82,47 @@ function buildWeekSpanBars(items: CalendarProjectionItem[], weekDays: string[]) 
   })
 
   return { bars: bars satisfies WeekSpanBar[], laneCount: laneEndColumn.length }
+}
+
+/**
+ * Parses and buckets calendar items in a single O(N) pass for the visible month grid,
+ * separating single-day cell buckets from multi-day spans clamped to the grid window.
+ */
+export function buildMonthGridModel(
+  items: readonly CalendarProjectionItem[],
+  gridDays: readonly string[]
+): MonthGridModel {
+  const singleDayByDate = new Map<string, CalendarProjectionItem[]>()
+  if (gridDays.length === 0) {
+    return { weeks: [], singleDayByDate }
+  }
+
+  const gridStart = gridDays[0]
+  const gridEnd = gridDays[gridDays.length - 1]
+  const visibleSpans: PrecomputedSpan[] = []
+
+  for (const item of items) {
+    const { startKey, endKey, isMultiDay } = getSpanBounds(item)
+    if (isMultiDay) {
+      if (endKey < gridStart || startKey > gridEnd) continue
+      visibleSpans.push({ item, startKey, endKey })
+    } else if (startKey >= gridStart && startKey <= gridEnd) {
+      const bucket = singleDayByDate.get(startKey)
+      if (bucket) {
+        bucket.push(item)
+      } else {
+        singleDayByDate.set(startKey, [item])
+      }
+    }
+  }
+
+  const weeks: MonthWeekRow[] = []
+  for (let i = 0; i < gridDays.length; i += 7) {
+    const weekDays = gridDays.slice(i, i + 7)
+    weeks.push({ weekDays, ...buildWeekSpanBars(visibleSpans, weekDays) })
+  }
+
+  return { weeks, singleDayByDate }
 }
 
 function maxVisibleEventsForColumnWidth(columnWidth: number): number {
@@ -113,11 +167,11 @@ export function CalendarMonthView({
   const gridRef = useRef<HTMLDivElement | null>(null)
   const { selection, isDragging, handlers, clearSelection } = useMonthGridMarquee({ gridRef })
 
-  const weeks = useMemo(() => {
-    const rows: string[][] = []
-    for (let i = 0; i < gridDays.length; i += 7) rows.push(gridDays.slice(i, i + 7))
-    return rows.map((weekDays) => ({ weekDays, ...buildWeekSpanBars(items, weekDays) }))
-  }, [gridDays, items])
+  const { weeks, singleDayByDate } = useMemo(
+    () => buildMonthGridModel(items, gridDays),
+    [gridDays, items]
+  )
+  const todayKey = getTodayDateKey()
 
   return (
     <div className="flex h-full flex-col" data-testid="calendar-view" data-view="month">
@@ -148,12 +202,10 @@ export function CalendarMonthView({
           <div key={weekDays[0]} className="relative grid flex-1 grid-cols-7">
             {weekDays.map((day) => {
               const inMonth = isSameMonth(day, anchorDate)
-              const today = isToday(day)
+              const today = day === todayKey
               const weekend = isWeekend(day)
               const dayNum = parseInt(day.slice(-2), 10)
-              const dayItems = items.filter(
-                (item) => !isMultiDaySpan(item) && toLocalDateKey(item.startAt) === day
-              )
+              const dayItems = singleDayByDate.get(day) ?? EMPTY_ITEMS
               const isSelected =
                 selection && !isDragging && day >= selection.startDate && day <= selection.endDate
               const isDragSelected =

@@ -21,13 +21,15 @@
 //! snapshot clears a refusal: a refused update's rows are dropped, so a later
 //! update carries only its own change, never the dropped text.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rusqlite::{Connection, params};
 
 use crate::api::errors::StorageError;
 use crate::protocol::envelope::NOTE_SYNC_MAX_BYTES;
-use crate::sync::outbox::OP_CRDT_UPDATE;
+
+#[path = "body_state_queries.rs"]
+mod queries;
 
 /// The settings list names the oldest notes; `total` still counts every one.
 pub const MAX_UNSENT_NOTES: usize = 200;
@@ -69,6 +71,12 @@ pub fn record(
         params![doc_id, at],
     )
     .map_err(failed)?;
+    if matches!(
+        event,
+        PushEvent::Sent | PushEvent::Confirmed | PushEvent::Snapshot
+    ) {
+        crate::sync::fresh_body::clear(conn, doc_id)?;
+    }
     conn.execute(
         &format!("UPDATE note_body_sync SET {set}, updated_at = ?2 WHERE note_id = ?1"),
         params![doc_id, at],
@@ -198,27 +206,52 @@ struct NoteMeta {
     local_only: bool,
 }
 
+/// Maximum note ids per batched SQLite lookup in [`note_sync_states`].
+pub const NOTE_SYNC_BATCH_CHUNK: usize = 500;
+
 /// `getNoteSyncState`: `None` for an id with no live note.
 pub fn note_sync_state(
     conn: &Connection,
     note_id: &str,
     sync_eligible: bool,
 ) -> Result<Option<NoteSyncState>, StorageError> {
-    let Some(meta) = notes(conn, Some(note_id))?.remove(note_id) else {
-        return Ok(None);
-    };
-    let waiting = waiting(conn, Some(note_id))?
-        .remove(note_id)
-        .unwrap_or_default();
-    let pushes = pushes(conn, Some(note_id))?
-        .remove(note_id)
-        .unwrap_or_default();
-    Ok(Some(derive(
-        meta.local_only,
-        waiting,
-        pushes,
-        sync_eligible,
-    )))
+    Ok(note_sync_states(conn, &[note_id], sync_eligible)?.remove(note_id))
+}
+
+/// `getNoteSyncState` for many notes at once: every live id in `note_ids` is present in the
+/// returned map; unknown or deleted ids are absent.
+pub fn note_sync_states(
+    conn: &Connection,
+    note_ids: &[&str],
+    sync_eligible: bool,
+) -> Result<HashMap<String, NoteSyncState>, StorageError> {
+    let mut seen = HashSet::with_capacity(note_ids.len());
+    let unique: Vec<&str> = note_ids
+        .iter()
+        .copied()
+        .filter(|id| seen.insert(*id))
+        .collect();
+    if unique.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut out = HashMap::with_capacity(unique.len());
+    for chunk in unique.chunks(NOTE_SYNC_BATCH_CHUNK) {
+        let ids_json = serde_json::to_string(chunk).map_err(|error| StorageError::Failed {
+            what: error.to_string(),
+        })?;
+        let live = queries::live_notes_for_ids(conn, &ids_json)?;
+        if live.is_empty() {
+            continue;
+        }
+        let mut waiting = queries::waiting_for_ids(conn, &ids_json)?;
+        let mut pushes = queries::pushes_for_ids(conn, &ids_json)?;
+        for (id, local_only) in live {
+            let changes = waiting.remove(&id).unwrap_or_default();
+            let push = pushes.remove(&id).unwrap_or_default();
+            out.insert(id, derive(local_only, changes, push, sync_eligible));
+        }
+    }
+    Ok(out)
 }
 
 /// `UnsentNoteReason`.
@@ -268,9 +301,9 @@ pub fn unsent_notes(
     sync_eligible: bool,
     limit: usize,
 ) -> Result<UnsentNotes, StorageError> {
-    let meta = notes(conn, None)?;
-    let mut waiting = waiting(conn, None)?;
-    let mut pushes = pushes(conn, None)?;
+    let meta = queries::all_notes(conn)?;
+    let mut waiting = queries::all_waiting(conn)?;
+    let mut pushes = queries::all_pushes(conn)?;
     let mut ids: Vec<String> = waiting.keys().cloned().collect();
     ids.extend(
         pushes
@@ -370,11 +403,24 @@ pub struct LargeNoteCandidate {
     meta: NoteMeta,
 }
 
-/// The markdown notes that sync, for [`large_notes`] to measure outside the
-/// database lock. Attachments ride the blob routes, which the plan's per-file
-/// limit governs (`large-notes.ts:36`).
+/// The markdown notes that sync and may meet or exceed the warning threshold
+/// (in `note_large_files`, `file_size IS NULL`, or `file_size >= warn_bytes()`),
+/// for [`large_notes`] to measure on disk outside the database lock when a
+/// vault walk/watcher maintains `note_files` and `note_large_files`.
+/// Attachments ride the blob routes, which the plan's per-file limit governs
+/// (`large-notes.ts:36`).
 pub fn large_note_candidates(conn: &Connection) -> Result<Vec<LargeNoteCandidate>, StorageError> {
-    Ok(notes(conn, None)?
+    queries::large_note_candidates(conn, crate::api::large_notes::warn_bytes())
+}
+
+/// Every live syncing markdown note, ignoring cached `file_size` and
+/// `note_large_files`. For headless callers (such as `memrynote sync
+/// large-notes`) that open `data.db` without running a vault walk or watcher,
+/// so an offline external edit on disk is never missed.
+pub fn all_large_note_candidates(
+    conn: &Connection,
+) -> Result<Vec<LargeNoteCandidate>, StorageError> {
+    Ok(queries::all_notes(conn)?
         .into_iter()
         .filter(|(_, meta)| meta.file_type == "markdown" && !meta.local_only)
         .map(|(id, meta)| LargeNoteCandidate { id, meta })
@@ -417,107 +463,12 @@ pub fn large_notes(
     }
 }
 
-/// Live notes and journal days with a file row, `only` one id or all.
-fn notes(conn: &Connection, only: Option<&str>) -> Result<HashMap<String, NoteMeta>, StorageError> {
-    let mut statement = conn
-        .prepare_cached(
-            "SELECT f.note_id, COALESCE(n.title, j.date, ''), f.path, f.file_type, f.local_only
-               FROM note_files f
-               LEFT JOIN notes n ON n.id = f.note_id
-               LEFT JOIN journal_entries j ON j.id = f.note_id
-              WHERE (?1 IS NULL OR f.note_id = ?1)
-                AND n.deleted_at IS NULL AND j.deleted_at IS NULL",
-        )
-        .map_err(failed)?;
-    let rows = statement
-        .query_map(params![only], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                NoteMeta {
-                    title: row.get(1)?,
-                    path: row.get(2)?,
-                    file_type: row.get(3)?,
-                    local_only: row.get::<_, i64>(4)? != 0,
-                },
-            ))
-        })
-        .map_err(failed)?;
-    rows.collect::<Result<_, _>>().map_err(failed)
-}
-
-/// Oldest waiting change of each kind per note, `only` one id or all.
-fn waiting(
-    conn: &Connection,
-    only: Option<&str>,
-) -> Result<HashMap<String, Waiting>, StorageError> {
-    let mut found: HashMap<String, Waiting> = HashMap::new();
-    let mut queued = conn
-        .prepare_cached(
-            "SELECT item_id, op = ?2, MIN(enqueued_at) FROM outbox
-              WHERE item_type IN ('note', 'journal') AND (?1 IS NULL OR item_id = ?1)
-              GROUP BY item_id, op = ?2",
-        )
-        .map_err(failed)?;
-    let rows = queued
-        .query_map(params![only, OP_CRDT_UPDATE], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, bool>(1)?,
-                row.get::<_, i64>(2)?,
-            ))
-        })
-        .map_err(failed)?;
-    for row in rows {
-        let (id, body, at) = row.map_err(failed)?;
-        let entry = found.entry(id).or_default();
-        let slot = if body {
-            &mut entry.body
-        } else {
-            &mut entry.record
-        };
-        *slot = Some(slot.map_or(at, |held| held.min(at)));
-    }
-    let owed = match only {
-        Some(id) => crate::domain::owed_file_body::recorded_at(conn, id)?
-            .map(|at| vec![(id.to_owned(), at)])
-            .unwrap_or_default(),
-        None => crate::domain::owed_file_body::all_recorded(conn)?,
-    };
-    for (id, at) in owed {
-        found.entry(id).or_default().file_not_taken = Some(at);
-    }
-    Ok(found)
-}
-
-/// `note_body_sync` rows, `only` one id or all.
-fn pushes(conn: &Connection, only: Option<&str>) -> Result<HashMap<String, Pushes>, StorageError> {
-    let mut statement = conn
-        .prepare_cached(
-            "SELECT note_id, last_sent_at, last_confirmed_at, last_failed_at,
-                    last_rejected_at, last_snapshot_at
-               FROM note_body_sync WHERE (?1 IS NULL OR note_id = ?1)",
-        )
-        .map_err(failed)?;
-    let rows = statement
-        .query_map(params![only], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                Pushes {
-                    sent: row.get(1)?,
-                    confirmed: row.get(2)?,
-                    failed: row.get(3)?,
-                    rejected: row.get(4)?,
-                    snapshot: row.get(5)?,
-                },
-            ))
-        })
-        .map_err(failed)?;
-    rows.collect::<Result<_, _>>().map_err(failed)
-}
-
 /// One document's `note_body_sync` row, `None` without one.
 pub fn pushes_of(conn: &Connection, doc_id: &str) -> Result<Option<Pushes>, StorageError> {
-    Ok(pushes(conn, Some(doc_id))?.remove(doc_id))
+    let ids_json = serde_json::to_string(&[doc_id]).map_err(|error| StorageError::Failed {
+        what: error.to_string(),
+    })?;
+    Ok(queries::pushes_for_ids(conn, &ids_json)?.remove(doc_id))
 }
 
 fn failed(error: rusqlite::Error) -> StorageError {

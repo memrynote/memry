@@ -48,6 +48,7 @@ export const RelatedChip = ({
   const { t: tCommon } = useT('common')
   const [query, setQuery] = useState('')
 
+  const isOpen = open === 'related'
   const shownNoteIds = useMemo(
     () => linkedNoteIds.filter((id) => id !== hostNoteId),
     [linkedNoteIds, hostNoteId]
@@ -55,10 +56,9 @@ export const RelatedChip = ({
   const { refs, infoByKey, remember, forget } = useRelatedItemInfo(
     shownNoteIds,
     linkedCanvasIds,
-    tCommon('canvas.untitled')
+    tCommon('canvas.untitled'),
+    isOpen
   )
-
-  const isOpen = open === 'related'
   const { notes, canvases } = useRelatedItemSearch(isOpen, query, tCommon('canvas.untitled'))
   const results = useMemo<RelatedSearchItem[]>(() => {
     const linkedNotes = new Set(linkedNoteIds)

@@ -56,9 +56,7 @@ fn find_tagged(txn: &TransactionMut, id: &str, tags: &[&str]) -> Option<XmlEleme
         id: &str,
         tags: &[&str],
     ) -> Option<XmlElementRef> {
-        if tags.contains(&element.tag().as_ref())
-            && attribute(txn, element, "id").as_deref() == Some(id)
-        {
+        if tags.contains(&element.tag().as_ref()) && has_id(txn, element, id) {
             return Some(element.clone());
         }
         element.children(txn).find_map(|child| match child {
@@ -278,8 +276,8 @@ fn unwrap_if_single(txn: &mut TransactionMut, list: &XmlElementRef) -> Result<()
         })
         .collect::<Result<_, _>>()?;
     outer.remove_range(txn, at, 1);
-    for (offset, row) in rows.iter().enumerate() {
-        restore_subtree(txn, &outer, at + offset as u32, row);
+    for row in rows.iter().rev() {
+        restore_subtree(txn, &outer, at, row);
     }
     if rows.is_empty() {
         drop_if_empty(txn, &outer);

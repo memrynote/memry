@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reminders_channel_reminders_name">Muistutukset</string>
+    <string name="reminders_channel_inbox_name">Saapuneet</string>
+    <string name="reminders_notification_default">Muistutus</string>
+    <string name="reminders_notification_due">Erääntyy %1$s</string>
+    <string name="reminders_notification_due_date_time">%1$s, %2$s</string>
+    <string name="reminders_notification_context_join">%1$s · %2$s</string>
+    <string name="reminders_notification_body_task">Tehtävämuistutus</string>
+    <string name="reminders_notification_body_note">Muistiinpanomuistutus</string>
+    <string name="reminders_notification_body_journal">Päiväkirjamuistutus</string>
+    <string name="reminders_notification_body_highlight">Korostusmuistutus</string>
+    <string name="reminders_notification_body_default">Muistutus erääntyy</string>
+    <string name="reminders_notification_journal_title">Päiväkirjamuistutus</string>
+    <string name="reminders_notification_journal_body">Palaa päivään %1$s</string>
+    <string name="reminders_notification_action_dismiss">Sulje</string>
+    <string name="reminders_notification_action_snooze_15m">Torkku 15 min</string>
+    <string name="reminders_notification_action_snooze_5m">Torkku 5 min</string>
+    <string name="reminders_notification_test_title">Testimuistutus</string>
+    <string name="reminders_notification_test_body">Tältä Memryn muistutusilmoitukset näyttävät.</string>
+    <string name="reminders_calendar_fallback_title">Kalenteri</string>
+    <string name="reminders_calendar_starting_now">Alkaa nyt</string>
+    <string name="reminders_calendar_in_progress">Työn alla</string>
+    <string name="reminders_calendar_all_day_today">Koko päivän tänään</string>
+    <string name="reminders_calendar_all_day_upcoming">Koko päivän tapahtuma</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Alkaa %1$d min kuluttua</string>
+    <string name="reminders_inbox_review_body">Käsittele tämän päivän kirjaukset yhdellä rauhallisella kerralla.</string>
+    <string name="reminders_inbox_test_title">Aika käydä Saapuneet läpi</string>
+    <string name="reminders_inbox_test_body">Tämä on testi – päivittäiset läpikäyntimuistutuksesi näyttävät tältä.</string>
+    <string name="reminders_set_title">Aseta muistutus</string>
+    <string name="reminders_edit_title">Muokkaa muistutusta</string>
+    <string name="reminders_save">Tallenna</string>
+    <string name="reminders_cancel">Peruuta</string>
+    <string name="reminders_ok">OK</string>
+    <string name="reminders_close">Sulje</string>
+    <string name="reminders_remind_me">Muistuta minua</string>
+    <string name="reminders_pick_date_time">Valitse päivämäärä ja aika</string>
+    <string name="reminders_note_placeholder">Lisää muistiinpano (valinnainen)</string>
+    <string name="reminders_note_label">Muistiinpano (valinnainen)</string>
+    <string name="reminders_note_hint">Miksi asetat tämän muistutuksen?</string>
+    <string name="reminders_back_to_presets">Takaisin esiasetuksiin</string>
+    <string name="reminders_date">Päivämäärä</string>
+    <string name="reminders_time">Aika</string>
+    <string name="reminders_preset_later_today">Myöhemmin tänään</string>
+    <string name="reminders_preset_tomorrow">Huomenna</string>
+    <string name="reminders_preset_tomorrow_detail">Huomenna klo 9</string>
+    <string name="reminders_preset_next_week">Ensi viikolla</string>
+    <string name="reminders_preset_next_week_detail">Maanantaina klo 9</string>
+    <string name="reminders_preset_in_one_month">Kuukauden päästä</string>
+    <string name="reminders_preset_same_day_next_month">Sama päivä ensi kuussa</string>
+    <string name="reminders_snooze_tomorrow_morning">Huomisaamuna</string>
+    <string name="reminders_today_at">Tänään klo %1$s</string>
+    <string name="reminders_tomorrow_at">Huomenna klo %1$s</string>
+    <string name="reminders_date_at">%1$s klo %2$s</string>
+    <string name="reminders_open_settings">Avaa asetukset</string>
+    <string name="reminders_note_section_title">Muistutukset</string>
+    <string name="reminders_note_menu_item">Muistutus</string>
+    <string name="reminders_note_add_title">Lisää muistutus</string>
+    <string name="reminders_note_add_button">Lisää</string>
+    <string name="reminders_note_remind_me_at">Muistuta klo</string>
+    <string name="reminders_note_anchored_date">Asetettu muistiinpanon päivämäärän perusteella</string>
+    <string name="reminders_note_dismiss">Sulje</string>
+    <string name="reminders_channel_reminders_description">Tehtävä-, muistiinpano- ja päiväkirjamuistutukset</string>
+    <string name="reminders_channel_inbox_description">Päivittäinen katsaus ja palaavat torkutetut kohteet</string>
+    <string name="reminders_notifications_off">Ilmoitukset ovat pois käytöstä Memrylle, joten muistutukset eivät hälytä tällä laitteella.</string>
+    <string name="reminders_exact_alarms_off">Muistutukset voivat saapua myöhässä tällä laitteella. Salli Hälytykset ja muistutukset Memrylle, jotta ne ilmoittavat ajallaan.</string>
+    <string name="reminders_exact_alarms_action">Hälytykset ja muistutukset</string>
+    <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Alkaa 1 tunnin kuluttua</item>
+        <item quantity="other">Alkaa %1$d tunnin kuluttua</item>
+    </plurals>
+    <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Alkaa 1 päivän kuluttua</item>
+        <item quantity="other">Alkaa %1$d päivän kuluttua</item>
+    </plurals>
+    <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Aika käydä läpi 1 kohde</item>
+        <item quantity="other">Aika käydä läpi %1$d kohdetta</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 torkutettu kohde</item>
+        <item quantity="other">%1$d torkutettua kohdetta</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_body" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Torkutettu kohteesi odottaa läpikäyntiä</item>
+        <item quantity="other">Torkutetut kohteesi odottavat</item>
+    </plurals>
+    <plurals name="reminders_preset_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Tunnin päästä</item>
+        <item quantity="other">%1$d tunnin päästä</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_minutes">
+        <item quantity="one">%1$d minuutin päästä</item>
+        <item quantity="other">%1$d minuutin päästä</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Tunnin päästä</item>
+        <item quantity="other">%1$d tunnin päästä</item>
+    </plurals>
+    <plurals name="reminders_window_limit">
+        <item quantity="one">Tämä laite pitää kerrallaan seuraavat %1$d muistutusta. %2$d myöhempi ajastetaan aiempien hälyttäessä aina, kun Memry avataan.</item>
+        <item quantity="other">Tämä laite pitää kerrallaan seuraavat %1$d muistutusta. %2$d myöhempää ajastetaan aiempien hälyttäessä aina, kun Memry avataan.</item>
+    </plurals>
+</resources>

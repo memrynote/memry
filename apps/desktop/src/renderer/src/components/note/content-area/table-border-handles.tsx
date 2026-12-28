@@ -27,12 +27,15 @@ import {
 import { ShadCNDefaultComponents } from '@blocknote/shadcn'
 import { useT } from '@memry/i18n/renderer'
 
+import type { EditorState } from '@tiptap/pm/state'
 import { getLiveProseMirrorView } from './live-prosemirror-view'
 import {
   BAR_THICKNESS,
   CELL_SELECTOR,
+  findTableCellPos,
   measure,
   measureFocus,
+  sameFocusRing,
   type FocusRing,
   type Geometry
 } from './table-handle-geometry'
@@ -215,6 +218,8 @@ export const TableBorderHandles: FC<TableBorderHandlesProps> = ({ containerEl })
    * listener was installed.
    */
   const focusCellRef = useRef<HTMLTableCellElement | null>(null)
+  const focusCellPosRef = useRef<number | null>(null)
+  const lastFocusStateRef = useRef<EditorState | null>(null)
   const [geometry, setGeometry] = useState<Geometry | null>(null)
   const [focusRing, setFocusRing] = useState<FocusRing | null>(null)
   const keyboardTriggerRef = useRef<HTMLButtonElement | null>(null)
@@ -277,6 +282,12 @@ export const TableBorderHandles: FC<TableBorderHandlesProps> = ({ containerEl })
     setGeometry(cell?.isConnected ? measure(cell) : null)
   }, [])
 
+  const remeasureFocus = useCallback((): void => {
+    const cell = focusCellRef.current
+    const next = cell?.isConnected ? measureFocus(cell) : null
+    setFocusRing((prev) => (sameFocusRing(prev, next) ? prev : next))
+  }, [])
+
   /**
    * Find the cell the caret is in, from the editor's own selection.
    *
@@ -288,16 +299,42 @@ export const TableBorderHandles: FC<TableBorderHandlesProps> = ({ containerEl })
   const resolveFocus = useCallback((): void => {
     const view = getLiveProseMirrorView(editor)
     if (!view) {
+      lastFocusStateRef.current = null
+      focusCellPosRef.current = null
       focusCellRef.current = null
       // oxlint-disable-next-line react/set-state-in-effect -- state resets when its input changes; render-time derivation would need previous-value tracking
-      setFocusRing(null)
+      setFocusRing((prev) => (prev === null ? prev : null))
       return
     }
-    const { node } = view.domAtPos(view.state.selection.from)
+    if (lastFocusStateRef.current === view.state) return
+    lastFocusStateRef.current = view.state
+
+    const selection = view.state.selection
+    if (selection.$from) {
+      const cellPos = findTableCellPos(selection)
+      if (cellPos === null) {
+        if (focusCellPosRef.current === null && focusCellRef.current === null) return
+        focusCellPosRef.current = null
+        focusCellRef.current = null
+        setFocusRing((prev) => (prev === null ? prev : null))
+        return
+      }
+      // Typing within the same connected cell leaves its identity unchanged;
+      // the ResizeObserver on the table and cell owns remeasurement on growth.
+      if (cellPos === focusCellPosRef.current && focusCellRef.current?.isConnected) {
+        return
+      }
+      focusCellPosRef.current = cellPos
+    } else {
+      focusCellPosRef.current = null
+    }
+
+    const { node } = view.domAtPos(selection.from)
     const element = node instanceof Element ? node : node.parentElement
     const cell = element?.closest<HTMLTableCellElement>(CELL_SELECTOR) ?? null
     focusCellRef.current = cell
-    setFocusRing(cell ? measureFocus(cell) : null)
+    const next = cell ? measureFocus(cell) : null
+    setFocusRing((prev) => (sameFocusRing(prev, next) ? prev : next))
   }, [editor])
 
   // Selection covers arrow keys and clicking from one cell to another; change
@@ -486,12 +523,14 @@ export const TableBorderHandles: FC<TableBorderHandlesProps> = ({ containerEl })
   }, [table, remeasure])
 
   const focusTable = focusRing?.wrapper.querySelector('table') ?? null
+  const focusCell = focusRing?.cell ?? null
   useEffect(() => {
-    if (!focusTable) return undefined
-    const observer = new ResizeObserver(resolveFocus)
-    observer.observe(focusTable)
+    if (!focusTable && !focusCell) return undefined
+    const observer = new ResizeObserver(remeasureFocus)
+    if (focusTable) observer.observe(focusTable)
+    if (focusCell) observer.observe(focusCell)
     return () => observer.disconnect()
-  }, [focusTable, resolveFocus])
+  }, [focusTable, focusCell, remeasureFocus])
 
   let handles: ReactNode = null
   if (geometry && menuComponents) {

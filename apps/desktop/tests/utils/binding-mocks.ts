@@ -200,7 +200,9 @@ export const commands = {
   notesMove: vi.fn(async () => ({ note: undefined, refsKept: null })),
   notesReorder: vi.fn(async () => null),
   notesGetAllPositions: vi.fn(async () => ({})),
+  canvasList: vi.fn(async () => ({ canvases: [] })),
   notesGet: vi.fn(async () => null),
+  notesGetListItem: vi.fn(async () => null),
   notesGetByPath: vi.fn(async () => null),
   notesGetFile: vi.fn(async () => null),
   notesList: vi.fn(async () => ({ notes: [], total: 0, hasMore: false })),
@@ -305,7 +307,12 @@ export const commands = {
 
   foldRun: vi.fn(async () => undefined),
   foldRetry: vi.fn(async () => null),
-  foldGetLastRun: vi.fn(async () => ({ status: 'idle', noteId: null })),
+  foldGetLastRun: vi.fn(async () => ({
+    status: 'idle',
+    noteId: null,
+    pauseReason: null,
+    pauseDetail: null
+  })),
   aiGetModelStatus: vi.fn(() =>
     Promise.resolve({
       name: 'EmbeddingGemma 2',
@@ -484,6 +491,9 @@ export const events = {
   projectCreatedEvent: event(),
   projectUpdatedEvent: event(),
   projectDeletedEvent: event(),
+  templateCreatedEvent: event(),
+  templateUpdatedEvent: event(),
+  templateDeletedEvent: event(),
   vaultIndexRecoveredEvent: event(),
   localeChangedEvent: event(),
   settingsOpenSectionEvent: event()

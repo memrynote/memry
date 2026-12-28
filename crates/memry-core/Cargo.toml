@@ -91,6 +91,9 @@ regex = { version = "1.13", optional = true }
 # needs `markdown_bn_parse_vectors` (the `url-reflect/*` cases) and the nightly
 # differential rerun first.
 url = "=2.5.8"
+# Readable article extraction (Defuddle on html5ever) for native shells (iOS, Android).
+# `default-features = false` drops `specta`, which only the Tauri desktop crate uses.
+memry-web = { path = "../memry-web", default-features = false }
 # Pinned with `=`: the 2.0 release candidates change API between candidates.
 # No `download-binaries`, which would fetch a different ONNX Runtime from
 # pyke's CDN; the archive pinned in onnxruntime.lock is linked instead.
@@ -207,3 +210,11 @@ path = "tests/sync_body_apply_races.rs"
 [[test]]
 name = "task_completion_spawn_vectors"
 path = "tests/task_completion_spawn_vectors.rs"
+
+[[test]]
+name = "sqlite_pool_memory"
+path = "tests/sqlite_pool_memory.rs"
+
+[[test]]
+name = "vector_scan_memory"
+path = "tests/vector_scan_memory.rs"

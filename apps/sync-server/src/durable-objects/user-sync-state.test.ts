@@ -437,6 +437,122 @@ describe('UserSyncState', () => {
       expect(received('device-2')).toHaveLength(1)
       expect(received('device-1')).toHaveLength(0)
     })
+
+    it('delivers a 50-note batch in one /broadcast fetch with one getWebSockets and one deserializeAttachment per socket', async () => {
+      // #given 10 connected sockets in vault-a (device-0 is sender, device-1..9 are peers) + 1 in vault-b
+      const doObj = createDO()
+      for (let i = 0; i < 10; i++) {
+        hoisted.verifyAccessTokenMock.mockResolvedValueOnce({
+          userId: 'user-1',
+          deviceId: `device-${i}`,
+          exp: Math.floor(Date.now() / 1000) + 900
+        })
+        await doObj.fetch(connectRequest(`token-${i}`, '1.0.0', 'vault-a'))
+      }
+      hoisted.verifyAccessTokenMock.mockResolvedValueOnce({
+        userId: 'user-1',
+        deviceId: 'device-other-vault',
+        exp: Math.floor(Date.now() / 1000) + 900
+      })
+      await doObj.fetch(connectRequest('token-other', '1.0.0', 'vault-b'))
+
+      const ctx = getCtx(doObj)
+      const getWsSpy = vi.spyOn(ctx, 'getWebSockets')
+      const allSockets = ctx.getWebSockets()
+      getWsSpy.mockClear()
+      const deserSpies = allSockets.map((ws) => vi.spyOn(ws, 'deserializeAttachment'))
+
+      const messages = Array.from({ length: 50 }, (_, idx) => ({
+        type: 'crdt_updated',
+        noteId: `note-${idx}`,
+        cursor: 100 + idx
+      }))
+
+      // #when one batched /broadcast request arrives
+      const res = await doObj.fetch(
+        new Request('https://do.internal/broadcast', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            excludeDeviceId: 'device-0',
+            vaultId: 'vault-a',
+            messages
+          })
+        })
+      )
+
+      // #then 1 getWebSockets, 1 deserializeAttachment per socket, exact individual frames per peer
+      expect(await res.json()).toEqual({ sent: 450 })
+      expect(getWsSpy).toHaveBeenCalledTimes(1)
+      for (const spy of deserSpies) {
+        expect(spy).toHaveBeenCalledTimes(1)
+      }
+
+      const senderWs = ctx.getWebSockets('device:device-0')[0] as unknown as MockWebSocket
+      expect(senderWs.sentMessages).toHaveLength(0)
+
+      const otherVaultWs = ctx.getWebSockets(
+        'device:device-other-vault'
+      )[0] as unknown as MockWebSocket
+      expect(otherVaultWs.sentMessages).toHaveLength(0)
+
+      for (let i = 1; i < 10; i++) {
+        const peerWs = ctx.getWebSockets(`device:device-${i}`)[0] as unknown as MockWebSocket
+        expect(peerWs.sentMessages).toHaveLength(50)
+        expect(peerWs.sentMessages[0]).toBe(
+          JSON.stringify({
+            type: 'crdt_updated',
+            payload: { cursor: 100, vaultId: 'vault-a', noteId: 'note-0' }
+          })
+        )
+        expect(peerWs.sentMessages[49]).toBe(
+          JSON.stringify({
+            type: 'crdt_updated',
+            payload: { cursor: 149, vaultId: 'vault-a', noteId: 'note-49' }
+          })
+        )
+      }
+    })
+
+    it('stops sending remaining batch frames to a dead socket while delivering to healthy peers', async () => {
+      const doObj = createDO()
+      for (const deviceId of ['device-1', 'device-2']) {
+        hoisted.verifyAccessTokenMock.mockResolvedValueOnce({
+          userId: 'user-1',
+          deviceId,
+          exp: Math.floor(Date.now() / 1000) + 900
+        })
+        await doObj.fetch(connectRequest(`token-${deviceId}`, '1.0.0', 'vault-a'))
+      }
+
+      const ctx = getCtx(doObj)
+      const brokenWs = ctx.getWebSockets('device:device-1')[0] as unknown as MockWebSocket
+      const sendSpy = vi.spyOn(brokenWs, 'send').mockImplementation(() => {
+        throw new Error('WebSocket closed')
+      })
+
+      const res = await doObj.fetch(
+        new Request('https://do.internal/broadcast', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            excludeDeviceId: 'device-0',
+            vaultId: 'vault-a',
+            messages: [
+              { type: 'crdt_updated', noteId: 'note-1', cursor: 1 },
+              { type: 'crdt_updated', noteId: 'note-2', cursor: 2 },
+              { type: 'crdt_updated', noteId: 'note-3', cursor: 3 }
+            ]
+          })
+        })
+      )
+
+      expect(await res.json()).toEqual({ sent: 3 })
+      // Stopped after the first failed send instead of throwing 3 times
+      expect(sendSpy).toHaveBeenCalledTimes(1)
+      const healthyWs = ctx.getWebSockets('device:device-2')[0] as unknown as MockWebSocket
+      expect(healthyWs.sentMessages).toHaveLength(3)
+    })
   })
 
   // #2300: socket items reach only the sockets that opted in, filtered to the
@@ -814,6 +930,70 @@ describe('UserSyncState', () => {
       expect(revokedWs.closeCalled).toBe(true)
       expect(revokedWs.closeCode).toBe(4004)
       expect(cleanWs.closeCalled).toBe(false)
+    })
+
+    it('schedules alarm at min(earliestTokenExp, now + 15m) and tightens for earlier tokens', async () => {
+      vi.useFakeTimers()
+      try {
+        const baseMs = 1_700_000_000_000
+        const baseSec = Math.floor(baseMs / 1000)
+        vi.setSystemTime(baseMs)
+
+        const doObj = createDO()
+        const ctx = getCtx(doObj)
+
+        // Long-lived token (60m): capped at 15m revocation-fallback ceiling instead of 60s
+        hoisted.verifyAccessTokenMock.mockResolvedValueOnce({
+          userId: 'user-1',
+          deviceId: 'device-long',
+          exp: baseSec + 3600
+        })
+        await doObj.fetch(connectRequest('token-long'))
+        expect(await ctx.storage.getAlarm()).toBe(baseMs + 15 * 60_000)
+
+        // Shorter-lived token (3m): tightens existing alarm to exact token expiry
+        hoisted.verifyAccessTokenMock.mockResolvedValueOnce({
+          userId: 'user-1',
+          deviceId: 'device-short',
+          exp: baseSec + 180
+        })
+        await doObj.fetch(connectRequest('token-short'))
+        expect(await ctx.storage.getAlarm()).toBe((baseSec + 180) * 1000)
+
+        // At exact expiry, alarm closes device-short and reschedules for 15m fallback on device-long
+        vi.setSystemTime((baseSec + 180) * 1000)
+        await doObj.alarm()
+
+        const shortWs = ctx.getWebSockets('device:device-short')[0] as unknown as MockWebSocket
+        const longWs = ctx.getWebSockets('device:device-long')[0] as unknown as MockWebSocket
+        expect(shortWs.closeCalled).toBe(true)
+        expect(shortWs.closeCode).toBe(4003)
+        expect(longWs.closeCalled).toBe(false)
+        expect(await ctx.storage.getAlarm()).toBe((baseSec + 180) * 1000 + 15 * 60_000)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('calls deserializeAttachment once per socket inside alarm()', async () => {
+      const doObj = createDO()
+      for (let i = 0; i < 10; i++) {
+        hoisted.verifyAccessTokenMock.mockResolvedValueOnce({
+          userId: 'user-1',
+          deviceId: `device-${i}`,
+          exp: Math.floor(Date.now() / 1000) + 900
+        })
+        await doObj.fetch(connectRequest(`token-${i}`))
+      }
+
+      const ctx = getCtx(doObj)
+      const deserSpies = ctx.getWebSockets().map((ws) => vi.spyOn(ws, 'deserializeAttachment'))
+
+      await doObj.alarm()
+
+      for (const spy of deserSpies) {
+        expect(spy).toHaveBeenCalledTimes(1)
+      }
     })
   })
 

@@ -170,12 +170,12 @@
     "linkCodeInactive": "Ce code d'association n'est plus actif. Il a été utilisé, annulé ou remplacé par un plus récent. Affichez un nouveau code sur votre autre appareil et scannez-le.",
     "recoveryPhraseMismatch": "La phrase de récupération ne correspond pas. Réessayez.",
     "cannotRemoveCurrentDevice": "Impossible de retirer l'appareil actuel",
-    "initiateOAuthFailed": "Impossible de lancer l'authentification OAuth",
+    "initiateOAuthFailed": "Impossible de démarrer la connexion avec Google. Réessayez ou connectez-vous par e-mail.",
     "retryOAuthFailed": "Impossible de rouvrir le navigateur de connexion. Relancez la connexion.",
     "oauthExpired": "La connexion a expiré. Veuillez réessayer.",
     "oauthInvalidResponse": "Impossible d'obtenir un lien de connexion valide. Veuillez réessayer.",
     "oauthCancelled": "La connexion avec Google a été annulée. Veuillez réessayer.",
-    "setupFirstDeviceOAuthFailed": "Impossible de configurer le premier appareil via OAuth"
+    "setupFirstDeviceOAuthFailed": "Impossible de terminer la connexion avec Google. Réessayez ou connectez-vous par e-mail."
   },
   "bookmark": {
     "alreadyBookmarked": "Cet élément est déjà dans les favoris",

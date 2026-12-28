@@ -15,7 +15,7 @@ use crate::storage::repositories::instants;
 
 use super::projection::{
     Editability, ProjectionItem, RangeInput, description_preview, iso, local_all_day_end,
-    local_due_range, local_instant, native_source,
+    local_due_range, local_instant, matches_search, native_source,
 };
 use super::zone::{LocalZone, local_date};
 
@@ -36,6 +36,7 @@ pub(crate) fn task_occurrences(
     conn: &Connection,
     zone: &dyn LocalZone,
     input: &RangeInput,
+    search_needle: Option<&str>,
 ) -> Result<Vec<ProjectionItem>, StorageError> {
     if !input.include_task_occurrences {
         return Ok(Vec::new());
@@ -78,6 +79,12 @@ pub(crate) fn task_occurrences(
         .map_err(failed)?;
     let mut items = Vec::new();
     for row in rows {
+        let preview = description_preview(row.description.as_deref());
+        if let Some(needle) = search_needle
+            && !matches_search(&row.title, preview.as_deref(), needle)
+        {
+            continue;
+        }
         let config = serde_json::from_str::<Value>(&row.repeat_config)
             .ok()
             .and_then(|wire| RepeatConfig::from_wire(&wire));
@@ -103,7 +110,7 @@ pub(crate) fn task_occurrences(
                 source_type: "task".to_owned(),
                 source_id: row.id.clone(),
                 title: row.title.clone(),
-                description_preview: description_preview(row.description.as_deref()),
+                description_preview: preview.clone(),
                 end_at: task_end_at(zone, date, &start_at, is_all_day, block_minutes),
                 start_at,
                 is_all_day,

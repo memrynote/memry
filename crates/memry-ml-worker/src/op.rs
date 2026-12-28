@@ -23,6 +23,8 @@ pub const EMBEDDING_DIMENSION: usize = 256;
 /// The longest text an `EmbedText` or `EmbedImage` request carries, in UTF-8 bytes. The model
 /// reads the first 4000 UTF-16 units (at most 12,000 bytes), so a longer text is a caller bug.
 pub const MAX_EMBED_TEXT_BYTES: usize = 1 << 20;
+/// The most texts one `EmbedTextBatch` request carries.
+pub const MAX_EMBED_BATCH_ITEMS: u32 = 64;
 /// The largest image an `EmbedImage` request carries (`memry_ml::image_prep::MAX_IMAGE_BYTES`).
 pub const MAX_EMBED_IMAGE_BYTES: usize = 30 << 20;
 /// The windows of one recording the worker embeds (`memry_ml::audio_prep::MAX_WINDOWS`, 60 min of
@@ -74,6 +76,8 @@ const PDF_PAGE_SIZE: u8 = 0x1a;
 /// (`DuplicateHandle` on Windows) supplied by the supervisor so a confined PDF worker needs no
 /// filesystem access to user vaults (#4655).
 const PDF_OPEN_HANDLE: u8 = 0x1b;
+/// Embeds a batch of texts in one IPC round trip.
+const EMBED_TEXT_BATCH: u8 = 0x1c;
 
 /// The model files that load together (`memry_ml::ModelGroup`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,6 +166,10 @@ pub enum Request {
     /// The text's embedding, the text model loaded first when it is not.
     EmbedText {
         text: String,
+    },
+    /// Up to [`MAX_EMBED_BATCH_ITEMS`] texts embedded in order in one IPC round trip.
+    EmbedTextBatch {
+        texts: Vec<String>,
     },
     /// The image's embedding, alone or at the `<|image|>` placeholder of `text`, with
     /// `soft_tokens` (the engine's default when `None`).
@@ -265,6 +273,13 @@ impl Request {
                 put_str(&mut out, text);
                 EMBED_TEXT
             }
+            Self::EmbedTextBatch { texts } => {
+                put_u32s(&mut out, &[u32::try_from(texts.len()).unwrap_or(u32::MAX)]);
+                for text in texts {
+                    put_str(&mut out, text);
+                }
+                EMBED_TEXT_BATCH
+            }
             Self::EmbedImage {
                 bytes,
                 text,
@@ -356,6 +371,17 @@ impl Request {
             EMBED_TEXT => Self::EmbedText {
                 text: r.string_within(MAX_EMBED_TEXT_BYTES)?,
             },
+            EMBED_TEXT_BATCH => {
+                let count = r.u32()?;
+                if count > MAX_EMBED_BATCH_ITEMS {
+                    return Err(OpError::TooLarge(op));
+                }
+                let mut texts = Vec::with_capacity(count as usize);
+                for _ in 0..count {
+                    texts.push(r.string_within(MAX_EMBED_TEXT_BYTES)?);
+                }
+                Self::EmbedTextBatch { texts }
+            }
             EMBED_IMAGE => {
                 let soft_tokens = Some(r.u32()?).filter(|&n| n != 0);
                 let text = match r.u32()? {
@@ -405,6 +431,7 @@ impl Request {
             Self::Shutdown => "shutdown",
             Self::EmbedLoad => "embed-load",
             Self::EmbedText { .. } => "embed-text",
+            Self::EmbedTextBatch { .. } => "embed-text-batch",
             Self::EmbedImage { .. } => "embed-image",
             Self::ModelManifest { .. } => "model-manifest",
             Self::AudioOpen { .. } => "audio-open",

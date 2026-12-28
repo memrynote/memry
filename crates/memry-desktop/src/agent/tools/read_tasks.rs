@@ -107,13 +107,19 @@ fn list_tasks(service: &TasksService, args: &Value) -> Result<Value, ToolError> 
 /// open (Electron counts every linked row with an index entry).
 fn list_projects(service: &TasksService, open: &OpenVault) -> Result<Value, ToolError> {
     let projects = service.projects().map_err(internal)?.projects;
+    let project_ids: Vec<String> = projects
+        .iter()
+        .map(|stats| stats.project.id.clone())
+        .collect();
+    let contents_by_id = service
+        .project_contents_many(&project_ids, &open.path)
+        .map_err(internal)?;
     let mut summaries = Vec::with_capacity(projects.len());
     for stats in projects {
         let project = stats.project;
-        let counts = service
-            .project_contents(&project.id, &open.vault, &open.path)
-            .map_err(internal)?
-            .counts;
+        let (notes, files, events) = contents_by_id.get(&project.id).map_or((0, 0, 0), |view| {
+            (view.counts.notes, view.counts.files, view.counts.events)
+        });
         summaries.push(json!({
             "id": project.id,
             "name": project.name,
@@ -121,7 +127,7 @@ fn list_projects(service: &TasksService, open: &OpenVault) -> Result<Value, Tool
             "task_count": stats.task_count,
             "icon": project.icon,
             "home_note_id": project.home_note_id,
-            "linked_counts": { "notes": counts.notes, "files": counts.files, "events": counts.events },
+            "linked_counts": { "notes": notes, "files": files, "events": events },
         }));
     }
     Ok(Value::Array(summaries))

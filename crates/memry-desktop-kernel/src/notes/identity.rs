@@ -548,4 +548,23 @@ impl NoteIdentity for NotesIdentity {
             None => Ok(false),
         }
     }
+
+    fn keeps_kinds(
+        &self,
+        ctx: &IdentityCtx<'_>,
+        moves: &[(&str, &str, Option<&str>)],
+    ) -> Result<Vec<bool>, IdentityError> {
+        if moves.is_empty() {
+            return Ok(Vec::new());
+        }
+        match self.journal(ctx.root) {
+            Some(journal) => Ok(moves
+                .iter()
+                .map(|(_, new_path, journal_date)| {
+                    journal.day_of(new_path).as_deref() == *journal_date
+                })
+                .collect()),
+            None => Ok(vec![false; moves.len()]),
+        }
+    }
 }

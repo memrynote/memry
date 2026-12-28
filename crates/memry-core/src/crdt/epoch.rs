@@ -23,7 +23,7 @@ use rusqlite::{Connection, OptionalExtension as _, params};
 use crate::api::errors::StorageError;
 
 use super::errors::CrdtError;
-use super::registry::{Document, DocumentRegistry, UpdateSink, client_id_from_device_id};
+use super::registry::{Document, UpdateSink, client_id_from_device_id};
 use super::update_log;
 
 /// Moves `doc_id` to its next epoch, inside the purge's transaction.
@@ -125,22 +125,32 @@ pub(crate) fn require_write_lock(conn: &Connection, doc_id: &str) -> Result<(), 
     Ok(())
 }
 
-/// `doc_id` replayed from its durable log, opened to author a write as
+/// `doc_id` replayed from its durable log into a fresh, locally owned
+/// [`Document`] that nothing else holds, opened to author a write as
 /// `device_id`. The replay is durable, so `sink` sees only the write. Inside
 /// the transaction that stores what it authors ([`require_write_lock`]).
+pub(crate) fn open_unshared_for_write(
+    conn: &Connection,
+    device_id: &str,
+    doc_id: &str,
+    sink: UpdateSink,
+) -> Result<Document, CrdtError> {
+    require_write_lock(conn, doc_id)?;
+    let document = Document::open_unshared(doc_id, client_id(conn, device_id, doc_id)?, sink)?;
+    let plan = update_log::load_plan(conn, doc_id)?;
+    document.apply_durable_updates(plan.blobs())?;
+    Ok(document)
+}
+
+/// [`open_unshared_for_write`] wrapped in an [`Arc`] for callers that retain
+/// or hand out a shared handle.
 pub(crate) fn open_for_write(
     conn: &Connection,
     device_id: &str,
     doc_id: &str,
     sink: UpdateSink,
 ) -> Result<Arc<Document>, CrdtError> {
-    require_write_lock(conn, doc_id)?;
-    let document = DocumentRegistry::with_client_id(client_id(conn, device_id, doc_id)?, sink)
-        .get_or_open(doc_id)?;
-    for blob in update_log::load_plan(conn, doc_id)?.blobs() {
-        document.apply_durable_update(blob)?;
-    }
-    Ok(document)
+    open_unshared_for_write(conn, device_id, doc_id, sink).map(Arc::new)
 }
 
 /// `doc_id`'s body, still at the [`Epoch`] captured before a fetch or a push, inside

@@ -4,6 +4,7 @@
 //! `Inbox::enrich_article` and `Inbox::capture_article`. This module only stores the files that
 //! row points at.
 
+use std::io::{self, BufWriter, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -14,10 +15,13 @@ use memry_core::domain::inbox::ingest::{
 };
 use memry_core::domain::inbox::write::check_file;
 use memry_core::seams::secure_store::SecureStore;
+use tempfile::NamedTempFile;
 
 use super::HeroDownload;
-use super::schema::ArticleCapture;
+use super::schema::{AttachmentBytes, DecodedDataUrl, ParsedCapture};
 use crate::session::OpenVault;
+
+const INLINE_DATA_URL_CAP: usize = 64 * 1024;
 
 /// `CaptureSource` of an extension capture.
 pub const CAPTURE_SOURCE: &str = "browser-extension";
@@ -39,18 +43,27 @@ impl Ingested {
     }
 }
 
-/// Captures `capture` into the open vault's Inbox: an existing live capture of the same URL is
-/// enriched unless `force`, else a new one is created.
-pub async fn ingest(
+/// Captures a [`ParsedCapture`] into the open vault's Inbox: an existing live capture of the
+/// same URL is enriched unless `force`, else a new one is created. Large data URLs were already
+/// decoded directly from the request buffer without holding a second full-buffer copy in RAM.
+pub(super) async fn ingest_parsed(
     open: OpenVault,
     store: Arc<dyn SecureStore>,
     hero: Option<Arc<dyn HeroDownload>>,
-    capture: ArticleCapture,
+    capture: ParsedCapture,
 ) -> Result<Ingested, String> {
+    let ParsedCapture {
+        article,
+        screenshot,
+        pdf,
+        pdf_filename,
+        tags,
+        force,
+        ..
+    } = capture;
     let (inbox, existing) = blocking({
         let open = open.clone();
-        let url = capture.article.url.clone();
-        let force = capture.force;
+        let url = article.url.clone();
         move || {
             let inbox = open.vault.inbox(store).map_err(|e| e.to_string())?;
             let existing = if force {
@@ -63,8 +76,9 @@ pub async fn ingest(
     })
     .await?;
 
-    let article = capture.article.clone();
     if let Some(id) = existing {
+        drop(screenshot);
+        drop(pdf);
         let hero_path = download_hero(hero.as_deref(), &open, &id, &article).await;
         let content = article.content_markdown.clone();
         return blocking(move || {
@@ -77,10 +91,9 @@ pub async fn ingest(
     }
 
     let id = inbox.new_id();
-    let tags = capture.tags.clone();
     let mut files = blocking({
         let (open, id) = (open.clone(), id.clone());
-        move || Ok(store_files(&open.path, &id, &capture))
+        move || Ok(store_files(&open.path, &id, screenshot, pdf, pdf_filename))
     })
     .await?;
     if files.screenshot_path.is_none() {
@@ -108,14 +121,16 @@ async fn blocking<T: Send + 'static>(
 /// The screenshot and the PDF of a new capture, each stored under its folder. A file that
 /// fails to decode or store is logged and left out, so the capture degrades (no screenshot
 /// body, a link instead of a pdf) rather than being lost (`ingest.ts:90-131`).
-fn store_files(vault: &Path, id: &str, capture: &ArticleCapture) -> InboxArticleFiles {
+fn store_files(
+    vault: &Path,
+    id: &str,
+    screenshot: Option<DecodedDataUrl>,
+    pdf: Option<DecodedDataUrl>,
+    pdf_filename: Option<String>,
+) -> InboxArticleFiles {
     let mut files = InboxArticleFiles::default();
-    if let Some((mime, bytes)) = capture
-        .screenshot_data_url
-        .as_deref()
-        .and_then(parse_data_url)
-    {
-        match store_attachment(vault, id, &bytes, "screenshot", &mime) {
+    if let Some(DecodedDataUrl::Ready { mime, payload }) = screenshot {
+        match store_payload(vault, id, payload, "screenshot", &mime) {
             Ok(path) => files.screenshot_path = Some(path),
             Err(error) => {
                 tracing::warn!(
@@ -126,16 +141,20 @@ fn store_files(vault: &Path, id: &str, capture: &ArticleCapture) -> InboxArticle
             }
         }
     }
-    if let Some(data_url) = capture.pdf_data_url.as_deref() {
-        match parse_data_url(data_url) {
-            Some((mime, bytes)) if mime == "application/pdf" => {
-                let filename = capture.pdf_filename.as_deref().unwrap_or("document.pdf");
-                match store_attachment(vault, id, &bytes, filename, "application/pdf") {
+    if let Some(pdf) = pdf {
+        match pdf {
+            DecodedDataUrl::Ready { mime, payload } if mime == "application/pdf" => {
+                let size = match &payload {
+                    AttachmentBytes::Inline(b) => b.len() as u64,
+                    AttachmentBytes::TempFile { len, .. } => *len as u64,
+                };
+                let filename = pdf_filename.as_deref().unwrap_or("document.pdf");
+                match store_payload(vault, id, payload, filename, "application/pdf") {
                     Ok(path) => {
                         files.pdf = Some(InboxArticlePdf {
                             path,
                             filename: filename.to_owned(),
-                            size: bytes.len() as u64,
+                            size,
                         })
                     }
                     Err(error) => {
@@ -147,15 +166,51 @@ fn store_files(vault: &Path, id: &str, capture: &ArticleCapture) -> InboxArticle
                     }
                 }
             }
-            parsed => tracing::warn!(
+            DecodedDataUrl::Ready { mime, .. } => tracing::warn!(
                 scope = "Capture",
                 item_id = id,
-                mime = parsed.map(|(mime, _)| mime),
+                mime = Some(mime),
+                "pdf capture had a non-pdf data url"
+            ),
+            DecodedDataUrl::Invalid => tracing::warn!(
+                scope = "Capture",
+                item_id = id,
+                mime = None::<String>,
                 "pdf capture had a non-pdf data url"
             ),
         }
     }
     files
+}
+
+fn store_payload(
+    vault: &Path,
+    id: &str,
+    payload: AttachmentBytes,
+    filename: &str,
+    mime: &str,
+) -> Result<String, String> {
+    match payload {
+        AttachmentBytes::Inline(bytes) => store_attachment(vault, id, &bytes, filename, mime),
+        AttachmentBytes::TempFile { mut file, len } => {
+            check_attachment(mime, len)?;
+            let name = format!(
+                "{}-{}.{}",
+                prefix(),
+                sanitize(stem(filename)),
+                extension(mime)
+            );
+            let dir = item_dir(vault, id);
+            std::fs::create_dir_all(&dir).map_err(|e| e.kind().to_string())?;
+            let dest = dir.join(&name);
+            let src = file.as_file_mut();
+            src.seek(SeekFrom::Start(0))
+                .map_err(|e| e.kind().to_string())?;
+            let mut dst = std::fs::File::create(&dest).map_err(|e| e.kind().to_string())?;
+            io::copy(src, &mut dst).map_err(|e| e.kind().to_string())?;
+            Ok(format!("attachments/inbox/{id}/{name}"))
+        }
+    }
 }
 
 /// A repeat URL enriches a capture whose id may have synced in from a peer unchecked, so one
@@ -285,10 +340,7 @@ fn extension(mime: &str) -> &'static str {
     }
 }
 
-/// `parseDataUrl`: `data:<mime>;base64,<payload>` after a JavaScript `trim`, the MIME type
-/// lowercased, the payload one line, decoded as Node's `Buffer.from(_, 'base64')` decodes.
-/// `None` for anything else or for an empty decode.
-pub fn parse_data_url(input: &str) -> Option<(String, Vec<u8>)> {
+fn split_data_url(input: &str) -> Option<(String, &str)> {
     let input = input.trim_matches(super::schema::is_js_whitespace);
     let head = input.get(..5)?;
     if !head.eq_ignore_ascii_case("data:") {
@@ -311,8 +363,141 @@ pub fn parse_data_url(input: &str) -> Option<(String, Vec<u8>)> {
     if !mime_ok || !line {
         return None;
     }
+    Some((mime.to_ascii_lowercase(), payload))
+}
+
+/// `parseDataUrl`: `data:<mime>;base64,<payload>` after a JavaScript `trim`, the MIME type
+/// lowercased, the payload one line, decoded as Node's `Buffer.from(_, 'base64')` decodes.
+/// `None` for anything else or for an empty decode.
+pub fn parse_data_url(input: &str) -> Option<(String, Vec<u8>)> {
+    let (mime, payload) = split_data_url(input)?;
     let bytes = node_base64(payload);
-    (!bytes.is_empty()).then(|| (mime.to_ascii_lowercase(), bytes))
+    (!bytes.is_empty()).then_some((mime, bytes))
+}
+
+/// Streaming variant of [`parse_data_url`]: keeps small payloads (<= 64 KiB) inline and spills
+/// large ones directly to a temp file in 4 KiB stack chunks so multi-megabyte PDFs never
+/// allocate a second heap buffer while the request body is still live.
+pub(super) fn decode_data_url_payload(input: &str, expected_mime: Option<&str>) -> DecodedDataUrl {
+    let Some((mime, payload)) = split_data_url(input) else {
+        return DecodedDataUrl::Invalid;
+    };
+    let mut inline: Vec<u8> = Vec::new();
+    let mut temp: Option<BufWriter<NamedTempFile>> = None;
+    let mut total_len = 0usize;
+    let keep_bytes = expected_mime.is_none_or(|want| mime == want);
+    let mut failed_io = false;
+
+    let mut write_chunk = |chunk: &[u8]| {
+        if failed_io || chunk.is_empty() {
+            return;
+        }
+        total_len += chunk.len();
+        if !keep_bytes {
+            return;
+        }
+        if temp.is_none() && inline.len() + chunk.len() <= INLINE_DATA_URL_CAP {
+            inline.extend_from_slice(chunk);
+            return;
+        }
+        if temp.is_none() {
+            match NamedTempFile::new() {
+                Ok(file) => {
+                    let mut w = BufWriter::with_capacity(INLINE_DATA_URL_CAP, file);
+                    if w.write_all(&inline).is_err() {
+                        failed_io = true;
+                        return;
+                    }
+                    inline.clear();
+                    inline.shrink_to_fit();
+                    temp = Some(w);
+                }
+                Err(_) => {
+                    failed_io = true;
+                    return;
+                }
+            }
+        }
+        if let Some(w) = temp.as_mut()
+            && w.write_all(chunk).is_err()
+        {
+            failed_io = true;
+        }
+    };
+
+    let mut buf = [0u8; 4096];
+    let mut buf_len = 0usize;
+    let (mut acc, mut n) = (0u32, 0u8);
+    for byte in payload.bytes() {
+        let value = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            b'=' => break,
+            _ => continue,
+        };
+        acc = (acc << 6) | u32::from(value);
+        n += 1;
+        if n == 4 {
+            if buf_len + 3 > buf.len() {
+                write_chunk(&buf[..buf_len]);
+                buf_len = 0;
+            }
+            buf[buf_len] = (acc >> 16) as u8;
+            buf[buf_len + 1] = (acc >> 8) as u8;
+            buf[buf_len + 2] = acc as u8;
+            buf_len += 3;
+            (acc, n) = (0, 0);
+            if !keep_bytes {
+                // Only needed to confirm at least 1 byte decodes for the wrong-mime warning.
+                break;
+            }
+        }
+    }
+    if keep_bytes || buf_len == 0 {
+        match n {
+            2 => {
+                if buf_len + 1 > buf.len() {
+                    write_chunk(&buf[..buf_len]);
+                    buf_len = 0;
+                }
+                buf[buf_len] = (acc >> 4) as u8;
+                buf_len += 1;
+            }
+            3 => {
+                if buf_len + 2 > buf.len() {
+                    write_chunk(&buf[..buf_len]);
+                    buf_len = 0;
+                }
+                buf[buf_len] = (acc >> 10) as u8;
+                buf[buf_len + 1] = (acc >> 2) as u8;
+                buf_len += 2;
+            }
+            _ => {}
+        }
+    }
+    if buf_len > 0 {
+        write_chunk(&buf[..buf_len]);
+    }
+    if failed_io || total_len == 0 {
+        return DecodedDataUrl::Invalid;
+    }
+    let payload = match temp {
+        Some(mut w) => match w
+            .flush()
+            .and_then(|()| w.into_inner().map_err(io::IntoInnerError::into_error))
+        {
+            Ok(file) => AttachmentBytes::TempFile {
+                file,
+                len: total_len,
+            },
+            Err(_) => return DecodedDataUrl::Invalid,
+        },
+        None => AttachmentBytes::Inline(inline),
+    };
+    DecodedDataUrl::Ready { mime, payload }
 }
 
 /// Node's lenient base64: both alphabets, every other character skipped, decoding stops at the

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">מוריד פתקים · %1$s</string>
+    <string name="sync_strip_notes_of">מוריד פתקים · %1$s מתוך %2$s</string>
+    <string name="sync_strip_bodies_count">מוריד את תוכן הפתקים · %1$s</string>
+    <string name="sync_strip_bodies_of">מוריד את תוכן הפתקים · %1$s מתוך %2$s</string>
+    <string name="sync_strip_still_working_count">עדיין עובד · %1$s</string>
+    <string name="sync_strip_still_working_of">עדיין עובד · %1$s מתוך %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">מה שכבר הגיע מופיע למטה.</string>
+    <string name="sync_failure_continue">המשך ההגדרה</string>
+    <string name="sync_refusal_untitled">ללא כותרת</string>
+    <string name="sync_refusal_title">קובץ ב-„%1$s” לא הסתנכרן</string>
+    <string name="sync_refusal_storage_full">האחסון שלך מלא. הקובץ נשאר במכשיר הזה ויסתנכרן כשיתפנה מקום.</string>
+    <string name="sync_refusal_too_large">הקובץ הזה גדול מדי לסנכרון. הוא נשאר במכשיר הזה עד שיוסר מהפתק.</string>
+    <string name="sync_refusal_not_allowed">החשבון שלך לא יכול להעלות את הקובץ הזה. הוא נשאר במכשיר הזה עד שיוסר מהפתק.</string>
+    <string name="sync_refusal_plan_inactive">תוכנית הסנכרון שלך לא פעילה. הקובץ נשאר במכשיר הזה ויסתנכרן כשהתוכנית תחודש.</string>
+    <string name="sync_refusal_local_frame">המכשיר הזה לא הצליח להכין את הקובץ לסנכרון. הוא נשאר במכשיר הזה עד שיוסר מהפתק.</string>
+    <string name="sync_refusal_server_rejected">השרת דחה את הקובץ הזה. הוא נשאר במכשיר הזה עד שיוסר מהפתק.</string>
+    <string name="sync_refusal_open_note">פתיחת הפתק</string>
+    <string name="sync_refusal_free_up_space">פינוי מקום</string>
+    <string name="sync_refusal_dismiss">אישור</string>
+</resources>

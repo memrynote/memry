@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Stahování poznámek · %1$s</string>
+    <string name="sync_strip_notes_of">Stahování poznámek · %1$s z %2$s</string>
+    <string name="sync_strip_bodies_count">Stahování obsahu poznámek · %1$s</string>
+    <string name="sync_strip_bodies_of">Stahování obsahu poznámek · %1$s z %2$s</string>
+    <string name="sync_strip_still_working_count">Stále pracuji · %1$s</string>
+    <string name="sync_strip_still_working_of">Stále pracuji · %1$s z %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Co už dorazilo, je níže.</string>
+    <string name="sync_failure_continue">Pokračovat v nastavení</string>
+    <string name="sync_refusal_untitled">Bez názvu</string>
+    <string name="sync_refusal_title">Soubor v „%1$s“ se nepodařilo synchronizovat</string>
+    <string name="sync_refusal_storage_full">Vaše úložiště je plné. Soubor zůstane na tomto zařízení a synchronizuje se, jakmile uvolníte místo.</string>
+    <string name="sync_refusal_too_large">Tento soubor je příliš velký na synchronizaci. Zůstane na tomto zařízení, dokud ho z poznámky neodstraníte.</string>
+    <string name="sync_refusal_not_allowed">Váš účet nemůže tento soubor nahrát. Zůstane na tomto zařízení, dokud ho z poznámky neodstraníte.</string>
+    <string name="sync_refusal_plan_inactive">Váš plán synchronizace není aktivní. Soubor zůstane na tomto zařízení a synchronizuje se, jakmile ho obnovíte.</string>
+    <string name="sync_refusal_local_frame">Toto zařízení nemohlo připravit soubor k synchronizaci. Zůstane na tomto zařízení, dokud ho z poznámky neodstraníte.</string>
+    <string name="sync_refusal_server_rejected">Server tento soubor odmítl. Zůstane na tomto zařízení, dokud ho z poznámky neodstraníte.</string>
+    <string name="sync_refusal_open_note">Otevřít poznámku</string>
+    <string name="sync_refusal_free_up_space">Uvolnit místo</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

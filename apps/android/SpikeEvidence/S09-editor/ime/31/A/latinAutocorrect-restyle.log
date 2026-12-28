@@ -1,0 +1,8 @@
+# script=latinAutocorrect condition=restyle candidate=A2
+step=0 call=setComposingText("t", 1) text="t" sel=1..1 composing=true expectedComposing=true
+step=1 call=setComposingText("te", 1) text="te" sel=2..2 composing=true expectedComposing=true
+step=2 call=setComposingText("teh", 1) text="teh" sel=3..3 composing=true expectedComposing=true
+step=3 call=commitText("the ", 1) text="the " sel=4..4 composing=false expectedComposing=false
+step=4 call=setComposingRegion(0, 3) text="the " sel=4..4 composing=true expectedComposing=true
+step=5 call=setComposingText("they", 1) text="they " sel=4..4 composing=true expectedComposing=true
+step=6 call=finishComposingText() text="they " sel=4..4 composing=false expectedComposing=false

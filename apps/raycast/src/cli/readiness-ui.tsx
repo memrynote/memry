@@ -1,6 +1,18 @@
 import { Action, ActionPanel, Detail, open, openExtensionPreferences, showToast, Toast } from "@raycast/api";
-import { DOWNLOAD_URL, MIN_APP_VERSION } from "./readiness";
+import { usePromise } from "@raycast/utils";
+import { useMemo } from "react";
+import { cachedReadiness, DOWNLOAD_URL, MIN_APP_VERSION, readiness as checkReadiness } from "./readiness";
 import type { Readiness } from "./readiness";
+
+/**
+ * Returns the validated cached readiness synchronously on render 0 so view commands mount
+ * `useCachedPromise` immediately, falling back to the async `readiness()` probe only on a miss.
+ */
+export function useReadiness(): { data: Readiness | undefined; error: Error | undefined } {
+  const cached = useMemo(() => cachedReadiness(), []);
+  const probe = usePromise(checkReadiness, [], { execute: !cached });
+  return cached ? { data: cached, error: undefined } : { data: probe.data, error: probe.error };
+}
 
 type NotReady = Exclude<Readiness, { state: "ready" }>;
 

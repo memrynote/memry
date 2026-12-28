@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">Mọi điều bạn nghĩ, ở một nơi yên tĩnh.</string>
+    <string name="onboarding_welcome_detail">Ghi chú, công việc và nhật ký luôn là của bạn. Không cần tài khoản — bắt đầu viết trên thiết bị này.</string>
+    <string name="onboarding_welcome_get_started">Bắt đầu</string>
+    <string name="onboarding_welcome_continue">Tiếp tục</string>
+    <string name="onboarding_welcome_sign_in">Đã có tài khoản? Đăng nhập</string>
+    <string name="onboarding_welcome_open_source">Memry là mã nguồn mở. Bạn có thể đọc mã bất cứ lúc nào.</string>
+    <string name="onboarding_trust_title">Cách Memry giữ quyền riêng tư</string>
+    <string name="onboarding_trust_detail">Ba điều nên biết trước khi bắt đầu.</string>
+    <string name="onboarding_fact_encrypted_title">Được mã hóa trước khi rời thiết bị</string>
+    <string name="onboarding_fact_encrypted_detail">Khóa của bạn không bao giờ đến máy chủ của chúng tôi, nên chúng tôi không thể đọc bất kỳ ghi chú nào.</string>
+    <string name="onboarding_fact_offline_title">Hoạt động khi không có sóng</string>
+    <string name="onboarding_fact_offline_detail">Mọi thứ được lưu trên thiết bị này trước. Đồng bộ sẽ cập nhật khi bạn có mạng trở lại.</string>
+    <string name="onboarding_fact_sync_title">Đồng bộ khi bạn muốn</string>
+    <string name="onboarding_fact_sync_detail">Thêm tài khoản bất cứ lúc nào để giữ mọi thiết bị luôn đồng bộ.</string>
+    <string name="onboarding_choice_title">Bạn muốn bắt đầu thế nào?</string>
+    <string name="onboarding_choice_detail">Bắt đầu miễn phí trên thiết bị này, hoặc mang theo kho bạn đã có.</string>
+    <string name="onboarding_choice_local_title">Bắt đầu trên thiết bị này</string>
+    <string name="onboarding_choice_free_badge">MIỄN PHÍ</string>
+    <string name="onboarding_choice_local_detail">Không cần tài khoản, không cần email. Ghi chú của bạn ở ngay đây.</string>
+    <string name="onboarding_choice_sync_title">Đăng nhập và đồng bộ</string>
+    <string name="onboarding_choice_sync_detail">Tiếp tục từ chỗ bạn đã dừng trên các thiết bị khác. Mã hóa đầu cuối.</string>
+    <string name="onboarding_choice_start_writing">Bắt đầu viết</string>
+    <string name="onboarding_choice_continue">Tiếp tục</string>
+    <string name="onboarding_choice_footnote">Bật đồng bộ sau trong Cài đặt — không mất gì cả.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

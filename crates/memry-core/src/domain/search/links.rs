@@ -97,13 +97,7 @@ pub(super) fn rows(index: &Connection, id: &str) -> Result<Rows, StorageError> {
         .map_err(failed)
 }
 
-pub(super) fn write(
-    names: &WikiNames,
-    index: &Connection,
-    id: &str,
-    blocks: &[Block],
-    embeds: Vec<String>,
-) -> Result<(), StorageError> {
+pub(super) fn extract_targets(blocks: &[Block], embeds: Vec<String>) -> BTreeSet<String> {
     // One row per distinct target: the primary key is (source_id,
     // target_title) and a note linking to the same place twice is still one
     // link between two notes. The mention count belongs to the reader.
@@ -132,17 +126,27 @@ pub(super) fn write(
             );
         }
     }
+    seen
+}
 
-    for title in seen {
-        index
-            .execute(
-                "INSERT INTO note_links (source_id, target_id, target_title, target_key)
-                 VALUES (?1, ?2, ?3, ?4)
-                 ON CONFLICT(source_id, target_title) DO UPDATE SET
-                     target_id = excluded.target_id,
-                     target_key = excluded.target_key",
-                params![id, target_id(names, &title), title, name_key(&title)],
-            )
+pub(super) fn write_targets(
+    names: &WikiNames,
+    index: &Connection,
+    id: &str,
+    targets: &BTreeSet<String>,
+) -> Result<(), StorageError> {
+    let mut statement = index
+        .prepare_cached(
+            "INSERT INTO note_links (source_id, target_id, target_title, target_key)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(source_id, target_title) DO UPDATE SET
+                 target_id = excluded.target_id,
+                 target_key = excluded.target_key",
+        )
+        .map_err(failed)?;
+    for title in targets {
+        statement
+            .execute(params![id, target_id(names, title), title, name_key(title)])
             .map_err(failed)?;
     }
     Ok(())
@@ -154,6 +158,38 @@ pub(super) fn reresolve(
     changed: &BTreeSet<String>,
     changes: &mut LinkChanges,
 ) -> Result<(), StorageError> {
+    let rows = affected_links(names, index, changed)?;
+    apply_reresolve(names, index, rows, changes)
+}
+
+/// Targeted [`reresolve`] for small incremental batches: loads only the changed
+/// notes' own link keys and the candidates for the affected `note_links` titles,
+/// avoiding a full-vault `WikiNames::load` (O(changed) instead of O(vault)).
+pub(super) fn reresolve_targeted(
+    data: &Connection,
+    index: &Connection,
+    changed: &BTreeSet<String>,
+    changes: &mut LinkChanges,
+) -> Result<(), StorageError> {
+    if changed.is_empty() {
+        return Ok(());
+    }
+    let self_names =
+        WikiNames::load_for_with_ids(data, std::iter::empty(), changed.iter().map(String::as_str))?;
+    let rows = affected_links(&self_names, index, changed)?;
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let resolved_names =
+        WikiNames::load_for(data, rows.iter().map(|(_, title, _)| title.as_str()))?;
+    apply_reresolve(&resolved_names, index, rows, changes)
+}
+
+fn affected_links(
+    names: &WikiNames,
+    index: &Connection,
+    changed: &BTreeSet<String>,
+) -> Result<BTreeSet<(String, String, Option<String>)>, StorageError> {
     let mut keys = BTreeSet::new();
     let mut prefixes = BTreeSet::new();
     for id in changed {
@@ -163,7 +199,7 @@ pub(super) fn reresolve(
     }
     let mut rows: BTreeSet<(String, String, Option<String>)> = BTreeSet::new();
     let mut collect = |sql: &str, bound: &[&dyn rusqlite::ToSql]| {
-        let mut statement = index.prepare(sql).map_err(failed)?;
+        let mut statement = index.prepare_cached(sql).map_err(failed)?;
         let found = statement
             .query_map(bound, |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
             .map_err(failed)?;
@@ -182,10 +218,12 @@ pub(super) fn reresolve(
         &format!("{SELECT}target_id IN (SELECT value FROM json_each(?1))"),
         &[&json(changed)?],
     )?;
-    collect(
-        &format!("{SELECT}target_key IN (SELECT value FROM json_each(?1))"),
-        &[&json(&keys)?],
-    )?;
+    if !keys.is_empty() {
+        collect(
+            &format!("{SELECT}target_key IN (SELECT value FROM json_each(?1))"),
+            &[&json(&keys)?],
+        )?;
+    }
     for prefix in prefixes {
         let end = format!("{}/", &prefix[..prefix.len() - 1]);
         collect(
@@ -193,15 +231,28 @@ pub(super) fn reresolve(
             &[&prefix, &end],
         )?;
     }
+    Ok(rows)
+}
 
+fn apply_reresolve(
+    names: &WikiNames,
+    index: &Connection,
+    rows: BTreeSet<(String, String, Option<String>)>,
+    changes: &mut LinkChanges,
+) -> Result<(), StorageError> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let mut update = index
+        .prepare_cached(
+            "UPDATE note_links SET target_id = ?3 WHERE source_id = ?1 AND target_title = ?2",
+        )
+        .map_err(failed)?;
     for (source_id, title, stored) in rows {
         let now = target_id(names, &title);
         if now != stored {
-            index
-                .execute(
-                    "UPDATE note_links SET target_id = ?3 WHERE source_id = ?1 AND target_title = ?2",
-                    params![source_id, title, now],
-                )
+            update
+                .execute(params![source_id, title, now])
                 .map_err(failed)?;
             changes
                 .targets

@@ -17,7 +17,7 @@ const USAGE: &str = "Usage: memrynote home-pages <list|get> [args]";
 
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     match parsed.subcommand.as_deref() {
-        Some("list" | "get") => Opener::Domain(run),
+        Some("list" | "get") => Opener::domain(run),
         _ => Opener::Read(|_, _, _| Err(USAGE.into())),
     }
 }

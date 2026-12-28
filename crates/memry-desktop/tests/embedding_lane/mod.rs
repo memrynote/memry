@@ -161,7 +161,7 @@ pub fn lane() -> Lane {
     let ai = Arc::new(AtomicBool::new(true));
     let indexing = Arc::new(AtomicBool::new(false));
     let progress: Arc<Mutex<Vec<EmbeddingProgress>>> = Arc::default();
-    let projector = NoteEmbeddingProjector::new(
+    let projector = NoteEmbeddingProjector::new_with_debounce(
         &e.session,
         service.clone(),
         {
@@ -181,6 +181,7 @@ pub fn lane() -> Lane {
             let progress = progress.clone();
             Arc::new(move |step| progress.lock().unwrap().push(step))
         },
+        Duration::ZERO,
     );
     e.session.register_projector(projector.clone());
     service.register(&e.session);
@@ -392,7 +393,7 @@ fn flush_does_not_wait_for_the_first_embedding_model_load() {
         Timing::default(),
     );
     let (entered, turns) = mpsc::channel();
-    let projector = NoteEmbeddingProjector::new(
+    let projector = NoteEmbeddingProjector::new_with_debounce(
         &e.session,
         service.clone(),
         Arc::new(|_| true),
@@ -401,6 +402,7 @@ fn flush_does_not_wait_for_the_first_embedding_model_load() {
             false
         }),
         Arc::new(|_| {}),
+        Duration::ZERO,
     );
     let runtime = ProjectionRuntime::start(vec![projector], DEFAULT_QUEUE_LIMIT).unwrap();
     runtime.publish(ProjectionEvent::NoteFileChanged {

@@ -343,6 +343,57 @@ describe('buildTimelineGroups', () => {
       'B long'
     ])
   })
+
+  it('preserves project order, skips empty/archived projects, and summarizes large groups accurately', () => {
+    const projects = [
+      project('p-empty', 'Empty'),
+      project('p-arch', 'Archived', { isArchived: true }),
+      project('p-first', 'First'),
+      project('p-second', 'Second')
+    ]
+    const tasks = [
+      task('t-arch', 'p-arch', '2026-09-01', '2026-09-05'),
+      task('t-s2', 'p-second', '2026-09-10', '2026-09-12'),
+      task('t-s1', 'p-second', '2026-09-02', '2026-09-04'),
+      task('t-f-undated', 'p-first', null, null),
+      task('t-f-clipped-start', 'p-first', '2026-06-25', '2026-07-05'),
+      task('t-f-clipped-end', 'p-first', '2026-12-28', '2027-01-03'),
+      task('t-f-tie-b', 'p-first', '2026-09-10', '2026-09-12'),
+      task('t-f-tie-a', 'p-first', '2026-09-10', '2026-09-12')
+    ]
+
+    const groups = build(tasks, projects)
+    expect(groups.map((g) => g.key)).toEqual(['project:p-first', 'project:p-second'])
+    expect(titles(groups[0].rows)).toEqual([
+      't-f-clipped-start',
+      't-f-tie-a',
+      't-f-tie-b',
+      't-f-clipped-end',
+      't-f-undated'
+    ])
+    expect(groups[0].summary).toEqual({
+      from: 0,
+      to: SEPTEMBER.dayCount - 1,
+      clippedStart: true,
+      clippedEnd: true
+    })
+    expect(titles(groups[1].rows)).toEqual(['t-s1', 't-s2'])
+  })
+
+  it('keeps an orphaned subtask as a root row when its parent is in a different status group', () => {
+    const tasks = [
+      task('Parent', 'aa1111', '2026-09-01', '2026-09-10', { statusId: 'aa1111-doing' }),
+      task('Child', 'aa1111', '2026-09-03', '2026-09-06', {
+        parentId: 'Parent',
+        statusId: 'aa1111-todo'
+      })
+    ]
+    const groups = build(tasks, [launch], { groupBy: 'status' })
+    expect(groups.map((g) => g.key)).toEqual(['status:todo', 'status:in_progress'])
+    const todoRow = groups[0].rows[0] as TimelineTaskRow
+    expect(todoRow.task.id).toBe('Child')
+    expect(todoRow.depth).toBe(0)
+  })
 })
 
 function eventItem(

@@ -14,7 +14,7 @@ import {
   type CanvasEntityType
 } from '@memry/contracts/canvas-api'
 import { getActiveLocale } from '@/lib/active-locale'
-import { isHour12 } from '@/lib/time-format'
+import { getCachedDateTimeFormat, isHour12 } from '@/lib/time-format'
 
 /** The custom drag MIME a card drop consumes ({ entityType, entityId } JSON). */
 export const CANVAS_ITEM_DRAG_MIME = 'application/x-memry-canvas-item'
@@ -196,6 +196,76 @@ export function getCardRefs(elements: readonly CardElement[]): CanvasCardRef[] {
     }
   }
   return cards
+}
+
+interface CardRefEntry {
+  element: CardElement
+  customData: unknown
+  ref: CanvasCardRef
+}
+
+export interface CardRefsCache {
+  /**
+   * Returns live card refs for `elements`, reusing the cached array while the
+   * scene array identity is unchanged and no cached card element mutated in
+   * place (Excalidraw mutates x/y/width/height/angle/isDeleted/customData on
+   * elements without replacing the array).
+   */
+  read(elements: readonly CardElement[]): readonly CanvasCardRef[]
+}
+
+export function createCardRefsCache(): CardRefsCache {
+  let lastElements: readonly CardElement[] | null = null
+  let entries: CardRefEntry[] = []
+  let cards: CanvasCardRef[] = []
+
+  return {
+    read(elements: readonly CardElement[]): readonly CanvasCardRef[] {
+      if (elements !== lastElements) {
+        lastElements = elements
+        entries = []
+        cards = []
+        for (const element of elements) {
+          const ref = getCardRef(element)
+          if (!ref) continue
+          entries.push({ element, customData: element.customData, ref })
+          cards.push(ref)
+        }
+        return cards
+      }
+
+      let mutated = false
+      for (let i = 0; i < entries.length; i += 1) {
+        const { element, customData, ref } = entries[i]
+        if (
+          element.isDeleted ||
+          element.x !== ref.x ||
+          element.y !== ref.y ||
+          element.width !== ref.width ||
+          element.height !== ref.height ||
+          (element.angle ?? 0) !== ref.angle ||
+          element.customData !== customData
+        ) {
+          mutated = true
+          break
+        }
+      }
+      if (!mutated) return cards
+
+      const nextEntries: CardRefEntry[] = []
+      const nextCards: CanvasCardRef[] = []
+      for (let i = 0; i < entries.length; i += 1) {
+        const element = entries[i].element
+        const ref = getCardRef(element)
+        if (!ref) continue
+        nextEntries.push({ element, customData: element.customData, ref })
+        nextCards.push(ref)
+      }
+      entries = nextEntries
+      cards = nextCards
+      return cards
+    }
+  }
 }
 
 /**
@@ -501,6 +571,21 @@ export function canvasDragPayloadMany(refs: readonly CanvasEntityRef[]): string 
   return JSON.stringify(refs.map(({ entityType, entityId }) => ({ entityType, entityId })))
 }
 
+const EVENT_DATE_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+const EVENT_DATE_KEY = 'day=numeric&month=short'
+const EVENT_TIME_12_OPTIONS: Intl.DateTimeFormatOptions = {
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true
+}
+const EVENT_TIME_12_KEY = 'hour=numeric&hour12=true&minute=2-digit'
+const EVENT_TIME_24_OPTIONS: Intl.DateTimeFormatOptions = {
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: false
+}
+const EVENT_TIME_24_KEY = 'hour=numeric&hour12=false&minute=2-digit'
+
 /**
  * Locale-formatted event time for card/picker display, e.g. "Jul 20 · 9:30 AM"
  * or "Jul 20 · All day". Shared by CanvasCard and the Add-card picker so
@@ -510,12 +595,13 @@ export function formatEventTime(startAt: string, isAllDay: boolean, allDayLabel:
   const parsed = new Date(startAt)
   if (Number.isNaN(parsed.getTime())) return startAt
   const locale = getActiveLocale()
-  const date = parsed.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
+  const date = getCachedDateTimeFormat(locale, EVENT_DATE_OPTIONS, EVENT_DATE_KEY).format(parsed)
   if (isAllDay) return `${date} · ${allDayLabel}`
-  const time = parsed.toLocaleTimeString(locale, {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: isHour12()
-  })
+  const use12h = isHour12()
+  const time = getCachedDateTimeFormat(
+    locale,
+    use12h ? EVENT_TIME_12_OPTIONS : EVENT_TIME_24_OPTIONS,
+    use12h ? EVENT_TIME_12_KEY : EVENT_TIME_24_KEY
+  ).format(parsed)
   return `${date} · ${time}`
 }

@@ -57,6 +57,7 @@ import { useCalendarRange } from '@/hooks/use-calendar-range'
 import { useCalendarPreferences, weekStartsOnFromSettings } from '@/hooks/use-calendar-preferences'
 import { defaultRemindersFromSetting } from '@/components/calendar/event-reminders-field'
 import { useDeleteCalendarEvent } from '@/hooks/use-calendar-mutations'
+import { inboxKeys } from '@/hooks/inbox-query-keys'
 import { useUndoTracker } from '@/hooks/use-undo'
 import {
   calendarService,
@@ -91,7 +92,7 @@ import {
   writeGlobalCalendarView
 } from './calendar-view-state'
 import { DeleteCalendarEventDialog } from '@/components/calendar/delete-calendar-event-dialog'
-import { GoogleCalendarConnectPrompt } from '@/components/calendar/google-calendar-connect-prompt'
+import { CalendarInvitation } from '@/components/calendar/calendar-invitation'
 import { AddEventToProjectDialog } from '@/components/tasks/projects/add-event-to-project-dialog'
 import { inboxService } from '@/services/inbox-service'
 import { reminderService } from '@/services/reminder-service'
@@ -929,6 +930,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
         throw new Error(result.error ?? tCalendar('phaseI.errors.couldNotUnsnoozeInboxItem'))
       }
       await queryClient.invalidateQueries({ queryKey: ['calendar', 'range'] })
+      await queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
       setInboxSnoozePopoverState(null)
     } catch (err) {
       log.error('Failed to unsnooze inbox item', {
@@ -946,6 +948,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
         throw new Error(result.error ?? tCalendar('phaseI.errors.couldNotRescheduleInboxItem'))
       }
       await queryClient.invalidateQueries({ queryKey: ['calendar', 'range'] })
+      await queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
       setInboxSnoozePopoverState(null)
     } catch (err) {
       log.error('Failed to reschedule inbox item', {
@@ -1283,7 +1286,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
         onWeekVisibleRangeChange={(startDate) => setAnchorDate(startDate)}
         onPopoverSave={handlePopoverSave}
         onQuickSave={handleQuickSave}
-        googleConnectAction={<GoogleCalendarConnectPrompt />}
+        invitation={<CalendarInvitation />}
       />
       <CalendarSubscribedEventPopover
         target={subscribedPopoverState}

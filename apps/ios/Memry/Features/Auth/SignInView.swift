@@ -31,9 +31,7 @@ import SwiftUI
 
 struct SignInView: View {
     @Bindable var model: SignInViewModel
-    /// Back to the welcome screens. `nil` once there is nothing behind this —
-    /// a session that expired lands here too, and that is an interruption
-    /// rather than a first run.
+    /// Dismiss a reconnect sheet or return to onboarding.
     var onBack: (() -> Void)?
 
     @FocusState private var focus: SignInStep.Field?
@@ -43,6 +41,10 @@ struct SignInView: View {
             VStack(alignment: .leading, spacing: Tokens.Space.section) {
                 if let onBack {
                     BackButton(action: onBack)
+                        .disabled(model.isWorking)
+                } else if model.isReconnecting {
+                    BackButton { act(.cancelReconnect) }
+                        .disabled(model.isWorking)
                 }
                 header
                 field

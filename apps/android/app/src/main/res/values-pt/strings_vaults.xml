@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Cofre sem nome</string>
+    <string name="vaults_blank_name">Cofre com nome em branco</string>
+    <string name="vaults_loading">Procurando seus cofres</string>
+    <string name="vaults_opening">Abrindo %1$s</string>
+    <string name="vaults_choose_title">Escolher um cofre</string>
+    <string name="vaults_choose_detail">Esta conta tem mais de um. O Memry abre neste dispositivo o que você escolher.</string>
+    <string name="vaults_open_click_label">Abre este cofre neste dispositivo.</string>
+    <string name="vaults_empty_title">Não foi possível abrir seu cofre</string>
+    <string name="vaults_offline_title">Conecte-se à internet para carregar seus cofres</string>
+    <string name="vaults_offline_detail">Este dispositivo ainda não tem cofre. Na primeira vez, o Memry precisa de conexão para baixar um.</string>
+    <string name="vaults_unreadable_title">Não foi possível carregar seus cofres</string>
+    <string name="vaults_failed_title">Não foi possível abrir %1$s</string>
+    <string name="vaults_try_again">Tentar novamente</string>
+    <string name="vaults_checking">Verificando…</string>
+    <string name="vaults_choose_another">Escolher outro cofre</string>
+    <string name="vaults_session_expired">Sua sessão expirou.</string>
+    <string name="vaults_sign_in_again">Entrar novamente</string>
+    <string name="vaults_removed_detail">Esse cofre foi removido da sua conta. A cópia dele fica neste dispositivo.</string>
+    <string name="vaults_removed_dismiss">Dispensar</string>
+    <string name="vaults_local_prompt_title">“%1$s” não está na sua conta</string>
+    <string name="vaults_local_prompt_detail_named_plan">O cofre “%1$s” neste dispositivo tem notas que não estão na sua conta. Seu plano %2$s sincroniza %3$s, e “%4$s” já está usando isso. Nada sai deste dispositivo até você escolher.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">O cofre “%1$s” neste dispositivo tem notas que não estão na sua conta. Seu plano sincroniza %2$s, e “%3$s” já está usando isso. Nada sai deste dispositivo até você escolher.</string>
+    <string name="vaults_local_prompt_detail_no_billing">O cofre “%1$s” neste dispositivo tem notas que não estão na sua conta. Seu plano não tem espaço para outro cofre sincronizado. Nada sai deste dispositivo até você escolher.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d cofre</item>
+        <item quantity="many">%1$d cofres</item>
+        <item quantity="other">%1$d cofres</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Mesclar com “%1$s”</string>
+    <string name="vaults_local_prompt_merge_detail">As notas dele vão para “%1$s” e são sincronizadas com seus outros dispositivos.</string>
+    <string name="vaults_local_prompt_keep">Manter neste dispositivo</string>
+    <string name="vaults_local_prompt_keep_detail">Ele fica aqui e não é sincronizado. Alterne para ele no seletor de cofres.</string>
+    <string name="vaults_local_prompt_plans">Ver planos com mais cofres</string>
+    <string name="vaults_local_prompt_not_now">Agora não</string>
+    <string name="vaults_local_card_detail">Este cofre fica neste dispositivo. Seu plano %1$s sincroniza %2$s, e ele está em uso.</string>
+    <string name="vaults_plans_sheet_title">Planos com mais cofres</string>
+    <string name="vaults_plans_sheet_detail">Gerencie seu plano nas Configurações assim que os planos estiverem disponíveis nesta versão, ou em memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">OK</string>
+</resources>

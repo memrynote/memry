@@ -90,8 +90,8 @@ interface TaskBlockRendererProps {
 const BLOCKNOTE_OVERRIDES = `
   .bn-formatting-toolbar:empty { display: none !important; }
   .bn-block-content[data-content-type="taskBlock"] { cursor: default; }
-  .bn-block[data-id]:has([data-content-type="taskBlock"]) { border: none !important; outline: none !important; box-shadow: none !important; }
-  .bn-block[data-id]:has([data-content-type="taskBlock"]):focus-within { border: none !important; outline: none !important; box-shadow: none !important; }
+  .bn-block[data-block-type="taskBlock"] { border: none !important; outline: none !important; box-shadow: none !important; }
+  .bn-block[data-block-type="taskBlock"]:focus-within { border: none !important; outline: none !important; box-shadow: none !important; }
   .bn-block-content[data-content-type="taskBlock"]:focus { outline: none !important; border: none !important; }
   [data-content-type="taskBlock"] * { outline: none !important; }
   /* Selection highlight: when ProseMirror puts a NodeSelection on the
@@ -99,8 +99,7 @@ const BLOCKNOTE_OVERRIDES = `
      outline:none rules above used to hide it. Restore a visible state so
      the user can confidently delete a selected block with Backspace. */
   .bn-block-content[data-content-type="taskBlock"].ProseMirror-selectednode,
-  [data-content-type="taskBlock"]:has(.ProseMirror-selectednode),
-  .bn-block[data-id]:has(> .bn-block-content[data-content-type="taskBlock"].ProseMirror-selectednode) {
+  .bn-block[data-block-type="taskBlock"] > .ProseMirror-selectednode > .bn-block-content[data-content-type="taskBlock"] {
     background-color: rgba(59, 130, 246, 0.12) !important;
     border-radius: 4px !important;
     box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.5) !important;

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">搜索标签</string>
+    <string name="tags_empty_title">无标签</string>
+    <string name="tags_empty_body">这里还没有笔记带有标签。</string>
+    <string name="tags_loading">正在读取这些笔记</string>
+    <string name="tags_no_notes_title">没有带此标签的笔记</string>
+    <string name="tags_no_notes_body">此设备上没有笔记带有 #%1$s。</string>
+    <string name="tags_actions_title">标签操作</string>
+    <string name="tags_new_note_with_tag">新建带 #%1$s 的笔记</string>
+    <string name="tags_action_style">更改颜色和图标</string>
+    <string name="tags_action_merge">合并到…</string>
+    <string name="tags_rename_title">重命名 #%1$s</string>
+    <string name="tags_rename_field_label">新名称</string>
+    <string name="tags_delete_title">删除 #%1$s？</string>
+    <string name="tags_delete_confirm">删除标签</string>
+    <string name="tags_merge_title">合并 #%1$s</string>
+    <string name="tags_merge_into_header">合并到</string>
+    <string name="tags_merge_confirm_title">将 #%1$s 合并到 #%2$s？</string>
+    <string name="tags_merge_confirm_action">合并</string>
+    <string name="tags_style_color">颜色</string>
+    <string name="tags_style_icon">图标</string>
+    <string name="tags_style_icon_placeholder">一个表情</string>
+    <string name="tags_style_no_icon">无</string>
+    <string name="tags_style_icon_from_desktop">图标在另一台设备上设置。输入一个表情符号来替换。</string>
+    <string name="tags_style_icon_footer">显示在笔记、任务和标签列表中的标签旁。与你的其他设备共享。</string>
+    <plurals name="tags_note_count">
+        <item quantity="other">%1$d 篇笔记</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="other">在全部 %1$d 项中更新。</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="other">它将从 %1$d 项中移除。这些项目会保留。</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="other">其 %1$d 项将获得你选择的标签。#%2$s 将被移除。</item>
+    </plurals>
+</resources>

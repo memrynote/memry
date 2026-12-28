@@ -72,6 +72,17 @@ impl SnapshotRequests {
             .any(|(first, last)| snapshot_is_due(Some(*first), Some(*last), now_ms))
     }
 
+    /// The earliest epoch-ms instant any pending snapshot becomes due, or `None` when empty.
+    pub fn next_due_ms(&self) -> Option<i64> {
+        self.lock()
+            .values()
+            .map(|&(first, last)| {
+                last.saturating_add(SNAPSHOT_QUIET_MS)
+                    .min(first.saturating_add(SNAPSHOT_MAX_WAIT_MS))
+            })
+            .min()
+    }
+
     /// The documents due at `now_ms`, taken off the list.
     pub fn take_due(&self, now_ms: i64) -> Vec<String> {
         let mut pending = self.lock();
@@ -155,5 +166,25 @@ mod tests {
         // §7.13.3's table, pinned so a tuning edit has to change the chapter.
         assert_eq!(SNAPSHOT_QUIET_MS, 30_000);
         assert_eq!(SNAPSHOT_MAX_WAIT_MS, 120_000);
+    }
+
+    #[test]
+    fn next_due_ms_is_none_when_empty_and_returns_earliest_deadline() {
+        let requests = SnapshotRequests::default();
+        assert_eq!(requests.next_due_ms(), None);
+        requests.request("a", 1_000_000);
+        assert_eq!(requests.next_due_ms(), Some(1_000_000 + SNAPSHOT_QUIET_MS));
+        // Repeated edits push quiet out, but never past first + SNAPSHOT_MAX_WAIT_MS.
+        requests.request("a", 1_000_000 + 110_000);
+        assert_eq!(
+            requests.next_due_ms(),
+            Some(1_000_000 + SNAPSHOT_MAX_WAIT_MS)
+        );
+        // An earlier doc wins.
+        requests.request("b", 1_000_000 + 10_000);
+        assert_eq!(
+            requests.next_due_ms(),
+            Some(1_000_000 + 10_000 + SNAPSHOT_QUIET_MS)
+        );
     }
 }

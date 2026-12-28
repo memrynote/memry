@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reminders_channel_reminders_name">Нагадування</string>
+    <string name="reminders_channel_inbox_name">Вхідні</string>
+    <string name="reminders_notification_default">Нагадування</string>
+    <string name="reminders_notification_due">Термін: %1$s</string>
+    <string name="reminders_notification_due_date_time">%1$s, %2$s</string>
+    <string name="reminders_notification_context_join">%1$s · %2$s</string>
+    <string name="reminders_notification_body_task">Нагадування про завдання</string>
+    <string name="reminders_notification_body_note">Нагадування про нотатку</string>
+    <string name="reminders_notification_body_journal">Нагадування про запис щоденника</string>
+    <string name="reminders_notification_body_highlight">Нагадування про виділення</string>
+    <string name="reminders_notification_body_default">Час нагадування</string>
+    <string name="reminders_notification_journal_title">Нагадування про запис щоденника</string>
+    <string name="reminders_notification_journal_body">Повернутися до %1$s</string>
+    <string name="reminders_notification_action_dismiss">Відхилити</string>
+    <string name="reminders_notification_action_snooze_15m">Відкласти на 15 хв</string>
+    <string name="reminders_notification_action_snooze_5m">Відкласти на 5 хв</string>
+    <string name="reminders_notification_test_title">Тестове нагадування</string>
+    <string name="reminders_notification_test_body">Так виглядатимуть сповіщення про нагадування Memry.</string>
+    <string name="reminders_calendar_fallback_title">Календар</string>
+    <string name="reminders_calendar_starting_now">Починається зараз</string>
+    <string name="reminders_calendar_in_progress">У процесі</string>
+    <string name="reminders_calendar_all_day_today">Цілий день сьогодні</string>
+    <string name="reminders_calendar_all_day_upcoming">Подія на цілий день</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Почнеться за %1$d хв</string>
+    <string name="reminders_inbox_review_body">Розберіть сьогоднішні записи за один спокійний підхід.</string>
+    <string name="reminders_inbox_test_title">Час переглянути вхідні</string>
+    <string name="reminders_inbox_test_body">Це тест — так виглядатимуть ваші щоденні нагадування про перегляд.</string>
+    <string name="reminders_set_title">Встановити нагадування</string>
+    <string name="reminders_edit_title">Редагувати нагадування</string>
+    <string name="reminders_save">Зберегти</string>
+    <string name="reminders_cancel">Скасувати</string>
+    <string name="reminders_ok">OK</string>
+    <string name="reminders_close">Закрити</string>
+    <string name="reminders_remind_me">Нагадати</string>
+    <string name="reminders_pick_date_time">Вибрати дату та час</string>
+    <string name="reminders_note_placeholder">Додати примітку (необов’язково)</string>
+    <string name="reminders_note_label">Примітка (необов’язково)</string>
+    <string name="reminders_note_hint">Чому ви встановлюєте це нагадування?</string>
+    <string name="reminders_back_to_presets">Назад до готових варіантів</string>
+    <string name="reminders_date">Дата</string>
+    <string name="reminders_time">Час</string>
+    <string name="reminders_preset_later_today">Пізніше сьогодні</string>
+    <string name="reminders_preset_tomorrow">Завтра</string>
+    <string name="reminders_preset_tomorrow_detail">Завтра о 9:00</string>
+    <string name="reminders_preset_next_week">Наступного тижня</string>
+    <string name="reminders_preset_next_week_detail">Понеділок о 9:00</string>
+    <string name="reminders_preset_in_one_month">Через 1 місяць</string>
+    <string name="reminders_preset_same_day_next_month">Той самий день наступного місяця</string>
+    <string name="reminders_snooze_tomorrow_morning">Завтра вранці</string>
+    <string name="reminders_today_at">Сьогодні о %1$s</string>
+    <string name="reminders_tomorrow_at">Завтра о %1$s</string>
+    <string name="reminders_date_at">%1$s о %2$s</string>
+    <string name="reminders_open_settings">Відкрити налаштування</string>
+    <string name="reminders_note_section_title">Нагадування</string>
+    <string name="reminders_note_menu_item">Нагадування</string>
+    <string name="reminders_note_add_title">Додати нагадування</string>
+    <string name="reminders_note_add_button">Додати</string>
+    <string name="reminders_note_remind_me_at">Нагадати о</string>
+    <string name="reminders_note_anchored_date">Встановлено датою в цій нотатці</string>
+    <string name="reminders_note_dismiss">Відхилити</string>
+    <string name="reminders_channel_reminders_description">Нагадування про завдання, нотатки та щоденник</string>
+    <string name="reminders_channel_inbox_description">Щоденний перегляд і відкладені елементи, що повертаються</string>
+    <string name="reminders_notifications_off">Сповіщення для Memry вимкнено, тому нагадування на цьому пристрої не спрацьовуватимуть.</string>
+    <string name="reminders_exact_alarms_off">Нагадування можуть надходити із затримкою на цьому пристрої. Дозвольте для Memry Будильники та нагадування, щоб вони спрацьовували вчасно.</string>
+    <string name="reminders_exact_alarms_action">Будильники та нагадування</string>
+    <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Почнеться за 1 годину</item>
+        <item quantity="few">Почнеться за %1$d години</item>
+        <item quantity="many">Почнеться за %1$d годин</item>
+        <item quantity="other">Почнеться за %1$d години</item>
+    </plurals>
+    <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Почнеться за 1 день</item>
+        <item quantity="few">Почнеться за %1$d дні</item>
+        <item quantity="many">Почнеться за %1$d днів</item>
+        <item quantity="other">Почнеться за %1$d дня</item>
+    </plurals>
+    <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Час переглянути 1 елемент</item>
+        <item quantity="few">Час переглянути %1$d елементи</item>
+        <item quantity="many">Час переглянути %1$d елементів</item>
+        <item quantity="other">Час переглянути %1$d елемента</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 відкладений елемент</item>
+        <item quantity="few">%1$d відкладені елементи</item>
+        <item quantity="many">%1$d відкладених елементів</item>
+        <item quantity="other">%1$d відкладеного елемента</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_body" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Ваш відкладений елемент готовий до огляду</item>
+        <item quantity="few">Ваші відкладені елементи готові</item>
+        <item quantity="many">Ваші відкладені елементи готові</item>
+        <item quantity="other">Ваші відкладені елементи готові</item>
+    </plurals>
+    <plurals name="reminders_preset_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Через 1 годину</item>
+        <item quantity="few">Через %1$d години</item>
+        <item quantity="many">Через %1$d годин</item>
+        <item quantity="other">Через %1$d годин</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_minutes">
+        <item quantity="one">Через %1$d хвилину</item>
+        <item quantity="few">Через %1$d хвилини</item>
+        <item quantity="many">Через %1$d хвилин</item>
+        <item quantity="other">Через %1$d хвилин</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Через 1 годину</item>
+        <item quantity="few">Через %1$d години</item>
+        <item quantity="many">Через %1$d годин</item>
+        <item quantity="other">Через %1$d години</item>
+    </plurals>
+    <plurals name="reminders_window_limit">
+        <item quantity="one">Цей пристрій зберігає одночасно %1$d найближчих нагадувань. Ще %2$d планується в міру спрацьовування попередніх щоразу, коли відкривається Memry.</item>
+        <item quantity="few">Цей пристрій зберігає одночасно %1$d найближчих нагадувань. Ще %2$d плануються в міру спрацьовування попередніх щоразу, коли відкривається Memry.</item>
+        <item quantity="many">Цей пристрій зберігає одночасно %1$d найближчих нагадувань. Ще %2$d плануються в міру спрацьовування попередніх щоразу, коли відкривається Memry.</item>
+        <item quantity="other">Цей пристрій зберігає одночасно %1$d найближчих нагадувань. Ще %2$d плануються в міру спрацьовування попередніх щоразу, коли відкривається Memry.</item>
+    </plurals>
+</resources>

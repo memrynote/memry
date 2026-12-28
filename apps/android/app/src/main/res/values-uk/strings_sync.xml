@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Завантаження нотаток · %1$s</string>
+    <string name="sync_strip_notes_of">Завантаження нотаток · %1$s з %2$s</string>
+    <string name="sync_strip_bodies_count">Завантаження вмісту нотаток · %1$s</string>
+    <string name="sync_strip_bodies_of">Завантаження вмісту нотаток · %1$s з %2$s</string>
+    <string name="sync_strip_still_working_count">Триває робота · %1$s</string>
+    <string name="sync_strip_still_working_of">Триває робота · %1$s з %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Те, що вже надійшло, показано нижче.</string>
+    <string name="sync_failure_continue">Продовжити налаштування</string>
+    <string name="sync_refusal_untitled">Без назви</string>
+    <string name="sync_refusal_title">Файл у «%1$s» не вдалося синхронізувати</string>
+    <string name="sync_refusal_storage_full">Ваше сховище заповнене. Файл залишається на цьому пристрої і синхронізується, щойно ви звільните місце.</string>
+    <string name="sync_refusal_too_large">Цей файл завеликий для синхронізації. Він залишається на цьому пристрої, доки ви не вилучите його з нотатки.</string>
+    <string name="sync_refusal_not_allowed">Ваш обліковий запис не може вивантажити цей файл. Він залишається на цьому пристрої, доки ви не вилучите його з нотатки.</string>
+    <string name="sync_refusal_plan_inactive">Ваш план синхронізації неактивний. Файл залишається на цьому пристрої і синхронізується, щойно ви його поновите.</string>
+    <string name="sync_refusal_local_frame">Цей пристрій не зміг підготувати файл до синхронізації. Він залишається на цьому пристрої, доки ви не вилучите його з нотатки.</string>
+    <string name="sync_refusal_server_rejected">Сервер відхилив цей файл. Він залишається на цьому пристрої, доки ви не вилучите його з нотатки.</string>
+    <string name="sync_refusal_open_note">Відкрити нотатку</string>
+    <string name="sync_refusal_free_up_space">Звільнити місце</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

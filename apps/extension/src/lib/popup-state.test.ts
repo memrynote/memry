@@ -88,12 +88,32 @@ test('save failure then retry returns to ready', () => {
   expect(selectPhase(s)).toBe('ready')
 })
 
-test('EDIT replaces the draft', () => {
+test('EDIT replaces the draft without changing draftRevision or initialContentHtml', () => {
   let s = reducer(initialState, { type: 'DRAFT_READY', draft })
   s = reducer(s, { type: 'STATUS', connection: 'ready', port: 7849 })
-  const edited = { ...draft, properties: { ...draft.properties, title: 'New' } }
+  expect(s.draftRevision).toBe(1)
+  expect(s.initialContentHtml).toBe('# Hi')
+
+  const edited = {
+    ...draft,
+    contentMarkdown: 'Edited plain text',
+    properties: { ...draft.properties, title: 'New', source: 'https://x.com/edited' }
+  }
   s = reducer(s, { type: 'EDIT', draft: edited })
   expect(s.draft?.properties.title).toBe('New')
+  expect(s.draft?.contentMarkdown).toBe('Edited plain text')
+  expect(s.draftRevision).toBe(1)
+  expect(s.initialContentHtml).toBe('# Hi')
+
+  const nextDraft: ArticleCapture = {
+    ...draft,
+    url: 'https://x.com/second',
+    contentMarkdown: '<p>Second article</p>',
+    properties: { ...draft.properties, title: 'Second', source: 'https://x.com/second' }
+  }
+  s = reducer(s, { type: 'DRAFT_READY', draft: nextDraft })
+  expect(s.draftRevision).toBe(2)
+  expect(s.initialContentHtml).toBe('<p>Second article</p>')
 })
 
 describe('launch lifecycle', () => {

@@ -25,13 +25,18 @@
 //!    deletes. The delete is local: a pulled tombstone queues no push.
 //! 3. Packed tombstones already applied as pulled ones would.
 //!
-//! The unpaged manifest is one request and one consistent read. The pulls are
-//! `ceil(k / 100)` requests for the `k` items of rules 1 and 2 together.
+//! The manifest is paged (`GET /sync/manifest?limit=1000&cursor=...`),
+//! bounding each response to one indexed page and deduplicating any item
+//! rewritten between pages onto its latest cursor; an older server that omits
+//! `nextCursor` completes in one request. The pulls are `ceil(k / 100)`
+//! requests for the `k` items of rules 1 and 2 together.
 
 use std::collections::{HashMap, HashSet};
 
 use serde_json::Value as Json;
 
+use crate::api::errors::ApiError;
+use crate::protocol::http::RetryPolicy;
 use crate::seams::diagnostics::CoreDiagnostic;
 use crate::storage::nested_tx;
 
@@ -39,7 +44,7 @@ use super::super::apply::{self, Pending};
 use super::super::delete_wins;
 use super::super::first_sync_store::{HeldRow, forget_cursors, held_rows, read_meta, write_meta};
 use super::super::hardening::purged;
-use super::super::pull::{MAX_PULL_IDS, PullLoop, still_open};
+use super::super::pull::{MAX_PULL_IDS, PullError, PullLoop, still_open};
 use super::super::purged_markers as markers;
 use super::super::store::{self, RECORD_CURSOR_SCOPE};
 use super::{FirstSync, FirstSyncError, FirstSyncReport};
@@ -48,6 +53,14 @@ use super::{now_ms, sqlite_failed};
 /// Set when the reconcile finished, so a resumed first sync does not pull
 /// again what it already pulled.
 pub const META_FIRST_SYNC_RECONCILED: &str = "first_sync.reconciled";
+
+/// `MAX_MANIFEST_PAGE_LIMIT` (`apps/sync-server/src/services/sync.ts`).
+const MANIFEST_PAGE_LIMIT: u32 = 1000;
+
+/// Hard upper bound on manifest pages per reconcile (10M items, matching
+/// `body_pull::manifest::MAX_MANIFEST_PAGES`), stopping a buggy server whose
+/// cursor keeps advancing without terminating.
+const MAX_MANIFEST_PAGES: usize = 10_000;
 
 /// One `GET /sync/manifest` item.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,17 +84,7 @@ impl FirstSync {
         {
             return Ok(());
         }
-        let request = self.pull.request("GET", "/sync/manifest");
-        let body: Json = self
-            .pull
-            .http()
-            .send_json(request)
-            .await
-            .map_err(|source| FirstSyncError::Pull {
-                source: source.into(),
-            })?;
-        report.reconcile_requests += 1;
-        let listed = read_manifest(&body);
+        let listed = self.fetch_manifest(report).await?;
         let held = self.db.call(|conn| held_rows(conn)).await?;
         let plan = plan(&listed, &held, &self.pull);
 
@@ -133,6 +136,68 @@ impl FirstSync {
             .call(|conn| write_meta(conn, META_FIRST_SYNC_RECONCILED, "1"))
             .await?;
         Ok(())
+    }
+
+    /// Reads every page of `GET /sync/manifest?limit=1000&cursor=...`,
+    /// deduplicating items updated between pages onto their latest cursor.
+    /// Older servers that omit `nextCursor` (or send `null`) finish after the
+    /// first response. Fails closed on non-integer `nextCursor`, stalled or
+    /// regressed cursors, or exceeding [`MAX_MANIFEST_PAGES`], so
+    /// [`FirstSync::passes`] never marks the first sync complete on a partial
+    /// manifest.
+    async fn fetch_manifest(
+        &self,
+        report: &mut FirstSyncReport,
+    ) -> Result<Vec<Listed>, FirstSyncError> {
+        let mut listed: Vec<Listed> = Vec::new();
+        let mut index: HashMap<(String, String), usize> = HashMap::new();
+        let mut cursor: i64 = 0;
+        for _ in 0..MAX_MANIFEST_PAGES {
+            let path = format!("/sync/manifest?limit={MANIFEST_PAGE_LIMIT}&cursor={cursor}");
+            let request = self
+                .elevate(self.pull.request("GET", &path).retry(RetryPolicy::walk()))
+                .await;
+            let body: Json = self
+                .http_send(request)
+                .await
+                .map_err(|source| FirstSyncError::Pull { source })?;
+            report.reconcile_requests += 1;
+            for item in read_manifest(&body) {
+                let key = (item.item_type.clone(), item.item_id.clone());
+                if let Some(&slot) = index.get(&key) {
+                    if listed[slot].server_cursor <= item.server_cursor {
+                        listed[slot] = item;
+                    }
+                } else {
+                    index.insert(key, listed.len());
+                    listed.push(item);
+                }
+            }
+            match next_cursor(&body, &path)? {
+                Some(next) if next > cursor => cursor = next,
+                Some(next) => {
+                    return Err(FirstSyncError::Pull {
+                        source: PullError::Api {
+                            source: ApiError::MalformedResponse {
+                                path,
+                                what: format!(
+                                    "manifest cursor did not advance ({cursor} to {next})"
+                                ),
+                            },
+                        },
+                    });
+                }
+                None => return Ok(listed),
+            }
+        }
+        Err(FirstSyncError::Pull {
+            source: PullError::Api {
+                source: ApiError::MalformedResponse {
+                    path: "/sync/manifest".to_owned(),
+                    what: format!("manifest pagination exceeded {MAX_MANIFEST_PAGES} pages"),
+                },
+            },
+        })
     }
 
     /// The keys of the marker signers [`PullLoop::signing_key`] does not
@@ -304,6 +369,23 @@ fn plan(listed: &[Listed], held: &[HeldRow], pull: &PullLoop) -> Plan {
         pull: pull_ids,
         forget,
         stale,
+    }
+}
+
+fn next_cursor(body: &Json, path: &str) -> Result<Option<i64>, FirstSyncError> {
+    match body.get("nextCursor") {
+        None | Some(Json::Null) => Ok(None),
+        Some(value) => value
+            .as_i64()
+            .map(Some)
+            .ok_or_else(|| FirstSyncError::Pull {
+                source: PullError::Api {
+                    source: ApiError::MalformedResponse {
+                        path: path.to_owned(),
+                        what: format!("manifest nextCursor is not an integer: {value}"),
+                    },
+                },
+            }),
     }
 }
 

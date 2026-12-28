@@ -66,7 +66,16 @@ fn state(note_id: &str, vector_key: &str, window_count: u32) -> NoteState {
 }
 
 fn scan(db: &Db, vector_key: &str) -> Vec<(String, u32, VectorBytes)> {
-    with(db, |conn| VectorStore::new(conn).scan(vector_key))
+    with(db, |conn| {
+        let mut out = Vec::new();
+        VectorStore::new(conn).scan_each(vector_key, |note_id, window, bytes| {
+            let fixed: VectorBytes = bytes.try_into().expect("1024-byte embedding");
+            out.push((note_id.to_owned(), window, fixed));
+            Ok(())
+        })?;
+        out.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+        Ok(out)
+    })
 }
 
 #[test]

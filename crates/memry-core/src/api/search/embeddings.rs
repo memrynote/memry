@@ -1,7 +1,7 @@
 //! Desktop's note vectors in `index.db` ([`note_embeddings`]). Not on the FFI surface.
 
 use crate::api::errors::StorageError;
-use crate::domain::note_embeddings::{self, EmbeddableNote};
+use crate::domain::note_embeddings::{self, EmbeddableNote, NoteEmbeddingBatchItem};
 
 use super::Search;
 
@@ -55,6 +55,16 @@ impl Search {
         self.index.call_blocking(move |index| {
             note_embeddings::store(index, &note_id, hash.as_deref(), &title, &windows, &similar)
         })
+    }
+
+    /// Stores a batch of note embeddings in a single SQLite transaction
+    /// ([`note_embeddings::store_batch`]).
+    pub fn store_note_embeddings_batch(
+        &self,
+        items: Vec<NoteEmbeddingBatchItem>,
+    ) -> Result<(), StorageError> {
+        self.index
+            .call_blocking(move |index| note_embeddings::store_batch(index, &items))
     }
 
     /// The note's vectors were built from the input `read_hash` names and the note's title, at

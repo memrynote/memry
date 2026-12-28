@@ -258,6 +258,12 @@ const HEADERLESS_READS = [
     init: json({ notes: [{ noteId: 'note_1' }] }),
     status: 200
   },
+  {
+    route: 'POST /sync/crdt/snapshots/batch',
+    path: '/sync/crdt/snapshots/batch',
+    init: json({ noteIds: ['note_1'] }),
+    status: 200
+  },
   { route: 'GET /sync/crdt/snapshot/:noteId', path: '/sync/crdt/snapshot/note_1', status: 200 },
   // Blob reads have nothing to serve: 404, and 501 where presign is not configured.
   { route: 'GET /sync/blob/:key', path: '/sync/blob/item-1', status: 404 },
@@ -297,6 +303,7 @@ const HEADERLESS_WRITES = [
   ['POST', '/sync/push'],
   ['POST', '/sync/records/push'],
   ['POST', '/sync/crdt/updates'],
+  ['POST', '/sync/crdt/updates/push-batch'],
   ['POST', '/sync/crdt/snapshot'],
   ['POST', '/sync/crdt/snapshot/batch'],
   ['DELETE', '/sync/blob/:blob_key', '/sync/blob/item-1'],

@@ -295,6 +295,21 @@ pub trait NoteIdentity: Send + Sync {
         Ok(false)
     }
 
+    /// Batched [`Self::keeps_kind`] for a folder move carrying many notes, each supplied as
+    /// `(note_id, new_path, journal_date)` where `journal_date` is the pre-fetched
+    /// `journal_entries.date` of `note_id`. Defaults to calling [`Self::keeps_kind`] per entry;
+    /// [`crate::notes::identity::NotesIdentity`] reads the vault config once for the whole batch.
+    fn keeps_kinds(
+        &self,
+        ctx: &IdentityCtx<'_>,
+        moves: &[(&str, &str, Option<&str>)],
+    ) -> Result<Vec<bool>, IdentityError> {
+        moves
+            .iter()
+            .map(|(note_id, new_path, _)| self.keeps_kind(ctx, note_id, new_path))
+            .collect()
+    }
+
     /// The watcher saw the folder at `path` ([`crate::vault::watch::VaultEvent::FolderFound`]):
     /// it and the folders below it get a record when they have none (`handleDirAdd`). Called
     /// with the rows' lane held, so an app move or delete of the folder is over or not begun.

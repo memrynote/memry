@@ -53,7 +53,7 @@ const UPDATE_SETTING_REFUSED: &str = "Changing settings needs the desktop app: i
 
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     if DOMAIN.contains(&parsed.subcommand.as_deref().unwrap_or_default()) {
-        Opener::Domain(run_domain)
+        Opener::domain(run_domain)
     } else {
         Opener::Read(run)
     }
@@ -165,8 +165,10 @@ fn run_domain(
                 .ok_or_else(not_found)?;
             serde_json::to_value(state).map_err(unserializable)?
         }
-        "large-notes" => serde_json::to_value(ops::large_notes(open).map_err(storage_error)?)
-            .map_err(unserializable)?,
+        "large-notes" => {
+            serde_json::to_value(ops::large_notes_uncached(open).map_err(storage_error)?)
+                .map_err(unserializable)?
+        }
         "unsent-notes" => {
             let unsent = ops::unsent_notes(open, sync_eligible(vault)?).map_err(storage_error)?;
             serde_json::to_value(unsent).map_err(unserializable)?

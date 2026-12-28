@@ -132,17 +132,21 @@ vi.mock('@/hooks/use-bookmarks', () => ({
 
 vi.mock('@/hooks/use-sidebar-navigation', () => ({
   useSidebarNavigation: () => ({
-    isActiveItem: mocks.isActiveItem,
     openSidebarItem: mocks.openSidebarItem
   })
+}))
+
+vi.mock('@/hooks/use-is-item-active', () => ({
+  useIsItemActive: () => mocks.isActiveItem
 }))
 
 vi.mock('@/contexts/day-panel-context', () => ({
   useDayPanel: () => ({
     isOpen: mocks.dayPanelOpen,
-    width: mocks.dayPanelWidth,
     isResizing: mocks.dayPanelResizing,
-    toggle: mocks.toggleDayPanel
+    toggle: mocks.toggleDayPanel,
+    getWidth: () => mocks.dayPanelWidth,
+    subscribeWidth: () => () => {}
   })
 }))
 

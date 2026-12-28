@@ -46,17 +46,101 @@ export const hasSubtasks = (task: Task): boolean => {
   return task.subtaskIds.length > 0
 }
 
+export interface TaskHierarchyIndex {
+  readonly tasksById: ReadonlyMap<string, Task>
+  readonly subtasksByParent: ReadonlyMap<string, Task[]>
+}
+
+const taskHierarchyIndexCache = new WeakMap<readonly Task[], TaskHierarchyIndex>()
+
+function buildTaskHierarchyIndex(allTasks: readonly Task[]): {
+  tasksById: Map<string, Task>
+  subtasksByParent: Map<string, Task[]>
+} {
+  const tasksById = new Map<string, Task>()
+  for (const task of allTasks) {
+    if (!tasksById.has(task.id)) {
+      tasksById.set(task.id, task)
+    }
+  }
+
+  const subtasksByParent = new Map<string, Task[]>()
+  for (const task of tasksById.values()) {
+    if (task.subtaskIds.length === 0) continue
+    const subtasks: Task[] = []
+    for (const id of task.subtaskIds) {
+      const sub = tasksById.get(id)
+      if (sub !== undefined) {
+        subtasks.push(sub)
+      }
+    }
+    if (subtasks.length > 0) {
+      subtasksByParent.set(task.id, subtasks)
+    }
+  }
+
+  return { tasksById, subtasksByParent }
+}
+
 /**
- * Get subtasks for a parent task in order
+ * Cached O(N)-once lookup index for task IDs and ordered direct subtasks,
+ * keyed by the `allTasks` array reference so task switches (including keyed
+ * drawer remounts) reuse the index in O(1).
  */
-export const getSubtasks = (parentId: string, allTasks: Task[]): Task[] => {
+export const getTaskHierarchyIndex = (allTasks: readonly Task[]): TaskHierarchyIndex => {
+  const cached = taskHierarchyIndexCache.get(allTasks)
+  if (cached) return cached
+  const built = buildTaskHierarchyIndex(allTasks)
+  taskHierarchyIndexCache.set(allTasks, built)
+  return built
+}
+
+/**
+ * Pre-index subtasks by parent ID in a single O(N) pass, preserving each
+ * parent's `subtaskIds` order and omitting IDs absent from `allTasks`.
+ */
+export const buildSubtasksMap = (allTasks: Task[]): Map<string, Task[]> =>
+  buildTaskHierarchyIndex(allTasks).subtasksByParent
+
+/**
+ * Get subtasks for a parent task in order.
+ * Pass a prebuilt `subtasksByParent` map from `buildSubtasksMap` for O(1) lookup.
+ */
+export const getSubtasks = (
+  parentId: string,
+  allTasks: Task[],
+  subtasksByParent?: ReadonlyMap<string, Task[]>
+): Task[] => {
+  if (subtasksByParent) {
+    return subtasksByParent.get(parentId) ?? []
+  }
+
   const parent = allTasks.find((t) => t.id === parentId)
-  if (!parent) return []
+  if (!parent || parent.subtaskIds.length === 0) return []
+
+  if (parent.subtaskIds.length === 1) {
+    const only = allTasks.find((t) => t.id === parent.subtaskIds[0])
+    return only ? [only] : []
+  }
+
+  const wanted = new Set(parent.subtaskIds)
+  const found = new Map<string, Task>()
+  for (const task of allTasks) {
+    if (wanted.has(task.id) && !found.has(task.id)) {
+      found.set(task.id, task)
+      if (found.size === wanted.size) break
+    }
+  }
 
   // Return in order specified by subtaskIds
-  return parent.subtaskIds
-    .map((id) => allTasks.find((t) => t.id === id))
-    .filter((t): t is Task => t !== undefined)
+  const result: Task[] = []
+  for (const id of parent.subtaskIds) {
+    const sub = found.get(id)
+    if (sub !== undefined) {
+      result.push(sub)
+    }
+  }
+  return result
 }
 
 /**
@@ -111,9 +195,10 @@ export const getTopLevelTasks = (tasks: Task[]): Task[] => {
  */
 export const buildTaskTree = (tasks: Task[]): TaskWithSubtasks[] => {
   const topLevel = getTopLevelTasks(tasks)
+  const subtasksByParent = buildSubtasksMap(tasks)
 
   return topLevel.map((task) => {
-    const subtasks = getSubtasks(task.id, tasks)
+    const subtasks = getSubtasks(task.id, tasks, subtasksByParent)
     return {
       ...task,
       subtasks,

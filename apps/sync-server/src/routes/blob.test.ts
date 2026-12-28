@@ -12,6 +12,7 @@ vi.mock('../services/blob', () => ({
   putBlob: vi.fn().mockResolvedValue({ etag: 'etag-1' }),
   getBlob: vi.fn(),
   deleteBlob: vi.fn().mockResolvedValue(undefined),
+  deleteBlobs: vi.fn().mockResolvedValue(undefined),
   parseUploadedChunks: (value: string) => {
     const parsed = JSON.parse(value)
     return Array.isArray(parsed) ? parsed : []
@@ -81,7 +82,7 @@ import {
   createSession as baseSession,
   type MockDbState
 } from '../__mocks__/blob-route-harness'
-import { putBlob, getBlob, deleteBlob } from '../services/blob'
+import { putBlob, getBlob, deleteBlob, deleteBlobs } from '../services/blob'
 import { assertFileSizeAllowed } from '../services/entitlements'
 import { adjustStorageUsed, reserveStorage } from '../services/quota'
 import { CHUNK_CRYPTO_OVERHEAD } from '../services/upload-size'
@@ -562,9 +563,9 @@ describe('blob routes', () => {
     const res = await app.request('/attachments/upload/session-1', { method: 'DELETE' }, env)
 
     expect(res.status).toBe(204)
-    expect(deleteBlob).toHaveBeenCalledWith(
+    expect(deleteBlobs).toHaveBeenCalledWith(
       env.STORAGE,
-      'user-1/vaults/vault-1/chunks/hash-0',
+      ['user-1/vaults/vault-1/chunks/hash-0'],
       'user-1'
     )
     expect(adjustStorageUsed).toHaveBeenCalledWith(env.DB, 'user-1', -UPLOAD_INIT_ENCRYPTED_SIZE)
@@ -583,11 +584,9 @@ describe('blob routes', () => {
     const res = await app.request('/attachments/upload/session-1', { method: 'DELETE' }, env)
 
     expect(res.status).toBe(204)
-    expect(deleteBlob).not.toHaveBeenCalled()
+    expect(deleteBlobs).not.toHaveBeenCalled()
     expect(adjustStorageUsed).toHaveBeenCalledWith(env.DB, 'user-1', -UPLOAD_INIT_ENCRYPTED_SIZE)
-    expect(state.statements.some((entry) => entry.sql.includes('ref_count = ref_count - 1'))).toBe(
-      true
-    )
+    expect(state.statements.some((entry) => entry.sql.includes('ref_count - 1'))).toBe(true)
   })
 
   it('cancels an upload even when chunk metadata is already gone', async () => {
@@ -596,7 +595,7 @@ describe('blob routes', () => {
     const res = await app.request('/attachments/upload/session-1', { method: 'DELETE' }, env)
 
     expect(res.status).toBe(204)
-    expect(deleteBlob).not.toHaveBeenCalled()
+    expect(deleteBlobs).not.toHaveBeenCalled()
     expect(
       state.statements.some((entry) => entry.sql.includes('DELETE FROM upload_sessions'))
     ).toBe(true)

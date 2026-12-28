@@ -13,6 +13,7 @@ struct JournalMonthScreen: View {
 
     @Environment(JournalRouter.self) private var router
     @State private var titleCollapsed = false
+    @State private var leaseId = UUID()
 
     var body: some View {
         ScrollView {
@@ -52,8 +53,13 @@ struct JournalMonthScreen: View {
             GlobalSearchToolbarItem()
         }
         .accessibilityIdentifier("journal.month")
-        .task(id: reloadKey) { await store.loadMonth(year: year, month: month) }
+        .onAppear { store.setActiveMonths([monthKey], owner: leaseId) }
+        .onChange(of: monthKey) { _, key in store.setActiveMonths([key], owner: leaseId) }
+        .onDisappear { store.releaseActiveMonths(owner: leaseId) }
+        .task(id: reloadKey) { await store.loadMonthIfNeeded(year: year, month: month) }
     }
+
+    private var monthKey: String { JournalStore.monthKey(year: year, month: month) }
 
     private var record: JournalMonthRecord? {
         store.month(year: year, month: month)

@@ -17,6 +17,7 @@ use crate::api::errors::StorageError;
 use crate::api::search::BacklinkOrder;
 use crate::domain::note_meta;
 use crate::domain::notes::failed;
+use crate::domain::notes::names::name_key;
 use crate::domain::task_filter::locale_compare;
 use crate::domain::wiki_target::WikiNames;
 
@@ -79,21 +80,7 @@ pub fn backlinks(
         Item::Journal { date, .. } => (date.clone(), format!("j{date}")),
     };
 
-    let mut rows: Vec<(String, Option<String>, String)> = Vec::new();
-    let mut statement = index
-        .prepare(
-            "SELECT source_id, target_id, target_title FROM note_links \
-             WHERE target_id = ?1 OR target_title = ?2 OR target_title = ?3",
-        )
-        .map_err(failed)?;
-    let found = statement
-        .query_map(params![target_id, &title, &id_form], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-        })
-        .map_err(failed)?;
-    for row in found {
-        rows.push(row.map_err(failed)?);
-    }
+    let rows = link_rows_for_target(index, target_id, &title, &id_form)?;
 
     // Two batched reads whatever the number of rows (no read per row): the
     // sources, and which other link targets are live notes.
@@ -134,6 +121,139 @@ pub fn backlinks(
     }
     sort(&mut out, order);
     Ok(out)
+}
+
+/// Indexed `UNION` over `note_links_target_id` and `note_links_target_key` for
+/// [`backlinks`] (`Search::links_to`). Falls back to the legacy `OR` scan only
+/// if a synthetic test table lacks `target_key`.
+fn link_rows_for_target(
+    index: &Connection,
+    target_id: &str,
+    title: &str,
+    id_form: &str,
+) -> Result<Vec<(String, Option<String>, String)>, StorageError> {
+    let mut keys: Vec<String> = [title, id_form].into_iter().filter_map(name_key).collect();
+    keys.sort();
+    keys.dedup();
+    let keys_json = serde_json::to_string(&keys).map_err(|error| StorageError::Failed {
+        what: error.to_string(),
+    })?;
+    let indexed_sql = if keys.is_empty() {
+        "SELECT source_id, target_id, target_title FROM note_links WHERE target_id = ?1"
+    } else {
+        "SELECT source_id, target_id, target_title FROM note_links WHERE target_id = ?1 \
+         UNION \
+         SELECT source_id, target_id, target_title FROM note_links \
+         WHERE target_key IN (SELECT value FROM json_each(?2)) \
+           AND (target_title = ?3 OR target_title = ?4)"
+    };
+    match index.prepare(indexed_sql) {
+        Ok(mut stmt) => {
+            if keys.is_empty() {
+                stmt.query_map(params![target_id], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                })
+                .map_err(failed)?
+                .collect::<Result<_, _>>()
+                .map_err(failed)
+            } else {
+                stmt.query_map(params![target_id, &keys_json, title, id_form], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                })
+                .map_err(failed)?
+                .collect::<Result<_, _>>()
+                .map_err(failed)
+            }
+        }
+        Err(err) if is_missing_target_key(&err) => {
+            let mut stmt = index
+                .prepare(
+                    "SELECT source_id, target_id, target_title FROM note_links \
+                     WHERE target_id = ?1 OR target_title = ?2 OR target_title = ?3",
+                )
+                .map_err(failed)?;
+            stmt.query_map(params![target_id, title, id_form], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })
+            .map_err(failed)?
+            .collect::<Result<_, _>>()
+            .map_err(failed)
+        }
+        Err(err) => Err(failed(err)),
+    }
+}
+
+/// Indexed `UNION` over `note_links_target_id` and `note_links_target_key` for
+/// `Search::backlinks` (note-only backlinks including case-insensitive title
+/// and vault path-form links).
+pub(crate) fn note_backlink_sources(
+    index: &Connection,
+    note_id: &str,
+    title: &str,
+    path_keys: &[String],
+) -> Result<Vec<(String, String)>, StorageError> {
+    let mut target_keys: Vec<String> = std::iter::once(title)
+        .chain(path_keys.iter().map(String::as_str))
+        .filter_map(name_key)
+        .collect();
+    target_keys.sort();
+    target_keys.dedup();
+    let target_keys_json =
+        serde_json::to_string(&target_keys).map_err(|error| StorageError::Failed {
+            what: error.to_string(),
+        })?;
+    let path_keys_json =
+        serde_json::to_string(path_keys).map_err(|error| StorageError::Failed {
+            what: error.to_string(),
+        })?;
+    let indexed_sql = if target_keys.is_empty() {
+        "SELECT source_id, target_title FROM note_links WHERE target_id = ?1"
+    } else {
+        "SELECT source_id, target_title FROM note_links WHERE target_id = ?1 \
+         UNION \
+         SELECT source_id, target_title FROM note_links \
+         WHERE target_key IN (SELECT value FROM json_each(?2)) \
+           AND (target_title = ?3 COLLATE NOCASE \
+                OR lower(target_title) IN (SELECT value FROM json_each(?4)))"
+    };
+    match index.prepare(indexed_sql) {
+        Ok(mut stmt) => {
+            if target_keys.is_empty() {
+                stmt.query_map(params![note_id], |row| Ok((row.get(0)?, row.get(1)?)))
+                    .map_err(failed)?
+                    .collect::<Result<_, _>>()
+                    .map_err(failed)
+            } else {
+                stmt.query_map(
+                    params![note_id, &target_keys_json, title, &path_keys_json],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .map_err(failed)?
+                .collect::<Result<_, _>>()
+                .map_err(failed)
+            }
+        }
+        Err(err) if is_missing_target_key(&err) => {
+            let mut stmt = index
+                .prepare(
+                    "SELECT source_id, target_title FROM note_links \
+                     WHERE target_id = ?1 OR target_title = ?2 COLLATE NOCASE \
+                       OR lower(target_title) IN (SELECT value FROM json_each(?3))",
+                )
+                .map_err(failed)?;
+            stmt.query_map(params![note_id, title, &path_keys_json], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .map_err(failed)?
+            .collect::<Result<_, _>>()
+            .map_err(failed)
+        }
+        Err(err) => Err(failed(err)),
+    }
+}
+
+fn is_missing_target_key(err: &rusqlite::Error) -> bool {
+    err.to_string().contains("no such column: target_key")
 }
 
 /// Every link `source_id` (a note or journal day) makes, resolved now against
@@ -245,18 +365,29 @@ pub(crate) fn live_items<'a>(
     data: &Connection,
     ids: impl Iterator<Item = &'a str>,
 ) -> Result<HashMap<String, Source>, StorageError> {
-    let ids = id_list(ids)?;
+    let ids_set: HashSet<&str> = ids.collect();
+    if ids_set.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let ids = serde_json::to_string(&ids_set).map_err(|error| StorageError::Failed {
+        what: format!("ids will not serialise: {error}"),
+    })?;
     let mut statement = data
-        .prepare(&format!(
+        .prepare_cached(
             "SELECT n.id, n.title, COALESCE(n.modified_at, n.created_at, 0), 0, f.path \
-             FROM notes n LEFT JOIN note_files f ON f.note_id = n.id \
-             WHERE n.deleted_at IS NULL AND n.id IN (SELECT value FROM json_each(?1)) AND {} \
+             FROM json_each(?1) ids \
+             CROSS JOIN notes n ON n.id = ids.value \
+             LEFT JOIN note_files f ON f.note_id = n.id \
+             WHERE n.deleted_at IS NULL \
+               AND n.id NOT GLOB 'j[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' \
+               AND NOT EXISTS (SELECT 1 FROM journal_entries j WHERE j.id = n.id) \
              UNION ALL \
              SELECT j.id, j.date, COALESCE(j.modified_at, j.created_at, 0), 1, f.path \
-             FROM journal_entries j LEFT JOIN note_files f ON f.note_id = j.id \
-             WHERE j.deleted_at IS NULL AND j.id IN (SELECT value FROM json_each(?1))",
-            crate::domain::journal::not_a_journal_day("n.id")
-        ))
+             FROM json_each(?1) ids \
+             CROSS JOIN journal_entries j ON j.id = ids.value \
+             LEFT JOIN note_files f ON f.note_id = j.id \
+             WHERE j.deleted_at IS NULL",
+        )
         .map_err(failed)?;
     let found = statement
         .query_map(params![ids], |row| {

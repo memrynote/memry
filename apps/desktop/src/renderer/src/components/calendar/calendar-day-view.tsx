@@ -1,17 +1,16 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { CalendarAllDayCell } from './calendar-allday-cell'
 import { CalendarItemChip } from './calendar-item-chip'
 import { CalendarTimedColumnDroppable } from './calendar-timed-column-droppable'
 import { DraggableTaskChip } from './draggable-task-chip'
-import { isMultiDaySpan, isToday, spanCoversDate } from './date-utils'
-import { assignLanes } from './overlap-layout'
+import { getSpanBounds, isToday } from './date-utils'
+import { CalendarTimedEvents, layoutTimedItems } from './calendar-timed-events'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { formatHour } from '@/lib/time-format'
-import { cn } from '@/lib/utils'
 import type { CalendarProjectionItem } from '@/services/calendar-service'
 import { useTimeGridMarquee } from './use-time-grid-marquee'
-import { useEventDrag, isEventMovable, isEventResizable } from './use-event-drag'
+import { useEventDrag } from './use-event-drag'
 import { MarqueeSelectionOverlay } from './marquee-selection-overlay'
 import { CalendarQuickCreateDialog } from './calendar-quick-create-dialog'
 import { useScrollToCurrentTime } from './use-scroll-to-current-time'
@@ -24,14 +23,6 @@ import { HOUR_HEIGHT } from './time-grid-constants'
 const HOURS = Array.from({ length: 24 }, (_, i) => i)
 const GRID_LINE_BG =
   'repeating-linear-gradient(to bottom, transparent, transparent 47px, var(--grid-line-color) 47px, var(--grid-line-color) 48px)'
-
-function getEventPosition(item: CalendarProjectionItem) {
-  const start = new Date(item.startAt)
-  const top = start.getHours() * HOUR_HEIGHT + start.getMinutes() * (HOUR_HEIGHT / 60)
-  const endMs = item.endAt ? new Date(item.endAt).getTime() : start.getTime() + 3600000
-  const durationMinutes = (endMs - start.getTime()) / 60000
-  return { top, height: Math.max(durationMinutes * (HOUR_HEIGHT / 60), 24) }
-}
 
 interface CalendarDayViewProps {
   anchorDate: string
@@ -72,10 +63,39 @@ export function CalendarDayView({
     scrollRef,
     dateForColumn
   })
+  // A span covering this day belongs here even when it started days ago, and it
+  // shows in the all-day strip rather than as a huge block in the time grid.
+  const { positionedTimedItems, allDayItems, itemsById } = useMemo(() => {
+    const timed: CalendarProjectionItem[] = []
+    const allDay: CalendarProjectionItem[] = []
+    const byId = new Map<string, CalendarProjectionItem>()
+    for (const item of items) {
+      byId.set(item.projectionId, item)
+      const { startKey, endKey, isMultiDay } = getSpanBounds(item)
+      if (anchorDate < startKey || anchorDate > endKey) continue
+      if (item.isAllDay || isMultiDay) {
+        allDay.push(item)
+      } else {
+        timed.push(item)
+      }
+    }
+    return {
+      positionedTimedItems: layoutTimedItems(timed, HOUR_HEIGHT),
+      allDayItems: allDay,
+      itemsById: byId
+    }
+  }, [items, anchorDate])
+
+  const handleCommitMove = useCallback(
+    (item: CalendarProjectionItem, startAt: string, endAt: string) =>
+      onMoveEvent?.(itemsById.get(item.projectionId) ?? item, startAt, endAt),
+    [itemsById, onMoveEvent]
+  )
+
   const { drag, startMove, startResize, wasDragged } = useEventDrag({
     gridRef,
     dateForColumn,
-    onCommit: (item, startAt, endAt) => onMoveEvent?.(item, startAt, endAt)
+    onCommit: handleCommitMove
   })
   const handleChipClick = useCallback(
     (item: CalendarProjectionItem, rect: AnchorRect) => {
@@ -89,11 +109,6 @@ export function CalendarDayView({
   // Deliberately NOT date-keyed: the offset here is a time of day, and the hour
   // the user reads at is the same hour whatever day they move to.
   useTabScrollRestore({ getScrollElement: getScrollEl, key: CALENDAR_SCROLL_KEYS.day })
-  // A span covering this day belongs here even when it started days ago, and it
-  // shows in the all-day strip rather than as a huge block in the time grid.
-  const dayItems = items.filter((item) => spanCoversDate(item, anchorDate))
-  const timedItems = dayItems.filter((item) => !item.isAllDay && !isMultiDaySpan(item))
-  const allDayItems = dayItems.filter((item) => item.isAllDay || isMultiDaySpan(item))
 
   const [currentTimeOffset] = useState(() => {
     const now = new Date()
@@ -155,60 +170,23 @@ export function CalendarDayView({
             onDoubleClick={(e) => handlers.onDoubleClick(e, 0)}
           >
             <CalendarTimedColumnDroppable date={anchorDate} hourHeight={HOUR_HEIGHT}>
-              {assignLanes(timedItems).map(({ item, lane, laneCount }) => {
-                const pos = getEventPosition(item)
-                const widthPct = 100 / laneCount
-                const leftPct = lane * widthPct
-                const movable = isEventMovable(item)
-                const resizable = isEventResizable(item)
-                const isDraggingThis = drag?.projectionId === item.projectionId
-                return (
-                  // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- pointer-only gesture or key-interception wrapper; not itself a control, keyboard paths live on the controls inside
-                  <div
-                    key={item.projectionId}
-                    className={cn(
-                      'absolute z-10 px-0.5 @xl:px-1',
-                      movable && 'cursor-grab',
-                      isDraggingThis && 'opacity-40'
-                    )}
-                    style={{
-                      top: pos.top,
-                      height: pos.height,
-                      left: `${leftPct}%`,
-                      width: `${widthPct}%`
-                    }}
-                    onMouseDown={movable ? (e) => startMove(e, item, 0) : undefined}
-                  >
-                    <CalendarItemChip
-                      item={item}
-                      clockFormat={clockFormat}
-                      layout="block"
-                      isSelected={item.sourceId === selectedItemId}
-                      onClick={handleChipClick}
-                      onDeleteItem={onDeleteItem}
-                      onAddToProject={onAddToProject}
-                    />
-                    {resizable && (
-                      <>
-                        {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- pointer-only gesture or key-interception wrapper; not itself a control, keyboard paths live on the controls inside */}
-                        <div
-                          className="absolute inset-x-0 top-0 h-1.5 cursor-ns-resize"
-                          onMouseDown={(e) => startResize(e, item, 0, 'start')}
-                        />
-                        {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- pointer-only gesture or key-interception wrapper; not itself a control, keyboard paths live on the controls inside */}
-                        <div
-                          className="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize"
-                          onMouseDown={(e) => startResize(e, item, 0, 'end')}
-                        />
-                      </>
-                    )}
-                  </div>
-                )
-              })}
+              <CalendarTimedEvents
+                items={positionedTimedItems}
+                columnIndex={0}
+                selectedItemId={selectedItemId}
+                draggingProjectionId={drag?.projectionId ?? null}
+                clockFormat={clockFormat}
+                paddingClassName="px-0.5 @xl:px-1"
+                onChipClick={handleChipClick}
+                onDeleteItem={onDeleteItem}
+                onAddToProject={onAddToProject}
+                onStartMove={startMove}
+                onStartResize={startResize}
+              />
 
               {drag &&
                 (() => {
-                  const draggedItem = items.find((it) => it.projectionId === drag.projectionId)
+                  const draggedItem = itemsById.get(drag.projectionId)
                   if (!draggedItem) return null
                   return (
                     <div

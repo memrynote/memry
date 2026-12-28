@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "Sekilas minggu Anda",
+    "subtitle": "Tampilkan rapat di samping tugas Anda.",
+    "compactTitle": "Hubungkan kalender",
+    "compactSubtitle": "Lihat rapat di sini saat menulis.",
+    "dismiss": "Nanti saja",
+    "apple": "Kalender Apple",
+    "appleHint": "Izinkan akses baca saja di Mac ini",
+    "googleHint": "Masuk dengan Google",
+    "caldavHint": "Masuk ke server kalender Anda",
+    "ics": "Tautan kalender (ICS)",
+    "icsHint": "Berlangganan melalui URL kalender hanya baca"
+  },
   "view": {
     "day": "Hari",
     "week": "Minggu",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Gunakan kalender ini"
   },
   "connect-prompt": {
-    "pill": "Hubungkan Google",
     "aria": "Hubungkan Google Calendar",
     "title": "Selesaikan koneksi ke Google Calendar",
     "body": "Hubungkan akun Google Anda untuk memaksimalkan kalender:",

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Pobieranie notatek · %1$s</string>
+    <string name="sync_strip_notes_of">Pobieranie notatek · %1$s z %2$s</string>
+    <string name="sync_strip_bodies_count">Pobieranie treści notatek · %1$s</string>
+    <string name="sync_strip_bodies_of">Pobieranie treści notatek · %1$s z %2$s</string>
+    <string name="sync_strip_still_working_count">Nadal trwa · %1$s</string>
+    <string name="sync_strip_still_working_of">Nadal trwa · %1$s z %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">To, co już dotarło, jest poniżej.</string>
+    <string name="sync_failure_continue">Kontynuuj konfigurację</string>
+    <string name="sync_refusal_untitled">Bez tytułu</string>
+    <string name="sync_refusal_title">Nie udało się zsynchronizować pliku w „%1$s”</string>
+    <string name="sync_refusal_storage_full">Twoje miejsce jest pełne. Plik pozostaje na tym urządzeniu i zostanie zsynchronizowany po zwolnieniu miejsca.</string>
+    <string name="sync_refusal_too_large">Ten plik jest zbyt duży do synchronizacji. Pozostaje na tym urządzeniu, dopóki nie usuniesz go z notatki.</string>
+    <string name="sync_refusal_not_allowed">Twoje konto nie może przesłać tego pliku. Pozostaje on na tym urządzeniu, dopóki nie usuniesz go z notatki.</string>
+    <string name="sync_refusal_plan_inactive">Twój plan synchronizacji nie jest aktywny. Plik pozostaje na tym urządzeniu i zostanie zsynchronizowany po jego odnowieniu.</string>
+    <string name="sync_refusal_local_frame">To urządzenie nie mogło przygotować pliku do synchronizacji. Pozostaje on na tym urządzeniu, dopóki nie usuniesz go z notatki.</string>
+    <string name="sync_refusal_server_rejected">Serwer odrzucił ten plik. Pozostaje on na tym urządzeniu, dopóki nie usuniesz go z notatki.</string>
+    <string name="sync_refusal_open_note">Otwórz notatkę</string>
+    <string name="sync_refusal_free_up_space">Zwolnij miejsce</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

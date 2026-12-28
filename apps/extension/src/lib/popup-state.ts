@@ -16,6 +16,8 @@ export type Phase =
 export interface PopupState {
   draft: ArticleCapture | null
   draftReady: boolean
+  draftRevision: number
+  initialContentHtml: string
   mode: CaptureMode
   capturing: boolean
   connection: 'unknown' | ConnectionState
@@ -41,6 +43,8 @@ export type PopupAction =
 export const initialState: PopupState = {
   draft: null,
   draftReady: false,
+  draftRevision: 0,
+  initialContentHtml: '',
   mode: 'article',
   capturing: false,
   connection: 'unknown',
@@ -84,7 +88,14 @@ export function mapError(code: string): string {
 export function reducer(state: PopupState, action: PopupAction): PopupState {
   switch (action.type) {
     case 'DRAFT_READY':
-      return { ...state, draft: action.draft, draftReady: true, capturing: false }
+      return {
+        ...state,
+        draft: action.draft,
+        draftReady: true,
+        draftRevision: state.draftRevision + 1,
+        initialContentHtml: action.draft?.contentMarkdown ?? '',
+        capturing: false
+      }
     case 'SET_MODE':
       return {
         ...state,

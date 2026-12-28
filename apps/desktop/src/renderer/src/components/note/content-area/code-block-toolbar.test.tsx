@@ -1,18 +1,42 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { Profiler } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CodeBlockToolbar } from './code-block-toolbar'
+
+let selectionChangeCallback: (() => void) | null = null
+let mockLiveView: {
+  state: {
+    selection: {
+      $from: {
+        depth: number
+        parent: { type: { name: string }; attrs: Record<string, unknown> }
+        node: (d: number) => { type: { name: string }; attrs: Record<string, unknown> }
+      }
+    }
+  }
+} | null = null
 
 const editor = {
   isEditable: true,
   getBlock: vi.fn(() => ({ type: 'codeBlock', props: { language: 'powershell' } })),
   updateBlock: vi.fn(),
-  getTextCursorPosition: vi.fn(() => ({ block: { type: 'paragraph', id: 'p1' } }))
+  getTextCursorPosition: vi.fn(() => ({ block: { type: 'paragraph', id: 'p1' } })),
+  _tiptapEditor: {
+    get editorView() {
+      return mockLiveView
+    },
+    get view() {
+      return mockLiveView
+    }
+  }
 }
 
 vi.mock('@blocknote/react', () => ({
   useBlockNoteEditor: () => editor,
-  useEditorSelectionChange: () => undefined
+  useEditorSelectionChange: (cb: () => void) => {
+    selectionChangeCallback = cb
+  }
 }))
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -45,7 +69,12 @@ describe('CodeBlockToolbar', () => {
     document.body.innerHTML = ''
     writeText.mockReset().mockResolvedValue(undefined)
     editor.updateBlock.mockReset()
+    editor.getTextCursorPosition.mockReset().mockReturnValue({
+      block: { type: 'paragraph', id: 'p1' }
+    })
     toastError.mockReset()
+    selectionChangeCallback = null
+    mockLiveView = null
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText }
@@ -137,5 +166,104 @@ describe('CodeBlockToolbar', () => {
 
     // #then
     expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('does not re-render on global scroll or resize while idle, and remeasures while active', () => {
+    const { container, block, pre } = makeEditor()
+    let renders = 0
+    render(
+      <Profiler
+        id="code-toolbar"
+        onRender={() => {
+          renders++
+        }}
+      >
+        <CodeBlockToolbar containerEl={container} />
+      </Profiler>
+    )
+    const afterMount = renders
+
+    // Dispatch unrelated scroll and resize events while no code block is active.
+    act(() => {
+      for (let i = 0; i < 20; i++) {
+        window.dispatchEvent(new Event('scroll'))
+        window.dispatchEvent(new Event('resize'))
+      }
+    })
+    expect(renders).toBe(afterMount)
+
+    // Hover the code block, change its rect, and fire scroll: toolbar remeasures.
+    fireEvent.pointerOver(pre)
+    expect(screen.getByRole('button').parentElement?.style.top).toBe('108px')
+
+    ;(block.getBoundingClientRect as ReturnType<typeof vi.fn>).mockReturnValue({
+      top: 240,
+      left: 40,
+      right: 440,
+      bottom: 340
+    })
+    act(() => {
+      window.dispatchEvent(new Event('scroll'))
+    })
+    expect(screen.getByRole('button').parentElement?.style.top).toBe('248px')
+  })
+
+  it('skips getTextCursorPosition on selectionChange outside code blocks and focuses regular code blocks', () => {
+    const { container } = makeEditor()
+    render(<CodeBlockToolbar containerEl={container} />)
+
+    // Caret in a paragraph: O(1) ProseMirror check avoids editor.getTextCursorPosition().
+    mockLiveView = {
+      state: {
+        selection: {
+          $from: {
+            depth: 2,
+            parent: { type: { name: 'paragraph' }, attrs: {} },
+            node: () => ({ type: { name: 'blockContainer' }, attrs: { id: 'p1' } })
+          }
+        }
+      }
+    }
+    act(() => {
+      selectionChangeCallback?.()
+    })
+    expect(editor.getTextCursorPosition).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button')).toBeNull()
+
+    // Caret in a drawn memry-portal code block: stays hidden without getTextCursorPosition().
+    mockLiveView = {
+      state: {
+        selection: {
+          $from: {
+            depth: 2,
+            parent: { type: { name: 'codeBlock' }, attrs: { language: 'memry-portal' } },
+            node: () => ({ type: { name: 'blockContainer' }, attrs: { id: 'portal-1' } })
+          }
+        }
+      }
+    }
+    act(() => {
+      selectionChangeCallback?.()
+    })
+    expect(editor.getTextCursorPosition).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button')).toBeNull()
+
+    // Caret in a regular codeBlock: mounts toolbar using container block id directly.
+    mockLiveView = {
+      state: {
+        selection: {
+          $from: {
+            depth: 2,
+            parent: { type: { name: 'codeBlock' }, attrs: { language: 'powershell' } },
+            node: () => ({ type: { name: 'blockContainer' }, attrs: { id: 'code-1' } })
+          }
+        }
+      }
+    }
+    act(() => {
+      selectionChangeCallback?.()
+    })
+    expect(editor.getTextCursorPosition).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'copy' })).toBeTruthy()
   })
 })

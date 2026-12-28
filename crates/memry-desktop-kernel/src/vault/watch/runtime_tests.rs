@@ -79,6 +79,7 @@ fn a_backend_error_ends_in_a_rescan_that_finds_what_no_event_announced() {
         std::thread::sleep(Duration::from_millis(50));
     }
     stop.store(true, Ordering::Relaxed);
+    let _ = tx.try_send(Msg::Stop);
     thread.join().unwrap();
     let events = log.lock().unwrap().clone();
     assert!(changed(&log), "no rescan after the error: {events:?}");
@@ -265,6 +266,7 @@ fn a_watch_limit_hit_while_the_channel_is_full_is_still_reported() {
         std::thread::sleep(Duration::from_millis(50));
     }
     stop.store(true, Ordering::Relaxed);
+    let _ = tx.try_send(Msg::Stop);
     thread.join().unwrap();
     assert!(limited(&log), "no limit notice: {:?}", log.lock().unwrap());
 }
@@ -355,6 +357,7 @@ fn a_watch_limit_after_another_error_is_still_reported() {
         std::thread::sleep(Duration::from_millis(50));
     }
     stop.store(true, Ordering::Relaxed);
+    let _ = tx.try_send(Msg::Stop);
     thread.join().unwrap();
     let events = log.lock().unwrap().clone();
     assert!(limited(&log), "no limit notice: {events:?}");
@@ -366,11 +369,11 @@ fn a_watch_limit_after_another_error_is_still_reported() {
     );
 }
 
-/// The OS callback turns inotify's limit error into the flag, never into a queued message a full
-/// channel could drop.
+/// The OS callback turns inotify's limit error into the flag (never a `Msg::Error` a full channel
+/// could drop) and sends a best-effort `Msg::Wake` to unblock an idle worker.
 #[test]
 fn the_callback_flags_the_watch_limit_instead_of_queueing_it() {
-    let (tx, rx) = sync_channel(8);
+    let (tx, rx) = sync_channel(1);
     let lost = Lost::default();
     queue_event(
         Err(notify::Error::new(notify::ErrorKind::MaxFilesWatch)),
@@ -378,10 +381,117 @@ fn the_callback_flags_the_watch_limit_instead_of_queueing_it() {
         &lost,
     );
     assert!(
-        lost.limit.load(Ordering::Relaxed),
+        lost.limit.load(Ordering::Acquire),
         "the limit is not flagged"
     );
-    assert!(rx.try_recv().is_err(), "the limit was queued");
+    assert!(
+        matches!(rx.try_recv(), Ok(Msg::Wake)),
+        "expected only a non-data wake token"
+    );
+
+    // Even when the channel is already full, flagging succeeds without blocking or losing the flag.
+    lost.limit.store(false, Ordering::Release);
+    tx.send(Msg::Rescan).unwrap();
+    queue_event(
+        Err(notify::Error::new(notify::ErrorKind::MaxFilesWatch)),
+        &tx,
+        &lost,
+    );
+    assert!(
+        lost.limit.load(Ordering::Acquire),
+        "the limit flag was lost on a full channel"
+    );
+}
+
+/// Regression: `MaxFilesWatch` arriving while the worker is parked indefinitely in `rx.recv()`
+/// wakes it immediately, emits `WatchFailed { limit: true }`, and arms the degraded safety net.
+#[test]
+fn a_watch_limit_from_callback_wakes_an_idle_worker() {
+    let dir = tempfile::tempdir().unwrap();
+    let (tx, rx) = sync_channel(8);
+    let lost = Arc::<Lost>::default();
+    let (mut worker, log, _vault) = worker_on(dir.path(), tx.clone(), rx, lost.clone());
+    let stop = worker.stop.clone();
+    let thread = std::thread::spawn(move || worker.work());
+
+    let rescanned = |log: &Log| {
+        log.lock()
+            .unwrap()
+            .iter()
+            .any(|e| matches!(e, VaultEvent::Rescanned { .. }))
+    };
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !rescanned(&log) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(rescanned(&log), "initial rescan did not finish");
+
+    queue_event(
+        Err(notify::Error::new(notify::ErrorKind::MaxFilesWatch)),
+        &tx,
+        &lost,
+    );
+
+    let limited = |log: &Log| {
+        log.lock()
+            .unwrap()
+            .iter()
+            .any(|e| matches!(e, VaultEvent::WatchFailed { limit: true, .. }))
+    };
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !limited(&log) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    stop.store(true, Ordering::Release);
+    let _ = tx.try_send(Msg::Stop);
+    thread.join().unwrap();
+    assert!(
+        limited(&log),
+        "idle worker did not wake on MaxFilesWatch: {:?}",
+        log.lock().unwrap()
+    );
+}
+
+/// Regression: an overflow flag set after the queue drained wakes an idle worker to rescan.
+#[test]
+fn an_overflow_flag_with_wake_triggers_rescan_on_an_idle_worker() {
+    let dir = tempfile::tempdir().unwrap();
+    let (tx, rx) = sync_channel(1);
+    let lost = Arc::<Lost>::default();
+    let (mut worker, log, _vault) = worker_on(dir.path(), tx.clone(), rx, lost.clone());
+    let stop = worker.stop.clone();
+    let thread = std::thread::spawn(move || worker.work());
+
+    let rescan_count = |log: &Log| {
+        log.lock()
+            .unwrap()
+            .iter()
+            .filter(|e| matches!(e, VaultEvent::Rescanned { .. }))
+            .count()
+    };
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while rescan_count(&log) < 1 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(rescan_count(&log), 1);
+
+    // Simulate the race where the callback observed Full, worker drained to idle, then callback
+    // stored overflow and sent Wake.
+    lost.overflow.store(true, Ordering::Release);
+    let _ = tx.try_send(Msg::Wake);
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while rescan_count(&log) < 2 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    stop.store(true, Ordering::Release);
+    let _ = tx.try_send(Msg::Stop);
+    thread.join().unwrap();
+    assert!(
+        rescan_count(&log) >= 2,
+        "idle worker did not rescan on overflow wake: {:?}",
+        log.lock().unwrap()
+    );
 }
 
 /// A new file's `note_files` lookup that fails when its held add is reported is a storage

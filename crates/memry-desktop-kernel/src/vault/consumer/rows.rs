@@ -34,21 +34,21 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use memry_core::api::errors::StorageError;
 use memry_core::api::note_files::NoteFiles;
 use memry_core::api::notes_write::NotesWriter;
 use memry_core::api::vault::Vault;
-use memry_core::domain::note_files::{NoteFile as Row, NoteFileStat, StampMark};
+use memry_core::domain::note_files::{NoteFile as Row, StampMark};
 use memry_core::domain::notes::app_move::{AppMoved, BeginError, Placement};
 use tokio::sync::broadcast;
 
-pub(crate) use self::cross::tries;
-use self::cross::{Held, RowsLock};
+use self::cross::{Held, RowsLock, file_stat};
+pub(crate) use self::cross::{now_ms, tries};
 use super::line::{Line, Turn};
 use super::{Applied, ChangeSource, MoveKind};
-use crate::vault::file_types::{FileType, extension, mime_of_extension};
+use crate::vault::file_types::FileType;
 use crate::vault::path_key::{PathCollision, PathIndex};
 
 mod cross;
@@ -121,6 +121,9 @@ pub struct RowOwner {
     /// Every lane holds `rows.lock` or is [`RowError::Unlockable`]: the command line's, which
     /// writes beside a running app that cannot see an unlocked write (#3552).
     locked_only: AtomicBool,
+    /// Bumped on every `note_files` mutation, open/close, and foreign catch-up so an in-flight
+    /// open-walk snapshot drops immediately when an in-process write lands concurrently.
+    generation: AtomicU64,
     /// The vault whose consumer's walk ended complete, with every folder listed, and whose files
     /// it found all have a row: none failed, or each one's retry landed. Cleared when a consumer
     /// starts, so an exclude pattern's restart walks again first. Apart from `state`, so a reader
@@ -137,6 +140,7 @@ impl RowOwner {
             sessions: AtomicU64::new(0),
             wait_ms: AtomicU64::new(u64::try_from(cross::WAIT.as_millis()).unwrap_or(u64::MAX)),
             locked_only: AtomicBool::new(false),
+            generation: AtomicU64::new(0),
             walked: Mutex::new(Weak::new()),
         })
     }
@@ -171,6 +175,7 @@ impl RowOwner {
             seen,
             settle: None,
         });
+        self.generation.fetch_add(1, Ordering::Release);
         Ok(session)
     }
 
@@ -211,6 +216,7 @@ impl RowOwner {
         let mut state = self.lock();
         if state.as_ref().is_some_and(|open| open.session == session) {
             *state = None;
+            self.generation.fetch_add(1, Ordering::Release);
         }
     }
 
@@ -257,6 +263,7 @@ impl RowOwner {
                         _turn: turn,
                         applied: &self.applied,
                         walked: &self.walked,
+                        generation: &self.generation,
                     });
                 }
                 // Another open came in during the wait: its own lock is the one to hold.
@@ -365,6 +372,7 @@ pub(crate) struct Lane<'a> {
     _turn: Turn<'a>,
     applied: &'a broadcast::Sender<Applied>,
     walked: &'a Mutex<Weak<Vault>>,
+    generation: &'a AtomicU64,
 }
 
 impl Lane<'_> {
@@ -401,7 +409,9 @@ impl Lane<'_> {
     /// The note's file went and its row stays: the row names no content the document holds,
     /// and no bytes on disk, so no file pairs with it as its move.
     pub(super) fn forget_hash(&self, note_id: &str) -> Result<(), StorageError> {
-        self.files().set_hash(note_id, None)
+        self.files().set_hash(note_id, None)?;
+        self.bump_generation();
+        Ok(())
     }
 
     /// The file was read, or found unreadable, and its text not taken: only its pairing hash
@@ -413,7 +423,9 @@ impl Lane<'_> {
         note_id: &str,
         hash: Option<&str>,
     ) -> Result<(), StorageError> {
-        self.files().set_file_hash(note_id, hash)
+        self.files().set_file_hash(note_id, hash)?;
+        self.bump_generation();
+        Ok(())
     }
 
     /// Records the row stamped now: the caller read the file now and, with a hash, the body
@@ -443,6 +455,7 @@ impl Lane<'_> {
             .files
             .upsert_stat_as(file_stat(note_id, path, stat, at), mark)?;
         state.index.insert(note_id, path);
+        self.bump_generation();
         Ok(())
     }
 
@@ -461,6 +474,7 @@ impl Lane<'_> {
         for stat in &stats {
             state.index.insert(&stat.note_id, &stat.path);
         }
+        self.bump_generation();
         Ok(())
     }
 
@@ -480,6 +494,7 @@ impl Lane<'_> {
         for (stat, _) in &stats {
             state.index.insert(&stat.note_id, &stat.path);
         }
+        self.bump_generation();
         Ok(())
     }
 
@@ -498,6 +513,7 @@ impl Lane<'_> {
             .files
             .refresh_stat(file_stat(note_id, path, stat, now_ms()))?;
         state.index.insert(note_id, path);
+        self.bump_generation();
         Ok(())
     }
 
@@ -506,6 +522,7 @@ impl Lane<'_> {
         state.index.check(note_id, new_path)?;
         state.files.rename_path(note_id, new_path)?;
         state.index.insert(note_id, new_path);
+        self.bump_generation();
         Ok(())
     }
 
@@ -525,6 +542,7 @@ impl Lane<'_> {
         state.index.check(note_id, path)?;
         writer.moved_by_app(note_id, placement)?;
         state.index.insert(note_id, path);
+        self.bump_generation();
         Ok(())
     }
 
@@ -556,6 +574,7 @@ impl Lane<'_> {
         let state = self.state_mut();
         state.files.remove(note_id)?;
         state.index.remove_note(note_id);
+        self.bump_generation();
         Ok(())
     }
 
@@ -572,24 +591,4 @@ impl Lane<'_> {
         // No subscriber is not an error: the facts are for whoever listens.
         let _ = self.applied.send(fact);
     }
-}
-
-/// The row of `note_id` at `path` as `stat` describes its file, stamped `at`.
-fn file_stat(note_id: &str, path: &str, stat: RowStat, at: i64) -> NoteFileStat {
-    NoteFileStat {
-        note_id: note_id.to_owned(),
-        path: path.to_owned(),
-        file_type: stat.file_type.as_str().to_owned(),
-        mime_type: mime_of_extension(&extension(path)).map(str::to_owned),
-        file_size: i64::try_from(stat.size).ok(),
-        content_hash: stat.content_hash,
-        file_hash: stat.file_hash,
-        indexed_at: at,
-    }
-}
-
-pub(crate) fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }

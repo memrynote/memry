@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "Tu semana de un vistazo",
+    "subtitle": "Ve las reuniones junto a tus tareas.",
+    "compactTitle": "Conectar un calendario",
+    "compactSubtitle": "Consulta tus reuniones mientras escribes.",
+    "dismiss": "Ahora no",
+    "apple": "Calendario de Apple",
+    "appleHint": "Permitir solo lectura en este Mac",
+    "googleHint": "Iniciar sesión con Google",
+    "caldavHint": "Iniciar sesión en el servidor de calendario",
+    "ics": "Enlace de calendario (ICS)",
+    "icsHint": "Suscribirse por URL en modo de solo lectura"
+  },
   "view": {
     "day": "Día",
     "week": "Semana",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Usar este calendario"
   },
   "connect-prompt": {
-    "pill": "Conectar Google",
     "aria": "Conectar Google Calendar",
     "title": "Termina de conectar con Google Calendar",
     "body": "Conecta tu cuenta de Google para hacer más con tu calendario:",

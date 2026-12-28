@@ -26,7 +26,12 @@ import {
 } from '@memry/contracts/sync-api'
 import { encodeSignaturePayload } from '../lib/cbor'
 import type { ClientIdentity } from '../lib/client-identity'
-import { safeBase64Decode, verifyEd25519 } from '../lib/encoding'
+import {
+  importEd25519PublicKey,
+  safeBase64Decode,
+  verifyEd25519,
+  verifyEd25519WithKey
+} from '../lib/encoding'
 import { AppError, ErrorCodes } from '../lib/errors'
 import { createLogger } from '../lib/logger'
 import { LEGACY_SYNC_SUBSCRIPTION, type SyncSubscription } from '../lib/sync-types'
@@ -36,6 +41,7 @@ import { noteBodyFeedSource } from './crdt'
 import { reserveCursors } from './cursor'
 import { getDevice, type Device } from './device'
 import { DOCUMENT_ITEM_TYPES, purgeDeletedDocumentBodies } from './document-body-purge'
+import { markPackKindDirty } from './pack-dirty'
 import { adjustStorageUsed, reserveStorage } from './quota'
 
 const logger = createLogger('SyncService')
@@ -115,7 +121,7 @@ interface PushWaveResult {
   purgeRetry: boolean
 }
 
-export const validateEncryptedFields = (item: PushItemInput): void => {
+const validateEncryptedFieldsAndDecodeSignature = (item: PushItemInput): Uint8Array => {
   const dataNonce = safeBase64Decode(item.dataNonce)
   if (dataNonce.length !== XCHACHA20_PARAMS.NONCE_LENGTH) {
     throw new AppError(
@@ -161,19 +167,25 @@ export const validateEncryptedFields = (item: PushItemInput): void => {
       400
     )
   }
+
+  return signature
 }
 
-const verifySignatureWithDevice = async (
-  device: Device | null,
-  item: PushItemInput
-): Promise<Device> => {
+export const validateEncryptedFields = (item: PushItemInput): void => {
+  validateEncryptedFieldsAndDecodeSignature(item)
+}
+
+const assertActiveSignerDevice = (device: Device | null): Device => {
   if (!device) {
     throw new AppError(ErrorCodes.AUTH_DEVICE_NOT_FOUND, 'Signer device not found', 404)
   }
   if (device.revoked_at) {
     throw new AppError(ErrorCodes.AUTH_DEVICE_REVOKED, 'Signer device has been revoked', 403)
   }
+  return device
+}
 
+const buildItemSignatureBytes = (item: PushItemInput): Uint8Array => {
   const signaturePayload: Record<string, unknown> = {
     id: item.id,
     type: item.type,
@@ -197,12 +209,22 @@ const verifySignatureWithDevice = async (
     signaturePayload.deletedAt = item.deletedAt
   }
 
-  const cborBytes = encodeSignaturePayload(signaturePayload, 'SYNC_ITEM')
-  const valid = await verifyEd25519(device.auth_public_key, item.signature, cborBytes)
+  return encodeSignaturePayload(signaturePayload, 'SYNC_ITEM')
+}
+
+const verifySignatureWithCachedKey = async (
+  device: Device | null,
+  item: PushItemInput,
+  signature: Uint8Array | string,
+  getPublicKey: (device: Device) => Promise<CryptoKey>
+): Promise<{ device: Device; publicKey: CryptoKey }> => {
+  const activeDevice = assertActiveSignerDevice(device)
+  const publicKey = await getPublicKey(activeDevice)
+  const valid = await verifyEd25519WithKey(publicKey, signature, buildItemSignatureBytes(item))
   if (!valid) {
     throw new AppError(ErrorCodes.SYNC_INVALID_SIGNATURE, 'Item signature verification failed', 403)
   }
-  return device
+  return { device: activeDevice, publicKey }
 }
 
 /**
@@ -216,17 +238,26 @@ const verifySignatureWithDevice = async (
  * the push is routed to; v1, from builds before #5247, names none.
  */
 const verifyDeleteAttestation = async (
-  device: Device,
+  publicKey: CryptoKey,
   item: PushItemInput,
   vaultId: string
 ): Promise<string | null> => {
   const claim = deleteClaimOf(item)
   if (!claim || item.deleteAttestation === undefined) return null
-  const signature = item.deleteAttestation
+  let signatureBytes: Uint8Array
+  try {
+    signatureBytes = safeBase64Decode(item.deleteAttestation)
+  } catch {
+    throw new AppError(
+      ErrorCodes.SYNC_INVALID_DELETE_ATTESTATION,
+      'Delete attestation verification failed',
+      403
+    )
+  }
   let valid = false
   for (const payload of acceptedDeleteAttestationPayloads(claim, vaultId)) {
     const message = encodeSignaturePayload(payload, 'DELETE_ATTESTATION')
-    valid = await verifyEd25519(device.auth_public_key, signature, message).catch(() => false)
+    valid = await verifyEd25519WithKey(publicKey, signatureBytes, message).catch(() => false)
     if (valid) break
   }
   if (!valid) {
@@ -244,8 +275,15 @@ export const verifyItemSignature = async (
   item: PushItemInput,
   userId: string
 ): Promise<void> => {
-  const device = await getDevice(db, item.signerDeviceId, userId)
-  await verifySignatureWithDevice(device, item)
+  const device = assertActiveSignerDevice(await getDevice(db, item.signerDeviceId, userId))
+  const valid = await verifyEd25519(
+    device.auth_public_key,
+    item.signature,
+    buildItemSignatureBytes(item)
+  )
+  if (!valid) {
+    throw new AppError(ErrorCodes.SYNC_INVALID_SIGNATURE, 'Item signature verification failed', 403)
+  }
 }
 
 export const detectReplay = (incoming?: VectorClock, existing?: VectorClock): boolean => {
@@ -546,12 +584,10 @@ const readPullRow = async (
 // max-size push spends ≈100 R2 puts + ≈105 batched D1 statements (lookup ≤2,
 // cursor range 2, upserts+shrinks ≤101... each statement in a db.batch counts)
 // + device reads + the broadcast DO fetch ⇒ ~215 total, comfortably under the
-// ceiling; the old serial code spent ~8 D1 round trips PER ITEM (~800) — this
-// rewrite is what buys the headroom. Free plan (50) cannot fit any large push
-// and could not before either. The window bounds simultaneous open writes so a
-// full batch streams through in ~13 short waves instead of holding 100 R2
-// connections at once.
-const R2_PUSH_PUT_CONCURRENCY = 8
+// ceiling. Matches `R2_CONCURRENCY` (25) on reads and
+// `DIRECT_CHUNK_HEAD_CONCURRENCY` (25) in routes/blob.ts, cutting a 100-item
+// push from 13 sequential R2 PUT waves to 4 without changing subrequest count.
+const R2_PUSH_PUT_CONCURRENCY = 25
 
 type PushItemOutcome = {
   accepted: boolean
@@ -676,9 +712,11 @@ const processPushWave = async (
   items: PushItemInput[],
   vaultId: string,
   client: ClientIdentity | null,
-  collectCommitted = false
+  collectCommitted = false,
+  importedPublicKeys: Map<string, Promise<CryptoKey>> = new Map()
 ): Promise<PushWaveResult> => {
   const outcomes: PushItemOutcome[] = Array.from<PushItemOutcome>({ length: items.length })
+  const decodedSignatures: Array<Uint8Array | undefined> = Array.from({ length: items.length })
   const reject = (index: number, reason: string): void => {
     outcomes[index] = { accepted: false, reason }
   }
@@ -699,14 +737,16 @@ const processPushWave = async (
       return
     }
     try {
-      validateEncryptedFields(item)
+      decodedSignatures[index] = validateEncryptedFieldsAndDecodeSignature(item)
     } catch (error) {
       rejectWithError(index, error)
     }
   })
 
   // Stage 2: signature verification. A batch is normally signed by ONE device,
-  // so the device row is fetched once per unique signer instead of per item.
+  // so the device row is fetched once per unique signer and its Ed25519
+  // CryptoKey is imported once per (signerDeviceId, auth_public_key) within
+  // this request only (never cached across requests so revocation is instant).
   const devices = new Map<string, Device | null>()
   try {
     for (const index of alive()) {
@@ -724,15 +764,26 @@ const processPushWave = async (
     }
     return { outcomes, purgeRetry: false }
   }
+  const getSignerPublicKey = (device: Device): Promise<CryptoKey> => {
+    const cacheKey = `${device.id}\u0000${device.auth_public_key}`
+    let pending = importedPublicKeys.get(cacheKey)
+    if (!pending) {
+      pending = importEd25519PublicKey(device.auth_public_key)
+      importedPublicKeys.set(cacheKey, pending)
+    }
+    return pending
+  }
   const attestations = new Map<number, string>()
   await Promise.all(
     alive().map(async (index) => {
       try {
-        const device = await verifySignatureWithDevice(
+        const { publicKey } = await verifySignatureWithCachedKey(
           devices.get(items[index].signerDeviceId) ?? null,
-          items[index]
+          items[index],
+          decodedSignatures[index] ?? items[index].signature,
+          getSignerPublicKey
         )
-        const attestation = await verifyDeleteAttestation(device, items[index], vaultId)
+        const attestation = await verifyDeleteAttestation(publicKey, items[index], vaultId)
         if (attestation) attestations.set(index, attestation)
       } catch (error) {
         rejectWithError(index, error)
@@ -979,6 +1030,7 @@ const processPushWave = async (
         )
       }
     }
+    statements.push(markPackKindDirty(db, { userId, vaultId }, 'record', now))
 
     try {
       const results = await db.batch(cursors.batch(statements))
@@ -1078,6 +1130,7 @@ export const processRecordPushBatch = async (
   socketItemsBudget = 0
 ): Promise<RecordPushBatchResult> => {
   const itemOutcomes = Array.from<PushItemOutcome>({ length: items.length })
+  const importedPublicKeys = new Map<string, Promise<CryptoKey>>()
   let purgeRetry = false
   for (const wave of splitIntoWaves(items)) {
     const { outcomes: waveOutcomes, purgeRetry: waveRetry } = await processPushWave(
@@ -1087,7 +1140,8 @@ export const processRecordPushBatch = async (
       wave.map((entry) => entry.item),
       vaultId,
       client,
-      socketItemsBudget > 0
+      socketItemsBudget > 0,
+      importedPublicKeys
     )
     purgeRetry ||= waveRetry
     wave.forEach((entry, position) => {
@@ -1178,6 +1232,9 @@ export const updateDeviceCursor = async (
     .run()
 }
 
+/** Upper bound on the pendingItems count returned by GET /sync/status. */
+export const PENDING_ITEMS_COUNT_CAP = 1000
+
 export const getSyncStatus = async (
   db: D1Database,
   userId: string,
@@ -1187,17 +1244,40 @@ export const getSyncStatus = async (
   const row = await db
     .prepare(
       `SELECT
-         d.updated_at AS last_sync_at,
+         (
+           SELECT updated_at
+           FROM device_sync_state
+           WHERE device_id = ? AND user_id = ? AND vault_id = ?
+         ) AS last_sync_at,
          (
            SELECT COUNT(*)
-           FROM sync_items
-           WHERE user_id = ? AND vault_id = ? AND server_cursor > COALESCE(d.last_cursor_seen, 0)
-         ) AS count
-       FROM (SELECT 1) AS _
-       LEFT JOIN device_sync_state d
-         ON d.device_id = ? AND d.user_id = ? AND d.vault_id = ?`
+           FROM (
+             SELECT 1
+             FROM sync_items
+             WHERE user_id = ? AND vault_id = ?
+               AND server_cursor > COALESCE(
+                 (
+                   SELECT last_cursor_seen
+                   FROM device_sync_state
+                   WHERE device_id = ? AND user_id = ? AND vault_id = ?
+                 ),
+                 0
+               )
+             LIMIT ?
+           )
+         ) AS count`
     )
-    .bind(userId, vaultId, deviceId, userId, vaultId)
+    .bind(
+      deviceId,
+      userId,
+      vaultId,
+      userId,
+      vaultId,
+      deviceId,
+      userId,
+      vaultId,
+      PENDING_ITEMS_COUNT_CAP
+    )
     .first<{ last_sync_at: number | null; count: number | null }>()
 
   return {

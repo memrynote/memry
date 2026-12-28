@@ -15,15 +15,7 @@
  * @module components/note/cover-picker-dialog
  */
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type MouseEvent as ReactMouseEvent
-} from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { toast } from 'sonner'
 import type {
   DownloadAttachmentFromUrlFailure,
@@ -46,12 +38,14 @@ import { unsplashService } from '@/services/unsplash-service'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
 import { useVault } from '@/hooks/use-vault'
-import { toMemryFileUrl, toWebviewUrl } from '@/lib/memry-file-url'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
+import { resetElementScrollTop } from '@/components/ui/use-virtualized-cmdk'
 import { Kbd } from '@/components/ui/kbd'
 import { Link as LinkIcon, Loader2, Search, Upload } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import type { CoverImageTarget } from './cover-image-target'
+import type { CoverPickerAnchor } from './cover-picker-anchor'
+import { FromNoteCoverTab } from './cover-picker-from-note-tab'
 import {
   attachmentKey,
   attachmentKindMatches,
@@ -156,16 +150,12 @@ function itemKey(item: CoverPickerItem): string {
   }
 }
 
-/**
- * Where a listed vault attachment's bytes sit, as a URL the picker can show.
- * The layout is the one `saveAttachment` writes: `attachments/<owner>/<file>`.
- */
-function vaultAttachmentUrl(entry: VaultAttachmentEntry, vaultPath: string | null): string | null {
-  if (!vaultPath) return null
-  return toWebviewUrl(
-    toMemryFileUrl(`${vaultPath}/attachments/${entry.ownerNoteId}/${entry.filename}`)
-  )
-}
+type VaultAttachmentsState =
+  | { kind: 'idle'; entries: VaultAttachmentEntry[] }
+  | { kind: 'loaded'; entries: VaultAttachmentEntry[] }
+  | { kind: 'error'; entries: VaultAttachmentEntry[] }
+
+const IDLE_ATTACHMENTS: VaultAttachmentsState = { kind: 'idle', entries: [] }
 
 /** A link is only offered once it is one Memry can actually fetch. */
 function imageLinkFrom(query: string): string | null {
@@ -187,20 +177,7 @@ const LINK_ERROR_KEYS: Record<DownloadAttachmentFromUrlFailure, string> = {
 }
 
 /** Where the picker opens: the click's viewport coordinates, not a boolean. */
-export interface CoverPickerAnchor {
-  x: number
-  y: number
-}
-
-export function coverPickerAnchorFrom(event: ReactMouseEvent<HTMLElement>): CoverPickerAnchor {
-  // Keyboard activation of a button reports a click at 0/0, which would pin the
-  // picker to the viewport corner; the button's own centre is the real origin.
-  if (event.clientX === 0 && event.clientY === 0) {
-    const rect = event.currentTarget.getBoundingClientRect()
-    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-  }
-  return { x: event.clientX, y: event.clientY }
-}
+export { coverPickerAnchorFrom, type CoverPickerAnchor } from './cover-picker-anchor'
 
 export interface CoverPickerDialogProps {
   anchor: CoverPickerAnchor | null
@@ -225,8 +202,7 @@ export function CoverPickerDialog({
   const [requestedTab, setTab] = useState<CoverPickerTabId>('washes')
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(0)
-  const [entries, setEntries] = useState<VaultAttachmentEntry[]>([])
-  const [loading, setLoading] = useState(false)
+  const [attachmentsState, setAttachmentsState] = useState<VaultAttachmentsState>(IDLE_ATTACHMENTS)
   const [uploading, setUploading] = useState(false)
   const [photoFetch, setPhotoFetch] = useState<{ query: string; result: PhotoSearch } | null>(null)
   const [photoDownload, setPhotoDownload] = useState<PhotoDownload>({ kind: 'none' })
@@ -238,6 +214,7 @@ export function CoverPickerDialog({
   const [photosConfigured, setPhotosConfigured] = useState(true)
   const [defaultPhotoQuery, setDefaultPhotoQuery] = useState(randomDefaultPhotoQuery)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
   const photoCache = useRef(new Map<string, PhotoSearch>())
 
   // Reopening resets the palette during render rather than from an effect, the
@@ -247,7 +224,7 @@ export function CoverPickerDialog({
   if (openKey !== loadedKey) {
     setLoadedKey(openKey)
     if (openKey !== null) {
-      setLoading(true)
+      setAttachmentsState(IDLE_ATTACHMENTS)
       setQuery('')
       setTab('washes')
       setSelected(0)
@@ -260,33 +237,34 @@ export function CoverPickerDialog({
     }
   }
 
+  // The probe can land while the Photos tab is already selected, so the shown tab
+  // is derived rather than corrected after the fact.
+  const tab = !photosConfigured && requestedTab === 'photos' ? 'washes' : requestedTab
+
+  // Defer vault attachment IPC until the user actually enters `fromNote`.
+  // Switching away before resolution cancels the in-flight write while leaving
+  // state `'idle'` so re-entering fetches cleanly; reopening resets to `'idle'`
+  // so newly added vault images appear.
   useEffect(() => {
-    if (!open) return undefined
+    if (!open || tab !== 'fromNote' || attachmentsState.kind !== 'idle') return undefined
     let cancelled = false
     notesService
       .listVaultAttachments()
       .then((rows) => {
-        if (!cancelled) setEntries(rows)
+        if (!cancelled) setAttachmentsState({ kind: 'loaded', entries: rows })
       })
       .catch((err: unknown) => {
         if (cancelled) return
-        setEntries([])
+        setAttachmentsState({ kind: 'error', entries: [] })
         logger.error('Failed to list vault attachments for the cover picker', err)
         toast.error(extractErrorMessage(err, t('cover.picker.loadFailed')))
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
       })
     return () => {
       cancelled = true
     }
-    // `t` is not identity-stable across renders; the dialog reloads on open only.
+    // `t` is not identity-stable across renders; fetch triggers on open + tab entry only.
     // oxlint-disable-next-line react/exhaustive-deps
-  }, [open])
-
-  // The probe can land while the Photos tab is already selected, so the shown tab
-  // is derived rather than corrected after the fact.
-  const tab = !photosConfigured && requestedTab === 'photos' ? 'washes' : requestedTab
+  }, [open, tab, attachmentsState.kind])
 
   const trimmedQuery = query.trim()
   /** Never empty: with nothing typed the tab still has something to show. */
@@ -365,6 +343,17 @@ export function CoverPickerDialog({
 
   const washName = useCallback((id: CoverWashId) => t(`cover.picker.wash.${id}`), [t])
 
+  const vaultImageEntries = useMemo(
+    () =>
+      attachmentsState.entries.filter((entry) => attachmentKindMatches(entry.mimeType, 'image')),
+    [attachmentsState.entries]
+  )
+
+  const filteredVaultImages = useMemo(
+    () => filterVaultAttachments(vaultImageEntries, query),
+    [vaultImageEntries, query]
+  )
+
   // oxlint-disable-next-line typescript/consistent-return -- exhaustive switch over a closed union with no default, so the compiler flags new variants
   const items = useMemo<CoverPickerItem[]>(() => {
     const trimmed = query.trim().toLowerCase()
@@ -376,10 +365,7 @@ export function CoverPickerDialog({
         return [...washes, { kind: 'upload' }]
       }
       case 'fromNote':
-        return filterVaultAttachments(
-          entries.filter((entry) => attachmentKindMatches(entry.mimeType, 'image')),
-          query
-        ).map((entry): CoverPickerItem => ({ kind: 'attachment', entry }))
+        return filteredVaultImages.map((entry): CoverPickerItem => ({ kind: 'attachment', entry }))
       case 'photos':
         return photoSearch.kind === 'photos'
           ? photoSearch.photos.map((photo): CoverPickerItem => ({ kind: 'photo', photo }))
@@ -391,7 +377,7 @@ export function CoverPickerDialog({
       case 'upload':
         return [{ kind: 'upload' }]
     }
-  }, [entries, photoSearch, query, tab, washName])
+  }, [filteredVaultImages, photoSearch, query, tab, washName])
 
   const columns = COVER_PICKER_TABS.find((entry) => entry.id === tab)?.columns ?? 1
   const activeIndex = items.length === 0 ? -1 : Math.min(selected, items.length - 1)
@@ -502,7 +488,18 @@ export function CoverPickerDialog({
   const selectTab = useCallback((next: CoverPickerTabId) => {
     setTab(next)
     setSelected(0)
+    if (next === 'fromNote') {
+      setAttachmentsState((prev) => (prev.kind === 'error' ? IDLE_ATTACHMENTS : prev))
+    }
+    resetElementScrollTop(panelRef.current)
   }, [])
+
+  const handleSelectVaultImage = useCallback(
+    (entry: VaultAttachmentEntry) => {
+      void apply({ kind: 'attachment', entry }, false)
+    },
+    [apply]
+  )
 
   const visibleTabs = photosConfigured
     ? COVER_PICKER_TABS
@@ -595,6 +592,7 @@ export function CoverPickerDialog({
         </div>
 
         <div
+          ref={panelRef}
           role="tabpanel"
           className="h-[21rem] overflow-y-auto [scrollbar-gutter:stable] p-2"
           data-testid="cover-picker-panel"
@@ -721,47 +719,15 @@ export function CoverPickerDialog({
               </div>
             </div>
           ) : tab === 'fromNote' ? (
-            <div className="grid grid-cols-3 gap-2">
-              {items.map((item, index) =>
-                item.kind === 'attachment' ? (
-                  <button
-                    key={itemKey(item)}
-                    type="button"
-                    onClick={() => void apply(item, false)}
-                    // oxlint-disable-next-line jsx-a11y/role-supports-aria-props -- aria attribute is valid for this widget pattern; lint role inference is incomplete
-                    aria-selected={index === activeIndex}
-                    className={cn(
-                      'flex flex-col gap-1 rounded-lg p-0.5 text-start',
-                      'focus-visible:outline-none',
-                      index === activeIndex && 'ring-2 ring-ring'
-                    )}
-                    data-testid="cover-picker-row"
-                  >
-                    <img
-                      src={vaultAttachmentUrl(item.entry, vaultPath) ?? undefined}
-                      alt=""
-                      loading="lazy"
-                      className="h-[76px] w-full rounded-md bg-muted object-cover"
-                    />
-                    <span
-                      className="truncate px-1 pb-0.5 text-[11px] text-muted-foreground"
-                      title={item.entry.ownerNoteTitle ?? item.entry.displayName}
-                    >
-                      {item.entry.ownerNoteTitle ?? item.entry.displayName}
-                    </span>
-                  </button>
-                ) : null
-              )}
-
-              {!loading && items.length === 0 && (
-                <p
-                  className="col-span-3 px-2 py-5 text-center text-sm text-muted-foreground"
-                  data-testid="cover-picker-empty"
-                >
-                  {query ? t('cover.picker.noMatches') : t('cover.picker.empty')}
-                </p>
-              )}
-            </div>
+            <FromNoteCoverTab
+              entries={filteredVaultImages}
+              loading={attachmentsState.kind === 'idle'}
+              query={query}
+              activeIndex={activeIndex}
+              vaultPath={vaultPath}
+              scrollElementRef={panelRef}
+              onSelect={handleSelectVaultImage}
+            />
           ) : tab === 'link' ? (
             <div className="flex flex-col gap-2">
               {linkDownload.kind === 'failed' && (

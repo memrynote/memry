@@ -91,9 +91,12 @@ final class AccountModel {
 
     private(set) var billing: BillingStatus?
     private(set) var storage: StorageUsage?
-    private(set) var devices: [AccountDevice] = []
+    private(set) var loadedDevices: [AccountDevice]?
+    var devices: [AccountDevice] { loadedDevices ?? [] }
     private(set) var pending: UInt32 = 0
-    private(set) var failure: UserFacingError?
+    private var accountFailure: UserFacingError?
+    private(set) var deviceFailure: UserFacingError?
+    var failure: UserFacingError? { accountFailure ?? deviceFailure }
     private(set) var isOffline = false
     /// Notified whenever `load()` or `refreshBilling()` reads a fresh status
     /// from the server so the root encryption gate stays in sync.
@@ -124,7 +127,7 @@ final class AccountModel {
     /// shows what this round refused, never a refusal from an earlier one
     /// (#5373).
     func load() async {
-        failure = nil
+        clearFailure()
         await refreshPending()
         guard let session = signedIn else { return }
         do {
@@ -133,7 +136,7 @@ final class AccountModel {
             isOffline = false
             await onBillingUpdated?(status)
         } catch {
-            record(error)
+            accountFailure = recorded(error)
         }
     }
 
@@ -145,7 +148,7 @@ final class AccountModel {
             billing = status
             await onBillingUpdated?(status)
         } catch {
-            record(error)
+            accountFailure = recorded(error)
         }
     }
 
@@ -172,12 +175,21 @@ final class AccountModel {
     func loadStorage() async {
         guard let session = signedIn else { return }
         if BillingFacts.isKnownUnpaid(billing) { return }
-        do { storage = try await session.storage() } catch { record(error) }
+        do { storage = try await session.storage() } catch { accountFailure = recorded(error) }
     }
 
     func loadDevices() async {
-        guard let session = signedIn else { return }
-        do { devices = try await session.devices() } catch { record(error) }
+        guard let session = signedIn else {
+            if session?.state() == .sessionExpired { deviceFailure = ErrorMapping.userFacing(AuthError.SessionExpired) }
+            return
+        }
+        do {
+            loadedDevices = try await session.devices()
+            deviceFailure = nil
+            isOffline = false
+        } catch {
+            deviceFailure = recorded(error)
+        }
     }
 
     func refreshPending() async {
@@ -190,7 +202,7 @@ final class AccountModel {
             local.lastSyncedAt = .now
             isOffline = false
         } else {
-            isOffline = true
+            isOffline = signedIn != nil
         }
         Task { await refreshPending() }
     }
@@ -211,7 +223,7 @@ final class AccountModel {
         guard let session, !device.isCurrent else { return nil }
         do {
             try await session.revokeDevice(id: device.id)
-            devices.removeAll { $0.id == device.id }
+            loadedDevices?.removeAll { $0.id == device.id }
             return nil
         } catch {
             return mapped(error)
@@ -230,21 +242,25 @@ final class AccountModel {
 
     func approver() -> DeviceApprover? { session?.deviceApprover() }
 
-    func clearFailure() { failure = nil }
+    func clearFailure() {
+        accountFailure = nil
+        deviceFailure = nil
+    }
 
     /// The session, while it is signed in. A sign-out tears the vault's pages
     /// down, and SwiftUI runs a pushed page's `.task` once more on the way out:
     /// its reads then went out with no session (401, `auth.invalidState`).
     private var signedIn: (any AuthSessionProtocol)? {
-        guard let session, session.state() == .registered else { return nil }
-        return session
+        guard let session else { return nil }
+        let state = (session as? RevocationWatch)?.observedState() ?? session.state()
+        return state == .registered ? session : nil
     }
 
-    private func record(_ error: any Error) {
+    private func recorded(_ error: any Error) -> UserFacingError? {
         let mapped = mapped(error)
         if case .Api(.Transport) = error as? AuthError { isOffline = true }
         if case .Transport = error as? ApiError { isOffline = true }
-        failure = mapped.isUserVisible ? mapped : nil
+        return mapped.isUserVisible ? mapped : nil
     }
 
     private func mapped(_ error: any Error) -> UserFacingError {

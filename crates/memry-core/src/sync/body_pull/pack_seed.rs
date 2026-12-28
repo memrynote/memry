@@ -217,7 +217,7 @@ where
     T: Send + 'static,
     R: Send + 'static,
 {
-    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    let cores = crate::sync::crypto_batch::worker_count(items.len());
     let slice = items.len().div_ceil(cores).max(1);
     let mut items = items.into_iter().peekable();
     let mut tasks = Vec::new();
@@ -239,23 +239,27 @@ where
 
 /// The index names no signer, so every registered device is tried. This
 /// proves what the item path proves: signed by a key of this account.
+///
+/// Move-to-front MRU keeps the active signer(s) at the front of the per-worker
+/// list without changing which authorized keys are accepted, and `open_any`
+/// builds the signed message once per snapshot across all candidate keys.
 fn open_all(
     cipher: &dyn CrdtCipher,
     fresh: Vec<(usize, String, Vec<u8>)>,
 ) -> Vec<(usize, Option<Vec<u8>>)> {
-    let candidates = cipher.signer_candidates();
+    let mut candidates = cipher.signer_candidates();
     fresh
         .into_iter()
         .map(|(at, doc_id, packed)| {
-            let opened = candidates.iter().find_map(|device| {
-                cipher
-                    .open(&PackedUpdate {
-                        doc_id: &doc_id,
-                        signer_device_id: Some(device),
-                        packed: &packed,
-                    })
-                    .ok()
-            });
+            let opened = match cipher.open_any(&doc_id, &packed, &candidates) {
+                Ok((winner, plain)) => {
+                    if winner > 0 {
+                        candidates[..=winner].rotate_right(1);
+                    }
+                    Some(plain)
+                }
+                Err(_) => None,
+            };
             (at, opened)
         })
         .collect()

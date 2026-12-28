@@ -176,6 +176,8 @@ struct SignOutService: Sendable {
         keyConfirmation.clear()
         // Where the user was names the account's vaults and notes by id.
         LaunchSnapshot.shared.clear()
+        // Decoded local photo/PDF thumbnails and attachment caches held in RAM.
+        VaultMediaCaches.clearAll()
         // Plaintext keys of this account's notes, and a ⌘N that would make a
         // note for them in the next account's vault.
         let kept = content.survivingVault()

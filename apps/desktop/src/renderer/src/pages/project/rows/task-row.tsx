@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { cn } from '@/lib/utils'
 import { InlineStatusPopover } from '@/components/tasks/inline-status-popover'
@@ -16,6 +17,9 @@ interface TaskRowProps {
   onPriorityChange: (taskId: string, priority: Priority) => void
   /** False where a column of its own already says when the task is due. */
   showDue?: boolean
+  ariaSetSize?: number
+  ariaPosInSet?: number
+  rowKey?: string
 }
 
 const DUE_TONE: Record<string, string> = {
@@ -24,14 +28,17 @@ const DUE_TONE: Record<string, string> = {
   tomorrow: 'text-foreground'
 }
 
-export const TaskRow = ({
+export const TaskRow = memo(function TaskRow({
   task,
   project,
   onOpen,
   onStatusChange,
   onPriorityChange,
-  showDue = true
-}: TaskRowProps): React.JSX.Element => {
+  showDue = true,
+  ariaSetSize,
+  ariaPosInSet,
+  rowKey
+}: TaskRowProps): React.JSX.Element {
   const { t } = useT('tasks')
   const status = project.statuses.find((candidate) => candidate.id === task.statusId)
   const isDone = status?.type === 'done'
@@ -39,6 +46,9 @@ export const TaskRow = ({
 
   return (
     <HubRow
+      ariaSetSize={ariaSetSize}
+      ariaPosInSet={ariaPosInSet}
+      rowKey={rowKey}
       leading={
         <>
           <InlineStatusPopover
@@ -71,4 +81,4 @@ export const TaskRow = ({
       </span>
     </HubRow>
   )
-}
+})

@@ -81,6 +81,8 @@ interface SearchRowProps {
   /** A fixed-width lane after `trailing`, kept even when empty so columns line up. */
   endLane?: React.ReactNode
   muted?: boolean
+  ariaSetSize?: number
+  ariaPosInSet?: number
 }
 
 /** One 34px palette row: icon lane, one-line title, trailing hint. */
@@ -91,13 +93,17 @@ export function SearchRow({
   children,
   trailing,
   endLane,
-  muted
+  muted,
+  ariaSetSize,
+  ariaPosInSet
 }: SearchRowProps): React.JSX.Element {
   return (
     <Command.Item
       value={value}
       onSelect={onSelect}
-      className="flex h-[34px] cursor-pointer items-center gap-2.5 rounded-md px-2.5
+      aria-setsize={ariaSetSize}
+      aria-posinset={ariaPosInSet}
+      className="flex min-h-[34px] cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5
         data-[selected=true]:bg-surface-active"
     >
       <span className="flex size-4 shrink-0 items-center justify-center text-text-tertiary [&_svg]:size-[15px]">

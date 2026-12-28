@@ -1,0 +1,8 @@
+# script=latinAutocorrect condition=peer-dirty candidate=A2
+step=0 call=setComposingText("t", 1) text="Hello world paragraph for testing input and selection.t" sel=55..55 composing=true expectedComposing=true
+step=1 call=setComposingText("te", 1) text="Hello world paragraph for testing input and selection.te" sel=56..56 composing=true expectedComposing=true
+step=2 call=setComposingText("teh", 1) text="Hello world paragraph for testing input and selection.teh" sel=57..57 composing=true expectedComposing=true
+step=3 call=commitText("the ", 1) text="Hello world paragraph for testing input and selection.the " sel=58..58 composing=false expectedComposing=false
+step=4 call=setComposingRegion(0, 3) text="Hello world paragraph for testing input and selection.the " sel=58..58 composing=true expectedComposing=true
+step=5 call=setComposingText("they", 1) text="Hello world paragraph for testing input and selection.they " sel=58..58 composing=true expectedComposing=true
+step=6 call=finishComposingText() text="Hello world paragraph for testing input and selection.they " sel=58..58 composing=false expectedComposing=false

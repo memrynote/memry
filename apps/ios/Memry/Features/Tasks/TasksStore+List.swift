@@ -37,6 +37,49 @@ struct TaskListSection: Identifiable, Equatable {
     let dropBucket: TaskDueBucket?
     /// Empty while collapsed.
     let rows: [TaskListRow]
+    /// Offsets of every top-level (`depth == 0`) row in `rows`, in order.
+    let topRowIndices: [Int]
+
+    init(
+        id: String,
+        kind: Kind,
+        title: String?,
+        color: String?,
+        count: Int,
+        isCollapsed: Bool,
+        dropBucket: TaskDueBucket?,
+        rows: [TaskListRow]
+    ) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.color = color
+        self.count = count
+        self.isCollapsed = isCollapsed
+        self.dropBucket = dropBucket
+        self.rows = rows
+
+        var tops: [Int] = []
+        tops.reserveCapacity(rows.isEmpty ? 0 : max(0, min(count, rows.count)))
+        for (offset, row) in rows.enumerated() where row.depth == 0 {
+            tops.append(offset)
+        }
+        self.topRowIndices = tops
+    }
+
+    /// O(1) VoiceOver move targets for the `topPlace`-th top-level row in this section.
+    func moveTargets(topPlace: Int) -> TaskRowMoveTargets? {
+        guard topRowIndices.indices.contains(topPlace) else { return nil }
+        let index = topRowIndices[topPlace]
+        let up = topPlace > 0 ? topRowIndices[topPlace - 1] : nil
+        let down: Int?
+        if topPlace + 1 < topRowIndices.count {
+            down = topPlace + 2 < topRowIndices.count ? topRowIndices[topPlace + 2] : rows.count
+        } else {
+            down = nil
+        }
+        return TaskRowMoveTargets(index: index, upDestination: up, downDestination: down)
+    }
 }
 
 /// Which empty state the list shows.
@@ -50,6 +93,32 @@ enum TaskListEmptyState: Equatable {
     case archived
 }
 
+/// Memoizes `TasksStore.listSections()` across `TaskListBody.body` redraws
+/// (scroll-title collapse, selection toggles, toasts) when neither the vault
+/// snapshot, view result, view state, day key, nor manual orders changed.
+@MainActor
+final class TaskListSectionCache {
+    struct Key: Equatable {
+        let dataVersion: UInt64
+        let resultVersion: UInt64
+        let state: TasksViewState
+        let today: String
+        let orderRevision: String?
+        let ordersRawData: Data?
+    }
+
+    private var lastKey: Key?
+    private var lastSections: [TaskListSection] = []
+
+    func get(for key: Key, build: () -> [TaskListSection]) -> [TaskListSection] {
+        if lastKey == key { return lastSections }
+        let built = build()
+        lastKey = key
+        lastSections = built
+        return built
+    }
+}
+
 extension TasksStore {
     // MARK: Layout
 
@@ -61,25 +130,39 @@ extension TasksStore {
     /// collapsed.
     func listSections(orders: TaskListOrders? = nil) -> [TaskListSection] {
         guard let result else { return [] }
-        _ = scratch[Self.orderRevisionKey]
-        let layout = TaskListRules.sections(
-            result, view: state, items: items, today: today(), orders: orders ?? listOrders
-        )
-        return layout.map { section in
-            let collapsed = section.title != nil && state.collapsedGroups.contains(section.id)
-            return TaskListSection(
-                id: section.id,
-                kind: section.kind,
-                title: section.title,
-                color: section.color,
-                count: section.ids.count,
-                isCollapsed: collapsed,
-                dropBucket: section.dropBucket,
-                rows: collapsed ? [] : section.ids.flatMap { id in
-                    isDateWindow ? [TaskListRow(id: id, depth: 0)] : treeRows(id)
-                }
+        let orderRevision = scratch[Self.orderRevisionKey]
+        let day = today()
+        let activeOrders = orders ?? listOrders
+        let build: () -> [TaskListSection] = {
+            let layout = TaskListRules.sections(
+                result, view: self.state, items: self.items, today: day, orders: activeOrders
             )
+            return layout.map { section in
+                let collapsed = section.title != nil && self.state.collapsedGroups.contains(section.id)
+                return TaskListSection(
+                    id: section.id,
+                    kind: section.kind,
+                    title: section.title,
+                    color: section.color,
+                    count: section.ids.count,
+                    isCollapsed: collapsed,
+                    dropBucket: section.dropBucket,
+                    rows: collapsed ? [] : section.ids.flatMap { id in
+                        self.isDateWindow ? [TaskListRow(id: id, depth: 0)] : self.treeRows(id)
+                    }
+                )
+            }
         }
+        guard orders == nil else { return build() }
+        let cacheKey = TaskListSectionCache.Key(
+            dataVersion: dataVersion,
+            resultVersion: resultVersion,
+            state: state,
+            today: day,
+            orderRevision: orderRevision,
+            ordersRawData: activeOrders.snapshot().rawData
+        )
+        return listSectionCache.get(for: cacheKey, build: build)
     }
 
     /// Today, Tomorrow and Next 7: the core lists each dated task on its own.

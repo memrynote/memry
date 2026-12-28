@@ -148,4 +148,12 @@ impl NoteIdentity for FilesToo {
     ) -> Result<bool, IdentityError> {
         self.notes.keeps_kind(ctx, note_id, new_path)
     }
+
+    fn keeps_kinds(
+        &self,
+        ctx: &IdentityCtx<'_>,
+        moves: &[(&str, &str, Option<&str>)],
+    ) -> Result<Vec<bool>, IdentityError> {
+        self.notes.keeps_kinds(ctx, moves)
+    }
 }

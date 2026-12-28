@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">Tudo o que você pensa, em um lugar tranquilo.</string>
+    <string name="onboarding_welcome_detail">Notas, tarefas e diários que continuam seus. Não precisa de conta — comece a escrever neste dispositivo.</string>
+    <string name="onboarding_welcome_get_started">Começar</string>
+    <string name="onboarding_welcome_continue">Continuar</string>
+    <string name="onboarding_welcome_sign_in">Já tem uma conta? Entrar</string>
+    <string name="onboarding_welcome_open_source">O Memry é de código aberto. Leia o código quando quiser.</string>
+    <string name="onboarding_trust_title">Como o Memry mantém tudo privado</string>
+    <string name="onboarding_trust_detail">Três coisas que vale saber antes de começar.</string>
+    <string name="onboarding_fact_encrypted_title">Criptografado antes de sair</string>
+    <string name="onboarding_fact_encrypted_detail">Sua chave nunca chega aos nossos servidores, então não conseguimos ler nenhuma nota.</string>
+    <string name="onboarding_fact_offline_title">Funciona sem sinal</string>
+    <string name="onboarding_fact_offline_detail">Tudo é salvo primeiro neste dispositivo. A sincronização é retomada quando você estiver online novamente.</string>
+    <string name="onboarding_fact_sync_title">Sincronize quando quiser</string>
+    <string name="onboarding_fact_sync_detail">Adicione uma conta quando quiser para manter todos os seus dispositivos em sintonia.</string>
+    <string name="onboarding_choice_title">Como você gostaria de começar?</string>
+    <string name="onboarding_choice_detail">Comece grátis neste dispositivo ou traga o cofre que você já tem.</string>
+    <string name="onboarding_choice_local_title">Começar neste dispositivo</string>
+    <string name="onboarding_choice_free_badge">GRÁTIS</string>
+    <string name="onboarding_choice_local_detail">Sem conta, sem e-mail. Suas notas ficam aqui mesmo.</string>
+    <string name="onboarding_choice_sync_title">Entrar e sincronizar</string>
+    <string name="onboarding_choice_sync_detail">Continue de onde parou nos seus outros dispositivos. Criptografia de ponta a ponta.</string>
+    <string name="onboarding_choice_start_writing">Começar a escrever</string>
+    <string name="onboarding_choice_continue">Continuar</string>
+    <string name="onboarding_choice_footnote">Ative a sincronização depois em Configurações — nada se perde.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

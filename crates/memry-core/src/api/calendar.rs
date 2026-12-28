@@ -7,6 +7,7 @@
 //! transaction with its outbox rows; the shell schedules a sync pass after
 //! any of them (`requestVaultSync`).
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -156,6 +157,13 @@ impl VaultCalendar {
     pub fn events(&self, include_archived: bool) -> Result<Vec<reads::ListedEvent>, StorageError> {
         self.db
             .read_blocking(move |conn| reads::events(conn, include_archived))
+    }
+
+    /// Live event titles for `ids`, in one batched read ([`reads::event_titles_by_ids`]).
+    pub fn event_titles(&self, ids: &[String]) -> Result<HashMap<String, String>, StorageError> {
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        self.db
+            .read_blocking(|conn| reads::event_titles_by_ids(conn, &refs))
     }
 
     /// `readDefaultWriteTarget`: the provider and remote calendar tasks, reminders, snoozes and

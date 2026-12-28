@@ -12,14 +12,14 @@ import type {
 import type { ArticleCapture } from '@memry/article-extract'
 import {
   claimToken,
+  createPortProber,
   getTags,
   getFolders,
   pollUntil,
   type FolderList,
+  type PortCacheStore,
   postCapture,
   postRevoke,
-  PROBE_PORTS,
-  probeServer,
   requestPair
 } from '@/lib/capture-client'
 import { bytesToDataUrl, planStitch } from '@/lib/capture-modes'
@@ -54,6 +54,7 @@ async function setToken(token: string): Promise<void> {
 }
 
 const PORT_KEY = 'memry:capture-port'
+const LAST_PORT_KEY = 'memry:last-capture-port'
 
 async function getOverridePort(): Promise<number | null> {
   const r = await browser.storage.local.get(PORT_KEY)
@@ -61,22 +62,42 @@ async function getOverridePort(): Promise<number | null> {
   return typeof v === 'number' && Number.isInteger(v) ? v : null
 }
 
-// Probe the override port first (if set), then the default range.
-async function probe(): Promise<Awaited<ReturnType<typeof probeServer>>> {
-  const override = await getOverridePort()
-  return override ? probeServer(fetch, [override, ...PROBE_PORTS]) : probeServer()
+const sessionPortCache: PortCacheStore = {
+  async get() {
+    const session = browser.storage.session
+    if (!session) return null
+    const r = await session.get(LAST_PORT_KEY)
+    const v = r[LAST_PORT_KEY]
+    return typeof v === 'number' && Number.isInteger(v) ? v : null
+  },
+  async set(port) {
+    const session = browser.storage.session
+    if (!session) return
+    if (port === null) await session.remove(LAST_PORT_KEY)
+    else await session.set({ [LAST_PORT_KEY]: port })
+  }
+}
+
+const portProber = createPortProber({
+  getOverridePort,
+  cacheStore: sessionPortCache
+})
+
+// Probe the override or last known live port first, then scan the remaining range in parallel.
+function probe(opts?: { fresh?: boolean }) {
+  return portProber.probe(opts)
 }
 
 async function revoke(): Promise<{ ok: boolean }> {
-  const found = await probe()
+  const found = await probe({ fresh: true })
   const token = await getToken()
   if (found && token) await postRevoke(found.port, token)
   await browser.storage.local.remove(TOKEN_KEY)
   return { ok: true }
 }
 
-async function getStatus(): Promise<StatusResponse> {
-  const found = await probe()
+async function getStatus(fresh = false): Promise<StatusResponse> {
+  const found = await probe({ fresh })
   if (!found) return { connection: 'app-closed', port: null }
   const token = await getToken()
   // Not gated on ping.paired: Chrome sends no Origin on GET /ping, so it reads
@@ -95,7 +116,7 @@ async function listFolders(): Promise<FolderList | null> {
 }
 
 async function pair(): Promise<PairResponse> {
-  const found = await probe()
+  const found = await probe({ fresh: true })
   if (!found) return { ok: false, error: 'app-closed' }
   const status = await requestPair(found.port)
   if (status === 'error') return { ok: false, error: 'pair-failed' }
@@ -110,12 +131,15 @@ async function pair(): Promise<PairResponse> {
 }
 
 async function ensurePaired(): Promise<PairResponse> {
-  const status = await getStatus()
+  const status = await getStatus(true)
   return status.connection === 'ready' ? { ok: true } : pair()
 }
 
 async function waitForServer(): Promise<boolean> {
-  const found = await pollUntil(() => probeServer(), { intervalMs: 800, timeoutMs: 20_000 })
+  const found = await pollUntil(() => probe({ fresh: true }), {
+    intervalMs: 800,
+    timeoutMs: 20_000
+  })
   return found !== null
 }
 
@@ -130,7 +154,7 @@ async function fetchTags(): Promise<string[]> {
 }
 
 async function capture(body: ArticleCapture): Promise<CaptureResponse> {
-  const found = await probe()
+  const found = await probe({ fresh: true })
   if (!found) return { ok: false, error: 'app-closed' }
   const token = await getToken()
   if (!token) return { ok: false, error: 'bad-token' }
@@ -281,7 +305,7 @@ async function enqueueCapture(body: ArticleCapture): Promise<string> {
 // unreachable or has no vault open.
 // Re-entrancy guard: concurrent callers share ONE in-flight flush pass so the
 // same queued item is never POSTed twice.
-function flushQueue(): Promise<FlushResult> {
+function flushQueue(fresh = false): Promise<FlushResult> {
   if (flushing) return flushing
   flushing = (async (): Promise<FlushResult> => {
     const queue = await readQueue()
@@ -289,7 +313,7 @@ function flushQueue(): Promise<FlushResult> {
       await stopFlushAlarm()
       return { outcomes: new Map(), remaining: 0 }
     }
-    const found = await probe()
+    const found = await probe({ fresh })
     const token = await getToken()
     if (!found || !token) return { outcomes: new Map(), remaining: queue.length }
     const { outcomes, settled } = await drainQueue(queue, (c) => postCapture(found.port, token, c))
@@ -332,7 +356,7 @@ async function captureOrQueue(body: ArticleCapture): Promise<CaptureResponse> {
 }
 
 async function flushForPopup(): Promise<FlushResponse> {
-  const { outcomes, remaining } = await flushQueue()
+  const { outcomes, remaining } = await flushQueue(true)
   const flushed = [...outcomes.values()].filter((res) => res.ok).length
   return { flushed, remaining }
 }
@@ -342,7 +366,7 @@ export default defineBackground(() => {
   browser.runtime.onMessage.addListener((message: PopupMessage) => {
     switch (message.type) {
       case 'GET_STATUS':
-        return getStatus().then((status) => {
+        return getStatus(Boolean(message.fresh)).then((status) => {
           if (status.connection === 'ready') void flushQueue()
           return status
         })

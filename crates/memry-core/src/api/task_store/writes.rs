@@ -8,14 +8,16 @@ use serde_json::{Map, Value, json};
 
 use super::TaskStore;
 use crate::api::errors::StorageError;
-use crate::api::tasks_write::{now_iso, now_ms, source_notes};
+use crate::api::tasks_write::{after, now_iso, now_ms, source_notes};
 use crate::domain::calendar::LocalDateTime;
+use crate::domain::notes::failed;
 use crate::domain::task_activity::{self, ActivityPage, ActivityQuery};
 use crate::domain::task_records;
 use crate::domain::tasks::{
     self, Completing, Completion, NewTask, SubtaskDisposal, TaskDetails, TaskWrite, UndoDone,
     UpdateRefusal,
 };
+use crate::storage::nested_tx;
 
 /// Everything desktop's `createTask` takes (`TaskCreateSchema`).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -41,7 +43,7 @@ pub struct NewDesktopTask {
 }
 
 /// `Ok(None)` for a task no vault holds.
-fn found<T>(result: Result<T, StorageError>) -> Result<Option<T>, StorageError> {
+pub(super) fn found<T>(result: Result<T, StorageError>) -> Result<Option<T>, StorageError> {
     match result {
         Ok(value) => Ok(Some(value)),
         Err(StorageError::NotFound { .. }) => Ok(None),
@@ -49,8 +51,49 @@ fn found<T>(result: Result<T, StorageError>) -> Result<Option<T>, StorageError> 
     }
 }
 
+/// Creates one task under `id` inside an already-open writer connection or transaction.
+pub(super) fn create_in(
+    conn: &Connection,
+    id: &str,
+    task: NewDesktopTask,
+    allow_nested: bool,
+    device: &str,
+    now: i64,
+) -> Result<Result<(), UpdateRefusal>, StorageError> {
+    let parent = task.parent_id.as_deref();
+    if let Some(refusal) = tasks::create_refusal(conn, id, &task.project_id, parent, allow_nested)?
+    {
+        return Ok(Err(refusal));
+    }
+    let new = NewTask {
+        id,
+        title: &task.title,
+        project_id: &task.project_id,
+        due_date: task.due_date.as_deref(),
+        due_time: task.due_time.as_deref(),
+        priority: task.priority,
+        repeat_config: task.repeat_config.as_ref(),
+        tags: &task.tags,
+    };
+    let details = TaskDetails {
+        description: task.description.as_deref(),
+        status_id: task.status_id.as_deref(),
+        parent_id: parent,
+        start_date: task.start_date.as_deref(),
+        repeat_from: task.repeat_from.as_deref(),
+        linked_note_ids: &task.linked_note_ids,
+        linked_canvas_ids: &task.linked_canvas_ids,
+        source_note_id: task.source_note_id.as_deref(),
+        position: task.position,
+        duration_minutes: task.duration_minutes,
+        fields: task.fields.as_ref(),
+    };
+    tasks::create_detailed(conn, &new, &details, device, now)?.acknowledge();
+    Ok(Ok(()))
+}
+
 impl TaskStore {
-    /// Runs one write with the before/after bookkeeping around it.
+    /// Runs one write with the before/after bookkeeping around it in one transaction.
     fn write<T, F>(&self, work: F) -> Result<T, StorageError>
     where
         F: FnOnce(&Connection, &str, i64) -> Result<(T, Option<TaskWrite>), StorageError>,
@@ -58,11 +101,18 @@ impl TaskStore {
         let device_id = self.device_id.clone();
         self.db.call_blocking(move |conn| {
             let now = now_ms();
-            let before = source_notes(conn)?;
-            let (answer, write) = work(conn, &device_id, now)?;
-            if let Some(write) = &write {
-                self.bookkeep(conn, write, &before, &device_id, now);
-            }
+            let (answer, notes) = {
+                let tx = nested_tx::begin(conn).map_err(failed)?;
+                let before = source_notes(&tx)?;
+                let (answer, write) = work(&tx, &device_id, now)?;
+                let notes = match &write {
+                    Some(write) => after(&tx, write, &before, &device_id, now).1,
+                    None => Vec::new(),
+                };
+                tx.commit().map_err(failed)?;
+                (answer, notes)
+            };
+            self.follow.reached(notes);
             Ok(answer)
         })
     }
@@ -99,41 +149,16 @@ impl TaskStore {
     ) -> Result<Result<String, UpdateRefusal>, StorageError> {
         self.write(move |conn, device, now| {
             let id = tasks::new_task_id();
-            let parent = task.parent_id.as_deref();
-            if let Some(refusal) =
-                tasks::create_refusal(conn, &id, &task.project_id, parent, allow_nested)?
-            {
-                return Ok((Err(refusal), None));
+            match create_in(conn, &id, task, allow_nested, device, now)? {
+                Ok(()) => {
+                    let write = TaskWrite {
+                        created: vec![id.clone()],
+                        ..TaskWrite::default()
+                    };
+                    Ok((Ok(id), Some(write)))
+                }
+                Err(refusal) => Ok((Err(refusal), None)),
             }
-            let new = NewTask {
-                id: &id,
-                title: &task.title,
-                project_id: &task.project_id,
-                due_date: task.due_date.as_deref(),
-                due_time: task.due_time.as_deref(),
-                priority: task.priority,
-                repeat_config: task.repeat_config.as_ref(),
-                tags: &task.tags,
-            };
-            let details = TaskDetails {
-                description: task.description.as_deref(),
-                status_id: task.status_id.as_deref(),
-                parent_id: parent,
-                start_date: task.start_date.as_deref(),
-                repeat_from: task.repeat_from.as_deref(),
-                linked_note_ids: &task.linked_note_ids,
-                linked_canvas_ids: &task.linked_canvas_ids,
-                source_note_id: task.source_note_id.as_deref(),
-                position: task.position,
-                duration_minutes: task.duration_minutes,
-                fields: task.fields.as_ref(),
-            };
-            tasks::create_detailed(conn, &new, &details, device, now)?.acknowledge();
-            let write = TaskWrite {
-                created: vec![id.clone()],
-                ..TaskWrite::default()
-            };
-            Ok((Ok(id), Some(write)))
         })
     }
 

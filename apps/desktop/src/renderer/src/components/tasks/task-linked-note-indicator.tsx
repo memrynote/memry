@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import {
   ArrowUpRight,
@@ -17,18 +17,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { notesService } from '@/services/notes-service'
+import { FALLBACK_RELATED_TITLE, useLinkedNoteInfo } from '@/lib/linked-note-cache'
 import type { Task } from '@/data/task-model'
 import type { FileType } from '@memry/shared/file-types'
-
-const FALLBACK_RELATED_TITLE = 'Related item'
-
-interface LinkedNoteInfo {
-  title: string
-  emoji: string | null
-  iconColor: string | null
-  fileType: FileType
-}
 
 interface TaskLinkedNoteIndicatorProps {
   task: Task
@@ -82,63 +73,10 @@ export function TaskLinkedNoteIndicator({
   const extraCount = Math.max(noteIds.length - 1, 0)
   const hasMultipleNotes = noteIds.length > 1
   const [isMenuOpen, setIsMenuOpen] = useState(false)
-  const [noteInfoById, setNoteInfoById] = useState<Record<string, LinkedNoteInfo>>({})
+  const noteInfoById = useLinkedNoteInfo(noteIds)
   const noteTitle = primaryNoteId
     ? noteInfoById[primaryNoteId]?.title || FALLBACK_RELATED_TITLE
     : ''
-
-  useEffect(() => {
-    if (noteIds.length === 0) return undefined
-
-    let isCurrent = true
-
-    void Promise.all(
-      noteIds.map(async (noteId) => {
-        try {
-          const file = await notesService.getFile(noteId)
-          if (file) {
-            return [
-              noteId,
-              {
-                title: file.title?.trim() || FALLBACK_RELATED_TITLE,
-                emoji: null,
-                iconColor: null,
-                fileType: file.fileType
-              }
-            ] as const
-          }
-
-          const note = await notesService.get(noteId)
-          return [
-            noteId,
-            {
-              title: note?.title?.trim() || FALLBACK_RELATED_TITLE,
-              emoji: note?.emoji?.trim() || null,
-              iconColor: note?.iconColor ?? null,
-              fileType: 'markdown' as const
-            }
-          ] as const
-        } catch {
-          return [
-            noteId,
-            {
-              title: FALLBACK_RELATED_TITLE,
-              emoji: null,
-              iconColor: null,
-              fileType: 'markdown' as const
-            }
-          ] as const
-        }
-      })
-    ).then((entries) => {
-      if (!isCurrent) return
-      setNoteInfoById(Object.fromEntries(entries))
-    })
-
-    return () => {
-      isCurrent = false
-    }
-  }, [noteIds])
 
   if (!primaryNoteId) return null
 

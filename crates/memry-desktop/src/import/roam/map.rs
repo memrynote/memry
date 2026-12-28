@@ -22,7 +22,7 @@ use crate::web::extract::utils::js::{self, is_js_whitespace};
 use crate::web::extract::utils::json::JsValue;
 
 pub(super) const ROOT: &str = "Roam";
-const INDENT: &str = "  ";
+pub(super) const INDENT: &str = "  ";
 
 /// JavaScript's regex `\s`.
 const WS: &str = r"[\t\n\x0B\x0C\r \u{A0}\u{1680}\u{2000}-\u{200A}\u{2028}\u{2029}\u{202F}\u{205F}\u{3000}\u{FEFF}]";
@@ -45,11 +45,12 @@ static ITALIC: LazyLock<Regex> = LazyLock::new(|| re(r"__(<dot>+?)__"));
 static HIGHLIGHT: LazyLock<Regex> = LazyLock::new(|| re(r"\^\^(<dot>+?)\^\^"));
 static EMBED: LazyLock<Regex> =
     LazyLock::new(|| re(r"\{\{\[?\[?embed\]?\]?:\s*\(\(([^)]+)\)\)\s*\}\}"));
-static REF: LazyLock<Regex> =
+pub(super) static REF: LazyLock<Regex> =
     LazyLock::new(|| re(r"\{\{embed:\(\(([^)(]+)\)\)\}\}|\(\(([^)(]+)\)\)"));
 static LONG_DATE: LazyLock<Regex> =
     LazyLock::new(|| re(r"^([A-Za-z]+)\s+([0-9]{1,2})(?:st|nd|rd|th)?,\s*([0-9]{4})$"));
-static UID_DATE: LazyLock<Regex> = LazyLock::new(|| re(r"^([0-9]{2})-([0-9]{2})-([0-9]{4})$"));
+pub(super) static UID_DATE: LazyLock<Regex> =
+    LazyLock::new(|| re(r"^([0-9]{2})-([0-9]{2})-([0-9]{4})$"));
 
 const MONTHS: [&str; 12] = [
     "january",
@@ -85,6 +86,10 @@ fn count_template_bytes(bytes: usize) {
 #[doc(hidden)]
 pub fn quoted_bytes_scrubbed() -> usize {
     QUOTED_BYTES.with(Cell::get)
+}
+
+pub(super) fn count_quoted_bytes(bytes: usize) {
+    QUOTED_BYTES.with(|n| n.set(n.get() + bytes));
 }
 
 /// `NotePlan`: one page as the note it becomes.
@@ -171,7 +176,7 @@ enum Child<'a> {
 
 /// A fixed charge per outline entry, however short its text: its walk-stack slot and the line
 /// it becomes. A string of n characters is n entries.
-const ENTRY_COST: usize = size_of::<(Child<'static>, usize)>() + size_of::<String>();
+pub(super) const ENTRY_COST: usize = size_of::<(Child<'static>, usize)>() + size_of::<String>();
 
 /// `children ?? []` iterated with `for…of`, charged per entry before it is allocated.
 fn children<'a>(
@@ -341,7 +346,7 @@ fn resolve_refs<'a>(
 
 /// `toIso`: a real Gregorian date. `Date.UTC` reads years 0-99 as 1900-1999, so those never
 /// match.
-fn to_iso(year: i32, month: u32, day: u32) -> Option<String> {
+pub(super) fn to_iso(year: i32, month: u32, day: u32) -> Option<String> {
     (year >= 100 && NaiveDate::from_ymd_opt(year, month, day).is_some())
         .then(|| format!("{year:04}-{month:02}-{day:02}"))
 }

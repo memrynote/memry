@@ -54,22 +54,51 @@ function getTiptapEditor(editor: unknown): TiptapEditorLike | undefined {
   return tiptap
 }
 
+/** True when a plugin with `key` is already registered on the editor's ProseMirror state. */
+export function hasEditorPlugin(editor: unknown, key: PluginKey): boolean {
+  const state = hasTiptapEditor(editor) ? editor._tiptapEditor?.state : undefined
+  if (!state || typeof state !== 'object' || !('config' in state) || !state.config) return false
+  return Boolean(typeof key?.get === 'function' && key.get(state))
+}
+
 function rearmEditorUndoManager(tiptap: TiptapEditorLike): void {
   const state = tiptap.state
   if (!state) return
   rearmUndoManager(yUndoPluginKey.getState(state)?.undoManager)
 }
 
-/** Append plugins with one lifetime in a single view rebuild, including on teardown. */
-export function registerEditorPlugins(editor: unknown, plugins: [Plugin, ...Plugin[]]) {
-  const tiptap = getTiptapEditor(editor)
-  if (!tiptap) return undefined
-
-  const keys = plugins.map(({ spec }) => {
+function collectPluginKeys(plugins: readonly Plugin[]): PluginKey[] {
+  return plugins.map(({ spec }) => {
     if (!spec.key) throw new Error('Grouped editor plugins require a PluginKey')
     return spec.key
   })
-  tiptap.registerPlugin?.(plugins[0], (_, existing) => [...existing, ...plugins])
+}
+
+/** Append plugins with one lifetime in a single view rebuild, including on teardown. */
+export function registerEditorPlugins(editor: unknown, plugins: [Plugin, ...Plugin[]]) {
+  return registerEditorPluginBatch(editor, { append: plugins })
+}
+
+/**
+ * Register any mix of prepended and appended plugins in a single `reconfigure`,
+ * and unregister them together in a single `reconfigure` on teardown.
+ *
+ * `prepend` keeps the array's exact front-to-back order ahead of existing plugins.
+ */
+export function registerEditorPluginBatch(
+  editor: unknown,
+  batch: { prepend?: readonly Plugin[]; append?: readonly Plugin[] }
+): (() => void) | undefined {
+  const tiptap = getTiptapEditor(editor)
+  if (!tiptap) return undefined
+
+  const prepend = batch.prepend ?? []
+  const append = batch.append ?? []
+  const first = prepend[0] ?? append[0]
+  if (!first) return undefined
+
+  const keys = collectPluginKeys([...prepend, ...append])
+  tiptap.registerPlugin?.(first, (_, existing) => [...prepend, ...existing, ...append])
   return finishRegistration(tiptap, keys)
 }
 

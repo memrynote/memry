@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- First sync and body drain strip -->
+    <string name="sync_strip_notes_count">Downloading notes · %1$s</string>
+    <string name="sync_strip_notes_of">Downloading notes · %1$s of %2$s</string>
+    <string name="sync_strip_bodies_count">Downloading note content · %1$s</string>
+    <string name="sync_strip_bodies_of">Downloading note content · %1$s of %2$s</string>
+    <string name="sync_strip_still_working_count">Still working · %1$s</string>
+    <string name="sync_strip_still_working_of">Still working · %1$s of %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+
+    <!-- First sync failure notice -->
+    <string name="sync_failure_arrived_below">What has already arrived is below.</string>
+    <string name="sync_failure_continue">Continue setting up</string>
+
+    <!-- Attachment upload refusal alert -->
+    <string name="sync_refusal_untitled">Untitled</string>
+    <string name="sync_refusal_title">A file in “%1$s” could not sync</string>
+    <string name="sync_refusal_storage_full">Your storage is full. The file stays on this device and syncs once you free up space.</string>
+    <string name="sync_refusal_too_large">This file is too large to sync. It stays on this device until you remove it from the note.</string>
+    <string name="sync_refusal_not_allowed">Your account cannot upload this file. It stays on this device until you remove it from the note.</string>
+    <string name="sync_refusal_plan_inactive">Your sync plan is not active. The file stays on this device and syncs once you renew it.</string>
+    <string name="sync_refusal_local_frame">This device could not prepare the file for sync. It stays on this device until you remove it from the note.</string>
+    <string name="sync_refusal_server_rejected">The server refused this file. It stays on this device until you remove it from the note.</string>
+    <string name="sync_refusal_open_note">Open note</string>
+    <string name="sync_refusal_free_up_space">Free up space</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

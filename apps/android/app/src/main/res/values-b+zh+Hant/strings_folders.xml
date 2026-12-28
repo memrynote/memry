@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">名稱空白的資料夾</string>
+    <string name="folders_view_options">檢視選項</string>
+    <string name="folders_sort_by">排序依據</string>
+    <string name="folders_group_by">分組依據</string>
+    <string name="folders_group_none">無</string>
+    <string name="folders_group_date">日期</string>
+    <string name="folders_bucket_today">今天</string>
+    <string name="folders_bucket_yesterday">昨天</string>
+    <string name="folders_bucket_previous_week">過去 7 天</string>
+    <string name="folders_bucket_previous_month">過去 30 天</string>
+    <string name="folders_bucket_older">更早</string>
+    <string name="folders_bucket_undated">無日期</string>
+    <string name="folders_empty_title">此資料夾是空的</string>
+    <string name="folders_empty_body">此裝置上的這個資料夾沒有筆記也沒有資料夾。</string>
+    <string name="folders_missing_title">此資料夾不在這個儲存庫中</string>
+    <string name="folders_missing_body">它可能已被移除，或此裝置沒有它的記錄。</string>
+    <string name="folders_name_field_label">名稱</string>
+    <string name="folders_new_inside_place">在 %1$s 內。</string>
+    <string name="folders_rename_dialog_title">重新命名資料夾</string>
+    <string name="folders_action_expand_subfolders">展開子資料夾</string>
+    <string name="folders_action_collapse_subfolders">收合子資料夾</string>
+    <string name="folders_action_move_to">將資料夾移至</string>
+    <string name="folders_action_delete">刪除資料夾</string>
+    <string name="folders_delete_dialog_title">要刪除「%1$s」嗎？</string>
+    <string name="folders_delete_empty_message">它會從此帳號的所有裝置上移除。</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="other">其中的 %1$d 則筆記也會一併從此帳號的所有裝置上移除。</item>
+    </plurals>
+</resources>

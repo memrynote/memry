@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 
 import type { AgentEvent, Conversation, Message } from '@memry/contracts/ipc-agent'
 
-import { agentReducer, initialAgentState, type AgentState } from '../agent-context.reducer'
+import {
+  agentReducer,
+  initialAgentState,
+  selectOrderedConversations,
+  type AgentState
+} from '../agent-context.reducer'
 
 const CONVERSATION_ID = 'conversation-1'
 
@@ -324,5 +329,39 @@ describe('agent reducer reasoning deltas', () => {
       role: 'assistant',
       data: { text: 'Done', reasoning: 'Look first.' }
     })
+  })
+
+  it('bumps a conversation recency and updatedAt when a newer message arrives', () => {
+    const other = { ...conversation('conversation-2'), updatedAt: 200 }
+    let state = agentReducer(initialAgentState, {
+      type: 'set_conversations',
+      conversations: [other, conversation(CONVERSATION_ID)]
+    })
+    expect(selectOrderedConversations(state).map((c) => c.id)).toEqual([
+      'conversation-2',
+      CONVERSATION_ID
+    ])
+
+    state = agentReducer(state, {
+      type: 'event',
+      event: upsertEvent(message({ id: 'm-new', createdAt: 500 }))
+    })
+
+    expect(state.conversations[CONVERSATION_ID].updatedAt).toBe(500)
+    expect(selectOrderedConversations(state).map((c) => c.id)).toEqual([
+      CONVERSATION_ID,
+      'conversation-2'
+    ])
+  })
+
+  it('preserves main list order in selectOrderedConversations even when stored updatedAt is older', () => {
+    const olderWithFollowUp = { ...conversation('conv-a'), updatedAt: 100 }
+    const newerIdle = { ...conversation('conv-b'), updatedAt: 200 }
+    const state = agentReducer(initialAgentState, {
+      type: 'set_conversations',
+      conversations: [olderWithFollowUp, newerIdle]
+    })
+
+    expect(selectOrderedConversations(state).map((c) => c.id)).toEqual(['conv-a', 'conv-b'])
   })
 })

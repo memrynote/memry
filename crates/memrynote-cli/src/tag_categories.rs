@@ -9,7 +9,7 @@ use memry_desktop::tags::Hub;
 use memry_desktop::tags::view::{CategoryOrderInput, ReorderInput};
 use serde_json::{Value, json};
 
-use crate::context::{VaultContext, notes_error};
+use crate::context::{VaultContext, notes_error, storage_error};
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::tag_schema::require_arg;
@@ -117,7 +117,10 @@ fn write(
 }
 
 fn tags_error(error: memry_desktop::tags::TagsError) -> CliError {
-    CliError(error.to_string())
+    match error {
+        memry_desktop::tags::TagsError::Storage(error) => storage_error(error),
+        error => CliError(error.to_string()),
+    }
 }
 
 /// A category name, trimmed, which must leave something.
@@ -130,10 +133,7 @@ fn named(name: &str) -> Result<&str, CliError> {
 
 /// The live categories in the hub's order.
 fn live(vault: &VaultContext) -> Result<Vec<TagCategory>, CliError> {
-    vault
-        .vault
-        .tag_categories()
-        .map_err(|error| CliError(error.to_string()))
+    vault.vault.tag_categories().map_err(storage_error)
 }
 
 /// `requireCategory`.

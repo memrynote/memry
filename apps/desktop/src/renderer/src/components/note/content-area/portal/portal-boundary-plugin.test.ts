@@ -4,10 +4,11 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TextSelection } from '@tiptap/pm/state'
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { ySyncPluginKey } from 'y-prosemirror'
 import type { PartialBlock } from '@blocknote/core'
 import type { PortalOpen } from '@memry/shared/portal-block'
+import { registerEditorPlugin } from '../register-editor-plugin'
 
 vi.mock('react-pdf', () => ({
   Document: () => null,
@@ -541,5 +542,38 @@ describe('pruning the fence after a deletion', () => {
     const hydrating = mount([para('')], spec)
     hydrating.view.dispatch(hydrating.view.state.tr.insertText('typed'))
     expect(hydrating.plans).toEqual([])
+  })
+
+  it('still prunes a deleted anchor when an appendTransaction follows the deletion with a single-block text edit', () => {
+    const { editor, view, plans } = mount(doc(), spec)
+    let appended = false
+    const cleanup = registerEditorPlugin(
+      editor,
+      new Plugin({
+        key: new PluginKey('testAppendCleanup'),
+        appendTransaction(trs, _oldState, newState) {
+          if (appended || !trs.some((tr) => tr.docChanged)) return null
+          // Simulate an appendTransaction (like anchor-visibility debris strip)
+          // that deletes one character inside a surviving block without changing its anchor.
+          let targetPos = -1
+          newState.doc.descendants((node, pos) => {
+            if (node.isTextblock && node.textContent.startsWith('Root')) {
+              targetPos = pos + 1
+            }
+          })
+          if (targetPos < 0) return null
+          appended = true
+          return newState.tr.delete(targetPos, targetPos + 1)
+        }
+      })
+    )
+
+    try {
+      deleteBlock(view, 'Second ^sec111')
+      expect(appended).toBe(true)
+      expect(written(plans)).toEqual([expect.objectContaining({ blocks: ['root11'] })])
+    } finally {
+      cleanup?.()
+    }
   })
 })

@@ -52,19 +52,28 @@ protocol VaultSearching: Sendable {
 }
 
 /// The production searcher: the core's own `Search`, over the shell's serial
-/// core queue.
+/// core queue. Foreground queries run on `executor` while background reindexing
+/// runs on `reindexExecutor` (`CoreExecutor.background` by default) so reindex
+/// batches never stall user taps or reads.
 struct CoreVaultSearch: VaultSearching {
     /// Shared with the attachment text indexer (`AttachmentOCRStore.swift`).
     let search: Search
     let executor: CoreExecutor
+    let reindexExecutor: CoreExecutor
 
     /// - Throws: when `index.db` can be neither opened nor rebuilt. The caller
     ///   then has no search, which is a smaller failure than a browse screen
     ///   that will not open — hence the optional handoff in
     ///   ``VaultBrowseViewModel``.
-    init(vault: Vault, executor: CoreExecutor, semantic: SemanticSearch? = nil) throws {
+    init(
+        vault: Vault,
+        executor: CoreExecutor,
+        reindexExecutor: CoreExecutor = .background,
+        semantic: SemanticSearch? = nil
+    ) throws {
         search = try vault.search(semantic: semantic)
         self.executor = executor
+        self.reindexExecutor = reindexExecutor
     }
 
     func search(query: String, filter: SearchFilter?, limit: UInt32) async throws -> SearchGroups {
@@ -78,11 +87,11 @@ struct CoreVaultSearch: VaultSearching {
         await search.semanticModelLoaded()
     }
 
-    /// One queue call per batch, so the queue's other calls (screen reads,
-    /// search, sync state) run between the batches of a long rebuild (#5842).
+    /// One background queue call per batch, so reindexing stays off the
+    /// foreground `CoreExecutor.shared` queue and yields between batches (#5842).
     func reindex() async throws {
         let search = search
-        while try await executor.run({ try search.reindexStep() }) == nil {}
+        while try await reindexExecutor.run({ try search.reindexStep() }) == nil {}
     }
 
     func backlinks(noteId: String, order: BacklinkOrder) async throws -> [Backlink] {

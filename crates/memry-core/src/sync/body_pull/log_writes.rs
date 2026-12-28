@@ -11,9 +11,41 @@ use crate::api::errors::StorageError;
 use crate::crdt::epoch::{self, Epoch, Epochs, HeldBody};
 use crate::crdt::update_log;
 use crate::storage::nested_tx;
-use crate::sync::{outbox, store};
+use crate::sync::{body_debt, outbox, store};
 
-use super::{BodyPull, BodyPullError, crdt_cursor_scope, now_ms};
+use super::{BodyPull, BodyPullError, BodyPullReport, crdt_cursor_scope, now_ms};
+
+/// One document's verified body payload staged for a batched SQLite commit.
+pub(super) struct DocCommit {
+    pub(super) doc_id: String,
+    pub(super) epoch: Epoch,
+    /// Pre-commit cursor (`None` when the document held no cursor yet).
+    pub(super) cursor: Option<i64>,
+    pub(super) baseline: Option<StagedBaseline>,
+    pub(super) updates: Vec<(i64, Vec<u8>)>,
+    /// True when the document reached an empty head at cursor 0 (#4315).
+    pub(super) mark_empty_cursor: bool,
+    /// True when the document still needs follow-up pages (`hasMore` or
+    /// revision change), so its debt is NOT settled by this chunk commit.
+    pub(super) needs_extra_pages: bool,
+    /// Per-document pull outcome for `body_debt::after_pull`.
+    pub(super) outcome: BodyPullReport,
+}
+
+pub(super) struct StagedBaseline {
+    pub(super) snapshot: Vec<u8>,
+    pub(super) sequence_num: i64,
+    pub(super) revision: Option<String>,
+}
+
+/// What [`BodyPull::commit_chunk`] persisted for one staged document.
+pub(super) struct CommittedDoc {
+    pub(super) doc_id: String,
+    pub(super) stale_epoch: bool,
+    pub(super) baselines: usize,
+    pub(super) updates: usize,
+    pub(super) notify_observer: bool,
+}
 
 /// One document's opened packed updates, in sequence order.
 pub(super) type PackRun = (String, Vec<(i64, Vec<u8>)>);
@@ -225,6 +257,103 @@ impl BodyPull {
         Ok(stored)
     }
 
+    /// Commits a verified chunk of up to 100 documents (baselines, updates,
+    /// cursors, empty-body cursor `0`, and `body_debt::after_pull`) inside ONE
+    /// `nested_tx::begin` SQLite transaction.
+    ///
+    /// Preserves every per-document invariant:
+    /// - `#5356` epoch check (`HeldBody::check`) before writing each doc;
+    /// - `#5849` stamp captured under the writer lock;
+    /// - `#8114` server-namespace pruning inside `put_baseline`;
+    /// - `§7.9` cursor moves only to the last staged update before any gap;
+    /// - `body_debt::after_pull` lands atomically with the body write.
+    pub(super) async fn commit_chunk(
+        &self,
+        commits: Vec<DocCommit>,
+        settle_debts: bool,
+    ) -> Result<Vec<CommittedDoc>, BodyPullError> {
+        if commits.is_empty() {
+            return Ok(Vec::new());
+        }
+        let committed = self
+            .db
+            .call(move |conn| {
+                let now = now_ms();
+                let txn = nested_tx::begin(conn).map_err(sqlite_failed)?;
+                let mut results = Vec::with_capacity(commits.len());
+                for mut doc in commits {
+                    let needs_write =
+                        doc.baseline.is_some() || !doc.updates.is_empty() || doc.mark_empty_cursor;
+                    let mut stale_epoch = false;
+                    let mut baselines = 0usize;
+                    let mut updates = 0usize;
+
+                    if needs_write {
+                        let Some(body) = held(&txn, &doc.doc_id, doc.epoch)? else {
+                            stale_epoch = true;
+                            doc.outcome.incomplete.push(doc.doc_id.clone());
+                            if settle_debts && !doc.needs_extra_pages {
+                                body_debt::after_pull(&txn, &doc.doc_id, &doc.outcome)?;
+                            }
+                            results.push(CommittedDoc {
+                                doc_id: doc.doc_id,
+                                stale_epoch,
+                                baselines,
+                                updates,
+                                notify_observer: false,
+                            });
+                            continue;
+                        };
+                        if let Some(baseline) = &doc.baseline {
+                            put_baseline(
+                                &body,
+                                &baseline.snapshot,
+                                baseline.sequence_num,
+                                baseline.revision.as_deref(),
+                                doc.cursor,
+                                now,
+                            )?;
+                            baselines = 1;
+                        }
+                        if let Some(&(last, _)) = doc.updates.last() {
+                            for (sequence_num, update) in &doc.updates {
+                                body.append_server_update(*sequence_num, update, now)
+                                    .map_err(crdt_failed)?;
+                            }
+                            let scope = crdt_cursor_scope(&doc.doc_id);
+                            store::write_cursor(&txn, &scope, Some(&last.to_string()), now)?;
+                            outbox::release_parked(&txn, &doc.doc_id, None)?;
+                            updates = doc.updates.len();
+                        } else if doc.mark_empty_cursor {
+                            let scope = crdt_cursor_scope(&doc.doc_id);
+                            if store::read_cursor(&txn, &scope)?.is_none() {
+                                store::write_cursor(&txn, &scope, Some("0"), now)?;
+                            }
+                        }
+                    }
+
+                    let mut settled_empty = false;
+                    if settle_debts && !doc.needs_extra_pages {
+                        body_debt::after_pull(&txn, &doc.doc_id, &doc.outcome)?;
+                        // #5570: an empty settled body still needs an observer tell.
+                        settled_empty = doc.outcome.merged() && baselines + updates == 0;
+                    }
+                    let notify_observer = baselines + updates > 0 || settled_empty;
+                    results.push(CommittedDoc {
+                        doc_id: doc.doc_id,
+                        stale_epoch,
+                        baselines,
+                        updates,
+                        notify_observer,
+                    });
+                }
+                txn.commit().map_err(sqlite_failed)?;
+                Ok(results)
+            })
+            .await?;
+        Ok(committed)
+    }
+
     /// A `crdt:<docId>` cursor of `0`, unless one is already stored or the
     /// body moved off `epoch`.
     pub(super) async fn hold_empty_body(
@@ -335,11 +464,17 @@ pub(super) fn pack_freshness(
 /// live note or journal record at all, takes no packed body.
 fn record_gone(conn: &Connection, doc_id: &str) -> Result<bool, StorageError> {
     conn.prepare_cached(
-        "SELECT NOT EXISTS(SELECT 1 FROM sync_items WHERE item_id = ?1
-                             AND item_type IN ('note', 'journal') AND deleted_at IS NULL)
-             OR EXISTS(SELECT 1 FROM sync_items WHERE item_id = ?1 AND deleted_at IS NOT NULL)",
+        "SELECT COALESCE(MAX(CASE WHEN item_type IN ('note', 'journal')
+                                       AND deleted_at IS NULL THEN 1 ELSE 0 END), 0) = 0
+             OR COALESCE(MAX(CASE WHEN deleted_at IS NOT NULL THEN 1 ELSE 0 END), 0) = 1
+           FROM sync_items
+          WHERE item_type IN ('note', 'journal', ?2) AND item_id = ?1",
     )
-    .and_then(|mut statement| statement.query_row(params![doc_id], |row| row.get::<_, bool>(0)))
+    .and_then(|mut statement| {
+        statement.query_row(params![doc_id, store::BARE_TOMBSTONE_ITEM_TYPE], |row| {
+            row.get::<_, bool>(0)
+        })
+    })
     .map_err(sqlite_failed)
 }
 
@@ -353,6 +488,17 @@ fn put_baseline(
 ) -> Result<(), StorageError> {
     body.put_server_snapshot(snapshot, sequence_num, revision, now)
         .map_err(crdt_failed)?;
+    // Prune server rows the baseline already absorbed, preserving any
+    // concurrent rows above `sequence_num`.
+    body.conn()
+        .execute(
+            "DELETE FROM yjs_updates WHERE doc_id = ?1 AND seq <= ?2",
+            params![
+                update_log::Namespace::Server.row_id(body.doc_id()),
+                sequence_num
+            ],
+        )
+        .map_err(sqlite_failed)?;
     if cursor.is_none_or(|cursor| sequence_num > cursor) {
         let scope = crdt_cursor_scope(body.doc_id());
         store::write_cursor(body.conn(), &scope, Some(&sequence_num.to_string()), now)?;

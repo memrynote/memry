@@ -12,9 +12,10 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use memry_core::api::auth::LocalDevice;
 use memry_core::domain::task_filter::locale_compare;
-use memry_desktop::session::{HeadlessDomain, HeadlessWriter, OpenVault};
-use memry_desktop::tasks::contract::{TaskListInput, TaskUpdateInput, TaskView};
+use memry_desktop::session::{HeadlessWriter, OpenVault};
+use memry_desktop::tasks::contract::{TaskUpdateInput, TaskView};
 use memry_desktop::tasks::service::TasksService;
 use memry_desktop::tasks::write_contract::{
     ConvertToSubtaskInput, TaskCompleteInput, TaskCreateInput, TaskSubtasks,
@@ -57,9 +58,9 @@ pub(crate) const APP_NOTICE: &str = "If MemryNote is open, its task lists show t
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     let subcommand = parsed.subcommand.as_deref().unwrap_or_default();
     if READS.contains(&subcommand) {
-        Opener::Domain(read)
+        Opener::domain_data(read)
     } else if task_reads::READS.contains(&subcommand) {
-        Opener::Domain(task_reads::read)
+        Opener::domain_data(task_reads::read)
     } else if WRITES.contains(&subcommand) {
         Opener::Writer(write)
     } else if task_writes::WRITES.contains(&subcommand) {
@@ -72,13 +73,13 @@ pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
 fn read(
     parsed: &ParsedCli,
     io: &mut dyn CliIo,
-    _: &VaultContext,
-    domain: &HeadlessDomain,
+    vault: &VaultContext,
+    device: &LocalDevice,
 ) -> CliResult {
-    let tasks = TasksService::open_for(&domain.open, &domain.local_device);
+    let tasks = TasksService::new(vault.vault.task_store_for(device));
     let value = match parsed.subcommand.as_deref().unwrap_or_default() {
         "get" => get(&tasks, require_first(&parsed.positionals, "task id")?)?,
-        "list" => Value::Array(list(&tasks, &parsed.flags)?),
+        "list" => Value::Array(task_reads::list(&tasks, &parsed.flags)?),
         "get-subtasks" => {
             let parent = require_first(&parsed.positionals, "task id")?;
             let subtasks = tasks.subtasks(parent).map_err(storage_error)?;
@@ -205,35 +206,19 @@ pub(crate) fn held(
     if subcommand == "create" {
         notes.extend(nullable(flags, "source-note").flatten());
     } else {
-        let mut tasks_of = Vec::new();
-        for id in ids {
-            if let Some(item) = tasks.get(id).map_err(storage_error)? {
-                tasks_of.push(item.task);
-            }
+        let mut root_ids: Vec<String> = ids.to_vec();
+        if subcommand == "convert-to-subtask"
+            && let Some(parent) = parsed.positionals.get(1)
+        {
+            root_ids.push(parent.clone());
         }
         let subtasks_go = matches!(subcommand, "delete" | "bulk-delete" | "bulk-move")
             && !flags.has("keep-subtasks");
-        if subcommand == "convert-to-subtask"
-            && let Some(parent) = parsed.positionals.get(1)
-            && let Some(item) = tasks.get(parent).map_err(storage_error)?
-        {
-            tasks_of.push(item.task);
-        }
-        let mut at = 0;
-        while at < tasks_of.len() {
-            let task = &tasks_of[at];
-            notes.extend(task.source_note_id.iter().cloned());
-            notes.extend(task.linked_note_ids.iter().cloned());
-            if subtasks_go {
-                let subtasks = tasks.subtasks(&task.id).map_err(storage_error)?;
-                for sub in subtasks {
-                    if !tasks_of.iter().any(|known| known.id == sub.task.id) {
-                        tasks_of.push(sub.task);
-                    }
-                }
-            }
-            at += 1;
-        }
+        notes.extend(
+            tasks
+                .note_refs_for_tasks(&root_ids, subtasks_go)
+                .map_err(storage_error)?,
+        );
     }
     let mut vouched = HashMap::new();
     for note in notes {
@@ -402,82 +387,6 @@ fn update(tasks: &TasksService, id: &str, flags: &Flags) -> Result<Value, CliErr
     }
     let updated = tasks.update(input).map_err(storage_error)?.mutation;
     landed(id, updated.task.map(|item| item.task), updated.error)
-}
-
-/// The app's pages of every task, the completed and the archived ones only when asked.
-pub(crate) fn every(
-    tasks: &TasksService,
-    completed: bool,
-    archived: bool,
-) -> Result<Vec<TaskView>, CliError> {
-    let mut found: Vec<TaskView> = Vec::new();
-    loop {
-        let input = TaskListInput {
-            include_completed: Some(completed),
-            include_archived: Some(archived),
-            limit: Some(1000),
-            offset: Some(found.len() as i64),
-            ..TaskListInput::default()
-        };
-        let page = tasks.list(input).map_err(storage_error)?;
-        found.extend(page.tasks.into_iter().map(|item| item.task));
-        if !page.has_more {
-            return Ok(found);
-        }
-    }
-}
-
-/// `list` (`createTasksService.list`): [`every`] task the `--completed` and `--archived`
-/// switches let through, then the TypeScript's filters, order and slice.
-fn list(tasks: &TasksService, flags: &Flags) -> Result<Vec<Value>, CliError> {
-    let mut found = every(tasks, flags.has("completed"), flags.has("archived"))?;
-    let project = flags.get("project");
-    let (status, parent) = (nullable(flags, "status"), nullable(flags, "parent"));
-    let (before, after) = (flags.get("due-before"), flags.get("due-after"));
-    let tags: Vec<&str> = flags.list("tag").iter().map(|tag| tag.trim()).collect();
-    let search = flags.get("search").map(str::to_lowercase);
-    found.retain(|task| {
-        let due = task.due_date.as_deref().unwrap_or_default();
-        project.is_none_or(|project| task.project_id == project)
-            && status
-                .as_ref()
-                .is_none_or(|status| task.status_id == *status)
-            && parent
-                .as_ref()
-                .is_none_or(|parent| task.parent_id == *parent)
-            && before.is_none_or(|before| due <= before)
-            && after.is_none_or(|after| due >= after)
-            && tags
-                .iter()
-                .all(|tag| task.tags.iter().any(|held| held == tag))
-            && search.as_deref().is_none_or(|search| {
-                task.title.to_lowercase().contains(search)
-                    || task
-                        .description
-                        .as_deref()
-                        .is_some_and(|text| text.to_lowercase().contains(search))
-            })
-    });
-    let descending = flags.get("sort-order") == Some("desc");
-    found.sort_by(|left, right| {
-        let order = match flags.get("sort-by") {
-            Some("created") => left.created_at.cmp(&right.created_at),
-            Some("modified") => left.modified_at.cmp(&right.modified_at),
-            Some("priority") => left.priority.cmp(&right.priority),
-            Some("dueDate") => left.due_date.cmp(&right.due_date),
-            _ => left.position.cmp(&right.position),
-        };
-        if descending { order.reverse() } else { order }
-    });
-    let offset = match flags.has("offset") {
-        true => parse_number(flags.get("offset"), 0.0)?.max(0.0) as usize,
-        false => 0,
-    };
-    let limit = match flags.has("limit") {
-        true => parse_number(flags.get("limit"), 100.0)?.max(0.0) as usize,
-        false => found.len(),
-    };
-    Ok(found.iter().skip(offset).take(limit).map(record).collect())
 }
 
 /// The `TaskRecord` of `createTasksService`, in its key order.

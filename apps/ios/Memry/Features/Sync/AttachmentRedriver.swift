@@ -58,6 +58,7 @@ final class AttachmentRedriver {
             let summary = try await filler.redriveAttachments(reachable: reachable)
             if summary.downloaded > 0 {
                 log.info("attachment redrive downloaded", .count(Int(summary.downloaded)))
+                center.post(name: AttachmentOCRIndexer.attachmentLanded, object: nil)
             }
             for failure in summary.failures {
                 log.error("attachment redrive failed", .code(Self.code(failure.reason)))

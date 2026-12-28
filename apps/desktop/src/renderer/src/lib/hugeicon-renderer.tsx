@@ -8,7 +8,10 @@ const iconCache = new Map<string, IconSvgElement>()
 
 export function loadAllIcons(): Promise<Record<string, unknown>> {
   if (!allIconsPromise) {
-    allIconsPromise = import('@hugeicons/core-free-icons')
+    allIconsPromise = import('@hugeicons/core-free-icons').catch((err: unknown) => {
+      allIconsPromise = null
+      throw err
+    })
   }
   return allIconsPromise
 }

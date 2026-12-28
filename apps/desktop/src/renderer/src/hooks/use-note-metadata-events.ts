@@ -11,7 +11,7 @@
  */
 
 import { useEffect } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   onFolderConfigUpdated,
   onNoteCreated,
@@ -22,7 +22,17 @@ import {
   onTagsChanged
 } from '@/services/notes-service'
 import { onTagCategoriesChanged } from '@/services/tags-service'
+import {
+  onTemplateCreated,
+  onTemplateDeleted,
+  onTemplateUpdated
+} from '@/services/templates-service'
 import { subscribeToEvents } from '@/services/tauri-event'
+import {
+  isKnownFolderForNotePath,
+  isSameFolderRename,
+  TEMPLATES_LIST_KEY
+} from './note-cache-patch'
 import {
   bySource,
   holdQueryRefresher,
@@ -32,18 +42,50 @@ import {
 } from './use-notes-query'
 
 // Electron `apps/desktop/src/renderer/src/hooks/use-notes-query.ts:232-238`.
-const folderTriggers: RefreshTriggers = (request) =>
-  subscribeToEvents(
-    [
-      (live) => onNoteCreated(bySource(request), live),
-      (live) => onNoteDeleted(bySource(request), live),
-      (live) => onNoteMoved(() => request(true), live),
-      (live) => onNoteRenamed(() => request(true), live),
-      (live) => onFolderConfigUpdated(() => request(true), live),
-      (live) => onNoteEventsDropped(() => request(true), live)
-    ],
-    () => request(true)
-  )
+function createFolderTriggers(queryClient: QueryClient): RefreshTriggers {
+  return (request) =>
+    subscribeToEvents(
+      [
+        (live) =>
+          onNoteCreated((event) => {
+            if (event?.note?.path && isKnownFolderForNotePath(queryClient, event.note.path)) {
+              return
+            }
+            request(event?.source !== 'sync')
+          }, live),
+        (live) => onNoteDeleted(bySource(request), live),
+        (live) =>
+          onNoteMoved((event) => {
+            if (event?.newPath && isKnownFolderForNotePath(queryClient, event.newPath)) {
+              return
+            }
+            request(true)
+          }, live),
+        // A same-folder title rename never creates, removes or renames a folder.
+        (live) =>
+          onNoteRenamed((event) => {
+            if (!isSameFolderRename(event?.oldPath, event?.newPath)) {
+              request(true)
+            }
+          }, live),
+        (live) =>
+          onFolderConfigUpdated((event) => {
+            if (event?.path) {
+              void queryClient.invalidateQueries({ queryKey: notesKeys.folderConfig(event.path) })
+            } else {
+              void queryClient.invalidateQueries({ queryKey: notesKeys.folderConfigs() })
+            }
+            request(true)
+          }, live),
+        (live) =>
+          onNoteEventsDropped(() => {
+            void queryClient.invalidateQueries({ queryKey: notesKeys.folderConfigs() })
+            request(true)
+          }, live)
+      ],
+      () => request(true)
+    )
+}
 
 export function useNoteMetadataEvents(): void {
   const queryClient = useQueryClient()
@@ -67,11 +109,25 @@ export function useNoteMetadataEvents(): void {
       ],
       invalidateCategories
     )
-    const folders = holdQueryRefresher(queryClient, notesKeys.folders(), folderTriggers)
+    const folders = holdQueryRefresher(
+      queryClient,
+      notesKeys.folders(),
+      createFolderTriggers(queryClient)
+    )
+
+    const invalidateTemplates = () => {
+      void queryClient.invalidateQueries({ queryKey: TEMPLATES_LIST_KEY })
+    }
+    const unsubTemplateCreated = onTemplateCreated(invalidateTemplates)
+    const unsubTemplateUpdated = onTemplateUpdated(invalidateTemplates)
+    const unsubTemplateDeleted = onTemplateDeleted(invalidateTemplates)
 
     return () => {
       unsubTags()
       folders.release()
+      unsubTemplateCreated()
+      unsubTemplateUpdated()
+      unsubTemplateDeleted()
     }
   }, [queryClient])
 }

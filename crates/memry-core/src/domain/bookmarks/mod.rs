@@ -17,6 +17,8 @@
 //! desktop's `bookmarks:list`, which answers the unresolved rows too, each
 //! with no [`Resolved`], and leaves hiding them to the renderer.
 
+use std::collections::{HashMap, HashSet};
+
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::api::errors::StorageError;
@@ -201,44 +203,161 @@ fn bookmark(row: &Row<'_>) -> rusqlite::Result<Bookmark> {
     })
 }
 
+struct PageRow {
+    bookmark: Bookmark,
+    note_id: Option<String>,
+    note_title: Option<String>,
+    note_emoji: Option<String>,
+    note_icon_color: Option<String>,
+    journal_id: Option<String>,
+    journal_date: Option<String>,
+    file_path: Option<String>,
+    task_id: Option<String>,
+    task_title: Option<String>,
+    task_tags: Option<String>,
+}
+
 /// Desktop's `listBookmarks` and `countBookmarks`: live bookmarks of
 /// `item_type` (every type when `None`), ordered by `sort_by` then id, so two
 /// reads of an unchanged vault agree.
 pub fn page(conn: &Connection, query: &PageQuery) -> Result<Page, StorageError> {
     let order = match (query.sort_by, query.descending) {
-        (SortBy::Position, false) => "position ASC, id",
-        (SortBy::Position, true) => "position DESC, id",
-        (SortBy::CreatedAt, false) => "COALESCE(created_at, 0) ASC, id",
-        (SortBy::CreatedAt, true) => "COALESCE(created_at, 0) DESC, id",
+        (SortBy::Position, false) => "b.position ASC, b.id",
+        (SortBy::Position, true) => "b.position DESC, b.id",
+        (SortBy::CreatedAt, false) => "COALESCE(b.created_at, 0) ASC, b.id",
+        (SortBy::CreatedAt, true) => "COALESCE(b.created_at, 0) DESC, b.id",
     };
-    let filter = "deleted_at IS NULL AND (?1 IS NULL OR item_type = ?1)";
+    let filter = "b.deleted_at IS NULL AND (?1 IS NULL OR b.item_type = ?1)";
     let mut statement = conn
-        .prepare(&format!(
-            "SELECT {BOOKMARK_COLUMNS} FROM bookmarks WHERE {filter} \
+        .prepare_cached(&format!(
+            "SELECT b.id, b.item_type, b.item_id, b.position, b.created_at, \
+                    n.id, n.title, n.emoji, ic.icon_color, \
+                    j.id, j.date, \
+                    f.path, \
+                    t.id, t.title, t.tags \
+             FROM bookmarks b \
+             LEFT JOIN notes n ON b.item_type IN ('note', 'journal') \
+                 AND n.id = b.item_id AND n.deleted_at IS NULL \
+             LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id \
+             LEFT JOIN journal_entries j ON b.item_type IN ('note', 'journal') \
+                 AND j.id = b.item_id AND j.deleted_at IS NULL \
+             LEFT JOIN note_files f ON b.item_type IN ('note', 'journal') \
+                 AND f.note_id = b.item_id \
+             LEFT JOIN tasks t ON b.item_type = 'task' \
+                 AND t.id = b.item_id AND t.deleted_at IS NULL \
+             WHERE {filter} \
              ORDER BY {order} LIMIT ?2 OFFSET ?3"
         ))
         .map_err(failed)?;
     let rows = statement
-        .query_map(
-            params![query.item_type, query.limit, query.offset],
-            bookmark,
-        )
+        .query_map(params![query.item_type, query.limit, query.offset], |row| {
+            Ok(PageRow {
+                bookmark: bookmark(row)?,
+                note_id: row.get(5)?,
+                note_title: row.get(6)?,
+                note_emoji: row.get(7)?,
+                note_icon_color: row.get(8)?,
+                journal_id: row.get(9)?,
+                journal_date: row.get(10)?,
+                file_path: row.get(11)?,
+                task_id: row.get(12)?,
+                task_title: row.get(13)?,
+                task_tags: row.get(14)?,
+            })
+        })
         .map_err(failed)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
     let total: u32 = conn
         .query_row(
-            &format!("SELECT count(*) FROM bookmarks WHERE {filter}"),
+            "SELECT count(*) FROM bookmarks WHERE deleted_at IS NULL AND (?1 IS NULL OR item_type = ?1)",
             params![query.item_type],
             |row| row.get(0),
         )
         .map_err(failed)?;
+
+    let mut note_ids: Vec<&str> = Vec::new();
+    let mut seen_note_ids: HashSet<&str> = HashSet::new();
+    for row in &rows {
+        if matches!(row.bookmark.item_type.as_str(), "note" | "journal")
+            && (row.note_id.is_some() || row.journal_id.is_some())
+            && seen_note_ids.insert(row.bookmark.item_id.as_str())
+        {
+            note_ids.push(row.bookmark.item_id.as_str());
+        }
+    }
+    let tags_by_note = note_tags_batch(conn, &note_ids)?;
+
     let mut bookmarks = Vec::with_capacity(rows.len());
     for row in rows {
-        let resolved = resolve(conn, &row.item_type, &row.item_id)?;
-        bookmarks.push((row, resolved));
+        let bmk = row.bookmark;
+        let resolved = match bmk.item_type.as_str() {
+            "note" | "journal" if row.note_id.is_some() || row.journal_id.is_some() => {
+                Some(Resolved {
+                    title: row.note_title.or(row.journal_date).unwrap_or_default(),
+                    path: present(row.file_path),
+                    emoji: present(row.note_emoji),
+                    icon_color: present(row.note_icon_color),
+                    tags: tags_by_note.get(&bmk.item_id).cloned().unwrap_or_default(),
+                })
+            }
+            "task" if row.task_id.is_some() => Some(Resolved {
+                title: row.task_title.unwrap_or_default(),
+                tags: row
+                    .task_tags
+                    .and_then(|tags| serde_json::from_str::<Vec<String>>(&tags).ok())
+                    .unwrap_or_default(),
+                ..Resolved::default()
+            }),
+            "folder" => Some(Resolved {
+                title: bmk
+                    .item_id
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or(&bmk.item_id)
+                    .to_owned(),
+                path: Some(bmk.item_id.clone()),
+                ..Resolved::default()
+            }),
+            "tag" => Some(Resolved {
+                title: bmk.item_id.clone(),
+                ..Resolved::default()
+            }),
+            _ => None,
+        };
+        bookmarks.push((bmk, resolved));
     }
     Ok(Page { bookmarks, total })
+}
+
+fn note_tags_batch(
+    conn: &Connection,
+    note_ids: &[&str],
+) -> Result<HashMap<String, Vec<String>>, StorageError> {
+    if note_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let ids_json = serde_json::to_string(note_ids).map_err(|error| StorageError::Failed {
+        what: error.to_string(),
+    })?;
+    let mut by_note: HashMap<String, Vec<String>> = HashMap::new();
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT note_id, tag FROM note_tags \
+             WHERE note_id IN (SELECT value FROM json_each(?1)) AND deleted_at IS NULL \
+             ORDER BY note_id, position, tag",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![ids_json], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(failed)?;
+    for row in rows {
+        let (note_id, tag) = row.map_err(failed)?;
+        by_note.entry(note_id).or_default().push(tag);
+    }
+    Ok(by_note)
 }
 
 /// The live bookmark `id`.
@@ -390,7 +509,7 @@ pub fn is_bookmarked(
     Ok(!live_ids(conn, item_type, item_id)?.is_empty())
 }
 
-fn live_ids(
+pub fn live_ids(
     conn: &Connection,
     item_type: &str,
     item_id: &str,

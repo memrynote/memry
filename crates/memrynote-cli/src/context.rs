@@ -22,7 +22,7 @@ use memry_desktop::notes::error::{NotesError, kept_is_retryable};
 use memry_desktop::seams::secure_store::{DevicePublicError, read_device_public};
 use memry_desktop::session::{
     HeadlessDomain, HeadlessDomainOpen, HeadlessOpen, HeadlessWriter, HeadlessWriterError,
-    HeadlessWriterOpen, open_headless, open_headless_domain, open_headless_writer,
+    HeadlessWriterOpen, SessionError, open_headless, open_headless_domain, open_headless_writer,
 };
 use memry_desktop::sync::attachments::vault_files::DesktopVaultFiles;
 use memry_desktop::vault::config::{self, ConfigRead};
@@ -94,7 +94,7 @@ pub fn open(vault: &str, deps: &CliDeps) -> Result<VaultContext, CliError> {
     let root = normalize(&deps.cwd.join(vault));
     create_dir(&root)?;
     warn_config(&root);
-    match open_headless(&root).map_err(|error| CliError(error.to_string()))? {
+    match open_headless(&root).map_err(session_error)? {
         HeadlessOpen::Opened(opened) => Ok(VaultContext {
             path: vault.to_owned(),
             root,
@@ -130,7 +130,7 @@ pub fn open_writer(
         )),
         Ok(HeadlessWriterOpen::Refused(refused)) => Err(refusal(refused)),
         Err(HeadlessWriterError::Notes(error)) => Err(notes_error(error)),
-        Err(HeadlessWriterError::Session(error)) => Err(CliError(error.to_string())),
+        Err(HeadlessWriterError::Session(error)) => Err(session_error(error)),
     }
 }
 
@@ -145,7 +145,7 @@ pub fn open_domain(
     let root = normalize(&deps.cwd.join(vault));
     create_dir(&root)?;
     warn_config(&root);
-    match open_headless_domain(&root, device).map_err(|error| CliError(error.to_string()))? {
+    match open_headless_domain(&root, device).map_err(session_error)? {
         HeadlessDomainOpen::Opened(domain) => Ok((
             VaultContext {
                 path: vault.to_owned(),
@@ -158,6 +158,16 @@ pub fn open_domain(
         )),
         HeadlessDomainOpen::Refused(refused) => Err(refusal(refused)),
     }
+}
+
+/// [`open_domain`] for read-only domain commands that only query `data.db` under the published
+/// device identity (e.g. `tasks list|stats|today|overdue|tags`, `inbox list|stats|tags`,
+/// `journal context|properties`) and never touch `index.db`. Checks `device-id.pub` before
+/// creating anything, matching [`open_domain`]'s refusal semantics without opening `index.db`.
+pub fn open_device(vault: &str, deps: &CliDeps) -> Result<(VaultContext, LocalDevice), CliError> {
+    let device = local_device(deps)?;
+    let vault = open(vault, deps)?;
+    Ok((vault, device))
 }
 
 /// The device whose public half the app left in its data folder. Never makes one.
@@ -189,13 +199,26 @@ pub fn notes_error(error: NotesError) -> CliError {
     }
 }
 
-/// The message of a core write's error: [`BUSY`] when the app held the database past its busy
-/// timeout (a sync apply, a reindex batch), the rest as core words it.
+/// The message of a core error: [`BUSY`] when the app held the database past its busy timeout,
+/// [`DAMAGED`] when SQLite reports corruption (`SQLITE_CORRUPT*` / `SQLITE_NOTADB`), the rest
+/// as core words it.
 pub fn storage_error(error: StorageError) -> CliError {
     if error.is_busy() {
         BUSY.into()
+    } else if error.is_corrupt() {
+        DAMAGED.into()
     } else {
         CliError(error.to_string())
+    }
+}
+
+/// The message of a session open error: maps corruption and busy storage errors to [`DAMAGED`]
+/// and [`BUSY`] instead of raw SQLite strings.
+pub fn session_error(error: SessionError) -> CliError {
+    match error {
+        SessionError::Corrupt { .. } => DAMAGED.into(),
+        SessionError::Storage(error) => storage_error(error),
+        error => CliError(error.to_string()),
     }
 }
 
@@ -241,17 +264,16 @@ fn warn_config(root: &Path) {
 /// app pass cut short) can take a minute on a large vault, and the caller waits on this command.
 /// The batches it committed stand, and the next pass (the app's, `vault reindex`, the next write)
 /// goes on after them.
-pub fn index_written(vault: &VaultContext) {
+pub fn index_written(search: &Search) {
     let until = std::time::Instant::now() + INDEX_WRITTEN_FOR;
-    index_written_until(vault, &|| std::time::Instant::now() >= until);
+    index_written_until(search, &|| std::time::Instant::now() >= until);
 }
 
 /// How long a write command spends on the search pass after it.
 const INDEX_WRITTEN_FOR: std::time::Duration = std::time::Duration::from_secs(1);
 
-fn index_written_until(vault: &VaultContext, stop: &dyn Fn() -> bool) {
-    let indexed = (vault.search_keeping_index())
-        .and_then(|search| search.reindex_until(stop, &mut LinkChanges::default()));
+fn index_written_until(search: &Search, stop: &dyn Fn() -> bool) {
+    let indexed = search.reindex_until(stop, &mut LinkChanges::default());
     if let Err(error) = indexed
         && !error.is_busy()
     {
@@ -356,10 +378,9 @@ mod tests {
                     _ => {}
                 }
             }
-            let (vault, _writer) = open_writer("vault", &deps).unwrap();
-            index_written_until(&vault, stop);
-            let search = vault.search_keeping_index().unwrap();
-            search.reindex_counts().unwrap()
+            let (_vault, writer) = open_writer("vault", &deps).unwrap();
+            index_written_until(&writer.open.search, stop);
+            writer.open.search.reindex_counts().unwrap()
         };
 
         let next = pass_then_next(&|| true);
@@ -394,5 +415,32 @@ mod tests {
             .unwrap_err();
 
         assert_eq!(storage_error(held), CliError(BUSY.to_owned()));
+    }
+
+    #[test]
+    fn corrupt_storage_and_session_errors_map_to_damaged() {
+        for err in [
+            StorageError::Corrupt {
+                path: "data.db".to_owned(),
+            },
+            StorageError::Failed {
+                what: "database disk image is malformed".to_owned(),
+            },
+            StorageError::Failed {
+                what: "file is not a database".to_owned(),
+            },
+        ] {
+            assert_eq!(storage_error(err.clone()), CliError(DAMAGED.to_owned()));
+            assert_eq!(
+                session_error(SessionError::Storage(err)),
+                CliError(DAMAGED.to_owned())
+            );
+        }
+        assert_eq!(
+            session_error(SessionError::Corrupt {
+                path: "data.db".to_owned(),
+            }),
+            CliError(DAMAGED.to_owned())
+        );
     }
 }

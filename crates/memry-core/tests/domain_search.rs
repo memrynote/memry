@@ -206,16 +206,13 @@ fn a_second_pass_touches_only_what_moved() {
     let second = reindex(&data, &index, later);
 
     assert!(!second.full, "the watermark was intact");
-    // `old` sits below the watermark and is not read at all. `edge` sits
-    // exactly on it and is re-indexed, which is what the `>=` comparison buys:
-    // a row written in the watermark's own millisecond is done twice rather
-    // than missed once.
-    assert_eq!(second.notes_indexed, 2, "`old` was skipped, `edge` re-done");
-    // The one task also sits on its own watermark, for the same reason.
+    // `old` sits below the watermark and `edge` sits on it unchanged (verified by
+    // its boundary fingerprint), so only `moved` is indexed.
     assert_eq!(
-        second.tasks_indexed, 1,
-        "no task moved; the boundary row re-runs"
+        second.notes_indexed, 1,
+        "`old` and unchanged `edge` were skipped"
     );
+    assert_eq!(second.tasks_indexed, 0, "no task moved");
     assert_eq!(watermark(&index, NOTES_WATERMARK_KEY), Some(later));
 
     assert_eq!(ids(&notes(&data, &index, "Delta")), vec!["moved"]);

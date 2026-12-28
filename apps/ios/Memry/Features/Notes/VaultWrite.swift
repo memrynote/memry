@@ -375,6 +375,7 @@ extension VaultBrowseViewModel {
     /// is only in the outbox until a pass pushes it, so a write that asked for
     /// none waited for the next foreground and was lost with the app (#2893).
     private func wrote() async {
+        markVaultListsStale()
         requestSync?()
         await reload()
     }

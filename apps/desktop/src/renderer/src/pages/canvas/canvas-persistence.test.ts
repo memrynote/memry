@@ -135,6 +135,38 @@ describe('createScenePersister', () => {
     expect(persister.hasPendingChange()).toBe(false)
   })
 
+  it('resolves a lazy lastSavedScene only on first persist and skips it after rebase', async () => {
+    const computeBaseline = vi.fn(() => 'unchanged')
+    const { persister, save } = makePersister({
+      serialize: () => 'unchanged',
+      lastSavedScene: computeBaseline
+    })
+
+    // Creation alone must not compute the baseline.
+    expect(computeBaseline).not.toHaveBeenCalled()
+
+    persister.notifyChange()
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+    expect(computeBaseline).toHaveBeenCalledTimes(1)
+    expect(save).not.toHaveBeenCalled()
+
+    // Second persist reuses the cached baseline without re-running the getter.
+    persister.notifyChange()
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+    expect(computeBaseline).toHaveBeenCalledTimes(1)
+
+    // Rebase before first persist drops the lazy getter entirely.
+    const skippedGetter = vi.fn(() => 'old')
+    const rebased = makePersister({
+      serialize: () => 'from-disk',
+      lastSavedScene: skippedGetter
+    })
+    rebased.persister.rebase('from-disk')
+    await rebased.persister.flush()
+    expect(skippedGetter).not.toHaveBeenCalled()
+    expect(rebased.save).not.toHaveBeenCalled()
+  })
+
   describe('signature gate', () => {
     it('skips the full serialize once the signature is known to match disk', async () => {
       let signature = 'sig-1'

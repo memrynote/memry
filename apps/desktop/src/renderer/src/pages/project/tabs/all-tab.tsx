@@ -1,9 +1,12 @@
-import { useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { useTasksContext } from '@/contexts/tasks'
+import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { useTabViewState } from '@/hooks/use-tab-view-state'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight } from '@/lib/icons'
+import type { ClockFormat } from '@/lib/time-format'
 import { cn } from '@/lib/utils'
+import type { Project } from '@/data/tasks-data'
 import {
   buildAllRows,
   daysLeft,
@@ -18,6 +21,14 @@ import { EventRow } from '../rows/event-row'
 import { NoteRow } from '../rows/note-row'
 import { TaskRow } from '../rows/task-row'
 import type { HubHandlers } from './hub-handlers'
+import {
+  getRootFontScale,
+  HUB_ROW_ESTIMATE_PX,
+  PROJECT_HUB_VIRTUALIZE_THRESHOLD,
+  useHubListKeyboardNav,
+  useProjectHubVirtualizer,
+  type NavigableHubRow
+} from './hub-virtual'
 
 const DUE_SOON_DAYS = 3
 
@@ -83,6 +94,99 @@ const DaysLeft = ({ row, now }: { row: AllRow; now: Date }): React.JSX.Element =
   )
 }
 
+interface AllRowItemProps {
+  row: AllRow
+  isSorted: boolean
+  isCollapsed: boolean
+  now: Date
+  taskProject: Project
+  handlers: HubHandlers
+  clockFormat: ClockFormat
+  ariaSetSize?: number
+  ariaPosInSet?: number
+  onToggleCollapsed: (noteId: string) => void
+}
+
+const AllRowItem = memo(function AllRowItem({
+  row,
+  isSorted,
+  isCollapsed,
+  now,
+  taskProject,
+  handlers,
+  clockFormat,
+  ariaSetSize,
+  ariaPosInSet,
+  onToggleCollapsed
+}: AllRowItemProps): React.JSX.Element {
+  const { t } = useT('tasks')
+  const nested = !isSorted && row.parentNoteId !== null
+  const hasChildren = !isSorted && row.taskSummary !== null
+
+  return (
+    <div
+      data-hub-row-key={row.key}
+      className="flex items-center rounded-md transition-colors duration-150 hover:bg-muted"
+    >
+      {!isSorted ? (
+        <span className={cn('flex w-4 shrink-0 justify-center', nested && 'ms-4')}>
+          {hasChildren ? (
+            <button
+              type="button"
+              aria-expanded={!isCollapsed}
+              aria-label={t(isCollapsed ? 'projectHub.all.expand' : 'projectHub.all.collapse', {
+                title: row.title
+              })}
+              onClick={() => onToggleCollapsed(row.id)}
+              className="text-muted-foreground/60 hover:text-foreground"
+            >
+              {isCollapsed ? (
+                <ChevronRight className="size-3 rtl:rotate-180" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="size-3" aria-hidden="true" />
+              )}
+            </button>
+          ) : null}
+        </span>
+      ) : null}
+      <div className="min-w-0 flex-1">
+        {row.task ? (
+          <TaskRow
+            task={row.task}
+            project={taskProject}
+            onOpen={handlers.onOpenTask}
+            onStatusChange={handlers.onStatusChange}
+            onPriorityChange={handlers.onPriorityChange}
+            showDue={false}
+            ariaSetSize={ariaSetSize}
+            ariaPosInSet={ariaPosInSet}
+          />
+        ) : row.note ? (
+          <NoteRow
+            note={row.note}
+            onOpen={handlers.onOpenNote}
+            onIconChange={handlers.onNoteIconChange}
+            onColorChange={handlers.onNoteIconColorChange}
+            ariaSetSize={ariaSetSize}
+            ariaPosInSet={ariaPosInSet}
+          />
+        ) : row.event ? (
+          <EventRow
+            event={row.event}
+            onOpen={handlers.onOpenEvent}
+            clockFormat={clockFormat}
+            ariaSetSize={ariaSetSize}
+            ariaPosInSet={ariaPosInSet}
+          />
+        ) : null}
+      </div>
+      <span className="flex w-24 shrink-0 justify-end pe-2 text-[11px]">
+        <DaysLeft row={row} now={now} />
+      </span>
+    </div>
+  )
+})
+
 /**
  * The project's All tab: notes with their tasks under them, loose tasks and events,
  * in the Overview's own rows so every list in the hub reads the same.
@@ -90,54 +194,70 @@ const DaysLeft = ({ row, now }: { row: AllRow; now: Date }): React.JSX.Element =
 export const AllTab = ({ source, showDone, handlers }: AllTabProps): React.JSX.Element => {
   const { t } = useT('tasks')
   const { projects } = useTasksContext()
+  const {
+    settings: { clockFormat }
+  } = useGeneralSettings()
   const [sort, setSort] = useTabViewState<AllSort | null>({
     key: PROJECT_VIEW_STATE_KEYS.allSort,
     defaultValue: null,
     parse: parseAllSort
   })
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
+  const listRef = useRef<HTMLDivElement>(null)
 
   const [now] = useState(() => new Date())
-  const rows = useMemo(() => {
-    const built = buildAllRows({ ...source, now, showDone })
-    return sort
-      ? sortAllRows(built, sort)
-      : built.filter((row) => !collapsed.has(row.parentNoteId ?? ''))
-  }, [source, now, showDone, sort, collapsed])
 
-  const toggleCollapsed = (noteId: string): void =>
+  const builtRows = useMemo(
+    () => buildAllRows({ ...source, now, showDone }),
+    [source, now, showDone]
+  )
+
+  const rows = useMemo(() => {
+    if (sort) return sortAllRows(builtRows, sort)
+    if (collapsed.size === 0) return builtRows
+    return builtRows.filter((row) => !row.parentNoteId || !collapsed.has(row.parentNoteId))
+  }, [builtRows, sort, collapsed])
+
+  const projectById = useMemo(() => {
+    const map = new Map<string, Project>()
+    for (const candidate of projects) map.set(candidate.id, candidate)
+    return map
+  }, [projects])
+
+  const toggleCollapsed = useCallback((noteId: string): void => {
     setCollapsed((current) => {
       const next = new Set(current)
       if (!next.delete(noteId)) next.add(noteId)
       return next
     })
+  }, [])
 
-  const renderRow = (row: AllRow): React.JSX.Element | null => {
-    if (row.task) {
-      const project = projects.find((p) => p.id === row.task?.projectId) ?? source.project
-      return (
-        <TaskRow
-          task={row.task}
-          project={project}
-          onOpen={handlers.onOpenTask}
-          onStatusChange={handlers.onStatusChange}
-          onPriorityChange={handlers.onPriorityChange}
-          showDue={false}
-        />
-      )
-    }
-    if (row.note) {
-      return (
-        <NoteRow
-          note={row.note}
-          onOpen={handlers.onOpenNote}
-          onIconChange={handlers.onNoteIconChange}
-          onColorChange={handlers.onNoteIconColorChange}
-        />
-      )
-    }
-    return row.event ? <EventRow event={row.event} onOpen={handlers.onOpenEvent} /> : null
-  }
+  const isVirtualized = builtRows.length > PROJECT_HUB_VIRTUALIZE_THRESHOLD
+  const estimatedRowHeight = Math.round(HUB_ROW_ESTIMATE_PX * getRootFontScale())
+  const estimateSize = useCallback(() => estimatedRowHeight, [estimatedRowHeight])
+  const getItemKey = useCallback((index: number) => rows[index]?.key ?? index, [rows])
+
+  const virtualizer = useProjectHubVirtualizer({
+    enabled: isVirtualized,
+    count: rows.length,
+    containerRef: listRef,
+    estimateSize,
+    getItemKey
+  })
+
+  const navigableRows = useMemo<NavigableHubRow[]>(
+    () => rows.map((row, index) => ({ key: row.key, virtualIndex: index })),
+    [rows]
+  )
+
+  useHubListKeyboardNav({
+    containerRef: listRef,
+    items: navigableRows,
+    isVirtualized,
+    virtualizer
+  })
+
+  const isSorted = sort !== null
 
   return (
     <div className="px-4 py-3 pb-6">
@@ -162,46 +282,65 @@ export const AllTab = ({ source, showDone, handlers }: AllTabProps): React.JSX.E
 
       {rows.length === 0 ? (
         <p className="px-2 py-1.5 text-[13px] text-muted-foreground">{t('projectHub.all.empty')}</p>
-      ) : (
-        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- ARIA role kept to preserve existing layout and styling of the element
-        <div role="list" className="space-y-px">
-          {rows.map((row) => {
-            const nested = !sort && row.parentNoteId !== null
-            const hasChildren = !sort && row.taskSummary !== null
+      ) : isVirtualized ? (
+        <div
+          ref={listRef}
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- ARIA role kept to preserve existing layout and styling of the element
+          role="list"
+          data-virtualized="true"
+          className="relative w-full"
+          style={{ height: `${virtualizer.getTotalSize()}px` }}
+        >
+          {virtualizer.getVirtualItems().map((virtualRow) => {
+            const row = rows[virtualRow.index]
+            if (!row) return null
+            const taskProject =
+              (row.task ? projectById.get(row.task.projectId) : undefined) ?? source.project
             return (
               <div
-                key={row.key}
-                className="flex items-center rounded-md transition-colors duration-150 hover:bg-muted"
+                key={virtualRow.key}
+                role="presentation"
+                data-index={virtualRow.index}
+                ref={virtualizer.measureElement}
+                className="absolute start-0 top-0 w-full pb-px"
+                style={{
+                  transform: `translateY(${virtualRow.start - virtualizer.options.scrollMargin}px)`
+                }}
               >
-                {!sort ? (
-                  <span className={cn('flex w-4 shrink-0 justify-center', nested && 'ms-4')}>
-                    {hasChildren ? (
-                      <button
-                        type="button"
-                        aria-expanded={!collapsed.has(row.id)}
-                        aria-label={t(
-                          collapsed.has(row.id)
-                            ? 'projectHub.all.expand'
-                            : 'projectHub.all.collapse',
-                          { title: row.title }
-                        )}
-                        onClick={() => toggleCollapsed(row.id)}
-                        className="text-muted-foreground/60 hover:text-foreground"
-                      >
-                        {collapsed.has(row.id) ? (
-                          <ChevronRight className="size-3 rtl:rotate-180" aria-hidden="true" />
-                        ) : (
-                          <ChevronDown className="size-3" aria-hidden="true" />
-                        )}
-                      </button>
-                    ) : null}
-                  </span>
-                ) : null}
-                <div className="min-w-0 flex-1">{renderRow(row)}</div>
-                <span className="flex w-24 shrink-0 justify-end pe-2 text-[11px]">
-                  <DaysLeft row={row} now={now} />
-                </span>
+                <AllRowItem
+                  row={row}
+                  isSorted={isSorted}
+                  isCollapsed={collapsed.has(row.id)}
+                  now={now}
+                  taskProject={taskProject}
+                  handlers={handlers}
+                  clockFormat={clockFormat}
+                  ariaSetSize={rows.length}
+                  ariaPosInSet={virtualRow.index + 1}
+                  onToggleCollapsed={toggleCollapsed}
+                />
               </div>
+            )
+          })}
+        </div>
+      ) : (
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- ARIA role kept to preserve existing layout and styling of the element
+        <div ref={listRef} role="list" className="space-y-px">
+          {rows.map((row) => {
+            const taskProject =
+              (row.task ? projectById.get(row.task.projectId) : undefined) ?? source.project
+            return (
+              <AllRowItem
+                key={row.key}
+                row={row}
+                isSorted={isSorted}
+                isCollapsed={collapsed.has(row.id)}
+                now={now}
+                taskProject={taskProject}
+                handlers={handlers}
+                clockFormat={clockFormat}
+                onToggleCollapsed={toggleCollapsed}
+              />
             )
           })}
         </div>

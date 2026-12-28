@@ -20,7 +20,7 @@ export type CaptureResponse =
 export type CaptureMode = 'article' | 'selection' | 'screenshot' | 'pdf'
 
 export type PopupMessage =
-  | { type: 'GET_STATUS' }
+  | { type: 'GET_STATUS'; fresh?: boolean }
   | { type: 'PAIR' }
   | { type: 'CAPTURE'; capture: ArticleCapture }
   | { type: 'LAUNCH_AND_CAPTURE'; capture: ArticleCapture }

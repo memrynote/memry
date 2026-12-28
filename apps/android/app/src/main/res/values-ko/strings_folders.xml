@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">이름이 비어 있는 폴더</string>
+    <string name="folders_view_options">보기 옵션</string>
+    <string name="folders_sort_by">정렬 기준</string>
+    <string name="folders_group_by">그룹화 기준</string>
+    <string name="folders_group_none">없음</string>
+    <string name="folders_group_date">날짜</string>
+    <string name="folders_bucket_today">오늘</string>
+    <string name="folders_bucket_yesterday">어제</string>
+    <string name="folders_bucket_previous_week">지난 7일</string>
+    <string name="folders_bucket_previous_month">지난 30일</string>
+    <string name="folders_bucket_older">이전</string>
+    <string name="folders_bucket_undated">날짜 없음</string>
+    <string name="folders_empty_title">이 폴더는 비어 있습니다</string>
+    <string name="folders_empty_body">이 기기에는 노트나 폴더가 없습니다.</string>
+    <string name="folders_missing_title">이 폴더는 이 볼트에 없습니다</string>
+    <string name="folders_missing_body">삭제되었거나 이 기기에 기록이 없을 수 있습니다.</string>
+    <string name="folders_name_field_label">이름</string>
+    <string name="folders_new_inside_place">%1$s 안.</string>
+    <string name="folders_rename_dialog_title">폴더 이름 바꾸기</string>
+    <string name="folders_action_expand_subfolders">하위 폴더 펼치기</string>
+    <string name="folders_action_collapse_subfolders">하위 폴더 접기</string>
+    <string name="folders_action_move_to">폴더 이동 위치</string>
+    <string name="folders_action_delete">폴더 삭제</string>
+    <string name="folders_delete_dialog_title">%1$s 카테고리를 삭제하시겠습니까?</string>
+    <string name="folders_delete_empty_message">이 계정의 모든 기기에서 삭제됩니다.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="other">이 계정의 모든 기기에서 폴더 안의 노트 %1$d개도 함께 삭제됩니다.</item>
+    </plurals>
+</resources>

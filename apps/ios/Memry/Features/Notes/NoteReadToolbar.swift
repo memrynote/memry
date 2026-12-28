@@ -82,7 +82,7 @@ struct NoteReadToolbar: ViewModifier {
                     choosingIcon = false
                     Task {
                         await metadataModel.setIcon(chosen, iconColor: chosenColor)
-                        await model.reload()
+                        await model.reload(refreshVault: true)
                     }
                 }
             }
@@ -152,6 +152,7 @@ struct NoteReadToolbar: ViewModifier {
         let title = current.isEmpty ? "Untitled" : current
         Task {
             if let id = await actions.duplicate(title: "\(title) copy") {
+                NotificationCenter.default.post(name: NoteReadViewModel.vaultChanged, object: nil)
                 open?(NoteRoute(id: id))
             }
         }

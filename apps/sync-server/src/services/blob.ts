@@ -144,10 +144,10 @@ export const deleteBlob = async (storage: R2Bucket, key: string, userId: string)
   await storage.delete(key)
 }
 
+const R2_BULK_DELETE_LIMIT = 1000
+
 /**
- * Delete many objects in ONE R2 call. R2 accepts up to 1000 keys per delete;
- * callers here pass at most one key per pushed item (batch ceiling 100), so no
- * chunking is needed.
+ * Delete many objects in bulk R2 calls (chunked at R2's 1000-key ceiling).
  */
 export const deleteBlobs = async (
   storage: R2Bucket,
@@ -158,7 +158,9 @@ export const deleteBlobs = async (
   for (const key of keys) {
     assertKeyBelongsToUser(key, userId)
   }
-  await storage.delete(keys)
+  for (let i = 0; i < keys.length; i += R2_BULK_DELETE_LIMIT) {
+    await storage.delete(keys.slice(i, i + R2_BULK_DELETE_LIMIT))
+  }
 }
 
 /**

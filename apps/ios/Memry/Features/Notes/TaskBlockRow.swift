@@ -1,4 +1,5 @@
 import MemryCore
+import os
 import SwiftUI
 
 /// A task in a note body, as desktop's row draws it: the status circle, the
@@ -173,13 +174,103 @@ struct TaskBlockRow: View {
 
     /// `Oct 3`, as desktop's row spells a due day. A calendar day, so read
     /// in UTC rather than shifted into the reader's zone.
-    static func dueLabel(_ text: String) -> String? {
-        let parser = DateFormatter()
-        parser.dateFormat = "yyyy-MM-dd"
-        parser.timeZone = TimeZone(secondsFromGMT: 0)
-        guard let date = parser.date(from: String(text.prefix(10))) else { return nil }
-        var style = Date.FormatStyle().month(.abbreviated).day()
-        style.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
-        return date.formatted(style)
+    nonisolated static func dueLabel(_ text: String) -> String? {
+        dueLabel(text, locale: .current, calendar: .current)
+    }
+
+    /// Locale- and calendar-parameterized entry point shared by `dueLabel(_:)`
+    /// and unit tests verifying formatting parity across locales and calendars.
+    nonisolated static func dueLabel(_ text: String, locale: Locale, calendar: Calendar) -> String? {
+        guard let civil = DueLabelCache.parsePrefix(text) else { return nil }
+        return DueLabelCache.shared.format(
+            civil: civil,
+            locale: locale,
+            calendar: calendar
+        )
+    }
+}
+
+private final class DueLabelCache: @unchecked Sendable {
+    static let shared = DueLabelCache()
+
+    struct CivilDay {
+        let year: Int
+        let month: Int
+        let day: Int
+    }
+
+    @inline(__always)
+    static func parsePrefix(_ text: String) -> CivilDay? {
+        let prefix = text.prefix(10)
+        let utf8 = prefix.utf8
+        guard utf8.count == 10 else { return nil }
+        var index = utf8.startIndex
+        @inline(__always) func digits(_ count: Int) -> Int? {
+            var value = 0
+            for _ in 0 ..< count {
+                let byte = utf8[index]
+                guard byte >= 48, byte <= 57 else { return nil }
+                index = utf8.index(after: index)
+                value = value * 10 + Int(byte - 48)
+            }
+            return value
+        }
+        guard let year = digits(4), year >= 1, utf8[index] == 45 else { return nil }
+        index = utf8.index(after: index)
+        guard let month = digits(2), (1 ... 12).contains(month), utf8[index] == 45 else { return nil }
+        index = utf8.index(after: index)
+        guard let day = digits(2),
+              day >= 1,
+              day <= CalendarDates.daysInMonth(year: year, month: month)
+        else { return nil }
+        return CivilDay(year: year, month: month, day: day)
+    }
+
+    private struct CacheState {
+        var localeIdentifier = ""
+        var calendarIdentifier: Calendar.Identifier = .gregorian
+        var style: Date.FormatStyle?
+        var gregorianDays: [String?] = []
+        var nonGregorianDays: [Int: String] = [:]
+
+        mutating func ensureStyle(locale: Locale, calendar: Calendar) -> Date.FormatStyle {
+            let locId = locale.identifier
+            let calId = calendar.identifier
+            if let style, localeIdentifier == locId, calendarIdentifier == calId {
+                return style
+            }
+            localeIdentifier = locId
+            calendarIdentifier = calId
+            var next = Date.FormatStyle(locale: locale, calendar: calendar).month(.abbreviated).day()
+            next.timeZone = .gmt
+            style = next
+            gregorianDays = calId == .gregorian ? [String?](repeating: nil, count: 12 * 32) : []
+            nonGregorianDays.removeAll(keepingCapacity: true)
+            return next
+        }
+    }
+
+    private let lock = OSAllocatedUnfairLock(initialState: CacheState())
+
+    func format(civil: CivilDay, locale: Locale, calendar: Calendar) -> String {
+        lock.withLock { state in
+            let style = state.ensureStyle(locale: locale, calendar: calendar)
+            if calendar.identifier == .gregorian {
+                let slot = (civil.month - 1) * 32 + civil.day
+                if let cached = state.gregorianDays[slot] { return cached }
+                let dayIndex = CalendarDates.dayIndex(year: 2024, month: civil.month, day: civil.day)
+                let formatted = style.format(CalendarDates.utcMidnight(dayIndex: dayIndex))
+                state.gregorianDays[slot] = formatted
+                return formatted
+            }
+            let dayIndex = CalendarDates.dayIndex(year: civil.year, month: civil.month, day: civil.day)
+            if let cached = state.nonGregorianDays[dayIndex] { return cached }
+            if state.nonGregorianDays.count >= 512 {
+                state.nonGregorianDays.removeAll(keepingCapacity: true)
+            }
+            let formatted = style.format(CalendarDates.utcMidnight(dayIndex: dayIndex))
+            state.nonGregorianDays[dayIndex] = formatted
+            return formatted
+        }
     }
 }
