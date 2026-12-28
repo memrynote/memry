@@ -41,6 +41,8 @@ overrides:
   # Two copies put both diagram graphs in each renderer build, and the Tauri
   # build then ran out of its 4 GB CI heap (#4408).
   mermaid: 11.17.2
+  # Keep the transitive math renderers off the vulnerable 0.16 line (GHSA-238p-pmpm-9mq7).
+  katex: 0.18.10
   # One yaml for every vite peer variant; @wdio/native-utils needs ^2.9.1 (#3520).
   yaml: '>=2.9.1'
   tsx: '4.21.0'

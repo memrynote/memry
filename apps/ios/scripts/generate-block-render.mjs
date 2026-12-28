@@ -1,6 +1,5 @@
-// Copies KaTeX and mermaid into apps/ios/Memry/Resources/BlockRender.bundle,
-// the page the shared block renderer loads (BlockWebRenderer.swift). Both come
-// from the copies desktop resolves, so iOS typesets with the same versions.
+// Builds the KaTeX and Mermaid assets for BlockRender.bundle, the page
+// BlockWebRenderer.swift loads, from the dependencies desktop resolves.
 //
 //   node apps/ios/scripts/generate-block-render.mjs
 import { createRequire } from 'node:module'
@@ -10,6 +9,7 @@ import path from 'node:path'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const desktop = createRequire(path.join(root, 'apps/desktop/package.json'))
+const esbuild = createRequire(desktop.resolve('vite/package.json'))('esbuild')
 const katex = path.dirname(desktop.resolve('katex/package.json'))
 const streamdown = createRequire(
   path.join(root, 'apps/desktop/node_modules/@streamdown/mermaid/package.json')
@@ -28,7 +28,19 @@ const fonts = readdirSync(path.join(katex, 'dist/fonts')).filter((name) => name.
 for (const font of fonts) {
   copyFileSync(path.join(katex, 'dist/fonts', font), path.join(out, 'vendor/fonts', font))
 }
-copyFileSync(path.join(mermaid, 'dist/mermaid.min.js'), path.join(out, 'vendor/mermaid.min.js'))
+// Mermaid's prebuilt script embeds its own KaTeX and ignores the workspace override.
+await esbuild.build({
+  stdin: {
+    contents: `import mermaid from ${JSON.stringify(streamdown.resolve('mermaid'))}; window.mermaid = mermaid;`,
+    resolveDir: root
+  },
+  bundle: true,
+  minify: true,
+  format: 'iife',
+  target: 'safari17',
+  legalComments: 'none',
+  outfile: path.join(out, 'vendor/mermaid.min.js')
+})
 copyFileSync(path.join(mermaid, 'LICENSE'), path.join(out, 'vendor/mermaid.LICENSE'))
 
 const version = (dir) => desktop(path.join(dir, 'package.json')).version
