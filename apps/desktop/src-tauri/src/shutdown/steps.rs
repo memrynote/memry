@@ -100,10 +100,15 @@ pub fn register(app: &AppHandle<Wry>) -> Result<(), CommandError> {
 /// Renderer edits still sitting in an editor reach main. Every window is asked at once.
 async fn flush_windows(app: AppHandle<Wry>, deadline: Deadline) -> Result<(), String> {
     crate::flush::flush_app_windows(&app, deadline).await;
+    Ok(())
+}
+
+async fn close_vault(app: AppHandle<Wry>) -> Result<(), String> {
     // On Windows WebView2 batches `localStorage` commits to LevelDB on a 5 s timer until the
-    // controller closes cleanly. Destroying every open webview right after the flush finishes
-    // triggers `ICoreWebView2Controller::Close()` while the remaining shutdown steps run,
-    // preventing `app.exit(0)` from dropping quit-time tab state writes.
+    // controller closes cleanly. Destroying open webviews here — after `stop-sync-runtime` so an
+    // update's "Installing" screen stays up during shutdown, and before `session.close()` and
+    // `flush-telemetry` — triggers `ICoreWebView2Controller::Close()` while the remaining teardown
+    // runs, preventing `app.exit(0)` from dropping quit-time tab state writes.
     #[cfg(target_os = "windows")]
     for window in app.webview_windows().values() {
         if let Err(error) = window.destroy() {
@@ -114,10 +119,6 @@ async fn flush_windows(app: AppHandle<Wry>, deadline: Deadline) -> Result<(), St
             );
         }
     }
-    Ok(())
-}
-
-async fn close_vault(app: AppHandle<Wry>) -> Result<(), String> {
     // A startup that failed before the vault stage has no session.
     tauri::async_runtime::spawn_blocking(move || match app.try_state::<Session>() {
         Some(session) => session.close(),
