@@ -83,11 +83,10 @@
       content="memrynote social preview with the headline Everything, in one private place."
     />
 
-    <!-- Switzer is the brand face on every page, and the @font-face that declares it lives
+    <!-- Inter is the brand face on every page, and the @font-face that declares it lives
          inside the bundled stylesheet, so without this the request cannot start until that
-         CSS has parsed. 400 sets the body copy and 500 the headings. -->
-    <link rel="preload" as="font" type="font/woff2" href="/fonts/switzer-400.woff2" crossorigin />
-    <link rel="preload" as="font" type="font/woff2" href="/fonts/switzer-500.woff2" crossorigin />
+         CSS has parsed. One variable file covers every weight. -->
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/inter-latin.woff2" crossorigin />
 
     <!-- scripts/prerender.ts drops the first render's image preloads here, ahead of the
          module scripts Vite appends below. -->

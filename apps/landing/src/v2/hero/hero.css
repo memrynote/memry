@@ -77,7 +77,8 @@ html[data-v2-theme='dark'] .hero-room:not([data-night]) .v2-btn-primary {
   font-size: clamp(2.4rem, calc(var(--column) * 0.127), 7rem);
   font-weight: 400;
   line-height: 1.2;
-  letter-spacing: -0.02em;
+  /* Inter needs the tight tracking to keep the second line inside the column. */
+  letter-spacing: -0.04em;
 }
 
 .hero-line {
