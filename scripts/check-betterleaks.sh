@@ -44,19 +44,22 @@ if [[ ! -x $cache/$name ]]; then
 fi
 
 case ${1:-} in
-  --staged) range=(--cached) ;;
-  --changed) range=("${2:?missing scan base}" HEAD) ;;
+  --staged) range=(--cached --) ;;
+  --changed)
+    # Match the Security CI sparse checkout before Git tries to read binary blobs.
+    range=("${2:?missing scan base}" HEAD -- ':(exclude)*.'{gif,jpeg,jpg,mov,mp3,mp4,png,wav,webm})
+    ;;
   *) echo 'Expected --staged or --changed BASE' >&2; exit 2 ;;
 esac
 
-# Never print matched lines: even a redacted match can contain a second secret.
+# Both paths and redacted lines may still contain another credential.
 unset BETTERLEAKS_IGNORE_FILE
-git diff --no-ext-diff --no-textconv --no-color --no-renames --src-prefix=a/ --dst-prefix=b/ "${range[@]}" -- |
+git diff --no-ext-diff --no-textconv --no-color --no-renames --src-prefix=a/ --dst-prefix=b/ "${range[@]}" |
   "$cache/$name" stdin --git-diff --config "$config" --validate=false --analyze=false \
     --no-allow-signatures --redact --no-banner --log-level=error --jsonl |
   node --input-type=module -e '
     import { createInterface } from "node:readline"
     for await (const line of createInterface({ input: process.stdin })) {
       const { finding } = JSON.parse(line)
-      if (finding) console.error("Betterleaks: %s:%s (%s)", finding.location.path, finding.location.start_line, finding.rule_id)
+      if (finding) console.error("Betterleaks: line %s (%s)", finding.location.start_line, finding.rule_id)
     }'

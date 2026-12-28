@@ -22,9 +22,10 @@ test('blocks MCP literals in the index and CI diff without logging values', (t) 
   const context = 'ctx7sk-' + 'a'.repeat(36)
   const playwright = 'ab3D'.repeat(10) + 'aZ1'
   const refs = { header: '${CONTEXT7_API_KEY}', PLAYWRIGHT_MCP_EXTENSION_TOKEN: '${TOKEN}' }
-  const path = join(cwd, 'mcp.json')
+  const filename = 'ctx7sk-' + 'c'.repeat(36) + '.json'
+  const path = join(cwd, filename)
   writeFileSync(path, JSON.stringify(refs, null, 2))
-  git('add', 'mcp.json')
+  git('add', filename)
   const clean = scan('--staged')
   assert.equal(clean.status, 0, clean.stderr)
 
@@ -32,9 +33,11 @@ test('blocks MCP literals in the index and CI diff without logging values', (t) 
     path,
     JSON.stringify({ header: context, PLAYWRIGHT_MCP_EXTENSION_TOKEN: playwright }, null, 2)
   )
-  git('add', 'mcp.json')
+  git('add', filename)
   writeFileSync(path, JSON.stringify(refs))
   const staged = scan('--staged')
+  writeFileSync(join(cwd, 'media.png'), 'media')
+  git('add', 'media.png')
   git(
     '-c',
     'user.name=Test',
@@ -46,12 +49,16 @@ test('blocks MCP literals in the index and CI diff without logging values', (t) 
     '-qm',
     'synthetic credentials'
   )
+  // CI's sparse checkout has the tree entry but not the media blob.
+  const blob = git('rev-parse', 'HEAD:media.png')
+  rmSync(join(cwd, '.git', 'objects', blob.slice(0, 2), blob.slice(2)))
   const changed = scan('--changed', base)
-  for (const result of [changed, staged]) {
+  assert.doesNotMatch(changed.stderr, /fatal:|error:/i)
+  for (const result of [staged, changed]) {
     assert.equal(result.status, 1, result.stderr)
-    assert.match(result.stderr, /mcp\.json:2 \(context7-api-key\)/)
-    assert.match(result.stderr, /mcp\.json:3 \(playwright-mcp-extension-token\)/)
-    for (const value of [context, playwright])
+    assert.match(result.stderr, /2 \(context7-api-key\)/)
+    assert.match(result.stderr, /3 \(playwright-mcp-extension-token\)/)
+    for (const value of [context, playwright, filename])
       assert.ok(!(result.stdout + result.stderr).includes(value))
   }
 })
