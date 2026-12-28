@@ -65,7 +65,8 @@ vi.mock('@/contexts/tasks', () => ({
 
 const openTabMock = vi.fn()
 vi.mock('@/contexts/tabs', () => ({
-  useTabs: () => ({ openTab: openTabMock })
+  useTabs: () => ({ openTab: openTabMock }),
+  useTabActions: () => ({ openTab: openTabMock })
 }))
 
 const openSidebarItemMock = vi.fn()

@@ -8,7 +8,7 @@ import {
 } from '@tanstack/react-virtual'
 import type { PropertyNoteUsage, PropertyUsage } from '@memry/contracts/properties-api'
 import { useT } from '@memry/i18n/renderer'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { useSettingsModal } from '@/contexts/settings-modal-context'
 import { notesService } from '@/services/notes-service'
 import { extractErrorMessage } from '@/lib/ipc-error'
@@ -153,7 +153,7 @@ export function PropertyNotesList({
   typeLabel: string
 }): React.JSX.Element {
   const { t } = useT('settings')
-  const { openTab } = useTabs()
+  const { openTab } = useTabActions()
   const { close: closeSettings } = useSettingsModal()
   const { data, isLoading, error } = useQuery({
     queryKey: propertyUsageKeys.notes(name),

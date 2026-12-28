@@ -6,7 +6,8 @@ import { useRelationNavigation } from './use-relation-navigation'
 const mocks = vi.hoisted(() => ({ openTab: vi.fn() }))
 
 vi.mock('@/contexts/tabs', () => ({
-  useTabs: () => ({ openTab: mocks.openTab })
+  useTabs: () => ({ openTab: mocks.openTab }),
+  useTabActions: () => ({ openTab: mocks.openTab })
 }))
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({ t: (key: string) => key })

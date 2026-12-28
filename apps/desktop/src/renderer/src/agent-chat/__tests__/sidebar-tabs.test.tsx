@@ -27,7 +27,8 @@ vi.mock('@/contexts/tabs', () => ({
   // it outside a tab, where that degrades to no persistence at all.
   useTabActionsOptional: () => null,
   useActiveTab: () => null,
-  useTabs: () => ({ openTab: mockOpenTab })
+  useTabs: () => ({ openTab: mockOpenTab }),
+  useTabActions: () => ({ openTab: mockOpenTab })
 }))
 
 vi.mock('@/contexts/day-panel-context', () => ({

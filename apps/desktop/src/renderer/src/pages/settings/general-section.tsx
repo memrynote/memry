@@ -25,7 +25,7 @@ import { OcrLanguagesRow } from './ocr-languages-row'
 import { ReminderNotificationsGroup } from './reminder-notifications-group'
 import { StickySettingsGroup } from './sticky-settings-group'
 import { useVault } from '@/hooks/use-vault'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { toast } from 'sonner'
 import {
   SettingsHeader,
@@ -73,7 +73,7 @@ export function GeneralSettings() {
     setAutoCheck,
     setAutoDownload
   } = useAppUpdater()
-  const { updateSettings: updateContextSettings } = useTabs()
+  const { updateSettings: updateContextSettings } = useTabActions()
   const { config, updateConfig } = useVault()
   const openIncidentReport = useReportIncident()
 

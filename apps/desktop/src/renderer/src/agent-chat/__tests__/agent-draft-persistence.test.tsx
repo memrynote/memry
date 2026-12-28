@@ -53,7 +53,8 @@ vi.mock('../../../../generated/bindings', async (importOriginal) => {
 vi.mock('@/contexts/tabs', () => ({
   useTabActionsOptional: () => null,
   useActiveTab: () => null,
-  useTabs: () => ({ openTab: vi.fn() })
+  useTabs: () => ({ openTab: vi.fn() }),
+  useTabActions: () => ({ openTab: vi.fn() })
 }))
 
 vi.mock('@/contexts/day-panel-context', () => ({

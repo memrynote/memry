@@ -31,7 +31,10 @@ vi.mock('@/hooks/use-note-similarity', () => ({
 vi.mock('@/hooks/use-feature-flags', () => ({
   useFeatureFlags: () => ({ flags: { spatialCanvas: mocks.spatialCanvas } })
 }))
-vi.mock('@/contexts/tabs', () => ({ useTabs: () => ({ openTab: mocks.openTab }) }))
+vi.mock('@/contexts/tabs', () => ({
+  useTabs: () => ({ openTab: mocks.openTab }),
+  useTabActions: () => ({ openTab: mocks.openTab })
+}))
 vi.mock('@/pages/canvas/canvas-write', () => ({ addItemsToCanvas: mocks.addItemsToCanvas }))
 vi.mock('@/services/canvas-service', () => ({ canvasService: { list: mocks.listCanvases } }))
 vi.mock('@/components/note/content-area/wiki-link', () => ({

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useT } from '@memry/i18n/renderer'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { buildReminderTargetTab } from '@/lib/open-reminder-target'
 import { getVaultSwitchState } from '@/lib/vault-switch-state'
 import { createLogger } from '@/lib/logger'
@@ -13,7 +13,7 @@ const log = createLogger('StickyOpenTarget')
  * reveals this window and forwards the target here.
  */
 export function useStickyOpenTarget(): void {
-  const { openTab } = useTabs()
+  const { openTab } = useTabActions()
   const { t } = useT('inbox')
 
   useEffect(() => {

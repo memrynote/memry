@@ -25,7 +25,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from '@/components/ui/alert-dialog'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { useTabIdentity } from '@/contexts/tabs/tab-identity'
 import { sidebarItemForRow } from '@/lib/folder-row-navigation'
 import { useOpenPage } from '@/hooks/use-open-target'
@@ -165,7 +165,7 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
   const { t: tPhaseF } = useT('notes')
   const { t } = useT('notes')
   const { t: tCommon } = useT('common')
-  const { openTab, closeTab, getActiveTab } = useTabs()
+  const { openTab, closeTab, getActiveTabSnapshot } = useTabActions()
   // Plain opens honour the "clicking a page opens a new tab" preference (#1644).
   const { openPage } = useOpenPage()
   const { openSidebarItem } = useSidebarNavigation()
@@ -1374,7 +1374,7 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
               variant="folder-not-found"
               onGoBack={() => {
                 // Close the current tab
-                const currentTab = getActiveTab()
+                const currentTab = getActiveTabSnapshot()
                 if (currentTab) {
                   closeTab(currentTab.id)
                 }

@@ -11,7 +11,10 @@ const createTemplate = vi.hoisted(() => vi.fn())
 
 vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: toastError } }))
 vi.mock('@memry/i18n/renderer', () => ({ useT: () => ({ t: (key: string) => key }) }))
-vi.mock('@/contexts/tabs', () => ({ useTabs: () => ({ openTab }) }))
+vi.mock('@/contexts/tabs', () => ({
+  useTabs: () => ({ openTab }),
+  useTabActions: () => ({ openTab })
+}))
 vi.mock('@/lib/logger', () => ({
   createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() })
 }))

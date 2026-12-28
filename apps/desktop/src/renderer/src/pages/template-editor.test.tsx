@@ -76,6 +76,14 @@ vi.mock('@/contexts/tabs', () => ({
     setTabEntity,
     registerCloseGuard
   }),
+  useTabActions: () => ({
+    closeTab,
+    openTab,
+    updateTabTitle,
+    setTabModified,
+    setTabEntity,
+    registerCloseGuard
+  }),
   useActiveTab: () => activeTab
 }))
 

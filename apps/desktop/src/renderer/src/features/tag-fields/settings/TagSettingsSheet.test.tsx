@@ -10,7 +10,10 @@ import { TagSettingsSheet } from './TagSettingsSheet'
 const toastMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), warning: vi.fn() }))
 vi.mock('sonner', () => ({ toast: toastMock }))
 
-vi.mock('@/contexts/tabs', () => ({ useTabs: () => ({ openTab: vi.fn() }) }))
+vi.mock('@/contexts/tabs', () => ({
+  useTabs: () => ({ openTab: vi.fn() }),
+  useTabActions: () => ({ openTab: vi.fn() })
+}))
 
 function field(name: string, type: FieldType): ResolvedField {
   return { name, type, definedBy: 'person', relation: null }

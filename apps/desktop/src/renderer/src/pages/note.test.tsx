@@ -369,8 +369,14 @@ vi.mock('@/contexts/tabs', () => {
       setTabDeleted: mocks.setTabDeleted,
       updateTabTitleByEntityId: mocks.updateTabTitleByEntityId
     }),
-    // useOpenPage (wiki/backlink navigation preference) reads openTab from here.
-    useTabActions: () => ({ openTab: mocks.openTab }),
+    // useOpenPage (wiki/backlink navigation preference) and NotePage actions read from here.
+    useTabActions: () => ({
+      openTab: mocks.openTab,
+      closeTab: mocks.closeTab,
+      setTabDeleted: mocks.setTabDeleted,
+      updateTabTitleByEntityId: mocks.updateTabTitleByEntityId,
+      saveTabState: tabActions.saveTabState
+    }),
     useTabActionsOptional: () => tabActions,
     useIsTabActive: (tabId: string, groupId?: string) =>
       tabId === mocks.focusedTab.tabId && groupId === mocks.focusedTab.groupId,

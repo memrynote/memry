@@ -42,6 +42,7 @@ vi.mock('@dnd-kit/core', () => ({
 
 vi.mock('@/contexts/tabs', () => ({
   useTabs: () => ({ dispatch: mocks.dispatch }),
+  useTabActions: () => ({ dispatch: mocks.dispatch }),
   useTabGroup: () => mocks.group
 }))
 

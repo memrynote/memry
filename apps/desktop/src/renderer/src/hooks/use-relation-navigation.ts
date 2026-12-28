@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { useT } from '@memry/i18n/renderer'
 import { toLocalDateKey } from '@/components/calendar/date-utils'
 import { buildMemryHref, tabFromMemryHref } from '@/lib/memry-links'
@@ -63,7 +63,7 @@ function toCalendarFocusDate(startAt: string | undefined): string | null {
  * an unwritten journal day, which opens the empty day.
  */
 export function useRelationNavigation(): (ref: ResolvedRelationRef) => void {
-  const { openTab } = useTabs()
+  const { openTab } = useTabActions()
   const { t } = useT('common')
 
   return useCallback(

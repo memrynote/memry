@@ -18,7 +18,8 @@ const openTab = vi.fn()
 const closeSettings = vi.fn()
 
 vi.mock('@/contexts/tabs', () => ({
-  useTabs: () => ({ openTab })
+  useTabs: () => ({ openTab }),
+  useTabActions: () => ({ openTab })
 }))
 
 vi.mock('@/contexts/settings-modal-context', () => ({

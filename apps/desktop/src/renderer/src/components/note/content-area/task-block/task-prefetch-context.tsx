@@ -17,7 +17,7 @@ import {
   type Task
 } from '@/services/tasks-service'
 import type { TaskParents } from '../hooks/task-block-marquee-indent'
-import { useTasksOptional } from '@/contexts/tasks'
+import { useTaskProjectDefinitionsOptional } from '@/contexts/tasks'
 import { loadNoteProjectIds, resolveNoteTaskProjectId } from '@/lib/note-task-project'
 import { createLogger } from '@/lib/logger'
 import { ACTIVE_TASK_REMINDERS, useReminders } from '@/hooks/use-reminders'
@@ -100,7 +100,7 @@ export function TaskPrefetchProvider({
   const [status, setStatus] = useState<'loading' | 'ready'>('loading')
   const [noteProjectIds, setNoteProjectIds] = useState<string[]>(EMPTY_NOTE_PROJECT_IDS)
   const [prevNoteId, setPrevNoteId] = useState(noteId)
-  const tasksCtx = useTasksOptional()
+  const projects = useTaskProjectDefinitionsOptional()
   // A ref so Tab over several rows in one pass reads the parents it just set.
   const parentsRef = useRef<Map<string, string | null>>(new Map())
   const [parentsVersion, setParentsVersion] = useState(0)
@@ -187,7 +187,6 @@ export function TaskPrefetchProvider({
   const { settings: taskSettings, isLoading: taskSettingsLoading } = useTaskPreferences()
   const nestedSubtasks = !taskSettingsLoading && taskSettings.nestedSubtasks
 
-  const projects = tasksCtx?.projects
   const draftProjectId = useMemo(
     () =>
       noteId

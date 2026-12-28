@@ -12,7 +12,10 @@ vi.mock('sonner', () => ({ toast: toastMock }))
 const openTab = vi.hoisted(() => vi.fn())
 const templates = vi.hoisted(() => ({ get: vi.fn(), create: vi.fn(), list: vi.fn() }))
 vi.mock('@/services/templates-service', () => ({ templatesService: templates }))
-vi.mock('@/contexts/tabs', () => ({ useTabs: () => ({ openTab }) }))
+vi.mock('@/contexts/tabs', () => ({
+  useTabs: () => ({ openTab }),
+  useTabActions: () => ({ openTab })
+}))
 
 function resolvedTag(overrides: Partial<ResolvedTag> = {}): ResolvedTag {
   return {

@@ -22,7 +22,10 @@ vi.mock('@memry/i18n/renderer', () => ({
     i18n: { resolvedLanguage: 'en', language: 'en' }
   })
 }))
-vi.mock('@/contexts/tabs', () => ({ useTabs: () => ({ openTab: vi.fn() }) }))
+vi.mock('@/contexts/tabs', () => ({
+  useTabs: () => ({ openTab: vi.fn() }),
+  useTabActions: () => ({ openTab: vi.fn() })
+}))
 vi.mock('@/hooks/use-vault', () => ({
   useVault: () => ({ isIndexing: false, indexBuilt: undefined, indexTotal: undefined })
 }))

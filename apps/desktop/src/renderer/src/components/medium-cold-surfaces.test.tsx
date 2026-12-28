@@ -49,7 +49,8 @@ vi.mock('@/lib/logger', () => ({
 }))
 
 vi.mock('@/contexts/tabs', () => ({
-  useTabs: () => ({ openTab })
+  useTabs: () => ({ openTab }),
+  useTabActions: () => ({ openTab })
 }))
 
 vi.mock('@/hooks/use-reminders', () => ({

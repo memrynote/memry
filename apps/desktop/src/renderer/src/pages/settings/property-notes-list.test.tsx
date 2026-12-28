@@ -16,7 +16,8 @@ vi.mock('@memry/i18n/renderer', () => ({
 }))
 
 vi.mock('@/contexts/tabs', () => ({
-  useTabs: () => ({ openTab })
+  useTabs: () => ({ openTab }),
+  useTabActions: () => ({ openTab })
 }))
 
 vi.mock('@/contexts/settings-modal-context', () => ({
