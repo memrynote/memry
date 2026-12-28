@@ -13,6 +13,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -306,6 +308,87 @@ class BrowseRowsTest {
         comparisons.set(0)
         outline.browseRows(expanded = setOf("a", "b"), sort = BrowseSort.NAME_ASCENDING, nameComparator = counting)
         assertEquals("Switching back to NAME_ASCENDING must hit cache", 0, comparisons.get())
+    }
+
+    @Test
+    fun sortedNotesAndDepthTransitionsReuseSortedNotesWithoutResorting() {
+        val outline =
+            VaultOutline.build(
+                folders = listOf(folder("work", "Work"), folder("work/q1", "Q1", parent = "work")),
+                notes =
+                    listOf(
+                        note("n3", "Note 10", folderPath = "work/q1"),
+                        note("n1", "Note 1", folderPath = "work/q1"),
+                        note("n2", "Note 2", folderPath = "work/q1")
+                    ),
+                nameComparator = cmp
+            )
+        val comparisons = AtomicInteger(0)
+        val counting =
+            Comparator<String> { left, right ->
+                comparisons.incrementAndGet()
+                cmp.compare(left, right)
+            }
+
+        val work = outline.node("work")!!
+        val q1 = outline.node("work/q1")!!
+        assertEquals(
+            listOf("n1", "n2", "n3"),
+            q1.sortedNotes(BrowseSort.NAME_ASCENDING, counting).map { it.id }
+        )
+        assertTrue("Initial sortedNotes call must sort", comparisons.get() > 0)
+
+        comparisons.set(0)
+        val atDepthTwo = outline.browseRows(setOf("work", "work/q1"), BrowseSort.NAME_ASCENDING, counting)
+        assertEquals("NO_DEPTH -> depth 2 must reuse sorted notes without re-sorting", 0, comparisons.get())
+        val depthTwoNotes = atDepthTwo.filter { it.kind is BrowseRow.Kind.Note }
+        assertEquals(listOf("note:n1", "note:n2", "note:n3"), depthTwoNotes.map { it.id })
+        assertEquals(listOf(2, 2, 2), depthTwoNotes.map { it.depth })
+
+        val atDepthOne = work.browseRows(setOf("work/q1"), BrowseSort.NAME_ASCENDING, counting)
+        assertEquals("depth 2 -> depth 1 must reuse sorted notes without re-sorting", 0, comparisons.get())
+        val depthOneNotes = atDepthOne.filter { it.kind is BrowseRow.Kind.Note }
+        assertEquals(listOf("note:n1", "note:n2", "note:n3"), depthOneNotes.map { it.id })
+        assertEquals(listOf(1, 1, 1), depthOneNotes.map { it.depth })
+
+        val backToDepthTwo = outline.browseRows(setOf("work", "work/q1"), BrowseSort.NAME_ASCENDING, counting)
+        assertEquals("depth 1 -> depth 2 must reuse sorted notes without re-sorting", 0, comparisons.get())
+        val backNotes = backToDepthTwo.filter { it.kind is BrowseRow.Kind.Note }
+        assertEquals(listOf("note:n1", "note:n2", "note:n3"), backNotes.map { it.id })
+        assertEquals(listOf(2, 2, 2), backNotes.map { it.depth })
+    }
+
+    @Test
+    fun nameOrderFinderForCachesPerLocaleWithoutEvictionAndOverridesDefaultLocale() {
+        val builtLocales = ArrayList<Locale>()
+        val cache =
+            NameOrder.LocaleComparatorCache { locale ->
+                builtLocales.add(locale)
+                Comparator { left, right ->
+                    val collator = Collator.getInstance(locale)
+                    val primary = collator.compare(left, right)
+                    if (primary != 0) primary else left.compareTo(right)
+                }
+            }
+        val originalLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.US)
+            val usFirst = cache.forLocale(Locale.US)
+            val svFirst = cache.forLocale(Locale.forLanguageTag("sv"))
+            val usSecond = cache.forLocale(Locale.US)
+            assertSame("Interleaved locale lookup must not evict prior locale", usFirst, usSecond)
+            assertNotSame("Distinct locales must hold distinct comparators", usFirst, svFirst)
+            assertEquals(listOf(Locale.US, Locale.forLanguageTag("sv")), builtLocales)
+
+            assertTrue("Explicit sv comparator must override Locale.US default", svFirst.compare("zebra", "äpple") < 0)
+            assertTrue("Explicit US comparator must preserve US order", usFirst.compare("äpple", "zebra") < 0)
+
+            val sv = Locale.forLanguageTag("sv")
+            assertSame(NameOrder.finderFor(sv), NameOrder.resolve(NameOrder.finder, sv))
+            assertSame(cmp, NameOrder.resolve(cmp, sv))
+        } finally {
+            Locale.setDefault(originalLocale)
+        }
     }
 
     @Test

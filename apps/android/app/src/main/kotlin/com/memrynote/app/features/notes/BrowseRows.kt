@@ -58,12 +58,12 @@ enum class BrowseSort(val raw: String, @param:StringRes val labelRes: Int) {
         if (notes.size <= 1) return notes.toList()
         return when (this) {
             NAME_ASCENDING -> {
-                val cmp = resolveNameComparator(nameComparator)
+                val cmp = NameOrder.resolve(nameComparator)
                 notes.sortedWith { a, b -> cmp.compare(a.title, b.title) }
             }
 
             NAME_DESCENDING -> {
-                val cmp = resolveNameComparator(nameComparator)
+                val cmp = NameOrder.resolve(nameComparator)
                 notes.sortedWith { a, b -> cmp.compare(b.title, a.title) }
             }
 
@@ -85,9 +85,6 @@ enum class BrowseSort(val raw: String, @param:StringRes val labelRes: Int) {
         private val byRaw: Map<String, BrowseSort> = entries.associateBy { it.raw }
 
         fun fromRaw(raw: String?): BrowseSort = raw?.let { byRaw[it] } ?: DEFAULT
-
-        private fun resolveNameComparator(nameComparator: Comparator<String>): Comparator<String> =
-            if (nameComparator === NameOrder.finder) NameOrder.finderFor(Locale.getDefault()) else nameComparator
 
         private fun sortByInstant(
             notes: List<NoteSummary>,
@@ -154,8 +151,10 @@ internal class NoteSliceCache(private val notes: List<NoteSummary>) {
         val index = sort.ordinal
         val needsNameOrder = sort.usesNameComparator
         val locale = if (needsNameOrder) Locale.getDefault() else null
+        val effectiveComparator =
+            if (needsNameOrder && locale != null) NameOrder.resolve(nameComparator, locale) else nameComparator
         val existing = array.get(index)
-        return if (existing != null && existing.matches(needsNameOrder, nameComparator, locale)) {
+        return if (existing != null && existing.matches(needsNameOrder, effectiveComparator, locale)) {
             if (existing.hasRowsFor(requiredDepth)) {
                 existing
             } else {
@@ -175,18 +174,20 @@ internal class NoteSliceCache(private val notes: List<NoteSummary>) {
                 if (notes.size <= 1) {
                     notes
                 } else {
-                    Collections.unmodifiableList(sort.sorted(notes, nameComparator))
+                    Collections.unmodifiableList(sort.sorted(notes, effectiveComparator))
                 }
             val rows = if (requiredDepth == NO_DEPTH) null else buildNoteRows(sorted, requiredDepth)
             val created =
                 Entry(
-                    comparator = if (needsNameOrder) nameComparator else null,
+                    comparator = if (needsNameOrder) effectiveComparator else null,
                     locale = locale,
                     notes = sorted,
                     rowsDepth = requiredDepth,
                     rows = rows
                 )
-            array.set(index, created)
+            if (!needsNameOrder || Locale.getDefault() == locale) {
+                array.set(index, created)
+            }
             created
         }
     }

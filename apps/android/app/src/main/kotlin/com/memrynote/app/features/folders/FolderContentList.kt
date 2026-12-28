@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.memrynote.app.R
+import com.memrynote.app.core.text.NameOrder
 import com.memrynote.app.design.EmptyState
 import com.memrynote.app.design.LocalAccentPalette
 import com.memrynote.app.design.LocalMemryDark
@@ -71,10 +72,18 @@ internal fun FolderNodeContent(
     val isDark = LocalMemryDark.current
     val accent = LocalAccentPalette.current
     val locale = LocalLocale.current.platformLocale
-    val childRows = remember(node, expandedSet, sort, locale) { node.browseRows(expanded = expandedSet, sort = sort) }
+    val nameComparator = remember(locale) { NameOrder.finderFor(locale) }
+    val childRows =
+        remember(node, expandedSet, sort, nameComparator) {
+            node.browseRows(expanded = expandedSet, sort = sort, nameComparator = nameComparator)
+        }
     val directNotes =
-        remember(node, sort, grouping, locale) {
-            if (grouping == FolderNoteGrouping.NONE) node.sortedNotes(sort = sort) else emptyList()
+        remember(node, sort, grouping, nameComparator) {
+            if (grouping == FolderNoteGrouping.NONE) {
+                node.sortedNotes(sort = sort, nameComparator = nameComparator)
+            } else {
+                emptyList()
+            }
         }
 
     LazyColumn(

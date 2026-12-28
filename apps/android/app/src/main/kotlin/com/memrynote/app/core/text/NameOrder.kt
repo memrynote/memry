@@ -3,12 +3,16 @@ package com.memrynote.app.core.text
 import android.icu.text.Collator
 import android.icu.text.RuleBasedCollator
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 object NameOrder {
-    private data class CachedFinder(val locale: Locale, val comparator: Comparator<String>)
+    internal class LocaleComparatorCache(private val builder: (Locale) -> Comparator<String>) {
+        private val byLocale = ConcurrentHashMap<Locale, Comparator<String>>()
 
-    @Volatile
-    private var cachedFinder: CachedFinder? = null
+        fun forLocale(locale: Locale): Comparator<String> = byLocale.computeIfAbsent(locale, builder)
+    }
+
+    private val finderCache = LocaleComparatorCache(::buildFinderComparator)
 
     val finder: Comparator<String> =
         Comparator { a, b -> finderFor(Locale.getDefault()).compare(a, b) }
@@ -20,13 +24,10 @@ object NameOrder {
     val naturalJvm: Comparator<String> =
         Comparator { left, right -> compareNatural(left, right) }
 
-    internal fun finderFor(locale: Locale = Locale.getDefault()): Comparator<String> {
-        val current = cachedFinder
-        if (current != null && current.locale == locale) return current.comparator
-        val built = buildFinderComparator(locale)
-        cachedFinder = CachedFinder(locale, built)
-        return built
-    }
+    internal fun finderFor(locale: Locale = Locale.getDefault()): Comparator<String> = finderCache.forLocale(locale)
+
+    internal fun resolve(comparator: Comparator<String>, locale: Locale = Locale.getDefault()): Comparator<String> =
+        if (comparator === finder) finderFor(locale) else comparator
 
     private fun buildFinderComparator(locale: Locale): Comparator<String> {
         val icu =

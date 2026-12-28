@@ -75,17 +75,18 @@ data class VaultOutline(
             notes: List<NoteSummary>,
             nameComparator: Comparator<String> = NameOrder.finder
         ): VaultOutline {
+            val resolvedComparator = NameOrder.resolve(nameComparator)
             val combined = folders + derivedFolders(configured = folders, notes = notes)
             val index = FolderIndex(combined)
             val placement = NotePlacement(notes = notes, configured = index.paths)
             val visited = HashSet<String>()
             val roots = ArrayList<FolderNode>()
-            for (path in sortedByTitle(index.rootPaths, index, nameComparator)) {
-                buildNode(path, index, placement, visited, nameComparator)?.let(roots::add)
+            for (path in sortedByTitle(index.rootPaths, index, resolvedComparator)) {
+                buildNode(path, index, placement, visited, resolvedComparator)?.let(roots::add)
             }
             for (path in index.order) {
                 if (path !in visited) {
-                    buildNode(path, index, placement, visited, nameComparator)?.let(roots::add)
+                    buildNode(path, index, placement, visited, resolvedComparator)?.let(roots::add)
                 }
             }
             return VaultOutline(
