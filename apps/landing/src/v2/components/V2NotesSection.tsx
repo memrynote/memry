@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { GRAPH_EDGES, GRAPH_NODES } from '../data/landing-v2-data'
 import type { DemoSceneId, GraphNode, GraphNodeKind } from '../types'
 import { V2NotesCanvasTile } from './V2NotesCanvasTile'
-import { BentoTile, ChapterHeading, DemoJumpButton, RailChapter } from './V2Primitives'
+import { BentoTile, FeatureIntro, DemoJumpButton, RailChapter } from './V2Primitives'
 
 type WikilinkOption = {
   readonly id: string
@@ -140,11 +140,7 @@ function WikilinkEditorTile() {
   const showMenu = insertedLink === null && typedText.startsWith('[[')
 
   return (
-    <BentoTile
-      title="Link as you type."
-      description="Type [[ and pick a note. Backlinks write themselves, both ways."
-      titleMaxWidthClass="lg:max-w-[470px]"
-    >
+    <BentoTile tone="blue" title="Links and backlinks">
       <div
         onMouseEnter={() => {
           pausedRef.current = true
@@ -310,10 +306,7 @@ function WikilinkEditorTile() {
 
 function PropertiesTile() {
   return (
-    <BentoTile
-      title="Properties that work."
-      description="Status, project, dates and relations, listed live by a View block."
-    >
+    <BentoTile tone="green" title="Note properties">
       <div className="v2-obj v2-font-ui flex flex-col px-4 py-3">
         {PROPERTY_ROWS.map((row) => (
           <div key={row.label} className="flex h-[36px] shrink-0 items-center gap-[10px]">
@@ -410,10 +403,7 @@ function GraphTile() {
   const activeNeighbors = activeId ? (GRAPH_NEIGHBORS.get(activeId) ?? null) : null
 
   return (
-    <BentoTile
-      title="See what connects."
-      description="Notes, journal days, tasks and tags in one graph you can edit."
-    >
+    <BentoTile tone="violet" title="Graph view">
       <div className="v2-obj v2-font-ui flex flex-col items-center pb-1 pt-[10px]">
         <div className="relative aspect-[310/280] w-full max-w-[292px]">
           <svg viewBox="0 0 310 280" aria-hidden="true" className="h-full w-full overflow-visible">
@@ -522,7 +512,12 @@ function GraphTile() {
 export function V2NotesSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoSceneId) => void }) {
   return (
     <RailChapter id="v2-notes">
-      <ChapterHeading line1="Write in plain files." line2="Think in links." />
+      <FeatureIntro
+        name="Write"
+        title="Notes that link both ways."
+        description="Type [[ and pick a note without leaving the page."
+        to="/features/notes"
+      />
       <div className="flex w-full max-w-[1080px] flex-col gap-[18px]">
         <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-[714fr_348fr]">
           <WikilinkEditorTile />
@@ -533,7 +528,7 @@ export function V2NotesSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoSce
           <V2NotesCanvasTile />
         </div>
       </div>
-      <DemoJumpButton label="Open a note in the demo" scene="notes" onJump={onJumpToDemo} />
+      <DemoJumpButton scene="notes" onJump={onJumpToDemo} />
     </RailChapter>
   )
 }

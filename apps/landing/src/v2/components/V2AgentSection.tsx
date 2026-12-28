@@ -1,7 +1,9 @@
 import { useCallback, useRef, useState, type RefObject, type SyntheticEvent } from 'react'
+import { scrollToLandingTarget } from '@/lib/smooth-scroll'
 import { AGENT_THREADS } from '../data/landing-v2-data'
-import type { AgentThreadId, AgentThreadSpec, DemoSceneId } from '../types'
-import { BentoTile, ChapterHeading, DemoJumpButton, RailChapter } from './V2Primitives'
+import { useFraming } from '../hero/use-framing'
+import type { AgentThreadSpec, DemoSceneId } from '../types'
+import { BentoTile, FeatureIntro, DemoJumpButton, RailChapter } from './V2Primitives'
 
 type ApprovalDecision = 'pending' | 'allowed' | 'rejected'
 
@@ -99,16 +101,15 @@ function ClaudeLogoMark({ size }: { size: number }) {
 }
 
 export function V2AgentSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoSceneId) => void }) {
+  const framing = useFraming()
   const timersRef = useRef<number[]>([])
   const hasStartedRef = useRef(false)
 
-  const [activeThreadId, setActiveThreadId] = useState<AgentThreadId>('lisbon')
+  const [activeThread, setActiveThread] = useState(AGENT_THREADS[0])
   const [streamStep, setStreamStep] = useState(0)
   const [decision, setDecision] = useState<ApprovalDecision>('pending')
   const [promptDraft, setPromptDraft] = useState('')
 
-  const activeThread: AgentThreadSpec =
-    AGENT_THREADS.find((thread) => thread.id === activeThreadId) ?? AGENT_THREADS[0]
   const totalSteps = activeThread.tools.length + 1
 
   const windowRef = useCallback((node: HTMLDivElement | null) => {
@@ -151,16 +152,17 @@ export function V2AgentSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoSce
 
   const handleSelectThread = (thread: AgentThreadSpec) => {
     hasStartedRef.current = true
-    setActiveThreadId(thread.id)
+    setActiveThread(thread)
     setDecision('pending')
     scheduleThreadStream(thread.tools.length + 1, timersRef, setStreamStep)
   }
 
-  const handleReplay = () => {
-    hasStartedRef.current = true
-    setDecision('pending')
-    scheduleThreadStream(totalSteps, timersRef, setStreamStep)
+  const replayLisbon = () => {
+    handleSelectThread(AGENT_THREADS[0])
+    scrollToLandingTarget('#agent-conversation')
   }
+
+  const handleReplay = () => handleSelectThread(activeThread)
 
   const handlePromptSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -181,11 +183,17 @@ export function V2AgentSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoSce
 
   return (
     <RailChapter id="v2-agent">
-      <ChapterHeading line1="Put your AI to work." line2="(you already pay for it)" />
+      <FeatureIntro
+        name="Ask"
+        title="Turn your notes into a plan."
+        description="Your AI can build a three-day itinerary from places you’ve saved."
+        to="/features/ai-agent"
+      />
 
       <div className="grid w-full max-w-[1080px] grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="flex min-w-0 rounded-[28px] bg-[var(--v2-tile)] p-2.5 sm:p-3.5 lg:col-span-2">
           <div
+            id="agent-conversation"
             ref={windowRef}
             className="v2-obj flex min-h-[540px] min-w-0 flex-1 flex-col overflow-hidden !rounded-[20px] lg:h-[540px]"
           >
@@ -503,12 +511,7 @@ export function V2AgentSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoSce
           </div>
         </div>
 
-        <BentoTile
-          title="Use the login you have."
-          description="It finds the agent CLIs on your machine, or a local model. No API key to paste."
-          titleMaxWidthClass="max-w-[292px]"
-          className="gap-6"
-        >
+        <BentoTile title="Choose your AI">
           <div className="flex flex-col gap-[7px]">
             {RUNTIME_ENTRIES.map((runtime) => (
               <div
@@ -572,7 +575,7 @@ export function V2AgentSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoSce
         </BentoTile>
       </div>
 
-      <DemoJumpButton label="Ask the agent in the demo" scene="agent" onJump={onJumpToDemo} />
+      <DemoJumpButton scene="agent" onJump={framing === 'pocket' ? replayLisbon : onJumpToDemo} />
     </RailChapter>
   )
 }

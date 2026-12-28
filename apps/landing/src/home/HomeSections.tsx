@@ -4,7 +4,7 @@ import { V2FinalCta, V2FounderSignoff } from '@/v2/components/V2ClosingSections'
 import { FeatureToggleDemo, ImportWheelTile, VaultCoreTiles } from '@/v2/components/V2OwnTiles'
 import {
   ChapterHeading,
-  ChapterMoreLink,
+  FeatureIntro,
   DemoJumpButton,
   RailChapter
 } from '@/v2/components/V2Primitives'
@@ -14,7 +14,7 @@ import { heroTestimonial } from '@/v2/data/testimonials'
 export function HomeHeroQuote() {
   const { source, quote } = heroTestimonial
   return (
-    <figure className="mx-auto flex w-full max-w-[860px] flex-col items-center gap-5 px-5 pt-16 text-center sm:px-6 sm:pt-20 lg:pt-24">
+    <figure className="hero-quote mx-auto flex w-full max-w-[860px] flex-col items-center gap-5 px-5 pt-16 text-center sm:px-6 sm:pt-20 lg:pt-24">
       <blockquote className="text-[clamp(1.25rem,2.2vw,1.75rem)] leading-[1.4] font-medium tracking-[-0.025em] text-balance text-[var(--v2-ink-soft)] [&_strong]:font-medium [&_strong]:text-[var(--v2-ink)]">
         “{quote}”
       </blockquote>
@@ -35,18 +35,18 @@ export function HomeHeroQuote() {
 export function HomeInboxSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoSceneId) => void }) {
   return (
     <RailChapter id="v2-inbox">
-      <ChapterHeading line1="Catch it now." line2="File it in one keystroke." />
+      <FeatureIntro
+        name="Capture"
+        title="Save it now. Sort it later."
+        description="Send links, voice notes and web clips to one inbox."
+        to="/features/inbox"
+      />
       <V2CaptureMarquee />
       <div className="grid w-full max-w-[1080px] grid-cols-1 gap-[18px] pt-10 lg:grid-cols-2">
         <FolderSuggestionsTile />
         <ConvertTargetTile />
       </div>
-      <DemoJumpButton
-        label="Open the inbox in the demo"
-        scene="inbox"
-        onJump={onJumpToDemo}
-        more={{ to: '/features/inbox', label: 'More on the inbox' }}
-      />
+      <DemoJumpButton scene="inbox" onJump={onJumpToDemo} />
     </RailChapter>
   )
 }
@@ -54,12 +54,14 @@ export function HomeInboxSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoS
 export function HomeVaultSection() {
   return (
     <RailChapter id="v2-vault">
-      <ChapterHeading line1="Your vault lives" line2="on your device." />
+      <FeatureIntro
+        name="Protect"
+        title="Your notes live on your device."
+        description="If you turn on sync, your device encrypts each note before sending it."
+        to="/security"
+      />
       <div className="w-full max-w-[1080px]">
         <VaultCoreTiles />
-      </div>
-      <div className="pt-9 lg:pt-[52px]">
-        <ChapterMoreLink to="/security" label="How the encryption works" />
       </div>
     </RailChapter>
   )

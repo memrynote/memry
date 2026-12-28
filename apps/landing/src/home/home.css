@@ -1,8 +1,75 @@
 /* The home page sets its chapters closer together than the feature pages do. Unlayered, so it wins over the v2 utilities. */
 .home-root .v2-chapter-body {
-  padding-block: clamp(4rem, 7vw, 6rem);
+  --chapter-space: clamp(4rem, 7vw, 6rem);
+  padding-block: var(--chapter-space);
 }
 
 .home-root .v2-chapter-heading {
   padding-bottom: clamp(2.5rem, 4.5vw, 4rem);
+}
+
+#v2-inbox {
+  --print-tone: var(--v2-word-blue);
+}
+
+#v2-vault {
+  --print-tone: var(--v2-word-green);
+}
+
+#v2-plan {
+  --print-tone: color-mix(in oklch, var(--v2-word-orange) 50%, hsl(var(--v2-color-5)));
+}
+
+#v2-journal {
+  --print-tone: var(--v2-word-red);
+}
+
+#v2-agent {
+  --print-tone: var(--v2-word-violet);
+}
+
+#v2-notes [data-tone] {
+  --print-tone: var(--v2-word);
+  --print-opacity: 0.56;
+}
+
+#v2-notes [data-tone],
+:is(#v2-inbox, #v2-vault, #v2-plan, #v2-journal, #v2-agent) .v2-chapter-body {
+  position: relative;
+  isolation: isolate;
+  background-color: color-mix(in oklab, var(--print-tone) 24%, var(--v2-paper));
+  background-image: var(--v2-dot-grid);
+  background-size: 14px 14px;
+
+  &.v2-chapter-body {
+    margin-block: 1.5rem;
+    padding-block: calc(var(--chapter-space) - 1.5rem);
+    border-radius: 36px;
+  }
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    block-size: min(90%, 50rem);
+    border-radius: inherit;
+    z-index: -1;
+    pointer-events: none;
+    background-color: var(--print-tone);
+    mask: url('./paper-print.webp') center / 100% 100% no-repeat;
+    opacity: var(--print-opacity, 0.22);
+  }
+}
+
+#v2-notes :is([data-tone='green'], [data-tone='violet'])::before {
+  transform: scaleX(-1);
+}
+
+html[data-v2-theme='dark'] #v2-notes [data-tone] {
+  --print-opacity: 0.34;
+}
+
+#v2-notes [data-tone] > p {
+  color: var(--v2-ink);
 }

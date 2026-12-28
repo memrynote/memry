@@ -144,7 +144,6 @@
     color 0.25s ease;
 }
 
-.v2-root[data-v2-theme='dark'],
 html[data-v2-theme='dark'] .v2-root {
   color-scheme: dark;
   --v2-paper: #0f0f0e;
@@ -611,7 +610,6 @@ html[data-v2-theme='dark'] .v2-root {
   transform: scale(0.97);
 }
 
-.v2-root[data-v2-theme='dark'] .v2-btn-rainbow,
 html[data-v2-theme='dark'] .v2-root .v2-btn-rainbow {
   color: #121213;
   background-image:

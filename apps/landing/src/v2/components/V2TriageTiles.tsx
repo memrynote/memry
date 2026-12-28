@@ -85,10 +85,7 @@ export function FolderSuggestionsTile() {
   }
 
   return (
-    <BentoTile
-      title="It knows where things go."
-      description="Suggestions come from a model on your device and learn how you file."
-    >
+    <BentoTile title="Folder suggestions">
       <div className="v2-obj v2-font-ui flex flex-col overflow-hidden">
         <div className="flex flex-col gap-2 px-3 py-[14px]">
           <div className="flex items-center justify-between px-[2px] pb-[2px]">
@@ -231,10 +228,7 @@ export function ConvertTargetTile() {
   }
 
   return (
-    <BentoTile
-      title="Turn it into anything."
-      description="One capture becomes a note, a task, an event or a reminder."
-    >
+    <BentoTile title="Turn a capture into a task">
       <div className="v2-obj v2-font-ui flex flex-col overflow-hidden">
         <div className="flex flex-col gap-3 px-3 pb-3 pt-[14px]">
           <fieldset

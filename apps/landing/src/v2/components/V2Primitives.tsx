@@ -102,21 +102,51 @@ export function ChapterHeading({
   )
 }
 
-export function DemoJumpButton({
-  label,
-  scene,
-  onJump,
-  more
+export function FeatureIntro({
+  name,
+  title,
+  description,
+  to
 }: {
-  label: string
-  scene: DemoSceneId
-  onJump: (scene: DemoSceneId) => void
-  more?: { readonly to: string; readonly label: string }
+  name: string
+  title: string
+  description: string
+  to: string
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-3 pt-9 lg:pt-[52px]">
-      <button type="button" onClick={() => onJump(scene)} className="v2-btn v2-btn-ghost v2-btn-sm">
-        <span>{label}</span>
+    <header className="flex flex-col items-center pb-8 text-center text-balance sm:pb-10">
+      <h2 className="text-[clamp(2.75rem,5vw,4rem)] font-medium leading-none tracking-[-0.05em]">
+        {name}
+      </h2>
+      <p className="mt-4 text-[22px] font-medium leading-[1.2] tracking-[-0.03em] sm:text-[28px]">
+        {title}
+      </p>
+      <p className="mt-2 max-w-[34rem] text-base leading-[1.5] text-[color-mix(in_oklab,var(--v2-ink)_78%,var(--v2-paper))] sm:text-[17px]">
+        {description}
+      </p>
+      <Link to={to} aria-label={`Learn more: ${name}`} className="v2-btn v2-btn-ghost mt-5">
+        Learn more
+      </Link>
+    </header>
+  )
+}
+
+export function DemoJumpButton({
+  scene,
+  onJump
+}: {
+  scene: DemoSceneId
+  onJump: (scene: DemoSceneId) => void
+}) {
+  return (
+    <div className="pt-9 lg:pt-[52px]">
+      <button
+        type="button"
+        aria-label={`Try demo: ${scene}`}
+        onClick={() => onJump(scene)}
+        className="v2-btn v2-btn-ghost v2-btn-sm"
+      >
+        Try demo
         <svg
           width="14"
           height="14"
@@ -134,19 +164,7 @@ export function DemoJumpButton({
           />
         </svg>
       </button>
-      {more && <ChapterMoreLink {...more} />}
     </div>
-  )
-}
-
-export function ChapterMoreLink({ to, label }: { to: string; label: string }) {
-  return (
-    <Link
-      to={to}
-      className="rounded-sm text-[14px] font-medium text-[var(--v2-ink-soft)] underline decoration-[var(--v2-rule-strong)] underline-offset-4 transition-colors hover:text-[var(--v2-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
-    >
-      {label}
-    </Link>
   )
 }
 
@@ -159,7 +177,7 @@ export function BentoTile({
   children
 }: {
   title: string
-  description: string
+  description?: string
   titleMaxWidthClass?: string
   tone?: 'violet' | 'blue' | 'orange' | 'green' | 'red' | 'ink'
   className?: string
@@ -173,7 +191,8 @@ export function BentoTile({
       <h3
         className={`text-[19px] font-medium leading-[1.28] tracking-[-0.022em] text-pretty text-[var(--v2-ink)] sm:text-[21px] ${titleMaxWidthClass}`}
       >
-        {title} <span className="text-[var(--v2-ink-soft)]">{description}</span>
+        {title}
+        {description && <span className="text-[var(--v2-ink-soft)]"> {description}</span>}
       </h3>
       {children}
     </div>

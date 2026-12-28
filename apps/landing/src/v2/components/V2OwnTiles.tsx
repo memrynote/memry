@@ -396,11 +396,7 @@ function CiphertextCardContent() {
 export function VaultCoreTiles() {
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-      <BentoTile
-        tone="blue"
-        title="Files in a folder."
-        description="Plain Markdown you can open in any editor, back up, or take with you."
-      >
+      <BentoTile tone="blue" title="Plain Markdown files">
         <div className="mt-6 flex min-h-0 flex-1 flex-col justify-end">
           <div className="v2-obj overflow-hidden">
             <div className="relative flex h-10 items-center justify-center border-b border-[var(--v2-rule)] px-4 text-[13px] text-[var(--v2-ink-soft)]">
@@ -471,19 +467,11 @@ export function VaultCoreTiles() {
         </div>
       </BentoTile>
 
-      <BentoTile
-        tone="orange"
-        title="Encrypted before it leaves."
-        description="The sync server stores ciphertext. It never sees a word you wrote."
-      >
+      <BentoTile tone="orange" title="End-to-end encrypted sync">
         <CiphertextCardContent />
       </BentoTile>
 
-      <BentoTile
-        tone="green"
-        title="No account to start."
-        description="The free app runs on your device. No email, no sign up."
-      >
+      <BentoTile tone="green" title="Start without an account">
         <div className="mt-6 flex min-h-0 flex-1 flex-col justify-end">
           <div className="v2-obj p-4">
             <p className="flex items-center gap-1.5 text-[13px] text-[var(--v2-ink-soft)]">

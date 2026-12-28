@@ -216,6 +216,66 @@ html[data-v2-theme='dark'] .hero-room:not([data-night]) .v2-btn-primary {
   outline: 2px solid currentColor;
 }
 
+/* Leave the quote in the first viewport. Crop the space below the day controls
+   before shortening the room, so the monitor and its zoom target stay aligned. */
+@media (min-width: 640px) and (orientation: landscape) {
+  .home-root {
+    --quote-gap: clamp(1rem, 25svh - 9rem, 2.5rem);
+    --quote-size: clamp(1rem, 2vw, 1.75rem);
+  }
+
+  .hero-room {
+    --quote-space: calc(var(--quote-gap) + 1.4 * var(--quote-size) + 1.25rem);
+    --trim: clamp(0px, 100vw / var(--duo-aspect) * (1 - var(--duo-ledge)) - 5.5rem, 6rem);
+    height: calc(100svh - 3rem - var(--quote-space) + var(--trim));
+    min-height: max(31.5rem, 46vw);
+    margin-block-end: calc(-1 * var(--trim));
+  }
+
+  .hero-copy {
+    height: calc(100cqh - var(--plate-h) * 0.28);
+  }
+
+  .hero-title {
+    font-size: min(calc(var(--column) * 0.127), 7.8svh, 7rem);
+  }
+
+  .hero-quote {
+    max-width: 67.5rem;
+    padding-block-start: var(--quote-gap);
+  }
+
+  .hero-quote blockquote {
+    font-size: var(--quote-size);
+  }
+
+  @media (max-width: 62rem) {
+    .hero-text,
+    .hero-action {
+      margin-block-start: 1rem;
+    }
+
+    .hero-text {
+      font-size: clamp(0.875rem, 2vw, 1.0625rem);
+    }
+
+    .hero-desk-only {
+      display: none;
+    }
+
+    .hero-action .v2-btn {
+      height: 2.75rem;
+      padding-inline: 1.5vw;
+      font-size: clamp(0.75rem, 1.8vw, 0.9375rem);
+    }
+
+    .hero-note {
+      font-size: 0.8125rem;
+      line-height: 1.4;
+    }
+  }
+}
+
 /* --- tablets held upright: the big screen under the copy, no iPhone --- */
 @media (max-aspect-ratio: 19/20) {
   .hero-room {

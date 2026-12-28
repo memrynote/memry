@@ -1,27 +1,22 @@
 <!doctype html>
-<html lang="en" data-surface="v2">
+<html lang="en" data-surface="v2" data-v2-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light only" />
+    <meta name="color-scheme" content="dark light" />
 
-    <!-- Set the theme before first paint so dark-mode visitors never see the light ground. -->
+    <!-- Apply an explicit light preference before first paint. -->
     <script>
-      ;(function () {
-        var saved = null
-        try {
-          saved = localStorage.getItem('memry-v2-theme')
-        } catch {}
-        document.documentElement.dataset.v2Theme =
-          saved === 'light' || saved === 'dark'
-            ? saved
-            : matchMedia('(prefers-color-scheme: dark)').matches
-              ? 'dark'
-              : 'light'
-      })()
+      try {
+        if (localStorage.getItem('memry-v2-theme') === 'light') {
+          document.documentElement.dataset.v2Theme = 'light'
+        }
+      } catch {
+        // Storage is unavailable; keep the document default.
+      }
     </script>
     <style>
       html[data-surface='v2'],

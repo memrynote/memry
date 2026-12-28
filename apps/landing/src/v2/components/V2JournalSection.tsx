@@ -1,7 +1,7 @@
 import type { DemoSceneId } from '../types'
 import {
   BentoTile,
-  ChapterHeading,
+  FeatureIntro,
   DemoJumpButton,
   RailChapter,
   TaskStatusGlyph
@@ -59,15 +59,16 @@ const ON_THIS_DAY_CARDS: readonly {
 export function V2JournalSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoSceneId) => void }) {
   return (
     <RailChapter id="v2-journal">
-      <ChapterHeading line1="Write today." line2="Find it in five years." />
+      <FeatureIntro
+        name="Reflect"
+        title="What were you doing a year ago?"
+        description="Read past entries alongside today’s journal."
+        to="/features/journal"
+      />
 
       <div className="flex w-full max-w-[1080px] flex-col gap-[18px]">
         <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-[714fr_348fr]">
-          <BentoTile
-            title="A page for every day."
-            description="Today’s schedule and tasks sit beside it, so the day writes half of itself."
-            titleMaxWidthClass="max-w-[620px]"
-          >
+          <BentoTile title="Daily journal">
             <div className="v2-obj flex min-h-[372px] flex-col overflow-hidden lg:flex-row">
               <div className="flex shrink-0 flex-col gap-[10px] px-5 py-4 sm:px-7 sm:py-[18px] lg:w-[430px]">
                 <div className="flex items-center gap-2">
@@ -159,11 +160,7 @@ export function V2JournalSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoS
             </div>
           </BentoTile>
 
-          <BentoTile
-            title="On this day."
-            description="The same date, one, two and three years back."
-            titleMaxWidthClass="max-w-[292px]"
-          >
+          <BentoTile title="On this day">
             <div className="v2-otd-stack flex flex-col gap-[10px]">
               {ON_THIS_DAY_CARDS.map((card) => (
                 <div
@@ -188,12 +185,7 @@ export function V2JournalSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoS
         </div>
       </div>
 
-      <DemoJumpButton
-        label="Open today’s page in the demo"
-        scene="journal"
-        onJump={onJumpToDemo}
-        more={{ to: '/features/journal', label: 'More on the journal' }}
-      />
+      <DemoJumpButton scene="journal" onJump={onJumpToDemo} />
     </RailChapter>
   )
 }

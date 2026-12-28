@@ -229,11 +229,7 @@ export function V2NotesCanvasTile() {
   }
 
   return (
-    <BentoTile
-      title="Think on a canvas."
-      description="Every card is the real note, task or event. Edit it there, it changes everywhere."
-      titleMaxWidthClass="lg:max-w-[470px]"
-    >
+    <BentoTile tone="orange" title="Canvas">
       <div className="relative">
         <div
           onScroll={(event) => {

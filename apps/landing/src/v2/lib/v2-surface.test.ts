@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
+import { runInNewContext } from 'node:vm'
 
 import {
   collectManifestStylesheets,
@@ -38,8 +39,24 @@ describe('v2 surface bootstrap and prerender CSS wiring', () => {
     const indexHtml = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8')
     const v2Css = readFileSync(new URL('../v2.css', import.meta.url), 'utf8')
 
-    assert.ok(indexHtml.includes('<html lang="en" data-surface="v2">'))
-    assert.ok(indexHtml.includes(`localStorage.getItem('${V2_THEME_STORAGE_KEY}')`))
+    const bootstrap = indexHtml.match(/<script>([\s\S]*?)<\/script>/)?.[1]
+    assert.ok(bootstrap)
+    const initialTheme = indexHtml.match(/<html [^>]*data-v2-theme="([^"]+)"/)?.[1]
+    for (const [saved, expected] of [
+      [null, 'dark'],
+      ['light', 'light'],
+      ['dark', 'dark']
+    ]) {
+      const dataset = { v2Theme: initialTheme }
+      runInNewContext(bootstrap, {
+        document: { documentElement: { dataset } },
+        localStorage: { getItem: (key: string) => (key === V2_THEME_STORAGE_KEY ? saved : null) },
+        matchMedia: () => ({ matches: false })
+      })
+      assert.equal(dataset.v2Theme, expected)
+    }
+
+    assert.ok(indexHtml.includes('<html lang="en" data-surface="v2" data-v2-theme="dark">'))
     assert.match(indexHtml, /html\[data-surface='v2'\]/)
     assert.match(indexHtml, /background-image:\s*none/)
     assert.match(v2Css, /html\[data-v2-theme='dark'\]\s+\.v2-root\s*\{/)

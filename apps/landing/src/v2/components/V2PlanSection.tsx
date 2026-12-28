@@ -4,7 +4,7 @@ import type { DemoSceneId, ParsedQuickTask, QuickAddSegment, QuickAddTokenKind }
 import { V2PlanWeekBoard } from './V2PlanWeekBoard'
 import {
   BentoTile,
-  ChapterHeading,
+  FeatureIntro,
   DemoJumpButton,
   PriorityBarsGlyph,
   RailChapter,
@@ -389,47 +389,31 @@ function ProjectHubCard() {
 export function V2PlanSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoSceneId) => void }) {
   return (
     <RailChapter id="v2-plan">
-      <ChapterHeading line1="Plan the week," line2="then go live it." />
+      <FeatureIntro
+        name="Plan"
+        title="See what fits this week."
+        description="Drag tasks into the gaps between meetings."
+        to="/features/calendar"
+      />
       <div className="flex w-full max-w-[1080px] flex-col gap-[18px]">
         <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-[714fr_348fr]">
-          <BentoTile
-            title="Drag tasks onto days."
-            description="Your tasks and your Google, CalDAV or local calendars share one week."
-            titleMaxWidthClass="max-w-[620px]"
-          >
+          <BentoTile title="Weekly calendar">
             <V2PlanWeekBoard />
           </BentoTile>
-          <BentoTile
-            title="Today, already sorted."
-            description="Overdue, today and tomorrow, each in its place. Nothing hides."
-            titleMaxWidthClass="max-w-[292px]"
-          >
+          <BentoTile title="Tasks by due date">
             <SortedTasksCard />
           </BentoTile>
         </div>
         <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-2">
-          <BentoTile
-            title="Type it like you say it."
-            description="Dates, priority, project, tags and repeats, parsed as you type."
-            titleMaxWidthClass="max-w-[440px]"
-          >
+          <BentoTile title="Quick add">
             <QuickAddCard />
           </BentoTile>
-          <BentoTile
-            title="Projects hold everything."
-            description="Tasks, notes, files and events for one project, in one hub."
-            titleMaxWidthClass="max-w-[440px]"
-          >
+          <BentoTile title="Project overview">
             <ProjectHubCard />
           </BentoTile>
         </div>
       </div>
-      <DemoJumpButton
-        label="See the week in the demo"
-        scene="calendar"
-        onJump={onJumpToDemo}
-        more={{ to: '/features/calendar', label: 'More on calendar sync' }}
-      />
+      <DemoJumpButton scene="calendar" onJump={onJumpToDemo} />
     </RailChapter>
   )
 }
