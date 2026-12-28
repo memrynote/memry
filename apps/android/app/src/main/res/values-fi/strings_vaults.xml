@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Nimetön holvi</string>
+    <string name="vaults_blank_name">Nimetön holvi</string>
+    <string name="vaults_loading">Etsitään holvejasi</string>
+    <string name="vaults_opening">Avataan %1$s</string>
+    <string name="vaults_choose_title">Valitse holvi</string>
+    <string name="vaults_choose_detail">Tällä tilillä on useampi kuin yksi. Memry avaa valitsemasi tässä laitteessa.</string>
+    <string name="vaults_open_click_label">Avaa tämän holvin tällä laitteella.</string>
+    <string name="vaults_empty_title">Holviasi ei voitu avata</string>
+    <string name="vaults_offline_title">Muodosta internetyhteys ladataksesi holvisi</string>
+    <string name="vaults_offline_detail">Tässä laitteessa ei ole vielä holvia. Memry tarvitsee yhteyden ladatakseen sen ensimmäisellä kerralla.</string>
+    <string name="vaults_unreadable_title">Holvejasi ei voitu ladata</string>
+    <string name="vaults_failed_title">Kohdetta %1$s ei voitu avata</string>
+    <string name="vaults_try_again">Yritä uudelleen</string>
+    <string name="vaults_checking">Tarkistetaan…</string>
+    <string name="vaults_choose_another">Valitse toinen holvi</string>
+    <string name="vaults_session_expired">Istuntosi on vanhentunut.</string>
+    <string name="vaults_sign_in_again">Kirjaudu uudelleen</string>
+    <string name="vaults_removed_detail">Holvi poistettiin tililtäsi. Sen kopio säilyy tällä laitteella.</string>
+    <string name="vaults_removed_dismiss">Sulje</string>
+    <string name="vaults_local_prompt_title">”%1$s” ei ole tililläsi</string>
+    <string name="vaults_local_prompt_detail_named_plan">Tämän laitteen ”%1$s”-holvissa on muistiinpanoja, joita ei ole tililläsi. %2$s-tilauksesi synkronoi %3$s, ja ”%4$s” käyttää sitä jo. Mikään ei poistu tästä laitteesta ennen valintaasi.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">Tämän laitteen ”%1$s”-holvissa on muistiinpanoja, joita ei ole tililläsi. Tilauksesi synkronoi %2$s, ja ”%3$s” käyttää sitä jo. Mikään ei poistu tästä laitteesta ennen valintaasi.</string>
+    <string name="vaults_local_prompt_detail_no_billing">Tämän laitteen ”%1$s”-holvissa on muistiinpanoja, joita ei ole tililläsi. Tilauksessasi ei ole tilaa toiselle synkronoidulle holville. Mikään ei poistu tästä laitteesta ennen valintaasi.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d holvi</item>
+        <item quantity="other">%1$d holvia</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Yhdistä holviin ”%1$s”</string>
+    <string name="vaults_local_prompt_merge_detail">Sen muistiinpanot siirtyvät holviin ”%1$s” ja synkronoituvat muihin laitteisiisi.</string>
+    <string name="vaults_local_prompt_keep">Säilytä tällä laitteella</string>
+    <string name="vaults_local_prompt_keep_detail">Se pysyy täällä eikä synkronoidu. Vaihda siihen holvinvaihtajasta.</string>
+    <string name="vaults_local_prompt_plans">Katso paketit, joissa on enemmän holveja</string>
+    <string name="vaults_local_prompt_not_now">Ei nyt</string>
+    <string name="vaults_local_card_detail">Tämä holvi pysyy tässä laitteessa. %1$s-tilauksesi synkronoi %2$s, ja se on käytössä.</string>
+    <string name="vaults_plans_sheet_title">Tilaukset, joissa on enemmän holveja</string>
+    <string name="vaults_plans_sheet_detail">Hallinnoi tilaustasi Asetuksissa heti kun tilaukset ovat saatavilla tässä versiossa, tai osoitteessa memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Valmis</string>
+</resources>

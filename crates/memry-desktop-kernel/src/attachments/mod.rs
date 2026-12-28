@@ -49,6 +49,7 @@ mod remote;
 mod rename;
 mod resolve;
 mod shared;
+mod stream;
 mod upload;
 
 pub use actions::{AttachmentInfo, AttachmentLocation, existing, list, locate};
@@ -71,6 +72,7 @@ pub use rename::{RenamedAttachment, rename};
 pub(crate) use resolve::resolve_vault_ref;
 pub use resolve::{ResolvedAttachment, resolve};
 pub use shared::{InsertedAttachment, VaultAttachmentEntry, insert_existing, list_vault};
+pub use stream::save_from_reader;
 pub use upload::{CHUNK_BYTES, Ended, MAX_UPLOADS, Uploads};
 
 const SCOPE: &str = "attachments";

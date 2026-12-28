@@ -1398,7 +1398,11 @@
       "description": "Skriver kortare versioner av långa anteckningar med din anslutna agent, så att du kan fälla ihop en anteckning till huvudpunkterna. Körs på den här enheten.",
       "error": "Det gick inte att uppdatera inställningen för att sammanfatta långa anteckningar",
       "failed": "Senaste körningen misslyckades ·",
+      "pausedFailures": "Pausad efter upprepade fel ·",
+      "pausedRateLimit": "Pausad (agentgräns nådd) ·",
+      "pausedBudget": "Pausad (batchgräns nådd) ·",
       "retry": "Försök igen",
+      "resume": "Fortsätt",
       "retryError": "Det gick inte att försöka sammanfatta igen",
       "noAgent": "Ingen agent hittades ·",
       "openProviders": "Open Providers"

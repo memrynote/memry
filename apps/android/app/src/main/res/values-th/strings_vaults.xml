@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">คลังข้อมูลที่ไม่มีชื่อ</string>
+    <string name="vaults_blank_name">คลังข้อมูลที่ไม่มีชื่อ</string>
+    <string name="vaults_loading">กำลังค้นหาคลังข้อมูลของคุณ</string>
+    <string name="vaults_opening">กำลังเปิด %1$s</string>
+    <string name="vaults_choose_title">เลือกคลังข้อมูล</string>
+    <string name="vaults_choose_detail">บัญชีนี้มีมากกว่าหนึ่งรายการ Memry จะเปิดรายการที่คุณเลือกบนอุปกรณ์นี้</string>
+    <string name="vaults_open_click_label">เปิดคลังข้อมูลนี้บนอุปกรณ์นี้</string>
+    <string name="vaults_empty_title">เปิดคลังข้อมูลของคุณไม่ได้</string>
+    <string name="vaults_offline_title">เชื่อมต่ออินเทอร์เน็ตเพื่อโหลดคลังข้อมูลของคุณ</string>
+    <string name="vaults_offline_detail">อุปกรณ์นี้ยังไม่มีคลังข้อมูล Memry ต้องมีการเชื่อมต่อเพื่อดาวน์โหลดในครั้งแรก</string>
+    <string name="vaults_unreadable_title">โหลดคลังข้อมูลของคุณไม่ได้</string>
+    <string name="vaults_failed_title">เปิด %1$s ไม่ได้</string>
+    <string name="vaults_try_again">ลองอีกครั้ง</string>
+    <string name="vaults_checking">กำลังตรวจสอบ…</string>
+    <string name="vaults_choose_another">เลือกคลังข้อมูลอื่น</string>
+    <string name="vaults_session_expired">เซสชันของคุณหมดอายุแล้ว</string>
+    <string name="vaults_sign_in_again">ลงชื่อเข้าใช้อีกครั้ง</string>
+    <string name="vaults_removed_detail">คลังข้อมูลนั้นถูกลบออกจากบัญชีของคุณแล้ว สำเนายังอยู่บนอุปกรณ์นี้</string>
+    <string name="vaults_removed_dismiss">ปิด</string>
+    <string name="vaults_local_prompt_title">“%1$s” ไม่อยู่ในบัญชีของคุณ</string>
+    <string name="vaults_local_prompt_detail_named_plan">คลังข้อมูล “%1$s” บนอุปกรณ์นี้มีโน้ตที่ยังไม่ได้อยู่ในบัญชีของคุณ แผน %2$s ของคุณซิงก์ได้ %3$s และ “%4$s” กำลังใช้อยู่ จะไม่มีสิ่งใดออกจากอุปกรณ์นี้จนกว่าคุณจะเลือก</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">คลังข้อมูล “%1$s” บนอุปกรณ์นี้มีโน้ตที่ยังไม่ได้อยู่ในบัญชีของคุณ แผนของคุณซิงก์ได้ %2$s และ “%3$s” กำลังใช้อยู่ จะไม่มีสิ่งใดออกจากอุปกรณ์นี้จนกว่าคุณจะเลือก</string>
+    <string name="vaults_local_prompt_detail_no_billing">คลังข้อมูล “%1$s” บนอุปกรณ์นี้มีโน้ตที่ยังไม่ได้อยู่ในบัญชีของคุณ แผนของคุณไม่มีพื้นที่สำหรับคลังข้อมูลที่ซิงก์เพิ่มอีก จะไม่มีสิ่งใดออกจากอุปกรณ์นี้จนกว่าคุณจะเลือก</string>
+    <plurals name="vaults_count">
+        <item quantity="other">%1$d คลังข้อมูล</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">รวมเข้ากับ “%1$s”</string>
+    <string name="vaults_local_prompt_merge_detail">โน้ตจะย้ายไปที่ “%1$s” และซิงค์ไปยังอุปกรณ์เครื่องอื่นของคุณ</string>
+    <string name="vaults_local_prompt_keep">เก็บไว้บนอุปกรณ์นี้</string>
+    <string name="vaults_local_prompt_keep_detail">จะอยู่ที่นี่และไม่ซิงค์ สลับไปใช้ได้จากตัวสลับคลังข้อมูล</string>
+    <string name="vaults_local_prompt_plans">ดูแผนที่มีคลังข้อมูลมากขึ้น</string>
+    <string name="vaults_local_prompt_not_now">ไว้ทีหลัง</string>
+    <string name="vaults_local_card_detail">คลังข้อมูลนี้อยู่บนอุปกรณ์นี้ แผน %1$s ของคุณซิงค์ %2$s และกำลังใช้งานอยู่</string>
+    <string name="vaults_plans_sheet_title">แผนที่มีคลังข้อมูลมากขึ้น</string>
+    <string name="vaults_plans_sheet_detail">จัดการแผนของคุณในการตั้งค่าเมื่อแผนพร้อมใช้งานในเวอร์ชันนี้ หรือที่ memrynote.com</string>
+    <string name="vaults_plans_sheet_done">เสร็จ</string>
+</resources>

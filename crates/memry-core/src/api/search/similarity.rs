@@ -36,6 +36,16 @@ impl Search {
             .read_blocking(move |index| vec::vector(index, VecTable::NoteSimilar, &note_id))
     }
 
+    /// Stored similarity vectors for `note_ids`, in one batched read.
+    pub fn similarity_vectors(
+        &self,
+        note_ids: &[String],
+    ) -> Result<HashMap<String, Vec<f32>>, StorageError> {
+        let refs: Vec<&str> = note_ids.iter().map(String::as_str).collect();
+        self.index
+            .read_blocking(|index| vec::vectors_by_ids(index, VecTable::NoteSimilar, &refs))
+    }
+
     /// The `k` similarity vectors nearest `vector`, closest first, with their cosine distance.
     pub fn similarity_nearest(
         &self,

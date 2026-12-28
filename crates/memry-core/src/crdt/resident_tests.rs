@@ -337,3 +337,35 @@ fn closing_the_database_releases_its_bodies() {
     drop(clone);
     assert!(weak.upgrade().is_none(), "body outlived its database");
 }
+
+/// An in-flight read replay that started before `release_document` must not
+/// re-insert decrypted plaintext into `RESIDENT` after the purge ran.
+#[test]
+fn in_flight_read_does_not_reinsert_after_release_document() {
+    let dir = temp_dir("resident-purge-race");
+    let db = open_data(&dir.path().join("data.db")).expect("open data.db");
+    let cache_id = db.resident_id().expect("file-backed db has resident_id");
+    db.call_blocking(|conn| {
+        let (update, _) = write(conn, "secret-before-purge")?;
+        commit(conn, &update)?;
+        let start_gen = lock(&RESIDENT)
+            .connection_gen(cache_id)
+            .expect("registered connection");
+        let mark = LogMark::read(conn, DAY).expect("log mark");
+        let doc = read_document(conn, Some(cache_id), DAY)
+            .expect("read_document")
+            .expect("replayed document");
+        release_document(conn, DAY);
+        assert!(
+            peek_for_read(cache_id, DAY).is_none(),
+            "release_document must evict the document"
+        );
+        keep_for_read(cache_id, DAY, mark, doc, start_gen);
+        assert!(
+            peek_for_read(cache_id, DAY).is_none(),
+            "in-flight replay from before purge must not re-insert plaintext"
+        );
+        Ok(())
+    })
+    .expect("purge race check");
+}

@@ -38,7 +38,7 @@ const CREATED_NOTICE: &str =
 const DELETED_NOTICE: &str = "If MemryNote is open, it keeps showing this canvas until you restart MemryNote, and anything drawn on it there meanwhile is lost (https://github.com/memrynote/memry/issues/7524).";
 
 pub(crate) fn opener(_: &ParsedCli) -> Opener {
-    Opener::Domain(run)
+    Opener::domain(run)
 }
 
 fn run(

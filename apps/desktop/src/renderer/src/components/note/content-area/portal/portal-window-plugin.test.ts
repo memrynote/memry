@@ -6,6 +6,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TextSelection } from '@tiptap/pm/state'
+import { ySyncPluginKey } from 'y-prosemirror'
 import type { PortalOpen } from '@memry/shared/portal-block'
 
 // pdf.js touches `DOMMatrix` at import time and jsdom has none.
@@ -22,7 +23,11 @@ import { para, unmountTestEditors } from './portal-test-editor'
 import { mountPortalWindow } from './portal-window-test-editor'
 import {
   PORTAL_ANCESTOR_CLASS,
+  PORTAL_BRANCH_CLASS,
+  PORTAL_DEFAULT_HIDE_CLASS,
   PORTAL_HIDDEN_CLASS,
+  PORTAL_VISIBLE_CLASS,
+  computePortalWindow,
   getPortalWindowState,
   portalWindowKey,
   setPortalWindowSpec,
@@ -36,11 +41,21 @@ const blocksTarget = (
   open: Record<string, PortalOpen> = {}
 ): PortalWindowSpec => ({ kind: 'blocks', note: 'src', blocks, open })
 
-/** Text of every block the window does not show, outermost first. */
+/**
+ * Text of every block or ancestor content hidden by the window's CSS rules,
+ * in document order. Mirrors `portal-window.css` for both polarities.
+ */
 function hiddenTexts(el: HTMLElement): string[] {
-  return [...el.querySelectorAll(`.${PORTAL_HIDDEN_CLASS}`)].map(
-    (node) => node.textContent?.trim() ?? ''
-  )
+  const selector = el.classList.contains(PORTAL_DEFAULT_HIDE_CLASS)
+    ? [
+        `.${PORTAL_HIDDEN_CLASS}`,
+        `:scope > .bn-block-group > .bn-block-outer:not(.${PORTAL_VISIBLE_CLASS}):not(.${PORTAL_ANCESTOR_CLASS})`,
+        `:scope > .bn-block-group > .bn-block-column-list > .bn-block-column > .bn-block-outer:not(.${PORTAL_VISIBLE_CLASS}):not(.${PORTAL_ANCESTOR_CLASS})`,
+        `:is(.${PORTAL_VISIBLE_CLASS}, .${PORTAL_BRANCH_CLASS}) > .bn-block > .bn-block-group > .bn-block-outer:not(.${PORTAL_VISIBLE_CLASS}):not(.${PORTAL_ANCESTOR_CLASS})`,
+        `:is(.${PORTAL_VISIBLE_CLASS}, .${PORTAL_BRANCH_CLASS}) > .bn-block > .bn-block-group > .bn-block-column-list > .bn-block-column > .bn-block-outer:not(.${PORTAL_VISIBLE_CLASS}):not(.${PORTAL_ANCESTOR_CLASS})`
+      ].join(', ')
+    : `.${PORTAL_HIDDEN_CLASS}`
+  return [...el.querySelectorAll(selector)].map((node) => node.textContent?.trim() ?? '')
 }
 
 const mount = (blocks: Parameters<typeof mountPortalWindow>[0], spec: PortalWindowSpec) => {
@@ -232,5 +247,222 @@ describe('portal window plugin', () => {
     const { from, to } = view.state.selection
     expect(view.state.selection).toBeInstanceOf(TextSelection)
     expect(view.state.doc.textBetween(from, to, '|')).toBe('Root ^root1|inside')
+  })
+
+  it('uses inverted-polarity decorations when hidden blocks outnumber visible blocks, and hide-mode otherwise', () => {
+    const { el, view } = mount(
+      [
+        para('h1'),
+        para('h2'),
+        para('Root ^root1', [
+          { type: 'bulletListItem', content: 'shown bullet ^bul11' },
+          { type: 'checkListItem', content: 'hidden task' }
+        ]),
+        para('h3'),
+        para('h4')
+      ],
+      blocksTarget(['root1'], { root1: { mode: 'show', ids: ['bul11'] } })
+    )
+
+    const state = getPortalWindowState(view)!
+    expect(state.defaultHide).toBe(true)
+    expect(el.classList.contains(PORTAL_DEFAULT_HIDE_CLASS)).toBe(true)
+    // Only the 2 visible blocks are decorated (no per-hidden-block decorations).
+    expect(state.decorations.find()).toHaveLength(2)
+    expect(hiddenTexts(el)).toEqual(['h1', 'h2', 'hidden task', 'h3', 'h4'])
+
+    // Whole-note portal with 0 hidden blocks stays on hide-mode with 0 decorations.
+    const whole = mount([para('a'), para('b'), para('c')], { kind: 'note', note: 'src', hide: [] })
+    expect(getPortalWindowState(whole.view)?.defaultHide).toBe(false)
+    expect(whole.el.classList.contains(PORTAL_DEFAULT_HIDE_CLASS)).toBe(false)
+    expect(getPortalWindowState(whole.view)?.decorations.find()).toHaveLength(0)
+  })
+
+  it('isolates inverted-polarity CSS from a nested portal in hide-mode', () => {
+    const outer = mount(
+      [para('outer hidden 1'), para('Outer Root ^out11'), para('outer hidden 2')],
+      blocksTarget(['out11'])
+    )
+    expect(outer.el.classList.contains(PORTAL_DEFAULT_HIDE_CLASS)).toBe(true)
+
+    // Simulate a nested whole-note portal (hide-mode, no .portal-window-visible)
+    // mounted inside the outer portal's visible block content.
+    const nestedHost = outer.el.querySelector(`.${PORTAL_VISIBLE_CLASS} .bn-block-content`)!
+    const nestedPortal = document.createElement('div')
+    nestedPortal.className = 'portal-window'
+    nestedPortal.innerHTML =
+      '<div class="bn-editor ProseMirror"><div class="bn-block-group">' +
+      '<div class="bn-block-outer"><div class="bn-block"><div class="bn-block-content">Nested visible</div></div></div>' +
+      '</div></div>'
+    nestedHost.appendChild(nestedPortal)
+
+    expect(hiddenTexts(outer.el)).toEqual(['outer hidden 1', 'outer hidden 2'])
+  })
+
+  it('keeps exact state, span, Select-All, and guard parity across fast-path typing and deletion', () => {
+    const spec = blocksTarget(['root1'], {
+      root1: { mode: 'show', ids: ['kid11'] }
+    })
+    const { editor, view } = mount(
+      [
+        para('before hidden'),
+        para('Ancestor', [
+          para('Root ^root1', [para('kid ^kid11'), para('hidden kid')]),
+          para('hidden sibling')
+        ]),
+        para('after hidden')
+      ],
+      spec
+    )
+
+    // Type inside Root and then inside kid, plus backspace and an inline mark,
+    // exercising the single-block fast path and deferred span shifts.
+    const insertAtBlock = (prefix: string, text: string): void => {
+      let targetPos = -1
+      view.state.doc.descendants((node, pos) => {
+        if (node.isTextblock && node.textContent.startsWith(prefix)) {
+          targetPos = pos + 1 + prefix.length
+        }
+      })
+      view.dispatch(view.state.tr.insertText(text, targetPos))
+    }
+
+    insertAtBlock('Root', ' updated')
+    insertAtBlock('kid', ' typed!')
+    // Backspace 1 char ('!') inside kid
+    let bangPos = -1
+    view.state.doc.descendants((node, pos) => {
+      if (node.isTextblock && node.textContent.includes('typed!')) {
+        bangPos = pos + 1 + node.textContent.indexOf('!')
+      }
+    })
+    view.dispatch(view.state.tr.delete(bangPos, bangPos + 1))
+
+    // Apply bold mark inside kid (AddMarkStep, delta === 0).
+    const boldMark = view.state.schema.marks.bold
+    if (boldMark) {
+      view.dispatch(view.state.tr.addMark(bangPos - 5, bangPos, boldMark.create()))
+    }
+
+    const live = getPortalWindowState(view)!
+    const fresh = computePortalWindow(view.state.doc, spec, live.created)
+
+    expect(live.defaultHide).toBe(fresh.defaultHide)
+    expect(live.rootFound).toBe(fresh.rootFound)
+    expect(live.rootText).toBe(fresh.rootText)
+    expect(live.visible).toEqual(fresh.visible)
+    expect(live.hiddenSiblings).toEqual(fresh.hiddenSiblings)
+    expect(live.hiddenChildren).toEqual(fresh.hiddenChildren)
+    expect(live.ancestors).toEqual(fresh.ancestors)
+    expect(live.protectedSpans).toEqual(fresh.protectedSpans)
+    expect(live.hiddenSpans).toEqual(fresh.hiddenSpans)
+
+    // Protected-block deletion guard still blocks deleting shifted hidden blocks.
+    const lastProtected = live.protectedSpans.at(-1)!
+    const countBefore = editor.document.length
+    view.dispatch(view.state.tr.delete(lastProtected.from, lastProtected.to))
+    expect(editor.document).toHaveLength(countBefore)
+
+    // Drop guard still blocks inserting strictly inside a shifted hidden span.
+    const lastHidden = live.hiddenSpans.at(-1)!
+    const textBefore = view.state.doc.textContent
+    view.dispatch(view.state.tr.insertText('drop', lastHidden.from + 2))
+    expect(view.state.doc.textContent).toBe(textBefore)
+
+    // Select All still selects strictly the visible blocks after span shifts.
+    view.dom.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'a', metaKey: true, bubbles: true, cancelable: true })
+    )
+    const { from, to } = view.state.selection
+    expect(view.state.doc.textBetween(from, to, '|')).toBe('Root updated ^root1|kid typed ^kid11')
+  })
+
+  it('exits the fast path and re-resolves when a visible block loses its anchor', () => {
+    const spec = blocksTarget(['root1'])
+    const { view } = mount([para('before'), para('Root ^root1'), para('after')], spec)
+
+    let anchorStart = -1
+    let anchorEnd = -1
+    view.state.doc.descendants((node, pos) => {
+      if (node.isTextblock && node.textContent.includes('^root1')) {
+        anchorStart = pos + 1 + node.textContent.indexOf(' ^root1')
+        anchorEnd = pos + 1 + node.textContent.length
+      }
+    })
+    // Delete the anchor as a remote sync edit (a local edit would be repaired by
+    // anchor-visibility-plugin) and verify the window exits the fast path.
+    view.dispatch(
+      view.state.tr.delete(anchorStart, anchorEnd).setMeta(ySyncPluginKey, { isChangeOrigin: true })
+    )
+
+    const state = getPortalWindowState(view)!
+    expect(state.rootFound).toBe(false)
+    expect(state.visible).toEqual([])
+  })
+
+  it('hides non-visible blocks inside multi-column layouts in defaultHide mode', () => {
+    const { el, view } = mount(
+      [
+        para('before hidden'),
+        {
+          type: 'columnList',
+          children: [
+            { type: 'column', children: [para('col left hidden'), para('col left shown ^col11')] },
+            { type: 'column', children: [para('col right hidden')] }
+          ]
+        } as never,
+        para('after hidden')
+      ],
+      blocksTarget(['col11'])
+    )
+
+    const state = getPortalWindowState(view)!
+    expect(state.defaultHide).toBe(true)
+    expect(state.visible.map((b) => b.text)).toEqual(['col left shown'])
+    expect(hiddenTexts(el)).toEqual([
+      'before hidden',
+      'col left hidden',
+      'col right hidden',
+      'after hidden'
+    ])
+  })
+
+  it('updates ancestorTexts on hiddenChildren of visible descendants in 3-level blocks portals', () => {
+    const spec = blocksTarget(['root11'], {
+      root11: { mode: 'show', ids: ['mid111'] },
+      mid111: { mode: 'show', ids: ['kid111'] }
+    })
+    const { view } = mount(
+      [
+        para('top hidden'),
+        para('Root ^root11', [
+          para('Mid ^mid111', [para('Kid1 ^kid111'), para('Hidden Grandkid')]),
+          para('Hidden Mid Sibling')
+        ]),
+        para('tail hidden')
+      ],
+      spec
+    )
+
+    // Edit Root's text on the fast path; every descendant and hidden grandchild
+    // under Mid must update its `ancestorTexts[0]` to match a fresh recompute.
+    let rootInsertPos = -1
+    view.state.doc.descendants((node, pos) => {
+      if (node.isTextblock && node.textContent.startsWith('Root')) {
+        rootInsertPos = pos + 1 + 'Root'.length
+      }
+    })
+    view.dispatch(view.state.tr.insertText(' Renamed', rootInsertPos))
+
+    const live = getPortalWindowState(view)!
+    const fresh = computePortalWindow(view.state.doc, spec, live.created)
+    const midId = live.visible.find((b) => b.anchor === 'mid111')!.blockId
+
+    expect(live.hiddenChildren[midId]?.[0]?.ancestorTexts).toEqual(['Root Renamed', 'Mid'])
+    expect(live.visible).toEqual(fresh.visible)
+    expect(live.hiddenChildren).toEqual(fresh.hiddenChildren)
+    expect(live.hiddenSiblings).toEqual(fresh.hiddenSiblings)
+    expect(live.protectedSpans).toEqual(fresh.protectedSpans)
+    expect(live.hiddenSpans).toEqual(fresh.hiddenSpans)
   })
 })

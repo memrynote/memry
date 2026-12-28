@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">Allt du tänker, på ett lugnt ställe.</string>
+    <string name="onboarding_welcome_detail">Anteckningar, uppgifter och journaler som förblir dina. Inget konto behövs – börja skriva på den här enheten.</string>
+    <string name="onboarding_welcome_get_started">Kom igång</string>
+    <string name="onboarding_welcome_continue">Fortsätt</string>
+    <string name="onboarding_welcome_sign_in">Har du redan ett konto? Logga in</string>
+    <string name="onboarding_welcome_open_source">Memry har öppen källkod. Läs koden när du vill.</string>
+    <string name="onboarding_trust_title">Hur Memry håller det privat</string>
+    <string name="onboarding_trust_detail">Tre saker som är bra att veta innan du börjar.</string>
+    <string name="onboarding_fact_encrypted_title">Krypterat innan det lämnar enheten</string>
+    <string name="onboarding_fact_encrypted_detail">Din nyckel når aldrig våra servrar, så vi kan inte läsa en enda anteckning.</string>
+    <string name="onboarding_fact_offline_title">Fungerar utan täckning</string>
+    <string name="onboarding_fact_offline_detail">Allt sparas först på den här enheten. Synkroniseringen kommer ikapp när du är online igen.</string>
+    <string name="onboarding_fact_sync_title">Synka när du vill</string>
+    <string name="onboarding_fact_sync_detail">Lägg till ett konto när som helst för att hålla alla dina enheter i takt.</string>
+    <string name="onboarding_choice_title">Hur vill du börja?</string>
+    <string name="onboarding_choice_detail">Börja gratis på den här enheten, eller ta med valvet du redan har.</string>
+    <string name="onboarding_choice_local_title">Börja på den här enheten</string>
+    <string name="onboarding_choice_free_badge">GRATIS</string>
+    <string name="onboarding_choice_local_detail">Inget konto, ingen e-post. Dina anteckningar stannar här.</string>
+    <string name="onboarding_choice_sync_title">Logga in och synka</string>
+    <string name="onboarding_choice_sync_detail">Fortsätt där du slutade på dina andra enheter. Totalsträckskrypterat.</string>
+    <string name="onboarding_choice_start_writing">Börja skriva</string>
+    <string name="onboarding_choice_continue">Fortsätt</string>
+    <string name="onboarding_choice_footnote">Slå på synk senare i Inställningar – inget går förlorat.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

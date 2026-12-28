@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">בית</string>
+    <string name="shell_tab_notes">פתקים</string>
+    <string name="shell_tab_inbox">תיבת נכנסים</string>
+    <string name="shell_tab_tasks">משימות</string>
+    <string name="shell_tab_journal">יומן</string>
+    <string name="shell_tab_calendar">לוח שנה</string>
+    <string name="shell_tab_more">תפריט</string>
+    <string name="shell_settings_title">הגדרות</string>
+    <string name="shell_switch_vault">החלפת כספת</string>
+    <string name="shell_quick_capture">לכידה מהירה</string>
+    <string name="shell_page_limitation_detail">%1$s עדיין לא זמין ב-Android. הוא עובד במחשב וב-iPhone.</string>
+    <string name="shell_link_missing_note_title">הפתק הזה לא נמצא בכספת הזו</string>
+    <string name="shell_link_missing_task_title">המשימה הזו לא נמצאת בכספת הזו</string>
+    <string name="shell_link_missing_journal_title">היום הזה לא נמצא בכספת הזו</string>
+    <string name="shell_link_missing_project_title">הפרויקט הזה לא נמצא בכספת הזו</string>
+    <string name="shell_link_missing_inbox_title">הפריט הזה מתיבת הנכנסים לא נמצא בכספת הזו</string>
+    <string name="shell_link_missing_calendar_title">האירוע הזה לא נמצא בכספת הזו</string>
+    <string name="shell_link_missing_vault_title">הקישור הזה מיועד לכספת אחרת</string>
+    <string name="shell_link_missing_other_vault_detail">כדי לפתוח אותו במכשיר הזה, יש להחליף כספת.</string>
+    <string name="shell_link_missing_page_off_title">%1$s כבוי במכשיר הזה</string>
+    <string name="shell_link_missing_page_off_detail">כדי לפתוח אותו, יש להפעיל אותו בהגדרות › תכונות.</string>
+    <string name="shell_link_missing_new_note_title">פתקים חדשים לא זמינים כאן</string>
+    <string name="shell_link_missing_capture_title">לכידה מהירה לא זמינה כאן</string>
+    <string name="shell_link_missing_new_task_title">משימות חדשות אינן זמינות כאן</string>
+    <string name="shell_link_missing_write_unavailable_detail">המכשיר הזה לא יכול לכתוב לכספת הזו.</string>
+    <string name="shell_link_missing_done">סיום</string>
+</resources>

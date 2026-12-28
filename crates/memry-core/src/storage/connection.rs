@@ -26,18 +26,20 @@
 //! ([`crate::crdt::body_writes`]). Outbox writes are told the same way
 //! ([`crate::storage::outbox_writes`]).
 
-use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 use rusqlite::{Connection, OpenFlags};
 
 use crate::api::errors::StorageError;
 use crate::crdt::body_writes::{self, BodyObserver};
+use crate::storage::change_log::{ChangeCursor, ChangeDelta, ChangeLog, PublishGuard};
+use crate::storage::clean_close;
 use crate::storage::outbox_writes::{self, OutboxObserver, OutboxSlot};
 use crate::storage::pool::ReaderPool;
 use crate::storage::pragmas;
-pub use crate::storage::pragmas::{BUSY_TIMEOUT_MS, Profile};
+pub use crate::storage::pragmas::{BUSY_TIMEOUT_MS, PoolBudget, Profile};
 use crate::storage::task_writes::{self, TaskObserver};
 
 const STATEMENT_CACHE_CAPACITY: usize = 64;
@@ -55,16 +57,41 @@ pub struct Db {
     /// `data.db-wal` outlives the handle holding every recent write.
     readers: Option<Arc<ReaderPool>>,
     writer: Arc<Shared>,
+    /// On-disk path and optional clean-close sentinel recorder for file-backed
+    /// databases (`None` for in-memory databases). Declared after `readers` and
+    /// `writer` so the last `Db` clone records a clean-close sentinel only after
+    /// every SQLite handle has closed and WAL has checkpointed cleanly.
+    clean_close: Option<Arc<CleanCloseGuard>>,
     /// Calls blocked on `writer` right now ([`Db::writers_waiting`]).
     waiting: Arc<AtomicUsize>,
     observer: Arc<OnceLock<Weak<dyn BodyObserver>>>,
     tasks: Arc<OnceLock<Weak<dyn TaskObserver>>>,
     outbox: Arc<OutboxSlot>,
+    /// Registered resident-cache key for file-backed databases, matching
+    /// `writer`'s connection id so readers share its decoded CRDT documents.
+    resident_id: Option<usize>,
+    changes: Option<ChangeLog>,
 }
 
-/// The writer connection.
+/// Records `<db>.clean-close` when the final `Db` handle drops cleanly without
+/// panicking or observing corruption.
+struct CleanCloseGuard {
+    path: PathBuf,
+    armed: AtomicBool,
+}
+
+impl Drop for CleanCloseGuard {
+    fn drop(&mut self) {
+        if self.armed.load(Ordering::SeqCst) && !std::thread::panicking() {
+            let _ = clean_close::record(&self.path);
+        }
+    }
+}
+
+/// The writer connection and per-database read caches freed on close.
 struct Shared {
     conn: Mutex<Connection>,
+    wiki_suggest: Mutex<Option<crate::domain::wiki_suggest_index::VaultSuggestIndex>>,
 }
 
 /// The last user of the connection is gone, so the database is closing, as a
@@ -89,9 +116,19 @@ impl Db {
         Self::open_with(path, Profile::Data)
     }
 
-    /// As [`Db::open`], for a database with another [`Profile`] (`index.db`).
+    /// As [`Db::open`], for a database with another [`Profile`] (`index.db`, `vectors.db`).
     pub fn open_with(path: &Path, profile: Profile) -> Result<Self, StorageError> {
-        Self::open_flags(path, profile, OpenFlags::default())
+        Self::open_flags_with_budget(path, profile, OpenFlags::default(), PoolBudget::PLATFORM)
+    }
+
+    /// As [`Db::open_with`], under an explicit [`PoolBudget`] (for cross-profile
+    /// tests and benchmarks).
+    pub fn open_with_budget(
+        path: &Path,
+        profile: Profile,
+        budget: PoolBudget,
+    ) -> Result<Self, StorageError> {
+        Self::open_flags_with_budget(path, profile, OpenFlags::default(), budget)
     }
 
     pub(super) fn open_flags(
@@ -99,30 +136,54 @@ impl Db {
         profile: Profile,
         flags: OpenFlags,
     ) -> Result<Self, StorageError> {
+        Self::open_flags_with_budget(path, profile, flags, PoolBudget::PLATFORM)
+    }
+
+    fn open_flags_with_budget(
+        path: &Path,
+        profile: Profile,
+        flags: OpenFlags,
+        budget: PoolBudget,
+    ) -> Result<Self, StorageError> {
         let conn =
             Connection::open_with_flags(path, flags).map_err(|err| StorageError::Failed {
                 what: format!("could not open {}: {err}", path.display()),
             })?;
-        pragmas::configure_writer(&conn, profile)?;
+        pragmas::configure_writer_with(&conn, profile, budget)?;
         // The record apply reuses its hot statements through `prepare_cached`
         // (#5231); rusqlite's default of 16 would evict them between items.
         conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
-        let readers = ReaderPool::open(path, profile)?;
+        let changes = match profile {
+            Profile::Data => Some(ChangeLog::install(&conn)?),
+            Profile::Index | Profile::Vectors => None,
+        };
+        let readers = if budget.reader_count(profile) > 0 {
+            Some(Arc::new(ReaderPool::open(path, profile, budget)?))
+        } else {
+            None
+        };
         let writer = Arc::new(Shared {
             conn: Mutex::new(conn),
+            wiki_suggest: Mutex::new(None),
         });
-        {
+        let resident_id = {
             // Registered at its final address, inside the `Arc`.
             let conn = writer.conn.lock().unwrap_or_else(PoisonError::into_inner);
-            crate::crdt::resident::open_connection(&conn);
-        }
+            Some(crate::crdt::resident::open_connection(&conn))
+        };
         Ok(Self {
             writer,
-            readers: Some(Arc::new(readers)),
+            readers,
+            clean_close: Some(Arc::new(CleanCloseGuard {
+                path: path.to_path_buf(),
+                armed: AtomicBool::new(false),
+            })),
             waiting: Arc::default(),
             observer: Arc::default(),
             tasks: Arc::default(),
             outbox: Arc::default(),
+            resident_id,
+            changes,
         })
     }
 
@@ -137,16 +198,84 @@ impl Db {
         })?;
         pragmas::configure_writer(&conn, Profile::Data)?;
         conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
+        let changes = Some(ChangeLog::install(&conn)?);
         Ok(Self {
             writer: Arc::new(Shared {
                 conn: Mutex::new(conn),
+                wiki_suggest: Mutex::new(None),
             }),
             readers: None,
+            clean_close: None,
             waiting: Arc::default(),
             observer: Arc::default(),
             tasks: Arc::default(),
             outbox: Arc::default(),
+            resident_id: None,
+            changes,
         })
+    }
+
+    /// The on-disk path this database was opened at, or `None` for an in-memory database.
+    pub fn path(&self) -> Option<&Path> {
+        self.clean_close
+            .as_deref()
+            .map(|guard| guard.path.as_path())
+    }
+
+    /// Arms recording `<db>.clean-close` once the last `Db` clone closes cleanly
+    /// without panicking or observing `SQLITE_CORRUPT`. Used by `index_db::open_keeping`
+    /// so headless CLI opens preserve the verified clean-close sentinel contract.
+    pub(crate) fn arm_clean_close(&self) {
+        if let Some(guard) = &self.clean_close {
+            guard.armed.store(true, Ordering::SeqCst);
+        }
+    }
+
+    pub(crate) fn disarm_on_corrupt<T>(&self, result: &Result<T, StorageError>) {
+        if let Err(err) = result
+            && err.is_corrupt()
+            && let Some(guard) = &self.clean_close
+        {
+            guard.armed.store(false, Ordering::SeqCst);
+            let _ = clean_close::invalidate(&guard.path);
+        }
+    }
+
+    /// Resident CRDT cache key shared between this database's writer and reader
+    /// pool (`None` for in-memory databases).
+    pub(crate) fn resident_id(&self) -> Option<usize> {
+        self.resident_id
+    }
+
+    /// Per-database cached `[[` suggestion index, cleared when the database closes.
+    pub(crate) fn wiki_suggest_cache(
+        &self,
+    ) -> &Mutex<Option<crate::domain::wiki_suggest_index::VaultSuggestIndex>> {
+        &self.writer.wiki_suggest
+    }
+
+    /// Asks SQLite to release clean cached pages on the writer and idle readers
+    /// (`PRAGMA shrink_memory`) and closes excess idle pooled readers above one.
+    pub fn shrink_memory(&self) {
+        if let Ok(conn) = self.lock_writer() {
+            let _ = conn.execute_batch("PRAGMA shrink_memory");
+        }
+        if let Some(pool) = &self.readers {
+            pool.shrink_memory();
+        }
+    }
+
+    /// Non-blocking [`Db::shrink_memory`]: skips the writer or reader pool if
+    /// another thread holds its mutex, suitable for UI-thread memory warnings.
+    pub fn try_shrink_memory(&self) {
+        if let Ok(conn) = self.writer.conn.try_lock()
+            && conn.is_autocommit()
+        {
+            let _ = conn.execute_batch("PRAGMA shrink_memory");
+        }
+        if let Some(pool) = &self.readers {
+            pool.try_shrink_memory();
+        }
     }
 
     /// Runs `f` against the writer on the blocking pool.
@@ -179,6 +308,7 @@ impl Db {
                 task_writes::recording(tasks.is_some(), || {
                     body_writes::recording(observer.is_some(), || {
                         let mut guard = self.lock_writer()?;
+                        let _publish = PublishGuard(self.changes.as_ref());
                         let result = f(&mut guard);
                         if let Some(observer) = &observer {
                             let noted = body_writes::recorded();
@@ -199,6 +329,7 @@ impl Db {
         if let Some(outbox) = outbox.filter(|_| queued) {
             outbox.outbox_written();
         }
+        self.disarm_on_corrupt(&result);
         result
     }
 
@@ -209,7 +340,29 @@ impl Db {
     where
         F: FnOnce(&mut Connection) -> Result<T, StorageError>,
     {
-        body_writes::recording(false, || f(&mut *self.lock_writer()?)).0
+        let result = body_writes::recording(false, || {
+            let mut guard = self.lock_writer()?;
+            let _publish = PublishGuard(self.changes.as_ref());
+            f(&mut guard)
+        })
+        .0;
+        self.disarm_on_corrupt(&result);
+        result
+    }
+
+    /// Non-blocking check of the in-process dirty-rowid log and `PRAGMA data_version`.
+    /// Returns [`ChangeDelta::FullScan`] if the writer mutex is busy or uncommitted.
+    pub(crate) fn try_check_changes(&self, since: Option<ChangeCursor>) -> ChangeDelta {
+        let Some(log) = &self.changes else {
+            return ChangeDelta::FullScan(None);
+        };
+        let Ok(guard) = self.writer.conn.try_lock() else {
+            return ChangeDelta::FullScan(None);
+        };
+        if !guard.is_autocommit() {
+            return ChangeDelta::FullScan(None);
+        }
+        log.check(&guard, since)
     }
 
     /// How many writes are blocked on the writer now. A long job that writes in batches waits
@@ -273,7 +426,7 @@ impl Db {
     where
         F: FnOnce(&Connection) -> Result<T, StorageError>,
     {
-        match &self.readers {
+        let result = match &self.readers {
             Some(pool) => {
                 let reader = pool.checkout()?;
                 f(&reader)
@@ -287,7 +440,9 @@ impl Db {
                 let _restore = QueryOnlyOff(&writer);
                 f(&writer)
             }
-        }
+        };
+        self.disarm_on_corrupt(&result);
+        result
     }
 }
 
@@ -337,239 +492,5 @@ fn lock(shared: &Shared) -> Result<MutexGuard<'_, Connection>, StorageError> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fts5_is_compiled_in() {
-        let db = Db::open_in_memory().expect("open");
-        db.call_blocking(|conn| {
-            conn.execute_batch("CREATE VIRTUAL TABLE probe USING fts5(body)")
-                .map_err(failed)
-        })
-        .expect("fts5 virtual table");
-    }
-
-    #[test]
-    fn an_in_memory_read_refuses_a_write_and_the_writer_works_again_after() {
-        let db = Db::open_in_memory().expect("open");
-        db.call_blocking(|conn| conn.execute_batch("CREATE TABLE t (x)").map_err(failed))
-            .expect("create");
-
-        let refused =
-            db.read_blocking(|conn| conn.execute("INSERT INTO t VALUES (1)", []).map_err(failed));
-        assert!(
-            refused.is_err_and(|err| err.to_string().contains("readonly")),
-            "a write inside a read closure must fail like it does on a pooled reader"
-        );
-
-        db.call_blocking(|conn| conn.execute("INSERT INTO t VALUES (1)", []).map_err(failed))
-            .expect("the writer accepts writes again");
-    }
-
-    #[test]
-    fn foreign_keys_and_busy_timeout_are_set() {
-        let db = Db::open_in_memory().expect("open");
-        let (foreign_keys, busy_timeout): (i64, i64) = db
-            .call_blocking(|conn| {
-                let fk = conn
-                    .query_row("PRAGMA foreign_keys", [], |row| row.get(0))
-                    .map_err(failed)?;
-                let bt = conn
-                    .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
-                    .map_err(failed)?;
-                Ok((fk, bt))
-            })
-            .expect("pragmas");
-
-        assert_eq!(foreign_keys, 1);
-        assert_eq!(busy_timeout, BUSY_TIMEOUT_MS as i64);
-    }
-
-    #[test]
-    fn a_file_backed_database_is_in_wal_mode() {
-        let dir = crate::storage::test_support::temp_dir("connection-wal");
-        let db = Db::open(&dir.path().join("data.db")).expect("open");
-        let mode: String = db
-            .call_blocking(|conn| {
-                conn.query_row("PRAGMA journal_mode", [], |row| row.get(0))
-                    .map_err(failed)
-            })
-            .expect("journal_mode");
-
-        assert_eq!(mode, "wal");
-    }
-
-    #[tokio::test]
-    async fn call_runs_statements_on_the_blocking_pool() {
-        let db = Db::open_in_memory().expect("open");
-
-        db.call(|conn| {
-            conn.execute_batch("CREATE TABLE t (n INTEGER); INSERT INTO t VALUES (7)")
-                .map_err(failed)
-        })
-        .await
-        .expect("write");
-
-        // Two awaits in a row prove the guard was released between them: a lock
-        // held across the first await would deadlock the second.
-        let n: i64 = db
-            .call(|conn| {
-                conn.query_row("SELECT n FROM t", [], |row| row.get(0))
-                    .map_err(failed)
-            })
-            .await
-            .expect("read");
-
-        assert_eq!(n, 7);
-    }
-
-    fn failed(err: rusqlite::Error) -> StorageError {
-        StorageError::Failed {
-            what: err.to_string(),
-        }
-    }
-
-    fn file_db(label: &str) -> (crate::storage::test_support::TempDir, Db) {
-        let dir = crate::storage::test_support::temp_dir(label);
-        let db = Db::open(&dir.path().join("data.db")).expect("open");
-        db.call_blocking(|conn| {
-            conn.execute_batch("CREATE TABLE t (n INTEGER); INSERT INTO t VALUES (1)")
-                .map_err(failed)
-        })
-        .expect("seed");
-        (dir, db)
-    }
-
-    #[test]
-    fn a_reader_sees_the_write_committed_before_it() {
-        let (_dir, db) = file_db("read-your-writes");
-        db.call_blocking(|conn| conn.execute("INSERT INTO t VALUES (2)", []).map_err(failed))
-            .expect("write");
-
-        let sum: i64 = db
-            .read_blocking(|conn| {
-                conn.query_row("SELECT SUM(n) FROM t", [], |row| row.get(0))
-                    .map_err(failed)
-            })
-            .expect("read");
-
-        assert_eq!(sum, 3);
-    }
-
-    #[test]
-    fn a_reader_refuses_a_write_instead_of_corrupting() {
-        let (_dir, db) = file_db("read-refuses-write");
-
-        let refused = db.read_blocking(|conn| {
-            conn.execute("INSERT INTO t VALUES (9)", [])
-                .map(|_| ())
-                .map_err(failed)
-        });
-
-        assert!(matches!(
-            refused,
-            Err(StorageError::Failed { ref what }) if what.contains("readonly")
-        ));
-        let count: i64 = db
-            .call_blocking(|conn| {
-                conn.query_row("SELECT COUNT(*) FROM t", [], |row| row.get(0))
-                    .map_err(failed)
-            })
-            .expect("count");
-        assert_eq!(count, 1);
-    }
-
-    #[test]
-    fn a_reader_never_sees_an_uncommitted_write_and_does_not_wait_for_it() {
-        let (_dir, db) = file_db("read-isolation");
-        let writer = db.clone();
-        let (started_tx, started_rx) = std::sync::mpsc::channel();
-        let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
-        let held = std::thread::spawn(move || {
-            writer
-                .call_blocking(|conn| {
-                    conn.execute_batch("BEGIN IMMEDIATE; INSERT INTO t VALUES (100)")
-                        .map_err(failed)?;
-                    started_tx.send(()).expect("signal");
-                    release_rx.recv().expect("release");
-                    conn.execute_batch("ROLLBACK").map_err(failed)
-                })
-                .expect("writer")
-        });
-        started_rx.recv().expect("the writer holds its transaction");
-
-        // The writer's mutex is held right now. A read through the writer would
-        // block until `release`; the pool answers at once.
-        let sum: i64 = db
-            .read_blocking(|conn| {
-                conn.query_row("SELECT SUM(n) FROM t", [], |row| row.get(0))
-                    .map_err(failed)
-            })
-            .expect("read");
-        assert_eq!(sum, 1);
-
-        release_tx.send(()).expect("release the writer");
-        held.join().expect("writer thread");
-    }
-
-    #[test]
-    fn an_in_memory_database_reads_through_its_writer() {
-        let db = Db::open_in_memory().expect("open");
-        db.call_blocking(|conn| {
-            conn.execute_batch("CREATE TABLE t (n INTEGER); INSERT INTO t VALUES (5)")
-                .map_err(failed)
-        })
-        .expect("seed");
-
-        let n: i64 = db
-            .read_blocking(|conn| {
-                conn.query_row("SELECT n FROM t", [], |row| row.get(0))
-                    .map_err(failed)
-            })
-            .expect("read");
-
-        assert_eq!(n, 5);
-    }
-
-    #[tokio::test]
-    async fn read_runs_on_the_blocking_pool_and_agrees_with_call() {
-        let (_dir, db) = file_db("read-async");
-        db.call(|conn| conn.execute("INSERT INTO t VALUES (4)", []).map_err(failed))
-            .await
-            .expect("write");
-
-        let sum: i64 = db
-            .read(|conn| {
-                conn.query_row("SELECT SUM(n) FROM t", [], |row| row.get(0))
-                    .map_err(failed)
-            })
-            .await
-            .expect("read");
-
-        assert_eq!(sum, 5);
-    }
-
-    #[test]
-    fn the_data_profile_sets_the_electron_pragmas_on_writer_and_readers() {
-        let (_dir, db) = file_db("pragmas");
-        let query = |conn: &Connection| -> Result<(i64, i64, i64, i64), StorageError> {
-            let get = |sql: &str| {
-                conn.query_row(sql, [], |row| row.get::<_, i64>(0))
-                    .map_err(failed)
-            };
-            Ok((
-                get("PRAGMA cache_size")?,
-                get("PRAGMA temp_store")?,
-                get("PRAGMA mmap_size")?,
-                get("PRAGMA busy_timeout")?,
-            ))
-        };
-        let from_writer = db.call_blocking(|conn| query(conn)).expect("writer");
-        let from_reader = db.read_blocking(|conn| query(conn)).expect("reader");
-
-        // temp_store 2 is MEMORY.
-        assert_eq!(from_writer, (-8_000, 2, 0, BUSY_TIMEOUT_MS as i64));
-        assert_eq!(from_reader, from_writer);
-    }
-}
+#[path = "connection_tests.rs"]
+mod tests;

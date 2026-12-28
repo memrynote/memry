@@ -11,7 +11,8 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useT } from '@memry/i18n/renderer'
-import { useTaskWorkspaceData, useTaskWorkspaceMutations } from '@/features/tasks/use-task-queries'
+import { useSharedTaskWorkspaceData, useTasksOptional } from '@/contexts/tasks'
+import { useTaskWorkspaceMutations } from '@/features/tasks/use-task-queries'
 import { InteractiveStatusBadge } from '@/components/tasks/interactive-status-badge'
 import { InteractivePriorityBadge } from '@/components/tasks/interactive-priority-badge'
 import { InteractiveDueDateBadge } from '@/components/tasks/interactive-due-date-badge'
@@ -37,8 +38,10 @@ export const CanvasTaskEditor = ({
 }: CanvasTaskEditorProps): React.JSX.Element => {
   const { t } = useT('tasks')
   const { t: tCommon } = useT('common')
-  const { tasks, projects } = useTaskWorkspaceData({ enabled: true })
-  const { updateTask } = useTaskWorkspaceMutations()
+  const { tasks, projects } = useSharedTaskWorkspaceData()
+  const tasksContext = useTasksOptional()
+  const fallbackMutations = useTaskWorkspaceMutations()
+  const updateTask = tasksContext?.updateTask ?? fallbackMutations.updateTask
 
   const task = useMemo<UiTask | null>(
     () => tasks.find((candidate) => candidate.id === taskId) ?? null,

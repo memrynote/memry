@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "Săptămâna ta dintr-o privire",
+    "subtitle": "Vezi întâlnirile alături de sarcini.",
+    "compactTitle": "Conectează un calendar",
+    "compactSubtitle": "Vezi întâlnirile aici în timp ce scrii.",
+    "dismiss": "Nu acum",
+    "apple": "Calendar Apple",
+    "appleHint": "Permite doar citirea pe acest Mac",
+    "googleHint": "Conectează-te cu Google",
+    "caldavHint": "Conectează-te la serverul de calendar",
+    "ics": "Link de calendar (ICS)",
+    "icsHint": "Abonează-te prin URL doar pentru citire"
+  },
   "view": {
     "day": "Zi",
     "week": "Săptămână",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Folosește acest calendar"
   },
   "connect-prompt": {
-    "pill": "Conectează Google",
     "aria": "Conectează Google Calendar",
     "title": "Finalizează conectarea la Google Calendar",
     "body": "Conectați contul Google pentru a face mai multe cu calendarul:",

@@ -299,6 +299,8 @@ describe('useTaskPreferences', () => {
 
     unmount()
 
-    expect(settingsChangedListener).toBeNull()
+    await waitFor(() => {
+      expect(settingsChangedListener).toBeNull()
+    })
   })
 })

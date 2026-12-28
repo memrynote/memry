@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Reading this vault</string>
+    <string name="notes_empty_title">No notes in this vault</string>
+    <string name="notes_empty_body">This device holds no notes and no folders for this vault yet.</string>
+    <string name="notes_try_again">Try again</string>
+    <string name="notes_untitled">Untitled note</string>
+    <string name="notes_bookmark_untitled">Untitled</string>
+
+    <string name="notes_section_collections">Collections</string>
+    <string name="notes_section_bookmarks">Bookmarks</string>
+    <string name="notes_section_tags">Tags</string>
+    <string name="notes_unplaced_header">Outside the folder list</string>
+    <string name="notes_unplaced_footer">These notes are in folders this vault has no folder record for.</string>
+
+    <string name="notes_sort_by">Sort by</string>
+    <string name="notes_sort_folders_caption">Folders stay A \u2192 Z under every time mode.</string>
+    <string name="notes_sort_name_asc">Name A \u2192 Z</string>
+    <string name="notes_sort_name_desc">Name Z \u2192 A</string>
+    <string name="notes_sort_modified_desc">Modified: newest first</string>
+    <string name="notes_sort_modified_asc">Modified: oldest first</string>
+    <string name="notes_sort_created_desc">Created: newest first</string>
+    <string name="notes_sort_created_asc">Created: oldest first</string>
+
+    <string name="notes_row_style_header">Show notes as</string>
+    <string name="notes_row_style_compact">Compact</string>
+    <string name="notes_row_style_detailed">Detailed</string>
+
+    <string name="notes_more_actions">More</string>
+    <string name="notes_action_search">Search</string>
+    <string name="notes_create_new_note">New note</string>
+    <string name="notes_create_new_folder">New folder</string>
+    <string name="notes_create_from_template">From template\u2026</string>
+    <string name="notes_new_folder_root_place">At the top of this vault.</string>
+
+    <string name="notes_state_expanded">Expanded</string>
+    <string name="notes_state_collapsed">Collapsed</string>
+
+    <string name="notes_action_open_folder">Open folder</string>
+    <string name="notes_action_rename">Rename</string>
+    <string name="notes_action_move_to_folder">Move to folder</string>
+    <string name="notes_action_set_icon">Set icon</string>
+    <string name="notes_action_remove_icon">Remove icon</string>
+    <string name="notes_action_share_copy">Share a copy</string>
+    <string name="notes_action_delete">Delete</string>
+    <string name="notes_action_delete_note">Delete note</string>
+    <string name="notes_move_top_of_vault">Top of the vault</string>
+
+    <string name="notes_rename_dialog_title">Rename note</string>
+    <string name="notes_rename_field_label">Title</string>
+    <string name="notes_rename_dialog_message">An untitled note is listed by its date until it has one.</string>
+    <string name="notes_delete_dialog_title">Delete this note?</string>
+    <string name="notes_delete_dialog_message">It leaves every device on this account. Your other devices keep no copy of it either.</string>
+
+    <string name="notes_dialog_save">Save</string>
+    <string name="notes_dialog_cancel">Cancel</string>
+    <string name="notes_dialog_create">Create</string>
+    <string name="notes_dialog_keep">Keep</string>
+    <string name="notes_dialog_ok">OK</string>
+
+    <string name="notes_bookmarks_search_placeholder">Search bookmarks</string>
+    <string name="notes_bookmarks_empty_title">No bookmarks</string>
+    <string name="notes_bookmarks_empty_body">Bookmarks you make on your other devices show here.</string>
+    <string name="notes_search_no_results_title">No results for \u201C%1$s\u201D</string>
+    <string name="notes_search_no_results_body">Check the spelling or try a new search.</string>
+
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="one">Show all %1$d bookmark</item>
+        <item quantity="other">Show all %1$d bookmarks</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="one">Show all %1$d tag</item>
+        <item quantity="other">Show all %1$d tags</item>
+    </plurals>
+
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="one">%1$s, %2$d note</item>
+        <item quantity="other">%1$s, %2$d notes</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="one">%1$s, %2$d note</item>
+        <item quantity="other">%1$s, %2$d notes</item>
+    </plurals>
+    <!-- Note page (Step 16) -->
+    <string name="notes_reading_note">Reading this note</string>
+    <string name="notes_missing_title">This note is not in this vault</string>
+    <string name="notes_missing_body">It may have been deleted, or this device has no record of it.</string>
+    <string name="notes_header_created">Created %1$s</string>
+    <string name="notes_header_edited">Edited %1$s</string>
+    <string name="notes_body_not_pulled_body">Memry downloaded this note\'s title but not its text yet.</string>
+    <string name="notes_body_empty_title">This note has no text</string>
+    <string name="notes_body_download_button">Download this note\'s text</string>
+    <string name="notes_body_downloading">Downloading this note\'s text</string>
+    <string name="notes_body_try_rest">Try the rest</string>
+    <string name="notes_text_preview_shortened">Only the start of this note is shown.</string>
+    <string name="notes_text_preview_caption_shortened">%1$s %2$s</string>
+    <string name="notes_property_yes">Yes</string>
+    <string name="notes_property_no">No</string>
+    <string name="notes_list_item_position">Item %1$s</string>
+    <string name="notes_checklist_done">Done</string>
+    <string name="notes_checklist_not_done">Not done</string>
+    <string name="notes_checklist_canceled">Canceled</string>
+    <string name="notes_toggle_hide_contents">Hides its contents</string>
+    <string name="notes_toggle_show_contents">Shows its contents</string>
+    <string name="notes_callout_info">Info</string>
+    <string name="notes_callout_warning">Warning</string>
+    <string name="notes_callout_error">Error</string>
+    <string name="notes_callout_success">Success</string>
+    <string name="notes_callout_note">Note</string>
+    <string name="notes_callout_abstract">Summary</string>
+    <string name="notes_callout_todo">To-do</string>
+    <string name="notes_callout_tip">Tip</string>
+    <string name="notes_callout_important">Important</string>
+    <string name="notes_callout_question">Question</string>
+    <string name="notes_callout_example">Example</string>
+    <string name="notes_callout_quote">Quote</string>
+    <string name="notes_callout_bug">Bug</string>
+    <string name="notes_callout_a11y">%1$s callout</string>
+    <string name="notes_date_fallback">Date</string>
+    <string name="notes_date_today">Today</string>
+    <string name="notes_date_tomorrow">Tomorrow</string>
+    <string name="notes_date_yesterday">Yesterday</string>
+    <string name="notes_date_this_weekday">This %1$s</string>
+    <string name="notes_date_next_weekday">Next %1$s</string>
+    <string name="notes_date_last_weekday">Last %1$s</string>
+    <string name="notes_link_card_open_label">Opens the note</string>
+    <string name="notes_youtube_video">YouTube video</string>
+    <string name="notes_bookmark_fallback_title">A link is here</string>
+    <string name="notes_attachment_picture_fallback">A picture</string>
+    <string name="notes_attachment_file_fallback">A file</string>
+    <string name="notes_attachment_loading">Loading</string>
+    <string name="notes_attachment_remote_failed">This picture is on the web and did not load</string>
+    <string name="notes_attachment_decode_failed">This picture could not be opened</string>
+    <string name="notes_attachment_not_downloaded">Not downloaded yet</string>
+    <string name="notes_attachment_size_not_downloaded">%1$s · not downloaded yet</string>
+    <string name="notes_attachment_downloaded">Downloaded</string>
+    <string name="notes_attachment_downloading">Downloading…</string>
+    <string name="notes_attachment_download_failed">Couldn\'t download. %1$s</string>
+    <string name="notes_attachment_ambiguous">Two attachments share this name</string>
+    <string name="notes_file_downloading">Downloading</string>
+    <string name="notes_block_placeholder_table">Table</string>
+    <string name="notes_block_placeholder_task">Task</string>
+    <string name="notes_block_placeholder_diagram">Diagram</string>
+    <string name="notes_block_placeholder_whiteboard">Whiteboard</string>
+    <string name="notes_block_placeholder_view">View</string>
+    <string name="notes_block_placeholder_portal">Portal</string>
+    <string name="notes_cover_wash_sage">Sage</string>
+    <string name="notes_cover_wash_sand">Sand</string>
+    <string name="notes_cover_wash_lilac">Lilac</string>
+    <string name="notes_cover_wash_clay">Clay</string>
+    <string name="notes_cover_wash_ash">Ash</string>
+    <string name="notes_cover_wash_fog">Fog</string>
+    <string name="notes_cover_wash_wheat">Wheat</string>
+    <string name="notes_cover_wash_moss">Moss</string>
+    <string name="notes_cover_wash_slate">Slate</string>
+    <string name="notes_cover_wash_bark">Bark</string>
+    <string name="notes_cover_wash_mist">Mist</string>
+    <string name="notes_cover_wash_plum">Plum</string>
+    <string name="notes_cover_credit_unsplash">Photo by %1$s on Unsplash</string>
+    <string name="notes_cover_credit_other">Photo by %1$s</string>
+    <string name="notes_cover_a11y_wash">Cover, %1$s wash</string>
+    <string name="notes_cover_a11y_downloading">Cover image, still downloading</string>
+    <string name="notes_cover_a11y_missing">Cover image, not on this device</string>
+    <string name="notes_cover_a11y_image">Cover image</string>
+    <string name="notes_more_actions_note">More actions for this note</string>
+    <string name="notes_menu_find_in_note">Find in note</string>
+    <string name="notes_menu_add_favorites">Add to favorites</string>
+    <string name="notes_menu_remove_favorites">Remove from favorites</string>
+    <string name="notes_menu_duplicate">Duplicate</string>
+    <string name="notes_menu_move_to">Move to</string>
+    <string name="notes_menu_change_icon">Change icon</string>
+    <string name="notes_menu_full_width">Full width</string>
+    <string name="notes_menu_share">Share</string>
+    <string name="notes_menu_export">Export</string>
+    <string name="notes_menu_copy_path">Copy path</string>
+    <string name="notes_page_rename_title">Rename this note</string>
+    <string name="notes_page_delete_body">It will be removed from every device signed in to this vault.</string>
+    <string name="notes_broken_link_title">There is no note called “%1$s”</string>
+    <string name="notes_broken_link_body">The link points at a note this vault does not hold. You can create it on another device.</string>
+    <string name="notes_find_placeholder">Find in note</string>
+    <string name="notes_find_a11y_field">Find in this note</string>
+    <string name="notes_find_counter">%1$d of %2$d</string>
+    <string name="notes_find_close">Close find</string>
+    <string name="notes_find_no_matches">Nothing in this note matches.</string>
+    <string name="notes_body_not_pulled_title">This note\'s text is not on this device</string>
+    <string name="notes_body_empty_body">The note is on this device and its text is empty.</string>
+    <string name="notes_body_incomplete">Part of this note\'s text could not be opened on this device. Nothing was lost, and Memry carries on from where it stopped.</string>
+    <string name="notes_text_preview_caption">A plain-text preview. Headings, lists and quotes keep a marker; bold, links, images and code blocks appear as plain text.</string>
+    <string name="notes_block_placeholder_math">Math</string>
+    <string name="notes_find_previous">Previous match</string>
+    <string name="notes_find_next">Next match</string>
+    <string name="notes_export_failed">The note could not be exported.</string>
+    <string name="notes_link_no_app">No app on this device opens this link.</string>
+    <string name="notes_path_copied">Path copied</string>
+    <string name="notes_duplicate_suffix">copy</string>
+</resources>

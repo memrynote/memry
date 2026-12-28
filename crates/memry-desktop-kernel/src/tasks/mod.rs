@@ -16,6 +16,7 @@ pub mod saved_filters;
 pub mod service;
 pub mod write_contract;
 mod writes;
+pub mod zone_cache;
 
 pub use projects::{INBOX_ARCHIVE, INBOX_DELETE, PROJECT_NOT_FOUND, PROJECT_REORDER_FAILED};
 pub use writes::{MOVE_MANY_FAILED, REORDER_FAILED, TASK_NOT_FOUND};

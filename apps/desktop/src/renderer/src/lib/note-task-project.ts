@@ -96,6 +96,19 @@ export function resolveNoteTaskProjectId({
   return projects[0]?.id ?? null
 }
 
+export async function loadNoteProjectIds(noteId: string | null | undefined): Promise<string[]> {
+  if (!noteId) return []
+  try {
+    const linked = await tasksService.listForItem('note', noteId)
+    // `listForItem` resolves an error envelope instead of rejecting when
+    // the DB read fails, so a raw array is not guaranteed.
+    return Array.isArray(linked) ? linked.map((project) => project.id) : []
+  } catch (error) {
+    log.warn('Failed to read the note project links', error)
+    return []
+  }
+}
+
 /**
  * The note-scoped halves of the chain above. Both are tolerant of failure: a
  * task still has to be creatable when the project links or the settings read
@@ -105,18 +118,7 @@ export async function loadNoteTaskProjectContext(
   noteId: string | null | undefined
 ): Promise<NoteTaskProjectContext> {
   const [noteProjectIds, settingsDefaultProjectId] = await Promise.all([
-    (async () => {
-      if (!noteId) return []
-      try {
-        const linked = await tasksService.listForItem('note', noteId)
-        // `listForItem` resolves an error envelope instead of rejecting when
-        // the DB read fails, so a raw array is not guaranteed.
-        return Array.isArray(linked) ? linked.map((project) => project.id) : []
-      } catch (error) {
-        log.warn('Failed to read the note project links', error)
-        return []
-      }
-    })(),
+    loadNoteProjectIds(noteId),
     (async () => {
       try {
         const settings = await settingsService.getTaskSettings()

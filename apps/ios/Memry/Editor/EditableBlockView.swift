@@ -88,8 +88,11 @@ struct EditableBlockView: UIViewRepresentable {
         // this text view the next block, which `focus` must find it under.
         if moved { session.drawn(field) }
         // The block changed under a text view that kept the caret (a type
-        // change that kept the row's shape): nothing is left to focus.
-        if changed, session.pendingFocus == field.blockId, view.isFirstResponder {
+        // change that kept the row's shape): nothing is left to focus. Keep
+        // a pending shortcut redraw intact while this row still carries the
+        // old block kind (`block.kind != session.shortcutKind`).
+        let awaitingRedraw = session.shortcutField === field && block.kind != session.shortcutKind
+        if changed, !awaitingRedraw, session.pendingFocus == field.blockId, view.isFirstResponder {
             session.pendingFocus = nil
             session.shortcutField = nil
         }
@@ -1073,7 +1076,8 @@ extension EditorSession {
             return
         }
         // After the commit, which can redraw a typed link in `field`.
-        commit(field)
+        // Skip the intermediate reload: the split queued immediately below reloads once after both land.
+        commit(field, reload: false)
         let typed = view.textStorage.string
         let length = view.textStorage.length
         let caret = min(view.selectedRange.location, length)
@@ -1206,7 +1210,8 @@ extension EditorSession {
         }
         let blockId = field.blockId
         let moved = field.textView.attributedText ?? NSAttributedString()
-        commit(field)
+        // Skip the intermediate reload: the merge queued immediately below reloads once after both land.
+        commit(field, reload: false)
         let merged = enqueue { [weak self] in
             guard let self, let model = self.model else { return }
             if let step = await model.merge(blockId, into: previousId) { self.history.record(step) }

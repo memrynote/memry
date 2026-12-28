@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">考えたことすべてを、ひとつの静かな場所に。</string>
+    <string name="onboarding_welcome_detail">ノート、タスク、ジャーナルはあなたのもの。アカウントは不要です。このデバイスで書き始めましょう。</string>
+    <string name="onboarding_welcome_get_started">はじめる</string>
+    <string name="onboarding_welcome_continue">続ける</string>
+    <string name="onboarding_welcome_sign_in">アカウントをお持ちですか？サインイン</string>
+    <string name="onboarding_welcome_open_source">Memryはオープンソースです。コードはいつでも読めます。</string>
+    <string name="onboarding_trust_title">Memryがプライバシーを守るしくみ</string>
+    <string name="onboarding_trust_detail">始める前に知っておきたい3つのこと。</string>
+    <string name="onboarding_fact_encrypted_title">送信前に暗号化</string>
+    <string name="onboarding_fact_encrypted_detail">鍵はサーバーに届かないため、私たちがノートを読むことは一切できません。</string>
+    <string name="onboarding_fact_offline_title">電波がなくても使える</string>
+    <string name="onboarding_fact_offline_detail">すべてのデータはまずこのデバイスに保存されます。オンラインに戻ると同期が追いつきます。</string>
+    <string name="onboarding_fact_sync_title">必要なときに同期</string>
+    <string name="onboarding_fact_sync_detail">いつでもアカウントを追加して、すべてのデバイスをそろえられます。</string>
+    <string name="onboarding_choice_title">どのように始めますか？</string>
+    <string name="onboarding_choice_detail">このデバイスで無料で始めるか、お持ちの保管庫を使用します。</string>
+    <string name="onboarding_choice_local_title">このデバイスで始める</string>
+    <string name="onboarding_choice_free_badge">無料</string>
+    <string name="onboarding_choice_local_detail">アカウントもメールも不要です。ノートはこのデバイスに保存されます。</string>
+    <string name="onboarding_choice_sync_title">サインインして同期</string>
+    <string name="onboarding_choice_sync_detail">ほかのデバイスで中断したところから再開できます。エンドツーエンドで暗号化されます。</string>
+    <string name="onboarding_choice_start_writing">書き始める</string>
+    <string name="onboarding_choice_continue">続ける</string>
+    <string name="onboarding_choice_footnote">同期はあとで設定から有効にできます。何も失われません。</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

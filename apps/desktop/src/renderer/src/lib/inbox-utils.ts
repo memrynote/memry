@@ -1,8 +1,11 @@
 import { getI18n } from 'react-i18next'
 import type { InboxItem, InboxItemListItem } from '@/types'
 import type { ClockFormat } from '@/lib/time-format'
-import { formatTimeOfDay } from '@/lib/time-format'
+import { formatDateWithCache, formatTimeOfDay } from '@/lib/time-format'
 import { getActiveLocale } from '@/lib/active-locale'
+
+const SHORT_MONTH_DAY_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+const SHORT_MONTH_DAY_KEY = 'day=numeric&month=short'
 
 // Time period groups
 export type TimePeriod = 'TODAY' | 'YESTERDAY' | 'OLDER'
@@ -91,10 +94,12 @@ export const formatTimestamp = (
     return formatTimeOfDay(timestamp, clockFormat)
   }
   // For OLDER items, show date like "Dec 24"
-  return timestamp.toLocaleDateString(getActiveLocale(), {
-    month: 'short',
-    day: 'numeric'
-  })
+  return formatDateWithCache(
+    timestamp,
+    getActiveLocale(),
+    SHORT_MONTH_DAY_OPTIONS,
+    SHORT_MONTH_DAY_KEY
+  )
 }
 
 // Helper to format voice memo duration
@@ -118,7 +123,7 @@ export const formatCompactRelativeTime = (date: Date | string): string => {
   if (diffMins < 60) return t('dateRelative.minutesShort', { count: diffMins })
   if (diffHours < 24) return t('dateRelative.hoursShort', { count: diffHours })
   if (diffDays < 30) return t('dateRelative.daysShort', { count: diffDays })
-  return d.toLocaleDateString(getActiveLocale(), { month: 'short', day: 'numeric' })
+  return formatDateWithCache(d, getActiveLocale(), SHORT_MONTH_DAY_OPTIONS, SHORT_MONTH_DAY_KEY)
 }
 
 export { extractDomain } from './url-metadata'

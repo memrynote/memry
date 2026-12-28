@@ -224,4 +224,28 @@ describe("loadToday", () => {
     vi.mocked(getPreferenceValues).mockReturnValue({ cliPath: join(tempDir(), "missing") });
     expect(await loadToday()).toMatchObject({ state: "not-installed" });
   });
+
+  it("skips readiness's version spawn on a warm refresh with the same CLI and vault", async () => {
+    const { dir, vault } = fakeCli();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-03-01T21:30:00.000Z"));
+    const zone = process.env.TZ;
+    process.env.TZ = "Europe/Istanbul";
+    try {
+      await loadToday();
+      const firstCount = readFileSync(join(dir, "argv"), "utf8").trim().split("\n").length;
+      expect(firstCount).toBe(4);
+      await loadToday();
+      const allLines = readFileSync(join(dir, "argv"), "utf8").trim().split("\n");
+      const secondRun = allLines.slice(firstCount).toSorted();
+      expect(secondRun).toEqual([
+        `--vault ${vault} --json calendar range --start 2026-03-01T21:00:00.000Z --end 2026-03-02T21:00:00.000Z`,
+        `--vault ${vault} --json tasks overdue --date 2026-03-02`,
+        `--vault ${vault} --json tasks today --date 2026-03-02`,
+      ]);
+    } finally {
+      process.env.TZ = zone;
+      if (zone === undefined) delete process.env.TZ;
+    }
+  });
 });

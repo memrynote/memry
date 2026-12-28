@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Ladataan muistiinpanoja · %1$s</string>
+    <string name="sync_strip_notes_of">Ladataan muistiinpanoja · %1$s/%2$s</string>
+    <string name="sync_strip_bodies_count">Ladataan muistiinpanojen sisältöä · %1$s</string>
+    <string name="sync_strip_bodies_of">Ladataan muistiinpanojen sisältöä · %1$s/%2$s</string>
+    <string name="sync_strip_still_working_count">Työ jatkuu · %1$s</string>
+    <string name="sync_strip_still_working_of">Työ jatkuu · %1$s/%2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Jo saapunut sisältö näkyy alla.</string>
+    <string name="sync_failure_continue">Jatka käyttöönottoa</string>
+    <string name="sync_refusal_untitled">Nimetön</string>
+    <string name="sync_refusal_title">Tiedostoa holvissa ”%1$s” ei voitu synkronoida</string>
+    <string name="sync_refusal_storage_full">Tallennustilasi on täynnä. Tiedosto pysyy tässä laitteessa ja synkronoituu, kun vapautat tilaa.</string>
+    <string name="sync_refusal_too_large">Tiedosto on liian suuri synkronoitavaksi. Se pysyy tässä laitteessa, kunnes poistat sen muistiinpanosta.</string>
+    <string name="sync_refusal_not_allowed">Tilisi ei voi ladata tätä tiedostoa palvelimelle. Se pysyy tässä laitteessa, kunnes poistat sen muistiinpanosta.</string>
+    <string name="sync_refusal_plan_inactive">Synkronointitilauksesi ei ole voimassa. Tiedosto pysyy tässä laitteessa ja synkronoituu, kun uusit tilauksen.</string>
+    <string name="sync_refusal_local_frame">Tämä laite ei voinut valmistella tiedostoa synkronointia varten. Se pysyy tässä laitteessa, kunnes poistat sen muistiinpanosta.</string>
+    <string name="sync_refusal_server_rejected">Palvelin hylkäsi tämän tiedoston. Se pysyy tässä laitteessa, kunnes poistat sen muistiinpanosta.</string>
+    <string name="sync_refusal_open_note">Avaa muistiinpano</string>
+    <string name="sync_refusal_free_up_space">Vapauta tilaa</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

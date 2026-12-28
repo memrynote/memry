@@ -8,7 +8,9 @@ use crate::web::extract::constants::{
 };
 use crate::web::extract::dom::{Document, NodeId};
 use crate::web::extract::error::ExtractError;
-use crate::web::extract::removals::scoring::{find_best_element, score_element};
+use crate::web::extract::removals::scoring::{
+    TableLayoutCache, find_best_element, score_element_cached,
+};
 use crate::web::extract::utils::dom::tag_lower;
 use crate::web::extract::utils::js::{
     is_js_whitespace, parse_int, split_whitespace_runs, trim, utf16_slice,
@@ -44,6 +46,7 @@ impl Defuddle {
         let doc = &self.doc;
         let matched = doc.query_selector_all(root, &ENTRY_POINT_JOINED)?;
         let mut candidates: Vec<Candidate> = Vec::new();
+        let mut table_cache = TableLayoutCache::new();
         for (index, selector) in ENTRY_POINT_ELEMENTS.iter().enumerate() {
             for &element in &matched {
                 if doc.matches(element, selector)? {
@@ -51,7 +54,7 @@ impl Defuddle {
                     let base = ((ENTRY_POINT_ELEMENTS.len() - index) * 40) as f64;
                     candidates.push(Candidate {
                         element,
-                        score: base + score_element(doc, element)?,
+                        score: base + score_element_cached(doc, element, Some(&mut table_cache))?,
                         selector_index: index,
                     });
                 }
@@ -157,11 +160,12 @@ impl Defuddle {
     /// `findContentByScoring(doc)`: the block element with the highest positive score.
     fn find_content_by_scoring(&self, root: NodeId) -> Result<Option<NodeId>, ExtractError> {
         let mut best: Option<(f64, NodeId)> = None;
+        let mut table_cache = TableLayoutCache::new();
         for element in self
             .doc
             .query_selector_all(root, &BLOCK_ELEMENTS_SELECTOR)?
         {
-            let score = score_element(&self.doc, element)?;
+            let score = score_element_cached(&self.doc, element, Some(&mut table_cache))?;
             if score > 0.0 && best.is_none_or(|(s, _)| score > s) {
                 best = Some((score, element));
             }

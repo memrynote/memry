@@ -192,10 +192,10 @@ pub fn append_local_update_in(
     }
     let row_id = Namespace::Local.row_id(doc_id);
     let next = next_local_seq(tx, &row_id)?;
-    tx.execute(
+    tx.prepare_cached(
         "INSERT INTO yjs_updates (doc_id, seq, update_blob, created_at) VALUES (?1, ?2, ?3, ?4)",
-        params![row_id, next, update_blob, created_at],
     )
+    .and_then(|mut stmt| stmt.execute(params![row_id, next, update_blob, created_at]))
     .map_err(failed("append a local update"))?;
     body_writes::noted(doc_id, Wrote::Row(LogRow::Local(next)));
     Ok(next)
@@ -209,15 +209,14 @@ pub fn append_local_update_in(
 /// hands out a sequence that was already used.
 pub(crate) fn next_local_seq(conn: &Connection, row_id: &str) -> Result<i64, CrdtError> {
     let high: i64 = conn
-        .query_row(
+        .prepare_cached(
             "SELECT MAX(high) FROM (
                SELECT COALESCE(MAX(seq), 0) AS high FROM yjs_updates WHERE doc_id = ?1
                UNION ALL
                SELECT COALESCE(MAX(last_seq), 0) AS high FROM yjs_snapshots WHERE doc_id = ?1
              )",
-            params![row_id],
-            |row| row.get(0),
         )
+        .and_then(|mut stmt| stmt.query_row(params![row_id], |row| row.get(0)))
         .map_err(failed("read the highest local sequence"))?;
     Ok(high + 1)
 }
@@ -230,7 +229,7 @@ pub fn updates_after(
     after_seq: i64,
 ) -> Result<Vec<UpdateRow>, CrdtError> {
     let mut statement = conn
-        .prepare(
+        .prepare_cached(
             "SELECT seq, update_blob, created_at FROM yjs_updates
              WHERE doc_id = ?1 AND seq > ?2 ORDER BY seq ASC",
         )
@@ -255,20 +254,21 @@ pub fn snapshot(
     namespace: Namespace,
     doc_id: &str,
 ) -> Result<Option<SnapshotRow>, CrdtError> {
-    conn.query_row(
+    conn.prepare_cached(
         "SELECT snapshot, last_seq, server_revision, compacted_at FROM yjs_snapshots
          WHERE doc_id = ?1",
-        params![namespace.row_id(doc_id)],
-        |row| {
+    )
+    .and_then(|mut stmt| {
+        stmt.query_row(params![namespace.row_id(doc_id)], |row| {
             Ok(SnapshotRow {
                 snapshot: row.get(0)?,
                 last_seq: row.get(1)?,
                 server_revision: row.get(2)?,
                 compacted_at: row.get(3)?,
             })
-        },
-    )
-    .optional()
+        })
+        .optional()
+    })
     .map_err(failed("read a snapshot"))
     .map_err(CrdtError::from)
 }
@@ -468,6 +468,8 @@ pub fn purge_in(conn: &Connection, doc_id: &str) -> Result<usize, CrdtError> {
     // A preview can contain the purged body's plaintext; reindex is not part of this transaction.
     conn.execute("DELETE FROM note_previews WHERE note_id = ?1", [doc_id])
         .map_err(failed("purge the body preview"))?;
+    conn.execute("DELETE FROM note_body_dirty WHERE note_id = ?1", [doc_id])
+        .map_err(failed("clear the dirty body mark"))?;
     super::epoch::bump_in(conn, doc_id)?;
     super::resident::release_document(conn, doc_id);
     // The document's body cursor goes with its log. Kept, it would make a

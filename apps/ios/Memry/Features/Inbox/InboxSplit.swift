@@ -108,8 +108,8 @@ extension InboxStore {
     var detailOrder: [String] {
         let now = clock()
         switch view {
-        case .inbox: return InboxPeriod.group(visibleItems, now: now).flatMap { $0.1.map(\.id) }
-        case .archived: return InboxPeriod.group(archivedByRecency, now: now, by: Self.archivedAt).flatMap { $0.1.map(\.id) }
+        case .inbox: return groupedVisibleItems(now: now).flatMap { $0.1.map(\.id) }
+        case .archived: return groupedArchivedItems(now: now).flatMap { $0.1.map(\.id) }
         case .snoozed: return ((panel?.upcoming ?? []) + (panel?.past ?? [])).compactMap { $0.item?.id }
         case .insights: return []
         }

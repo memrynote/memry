@@ -5,7 +5,8 @@ const mockUseAgentOptional = vi.hoisted(() => vi.fn())
 const mockLoadConversation = vi.hoisted(() => vi.fn())
 
 vi.mock('../agent-context', () => ({
-  useAgentOptional: mockUseAgentOptional
+  useAgentActionsOptional: () => mockUseAgentOptional(),
+  useAgentMetaOptional: () => mockUseAgentOptional()?.state ?? null
 }))
 
 vi.mock('../conversation-view', () => ({
@@ -31,9 +32,7 @@ describe('AgentConversationTab', () => {
         conversations: {
           'conversation-1': { id: 'conversation-1' }
         },
-        messagesByConversation: {
-          'conversation-1': []
-        }
+        hydratedConversationIds: ['conversation-1']
       },
       loadConversation: mockLoadConversation
     })

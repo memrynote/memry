@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">مجلد باسم فارغ</string>
+    <string name="folders_view_options">خيارات العرض</string>
+    <string name="folders_sort_by">الفرز حسب</string>
+    <string name="folders_group_by">تجميع حسب</string>
+    <string name="folders_group_none">بلا</string>
+    <string name="folders_group_date">التاريخ</string>
+    <string name="folders_bucket_today">اليوم</string>
+    <string name="folders_bucket_yesterday">أمس</string>
+    <string name="folders_bucket_previous_week">آخر 7 أيام</string>
+    <string name="folders_bucket_previous_month">آخر 30 يومًا</string>
+    <string name="folders_bucket_older">أقدم</string>
+    <string name="folders_bucket_undated">بلا تاريخ</string>
+    <string name="folders_empty_title">هذا المجلد فارغ</string>
+    <string name="folders_empty_body">لا يحتوي على ملاحظات ولا مجلدات على هذا الجهاز.</string>
+    <string name="folders_missing_title">هذا المجلد ليس في هذه الخزنة</string>
+    <string name="folders_missing_body">ربما أُزيل، أو لا يملك هذا الجهاز سجلًا له.</string>
+    <string name="folders_name_field_label">اسم</string>
+    <string name="folders_new_inside_place">داخل %1$s.</string>
+    <string name="folders_rename_dialog_title">إعادة تسمية المجلد</string>
+    <string name="folders_action_expand_subfolders">توسيع المجلدات الفرعية</string>
+    <string name="folders_action_collapse_subfolders">طي المجلدات الفرعية</string>
+    <string name="folders_action_move_to">نقل المجلد إلى</string>
+    <string name="folders_action_delete">حذف المجلد</string>
+    <string name="folders_delete_dialog_title">هل تريد حذف %1$s؟</string>
+    <string name="folders_delete_empty_message">ستُزال من كل جهاز على هذا الحساب.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="zero">ستُحذف معه ملاحظاته (%1$d) على كل جهاز على هذا الحساب.</item>
+        <item quantity="one">ستُحذف معه ملاحظاته (%1$d) على كل جهاز على هذا الحساب.</item>
+        <item quantity="two">ستُحذف معه ملاحظاته (%1$d) على كل جهاز على هذا الحساب.</item>
+        <item quantity="few">ستُحذف معه ملاحظاته (%1$d) على كل جهاز على هذا الحساب.</item>
+        <item quantity="many">ستُحذف معه ملاحظاته (%1$d) على كل جهاز على هذا الحساب.</item>
+        <item quantity="other">ستُحذف معه ملاحظاته (%1$d) على كل جهاز على هذا الحساب.</item>
+    </plurals>
+</resources>

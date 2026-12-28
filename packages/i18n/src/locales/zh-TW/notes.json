@@ -2256,6 +2256,9 @@
       "writing": "撰寫中…",
       "writtenBy": "由 {agent} 撰寫",
       "retry": "上次執行失敗 · 重試",
+      "pausedFailures": "因連續錯誤已暫停 · 繼續",
+      "pausedRateLimit": "已暫停（達到代理上限） · 繼續",
+      "pausedBudget": "已暫停（達到批次上限） · 繼續",
       "captionOff": "請在「設定 → AI」中開啟「摘要長筆記」",
       "captionNoAgent": "未連接代理 · 設定 → AI",
       "unknownAgent": "AI"

@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::api::errors::StorageError;
 use crate::domain::journal_ops::links::id_list;
 use crate::domain::notes::failed;
-use crate::domain::property_values::{IndexedProperty, indexed_value};
+use crate::domain::property_values::IndexedProperty;
 use crate::domain::search::LinkChanges;
 use crate::domain::tags::tag_key;
 use crate::sync::versioned;
@@ -146,29 +146,18 @@ pub fn incoming_refs(
     note_id: &str,
 ) -> Result<Vec<(String, String)>, StorageError> {
     let mut statement = index
-        .prepare(
-            "SELECT note_id, name, value, type FROM note_properties \
-             WHERE note_id <> ?1 AND value LIKE ?2 ESCAPE '\\' ORDER BY rowid",
+        .prepare_cached(
+            "SELECT source_id, name FROM note_property_note_refs \
+             WHERE target_id = ?1 AND source_id <> ?1 \
+             ORDER BY prop_rowid",
         )
         .map_err(failed)?;
     let rows = statement
-        .query_map(params![note_id, mentioning(note_id)], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, String>(3)?,
-            ))
+        .query_map(params![note_id], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
         })
         .map_err(failed)?;
-    let mut refs = Vec::new();
-    for row in rows {
-        let (source, name, text, type_name) = row.map_err(failed)?;
-        if note_refs(&indexed_value(text, &type_name)).contains(&note_id) {
-            refs.push((source, name));
-        }
-    }
-    Ok(refs)
+    rows.collect::<Result<_, _>>().map_err(failed)
 }
 
 /// What writing `notes`' property rows changes in Linked here: each note whose relation values
@@ -178,27 +167,24 @@ pub(crate) fn relation_changes(
     index: &Connection,
     notes: &[(&str, &[IndexedProperty])],
 ) -> Result<LinkChanges, StorageError> {
+    if notes.is_empty() {
+        return Ok(LinkChanges::default());
+    }
     let mut statement = index
-        .prepare(
-            "SELECT note_id, value, type FROM note_properties \
-             WHERE note_id IN (SELECT value FROM json_each(?1)) AND value LIKE '%memry://note/%'",
+        .prepare_cached(
+            "SELECT source_id, target_id FROM note_property_note_refs \
+             WHERE source_id IN (SELECT value FROM json_each(?1))",
         )
         .map_err(failed)?;
     let rows = statement
         .query_map(params![id_list(notes.iter().map(|(id, _)| *id))?], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-            ))
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
         })
         .map_err(failed)?;
     let mut before: HashMap<String, BTreeSet<String>> = HashMap::new();
     for row in rows {
-        let (id, text, type_name) = row.map_err(failed)?;
-        let value = indexed_value(text, &type_name);
-        let refs = note_refs(&value).into_iter().map(str::to_owned);
-        before.entry(id).or_default().extend(refs);
+        let (id, target) = row.map_err(failed)?;
+        before.entry(id).or_default().insert(target);
     }
     let mut changes = LinkChanges::default();
     for (id, properties) in notes {
@@ -261,15 +247,37 @@ pub fn relation_groups(
 /// Every unarchived live task whose stored field map links `note_id`, in the order the
 /// projection holds them (`listTasksMentioningNoteInFields`).
 pub fn tasks_mentioning(data: &Connection, note_id: &str) -> Result<Vec<TaskRow>, StorageError> {
-    let mut statement = data
-        .prepare(
-            "SELECT t.id, t.title, t.due_date, t.completed_at IS NOT NULL, t.tags, s.payload \
-             FROM tasks t JOIN sync_items s ON s.item_type = 'task' AND s.item_id = t.id \
-             WHERE t.deleted_at IS NULL AND t.archived_at IS NULL AND s.deleted_at IS NULL \
-               AND s.payload LIKE ?1 ESCAPE '\\' \
-             ORDER BY t.rowid",
-        )
+    // Only tasks carrying at least one non-null custom field in `task_field_names`
+    // (migration 0061) can match `task_groups`. When that set is small (the common
+    // case), drive from `task_field_names` instead of scanning every task payload;
+    // when large (adverse vault where most tasks hold fields), fall back to the
+    // sequential `sync_items` scan to avoid random PK probes.
+    const SMALL_FIELD_ROWS: i64 = 1000;
+    let field_rows: i64 = data
+        .prepare_cached("SELECT COUNT(*) FROM (SELECT 1 FROM task_field_names LIMIT 1000)")
+        .and_then(|mut s| s.query_row([], |row| row.get(0)))
         .map_err(failed)?;
+    if field_rows == 0 {
+        return Ok(Vec::new());
+    }
+    let sql = if field_rows < SMALL_FIELD_ROWS {
+        "SELECT t.id, t.title, t.due_date, t.completed_at IS NOT NULL, t.tags, s.payload \
+         FROM (SELECT DISTINCT task_id FROM task_field_names) f \
+         CROSS JOIN sync_items s ON s.item_type = 'task' AND s.item_id = f.task_id \
+         CROSS JOIN tasks t ON t.id = s.item_id \
+         WHERE s.deleted_at IS NULL \
+           AND s.payload LIKE ?1 ESCAPE '\\' \
+           AND t.deleted_at IS NULL \
+           AND t.archived_at IS NULL \
+         ORDER BY t.rowid"
+    } else {
+        "SELECT t.id, t.title, t.due_date, t.completed_at IS NOT NULL, t.tags, s.payload \
+         FROM tasks t JOIN sync_items s ON s.item_type = 'task' AND s.item_id = t.id \
+         WHERE t.deleted_at IS NULL AND t.archived_at IS NULL AND s.deleted_at IS NULL \
+           AND s.payload LIKE ?1 ESCAPE '\\' \
+         ORDER BY t.rowid"
+    };
+    let mut statement = data.prepare_cached(sql).map_err(failed)?;
     let rows = statement
         .query_map(params![mentioning(note_id)], |row| {
             Ok((

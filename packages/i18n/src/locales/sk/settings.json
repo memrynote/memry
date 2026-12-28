@@ -1398,7 +1398,11 @@
       "description": "Pomocou pripojeného agenta vytvára kratšie verzie dlhých poznámok, aby ste ich mohli zbaliť na kľúčové body. Beží v tomto zariadení.",
       "error": "Zhrnutie dlhých poznámok sa nepodarilo aktualizovať",
       "failed": "Posledné spustenie zlyhalo ·",
+      "pausedFailures": "Pozastavené po opakovaných chybách ·",
+      "pausedRateLimit": "Pozastavené (dosiahnutý limit agenta) ·",
+      "pausedBudget": "Pozastavené (dosiahnutý limit dávky) ·",
       "retry": "Skúsiť znova",
+      "resume": "Pokračovať",
       "retryError": "Zhrnutie sa nepodarilo zopakovať",
       "noAgent": "Nenašiel sa žiadny agent ·",
       "openProviders": "Open Providers"

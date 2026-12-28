@@ -48,6 +48,7 @@ export const NON_SYNC_USER_TABLES = [
   // Transient rate-limit, queue-dedup, and cron GC/sweep bookkeeping (no vault ciphertext)
   'bootstrap_sessions',
   'pack_bootstrap_enqueues',
+  'pack_backfill_dirty',
   'pack_replaced_objects',
   'pack_orphan_sweep'
 ] as const

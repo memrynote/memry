@@ -17,7 +17,11 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { EditorView } from '@tiptap/pm/view'
 import { BULLET_TOGGLE_CLASS } from '../bullet-collapse-plugin'
-import { portalWindowKey, type PortalWindowState } from './portal-window-plugin'
+import {
+  getHiddenChildCount,
+  portalWindowKey,
+  type PortalWindowState
+} from './portal-window-plugin'
 
 export const PORTAL_HIDDEN_ROW_CLASS = 'portal-hidden-row'
 export const PORTAL_FOLD_ATTR = 'data-portal-fold'
@@ -112,7 +116,7 @@ function buildDecorations(
     const content = node?.firstChild
     if (!node || !content) continue
 
-    const hiddenCount = state.hiddenChildren[block.blockId]?.length ?? 0
+    const hiddenCount = getHiddenChildCount(state, block.blockId)
     const expanded = block.anchor !== null && spec.open[block.anchor] !== undefined
     if (hiddenCount > 0 || expanded) {
       decorations.push(

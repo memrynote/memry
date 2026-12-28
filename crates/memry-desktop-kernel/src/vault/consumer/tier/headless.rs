@@ -14,7 +14,7 @@ use crate::notes::error::NotesError;
 use crate::session::OpenVault;
 use crate::vault::app_move::finish_interrupted;
 use crate::vault::consumer::identity::{IdentityCtx, NoteIdentity};
-use crate::vault::consumer::rows::{Lane, Settle};
+use crate::vault::consumer::rows::{Lane, RowSession, Settle};
 use crate::vault::device::{Device, PublicKeyOnly};
 
 /// Where a note's new text goes.
@@ -60,7 +60,7 @@ impl VaultTier {
         &self,
         vault: &OpenVault,
         wait: Duration,
-    ) -> Result<(), NotesError> {
+    ) -> Result<RowSession, NotesError> {
         self.rows.set_wait(wait);
         self.rows.require_lock();
         let session = self.rows.open(&vault.path, vault.vault.clone())?;
@@ -76,12 +76,19 @@ impl VaultTier {
                 search: &vault.search,
             };
             finish_interrupted(&ctx, &writer, &mut lane, &*identity);
-            Ok(())
+            Ok(session)
         })();
         if opened.is_err() {
             self.rows.close_session(session);
         }
         opened
+    }
+
+    /// Closes the row session opened by [`Self::open_headless`], releasing the `Arc<Vault>` and
+    /// `Arc<Search>` held by `RowOwner`'s foreign-write settle closure so `Db` handles close
+    /// cleanly even if a short-lived `vault-late-writes` thread still holds `Arc<RowOwner>`.
+    pub(crate) fn close_headless(&self, session: RowSession) {
+        self.rows.close_session(session);
     }
 }
 

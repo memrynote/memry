@@ -53,12 +53,12 @@ const DOMAIN: [&str; 13] = [
 pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     match parsed.subcommand.as_deref().unwrap_or_default() {
         "update" | "delete" => Opener::Writer(write),
-        subcommand if DOMAIN.contains(&subcommand) => Opener::Domain(run),
+        subcommand if DOMAIN.contains(&subcommand) => Opener::domain(run),
         subcommand if project_links::WRITES.contains(&subcommand) => {
             Opener::Writer(project_links::write)
         }
         subcommand if project_links::DOMAIN.contains(&subcommand) => {
-            Opener::Domain(project_links::run)
+            Opener::domain(project_links::run)
         }
         _ => Opener::Read(usage),
     }

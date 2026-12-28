@@ -85,8 +85,8 @@ vi.mock('@/services/canvas-folder-service', () => ({
   }
 }))
 
-vi.mock('@/hooks/use-sidebar-navigation', () => ({
-  useSidebarNavigation: () => ({ isActiveItem: () => false })
+vi.mock('@/hooks/use-is-item-active', () => ({
+  useIsItemActive: () => () => false
 }))
 
 // Rendered through whichever menu-item component the surrounding menu passes,

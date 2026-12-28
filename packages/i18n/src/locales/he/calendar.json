@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "השבוע שלך במבט אחד",
+    "subtitle": "הצגת פגישות לצד המשימות שלך.",
+    "compactTitle": "חיבור לוח שנה",
+    "compactSubtitle": "הפגישות יופיעו כאן בזמן הכתיבה.",
+    "dismiss": "לא עכשיו",
+    "apple": "לוח השנה של Apple",
+    "appleHint": "מתן גישה לקריאה בלבד ב‑Mac הזה",
+    "googleHint": "כניסה באמצעות Google",
+    "caldavHint": "כניסה לשרת לוח השנה",
+    "ics": "קישור ללוח שנה (ICS)",
+    "icsHint": "מינוי באמצעות קישור לקריאה בלבד"
+  },
   "view": {
     "day": "יום",
     "week": "שבוע",
@@ -150,7 +163,6 @@
     "use-this-calendar": "שימוש בלוח השנה הזה"
   },
   "connect-prompt": {
-    "pill": "חיבור Google",
     "aria": "חיבור Google Calendar",
     "title": "השלמת החיבור ל-Google Calendar",
     "body": "כדאי לחבר את חשבון Google כדי לעשות יותר עם לוח השנה:",

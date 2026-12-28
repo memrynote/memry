@@ -3,7 +3,8 @@
 //! one that does not match the vault's verifier; this module never mints one. A keychain that does
 //! not answer (`Locked`, a timeout) is retried when it recovers, and the store then moves to disk
 //! with what it kept in memory. An absent master key or a refused key leaves the store in memory
-//! for the session. The retry holds neither the store nor the vault, and ends with the store.
+//! until a new master key becomes available (`AtRestKeys::subscribe_key_changed`). The retry holds
+//! neither the store nor the vault, and ends with the store.
 //! A key the account's recovery phrase can restore asks for recovery, as Electron's agent does
 //! (`agent/bootstrap.ts:82-93`): Agent Chat can be the only part of a session that reads the key.
 
@@ -65,6 +66,9 @@ impl AgentStore {
             device_id,
             gate,
         };
+        // Subscribe before `acquire` so a concurrent master-key installation cannot notify
+        // between a failed acquire and starting the retry task.
+        let key_changed = keys.subscribe_key_changed();
         let error = match keys.acquire(&vault) {
             Ok(guard) => {
                 let disk = Records::Disk(sealed.with(&vault, guard));
@@ -74,19 +78,35 @@ impl AgentStore {
         };
         raise_if_recoverable(&keys, &error, &vault_recovery);
         let store = Arc::new(Self::over(Records::Memory(Ephemeral::default()), backfill));
-        if let KeyError::SecureStore(_) = error {
-            tracing::warn!(%error, "agent chat history kept in memory until the keychain answers");
-            let retry = runtime.spawn(retry_on_recovery(
-                Arc::downgrade(&store),
-                keys,
-                Arc::new(sealed),
-                keychain_recovered,
-                vault_recovery,
-            ));
-            // Set once, here, before anyone else sees the store.
-            let _ = store.retry.set(retry.abort_handle());
-        } else {
-            tracing::warn!(%error, "agent chat history kept in memory: no usable vault key");
+        match error {
+            KeyError::SecureStore(_) => {
+                tracing::warn!(%error, "agent chat history kept in memory until the keychain answers");
+                let retry = runtime.spawn(retry_on_recovery(
+                    Arc::downgrade(&store),
+                    keys,
+                    Arc::new(sealed),
+                    Some(keychain_recovered),
+                    Some(key_changed),
+                    vault_recovery,
+                ));
+                // Set once, here, before anyone else sees the store.
+                let _ = store.retry.set(retry.abort_handle());
+            }
+            KeyError::Absent | KeyError::Storage(_) => {
+                tracing::warn!(%error, "agent chat history kept in memory: no usable vault key");
+                let retry = runtime.spawn(retry_on_recovery(
+                    Arc::downgrade(&store),
+                    keys,
+                    Arc::new(sealed),
+                    None,
+                    Some(key_changed),
+                    vault_recovery,
+                ));
+                let _ = store.retry.set(retry.abort_handle());
+            }
+            _ => {
+                tracing::warn!(%error, "agent chat history kept in memory: no usable vault key");
+            }
         }
         store
     }
@@ -111,20 +131,58 @@ impl SealedParts {
     }
 }
 
-/// Waits for the keychain to recover, then moves the store to disk. Ends when the store or the
-/// vault is gone, the store is on disk, or the read fails for a reason a retry does not fix.
+#[derive(Clone, Copy)]
+enum Wake {
+    KeychainRecovered,
+    KeyChanged,
+}
+
+enum RetryNext {
+    Stop,
+    KeepWaiting,
+    WaitKeyChangeOnly,
+}
+
+/// Waits for the keychain to recover or a master key to arrive, then moves the store to disk.
+/// Ends when the store or the vault is gone, the store is on disk, or both channels close.
 async fn retry_on_recovery(
     store: Weak<AgentStore>,
     keys: Arc<AtRestKeys>,
     sealed: Arc<SealedParts>,
-    mut recovered: broadcast::Receiver<()>,
+    mut recovered: Option<broadcast::Receiver<()>>,
+    mut key_changed: Option<broadcast::Receiver<()>>,
     vault_recovery: RaiseVaultRecovery,
 ) {
     loop {
-        match recovered.recv().await {
-            Ok(()) | Err(RecvError::Lagged(_)) => {}
-            Err(RecvError::Closed) => return,
+        if recovered.is_none() && key_changed.is_none() {
+            return;
         }
+        let wake = tokio::select! {
+            result = async {
+                match recovered.as_mut() {
+                    Some(rx) => rx.recv().await,
+                    None => std::future::pending().await,
+                }
+            } => match result {
+                Ok(()) | Err(RecvError::Lagged(_)) => Wake::KeychainRecovered,
+                Err(RecvError::Closed) => {
+                    recovered = None;
+                    continue;
+                }
+            },
+            result = async {
+                match key_changed.as_mut() {
+                    Some(rx) => rx.recv().await,
+                    None => std::future::pending().await,
+                }
+            } => match result {
+                Ok(()) | Err(RecvError::Lagged(_)) => Wake::KeyChanged,
+                Err(RecvError::Closed) => {
+                    key_changed = None;
+                    continue;
+                }
+            },
+        };
         let Some(store) = store.upgrade() else {
             return;
         };
@@ -133,11 +191,14 @@ async fn retry_on_recovery(
             Arc::clone(&sealed),
             Arc::clone(&vault_recovery),
         );
-        match tokio::task::spawn_blocking(move || move_to_disk(&store, &keys, &sealed, &raise))
-            .await
+        match tokio::task::spawn_blocking(move || {
+            move_to_disk(&store, &keys, &sealed, &raise, wake)
+        })
+        .await
         {
-            Ok(true) => {}
-            Ok(false) => return,
+            Ok(RetryNext::KeepWaiting) => {}
+            Ok(RetryNext::WaitKeyChangeOnly) => recovered = None,
+            Ok(RetryNext::Stop) => return,
             Err(error) => {
                 tracing::warn!(%error, "the at-rest key task failed");
                 return;
@@ -146,15 +207,16 @@ async fn retry_on_recovery(
     }
 }
 
-/// One attempt to move the store to disk. `true` when the keychain may answer later.
+/// One attempt to move the store to disk.
 fn move_to_disk(
     store: &AgentStore,
     keys: &Arc<AtRestKeys>,
     sealed: &SealedParts,
     raise: &RaiseVaultRecovery,
-) -> bool {
+    wake: Wake,
+) -> RetryNext {
     let Some(vault) = sealed.vault.upgrade() else {
-        return false;
+        return RetryNext::Stop;
     };
     match keys.acquire(&vault) {
         Ok(guard) => match store.persist(sealed.with(&vault, guard)) {
@@ -165,14 +227,21 @@ fn move_to_disk(
         },
         Err(KeyError::SecureStore(error)) => {
             tracing::warn!(%error, "the keychain still does not give the vault key");
-            return true;
+            return RetryNext::KeepWaiting;
+        }
+        Err(KeyError::Closed | KeyError::Busy) => {
+            tracing::warn!("agent chat history stays in memory: the vault is closed or busy");
+            return RetryNext::Stop;
         }
         Err(error) => {
             tracing::warn!(%error, "agent chat history stays in memory");
-            raise_if_recoverable(keys, &error, raise);
+            if matches!(wake, Wake::KeychainRecovered) {
+                raise_if_recoverable(keys, &error, raise);
+            }
+            return RetryNext::WaitKeyChangeOnly;
         }
     }
-    false
+    RetryNext::Stop
 }
 
 /// Hands `raise` the message of a key `error`, which asks for recovery only for the errors

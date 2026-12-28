@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { Command } from 'cmdk'
 import { Calendar, Hash } from '@/lib/icons'
@@ -76,6 +76,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
   } = useSearch()
   const { isIndexing, indexBuilt, indexTotal } = useVault()
   const rootRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const [mode, setMode] = useState<Mode>('search')
   const [menuQuery, setMenuQuery] = useState('')
   const [selected, setSelected] = useState('')
@@ -218,7 +219,10 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
 
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- filterMenuEntries passes i18n keys the typed t() cannot see through a generic callback
   const menuEntries = filterMenuEntries(menuQuery, (key) => t(key as never))
-  const tagMatches = mode === 'tags' ? matchingTags(tags, menuQuery, filters.tags) : []
+  const tagMatches = useMemo(
+    () => (mode === 'tags' ? matchingTags(tags, menuQuery, filters.tags) : []),
+    [mode, tags, menuQuery, filters.tags]
+  )
   const view =
     mode !== 'search'
       ? mode
@@ -231,6 +235,15 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
             : loading
               ? 'loading'
               : 'empty'
+
+  // Reset the shared Command.List scroll offset whenever switching views so
+  // entering "#" or "/" never inherits a stale scrollTop from another view.
+  const prevViewRef = useRef(view)
+  useLayoutEffect(() => {
+    if (prevViewRef.current === view) return
+    prevViewRef.current = view
+    if (listRef.current) listRef.current.scrollTop = 0
+  }, [view])
 
   const values = ((): string[] => {
     switch (view) {
@@ -479,6 +492,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
             />
             <div className="flex h-[min(452px,60vh)]">
               <Command.List
+                ref={listRef}
                 className={`min-w-0 overflow-y-auto overscroll-contain p-1.5 ${
                   view === 'results'
                     ? 'w-full min-[720px]:w-[352px] min-[720px]:shrink-0 min-[720px]:border-e min-[720px]:border-border'
@@ -511,7 +525,13 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
                   />
                 )}
                 {view === 'tags' && (
-                  <SearchTagPicker tags={tagMatches} menuQuery={menuQuery} onPick={pickTag} />
+                  <SearchTagPicker
+                    tags={tagMatches}
+                    menuQuery={menuQuery}
+                    onPick={pickTag}
+                    scrollElementRef={listRef}
+                    selectedValue={selectedValue}
+                  />
                 )}
                 {view === 'results' &&
                   results.map((group) => (

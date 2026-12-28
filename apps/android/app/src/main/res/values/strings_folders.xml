@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Folder with a blank name</string>
+    <string name="folders_view_options">View options</string>
+    <string name="folders_sort_by">Sort by</string>
+    <string name="folders_group_by">Group by</string>
+    <string name="folders_group_none">None</string>
+    <string name="folders_group_date">Date</string>
+
+    <string name="folders_bucket_today">Today</string>
+    <string name="folders_bucket_yesterday">Yesterday</string>
+    <string name="folders_bucket_previous_week">Previous 7 days</string>
+    <string name="folders_bucket_previous_month">Previous 30 days</string>
+    <string name="folders_bucket_older">Older</string>
+    <string name="folders_bucket_undated">No date</string>
+
+    <string name="folders_empty_title">This folder is empty</string>
+    <string name="folders_empty_body">It holds no notes and no folders on this device.</string>
+    <string name="folders_missing_title">This folder is not in this vault</string>
+    <string name="folders_missing_body">It may have been removed, or this device has no record of it.</string>
+
+    <string name="folders_name_field_label">Name</string>
+    <string name="folders_new_inside_place">Inside %1$s.</string>
+    <string name="folders_rename_dialog_title">Rename folder</string>
+    <string name="folders_action_expand_subfolders">Expand subfolders</string>
+    <string name="folders_action_collapse_subfolders">Collapse subfolders</string>
+    <string name="folders_action_move_to">Move folder to</string>
+    <string name="folders_action_delete">Delete folder</string>
+
+    <string name="folders_delete_dialog_title">Delete %1$s?</string>
+    <string name="folders_delete_empty_message">It leaves every device on this account.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">Its %1$d note goes with it, on every device on this account.</item>
+        <item quantity="other">Its %1$d notes go with it, on every device on this account.</item>
+    </plurals>
+</resources>

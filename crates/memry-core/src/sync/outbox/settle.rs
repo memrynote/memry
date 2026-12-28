@@ -31,6 +31,9 @@ pub fn ack(conn: &Connection, ids: &[i64]) -> Result<usize, StorageError> {
             .map_err(failed)?;
         if let Some((item_type, item_id, op)) = acked {
             removed += 1;
+            if item_type == notes::ITEM_TYPE {
+                super::super::fresh_body::clear(conn, &item_id)?;
+            }
             super::super::journal_day_merge::note_acked(conn, &item_type, &item_id, &op)?;
             if op == OP_DELETE && delete_targets_document(conn, &item_type, &item_id)? {
                 drop_body_updates_before(conn, &item_id, *id)?;

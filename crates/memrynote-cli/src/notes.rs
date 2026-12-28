@@ -48,7 +48,7 @@ pub(crate) fn opener(parsed: &ParsedCli) -> Opener {
     } else if note_attachments::ATTACHMENTS.contains(&subcommand) {
         match note_attachments::writes(subcommand) {
             true => Opener::Writer(note_attachments::write),
-            false => Opener::Domain(note_attachments::list),
+            false => Opener::domain(note_attachments::list),
         }
     } else if note_versions::VERSIONS.contains(&subcommand) {
         note_versions::opener(parsed)

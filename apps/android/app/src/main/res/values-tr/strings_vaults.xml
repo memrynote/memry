@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Adsız kasa</string>
+    <string name="vaults_blank_name">Adı boş kasa</string>
+    <string name="vaults_loading">Kasalarınız aranıyor</string>
+    <string name="vaults_opening">%1$s açılıyor</string>
+    <string name="vaults_choose_title">Bir kasa seçin</string>
+    <string name="vaults_choose_detail">Bu hesapta birden fazla var. Memry bu cihaz üzerinde seçtiğinizi açar.</string>
+    <string name="vaults_open_click_label">Bu kasayı bu cihaz üzerinde açar.</string>
+    <string name="vaults_empty_title">Kasanız açılamadı</string>
+    <string name="vaults_offline_title">Kasalarınızı yüklemek için internete bağlanın</string>
+    <string name="vaults_offline_detail">Bu cihaz üzerinde henüz kasa yok. Memry\'nin ilk seferde bir kasa indirmek için bağlantıya ihtiyacı var.</string>
+    <string name="vaults_unreadable_title">Kasalarınız yüklenemedi</string>
+    <string name="vaults_failed_title">%1$s açılamadı</string>
+    <string name="vaults_try_again">Tekrar dene</string>
+    <string name="vaults_checking">Kontrol ediliyor…</string>
+    <string name="vaults_choose_another">Başka bir kasa seç</string>
+    <string name="vaults_session_expired">Oturumunuzun süresi doldu.</string>
+    <string name="vaults_sign_in_again">Yeniden oturum açın</string>
+    <string name="vaults_removed_detail">O kasa hesabınızdan kaldırıldı. Kopyası bu cihaz üzerinde kalır.</string>
+    <string name="vaults_removed_dismiss">Kapat</string>
+    <string name="vaults_local_prompt_title">“%1$s” hesabınızda yok</string>
+    <string name="vaults_local_prompt_detail_named_plan">Bu cihazdaki “%1$s” kasasında hesabınızda olmayan notlar var. %2$s planınız %3$s eşitliyor ve “%4$s” bunu zaten kullanıyor. Siz seçmeden bu cihazdan hiçbir şey gönderilmez.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">Bu cihazdaki “%1$s” kasasında hesabınızda olmayan notlar var. Planınız %2$s eşitliyor ve “%3$s” bunu zaten kullanıyor. Siz seçmeden bu cihazdan hiçbir şey gönderilmez.</string>
+    <string name="vaults_local_prompt_detail_no_billing">Bu cihazdaki “%1$s” kasasında hesabınızda olmayan notlar var. Planınızda eşitlenen başka bir kasa için yer yok. Siz seçmeden bu cihazdan hiçbir şey gönderilmez.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d kasa</item>
+        <item quantity="other">%1$d kasa</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">“%1$s” kasasıyla birleştir</string>
+    <string name="vaults_local_prompt_merge_detail">Notları “%1$s” içine taşınır ve diğer cihazlarınızla eşitlenir.</string>
+    <string name="vaults_local_prompt_keep">Bu cihaz üzerinde tut</string>
+    <string name="vaults_local_prompt_keep_detail">Burada kalır ve eşitlenmez. Kasa değiştiriciden ona geçin.</string>
+    <string name="vaults_local_prompt_plans">Daha fazla kasa içeren planları gör</string>
+    <string name="vaults_local_prompt_not_now">Şimdi değil</string>
+    <string name="vaults_local_card_detail">Bu kasa bu cihaz üzerinde kalır. %1$s planınız %2$s eşitliyor ve bu kullanımda.</string>
+    <string name="vaults_plans_sheet_title">Daha fazla kasalı planlar</string>
+    <string name="vaults_plans_sheet_detail">Planlar bu sürümde kullanılabilir olduğunda Ayarlar’dan veya memrynote.com üzerinden planınızı yönetin.</string>
+    <string name="vaults_plans_sheet_done">Bitti</string>
+</resources>

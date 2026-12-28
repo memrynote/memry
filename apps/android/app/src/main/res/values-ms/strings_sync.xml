@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Memuat turun nota · %1$s</string>
+    <string name="sync_strip_notes_of">Memuat turun nota · %1$s daripada %2$s</string>
+    <string name="sync_strip_bodies_count">Memuat turun kandungan nota · %1$s</string>
+    <string name="sync_strip_bodies_of">Memuat turun kandungan nota · %1$s daripada %2$s</string>
+    <string name="sync_strip_still_working_count">Masih berjalan · %1$s</string>
+    <string name="sync_strip_still_working_of">Masih berjalan · %1$s daripada %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Apa yang sudah tiba ada di bawah.</string>
+    <string name="sync_failure_continue">Teruskan persediaan</string>
+    <string name="sync_refusal_untitled">Tanpa tajuk</string>
+    <string name="sync_refusal_title">Satu fail dalam “%1$s” tidak dapat disegerakkan</string>
+    <string name="sync_refusal_storage_full">Storan anda penuh. Fail kekal pada peranti ini dan disegerakkan sebaik sahaja anda mengosongkan ruang.</string>
+    <string name="sync_refusal_too_large">Fail ini terlalu besar untuk disegerakkan. Ia kekal pada peranti ini sehingga anda mengalih keluarnya daripada nota.</string>
+    <string name="sync_refusal_not_allowed">Akaun anda tidak boleh memuat naik fail ini. Ia kekal pada peranti ini sehingga anda mengalih keluarnya daripada nota.</string>
+    <string name="sync_refusal_plan_inactive">Pelan segerak anda tidak aktif. Fail kekal pada peranti ini dan disegerakkan sebaik sahaja anda memperbaharuinya.</string>
+    <string name="sync_refusal_local_frame">Peranti ini tidak dapat menyediakan fail untuk segerak. Ia kekal pada peranti ini sehingga anda mengalih keluarnya daripada nota.</string>
+    <string name="sync_refusal_server_rejected">Pelayan menolak fail ini. Ia kekal pada peranti ini sehingga anda mengalih keluarnya daripada nota.</string>
+    <string name="sync_refusal_open_note">Buka nota</string>
+    <string name="sync_refusal_free_up_space">Kosongkan ruang</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

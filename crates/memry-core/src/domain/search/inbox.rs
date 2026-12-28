@@ -22,7 +22,8 @@ use crate::domain::file_text::{self, FileTextOwner};
 use crate::storage::nested_tx;
 
 use super::failed;
-use super::maintenance::{Reindexed, candidates, join_content, meta_number, meta_set};
+use super::maintenance::{Reindexed, join_content, meta_number, meta_raw, meta_set};
+use super::watermarks::{CandidateSet, INBOX_TIE_KEY, inbox_candidates_since};
 
 /// `index_meta` key: the `fts_inbox` watermark.
 pub const INBOX_WATERMARK_KEY: &str = "watermark.fts_inbox";
@@ -30,14 +31,17 @@ pub const INBOX_WATERMARK_KEY: &str = "watermark.fts_inbox";
 pub const INBOX_RANK: &str = "bm25(fts_inbox, 0.0, 3.0, 1.0, 1.0, 0.5)";
 
 /// Brings `fts_inbox` up to date. `full` empties it first, as does a missing
-/// watermark.
+/// watermark. When `preplanned` is `Some`, uses those O(changed) candidates
+/// instead of scanning `inbox_items`.
 pub(super) fn reindex(
     data: &Connection,
     index: &Connection,
     full: bool,
+    preplanned: Option<&CandidateSet>,
     done: &mut Reindexed,
 ) -> Result<(), StorageError> {
-    let (from, emptied) = match meta_number(index, INBOX_WATERMARK_KEY)? {
+    let existing = meta_number(index, INBOX_WATERMARK_KEY)?;
+    let (from, emptied) = match existing {
         Some(from) if !full => (from, false),
         _ => {
             index
@@ -46,20 +50,26 @@ pub(super) fn reindex(
             (0, true)
         }
     };
-    let (ids, high) = candidates(
-        data,
-        "SELECT id AS doc_id, synced_at AS stamp FROM inbox_items
-           WHERE synced_at IS NULL OR synced_at >= ?1",
-        params![from],
-    )?;
-    for id in &ids {
+    let scanned;
+    let candidates = match preplanned {
+        Some(planned) if !emptied => planned,
+        _ => {
+            let stored_tie = (!emptied)
+                .then(|| meta_raw(index, INBOX_TIE_KEY))
+                .transpose()?
+                .flatten();
+            scanned = inbox_candidates_since(data, from, stored_tie.as_deref(), emptied)?;
+            &scanned
+        }
+    };
+    for id in &candidates.ids {
         index_item(data, index, id, !emptied, done)?;
     }
-    meta_set(
-        index,
-        INBOX_WATERMARK_KEY,
-        &high.unwrap_or(from).max(from).to_string(),
-    )
+    let next_watermark = candidates.high.max(from);
+    if emptied || existing != Some(next_watermark) {
+        meta_set(index, INBOX_WATERMARK_KEY, &next_watermark.to_string())?;
+    }
+    candidates.tie.apply(index, INBOX_TIE_KEY)
 }
 
 /// Re-indexes one capture from `data.db` (`insertFtsInboxItem`, `fts-inbox.ts:47-66`):
@@ -74,10 +84,7 @@ pub fn upsert(data: &Connection, index: &Connection, id: &str) -> Result<(), Sto
 
 /// Drops one capture's row (`deleteFtsInboxItem`, `fts-inbox.ts:75-77`).
 pub fn delete(index: &Connection, id: &str) -> Result<(), StorageError> {
-    index
-        .execute("DELETE FROM fts_inbox WHERE id = ?1", params![id])
-        .map(|_| ())
-        .map_err(failed)
+    delete_by_id(index, id)
 }
 
 /// Empties the table (`clearFtsInboxTable`, `fts-inbox.ts:79-81`) and forgets its
@@ -90,16 +97,38 @@ pub fn clear(index: &Connection) -> Result<(), StorageError> {
         .map_err(failed)?;
     transaction
         .execute(
-            "DELETE FROM index_meta WHERE key = ?1",
-            params![INBOX_WATERMARK_KEY],
+            "DELETE FROM index_meta WHERE key IN (?1, ?2)",
+            params![INBOX_WATERMARK_KEY, INBOX_TIE_KEY],
         )
         .map_err(failed)?;
     transaction.commit().map_err(failed)
 }
 
+/// Deletes every `fts_inbox` row for `id` by rowid, seeking `c0` via
+/// `idx_fts_inbox_content_id` (index migration 0016) instead of scanning `fts_inbox`.
+fn delete_by_id(index: &Connection, id: &str) -> Result<(), StorageError> {
+    let rowids: Vec<i64> = index
+        .prepare_cached("SELECT id FROM fts_inbox_content WHERE c0 = ?1 ORDER BY id")
+        .and_then(|mut stmt| {
+            stmt.query_map(params![id], |row| row.get(0))?
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .map_err(failed)?;
+    if rowids.is_empty() {
+        return Ok(());
+    }
+    let mut del = index
+        .prepare_cached("DELETE FROM fts_inbox WHERE rowid = ?1")
+        .map_err(failed)?;
+    for rowid in rowids {
+        del.execute(params![rowid]).map_err(failed)?;
+    }
+    Ok(())
+}
+
 /// Re-indexes one capture: delete first when `indexed` (the table may hold its
 /// row), then insert if it is still live. A refill of the emptied table skips the
-/// delete, which scans the table since `fts_inbox.id` is unindexed.
+/// delete.
 fn index_item(
     data: &Connection,
     index: &Connection,
@@ -108,9 +137,7 @@ fn index_item(
     done: &mut Reindexed,
 ) -> Result<(), StorageError> {
     if indexed {
-        index
-            .execute("DELETE FROM fts_inbox WHERE id = ?1", params![id])
-            .map_err(failed)?;
+        delete_by_id(index, id)?;
     }
 
     let record = data

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">返回</string>
+    <string name="design_continue_with_google">使用 Google 继续</string>
+    <string name="design_or">或</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">图标</string>
+    <string name="design_emoji_remove">移除</string>
+    <string name="design_emoji_search_placeholder">搜索表情</string>
+    <string name="design_emoji_clear_search">清除搜索</string>
+    <string name="design_emoji_no_results">没有与“%1$s”匹配的表情。</string>
+    <string name="design_emoji_category_people">笑脸与人物</string>
+    <string name="design_emoji_category_nature">动物与自然</string>
+    <string name="design_emoji_category_foods">食物与饮料</string>
+    <string name="design_emoji_category_activity">活动</string>
+    <string name="design_emoji_category_places">旅行与地点</string>
+    <string name="design_emoji_category_objects">物体</string>
+    <string name="design_emoji_category_symbols">符号</string>
+    <string name="design_emoji_category_flags">旗帜</string>
+    <string name="design_undo">撤销</string>
+    <string name="design_done">完成</string>
+    <string name="design_icon_tab_emoji">表情符号</string>
+    <string name="design_icon_tab_icons">图标</string>
+    <string name="design_icon_search_placeholder">搜索图标</string>
+    <string name="design_icon_no_results">没有与“%1$s”匹配的图标。</string>
+    <string name="design_icon_background_title">背景颜色</string>
+    <string name="design_icon_change_background">更改背景颜色</string>
+    <string name="design_icon_remove">移除图标</string>
+    <string name="design_icon_color_default">默认灰色</string>
+    <string name="design_icon_color_coral">珊瑚红</string>
+    <string name="design_icon_color_pink">粉色</string>
+    <string name="design_icon_color_orchid">兰花紫</string>
+    <string name="design_icon_color_purple">紫色</string>
+    <string name="design_icon_color_indigo">靛蓝</string>
+    <string name="design_icon_color_cobalt">钴蓝</string>
+    <string name="design_icon_color_blue">蓝色</string>
+    <string name="design_icon_color_sky">天蓝</string>
+    <string name="design_icon_color_cyan">青色</string>
+    <string name="design_icon_color_teal">蓝绿</string>
+    <string name="design_icon_color_emerald">翠绿</string>
+    <string name="design_icon_color_green">绿色</string>
+    <string name="design_icon_color_lime">黄绿</string>
+    <string name="design_icon_color_yellow">黄色</string>
+    <string name="design_icon_color_amber">琥珀</string>
+    <string name="design_icon_color_orange">橙色</string>
+    <string name="design_icon_color_red">红色</string>
+</resources>

@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { useT } from '@memry/i18n/renderer'
 import { inboxService } from '@/services/inbox-service'
 import { inboxKeys } from './use-inbox'
+import { patchInboxArchivedInCache, patchInboxUnarchivedInCache } from './inbox-cache-patch'
 
 const UNDO_WINDOW_MS = 5000
 
@@ -54,11 +55,15 @@ export function useUndoableAction(): UseUndoableActionResult {
           : await inboxService.undoFile(pending.id)
 
       if (result.success) {
-        invalidateAll()
+        if (pending.type === 'archive') {
+          patchInboxUnarchivedInCache(queryClient, pending.id)
+        } else {
+          invalidateAll()
+        }
         toast.info(t('toast.restored', { title: pending.title }))
       }
     },
-    [invalidateAll, t]
+    [invalidateAll, queryClient, t]
   )
 
   const enqueue = useCallback(
@@ -87,10 +92,11 @@ export function useUndoableAction(): UseUndoableActionResult {
     async (id: string, title: string) => {
       const result = await inboxService.archive(id)
       if (!result.success) throw new Error(result.error || 'Failed to archive')
-      invalidateAll()
+      patchInboxArchivedInCache(queryClient, id, 'local')
+      void queryClient.invalidateQueries({ queryKey: inboxKeys.stats() })
       enqueue(id, title, 'archive')
     },
-    [invalidateAll, enqueue]
+    [queryClient, enqueue]
   )
 
   const fileWithUndo = useCallback(

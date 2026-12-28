@@ -1,9 +1,14 @@
 import { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { getI18n } from 'react-i18next'
+import {
+  buildTaskTree as buildDomainTaskTree,
+  checkParent,
+  treeParentLookup
+} from '@memry/domain-tasks/tree'
 
 import type { SubtaskTreeValue } from '@/components/tasks/subtask-tree/subtask-tree-context'
-import { canHaveSubtasks, createSubtask, validateSubtaskRelationship } from '@/lib/subtask-utils'
+import { canHaveSubtasks, createSubtask } from '@/lib/subtask-utils'
 import type { Task } from '@/data/task-model'
 
 interface UseSubtaskTreeControllerOptions {
@@ -40,12 +45,17 @@ export function useSubtaskTreeController({
   const [draftParentId, setDraftParentId] = useState<string | null>(null)
   const [moveUnderTaskId, setMoveUnderTaskId] = useState<string | null>(null)
 
+  const { taskTree, parentLookup } = useMemo(() => {
+    const built = buildDomainTaskTree(tasks)
+    return { taskTree: built, parentLookup: treeParentLookup(built) }
+  }, [tasks])
+
   const canAddUnder = useCallback(
     (parentId: string): boolean => {
-      const parent = tasks.find((t) => t.id === parentId)
+      const parent = taskTree.get(parentId)
       return parent !== undefined && canHaveSubtasks(parent, allowNested)
     },
-    [tasks, allowNested]
+    [taskTree, allowNested]
   )
 
   const addSubtask = useCallback(
@@ -61,14 +71,18 @@ export function useSubtaskTreeController({
   )
 
   const canMoveUnder = useCallback(
-    (taskId: string, parentId: string | null): boolean =>
-      parentId === null || validateSubtaskRelationship(parentId, taskId, tasks, allowNested).valid,
-    [tasks, allowNested]
+    (taskId: string, parentId: string | null): boolean => {
+      if (parentId === null) return true
+      const task = taskTree.get(taskId)
+      if (!task) return false
+      return checkParent(parentLookup, taskId, parentId, task.projectId, allowNested) === null
+    },
+    [taskTree, parentLookup, allowNested]
   )
 
   const moveUnder = useCallback(
     (taskId: string, parentId: string | null): void => {
-      const task = tasks.find((t) => t.id === taskId)
+      const task = taskTree.get(taskId)
       if (!task || task.parentId === parentId) return
       if (!canMoveUnder(taskId, parentId)) {
         toast.error(getI18n().getFixedT(null, 'errors')('task.invalidParent'))
@@ -76,7 +90,7 @@ export function useSubtaskTreeController({
       }
       updateTask(taskId, { parentId })
     },
-    [tasks, canMoveUnder, updateTask]
+    [taskTree, canMoveUnder, updateTask]
   )
 
   const value = useMemo<SubtaskTreeValue>(
@@ -95,7 +109,7 @@ export function useSubtaskTreeController({
       moveUnder,
       openMoveUnder: setMoveUnderTaskId,
       zoomInto: onZoom,
-      parentOf: (taskId: string) => tasks.find((t) => t.id === taskId)?.parentId ?? null,
+      parentOf: (taskId: string) => taskTree.get(taskId)?.parentId ?? null,
       openTask,
       toggleComplete,
       deleteTask
@@ -109,7 +123,7 @@ export function useSubtaskTreeController({
       canMoveUnder,
       moveUnder,
       onZoom,
-      tasks,
+      taskTree,
       openTask,
       toggleComplete,
       deleteTask

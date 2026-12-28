@@ -100,10 +100,10 @@ impl WorkerModel {
                 "--model-cache".into(),
                 cache.clone().into(),
             ],
-            // The child drops the model 30 s after its last call (`IDLE_SHUTDOWN_MS`,
-            // embeddings.ts:931-950), with the service's own idle unload.
+            // The child drops the model after 5 minutes of quiet (and immediately on vault close
+            // or shutdown), avoiding 207 MB ONNX reloads between normal editing pauses.
             Limits {
-                idle_exit: Duration::from_secs(30),
+                idle_exit: Duration::from_secs(300),
                 ..Limits::default()
             },
             Arc::new(SystemClock),
@@ -237,6 +237,21 @@ impl WorkerEngine {
 impl Engine for WorkerEngine {
     fn embed_text(&mut self, text: &str) -> Result<Vec<f32>, EmbedError> {
         self.shared.supervisor.embed_text(text).map_err(embed_error)
+    }
+
+    fn embed_texts(
+        &mut self,
+        texts: &[String],
+        should_continue: &(dyn Fn() -> bool + Sync),
+    ) -> Result<Vec<Vec<f32>>, EmbedError> {
+        if !should_continue() {
+            return Ok(Vec::new());
+        }
+        let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+        self.shared
+            .supervisor
+            .embed_texts(&refs)
+            .map_err(embed_error)
     }
 
     fn open_audio(&mut self, path: &Path) -> Result<AudioOpened, EmbedError> {

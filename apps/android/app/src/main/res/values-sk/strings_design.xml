@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Späť</string>
+    <string name="design_continue_with_google">Pokračovať cez Google</string>
+    <string name="design_or">ALEBO</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Ikona</string>
+    <string name="design_emoji_remove">Odstrániť</string>
+    <string name="design_emoji_search_placeholder">Hľadať emoji</string>
+    <string name="design_emoji_clear_search">Vymazať vyhľadávanie</string>
+    <string name="design_emoji_no_results">Žiadne emoji nezodpovedá „%1$s“.</string>
+    <string name="design_emoji_category_people">Smajlíky a ľudia</string>
+    <string name="design_emoji_category_nature">Zvieratá a príroda</string>
+    <string name="design_emoji_category_foods">Jedlo a nápoje</string>
+    <string name="design_emoji_category_activity">Aktivita</string>
+    <string name="design_emoji_category_places">Cestovanie a miesta</string>
+    <string name="design_emoji_category_objects">Predmety</string>
+    <string name="design_emoji_category_symbols">Symboly</string>
+    <string name="design_emoji_category_flags">Vlajky</string>
+    <string name="design_undo">Späť</string>
+    <string name="design_done">Hotovo</string>
+    <string name="design_icon_tab_emoji">Emoji</string>
+    <string name="design_icon_tab_icons">Ikony</string>
+    <string name="design_icon_search_placeholder">Hľadať ikony</string>
+    <string name="design_icon_no_results">Žiadne ikony nezodpovedajú „%1$s“.</string>
+    <string name="design_icon_background_title">Farba pozadia</string>
+    <string name="design_icon_change_background">Zmeniť farbu pozadia</string>
+    <string name="design_icon_remove">Odstrániť ikonu</string>
+    <string name="design_icon_color_default">Predvolená sivá</string>
+    <string name="design_icon_color_coral">Koralová</string>
+    <string name="design_icon_color_pink">Ružová</string>
+    <string name="design_icon_color_orchid">Orchideová</string>
+    <string name="design_icon_color_purple">Fialová</string>
+    <string name="design_icon_color_indigo">Indigo</string>
+    <string name="design_icon_color_cobalt">Kobaltová</string>
+    <string name="design_icon_color_blue">Modrá</string>
+    <string name="design_icon_color_sky">Nebeská</string>
+    <string name="design_icon_color_cyan">Azúrová</string>
+    <string name="design_icon_color_teal">Modrozelená</string>
+    <string name="design_icon_color_emerald">Smaragdová</string>
+    <string name="design_icon_color_green">Zelená</string>
+    <string name="design_icon_color_lime">Limetková</string>
+    <string name="design_icon_color_yellow">Žltá</string>
+    <string name="design_icon_color_amber">Jantárová</string>
+    <string name="design_icon_color_orange">Oranžová</string>
+    <string name="design_icon_color_red">Červená</string>
+</resources>

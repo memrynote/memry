@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "Je week in één oogopslag",
+    "subtitle": "Toon afspraken naast je taken.",
+    "compactTitle": "Agenda koppelen",
+    "compactSubtitle": "Bekijk hier afspraken terwijl je schrijft.",
+    "dismiss": "Niet nu",
+    "apple": "Apple Agenda",
+    "appleHint": "Alleen leestoegang geven op deze Mac",
+    "googleHint": "Inloggen met Google",
+    "caldavHint": "Inloggen op je agendaserver",
+    "ics": "Agendalink (ICS)",
+    "icsHint": "Abonneren via een alleen-lezen agendalink"
+  },
   "view": {
     "day": "Dag",
     "week": "Week",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Deze agenda gebruiken"
   },
   "connect-prompt": {
-    "pill": "Google verbinden",
     "aria": "Google Calendar verbinden",
     "title": "Verbinding met Google Calendar voltooien",
     "body": "Verbind je Google-account om meer met je agenda te doen:",

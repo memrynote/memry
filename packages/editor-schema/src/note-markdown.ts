@@ -72,6 +72,38 @@ export interface NoteMarkdownHost<B> {
 type NoteBlock<B> = BlockWithChildren<B> & object
 
 /**
+ * Any construct that can emit an HTML comment token or a `<details>` markup
+ * token anywhere in `parseNoteMarkdown` or `parseMarkdownToBlocksRepaired`:
+ * - pre-masked tokens already present in the caller's markdown
+ * - raw HTML comments (`<!--`), including invalid `<!-- file:{...} -->` lines
+ * - Obsidian comments (`%%`)
+ * - `<details>`, `<summary>`, `</details>` (matched case-insensitively)
+ * - empty-label links (`[](url)`), which travel as HTML comment tokens
+ */
+const DETAILS_MARKUP_HINT = /<(?:details|summary>|\/details>)/i
+const EMPTY_LINK_HINT = /\[[ \t]*\]\(/
+
+function mayProduceMaskedBytes(markdown: string): boolean {
+  if (hasHtmlCommentToken(markdown) || hasDetailsMarkupToken(markdown)) return true
+  if (markdown.includes('<') && (markdown.includes('<!--') || DETAILS_MARKUP_HINT.test(markdown))) {
+    return true
+  }
+  if (markdown.includes('%%')) return true
+  if (markdown.includes('](') && EMPTY_LINK_HINT.test(markdown)) return true
+  return false
+}
+
+function hasMaskedBytes(value: unknown): boolean {
+  if (typeof value === 'string') return hasHtmlCommentToken(value) || hasDetailsMarkupToken(value)
+  if (Array.isArray(value)) return value.some(hasMaskedBytes)
+  if (typeof value !== 'object' || value === null) return false
+  for (const inner of Object.values(value)) {
+    if (hasMaskedBytes(inner)) return true
+  }
+  return false
+}
+
+/**
  * `markdown` is what the host has left after masking HTML comments and
  * resolving wiki image embeds. Returns the note's blocks, custom blocks and
  * empty paragraphs included.
@@ -87,8 +119,10 @@ export async function parseNoteMarkdown<B extends NoteBlock<B>>(
   const blocks = await parseMaskedMarkdown(host, text)
 
   const colored = applyInlineColorTokens(blocks, spans, legacy)
-  const held = JSON.stringify(colored) ?? ''
-  const tokened = hasHtmlCommentToken(held) || hasDetailsMarkupToken(held)
+  // Check original `markdown`, not `text`: `maskInlineColorSpans` can move a
+  // pre-masked comment token inside `<span style="color:…">` out of `text` into
+  // `spans`, after which `applyInlineColorTokens` restores it into `colored`.
+  const tokened = mayProduceMaskedBytes(markdown) && hasMaskedBytes(colored)
   return asBlocks<B>(tokened ? withMaskedBytes(colored) : colored)
 }
 

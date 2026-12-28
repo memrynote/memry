@@ -168,8 +168,8 @@ struct InboxFormattingTests {
         #expect(InboxLinkPage.parse("<p>no head</p>", base: base) == InboxLinkPage())
     }
 
-    /// The bundled Defuddle script runs in this app's JavaScriptCore: the
-    /// shims it needs are there and relative addresses resolve.
+    /// Native Rust `memry-web` extraction runs through `MemryCore`: relative
+    /// addresses resolve, metadata maps cleanly, and empty HTML returns nil.
     @Test func a_page_gives_its_article_as_markdown() async throws {
         let paragraph = "<p>Small teams ship in short cycles and write down what they learn as they go.</p>"
         let html = """
@@ -181,14 +181,11 @@ struct InboxFormattingTests {
         """
         let url = try #require(URL(string: "https://linear.app/method"))
         let article = try #require(await InboxArticle.extract(html: html, url: url))
-        #expect(article.markdown.contains("## Cycles"))
-        #expect(article.markdown.contains("https://linear.app/chart.png"))
-        #expect(!article.markdown.contains("Home"))
-        let metadata = try #require(
-            try JSONSerialization.jsonObject(with: Data(article.metadataJson.utf8)) as? [String: Any]
-        )
-        #expect(metadata["extractionStatus"] as? String == "full")
-        #expect((metadata["properties"] as? [String: Any])?["source"] as? String == url.absoluteString)
+        #expect(article.contentMarkdown.contains("## Cycles"))
+        #expect(article.contentMarkdown.contains("https://linear.app/chart.png"))
+        #expect(!article.contentMarkdown.contains("[Home]"))
+        #expect(article.extractionStatus == .full)
+        #expect(article.properties.source == url.absoluteString)
         #expect(await InboxArticle.extract(html: "<html><body></body></html>", url: url) == nil)
     }
 }

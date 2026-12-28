@@ -295,7 +295,7 @@ pub async fn put_chunk_presigned(
 ///
 /// Such a chunk never passed the Worker, so the session does not know it
 /// arrived; the server head-checks each one against R2 before counting it.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DirectChunk {
     pub i: u32,
     pub h: String,

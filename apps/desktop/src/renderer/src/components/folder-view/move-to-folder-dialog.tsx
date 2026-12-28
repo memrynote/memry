@@ -7,6 +7,7 @@
  * - Search/filter folders
  * - Create new folder option
  * - Keyboard navigation (arrows, enter, escape, number keys)
+ * - Threshold-gated virtualization with O(F) pre-indexed rows
  */
 
 import { folderViewService } from '@/services/folder-view-service'
@@ -22,35 +23,30 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { cn } from '@/lib/utils'
 import { isDescendantOrSelf } from '@/components/notes-tree-utils'
+import { ownsArrowKeys, useSearchScrollReset } from '@/components/tasks/virtual-picker-utils'
 import { notesService } from '@/services/notes-service'
 import { useAISettingsContext } from '@/contexts/ai-settings-context'
 import { useT } from '@memry/i18n/renderer'
 import { createLogger } from '@/lib/logger'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { toast } from 'sonner'
+import {
+  MOVE_TO_FOLDER_VIRTUALIZE_THRESHOLD,
+  RegularFolderButton,
+  VirtualizedRegularFolders,
+  type MoveFolderItem
+} from './move-to-folder-list'
 
 const log = createLogger('Component:MoveToFolderDialog')
+
+export { MOVE_TO_FOLDER_VIRTUALIZE_THRESHOLD }
 
 // ============================================================================
 // Types
 // ============================================================================
-
-interface FolderItem {
-  path: string
-  displayName: string
-  /** Custom folder icon (raw emoji or "icon:Name"); falls back to the default glyph */
-  icon?: string | null
-  /** Pastel badge color ID for custom folder icon */
-  iconColor?: string | null
-  isRoot?: boolean
-  isSuggestion?: boolean
-  confidence?: number
-  reason?: string
-}
 
 interface MoveToFolderDialogProps {
   /** Whether the dialog is open */
@@ -70,33 +66,6 @@ interface MoveToFolderDialogProps {
 }
 
 const NO_FOLDERS: string[] = []
-
-// ============================================================================
-// Helper Functions
-// ============================================================================
-
-/**
- * Highlight matching text in a string
- */
-function highlightMatch(text: string, query: string): React.ReactNode {
-  if (!query) return text
-
-  const lowerText = text.toLowerCase()
-  const lowerQuery = query.toLowerCase()
-  const index = lowerText.indexOf(lowerQuery)
-
-  if (index === -1) return text
-
-  return (
-    <>
-      {text.slice(0, index)}
-      <mark className="bg-yellow-200 dark:bg-yellow-500/30 text-inherit rounded-sm px-0.5">
-        {text.slice(index, index + query.length)}
-      </mark>
-      {text.slice(index + query.length)}
-    </>
-  )
-}
 
 // ============================================================================
 // Component
@@ -156,6 +125,7 @@ function MoveToFolderDialogSession({
 
   // Refs
   const inputRef = useRef<HTMLInputElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
   // Fetch all folders
@@ -180,9 +150,11 @@ function MoveToFolderDialogSession({
     [aiEnabled, suggestionsData]
   )
 
-  // Build folder items list
-  const folderItems = useMemo((): FolderItem[] => {
-    const items: FolderItem[] = []
+  // Build folder items list in a single O(F) pass, keeping suggestions and
+  // regular items pre-partitioned so render indexing is O(1) without indexOf().
+  const { folderItems, suggestionItems, regularItems, regularStartIndex } = useMemo(() => {
+    const suggested: MoveFolderItem[] = []
+    const regular: MoveFolderItem[] = []
     const query = searchQuery.toLowerCase()
     const iconByPath = new Map(allFolders.map((f) => [f.path, f.icon ?? null]))
     const iconColorByPath = new Map(allFolders.map((f) => [f.path, f.iconColor ?? null]))
@@ -190,13 +162,12 @@ function MoveToFolderDialogSession({
     const isMovedFolder = (path: string): boolean =>
       folderPaths.some((folder) => isDescendantOrSelf(folder, path))
 
-    // Add AI suggestions section (if not searching)
+    const suggestionPaths = new Set<string>()
     if (!searchQuery && suggestions.length > 0) {
-      suggestions.forEach((s) => {
-        // Skip if it's the current folder
-        if (s.path === currentFolder || isMovedFolder(s.path)) return
-
-        items.push({
+      for (const s of suggestions) {
+        suggestionPaths.add(s.path)
+        if (s.path === currentFolder || isMovedFolder(s.path)) continue
+        suggested.push({
           path: s.path,
           displayName: s.path || 'Notes (root)',
           icon: iconByPath.get(s.path) ?? null,
@@ -205,18 +176,9 @@ function MoveToFolderDialogSession({
           confidence: s.confidence,
           reason: s.reason
         })
-      })
+      }
     }
 
-    // Add all folders section
-    // Always include root
-    const rootItem: FolderItem = {
-      path: '',
-      displayName: 'Notes (root)',
-      isRoot: true
-    }
-
-    // Filter and add folders
     const filteredFolders = allFolders
       .map((f) => f.path)
       .filter((path) => {
@@ -225,50 +187,57 @@ function MoveToFolderDialogSession({
       })
       .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))
 
-    // Build the "All Folders" list
-    const allFolderItems: FolderItem[] = []
-
     // Add root if it matches search or no search
     if (!query || 'notes (root)'.includes(query) || 'root'.includes(query)) {
-      // Don't add root if it's already in suggestions and we're not searching
-      const rootInSuggestions = !searchQuery && suggestions.some((s) => s.path === '')
-      if (!rootInSuggestions) {
-        allFolderItems.push(rootItem)
+      if (!(!searchQuery && suggestionPaths.has(''))) {
+        regular.push({
+          path: '',
+          displayName: 'Notes (root)',
+          isRoot: true
+        })
       }
     }
 
-    // Add other folders
-    filteredFolders.forEach((path) => {
-      // Skip if already in suggestions (when not searching)
-      if (!searchQuery && suggestions.some((s) => s.path === path)) return
-
-      allFolderItems.push({
+    for (const path of filteredFolders) {
+      if (!searchQuery && suggestionPaths.has(path)) continue
+      regular.push({
         path,
         displayName: path,
         icon: iconByPath.get(path) ?? null,
         iconColor: iconColorByPath.get(path) ?? null
       })
-    })
+    }
 
-    return [...items, ...allFolderItems]
+    return {
+      folderItems: [...suggested, ...regular],
+      suggestionItems: suggested,
+      regularItems: regular,
+      regularStartIndex: suggested.length
+    }
   }, [allFolders, suggestions, searchQuery, currentFolder, folderPaths])
 
   // Check if search query could be a new folder
   const canCreateFolder = useMemo(() => {
     if (!searchQuery.trim()) return false
-    // Check if the exact folder already exists
-    const exists = allFolders.some((f) => f.path.toLowerCase() === searchQuery.toLowerCase())
-    return !exists
+    const lowerQuery = searchQuery.toLowerCase()
+    return !allFolders.some((f) => f.path.toLowerCase() === lowerQuery)
   }, [searchQuery, allFolders])
+
+  const isVirtualized = regularItems.length >= MOVE_TO_FOLDER_VIRTUALIZE_THRESHOLD
+  const resetScrollOnMount = useSearchScrollReset(scrollRef, searchQuery, isVirtualized)
 
   // Get the selected folder item
   const selectedItem = folderItems[selectedIndex]
 
-  // Scroll selected item into view
+  // Scroll selected non-virtualized item (or suggestion/create row) into view
   useEffect(() => {
-    if (listRef.current) {
-      const selectedElement = listRef.current.querySelector('[data-selected="true"]')
-      selectedElement?.scrollIntoView({ block: 'nearest' })
+    const selectedElement = listRef.current?.querySelector<HTMLElement>('[data-selected="true"]')
+    if (
+      selectedElement &&
+      !selectedElement.closest('[data-testid="move-to-folder-virtual-list"]') &&
+      typeof selectedElement.scrollIntoView === 'function'
+    ) {
+      selectedElement.scrollIntoView({ block: 'nearest' })
     }
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- selectedIndex is the trigger: scroll the newly selected row into view
   }, [selectedIndex])
@@ -290,6 +259,13 @@ function MoveToFolderDialogSession({
     [currentFolder, onMove, onOpenChange]
   )
 
+  const handleSelectFolder = useCallback(
+    (targetFolder: string): void => {
+      void handleMove(targetFolder)
+    },
+    [handleMove]
+  )
+
   // Handle create folder and move
   const handleCreateAndMove = useCallback(async (): Promise<void> => {
     if (!canCreateFolder) return
@@ -297,7 +273,6 @@ function MoveToFolderDialogSession({
     const path = searchQuery.trim()
     setIsMoving(true)
     try {
-      // Create the folder first
       const result = await notesService.createFolder(path)
       if (!result.success) {
         const error = 'error' in result ? result.error : undefined
@@ -323,19 +298,32 @@ function MoveToFolderDialogSession({
 
       switch (e.key) {
         case 'ArrowDown':
+          if (itemCount === 0) return
           e.preventDefault()
           setSelectedIndex((prev) => (prev + 1) % itemCount)
           break
 
         case 'ArrowUp':
+          if (itemCount === 0) return
           e.preventDefault()
           setSelectedIndex((prev) => (prev - 1 + itemCount) % itemCount)
+          break
+
+        case 'Home':
+          if (itemCount === 0 || ownsArrowKeys(e.target)) return
+          e.preventDefault()
+          setSelectedIndex(0)
+          break
+
+        case 'End':
+          if (itemCount === 0 || ownsArrowKeys(e.target)) return
+          e.preventDefault()
+          setSelectedIndex(itemCount - 1)
           break
 
         case 'Enter':
           e.preventDefault()
           if (canCreateFolder && selectedIndex === folderItems.length) {
-            // Create new folder and move
             void handleCreateAndMove()
           } else if (selectedItem && selectedItem.path !== currentFolder) {
             void handleMove(selectedItem.path)
@@ -386,6 +374,9 @@ function MoveToFolderDialogSession({
         : 'Move to Folder'
 
   const isLoading = isLoadingFolders || (aiEnabled && isLoadingSuggestions)
+  const currentFolderBadge = tPhaseF(
+    'phaseF.componentsFolderViewMoveToFolderDialog.currentFolderBadge'
+  )
 
   return (
     <DialogContent className="sm:max-w-md" onKeyDown={handleKeyDown}>
@@ -411,7 +402,7 @@ function MoveToFolderDialogSession({
       </div>
 
       {/* Folder List */}
-      <ScrollArea className="h-[300px] -mx-2">
+      <div ref={scrollRef} className="h-[300px] -mx-2 overflow-y-auto">
         <div ref={listRef} className="px-2 space-y-1">
           {isLoading ? (
             <div className="flex items-center justify-center h-20 text-muted-foreground">
@@ -420,78 +411,20 @@ function MoveToFolderDialogSession({
           ) : (
             <>
               {/* AI Suggestions Section */}
-              {!searchQuery && suggestions.length > 0 && (
+              {!searchQuery && suggestionItems.length > 0 && (
                 <div className="mb-2">
                   <div className="flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-muted-foreground">
                     <Sparkles className="h-3 w-3" />
 
                     {tPhaseF('phaseF.componentsFolderViewMoveToFolderDialog.suggested')}
                   </div>
-                  {folderItems
-                    .filter((item) => item.isSuggestion)
-                    .map((item, index) => {
-                      const isSelected = selectedIndex === index
-                      const isCurrent = item.path === currentFolder
-
-                      return (
-                        <button
-                          key={`suggestion-${item.path}`}
-                          type="button"
-                          data-selected={isSelected}
-                          disabled={isCurrent}
-                          onClick={() => void (!isCurrent && handleMove(item.path))}
-                          className={cn(
-                            'w-full flex items-center gap-2 px-2 py-2 rounded-md text-start',
-                            'transition-colors',
-                            isSelected && !isCurrent && 'bg-accent',
-                            isCurrent && 'opacity-50 cursor-not-allowed',
-                            !isSelected && !isCurrent && 'hover:bg-muted/50'
-                          )}
-                        >
-                          <span className="text-xs text-muted-foreground w-4 text-center">
-                            {index + 1}
-                          </span>
-                          {item.icon ? (
-                            <NoteIconDisplay value={item.icon} badge iconColor={item.iconColor} />
-                          ) : (
-                            <Folder className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-                          )}
-                          <span className="flex-1 truncate">{item.displayName}</span>
-                          {item.confidence && item.confidence > 0.7 && (
-                            <span className="text-xs text-amber-500">
-                              {tPhaseF('phaseF.componentsFolderViewMoveToFolderDialog.bestMatch')}
-                            </span>
-                          )}
-                          {isCurrent && (
-                            <span className="text-xs text-muted-foreground">
-                              {tPhaseF(
-                                'phaseF.componentsFolderViewMoveToFolderDialog.currentFolderBadge'
-                              )}
-                            </span>
-                          )}
-                        </button>
-                      )
-                    })}
-                </div>
-              )}
-
-              {/* All Folders Section */}
-              <div>
-                {!searchQuery && (
-                  <div className="px-2 py-1 text-xs font-medium text-muted-foreground">
-                    {tPhaseF('phaseF.componentsFolderViewMoveToFolderDialog.allFolders')}
-                  </div>
-                )}
-                {folderItems
-                  .filter((item) => !item.isSuggestion)
-                  .map((item) => {
-                    const actualIndex = folderItems.indexOf(item)
-                    const isSelected = selectedIndex === actualIndex
+                  {suggestionItems.map((item, index) => {
+                    const isSelected = selectedIndex === index
                     const isCurrent = item.path === currentFolder
 
                     return (
                       <button
-                        key={`folder-${item.path}`}
+                        key={`suggestion-${item.path}`}
                         type="button"
                         data-selected={isSelected}
                         disabled={isCurrent}
@@ -504,37 +437,75 @@ function MoveToFolderDialogSession({
                           !isSelected && !isCurrent && 'hover:bg-muted/50'
                         )}
                       >
+                        <span className="text-xs text-muted-foreground w-4 text-center">
+                          {index + 1}
+                        </span>
                         {item.icon ? (
                           <NoteIconDisplay value={item.icon} badge iconColor={item.iconColor} />
                         ) : (
                           <Folder className="h-4 w-4 text-muted-foreground flex-shrink-0" />
                         )}
-                        <span className="flex-1 truncate">
-                          {searchQuery
-                            ? highlightMatch(item.displayName, searchQuery)
-                            : item.displayName}
-                        </span>
+                        <span className="flex-1 truncate">{item.displayName}</span>
+                        {item.confidence && item.confidence > 0.7 && (
+                          <span className="text-xs text-amber-500">
+                            {tPhaseF('phaseF.componentsFolderViewMoveToFolderDialog.bestMatch')}
+                          </span>
+                        )}
                         {isCurrent && (
                           <span className="text-xs text-muted-foreground">
-                            {tPhaseF(
-                              'phaseF.componentsFolderViewMoveToFolderDialog.currentFolderBadge'
-                            )}
+                            {currentFolderBadge}
                           </span>
                         )}
                       </button>
                     )
                   })}
+                </div>
+              )}
+
+              {/* All Folders Section */}
+              <div>
+                {!searchQuery && (
+                  <div className="px-2 py-1 text-xs font-medium text-muted-foreground">
+                    {tPhaseF('phaseF.componentsFolderViewMoveToFolderDialog.allFolders')}
+                  </div>
+                )}
+                {isVirtualized ? (
+                  <VirtualizedRegularFolders
+                    items={regularItems}
+                    regularStartIndex={regularStartIndex}
+                    selectedIndex={selectedIndex}
+                    currentFolder={currentFolder}
+                    searchQuery={searchQuery}
+                    currentFolderBadge={currentFolderBadge}
+                    scrollRef={scrollRef}
+                    resetScrollOnMount={resetScrollOnMount}
+                    onSelect={handleSelectFolder}
+                  />
+                ) : (
+                  regularItems.map((item, index) => {
+                    const actualIndex = regularStartIndex + index
+                    return (
+                      <RegularFolderButton
+                        key={`folder-${item.path}`}
+                        item={item}
+                        isSelected={selectedIndex === actualIndex}
+                        isCurrent={item.path === currentFolder}
+                        searchQuery={searchQuery}
+                        currentFolderBadge={currentFolderBadge}
+                        onSelect={handleSelectFolder}
+                      />
+                    )
+                  })
+                )}
 
                 {/* Empty state */}
-                {folderItems.filter((item) => !item.isSuggestion).length === 0 &&
-                  !canCreateFolder && (
-                    <div className="flex items-center justify-center h-20 text-muted-foreground text-sm">
-                      {tPhaseF(
-                        'phaseF.componentsFolderViewMoveToFolderDialog.noFoldersMatchQuery',
-                        { query: searchQuery }
-                      )}
-                    </div>
-                  )}
+                {regularItems.length === 0 && !canCreateFolder && (
+                  <div className="flex items-center justify-center h-20 text-muted-foreground text-sm">
+                    {tPhaseF('phaseF.componentsFolderViewMoveToFolderDialog.noFoldersMatchQuery', {
+                      query: searchQuery
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Create New Folder Option */}
@@ -563,7 +534,7 @@ function MoveToFolderDialogSession({
             </>
           )}
         </div>
-      </ScrollArea>
+      </div>
 
       <DialogFooter>
         <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isMoving}>

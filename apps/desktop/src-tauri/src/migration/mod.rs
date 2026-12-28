@@ -131,14 +131,8 @@ impl TelemetrySink for LazyTelemetry {
         }
         service.track_main_event(event);
         tauri::async_runtime::spawn(async move {
-            let result = service.flush(FlushReason::Manual).await;
-            if !result.success {
-                tracing::warn!(
-                    scope = "Migration",
-                    "migration telemetry not sent: {:?}",
-                    result.error
-                );
-            }
+            // ShipQueue owns failure, repeat-summary, and recovery logging for all flush reasons.
+            let _ = service.flush(FlushReason::Manual).await;
         });
     }
 }

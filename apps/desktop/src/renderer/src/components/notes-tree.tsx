@@ -593,6 +593,9 @@ export const NotesTree = forwardRef<NotesTreeActions, NotesTreeProps>(function N
           )}
           toggleOnClick={!pairedNote}
           getSubtreeNodeIds={() => getSubtreeIds(folder.path)}
+          onContextMenuOpenChange={(open) => {
+            if (open) data.ensureFolderTemplateName(folder.path)
+          }}
           className={cn(
             fileDropFolder === folder.path &&
               'border-2 border-dashed border-primary bg-primary/10 hover:bg-primary/10'
@@ -772,6 +775,7 @@ export const NotesTree = forwardRef<NotesTreeActions, NotesTreeProps>(function N
           onSetFolderTemplate={actions.handleSetFolderTemplate}
           onClearFolderTemplate={(...args) => void actions.handleClearFolderTemplate(...args)}
           folderTemplateNames={data.folderTemplateNames}
+          onFolderMenuOpen={data.ensureFolderTemplateName}
           onSetFolderIcon={(path, icon) => void data.setFolderIcon(path, icon)}
           onSetFolderIconColor={(path, color) => void data.setFolderIconColor(path, color)}
           onRevealFolderInFinder={(path) => void actions.handleRevealFolderInFinder(path)}

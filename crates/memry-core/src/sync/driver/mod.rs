@@ -85,6 +85,7 @@ use super::pack_bootstrap::PackBootstrap;
 use super::policy::ServerClock;
 use super::pull::PullLoop;
 use super::push::PushCoordinator;
+use super::self_pushed::SelfPushedCursors;
 use super::socket::{HintSink, RealtimeClient};
 use super::state::{PassTrigger, SyncState, WriteGate};
 use cipher::DirectoryCipher;
@@ -233,9 +234,11 @@ impl SyncDriver {
         };
         let stale_cursor = Arc::new(StaleCursor::default());
         reachability.observe(Arc::clone(&stale_cursor) as Arc<dyn ReachabilityObserver>);
+        let self_pushed = Arc::new(SelfPushedCursors::default());
         let feed = pull_loop()
             .with_note_bodies(cipher.clone())
-            .with_stale_cursor(stale_cursor);
+            .with_stale_cursor(stale_cursor)
+            .with_self_pushed(Arc::clone(&self_pushed));
         let admission = Arc::new(CrdtAdmission::default());
         let snapshot_requests = Arc::new(SnapshotRequests::default());
         let snapshots = Arc::new(PassSnapshots {
@@ -264,6 +267,7 @@ impl SyncDriver {
         .with_snapshot_fallback(Arc::clone(&snapshots) as _)
         .with_crdt_pacing(Arc::clone(&admission), Arc::clone(&snapshot_requests))
         .with_crdt_flush(config.crdt_flush.clone())
+        .with_self_pushed(self_pushed)
         .with_observers(Arc::clone(&observers))
         // A `SYNC_DELETE_WINS` answer is pulled by id with its markers, so
         // only a verified delete removes the local row (#5407).
@@ -325,7 +329,7 @@ impl SyncDriver {
         let driver = Self {
             engine,
             first: FirstSyncParts {
-                pull: Arc::new(pull_loop()),
+                pull: Arc::new(pull_loop().with_bootstrap(Arc::clone(&bootstrap))),
                 bodies,
                 bootstrap,
                 packs: Arc::new(packs),
@@ -413,6 +417,7 @@ impl SyncDriver {
         self.settle_misses().await;
         let first_sync = {
             let _gate = self.engine.hold_gate().await;
+            self.first.bootstrap.prepare_for_resume();
             FirstSync::new(
                 Arc::clone(&self.first.pull),
                 Arc::clone(&self.first.bodies),

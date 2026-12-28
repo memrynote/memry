@@ -46,7 +46,9 @@ pub fn owe_unread_documents(conn: &Connection) -> Result<usize, StorageError> {
                                    WHERE doc_id IN (live.id, 'local.' || live.id))
                    AND NOT EXISTS (SELECT 1 FROM yjs_snapshots
                                    WHERE doc_id IN (live.id, 'local.' || live.id))
-                   AND (NOT EXISTS (SELECT 1 FROM outbox WHERE item_id = live.id)
+                   AND (NOT EXISTS (SELECT 1 FROM outbox
+                                    WHERE item_type IN ('note', 'journal')
+                                      AND item_id = live.id)
                         OR EXISTS (SELECT 1 FROM sync_items
                                    WHERE item_type IN ('note', 'journal')
                                      AND item_id = live.id

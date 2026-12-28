@@ -19,6 +19,8 @@ use std::path::{Component, Path};
 use std::sync::{Mutex, PoisonError};
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
+use memry_core::domain::note_files::NoteFile as Row;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use memry_core::domain::notes::app_move::BeginError;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use memry_core::domain::notes::folder_delete::FolderDeleteRecorded;
@@ -180,21 +182,20 @@ impl NotesService {
         let session = rows.session_for(&open.vault)?;
         let writer = self.tier.device().notes_writer(&open.vault)?;
         let mut lane = rows.lane_of(session)?;
-        let all = lane.files().list_paths()?;
-        keeps_case_twins(root, &folder, exact, &all)?;
-        let gone: Vec<(String, String)> = all
-            .into_iter()
-            .filter(|(_, at)| within(at, &folder))
-            .collect();
-        if gone.iter().any(|(_, at)| open.vault.excluded().covers(at)) {
+        keeps_case_twins(root, &folder, exact, &lane)?;
+        let gone: Vec<Row> = lane.files().list_within_folder(&folder)?;
+        if gone
+            .iter()
+            .any(|row| open.vault.excluded().covers(&row.path))
+        {
             return Err(NotesError::Locked(Refused::Excluded));
         }
-        for (note_id, _) in &gone {
-            if writer.journal_date(note_id)?.is_some()
-                || open.vault.notes().metadata(note_id.clone())?.is_none()
+        for row in &gone {
+            if writer.journal_date(&row.note_id)?.is_some()
+                || open.vault.notes().metadata(row.note_id.clone())?.is_none()
             {
                 return Err(NotesError::MovePending(BeginError::NotANote(
-                    note_id.clone(),
+                    row.note_id.clone(),
                 )));
             }
         }
@@ -220,16 +221,13 @@ impl NotesService {
         // Render every kept note body in memory before moving the folder (#4251).
         let folder_prefix = format!("{folder}/");
         let mut kept_bodies: Vec<(String, String)> = Vec::new();
-        for (note_id, _) in &gone {
-            let Some(row) = lane.files().by_id(note_id)? else {
-                continue;
-            };
+        for row in &gone {
             if row.file_type != FileType::Markdown.as_str() || row.content_hash.is_some() {
                 continue;
             }
             let taken = lane.check(&row.note_id, &row.path).is_err()
                 || fs::symlink_metadata(root.join(&row.path)).is_ok();
-            match self.kept_text(open, &row) {
+            match self.kept_text(open, row) {
                 Ok((output, _)) => {
                     let rel = row
                         .path
@@ -245,8 +243,8 @@ impl NotesService {
             }
         }
 
-        for (note_id, _) in &gone {
-            self.tier.on_note_deleting(open, note_id);
+        for row in &gone {
+            self.tier.on_note_deleting(open, &row.note_id);
         }
         let retained_path = match plan.confirm(open) {
             Ok(path) => path,
@@ -275,23 +273,23 @@ impl NotesService {
             });
         }
 
-        let ids: Vec<&str> = gone.iter().map(|(id, _)| id.as_str()).collect();
+        let ids: Vec<&str> = gone.iter().map(|row| row.note_id.as_str()).collect();
         if let Err(error) = lane.folder_deleted_by_app(&writer, &folder, &ids) {
             return Ok(FolderRecoveryOutcome::Retained {
                 path: retained_display,
                 reason: error.to_string(),
             });
         }
-        for (note_id, at) in &gone {
+        for row in &gone {
             lane.publish(Applied::Removed {
-                note_id: note_id.clone(),
-                path: at.clone(),
+                note_id: row.note_id.clone(),
+                path: row.path.clone(),
                 source: ChangeSource::App,
             });
         }
         drop(lane);
-        for (note_id, _) in &gone {
-            self.tier.on_note_deleted(open, note_id);
+        for row in &gone {
+            self.tier.on_note_deleted(open, &row.note_id);
         }
         Ok(FolderRecoveryOutcome::Moved {
             path: retained_display,

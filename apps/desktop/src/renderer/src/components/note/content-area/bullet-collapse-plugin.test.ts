@@ -5,7 +5,10 @@ import {
   BULLET_TOGGLE_CLASS,
   COLLAPSED_CHILDREN_CLASS,
   createBulletCollapsePlugin,
-  findCollapsibleBlocks
+  findCollapsibleBlocks,
+  findCollapsedHeadingSection,
+  findCollapsedHeadingSections,
+  toggleBulletCollapse
 } from './bullet-collapse-plugin'
 
 // Against a real mounted editor, for the same reason
@@ -206,5 +209,111 @@ describe('heading section fold', () => {
     ])
 
     expect(toggles(mounted[0].el)).toHaveLength(0)
+  })
+
+  it('computes collapsed heading sections in document order across nested h1..h6, consecutive same-level, toggleable, and EOF headings', () => {
+    const editor = mountEditor([
+      { id: 'h1', type: 'heading', props: { level: 1 }, content: 'H1' },
+      { id: 'p1', type: 'paragraph', content: 'P1' },
+      { id: 'h2-empty', type: 'heading', props: { level: 2 }, content: 'H2 empty' },
+      { id: 'h2-body', type: 'heading', props: { level: 2 }, content: 'H2 body' },
+      { id: 'h3', type: 'heading', props: { level: 3 }, content: 'H3' },
+      { id: 'p3', type: 'paragraph', content: 'P3' },
+      {
+        id: 'h2-toggle',
+        type: 'heading',
+        props: { level: 2, isToggleable: true },
+        content: 'H2 toggle'
+      },
+      { id: 'p4', type: 'paragraph', content: 'P4' },
+      {
+        id: 'h1-nested-only',
+        type: 'heading',
+        props: { level: 1 },
+        content: 'H1 nested only',
+        children: [{ id: 'nested-p', type: 'paragraph', content: 'Inside H1' }]
+      },
+      { id: 'h1-eof-empty', type: 'heading', props: { level: 1 }, content: 'H1 EOF empty' }
+    ])
+    const pmView = view(editor)
+
+    for (const id of ['h1', 'h2-empty', 'h2-body', 'h3', 'h1-nested-only', 'h1-eof-empty']) {
+      toggleBulletCollapse(pmView, id)
+    }
+
+    const sections = findCollapsedHeadingSections(pmView.state)
+    expect(sections.map((s) => s.id)).toEqual(['h1', 'h2-body', 'h3', 'h1-nested-only'])
+
+    // Verify exact parity with the reference full-scan findCollapsibleBlocks.
+    const collapsed = BULLET_COLLAPSE_PLUGIN_KEY.getState(pmView.state)!.collapsed
+    const expected = findCollapsibleBlocks(pmView.state.doc)
+      .filter((b) => b.kind === 'heading' && b.level !== undefined && collapsed.has(b.id))
+      .map((b) => ({
+        id: b.id,
+        from: b.from,
+        togglePos: b.togglePos,
+        headingTo: b.blockTo,
+        to: b.sectionTo,
+        level: b.level!
+      }))
+    expect(sections).toEqual(expected)
+
+    // h2-body and h3 both stop right before the toggleable H2 heading.
+    expect(sections[1].to).toBe(sections[2].to)
+    // h1 stops at h1-nested-only; h1-nested-only has own nested children only so to === headingTo.
+    expect(sections[0].to).toBe(sections[3].from)
+    expect(sections[3].to).toBe(sections[3].headingTo)
+
+    for (const section of sections) {
+      expect(findCollapsedHeadingSection(pmView.state, section.id)).toEqual(section)
+    }
+    expect(findCollapsedHeadingSection(pmView.state, 'h2-empty')).toBeNull()
+    expect(findCollapsedHeadingSection(pmView.state, 'h1-eof-empty')).toBeNull()
+    expect(findCollapsedHeadingSection(pmView.state, 'does-not-exist')).toBeNull()
+  })
+
+  it('toggles nested bullets, nested collapsed headings, and missing IDs while keeping decorations exact', () => {
+    const editor = mountEditor([
+      { id: 'h1', type: 'heading', props: { level: 1 }, content: 'Outer' },
+      { id: 'p1', type: 'paragraph', content: 'Intro' },
+      { id: 'h2', type: 'heading', props: { level: 2 }, content: 'Inner' },
+      { id: 'p2', type: 'paragraph', content: 'Inner body' },
+      {
+        id: 'b-outer',
+        type: 'bulletListItem',
+        content: 'Outer bullet',
+        children: [
+          {
+            id: 'b-inner',
+            type: 'bulletListItem',
+            content: 'Inner bullet',
+            children: [{ id: 'b-leaf', type: 'bulletListItem', content: 'Leaf bullet' }]
+          }
+        ]
+      }
+    ])
+    const pmView = view(editor)
+    const el = mounted[0].el
+
+    // Collapse inner H2, then outer H1, then expand outer H1 — inner H2 must stay hidden.
+    toggleBulletCollapse(pmView, 'h2')
+    toggleBulletCollapse(pmView, 'h1')
+    expect(visibleText(el)).toEqual(['Outer'])
+
+    toggleBulletCollapse(pmView, 'h1')
+    expect(visibleText(el)).toEqual(['Outer', 'Intro', 'Inner'])
+
+    // Put caret inside nested bullet leaf and collapse its parent bullet — caret escapes to parent.
+    editor.setTextCursorPosition('b-leaf', 'end')
+    toggleBulletCollapse(pmView, 'b-inner')
+    expect(editor.getTextCursorPosition().block.id).toBe('b-inner')
+    expect(collapsedIds(editor).toSorted()).toEqual(['b-inner', 'h2'])
+
+    // Toggling an unknown ID does not corrupt existing decorations.
+    const beforeDecos = BULLET_COLLAPSE_PLUGIN_KEY.getState(pmView.state)!.decorations.find().length
+    expect(toggleBulletCollapse(pmView, 'missing-block-id')).toBe(true)
+    expect(BULLET_COLLAPSE_PLUGIN_KEY.getState(pmView.state)!.decorations.find().length).toBe(
+      beforeDecos
+    )
   })
 })

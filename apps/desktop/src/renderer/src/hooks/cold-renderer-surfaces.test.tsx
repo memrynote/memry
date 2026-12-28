@@ -287,7 +287,7 @@ describe('cold renderer support surfaces', () => {
     expect(result.current.settings.toolbarMode).toBe('sticky')
 
     unmount()
-    expect(unsubscribe).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(unsubscribe).toHaveBeenCalledTimes(1))
   })
 
   it('surfaces note editor load and update failures', async () => {

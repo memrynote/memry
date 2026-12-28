@@ -18,7 +18,9 @@
 //! re-derives and re-pushes the row under its own id). Unlinking removes both.
 //! Pinning is `links` only, which is what desktop applies.
 
-use rusqlite::{Connection, OptionalExtension, params};
+use std::collections::HashMap;
+
+use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 use serde_json::{Map, Value, json};
 
 use crate::api::errors::StorageError;
@@ -84,14 +86,78 @@ pub struct ProjectLink {
 /// skipped, as the projector skips them.
 pub fn links(conn: &Connection, project_id: &str) -> Result<Vec<ProjectLink>, StorageError> {
     require_live(conn, project_id)?;
-    let mut links: Vec<ProjectLink> = stored_links(conn, project_id)?
+    links_of_live(conn, project_id)
+}
+
+/// [`links`] when the caller already verified `project_id` is live.
+pub(super) fn links_of_live(
+    conn: &Connection,
+    project_id: &str,
+) -> Result<Vec<ProjectLink>, StorageError> {
+    Ok(parse_sorted_links(
+        &stored_links(conn, project_id)?,
+        project_id,
+    ))
+}
+
+/// Links for each live project among `project_ids`, in chunked `IN (...)` queries.
+pub(super) fn links_of_live_many(
+    conn: &Connection,
+    project_ids: &[&str],
+) -> Result<HashMap<String, Vec<ProjectLink>>, StorageError> {
+    let mut out: HashMap<String, Vec<ProjectLink>> = HashMap::new();
+    if project_ids.is_empty() {
+        return Ok(out);
+    }
+    for chunk in project_ids.chunks(500) {
+        let placeholders = vec!["?"; chunk.len()].join(",");
+        let mut statement = conn
+            .prepare(&format!(
+                "SELECT p.id, s.payload
+                   FROM projects p
+                   LEFT JOIN sync_items s
+                     ON s.item_type = '{ITEM_TYPE}' AND s.item_id = p.id
+                  WHERE p.id IN ({placeholders}) AND p.deleted_at IS NULL"
+            ))
+            .map_err(failed)?;
+        let rows = statement
+            .query_map(params_from_iter(chunk.iter()), |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+            })
+            .map_err(failed)?;
+        for row in rows {
+            let (project_id, raw) = row.map_err(failed)?;
+            let entries = match raw {
+                Some(raw) => {
+                    let stored =
+                        StoredPayload::parse(&raw).map_err(|error| StorageError::Failed {
+                            what: format!("project {project_id} payload will not parse: {error}"),
+                        })?;
+                    match stored.object().get("links") {
+                        Some(Value::Array(entries)) => entries.clone(),
+                        _ => Vec::new(),
+                    }
+                }
+                None => Vec::new(),
+            };
+            out.insert(
+                project_id.clone(),
+                parse_sorted_links(&entries, &project_id),
+            );
+        }
+    }
+    Ok(out)
+}
+
+fn parse_sorted_links(entries: &[Value], project_id: &str) -> Vec<ProjectLink> {
+    let mut links: Vec<ProjectLink> = entries
         .iter()
         .filter_map(|entry| read_link(entry, project_id))
         .collect();
     links.sort_by(|a, b| {
         (a.position, &a.created_at, &a.id).cmp(&(b.position, &b.created_at, &b.id))
     });
-    Ok(links)
+    links
 }
 
 /// Links an item to the project (`linkProjectItem`), returning the project

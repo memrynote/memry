@@ -1,0 +1,21 @@
+[bindings.kotlin]
+package_name = "com.memrynote.core"
+cdylib_name = "memry_core"
+android = true
+generate_immutable_records = true
+kotlin_target_version = "2.4.0"
+
+# UniFFI 0.32.1 Kotlin objects implement AutoCloseable (`close()`) and error
+# subclasses inherit `Throwable.message`. Rename colliding Rust names on the
+# Kotlin side only so Rust and Swift stay untouched.
+[bindings.kotlin.rename]
+"SocketHandle.close" = "close_socket"
+"ApiError.Unauthorized.message" = "detail"
+"ApiError.DeviceRevoked.message" = "detail"
+"ApiError.DeviceLimitReached.message" = "detail"
+"ApiError.RateLimited.message" = "detail"
+"ApiError.WritesDisabled.message" = "detail"
+"ApiError.UpgradeRequired.message" = "detail"
+"ApiError.Status.message" = "detail"
+"ApiError.PaymentRequired.message" = "detail"
+"ApiError.BillingPortalUnavailable.message" = "detail"

@@ -165,7 +165,8 @@ struct SignInStepTests {
         #expect(SignInStep(.signedOut).secondary == .signInWithGoogle)
         #expect(SignInStep(.setupPending).primary == .registerDevice)
         #expect(SignInStep(.setupExpired).primary == .renewSetup)
-        #expect(SignInStep(.sessionExpired).primary == .startOver)
+        #expect(SignInStep(.sessionExpired).primary == .sendCode)
+        #expect(SignInStep(.sessionExpired).secondary == .signInWithGoogle)
         #expect(SignInStep(.revoked).primary == .startOver)
         // Nothing this screen can do: registration finished, or the core is
         // refreshing on its own.
@@ -408,9 +409,9 @@ struct SignInViewModelTests {
         #expect(mapped.visibleErrorCode == nil)
     }
 
-    @Test("an expired session offers the only edge out of it")
-    func expiredSessionStartsOver() async {
-        let (model, session) = makeModel(from: .sessionExpired, [.ok(.signedOut)])
+    @Test("only a revoked device starts over by signing out")
+    func revokedSessionStartsOver() async {
+        let (model, session) = makeModel(from: .revoked, [.ok(.signedOut)])
         #expect(model.step.primary == .startOver)
         await model.run(.startOver)
 

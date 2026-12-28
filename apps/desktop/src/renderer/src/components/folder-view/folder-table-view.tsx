@@ -20,7 +20,7 @@
  */
 
 import { FieldPropertyCell } from './field-property-cell'
-import { useMemo, useCallback, useState, useRef } from 'react'
+import { useMemo, useCallback, useState, useRef, useEffect } from 'react'
 import {
   useReactTable,
   getCoreRowModel,
@@ -35,6 +35,7 @@ import {
 } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useTabScrollRestore } from '@/hooks/use-tab-scroll-restore'
+import { useDateFormat } from '@/hooks/use-date-format'
 import {
   DndContext,
   closestCenter,
@@ -77,7 +78,12 @@ import {
   TextCell,
   type PropertyType
 } from './property-cell'
-import type { TagMetaMap } from './note-card-pieces'
+import {
+  findRowElementById,
+  findRowIdFromTarget,
+  isEditableElement,
+  type TagMetaMap
+} from './note-card-pieces'
 import { SortableColumnHeader } from './sortable-column-header'
 import { RowContextMenu } from './row-context-menu'
 import { FolderViewEmptyState } from './folder-view-empty-state'
@@ -191,6 +197,14 @@ interface FolderTableViewProps {
    * where there is no per-tab offset to restore.
    */
   scrollKey?: string
+  /** Whether additional pages exist on the server for on-demand infinite scroll */
+  hasMore?: boolean
+  /** Whether a next-page fetch is already in flight */
+  isLoadingMore?: boolean
+  /** Triggered when the virtualizer approaches the end of loaded rows */
+  onLoadMore?: () => void
+  /** Load every remaining page (used by Select All / Cmd+A when paginated) */
+  onLoadAll?: () => Promise<NoteWithProperties[]>
   /** Additional CSS classes */
   className?: string
 }
@@ -314,10 +328,15 @@ export function FolderTableView({
   summaries = EMPTY_SUMMARIES,
   exitingRowIds = EMPTY_ROW_IDS,
   scrollKey,
+  hasMore = false,
+  isLoadingMore = false,
+  onLoadMore,
+  onLoadAll,
   className
 }: FolderTableViewProps): React.JSX.Element {
   const { t: tPhaseF } = useT('notes')
   const { t } = useT('common')
+  const dateFormat = useDateFormat()
 
   // Convert initial sorting from OrderConfig[] to SortingState
   const [sorting, setSorting] = useState<SortingState>(() =>
@@ -341,6 +360,11 @@ export function FolderTableView({
 
   /** Currently focused row for keyboard navigation */
   const [focusedRowId, setFocusedRowId] = useState<string | null>(null)
+
+  /** Active row targeted by the hoisted table context menu */
+  const [contextNoteId, setContextNoteId] = useState<string | null>(null)
+  const lastContextMenuFocusRef = useRef<HTMLElement | null>(null)
+  const keyboardContextRowIdRef = useRef<string | null>(null)
 
   /** Notes whose tasks are open beneath their row */
   const [expandedNoteIds, setExpandedNoteIds] = useState<ReadonlySet<string>>(new Set())
@@ -501,11 +525,14 @@ export function FolderTableView({
   )
 
   // Memoized cell renderer for date columns
-  const renderDateCell = useCallback((info: CellContext<NoteWithProperties, unknown>) => {
-    const value = info.getValue()
-    if (!value) return <span className="text-muted-foreground/50">—</span>
-    return <DateCell value={stringifyUnknown(value)} />
-  }, [])
+  const renderDateCell = useCallback(
+    (info: CellContext<NoteWithProperties, unknown>) => {
+      const value = info.getValue()
+      if (!value) return <span className="text-muted-foreground/50">—</span>
+      return <DateCell value={stringifyUnknown(value)} dateFormat={dateFormat} />
+    },
+    [dateFormat]
+  )
 
   // Memoized cell renderer for word count column
   const renderWordCountCell = useCallback((info: CellContext<NoteWithProperties, unknown>) => {
@@ -545,38 +572,37 @@ export function FolderTableView({
             value={value}
             type={type}
             highlightQuery={highlightQuery}
+            dateFormat={dateFormat}
             onPropertyUpdate={onPropertyUpdate}
           />
         )
       }
     },
-    [highlightQuery, onPropertyUpdate, propertyTypes]
+    [dateFormat, highlightQuery, onPropertyUpdate, propertyTypes]
   )
 
   const renderFormulaCell = useCallback(
-    (_formulaName: string, expression: string) => {
-      return (info: CellContext<NoteWithProperties, unknown>): React.JSX.Element => {
-        const note = info.row.original
-        const result = evaluateFormula(expression, note)
+    (info: CellContext<NoteWithProperties, unknown>): React.JSX.Element => {
+      const result = info.getValue()
 
-        if (result === null || result === undefined) {
-          return <span className="text-muted-foreground/50">—</span>
-        }
-
-        if (typeof result === 'boolean') return <CheckboxCell value={result} />
-        if (typeof result === 'number') return <NumberCell value={result} />
-        if (result instanceof Date) return <DateCell value={result.toISOString()} />
-        if (Array.isArray(result))
-          return (
-            <TextCell
-              value={result.map(stringifyUnknown).join(', ')}
-              highlightQuery={highlightQuery}
-            />
-          )
-        return <TextCell value={stringifyUnknown(result)} highlightQuery={highlightQuery} />
+      if (result === null || result === undefined) {
+        return <span className="text-muted-foreground/50">—</span>
       }
+
+      if (typeof result === 'boolean') return <CheckboxCell value={result} />
+      if (typeof result === 'number') return <NumberCell value={result} />
+      if (result instanceof Date)
+        return <DateCell value={result.toISOString()} dateFormat={dateFormat} />
+      if (Array.isArray(result))
+        return (
+          <TextCell
+            value={result.map(stringifyUnknown).join(', ')}
+            highlightQuery={highlightQuery}
+          />
+        )
+      return <TextCell value={stringifyUnknown(result)} highlightQuery={highlightQuery} />
     },
-    [highlightQuery]
+    [dateFormat, highlightQuery]
   )
 
   // Get properties used in sorting that aren't in visible columns
@@ -695,12 +721,9 @@ export function FolderTableView({
             return {
               ...baseColumn,
               header: col.displayName ?? formulaName,
-              // Accessor evaluates formula for sorting/filtering
-              accessorFn: (row: NoteWithProperties) => {
-                const result = evaluateFormula(expression, row)
-                return result
-              },
-              cell: renderFormulaCell(formulaName, expression)
+              // Accessor evaluates formula once per row for sorting, filtering, and cell display
+              accessorFn: (row: NoteWithProperties) => evaluateFormula(expression, row),
+              cell: renderFormulaCell
             }
           }
 
@@ -837,6 +860,35 @@ export function FolderTableView({
 
   const virtualRows = rowVirtualizer.getVirtualItems()
 
+  // Viewport-driven infinite scroll: request the next page once the scroll position
+  // approaches the tail of loaded rows rather than eagerly draining every page on mount.
+  const handleScroll = useCallback(() => {
+    if (!hasMore || isLoadingMore || !onLoadMore) return
+    const el = tableContainerRef.current
+    if (!el) return
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 800) {
+      onLoadMore()
+    }
+  }, [hasMore, isLoadingMore, onLoadMore])
+
+  // If the viewport is taller than loaded rows (e.g. after deletions or resize), no
+  // scrollbar exists to fire `onScroll`, so observe container size to fill the viewport.
+  const noteCount = notes.length
+  useEffect(() => {
+    const el = tableContainerRef.current
+    if (!el || !hasMore || isLoadingMore || !onLoadMore) return undefined
+    const checkFill = () => {
+      if (el.clientHeight > 0 && (noteCount === 0 || el.scrollHeight <= el.clientHeight + 800)) {
+        onLoadMore()
+      }
+    }
+    checkFill()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(checkFill)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [hasMore, isLoadingMore, onLoadMore, noteCount])
+
   /** Total height of all rows (for scroll container sizing) */
   const totalSize = rowVirtualizer.getTotalSize()
 
@@ -970,6 +1022,57 @@ export function FolderTableView({
     [displayItems, rowVirtualizer]
   )
 
+  // Stop contextmenu in capture phase before Radix ContextMenuTrigger's bubble
+  // handler runs on editable inputs (e.g. column-header rename <input>, inline
+  // cell editors) without calling preventDefault() so the browser's native
+  // Cut/Copy/Paste menu still opens.
+  const handleGridContextMenuCapture = useCallback((e: React.MouseEvent) => {
+    if (isEditableElement(e.target)) {
+      e.stopPropagation()
+    }
+  }, [])
+
+  const handleTriggerContextMenu = useCallback((e: React.MouseEvent) => {
+    const keyboardRowId = keyboardContextRowIdRef.current
+    if (keyboardRowId) {
+      setContextNoteId(keyboardRowId)
+      return
+    }
+    const rowId = findRowIdFromTarget(e.target)
+    if (rowId) {
+      lastContextMenuFocusRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null
+      setContextNoteId(rowId)
+      return
+    }
+    e.preventDefault()
+  }, [])
+
+  const handleContextMenuCloseAutoFocus = useCallback(() => {
+    const target = lastContextMenuFocusRef.current
+    lastContextMenuFocusRef.current = null
+    if (
+      target &&
+      target.isConnected &&
+      (!document.activeElement || document.activeElement === document.body)
+    ) {
+      target.focus({ preventScroll: true })
+    }
+  }, [])
+
+  const firstVisibleNote = rows[0]?.original ?? null
+  const activeContextNote = useMemo(() => {
+    if (contextNoteId !== null) {
+      return notes.find((n) => n.id === contextNoteId) ?? null
+    }
+    return firstVisibleNote ?? notes[0] ?? null
+  }, [contextNoteId, firstVisibleNote, notes])
+
+  const isContextNotePartOfSelection =
+    activeContextNote !== null &&
+    selectedRowIds.has(activeContextNote.id) &&
+    selectedRowIds.size > 1
+
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       const tableRows = table.getRowModel().rows
@@ -1075,6 +1178,17 @@ export function FolderTableView({
         case 'a': {
           if (e.metaKey || e.ctrlKey) {
             e.preventDefault()
+            if (hasMore && onLoadAll) {
+              void onLoadAll().then((allNotes) => {
+                if (allNotes.length === 0) return
+                setSelectedRowIds(new Set(allNotes.map((n) => n.id)))
+                if (!focusedRowId) {
+                  setFocusedRowId(allNotes[0].id)
+                  scrollToRowById(allNotes[0].id)
+                }
+              })
+              break
+            }
             const allIds = new Set(tableRows.map((r) => r.original.id))
             setSelectedRowIds(allIds)
             if (!focusedRowId && tableRows.length > 0) {
@@ -1097,6 +1211,40 @@ export function FolderTableView({
           }
           break
         }
+
+        case 'ContextMenu':
+        case 'F10': {
+          if (e.key === 'F10' && !e.shiftKey) break
+          if (isEditableElement(e.target)) break
+          const targetRowId = findRowIdFromTarget(e.target) ?? focusedRowId
+          if (!targetRowId) break
+          e.preventDefault()
+          const rowEl = findRowElementById(tableContainerRef.current, targetRowId)
+          const anchor = rowEl ?? tableContainerRef.current
+          if (!anchor) break
+          const rect = anchor.getBoundingClientRect()
+          const clientX = Math.round(rect.left + Math.min(rect.width / 2, 120))
+          const clientY = Math.round(rect.top + rect.height / 2)
+          lastContextMenuFocusRef.current =
+            document.activeElement instanceof HTMLElement
+              ? document.activeElement
+              : tableContainerRef.current
+          setContextNoteId(targetRowId)
+          keyboardContextRowIdRef.current = targetRowId
+          try {
+            anchor.dispatchEvent(
+              new MouseEvent('contextmenu', {
+                bubbles: true,
+                cancelable: true,
+                clientX,
+                clientY
+              })
+            )
+          } finally {
+            keyboardContextRowIdRef.current = null
+          }
+          break
+        }
       }
     },
     [
@@ -1107,7 +1255,9 @@ export function FolderTableView({
       selectedNoteIds,
       selectedRowIds,
       setSelectedRowIds,
-      scrollToRowById
+      scrollToRowById,
+      hasMore,
+      onLoadAll
     ]
   )
 
@@ -1117,6 +1267,11 @@ export function FolderTableView({
     return columnConfig.reduce((sum, col) => sum + (col.width ?? 150), 0)
   }, [columnConfig])
   const leadingWidth = SELECT_COLUMN_WIDTH + (noteTasks ? NOTE_TASK_CHEVRON_WIDTH : 0)
+
+  const selectedVisibleCount = useMemo(
+    () => rows.reduce((n, r) => n + (selectedRowIds.has(r.original.id) ? 1 : 0), 0),
+    [rows, selectedRowIds]
+  )
 
   if (isLoading) {
     return (
@@ -1152,21 +1307,27 @@ export function FolderTableView({
   // Select-all / per-row checkbox state for the leading selection column.
   // `rows` here is the filtered + sorted leaf set, so "select all" matches what
   // the user actually sees.
-  const selectedVisibleCount = rows.reduce(
-    (n, r) => n + (selectedRowIds.has(r.original.id) ? 1 : 0),
-    0
-  )
   const headerSelectState: SelectionState =
     selectedVisibleCount === 0
       ? 'unchecked'
-      : selectedVisibleCount === rows.length
+      : !hasMore && selectedVisibleCount === rows.length
         ? 'checked'
         : 'indeterminate'
   const selectionActive = selectedRowIds.size > 0
   const toggleSelectAll = (): void => {
-    setSelectedRowIds(
-      headerSelectState === 'checked' ? new Set() : new Set(rows.map((r) => r.original.id))
-    )
+    if (headerSelectState === 'checked') {
+      setSelectedRowIds(new Set())
+      return
+    }
+    if (hasMore && onLoadAll) {
+      void onLoadAll().then((allNotes) => {
+        if (allNotes.length > 0) {
+          setSelectedRowIds(new Set(allNotes.map((n) => n.id)))
+        }
+      })
+      return
+    }
+    setSelectedRowIds(new Set(rows.map((r) => r.original.id)))
   }
   const toggleRowSelection = (rowId: string): void => {
     setSelectedRowIds((prev) => {
@@ -1184,148 +1345,152 @@ export function FolderTableView({
       modifiers={[restrictToHorizontalAxis]}
       onDragEnd={handleDragEnd}
     >
-      {/* Table container with keyboard navigation and virtualization support */}
-      {/* max-w-full ensures container stays within parent bounds while overflow-auto enables independent horizontal scroll */}
-      <div
-        ref={tableContainerRef}
-        role="grid"
-        aria-label={tPhaseF('phaseF.componentsFolderViewFolderTableView.notesTable')}
-        className={cn('w-full max-w-full overflow-auto outline-none', className)}
-        tabIndex={0}
-        onKeyDown={handleKeyDown}
+      {/* Single hoisted table-level context menu + icon-picker dialog */}
+      <RowContextMenu
+        note={activeContextNote}
+        isPartOfSelection={isContextNotePartOfSelection}
+        selectedCount={selectedRowIds.size}
+        selectedNoteIds={selectedNoteIds}
+        onTriggerContextMenu={handleTriggerContextMenu}
+        onCloseAutoFocus={handleContextMenuCloseAutoFocus}
+        onNoteOpen={onNoteOpen}
+        onOpenInNewTab={onOpenInNewTab}
+        onMoveToFolder={onMoveToFolder}
+        onDelete={onDelete}
+        onSetIcon={onSetIcon}
+        onSetIconColor={onSetIconColor}
       >
-        {/* Table with CSS Grid layout for virtualization compatibility */}
-        {/* Use minWidth to allow horizontal scroll when columns exceed viewport */}
-        {/* width: 100% ensures table fills container when columns are narrower than viewport */}
-        <table
-          style={{
-            display: 'grid',
-            width: '100%',
-            minWidth: Math.max(totalColumnsWidth + leadingWidth, 100)
-          }}
-          className="text-sm"
+        {/* Table container with keyboard navigation and virtualization support */}
+        {/* max-w-full ensures container stays within parent bounds while overflow-auto enables independent horizontal scroll */}
+        <div
+          ref={tableContainerRef}
+          role="grid"
+          aria-label={tPhaseF('phaseF.componentsFolderViewFolderTableView.notesTable')}
+          className={cn('w-full max-w-full overflow-auto outline-none', className)}
+          tabIndex={0}
+          onKeyDown={handleKeyDown}
+          onContextMenuCapture={handleGridContextMenuCapture}
+          onScroll={handleScroll}
         >
-          {/* Sticky header */}
-          <thead
+          {/* Table with CSS Grid layout for virtualization compatibility */}
+          {/* Use minWidth to allow horizontal scroll when columns exceed viewport */}
+          {/* width: 100% ensures table fills container when columns are narrower than viewport */}
+          <table
             style={{
               display: 'grid',
-              position: 'sticky',
-              top: 0,
-              zIndex: 10
+              width: '100%',
+              minWidth: Math.max(totalColumnsWidth + leadingWidth, 100)
             }}
-            className="bg-muted border-b border-border/60"
+            className="text-sm"
           >
-            {table.getHeaderGroups().map((headerGroup) => (
-              <tr key={headerGroup.id} style={{ display: 'flex', width: '100%' }}>
-                {/* Leading select-all checkbox column (not part of resizable columns) */}
-                <th
-                  style={{ width: SELECT_COLUMN_WIDTH }}
-                  className="flex flex-shrink-0 items-center justify-center"
-                >
-                  <SelectionCheckbox
-                    state={headerSelectState}
-                    onToggle={toggleSelectAll}
-                    alwaysVisible
-                    label={tPhaseF('phaseF.componentsFolderViewFolderTableView.selectAll')}
-                  />
-                </th>
-                {noteTasks && (
+            {/* Sticky header */}
+            <thead
+              style={{
+                display: 'grid',
+                position: 'sticky',
+                top: 0,
+                zIndex: 10
+              }}
+              className="bg-muted border-b border-border/60"
+            >
+              {table.getHeaderGroups().map((headerGroup) => (
+                <tr key={headerGroup.id} style={{ display: 'flex', width: '100%' }}>
+                  {/* Leading select-all checkbox column (not part of resizable columns) */}
                   <th
-                    aria-hidden="true"
-                    style={{ width: NOTE_TASK_CHEVRON_WIDTH }}
-                    className="flex-shrink-0"
-                  />
-                )}
-                <SortableContext items={columnIds} strategy={horizontalListSortingStrategy}>
-                  {headerGroup.headers.map((header) => {
-                    const config = columnConfigMap.get(header.column.id) || {
-                      id: header.column.id
-                    }
-                    const icon = getColumnIcon(header.column.id, propertyTypes)
-                    return (
-                      <SortableColumnHeader
-                        key={header.id}
-                        header={header}
-                        columnConfig={config}
-                        icon={icon}
-                        sortIndex={getSortIndex(header.column.id)}
-                        totalSortedColumns={sortedColumnsCount}
-                        onWidthChange={handleWidthChange}
-                        onDisplayNameChange={onDisplayNameChange}
-                        isHighlighted={highlightedColumns.includes(header.column.id)}
-                        density={density}
-                        showColumnBorders={showColumnBorders}
-                        isLastColumn={
-                          headerGroup.headers.indexOf(header) === headerGroup.headers.length - 1
-                        }
-                      />
-                    )
-                  })}
-                </SortableContext>
-              </tr>
-            ))}
-          </thead>
+                    style={{ width: SELECT_COLUMN_WIDTH }}
+                    className="flex flex-shrink-0 items-center justify-center"
+                  >
+                    <SelectionCheckbox
+                      state={headerSelectState}
+                      onToggle={toggleSelectAll}
+                      alwaysVisible
+                      label={tPhaseF('phaseF.componentsFolderViewFolderTableView.selectAll')}
+                    />
+                  </th>
+                  {noteTasks && (
+                    <th
+                      aria-hidden="true"
+                      style={{ width: NOTE_TASK_CHEVRON_WIDTH }}
+                      className="flex-shrink-0"
+                    />
+                  )}
+                  <SortableContext items={columnIds} strategy={horizontalListSortingStrategy}>
+                    {headerGroup.headers.map((header, headerIndex) => {
+                      const config = columnConfigMap.get(header.column.id) || {
+                        id: header.column.id
+                      }
+                      const icon = getColumnIcon(header.column.id, propertyTypes)
+                      return (
+                        <SortableColumnHeader
+                          key={header.id}
+                          header={header}
+                          columnConfig={config}
+                          icon={icon}
+                          sortIndex={getSortIndex(header.column.id)}
+                          totalSortedColumns={sortedColumnsCount}
+                          onWidthChange={handleWidthChange}
+                          onDisplayNameChange={onDisplayNameChange}
+                          isHighlighted={highlightedColumns.includes(header.column.id)}
+                          density={density}
+                          showColumnBorders={showColumnBorders}
+                          isLastColumn={headerIndex === headerGroup.headers.length - 1}
+                        />
+                      )
+                    })}
+                  </SortableContext>
+                </tr>
+              ))}
+            </thead>
 
-          {/* Virtualized table body */}
-          <tbody
-            style={{
-              display: 'grid',
-              height: `${totalSize}px`,
-              position: 'relative'
-            }}
-          >
-            {virtualRows.map((virtualRow) => {
-              const item = displayItems[virtualRow.index]
-              if (item.kind === 'tasks') {
+            {/* Virtualized table body */}
+            <tbody
+              style={{
+                display: 'grid',
+                height: `${totalSize}px`,
+                position: 'relative'
+              }}
+            >
+              {virtualRows.map((virtualRow) => {
+                const item = displayItems[virtualRow.index]
+                if (item.kind === 'tasks') {
+                  return (
+                    <tr
+                      key={`tasks:${item.noteId}`}
+                      data-index={virtualRow.index}
+                      ref={rowVirtualizer.measureElement}
+                      style={{
+                        display: 'flex',
+                        width: '100%',
+                        position: 'absolute',
+                        transform: `translateY(${virtualRow.start}px)`
+                      }}
+                      className="border-b border-border/40"
+                    >
+                      <td className="min-w-0 flex-1">
+                        <NoteTaskList
+                          noteTitle={item.title}
+                          summary={item.summary}
+                          startInset={leadingWidth}
+                        />
+                      </td>
+                    </tr>
+                  )
+                }
+                const { row, rowIndex } = item
+                const rowNoteTasks = noteTasks?.get(row.original.id)
+                const isSelected = selectedRowIds.has(row.original.id)
+                const isFocused = focusedRowId === row.original.id
+                // T121: Check if this row is currently exiting (being deleted)
+                const isExiting = exitingRowIds.has(row.original.id)
+                const visibleCells = row.getVisibleCells()
+                const lastCellIndex = visibleCells.length - 1
+
                 return (
                   <tr
-                    key={`tasks:${item.noteId}`}
-                    data-index={virtualRow.index}
-                    ref={(node) => rowVirtualizer.measureElement(node)}
-                    style={{
-                      display: 'flex',
-                      width: '100%',
-                      position: 'absolute',
-                      transform: `translateY(${virtualRow.start}px)`
-                    }}
-                    className="border-b border-border/40"
-                  >
-                    <td className="min-w-0 flex-1">
-                      <NoteTaskList
-                        noteTitle={item.title}
-                        summary={item.summary}
-                        startInset={leadingWidth}
-                      />
-                    </td>
-                  </tr>
-                )
-              }
-              const { row, rowIndex } = item
-              const rowNoteTasks = noteTasks?.get(row.original.id)
-              const isSelected = selectedRowIds.has(row.original.id)
-              const isFocused = focusedRowId === row.original.id
-              const isPartOfSelection = isSelected && selectedRowIds.size > 1
-              // T121: Check if this row is currently exiting (being deleted)
-              const isExiting = exitingRowIds.has(row.original.id)
-
-              return (
-                <RowContextMenu
-                  key={row.id}
-                  note={row.original}
-                  isPartOfSelection={isPartOfSelection}
-                  selectedCount={selectedRowIds.size}
-                  selectedNoteIds={selectedNoteIds}
-                  onNoteOpen={onNoteOpen}
-                  onOpenInNewTab={onOpenInNewTab}
-                  onMoveToFolder={onMoveToFolder}
-                  onDelete={onDelete}
-                  onSetIcon={onSetIcon}
-                  onSetIconColor={onSetIconColor}
-                >
-                  <tr
+                    key={row.id}
                     data-index={virtualRow.index}
                     data-row-id={row.original.id}
-                    ref={(node) => rowVirtualizer.measureElement(node)}
+                    ref={rowVirtualizer.measureElement}
                     style={{
                       display: 'flex',
                       width: '100%',
@@ -1384,8 +1549,8 @@ export function FolderTableView({
                         )}
                       </td>
                     )}
-                    {row.getVisibleCells().map((cell, cellIndex) => {
-                      const isLastCell = cellIndex === row.getVisibleCells().length - 1
+                    {visibleCells.map((cell, cellIndex) => {
+                      const isLastCell = cellIndex === lastCellIndex
                       return (
                         <td
                           key={cell.id}
@@ -1422,28 +1587,28 @@ export function FolderTableView({
                       )
                     })}
                   </tr>
-                </RowContextMenu>
-              )
-            })}
-          </tbody>
+                )
+              })}
+            </tbody>
 
-          {/* Summary Row - Phase 23 */}
-          {showSummaries && Object.keys(summaries).length > 0 && (
-            <SummaryRow
-              columns={columnConfig}
-              notes={notes}
-              summaries={summaries}
-              formulas={formulas}
-              density={density}
-              showColumnBorders={showColumnBorders}
-              hasLeadingColumn
-              columnWidths={Object.fromEntries(
-                table.getAllColumns().map((col) => [col.id, col.getSize()])
-              )}
-            />
-          )}
-        </table>
-      </div>
+            {/* Summary Row - Phase 23 */}
+            {showSummaries && Object.keys(summaries).length > 0 && (
+              <SummaryRow
+                columns={columnConfig}
+                notes={notes}
+                summaries={summaries}
+                formulas={formulas}
+                density={density}
+                showColumnBorders={showColumnBorders}
+                hasLeadingColumn
+                columnWidths={Object.fromEntries(
+                  table.getAllColumns().map((col) => [col.id, col.getSize()])
+                )}
+              />
+            )}
+          </table>
+        </div>
+      </RowContextMenu>
     </DndContext>
   )
 }

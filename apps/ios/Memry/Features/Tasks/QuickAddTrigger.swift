@@ -39,8 +39,7 @@ struct QuickAddTrigger: Equatable, Sendable {
 
         let token = String(value.reversed().prefix { !$0.isWhitespace }.reversed())
         let tokenStart = text.length - (token as NSString).length
-        let sigils: [Character: Kind] = ["!": .priority, "+": .project, "#": .tag]
-        if let first = token.first, let kind = sigils[first] {
+        if let first = token.first, let kind = sigilKind(first) {
             return QuickAddTrigger(kind: kind, query: String(token.dropFirst()), start: tokenStart)
         }
 
@@ -66,12 +65,24 @@ struct QuickAddTrigger: Equatable, Sendable {
         return before.allSatisfy(\.isWhitespace) ? found.location : nil
     }
 
+    private static let everyRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: "\\bevery\\b",
+        options: .caseInsensitive
+    )
+
+    private static func sigilKind(_ character: Character) -> Kind? {
+        switch character {
+        case "!": .priority
+        case "+": .project
+        case "#": .tag
+        default: nil
+        }
+    }
+
     /// The last whole word "every" on the line (`/\bevery\b/gi`).
     private static func everyTrigger(in text: NSString, from lineStart: Int) -> Int? {
         let line = NSRange(location: lineStart, length: text.length - lineStart)
-        guard let regex = try? NSRegularExpression(pattern: "\\bevery\\b", options: .caseInsensitive) else {
-            return nil
-        }
+        guard let regex = everyRegex else { return nil }
         return regex.matches(in: text as String, range: line).last?.range.location
     }
 

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { cn } from '@/lib/utils'
 import { parseLocalDate } from './date-utils'
@@ -29,7 +29,7 @@ interface TimelineAxisProps {
  * Sticky two-tier header: months above, days (or week starts at quarter zoom)
  * below. The corner above the list stays pinned in both directions.
  */
-export function TimelineAxis({
+export const TimelineAxis = memo(function TimelineAxis({
   window,
   zoom,
   dayWidth,
@@ -139,7 +139,7 @@ export function TimelineAxis({
       </div>
     </div>
   )
-}
+})
 
 interface TimelineGridProps {
   window: TimelineWindow
@@ -149,7 +149,7 @@ interface TimelineGridProps {
 }
 
 /** Weekend shading and month edges behind the rows. */
-export function TimelineGrid({
+export const TimelineGrid = memo(function TimelineGrid({
   window,
   zoom,
   dayWidth,
@@ -191,10 +191,10 @@ export function TimelineGrid({
       )}
     </div>
   )
-}
+})
 
 /** The today line, drawn over the bars like Linear's. */
-export function TimelineTodayLine({
+export const TimelineTodayLine = memo(function TimelineTodayLine({
   window,
   dayWidth,
   today
@@ -209,4 +209,4 @@ export function TimelineTodayLine({
       style={{ insetInlineStart: TIMELINE_LIST_WIDTH + offset * dayWidth + dayWidth / 2 }}
     />
   )
-}
+})

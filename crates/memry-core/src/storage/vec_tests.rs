@@ -290,6 +290,101 @@ fn a_blob_that_is_not_whole_floats_is_no_vector() {
     assert_eq!(from_blob(&to_blob(&[1.5, -2.0])), Some(vec![1.5, -2.0]));
 }
 
+#[test]
+fn vectors_by_ids_batches_across_chunk_boundary_with_point_plan_and_exact_parity() {
+    use rusqlite::trace::{TraceEvent, TraceEventCodes};
+    use std::cell::Cell;
+
+    thread_local! {
+        static VEC_STMTS: Cell<usize> = const { Cell::new(0) };
+    }
+    fn on_stmt(event: TraceEvent<'_>) {
+        if matches!(event, TraceEvent::Stmt(_, sql) if !sql.starts_with("-- ")) {
+            VEC_STMTS.with(|c| c.set(c.get() + 1));
+        }
+    }
+
+    let dir = temp_dir("vec-batch");
+    let opened = open_or_rebuild(&dir.path().join("index.db")).expect("open");
+    let total = 620usize;
+    opened
+        .db
+        .call_blocking(|conn| {
+            let tx = nested_tx::begin(conn).map_err(failed)?;
+            let mut stmt = tx
+                .prepare("INSERT INTO vec_note_similar (note_id, embedding) VALUES (?1, ?2)")
+                .map_err(failed)?;
+            for i in 0..total {
+                let id = format!("n-{i:04}");
+                let blob = to_blob(&unit(i as f32 + 1.0));
+                stmt.execute(params![id, blob]).map_err(failed)?;
+            }
+            drop(stmt);
+            tx.commit().map_err(failed)
+        })
+        .expect("seed vectors");
+
+    opened
+        .db
+        .call_blocking(|conn| {
+            // Empty input runs zero statements.
+            VEC_STMTS.with(|c| c.set(0));
+            conn.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(on_stmt));
+            let empty = vectors_by_ids(conn, VecTable::NoteSimilar, &[])?;
+            conn.trace_v2(TraceEventCodes::empty(), None);
+            assert!(empty.is_empty());
+            assert_eq!(VEC_STMTS.with(Cell::get), 0);
+
+            // Verify vec0 chooses POINT plan (not FULLSCAN) via json_each equality join.
+            let plan: Vec<String> = conn
+                .prepare(
+                    "EXPLAIN QUERY PLAN
+                     SELECT q.value, v.embedding
+                       FROM json_each(?1) q
+                       JOIN vec_note_similar v ON v.note_id = q.value",
+                )
+                .map_err(failed)?
+                .query_map(params!["[\"n-0001\",\"n-0002\"]"], |row| row.get(3))
+                .map_err(failed)?
+                .collect::<Result<_, _>>()
+                .map_err(failed)?;
+            // `sqlite-vec` encodes VEC0_QUERY_PLAN_POINT as idxStr starting with '2'
+            // (`:2!___`) and VEC0_QUERY_PLAN_FULLSCAN as `:3`.
+            assert!(
+                plan.iter()
+                    .any(|line| line.contains("SCAN v VIRTUAL TABLE INDEX") && line.contains(":2")),
+                "expected VEC0_QUERY_PLAN_POINT (idxStr :2...), got {plan:#?}"
+            );
+
+            // Query >500 ids including duplicates and missing ids.
+            let mut query_owned: Vec<String> = (0..total).map(|i| format!("n-{i:04}")).collect();
+            query_owned.push("n-0001".to_owned());
+            query_owned.push("missing-a".to_owned());
+            query_owned.push("missing-b".to_owned());
+            let query_refs: Vec<&str> = query_owned.iter().map(String::as_str).collect();
+
+            VEC_STMTS.with(|c| c.set(0));
+            conn.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(on_stmt));
+            let batched = vectors_by_ids(conn, VecTable::NoteSimilar, &query_refs)?;
+            conn.trace_v2(TraceEventCodes::empty(), None);
+            let stmts = VEC_STMTS.with(Cell::get);
+            // 622 unique ids -> 2 chunks of <=500 (note: vec0 also runs internal shadow-table
+            // statements per lookup, so trace_v2 only traces top-level prepared statements).
+            assert_eq!(stmts, 2, "expected 2 batched statements, got {stmts}");
+            assert_eq!(batched.len(), total);
+            assert!(!batched.contains_key("missing-a"));
+            for i in [0usize, 1, 499, 500, 619] {
+                let id = format!("n-{i:04}");
+                assert_eq!(
+                    batched.get(&id),
+                    vector(conn, VecTable::NoteSimilar, &id)?.as_ref()
+                );
+            }
+            Ok(())
+        })
+        .expect("vectors_by_ids checks");
+}
+
 fn unpack_fixture(path: &Path) {
     let mut bytes = Vec::new();
     flate2::read::GzDecoder::new(FIXTURE_DB)

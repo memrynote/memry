@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">세션 복원 중</string>
+    <string name="auth_unavailable_fallback_guidance">이 기기에서 변경된 것은 없습니다. 나중에 Memry를 다시 여세요.</string>
+    <string name="auth_action_send_code">코드 보내기</string>
+    <string name="auth_action_verify">확인</string>
+    <string name="auth_action_resend">새 코드 보내기</string>
+    <string name="auth_action_register_device">설정 완료</string>
+    <string name="auth_action_renew_setup">계속</string>
+    <string name="auth_action_start_over">다시 로그인</string>
+    <string name="auth_action_cancel_reconnect">뒤로</string>
+    <string name="auth_action_google">Google로 계속하기</string>
+    <string name="auth_action_abandon_provider">대신 이메일 코드 사용</string>
+    <string name="auth_progress_send_code">코드 보내는 중</string>
+    <string name="auth_progress_verify">코드 확인 중</string>
+    <string name="auth_progress_resend">새 코드 보내는 중</string>
+    <string name="auth_progress_register_device">이 기기 설정 중</string>
+    <string name="auth_progress_renew_setup">계속하는 중</string>
+    <string name="auth_progress_start_over">로그아웃 중</string>
+    <string name="auth_progress_google">Google로 로그인 중</string>
+    <string name="auth_progress_going_back">돌아가는 중</string>
+    <string name="auth_field_email_label">이메일</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">여섯 자리 코드</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">Memry에 로그인</string>
+    <string name="auth_step_session_expired_title">세션이 만료되었습니다</string>
+    <string name="auth_step_email_detail">Memry가 여섯 자리 코드를 이메일로 보냅니다. 기억할 암호가 없습니다.</string>
+    <string name="auth_step_awaiting_otp_title">코드 입력</string>
+    <string name="auth_step_awaiting_otp_detail">Memry가 %1$s(으)로 여섯 자리 코드를 보냈습니다. 붙여넣거나 입력하세요.</string>
+    <string name="auth_step_provider_title">%1$s 기다리는 중</string>
+    <string name="auth_step_provider_detail">열린 창에서 로그인을 완료하거나, 돌아가서 이메일 코드를 사용하세요.</string>
+    <string name="auth_step_setup_pending_title">이 기기 설정 중</string>
+    <string name="auth_step_setup_pending_detail">Memry가 이 기기를(를) 계정에 등록하는 중입니다.</string>
+    <string name="auth_step_setup_expired_title">로그인 시간이 너무 오래 걸렸습니다</string>
+    <string name="auth_step_setup_expired_detail">Memry는 코드를 다시 이메일로 보내지 않고 계속할 수 있습니다.</string>
+    <string name="auth_step_registered_title">로그인되었습니다</string>
+    <string name="auth_step_registered_detail">다음은 이 기기에서 보관소 잠금 해제입니다.</string>
+    <string name="auth_step_refreshing_title">다시 연결 중</string>
+    <string name="auth_step_refreshing_detail">Memry가 이 기기의 세션을 갱신하는 중입니다. 그동안 손실되는 것은 없습니다.</string>
+    <string name="auth_step_revoked_title">이 기기의 접근 권한이 해지되었습니다</string>
+    <string name="auth_step_revoked_detail">누군가 계정에서 이 기기를(를) 제거했습니다. 여기서 Memry를 사용하려면 다시 로그인하세요.</string>
+</resources>

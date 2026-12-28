@@ -4,7 +4,7 @@ import type { TFunction } from 'i18next'
 import type { TaskActivityEntry } from '@memry/contracts/tasks-api'
 import { TASK_FIELD_ACTIVITY_PREFIX } from '@memry/contracts/tasks-api'
 import { cn } from '@/lib/utils'
-import { isHour12 } from '@/lib/time-format'
+import { getCachedDateTimeFormat, getCachedRelativeTimeFormat, isHour12 } from '@/lib/time-format'
 
 // ============================================================================
 // VALUE FORMATTING
@@ -43,17 +43,51 @@ const PRIORITY_KEYS = [
   'priorityLabels.high'
 ] as const
 
+const DATE_ONLY_OPTIONS: Intl.DateTimeFormatOptions = {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric'
+}
+const DATE_ONLY_KEY = 'day=numeric&month=short&year=numeric'
+
+const DATE_TIME_12_OPTIONS: Intl.DateTimeFormatOptions = {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true
+}
+const DATE_TIME_12_KEY =
+  'day=numeric&hour=numeric&hour12=true&minute=2-digit&month=short&year=numeric'
+
+const DATE_TIME_24_OPTIONS: Intl.DateTimeFormatOptions = {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: false
+}
+const DATE_TIME_24_KEY =
+  'day=numeric&hour=numeric&hour12=false&minute=2-digit&month=short&year=numeric'
+
+const RELATIVE_AUTO_OPTIONS: Intl.RelativeTimeFormatOptions = { numeric: 'auto' }
+const RELATIVE_AUTO_KEY = 'numeric=auto'
+
 /** ISO timestamps and bare dates both reach the feed; neither should read as machine output. */
 function formatTemporal(value: string, language: string): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
-  const hasTime = value.includes('T')
-  return new Intl.DateTimeFormat(language, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    ...(hasTime ? { hour: 'numeric', minute: '2-digit', hour12: isHour12() } : {})
-  }).format(date)
+  if (!value.includes('T')) {
+    return getCachedDateTimeFormat(language, DATE_ONLY_OPTIONS, DATE_ONLY_KEY).format(date)
+  }
+  const use12h = isHour12()
+  return getCachedDateTimeFormat(
+    language,
+    use12h ? DATE_TIME_12_OPTIONS : DATE_TIME_24_OPTIONS,
+    use12h ? DATE_TIME_12_KEY : DATE_TIME_24_KEY
+  ).format(date)
 }
 
 const TEMPORAL_FIELDS = new Set([
@@ -131,7 +165,7 @@ export function formatRelativeTime(iso: string, language: string, now = Date.now
   const then = new Date(iso).getTime()
   if (Number.isNaN(then)) return ''
   const seconds = Math.round((then - now) / 1000)
-  const formatter = new Intl.RelativeTimeFormat(language, { numeric: 'auto' })
+  const formatter = getCachedRelativeTimeFormat(language, RELATIVE_AUTO_OPTIONS, RELATIVE_AUTO_KEY)
   const abs = Math.abs(seconds)
   if (abs < 60) return formatter.format(Math.round(seconds), 'second')
   if (abs < 3600) return formatter.format(Math.round(seconds / 60), 'minute')

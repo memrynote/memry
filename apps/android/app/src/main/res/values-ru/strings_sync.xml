@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Загрузка заметок · %1$s</string>
+    <string name="sync_strip_notes_of">Загрузка заметок · %1$s из %2$s</string>
+    <string name="sync_strip_bodies_count">Загрузка содержимого заметок · %1$s</string>
+    <string name="sync_strip_bodies_of">Загрузка содержимого заметок · %1$s из %2$s</string>
+    <string name="sync_strip_still_working_count">Всё ещё в работе · %1$s</string>
+    <string name="sync_strip_still_working_of">Всё ещё в работе · %1$s из %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Уже загруженное показано ниже.</string>
+    <string name="sync_failure_continue">Продолжить настройку</string>
+    <string name="sync_refusal_untitled">Без названия</string>
+    <string name="sync_refusal_title">Не удалось синхронизировать файл в «%1$s»</string>
+    <string name="sync_refusal_storage_full">Хранилище заполнено. Файл остаётся на этом устройстве и синхронизируется, когда вы освободите место.</string>
+    <string name="sync_refusal_too_large">Этот файл слишком большой для синхронизации. Он останется на этом устройстве, пока вы не удалите его из заметки.</string>
+    <string name="sync_refusal_not_allowed">Ваш аккаунт не может загрузить этот файл. Он останется на этом устройстве, пока вы не удалите его из заметки.</string>
+    <string name="sync_refusal_plan_inactive">Ваш тариф синхронизации не активен. Файл остаётся на этом устройстве и синхронизируется, когда вы продлите его.</string>
+    <string name="sync_refusal_local_frame">Это устройство не смогло подготовить файл к синхронизации. Он останется на этом устройстве, пока вы не удалите его из заметки.</string>
+    <string name="sync_refusal_server_rejected">Сервер отклонил этот файл. Он останется на этом устройстве, пока вы не удалите его из заметки.</string>
+    <string name="sync_refusal_open_note">Открыть заметку</string>
+    <string name="sync_refusal_free_up_space">Освободить место</string>
+    <string name="sync_refusal_dismiss">ОК</string>
+</resources>

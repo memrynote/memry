@@ -145,15 +145,7 @@ enum NoteInlineLabel {
     }
 
     private static func parseISO(_ value: String) -> Date? {
-        let withFraction = ISO8601DateFormatter()
-        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = withFraction.date(from: value) { return date }
-        let plain = ISO8601DateFormatter()
-        plain.formatOptions = [.withInternetDateTime]
-        if let date = plain.date(from: value) { return date }
-        let day = ISO8601DateFormatter()
-        day.formatOptions = [.withFullDate]
-        return day.date(from: value)
+        ISO8601FastParser.parseDateOrDay(value)
     }
 
     private static func nonEmpty(_ value: String?) -> String? {

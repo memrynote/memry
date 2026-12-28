@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Kembali</string>
+    <string name="design_continue_with_google">Teruskan dengan Google</string>
+    <string name="design_or">ATAU</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Ikon</string>
+    <string name="design_emoji_remove">Alih keluar</string>
+    <string name="design_emoji_search_placeholder">Cari emoji</string>
+    <string name="design_emoji_clear_search">Kosongkan carian</string>
+    <string name="design_emoji_no_results">Tiada emoji sepadan dengan “%1$s”.</string>
+    <string name="design_emoji_category_people">Smiley &amp; orang</string>
+    <string name="design_emoji_category_nature">Haiwan &amp; alam semula jadi</string>
+    <string name="design_emoji_category_foods">Makanan &amp; minuman</string>
+    <string name="design_emoji_category_activity">Aktiviti</string>
+    <string name="design_emoji_category_places">Perjalanan &amp; tempat</string>
+    <string name="design_emoji_category_objects">Objek</string>
+    <string name="design_emoji_category_symbols">Simbol</string>
+    <string name="design_emoji_category_flags">Bendera</string>
+    <string name="design_undo">Buat asal</string>
+    <string name="design_done">Selesai</string>
+    <string name="design_icon_tab_emoji">Emoji</string>
+    <string name="design_icon_tab_icons">Ikon</string>
+    <string name="design_icon_search_placeholder">Cari ikon</string>
+    <string name="design_icon_no_results">Tiada ikon yang sepadan dengan “%1$s”.</string>
+    <string name="design_icon_background_title">Warna latar belakang</string>
+    <string name="design_icon_change_background">Tukar warna latar belakang</string>
+    <string name="design_icon_remove">Alih keluar ikon</string>
+    <string name="design_icon_color_default">Kelabu lalai</string>
+    <string name="design_icon_color_coral">Karang</string>
+    <string name="design_icon_color_pink">Merah jambu</string>
+    <string name="design_icon_color_orchid">Orkid</string>
+    <string name="design_icon_color_purple">Ungu</string>
+    <string name="design_icon_color_indigo">Indigo</string>
+    <string name="design_icon_color_cobalt">Kobalt</string>
+    <string name="design_icon_color_blue">Biru</string>
+    <string name="design_icon_color_sky">Biru langit</string>
+    <string name="design_icon_color_cyan">Sian</string>
+    <string name="design_icon_color_teal">Teal</string>
+    <string name="design_icon_color_emerald">Zamrud</string>
+    <string name="design_icon_color_green">Hijau</string>
+    <string name="design_icon_color_lime">Limau</string>
+    <string name="design_icon_color_yellow">Kuning</string>
+    <string name="design_icon_color_amber">Ambar</string>
+    <string name="design_icon_color_orange">Jingga</string>
+    <string name="design_icon_color_red">Merah</string>
+</resources>

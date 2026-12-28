@@ -6,12 +6,12 @@ import { isBlockReference } from '@memry/shared/wiki-target'
 import { nameKey } from '@memry/shared/note-names'
 import { fuzzySearch } from '@/lib/fuzzy-search'
 import {
+  createNoteNameIndex,
+  findExactNoteInIndex,
   folderOf,
-  isExactMatch,
-  linkTargetFor,
-  rankNoteNames,
-  sharedNames,
-  sharedTitles as findSharedTitles
+  linkTargetFromIndex,
+  rankNoteNamesFromIndex,
+  type NoteNameIndex
 } from '@/lib/note-name-rank'
 import { toMemryFileUrl } from '@/lib/memry-file-url'
 import { notesService, onNoteLinksChanged } from '@/services/notes-service'
@@ -100,8 +100,13 @@ function createAudioFileBlockContent(props: {
   }
 }
 
+const EMPTY_NOTE_NAME_INDEX: NoteNameIndex<NoteSuggestion> = createNoteNameIndex([])
+
 export function useWikiLinkSuggestions(editor: any, onAddName?: (name: string) => void) {
-  const notesCacheRef = useRef<{ notes: NoteSuggestion[]; fetchedAt: number } | null>(null)
+  const notesCacheRef = useRef<{
+    index: NoteNameIndex<NoteSuggestion>
+    fetchedAt: number
+  } | null>(null)
 
   useEffect(() => {
     const forget = (): void => {
@@ -174,31 +179,31 @@ export function useWikiLinkSuggestions(editor: any, onAddName?: (name: string) =
       if (shouldRefresh) {
         try {
           const result = await notesService.list({ limit: 500, sortBy: 'modified' })
+          const notes = result.notes.map((note) => ({
+            id: note.id,
+            title: note.title,
+            path: note.path,
+            aliases: note.aliases ?? [],
+            emoji: note.emoji,
+            iconColor: note.iconColor,
+            modified: note.modified,
+            fileType: note.fileType,
+            mimeType: note.mimeType,
+            fileSize: note.fileSize
+          }))
           notesCacheRef.current = {
-            notes: result.notes.map((note) => ({
-              id: note.id,
-              title: note.title,
-              path: note.path,
-              aliases: note.aliases ?? [],
-              emoji: note.emoji,
-              iconColor: note.iconColor,
-              modified: note.modified,
-              fileType: note.fileType,
-              mimeType: note.mimeType,
-              fileSize: note.fileSize
-            })),
+            index: createNoteNameIndex(notes),
             fetchedAt: now
           }
         } catch (error) {
           log.error('Failed to load wiki link suggestions', error)
-          notesCacheRef.current = { notes: [], fetchedAt: now }
+          notesCacheRef.current = { index: EMPTY_NOTE_NAME_INDEX, fetchedAt: now }
         }
       }
 
-      const notes = notesCacheRef.current?.notes ?? []
-      const sharedTitles = findSharedTitles(notes)
-      const sharedNameKeys = sharedNames(notes)
-      const targetOf = (note: NoteSuggestion): string => linkTargetFor(note, sharedTitles)
+      const noteIndex = notesCacheRef.current?.index ?? EMPTY_NOTE_NAME_INDEX
+      const { sharedTitles, sharedNames: sharedNameKeys } = noteIndex
+      const targetOf = (note: NoteSuggestion): string => linkTargetFromIndex(note, noteIndex)
       const { search, note: notePart, heading, alias } = parseWikiLinkQuery(query)
 
       // `#` is a separator, not a trigger. It switches the menu to the note's
@@ -208,10 +213,12 @@ export function useWikiLinkSuggestions(editor: any, onAddName?: (name: string) =
       // over the `#` needs no unwinding: the query is re-parsed on every keystroke.
       // Block references (`#^id`) are not a heading Memry can offer, so they fall
       // through to the note list rather than showing an empty heading menu.
+      const notePartLower =
+        heading !== null && !isBlockReference(heading) ? notePart.toLowerCase() : null
       const headingTarget =
-        heading !== null && !isBlockReference(heading)
-          ? (notes.find((note) => targetOf(note).toLowerCase() === notePart.toLowerCase()) ??
-            notes.find((note) => note.title.toLowerCase() === notePart.toLowerCase()))
+        notePartLower !== null
+          ? (noteIndex.byTargetLower.get(notePartLower) ??
+            noteIndex.byTitleLower.get(notePartLower))
           : undefined
 
       if (headingTarget) {
@@ -251,7 +258,7 @@ export function useWikiLinkSuggestions(editor: any, onAddName?: (name: string) =
         }))
       }
 
-      const ranked = rankNoteNames(search, notes)
+      const ranked = rankNoteNamesFromIndex(search, noteIndex)
 
       // A date links its journal day, written or not. An unwritten day is
       // offered as a ghost row instead of "Create new note", which would mint a
@@ -269,9 +276,7 @@ export function useWikiLinkSuggestions(editor: any, onAddName?: (name: string) =
         ? fuzzySearch(canvases, canvasSearch, ['title'])
         : canvases
 
-      const exactNote = search
-        ? ranked.find((match) => isExactMatch(search, match))?.note
-        : undefined
+      const exactNote = search ? findExactNoteInIndex(search, noteIndex) : undefined
       const exactCanvas = canvasSearch
         ? filteredCanvases.find(
             (canvas) => canvas.title.toLowerCase() === canvasSearch.toLowerCase()

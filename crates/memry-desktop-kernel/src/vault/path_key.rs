@@ -149,6 +149,27 @@ impl PathIndex {
             .map(|holder| (holder.note_id.as_str(), holder.path.as_str()))
     }
 
+    /// Every `(note_id, path)` whose pre-folded key equals `folded_root` or sits under
+    /// `folded_root/`, without re-folding any path.
+    pub fn paths_folded_within<'a, 'b>(
+        &'a self,
+        folded_root: &'b str,
+    ) -> impl Iterator<Item = (&'a str, &'a str)> + use<'a, 'b> {
+        self.by_key
+            .iter()
+            .filter(move |(folded, _)| {
+                folded.as_str() == folded_root
+                    || folded
+                        .strip_prefix(folded_root)
+                        .is_some_and(|rest| rest.starts_with('/'))
+            })
+            .flat_map(|(_, holders)| {
+                holders
+                    .iter()
+                    .map(|holder| (holder.note_id.as_str(), holder.path.as_str()))
+            })
+    }
+
     /// The path `note_id` holds.
     pub fn path_of(&self, note_id: &str) -> Option<&str> {
         let key = self.by_note.get(note_id)?;
@@ -171,7 +192,7 @@ impl PathIndex {
 
 #[cfg(test)]
 mod tests {
-    use super::folded_key;
+    use super::{PathIndex, folded_key};
 
     /// Expected keys come from Electron's fold:
     /// `node -e 'f=s=>s.normalize("NFC").toUpperCase().toLowerCase()'`.
@@ -191,5 +212,47 @@ mod tests {
                 assert_eq!(folded_key(spelling), key, "{spelling}");
             }
         }
+    }
+
+    #[test]
+    fn paths_folded_within_matches_unicode_and_case_twins_and_skips_siblings() {
+        let mut index = PathIndex::default();
+        for (id, path) in [
+            ("n1", "SuperNotes/a.md"),
+            ("n2", "Supernotes/sub/b.md"),
+            ("n3", "SuperNotes-2/c.md"),
+            ("n4", "SuperNotes0/d.md"),
+            ("n5", "Straße/x.md"),
+            ("n6", "STRASSE/y.md"),
+            ("n7", "Cafe\u{301}/nfd.md"),
+            ("n8", "CAF\u{c9}/nfc.md"),
+            ("n9", "Işık/tr.md"),
+            ("n10", "ışık/tr2.md"),
+        ] {
+            index.insert(id, path);
+        }
+        let mut matched: Vec<(&str, &str)> = index
+            .paths_folded_within(&folded_key("SuperNotes"))
+            .collect();
+        matched.sort_unstable();
+        assert_eq!(
+            matched,
+            vec![("n1", "SuperNotes/a.md"), ("n2", "Supernotes/sub/b.md")]
+        );
+        let mut strasse: Vec<(&str, &str)> =
+            index.paths_folded_within(&folded_key("strasse")).collect();
+        strasse.sort_unstable();
+        assert_eq!(strasse, vec![("n5", "Straße/x.md"), ("n6", "STRASSE/y.md")]);
+        let mut cafe: Vec<(&str, &str)> = index
+            .paths_folded_within(&folded_key("Caf\u{e9}"))
+            .collect();
+        cafe.sort_unstable();
+        assert_eq!(
+            cafe,
+            vec![("n7", "Cafe\u{301}/nfd.md"), ("n8", "CAF\u{c9}/nfc.md")]
+        );
+        let mut isik: Vec<(&str, &str)> = index.paths_folded_within(&folded_key("IŞIK")).collect();
+        isik.sort_unstable();
+        assert_eq!(isik, vec![("n10", "ışık/tr2.md"), ("n9", "Işık/tr.md")]);
     }
 }

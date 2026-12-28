@@ -6,12 +6,10 @@ import {
   addLocalDays,
   addLocalMonths,
   dayIndexFromDate,
+  getSpanBounds,
   getStartOfWeek,
-  isMultiDaySpan,
   isWeekend,
   parseLocalDate,
-  spanEndDateKey,
-  spanStartDateKey,
   toLocalDateString
 } from './date-utils'
 
@@ -268,20 +266,29 @@ export interface TimelinePlacement {
   clippedEnd: boolean
 }
 
-export function placeInWindow(
+function placeInWindowAt(
   first: string,
   last: string,
-  window: TimelineWindow
+  window: TimelineWindow,
+  windowStartIndex: number
 ): TimelinePlacement | null {
   if (last < window.start || first > window.end) return null
   const clippedStart = first < window.start
   const clippedEnd = last > window.end
   return {
-    from: clippedStart ? 0 : dayOffset(first, window),
-    to: clippedEnd ? window.dayCount - 1 : dayOffset(last, window),
+    from: clippedStart ? 0 : dayIndexFromDate(first) - windowStartIndex,
+    to: clippedEnd ? window.dayCount - 1 : dayIndexFromDate(last) - windowStartIndex,
     clippedStart,
     clippedEnd
   }
+}
+
+export function placeInWindow(
+  first: string,
+  last: string,
+  window: TimelineWindow
+): TimelinePlacement | null {
+  return placeInWindowAt(first, last, window, dayIndexFromDate(window.start))
 }
 
 // ---------------------------------------------------------------------------
@@ -360,7 +367,9 @@ function toTaskRow(
   task: Task,
   project: Project,
   window: TimelineWindow,
-  today: string
+  windowStartIndex: number,
+  today: string,
+  todayInWindow: boolean
 ): TimelineTaskRow | null {
   const shape = toTimelineShape(task)
   const isCompleted = Boolean(task.completedAt)
@@ -368,10 +377,11 @@ function toTaskRow(
   // An open-ended bar has no deadline, so it cannot slip.
   const lastDay = shape.kind === 'span' ? shape.end : shape.kind === 'due' ? shape.date : null
   const isOverdue = !isCompleted && lastDay !== null && lastDay < today
-  const placement = bounds ? placeInWindow(bounds.first, bounds.last, window) : null
+  const placement = bounds
+    ? placeInWindowAt(bounds.first, bounds.last, window, windowStartIndex)
+    : null
   // Overdue work stays listed while today is in view, even when its bar has
   // scrolled away: the slip line to today is the point.
-  const todayInWindow = today >= window.start && today <= window.end
   if (bounds && !placement && !(isOverdue && todayInWindow)) return null
   const status = resolveStatus(task, project)
   return {
@@ -402,19 +412,18 @@ function sortKeyFirst(row: TimelineTaskRow, orderBy: TimelineOrderBy): string | 
 }
 
 function compareRows(a: TimelineTaskRow, b: TimelineTaskRow, orderBy: TimelineOrderBy): number {
-  const byTitle = a.task.title.localeCompare(b.task.title)
-  if (orderBy === 'title') return byTitle
+  if (orderBy === 'title') return a.task.title.localeCompare(b.task.title)
   const ka = sortKeyFirst(a, orderBy)
   const kb = sortKeyFirst(b, orderBy)
   if (ka === null || kb === null) {
     if (ka !== kb) return ka === null ? 1 : -1
-    return byTitle
+    return a.task.title.localeCompare(b.task.title)
   }
   if (ka !== kb) return ka < kb ? -1 : 1
   const ea = shapeBounds(a.shape)?.last ?? ''
   const eb = shapeBounds(b.shape)?.last ?? ''
   if (ea !== eb) return ea < eb ? -1 : 1
-  return byTitle
+  return a.task.title.localeCompare(b.task.title)
 }
 
 /**
@@ -422,41 +431,57 @@ function compareRows(a: TimelineTaskRow, b: TimelineTaskRow, orderBy: TimelineOr
  * whose parent is not in the same group stands on its own.
  */
 function nestRows(rows: TimelineTaskRow[], orderBy: TimelineOrderBy): TimelineTaskRow[] {
-  const ids = new Set(rows.map((row) => row.task.id))
+  const ids = new Set<string>()
+  for (const row of rows) ids.add(row.task.id)
   const children = new Map<string, TimelineTaskRow[]>()
   const roots: TimelineTaskRow[] = []
   for (const row of rows) {
     const parentId = row.task.parentId
     if (parentId && ids.has(parentId)) {
-      const list = children.get(parentId) ?? []
+      let list = children.get(parentId)
+      if (!list) {
+        list = []
+        children.set(parentId, list)
+      }
       list.push({ ...row, depth: 1 })
-      children.set(parentId, list)
     } else {
       roots.push(row)
     }
   }
   roots.sort((a, b) => compareRows(a, b, orderBy))
-  return roots.flatMap((root) => {
+  if (children.size === 0) return roots
+  const result: TimelineTaskRow[] = []
+  for (const root of roots) {
     const kids = children.get(root.task.id)
-    if (!kids) return [root]
+    if (!kids) {
+      result.push(root)
+      continue
+    }
     kids.sort((a, b) => compareRows(a, b, orderBy))
-    return [{ ...root, subtaskCount: kids.length }, ...kids]
-  })
+    result.push({ ...root, subtaskCount: kids.length })
+    for (const kid of kids) result.push(kid)
+  }
+  return result
 }
 
 function summarize(rows: readonly TimelineRow[]): TimelinePlacement | null {
-  const placed = rows.filter(
-    (row): row is TimelineRow & { placement: TimelinePlacement } =>
-      row.placement !== null && (row.type === 'event' || row.shape.kind !== 'none')
-  )
-  if (placed.length === 0) return null
-  const summary: TimelinePlacement = {
-    from: Math.min(...placed.map((row) => row.placement.from)),
-    to: Math.max(...placed.map((row) => row.placement.to)),
-    clippedStart: placed.some((row) => row.placement.clippedStart),
-    clippedEnd: placed.some((row) => row.placement.clippedEnd)
+  let from = Infinity
+  let to = -Infinity
+  let clippedStart = false
+  let clippedEnd = false
+  let found = false
+  for (const row of rows) {
+    const { placement } = row
+    if (placement === null) continue
+    if (row.type !== 'event' && row.shape.kind === 'none') continue
+    found = true
+    if (placement.from < from) from = placement.from
+    if (placement.to > to) to = placement.to
+    if (placement.clippedStart) clippedStart = true
+    if (placement.clippedEnd) clippedEnd = true
   }
-  return summary.to > summary.from ? summary : null
+  if (!found || to <= from) return null
+  return { from, to, clippedStart, clippedEnd }
 }
 
 /** All-day and multi-day events: the ones that read as a stretch of time. */
@@ -464,33 +489,47 @@ export function buildEventRows(
   items: readonly CalendarProjectionItem[],
   window: TimelineWindow
 ): TimelineEventRow[] {
-  return items
-    .filter(
-      (item) =>
-        (item.visualType === 'event' || item.visualType === 'external_event') &&
-        (item.isAllDay || isMultiDaySpan(item))
-    )
-    .flatMap((item) => {
-      const start = spanStartDateKey(item)
-      const end = spanEndDateKey(item)
-      const placement = placeInWindow(start, end, window)
-      if (!placement) return []
-      const row: TimelineEventRow = {
-        type: 'event',
-        key: `event:${item.projectionId}`,
-        item,
-        start,
-        end,
-        placement,
-        // Same colour a chip gets: the event's own (or its calendar's), else its type hue.
-        color: item.displayColor ?? EVENT_TYPE_COLORS[item.visualType],
-        displayColor: item.displayColor ?? null
-      }
-      return [row]
+  const windowStartIndex = dayIndexFromDate(window.start)
+  const rows: TimelineEventRow[] = []
+  for (const item of items) {
+    if (item.visualType !== 'event' && item.visualType !== 'external_event') continue
+    const bounds = getSpanBounds(item)
+    if (!item.isAllDay && !bounds.isMultiDay) continue
+    const placement = placeInWindowAt(bounds.startKey, bounds.endKey, window, windowStartIndex)
+    if (!placement) continue
+    rows.push({
+      type: 'event',
+      key: `event:${item.projectionId}`,
+      item,
+      start: bounds.startKey,
+      end: bounds.endKey,
+      placement,
+      // Same colour a chip gets: the event's own (or its calendar's), else its type hue.
+      color: item.displayColor ?? EVENT_TYPE_COLORS[item.visualType],
+      displayColor: item.displayColor ?? null
     })
-    .toSorted((a, b) =>
-      a.start !== b.start ? (a.start < b.start ? -1 : 1) : a.item.title.localeCompare(b.item.title)
-    )
+  }
+  rows.sort((a, b) =>
+    a.start !== b.start ? (a.start < b.start ? -1 : 1) : a.item.title.localeCompare(b.item.title)
+  )
+  return rows
+}
+
+function bucketRowsBy<K>(
+  rows: readonly TimelineTaskRow[],
+  keyOf: (row: TimelineTaskRow) => K
+): Map<K, TimelineTaskRow[]> {
+  const buckets = new Map<K, TimelineTaskRow[]>()
+  for (const row of rows) {
+    const key = keyOf(row)
+    let list = buckets.get(key)
+    if (!list) {
+      list = []
+      buckets.set(key, list)
+    }
+    list.push(row)
+  }
+  return buckets
 }
 
 export function buildTimelineGroups({
@@ -502,6 +541,8 @@ export function buildTimelineGroups({
   settings
 }: BuildTimelineInput): TimelineGroup[] {
   const projectById = new Map(projects.map((project) => [project.id, project]))
+  const windowStartIndex = dayIndexFromDate(window.start)
+  const todayInWindow = today >= window.start && today <= window.end
   const rows: TimelineTaskRow[] = []
 
   for (const task of tasks) {
@@ -510,7 +551,7 @@ export function buildTimelineGroups({
     if (task.parentId && !settings.showSubtasks) continue
     const project = projectById.get(task.projectId)
     if (!project || project.isArchived) continue
-    const row = toTaskRow(task, project, window, today)
+    const row = toTaskRow(task, project, window, windowStartIndex, today, todayInWindow)
     if (!row) continue
     if (row.shape.kind === 'none' && (!settings.showUndated || row.isCompleted)) continue
     rows.push(row)
@@ -535,45 +576,46 @@ export function buildTimelineGroups({
     key: string,
     heading: TimelineGroupHeading,
     color: string | null,
-    members: TimelineTaskRow[]
+    members: TimelineTaskRow[] | undefined
   ): void => {
-    if (members.length === 0) return
+    if (!members || members.length === 0) return
     const ordered = nestRows(members, settings.orderBy)
     groups.push({ key, heading, color, rows: ordered, summary: summarize(ordered) })
   }
 
   switch (settings.groupBy) {
-    case 'project':
+    case 'project': {
+      const byProject = bucketRowsBy(rows, (row) => row.task.projectId)
       for (const project of projects) {
         if (project.isArchived) continue
         pushGroup(
           `project:${project.id}`,
           { kind: 'project', projectId: project.id, name: project.name },
           project.color,
-          rows.filter((row) => row.task.projectId === project.id)
+          byProject.get(project.id)
         )
       }
       break
-    case 'status':
+    }
+    case 'status': {
+      const byStatus = bucketRowsBy(rows, (row) => row.statusType)
       for (const status of STATUS_ORDER) {
-        pushGroup(
-          `status:${status}`,
-          { kind: 'status', status },
-          null,
-          rows.filter((row) => row.statusType === status)
-        )
+        pushGroup(`status:${status}`, { kind: 'status', status }, null, byStatus.get(status))
       }
       break
-    case 'priority':
+    }
+    case 'priority': {
+      const byPriority = bucketRowsBy(rows, (row) => row.task.priority)
       for (const priority of PRIORITY_ORDER) {
         pushGroup(
           `priority:${priority}`,
           { kind: 'priority', priority },
           null,
-          rows.filter((row) => row.task.priority === priority)
+          byPriority.get(priority)
         )
       }
       break
+    }
     case 'none':
       pushGroup('all', { kind: 'all' }, null, rows)
       break

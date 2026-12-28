@@ -40,16 +40,20 @@ impl StallDetector {
         }
     }
 
-    /// True on the first main-thread acknowledgement after a reported stall.
+    /// True on the first main-thread acknowledgement after a native stall, even once
+    /// `MAX_REPORTS` caps further stall reports, so callers do not blame the renderer for
+    /// heartbeats queued behind a blocked main thread.
     pub fn ack(&mut self, now_ms: u64) -> bool {
-        let recovered = self.reported;
-        if recovered {
+        let elapsed = now_ms.saturating_sub(self.last_ack_ms);
+        let had_report = self.reported;
+        if had_report {
             self.recovery = Some(StallReport {
-                duration_ms: now_ms.saturating_sub(self.last_ack_ms),
+                duration_ms: elapsed,
                 count: self.reports,
             });
             self.reported = false;
         }
+        let recovered = had_report || (!self.suspended && elapsed >= STALL_THRESHOLD_MS);
         self.last_ack_ms = now_ms;
         recovered
     }
@@ -162,5 +166,54 @@ mod tests {
         d.resume(3_600_200);
         assert_eq!(d.poll(3_601_000), None);
         assert!(d.poll(3_603_300).is_some());
+    }
+
+    #[test]
+    fn twenty_first_native_stall_rearms_heartbeat_without_exceeding_report_cap() {
+        use super::super::heartbeat::{BEAT_INTERVAL_MS, HeartbeatMonitor, MISSED_BEATS};
+
+        let mut detector = StallDetector::new(0);
+        let mut heartbeat = HeartbeatMonitor::default();
+        let mut now = 0u64;
+        heartbeat.beat(now);
+
+        for expected in 1..=MAX_REPORTS {
+            now += 5_000;
+            assert_eq!(detector.poll(now).map(|r| r.count), Some(expected));
+            let main_recovered = detector.ack(now);
+            assert!(main_recovered);
+            assert!(!heartbeat.poll(now, !main_recovered));
+            assert_eq!(detector.take_recovery().map(|r| r.count), Some(expected));
+            heartbeat.beat(now);
+        }
+
+        // Gap 21: 9 s native stall; ack runs before the queued renderer heartbeat.
+        now += 9_000;
+        assert_eq!(detector.poll(now), None);
+        let main_recovered = detector.ack(now);
+        assert!(
+            main_recovered,
+            "native stall past MAX_REPORTS must still signal recovery to heartbeat"
+        );
+        assert_eq!(detector.take_recovery(), None);
+        assert!(
+            !heartbeat.poll(now, !main_recovered),
+            "21st native stall must not flag the renderer unresponsive"
+        );
+        // A second queued ack right after recovery still sees the re-armed beat clock.
+        assert!(!detector.ack(now + 1));
+        assert!(!heartbeat.poll(now + 1, true));
+        // Queued renderer heartbeat arrives after the acks.
+        assert_eq!(heartbeat.beat(now + 2), None);
+
+        // A real visible renderer hang after recovery is still detected once beats stop.
+        let hang_at = now + 2 + BEAT_INTERVAL_MS * MISSED_BEATS;
+        assert!(!detector.ack(now + 1_000));
+        assert!(!detector.ack(now + 2_000));
+        assert!(!detector.ack(now + 3_000));
+        assert!(!detector.ack(now + 4_000));
+        assert!(!detector.ack(now + 5_000));
+        assert!(!detector.ack(hang_at));
+        assert!(heartbeat.poll(hang_at, true));
     }
 }

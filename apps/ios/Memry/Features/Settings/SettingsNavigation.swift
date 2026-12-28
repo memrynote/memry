@@ -178,15 +178,16 @@ private extension View {
                     search: browse.searcher,
                     open: { path.wrappedValue.append($0) },
                     openTag: { path.wrappedValue.append(TagRoute(name: $0)) },
-                    noteTasks: browse.noteTasks
+                    noteTasks: browse.noteTasks,
+                    linkIndexStore: browse.linkIndexStore
                 )
             }
         }
         .navigationDestination(for: TagRoute.self) { route in
             if let browse {
                 TaggedNotesView(tag: route.name, browse: browse, open: { path.wrappedValue.append($0) })
-                    // Settings' browse model is not the Notes tab's, so it
-                    // reads its own detailed-row previews.
+                    // Ensure detailed-row previews load when opening Settings › Tags
+                    // before the Notes tab has appeared.
                     .modifier(NoteRowDetailsLoader(model: browse))
             }
         }

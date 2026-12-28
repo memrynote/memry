@@ -8,14 +8,16 @@ use serde_json::{Map, Value, json};
 
 use super::TaskStore;
 use crate::api::errors::StorageError;
-use crate::api::tasks_write::{now_iso, now_ms, source_notes};
+use crate::api::tasks_write::{after, now_iso, now_ms, source_notes};
 use crate::domain::calendar::LocalDateTime;
+use crate::domain::notes::failed;
 use crate::domain::task_activity::{self, ActivityPage, ActivityQuery};
 use crate::domain::task_records;
 use crate::domain::tasks::{
     self, Completing, Completion, NewTask, SubtaskDisposal, TaskDetails, TaskWrite, UndoDone,
     UpdateRefusal,
 };
+use crate::storage::nested_tx;
 
 /// Everything desktop's `createTask` takes (`TaskCreateSchema`).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -50,7 +52,7 @@ fn found<T>(result: Result<T, StorageError>) -> Result<Option<T>, StorageError> 
 }
 
 impl TaskStore {
-    /// Runs one write with the before/after bookkeeping around it.
+    /// Runs one write with the before/after bookkeeping around it in one transaction.
     fn write<T, F>(&self, work: F) -> Result<T, StorageError>
     where
         F: FnOnce(&Connection, &str, i64) -> Result<(T, Option<TaskWrite>), StorageError>,
@@ -58,11 +60,18 @@ impl TaskStore {
         let device_id = self.device_id.clone();
         self.db.call_blocking(move |conn| {
             let now = now_ms();
-            let before = source_notes(conn)?;
-            let (answer, write) = work(conn, &device_id, now)?;
-            if let Some(write) = &write {
-                self.bookkeep(conn, write, &before, &device_id, now);
-            }
+            let (answer, notes) = {
+                let tx = nested_tx::begin(conn).map_err(failed)?;
+                let before = source_notes(&tx)?;
+                let (answer, write) = work(&tx, &device_id, now)?;
+                let notes = match &write {
+                    Some(write) => after(&tx, write, &before, &device_id, now).1,
+                    None => Vec::new(),
+                };
+                tx.commit().map_err(failed)?;
+                (answer, notes)
+            };
+            self.follow.reached(notes);
             Ok(answer)
         })
     }

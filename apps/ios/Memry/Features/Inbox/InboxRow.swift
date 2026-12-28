@@ -62,7 +62,12 @@ struct InboxRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if item.itemType == "image" {
-                    InboxThumbnail(url: store.thumbnailFile(for: item))
+                    InboxThumbnail(
+                        thumbnailPath: item.thumbnailPath,
+                        attachmentPath: item.attachmentPath,
+                        vaultDirectory: store.vaultDirectory,
+                        downloadGeneration: store.filesDownloaded
+                    )
                 }
             }
             .padding(.vertical, Tokens.Space.small + 3)

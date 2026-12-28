@@ -398,7 +398,8 @@
     "composer": {
       "currentNote": "Trenutna bilješka",
       "removeAttachment": "Ukloni {label}",
-      "placeholder": "Zatražite bilo što od aplikacije memrynote… @ za spominjanje bilješki, zadataka i događaja",
+      "placeholder": "Pitajte ili upišite @ za spominjanje",
+      "add": "Dodaj u poruku",
       "send": "Pošalji",
       "connectedTools": "Povezani alati",
       "connectTool": "Poveži {tool}",
@@ -431,7 +432,6 @@
         "local": "Lokalno"
       },
       "access": {
-        "vaultOnly": "Samo trezor",
         "computerAccess": "Pristup računalu"
       },
       "webSearch": {
@@ -444,14 +444,13 @@
         "search": "Pretraži modele…",
         "useCustom": "Koristi „{query}”",
         "localEmpty": "Nema pronađenih modela – provjerite Postavke",
-        "localSetup": "Podesi u Postavkama…",
         "cliSetup": "Nije otkriveno – podesi u Postavkama…",
-        "runtimeUnavailable": "Agent nije dostupan – otvori Postavke…"
+        "runtimeUnavailable": "Agent nije dostupan – otvori Postavke…",
+        "addProvider": "Poveži drugog pružatelja"
       },
       "settings": {
         "effort": "Razina truda"
       },
-      "includeCurrentNote": "Uključi trenutnu bilješku",
       "chooseModel": "Odaberi model",
       "claudeSettings": {
         "reasoning": {
@@ -459,7 +458,6 @@
           "medium": "Srednje",
           "high": "Visoko",
           "extraHigh": "Vrlo visoko",
-          "extraHighDefault": "Vrlo visoko (zadano)",
           "max": "Maksimalno"
         }
       },
@@ -467,21 +465,16 @@
         "reasoning": {
           "low": "Nisko",
           "medium": "Srednje",
-          "mediumDefault": "Srednje (zadano)",
           "high": "Visoko",
           "extraHigh": "Vrlo visoko"
         }
       },
       "localSettings": {
         "reasoning": {
-          "defaultLabel": "Zadano",
           "default": "Zadana dubina",
           "high": "Visoka",
           "max": "Maksimalna"
         }
-      },
-      "permissions": {
-        "access": "Pristup"
       },
       "modelSettingsLabel": "Postavke modela agenta: {model}, {settings}",
       "queue": {

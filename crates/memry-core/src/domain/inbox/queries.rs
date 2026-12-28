@@ -6,12 +6,11 @@
 //! hard delete looks like from here.
 
 use rusqlite::{Connection, params};
-use sha2::{Digest as _, Sha256};
 
 use crate::api::errors::StorageError;
 use crate::domain::notes::failed;
 
-use super::{COLUMNS, InboxItem, select_items};
+use super::{InboxItem, RAW_COLUMNS, select_items_raw};
 
 /// `handleList`: unfiled, unarchived and (unless `include_snoozed`) not
 /// snoozed, newest first.
@@ -22,14 +21,15 @@ pub fn list_active(
     let snooze = if include_snoozed {
         ""
     } else {
-        "AND snoozed_until IS NULL"
+        "AND +i.snoozed_until IS NULL"
     };
-    select_items(
+    select_items_raw(
         conn,
         &format!(
-            "SELECT {COLUMNS} FROM inbox_view
-              WHERE deleted_at IS NULL AND filed_at IS NULL AND archived_at IS NULL {snooze}
-              ORDER BY created_at DESC, id"
+            "SELECT {RAW_COLUMNS} FROM inbox_items i
+               CROSS JOIN sync_items s ON s.item_type = 'inbox' AND s.item_id = i.id
+              WHERE +i.deleted_at IS NULL AND +i.filed_at IS NULL AND +i.archived_at IS NULL {snooze}
+              ORDER BY i.created_at DESC, i.id"
         ),
         &[],
     )
@@ -71,7 +71,7 @@ pub fn list_page(
     page: &ListPage,
 ) -> Result<(Vec<InboxItem>, i64), StorageError> {
     let (rows, count) = list_page_sql(page);
-    let items = select_items(conn, &rows, &[&page.item_type, &page.limit, &page.offset])?;
+    let items = select_items_raw(conn, &rows, &[&page.item_type, &page.limit, &page.offset])?;
     let total = conn
         .query_row(&count, [&page.item_type], |row| row.get(0))
         .map_err(failed)?;
@@ -102,12 +102,20 @@ fn list_page_sql(page: &ListPage) -> (String, String) {
         }
         ListSort::Title => format!("title {direction}, created_at DESC, id"),
     };
+    let outer_order = match page.sort {
+        ListSort::Created => format!("i.created_at {direction}, i.id"),
+        ListSort::Modified => {
+            format!("COALESCE(i.modified_at, i.created_at, 0) {direction}, i.created_at DESC, i.id")
+        }
+        ListSort::Title => format!("i.title {direction}, i.created_at DESC, i.id"),
+    };
     (
         format!(
-            "SELECT {COLUMNS} FROM inbox_view
-              WHERE id IN (SELECT id FROM inbox_items WHERE {listed}
-                            ORDER BY {order} LIMIT ?2 OFFSET ?3)
-              ORDER BY {order}"
+            "SELECT {RAW_COLUMNS} FROM inbox_items i
+               JOIN sync_items s ON s.item_type = 'inbox' AND s.item_id = i.id
+              WHERE i.id IN (SELECT id FROM inbox_items WHERE {listed}
+                              ORDER BY {order} LIMIT ?2 OFFSET ?3)
+              ORDER BY {outer_order}"
         ),
         // Electron's count (`apps/desktop/src/main/inbox/queries.ts:98-103`): the filtered
         // `inbox_items` rows, without `inbox_view`'s payload check, whose `json_valid` over every
@@ -150,62 +158,18 @@ pub fn type_counts(conn: &Connection) -> Result<Vec<(String, i64)>, StorageError
     Ok(counts)
 }
 
-/// Archived rows, most recently archived first, with desktop's `LIKE %search%`
-/// over title and content; a blank `search` matches every row.
-pub fn archived(
-    conn: &Connection,
-    search: Option<&str>,
-    limit: i64,
-    offset: i64,
-) -> Result<Vec<InboxItem>, StorageError> {
-    let search = search.map(str::trim).filter(|s| !s.is_empty());
-    archived_matching(conn, search, limit, offset)
-}
-
-/// `handleListArchived`'s page: `search` goes into `'%' + search + '%'` as
-/// given, untrimmed, as desktop's does; `None` matches every archived row.
-pub fn archived_matching(
-    conn: &Connection,
-    search: Option<&str>,
-    limit: i64,
-    offset: i64,
-) -> Result<Vec<InboxItem>, StorageError> {
-    let pattern = search.map(|s| format!("%{s}%"));
-    select_items(
-        conn,
-        &format!(
-            "SELECT {COLUMNS} FROM inbox_view
-              WHERE deleted_at IS NULL AND archived_at IS NOT NULL
-                AND (?1 IS NULL OR title LIKE ?1 OR content LIKE ?1)
-              ORDER BY archived_at DESC, id
-              LIMIT ?2 OFFSET ?3"
-        ),
-        &[&pattern, &limit, &offset],
-    )
-}
-
-/// `handleListArchived`'s `count(*)`: the rows [`archived_matching`] pages over.
-pub fn archived_count(conn: &Connection, search: Option<&str>) -> Result<i64, StorageError> {
-    let pattern = search.map(|s| format!("%{s}%"));
-    conn.query_row(
-        "SELECT count(*) FROM inbox_view
-          WHERE deleted_at IS NULL AND archived_at IS NOT NULL
-            AND (?1 IS NULL OR title LIKE ?1 OR content LIKE ?1)",
-        [&pattern],
-        |row| row.get(0),
-    )
-    .map_err(failed)
-}
+pub use super::archived::{archived, archived_count, archived_matching};
 
 /// `getSnoozedItems`: every snoozed, unfiled capture, soonest first. Past-due
 /// ones are included, as on desktop (the scheduler surfaces them).
 pub fn snoozed(conn: &Connection) -> Result<Vec<InboxItem>, StorageError> {
-    select_items(
+    select_items_raw(
         conn,
         &format!(
-            "SELECT {COLUMNS} FROM inbox_view
-              WHERE deleted_at IS NULL AND snoozed_until IS NOT NULL AND filed_at IS NULL
-              ORDER BY snoozed_until, id"
+            "SELECT {RAW_COLUMNS} FROM inbox_items i
+               CROSS JOIN sync_items s ON s.item_type = 'inbox' AND s.item_id = i.id
+              WHERE i.deleted_at IS NULL AND i.snoozed_until IS NOT NULL AND i.filed_at IS NULL
+              ORDER BY i.snoozed_until, i.id"
         ),
         &[],
     )
@@ -213,27 +177,108 @@ pub fn snoozed(conn: &Connection) -> Result<Vec<InboxItem>, StorageError> {
 
 /// `getDueSnoozeItems`: snoozed, unfiled captures whose time has come.
 pub fn due_snoozed(conn: &Connection, now_ms: i64) -> Result<Vec<InboxItem>, StorageError> {
-    select_items(
+    select_items_raw(
         conn,
         &format!(
-            "SELECT {COLUMNS} FROM inbox_view
-              WHERE deleted_at IS NULL AND snoozed_until IS NOT NULL
-                AND snoozed_until <= ?1 AND filed_at IS NULL
-              ORDER BY snoozed_until, id"
+            "SELECT {RAW_COLUMNS} FROM inbox_items i
+               CROSS JOIN sync_items s ON s.item_type = 'inbox' AND s.item_id = i.id
+              WHERE i.deleted_at IS NULL AND i.snoozed_until IS NOT NULL
+                AND i.snoozed_until <= ?1 AND i.filed_at IS NULL
+              ORDER BY i.snoozed_until, i.id"
         ),
         &[&now_ms],
     )
 }
 
+/// Whether at least one live snoozed capture is due at `now_ms`.
+///
+/// Uses `idx_inbox_items_snoozed_due` (migration 0060) on the read pool so the
+/// 60s snooze tick avoids taking a write transaction when nothing is due.
+pub fn has_due_snoozed(conn: &Connection, now_ms: i64) -> Result<bool, StorageError> {
+    conn.query_row(
+        "SELECT EXISTS (
+           SELECT 1
+             FROM inbox_items i
+             CROSS JOIN sync_items s ON s.item_type = 'inbox' AND s.item_id = i.id
+            WHERE i.deleted_at IS NULL
+              AND i.filed_at IS NULL
+              AND i.snoozed_until IS NOT NULL
+              AND i.snoozed_until <= ?1
+              AND json_valid(s.payload)
+         )",
+        params![now_ms],
+        |row| row.get(0),
+    )
+    .map_err(failed)
+}
+
+/// Ids of active link captures (snoozed included) whose metadata is still
+/// `pending` or `processing`, newest first.
+///
+/// `INDEXED BY idx_sync_items_inbox_pending` (migration 0060) keeps vault open
+/// at O(pending) instead of scanning every inbox item.
+pub fn unfetched_link_ids(conn: &Connection) -> Result<Vec<String>, StorageError> {
+    let mut statement = conn
+        .prepare(
+            "SELECT i.id
+               FROM sync_items s INDEXED BY idx_sync_items_inbox_pending
+               CROSS JOIN inbox_items i ON i.id = s.item_id
+              WHERE s.item_type = 'inbox'
+                AND s.payload IS NOT NULL
+                AND json_valid(s.payload)
+                AND json_extract(s.payload, '$.processingStatus') IN ('pending', 'processing')
+                AND i.deleted_at IS NULL
+                AND i.filed_at IS NULL
+                AND i.archived_at IS NULL
+                AND i.type = 'link'
+                AND i.source_url IS NOT NULL
+              ORDER BY i.created_at DESC, i.id",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(failed)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(failed)
+}
+
+/// Ids of active voice captures (snoozed included) whose transcription is still
+/// `pending` or `processing`, newest first.
+///
+/// `INDEXED BY idx_sync_items_inbox_pending_transcription` (migration 0060)
+/// keeps `fail_stalled_transcriptions` at O(pending) on vault open.
+pub fn unfinished_voice_ids(conn: &Connection) -> Result<Vec<String>, StorageError> {
+    let mut statement = conn
+        .prepare(
+            "SELECT i.id
+               FROM sync_items s INDEXED BY idx_sync_items_inbox_pending_transcription
+               CROSS JOIN inbox_items i ON i.id = s.item_id
+              WHERE s.item_type = 'inbox'
+                AND s.payload IS NOT NULL
+                AND json_valid(s.payload)
+                AND json_extract(s.payload, '$.transcriptionStatus') IN ('pending', 'processing')
+                AND i.deleted_at IS NULL
+                AND i.filed_at IS NULL
+                AND i.archived_at IS NULL
+                AND i.type = 'voice'
+              ORDER BY i.created_at DESC, i.id",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(failed)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(failed)
+}
+
 /// Active `reminder` captures (the reminder panel's Past source).
 pub fn reminder_items(conn: &Connection) -> Result<Vec<InboxItem>, StorageError> {
-    select_items(
+    select_items_raw(
         conn,
         &format!(
-            "SELECT {COLUMNS} FROM inbox_view
-              WHERE deleted_at IS NULL AND type = 'reminder'
-                AND filed_at IS NULL AND archived_at IS NULL
-              ORDER BY created_at DESC, id"
+            "SELECT {RAW_COLUMNS} FROM inbox_items i
+               CROSS JOIN sync_items s ON s.item_type = 'inbox' AND s.item_id = i.id
+              WHERE i.deleted_at IS NULL AND i.type = 'reminder'
+                AND i.filed_at IS NULL AND i.archived_at IS NULL
+              ORDER BY i.created_at DESC, i.id"
         ),
         &[],
     )
@@ -241,12 +286,13 @@ pub fn reminder_items(conn: &Connection) -> Result<Vec<InboxItem>, StorageError>
 
 /// `handleGetFilingHistory`: filed captures, most recently filed first.
 pub fn filing_history(conn: &Connection, limit: i64) -> Result<Vec<InboxItem>, StorageError> {
-    select_items(
+    select_items_raw(
         conn,
         &format!(
-            "SELECT {COLUMNS} FROM inbox_view
-              WHERE deleted_at IS NULL AND filed_at IS NOT NULL
-              ORDER BY filed_at DESC, id
+            "SELECT {RAW_COLUMNS} FROM inbox_items i
+               CROSS JOIN sync_items s ON s.item_type = 'inbox' AND s.item_id = i.id
+              WHERE i.deleted_at IS NULL AND i.filed_at IS NOT NULL AND json_valid(s.payload)
+              ORDER BY i.filed_at DESC, i.id
               LIMIT ?1"
         ),
         &[&limit],
@@ -256,26 +302,77 @@ pub fn filing_history(conn: &Connection, limit: i64) -> Result<Vec<InboxItem>, S
 /// `countReviewableInboxItems`: the review nudge's count and the entry badge.
 /// Active captures, minus reminder captures already viewed.
 pub fn reviewable_count(conn: &Connection) -> Result<i64, StorageError> {
-    conn.query_row(
-        "SELECT count(*) FROM inbox_view
-          WHERE deleted_at IS NULL AND filed_at IS NULL AND snoozed_until IS NULL
-            AND archived_at IS NULL AND (type != 'reminder' OR viewed_at_raw IS NULL)",
-        [],
-        |row| row.get(0),
-    )
-    .map_err(failed)
+    let has_corrupt: bool = conn
+        .prepare_cached("SELECT EXISTS(SELECT 1 FROM sync_items WHERE corrupt_at IS NOT NULL)")
+        .and_then(|mut s| s.query_row([], |row| row.get(0)))
+        .map_err(failed)?;
+    if has_corrupt {
+        return conn
+            .query_row(
+                "SELECT count(*)
+                   FROM inbox_items i INDEXED BY idx_inbox_items_active_type
+                   CROSS JOIN sync_items s ON s.item_type = 'inbox' AND s.item_id = i.id
+                  WHERE i.deleted_at IS NULL AND i.filed_at IS NULL
+                    AND i.snoozed_until IS NULL AND i.archived_at IS NULL
+                    AND json_valid(s.payload)
+                    AND (i.type != 'reminder'
+                         OR CASE WHEN json_valid(s.payload)
+                                 THEN json_extract(s.payload, '$.viewedAt') END IS NULL)",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(failed);
+    }
+    // `project_inbox` and `projectors::delete` keep `sync_items.deleted_at` and
+    // `inbox_items.deleted_at` in lockstep, so `sync_items_live` proves row backing.
+    let non_reminders: i64 = conn
+        .prepare_cached(
+            "SELECT count(*)
+               FROM inbox_items i INDEXED BY idx_inbox_items_active_type
+              WHERE i.deleted_at IS NULL AND i.filed_at IS NULL
+                AND i.snoozed_until IS NULL AND i.archived_at IS NULL
+                AND i.type != 'reminder'
+                AND EXISTS (
+                  SELECT 1 FROM sync_items s INDEXED BY sync_items_live
+                   WHERE s.item_type = 'inbox' AND s.item_id = i.id
+                     AND s.deleted_at IS NULL AND s.payload IS NOT NULL
+                )",
+        )
+        .and_then(|mut s| s.query_row([], |row| row.get(0)))
+        .map_err(failed)?;
+    let unviewed_reminders: i64 = conn
+        .prepare_cached(
+            "SELECT count(*)
+               FROM inbox_items i INDEXED BY idx_inbox_items_active_type
+               CROSS JOIN sync_items s ON s.item_type = 'inbox' AND s.item_id = i.id
+              WHERE i.deleted_at IS NULL AND i.filed_at IS NULL
+                AND i.snoozed_until IS NULL AND i.archived_at IS NULL
+                AND i.type = 'reminder'
+                AND s.payload IS NOT NULL AND json_valid(s.payload)
+                AND CASE WHEN json_valid(s.payload)
+                         THEN json_extract(s.payload, '$.viewedAt') END IS NULL",
+        )
+        .and_then(|mut s| s.query_row([], |row| row.get(0)))
+        .map_err(failed)?;
+    Ok(non_reminders + unviewed_reminders)
 }
 
 /// Active captures whose link metadata is still being fetched (the list
 /// subtitle's "N fetching").
 pub fn fetching_count(conn: &Connection) -> Result<i64, StorageError> {
-    conn.query_row(
-        "SELECT count(*) FROM inbox_view
-          WHERE deleted_at IS NULL AND filed_at IS NULL AND archived_at IS NULL
-            AND processing_status IN ('pending', 'processing')",
-        [],
-        |row| row.get(0),
+    conn.prepare_cached(
+        "SELECT count(*)
+           FROM sync_items s INDEXED BY idx_sync_items_inbox_pending
+           CROSS JOIN inbox_items i ON i.id = s.item_id
+          WHERE s.item_type = 'inbox'
+            AND s.payload IS NOT NULL
+            AND json_valid(s.payload)
+            AND json_extract(s.payload, '$.processingStatus') IN ('pending', 'processing')
+            AND i.deleted_at IS NULL
+            AND i.filed_at IS NULL
+            AND i.archived_at IS NULL",
     )
+    .and_then(|mut s| s.query_row([], |row| row.get(0)))
     .map_err(failed)
 }
 
@@ -314,13 +411,14 @@ pub fn recent_folders(conn: &Connection, limit: usize) -> Result<Vec<String>, St
 /// A capture that already holds this URL (`findDuplicateByUrl`): an exact
 /// `sourceUrl` match among unfiled, unarchived captures.
 pub fn duplicate_by_url(conn: &Connection, url: &str) -> Result<Option<InboxItem>, StorageError> {
-    Ok(select_items(
+    Ok(select_items_raw(
         conn,
         &format!(
-            "SELECT {COLUMNS} FROM inbox_view
-              WHERE deleted_at IS NULL AND source_url = ?1
-                AND filed_at IS NULL AND archived_at IS NULL
-              ORDER BY created_at, id LIMIT 1"
+            "SELECT {RAW_COLUMNS} FROM inbox_items i
+               CROSS JOIN sync_items s ON s.item_type = 'inbox' AND s.item_id = i.id
+              WHERE i.deleted_at IS NULL AND i.source_url = ?1
+                AND i.filed_at IS NULL AND i.archived_at IS NULL AND json_valid(s.payload)
+              ORDER BY i.created_at, i.id LIMIT 1"
         ),
         &[&url],
     )?
@@ -328,10 +426,15 @@ pub fn duplicate_by_url(conn: &Connection, url: &str) -> Result<Option<InboxItem
     .next())
 }
 
-/// Desktop's content fingerprint: sha256 of the first 500 characters.
-fn content_hash(content: &str) -> Vec<u8> {
-    let head: String = content.chars().take(CONTENT_HASH_LENGTH).collect();
-    Sha256::digest(head.as_bytes()).to_vec()
+/// Desktop's content fingerprint compares the first 500 characters; comparing
+/// the slice directly matches `sha256(head)` without hashing or allocating per
+/// candidate row.
+fn content_head(content: &str) -> &str {
+    let end = content
+        .char_indices()
+        .nth(CONTENT_HASH_LENGTH)
+        .map_or(content.len(), |(idx, _)| idx);
+    &content[..end]
 }
 
 /// `CONTENT_HASH_LENGTH` in `duplicates.ts`. JavaScript's `slice(0, 500)`
@@ -348,23 +451,32 @@ pub fn duplicate_by_content(
     if content.encode_utf16().count() < 20 {
         return Ok(None);
     }
-    let target = content_hash(content);
-    let candidates = select_items(
-        conn,
-        &format!(
-            "SELECT {COLUMNS} FROM inbox_view
+    let target = content_head(content);
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT id, content FROM inbox_items
               WHERE deleted_at IS NULL AND type = 'note'
                 AND filed_at IS NULL AND archived_at IS NULL
-              ORDER BY created_at, id"
-        ),
-        &[],
-    )?;
-    Ok(candidates.into_iter().find(|candidate| {
-        candidate
-            .content
-            .as_deref()
-            .is_some_and(|text| !text.is_empty() && content_hash(text) == target)
-    }))
+                AND content IS NOT NULL AND content <> ''
+              ORDER BY created_at, id",
+        )
+        .map_err(failed)?;
+    let mut rows = statement.query([]).map_err(failed)?;
+    while let Some(row) = rows.next().map_err(failed)? {
+        let rusqlite::types::ValueRef::Text(bytes) = row.get_ref(1).map_err(failed)? else {
+            continue;
+        };
+        let Ok(text) = std::str::from_utf8(bytes) else {
+            continue;
+        };
+        if content_head(text) == target {
+            let id: String = row.get(0).map_err(failed)?;
+            if let Some(item) = super::get(conn, &id)? {
+                return Ok(Some(item));
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// Ids of live captures, for callers that re-read after a bulk write.
@@ -409,10 +521,14 @@ pub struct FiledVoice {
 /// The live voice capture last filed to the vault file at `path`, when one was.
 pub fn filed_voice(conn: &Connection, path: &str) -> Result<Option<FiledVoice>, StorageError> {
     let mut statement = conn
-        .prepare(
-            "SELECT transcription, transcription_status FROM inbox_view
-              WHERE type = 'voice' AND filed_to = ?1 AND deleted_at IS NULL
-              ORDER BY filed_at DESC LIMIT 1",
+        .prepare_cached(
+            "SELECT json_extract(s.payload, '$.transcription'),
+                    json_extract(s.payload, '$.transcriptionStatus')
+               FROM inbox_items i
+               CROSS JOIN sync_items s ON s.item_type = 'inbox' AND s.item_id = i.id
+              WHERE i.deleted_at IS NULL AND i.type = 'voice' AND i.filed_to = ?1
+                AND json_valid(s.payload)
+              ORDER BY i.filed_at DESC LIMIT 1",
         )
         .map_err(failed)?;
     let mut rows = statement
@@ -427,41 +543,5 @@ pub fn filed_voice(conn: &Connection, path: &str) -> Result<Option<FiledVoice>, 
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::storage::open_data;
-
-    /// The default page walks `inbox_items_created` and stops after the page, instead of reading
-    /// every unarchived row through `inbox_items_archived` and sorting them all (#7586).
-    #[test]
-    fn the_default_page_walks_the_created_index() {
-        let dir = tempfile::tempdir().unwrap();
-        let db = open_data(&dir.path().join("data.db")).unwrap();
-        let (rows, _) = list_page_sql(&ListPage {
-            item_type: None,
-            include_snoozed: false,
-            sort: ListSort::Created,
-            ascending: false,
-            limit: 100,
-            offset: 0,
-        });
-        let plan: Vec<String> = db
-            .read_blocking(|conn| {
-                let mut statement = conn
-                    .prepare(&format!("EXPLAIN QUERY PLAN {rows}"))
-                    .map_err(failed)?;
-                statement
-                    .query_map(params![None::<String>, 100, 0], |row| row.get(3))
-                    .map_err(failed)?
-                    .collect::<rusqlite::Result<_>>()
-                    .map_err(failed)
-            })
-            .unwrap();
-        assert!(
-            plan.iter().any(|step| step.contains("inbox_items_created"))
-                && !plan.iter().any(|step| step.contains("inbox_items_archived")
-                    || step.contains("inbox_items_filed")),
-            "{plan:?}"
-        );
-    }
-}
+#[path = "queries_tests.rs"]
+mod tests;

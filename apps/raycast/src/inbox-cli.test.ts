@@ -121,4 +121,29 @@ describe("triage against the real CLI", () => {
     ).toEqual({ ran: true, value: undefined });
     expect((await listInbox(cli)).some((item) => item.id === id)).toBe(false);
   });
+
+  it("fetches only the requested view via view-scoped CLI commands, matching itemsInView", async () => {
+    const activeId = await capture("View-scoped active");
+    const snoozedId = await capture("View-scoped snoozed");
+    await snooze(cli, snoozedId, new Date(Date.now() + 3 * 60 * 60 * 1000));
+    const archivedId = await capture("View-scoped archived");
+    await setState(cli, archivedId, "archive");
+
+    const all = await listInbox(cli);
+    const activeOnly = await listInbox(cli, "inbox");
+    const snoozedOnly = await listInbox(cli, "snoozed");
+    const archivedOnly = await listInbox(cli, "archived");
+
+    expect(activeOnly.some((item) => item.id === activeId)).toBe(true);
+    expect(activeOnly.some((item) => item.id === snoozedId || item.id === archivedId)).toBe(false);
+    expect(itemsInView(activeOnly, "inbox")).toEqual(itemsInView(all, "inbox"));
+
+    expect(snoozedOnly.map((item) => item.id)).toContain(snoozedId);
+    expect(snoozedOnly.some((item) => item.id === activeId || item.id === archivedId)).toBe(false);
+    expect(itemsInView(snoozedOnly, "snoozed")).toEqual(itemsInView(all, "snoozed"));
+
+    expect(archivedOnly.map((item) => item.id)).toContain(archivedId);
+    expect(archivedOnly.some((item) => item.id === activeId || item.id === snoozedId)).toBe(false);
+    expect(itemsInView(archivedOnly, "archived")).toEqual(itemsInView(all, "archived"));
+  });
 });

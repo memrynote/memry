@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Πίσω</string>
+    <string name="design_continue_with_google">Συνέχεια με Google</string>
+    <string name="design_or">Ή</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Εικονίδιο</string>
+    <string name="design_emoji_remove">Αφαίρεση</string>
+    <string name="design_emoji_search_placeholder">Αναζήτηση emoji</string>
+    <string name="design_emoji_clear_search">Εκκαθάριση αναζήτησης</string>
+    <string name="design_emoji_no_results">Κανένα emoji δεν ταιριάζει με «%1$s».</string>
+    <string name="design_emoji_category_people">Φατσούλες και άνθρωποι</string>
+    <string name="design_emoji_category_nature">Ζώα και φύση</string>
+    <string name="design_emoji_category_foods">Φαγητό και ποτό</string>
+    <string name="design_emoji_category_activity">Δραστηριότητες</string>
+    <string name="design_emoji_category_places">Ταξίδια και μέρη</string>
+    <string name="design_emoji_category_objects">Αντικείμενα</string>
+    <string name="design_emoji_category_symbols">Σύμβολα</string>
+    <string name="design_emoji_category_flags">Σημαίες</string>
+    <string name="design_undo">Αναίρεση</string>
+    <string name="design_done">Τέλος</string>
+    <string name="design_icon_tab_emoji">Emoji</string>
+    <string name="design_icon_tab_icons">Εικονίδια</string>
+    <string name="design_icon_search_placeholder">Αναζήτηση εικονιδίων</string>
+    <string name="design_icon_no_results">Δεν βρέθηκαν εικονίδια για «%1$s».</string>
+    <string name="design_icon_background_title">Χρώμα φόντου</string>
+    <string name="design_icon_change_background">Αλλαγή χρώματος φόντου</string>
+    <string name="design_icon_remove">Αφαίρεση εικονιδίου</string>
+    <string name="design_icon_color_default">Προεπιλεγμένο γκρι</string>
+    <string name="design_icon_color_coral">Κοραλί</string>
+    <string name="design_icon_color_pink">Ροζ</string>
+    <string name="design_icon_color_orchid">Ορχιδέα</string>
+    <string name="design_icon_color_purple">Μωβ</string>
+    <string name="design_icon_color_indigo">Λουλακί</string>
+    <string name="design_icon_color_cobalt">Κοβάλτιο</string>
+    <string name="design_icon_color_blue">Μπλε</string>
+    <string name="design_icon_color_sky">Γαλάζιο</string>
+    <string name="design_icon_color_cyan">Κυανό</string>
+    <string name="design_icon_color_teal">Πετρόλ</string>
+    <string name="design_icon_color_emerald">Σμαραγδί</string>
+    <string name="design_icon_color_green">Πράσινο</string>
+    <string name="design_icon_color_lime">Λάιμ</string>
+    <string name="design_icon_color_yellow">Κίτρινο</string>
+    <string name="design_icon_color_amber">Κεχριμπαρί</string>
+    <string name="design_icon_color_orange">Πορτοκαλί</string>
+    <string name="design_icon_color_red">Κόκκινο</string>
+</resources>

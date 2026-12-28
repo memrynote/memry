@@ -279,7 +279,7 @@ pub(super) struct RescanReport {
     /// The deletes it tracks, whose removals its `removed` counts.
     waiting_notes: HashSet<String>,
     /// When the last window the pass opened ends ([`Reconciler::end_pass`]).
-    due: Instant,
+    pub(super) due: Instant,
 }
 
 /// Whether `path` is inside one of the folders (vault-relative, `/`-separated).

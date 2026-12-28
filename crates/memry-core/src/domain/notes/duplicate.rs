@@ -78,6 +78,7 @@ pub fn duplicate(
     }
     insert_local(&tx, ITEM_TYPE, new_id, payload, now_ms)?;
     seed_body(&tx, new_id, "", now_ms)?;
+    crate::sync::fresh_body::mark(&tx, new_id)?;
     outbox::enqueue(&tx, &outbox::Change::upsert(ITEM_TYPE, new_id), now_ms)?;
     if let Some(update) = update {
         body_write::append_in(&tx, ITEM_TYPE, new_id, &update, now_ms)?;
@@ -95,9 +96,8 @@ fn body_snapshots(
 ) -> Result<Vec<String>, CrdtError> {
     let sink: UpdateSink = Arc::new(|_, _| {});
     let document = DocumentRegistry::new(device_id, sink).get_or_open(note_id)?;
-    for blob in update_log::load_plan(conn, note_id)?.blobs() {
-        document.apply_durable_update(blob)?;
-    }
+    let plan = update_log::load_plan(conn, note_id)?;
+    document.apply_durable_updates(plan.blobs())?;
     body_edit::top_level_block_ids(&document)?
         .iter()
         .map(|id| body_edit::snapshot_block(&document, id))

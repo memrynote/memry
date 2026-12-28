@@ -24,7 +24,7 @@ use rusqlite::{Connection, OptionalExtension as _, params};
 
 use crate::api::errors::StorageError;
 use crate::crdt::markdown_seed::body_is_empty;
-use crate::crdt::registry::{DocumentRegistry, UpdateSink};
+use crate::crdt::registry::{Document, UpdateSink, client_id_from_device_id};
 use crate::crdt::text_extract::extract_text;
 use crate::markdown::convert::NoEmbeds;
 use crate::markdown::convert::api::Converter;
@@ -86,13 +86,14 @@ pub(super) fn unfed_file_text(
         return Ok(None);
     }
     let sink: UpdateSink = Arc::new(|_, _| {});
-    let document = DocumentRegistry::new(READER_DEVICE_ID, sink)
-        .get_or_open(id)
+    let document = Document::open_unshared(id, client_id_from_device_id(READER_DEVICE_ID), sink)
         .map_err(|error| crdt_failed(id, error))?;
     let converter = Converter::new(CalloutTypes::new(Vec::new()));
-    if !converter.seed_body(&document, body, Some(&rel), None, &NoEmbeds) {
+    let Some(document) =
+        converter.seed_unshared_body(document, body, Some(&rel), None, &NoEmbeds, false)
+    else {
         return Ok(None);
-    }
+    };
     extract_text(&document)
         .map(Some)
         .map_err(|error| crdt_failed(id, error))

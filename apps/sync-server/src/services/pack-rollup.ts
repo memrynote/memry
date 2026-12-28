@@ -1,6 +1,7 @@
 import { PACK_MAX_ENTRIES } from '@memry/contracts/pack-format'
 
 import { createLogger } from '../lib/logger'
+import { resetDirtyReadyAt } from './pack-dirty'
 import {
   extractEntry,
   openPack,
@@ -602,6 +603,7 @@ const swapListing = async (
     )
   }
   statements.push(
+    resetDirtyReadyAt(db, scope, recorded),
     db
       .prepare(
         `SELECT ${recorded.sql} AS swapped, EXISTS (SELECT 1 FROM pack_index WHERE id = ?) AS listed`

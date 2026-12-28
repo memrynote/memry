@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">생각하는 모든 것을 하나의 조용한 공간에.</string>
+    <string name="onboarding_welcome_detail">언제나 내 것인 노트, 작업, 저널. 계정 없이 이 기기에서 바로 쓰기 시작하세요.</string>
+    <string name="onboarding_welcome_get_started">시작하기</string>
+    <string name="onboarding_welcome_continue">계속</string>
+    <string name="onboarding_welcome_sign_in">이미 계정이 있으신가요? 로그인</string>
+    <string name="onboarding_welcome_open_source">Memry는 오픈 소스입니다. 언제든 코드를 확인하세요.</string>
+    <string name="onboarding_trust_title">Memry가 개인 정보를 지키는 방법</string>
+    <string name="onboarding_trust_detail">시작하기 전에 알아 두면 좋은 세 가지.</string>
+    <string name="onboarding_fact_encrypted_title">기기를 떠나기 전에 암호화</string>
+    <string name="onboarding_fact_encrypted_detail">키는 저희 서버에 전달되지 않으므로 노트를 하나도 읽을 수 없습니다.</string>
+    <string name="onboarding_fact_offline_title">신호 없이도 작동</string>
+    <string name="onboarding_fact_offline_detail">모든 내용은 먼저 이 기기에 저장됩니다. 다시 온라인 상태가 되면 동기화됩니다.</string>
+    <string name="onboarding_fact_sync_title">원할 때 동기화</string>
+    <string name="onboarding_fact_sync_detail">언제든 계정을 추가해 모든 기기를 동기화된 상태로 유지하세요.</string>
+    <string name="onboarding_choice_title">어떻게 시작하시겠습니까?</string>
+    <string name="onboarding_choice_detail">이 기기에서 무료로 시작하거나 이미 있는 볼트를 가져오세요.</string>
+    <string name="onboarding_choice_local_title">이 기기에서 시작</string>
+    <string name="onboarding_choice_free_badge">무료</string>
+    <string name="onboarding_choice_local_detail">계정도, 이메일도 필요 없습니다. 노트는 여기에 그대로 남습니다.</string>
+    <string name="onboarding_choice_sync_title">로그인하고 동기화</string>
+    <string name="onboarding_choice_sync_detail">다른 기기에서 하던 작업을 이어서 하세요. 종단 간 암호화됩니다.</string>
+    <string name="onboarding_choice_start_writing">쓰기 시작</string>
+    <string name="onboarding_choice_continue">계속</string>
+    <string name="onboarding_choice_footnote">나중에 설정에서 동기화를 켤 수 있으며, 아무것도 사라지지 않습니다.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

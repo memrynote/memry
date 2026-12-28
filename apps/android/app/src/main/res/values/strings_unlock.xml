@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Gate & pending banner -->
+    <string name="unlock_gate_setup_needed_title">Recovery key setup needed</string>
+    <string name="unlock_gate_setup_needed_detail">Sync is paused until you save your 24-word recovery key.</string>
+    <string name="unlock_gate_setup_needed_action">Set up recovery key</string>
+    <string name="unlock_gate_unlock_needed_title">Sync locked</string>
+    <string name="unlock_gate_unlock_needed_detail">Enter your recovery phrase or scan another device to turn sync on.</string>
+    <string name="unlock_gate_unlock_needed_action">Unlock sync</string>
+    <string name="unlock_not_now">Not now</string>
+
+    <!-- Setup intro -->
+    <string name="unlock_setup_intro_plan_title">Your %1$s plan is active</string>
+    <string name="unlock_setup_intro_default_title">Set up your recovery key</string>
+    <string name="unlock_setup_intro_plan_summary">Create your 24-word recovery key to turn on end-to-end encrypted sync.</string>
+    <string name="unlock_setup_intro_default_summary">Create a 24-word recovery key to protect your encrypted vault across devices.</string>
+    <string name="unlock_setup_intro_detail">Your notes are encrypted on this device before they sync. Memry never sees your key or your notes, and cannot reset your recovery key if it is lost.</string>
+    <string name="unlock_setup_intro_create">Create recovery key</string>
+
+    <!-- Setup phases -->
+    <string name="unlock_setup_checking">Checking this account</string>
+    <string name="unlock_setup_establishing">Setting up your account</string>
+    <string name="unlock_setup_phrase_title">Write these 24 words down</string>
+    <string name="unlock_setup_phrase_detail">They are the only way back into your notes. Memry cannot reset them, and nobody else has them.</string>
+    <string name="unlock_setup_word_a11y">Word %1$d, %2$s</string>
+    <string name="unlock_setup_copy">Copy to clipboard</string>
+    <string name="unlock_setup_copied">Copied</string>
+    <string name="unlock_setup_copy_caveat">The clipboard is shared with other apps on this device. Paper is safer.</string>
+    <string name="unlock_setup_written_down">I have written them down</string>
+    <string name="unlock_setup_confirm_title">Type three of them back</string>
+    <string name="unlock_setup_confirm_detail">So we both know the words left this screen with you.</string>
+    <string name="unlock_setup_word_label">Word %1$d</string>
+    <string name="unlock_setup_word_correct">Correct</string>
+    <string name="unlock_setup_word_not_yet">Not yet</string>
+    <string name="unlock_setup_finish">Finish setup</string>
+    <string name="unlock_setup_show_again">Show the words again</string>
+    <string name="unlock_setup_failed_fallback_detail">Nothing was changed on your account. Try again when you have a connection.</string>
+    <string name="unlock_setup_try_again">Try again</string>
+
+    <!-- Unlock route chooser -->
+    <string name="unlock_route_title">Unlock your vault</string>
+    <string name="unlock_route_detail">This device is signed in, but your notes are still sealed. Pick whichever key you have to hand.</string>
+    <string name="unlock_route_scan_title">Scan another device</string>
+    <string name="unlock_route_scan_detail">Fastest if Memry is already unlocked on a device nearby.</string>
+    <string name="unlock_route_phrase_title">Enter your recovery phrase</string>
+    <string name="unlock_route_phrase_detail">The 24 words you saved when you created this account.</string>
+    <string name="unlock_route_footnote">Without one of these, the notes already in your account stay sealed. Memry cannot open them for you.</string>
+
+    <!-- Recovery phrase unlock -->
+    <string name="unlock_phrase_title">Enter your recovery phrase</string>
+    <string name="unlock_phrase_detail">The 24 words you saved when you created this account. Memry unlocks on this device only.</string>
+    <string name="unlock_phrase_field_label">Recovery phrase</string>
+    <string name="unlock_phrase_field_hint">Twenty-four words, separated by spaces. Pasting the whole phrase works.</string>
+    <string name="unlock_phrase_counter" tools:ignore="PluralsCandidate">%1$d of %2$d words</string>
+    <string name="unlock_phrase_counter_a11y" tools:ignore="PluralsCandidate">%1$d of %2$d words entered</string>
+    <string name="unlock_phrase_word_unknown_a11y">Word %1$d, %2$s, not in the word list</string>
+    <string name="unlock_phrase_working">Unlocking your vault</string>
+    <string name="unlock_phrase_submit">Unlock</string>
+    <string name="unlock_phrase_switch_to_link">Unlock with a nearby device instead</string>
+
+    <!-- QR device linking -->
+    <string name="unlock_link_title">Unlock with a nearby device</string>
+    <string name="unlock_link_detail">On a device where Memry is already unlocked, open Settings, then Account, then Devices, and choose Link new device. Scan the code it shows, or paste it below.</string>
+    <string name="unlock_link_plan_note">Linking and sync need a plan. Without one, use your recovery phrase and this device keeps its own vault.</string>
+    <string name="unlock_link_scan_action">Scan the code</string>
+    <string name="unlock_link_viewfinder_a11y">Camera viewfinder</string>
+    <string name="unlock_link_scanning_prompt">Point the camera at the code on your other device</string>
+    <string name="unlock_link_interrupted_shared_screen">The camera is paused while another app shares the screen. Make Memry full screen, or paste the code below.</string>
+    <string name="unlock_link_interrupted_in_use">The camera is paused while another app is using it. Scanning picks up when it is free, or paste the code below.</string>
+    <string name="unlock_link_stop_scanning">Stop scanning</string>
+    <string name="unlock_link_checking_code">Checking that code</string>
+    <string name="unlock_link_manual_instruction">Your other device offers a copy button beside the code. It is long; pasting is the way in.</string>
+    <string name="unlock_link_code_label">Linking code</string>
+    <string name="unlock_link_code_hint">Paste the code your other device is showing.</string>
+    <string name="unlock_link_paste">Paste</string>
+    <string name="unlock_link_continue">Continue</string>
+    <string name="unlock_link_use_phrase">Use my recovery phrase instead</string>
+    <string name="unlock_link_already_linked_title">This device is already linked</string>
+    <string name="unlock_link_already_linked_detail">It already holds this account\'s key, so there is nothing to scan. Your vaults are ready.</string>
+
+    <!-- SAS confirmation -->
+    <string name="unlock_sas_title">Check these match</string>
+    <string name="unlock_sas_detail">Your other device is showing the same six digits. If they match, approve the link there. Nothing is sent to this device until you do.</string>
+    <string name="unlock_sas_spoken">Verification code %1$s</string>
+    <string name="unlock_sas_expires_soon">This code is about to expire.</string>
+    <plurals name="unlock_sas_expires_minutes">
+        <item quantity="one">This code expires in about a minute.</item>
+        <item quantity="other">This code expires in about %1$d minutes.</item>
+    </plurals>
+    <string name="unlock_sas_waiting">Waiting for your other device</string>
+    <string name="unlock_sas_stop">Stop</string>
+    <string name="unlock_sas_expired_title">That code has expired</string>
+    <string name="unlock_sas_expired_detail">Linking codes are only good for a few minutes. Show a new one on your other device and scan it.</string>
+    <string name="unlock_sas_start_again">Start again</string>
+    <string name="unlock_sas_linked_title">This device is linked</string>
+    <string name="unlock_sas_linked_detail">Your vaults are unlocked on this device.</string>
+</resources>

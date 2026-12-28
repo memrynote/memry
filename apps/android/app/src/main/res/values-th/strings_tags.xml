@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">ค้นหาแท็ก</string>
+    <string name="tags_empty_title">ไม่มีแท็ก</string>
+    <string name="tags_empty_body">ยังไม่มีโน้ตที่มีแท็กที่นี่</string>
+    <string name="tags_loading">กำลังอ่านโน้ตเหล่านี้</string>
+    <string name="tags_no_notes_title">ไม่มีโน้ตที่มีแท็กนี้</string>
+    <string name="tags_no_notes_body">ไม่มีโน้ตในอุปกรณ์นี้ที่มี #%1$s</string>
+    <string name="tags_actions_title">การดำเนินการเกี่ยวกับแท็ก</string>
+    <string name="tags_new_note_with_tag">โน้ตใหม่ที่มี #%1$s</string>
+    <string name="tags_action_style">เปลี่ยนสีและไอคอน</string>
+    <string name="tags_action_merge">รวมเข้ากับ…</string>
+    <string name="tags_rename_title">เปลี่ยนชื่อ #%1$s</string>
+    <string name="tags_rename_field_label">ชื่อใหม่</string>
+    <string name="tags_delete_title">ลบ #%1$s ไหม</string>
+    <string name="tags_delete_confirm">ลบแท็ก</string>
+    <string name="tags_merge_title">รวม #%1$s</string>
+    <string name="tags_merge_into_header">รวมเข้ากับ</string>
+    <string name="tags_merge_confirm_title">รวม #%1$s เข้ากับ #%2$s หรือไม่</string>
+    <string name="tags_merge_confirm_action">รวม</string>
+    <string name="tags_style_color">สี</string>
+    <string name="tags_style_icon">ไอคอน</string>
+    <string name="tags_style_icon_placeholder">อีโมจิ</string>
+    <string name="tags_style_no_icon">ไม่มี</string>
+    <string name="tags_style_icon_from_desktop">ไอคอนตั้งไว้บนอุปกรณ์อื่น พิมพ์อีโมจิเพื่อแทนที่</string>
+    <string name="tags_style_icon_footer">แสดงข้างแท็กในโน้ต งาน และรายการแท็ก แชร์กับอุปกรณ์อื่นของคุณ</string>
+    <plurals name="tags_note_count">
+        <item quantity="other">%1$d โน้ต</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="other">อัปเดตในทั้ง %1$d รายการ</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="other">แท็กจะถูกนำออกจาก %1$d รายการ แต่รายการยังอยู่</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="other">รายการ %1$d รายการจะได้รับแท็กที่คุณเลือก #%2$s จะถูกนำออก</item>
+    </plurals>
+</resources>

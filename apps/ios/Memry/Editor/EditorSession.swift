@@ -35,8 +35,26 @@ final class EditorSession {
     @ObservationIgnored private(set) var noteId: String?
     /// Re-reads the page after a write (`didChange`).
     @ObservationIgnored var reload: () async -> Void = {}
+    /// Re-reads the page and refreshes vault note/tag lists when an edit
+    /// creates a note (e.g. `[[NewNote` -> Create).
+    @ObservationIgnored var reloadVault: (() async -> Void)?
+    @ObservationIgnored private var needsVaultRefresh = false
     /// Notes for the `[[` and `@` menus, most recently modified first.
-    @ObservationIgnored var linkNotes: [NoteSummary] = []
+    @ObservationIgnored var linkNotes: [NoteSummary] = [] {
+        didSet { mentionIndex = nil }
+    }
+    /// Pre-folded titles for `@` mention ranking, populated by `NoteReadViewModel`
+    /// when vault notes load or lazily from `linkNotes` when set directly.
+    @ObservationIgnored var mentionIndex: [EditorSuggestions.IndexedTitle]?
+    /// Vault-backed off-`@MainActor` `[[` candidate lookup. `nil` falls back
+    /// to ranking `linkNotes` synchronously (unit tests with scripted arrays).
+    @ObservationIgnored var wikiCandidates: ((String, UInt32) async throws -> WikiLinkCandidates?)?
+    @ObservationIgnored private var wikiSuggestionTask: Task<Void, Never>?
+    @ObservationIgnored private var wikiSuggestionGeneration = 0
+    /// Small vaults already hold every note in `linkNotes`, so ranking them
+    /// synchronously keeps fast `[[query` + Return hardware-keyboard picks
+    /// instant; larger vaults query `Notes::wiki_link_candidates` off `@MainActor`.
+    private static let syncWikiThreshold = 250
     /// Each note's emoji by lowercased title, for the `[[` / `@` rows.
     @ObservationIgnored var icons: [String: String] = [:]
     @ObservationIgnored var titleExists: ((String) -> Bool)?
@@ -223,9 +241,8 @@ final class EditorSession {
     /// The generation the page's drawn blocks include: `landedWrites` as
     /// they were read (`NoteReadViewModel.blocksGeneration`).
     @ObservationIgnored var drawnGeneration: () -> Int = { 0 }
-    /// The field whose editing just ended, and its selection, until the turn
-    /// ends (`editingEnded`).
-    @ObservationIgnored var endedField: (field: BlockField, selection: NSRange)?
+    /// Held until the end of the turn in case the row leaves its window.
+    @ObservationIgnored var endedCaret: EditorFocusMemory.Caret?
     /// A remembered caret is on its way back (`restoreFocus`).
     @ObservationIgnored var restoringFocus = false
     /// Seam for tests; the app keeps one memory (`EditorFocusMemory`).
@@ -266,8 +283,8 @@ final class EditorSession {
         // The toolbar can still be out of its window as the keys are about
         // to show; it is placed by the time they have shown.
         let shows = [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification]
-        keyboardObservers = shows.map {
-            NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] note in
+        keyboardObservers = shows.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
                 let screen = note.object as? UIScreen
                 let isLocal = note.userInfo?[UIResponder.keyboardIsLocalUserInfoKey] as? Bool != false
@@ -276,9 +293,15 @@ final class EditorSession {
                     // #4344: a keyboard on another screen, or another app's
                     // on this one (Split View, Stage Manager), says nothing
                     // about this window's.
-                    guard isLocal, let self, self.panel == .none, let screen, self.accessory.window != nil,
+                    guard isLocal, let self, self.panel == .none, let screen,
                           screen === self.field?.textView.window?.windowScene?.screen
                     else { return }
+                    if name == UIResponder.keyboardWillShowNotification, frame.maxY >= screen.bounds.maxY,
+                       let (page, line) = self.caretLine() {
+                        let top = screen.coordinateSpace.convert(frame, to: page).minY
+                        Self.keepVisible(line, in: page, above: top)
+                    }
+                    guard self.accessory.window != nil else { return }
                     // The keys are what lies below the toolbar on screen. The
                     // frame's height minus the toolbar's overstated them: iOS
                     // 26 gives the first frame a bottom inset more than the
@@ -351,6 +374,18 @@ final class EditorSession {
         // Common modes, so it also looks during a sheet's swipe-down drag.
         RunLoop.main.add(watch, forMode: .common)
         coveredWatch = watch
+    }
+
+    /// Journal's pager shrinks before UIKit scrolls to the caret. Move a
+    /// visible line out of the keyboard's way now, or the lazy stack can
+    /// remove its text view and end editing during that layout pass (#7851).
+    @discardableResult
+    static func keepVisible(_ line: CGRect, in page: UIScrollView, above top: CGFloat) -> Bool {
+        let visible = page.bounds.inset(by: page.adjustedContentInset)
+        guard line.minY < visible.maxY, line.maxY > visible.minY, line.maxY > top else { return false }
+        let offset = page.contentOffset.y + ceil(line.maxY - top)
+        page.contentOffset.y = offset
+        return page.contentOffset.y >= offset
     }
 
     /// Scrolls the page until the line with the caret clears the toolbar.
@@ -642,6 +677,7 @@ final class EditorSession {
             // A caret back over a selection brings the format slide back
             // (`selectionChanged`), as after the Link prompt (#4667).
             hasSelection = false
+            cancelWikiSuggestions()
             trigger = nil
             suggestions = []
             tagTrigger = nil
@@ -723,13 +759,50 @@ final class EditorSession {
         if typedMenu != openedMenu, typedTagMenu != openedMenu { openedMenu = nil }
         let next = typedMenu == openedMenu ? typed : nil
         if next != trigger {
-            let leftWiki: Bool = if case .wiki = trigger { next == nil } else { false }
+            let wasWiki: Bool = if case .wiki = trigger { true } else { false }
+            let leftWiki = wasWiki && next == nil
+            cancelWikiSuggestions()
             trigger = next
-            suggestions = switch next {
-            case let .wiki(_, query): EditorSuggestions.wiki(query: query, notes: linkNotes)
-            case let .mention(_, query): EditorSuggestions.mention(query: query, titles: linkNotes.map(\.title))
-            case let .slash(_, query): slashSuggestions(query: query)
-            case nil: []
+            switch next {
+            case let .wiki(_, query):
+                if let fetch = wikiCandidates, linkNotes.isEmpty || linkNotes.count > Self.syncWikiThreshold {
+                    if !wasWiki { suggestions = [] }
+                    let generation = wikiSuggestionGeneration
+                    let (search, _) = WikiLinkText.parseQuery(query)
+                    wikiSuggestionTask = Task { [weak self] in
+                        do {
+                            let ranked = try await fetch(search, UInt32(EditorSuggestions.limit))
+                            guard !Task.isCancelled, let self,
+                                  self.wikiSuggestionGeneration == generation,
+                                  case let .wiki(_, active) = self.trigger, active == query
+                            else { return }
+                            if let ranked {
+                                self.suggestions = EditorSuggestions.wiki(query: query, ranked: ranked)
+                            } else {
+                                self.suggestions = EditorSuggestions.wiki(query: query, notes: self.linkNotes)
+                            }
+                        } catch {
+                            if Task.isCancelled { return }
+                            Log.storage.error("wiki link candidates could not be queried")
+                        }
+                    }
+                } else {
+                    suggestions = EditorSuggestions.wiki(query: query, notes: linkNotes)
+                }
+            case let .mention(_, query):
+                let index: [EditorSuggestions.IndexedTitle]
+                if let cached = mentionIndex {
+                    index = cached
+                } else {
+                    let built = EditorSuggestions.indexTitles(linkNotes.map(\.title))
+                    mentionIndex = built
+                    index = built
+                }
+                suggestions = EditorSuggestions.mention(query: query, index: index)
+            case let .slash(_, query):
+                suggestions = slashSuggestions(query: query)
+            case nil:
+                suggestions = []
             }
             // A `@` query nothing answers closes the menu, as desktop's does.
             if case .mention = next, suggestions.isEmpty { trigger = nil }
@@ -751,11 +824,18 @@ final class EditorSession {
 
     /// Esc over an open menu: it closes until its trigger is typed again.
     func closeMenu() {
+        cancelWikiSuggestions()
         openedMenu = nil
         trigger = nil
         suggestions = []
         tagTrigger = nil
         tagSuggestions = []
+    }
+
+    private func cancelWikiSuggestions() {
+        wikiSuggestionTask?.cancel()
+        wikiSuggestionTask = nil
+        wikiSuggestionGeneration += 1
     }
 
     private static func anchor(_ trigger: InlineTrigger) -> MenuAnchor {
@@ -782,6 +862,13 @@ final class EditorSession {
     func didChange() async {
         if let generation = Self.running { landed(generation) }
         requestSync?()
+        if needsVaultRefresh {
+            needsVaultRefresh = false
+            if let reloadVault {
+                await reloadVault()
+                return
+            }
+        }
         await reload()
     }
 
@@ -824,7 +911,8 @@ final class EditorSession {
         typing: String? = nil,
         over: [EditorUndoStep.TextNode] = [],
         drawing: ((Int) -> Int) -> Void = { _ in },
-        inserting nodes: (@MainActor (NoteEditorViewModel) async -> [EditorUndoStep.PlacedNode])? = nil
+        inserting nodes: (@MainActor (NoteEditorViewModel) async -> [EditorUndoStep.PlacedNode])? = nil,
+        reload: Bool = true
     ) -> (Int) -> Int {
         guard !pendingTaskCommands.contains(field.blockId) else { return { $0 } }
         // Keys held for a Return's new block commit here instead (Tab, ⌘B,
@@ -930,7 +1018,7 @@ final class EditorSession {
             }
             await then?()
             if dirty || !overText.isEmpty || nodes != nil || then != nil {
-                await self.didChange()
+                if reload { await self.didChange() }
                 self.caughtUp(blockId)
             }
         }
@@ -1684,7 +1772,9 @@ final class EditorSession {
                 case let .note(title, alias):
                     if let edit = await model.insertWikiLink(in: blockId, at: at, title: title, alias: alias) { edits.append(edit) }
                 case let .create(title, alias):
-                    await model.createNote(titled: title)
+                    if await model.createNote(titled: title) != nil {
+                        self.needsVaultRefresh = true
+                    }
                     if let edit = await model.insertWikiLink(in: blockId, at: at, title: title, alias: alias) { edits.append(edit) }
                 case let .date(value):
                     if let edit = await model.insertDateMention(in: blockId, at: at, value: value, anchorId: node.anchorId) {

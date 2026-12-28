@@ -86,16 +86,35 @@ impl RecoveryPrompt {
         session: &Session,
         asker: &dyn Asker,
     ) -> Option<Result<VaultOpened, SessionError>> {
+        self.offer_for_open_vault_if(session, asker, None)
+    }
+
+    /// [`Self::offer_for_open_vault`] that ignores the signal when `expected_data_db` is
+    /// `Some` and does not match the currently open vault's `data.db` (for example after a
+    /// fast vault switch while a background check from the previous vault was winding down).
+    pub fn offer_for_open_vault_if(
+        &self,
+        session: &Session,
+        asker: &dyn Asker,
+        expected_data_db: Option<&Path>,
+    ) -> Option<Result<VaultOpened, SessionError>> {
         let current = session.current()?;
         let path = current.path.clone();
         // Dropped before `close`: a clone keeps the old `Vault` alive and `repair` refuses.
         drop(current);
+        let current_data_db = super::open::core_dir(&path).join("data.db");
+        if let Some(expected) = expected_data_db
+            && super::canonical(&current_data_db) != super::canonical(expected)
+        {
+            return None;
+        }
+        session.mark_corrupt_detected();
         if !self.begin_offer() {
             return None;
         }
         // Only a vault whose database really fails the verified open is offered repair; the
         // open vault itself must close first, so ask before closing.
-        if !asker.confirm_repair(&super::open::core_dir(&path).join("data.db")) {
+        if !asker.confirm_repair(&current_data_db) {
             return None;
         }
         session.close();

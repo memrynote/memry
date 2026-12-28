@@ -6,16 +6,13 @@ import { windowApi } from '@/services/window-service'
 
 import { useMouseNavButtons } from './use-mouse-nav-buttons'
 
-const mockTabs = vi.hoisted(() => ({
+const mockTabActions = vi.hoisted(() => ({
   navBack: vi.fn(),
-  navForward: vi.fn(),
-  state: {
-    activeGroupId: 'group-a'
-  }
+  navForward: vi.fn()
 }))
 
 vi.mock('@/contexts/tabs', () => ({
-  useTabs: () => mockTabs
+  useTabActions: () => mockTabActions
 }))
 
 function navigate(direction: 'back' | 'forward') {
@@ -41,8 +38,8 @@ const dispatchBrowserKey = (key: string, target: EventTarget = window): Keyboard
 
 describe('useMouseNavButtons', () => {
   beforeEach(() => {
-    mockTabs.navBack.mockClear()
-    mockTabs.navForward.mockClear()
+    mockTabActions.navBack.mockClear()
+    mockTabActions.navForward.mockClear()
   })
 
   afterEach(() => {
@@ -57,8 +54,8 @@ describe('useMouseNavButtons', () => {
     const event = dispatchMouseButton('mousedown', 3)
 
     expect(event.defaultPrevented).toBe(true)
-    expect(mockTabs.navBack).toHaveBeenCalledWith('group-a')
-    expect(mockTabs.navForward).not.toHaveBeenCalled()
+    expect(mockTabActions.navBack).toHaveBeenCalledTimes(1)
+    expect(mockTabActions.navForward).not.toHaveBeenCalled()
   })
 
   it('also catches side-button mouseup and auxclick fallbacks', () => {
@@ -73,8 +70,8 @@ describe('useMouseNavButtons', () => {
 
     expect(mouseUp.defaultPrevented).toBe(true)
     expect(auxClick.defaultPrevented).toBe(true)
-    expect(mockTabs.navBack).toHaveBeenCalledWith('group-a')
-    expect(mockTabs.navForward).toHaveBeenCalledWith('group-a')
+    expect(mockTabActions.navBack).toHaveBeenCalledTimes(1)
+    expect(mockTabActions.navForward).toHaveBeenCalledTimes(1)
   })
 
   it('handles dedicated browser back/forward keys even inside editable content', () => {
@@ -88,8 +85,8 @@ describe('useMouseNavButtons', () => {
 
     expect(backEvent.defaultPrevented).toBe(true)
     expect(forwardEvent.defaultPrevented).toBe(true)
-    expect(mockTabs.navBack).toHaveBeenCalledWith('group-a')
-    expect(mockTabs.navForward).toHaveBeenCalledWith('group-a')
+    expect(mockTabActions.navBack).toHaveBeenCalledTimes(1)
+    expect(mockTabActions.navForward).toHaveBeenCalledTimes(1)
 
     editor.remove()
   })
@@ -106,7 +103,7 @@ describe('useMouseNavButtons', () => {
       navigate('forward')
     })
 
-    expect(mockTabs.navForward).toHaveBeenCalledWith('group-a')
+    expect(mockTabActions.navForward).toHaveBeenCalledTimes(1)
 
     unmount()
     // The Tauri listener is released once its registration settles.
@@ -127,10 +124,10 @@ describe('useMouseNavButtons', () => {
     }
 
     press()
-    expect(mockTabs.navBack).toHaveBeenCalledTimes(1)
+    expect(mockTabActions.navBack).toHaveBeenCalledTimes(1)
 
     press()
-    expect(mockTabs.navBack).toHaveBeenCalledTimes(2)
+    expect(mockTabActions.navBack).toHaveBeenCalledTimes(2)
   })
 
   describe('on Windows', () => {
@@ -154,13 +151,13 @@ describe('useMouseNavButtons', () => {
       dispatchBrowserKey('BrowserForward')
 
       expect(requestNavigation.mock.calls).toEqual([['back'], ['forward']])
-      expect(mockTabs.navBack).not.toHaveBeenCalled()
-      expect(mockTabs.navForward).not.toHaveBeenCalled()
+      expect(mockTabActions.navBack).not.toHaveBeenCalled()
+      expect(mockTabActions.navForward).not.toHaveBeenCalled()
 
       act(() => {
         navigate('back')
       })
-      expect(mockTabs.navBack).toHaveBeenCalledWith('group-a')
+      expect(mockTabActions.navBack).toHaveBeenCalledTimes(1)
     })
   })
 })

@@ -1,0 +1,161 @@
+package com.memrynote.app.features.tasks.list
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.memrynote.app.R
+import com.memrynote.app.app.rememberRestoredLazyListState
+import com.memrynote.app.app.shell.QuickCaptureToolbarButton
+import com.memrynote.app.app.shell.SwitchVaultToolbarButton
+import com.memrynote.app.design.MemryIcons
+import com.memrynote.app.design.Tokens
+import com.memrynote.app.design.UndoSnackbarHost
+import com.memrynote.app.features.tasks.composer.TaskComposerRequest
+import com.memrynote.app.features.tasks.composer.TaskComposerSheet
+import com.memrynote.app.features.tasks.store.TasksStore
+import com.memrynote.app.features.tasks.store.emptyStateDue
+import com.memrynote.app.features.tasks.subtasks.TasksPrompts
+import com.memrynote.app.features.tasks.ui.TasksToastEffect
+import com.memrynote.app.features.tasks.ui.isUndoKeyEvent
+
+private val COLLAPSE_SCROLL_THRESHOLD = 48.dp
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Suppress("LongParameterList", "LongMethod")
+@Composable
+fun TaskListScreen(
+    store: TasksStore,
+    externalComposerRequest: TaskComposerRequest?,
+    onExternalComposerConsumed: () -> Unit,
+    onOpenTask: (String) -> Unit,
+    onOpenBranch: (String) -> Unit,
+    onOpenPathTask: (parentId: String, taskId: String) -> Unit
+) {
+    val hasLoaded by store.hasLoaded.collectAsStateWithLifecycle()
+    val listState = rememberRestoredLazyListState(name = "tasks.list", ready = hasLoaded)
+    val density = LocalDensity.current
+    val collapseThresholdPx = with(density) { COLLAPSE_SCROLL_THRESHOLD.roundToPx() }
+    val collapsed by remember(listState, collapseThresholdPx) {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > collapseThresholdPx
+        }
+    }
+
+    var composerRequest by rememberSaveable(stateSaver = TaskComposerRequest.NullableSaver) {
+        mutableStateOf(null)
+    }
+    var composerDraftText by rememberSaveable { mutableStateOf("") }
+    var showScopeSheet by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(externalComposerRequest) {
+        if (externalComposerRequest != null) {
+            composerRequest = externalComposerRequest
+            onExternalComposerConsumed()
+        }
+    }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    TasksToastEffect(store = store, hostState = snackbarHostState)
+
+    Scaffold(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .onPreviewKeyEvent { event ->
+                    if (isUndoKeyEvent(event)) {
+                        store.launchAction { undoFromToast(viaKeyboard = true) }
+                        true
+                    } else {
+                        false
+                    }
+                }
+                .testTag("tasks.screen"),
+        containerColor = Tokens.Canvas.background.color,
+        snackbarHost = { UndoSnackbarHost(hostState = snackbarHostState, tag = "tasks.toast") },
+        topBar = {
+            TopAppBar(
+                title = {
+                    if (collapsed) {
+                        TaskListCollapsedTitle(
+                            store = store,
+                            onOpenScopeSheet = { showScopeSheet = true }
+                        )
+                    }
+                },
+                navigationIcon = { SwitchVaultToolbarButton() },
+                actions = {
+                    QuickCaptureToolbarButton()
+                    TaskListMoreMenu(store = store)
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Tokens.Canvas.background.color)
+            )
+        },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { composerRequest = TaskComposerRequest() },
+                containerColor = Tokens.Tint.base.color,
+                contentColor = Tokens.Tint.foreground.color,
+                modifier = Modifier.testTag("tasks.addButton")
+            ) {
+                Icon(
+                    imageVector = MemryIcons.add,
+                    contentDescription = stringResource(R.string.tasks_add_task)
+                )
+            }
+        }
+    ) { padding ->
+        TaskListBody(
+            store = store,
+            listState = listState,
+            onOpenScopeSheet = { showScopeSheet = true },
+            onOpenTask = onOpenTask,
+            onOpenBranch = onOpenBranch,
+            onOpenPathTask = onOpenPathTask,
+            onAddTaskFromEmpty = {
+                composerRequest = TaskComposerRequest(dueDate = store.emptyStateDue())
+            },
+            modifier = Modifier.padding(padding)
+        )
+    }
+
+    val activeComposer = composerRequest
+    if (activeComposer != null) {
+        TaskComposerSheet(
+            store = store,
+            request = activeComposer,
+            initialText = composerDraftText,
+            onTextChanged = { composerDraftText = it },
+            onDismiss = { composerRequest = null }
+        )
+    }
+
+    if (showScopeSheet) {
+        TaskListScopeSheet(
+            store = store,
+            onDismiss = { showScopeSheet = false }
+        )
+    }
+
+    TasksPrompts(store = store)
+}

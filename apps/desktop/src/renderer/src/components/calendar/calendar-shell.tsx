@@ -97,8 +97,7 @@ interface CalendarShellProps {
   onAnchorChange?: (date: string) => void
   onWeekVisibleRangeChange?: (startDate: string) => void
   onQuickSave?: (draft: CalendarEventDraft) => void | Promise<void>
-  /** Toolbar CTA shown while Google Calendar is unlinked; injected by the page so the shell stays query-free. */
-  googleConnectAction?: React.ReactNode
+  invitation?: React.ReactNode
 }
 
 // One key per rendered period: prev/next remounts the grid. Week is keyed on
@@ -158,7 +157,7 @@ export function CalendarShell({
   onAnchorChange,
   onWeekVisibleRangeChange,
   onQuickSave,
-  googleConnectAction
+  invitation
 }: CalendarShellProps): React.JSX.Element {
   const viewProps = { anchorDate, items, selectedItemId, onSelectItem }
   const chipViewProps = { ...viewProps, onDeleteItem, onAddToProject }
@@ -325,7 +324,6 @@ export function CalendarShell({
       <TimelineDisplayPopover settings={timelineSettings} onChange={onTimelineSettingsChange} />
     ) : (
       <>
-        {googleConnectAction}
         {refreshButton}
         {filterPopover}
       </>
@@ -411,6 +409,8 @@ export function CalendarShell({
           </div>
         )}
       </div>
+
+      {!isLoading && !popoverState && importedSources.length === 0 && invitation}
 
       {popoverState && (
         <CalendarEventPopover

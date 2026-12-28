@@ -5,7 +5,7 @@ import type { Conversation } from '@memry/contracts/ipc-agent'
 
 import { useAISettingsContext } from '@/contexts/ai-settings-context'
 import { useDayPanel } from '@/contexts/day-panel-context'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,7 +19,13 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { Bot, CalendarDays, Expand, MoreHorizontal, PlusSignIcon, X } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { useCaptionButtonsVisible } from '@/lib/window-chrome'
-import { useAgentOptional } from './agent-context'
+import {
+  useAgentActionsOptional,
+  useAgentApprovalsOptional,
+  useAgentMetaOptional,
+  type AgentMetaState
+} from './agent-context'
+import { selectOrderedConversations } from './agent-context.reducer'
 import { preferredConversationDefaults } from './agent-model-preference'
 import { ConversationList } from './conversation-list'
 
@@ -60,7 +66,8 @@ export function SidebarTabs({
   const { t } = useT('common')
   const [active, setActive] = useState<RightSidebarTab>(() => readInitialTab(defaultTab))
   const { enabled: aiEnabled } = useAISettingsContext()
-  const agent = useAgentOptional()
+  const meta = useAgentMetaOptional()
+  const pendingApprovals = useAgentApprovalsOptional()
   // Windows caption buttons take ~138px of this header. The full agent action row
   // no longer fits at the default panel width, so it folds into one menu; the
   // close button goes too, since the Day switch next to it does the same.
@@ -108,9 +115,9 @@ export function SidebarTabs({
     }
   }, [active])
 
-  const pendingApprovalCount = agent?.state.pendingApprovals.length ?? 0
-  const hasStreamingMessage = agent?.state.hasStreamingMessage ?? false
-  const hasInFlightTurn = Object.values(agent?.state.inFlight ?? {}).some(Boolean)
+  const pendingApprovalCount = pendingApprovals?.length ?? 0
+  const hasStreamingMessage = meta?.hasStreamingMessage ?? false
+  const hasInFlightTurn = Object.values(meta?.inFlight ?? {}).some(Boolean)
   const hasBackgroundActivity =
     aiEnabled &&
     resolvedActive !== 'agent' &&
@@ -215,16 +222,16 @@ export function SidebarTabs({
   )
 }
 
-type AgentState = NonNullable<ReturnType<typeof useAgentOptional>>
-
 /** Opens the panel's active conversation as a tab and closes the panel. */
-function useOpenActiveConversationInTab(agent: AgentState | null): (() => void) | null {
-  const { openTab } = useTabs()
+function useOpenActiveConversationInTab(): (() => void) | null {
+  const { openTab } = useTabActions()
   const { close } = useDayPanel()
-  const activeConversationId = agent?.state.activeConversationId
+  const meta = useAgentMetaOptional()
+  const actions = useAgentActionsOptional()
+  const activeConversationId = meta?.activeConversationId
   const activeConversation =
-    agent && activeConversationId ? agent.state.conversations[activeConversationId] : null
-  if (!agent || !activeConversation) return null
+    meta && activeConversationId ? meta.conversations[activeConversationId] : null
+  if (!actions || !activeConversation) return null
 
   return () => {
     openTab({
@@ -239,26 +246,25 @@ function useOpenActiveConversationInTab(agent: AgentState | null): (() => void) 
       isDeleted: false
     })
     close()
-    agent.clearActiveConversation()
+    actions.clearActiveConversation()
   }
 }
 
-function sortedConversations(agent: AgentState): Conversation[] {
-  return Object.values(agent.state.conversations).toSorted((left, right) => {
-    return right.updatedAt - left.updatedAt
-  })
+function sortedConversations(meta: AgentMetaState): Conversation[] {
+  return selectOrderedConversations(meta)
 }
 
 /** The conversation actions folded into one menu (Windows, see SidebarTabs). */
 function AgentActionsMenu(): React.JSX.Element | null {
   const { t } = useT('common')
-  const agent = useAgentOptional()
-  const openActiveConversationInTab = useOpenActiveConversationInTab(agent)
+  const meta = useAgentMetaOptional()
+  const actions = useAgentActionsOptional()
+  const openActiveConversationInTab = useOpenActiveConversationInTab()
 
-  if (agent?.state.disclosureAccepted !== true) return null
+  if (meta?.disclosureAccepted !== true || !actions) return null
 
   const moreLabel = t('agentChat.sidebar.moreActions')
-  const conversations = sortedConversations(agent)
+  const conversations = sortedConversations(meta)
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -283,7 +289,7 @@ function AgentActionsMenu(): React.JSX.Element | null {
         <DropdownMenuContent align="end" className="w-56 p-1">
           <DropdownMenuItem
             className="text-xs"
-            onSelect={() => void agent.createConversation(preferredConversationDefaults())}
+            onSelect={() => void actions.createConversation(preferredConversationDefaults())}
           >
             <PlusSignIcon className="size-3.5" aria-hidden="true" />
             {t('agentChat.newConversation')}
@@ -302,8 +308,8 @@ function AgentActionsMenu(): React.JSX.Element | null {
             <DropdownMenuSubContent className="w-72 border-0 p-1">
               <ConversationList
                 conversations={conversations}
-                activeConversationId={agent.state.activeConversationId}
-                onSelectConversation={(id) => void agent.loadConversation(id)}
+                activeConversationId={meta.activeConversationId}
+                onSelectConversation={(id) => void actions.loadConversation(id)}
               />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
@@ -315,12 +321,13 @@ function AgentActionsMenu(): React.JSX.Element | null {
 
 function AgentConversationActions(): React.JSX.Element | null {
   const { t } = useT('common')
-  const agent = useAgentOptional()
-  const openActiveConversationInTab = useOpenActiveConversationInTab(agent)
+  const meta = useAgentMetaOptional()
+  const actions = useAgentActionsOptional()
+  const openActiveConversationInTab = useOpenActiveConversationInTab()
 
-  if (agent?.state.disclosureAccepted !== true) return null
+  if (meta?.disclosureAccepted !== true || !actions) return null
 
-  const currentAgent = agent
+  const currentActions = actions
   const newConversationLabel = t('agentChat.newConversation')
   const openInTabLabel = t('agentChat.openInTab')
 
@@ -333,7 +340,9 @@ function AgentConversationActions(): React.JSX.Element | null {
               type="button"
               aria-label={newConversationLabel}
               title={newConversationLabel}
-              onClick={() => void currentAgent.createConversation(preferredConversationDefaults())}
+              onClick={() =>
+                void currentActions.createConversation(preferredConversationDefaults())
+              }
               className="inline-flex size-6 shrink-0 items-center justify-center rounded-[5px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >
               <PlusSignIcon className="size-3.5" aria-hidden="true" />
@@ -371,11 +380,12 @@ function AgentConversationActions(): React.JSX.Element | null {
 
 function AgentHistoryMenu(): React.JSX.Element | null {
   const { t } = useT('common')
-  const agent = useAgentOptional()
+  const meta = useAgentMetaOptional()
+  const actions = useAgentActionsOptional()
 
-  if (agent?.state.disclosureAccepted !== true) return null
+  if (meta?.disclosureAccepted !== true || !actions) return null
 
-  const conversations = sortedConversations(agent)
+  const conversations = sortedConversations(meta)
   const historyLabel = t('agentChat.history')
 
   return (
@@ -388,7 +398,8 @@ function AgentHistoryMenu(): React.JSX.Element | null {
                 type="button"
                 aria-label={historyLabel}
                 title={historyLabel}
-                className="inline-flex size-6 shrink-0 items-center justify-center rounded-[5px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring data-[state=open]:bg-sidebar-accent data-[state=open]:text-foreground"
+                disabled={conversations.length === 0}
+                className="inline-flex size-6 shrink-0 items-center justify-center rounded-[5px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 data-[state=open]:bg-sidebar-accent data-[state=open]:text-foreground"
               >
                 <History className="size-3.5" aria-hidden="true" />
               </button>
@@ -401,8 +412,8 @@ function AgentHistoryMenu(): React.JSX.Element | null {
         <DropdownMenuContent align="start" className="w-72 border-0 p-1">
           <ConversationList
             conversations={conversations}
-            activeConversationId={agent.state.activeConversationId}
-            onSelectConversation={(id) => void agent.loadConversation(id)}
+            activeConversationId={meta.activeConversationId}
+            onSelectConversation={(id) => void actions.loadConversation(id)}
           />
         </DropdownMenuContent>
       </DropdownMenu>

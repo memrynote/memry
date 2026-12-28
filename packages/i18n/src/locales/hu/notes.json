@@ -2256,6 +2256,9 @@
       "writing": "Írás…",
       "writtenBy": "Írta: {agent}",
       "retry": "Az utolsó futás sikertelen · Újrapróbálkozás",
+      "pausedFailures": "Szüneteltetve ismétlődő hibák miatt · Folytatás",
+      "pausedRateLimit": "Szüneteltetve (ügynöki korlát elérve) · Folytatás",
+      "pausedBudget": "Szüneteltetve (kötegkorlát elérve) · Folytatás",
       "captionOff": "Kapcsolja be a Hosszú jegyzetek összefoglalását a Beállítások → MI részben",
       "captionNoAgent": "Nincs csatlakoztatott ügynök · Beállítások → MI",
       "unknownAgent": "MI"

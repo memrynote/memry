@@ -181,7 +181,7 @@ mod tests {
     /// `legacy_numbering.rs`) cannot be reached from a page's
     /// shared `&Connection`. The tests hold a lock or leave a transaction open
     /// on a second connection on purpose. `begin` is the one nesting opener.
-    const RAW_TRANSACTION_ALLOWED: [(&str, &str); 14] = [
+    const RAW_TRANSACTION_ALLOWED: [(&str, &str); 15] = [
         // First: the test module holds these headers as text.
         ("storage/nested_tx.rs", "#[cfg(test)]\nmod tests"),
         ("storage/nested_tx.rs", "pub fn begin_read("),
@@ -193,12 +193,16 @@ mod tests {
             "pub(super) fn renumber(",
         ),
         (
-            "storage/connection.rs",
+            "storage/connection_tests.rs",
             "fn a_reader_never_sees_an_uncommitted_write_and_does_not_wait_for_it(",
         ),
         (
             "storage/guard.rs",
             "fn drizzle_guard_fails_closed_when_the_file_is_locked(",
+        ),
+        (
+            "storage/guard.rs",
+            "fn cancellable_check_integrity_aborts_immediately_when_cancelled_under_lock(",
         ),
         (
             "storage/pool.rs",

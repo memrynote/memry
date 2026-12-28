@@ -25,16 +25,13 @@ struct CalendarYearView: View {
 
     var body: some View {
         let window = CalendarPeriods.window(.year, anchor: store.anchor, weekStartsOn: store.weekStartsOn, zoom: .months)
-        let items = store.items(in: window)
-        let busy = Set(items.flatMap { item -> [String] in
-            let first = CalendarDates.spanStart(item)
-            return (0 ..< CalendarDates.spanDays(item)).map { CalendarDates.addDays(first, $0) }
-        })
         let year = String(store.anchor.prefix(4))
+        let yearNumber = CalendarDates.parseYMD(store.anchor)?.year ?? Int(year) ?? 2020
+        let busy = store.yearBusyDays(in: window, year: yearNumber)
         ScrollView {
             LazyVGrid(columns: columns, spacing: Tokens.Space.inset) {
                 ForEach(1 ... 12, id: \.self) { month in
-                    miniMonth(String(format: "%@-%02d-01", year, month), busy: busy)
+                    miniMonth(CalendarDates.formatYMD(year: yearNumber, month: month, day: 1), busy: busy)
                 }
             }
             .padding(.horizontal, Tokens.Space.inset + Tokens.Space.tight)
@@ -52,7 +49,7 @@ struct CalendarYearView: View {
         store.state.anchorDate = CalendarDates.addYears(store.anchor, step)
     }
 
-    private func miniMonth(_ first: String, busy: Set<String>) -> some View {
+    private func miniMonth(_ first: String, busy: CalendarYearBusyDays) -> some View {
         let grid = CalendarDates.monthGrid(first, weekStartsOn: store.weekStartsOn)
         return VStack(alignment: .leading, spacing: Tokens.Space.tight) {
             Button {
@@ -87,7 +84,7 @@ struct CalendarYearView: View {
             let isToday = day == store.today
             Button { peek(day) } label: {
                 VStack(spacing: 0) {
-                    Text(CalendarDates.start(of: day).formatted(.dateTime.day()))
+                    Text(CalendarDates.dayNumber(day))
                         .font(Tokens.Calendar.yearDay.font.weight(isToday ? .bold : .regular))
                         .foregroundStyle(isToday ? Tokens.Tint.foreground.color : Tokens.Text.primary.color)
                         .lineLimit(1)
@@ -103,7 +100,7 @@ struct CalendarYearView: View {
             }
             .buttonStyle(.plain)
             .pointerHover(.glyph)
-            .accessibilityLabel(CalendarWeekStrip.accessibleDay(day))
+            .accessibilityLabel(CalendarDates.accessibleDay(day))
             .accessibilityIdentifier("calendar.year.\(day)")
         } else {
             Color.clear.frame(maxWidth: .infinity, minHeight: 18.5)

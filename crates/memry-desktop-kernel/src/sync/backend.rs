@@ -71,6 +71,10 @@ pub trait SyncPasses: Send + Sync {
     fn snapshots_due(&self, _now_ms: i64) -> bool {
         false
     }
+    /// When the next snapshot push or held `429` cooldown resume becomes due, or `None` when idle.
+    fn next_snapshot_due(&self, _now_ms: i64) -> Option<tokio::time::Instant> {
+        None
+    }
     /// Pushes the due snapshots, under the pass gate; run at the end of each pass.
     async fn push_due_snapshots(&self, _now_ms: i64) {}
     /// Shutdown: every pending snapshot, batch by batch until `deadline`.
@@ -136,6 +140,9 @@ impl SyncPasses for SyncDriver {
     }
     fn snapshots_due(&self, now_ms: i64) -> bool {
         SyncDriver::snapshots_due(self, now_ms)
+    }
+    fn next_snapshot_due(&self, now_ms: i64) -> Option<tokio::time::Instant> {
+        SyncDriver::next_snapshot_due(self, now_ms)
     }
     async fn push_due_snapshots(&self, now_ms: i64) {
         let round = SyncDriver::push_due_snapshots(self, now_ms).await;
@@ -545,6 +552,9 @@ impl SyncPasses for Tracked {
     }
     fn snapshots_due(&self, now_ms: i64) -> bool {
         SyncPasses::snapshots_due(&self.driver, now_ms)
+    }
+    fn next_snapshot_due(&self, now_ms: i64) -> Option<tokio::time::Instant> {
+        SyncPasses::next_snapshot_due(&self.driver, now_ms)
     }
     async fn push_due_snapshots(&self, now_ms: i64) {
         SyncPasses::push_due_snapshots(&self.driver, now_ms).await;

@@ -158,6 +158,75 @@ export function getDefaultOperator(type: PropertyType): string {
 // Expression Parsing
 // ============================================================================
 
+const PARSE_OPERATORS = [
+  '>=',
+  '<=',
+  '!=',
+  '==',
+  '>',
+  '<',
+  'notContains',
+  'contains',
+  'startsWith',
+  'endsWith',
+  'isNotEmpty',
+  'isEmpty',
+  'isChecked',
+  'isUnchecked',
+  'before',
+  'after'
+] as const
+
+const NO_VALUE_OPERATORS = new Set(['isEmpty', 'isNotEmpty', 'isChecked', 'isUnchecked'])
+const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/
+const ISO_DATE_TIME_REGEX = /^\d{4}-\d{2}-\d{2}T/
+const MAX_CACHE_SIZE = 256
+
+const parsedExpressionCache = new Map<string, ParsedCondition | null>()
+
+function parseExpressionUncached(expr: string): ParsedCondition | null {
+  if (!expr || typeof expr !== 'string') {
+    return null
+  }
+
+  const trimmed = expr.trim()
+
+  for (const op of PARSE_OPERATORS) {
+    const opIndex = trimmed.indexOf(` ${op}`)
+    if (opIndex === -1) continue
+
+    const property = trimmed.slice(0, opIndex).trim()
+    const afterOp = trimmed.slice(opIndex + op.length + 1).trim()
+
+    if (NO_VALUE_OPERATORS.has(op)) {
+      return { property, operator: op, value: null }
+    }
+
+    const value = parseValue(afterOp)
+    return { property, operator: op, value }
+  }
+
+  return null
+}
+
+function parseExpressionCached(expr: string): ParsedCondition | null {
+  if (!expr || typeof expr !== 'string') {
+    return null
+  }
+  if (parsedExpressionCache.has(expr)) {
+    return parsedExpressionCache.get(expr) ?? null
+  }
+  const parsed = parseExpressionUncached(expr)
+  if (parsedExpressionCache.size >= MAX_CACHE_SIZE) {
+    const oldestKey = parsedExpressionCache.keys().next().value
+    if (oldestKey !== undefined) {
+      parsedExpressionCache.delete(oldestKey)
+    }
+  }
+  parsedExpressionCache.set(expr, parsed)
+  return parsed
+}
+
 /**
  * Parse a simple expression string into components.
  *
@@ -172,50 +241,8 @@ export function getDefaultOperator(type: PropertyType): string {
  * @returns Parsed condition or null if parsing fails
  */
 export function parseExpression(expr: string): ParsedCondition | null {
-  if (!expr || typeof expr !== 'string') {
-    return null
-  }
-
-  const trimmed = expr.trim()
-
-  // Try to match operators in order of specificity (longer operators first)
-  const operators = [
-    '>=',
-    '<=',
-    '!=',
-    '==',
-    '>',
-    '<',
-    'notContains',
-    'contains',
-    'startsWith',
-    'endsWith',
-    'isNotEmpty',
-    'isEmpty',
-    'isChecked',
-    'isUnchecked',
-    'before',
-    'after'
-  ]
-
-  for (const op of operators) {
-    const opIndex = trimmed.indexOf(` ${op}`)
-    if (opIndex === -1) continue
-
-    const property = trimmed.slice(0, opIndex).trim()
-    const afterOp = trimmed.slice(opIndex + op.length + 1).trim()
-
-    // Operators that don't need values
-    if (['isEmpty', 'isNotEmpty', 'isChecked', 'isUnchecked'].includes(op)) {
-      return { property, operator: op, value: null }
-    }
-
-    // Parse the value
-    const value = parseValue(afterOp)
-    return { property, operator: op, value }
-  }
-
-  return null
+  const cached = parseExpressionCached(expr)
+  return cached ? { ...cached } : null
 }
 
 /**
@@ -272,6 +299,218 @@ export function serializeCondition(condition: ParsedCondition): string {
 // Filter Evaluation
 // ============================================================================
 
+export type CompiledFilter = (note: NoteWithProperties) => boolean
+
+const compiledStringFilterCache = new Map<string, CompiledFilter>()
+
+function getPropertyGetter(property: string): (note: NoteWithProperties) => unknown {
+  switch (property) {
+    case 'title':
+      return (note) => note.title
+    case 'folder':
+      return (note) => note.folder
+    case 'tags':
+      return (note) => note.tags
+    case 'created':
+      return (note) => note.created
+    case 'modified':
+      return (note) => note.modified
+    case 'wordCount':
+      return (note) => note.wordCount
+    case 'emoji':
+      return (note) => note.emoji
+    case 'path':
+      return (note) => note.path
+    default:
+      return (note) => note.properties[property]
+  }
+}
+
+function compileEqualMatcher(expected: unknown): (actual: unknown) => boolean {
+  if (expected === '') return isEmpty
+
+  if (typeof expected === 'string') {
+    const isDateShaped = DATE_ONLY_REGEX.test(expected) || ISO_DATE_TIME_REGEX.test(expected)
+    const expectedLower = expected.toLowerCase()
+    if (!isDateShaped) {
+      return (actual) => typeof actual === 'string' && actual.toLowerCase() === expectedLower
+    }
+    return (actual) => {
+      const days = compareCalendarDays(actual, expected)
+      if (days !== null) return days === 0
+      if (typeof actual === 'string') return actual.toLowerCase() === expectedLower
+      return actual === expected
+    }
+  }
+
+  if (typeof expected === 'number') {
+    return (actual) => {
+      if (typeof actual === 'number') return actual === expected
+      if (typeof actual === 'string' && DATE_ONLY_REGEX.test(actual)) {
+        const days = compareCalendarDays(actual, expected)
+        if (days !== null) return days === 0
+      }
+      return false
+    }
+  }
+
+  return (actual) => isEqual(actual, expected)
+}
+
+function compileCondition(condition: ParsedCondition): CompiledFilter {
+  const { property, operator, value: expected } = condition
+  const getValue = getPropertyGetter(property)
+
+  switch (operator) {
+    case '==': {
+      const match = compileEqualMatcher(expected)
+      return (note) => match(getValue(note))
+    }
+    case '!=': {
+      const match = compileEqualMatcher(expected)
+      return (note) => !match(getValue(note))
+    }
+    case '>':
+    case '>=':
+    case '<':
+    case '<=': {
+      const numExpected = toNumber(expected)
+      const cmp = (actual: unknown): number => {
+        if (numExpected !== null) {
+          const numActual = typeof actual === 'number' ? actual : toNumber(actual)
+          if (numActual !== null) return numActual - numExpected
+        }
+        return compareDates(actual, expected)
+      }
+      if (operator === '>') return (note) => cmp(getValue(note)) > 0
+      if (operator === '>=') return (note) => cmp(getValue(note)) >= 0
+      if (operator === '<') return (note) => cmp(getValue(note)) < 0
+      return (note) => cmp(getValue(note)) <= 0
+    }
+    case 'before':
+      return (note) => compareDates(getValue(note), expected) < 0
+    case 'after':
+      return (note) => compareDates(getValue(note), expected) > 0
+    case 'contains':
+    case 'notContains': {
+      const expectedStr = stringifyUnknown(expected).toLowerCase()
+      const hasExpected = expected != null
+      const match = (actual: unknown): boolean => {
+        if (Array.isArray(actual)) {
+          for (let i = 0; i < actual.length; i++) {
+            if (stringifyUnknown(actual[i]).toLowerCase() === expectedStr) return true
+          }
+          return false
+        }
+        if (typeof actual === 'string' && hasExpected) {
+          return actual.toLowerCase().includes(expectedStr)
+        }
+        return false
+      }
+      return operator === 'contains'
+        ? (note) => match(getValue(note))
+        : (note) => !match(getValue(note))
+    }
+    case 'startsWith': {
+      if (expected == null) return () => false
+      const expectedStr = stringifyUnknown(expected).toLowerCase()
+      return (note) => {
+        const actual = getValue(note)
+        return typeof actual === 'string' && actual.toLowerCase().startsWith(expectedStr)
+      }
+    }
+    case 'endsWith': {
+      if (expected == null) return () => false
+      const expectedStr = stringifyUnknown(expected).toLowerCase()
+      return (note) => {
+        const actual = getValue(note)
+        return typeof actual === 'string' && actual.toLowerCase().endsWith(expectedStr)
+      }
+    }
+    case 'isEmpty':
+      return (note) => isEmpty(getValue(note))
+    case 'isNotEmpty':
+      return (note) => !isEmpty(getValue(note))
+    case 'isChecked':
+      return (note) => getValue(note) === true
+    case 'isUnchecked':
+      return (note) => {
+        const actual = getValue(note)
+        return actual === false || actual === null || actual === undefined
+      }
+    default:
+      log.warn('Unknown operator:', operator)
+      return () => true
+  }
+}
+
+function getCompiledStringFilter(expr: string): CompiledFilter {
+  const cached = compiledStringFilterCache.get(expr)
+  if (cached) return cached
+
+  const parsed = parseExpressionCached(expr)
+  if (!parsed) {
+    log.warn('Failed to parse expression:', expr)
+    return () => true
+  }
+
+  const compiled = compileCondition(parsed)
+  if (compiledStringFilterCache.size >= MAX_CACHE_SIZE) {
+    const oldestKey = compiledStringFilterCache.keys().next().value
+    if (oldestKey !== undefined) {
+      compiledStringFilterCache.delete(oldestKey)
+    }
+  }
+  compiledStringFilterCache.set(expr, compiled)
+  return compiled
+}
+
+/**
+ * Compile a filter expression once into a reusable note predicate.
+ * Avoids re-parsing expression strings and re-lowering expected values on every note.
+ */
+export function compileFilter(filter: FilterExpression | undefined | null): CompiledFilter {
+  if (!filter) {
+    return () => true
+  }
+
+  if (typeof filter === 'string') {
+    return getCompiledStringFilter(filter)
+  }
+
+  if ('and' in filter) {
+    const subFilters = filter.and.map((sub) => compileFilter(sub))
+    if (subFilters.length === 0) return () => true
+    if (subFilters.length === 1) return subFilters[0]
+    return (note) => {
+      for (let i = 0; i < subFilters.length; i++) {
+        if (!subFilters[i](note)) return false
+      }
+      return true
+    }
+  }
+
+  if ('or' in filter) {
+    const subFilters = filter.or.map((sub) => compileFilter(sub))
+    if (subFilters.length === 0) return () => false
+    if (subFilters.length === 1) return subFilters[0]
+    return (note) => {
+      for (let i = 0; i < subFilters.length; i++) {
+        if (subFilters[i](note)) return true
+      }
+      return false
+    }
+  }
+
+  if ('not' in filter) {
+    const subFilter = compileFilter(filter.not)
+    return (note) => !subFilter(note)
+  }
+
+  log.warn('Unknown filter type:', filter)
+  return () => true
+}
+
 /**
  * Evaluate a filter expression against a note.
  *
@@ -285,24 +524,27 @@ export function evaluateFilter(note: NoteWithProperties, filter: FilterExpressio
     return true
   }
 
-  // Simple string expression
+  // Simple string expression (uses bounded compiled predicate cache)
   if (typeof filter === 'string') {
-    const parsed = parseExpression(filter)
-    if (!parsed) {
-      log.warn('Failed to parse expression:', filter)
-      return true // Invalid filter matches all
-    }
-    return evaluateCondition(note, parsed)
+    return getCompiledStringFilter(filter)(note)
   }
 
   // AND group
   if ('and' in filter) {
-    return filter.and.every((subFilter) => evaluateFilter(note, subFilter))
+    const list = filter.and
+    for (let i = 0; i < list.length; i++) {
+      if (!evaluateFilter(note, list[i])) return false
+    }
+    return true
   }
 
   // OR group
   if ('or' in filter) {
-    return filter.or.some((subFilter) => evaluateFilter(note, subFilter))
+    const list = filter.or
+    for (let i = 0; i < list.length; i++) {
+      if (evaluateFilter(note, list[i])) return true
+    }
+    return false
   }
 
   // NOT
@@ -313,103 +555,6 @@ export function evaluateFilter(note: NoteWithProperties, filter: FilterExpressio
   // Unknown filter type
   log.warn('Unknown filter type:', filter)
   return true
-}
-
-/**
- * Evaluate a single condition against a note.
- */
-function evaluateCondition(note: NoteWithProperties, condition: ParsedCondition): boolean {
-  const { property, operator, value } = condition
-
-  // Get the actual value from the note
-  const noteValue = getNotePropertyValue(note, property)
-
-  // Evaluate based on operator
-  return evaluateOperator(noteValue, operator, value)
-}
-
-/**
- * Get a property value from a note, handling built-in and custom properties.
- */
-function getNotePropertyValue(note: NoteWithProperties, property: string): unknown {
-  // Built-in properties
-  switch (property) {
-    case 'title':
-      return note.title
-    case 'folder':
-      return note.folder
-    case 'tags':
-      return note.tags
-    case 'created':
-      return note.created
-    case 'modified':
-      return note.modified
-    case 'wordCount':
-      return note.wordCount
-    case 'emoji':
-      return note.emoji
-    case 'path':
-      return note.path
-    default:
-      // Custom property
-      return note.properties[property]
-  }
-}
-
-/**
- * Evaluate an operator against actual and expected values.
- * All string comparisons are case-insensitive.
- */
-function evaluateOperator(actual: unknown, operator: string, expected: unknown): boolean {
-  switch (operator) {
-    // Equality
-    case '==':
-      return isEqual(actual, expected)
-    case '!=':
-      return !isEqual(actual, expected)
-
-    // Comparison (numbers and dates)
-    case '>':
-      return compareValues(actual, expected) > 0
-    case '>=':
-      return compareValues(actual, expected) >= 0
-    case '<':
-      return compareValues(actual, expected) < 0
-    case '<=':
-      return compareValues(actual, expected) <= 0
-
-    // Date-specific
-    case 'before':
-      return compareDates(actual, expected) < 0
-    case 'after':
-      return compareDates(actual, expected) > 0
-
-    // String operations (case-insensitive)
-    case 'contains':
-      return containsValue(actual, expected)
-    case 'notContains':
-      return !containsValue(actual, expected)
-    case 'startsWith':
-      return startsWithValue(actual, expected)
-    case 'endsWith':
-      return endsWithValue(actual, expected)
-
-    // Empty checks
-    case 'isEmpty':
-      return isEmpty(actual)
-    case 'isNotEmpty':
-      return !isEmpty(actual)
-
-    // Checkbox
-    case 'isChecked':
-      return actual === true
-    case 'isUnchecked':
-      return actual === false || actual === null || actual === undefined
-
-    default:
-      log.warn('Unknown operator:', operator)
-      return true
-  }
 }
 
 // ============================================================================
@@ -427,56 +572,6 @@ function isEqual(actual: unknown, expected: unknown): boolean {
     return actual.toLowerCase() === expected.toLowerCase()
   }
   return actual === expected
-}
-
-/**
- * Compare values for ordering (numbers, dates).
- */
-function compareValues(actual: unknown, expected: unknown): number {
-  const numActual = toNumber(actual)
-  const numExpected = toNumber(expected)
-
-  if (numActual !== null && numExpected !== null) {
-    return numActual - numExpected
-  }
-
-  // Try date comparison
-  return compareDates(actual, expected)
-}
-
-/**
- * Check if actual contains expected (case-insensitive).
- * Works for strings and arrays.
- */
-function containsValue(actual: unknown, expected: unknown): boolean {
-  // Array contains
-  if (Array.isArray(actual)) {
-    const expectedStr = stringifyUnknown(expected).toLowerCase()
-    return actual.some((item) => stringifyUnknown(item).toLowerCase() === expectedStr)
-  }
-
-  // String contains
-  if (typeof actual === 'string' && expected != null) {
-    return actual.toLowerCase().includes(stringifyUnknown(expected).toLowerCase())
-  }
-
-  return false
-}
-
-/**
- * Check if string starts with value (case-insensitive).
- */
-function startsWithValue(actual: unknown, expected: unknown): boolean {
-  if (typeof actual !== 'string' || expected == null) return false
-  return actual.toLowerCase().startsWith(stringifyUnknown(expected).toLowerCase())
-}
-
-/**
- * Check if string ends with value (case-insensitive).
- */
-function endsWithValue(actual: unknown, expected: unknown): boolean {
-  if (typeof actual !== 'string' || expected == null) return false
-  return actual.toLowerCase().endsWith(stringifyUnknown(expected).toLowerCase())
 }
 
 /**
@@ -566,6 +661,7 @@ export function combineFiltersOr(filters: FilterExpression[]): FilterExpression 
 }
 
 export default {
+  compileFilter,
   evaluateFilter,
   parseExpression,
   serializeCondition,

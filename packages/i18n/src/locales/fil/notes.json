@@ -2256,6 +2256,9 @@
       "writing": "Sumusulat…",
       "writtenBy": "Isinulat ni {agent}",
       "retry": "Nabigo ang huling takbo · Subukan ulit",
+      "pausedFailures": "Naka-pause dahil sa paulit-ulit na error · Ipagpatuloy",
+      "pausedRateLimit": "Naka-pause (naabot ang limit ng agent) · Ipagpatuloy",
+      "pausedBudget": "Naka-pause (naabot ang limit ng batch) · Ipagpatuloy",
       "captionOff": "I-on ang Ibuod ang mahahabang tala sa Mga setting → AI",
       "captionNoAgent": "Walang nakakonektang agent · Mga setting → AI",
       "unknownAgent": "AI"

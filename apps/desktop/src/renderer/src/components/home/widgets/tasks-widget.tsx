@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useCallback, useMemo } from 'react'
-import { useTaskWorkspaceData, useTaskWorkspaceMutations } from '@/features/tasks/use-task-queries'
+import { useSharedTaskWorkspaceData, useTasksOptional } from '@/contexts/tasks'
+import { useTaskWorkspaceMutations } from '@/features/tasks/use-task-queries'
 import {
   arrangeWidgetRows,
   selectTasksForWidget,
@@ -27,8 +28,10 @@ import { useT } from '@memry/i18n/renderer'
 export function TasksWidget({ config, size }: WidgetComponentProps): React.JSX.Element {
   const { t } = useT('common')
   const limit = size === 'L' ? 12 : size === 'M' ? 6 : 3
-  const { tasks, projects, isLoading, error } = useTaskWorkspaceData({ enabled: true })
-  const { updateTask } = useTaskWorkspaceMutations()
+  const { tasks, projects, isLoading, error } = useSharedTaskWorkspaceData()
+  const tasksContext = useTasksOptional()
+  const fallbackMutations = useTaskWorkspaceMutations()
+  const updateTask = tasksContext?.updateTask ?? fallbackMutations.updateTask
   const { openTab } = useTabActions()
   const { savedFilters } = useSavedFilters()
 

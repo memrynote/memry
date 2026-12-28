@@ -8,7 +8,7 @@
  * open popover and took the caret out of the textarea with it.
  */
 
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -16,7 +16,7 @@ vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({ t: (key: string) => key.split('.').at(-1) ?? key })
 }))
 
-import { MathBlockRenderer, getMathSlashMenuItem } from './math-block'
+import { MathBlockRenderer, getMathSlashMenuItem, resetKatexLoaderForTests } from './math-block'
 
 function editorDouble() {
   const block = { props: { latex: '' } }
@@ -28,8 +28,9 @@ function editorDouble() {
 }
 
 describe('MathBlockRenderer', () => {
-  it('renders the formula rather than its source', () => {
-    // #given a block holding valid LaTeX
+  it('renders the formula rather than its source (lazy-loads KaTeX on first mount)', async () => {
+    // #given a block holding valid LaTeX with cold KaTeX loader
+    resetKatexLoaderForTests()
     const editor = editorDouble()
 
     // #when
@@ -37,9 +38,8 @@ describe('MathBlockRenderer', () => {
       <MathBlockRenderer block={{ props: { latex: 'E = mc^2' } }} editor={editor} />
     )
 
-    // #then KaTeX typeset it, and the accessible form is MathML rather than
-    // the `^` the author typed
-    expect(container.querySelector('.katex')).not.toBeNull()
+    // #then KaTeX loads dynamically and typesets MathML rather than raw source
+    await waitFor(() => expect(container.querySelector('.katex')).not.toBeNull())
     expect(container.querySelector('math')).not.toBeNull()
   })
 
@@ -53,7 +53,7 @@ describe('MathBlockRenderer', () => {
     expect(container.firstElementChild).toHaveClass('w-full', 'min-w-0')
   })
 
-  it('shows the parse error for LaTeX it cannot render', () => {
+  it('shows the parse error for LaTeX it cannot render', async () => {
     // #given a control sequence KaTeX does not know. Its own fallback prints
     // the source in red, which reads as a rendered formula that is merely
     // coloured — so the block presents the failure itself.
@@ -65,8 +65,8 @@ describe('MathBlockRenderer', () => {
     )
 
     // #then
+    await waitFor(() => expect(screen.getByText(/Undefined control sequence/)).toBeInTheDocument())
     expect(container.querySelector('.katex')).toBeNull()
-    expect(screen.getByText(/Undefined control sequence/)).toBeInTheDocument()
   })
 
   it('offers the empty prompt when there is no source yet', () => {

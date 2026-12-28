@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">Всё, о чём вы думаете, в одном тихом месте.</string>
+    <string name="onboarding_welcome_detail">Заметки, задачи и журналы, которые остаются вашими. Аккаунт не нужен — начните писать на этом устройстве.</string>
+    <string name="onboarding_welcome_get_started">Начать</string>
+    <string name="onboarding_welcome_continue">Продолжить</string>
+    <string name="onboarding_welcome_sign_in">Уже есть аккаунт? Войти</string>
+    <string name="onboarding_welcome_open_source">У Memry открытый исходный код. Читайте его в любое время.</string>
+    <string name="onboarding_trust_title">Как Memry сохраняет конфиденциальность</string>
+    <string name="onboarding_trust_detail">Три вещи, которые стоит знать перед началом.</string>
+    <string name="onboarding_fact_encrypted_title">Шифруется до отправки</string>
+    <string name="onboarding_fact_encrypted_detail">Ваш ключ никогда не попадает на наши серверы, поэтому мы не можем прочитать ни одной заметки.</string>
+    <string name="onboarding_fact_offline_title">Работает без сети</string>
+    <string name="onboarding_fact_offline_detail">Всё сначала сохраняется на этом устройстве. Синхронизация догонит, когда вы снова будете онлайн.</string>
+    <string name="onboarding_fact_sync_title">Синхронизация, когда она нужна</string>
+    <string name="onboarding_fact_sync_detail">Добавьте аккаунт в любой момент, чтобы все устройства были в синхроне.</string>
+    <string name="onboarding_choice_title">С чего хотите начать?</string>
+    <string name="onboarding_choice_detail">Начните бесплатно на этом устройстве или подключите уже имеющееся хранилище.</string>
+    <string name="onboarding_choice_local_title">Начать на этом устройстве</string>
+    <string name="onboarding_choice_free_badge">БЕСПЛАТНО</string>
+    <string name="onboarding_choice_local_detail">Без аккаунта и email. Ваши заметки остаются здесь.</string>
+    <string name="onboarding_choice_sync_title">Войти и синхронизировать</string>
+    <string name="onboarding_choice_sync_detail">Продолжайте с того места, где остановились на других устройствах. Сквозное шифрование.</string>
+    <string name="onboarding_choice_start_writing">Начать писать</string>
+    <string name="onboarding_choice_continue">Продолжить</string>
+    <string name="onboarding_choice_footnote">Синхронизацию можно включить позже в Настройках — ничего не потеряется.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

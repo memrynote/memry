@@ -178,6 +178,8 @@ impl InboxJobs {
             "inbox-jobs",
             Arc::new(move |open, cancel| run::run(&jobs, &owner, open, cancel)),
         );
+        let closing = Arc::clone(self);
+        session.on_close("inbox-jobs", Arc::new(move |_| closing.wake_runner()));
     }
 
     /// `queueInbox*Job`: the capture's job of `job_type`, due now, and the runner woken. The

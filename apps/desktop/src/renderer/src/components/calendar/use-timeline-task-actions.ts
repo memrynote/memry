@@ -46,14 +46,26 @@ export function useTimelineTaskActions(): TimelineTaskActions {
   const { registerUndo, removeUndoEntry } = useUndoTracker()
   const tasks = context?.tasks ?? NO_TASKS
   const projects = context?.projects ?? NO_PROJECTS
+  const addTask = context?.addTask
   const updateTask = context?.updateTask
+  const deleteTask = context?.deleteTask
 
-  const undoable = useUndoableTaskActions({
+  const handleAddTask = useCallback((task: Task): void => void addTask?.(task), [addTask])
+  const handleUpdateTask = useCallback(
+    (taskId: string, updates: Partial<Task>): void => void updateTask?.(taskId, updates),
+    [updateTask]
+  )
+  const handleDeleteTask = useCallback(
+    (taskId: string, subtasks?: 'promote') => deleteTask?.(taskId, subtasks),
+    [deleteTask]
+  )
+
+  const { completeTask, uncompleteTask, updateTaskWithUndo } = useUndoableTaskActions({
     tasks,
     projects,
-    addTask: (task) => void context?.addTask(task),
-    updateTask: (taskId, updates) => void updateTask?.(taskId, updates),
-    deleteTask: (taskId, subtasks) => context?.deleteTask(taskId, subtasks),
+    addTask: handleAddTask,
+    updateTask: handleUpdateTask,
+    deleteTask: handleDeleteTask,
     registerUndo,
     removeUndoEntry
   })
@@ -83,9 +95,9 @@ export function useTimelineTaskActions(): TimelineTaskActions {
 
   const moveToProject = useCallback(
     (taskId: string, projectId: string): void => {
-      undoable.updateTaskWithUndo(taskId, { projectId })
+      updateTaskWithUndo(taskId, { projectId })
     },
-    [undoable]
+    [updateTaskWithUndo]
   )
 
   return useMemo(
@@ -93,18 +105,10 @@ export function useTimelineTaskActions(): TimelineTaskActions {
       tasks,
       projects,
       setDates: updateTask ? setDates : noop,
-      complete: undoable.completeTask,
-      uncomplete: undoable.uncompleteTask,
+      complete: completeTask,
+      uncomplete: uncompleteTask,
       moveToProject
     }),
-    [
-      tasks,
-      projects,
-      updateTask,
-      setDates,
-      undoable.completeTask,
-      undoable.uncompleteTask,
-      moveToProject
-    ]
+    [tasks, projects, updateTask, setDates, completeTask, uncompleteTask, moveToProject]
   )
 }

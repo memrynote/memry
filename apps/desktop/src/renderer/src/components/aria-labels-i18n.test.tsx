@@ -37,7 +37,8 @@ vi.mock('@/components/tasks/interactive-project-badge', () => ({
   InteractiveProjectBadge: () => <span />
 }))
 vi.mock('@/contexts/tabs', () => ({
-  useTabs: () => ({ setActiveTab: vi.fn(), closeTab: vi.fn() })
+  useTabs: () => ({ setActiveTab: vi.fn(), closeTab: vi.fn() }),
+  useTabActions: () => ({ setActiveTab: vi.fn(), closeTab: vi.fn() })
 }))
 vi.mock('@/lib/render-note-icon', () => ({
   NoteIconDisplay: ({ value }: { value: string }) => <span>{value}</span>

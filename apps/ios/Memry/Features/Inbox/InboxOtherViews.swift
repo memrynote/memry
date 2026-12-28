@@ -169,7 +169,7 @@ struct InboxArchivedView<Header: View>: View {
     var body: some View {
         @Bindable var store = store
         let now = store.clock()
-        let groups = InboxPeriod.group(store.archivedByRecency, now: now, by: InboxStore.archivedAt)
+        let groups = store.groupedArchivedItems(now: now)
         List {
             Group {
                 header().inboxHeaderRow()

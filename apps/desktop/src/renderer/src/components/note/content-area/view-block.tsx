@@ -1,13 +1,9 @@
 import { foldTag } from '@memry/shared/tag-fold'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { insertOrUpdateBlockForSlashMenu } from '@blocknote/core'
-import { createReactBlockSpec } from '@blocknote/react'
 import { useQueryClient } from '@tanstack/react-query'
-import { memryCodeBlockOptions } from '@memry/editor-schema/code-block'
 import {
   VIEW_BLOCK_LANGUAGE,
   parseViewBlockDefinition,
-  serializeViewBlockDefinition,
   updateViewBlockDefinition,
   viewBlockScope,
   type ParsedViewBlock,
@@ -16,7 +12,6 @@ import {
 } from '@memry/shared/view-block'
 import { DEFAULT_COLUMNS, type ViewScope } from '@memry/contracts/folder-view-api'
 import { useT } from '@memry/i18n/renderer'
-import { toast } from 'sonner'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,15 +33,13 @@ import { useFolderView, type NoteWithProperties } from '@/hooks/use-folder-view'
 import { notesKeys, useNoteTagsQuery } from '@/hooks/use-notes-query'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { getViewDisplayName } from '@/lib/contract-display-names'
-import { evaluateFilter, isFilterEmpty } from '@/lib/filter-evaluator'
-import { extractErrorMessage } from '@/lib/ipc-error'
+import { compileFilter, isFilterEmpty } from '@/lib/filter-evaluator'
 import { sidebarItemForRow } from '@/lib/folder-row-navigation'
 import { Check, ChevronDown } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
 import { sortNotes } from '@/lib/sort-notes'
-import type { EditorSchema } from './editor-schema'
-import { createUntitledViewFolder } from './new-view-folder'
 import { usePortalKeysPlugin, type PortalKeysEditor } from './portal/portal-keys-plugin'
+import { freshChartBlocks, freshViewBlocks, freshViewFolders } from './view-block-spec'
 import { JournalChartBody, ViewBlockChartArea } from './view-block-chart'
 import {
   NewNoteButton,
@@ -58,6 +51,15 @@ import {
   type DefinitionPatch,
   type ViewBlockBodyProps
 } from './view-block-parts'
+
+export {
+  STARTER_CHART_DEFINITION,
+  STARTER_VIEW_DEFINITION,
+  createViewBlockSpec,
+  getChartSlashMenuItem,
+  getNewViewSlashMenuItem,
+  getViewSlashMenuItem
+} from './view-block-spec'
 
 const log = createLogger('ViewBlock')
 
@@ -78,33 +80,6 @@ const log = createLogger('ViewBlock')
 
 /** Rows a view block will page through before it stops asking for more. */
 const MAX_ROWS_SCANNED = 2000
-
-/** What `/view` starts from: the notes touched most recently, a list of ten. */
-export const STARTER_VIEW_DEFINITION: ViewBlockDefinition = {
-  source: { kind: 'vault' },
-  layout: 'list',
-  order: [{ property: 'modified', direction: 'desc' }],
-  limit: 10
-}
-
-/** What `/chart` starts from: the journal, with the property still to pick. */
-export const STARTER_CHART_DEFINITION: ViewBlockDefinition = {
-  source: { kind: 'journal' },
-  layout: 'chart',
-  chart: {}
-}
-
-/** Blocks this window just inserted with `/view`; they open with the source menu up. */
-const freshViewBlocks = new Set<string>()
-
-/** Blocks this window just inserted with `/chart`; they open with the chart settings up. */
-const freshChartBlocks = new Set<string>()
-
-/**
- * Blocks this window just inserted with `/new view`. Their folder is new, and
- * main announces no folder creates, so the block refreshes the folder list.
- */
-const freshViewFolders = new Set<string>()
 
 type TablePropertyTypes = NonNullable<React.ComponentProps<typeof FolderTableView>['propertyTypes']>
 
@@ -144,7 +119,8 @@ function applyDefinition(
   const filters = definition.filters
   if (filters && !isFilterEmpty(filters)) {
     try {
-      matched = matched.filter((note) => evaluateFilter(note, filters))
+      const matchesFilter = compileFilter(filters)
+      matched = matched.filter(matchesFilter)
     } catch (err) {
       log.warn('View block filter failed; showing unfiltered rows', err)
     }
@@ -494,14 +470,13 @@ function problemMessage(parsed: ParsedViewBlock, t: (key: string) => string): st
   return t('editor.viewBlock.unreadable')
 }
 
-export function ViewBlockRenderer({
+/** Inner interactive frame rendered lazily inside `createViewBlockSpec`. */
+export function ViewBlockContent({
   block,
-  editor,
-  contentRef
+  editor
 }: {
   block: ViewBlockNode
   editor: ViewBlockEditor
-  contentRef: (node: HTMLElement | null) => void
 }): React.JSX.Element {
   const { t } = useT('notes')
   const text = viewBlockText(block.content)
@@ -535,8 +510,43 @@ export function ViewBlockRenderer({
     [editor, block.id, parsed]
   )
 
-  // A block whose language was changed out from under a live view (undo, a
-  // synced edit) is a plain code block again until the node view is rebuilt.
+  const definition = parsed.ok ? parsed.definition : null
+  const problem = problemMessage(parsed, t)
+
+  return (
+    <div ref={frameRef} contentEditable={false} data-marquee-ignore="">
+      {definition ? (
+        <ViewBlockBody
+          definition={definition}
+          editable={editable}
+          onChange={write}
+          sourceMenuOpen={sourceMenuOpen}
+          chartSettingsOpen={chartSettingsOpen}
+        />
+      ) : (
+        <div className="flex items-center gap-1 pb-1.5">
+          <SourcePicker
+            source={null}
+            disabled={!editable}
+            defaultOpen={sourceMenuOpen}
+            onChange={(source) => write(sourcePatch(source))}
+          />
+        </div>
+      )}
+      {problem ? <ViewBlockNotice body={problem} destructive /> : null}
+    </div>
+  )
+}
+
+export function ViewBlockRenderer({
+  block,
+  editor,
+  contentRef
+}: {
+  block: ViewBlockNode
+  editor: ViewBlockEditor
+  contentRef: (node: HTMLElement | null) => void
+}): React.JSX.Element {
   if (block.props.language !== VIEW_BLOCK_LANGUAGE) {
     return (
       <pre>
@@ -545,156 +555,12 @@ export function ViewBlockRenderer({
     )
   }
 
-  const definition = parsed.ok ? parsed.definition : null
-  const problem = problemMessage(parsed, t)
-
   return (
     <div className="memry-view-block my-1 w-full" data-memry-view="">
-      <div ref={frameRef} contentEditable={false} data-marquee-ignore="">
-        {definition ? (
-          <ViewBlockBody
-            definition={definition}
-            editable={editable}
-            onChange={write}
-            sourceMenuOpen={sourceMenuOpen}
-            chartSettingsOpen={chartSettingsOpen}
-          />
-        ) : (
-          <div className="flex items-center gap-1 pb-1.5">
-            <SourcePicker
-              source={null}
-              disabled={!editable}
-              defaultOpen={sourceMenuOpen}
-              onChange={(source) => write(sourcePatch(source))}
-            />
-          </div>
-        )}
-        {problem ? <ViewBlockNotice body={problem} destructive /> : null}
-      </div>
+      <ViewBlockContent block={block} editor={editor} />
       <pre hidden>
         <code ref={contentRef} />
       </pre>
     </div>
   )
-}
-
-/**
- * The spec whose render `codeBlockViews` routes `memry-view` code blocks to
- * (`editor-schema.ts` takes `.implementation.render` from it).
- *
- * The config is the code block's own — same type, same `language` prop — so
- * BlockNote's React wrapper stamps the same `data-content-type` and
- * `data-language` a plain code block gets. Only the render is used; the node,
- * its parse rules and its `toExternalHTML` stay the code block's.
- */
-export const createViewBlockSpec = createReactBlockSpec(
-  {
-    type: 'codeBlock' as const,
-    propSchema: {
-      language: { default: memryCodeBlockOptions.defaultLanguage ?? 'text' }
-    },
-    content: 'plain' as const
-  },
-  {
-    render: (props) => (
-      <ViewBlockRenderer block={props.block} editor={props.editor} contentRef={props.contentRef} />
-    )
-  }
-)
-
-/**
- * Insert a view block for `definition` and move the caret past it. Left
- * inside, the next keystroke would land in the definition's JSON rather than
- * in the note.
- */
-function insertViewBlock(
-  editor: EditorSchema['BlockNoteEditor'],
-  definition: ViewBlockDefinition,
-  fresh: Set<string>
-): void {
-  const inserted = insertOrUpdateBlockForSlashMenu(editor, {
-    type: 'codeBlock',
-    props: { language: VIEW_BLOCK_LANGUAGE },
-    content: serializeViewBlockDefinition({ ...definition })
-  })
-  fresh.add(inserted.id)
-  const next = editor.getNextBlock(inserted.id)
-  const nextIsEmptyParagraph =
-    next?.type === 'paragraph' && Array.isArray(next.content) && next.content.length === 0
-  const target =
-    next && nextIsEmptyParagraph
-      ? next
-      : editor.insertBlocks([{ type: 'paragraph' }], inserted.id, 'after')[0]
-  editor.setTextCursorPosition(target, 'start')
-}
-
-/**
- * `/view`: a view block listing the ten notes touched most recently, with its
- * source menu open so the reader can point it somewhere else at once.
- */
-export function getViewSlashMenuItem(
-  editor: EditorSchema['BlockNoteEditor'],
-  labels: { title: string; group: string; subtext: string }
-) {
-  return {
-    title: labels.title,
-    onItemClick: () => insertViewBlock(editor, STARTER_VIEW_DEFINITION, freshViewBlocks),
-    aliases: ['view', 'query', 'base', 'database', 'saved view', 'embed view'],
-    group: labels.group,
-    subtext: labels.subtext
-  }
-}
-
-/**
- * `/new view`: an `Untitled View` folder beside the note, and a view block over
- * it. Notes made from the block's "New note" land in that folder, so the view
- * organizes itself.
- */
-export function getNewViewSlashMenuItem(
-  editor: EditorSchema['BlockNoteEditor'],
-  labels: { title: string; group: string; subtext: string; failed: string },
-  getNotePath: () => Promise<string | undefined>
-) {
-  const insert = async (): Promise<void> => {
-    try {
-      const path = await createUntitledViewFolder(await getNotePath(), labels.failed)
-      insertViewBlock(
-        editor,
-        {
-          source: { kind: 'folder', path },
-          layout: 'list',
-          order: [{ property: 'modified', direction: 'desc' }]
-        },
-        freshViewFolders
-      )
-    } catch (err) {
-      log.error('Failed to create the folder for a new view', err)
-      toast.error(extractErrorMessage(err, labels.failed))
-    }
-  }
-  return {
-    title: labels.title,
-    onItemClick: () => void insert(),
-    aliases: ['new view', 'new database', 'inline database', 'collection', 'new folder view'],
-    group: labels.group,
-    subtext: labels.subtext
-  }
-}
-
-/**
- * `/chart`: a chart over the journal with its settings open, so the first
- * thing the reader does is pick the property to plot. The same view block as
- * `/view`, in its chart layout.
- */
-export function getChartSlashMenuItem(
-  editor: EditorSchema['BlockNoteEditor'],
-  labels: { title: string; group: string; subtext: string }
-) {
-  return {
-    title: labels.title,
-    onItemClick: () => insertViewBlock(editor, STARTER_CHART_DEFINITION, freshChartBlocks),
-    aliases: ['chart', 'graph', 'plot', 'heatmap', 'tracker', 'habit', 'trend'],
-    group: labels.group,
-    subtext: labels.subtext
-  }
 }

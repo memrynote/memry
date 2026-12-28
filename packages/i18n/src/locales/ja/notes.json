@@ -2256,6 +2256,9 @@
       "writing": "作成中…",
       "writtenBy": "{agent} が作成",
       "retry": "前回の実行に失敗しました · 再試行",
+      "pausedFailures": "エラーが続いたため一時停止中 · 再開",
+      "pausedRateLimit": "一時停止中（エージェント上限） · 再開",
+      "pausedBudget": "一時停止中（バッチ上限） · 再開",
       "captionOff": "設定 → AI で「長いノートを要約」をオンにしてください",
       "captionNoAgent": "エージェント未接続 · 設定 → AI",
       "unknownAgent": "AI"

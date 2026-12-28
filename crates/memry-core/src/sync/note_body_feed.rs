@@ -45,7 +45,10 @@ use super::crdt_wire::read_update_page;
 use super::crypto_batch::off_runtime;
 use super::first_sync_store::{read_meta, write_meta};
 use super::outbox;
-use super::store::{self, RECORD_CURSOR_SCOPE};
+use super::store::{self, BARE_TOMBSTONE_ITEM_TYPE, RECORD_CURSOR_SCOPE};
+
+mod snapshot_batch;
+use snapshot_batch::{BatchPrefetch, fetch_snapshot, prefetch_snapshots};
 
 /// The feed-only token a client adds to `X-Memry-Sync-Types` (§5.3).
 pub const NOTE_BODY_SYNC_TYPE: &str = "note_body";
@@ -127,7 +130,13 @@ pub(super) async fn fetch(
         left: FETCHES_PER_PAGE,
         stopped: false,
     };
-    for entry in entries.unwrap_or_default() {
+    let entries_slice = entries.unwrap_or_default();
+    let mut prefetched =
+        match prefetch_snapshots(client, entries_slice, dropped, held, &mut fetches).await {
+            BatchPrefetch::Resolved(map) => Some(map),
+            BatchPrefetch::Unsupported => None,
+        };
+    for entry in entries_slice {
         let Some(doc_id) = entry.get("noteId").and_then(Json::as_str) else {
             continue;
         };
@@ -151,7 +160,13 @@ pub(super) async fn fetch(
                 {
                     continue;
                 }
-                if fetches.spend() {
+                if let Some(map) = prefetched.as_mut() {
+                    match map.remove(doc_id) {
+                        Some(batch_entry) => batch_entry.into_fetched(doc_id),
+                        // Duplicate snapshot ref for the same doc already landed above.
+                        None => continue,
+                    }
+                } else if fetches.spend() {
                     fetch_snapshot(client, doc_id).await
                 } else {
                     Fetched::Owed
@@ -177,14 +192,14 @@ const FETCHES_PER_PAGE: usize = 16;
 
 /// A page's request budget: [`FETCHES_PER_PAGE`] GETs, and none after a
 /// failure that stops the page.
-struct PageFetches {
-    left: usize,
-    stopped: bool,
+pub(super) struct PageFetches {
+    pub(super) left: usize,
+    pub(super) stopped: bool,
 }
 
 impl PageFetches {
     /// Takes one GET from the budget, or answers that none may be sent.
-    fn spend(&mut self) -> bool {
+    pub(super) fn spend(&mut self) -> bool {
         if self.stopped || self.left == 0 {
             return false;
         }
@@ -194,7 +209,7 @@ impl PageFetches {
 }
 
 /// One entry's outcome.
-enum Fetched {
+pub(super) enum Fetched {
     Landed(Landing),
     /// Anything that did not yield a parsed body, including a ref the server
     /// pruned (§7.17.2).
@@ -205,7 +220,7 @@ enum Fetched {
 }
 
 /// A request's failure, read for the answers that end the page's requests.
-fn failed_fetch(error: &ApiError) -> Fetched {
+pub(super) fn failed_fetch(error: &ApiError) -> Fetched {
     match error {
         // `HttpClient::send` already refreshed once and replayed a 401 on a
         // session request, as Electron's `withAuthRetry` does.
@@ -264,42 +279,9 @@ async fn fetch_update(
     })
 }
 
-/// A snapshot entry is always a ref: `GET /sync/crdt/snapshot/:id`, which may
-/// answer a newer snapshot than the entry names (§7.17.1).
-async fn fetch_snapshot(client: &FeedClient<'_>, doc_id: &str) -> Fetched {
-    let request = (client.request)("GET", &format!("/sync/crdt/snapshot/{doc_id}"))
-        .retry(RetryPolicy::never());
-    let body: Json = match client.http.send_json(request).await {
-        Ok(body) => body,
-        Err(error) => return failed_fetch(&error),
-    };
-    let (Some(encoded), Some(sequence_num)) = (
-        body.get("snapshot").and_then(Json::as_str),
-        body.get("sequenceNum").and_then(Json::as_i64),
-    ) else {
-        return Fetched::Owed;
-    };
-    let signer = body
-        .get("signerDeviceId")
-        .and_then(Json::as_str)
-        .map(str::to_owned);
-    let Some(snapshot) = open(client, doc_id, signer, encoded.to_owned()).await else {
-        return Fetched::Owed;
-    };
-    Fetched::Landed(Landing::Snapshot {
-        doc_id: doc_id.to_owned(),
-        sequence_num,
-        revision: body
-            .get("revision")
-            .and_then(Json::as_str)
-            .map(str::to_owned),
-        snapshot,
-    })
-}
-
 /// Decodes, opens and **parses** one packed body, so nothing unparseable is
 /// ever stored. On `spawn_blocking` (#3534).
-async fn open(
+pub(super) async fn open(
     client: &FeedClient<'_>,
     doc_id: &str,
     signer: Option<String>,
@@ -533,7 +515,10 @@ pub fn covers_through(conn: &Connection, doc_id: &str) -> Result<Option<i64>, St
 }
 
 /// Every live document this device holds body state for: a body cursor, or a
-/// row in either namespace of the update log.
+/// row in either namespace of the update log. Brand-new local notes carrying
+/// `sync.fresh_body:<id>` with no server cursor, body state, or body push
+/// history have never existed on the server and are left out, matching
+/// `body_heal::owe_unread_documents`.
 fn documents_with_body_state(conn: &Connection) -> Result<Vec<String>, StorageError> {
     let mut statement = conn
         .prepare(
@@ -543,23 +528,41 @@ fn documents_with_body_state(conn: &Connection) -> Result<Vec<String>, StorageEr
              )
              WHERE id NOT LIKE 'local.%'
              UNION
-             SELECT substr(doc_id, 7) FROM yjs_updates WHERE doc_id LIKE 'local.%'
-             UNION
-             SELECT substr(doc_id, 7) FROM yjs_snapshots WHERE doc_id LIKE 'local.%'
+             SELECT id FROM (
+               SELECT substr(doc_id, 7) AS id FROM yjs_updates WHERE doc_id LIKE 'local.%'
+               UNION
+               SELECT substr(doc_id, 7) AS id FROM yjs_snapshots WHERE doc_id LIKE 'local.%'
+             ) AS local_only
+             WHERE NOT (
+               EXISTS (SELECT 1 FROM meta fm
+                        WHERE fm.key = 'sync.fresh_body:' || local_only.id)
+               AND NOT EXISTS (SELECT 1 FROM sync_items si
+                                WHERE si.item_type = 'note' AND si.item_id = local_only.id
+                                  AND si.server_cursor IS NOT NULL)
+               AND NOT EXISTS (SELECT 1 FROM sync_cursors c
+                                WHERE c.scope = 'crdt:' || local_only.id)
+               AND NOT EXISTS (SELECT 1 FROM yjs_updates u WHERE u.doc_id = local_only.id)
+               AND NOT EXISTS (SELECT 1 FROM yjs_snapshots s WHERE s.doc_id = local_only.id)
+               AND NOT EXISTS (SELECT 1 FROM note_body_sync nbs
+                                WHERE nbs.note_id = local_only.id
+                                  AND (nbs.last_sent_at IS NOT NULL
+                                       OR nbs.last_confirmed_at IS NOT NULL
+                                       OR nbs.last_snapshot_at IS NOT NULL))
+             )
+             EXCEPT
+             SELECT item_id FROM sync_items
+              WHERE deleted_at IS NOT NULL
+                AND +item_type IN ('note', 'journal', ?1)
              ORDER BY 1",
         )
         .map_err(sqlite_failed)?;
-    let ids = statement
-        .query_map([], |row| row.get::<_, String>(0))
+    let live = statement
+        .query_map(params![BARE_TOMBSTONE_ITEM_TYPE], |row| {
+            row.get::<_, String>(0)
+        })
         .map_err(sqlite_failed)?
         .collect::<Result<Vec<String>, _>>()
         .map_err(sqlite_failed)?;
-    let mut live = Vec::with_capacity(ids.len());
-    for id in ids {
-        if !body_debt::is_deleted_document(conn, &id)? {
-            live.push(id);
-        }
-    }
     Ok(live)
 }
 
@@ -574,3 +577,7 @@ fn sqlite_failed(error: rusqlite::Error) -> StorageError {
         what: error.to_string(),
     }
 }
+
+#[cfg(test)]
+#[path = "note_body_feed_tests.rs"]
+mod tests;

@@ -20,6 +20,10 @@ import { assertFileSizeAllowed } from '../services/entitlements'
 import { reclaimUnusedPresignedChunks } from '../services/presigned-chunk-reclaim'
 import { adjustStorageUsed, reserveStorage } from '../services/quota'
 import {
+  collectReleasableSessionChunkKeys,
+  deleteReleasableSessionChunkObjects
+} from '../services/upload-chunk-release'
+import {
   DEFAULT_PRESIGN_TTL_SECONDS,
   assertPresignKeyInVault,
   presignR2Url,
@@ -661,16 +665,32 @@ blob.delete('/attachments/upload/:session_id', uploadSessionLimit, async (c) => 
   const userId = c.get('userId')!
   const vaultId = c.get('vaultId')!
   const sessionId = c.req.param('session_id')
+  const now = Math.floor(Date.now() / 1000)
 
-  const session = await getUploadSession(c.env.DB, sessionId, userId, vaultId)
+  // Atomically claim and delete an active session in one D1 round trip so a
+  // concurrent double-abort cannot double-decrement shared chunks or
+  // double-refund quota. Missing/expired sessions fall through to
+  // getUploadSession to return the exact 404/410 error.
+  const session = await c.env.DB.prepare(
+    `DELETE FROM upload_sessions
+     WHERE id = ? AND user_id = ? AND vault_id = ? AND expires_at >= ?
+     RETURNING *`
+  )
+    .bind(sessionId, userId, vaultId, now)
+    .first<UploadSessionRow>()
+
+  if (!session) {
+    await getUploadSession(c.env.DB, sessionId, userId, vaultId)
+    return new Response(null, { status: 204 })
+  }
 
   // Abort RELEASES storage, so unlike the upload paths it must never be blocked
   // by a corrupt column: refusing here would strand the reservation refunded
   // below and leave the user paying for an upload they cancelled, with no way
-  // to clear it. Degrade to "no chunks" and still delete the row and refund.
-  // The skipped ref_count decrements leave those blob_chunks rows charged until
-  // the vault is deleted — a bounded residue, and far better than a session
-  // that can never be aborted.
+  // to clear it. Degrade to "no chunks" and still refund. The skipped
+  // ref_count decrements leave those blob_chunks rows charged until the vault
+  // is deleted — a bounded residue, and far better than a session that can
+  // never be aborted.
   const abortRead = readUploadedChunks(session.uploaded_chunks)
   if (!abortRead.ok) {
     logger.error('upload session uploaded_chunks is corrupt; aborting without chunk cleanup', {
@@ -685,44 +705,28 @@ blob.delete('/attachments/upload/:session_id', uploadSessionLimit, async (c) => 
 
   // Abort erases the row immediately, so it has to reclaim what the expiry
   // sweep otherwise would: armed presigned keys the client never registered.
-  // Runs before the ref_count loop below, while blob_chunks still holds a row
-  // for every registered hash.
+  // Runs before chunk release below, while blob_chunks still holds a row for
+  // every registered hash.
   await reclaimUnusedPresignedChunks(c.env.DB, c.env.STORAGE, session)
 
-  for (const hash of sessionHashes) {
-    const chunk = await c.env.DB.prepare(
-      'SELECT id, ref_count, r2_key FROM blob_chunks WHERE user_id = ? AND vault_id = ? AND hash = ?'
-    )
-      .bind(userId, vaultId, hash)
-      .first<{ id: string; ref_count: number; r2_key: string }>()
-
-    if (!chunk) continue
-
-    if (chunk.ref_count <= 1) {
-      await deleteBlob(c.env.STORAGE, chunk.r2_key, userId)
-      await c.env.DB.prepare('DELETE FROM blob_chunks WHERE id = ?').bind(chunk.id).run()
-    } else {
-      await c.env.DB.prepare('UPDATE blob_chunks SET ref_count = ref_count - 1 WHERE id = ?')
-        .bind(chunk.id)
-        .run()
-    }
-  }
-
-  const deleteResult = await c.env.DB.prepare(
-    'DELETE FROM upload_sessions WHERE id = ? AND user_id = ? AND vault_id = ?'
+  const doomedKeys = await collectReleasableSessionChunkKeys(
+    c.env.DB,
+    userId,
+    vaultId,
+    sessionHashes
   )
-    .bind(sessionId, userId, vaultId)
-    .run()
-  if ((deleteResult.meta.changes ?? 0) > 0) {
-    // Refund exactly what initiate reserved — never re-derive it. `encrypted_size`
-    // records the reservation; a NULL means the row was written by the old server,
-    // which reserved the plaintext total_size. Migration 0002 deliberately does NOT
-    // backfill, so those rows stay NULL permanently (and the old worker can still open
-    // fresh NULL rows during the migrate-then-deploy window). The `?? total_size`
-    // fallback is load-bearing — do not remove it, and do not add a backfill: it would
-    // false-413 the last chunk of every in-flight session (see migrations/0002).
-    await adjustStorageUsed(c.env.DB, userId, -(session.encrypted_size ?? session.total_size))
-  }
+
+  // Refund exactly what initiate reserved — never re-derive it. `encrypted_size`
+  // records the reservation; a NULL means the row was written by the old server,
+  // which reserved the plaintext total_size. Migration 0002 deliberately does NOT
+  // backfill, so those rows stay NULL permanently (and the old worker can still open
+  // fresh NULL rows during the migrate-then-deploy window). The `?? total_size`
+  // fallback is load-bearing — do not remove it, and do not add a backfill: it would
+  // false-413 the last chunk of every in-flight session (see migrations/0002).
+  await Promise.all([
+    adjustStorageUsed(c.env.DB, userId, -(session.encrypted_size ?? session.total_size)),
+    deleteReleasableSessionChunkObjects(c.env.STORAGE, userId, vaultId, doomedKeys)
+  ])
 
   return new Response(null, { status: 204 })
 })

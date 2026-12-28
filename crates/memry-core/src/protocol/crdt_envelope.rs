@@ -224,7 +224,41 @@ pub fn unpack(
     signer_public_key: &[u8],
 ) -> Result<Vec<u8>, EnvelopeError> {
     verify(packed, note_id, signer_public_key)?;
+    decrypt_verified(packed, note_id, vault_key)
+}
 
+/// Opens `packed` against the first key in `candidates` whose Ed25519
+/// signature verifies, building [`signed_message`] once across all candidates.
+///
+/// Identical Ed25519 verification over the exact same key set as calling
+/// [`unpack`] in a loop, without re-allocating or copying the signed message
+/// on every failed device key. Returns the winning candidate index and the
+/// decrypted Yjs update.
+pub fn unpack_any<'a, I>(
+    packed: &[u8],
+    note_id: &str,
+    vault_key: &[u8],
+    candidates: I,
+) -> Result<(usize, Vec<u8>), EnvelopeError>
+where
+    I: IntoIterator<Item = &'a [u8]>,
+{
+    check_length(packed)?;
+    let signature = &packed[SIGNATURE_OFFSET..SIGNATURE_OFFSET + SIGNATURE_BYTES];
+    let message = signed_message(note_id, packed);
+    for (idx, signer_public_key) in candidates.into_iter().enumerate() {
+        if sodium::sign_verify_detached(signature, &message, signer_public_key) {
+            return decrypt_verified(packed, note_id, vault_key).map(|plain| (idx, plain));
+        }
+    }
+    Err(EnvelopeError::SignatureInvalid)
+}
+
+fn decrypt_verified(
+    packed: &[u8],
+    note_id: &str,
+    vault_key: &[u8],
+) -> Result<Vec<u8>, EnvelopeError> {
     let wrapped_key = &packed[WRAPPED_KEY_OFFSET..WRAPPED_KEY_OFFSET + WRAPPED_KEY_BYTES];
     let key_nonce = &packed[KEY_NONCE_OFFSET..KEY_NONCE_OFFSET + NONCE_BYTES];
     let file_key = sodium::aead_decrypt(wrapped_key, None, key_nonce, vault_key)?;

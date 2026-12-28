@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "Twój tydzień w skrócie",
+    "subtitle": "Wyświetl spotkania obok zadań.",
+    "compactTitle": "Połącz kalendarz",
+    "compactSubtitle": "Zobacz spotkania podczas pisania.",
+    "dismiss": "Nie teraz",
+    "apple": "Kalendarz Apple",
+    "appleHint": "Zezwól tylko na odczyt na tym Macu",
+    "googleHint": "Zaloguj się przez Google",
+    "caldavHint": "Zaloguj się na serwerze kalendarza",
+    "ics": "Link do kalendarza (ICS)",
+    "icsHint": "Subskrybuj kalendarz tylko do odczytu przez URL"
+  },
   "view": {
     "day": "Dzień",
     "week": "Tydzień",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Użyj tego kalendarza"
   },
   "connect-prompt": {
-    "pill": "Połącz Google",
     "aria": "Połącz Google Calendar",
     "title": "Dokończ łączenie z Google Calendar",
     "body": "Połącz konto Google, aby robić więcej z kalendarzem:",

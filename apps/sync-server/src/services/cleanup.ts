@@ -17,6 +17,7 @@ import { reclaimUnusedPresignedChunks } from './presigned-chunk-reclaim'
 import { chunkHeldSql } from './chunk-holds'
 import { adjustStorageUsed } from './quota'
 import { IDENTIFY_SESSION_TTL_SECONDS } from './telemetry-identify'
+import { releaseUploadSessionChunks } from './upload-chunk-release'
 
 const logger = createLogger('Cleanup')
 
@@ -169,30 +170,7 @@ export const cleanupExpiredUploadSessions = async (
     await reclaimUnusedPresignedChunks(db, storage, session)
 
     const uploadedChunks = parseUploadedChunkHashes(session.uploaded_chunks)
-    for (const hash of uploadedChunks) {
-      const chunk = await db
-        .prepare(
-          'SELECT id, ref_count, r2_key FROM blob_chunks WHERE user_id = ? AND vault_id = ? AND hash = ?'
-        )
-        .bind(session.user_id, session.vault_id, hash)
-        .first<{ id: string; ref_count: number; r2_key: string }>()
-
-      if (!chunk) continue
-
-      if (chunk.ref_count <= 1) {
-        try {
-          await storage.delete(chunk.r2_key)
-        } catch {
-          // R2 delete may fail if chunk already disappeared; proceed with D1 cleanup
-        }
-        await db.prepare('DELETE FROM blob_chunks WHERE id = ?').bind(chunk.id).run()
-      } else {
-        await db
-          .prepare('UPDATE blob_chunks SET ref_count = ref_count - 1 WHERE id = ?')
-          .bind(chunk.id)
-          .run()
-      }
-    }
+    await releaseUploadSessionChunks(db, storage, session.user_id, session.vault_id, uploadedChunks)
 
     const result = await db
       .prepare('DELETE FROM upload_sessions WHERE id = ? AND user_id = ? AND vault_id = ?')
@@ -420,7 +398,11 @@ const withRecordPacksCleared = async (
   now: number
 ): Promise<ExpiredTombstoneRow[]> => {
   const byVault = new Map<string, ExpiredTombstoneRow[]>()
-  for (const row of rows) byVault.set(row.vault_id, [...(byVault.get(row.vault_id) ?? []), row])
+  for (const row of rows) {
+    const group = byVault.get(row.vault_id)
+    if (group) group.push(row)
+    else byVault.set(row.vault_id, [row])
+  }
   const free: ExpiredTombstoneRow[] = []
   for (const [vaultId, vaultRows] of byVault) {
     const scope = { userId: vaultRows[0].user_id, vaultId }

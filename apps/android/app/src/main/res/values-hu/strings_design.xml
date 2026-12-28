@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Vissza</string>
+    <string name="design_continue_with_google">Folytatás a Google-lal</string>
+    <string name="design_or">VAGY</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Ikon</string>
+    <string name="design_emoji_remove">Eltávolítás</string>
+    <string name="design_emoji_search_placeholder">Emoji keresése</string>
+    <string name="design_emoji_clear_search">Keresés törlése</string>
+    <string name="design_emoji_no_results">Nincs a következőnek megfelelő emoji: „%1$s”.</string>
+    <string name="design_emoji_category_people">Hangulatjelek és emberek</string>
+    <string name="design_emoji_category_nature">Állatok és természet</string>
+    <string name="design_emoji_category_foods">Étel és ital</string>
+    <string name="design_emoji_category_activity">Tevékenység</string>
+    <string name="design_emoji_category_places">Utazás és helyek</string>
+    <string name="design_emoji_category_objects">Tárgyak</string>
+    <string name="design_emoji_category_symbols">Szimbólumok</string>
+    <string name="design_emoji_category_flags">Zászlók</string>
+    <string name="design_undo">Visszavonás</string>
+    <string name="design_done">Kész</string>
+    <string name="design_icon_tab_emoji">Emoji</string>
+    <string name="design_icon_tab_icons">Ikonok</string>
+    <string name="design_icon_search_placeholder">Ikonok keresése</string>
+    <string name="design_icon_no_results">Nincs „%1$s” kifejezésnek megfelelő ikon.</string>
+    <string name="design_icon_background_title">Háttérszín</string>
+    <string name="design_icon_change_background">Háttérszín módosítása</string>
+    <string name="design_icon_remove">Ikon eltávolítása</string>
+    <string name="design_icon_color_default">Alapértelmezett szürke</string>
+    <string name="design_icon_color_coral">Korall</string>
+    <string name="design_icon_color_pink">Rózsaszín</string>
+    <string name="design_icon_color_orchid">Orchidea</string>
+    <string name="design_icon_color_purple">Lila</string>
+    <string name="design_icon_color_indigo">Indigó</string>
+    <string name="design_icon_color_cobalt">Kobalt</string>
+    <string name="design_icon_color_blue">Kék</string>
+    <string name="design_icon_color_sky">Égszínkék</string>
+    <string name="design_icon_color_cyan">Cián</string>
+    <string name="design_icon_color_teal">Kékeszöld</string>
+    <string name="design_icon_color_emerald">Smaragd</string>
+    <string name="design_icon_color_green">Zöld</string>
+    <string name="design_icon_color_lime">Lime</string>
+    <string name="design_icon_color_yellow">Sárga</string>
+    <string name="design_icon_color_amber">Borostyán</string>
+    <string name="design_icon_color_orange">Narancs</string>
+    <string name="design_icon_color_red">Piros</string>
+</resources>

@@ -240,12 +240,12 @@ extension TasksStore {
     /// A task's project, if this vault holds it.
     func project(_ id: String?) -> ProjectItem? {
         guard let id else { return nil }
-        return projects.first { $0.id == id }
+        return projectsById[id]
     }
 
     /// The live subtasks of a task, in position order.
     func subtasks(of parentId: String) -> [TaskItem] {
-        TaskListRules.subtasks(of: parentId, in: ordered)
+        treeChildren(of: parentId)
     }
 
     /// The due label for a task, relative to today.

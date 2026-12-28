@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Terug</string>
+    <string name="design_continue_with_google">Doorgaan met Google</string>
+    <string name="design_or">OF</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Pictogram</string>
+    <string name="design_emoji_remove">Verwijderen</string>
+    <string name="design_emoji_search_placeholder">Zoek emoji</string>
+    <string name="design_emoji_clear_search">Zoekopdracht wissen</string>
+    <string name="design_emoji_no_results">Geen emoji gevonden voor “%1$s”.</string>
+    <string name="design_emoji_category_people">Smileys en mensen</string>
+    <string name="design_emoji_category_nature">Dieren en natuur</string>
+    <string name="design_emoji_category_foods">Eten en drinken</string>
+    <string name="design_emoji_category_activity">Activiteiten</string>
+    <string name="design_emoji_category_places">Reizen en plaatsen</string>
+    <string name="design_emoji_category_objects">Objecten</string>
+    <string name="design_emoji_category_symbols">Symbolen</string>
+    <string name="design_emoji_category_flags">Vlaggen</string>
+    <string name="design_undo">Ongedaan maken</string>
+    <string name="design_done">Gereed</string>
+    <string name="design_icon_tab_emoji">Emoji</string>
+    <string name="design_icon_tab_icons">Pictogrammen</string>
+    <string name="design_icon_search_placeholder">Pictogrammen zoeken</string>
+    <string name="design_icon_no_results">Geen pictogrammen gevonden voor “%1$s”.</string>
+    <string name="design_icon_background_title">Achtergrondkleur</string>
+    <string name="design_icon_change_background">Achtergrondkleur wijzigen</string>
+    <string name="design_icon_remove">Pictogram verwijderen</string>
+    <string name="design_icon_color_default">Standaardgrijs</string>
+    <string name="design_icon_color_coral">Koraal</string>
+    <string name="design_icon_color_pink">Roze</string>
+    <string name="design_icon_color_orchid">Orchidee</string>
+    <string name="design_icon_color_purple">Paars</string>
+    <string name="design_icon_color_indigo">Indigo</string>
+    <string name="design_icon_color_cobalt">Kobalt</string>
+    <string name="design_icon_color_blue">Blauw</string>
+    <string name="design_icon_color_sky">Hemelsblauw</string>
+    <string name="design_icon_color_cyan">Cyaan</string>
+    <string name="design_icon_color_teal">Groenblauw</string>
+    <string name="design_icon_color_emerald">Smaragd</string>
+    <string name="design_icon_color_green">Groen</string>
+    <string name="design_icon_color_lime">Limoen</string>
+    <string name="design_icon_color_yellow">Geel</string>
+    <string name="design_icon_color_amber">Amber</string>
+    <string name="design_icon_color_orange">Oranje</string>
+    <string name="design_icon_color_red">Rood</string>
+</resources>

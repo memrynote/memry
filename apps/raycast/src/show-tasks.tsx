@@ -1,10 +1,9 @@
 import { Action, ActionPanel, Alert, Color, confirmAlert, Icon, Keyboard, List, showToast, Toast } from "@raycast/api";
 import type { Image } from "@raycast/api";
-import { showFailureToast, useCachedPromise, usePromise } from "@raycast/utils";
+import { showFailureToast, useCachedPromise } from "@raycast/utils";
 import { useState } from "react";
 import type { Cli } from "./cli/locate";
-import { readiness } from "./cli/readiness";
-import { performAction, ReadinessView } from "./cli/readiness-ui";
+import { performAction, ReadinessView, useReadiness } from "./cli/readiness-ui";
 import { localDate } from "./dates";
 import { taskLink } from "./links";
 import { listWrite } from "./list-write";
@@ -33,7 +32,7 @@ const SECTION_TITLES: Record<TaskSection, string> = { overdue: "Overdue", today:
 const ALL_PROJECTS = "";
 
 export default function Command() {
-  const { data: ready, error } = usePromise(readiness);
+  const { data: ready, error } = useReadiness();
   if (error) {
     return (
       <List>

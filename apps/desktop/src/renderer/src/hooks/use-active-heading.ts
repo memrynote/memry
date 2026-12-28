@@ -47,6 +47,32 @@ function headingsSignature(headings: HeadingItem[]): string {
 }
 
 /**
+ * Elements inside `display: none` subtrees (folded bullets, collapsed toggles)
+ * report an all-zero bounding rect. Skipping them keeps binary search monotonic
+ * and prevents hidden headings at `top === 0` from stealing the active state.
+ */
+function isZeroRect(rect: DOMRect): boolean {
+  return (
+    rect.top === 0 &&
+    rect.bottom === 0 &&
+    (rect.height === undefined || rect.height === 0) &&
+    (rect.width === undefined || rect.width === 0)
+  )
+}
+
+function isInColumnList(element: Element, stopAt: Element | null): boolean {
+  for (let node: Element | null = element; node && node !== stopAt; node = node.parentElement) {
+    if (
+      node.classList.contains('bn-block-column-list') ||
+      node.getAttribute('data-node-type') === 'columnList'
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
  * Determines the active heading based on scroll position.
  * Returns the heading that is at or just above the viewport top.
  */
@@ -61,7 +87,7 @@ export function useActiveHeading({
   const rafIdRef = useRef<number | null>(null)
   const headingElementsRef = useRef(new Map<string, Element>())
 
-  const signature = headingsSignature(headings)
+  const signature = useMemo(() => headingsSignature(headings), [headings])
   // oxlint-disable-next-line react/exhaustive-deps
   const stableHeadings = useMemo(() => headings, [signature])
 
@@ -85,51 +111,119 @@ export function useActiveHeading({
   )
 
   const findActiveHeading = useCallback(() => {
-    if (stableHeadings.length === 0) {
+    const count = stableHeadings.length
+    if (count === 0) {
       setActiveHeadingId(null)
       return
     }
 
-    const container = scrollContainerRef?.current
+    const container = scrollContainerRef?.current ?? null
 
     // When scrolled to bottom, pick the last visible heading
     if (container) {
       const atBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 2
       if (atBottom) {
-        for (let i = stableHeadings.length - 1; i >= 0; i--) {
+        for (let i = count - 1; i >= 0; i--) {
           const el = resolveHeadingElement(stableHeadings[i].id)
-          if (el) {
-            const rect = el.getBoundingClientRect()
-            if (rect.top < window.innerHeight && rect.bottom > 0) {
-              setActiveHeadingId(stableHeadings[i].id)
-              return
-            }
+          if (!el) continue
+          const rect = el.getBoundingClientRect()
+          if (!isZeroRect(rect) && rect.top < window.innerHeight && rect.bottom > 0) {
+            setActiveHeadingId(stableHeadings[i].id)
+            return
           }
         }
       }
     }
 
-    let activeId: string | null = null
+    // Normal block flow guarantees non-decreasing `rect.top` in document order,
+    // so binary search finds the last heading with `rect.top <= offset` in
+    // O(log H) layout reads. When a probed heading sits inside a multi-column
+    // `columnList`, fall back to a column-aware linear scan because side-by-side
+    // columns are not vertically monotonic.
+    let lo = 0
+    let hi = count
+    let bestIndex = -1
+    let hitColumnList = false
+    let firstMeasuredRect: DOMRect | null = null
+    let firstMeasuredIndex = -1
 
-    for (const heading of stableHeadings) {
-      const element = resolveHeadingElement(heading.id)
-      if (element) {
-        const rect = element.getBoundingClientRect()
-        if (rect.top <= offset) {
-          activeId = heading.id
-        } else {
-          break
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      let probe = mid
+      let measuredElement: Element | null = null
+      let measuredRect: DOMRect | null = null
+
+      while (probe >= lo) {
+        const el = resolveHeadingElement(stableHeadings[probe].id)
+        if (el) {
+          const rect = el.getBoundingClientRect()
+          if (!isZeroRect(rect)) {
+            measuredElement = el
+            measuredRect = rect
+            break
+          }
         }
+        probe--
+      }
+
+      if (!measuredElement || !measuredRect) {
+        // Every heading in [lo..mid] is missing or hidden; search the right half.
+        lo = mid + 1
+        continue
+      }
+
+      if (probe === 0) {
+        firstMeasuredIndex = 0
+        firstMeasuredRect = measuredRect
+      }
+
+      if (isInColumnList(measuredElement, container)) {
+        hitColumnList = true
+        break
+      }
+
+      if (measuredRect.top <= offset) {
+        bestIndex = probe
+        lo = mid + 1
+      } else {
+        hi = probe
       }
     }
 
+    let activeId: string | null = null
+
+    if (hitColumnList) {
+      for (const heading of stableHeadings) {
+        const element = resolveHeadingElement(heading.id)
+        if (!element) continue
+        const rect = element.getBoundingClientRect()
+        if (isZeroRect(rect)) continue
+        if (rect.top <= offset) {
+          activeId = heading.id
+        } else if (!isInColumnList(element, container)) {
+          break
+        }
+      }
+    } else if (bestIndex !== -1) {
+      activeId = stableHeadings[bestIndex].id
+    }
+
     // If no heading is above threshold, use the first visible heading
-    if (!activeId && stableHeadings.length > 0) {
-      const firstElement = resolveHeadingElement(stableHeadings[0].id)
-      if (firstElement) {
-        const rect = firstElement.getBoundingClientRect()
-        if (rect.top < window.innerHeight && rect.bottom > 0) {
+    if (!activeId) {
+      if (firstMeasuredIndex === 0 && firstMeasuredRect) {
+        if (firstMeasuredRect.top < window.innerHeight && firstMeasuredRect.bottom > 0) {
           activeId = stableHeadings[0].id
+        }
+      } else {
+        for (let i = 0; i < count; i++) {
+          const element = resolveHeadingElement(stableHeadings[i].id)
+          if (!element) continue
+          const rect = element.getBoundingClientRect()
+          if (isZeroRect(rect)) continue
+          if (rect.top < window.innerHeight && rect.bottom > 0) {
+            activeId = stableHeadings[i].id
+          }
+          break
         }
       }
     }

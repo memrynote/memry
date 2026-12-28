@@ -11,7 +11,20 @@ import { getI18n } from 'react-i18next'
 
 import { getActiveLocale } from '@/lib/active-locale'
 import type { ClockFormat } from '@/lib/time-format'
-import { formatTimeOfDay } from '@/lib/time-format'
+import { formatDateWithCache, formatTimeOfDay } from '@/lib/time-format'
+
+const WEEKDAY_LONG_OPTIONS: Intl.DateTimeFormatOptions = { weekday: 'long' }
+const WEEKDAY_LONG_KEY = 'weekday=long'
+const WEEKDAY_SHORT_OPTIONS: Intl.DateTimeFormatOptions = { weekday: 'short' }
+const WEEKDAY_SHORT_KEY = 'weekday=short'
+const MONTH_DAY_OPTIONS: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+const MONTH_DAY_KEY = 'day=numeric&month=short'
+const MONTH_DAY_YEAR_OPTIONS: Intl.DateTimeFormatOptions = {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric'
+}
+const MONTH_DAY_YEAR_KEY = 'day=numeric&month=short&year=numeric'
 
 // ============================================================================
 // Types
@@ -170,7 +183,12 @@ export const standardPresets: ReminderPreset[] = [
     description: (clockFormat) => {
       const monday = getNextMonday(9)
       return getI18n().getFixedT(null, 'inbox')('reminder.dateTime.dateAt', {
-        date: monday.toLocaleDateString(getActiveLocale(), { weekday: 'long' }),
+        date: formatDateWithCache(
+          monday,
+          getActiveLocale(),
+          WEEKDAY_LONG_OPTIONS,
+          WEEKDAY_LONG_KEY
+        ),
         time: formatTimeOfDay(monday, clockFormat)
       })
     },
@@ -309,14 +327,22 @@ export function formatReminderDate(
 
   // Check if within this week
   const daysUntil = Math.ceil((date.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
+  const locale = getActiveLocale()
+  const sameYear = date.getFullYear() === now.getFullYear()
   const dateStr =
     daysUntil < 7
-      ? date.toLocaleDateString(getActiveLocale(), { weekday: compact ? 'short' : 'long' })
-      : date.toLocaleDateString(getActiveLocale(), {
-          month: 'short',
-          day: 'numeric',
-          year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined
-        })
+      ? formatDateWithCache(
+          date,
+          locale,
+          compact ? WEEKDAY_SHORT_OPTIONS : WEEKDAY_LONG_OPTIONS,
+          compact ? WEEKDAY_SHORT_KEY : WEEKDAY_LONG_KEY
+        )
+      : formatDateWithCache(
+          date,
+          locale,
+          sameYear ? MONTH_DAY_OPTIONS : MONTH_DAY_YEAR_OPTIONS,
+          sameYear ? MONTH_DAY_KEY : MONTH_DAY_YEAR_KEY
+        )
 
   return compact
     ? t('reminder.dateTime.dateCompact', { date: dateStr, time: timeStr })

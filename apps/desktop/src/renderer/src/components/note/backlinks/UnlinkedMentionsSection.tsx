@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import type { UnlinkedMention } from '@memry/contracts/notes-api'
@@ -17,8 +17,11 @@ import {
   type ReferenceFilterValue
 } from './ReferenceFilter'
 
+export const UNLINKED_MENTIONS_INITIAL_COUNT = 10
+
 interface UnlinkedMentionsSectionProps {
   noteId: string
+  initialCount?: number
   onOpen: (noteId: string, title: string) => void
 }
 
@@ -27,14 +30,57 @@ interface UnlinkedMentionsSectionProps {
  * Collapsed by default, and fetched only once opened: the scan reads every
  * candidate file.
  */
-export function UnlinkedMentionsSection({ noteId, onOpen }: UnlinkedMentionsSectionProps) {
+export function UnlinkedMentionsSection({
+  noteId,
+  initialCount = UNLINKED_MENTIONS_INITIAL_COUNT,
+  onOpen
+}: UnlinkedMentionsSectionProps) {
   const { t } = useT('notes')
+  const { t: tCommon } = useT('common')
   const [isOpen, setIsOpen] = useState(false)
   const { mentions, isLoading } = useUnlinkedMentionsQuery(noteId, isOpen)
   const queryClient = useQueryClient()
   const [pending, setPending] = useState<string | null>(null)
   const [filter, setFilter] = useState<ReferenceFilterValue>(ALL_REFERENCES)
-  const shown = mentions.filter((source) => matchesReferenceFilter(source, filter))
+  const [pagination, setPagination] = useState<{
+    noteId: string
+    filter: ReferenceFilterValue
+    initialCount: number
+    visibleCount: number
+  }>({
+    noteId,
+    filter: ALL_REFERENCES,
+    initialCount,
+    visibleCount: initialCount
+  })
+
+  if (
+    pagination.noteId !== noteId ||
+    pagination.filter !== filter ||
+    pagination.initialCount !== initialCount
+  ) {
+    setPagination({
+      noteId,
+      filter,
+      initialCount,
+      visibleCount: initialCount
+    })
+  }
+
+  const shown = useMemo(
+    () => mentions.filter((source) => matchesReferenceFilter(source, filter)),
+    [mentions, filter]
+  )
+
+  const visibleCount =
+    pagination.noteId === noteId &&
+    pagination.filter === filter &&
+    pagination.initialCount === initialCount
+      ? pagination.visibleCount
+      : initialCount
+
+  const visibleSources = useMemo(() => shown.slice(0, visibleCount), [shown, visibleCount])
+  const remainingCount = shown.length - visibleSources.length
 
   const link = async (sourceId: string, ordinal: number) => {
     const key = `${sourceId}:${ordinal}`
@@ -51,12 +97,34 @@ export function UnlinkedMentionsSection({ noteId, onOpen }: UnlinkedMentionsSect
     }
   }
 
+  const handleFilterChange = (nextFilter: ReferenceFilterValue) => {
+    setFilter(nextFilter)
+    setPagination({ noteId, filter: nextFilter, initialCount, visibleCount: initialCount })
+  }
+
+  const handleToggle = () => {
+    const nextOpen = !isOpen
+    setIsOpen(nextOpen)
+    if (!nextOpen) {
+      setPagination({ noteId, filter, initialCount, visibleCount: initialCount })
+    }
+  }
+
+  const handleShowMore = () => {
+    setPagination({
+      noteId,
+      filter,
+      initialCount,
+      visibleCount: visibleCount + initialCount
+    })
+  }
+
   return (
     <section className="flex flex-col gap-1" aria-label={t('unlinkedMentions.sectionAria')}>
       <div className="flex items-center justify-between">
         <button
           type="button"
-          onClick={() => setIsOpen(!isOpen)}
+          onClick={handleToggle}
           className="flex items-center gap-1.5 cursor-pointer hover:opacity-80 transition-opacity"
           aria-expanded={isOpen}
         >
@@ -74,7 +142,7 @@ export function UnlinkedMentionsSection({ noteId, onOpen }: UnlinkedMentionsSect
           </span>
         </button>
         {isOpen && !isLoading && (
-          <ReferenceFilter sources={mentions} value={filter} onChange={setFilter} />
+          <ReferenceFilter sources={mentions} value={filter} onChange={handleFilterChange} />
         )}
       </div>
 
@@ -82,17 +150,34 @@ export function UnlinkedMentionsSection({ noteId, onOpen }: UnlinkedMentionsSect
         (isLoading ? (
           <BacklinksLoadingState />
         ) : (
-          <div className="flex flex-col">
-            {shown.map((source) => (
-              <SourceMentions
-                key={source.sourceId}
-                source={source}
-                pending={pending}
-                onOpen={onOpen}
-                onLink={(ordinal) => void link(source.sourceId, ordinal)}
-              />
-            ))}
-          </div>
+          <>
+            <div className="flex flex-col">
+              {visibleSources.map((source) => (
+                <SourceMentions
+                  key={source.sourceId}
+                  source={source}
+                  pending={pending}
+                  onOpen={onOpen}
+                  onLink={(ordinal) => void link(source.sourceId, ordinal)}
+                />
+              ))}
+            </div>
+            {remainingCount > 0 && (
+              <button
+                type="button"
+                onClick={handleShowMore}
+                className={cn(
+                  'w-full py-1.5 mt-0.5 rounded',
+                  'text-[11px] text-text-tertiary hover:text-muted-foreground',
+                  'transition-colors duration-150 cursor-pointer',
+                  'focus:outline-none focus-visible:ring-1 focus-visible:ring-border'
+                )}
+                aria-label={tCommon('searchPalette.showMore', { count: remainingCount })}
+              >
+                {t('backlinks.more', { count: remainingCount })}
+              </button>
+            )}
+          </>
         ))}
     </section>
   )

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { parseLocalDate, toLocalDateKey } from './date-utils'
 import type { CalendarProjectionItem } from '@/services/calendar-service'
 import { HOUR_HEIGHT, SNAP_MINUTES } from './time-grid-constants'
@@ -35,6 +35,40 @@ export interface DragTimes {
   endAt: string
 }
 
+interface DragSlot {
+  startMin: number
+  endMin: number
+}
+
+function computeMovedSlot(
+  originalStartMin: number,
+  durationMin: number,
+  deltaMin: number,
+  snap: number
+): DragSlot {
+  const startMin = clampStartWithinDay(snapMinutes(originalStartMin + deltaMin, snap), durationMin)
+  return { startMin, endMin: startMin + durationMin }
+}
+
+function computeResizedSlot(
+  startMin: number,
+  endMin: number,
+  deltaMin: number,
+  edge: 'start' | 'end',
+  snap: number
+): DragSlot {
+  if (edge === 'start') {
+    return {
+      startMin: clamp(snapMinutes(startMin + deltaMin, snap), 0, endMin - snap),
+      endMin
+    }
+  }
+  return {
+    startMin,
+    endMin: clamp(snapMinutes(endMin + deltaMin, snap), startMin + snap, MINUTES_IN_DAY)
+  }
+}
+
 export function computeMovedTimes(
   originalStartMin: number,
   durationMin: number,
@@ -42,8 +76,7 @@ export function computeMovedTimes(
   snap: number,
   targetDate: string
 ): DragTimes {
-  const startMin = clampStartWithinDay(snapMinutes(originalStartMin + deltaMin, snap), durationMin)
-  const endMin = startMin + durationMin
+  const { startMin, endMin } = computeMovedSlot(originalStartMin, durationMin, deltaMin, snap)
   return {
     startMin,
     endMin,
@@ -60,13 +93,13 @@ export function computeResizedTimes(
   snap: number,
   date: string
 ): DragTimes {
-  let nextStart = startMin
-  let nextEnd = endMin
-  if (edge === 'start') {
-    nextStart = clamp(snapMinutes(startMin + deltaMin, snap), 0, endMin - snap)
-  } else {
-    nextEnd = clamp(snapMinutes(endMin + deltaMin, snap), startMin + snap, MINUTES_IN_DAY)
-  }
+  const { startMin: nextStart, endMin: nextEnd } = computeResizedSlot(
+    startMin,
+    endMin,
+    deltaMin,
+    edge,
+    snap
+  )
   return {
     startMin: nextStart,
     endMin: nextEnd,
@@ -144,8 +177,24 @@ export function useEventDrag({
   onCommit
 }: UseEventDragOptions): UseEventDragResult {
   const [drag, setDrag] = useState<EventDragState | null>(null)
-  const [active, setActive] = useState(false)
   const wasDraggedRef = useRef(false)
+  const optionsRef = useRef({
+    dateForColumn,
+    columnIndexAtClientX,
+    hourHeight,
+    snap,
+    onCommit
+  })
+
+  useLayoutEffect(() => {
+    optionsRef.current = {
+      dateForColumn,
+      columnIndexAtClientX,
+      hourHeight,
+      snap,
+      onCommit
+    }
+  })
 
   const dragState = useRef<{
     mode: DragMode
@@ -159,17 +208,219 @@ export function useEventDrag({
     originDate: string
     hasMoved: boolean
     last: DragTimes | null
+    lastDate: string | null
+    lastColumnIndex: number | null
+    lastDrag: EventDragState | null
   } | null>(null)
 
-  const pxPerMinute = hourHeight / 60
+  const cleanupListenersRef = useRef<(() => void) | null>(null)
+  const cleanupPostCancelRef = useRef<(() => void) | null>(null)
+  const resetDraggedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const commitTokenRef = useRef(0)
+
+  const detachListeners = useCallback(() => {
+    cleanupListenersRef.current?.()
+    cleanupListenersRef.current = null
+  }, [])
+
+  const clearWasDraggedReset = useCallback(() => {
+    if (resetDraggedTimerRef.current !== null) {
+      clearTimeout(resetDraggedTimerRef.current)
+      resetDraggedTimerRef.current = null
+    }
+    cleanupPostCancelRef.current?.()
+    cleanupPostCancelRef.current = null
+  }, [])
+
+  const scheduleWasDraggedReset = useCallback(() => {
+    clearWasDraggedReset()
+    resetDraggedTimerRef.current = setTimeout(() => {
+      resetDraggedTimerRef.current = null
+      wasDraggedRef.current = false
+    }, 0)
+  }, [clearWasDraggedReset])
+
+  const handleMouseMove = useCallback((e: MouseEvent) => {
+    const state = dragState.current
+    if (!state) return
+    if (!state.hasMoved) {
+      const moved =
+        Math.abs(e.clientX - state.anchorX) > MOVE_THRESHOLD_PX ||
+        Math.abs(e.clientY - state.anchorY) > MOVE_THRESHOLD_PX
+      if (!moved) return
+      state.hasMoved = true
+      wasDraggedRef.current = true
+    }
+
+    const {
+      dateForColumn: resolveDate,
+      columnIndexAtClientX: resolveColumn,
+      hourHeight: currentHourHeight,
+      snap: currentSnap
+    } = optionsRef.current
+    const pxPerMinute = currentHourHeight / 60
+    const deltaMin = ((e.clientY - state.anchorY) / currentHourHeight) * 60
+
+    let columnIndex: number
+    let targetDate: string
+    let slot: DragSlot
+    if (state.mode.kind === 'move') {
+      // An occurrence stays on its day: only its time of day can change.
+      columnIndex = isTaskOccurrence(state.item)
+        ? state.originColumnIndex
+        : (resolveColumn?.(e.clientX) ?? state.originColumnIndex)
+      targetDate = resolveDate(columnIndex)
+      slot = computeMovedSlot(state.originStartMin, state.durationMin, deltaMin, currentSnap)
+    } else {
+      columnIndex = state.originColumnIndex
+      targetDate = state.originDate
+      slot = computeResizedSlot(
+        state.originStartMin,
+        state.originEndMin,
+        deltaMin,
+        state.mode.edge,
+        currentSnap
+      )
+    }
+
+    const { startMin, endMin } = slot
+    const sameSlot =
+      state.last !== null &&
+      state.lastDate === targetDate &&
+      state.lastColumnIndex === columnIndex &&
+      state.last.startMin === startMin &&
+      state.last.endMin === endMin
+
+    if (!sameSlot) {
+      state.last = {
+        startMin,
+        endMin,
+        startAt: isoFromDayMinutes(targetDate, startMin),
+        endAt: isoFromDayMinutes(targetDate, endMin)
+      }
+      state.lastDate = targetDate
+      state.lastColumnIndex = columnIndex
+    }
+
+    const nextTop = startMin * pxPerMinute
+    const nextHeight = (endMin - startMin) * pxPerMinute
+    const projectionId = state.item.projectionId
+
+    if (
+      state.lastDrag?.projectionId === projectionId &&
+      state.lastDrag.columnIndex === columnIndex &&
+      state.lastDrag.top === nextTop &&
+      state.lastDrag.height === nextHeight
+    ) {
+      return
+    }
+
+    const nextDrag: EventDragState = {
+      projectionId,
+      columnIndex,
+      top: nextTop,
+      height: nextHeight
+    }
+    state.lastDrag = nextDrag
+    setDrag((prev) =>
+      prev?.projectionId === nextDrag.projectionId &&
+      prev.columnIndex === nextDrag.columnIndex &&
+      prev.top === nextDrag.top &&
+      prev.height === nextDrag.height
+        ? prev
+        : nextDrag
+    )
+  }, [])
+
+  const handleMouseUp = useCallback(() => {
+    detachListeners()
+    const state = dragState.current
+    dragState.current = null
+    if (state?.hasMoved) {
+      scheduleWasDraggedReset()
+    }
+    if (!state || !state.hasMoved || !state.last) {
+      setDrag((prev) => (prev === null ? prev : null))
+      return
+    }
+    const { item, last } = state
+    const changed = last.startAt !== item.startAt || last.endAt !== (item.endAt ?? null)
+    if (!changed) {
+      setDrag((prev) => (prev === null ? prev : null))
+      return
+    }
+    const token = ++commitTokenRef.current
+    let commitResult: void | Promise<void>
+    try {
+      commitResult = optionsRef.current.onCommit(item, last.startAt, last.endAt)
+    } catch (error) {
+      if (dragState.current === null && commitTokenRef.current === token) {
+        setDrag((prev) => (prev === null ? prev : null))
+      }
+      throw error
+    }
+    void Promise.resolve(commitResult).finally(() => {
+      if (dragState.current === null && commitTokenRef.current === token) {
+        setDrag((prev) => (prev === null ? prev : null))
+      }
+    })
+  }, [detachListeners, scheduleWasDraggedReset])
+
+  const cancelOnBlur = useCallback(() => {
+    detachListeners()
+    clearWasDraggedReset()
+    dragState.current = null
+    wasDraggedRef.current = false
+    setDrag((prev) => (prev === null ? prev : null))
+  }, [clearWasDraggedReset, detachListeners])
+
+  const handleKeyDown = useCallback(
+    (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      const state = dragState.current
+      if (!state) return
+      if (state.hasMoved) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+      detachListeners()
+      dragState.current = null
+      setDrag((prev) => (prev === null ? prev : null))
+      if (state.hasMoved) {
+        // Keep trailing-click suppression only until the held pointer releases (or focus drops),
+        // so an Escape + off-chip release never swallows the next unrelated click.
+        clearWasDraggedReset()
+        const onPostCancelMouseUp = (): void => {
+          scheduleWasDraggedReset()
+        }
+        const onPostCancelBlur = (): void => {
+          clearWasDraggedReset()
+          wasDraggedRef.current = false
+        }
+        document.addEventListener('mouseup', onPostCancelMouseUp, { once: true })
+        window.addEventListener('blur', onPostCancelBlur, { once: true })
+        cleanupPostCancelRef.current = () => {
+          document.removeEventListener('mouseup', onPostCancelMouseUp)
+          window.removeEventListener('blur', onPostCancelBlur)
+        }
+      } else {
+        wasDraggedRef.current = false
+      }
+    },
+    [clearWasDraggedReset, detachListeners, scheduleWasDraggedReset]
+  )
 
   const begin = useCallback(
     (e: React.MouseEvent, item: CalendarProjectionItem, columnIndex: number, mode: DragMode) => {
       if (e.button !== 0) return
       e.preventDefault()
       e.stopPropagation()
+      detachListeners()
+      clearWasDraggedReset()
+      wasDraggedRef.current = false
+      commitTokenRef.current += 1
       const startMin = minutesOfDay(item.startAt)
-      const duration = durationMinutes(item, snap)
+      const duration = durationMinutes(item, optionsRef.current.snap)
       dragState.current = {
         mode,
         item,
@@ -181,11 +432,30 @@ export function useEventDrag({
         durationMin: duration,
         originDate: toLocalDateKey(item.startAt),
         hasMoved: false,
-        last: null
+        last: null,
+        lastDate: null,
+        lastColumnIndex: null,
+        lastDrag: null
       }
-      setActive(true)
+      document.addEventListener('mousemove', handleMouseMove)
+      document.addEventListener('mouseup', handleMouseUp)
+      document.addEventListener('keydown', handleKeyDown, true)
+      window.addEventListener('blur', cancelOnBlur)
+      cleanupListenersRef.current = () => {
+        document.removeEventListener('mousemove', handleMouseMove)
+        document.removeEventListener('mouseup', handleMouseUp)
+        document.removeEventListener('keydown', handleKeyDown, true)
+        window.removeEventListener('blur', cancelOnBlur)
+      }
     },
-    [snap]
+    [
+      cancelOnBlur,
+      clearWasDraggedReset,
+      detachListeners,
+      handleKeyDown,
+      handleMouseMove,
+      handleMouseUp
+    ]
   )
 
   const startMove = useCallback(
@@ -209,90 +479,20 @@ export function useEventDrag({
     [begin]
   )
 
-  const handleMouseMove = useCallback(
-    (e: MouseEvent) => {
-      const state = dragState.current
-      if (!state) return
-      if (!state.hasMoved) {
-        const moved =
-          Math.abs(e.clientX - state.anchorX) > MOVE_THRESHOLD_PX ||
-          Math.abs(e.clientY - state.anchorY) > MOVE_THRESHOLD_PX
-        if (!moved) return
-        state.hasMoved = true
-        wasDraggedRef.current = true
-      }
-
-      const deltaMin = ((e.clientY - state.anchorY) / hourHeight) * 60
-
-      let times: DragTimes
-      let columnIndex: number
-      if (state.mode.kind === 'move') {
-        // An occurrence stays on its day: only its time of day can change.
-        columnIndex = isTaskOccurrence(state.item)
-          ? state.originColumnIndex
-          : (columnIndexAtClientX?.(e.clientX) ?? state.originColumnIndex)
-        const targetDate = dateForColumn(columnIndex)
-        times = computeMovedTimes(
-          state.originStartMin,
-          state.durationMin,
-          deltaMin,
-          snap,
-          targetDate
-        )
-      } else {
-        columnIndex = state.originColumnIndex
-        times = computeResizedTimes(
-          state.originStartMin,
-          state.originEndMin,
-          deltaMin,
-          state.mode.edge,
-          snap,
-          state.originDate
-        )
-      }
-      state.last = times
-      setDrag({
-        projectionId: state.item.projectionId,
-        columnIndex,
-        top: times.startMin * pxPerMinute,
-        height: (times.endMin - times.startMin) * pxPerMinute
-      })
+  useEffect(
+    () => () => {
+      detachListeners()
+      clearWasDraggedReset()
     },
-    [columnIndexAtClientX, dateForColumn, hourHeight, pxPerMinute, snap]
+    [clearWasDraggedReset, detachListeners]
   )
-
-  const handleMouseUp = useCallback(() => {
-    const state = dragState.current
-    dragState.current = null
-    setActive(false)
-    if (!state || !state.hasMoved || !state.last) {
-      setDrag(null)
-      return
-    }
-    const { item, last } = state
-    const changed = last.startAt !== item.startAt || last.endAt !== (item.endAt ?? null)
-    if (!changed) {
-      setDrag(null)
-      return
-    }
-    void Promise.resolve(onCommit(item, last.startAt, last.endAt)).finally(() => setDrag(null))
-  }, [onCommit])
-
-  useEffect(() => {
-    if (!active) return undefined
-    document.addEventListener('mousemove', handleMouseMove)
-    document.addEventListener('mouseup', handleMouseUp)
-    return () => {
-      document.removeEventListener('mousemove', handleMouseMove)
-      document.removeEventListener('mouseup', handleMouseUp)
-    }
-  }, [active, handleMouseMove, handleMouseUp])
 
   const wasDragged = useCallback(() => {
     const value = wasDraggedRef.current
     wasDraggedRef.current = false
+    clearWasDraggedReset()
     return value
-  }, [])
+  }, [clearWasDraggedReset])
 
   return { drag, startMove, startResize, wasDragged }
 }

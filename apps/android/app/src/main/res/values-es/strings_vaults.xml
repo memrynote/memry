@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Bóveda sin nombre</string>
+    <string name="vaults_blank_name">Bóveda sin nombre</string>
+    <string name="vaults_loading">Buscando tus bóvedas</string>
+    <string name="vaults_opening">Abriendo %1$s</string>
+    <string name="vaults_choose_title">Elige una bóveda</string>
+    <string name="vaults_choose_detail">Esta cuenta tiene más de una. Memry abre la que elijas en este dispositivo.</string>
+    <string name="vaults_open_click_label">Abre esta bóveda en este dispositivo.</string>
+    <string name="vaults_empty_title">No se pudo abrir tu bóveda</string>
+    <string name="vaults_offline_title">Conéctate a internet para cargar tus bóvedas</string>
+    <string name="vaults_offline_detail">Este dispositivo aún no tiene bóveda. Memry necesita conexión para descargar una la primera vez.</string>
+    <string name="vaults_unreadable_title">No se pudieron cargar tus bóvedas</string>
+    <string name="vaults_failed_title">No se pudo abrir %1$s</string>
+    <string name="vaults_try_again">Inténtalo de nuevo</string>
+    <string name="vaults_checking">Comprobando…</string>
+    <string name="vaults_choose_another">Elegir otra bóveda</string>
+    <string name="vaults_session_expired">Tu sesión ha caducado.</string>
+    <string name="vaults_sign_in_again">Volver a iniciar sesión</string>
+    <string name="vaults_removed_detail">Esa bóveda se eliminó de tu cuenta. Su copia se queda en este dispositivo.</string>
+    <string name="vaults_removed_dismiss">Descartar</string>
+    <string name="vaults_local_prompt_title">«%1$s» no está en tu cuenta</string>
+    <string name="vaults_local_prompt_detail_named_plan">La bóveda «%1$s» en este dispositivo tiene notas que no están en tu cuenta. Tu plan %2$s sincroniza %3$s y «%4$s» ya lo usa. Nada sale de este dispositivo hasta que elijas.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">La bóveda «%1$s» en este dispositivo tiene notas que no están en tu cuenta. Tu plan sincroniza %2$s y «%3$s» ya lo usa. Nada sale de este dispositivo hasta que elijas.</string>
+    <string name="vaults_local_prompt_detail_no_billing">La bóveda «%1$s» en este dispositivo tiene notas que no están en tu cuenta. Tu plan no tiene espacio para otra bóveda sincronizada. Nada sale de este dispositivo hasta que elijas.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d bóveda</item>
+        <item quantity="many">%1$d bóvedas</item>
+        <item quantity="other">%1$d bóvedas</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Fusionar con «%1$s»</string>
+    <string name="vaults_local_prompt_merge_detail">Sus notas pasan a «%1$s» y se sincronizan con tus otros dispositivos.</string>
+    <string name="vaults_local_prompt_keep">Conservar en este dispositivo</string>
+    <string name="vaults_local_prompt_keep_detail">Se queda aquí y no se sincroniza. Cambia a ella desde el selector de bóvedas.</string>
+    <string name="vaults_local_prompt_plans">Ver planes con más bóvedas</string>
+    <string name="vaults_local_prompt_not_now">Ahora no</string>
+    <string name="vaults_local_card_detail">Esta bóveda se queda en este dispositivo. Tu plan %1$s sincroniza %2$s y ya está en uso.</string>
+    <string name="vaults_plans_sheet_title">Planes con más bóvedas</string>
+    <string name="vaults_plans_sheet_detail">Gestiona tu plan en Ajustes cuando los planes estén disponibles en esta versión, o en memrynote.com.</string>
+    <string name="vaults_plans_sheet_done">Listo</string>
+</resources>

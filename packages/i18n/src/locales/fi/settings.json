@@ -1398,7 +1398,11 @@
       "description": "Kirjoittaa pitkistä muistiinpanoista lyhyempiä versioita yhdistetyllä agentillasi, jotta voit tiivistää muistiinpanon pääkohtiin. Toimii tällä laitteella.",
       "error": "Pitkien muistiinpanojen tiivistyksen päivitys epäonnistui",
       "failed": "Edellinen ajo epäonnistui ·",
+      "pausedFailures": "Keskeytetty toistuvien virheiden vuoksi ·",
+      "pausedRateLimit": "Keskeytetty (agentin raja saavutettu) ·",
+      "pausedBudget": "Keskeytetty (eräraja saavutettu) ·",
       "retry": "Yritä uudelleen",
+      "resume": "Jatka",
       "retryError": "Tiivistystä ei voitu yrittää uudelleen",
       "noAgent": "Agenttia ei löytynyt ·",
       "openProviders": "Open Providers"

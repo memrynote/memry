@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">Obnovuje sa relácia</string>
+    <string name="auth_unavailable_fallback_guidance">Na tomto zariadení sa nič nezmenilo. Otvorte Memry neskôr znova.</string>
+    <string name="auth_action_send_code">Poslať kód</string>
+    <string name="auth_action_verify">Overiť</string>
+    <string name="auth_action_resend">Poslať nový kód</string>
+    <string name="auth_action_register_device">Dokončiť nastavenie</string>
+    <string name="auth_action_renew_setup">Pokračovať</string>
+    <string name="auth_action_start_over">Prihlásiť sa znova</string>
+    <string name="auth_action_cancel_reconnect">Späť</string>
+    <string name="auth_action_google">Pokračovať cez Google</string>
+    <string name="auth_action_abandon_provider">Použiť kód z e‑mailu</string>
+    <string name="auth_progress_send_code">Posiela sa kód</string>
+    <string name="auth_progress_verify">Overuje sa kód</string>
+    <string name="auth_progress_resend">Posiela sa nový kód</string>
+    <string name="auth_progress_register_device">Nastavuje sa toto zariadenie</string>
+    <string name="auth_progress_renew_setup">Pokračuje sa</string>
+    <string name="auth_progress_start_over">Odhlasovanie</string>
+    <string name="auth_progress_google">Prihlasovanie cez Google</string>
+    <string name="auth_progress_going_back">Návrat späť</string>
+    <string name="auth_field_email_label">E-mail</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">Šesťmiestny kód</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">Prihlásiť sa do Memry</string>
+    <string name="auth_step_session_expired_title">Vaša relácia vypršala</string>
+    <string name="auth_step_email_detail">Memry vám pošle e‑mailom šesťmiestny kód. Netreba si pamätať žiadne heslo.</string>
+    <string name="auth_step_awaiting_otp_title">Zadajte kód</string>
+    <string name="auth_step_awaiting_otp_detail">Memry poslal šesťmiestny kód na %1$s. Vložte ho alebo ho zadajte.</string>
+    <string name="auth_step_provider_title">Čaká sa na %1$s</string>
+    <string name="auth_step_provider_detail">Dokončite prihlásenie v otvorenom okne alebo sa vráťte a použite kód z e‑mailu.</string>
+    <string name="auth_step_setup_pending_title">Nastavuje sa toto zariadenie</string>
+    <string name="auth_step_setup_pending_detail">Memry registruje toto zariadenie vo vašom účte.</string>
+    <string name="auth_step_setup_expired_title">Prihlásenie trvalo trochu príliš dlho</string>
+    <string name="auth_step_setup_expired_detail">Memry môže pokračovať bez posielania ďalšieho kódu.</string>
+    <string name="auth_step_registered_title">Ste prihlásení</string>
+    <string name="auth_step_registered_detail">Ďalej nasleduje odomknutie trezoru na tomto zariadení.</string>
+    <string name="auth_step_refreshing_title">Opätovné pripájanie</string>
+    <string name="auth_step_refreshing_detail">Memry obnovuje reláciu tohto zariadenia. Medzitým sa nič nestratí.</string>
+    <string name="auth_step_revoked_title">Prístup tohto zariadenia bol odvolaný</string>
+    <string name="auth_step_revoked_detail">Niekto odstránil toto zariadenie z vášho účtu. Ak chcete Memry používať tu, znova sa prihláste.</string>
+</resources>

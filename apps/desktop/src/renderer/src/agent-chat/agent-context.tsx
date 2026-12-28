@@ -1,12 +1,4 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef
-} from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import type {
@@ -21,49 +13,37 @@ import type {
 } from '@memry/contracts/ipc-agent'
 import { useT } from '@memry/i18n/renderer'
 
+import { useVaultScope } from '@/contexts/vault-scope'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
 import { registerVaultLeaveFlush } from '@/lib/vault-workspace-lifecycle'
 import { agentService } from '@/services/agent-service'
 
 import { invokeWhenAgentReady } from './agent-runtime-ready'
+import { createAgentDraftStore } from './agent-draft-store'
+import { agentReducer, initialAgentState, type QueuedTurn } from './agent-context.reducer'
 import {
-  agentReducer,
-  initialAgentState,
-  type AgentAction,
-  type AgentState,
-  type QueuedTurn
-} from './agent-context.reducer'
+  AgentActionsContext,
+  AgentApprovalsContext,
+  AgentMessagesContext,
+  AgentMetaContext,
+  type AgentActionsContextValue,
+  type AgentMetaState
+} from './agent-contexts'
 
-interface AgentContextValue {
-  state: AgentState
-  dispatch: React.Dispatch<AgentAction>
-  refreshConversations: () => Promise<void>
-  createConversation: (input?: {
-    backend?: AgentBackendId
-    backendModel?: string | null
-  }) => Promise<Conversation>
-  loadConversation: (id: string, options?: { activate?: boolean }) => Promise<void>
-  clearActiveConversation: () => void
-  sendTurn: (input: {
-    conversationId: string
-    sourceWindowId: string
-    text: string
-    backendOptions: AgentBackendOptions
-    permissions?: AgentTurnPermissions
-    attachments?: AttachmentInput[]
-  }) => Promise<void>
-  cancelTurn: (conversationId: string) => Promise<void>
-  approveTool: (input: ApproveToolRequest) => Promise<void>
-  editTrustList: (input: {
-    conversationId: string
-    add?: string[]
-    remove?: string[]
-  }) => Promise<void>
-  acceptDisclosure: () => Promise<void>
-}
-
-const AgentContext = createContext<AgentContextValue | null>(null)
+export {
+  useAgentActions,
+  useAgentActionsOptional,
+  useAgentApprovals,
+  useAgentApprovalsOptional,
+  useAgentMessages,
+  useAgentMessagesOptional,
+  useAgentMeta,
+  useAgentMetaOptional,
+  type AgentActionsContextValue,
+  type AgentMessagesByConversation,
+  type AgentMetaState
+} from './agent-contexts'
 
 /**
  * Main broadcasts the end of a turn before it releases the conversation's turn
@@ -74,6 +54,33 @@ const AgentContext = createContext<AgentContextValue | null>(null)
  */
 const QUEUED_SEND_RETRY_MS = 500
 const QUEUED_SEND_ATTEMPTS = 60
+const ACTIVE_CONVERSATION_KEY_PREFIX = 'memry:agent-active-conversation:'
+
+function activeConversationStorageKey(vaultPath: string | null): string | null {
+  return vaultPath ? `${ACTIVE_CONVERSATION_KEY_PREFIX}${vaultPath}` : null
+}
+
+function readPersistedActiveConversationId(vaultPath: string | null): string | null {
+  const key = activeConversationStorageKey(vaultPath)
+  if (!key) return null
+  try {
+    const value = localStorage.getItem(key)
+    return value && value.length > 0 ? value : null
+  } catch {
+    return null
+  }
+}
+
+function writePersistedActiveConversationId(vaultPath: string | null, id: string | null): void {
+  const key = activeConversationStorageKey(vaultPath)
+  if (!key) return
+  try {
+    if (id) localStorage.setItem(key, id)
+    else localStorage.removeItem(key)
+  } catch {
+    // localStorage may be unavailable in tests or restricted renderer contexts.
+  }
+}
 
 type AssistantStreamDelta = Extract<
   AgentEvent,
@@ -117,7 +124,22 @@ export function AgentProvider({
   children: ReactNode
 }): React.JSX.Element {
   const { t } = useT('common')
+  const vaultPath = useVaultScope()
   const [state, dispatch] = useReducer(agentReducer, initialAgentState)
+  const [drafts] = useState(createAgentDraftStore)
+
+  const userSelectedConversationRef = useRef(false)
+  const selectionSeqRef = useRef(0)
+  const activeConversationIdRef = useRef<string | null>(state.activeConversationId)
+  const backendStatusesRef = useRef(state.backendStatuses)
+
+  useEffect(() => {
+    activeConversationIdRef.current = state.activeConversationId
+  }, [state.activeConversationId])
+
+  useEffect(() => {
+    backendStatusesRef.current = state.backendStatuses
+  }, [state.backendStatuses])
 
   // Streamed text is buffered here and committed once per animation frame. A
   // hidden window gets no frames, so a background window stops re-rendering
@@ -157,26 +179,19 @@ export function AgentProvider({
     [flushAssistantDeltas]
   )
 
-  const refreshConversations = useCallback(async () => {
-    try {
-      const conversations = await agentService.listConversations()
-      dispatch({ type: 'set_conversations', conversations })
-    } catch (error) {
-      trackRendererError('agent_list_conversations', error)
-      dispatch({
-        type: 'set_error',
-        error: extractErrorMessage(error, t('agentChat.errors.loadConversations'))
-      })
-    }
-  }, [t])
-
   const loadConversation = useCallback(
     async (id: string, options?: { activate?: boolean }) => {
+      const activate = options?.activate !== false
+      const seq = activate ? ++selectionSeqRef.current : null
+      if (activate) userSelectedConversationRef.current = true
       try {
         const { conversation, messages } = await agentService.loadConversation({ id })
+        const stillCurrent = activate && selectionSeqRef.current === seq
+        if (stillCurrent && conversation) {
+          writePersistedActiveConversationId(vaultPath, conversation.id)
+        }
         dispatch({
-          type:
-            options?.activate === false ? 'set_conversation_messages' : 'set_active_conversation',
+          type: stillCurrent ? 'set_active_conversation' : 'set_conversation_messages',
           conversation,
           messages
         })
@@ -188,25 +203,72 @@ export function AgentProvider({
         })
       }
     },
-    [t]
+    [t, vaultPath]
   )
 
+  const maybeRestoreActiveConversation = useCallback(
+    (conversations: Conversation[]) => {
+      if (userSelectedConversationRef.current || activeConversationIdRef.current !== null) {
+        return
+      }
+      const persistedId = readPersistedActiveConversationId(vaultPath)
+      if (!persistedId) return
+      if (conversations.some((candidate) => candidate.id === persistedId)) {
+        void loadConversation(persistedId)
+        return
+      }
+      // Keep the remembered id while history is temporarily unavailable (e.g. locked keychain);
+      // prune it once persisted history is known to be loaded without that conversation.
+      if (conversations.length > 0 || backendStatusesRef.current?.historyPersisted === true) {
+        writePersistedActiveConversationId(vaultPath, null)
+      }
+    },
+    [vaultPath, loadConversation]
+  )
+
+  const refreshConversations = useCallback(async () => {
+    try {
+      const conversations = await agentService.listConversations()
+      dispatch({ type: 'set_conversations', conversations })
+      maybeRestoreActiveConversation(conversations)
+    } catch (error) {
+      trackRendererError('agent_list_conversations', error)
+      dispatch({
+        type: 'set_error',
+        error: extractErrorMessage(error, t('agentChat.errors.loadConversations'))
+      })
+    }
+  }, [t, maybeRestoreActiveConversation])
+
   const clearActiveConversation = useCallback(() => {
+    selectionSeqRef.current += 1
+    userSelectedConversationRef.current = true
+    writePersistedActiveConversationId(vaultPath, null)
     dispatch({ type: 'clear_active_conversation' })
-  }, [])
+  }, [vaultPath])
 
   const createConversation = useCallback(
     async (input?: { backend?: AgentBackendId; backendModel?: string | null }) => {
+      const seq = ++selectionSeqRef.current
+      userSelectedConversationRef.current = true
       try {
         const conversation = await agentService.createConversation(input)
-        // The composer sends the first turn as soon as this resolves, before the effect below
-        // reports the new conversation. Main streams to a window that reported its conversation,
-        // so a provider's first chunk could then reach no window, and a reply held open after
-        // that chunk showed nothing at all.
-        await agentService
-          .setStreamTarget({ conversationId: conversation.id }, applyAgentEvent)
-          .catch((error: unknown) => trackRendererError('agent_set_stream_target', error))
-        dispatch({ type: 'set_active_conversation', conversation, messages: [] })
+        const stillCurrent = selectionSeqRef.current === seq
+        if (stillCurrent) {
+          writePersistedActiveConversationId(vaultPath, conversation.id)
+          // The composer sends the first turn as soon as this resolves, before the effect below
+          // reports the new conversation. Main streams to a window that reported its conversation,
+          // so a provider's first chunk could then reach no window, and a reply held open after
+          // that chunk showed nothing at all.
+          await agentService
+            .setStreamTarget({ conversationId: conversation.id }, applyAgentEvent)
+            .catch((error: unknown) => trackRendererError('agent_set_stream_target', error))
+        }
+        dispatch({
+          type: stillCurrent ? 'set_active_conversation' : 'set_conversation_messages',
+          conversation,
+          messages: []
+        })
         return conversation
       } catch (error) {
         trackRendererError('agent_create_conversation', error)
@@ -215,7 +277,7 @@ export function AgentProvider({
         throw new Error(message, { cause: error })
       }
     },
-    [t, applyAgentEvent]
+    [t, applyAgentEvent, vaultPath]
   )
 
   const sendTurn = useCallback(
@@ -406,8 +468,7 @@ export function AgentProvider({
         if (conversation) {
           dispatch({
             type: 'set_active_conversation',
-            conversation,
-            messages: state.messagesByConversation[conversation.id] ?? []
+            conversation
           })
         }
       } catch (error) {
@@ -418,7 +479,7 @@ export function AgentProvider({
         })
       }
     },
-    [state.messagesByConversation, t]
+    [t]
   )
 
   const acceptDisclosure = useCallback(async () => {
@@ -482,7 +543,10 @@ export function AgentProvider({
 
     void invokeWhenAgentReady(() => agentService.listConversations())
       .then((conversations) => {
-        if (!cancelled) dispatch({ type: 'set_conversations', conversations })
+        if (!cancelled) {
+          dispatch({ type: 'set_conversations', conversations })
+          maybeRestoreActiveConversation(conversations)
+        }
       })
       .catch((error: unknown) => {
         if (cancelled) return
@@ -495,10 +559,21 @@ export function AgentProvider({
 
     const unsubscribe = agentService.onEvent(applyAgentEvent)
 
-    // A conversation created in another window, or a trust list rewritten,
+    // A conversation created in another window, a trust list rewritten, or the
+    // store moving from memory to disk once the vault key becomes available
     // changes the list without touching this window's turns.
     const unsubscribeConversations = agentService.onConversationsChanged(() => {
       void refreshConversations()
+      if (backendStatusesRef.current?.historyPersisted === false) {
+        void agentService
+          .getBackendStatuses()
+          .then((statuses) => {
+            if (!cancelled) dispatch({ type: 'set_backend_statuses', statuses })
+          })
+          .catch((error: unknown) => {
+            if (!cancelled) trackRendererError('agent_backend_status', error)
+          })
+      }
     })
 
     return () => {
@@ -509,7 +584,14 @@ export function AgentProvider({
       unsubscribe()
       unsubscribeConversations()
     }
-  }, [t, active, refreshConversations, applyAgentEvent, flushAssistantDeltas])
+  }, [
+    t,
+    active,
+    refreshConversations,
+    maybeRestoreActiveConversation,
+    applyAgentEvent,
+    flushAssistantDeltas
+  ])
 
   // Main streams one `assistant_text_delta` per token, and only to the windows
   // that report the conversation they show, over the channel this report
@@ -536,9 +618,9 @@ export function AgentProvider({
     }
   }, [active, state.activeConversationId, applyAgentEvent])
 
-  const value = useMemo<AgentContextValue>(
+  const actionsValue = useMemo<AgentActionsContextValue>(
     () => ({
-      state,
+      drafts,
       dispatch,
       refreshConversations,
       createConversation,
@@ -551,7 +633,7 @@ export function AgentProvider({
       acceptDisclosure
     }),
     [
-      state,
+      drafts,
       refreshConversations,
       createConversation,
       loadConversation,
@@ -564,15 +646,44 @@ export function AgentProvider({
     ]
   )
 
-  return <AgentContext.Provider value={active ? value : null}>{children}</AgentContext.Provider>
-}
+  const metaValue = useMemo<AgentMetaState>(
+    () => ({
+      backendStatuses: state.backendStatuses,
+      disclosureAccepted: state.disclosureAccepted,
+      sourceWindowId: state.sourceWindowId,
+      activeConversationId: state.activeConversationId,
+      conversations: state.conversations,
+      conversationIds: state.conversationIds,
+      hydratedConversationIds: state.hydratedConversationIds,
+      inFlight: state.inFlight,
+      queuedTurns: state.queuedTurns,
+      hasStreamingMessage: state.hasStreamingMessage,
+      error: state.error
+    }),
+    [
+      state.backendStatuses,
+      state.disclosureAccepted,
+      state.sourceWindowId,
+      state.activeConversationId,
+      state.conversations,
+      state.conversationIds,
+      state.hydratedConversationIds,
+      state.inFlight,
+      state.queuedTurns,
+      state.hasStreamingMessage,
+      state.error
+    ]
+  )
 
-export function useAgent(): AgentContextValue {
-  const context = useContext(AgentContext)
-  if (!context) throw new Error('useAgent must be used within AgentProvider')
-  return context
-}
-
-export function useAgentOptional(): AgentContextValue | null {
-  return useContext(AgentContext)
+  return (
+    <AgentActionsContext.Provider value={active ? actionsValue : null}>
+      <AgentMetaContext.Provider value={active ? metaValue : null}>
+        <AgentApprovalsContext.Provider value={active ? state.pendingApprovals : null}>
+          <AgentMessagesContext.Provider value={active ? state.messagesByConversation : null}>
+            {children}
+          </AgentMessagesContext.Provider>
+        </AgentApprovalsContext.Provider>
+      </AgentMetaContext.Provider>
+    </AgentActionsContext.Provider>
+  )
 }

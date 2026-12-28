@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "Minggu anda sepintas lalu",
+    "subtitle": "Paparkan mesyuarat di sebelah tugasan anda.",
+    "compactTitle": "Sambungkan kalendar",
+    "compactSubtitle": "Lihat mesyuarat di sini semasa menulis.",
+    "dismiss": "Bukan sekarang",
+    "apple": "Kalendar Apple",
+    "appleHint": "Benarkan akses baca sahaja pada Mac ini",
+    "googleHint": "Log masuk dengan Google",
+    "caldavHint": "Log masuk ke pelayan kalendar anda",
+    "ics": "Pautan kalendar (ICS)",
+    "icsHint": "Langgan melalui URL kalendar baca sahaja"
+  },
   "view": {
     "day": "Hari",
     "week": "Minggu",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Gunakan kalendar ini"
   },
   "connect-prompt": {
-    "pill": "Sambungkan Google",
     "aria": "Sambungkan Google Calendar",
     "title": "Selesaikan penyambungan ke Google Calendar",
     "body": "Sambungkan akaun Google anda untuk melakukan lebih banyak dengan kalendar anda:",

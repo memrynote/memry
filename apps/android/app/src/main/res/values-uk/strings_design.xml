@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Назад</string>
+    <string name="design_continue_with_google">Продовжити з Google</string>
+    <string name="design_or">АБО</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Значок</string>
+    <string name="design_emoji_remove">Прибрати</string>
+    <string name="design_emoji_search_placeholder">Пошук емодзі</string>
+    <string name="design_emoji_clear_search">Очистити пошук</string>
+    <string name="design_emoji_no_results">Немає емодзі для «%1$s».</string>
+    <string name="design_emoji_category_people">Смайлики й люди</string>
+    <string name="design_emoji_category_nature">Тварини й природа</string>
+    <string name="design_emoji_category_foods">Їжа й напої</string>
+    <string name="design_emoji_category_activity">Активність</string>
+    <string name="design_emoji_category_places">Подорожі й місця</string>
+    <string name="design_emoji_category_objects">Об’єкти</string>
+    <string name="design_emoji_category_symbols">Символи</string>
+    <string name="design_emoji_category_flags">Прапори</string>
+    <string name="design_undo">Скасувати</string>
+    <string name="design_done">Готово</string>
+    <string name="design_icon_tab_emoji">Емодзі</string>
+    <string name="design_icon_tab_icons">Значки</string>
+    <string name="design_icon_search_placeholder">Шукати значки</string>
+    <string name="design_icon_no_results">Немає значків, що відповідають «%1$s».</string>
+    <string name="design_icon_background_title">Колір тла</string>
+    <string name="design_icon_change_background">Змінити колір фону</string>
+    <string name="design_icon_remove">Прибрати значок</string>
+    <string name="design_icon_color_default">Типовий сірий</string>
+    <string name="design_icon_color_coral">Кораловий</string>
+    <string name="design_icon_color_pink">Рожевий</string>
+    <string name="design_icon_color_orchid">Орхідея</string>
+    <string name="design_icon_color_purple">Фіолетовий</string>
+    <string name="design_icon_color_indigo">Індиго</string>
+    <string name="design_icon_color_cobalt">Кобальт</string>
+    <string name="design_icon_color_blue">Синій</string>
+    <string name="design_icon_color_sky">Блакитний</string>
+    <string name="design_icon_color_cyan">Бірюзовий</string>
+    <string name="design_icon_color_teal">Синьо-зелений</string>
+    <string name="design_icon_color_emerald">Смарагдовий</string>
+    <string name="design_icon_color_green">Зелений</string>
+    <string name="design_icon_color_lime">Лаймовий</string>
+    <string name="design_icon_color_yellow">Жовтий</string>
+    <string name="design_icon_color_amber">Бурштиновий</string>
+    <string name="design_icon_color_orange">Помаранчевий</string>
+    <string name="design_icon_color_red">Червоний</string>
+</resources>

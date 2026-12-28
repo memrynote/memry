@@ -3,6 +3,7 @@ import { useState, useMemo, useCallback } from 'react'
 import { ChevronLeft, ChevronRight } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { getActiveLocale } from '@/lib/active-locale'
+import { formatDateWithCache } from '@/lib/time-format'
 import { withAlpha } from '@/lib/color'
 import { useT } from '@memry/i18n/renderer'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
@@ -10,6 +11,15 @@ import { EVENT_TYPE_COLORS } from '@/lib/event-type-colors'
 import { type DaySummary } from '../calendar/day-summary'
 import { getWeekdayLabels } from '../calendar/date-utils'
 import { getISOWeekNumber } from './date-picker-calendar-utils'
+
+const MONTH_LABEL_OPTIONS: Intl.DateTimeFormatOptions = { month: 'long', year: 'numeric' }
+const MONTH_LABEL_KEY = 'month=long&year=numeric'
+const DAY_ARIA_OPTIONS: Intl.DateTimeFormatOptions = {
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric'
+}
+const DAY_ARIA_KEY = 'day=numeric&month=long&weekday=long'
 
 interface ActivityData {
   [dateISO: string]: number
@@ -192,10 +202,13 @@ export function DatePickerCalendar({
 
   // Not memoized: `useT` re-renders this component on `languageChanged`, and a
   // `[viewYear, viewMonth]` memo would pin the header to the language at mount.
-  const monthLabel = new Date(viewYear, viewMonth).toLocaleDateString(getActiveLocale(), {
-    month: 'long',
-    year: 'numeric'
-  })
+  const activeLocale = getActiveLocale()
+  const monthLabel = formatDateWithCache(
+    new Date(viewYear, viewMonth),
+    activeLocale,
+    MONTH_LABEL_OPTIONS,
+    MONTH_LABEL_KEY
+  )
 
   const goToPrevMonth = useCallback(() => {
     setViewMonth((m) => {
@@ -359,11 +372,7 @@ export function DatePickerCalendar({
                     isToday &&
                     'border border-foreground/15 text-text-primary font-medium'
                 )}
-                aria-label={date.toLocaleDateString(getActiveLocale(), {
-                  weekday: 'long',
-                  month: 'long',
-                  day: 'numeric'
-                })}
+                aria-label={formatDateWithCache(date, activeLocale, DAY_ARIA_OPTIONS, DAY_ARIA_KEY)}
                 aria-pressed={isSelected}
                 aria-disabled={isDisabled}
               >

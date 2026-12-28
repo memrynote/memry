@@ -21,6 +21,7 @@ use std::collections::HashMap;
 use rusqlite::{Connection, params};
 
 use crate::api::errors::StorageError;
+use crate::storage::tag_folds;
 
 use super::super::schema::{Field, Kind, Object, ProjectionError, read_fields};
 use super::{
@@ -269,6 +270,9 @@ fn project_tags(
                 item.deleted_at,
             ]))
         .map_err(failed)?;
+        if item.deleted_at.is_none() {
+            tag_folds::settle_one(conn, tag_folds::SOURCE_NOTE, item.item_id, &tag)?;
+        }
     }
     Ok(())
 }

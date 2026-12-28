@@ -13,6 +13,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use tokio::sync::Notify;
 use tokio::time::Instant;
 
 use crate::api::errors::ApiError;
@@ -41,6 +42,9 @@ struct State {
 #[derive(Default)]
 pub struct CrdtAdmission {
     state: Mutex<State>,
+    /// Wakes a waiting admitter as soon as an in-flight permit drops instead
+    /// of polling every `START_INTERVAL`.
+    slot_freed: Notify,
 }
 
 /// One admitted request; dropping it frees its slot.
@@ -50,6 +54,8 @@ impl Drop for Permit {
     fn drop(&mut self) {
         let mut state = self.0.lock();
         state.active = state.active.saturating_sub(1);
+        drop(state);
+        self.0.slot_freed.notify_one();
     }
 }
 
@@ -60,6 +66,9 @@ impl CrdtAdmission {
     pub async fn admit(self: &Arc<Self>) -> Result<Permit, Duration> {
         loop {
             let now = Instant::now();
+            // Register before inspecting state so a permit drop between the
+            // unlock and `.await` cannot be missed.
+            let notified = self.slot_freed.notified();
             let wait = {
                 let mut state = self.lock();
                 if let Some(left) = state.cooldown_until.map(|until| until - now)
@@ -74,14 +83,13 @@ impl CrdtAdmission {
                     state.next_start = Some(now + START_INTERVAL);
                     return Ok(Permit(Arc::clone(self)));
                 }
-                // A full house polls a slot every interval, as `crdtPushDelayMs` does.
-                if spacing.is_zero() {
-                    START_INTERVAL
-                } else {
-                    spacing
-                }
+                spacing
             };
-            tokio::time::sleep(wait).await;
+            if wait.is_zero() {
+                notified.await;
+            } else {
+                tokio::time::sleep(wait).await;
+            }
         }
     }
 
@@ -114,6 +122,15 @@ impl CrdtAdmission {
         ended
     }
 
+    /// When a cooldown that held rows ends (now if already ended), or `None` when nothing is held.
+    pub fn next_resume(&self) -> Option<Instant> {
+        let state = self.lock();
+        if !state.held {
+            return None;
+        }
+        Some(state.cooldown_until.unwrap_or_else(Instant::now))
+    }
+
     /// Holds every CRDT push when `error` is a `429` (`holdCrdtPushes`), for
     /// its `Retry-After` capped at [`MAX_COOLDOWN`].
     pub fn note(&self, error: &ApiError) {
@@ -124,6 +141,8 @@ impl CrdtAdmission {
             let until = Instant::now() + wait;
             let mut state = self.lock();
             state.cooldown_until = Some(state.cooldown_until.map_or(until, |at| at.max(until)));
+            drop(state);
+            self.slot_freed.notify_waiters();
         }
     }
 
@@ -202,13 +221,19 @@ mod tests {
     async fn a_cooldown_that_held_rows_asks_for_a_push_once_it_ends() {
         let admission = CrdtAdmission::default();
         admission.note(&rate_limited(7));
+        assert_eq!(admission.next_resume(), None, "nothing held yet");
         assert!(!admission.take_resume(), "nothing held yet");
         assert!(admission.holding());
+        assert!(
+            admission.next_resume().is_some(),
+            "held until cooldown ends"
+        );
         tokio::time::sleep(Duration::from_secs(6)).await;
         assert!(!admission.take_resume(), "still cooling down");
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert!(admission.take_resume());
         assert!(!admission.take_resume(), "once");
+        assert_eq!(admission.next_resume(), None, "cleared after resume");
     }
 
     #[tokio::test(start_paused = true)]

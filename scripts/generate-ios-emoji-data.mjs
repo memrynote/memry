@@ -1,10 +1,11 @@
-// Writes apps/ios/Memry/Resources/emoji.json from the same @emoji-mart/data
-// set the desktop picker uses, so both pickers offer the same emoji.
+// Writes apps/ios/Memry/Resources/emoji.json and
+// apps/android/app/src/main/assets/emoji.json from the same @emoji-mart/data
+// set the desktop picker uses, so every picker offers the same emoji.
 //
 //   node scripts/generate-ios-emoji-data.mjs
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
@@ -24,7 +25,17 @@ const categories = data.categories.map((category) => ({
   })
 }))
 
-const out = path.join(root, 'apps/ios/Memry/Resources/emoji.json')
-writeFileSync(out, JSON.stringify(categories))
-execFileSync('pnpm', ['exec', 'oxfmt', out], { cwd: root, stdio: 'inherit' })
-console.log(`wrote ${categories.reduce((n, c) => n + c.emojis.length, 0)} emoji to ${out}`)
+const payload = JSON.stringify(categories)
+const outputs = [
+  path.join(root, 'apps/ios/Memry/Resources/emoji.json'),
+  path.join(root, 'apps/android/app/src/main/assets/emoji.json')
+]
+for (const out of outputs) {
+  mkdirSync(path.dirname(out), { recursive: true })
+  writeFileSync(out, payload)
+}
+execFileSync('pnpm', ['exec', 'oxfmt', ...outputs], { cwd: root, stdio: 'inherit' })
+const count = categories.reduce((n, c) => n + c.emojis.length, 0)
+for (const out of outputs) {
+  console.log(`wrote ${count} emoji to ${out}`)
+}

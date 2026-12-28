@@ -46,7 +46,11 @@ vi.mock('@/hooks/use-importers', () => ({
 const toastMock = vi.hoisted(() => ({ error: vi.fn() }))
 vi.mock('sonner', () => ({ toast: toastMock }))
 
-import { VaultActivitySettings } from './vault-activity'
+import {
+  VAULT_ACTIVITY_ITEMS_VIRTUALIZE_THRESHOLD,
+  VAULT_ACTIVITY_VIRTUALIZE_THRESHOLD,
+  VaultActivitySettings
+} from './vault-activity'
 
 function renderActivity(props: Parameters<typeof VaultActivitySettings>[0] = {}): void {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -243,5 +247,97 @@ describe('VaultActivitySettings', () => {
     renderActivity()
 
     expect(await screen.findByText('vault.activity.unavailable')).toBeInTheDocument()
+  })
+
+  it('keeps rendering non-virtualized at or below threshold', async () => {
+    const entries = Array.from({ length: VAULT_ACTIVITY_VIRTUALIZE_THRESHOLD }, (_, idx) => ({
+      v: 1,
+      id: `entry-${idx}`,
+      at: '2026-01-01T10:00:00.000Z',
+      kind: 'added' as const,
+      source: 'scan' as const,
+      path: `notes/note-${idx}.md`
+    }))
+    api.list.mockResolvedValue(result({ entries }))
+
+    renderActivity()
+
+    await screen.findByText('vault.activity.entry.added:notes/note-0.md')
+    const list = screen.getByTestId('vault-activity-list')
+    expect(list).not.toHaveAttribute('data-virtualized')
+    expect(list.children).toHaveLength(VAULT_ACTIVITY_VIRTUALIZE_THRESHOLD)
+  })
+
+  it('virtualizes large activity lists, handles details expand/collapse, and virtualizes large nested items', async () => {
+    const largeNestedItems = Array.from(
+      { length: VAULT_ACTIVITY_ITEMS_VIRTUALIZE_THRESHOLD + 120 },
+      (_, idx) => `Skipped item ${idx}`
+    )
+    const entries: VaultActivityList['entries'] = Array.from({ length: 200 }, (_, idx) =>
+      idx === 0
+        ? {
+            v: 1,
+            id: `entry-${idx}`,
+            at: '2026-01-01T10:00:00.000Z',
+            kind: 'import',
+            source: 'import',
+            importer: 'notion',
+            counts: { imported: 10, skipped: largeNestedItems.length },
+            items: largeNestedItems
+          }
+        : {
+            v: 1,
+            id: `entry-${idx}`,
+            at: '2026-01-01T10:00:00.000Z',
+            kind: 'added',
+            source: 'scan',
+            path: `notes/note-${idx}.md`
+          }
+    )
+    api.list.mockResolvedValue(result({ entries }))
+
+    renderActivity()
+
+    await screen.findByText('vault.activity.entry.import:Notion')
+    const list = screen.getByTestId('vault-activity-list')
+    expect(list).toHaveAttribute('data-virtualized', 'true')
+    expect(list.children.length).toBeLessThan(35)
+
+    // Large nested items stay unmounted while <details> is collapsed.
+    expect(screen.queryByTestId('vault-activity-nested-virtual')).not.toBeInTheDocument()
+    expect(screen.queryByText('Skipped item 0')).not.toBeInTheDocument()
+
+    // Expanding <details> mounts the virtualized nested list and caps DOM nodes.
+    const details = list.querySelector('details')
+    expect(details).not.toBeNull()
+    details!.open = true
+    fireEvent(details!, new Event('toggle'))
+
+    const nestedVirtual = await screen.findByTestId('vault-activity-nested-virtual')
+    expect(nestedVirtual.querySelectorAll('li').length).toBeLessThan(30)
+    expect(screen.getByText('Skipped item 0')).toBeInTheDocument()
+
+    // Collapsing <details> unmounts the nested list cleanly.
+    details!.open = false
+    fireEvent(details!, new Event('toggle'))
+    await waitFor(() =>
+      expect(screen.queryByTestId('vault-activity-nested-virtual')).not.toBeInTheDocument()
+    )
+
+    // Switching filter resets scrollTop to 0 (both on fresh load and cached switch back).
+    fireEvent.click(screen.getByText('vault.activity.filter.problems'))
+    await waitFor(() => expect(api.list).toHaveBeenLastCalledWith(200, 'problems'))
+    await screen.findByText('vault.activity.entry.import:Notion')
+
+    const problemsScroller = screen.getByTestId('vault-activity-list').parentElement
+    expect(problemsScroller).not.toBeNull()
+    expect(problemsScroller!.scrollTop).toBe(0)
+
+    problemsScroller!.scrollTop = 240
+    fireEvent.click(screen.getByText('vault.activity.filter.all'))
+    await waitFor(() => {
+      const currentScroller = screen.getByTestId('vault-activity-list').parentElement
+      expect(currentScroller!.scrollTop).toBe(0)
+    })
   })
 })

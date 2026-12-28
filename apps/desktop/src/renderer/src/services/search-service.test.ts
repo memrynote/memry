@@ -131,4 +131,71 @@ describe('highlightTerms', () => {
     const segments = highlightTerms('price is $100', '$100')
     expect(segments.some((s) => s.highlight && s.text === '$100')).toBe(true)
   })
+
+  it('escapes all regex metacharacters cleanly', () => {
+    const query = '$100.50 (USD) [test]+*?^|\\{}'
+    const text = `Total: ${query} due`
+    const segments = highlightTerms(text, query)
+    expect(segments).toEqual([
+      { text: 'Total: ', highlight: false },
+      { text: '$100.50', highlight: true },
+      { text: ' ', highlight: false },
+      { text: '(USD)', highlight: true },
+      { text: ' ', highlight: false },
+      { text: '[test]+*?^|\\{}', highlight: true },
+      { text: ' due', highlight: false }
+    ])
+  })
+
+  it('preserves query term order for overlapping prefixes', () => {
+    expect(highlightTerms('ab', 'a ab')).toEqual([
+      { text: 'a', highlight: true },
+      { text: 'b', highlight: false }
+    ])
+    expect(highlightTerms('ab', 'ab a')).toEqual([{ text: 'ab', highlight: true }])
+    expect(highlightTerms('aab', 'a ab')).toEqual([
+      { text: 'a', highlight: true },
+      { text: 'a', highlight: true },
+      { text: 'b', highlight: false }
+    ])
+  })
+
+  it('handles adjacent matches, duplicate query terms, and empty text', () => {
+    expect(highlightTerms('fooBar', 'foo bar')).toEqual([
+      { text: 'foo', highlight: true },
+      { text: 'Bar', highlight: true }
+    ])
+    expect(highlightTerms('foo foo', 'foo foo')).toEqual([
+      { text: 'foo', highlight: true },
+      { text: ' ', highlight: false },
+      { text: 'foo', highlight: true }
+    ])
+    expect(highlightTerms('', '')).toEqual([{ text: '', highlight: false }])
+    expect(highlightTerms('', 'hello')).toEqual([])
+  })
+
+  it('handles Unicode and case folding consistently across repeated cached calls', () => {
+    const text = 'Café résumé ÜBER ß'
+    const query = 'CAFÉ über ß'
+    const expected = [
+      { text: 'Café', highlight: true },
+      { text: ' résumé ', highlight: false },
+      { text: 'ÜBER', highlight: true },
+      { text: ' ', highlight: false },
+      { text: 'ß', highlight: true }
+    ]
+    expect(highlightTerms(text, query)).toEqual(expected)
+    expect(highlightTerms(text, query)).toEqual(expected)
+
+    // Exceed the bounded pattern cache size and verify eviction keeps results accurate.
+    for (let i = 0; i < 40; i++) {
+      const token = `term${i}`
+      expect(highlightTerms(`prefix ${token} suffix`, token)).toEqual([
+        { text: 'prefix ', highlight: false },
+        { text: token, highlight: true },
+        { text: ' suffix', highlight: false }
+      ])
+    }
+    expect(highlightTerms(text, query)).toEqual(expected)
+  })
 })

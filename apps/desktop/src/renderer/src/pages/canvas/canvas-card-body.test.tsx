@@ -65,7 +65,7 @@ const noteState: CanvasEntityState = {
 }
 
 describe('CanvasCardBody', () => {
-  it('renders the read-only note body when idle and the real editor when interactive', () => {
+  it('renders the read-only note body when idle and the real editor when interactive', async () => {
     const { rerender } = render(
       <CanvasCardBody cardRef={ref()} state={noteState} interactive={false} />
     )
@@ -73,7 +73,7 @@ describe('CanvasCardBody', () => {
     expect(screen.queryByTestId('note-editor')).not.toBeInTheDocument()
 
     rerender(<CanvasCardBody cardRef={ref()} state={noteState} interactive />)
-    expect(screen.getByTestId('note-editor')).toHaveTextContent('n1')
+    expect(await screen.findByTestId('note-editor')).toHaveTextContent('n1')
     expect(screen.queryByTestId('note-body-readonly')).not.toBeInTheDocument()
   })
 

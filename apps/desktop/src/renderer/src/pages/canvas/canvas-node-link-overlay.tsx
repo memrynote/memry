@@ -29,8 +29,9 @@ import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { useT } from '@memry/i18n/renderer'
 import { Link } from '@/lib/icons'
 import {
-  hitMindMapBox,
   mindMapHoverAnchor,
+  mindMapHrefOf,
+  type MindMapHit,
   type MindMapHitElement
 } from '@/components/note/mind-map/mind-map-hover'
 import { linkBubbleLabel, truncateLabel } from './canvas-link-label'
@@ -44,6 +45,28 @@ interface HoverState {
 
 /** The slice of a scene element this layer reads on top of the hit test's own. */
 type SceneElement = MindMapHitElement & { link?: string | null }
+
+/**
+ * Same topmost bounding-box hit test as `hitMindMapBox`, skipping elements that
+ * carry a real `element.link` (left to Excalidraw's own glyph) and checking
+ * bounds before reading `customData`.
+ */
+function hitUnlinkedMindMapBox(
+  boxes: readonly SceneElement[],
+  point: { x: number; y: number }
+): MindMapHit | null {
+  for (let index = boxes.length - 1; index >= 0; index -= 1) {
+    const element = boxes[index]
+    if (!element) continue
+    if (point.x < element.x || point.x > element.x + element.width) continue
+    if (point.y < element.y || point.y > element.y + element.height) continue
+    if (element.isDeleted || element.link) continue
+    const href = mindMapHrefOf(element)
+    if (href === null) continue
+    return { href, x: element.x, y: element.y, width: element.width, height: element.height }
+  }
+  return null
+}
 
 interface CanvasNodeLinkLayerProps {
   excalidrawAPI: ExcalidrawImperativeAPI
@@ -60,11 +83,36 @@ export const CanvasNodeLinkLayer = ({
 }: CanvasNodeLinkLayerProps): React.JSX.Element | null => {
   const { t } = useT('common')
   const [hovered, setHovered] = useState<HoverState | null>(null)
+  const hoveredRef = useRef<HoverState | null>(null)
   /** Last seen pointer, so a pan or a zoom can re-answer without a mouse move. */
   const pointerRef = useRef<{ clientX: number; clientY: number } | null>(null)
   /** The card's own element, so a pointer that moved ONTO it is not a miss. */
   const cardRef = useRef<HTMLButtonElement | null>(null)
   const frameRef = useRef<number | null>(null)
+  const pendingSyncRef = useRef(false)
+  const cachedElementsRef = useRef<readonly SceneElement[] | null>(null)
+  const mindMapBoxesRef = useRef<readonly SceneElement[]>([])
+
+  /**
+   * Live mind-map boxes in the scene, cached per Excalidraw elements array
+   * reference. Holds references to the live elements so in-place drag/resize,
+   * deletion, or `element.link` edits stay visible without re-scanning the
+   * whole scene on every pointermove or pan tick.
+   */
+  const getMindMapBoxes = useCallback((): readonly SceneElement[] => {
+    // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- Excalidraw's element/appState types are wider than the structural subset this module reads, narrowed at the library boundary
+    const elements = excalidrawAPI.getSceneElements() as unknown as readonly SceneElement[]
+    if (elements === cachedElementsRef.current) return mindMapBoxesRef.current
+    cachedElementsRef.current = elements
+    const boxes: SceneElement[] = []
+    for (const element of elements) {
+      if (element && !element.isDeleted && mindMapHrefOf(element) !== null) {
+        boxes.push(element)
+      }
+    }
+    mindMapBoxesRef.current = boxes
+    return boxes
+  }, [excalidrawAPI])
 
   /**
    * The box under the last known pointer, or null.
@@ -80,33 +128,47 @@ export const CanvasNodeLinkLayer = ({
     const pointer = pointerRef.current
     if (!pointer) return null
 
+    const boxes = getMindMapBoxes()
+    if (boxes.length === 0) return null
+
     const appState = excalidrawAPI.getAppState()
     if (appState.activeTool.type !== 'selection') return null
     if (appState.selectedElementsAreBeingDragged || appState.resizingElement) return null
 
-    // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- Excalidraw's element/appState types are wider than the structural subset this module reads, narrowed at the library boundary
-    const elements = excalidrawAPI.getSceneElements() as unknown as readonly SceneElement[]
     const scene = viewportCoordsToSceneCoords(pointer, appState)
-    const hit = hitMindMapBox(
-      elements.filter((element) => !element.link),
-      scene
-    )
+    const hit = hitUnlinkedMindMapBox(boxes, scene)
     if (!hit) return null
 
     const anchor = mindMapHoverAnchor(hit, appState)
     return { href: hit.href, x: anchor.x, y: anchor.y }
-  }, [excalidrawAPI])
+  }, [excalidrawAPI, getMindMapBoxes])
 
   const syncHover = useCallback((): void => {
     const next = hitAtPointer()
-    // Same box, same place — hand back the very same object so React does not
+    const current = hoveredRef.current
+    // Same box, same place — leave state untouched so React does not
     // re-render. Moving the pointer inside one node then costs nothing at all.
-    setHovered((current) =>
-      current && next && current.href === next.href && current.x === next.x && current.y === next.y
-        ? current
-        : next
-    )
+    if (
+      current === next ||
+      (current &&
+        next &&
+        current.href === next.href &&
+        current.x === next.x &&
+        current.y === next.y)
+    ) {
+      return
+    }
+    hoveredRef.current = next
+    setHovered(next)
   }, [hitAtPointer])
+
+  const cancelPendingFrame = useCallback((): void => {
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current)
+      frameRef.current = null
+    }
+    pendingSyncRef.current = false
+  }, [])
 
   useEffect(() => {
     const wrapper = wrapperRef.current
@@ -118,11 +180,30 @@ export const CanvasNodeLinkLayer = ({
       // the very card the pointer is travelling to.
       if (event.target instanceof Node && cardRef.current?.contains(event.target)) return
       pointerRef.current = { clientX: event.clientX, clientY: event.clientY }
+      // O(1) fast path for normal canvases that have no mind-map boxes.
+      if (getMindMapBoxes().length === 0 && hoveredRef.current === null) return
+      if (frameRef.current !== null) {
+        pendingSyncRef.current = true
+        return
+      }
+      // Leading-edge hit test keeps hover immediate; any additional 120-240 Hz
+      // pointermove events in the same frame coalesce onto one trailing rAF.
       syncHover()
+      frameRef.current = requestAnimationFrame(() => {
+        frameRef.current = null
+        if (pendingSyncRef.current) {
+          pendingSyncRef.current = false
+          syncHover()
+        }
+      })
     }
     const onPointerLeave = (): void => {
       pointerRef.current = null
-      setHovered(null)
+      cancelPendingFrame()
+      if (hoveredRef.current !== null) {
+        hoveredRef.current = null
+        setHovered(null)
+      }
     }
 
     // Capture phase: these have to answer whatever the drawing surface does
@@ -132,8 +213,9 @@ export const CanvasNodeLinkLayer = ({
     return () => {
       wrapper.removeEventListener('pointermove', onPointerMove, true)
       wrapper.removeEventListener('pointerleave', onPointerLeave)
+      cancelPendingFrame()
     }
-  }, [syncHover, wrapperRef])
+  }, [syncHover, getMindMapBoxes, cancelPendingFrame, wrapperRef])
 
   /**
    * A pan, a zoom or a drag moves the drawing under a pointer that never moved,
@@ -143,18 +225,23 @@ export const CanvasNodeLinkLayer = ({
    */
   useEffect(() => {
     const unsubscribe = excalidrawAPI.onChange(() => {
-      if (frameRef.current !== null) return
+      if (!pointerRef.current && hoveredRef.current === null) return
+      if (getMindMapBoxes().length === 0 && hoveredRef.current === null) return
+      if (frameRef.current !== null) {
+        pendingSyncRef.current = true
+        return
+      }
       frameRef.current = requestAnimationFrame(() => {
         frameRef.current = null
+        pendingSyncRef.current = false
         syncHover()
       })
     })
     return () => {
       unsubscribe()
-      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
-      frameRef.current = null
+      cancelPendingFrame()
     }
-  }, [excalidrawAPI, syncHover])
+  }, [excalidrawAPI, syncHover, getMindMapBoxes, cancelPendingFrame])
 
   if (!hovered) return null
 

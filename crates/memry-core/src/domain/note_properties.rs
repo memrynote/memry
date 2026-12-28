@@ -15,6 +15,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
+use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension as _, params};
 use serde_json::Value;
 
@@ -55,6 +56,12 @@ pub(crate) fn replace(
             params![ids],
         )
         .map_err(failed)?;
+    index
+        .execute(
+            "DELETE FROM note_property_note_refs WHERE source_id IN (SELECT value FROM json_each(?1))",
+            params![ids],
+        )
+        .map_err(failed)?;
     let mut insert = index
         .prepare_cached(
             "INSERT INTO note_properties (note_id, name, value, type) VALUES (?1, ?2, ?3, ?4)",
@@ -63,6 +70,12 @@ pub(crate) fn replace(
     let mut refer = index
         .prepare_cached(
             "INSERT OR IGNORE INTO property_refs (source_id, name, target_type, target_id) \
+             VALUES (?1, ?2, ?3, ?4)",
+        )
+        .map_err(failed)?;
+    let mut note_refer = index
+        .prepare_cached(
+            "INSERT OR IGNORE INTO note_property_note_refs (target_id, prop_rowid, source_id, name) \
              VALUES (?1, ?2, ?3, ?4)",
         )
         .map_err(failed)?;
@@ -76,9 +89,15 @@ pub(crate) fn replace(
                     property.type_name
                 ])
                 .map_err(failed)?;
+            let prop_rowid = index.last_insert_rowid();
             for (kind, id) in relations(property) {
                 refer
                     .execute(params![note_id, property.name, kind, id])
+                    .map_err(failed)?;
+            }
+            for target_id in crate::domain::tag_objects::note_refs(&property.value) {
+                note_refer
+                    .execute(params![target_id, prop_rowid, note_id, property.name])
                     .map_err(failed)?;
             }
         }
@@ -124,6 +143,12 @@ pub(crate) fn forget(index: &Connection, note_id: &str) -> Result<(), StorageErr
             params![note_id],
         )
         .map_err(failed)?;
+    index
+        .execute(
+            "DELETE FROM note_property_note_refs WHERE source_id = ?1",
+            params![note_id],
+        )
+        .map_err(failed)?;
     Ok(())
 }
 
@@ -147,8 +172,15 @@ pub fn read(index: &Connection, note_id: &str) -> Result<Vec<StoredProperty>, St
 
 /// The notes with a row of any of `names`.
 pub fn holding(index: &Connection, names: &[String]) -> Result<Vec<String>, StorageError> {
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+    // `idx_np_name_note_type (name, note_id, type)` covers `(name, note_id)` in
+    // `note_id` order, and `PRIMARY KEY (note_id, name)` guarantees uniqueness
+    // per `name`. Explicit `ORDER BY note_id` keeps the covering index plan and
+    // sorted output both pre- and post-ANALYZE.
     let mut statement = index
-        .prepare("SELECT DISTINCT note_id FROM note_properties WHERE name = ?1")
+        .prepare_cached("SELECT note_id FROM note_properties WHERE name = ?1 ORDER BY note_id")
         .map_err(failed)?;
     let mut notes = Vec::new();
     for name in names {
@@ -159,8 +191,10 @@ pub fn holding(index: &Connection, names: &[String]) -> Result<Vec<String>, Stor
             .map_err(failed)?;
         notes.extend(held);
     }
-    notes.sort();
-    notes.dedup();
+    if names.len() > 1 {
+        notes.sort();
+        notes.dedup();
+    }
     Ok(notes)
 }
 
@@ -175,33 +209,61 @@ pub struct PropertyUse {
 
 /// Every property name the rows hold, by name, with its use (`listPropertyUsage`).
 pub fn usage(index: &Connection) -> Result<Vec<PropertyUse>, StorageError> {
-    let mut statement = index
-        .prepare("SELECT name, type, value FROM note_properties")
+    let mut count_stmt = index
+        .prepare_cached("SELECT name, COUNT(*) FROM note_properties GROUP BY name ORDER BY name")
         .map_err(failed)?;
-    let mut rows = statement.query([]).map_err(failed)?;
-    let mut usage: BTreeMap<String, PropertyUse> = BTreeMap::new();
+    let mut usage: Vec<PropertyUse> = count_stmt
+        .query_map([], |row| {
+            let count: i64 = row.get(1)?;
+            Ok(PropertyUse {
+                name: row.get(0)?,
+                note_count: u32::try_from(count).unwrap_or(u32::MAX),
+                mismatch_count: 0,
+            })
+        })
+        .map_err(failed)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(failed)?;
+    if usage.is_empty() {
+        return Ok(usage);
+    }
+    // Matches `idx_np_val_type_check` exactly: only these four types can fail
+    // `value_fits_type`, and NULL, empty strings, and canonical checkboxes always fit.
+    let mut check_stmt = index
+        .prepare_cached(
+            "SELECT name, type, value FROM note_properties \
+             WHERE type IN ('number', 'checkbox', 'date', 'url') \
+               AND value IS NOT NULL \
+               AND value <> '' \
+               AND NOT (type = 'checkbox' AND value IN ('true', 'false'))",
+        )
+        .map_err(failed)?;
+    let mut rows = check_stmt.query([]).map_err(failed)?;
+    let mut cur_idx: Option<usize> = None;
     while let Some(row) = rows.next().map_err(failed)? {
-        let name: String = row.get(0).map_err(failed)?;
-        let type_name: String = row.get(1).map_err(failed)?;
-        let text: Option<String> = row.get(2).map_err(failed)?;
-        let entry = usage.entry(name.clone()).or_insert(PropertyUse {
-            name,
-            note_count: 0,
-            mismatch_count: 0,
-        });
-        entry.note_count += 1;
-        if !fits(&type_name, text.as_deref()) {
-            entry.mismatch_count += 1;
+        let type_name = text_ref(row.get_ref(1).map_err(failed)?)?;
+        let text = text_ref(row.get_ref(2).map_err(failed)?)?;
+        if value_fits_type(type_name, text) {
+            continue;
+        }
+        let name = text_ref(row.get_ref(0).map_err(failed)?)?;
+        let idx = match cur_idx {
+            Some(i) if usage[i].name == name => Some(i),
+            _ => usage.binary_search_by(|u| u.name.as_str().cmp(name)).ok(),
+        };
+        if let Some(i) = idx {
+            cur_idx = Some(i);
+            usage[i].mismatch_count += 1;
         }
     }
-    Ok(usage.into_values().collect())
+    Ok(usage)
 }
 
 /// Each `(note id, value)` the index holds for `name`, a null value left out, by note id
 /// (Readwise's `rebuildLinks`, which reads `readwise_url` this way).
 pub fn values_named(index: &Connection, name: &str) -> Result<Vec<(String, String)>, StorageError> {
     let mut statement = index
-        .prepare(
+        .prepare_cached(
             "SELECT note_id, value FROM note_properties \
              WHERE name = ?1 AND value IS NOT NULL ORDER BY note_id",
         )
@@ -233,23 +295,28 @@ pub fn named(
     name: &str,
 ) -> Result<Vec<NoteWithProperty>, StorageError> {
     let mut statement = index
-        .prepare("SELECT note_id, type, value FROM note_properties WHERE name = ?1")
+        .prepare_cached("SELECT note_id, type, value FROM note_properties WHERE name = ?1")
         .map_err(failed)?;
-    let rows = statement
-        .query_map(params![name], |row| {
-            let type_name: String = row.get(1)?;
-            let text: Option<String> = row.get(2)?;
-            Ok((row.get::<_, String>(0)?, !fits(&type_name, text.as_deref())))
-        })
-        .map_err(failed)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(failed)?;
+    let mut raw_rows = statement.query(params![name]).map_err(failed)?;
+    let mut rows = Vec::new();
+    while let Some(row) = raw_rows.next().map_err(failed)? {
+        let id: String = row.get(0).map_err(failed)?;
+        let type_name = text_ref(row.get_ref(1).map_err(failed)?)?;
+        let text = match row.get_ref(2).map_err(failed)? {
+            ValueRef::Null => None,
+            other => Some(text_ref(other)?),
+        };
+        rows.push((id, !fits(type_name, text)));
+    }
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
     let ids: Vec<&str> = rows.iter().map(|(id, _)| id.as_str()).collect();
     let ids = serde_json::to_string(&ids).map_err(|error| StorageError::Failed {
         what: error.to_string(),
     })?;
     let mut statement = data
-        .prepare(
+        .prepare_cached(
             "SELECT f.note_id, f.path, n.title, n.emoji, ic.icon_color FROM note_files f \
              LEFT JOIN notes n ON n.id = f.note_id AND n.deleted_at IS NULL \
              LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id \
@@ -288,35 +355,39 @@ pub fn named(
         .collect())
 }
 
-/// The names of `types` (name to type) a row holds a value of that the type cannot show, in one
-/// statement (Electron's `settleLearnedTypes` check).
+/// The names of `types` (name to type) a row holds a value of that the type cannot show
+/// (Electron's `settleLearnedTypes` check).
 pub fn unfit(
     index: &Connection,
     types: &BTreeMap<String, String>,
 ) -> Result<BTreeSet<String>, StorageError> {
-    let names: Vec<&str> = types.keys().map(String::as_str).collect();
-    let names = serde_json::to_string(&names).map_err(|error| StorageError::Failed {
-        what: error.to_string(),
-    })?;
+    let mut unfit = BTreeSet::new();
     let mut statement = index
-        .prepare(
-            "SELECT name, value FROM note_properties \
-             WHERE name IN (SELECT value FROM json_each(?1))",
+        .prepare_cached(
+            "SELECT value FROM note_properties \
+             WHERE name = ?1 AND value IS NOT NULL AND value <> ''",
         )
         .map_err(failed)?;
-    let mut rows = statement.query(params![names]).map_err(failed)?;
-    let mut unfit = BTreeSet::new();
-    while let Some(row) = rows.next().map_err(failed)? {
-        let name: String = row.get(0).map_err(failed)?;
-        let text: Option<String> = row.get(1).map_err(failed)?;
-        if types
-            .get(&name)
-            .is_some_and(|type_name| !fits(type_name, text.as_deref()))
-        {
-            unfit.insert(name);
+    for (name, type_name) in types {
+        if !matches!(type_name.as_str(), "number" | "checkbox" | "date" | "url") {
+            continue;
+        }
+        let mut rows = statement.query(params![name]).map_err(failed)?;
+        while let Some(row) = rows.next().map_err(failed)? {
+            let text = text_ref(row.get_ref(0).map_err(failed)?)?;
+            if !value_fits_type(type_name, text) {
+                unfit.insert(name.clone());
+                break;
+            }
         }
     }
     Ok(unfit)
+}
+
+fn text_ref(value: ValueRef<'_>) -> Result<&str, StorageError> {
+    value.as_str().map_err(|error| StorageError::Failed {
+        what: error.to_string(),
+    })
 }
 
 /// A missing value fits every type.
@@ -381,160 +452,5 @@ pub fn retyped(before: &BTreeMap<String, String>, now: &BTreeMap<String, String>
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::domain::property_values::indexed_value;
-    use crate::storage::migrations::{self, INDEX_MIGRATIONS};
-
-    /// `(note, name, text, type)` rows, the cases the backfill and `replace` must agree on.
-    const ROWS: &[(&str, &str, Option<&str>, &str)] = &[
-        (
-            "a",
-            "related",
-            Some(r#"["memry://note/n1","memry://journal/2026-05-08"]"#),
-            "relation",
-        ),
-        ("b", "related", Some("memry://note/n2"), "relation"),
-        ("c", "said", Some(r#"["memry://note/n3"]"#), "text"),
-        (
-            "d",
-            "related",
-            Some(r#"["memry://note/n1","plain"]"#),
-            "relation",
-        ),
-        ("e", "project", Some(r#"["memry://note/n4"]"#), "project"),
-        ("f", "related", None, "relation"),
-        ("f", "junk", Some("[not json"), "relation"),
-        (
-            "g",
-            "related",
-            Some(r#"["memry://note/n1\u0000"]"#),
-            "relation",
-        ),
-        (
-            "g",
-            "project",
-            Some(r#"["memry://note/n1\u0000"]"#),
-            "project",
-        ),
-        (
-            "g",
-            "tags",
-            Some(r#"["memry://note/n1\u0000"]"#),
-            "multiselect",
-        ),
-    ];
-
-    fn refs(index: &Connection) -> Vec<(String, String, String, String)> {
-        let mut statement = index
-            .prepare(
-                "SELECT source_id, name, target_type, target_id FROM property_refs \
-                 ORDER BY source_id, name, target_type, target_id",
-            )
-            .expect("read");
-        statement
-            .query_map([], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-            })
-            .expect("rows")
-            .collect::<Result<_, _>>()
-            .expect("rows")
-    }
-
-    fn property(name: &str, text: Option<&str>, type_name: &str) -> IndexedProperty {
-        IndexedProperty {
-            name: name.to_owned(),
-            type_name: type_name.to_owned(),
-            text: text.map(str::to_owned),
-            value: text.map_or(Value::Null, |text| {
-                indexed_value(text.to_owned(), type_name)
-            }),
-        }
-    }
-
-    #[test]
-    fn a_lone_relation_uri_names_no_relation() -> Result<(), StorageError> {
-        let mut index = Connection::open_in_memory().expect("index.db");
-        migrations::run(&mut index, INDEX_MIGRATIONS)?;
-        let lone = [property("related", Some("memry://note/n2"), "relation")];
-        replace(&index, &[("b", &lone)])?;
-        assert!(refs(&index).is_empty());
-        Ok(())
-    }
-
-    #[test]
-    fn the_backfill_writes_the_refs_replace_writes() -> Result<(), StorageError> {
-        let mut migrated = Connection::open_in_memory().expect("index.db");
-        let before = INDEX_MIGRATIONS
-            .iter()
-            .position(|migration| migration.name == "property_refs")
-            .expect("the migration");
-        migrations::run(&mut migrated, &INDEX_MIGRATIONS[..before])?;
-        for (note, name, text, type_name) in ROWS {
-            migrated
-                .execute(
-                    "INSERT INTO note_properties (note_id, name, value, type) VALUES (?1, ?2, ?3, ?4)",
-                    params![note, name, text, type_name],
-                )
-                .expect("row");
-        }
-        migrations::run(&mut migrated, INDEX_MIGRATIONS)?;
-
-        let mut replaced = Connection::open_in_memory().expect("index.db");
-        migrations::run(&mut replaced, INDEX_MIGRATIONS)?;
-        for (note, name, text, type_name) in ROWS {
-            let one = [property(name, *text, type_name)];
-            let kept: Vec<IndexedProperty> = ROWS
-                .iter()
-                .filter(|(other, other_name, _, _)| other == note && other_name != name)
-                .map(|(_, other_name, text, type_name)| property(other_name, *text, type_name))
-                .chain(one)
-                .collect();
-            replace(&replaced, &[(note, &kept)])?;
-        }
-        let own = |a: &str, b: &str, c: &str, d: &str| (a.into(), b.into(), c.into(), d.into());
-        let expected = vec![
-            own("a", "related", "journal", "2026-05-08"),
-            own("a", "related", "note", "n1"),
-            own("e", "project", "note", "n4"),
-        ];
-        assert_eq!(refs(&migrated), expected, "the backfill");
-        assert_eq!(refs(&replaced), expected, "replace");
-        Ok(())
-    }
-
-    fn types(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
-        pairs
-            .iter()
-            .map(|(name, type_name)| ((*name).to_owned(), (*type_name).to_owned()))
-            .collect()
-    }
-
-    #[test]
-    fn a_name_defined_undefined_or_retyped_counts_as_retyped() {
-        let before = types(&[("kept", "text"), ("gone", "date"), ("moved", "number")]);
-        let now = types(&[("kept", "text"), ("moved", "text"), ("new", "select")]);
-        assert_eq!(retyped(&before, &now), ["gone", "moved", "new"]);
-        assert!(retyped(&now, &now).is_empty());
-    }
-
-    #[test]
-    fn an_unreadable_record_of_the_types_reads_as_none() -> Result<(), StorageError> {
-        let index = Connection::open_in_memory().map_err(failed)?;
-        index
-            .execute_batch("CREATE TABLE index_meta (key TEXT PRIMARY KEY, value TEXT)")
-            .map_err(failed)?;
-        assert_eq!(typed_with(&index)?, None);
-        let recorded = types(&[("stage", "select")]);
-        set_typed_with(&index, &recorded)?;
-        assert_eq!(typed_with(&index)?, Some(recorded));
-        index
-            .execute(
-                "UPDATE index_meta SET value = 'not json' WHERE key = ?1",
-                [TYPED_WITH],
-            )
-            .map_err(failed)?;
-        assert_eq!(typed_with(&index)?, None);
-        Ok(())
-    }
-}
+#[path = "note_properties_tests.rs"]
+mod tests;

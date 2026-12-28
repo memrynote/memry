@@ -6,6 +6,7 @@ import {
   CRDT_PULL_BYTE_BUDGET,
   getBatchUpdates,
   getSnapshot,
+  getSnapshotBatch,
   getUpdates,
   pruneUpdatesBeforeSnapshot,
   storeSnapshot,
@@ -771,5 +772,171 @@ describe('CRDT snapshot failure handling', () => {
     expect((error as Error).message).toBe(D1_OUTAGE_MESSAGE)
     expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('storage refund failed'))
     consoleSpy.mockRestore()
+  })
+})
+
+describe('getSnapshotBatch', () => {
+  const withPrepareCounter = (db: D1Database) => {
+    let queries = 0
+    const wrapped = {
+      prepare: (sql: string) => {
+        queries++
+        return db.prepare(sql)
+      },
+      batch: <T = unknown>(statements: D1PreparedStatement[]) => db.batch<T>(statements),
+      exec: (sql: string) => db.exec(sql)
+    } as unknown as D1Database
+    return { db: wrapped, getCount: () => queries }
+  }
+
+  it('fetches 50 snapshots in 1 D1 query (vs 50 single-note queries) with byte-identical output', async () => {
+    const db = createD1Database()
+    const storage = createMemoryBucket()
+    const noteIds = Array.from({ length: 50 }, (_, i) => `note_${i}`)
+
+    for (let i = 0; i < 45; i++) {
+      await storeSnapshot(
+        db,
+        storage,
+        'user-1',
+        'vault-1',
+        noteIds[i],
+        'device-a',
+        bytes(`snapshot-body-${i}`)
+      )
+    }
+
+    const batchCounter = withPrepareCounter(db)
+    const batch = await getSnapshotBatch(batchCounter.db, storage, 'user-1', 'vault-1', noteIds)
+
+    expect(batch.truncated).toBe(false)
+    expect(batchCounter.getCount()).toBe(1)
+    expect(Object.keys(batch.snapshots)).toHaveLength(50)
+
+    const singleCounter = withPrepareCounter(db)
+    const normalize = (
+      entry: {
+        snapshotData: ArrayBuffer
+        sequenceNum: number
+        signerDeviceId: string
+        revision: string
+      } | null
+    ) =>
+      entry === null
+        ? null
+        : {
+            bytes: Array.from(new Uint8Array(entry.snapshotData)),
+            sequenceNum: entry.sequenceNum,
+            signerDeviceId: entry.signerDeviceId,
+            revision: entry.revision
+          }
+
+    for (const id of noteIds) {
+      const single = await getSnapshot(singleCounter.db, storage, 'user-1', 'vault-1', id)
+      expect(normalize(batch.snapshots[id] ?? null)).toEqual(normalize(single))
+    }
+    expect(singleCounter.getCount()).toBe(50)
+  })
+
+  it('enforces vault isolation in batch snapshot reads', async () => {
+    const db = createD1Database()
+    const storage = createMemoryBucket()
+    await storeSnapshot(db, storage, 'user-1', 'vault-a', 'note_1', 'device-a', bytes('vault-a'))
+    await storeSnapshot(db, storage, 'user-1', 'vault-b', 'note_1', 'device-a', bytes('vault-b'))
+
+    const resA = await getSnapshotBatch(db, storage, 'user-1', 'vault-a', ['note_1'])
+    const resB = await getSnapshotBatch(db, storage, 'user-1', 'vault-b', ['note_1'])
+
+    expect(new TextDecoder().decode(resA.snapshots['note_1']!.snapshotData)).toBe('vault-a')
+    expect(new TextDecoder().decode(resB.snapshots['note_1']!.snapshotData)).toBe('vault-b')
+  })
+
+  it('truncates at byteBudget without fetching omitted R2 objects', async () => {
+    const db = createD1Database()
+    const baseStorage = createMemoryBucket()
+    let r2Gets = 0
+    const storage = {
+      put: (key: string, value: ArrayBuffer | ArrayBufferView) => baseStorage.put(key, value),
+      delete: (keys: string | string[]) => baseStorage.delete(keys),
+      get: async (key: string) => {
+        r2Gets++
+        return baseStorage.get(key)
+      }
+    } as unknown as R2Bucket
+
+    const payload = new Uint8Array(1000).fill(7).buffer
+    for (let i = 0; i < 5; i++) {
+      await storeSnapshot(db, storage, 'user-1', 'vault-1', `n_${i}`, 'device-a', payload)
+    }
+
+    const res = await getSnapshotBatch(
+      db,
+      storage,
+      'user-1',
+      'vault-1',
+      ['n_0', 'n_1', 'n_2', 'n_3', 'n_4'],
+      2500
+    )
+
+    expect(res.truncated).toBe(true)
+    expect(Object.keys(res.snapshots)).toEqual(['n_0', 'n_1'])
+    expect(r2Gets).toBe(2)
+  })
+
+  it('omits a single oversized snapshot while serving smaller siblings cleanly', async () => {
+    const db = createD1Database()
+    const storage = createMemoryBucket()
+    await storeSnapshot(
+      db,
+      storage,
+      'user-1',
+      'vault-1',
+      'huge',
+      'device-a',
+      new Uint8Array(5000).fill(1).buffer
+    )
+    await storeSnapshot(
+      db,
+      storage,
+      'user-1',
+      'vault-1',
+      'small',
+      'device-a',
+      new Uint8Array(200).fill(2).buffer
+    )
+
+    const res = await getSnapshotBatch(db, storage, 'user-1', 'vault-1', ['huge', 'small'], 1000)
+
+    expect(res.truncated).toBe(true)
+    expect(res.snapshots['huge']).toBeUndefined()
+    expect(res.snapshots['small']).not.toBeNull()
+    expect(res.snapshots['small']!.snapshotData.byteLength).toBe(200)
+
+    // Re-requesting only the oversized snapshot returns empty + truncated so client falls back to GET
+    const retry = await getSnapshotBatch(db, storage, 'user-1', 'vault-1', ['huge'], 1000)
+    expect(retry.truncated).toBe(true)
+    expect(Object.keys(retry.snapshots)).toEqual([])
+  })
+
+  it('omits a note with a missing R2 blob without poisoning sibling snapshots', async () => {
+    const db = createD1Database()
+    const storage = createMemoryBucket()
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    await storeSnapshot(db, storage, 'user-1', 'vault-1', 'good', 'device-a', bytes('ok-bytes'))
+    await storeSnapshot(db, storage, 'user-1', 'vault-1', 'lost', 'device-a', bytes('lost-bytes'))
+    const lostRow = await db
+      .prepare('SELECT blob_key FROM crdt_snapshots WHERE note_id = ?')
+      .bind('lost')
+      .first<{ blob_key: string }>()
+    await storage.delete(lostRow!.blob_key)
+
+    const res = await getSnapshotBatch(db, storage, 'user-1', 'vault-1', ['good', 'lost'])
+
+    expect(res.truncated).toBe(true)
+    expect(res.snapshots['good']).not.toBeNull()
+    expect(new TextDecoder().decode(res.snapshots['good']!.snapshotData)).toBe('ok-bytes')
+    expect(res.snapshots['lost']).toBeUndefined()
+    warnSpy.mockRestore()
   })
 })

@@ -1,4 +1,11 @@
-import { useState, useCallback, useRef, useEffect, useLayoutEffect, memo } from 'react'
+import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo, memo } from 'react'
+import {
+  measureElement as defaultMeasureElement,
+  observeElementRect,
+  useVirtualizer,
+  type Rect,
+  type Virtualizer
+} from '@tanstack/react-virtual'
 import { cn } from '@/lib/utils'
 import { parseISO, isValid } from 'date-fns'
 import { formatDate as applyDateFormat, type DateFormat } from '@/lib/format-date'
@@ -36,6 +43,32 @@ export interface OutlineInfoPanelProps {
   noteId?: string | null
 }
 
+export const OUTLINE_VIRTUALIZE_THRESHOLD = 40
+export const MAX_COLLAPSED_OUTLINE_TICKS = 40
+
+const OUTLINE_ROW_HEIGHT_PX = 24
+const OUTLINE_VIRTUAL_OVERSCAN = 8
+const OUTLINE_VIRTUAL_INITIAL_RECT: Rect = { width: 260, height: 320 }
+
+function getRootFontScale(): number {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return 1
+  const px = Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize)
+  return Number.isFinite(px) && px > 0 ? px / 16 : 1
+}
+
+function observeScrollElementRect<T extends Element>(
+  instance: Virtualizer<T, Element>,
+  cb: (rect: Rect) => void
+): void | (() => void) {
+  return observeElementRect(instance, (rect) => {
+    if (rect.height === 0 && rect.width === 0) {
+      cb(OUTLINE_VIRTUAL_INITIAL_RECT)
+      return
+    }
+    cb(rect)
+  })
+}
+
 function getLineWidth(level: number): number {
   switch (level) {
     case 1:
@@ -63,6 +96,195 @@ function formatReadingTime(wordCount: number, readTimeLabel: (count: number) => 
   if (wordCount === 0) return readTimeLabel(0)
   const minutes = Math.ceil(wordCount / 200)
   return readTimeLabel(minutes)
+}
+
+interface CollapsedTick {
+  id: string
+  level: number
+  sourceIndex: number
+}
+
+function buildCollapsedTicks(headings: readonly HeadingItem[]): CollapsedTick[] {
+  const count = headings.length
+  if (count <= MAX_COLLAPSED_OUTLINE_TICKS) {
+    return headings.map((heading, index) => ({
+      id: heading.id,
+      level: heading.level,
+      sourceIndex: index
+    }))
+  }
+  const ticks: CollapsedTick[] = []
+  const lastIndex = count - 1
+  const step = lastIndex / (MAX_COLLAPSED_OUTLINE_TICKS - 1)
+  for (let i = 0; i < MAX_COLLAPSED_OUTLINE_TICKS; i++) {
+    const sourceIndex = Math.round(i * step)
+    const heading = headings[sourceIndex]
+    ticks.push({ id: heading.id, level: heading.level, sourceIndex })
+  }
+  return ticks
+}
+
+function findActiveTickIndex(
+  ticks: readonly CollapsedTick[],
+  headingCount: number,
+  activeSourceIndex: number
+): number {
+  if (activeSourceIndex === -1 || ticks.length === 0) return -1
+  if (headingCount <= MAX_COLLAPSED_OUTLINE_TICKS) {
+    return activeSourceIndex
+  }
+  const lastIndex = headingCount - 1
+  return Math.round((activeSourceIndex / lastIndex) * (ticks.length - 1))
+}
+
+interface OutlineHeadingButtonProps {
+  heading: HeadingItem
+  isActive: boolean
+  onHeadingClick: (headingId: string) => void
+}
+
+const OutlineHeadingButton = memo(function OutlineHeadingButton({
+  heading,
+  isActive,
+  onHeadingClick
+}: OutlineHeadingButtonProps): React.JSX.Element {
+  const isSubHeading = heading.level >= 3
+
+  return (
+    <button
+      type="button"
+      data-heading-id={heading.id}
+      onClick={() => onHeadingClick(heading.id)}
+      className={cn(
+        'flex w-full items-center rounded-sm py-[3px] px-1.5 gap-1.5 text-start',
+        'transition-colors duration-150',
+        'focus:outline-none',
+        !isActive && 'hover:bg-[var(--surface-active)]/50'
+      )}
+    >
+      <div
+        className={cn(
+          'w-0.5 h-3 shrink-0 rounded-[1px] transition-colors duration-150',
+          isActive ? 'bg-sidebar-terracotta' : 'bg-transparent'
+        )}
+      />
+      <span
+        className={cn(
+          'text-xs font-sans leading-4 truncate',
+          isActive
+            ? 'text-foreground font-medium'
+            : isSubHeading
+              ? 'text-muted-foreground'
+              : 'text-text-secondary'
+        )}
+      >
+        {heading.text}
+      </span>
+    </button>
+  )
+})
+
+interface VirtualizedOutlineNavProps {
+  headings: readonly HeadingItem[]
+  activeHeadingId: string | undefined
+  activeHeadingIndex: number
+  isFadingOut: boolean
+  ariaLabel: string
+  onHeadingClick: (headingId: string) => void
+}
+
+function VirtualizedOutlineNav({
+  headings,
+  activeHeadingId,
+  activeHeadingIndex,
+  isFadingOut,
+  ariaLabel,
+  onHeadingClick
+}: VirtualizedOutlineNavProps): React.JSX.Element {
+  const scrollRef = useRef<HTMLElement>(null)
+  const getScrollElement = useCallback(() => scrollRef.current, [])
+  const estimatedRowHeight = useMemo(
+    () => Math.round(OUTLINE_ROW_HEIGHT_PX * getRootFontScale()),
+    []
+  )
+  const estimateRowSize = useCallback(() => estimatedRowHeight, [estimatedRowHeight])
+  const getItemKey = useCallback((index: number) => headings[index]?.id ?? index, [headings])
+
+  const measureElement = useCallback(
+    (
+      element: Element,
+      entry: ResizeObserverEntry | undefined,
+      instance: Virtualizer<HTMLElement, Element>
+    ): number => {
+      const measured = defaultMeasureElement(element, entry, instance)
+      if (measured > 0) return measured
+      const rectHeight = Math.ceil(element.getBoundingClientRect().height)
+      if (rectHeight > 0) return rectHeight
+      return estimatedRowHeight
+    },
+    [estimatedRowHeight]
+  )
+
+  // oxlint-disable-next-line react/incompatible-library -- @tanstack/react-virtual returns stateful virtualizer methods
+  const virtualizer = useVirtualizer({
+    count: headings.length,
+    getScrollElement,
+    estimateSize: estimateRowSize,
+    getItemKey,
+    measureElement,
+    overscan: OUTLINE_VIRTUAL_OVERSCAN,
+    initialRect: OUTLINE_VIRTUAL_INITIAL_RECT,
+    observeElementRect: observeScrollElementRect
+  })
+
+  // Layout-time scroll sync — keeps active heading centered in the virtualized outline.
+  useLayoutEffect(() => {
+    if (isFadingOut || activeHeadingIndex === -1) return undefined
+    const frameId = requestAnimationFrame(() => {
+      virtualizer.scrollToIndex(activeHeadingIndex, { align: 'center', behavior: 'auto' })
+    })
+    return () => cancelAnimationFrame(frameId)
+  }, [activeHeadingIndex, isFadingOut, virtualizer])
+
+  return (
+    <nav
+      ref={scrollRef}
+      aria-label={ariaLabel}
+      data-testid="outline-virtual-scroll"
+      className="max-h-[50vh] overflow-y-auto"
+    >
+      <div
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized spacer inside outline nav
+        role="list"
+        className="relative w-full"
+        style={{ height: `${virtualizer.getTotalSize()}px` }}
+      >
+        {virtualizer.getVirtualItems().map((virtualRow) => {
+          const heading = headings[virtualRow.index]
+          if (!heading) return null
+          return (
+            <div
+              key={heading.id}
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized row wrapper for absolute positioning
+              role="listitem"
+              aria-setsize={headings.length}
+              aria-posinset={virtualRow.index + 1}
+              data-index={virtualRow.index}
+              ref={virtualizer.measureElement}
+              className="absolute top-0 start-0 end-0 pb-0.5"
+              style={{ transform: `translateY(${virtualRow.start}px)` }}
+            >
+              <OutlineHeadingButton
+                heading={heading}
+                isActive={heading.id === activeHeadingId}
+                onHeadingClick={onHeadingClick}
+              />
+            </div>
+          )
+        })}
+      </div>
+    </nav>
+  )
 }
 
 const FADE_DURATION = 100
@@ -129,30 +351,47 @@ export const OutlineInfoPanel = memo(function OutlineInfoPanel({
     [onHeadingClick, clearAllTimeouts]
   )
 
+  const isVirtualized = headings.length > OUTLINE_VIRTUALIZE_THRESHOLD
+
   // Layout-time scroll sync — useLayoutEffect avoids the no-event-handler false positive.
   useLayoutEffect(() => {
-    if (isExpanded && !isFadingOut && activeHeadingId && popupRef.current) {
-      requestAnimationFrame(() => {
-        const activeElement = popupRef.current?.querySelector(
-          `[data-heading-id="${activeHeadingId}"]`
-        )
-        if (activeElement) {
-          activeElement.scrollIntoView({ block: 'center', behavior: 'instant' })
-        }
-      })
+    if (isVirtualized || !isExpanded || isFadingOut || !activeHeadingId || !popupRef.current) {
+      return undefined
     }
-  }, [isExpanded, isFadingOut, activeHeadingId])
+    const frameId = requestAnimationFrame(() => {
+      const activeElement = popupRef.current?.querySelector(
+        `[data-heading-id="${activeHeadingId}"]`
+      )
+      if (activeElement) {
+        activeElement.scrollIntoView({ block: 'center', behavior: 'instant' })
+      }
+    })
+    return () => cancelAnimationFrame(frameId)
+  }, [isVirtualized, isExpanded, isFadingOut, activeHeadingId])
 
   useEffect(() => {
     return () => clearAllTimeouts()
   }, [clearAllTimeouts])
+
+  const headingIndexById = useMemo(() => {
+    const map = new Map<string, number>()
+    for (let i = 0; i < headings.length; i++) map.set(headings[i].id, i)
+    return map
+  }, [headings])
+  const activeHeadingIndex = activeHeadingId ? (headingIndexById.get(activeHeadingId) ?? -1) : -1
+
+  const collapsedTicks = useMemo(() => buildCollapsedTicks(headings), [headings])
+  const activeTickIndex = useMemo(
+    () => findActiveTickIndex(collapsedTicks, headings.length, activeHeadingIndex),
+    [collapsedTicks, headings.length, activeHeadingIndex]
+  )
 
   const hasOutline = headings.length > 0
   if (!hasOutline && !stats && !noteId) {
     return null
   }
 
-  const verticalLineHeight = Math.max(0, (headings.length - 1) * 14 + 4)
+  const verticalLineHeight = Math.max(0, (collapsedTicks.length - 1) * 14 + 4)
 
   return (
     <div
@@ -181,13 +420,13 @@ export const OutlineInfoPanel = memo(function OutlineInfoPanel({
 
           {hasOutline && (
             <div className="flex flex-col items-end gap-2.5 py-1">
-              {headings.map((heading) => {
-                const isActive = heading.id === activeHeadingId
-                const width = getLineWidth(heading.level)
+              {collapsedTicks.map((tick, index) => {
+                const isActive = index === activeTickIndex
+                const width = getLineWidth(tick.level)
 
                 return (
                   <div
-                    key={heading.id}
+                    key={tick.id}
                     className="outline-line rounded-full transition-all duration-200"
                     style={{
                       width: `${width}px`,
@@ -247,51 +486,31 @@ export const OutlineInfoPanel = memo(function OutlineInfoPanel({
               </div>
             )}
 
-            {hasOutline && (
-              <nav
-                aria-label={t('outline.aria')}
-                className="flex flex-col gap-0.5 max-h-[50vh] overflow-y-auto"
-              >
-                {headings.map((heading) => {
-                  const isActive = heading.id === activeHeadingId
-                  const isSubHeading = heading.level >= 3
-
-                  return (
-                    <button
-                      type="button"
+            {hasOutline &&
+              (isVirtualized ? (
+                <VirtualizedOutlineNav
+                  headings={headings}
+                  activeHeadingId={activeHeadingId}
+                  activeHeadingIndex={activeHeadingIndex}
+                  isFadingOut={isFadingOut}
+                  ariaLabel={t('outline.aria')}
+                  onHeadingClick={handleClick}
+                />
+              ) : (
+                <nav
+                  aria-label={t('outline.aria')}
+                  className="flex flex-col gap-0.5 max-h-[50vh] overflow-y-auto"
+                >
+                  {headings.map((heading) => (
+                    <OutlineHeadingButton
                       key={heading.id}
-                      data-heading-id={heading.id}
-                      onClick={() => handleClick(heading.id)}
-                      className={cn(
-                        'flex items-center rounded-sm py-[3px] px-1.5 gap-1.5 text-start',
-                        'transition-colors duration-150',
-                        'focus:outline-none',
-                        !isActive && 'hover:bg-[var(--surface-active)]/50'
-                      )}
-                    >
-                      <div
-                        className={cn(
-                          'w-0.5 h-3 shrink-0 rounded-[1px] transition-colors duration-150',
-                          isActive ? 'bg-sidebar-terracotta' : 'bg-transparent'
-                        )}
-                      />
-                      <span
-                        className={cn(
-                          'text-xs font-sans leading-4 truncate',
-                          isActive
-                            ? 'text-foreground font-medium'
-                            : isSubHeading
-                              ? 'text-muted-foreground'
-                              : 'text-text-secondary'
-                        )}
-                      >
-                        {heading.text}
-                      </span>
-                    </button>
-                  )
-                })}
-              </nav>
-            )}
+                      heading={heading}
+                      isActive={heading.id === activeHeadingId}
+                      onHeadingClick={handleClick}
+                    />
+                  ))}
+                </nav>
+              ))}
 
             {hasOutline && (stats || noteId) && <div className="h-px bg-border/50" />}
 

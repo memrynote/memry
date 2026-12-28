@@ -206,26 +206,40 @@ export const CanvasEditor = ({
     setApi(instance)
   }, [])
 
-  // Parse the stored scene up front only to decide whether it is loadable —
-  // and deliberately throw the parsed graph away. Retaining it (as a useMemo
-  // did) kept a second full copy of the scene, inline image data URLs and all,
-  // alive for as long as the tab was open. Excalidraw accepts a function for
-  // initialData and calls it once from componentDidMount, so the real parse
-  // happens there and becomes garbage as soon as Excalidraw has restored it
-  // into its own objects. The cost is one extra parse per canvas open; the
-  // saving is a multi-MB copy per open canvas.
-  const corrupt = useMemo(() => {
+  // Parse the stored scene ONCE on mount to check validity and hand the parsed
+  // object to Excalidraw's `initialData` callback via a one-shot box. The box
+  // drops its reference as soon as `initialData` consumes it so no second full
+  // copy (inline image data URLs and all) stays alive for the tab's lifetime;
+  // a second call (e.g. StrictMode remount) falls back to re-parsing.
+  const initialSceneParse = useMemo(() => {
     if (!initialScene) {
-      return false
+      return { corrupt: false, take: null as (() => ExcalidrawInitialDataState) | null }
     }
+    let parsed: ExcalidrawInitialDataState
     try {
-      JSON.parse(initialScene)
-      return false
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- untyped JSON or persisted data narrowed at its boundary; fields are read defensively after
+      parsed = JSON.parse(initialScene) as ExcalidrawInitialDataState
     } catch (err) {
       log.error('Failed to parse stored canvas scene; refusing to mount editor', err)
-      return true
+      return { corrupt: true, take: null as (() => ExcalidrawInitialDataState) | null }
+    }
+    let consumed = false
+    let cached: ExcalidrawInitialDataState | undefined = parsed
+    return {
+      corrupt: false,
+      take: (): ExcalidrawInitialDataState => {
+        if (!consumed) {
+          consumed = true
+          const value = cached!
+          cached = undefined
+          return value
+        }
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- untyped JSON or persisted data narrowed at its boundary; fields are read defensively after
+        return JSON.parse(initialScene) as ExcalidrawInitialDataState
+      }
     }
   }, [initialScene])
+  const { corrupt } = initialSceneParse
 
   // Where this TAB was last looking. Stored per tab rather than in the scene:
   // the scene's exported appState carries no viewport at all (see
@@ -321,14 +335,13 @@ export const CanvasEditor = ({
           } satisfies ExcalidrawInitialDataState)
         : null
     }
-    // serializeAsJSON output: { elements, appState, files } plus metadata
-    // keys initialData ignores. Its exported appState is already cleaned
-    // (no volatile keys, no collaborators), so it restores as-is. Corruption
-    // was already ruled out above, so a throw here cannot happen — but if it
-    // ever did, Excalidraw catches it and surfaces its own error message
-    // rather than mounting a silently empty scene.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- untyped JSON or persisted data narrowed at its boundary; fields are read defensively after
-    const parsed = JSON.parse(initialScene) as ExcalidrawInitialDataState
+    // Reuse the single mount-time parse via the one-shot handoff so mount does
+    // not pay a second JSON.parse while still releasing the parsed copy as soon
+    // as Excalidraw consumes it.
+    const parsed = initialSceneParse.take
+      ? initialSceneParse.take()
+      : // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- untyped JSON or persisted data narrowed at its boundary; fields are read defensively after
+        (JSON.parse(initialScene) as ExcalidrawInitialDataState)
     diskBaseRef.current = diskBase(parsed.elements ?? [], parsed.appState)
     return {
       elements: parsed.elements ?? [],
@@ -338,7 +351,7 @@ export const CanvasEditor = ({
       // it stays the fallback for a tab that has no camera of its own yet.
       scrollToContent: viewport === null
     } satisfies ExcalidrawInitialDataState
-  }, [initialScene])
+  }, [initialScene, initialSceneParse])
 
   // An embedded board has no camera of its own, and `scrollToContent` only
   // centres the drawing at 100%: a sketch wider than the block would open
@@ -624,12 +637,9 @@ export const CanvasEditor = ({
         return written
       },
       debounceMs: SCENE_SAVE_DEBOUNCE_MS,
-      // The stored scene, restated as this renderer would have serialized it.
-      // Main injects the `memryAssets` sidecar and re-emits the document
-      // canonically on the way to disk, so the raw string never equals a fresh
-      // serializeAsJSON output — and the first persist after every mount saved
-      // a scene nobody had touched (see normalizeStoredScene).
-      lastSavedScene: normalizeStoredScene(initialScene),
+      // Lazily normalized on the first persist so mount does not pay a third
+      // JSON.parse + JSON.stringify(null, 2) before any edit or flush occurs.
+      lastSavedScene: () => normalizeStoredScene(initialScene),
       onError: (err) => {
         log.error('Failed to save canvas scene', err)
         // The persister keeps the change pending and retries, but a failing

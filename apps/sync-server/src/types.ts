@@ -33,6 +33,10 @@ export type Bindings = {
   // ID token carries, and there is no secret because a public client has
   // nowhere to keep one.
   GOOGLE_IOS_CLIENT_ID?: string
+  // The web-type OAuth client the Android app names as `serverClientId`.
+  // Credential Manager mints the ID token for this audience; the Android-type
+  // clients that authorise the package carry no id the server sees.
+  GOOGLE_ANDROID_SERVER_CLIENT_ID?: string
   WEB_OAUTH_REDIRECT_URI?: string
   MIN_APP_VERSION: string
   // #2299: snapshot claims are honoured only once this is set and the desktop

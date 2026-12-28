@@ -9,7 +9,7 @@
  * acts: picking a variant swaps the anchored text in place, Stash moves the selection into the overflow list.
  */
 
-import { TextSelection } from '@tiptap/pm/state'
+import { TextSelection, type Plugin } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import type * as Y from 'yjs'
 import {
@@ -29,7 +29,7 @@ import {
   type WritingVariant
 } from '@memry/shared'
 import type { WritingAssistInput, WritingAssistResult } from '@memry/contracts/writing-tools-api'
-import { registerEditorPlugin } from '../content-area/register-editor-plugin'
+import { hasEditorPlugin, registerEditorPlugin } from '../content-area/register-editor-plugin'
 import {
   anchorsForRange,
   createWritingToolsPlugin,
@@ -181,26 +181,51 @@ export class WritingToolsSession {
   // Attach / detach
   // -------------------------------------------------------------------------
 
+  createPlugin(forDoc?: Y.Doc): Plugin {
+    const isActive = (): boolean => !forDoc || this.doc === forDoc
+    return createWritingToolsPlugin({
+      getAlternatives: () =>
+        isActive()
+          ? this.alternativeRecords.map((record) => ({
+              ...record,
+              fallbackTexts: [this.shownTextOf(record), record.original],
+              singleTextblock: true,
+              knownTexts: [record.original, ...record.variants.map((variant) => variant.text)]
+            }))
+          : [],
+      getGhosts: () => (isActive() ? this.ghostRecords : []),
+      describeAlternative: (id, shownText) =>
+        isActive() ? this.describeAlternative(id, shownText) : null,
+      formatHint: this.formatHint,
+      onViewUpdate: () => {
+        if (isActive()) this.onViewUpdate()
+      }
+    })
+  }
+
   attach({ editor, doc, container }: AttachOptions): () => void {
     this.editor = editor
     this.doc = doc
     this.container = container
     this.readRecords()
 
-    const plugin = createWritingToolsPlugin({
-      getAlternatives: () =>
-        this.alternativeRecords.map((record) => ({
-          ...record,
-          fallbackTexts: [this.shownTextOf(record), record.original],
-          singleTextblock: true,
-          knownTexts: [record.original, ...record.variants.map((variant) => variant.text)]
-        })),
-      getGhosts: () => this.ghostRecords,
-      describeAlternative: (id, shownText) => this.describeAlternative(id, shownText),
-      formatHint: this.formatHint,
-      onViewUpdate: () => this.onViewUpdate()
-    })
-    const unregister = registerEditorPlugin(editor, plugin)
+    const alreadyRegistered = hasEditorPlugin(editor, writingToolsPluginKey)
+    const unregister = alreadyRegistered
+      ? undefined
+      : registerEditorPlugin(editor, this.createPlugin(doc))
+    if (alreadyRegistered) {
+      const state = this.pluginState
+      const hasPluginState =
+        (state?.alternatives.length ?? 0) > 0 ||
+        (state?.ghosts.length ?? 0) > 0 ||
+        state?.hoveredAlternativeId != null
+      if (this.alternativeRecords.length > 0 || this.ghostRecords.length > 0 || hasPluginState) {
+        this.dispatchMeta({ type: 'refresh' })
+      }
+      if (state?.hoveredAlternativeId != null) {
+        this.dispatchMeta({ type: 'hover', id: null })
+      }
+    }
 
     const arrays = [WRITING_ALTERNATIVES_ARRAY, WRITING_GHOSTS_ARRAY, WRITING_OVERFLOW_ARRAY].map(
       (name) => doc.getArray(name)
@@ -231,6 +256,9 @@ export class WritingToolsSession {
       this.editor = null
       this.doc = null
       this.container = null
+      this.alternativeRecords = []
+      this.ghostRecords = []
+      this.overflowRecords = []
       this.draftState = null
       this.escapedAlternativeId = null
       this.snapshot = { ...EMPTY_SNAPSHOT, mode: this.snapshot.mode }

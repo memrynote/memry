@@ -6,6 +6,7 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import {
+  compileFilter,
   evaluateFilter,
   parseExpression,
   serializeCondition,
@@ -1336,6 +1337,102 @@ describe('Filter Evaluator', () => {
       it('should access emoji when null', () => {
         const note = createMockNote({ emoji: null })
         expect(evaluateFilter(note, 'emoji isEmpty')).toBe(true)
+      })
+    })
+
+    describe('compileFilter parity and parse cache safety', () => {
+      it('produces identical results to evaluateFilter across operators, nesting, and edge inputs', () => {
+        const dataset: NoteWithProperties[] = [
+          createMockNote({
+            id: 'a',
+            title: 'Alpha Plan',
+            tags: ['work', 'urgent'],
+            properties: {
+              status: 'active',
+              priority: 5,
+              completed: true,
+              due: '2026-01-20',
+              category: ['work', 'ops']
+            }
+          }),
+          createMockNote({
+            id: 'b',
+            title: 'Beta Draft',
+            tags: ['personal'],
+            properties: {
+              status: 'done',
+              priority: 2,
+              completed: false,
+              due: '2026-01-10',
+              category: []
+            }
+          }),
+          createMockNote({
+            id: 'c',
+            title: 'Gamma',
+            tags: [],
+            properties: {
+              status: '',
+              priority: '3',
+              completed: null,
+              due: null,
+              category: null
+            }
+          })
+        ]
+
+        const expressions: FilterExpression[] = [
+          'status == "ACTIVE"',
+          'status != "done"',
+          'status == ""',
+          'priority == 3',
+          'priority >= 3',
+          'priority < 5',
+          'due before "2026-01-15"',
+          'due after "2026-01-15"',
+          'due == "2026-01-20"',
+          'title contains "plan"',
+          'title notContains "draft"',
+          'title startsWith "alp"',
+          'title endsWith "draft"',
+          'tags contains "WORK"',
+          'category isEmpty',
+          'category isNotEmpty',
+          'completed isChecked',
+          'completed isUnchecked',
+          'invalid expression without operator',
+          { and: ['status == "active"', 'priority >= 3', 'tags contains "work"'] },
+          { or: ['status == "done"', { not: 'priority >= 4' }] },
+          { and: [] },
+          { or: [] }
+        ]
+
+        for (const expr of expressions) {
+          const compiled = compileFilter(expr)
+          expect(dataset.map(compiled)).toEqual(dataset.map((n) => evaluateFilter(n, expr)))
+        }
+
+        // Null/undefined filter matches everything
+        expect(dataset.map(compileFilter(null))).toEqual([true, true, true])
+        expect(dataset.map(compileFilter(undefined))).toEqual([true, true, true])
+      })
+
+      it('returns isolated ParsedCondition copies from parseExpression and handles cache eviction cleanly', () => {
+        const first = parseExpression('status == "active"')
+        expect(first).toEqual({ property: 'status', operator: '==', value: 'active' })
+        // Mutating caller object must not poison cached parses
+        if (first) first.value = 'corrupted'
+        expect(parseExpression('status == "active"')).toEqual({
+          property: 'status',
+          operator: '==',
+          value: 'active'
+        })
+
+        // Exercise >256 distinct expressions to cover bounded cache eviction
+        const sample = createMockNote({ properties: { status: 'v300' } })
+        for (let i = 0; i < 310; i++) {
+          expect(evaluateFilter(sample, `status == "v${i}"`)).toBe(i === 300)
+        }
       })
     })
   })

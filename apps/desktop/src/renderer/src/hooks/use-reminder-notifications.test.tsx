@@ -34,7 +34,10 @@ const toast = vi.hoisted(() =>
 )
 vi.mock('sonner', () => ({ toast }))
 const openTab = vi.hoisted(() => vi.fn())
-vi.mock('@/contexts/tabs', () => ({ useTabs: () => ({ openTab }) }))
+vi.mock('@/contexts/tabs', () => ({
+  useTabs: () => ({ openTab }),
+  useTabActions: () => ({ openTab })
+}))
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({
     t: (key: string, args?: { date?: string; minutes?: number }) => {

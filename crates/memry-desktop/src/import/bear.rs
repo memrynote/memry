@@ -12,8 +12,9 @@ mod map;
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::Path;
+use std::sync::LazyLock;
 
-use regex::{NoExpand, Regex};
+use regex::{Captures, Regex};
 
 pub use map::{BearInfo, MappedNote, map_note, parse_info, parse_tags, rewrite_bear_links};
 
@@ -220,6 +221,33 @@ fn scan_zip(path: &Path, scan: &mut Scan, ctx: &mut ImportContext) -> io::Result
     walked
 }
 
+/// Single-pass matcher for Bear asset tokens: `![alt](assets/<ref>)` or `](assets/<ref>)`.
+static ASSET_TOKEN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(!\[[^\]]*)?\]\(assets/([^)\]]+)\)").expect("valid regex"));
+
+enum AssetRewrite {
+    Image(String),
+    File(String),
+}
+
+fn rewrite_bear_assets(body: &str, replacements: &HashMap<&str, AssetRewrite>) -> String {
+    if replacements.is_empty() {
+        return body.to_owned();
+    }
+    ASSET_TOKEN
+        .replace_all(body, |caps: &Captures<'_>| {
+            match replacements.get(&caps[2]) {
+                Some(AssetRewrite::Image(encoded_url)) => {
+                    let prefix = caps.get(1).map_or("", |m| m.as_str());
+                    format!("{prefix}]({encoded_url})")
+                }
+                Some(AssetRewrite::File(markdown)) if caps.get(1).is_some() => markdown.clone(),
+                _ => caps[0].to_owned(),
+            }
+        })
+        .into_owned()
+}
+
 /// Pass two for one bundle: saves the referenced assets under a fresh note id, then creates the
 /// note once with its final body. `Err` fails this note only.
 fn import_note(
@@ -233,10 +261,11 @@ fn import_note(
     let md = read_text(&mut scan.zips, md_at, MAX_SOURCE_BYTES).map_err(|e| e.to_string())?;
     let stash = &scan.stashes[at];
     let mapped = map_note(&stash.folder_name, &md, &parse_info(&stash.info));
-    let mut body = rewrite_bear_links(&md, &scan.uid_to_title);
+    let body = rewrite_bear_links(&md, &scan.uid_to_title);
 
     let note_id = sink.new_note_id();
     let mut seen = HashSet::new();
+    let mut replacements: HashMap<&str, AssetRewrite> = HashMap::new();
     for reference in &mapped.asset_refs {
         if !seen.insert(reference) {
             continue;
@@ -257,27 +286,24 @@ fn import_note(
         match sink.save_attachment(&note_id, &name, &bytes) {
             Ok(saved) if saved.kind == AttachmentKind::Image => {
                 // The alt text stays; only the target changes.
-                body = body.replace(
-                    &format!("](assets/{reference})"),
-                    &format!("]({})", encode_attachment_url(&saved.path)),
+                replacements.insert(
+                    reference.as_str(),
+                    AssetRewrite::Image(encode_attachment_url(&saved.path)),
                 );
                 ctx.report_attachment();
             }
             Ok(saved) => {
                 // The whole `![alt](assets/<ref>)` embed becomes a file block.
-                let embed = Regex::new(&format!(
-                    r"!\[[^\]]*\]\(assets/{}\)",
-                    regex::escape(reference)
-                ))
-                .map_err(|e| e.to_string())?;
-                body = embed
-                    .replace_all(&body, NoExpand(&attachment_markdown(&saved)))
-                    .into_owned();
+                replacements.insert(
+                    reference.as_str(),
+                    AssetRewrite::File(attachment_markdown(&saved)),
+                );
                 ctx.report_attachment();
             }
             Err(error) => ctx.report_skipped(&name, Some(ImportText::Text(error.0))),
         }
     }
+    let body = rewrite_bear_assets(&body, &replacements);
 
     sink.create_note(ImportedNote {
         id: Some(note_id),
@@ -290,4 +316,97 @@ fn import_note(
         modified: mapped.modified,
     })
     .map_err(|e| e.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use regex::NoExpand;
+
+    fn legacy_rewrite(body: &str, entries: &[(&str, &AssetRewrite)]) -> String {
+        let mut out = body.to_owned();
+        for (reference, rewrite) in entries {
+            match rewrite {
+                AssetRewrite::Image(encoded_url) => {
+                    out = out.replace(
+                        &format!("](assets/{reference})"),
+                        &format!("]({encoded_url})"),
+                    );
+                }
+                AssetRewrite::File(markdown) => {
+                    let embed = Regex::new(&format!(
+                        r"!\[[^\]]*\]\(assets/{}\)",
+                        regex::escape(reference)
+                    ))
+                    .unwrap();
+                    out = embed.replace_all(&out, NoExpand(markdown)).into_owned();
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn rewrite_bear_assets_matches_legacy_on_metacharacters_unicode_duplicates_and_links() {
+        let refs = [
+            (
+                "photo+v1.2*?$1$&^{a|b}[0(1.png",
+                AssetRewrite::Image("attachments/n1/photo+$1$&.png".to_owned()),
+            ),
+            (
+                "my%20file%20%281%29%5Bv2%5D+final.pdf",
+                AssetRewrite::File(
+                    r#"<!-- file:{"url":"attachments/n1/my file (1)[v2]+final.pdf","name":"my file (1)[v2]+final.pdf","size":4,"mimeType":"application/pdf"} -->"#
+                        .to_owned(),
+                ),
+            ),
+            (
+                "çığöşü_日本語_🎉.png",
+                AssetRewrite::Image("attachments/n1/unicode.png".to_owned()),
+            ),
+            (
+                "rapor_$1_çalışma.pdf",
+                AssetRewrite::File(
+                    r#"<!-- file:{"url":"attachments/n1/rapor_$1.pdf","name":"rapor_$1_çalışma.pdf","size":9,"mimeType":"application/pdf"} -->"#
+                        .to_owned(),
+                ),
+            ),
+        ];
+
+        let body = "\
+# Bear Note
+![meta pic](assets/photo+v1.2*?$1$&^{a|b}[0(1.png)
+[plain image link](assets/photo+v1.2*?$1$&^{a|b}[0(1.png)
+![duplicate pic](assets/photo+v1.2*?$1$&^{a|b}[0(1.png)
+![spec](assets/my%20file%20%281%29%5Bv2%5D+final.pdf)
+[non-embed pdf stays](assets/my%20file%20%281%29%5Bv2%5D+final.pdf)
+![spec again](assets/my%20file%20%281%29%5Bv2%5D+final.pdf)
+![](assets/çığöşü_日本語_🎉.png)
+![unicode file](assets/rapor_$1_çalışma.pdf)
+![missing](assets/does-not-exist.png)
+![missing pdf](assets/missing.pdf)
+";
+
+        let ordered: Vec<(&str, &AssetRewrite)> = refs.iter().map(|(k, v)| (*k, v)).collect();
+        let expected = legacy_rewrite(body, &ordered);
+
+        let map: HashMap<&str, AssetRewrite> = refs.into_iter().collect();
+        let actual = rewrite_bear_assets(body, &map);
+
+        assert_eq!(actual, expected);
+        // Verify specific behaviors explicitly.
+        assert!(actual.contains("![meta pic](attachments/n1/photo+$1$&.png)"));
+        assert!(actual.contains("[plain image link](attachments/n1/photo+$1$&.png)"));
+        assert!(
+            actual.contains("[non-embed pdf stays](assets/my%20file%20%281%29%5Bv2%5D+final.pdf)")
+        );
+        assert!(actual.contains("![](attachments/n1/unicode.png)"));
+        assert!(actual.contains("![missing](assets/does-not-exist.png)"));
+    }
+
+    #[test]
+    fn rewrite_bear_assets_noop_when_empty() {
+        let body = "![a](assets/x.png)";
+        assert_eq!(rewrite_bear_assets(body, &HashMap::new()), body);
+    }
 }

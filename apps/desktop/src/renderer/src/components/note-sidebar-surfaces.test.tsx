@@ -378,14 +378,14 @@ describe('note and sidebar cold surfaces', () => {
     // targets. It used to: the row's droppable won the collision, the drop
     // resolved to no project, and the reorder was reported as "0 tasks moved".
     mocks.droppableState.active = { data: { current: { type: 'project-sort' } } }
-    rerender(<SortableProjectItem project={project} isActive={false} {...handlers} />)
+    rerender(<SortableProjectItem project={{ ...project }} isActive={false} {...handlers} />)
     expect(screen.queryByText('phaseF.componentsSidebarSortableProjectItem.dropHere')).toBeNull()
     expect(container.querySelector('.border-dotted')).toBeNull()
     mocks.droppableState.active = null
 
     mocks.sortableState.isDragging = true
     mocks.droppableState.isOver = false
-    rerender(<SortableProjectItem project={project} isActive={false} {...handlers} />)
+    rerender(<SortableProjectItem project={{ ...project }} isActive={false} {...handlers} />)
     expect(container.querySelector('.opacity-50')).toBeInTheDocument()
   })
 })

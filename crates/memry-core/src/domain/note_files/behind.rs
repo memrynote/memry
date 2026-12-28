@@ -36,12 +36,19 @@ pub(super) fn body_moved_after_stamp() -> String {
 /// not counted, so the feed that recorded the row does not name its own note; the row's mark,
 /// taken as the row is written, counts an entry stored after it in that millisecond too.
 pub fn behind_bodies(conn: &Connection) -> Result<Vec<String>, StorageError> {
+    // `CROSS JOIN` pins the tiny trigger-maintained `note_body_dirty` table
+    // (migration 0063) as the outer loop even after `ANALYZE`, while keeping
+    // the exact `body_moved_after_stamp` predicate so stale entries never
+    // produce false positives.
     let mut statement = conn
-        .prepare(&format!(
-            "SELECT note_id FROM note_files
-              WHERE file_type = 'markdown' AND content_hash IS NOT NULL
+        .prepare_cached(&format!(
+            "SELECT d.note_id
+               FROM note_body_dirty d
+               CROSS JOIN note_files ON note_files.note_id = d.note_id
+              WHERE note_files.file_type = 'markdown'
+                AND note_files.content_hash IS NOT NULL
                 AND {}
-              ORDER BY note_id",
+              ORDER BY d.note_id",
             body_moved_after_stamp()
         ))
         .map_err(failed)?;

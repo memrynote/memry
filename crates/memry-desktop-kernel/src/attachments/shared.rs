@@ -10,6 +10,7 @@
 //! on this device. A folder or a file that is a link is not listed and not referenced, so a
 //! picked entry never points out of the vault.
 
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 use std::time::SystemTime;
@@ -76,7 +77,9 @@ pub fn list_vault(open: &OpenVault) -> Result<Vec<VaultAttachmentEntry>, Attachm
         );
         return Ok(Vec::new());
     }
-    let mut listed: Vec<(SystemTime, VaultAttachmentEntry)> = Vec::new();
+    let mut pending: Vec<(SystemTime, String, String, i64)> = Vec::new();
+    let mut owner_seen: HashSet<String> = HashSet::new();
+    let mut owner_ids: Vec<String> = Vec::new();
     for owner in fs::read_dir(&root)? {
         let owner = match owner.and_then(|owner| Ok((owner.file_type()?, owner))) {
             Ok((kind, owner)) if kind.is_dir() => owner,
@@ -96,17 +99,6 @@ pub fn list_vault(open: &OpenVault) -> Result<Vec<VaultAttachmentEntry>, Attachm
         if owner_id.starts_with('.') {
             continue;
         }
-        // Without a title the folder's files are still listed, as for a note that is gone.
-        let title = match open.vault.note_files().listed_by_id(&owner_id) {
-            Ok(note) => note.map(|note| note.title),
-            Err(error) => {
-                tracing::warn!(
-                    scope = SCOPE,
-                    "the note of an attachment folder was not read: {error}"
-                );
-                None
-            }
-        };
         let files = match fs::read_dir(owner.path()) {
             Ok(files) => files,
             Err(error) => {
@@ -118,6 +110,7 @@ pub fn list_vault(open: &OpenVault) -> Result<Vec<VaultAttachmentEntry>, Attachm
                 continue;
             }
         };
+        let mut had_file = false;
         for file in files.flatten() {
             let Ok(filename) = file.file_name().into_string() else {
                 continue;
@@ -131,22 +124,49 @@ pub fn list_vault(open: &OpenVault) -> Result<Vec<VaultAttachmentEntry>, Attachm
             {
                 continue;
             }
+            had_file = true;
             let modified = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-            listed.push((
+            let size = i64::try_from(meta.len()).unwrap_or(i64::MAX);
+            pending.push((modified, owner_id.clone(), filename, size));
+        }
+        if had_file && owner_seen.insert(owner_id.clone()) {
+            owner_ids.push(owner_id);
+        }
+    }
+    if pending.is_empty() {
+        return Ok(Vec::new());
+    }
+    // Without a title the folder's files are still listed, as for a note that is gone.
+    let titles: HashMap<String, String> =
+        match open.vault.note_files().listed_titles_by_ids(&owner_ids) {
+            Ok(titles) => titles,
+            Err(error) => {
+                tracing::warn!(
+                    scope = SCOPE,
+                    "the note of an attachment folder was not read: {error}"
+                );
+                HashMap::new()
+            }
+        };
+    let mut listed: Vec<(SystemTime, VaultAttachmentEntry)> = pending
+        .into_iter()
+        .map(|(modified, owner_id, filename, size)| {
+            let owner_note_title = titles.get(&owner_id).cloned();
+            (
                 modified,
                 VaultAttachmentEntry {
-                    owner_note_id: owner_id.clone(),
-                    owner_note_title: title.clone(),
+                    owner_note_id: owner_id,
+                    owner_note_title,
                     display_name: display_name_for_stored(&filename).to_owned(),
-                    size: i64::try_from(meta.len()).unwrap_or(i64::MAX),
+                    size,
                     mime_type: mime_type(&filename),
                     kind: kind_of(&filename),
                     modified_at: iso_millis(modified),
                     filename,
                 },
-            ));
-        }
-    }
+            )
+        })
+        .collect();
     listed.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
     Ok(listed.into_iter().map(|(_, entry)| entry).collect())
 }

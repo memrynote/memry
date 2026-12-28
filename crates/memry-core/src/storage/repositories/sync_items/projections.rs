@@ -82,7 +82,7 @@ fn replay(conn: &Connection, keys_sql: &str, now_ms: Option<i64>) -> Result<usiz
         };
         let at = now_ms.unwrap_or(row.updated_at);
         let read = StoredPayload::parse(&stored)
-            .and_then(|payload| projectors::read(&item_type, payload.object()));
+            .and_then(|payload| projectors::read_for_projection(&item_type, payload.object()));
         match read {
             Ok(view) => {
                 projectors::project(

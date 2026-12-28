@@ -7,8 +7,9 @@
  * cmdk root; this module owns the step machine and what each step lists.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Command } from 'cmdk'
+import type { Rect } from '@tanstack/react-virtual'
 import { toast } from 'sonner'
 import { ArrowLeft, Filter, Folder, Plus, Tag } from '@/lib/icons'
 import { useT } from '@memry/i18n/renderer'
@@ -16,6 +17,11 @@ import type { CanvasEntityRef } from '@memry/contracts/canvas-api'
 import type { ViewScope } from '@memry/contracts/folder-view-api'
 import { createLogger } from '@/lib/logger'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import {
+  CMDK_VIRTUALIZE_THRESHOLD,
+  resetElementScrollTop,
+  useVirtualizedCmdkList
+} from '@/components/ui/use-virtualized-cmdk'
 import { BULK_ADD_CONFIRM_THRESHOLD, splitNewRefs } from './canvas-bulk-add'
 import {
   listBulkFolders,
@@ -23,6 +29,12 @@ import {
   loadBulkScopeOptions,
   type BulkScopeOption
 } from './canvas-bulk-sources'
+
+export const BULK_PICK_VIRTUALIZE_THRESHOLD = CMDK_VIRTUALIZE_THRESHOLD
+const BULK_PICK_ROW_HEIGHT_PX = 36
+const BULK_PICK_LIST_PADDING_PX = 8
+const BULK_PICK_FALLBACK_SCROLL_MARGIN_PX = 32
+const BULK_PICK_INITIAL_RECT: Rect = { width: 496, height: 320 }
 
 const log = createLogger('SpatialCanvas')
 
@@ -119,6 +131,7 @@ function firstStepValue(step: BulkStep, pickMatches: readonly PickItem[]): strin
 export interface BulkAddFlow {
   step: BulkStep
   searching: boolean
+  query: string
   pickMatches: PickItem[]
   pickLoading: boolean
   /** The row to highlight on a bulk step ('' on search). */
@@ -222,6 +235,7 @@ export function useBulkAddFlow({
   return {
     step,
     searching: step.kind === 'search',
+    query,
     pickMatches,
     pickLoading: pick.loading,
     firstValue: firstStepValue(step, pickMatches),
@@ -273,8 +287,121 @@ export function CanvasBulkAddEntry({ flow }: { flow: BulkAddFlow }): React.JSX.E
   )
 }
 
-function BulkPickList({ step, flow }: { step: PickStep; flow: BulkAddFlow }): React.JSX.Element {
+interface VirtualizedBulkPickRowsProps {
+  source: BulkSource
+  items: readonly PickItem[]
+  selectedValue?: string
+  resetKey: string
+  resetScrollOnMount: boolean
+  groupRef: React.RefObject<HTMLDivElement | null>
+  onPick: (item: PickItem) => void
+}
+
+function VirtualizedBulkPickRows({
+  source,
+  items,
+  selectedValue,
+  resetKey,
+  resetScrollOnMount,
+  groupRef,
+  onPick
+}: VirtualizedBulkPickRowsProps): React.JSX.Element {
   const { t } = useT('common')
+  const Icon = source === 'tag' ? Tag : Folder
+  const getItemValue = useCallback((item: PickItem) => `${source}:${item.key}`, [source])
+  const getItemKey = useCallback((item: PickItem) => item.key, [])
+
+  const { containerRef, virtualizer } = useVirtualizedCmdkList({
+    items,
+    getItemValue,
+    getItemKey,
+    rowHeightPx: BULK_PICK_ROW_HEIGHT_PX,
+    listPaddingPx: BULK_PICK_LIST_PADDING_PX,
+    fallbackScrollMarginPx: BULK_PICK_FALLBACK_SCROLL_MARGIN_PX,
+    initialRect: BULK_PICK_INITIAL_RECT,
+    resetKey,
+    resetScrollOnMount,
+    selectedValue,
+    groupRef
+  })
+
+  return (
+    <div
+      ref={containerRef}
+      data-testid="canvas-add-bulk-virtual"
+      className="relative w-full"
+      style={{ height: `${virtualizer.getTotalSize()}px` }}
+    >
+      {virtualizer.getVirtualItems().map((virtualRow) => {
+        const item = items[virtualRow.index]
+        if (!item) return null
+        return (
+          <div
+            key={item.key}
+            data-index={virtualRow.index}
+            ref={virtualizer.measureElement}
+            className="absolute top-0 start-0 end-0"
+            style={{
+              transform: `translateY(${virtualRow.start - virtualizer.options.scrollMargin}px)`
+            }}
+          >
+            <Command.Item
+              value={`${source}:${item.key}`}
+              data-testid={`canvas-add-bulk-${source}-${item.key}`}
+              aria-setsize={items.length}
+              aria-posinset={virtualRow.index + 1}
+              onSelect={() => onPick(item)}
+              className={ITEM_CLASS}
+            >
+              <Icon className={ROW_ICON_CLASS} aria-hidden="true" />
+              <span className="truncate">{item.label}</span>
+              {item.count !== null ? (
+                <span className={HINT_CLASS}>
+                  {t('canvas.card.bulkItemCount', { count: item.count })}
+                </span>
+              ) : null}
+            </Command.Item>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function BulkPickList({
+  step,
+  flow,
+  selectedValue
+}: {
+  step: PickStep
+  flow: BulkAddFlow
+  selectedValue?: string
+}): React.JSX.Element {
+  const { t } = useT('common')
+  const groupRef = useRef<HTMLDivElement | null>(null)
+  const isVirtualized = flow.pickMatches.length > BULK_PICK_VIRTUALIZE_THRESHOLD
+  const resetKey = `${step.source}:${flow.query}`
+  const [mountMeta, setMountMeta] = useState({
+    resetKey,
+    wasVirtualized: isVirtualized,
+    resetOnVirtualMount: false
+  })
+  if (mountMeta.resetKey !== resetKey || mountMeta.wasVirtualized !== isVirtualized) {
+    setMountMeta({
+      resetKey,
+      wasVirtualized: isVirtualized,
+      resetOnVirtualMount:
+        mountMeta.resetKey !== resetKey && !mountMeta.wasVirtualized && isVirtualized
+    })
+  }
+
+  const prevResetKeyRef = useRef(resetKey)
+  useLayoutEffect(() => {
+    if (prevResetKeyRef.current === resetKey) return
+    prevResetKeyRef.current = resetKey
+    resetElementScrollTop(groupRef.current?.closest<HTMLElement>('[cmdk-list]'))
+  }, [resetKey])
+
   if (flow.pickMatches.length === 0) {
     return (
       <div data-testid="canvas-add-bulk-empty" className={NOTE_CLASS}>
@@ -286,24 +413,36 @@ function BulkPickList({ step, flow }: { step: PickStep; flow: BulkAddFlow }): Re
   const heading =
     step.source === 'tag' ? t('canvas.card.bulkTagsHeading') : t('canvas.card.bulkFoldersHeading')
   return (
-    <Command.Group heading={heading}>
-      {flow.pickMatches.map((item) => (
-        <Command.Item
-          key={item.key}
-          value={`${step.source}:${item.key}`}
-          data-testid={`canvas-add-bulk-${step.source}-${item.key}`}
-          onSelect={() => flow.pickScope(step.source, item)}
-          className={ITEM_CLASS}
-        >
-          <Icon className={ROW_ICON_CLASS} aria-hidden="true" />
-          <span className="truncate">{item.label}</span>
-          {item.count !== null ? (
-            <span className={HINT_CLASS}>
-              {t('canvas.card.bulkItemCount', { count: item.count })}
-            </span>
-          ) : null}
-        </Command.Item>
-      ))}
+    <Command.Group ref={groupRef} heading={heading}>
+      {isVirtualized ? (
+        <VirtualizedBulkPickRows
+          source={step.source}
+          items={flow.pickMatches}
+          selectedValue={selectedValue}
+          resetKey={resetKey}
+          resetScrollOnMount={mountMeta.resetOnVirtualMount}
+          groupRef={groupRef}
+          onPick={(item) => flow.pickScope(step.source, item)}
+        />
+      ) : (
+        flow.pickMatches.map((item) => (
+          <Command.Item
+            key={item.key}
+            value={`${step.source}:${item.key}`}
+            data-testid={`canvas-add-bulk-${step.source}-${item.key}`}
+            onSelect={() => flow.pickScope(step.source, item)}
+            className={ITEM_CLASS}
+          >
+            <Icon className={ROW_ICON_CLASS} aria-hidden="true" />
+            <span className="truncate">{item.label}</span>
+            {item.count !== null ? (
+              <span className={HINT_CLASS}>
+                {t('canvas.card.bulkItemCount', { count: item.count })}
+              </span>
+            ) : null}
+          </Command.Item>
+        ))
+      )}
     </Command.Group>
   )
 }
@@ -373,12 +512,18 @@ function BulkConfirm({ step, flow }: { step: ConfirmStep; flow: BulkAddFlow }): 
 }
 
 /** The list body of whichever bulk step the picker is on. */
-export function CanvasBulkAddSteps({ flow }: { flow: BulkAddFlow }): React.JSX.Element | null {
+export function CanvasBulkAddSteps({
+  flow,
+  selectedValue
+}: {
+  flow: BulkAddFlow
+  selectedValue?: string
+}): React.JSX.Element | null {
   const { t } = useT('common')
   const { step } = flow
   switch (step.kind) {
     case 'pick':
-      return <BulkPickList step={step} flow={flow} />
+      return <BulkPickList step={step} flow={flow} selectedValue={selectedValue} />
     case 'loading':
       return (
         <div data-testid="canvas-add-bulk-loading" className={NOTE_CLASS}>

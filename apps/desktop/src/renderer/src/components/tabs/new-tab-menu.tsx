@@ -1,6 +1,6 @@
 import { useCallback, useState, useEffect } from 'react'
 import { Plus } from '@/lib/icons'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { newItemViewState } from '@/contexts/tabs/helpers'
 import { registerNewTabMenu } from '@/contexts/tabs/new-tab-menu-opener'
 import { useCreateNewNote } from '@/hooks/use-create-new-note'
@@ -16,7 +16,7 @@ interface NewTabMenuProps {
 
 export function NewTabMenu({ groupId }: NewTabMenuProps): React.JSX.Element {
   const { t: tPhaseF } = useT('common')
-  const { openTab } = useTabs()
+  const { openTab } = useTabActions()
   const createNewNote = useCreateNewNote()
   const [open, setOpen] = useState(false)
 

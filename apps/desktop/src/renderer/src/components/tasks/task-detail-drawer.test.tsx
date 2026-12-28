@@ -11,11 +11,12 @@ import { TaskDetailDrawer, type TaskDetailDrawerProps } from './task-detail-draw
 import type { Task, Priority, RepeatConfig } from '@/data/task-model'
 import type { Project, Status } from '@/data/tasks-data'
 
-import { notesService } from '@/services/notes-service'
+import { getNoteListItem, notesService } from '@/services/notes-service'
 import { canvasService } from '@/services/canvas-service'
 import { searchService } from '@/services/search-service'
 
 vi.mock('@/services/notes-service', () => ({
+  getNoteListItem: vi.fn().mockResolvedValue(null),
   notesService: {
     get: vi.fn().mockResolvedValue(null),
     getFile: vi.fn().mockResolvedValue(null),
@@ -637,24 +638,21 @@ describe('TaskDetailDrawer — editable properties', () => {
   })
 
   describe('linked notes', () => {
-    const mockNoteData = {
+    const mockNoteItem = {
       id: 'note-1',
       title: 'My Note',
       emoji: '📝',
-      content: '',
+      iconColor: null,
       path: 'note-1.md',
-      frontmatter: {},
       created: new Date(),
       modified: new Date(),
       tags: [],
-      headerTags: [],
-      aliases: [],
       wordCount: 0,
-      properties: {}
-    } satisfies NonNullable<Awaited<ReturnType<typeof notesService.get>>>
+      fileType: 'markdown' as const
+    } satisfies NonNullable<Awaited<ReturnType<typeof getNoteListItem>>>
 
     it('shows emoji instead of NoteIcon when note has emoji', async () => {
-      vi.mocked(notesService.get).mockResolvedValueOnce(mockNoteData)
+      vi.mocked(getNoteListItem).mockResolvedValueOnce(mockNoteItem)
 
       renderWithI18n(
         <TaskDetailDrawer {...defaultProps} task={createTask({ linkedNoteIds: ['note-1'] })} />
@@ -662,6 +660,7 @@ describe('TaskDetailDrawer — editable properties', () => {
 
       const emoji = await screen.findByText('📝')
       expect(emoji).toBeInTheDocument()
+      expect(notesService.get).not.toHaveBeenCalled()
     })
 
     it('labels note links as related items', () => {
@@ -676,7 +675,7 @@ describe('TaskDetailDrawer — editable properties', () => {
     it('shows remove button on hover and removes note when clicked', async () => {
       const user = userEvent.setup()
       const onUpdateTask = vi.fn()
-      vi.mocked(notesService.get).mockResolvedValueOnce(mockNoteData)
+      vi.mocked(getNoteListItem).mockResolvedValueOnce(mockNoteItem)
 
       renderWithI18n(
         <TaskDetailDrawer
@@ -697,7 +696,7 @@ describe('TaskDetailDrawer — editable properties', () => {
     it('calls onNoteClick when linked note row is clicked', async () => {
       const user = userEvent.setup()
       const onNoteClick = vi.fn()
-      vi.mocked(notesService.get).mockResolvedValueOnce(mockNoteData)
+      vi.mocked(getNoteListItem).mockResolvedValueOnce(mockNoteItem)
 
       renderWithI18n(
         <TaskDetailDrawer
@@ -718,7 +717,7 @@ describe('TaskDetailDrawer — editable properties', () => {
       const user = userEvent.setup()
       const onUpdateTask = vi.fn()
       const onNoteClick = vi.fn()
-      vi.mocked(notesService.get).mockRejectedValueOnce(new Error('missing note'))
+      vi.mocked(getNoteListItem).mockRejectedValueOnce(new Error('missing note'))
       vi.mocked(notesService.list).mockResolvedValue({
         notes: [
           { id: 'note-2', title: 'Second Note', emoji: null },

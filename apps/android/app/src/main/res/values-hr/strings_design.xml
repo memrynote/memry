@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_back">Natrag</string>
+    <string name="design_continue_with_google">Nastavi s Googleom</string>
+    <string name="design_or">ILI</string>
+    <string name="design_brand_name">Memry</string>
+    <string name="design_emoji_sheet_title">Ikona</string>
+    <string name="design_emoji_remove">Ukloni</string>
+    <string name="design_emoji_search_placeholder">Pretraži emoji</string>
+    <string name="design_emoji_clear_search">Očisti pretraživanje</string>
+    <string name="design_emoji_no_results">Nijedan emoji ne odgovara upitu „%1$s”.</string>
+    <string name="design_emoji_category_people">Smajlići i ljudi</string>
+    <string name="design_emoji_category_nature">Životinje i priroda</string>
+    <string name="design_emoji_category_foods">Hrana i piće</string>
+    <string name="design_emoji_category_activity">Aktivnost</string>
+    <string name="design_emoji_category_places">Putovanja i mjesta</string>
+    <string name="design_emoji_category_objects">Predmeti</string>
+    <string name="design_emoji_category_symbols">Simboli</string>
+    <string name="design_emoji_category_flags">Zastave</string>
+    <string name="design_undo">Poništi</string>
+    <string name="design_done">Gotovo</string>
+    <string name="design_icon_tab_emoji">Emoji</string>
+    <string name="design_icon_tab_icons">Ikone</string>
+    <string name="design_icon_search_placeholder">Pretraži ikone</string>
+    <string name="design_icon_no_results">Nijedna ikona ne odgovara „%1$s“.</string>
+    <string name="design_icon_background_title">Boja pozadine</string>
+    <string name="design_icon_change_background">Promijeni boju pozadine</string>
+    <string name="design_icon_remove">Ukloni ikonu</string>
+    <string name="design_icon_color_default">Zadana siva</string>
+    <string name="design_icon_color_coral">Koraljna</string>
+    <string name="design_icon_color_pink">Ružičasta</string>
+    <string name="design_icon_color_orchid">Orhideja</string>
+    <string name="design_icon_color_purple">Ljubičasta</string>
+    <string name="design_icon_color_indigo">Indigo</string>
+    <string name="design_icon_color_cobalt">Kobalt</string>
+    <string name="design_icon_color_blue">Plava</string>
+    <string name="design_icon_color_sky">Nebeskoplava</string>
+    <string name="design_icon_color_cyan">Cijan</string>
+    <string name="design_icon_color_teal">Tirkizna</string>
+    <string name="design_icon_color_emerald">Smaragdna</string>
+    <string name="design_icon_color_green">Zelena</string>
+    <string name="design_icon_color_lime">Limeta</string>
+    <string name="design_icon_color_yellow">Žuta</string>
+    <string name="design_icon_color_amber">Jantarna</string>
+    <string name="design_icon_color_orange">Narančasta</string>
+    <string name="design_icon_color_red">Crvena</string>
+</resources>

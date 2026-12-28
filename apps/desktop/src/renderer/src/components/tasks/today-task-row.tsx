@@ -1,6 +1,5 @@
 import { cn } from '@/lib/utils'
-import { getActiveLocale } from '@/lib/active-locale'
-import { formatTime, differenceInCalendarDays, startOfDay } from '@/lib/task-utils'
+import { formatDateShort, formatTime, differenceInCalendarDays, startOfDay } from '@/lib/task-utils'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import {
   TaskCheckbox,
@@ -51,7 +50,7 @@ export const TodayTaskRow = ({
   const getTimeDisplay = (): string | null => {
     if (isOverdue && task.dueDate) {
       // Show original due date for overdue tasks
-      return task.dueDate.toLocaleDateString(getActiveLocale(), { month: 'short', day: 'numeric' })
+      return formatDateShort(task.dueDate)
     }
 
     if (task.dueTime) {

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">Αναζήτηση ετικετών</string>
+    <string name="tags_empty_title">Χωρίς ετικέτες</string>
+    <string name="tags_empty_body">Καμία σημείωση εδώ δεν έχει ακόμα ετικέτα.</string>
+    <string name="tags_loading">Ανάγνωση αυτών των σημειώσεων</string>
+    <string name="tags_no_notes_title">Δεν υπάρχουν σημειώσεις με αυτή την ετικέτα</string>
+    <string name="tags_no_notes_body">Καμία σημείωση σε αυτή τη συσκευή δεν έχει #%1$s.</string>
+    <string name="tags_actions_title">Ενέργειες ετικέτας</string>
+    <string name="tags_new_note_with_tag">Νέα σημείωση με #%1$s</string>
+    <string name="tags_action_style">Αλλαγή χρώματος και εικονιδίου</string>
+    <string name="tags_action_merge">Συγχώνευση σε…</string>
+    <string name="tags_rename_title">Μετονομασία #%1$s</string>
+    <string name="tags_rename_field_label">Νέο όνομα</string>
+    <string name="tags_delete_title">Διαγραφή του #%1$s;</string>
+    <string name="tags_delete_confirm">Διαγραφή ετικέτας</string>
+    <string name="tags_merge_title">Συγχώνευση #%1$s</string>
+    <string name="tags_merge_into_header">Συγχώνευση σε</string>
+    <string name="tags_merge_confirm_title">Συγχώνευση της #%1$s στην #%2$s;</string>
+    <string name="tags_merge_confirm_action">Συγχώνευση</string>
+    <string name="tags_style_color">Χρώμα</string>
+    <string name="tags_style_icon">Εικονίδιο</string>
+    <string name="tags_style_icon_placeholder">Ένα emoji</string>
+    <string name="tags_style_no_icon">Κανένα</string>
+    <string name="tags_style_icon_from_desktop">Το εικονίδιο ορίστηκε σε άλλη συσκευή. Πληκτρολογήστε ένα emoji για να το αντικαταστήσετε.</string>
+    <string name="tags_style_icon_footer">Εμφανίζεται δίπλα στην ετικέτα σε σημειώσεις, εργασίες και στη λίστα ετικετών. Κοινό με τις άλλες συσκευές σας.</string>
+    <plurals name="tags_note_count">
+        <item quantity="one">%1$d σημείωση</item>
+        <item quantity="other">%1$d σημειώσεις</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="one">Την ενημερώνει σε %1$d στοιχείο.</item>
+        <item quantity="other">Την ενημερώνει και στα %1$d στοιχεία.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="one">Αφαιρείται από %1$d στοιχείο. Το στοιχείο παραμένει.</item>
+        <item quantity="other">Αφαιρείται από %1$d στοιχεία. Τα στοιχεία παραμένουν.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="one">Τα %1$d στοιχεία της παίρνουν την ετικέτα που επιλέγετε. Η #%2$s αφαιρείται.</item>
+        <item quantity="other">Τα %1$d στοιχεία της παίρνουν την ετικέτα που επιλέγετε. Η #%2$s αφαιρείται.</item>
+    </plurals>
+</resources>

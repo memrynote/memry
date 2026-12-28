@@ -10,7 +10,7 @@ use rusqlite::params;
 
 use super::{ImportWriter, failed};
 use crate::api::errors::StorageError;
-use crate::storage::nested_tx;
+use crate::storage::{nested_tx, tag_folds};
 
 /// One `inbox_item_tags` row; `created_at` in epoch ms.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,6 +106,7 @@ impl ImportWriter {
                     params![tag.item_id, tag.tag, tag.created_at],
                 )
                 .map_err(failed)? as u64;
+            tag_folds::settle_one(&tx, tag_folds::SOURCE_INBOX, &tag.item_id, &tag.tag)?;
         }
         tx.commit().map_err(failed)?;
         Ok(stored)

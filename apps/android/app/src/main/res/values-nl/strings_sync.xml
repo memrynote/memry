@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Notities downloaden · %1$s</string>
+    <string name="sync_strip_notes_of">Notities downloaden · %1$s van %2$s</string>
+    <string name="sync_strip_bodies_count">Notitie-inhoud downloaden · %1$s</string>
+    <string name="sync_strip_bodies_of">Notitie-inhoud downloaden · %1$s van %2$s</string>
+    <string name="sync_strip_still_working_count">Nog bezig · %1$s</string>
+    <string name="sync_strip_still_working_of">Nog bezig · %1$s van %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Wat al binnen is, staat hieronder.</string>
+    <string name="sync_failure_continue">Doorgaan met instellen</string>
+    <string name="sync_refusal_untitled">Zonder titel</string>
+    <string name="sync_refusal_title">Een bestand in “%1$s” kon niet worden gesynchroniseerd</string>
+    <string name="sync_refusal_storage_full">Je opslag is vol. Het bestand blijft op dit apparaat en wordt gesynchroniseerd zodra je ruimte vrijmaakt.</string>
+    <string name="sync_refusal_too_large">Dit bestand is te groot om te synchroniseren. Het blijft op dit apparaat tot je het uit de notitie verwijdert.</string>
+    <string name="sync_refusal_not_allowed">Je account kan dit bestand niet uploaden. Het blijft op dit apparaat tot je het uit de notitie verwijdert.</string>
+    <string name="sync_refusal_plan_inactive">Je synchronisatie-abonnement is niet actief. Het bestand blijft op dit apparaat en wordt gesynchroniseerd zodra je het verlengt.</string>
+    <string name="sync_refusal_local_frame">Dit apparaat kon het bestand niet voorbereiden voor synchronisatie. Het blijft op dit apparaat tot je het uit de notitie verwijdert.</string>
+    <string name="sync_refusal_server_rejected">De server weigerde dit bestand. Het blijft op dit apparaat tot je het uit de notitie verwijdert.</string>
+    <string name="sync_refusal_open_note">Notitie openen</string>
+    <string name="sync_refusal_free_up_space">Ruimte vrijmaken</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

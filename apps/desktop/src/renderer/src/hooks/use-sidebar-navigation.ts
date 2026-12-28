@@ -1,15 +1,14 @@
 /**
  * Sidebar Navigation Hook
- * Handles opening sidebar items in tabs with proper behavior
+ * Handles opening sidebar items in tabs without subscribing to tab state.
  *
- * PERFORMANCE: This hook has been optimized to prevent cascade re-renders:
- * 1. Uses useTabActions instead of useTabs for stable action references
- * 2. Uses optimized useIsItemActive hook for active state checking
- * 3. State access is done via refs to keep callbacks stable
+ * Callers that need active-item highlighting subscribe separately via
+ * `useIsItemActive()` so editor and widget callers never re-render on tab
+ * switches or tab-state churn.
  */
 
-import { useCallback, useRef, useEffect } from 'react'
-import { useTabs, useTabActions } from '@/contexts/tabs'
+import { useCallback, useRef } from 'react'
+import { useTabActions } from '@/contexts/tabs'
 import {
   findExistingTab,
   findTabByEntityId,
@@ -17,7 +16,6 @@ import {
 } from '@/contexts/tabs/helpers'
 import { SINGLETON_TAB_TYPES } from '@/contexts/tabs/types'
 import type { Tab, TabSystemState, SidebarItem } from '@/contexts/tabs/types'
-import { useIsItemActive } from './use-is-item-active'
 import { useOpenTarget } from './use-open-target'
 import { useGeneralSettings } from './use-general-settings'
 import { useFeatureFlags } from './use-feature-flags'
@@ -131,40 +129,26 @@ export const isItemActiveTab = (state: TabSystemState, item: SidebarItem): boole
 // =============================================================================
 
 /**
- * Hook for sidebar navigation with tab integration
+ * Hook for sidebar navigation with tab integration.
  *
- * PERFORMANCE OPTIMIZATION:
- * - Uses useTabActions for stable action references (no re-renders on state change)
- * - Uses useIsItemActive for optimized active state checking
- * - State ref pattern keeps openSidebarItem callback stable
+ * Subscribes only to `TabActionsContext` and reads live tab state on demand via
+ * `getState()`, so callers never re-render when tabs switch or mutate.
  */
 export const useSidebarNavigation = () => {
-  // PERFORMANCE: useTabActions returns stable references - doesn't trigger re-renders
-  const { openTab, setActiveTab } = useTabActions()
+  const { openTab, setActiveTab, getState } = useTabActions()
   // Shared with the note/canvas/tag rows, which never build a SidebarItem
   const { openToTheSide } = useOpenTarget()
-  // We still need state for finding existing tabs, but access it via ref
-  const { state } = useTabs()
-  // PERFORMANCE: Optimized active item checking - stable callback reference
-  const isActiveItem = useIsItemActive()
 
   // Feature flags + settings modal for the disabled-feature redirect guard
   const { flags } = useFeatureFlags()
   const { open: openSettings } = useSettingsModal()
 
   // "Clicking a page opens a new tab" (#1644). Read through a ref so the
-  // preference never destabilises openSidebarItem — the callback stability is
-  // what this hook exists for (see the PERFORMANCE notes above).
+  // preference never destabilises openSidebarItem.
   const { settings: generalSettings } = useGeneralSettings()
   const reuseActiveTabRef = useRef(!generalSettings.openPagesInNewTab)
   // oxlint-disable-next-line react/refs -- latest-value ref (callbacks/state mirrored for stable handlers); not render output
   reuseActiveTabRef.current = !generalSettings.openPagesInNewTab
-
-  // Use refs for state to avoid recreating callbacks
-  const stateRef = useRef(state)
-  useEffect(() => {
-    stateRef.current = state
-  })
 
   /**
    * Open a sidebar item in a tab
@@ -178,7 +162,7 @@ export const useSidebarNavigation = () => {
       }
 
       const { inNewTab, inBackground, toTheSide } = options
-      const currentState = stateRef.current
+      const currentState = getState()
 
       // "Open in New Tab" / Cmd-click / middle-click earn a genuinely new tab.
       // Since #1644 that includes the singletons (Home, Inbox, Calendar, …):
@@ -228,7 +212,7 @@ export const useSidebarNavigation = () => {
         })
       }
     },
-    [openTab, setActiveTab, openToTheSide, flags, openSettings]
+    [openTab, setActiveTab, getState, openToTheSide, flags, openSettings]
   )
 
   /**
@@ -252,20 +236,19 @@ export const useSidebarNavigation = () => {
 
   /**
    * Check if item is open in any tab
-   * Note: This reads from state ref for accurate results without callback instability
    */
-  const isOpenInTab = useCallback((item: SidebarItem): boolean => {
-    return isItemOpenInTab(stateRef.current, item)
-  }, [])
-
-  // isActiveItem is now provided by useIsItemActive hook (optimized, stable reference)
+  const isOpenInTab = useCallback(
+    (item: SidebarItem): boolean => {
+      return isItemOpenInTab(getState(), item)
+    },
+    [getState]
+  )
 
   return {
     openSidebarItem,
     openAsPin,
     copyItemLink,
-    isOpenInTab,
-    isActiveItem // From useIsItemActive - stable reference
+    isOpenInTab
   }
 }
 

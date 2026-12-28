@@ -366,4 +366,12 @@ impl NoteIdentity for LogsFolders {
     ) -> Result<bool, IdentityError> {
         self.inner.keeps_kind(ctx, note_id, new_path)
     }
+
+    fn keeps_kinds(
+        &self,
+        ctx: &IdentityCtx<'_>,
+        moves: &[(&str, &str, Option<&str>)],
+    ) -> Result<Vec<bool>, IdentityError> {
+        self.inner.keeps_kinds(ctx, moves)
+    }
 }

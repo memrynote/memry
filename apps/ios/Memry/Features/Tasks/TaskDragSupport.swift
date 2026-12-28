@@ -78,51 +78,158 @@ enum TaskReorder {
 struct TaskListOrders {
     static let key = "task-orders"
 
+    /// A decoded snapshot of every section's manual order for one layout pass,
+    /// avoiding repeated `UserDefaults` reads and JSON decoding per section.
+    struct Snapshot: Sendable {
+        let orders: [String: [String]]
+        let rawData: Data?
+
+        func order(for section: String) -> [String]? {
+            orders[section]
+        }
+
+        /// `getOrderedTasks`: the saved order first, then anything new in the
+        /// order it came.
+        func ordered(_ ids: [String], section: String) -> [String] {
+            guard let saved = order(for: section), !saved.isEmpty else { return ids }
+            let present = Set(ids)
+            var seen = Set<String>()
+            var result: [String] = []
+            result.reserveCapacity(ids.count)
+            for id in saved where present.contains(id) && seen.insert(id).inserted {
+                result.append(id)
+            }
+            result += ids.filter { !seen.contains($0) }
+            return result
+        }
+    }
+
     var defaults: UserDefaults = .standard
     /// Scopes the orders to one vault (desktop keeps one vault per window, so
     /// its `task-orders` key needs no scope; the phone switches vaults).
     var vaultId: String?
 
-    private var key: String { vaultId.map { "\(Self.key).\($0)" } ?? Self.key }
+    private var storageKey: String { vaultId.map { "\(Self.key).\($0)" } ?? Self.key }
 
-    private struct Stored: Codable {
+    fileprivate struct Stored: Codable {
         var orders: [String: [String]] = [:]
     }
 
-    private var stored: Stored {
-        guard let data = defaults.data(forKey: key),
-              let decoded = try? JSONDecoder().decode(Stored.self, from: data)
-        else { return Stored() }
-        return decoded
+    static func clearCache() {
+        TaskListOrdersCache.shared.clear()
+    }
+
+    /// Reads the cached orders for this `(defaults, key)`, validating against
+    /// the current `UserDefaults` payload once so external writes are visible
+    /// immediately without re-decoding unchanged JSON.
+    func snapshot() -> Snapshot {
+        TaskListOrdersCache.shared.snapshot(defaults: defaults, key: storageKey)
     }
 
     func order(for section: String) -> [String]? {
-        stored.orders[section]
+        snapshot().order(for: section)
     }
 
     /// `applyOrderUpdates`: sets each section's order; `nil` forgets it.
     func apply(_ updates: [String: [String]?]) {
-        var next = stored
+        var next = Stored(orders: snapshot().orders)
         for (section, order) in updates {
             next.orders[section] = order
         }
         if let data = try? JSONEncoder().encode(next) {
-            defaults.set(data, forKey: key)
+            defaults.set(data, forKey: storageKey)
+            TaskListOrdersCache.shared.store(defaults: defaults, key: storageKey, rawData: data, orders: next.orders)
         }
     }
 
     /// `getOrderedTasks`: the saved order first, then anything new in the
     /// order it came.
     func ordered(_ ids: [String], section: String) -> [String] {
-        guard let saved = order(for: section), !saved.isEmpty else { return ids }
-        let present = Set(ids)
-        var seen = Set<String>()
-        var result: [String] = []
-        for id in saved where present.contains(id) && seen.insert(id).inserted {
-            result.append(id)
+        snapshot().ordered(ids, section: section)
+    }
+}
+
+/// Process-wide in-memory cache of decoded `TaskListOrders`, keyed by
+/// `(ObjectIdentifier(defaults), storageKey)` and validated against the raw
+/// `UserDefaults` bytes. Cleared on `UserDefaults.didChangeNotification` and on
+/// vault switch / sign-out via `VaultMediaCaches.clearAll()`.
+private final class TaskListOrdersCache: @unchecked Sendable {
+    static let shared = TaskListOrdersCache()
+
+    private struct CacheKey: Hashable {
+        let defaultsId: ObjectIdentifier
+        let key: String
+    }
+
+    private struct Entry {
+        weak var defaults: UserDefaults?
+        let rawData: Data?
+        let orders: [String: [String]]
+    }
+
+    private let lock = NSLock()
+    private var entries: [CacheKey: Entry] = [:]
+    private var observer: NSObjectProtocol?
+
+    private init() {
+        observer = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] notification in
+            guard let self else { return }
+            if let changed = notification.object as? UserDefaults {
+                self.invalidate(defaults: changed)
+            } else {
+                self.clear()
+            }
         }
-        result += ids.filter { !seen.contains($0) }
-        return result
+    }
+
+    deinit {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    func snapshot(defaults: UserDefaults, key: String) -> TaskListOrders.Snapshot {
+        let rawData = defaults.data(forKey: key)
+        let cacheKey = CacheKey(defaultsId: ObjectIdentifier(defaults), key: key)
+        return lock.withLock {
+            if let existing = entries[cacheKey], existing.defaults === defaults, existing.rawData == rawData {
+                return TaskListOrders.Snapshot(orders: existing.orders, rawData: rawData)
+            }
+            let decoded: [String: [String]]
+            if let rawData, let parsed = try? JSONDecoder().decode(TaskListOrders.Stored.self, from: rawData) {
+                decoded = parsed.orders
+            } else {
+                decoded = [:]
+            }
+            if entries.count >= 64 {
+                entries = entries.filter { $0.value.defaults != nil }
+                if entries.count >= 64 { entries.removeAll(keepingCapacity: true) }
+            }
+            entries[cacheKey] = Entry(defaults: defaults, rawData: rawData, orders: decoded)
+            return TaskListOrders.Snapshot(orders: decoded, rawData: rawData)
+        }
+    }
+
+    func store(defaults: UserDefaults, key: String, rawData: Data, orders: [String: [String]]) {
+        let cacheKey = CacheKey(defaultsId: ObjectIdentifier(defaults), key: key)
+        lock.withLock {
+            entries[cacheKey] = Entry(defaults: defaults, rawData: rawData, orders: orders)
+        }
+    }
+
+    func invalidate(defaults: UserDefaults) {
+        let targetId = ObjectIdentifier(defaults)
+        lock.withLock {
+            entries = entries.filter { key, entry in
+                key.defaultsId != targetId && entry.defaults != nil
+            }
+        }
+    }
+
+    func clear() {
+        lock.withLock { entries.removeAll(keepingCapacity: false) }
     }
 }
 

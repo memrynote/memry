@@ -24,6 +24,8 @@ use rusqlite::{Connection, ToSql};
 use crate::api::errors::StorageError;
 use crate::crdt::update_log::LOCAL_NAMESPACE_PREFIX;
 use crate::domain::body_tags::ALL_NOTE_TAGS;
+use crate::domain::tags;
+use crate::storage::tag_folds;
 
 use super::failed;
 
@@ -82,29 +84,69 @@ impl SearchFilter {
         if !self.narrows() {
             return Ok(None);
         }
-        let any_tag = "tag_fold(t.tag) IN (SELECT tag_fold(value) FROM json_each(?1))";
-        let (table, tagged, modified) = match kind {
-            SearchType::Note | SearchType::Journal => (
-                if kind == SearchType::Note { "notes" } else { "journal_entries" },
-                format!("EXISTS (SELECT 1 FROM {ALL_NOTE_TAGS} t WHERE t.note_id = x.id AND {any_tag})"),
-                "MAX(COALESCE(x.modified_at, x.created_at, 0),
-                     COALESCE((SELECT MAX(created_at) FROM yjs_updates
-                               WHERE doc_id IN (x.id, ?4 || x.id)), 0),
-                     COALESCE((SELECT MAX(compacted_at) FROM yjs_snapshots
-                               WHERE doc_id IN (x.id, ?4 || x.id)), 0))",
-            ),
-            SearchType::Task => (
-                "tasks",
-                "EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(x.tags) THEN x.tags ELSE '[]' END) t
-                 WHERE t.type = 'text' AND tag_fold(t.value) IN (SELECT tag_fold(value) FROM json_each(?1)))"
-                    .to_owned(),
-                "COALESCE(x.modified_at, x.created_at, 0)",
-            ),
-            SearchType::Inbox => (
-                "inbox_items",
-                format!("EXISTS (SELECT 1 FROM inbox_item_tags t WHERE t.item_id = x.id AND {any_tag})"),
-                "COALESCE(x.modified_at, x.created_at, 0)",
-            ),
+        let use_folded = self.tags.is_empty() || !tag_folds::has_owed(data)?;
+        let (table, tagged, modified) = if use_folded {
+            match kind {
+                SearchType::Note | SearchType::Journal => (
+                    if kind == SearchType::Note {
+                        "notes"
+                    } else {
+                        "journal_entries"
+                    },
+                    "x.id IN (SELECT note_id FROM note_tag_index WHERE tag_folded IN (SELECT value FROM json_each(?1)))"
+                        .to_owned(),
+                    "MAX(COALESCE(x.modified_at, x.created_at, 0),
+                         COALESCE((SELECT MAX(created_at) FROM yjs_updates
+                                   WHERE doc_id IN (x.id, ?4 || x.id)), 0),
+                         COALESCE((SELECT MAX(compacted_at) FROM yjs_snapshots
+                                   WHERE doc_id IN (x.id, ?4 || x.id)), 0))",
+                ),
+                SearchType::Task => (
+                    "tasks",
+                    "x.id IN (SELECT task_id FROM task_tags WHERE tag_folded IN (SELECT value FROM json_each(?1)))"
+                        .to_owned(),
+                    "COALESCE(x.modified_at, x.created_at, 0)",
+                ),
+                SearchType::Inbox => (
+                    "inbox_items",
+                    "x.id IN (SELECT item_id FROM inbox_item_tags_folded WHERE tag_folded IN (SELECT value FROM json_each(?1)))"
+                        .to_owned(),
+                    "COALESCE(x.modified_at, x.created_at, 0)",
+                ),
+            }
+        } else {
+            let any_tag = "tag_fold(t.tag) IN (SELECT tag_fold(value) FROM json_each(?1))";
+            match kind {
+                SearchType::Note | SearchType::Journal => (
+                    if kind == SearchType::Note {
+                        "notes"
+                    } else {
+                        "journal_entries"
+                    },
+                    format!(
+                        "EXISTS (SELECT 1 FROM {ALL_NOTE_TAGS} t WHERE t.note_id = x.id AND {any_tag})"
+                    ),
+                    "MAX(COALESCE(x.modified_at, x.created_at, 0),
+                         COALESCE((SELECT MAX(created_at) FROM yjs_updates
+                                   WHERE doc_id IN (x.id, ?4 || x.id)), 0),
+                         COALESCE((SELECT MAX(compacted_at) FROM yjs_snapshots
+                                   WHERE doc_id IN (x.id, ?4 || x.id)), 0))",
+                ),
+                SearchType::Task => (
+                    "tasks",
+                    "EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(x.tags) THEN x.tags ELSE '[]' END) t
+                     WHERE t.type = 'text' AND tag_fold(t.value) IN (SELECT tag_fold(value) FROM json_each(?1)))"
+                        .to_owned(),
+                    "COALESCE(x.modified_at, x.created_at, 0)",
+                ),
+                SearchType::Inbox => (
+                    "inbox_items",
+                    format!(
+                        "EXISTS (SELECT 1 FROM inbox_item_tags t WHERE t.item_id = x.id AND {any_tag})"
+                    ),
+                    "COALESCE(x.modified_at, x.created_at, 0)",
+                ),
+            }
         };
         let sql = format!(
             "SELECT x.id FROM {table} x WHERE x.deleted_at IS NULL
@@ -112,7 +154,14 @@ impl SearchFilter {
                AND (?2 IS NULL OR {modified} BETWEEN ?2 AND ?3)"
         );
         let tags = (!self.tags.is_empty())
-            .then(|| serde_json::to_string(&self.tags))
+            .then(|| {
+                if use_folded {
+                    let folded: Vec<String> = self.tags.iter().map(|t| tags::fold(t)).collect();
+                    serde_json::to_string(&folded)
+                } else {
+                    serde_json::to_string(&self.tags)
+                }
+            })
             .transpose()
             .map_err(|error| StorageError::Failed {
                 what: error.to_string(),

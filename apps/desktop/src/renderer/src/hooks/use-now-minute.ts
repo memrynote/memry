@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 
 /**
  * The wall clock, coarsened to the minute and shared by every subscriber.
@@ -13,6 +13,7 @@ import { useSyncExternalStore } from 'react'
  */
 const listeners = new Set<() => void>()
 let timer: ReturnType<typeof setInterval> | null = null
+const noopUnsubscribe = (): void => {}
 
 function subscribe(onChange: () => void): () => void {
   listeners.add(onChange)
@@ -32,6 +33,40 @@ function subscribe(onChange: () => void): () => void {
 
 const getMinuteSnapshot = (): number => Math.floor(Date.now() / 60_000)
 
-export function useNowMinute(): number {
-  return useSyncExternalStore(subscribe, getMinuteSnapshot, getMinuteSnapshot) * 60_000
+/**
+ * Current wall clock rounded down to the minute.
+ *
+ * Pass `untilMs` when a label becomes static after a deadline (e.g. a 7-day
+ * relative timestamp switching to an absolute date): rows already past
+ * `untilMs` skip subscribing entirely, and live rows detach once they cross it.
+ * Pass `null` to read the snapshot without subscribing.
+ */
+export function useNowMinute(untilMs?: number | null): number {
+  const subscribeScoped = useCallback(
+    (onChange: () => void): (() => void) => {
+      if (untilMs === undefined) return subscribe(onChange)
+      if (untilMs === null || getMinuteSnapshot() * 60_000 >= untilMs) {
+        return noopUnsubscribe
+      }
+      let active = true
+      let unsub = noopUnsubscribe
+      const onTick = (): void => {
+        if (!active) return
+        onChange()
+        if (getMinuteSnapshot() * 60_000 >= untilMs) {
+          active = false
+          unsub()
+        }
+      }
+      unsub = subscribe(onTick)
+      return () => {
+        if (!active) return
+        active = false
+        unsub()
+      }
+    },
+    [untilMs]
+  )
+
+  return useSyncExternalStore(subscribeScoped, getMinuteSnapshot, getMinuteSnapshot) * 60_000
 }

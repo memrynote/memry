@@ -9,6 +9,16 @@ import MemryCore
 // arithmetic and the month grid are in `MemryWidgetsShared/CalendarDayKeys.swift`,
 // which the widget extension compiles too.
 
+struct CalendarDaySpan: Equatable, Sendable {
+    let start: String
+    let end: String
+    let startIndex: Int
+    let endIndex: Int
+
+    var days: Int { min(max(endIndex - startIndex + 1, 1), 400) }
+    var isMultiDay: Bool { days > 1 }
+}
+
 extension CalendarDates {
     // ISO8601DateFormatter is documented thread-safe once configured.
     nonisolated(unsafe) private static let isoFormatter: ISO8601DateFormatter = {
@@ -36,34 +46,40 @@ extension CalendarDates {
     /// The grid reads every item's days on each pass; a formatter parse per
     /// call cost ~200 ms for a week of 200 items (CL092), this costs none.
     private static func utcInstant(_ iso: String) -> Date? {
-        let bytes = Array(iso.utf8)
-        guard bytes.count == 20 || bytes.count == 24, bytes.last == UInt8(ascii: "Z"),
-              bytes[4] == UInt8(ascii: "-"), bytes[7] == UInt8(ascii: "-"), bytes[10] == UInt8(ascii: "T"),
-              bytes[13] == UInt8(ascii: ":"), bytes[16] == UInt8(ascii: ":") else { return nil }
-        func number(_ from: Int, _ count: Int) -> Int? {
+        let utf8 = iso.utf8
+        let count = utf8.count
+        guard count == 20 || count == 24 else { return nil }
+        var index = utf8.startIndex
+        @inline(__always) func byte() -> UInt8 {
+            let value = utf8[index]
+            index = utf8.index(after: index)
+            return value
+        }
+        @inline(__always) func number(_ digits: Int) -> Int? {
             var value = 0
-            for byte in bytes[from ..< from + count] {
-                guard (UInt8(ascii: "0") ... UInt8(ascii: "9")).contains(byte) else { return nil }
-                value = value * 10 + Int(byte - UInt8(ascii: "0"))
+            for _ in 0 ..< digits {
+                let ascii = byte()
+                guard ascii >= 48, ascii <= 57 else { return nil }
+                value = value * 10 + Int(ascii - 48)
             }
             return value
         }
-        guard let year = number(0, 4), let month = number(5, 2), let day = number(8, 2),
-              let hour = number(11, 2), let minute = number(14, 2), let second = number(17, 2),
-              (1 ... 12).contains(month), (1 ... 31).contains(day), hour < 24, minute < 60, second < 61 else { return nil }
+        guard let year = number(4), byte() == 45,
+              let month = number(2), byte() == 45,
+              let day = number(2), byte() == 84,
+              let hour = number(2), byte() == 58,
+              let minute = number(2), byte() == 58,
+              let second = number(2),
+              (1 ... 12).contains(month), (1 ... 31).contains(day),
+              hour < 24, minute < 60, second < 61
+        else { return nil }
         var millis = 0
-        if bytes.count == 24 {
-            guard bytes[19] == UInt8(ascii: "."), let fraction = number(20, 3) else { return nil }
+        if count == 24 {
+            guard byte() == 46, let fraction = number(3) else { return nil }
             millis = fraction
         }
-        // Days from civil (Howard Hinnant), proleptic Gregorian.
-        let y = month <= 2 ? year - 1 : year
-        let era = (y >= 0 ? y : y - 399) / 400
-        let yoe = y - era * 400
-        let mp = (month + 9) % 12
-        let doy = (153 * mp + 2) / 5 + day - 1
-        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-        let days = era * 146_097 + doe - 719_468
+        guard byte() == 90 else { return nil }
+        let days = dayIndex(year: year, month: month, day: day) + 18_262
         let seconds = days * 86_400 + hour * 3600 + minute * 60 + second
         return Date(timeIntervalSince1970: TimeInterval(seconds) + TimeInterval(millis) / 1000)
     }
@@ -79,12 +95,13 @@ extension CalendarDates {
 
     /// Each item's first and last day, remembered: the grid, strips, month and
     /// year ask for them per day per item on every pass (CL092).
-    private static let spanCache = OSAllocatedUnfairLock(initialState: [SpanKey: [String]]())
+    private static let spanCache = OSAllocatedUnfairLock(initialState: [SpanKey: CalendarDaySpan]())
 
-    private static func span(_ item: CalendarItem) -> [String] {
-        let key = SpanKey(start: item.startAt, end: item.endAt, allDay: item.isAllDay, zone: TimeZone.current.identifier)
+    static func daySpan(_ item: CalendarItem) -> CalendarDaySpan {
+        let timeZone = TimeZone.current
+        let key = SpanKey(start: item.startAt, end: item.endAt, allDay: item.isAllDay, zone: timeZone.identifier)
         if let hit = spanCache.withLock({ $0[key] }) { return hit }
-        let value = [computeSpanStart(item), computeSpanEnd(item)]
+        let value = daySpan(startAt: item.startAt, endAt: item.endAt, isAllDay: item.isAllDay, timeZone: timeZone)
         spanCache.withLock { cache in
             if cache.count > 4096 { cache.removeAll(keepingCapacity: true) }
             cache[key] = value
@@ -92,56 +109,244 @@ extension CalendarDates {
         return value
     }
 
-    static func spanStart(_ item: CalendarItem) -> String { span(item)[0] }
+    /// Lock-free single-pass span computation for batch bucketing with a
+    /// caller-resolved `TimeZone`.
+    static func daySpan(_ item: CalendarItem, timeZone: TimeZone) -> CalendarDaySpan {
+        daySpan(startAt: item.startAt, endAt: item.endAt, isAllDay: item.isAllDay, timeZone: timeZone)
+    }
+
+    /// Lock-free, string-free span computation for single-pass window bucketing
+    /// with precomputed `CalendarZoneOffsets`.
+    static func daySpanSlice(_ item: CalendarItem, offsets: CalendarZoneOffsets) -> CalendarSpanSlice? {
+        let startDate = date(item.startAt)
+        let endDate = item.endAt.flatMap(date)
+        let utcAllDay = isUtcAllDay(
+            isAllDay: item.isAllDay,
+            startDate: startDate,
+            endDate: endDate,
+            secondsFromGMT: offsets.secondsFromGMT(for:)
+        )
+        let startIndex: Int
+        if utcAllDay || startDate == nil {
+            guard let parts = parseYMD(String(item.startAt.prefix(10))) else { return nil }
+            startIndex = dayIndex(year: parts.year, month: parts.month, day: parts.day)
+        } else if let startDate {
+            startIndex = dayIndex(startDate, offsetSeconds: offsets.secondsFromGMT(for: startDate))
+        } else {
+            return nil
+        }
+        guard let endDate else {
+            return CalendarSpanSlice(startIndex: startIndex, endIndex: startIndex, startDate: startDate, endDate: nil)
+        }
+        let endIndex = resolveEndIndex(
+            endDate: endDate,
+            isAllDay: item.isAllDay,
+            utcAllDay: utcAllDay,
+            startIndex: startIndex,
+            secondsFromGMT: offsets.secondsFromGMT(for:)
+        )
+        return CalendarSpanSlice(startIndex: startIndex, endIndex: endIndex, startDate: startDate, endDate: endDate)
+    }
+
+    @inline(__always)
+    private static func dayIndex(_ date: Date, offsetSeconds: Int) -> Int {
+        let floored = Int64(date.timeIntervalSinceReferenceDate.rounded(.down))
+        let local = floored + Int64(offsetSeconds)
+        let daysSince2001 = local >= 0 ? local / 86_400 : (local - 86_399) / 86_400
+        return Int(daysSince2001) - 6_939
+    }
+
+    static func daySpan(startAt: String, endAt: String?, isAllDay: Bool, timeZone: TimeZone) -> CalendarDaySpan {
+        let startDate = date(startAt)
+        let endDate = endAt.flatMap(date)
+        let utcAllDay = isUtcAllDay(
+            isAllDay: isAllDay,
+            startDate: startDate,
+            endDate: endDate,
+            secondsFromGMT: timeZone.secondsFromGMT(for:)
+        )
+
+        let startKey: String
+        let startIndex: Int
+        if utcAllDay {
+            startKey = String(startAt.prefix(10))
+            startIndex = dayIndex(startKey)
+        } else if let startDate {
+            startIndex = dayIndex(startDate, timeZone: timeZone)
+            startKey = key(dayIndex: startIndex)
+        } else {
+            startKey = String(startAt.prefix(10))
+            startIndex = dayIndex(startKey)
+        }
+
+        guard let endDate else {
+            return CalendarDaySpan(start: startKey, end: startKey, startIndex: startIndex, endIndex: startIndex)
+        }
+        let endIndex = resolveEndIndex(
+            endDate: endDate,
+            isAllDay: isAllDay,
+            utcAllDay: utcAllDay,
+            startIndex: startIndex,
+            secondsFromGMT: timeZone.secondsFromGMT(for:)
+        )
+        if endIndex <= startIndex {
+            return CalendarDaySpan(start: startKey, end: startKey, startIndex: startIndex, endIndex: startIndex)
+        }
+        return CalendarDaySpan(
+            start: startKey,
+            end: key(dayIndex: endIndex),
+            startIndex: startIndex,
+            endIndex: endIndex
+        )
+    }
+
+    private static func resolveEndIndex(
+        endDate: Date,
+        isAllDay: Bool,
+        utcAllDay: Bool,
+        startIndex: Int,
+        secondsFromGMT: (Date) -> Int
+    ) -> Int {
+        if utcAllDay {
+            return max(startIndex, dayIndex(endDate.addingTimeInterval(-1), offsetSeconds: 0))
+        }
+        let seconds = endDate.timeIntervalSinceReferenceDate
+        let floored = Int64(seconds.rounded(.down))
+        let fraction = seconds - Double(floored)
+        let endOffset = secondsFromGMT(endDate)
+        let local = floored + Int64(endOffset)
+        let secOfDay = ((local % 86_400) + 86_400) % 86_400
+        let midnight = secOfDay == 0 && fraction < 0.001
+        let inclusive = isAllDay || midnight ? endDate.addingTimeInterval(-0.001) : endDate
+        let inclusiveOffset = isAllDay || midnight ? secondsFromGMT(inclusive) : endOffset
+        return max(startIndex, dayIndex(inclusive, offsetSeconds: inclusiveOffset))
+    }
+
+    static func spanStart(_ item: CalendarItem) -> String { daySpan(item).start }
 
     /// `spanEndDateKey`: an all-day or midnight end is exclusive.
-    static func spanEnd(_ item: CalendarItem) -> String { span(item)[1] }
-
-    private static func computeSpanStart(_ item: CalendarItem) -> String {
-        if isUtcAllDay(item) { return String(item.startAt.prefix(10)) }
-        return date(item.startAt).map(key) ?? String(item.startAt.prefix(10))
-    }
+    static func spanEnd(_ item: CalendarItem) -> String { daySpan(item).end }
 
     /// An imported all-day event is stored at UTC midnights (Google's and
     /// iCalendar's DATE, desktop `toInstant`), so its days are the UTC ones.
     /// Read as local days it would spill into a second day east of UTC and
     /// start a day early west of it (§6 CL051). Memry's own all-day items
     /// carry local midnights and keep the local reading.
-    static func isUtcAllDay(_ item: CalendarItem) -> Bool {
-        guard item.isAllDay, let start = date(item.startAt) else { return false }
-        let startsAtUtcMidnight = Int64(start.timeIntervalSince1970).isMultiple(of: 86_400)
-        let endsAtUtcMidnight = item.endAt.flatMap(date).map { Int64($0.timeIntervalSince1970).isMultiple(of: 86_400) } ?? true
-        return startsAtUtcMidnight && endsAtUtcMidnight && TimeZone.current.secondsFromGMT(for: start) != 0
+    static func isUtcAllDay(_ item: CalendarItem, timeZone: TimeZone = .current) -> Bool {
+        isUtcAllDay(
+            isAllDay: item.isAllDay,
+            startDate: date(item.startAt),
+            endDate: item.endAt.flatMap(date),
+            secondsFromGMT: timeZone.secondsFromGMT(for:)
+        )
     }
 
-    private static func computeSpanEnd(_ item: CalendarItem) -> String {
-        let startKey = computeSpanStart(item)
-        guard let endText = item.endAt, let end = date(endText) else { return startKey }
-        if isUtcAllDay(item) {
-            let last = String(CalendarDates.iso(end.addingTimeInterval(-1)).prefix(10))
-            return last < startKey ? startKey : last
-        }
-        let parts = calendar.dateComponents([.hour, .minute, .second, .nanosecond], from: end)
-        let midnight = parts.hour == 0 && parts.minute == 0 && parts.second == 0 && (parts.nanosecond ?? 0) < 1_000_000
-        let inclusive = item.isAllDay || midnight ? end.addingTimeInterval(-0.001) : end
-        let endKey = key(inclusive)
-        return endKey < startKey ? startKey : endKey
+    private static func isUtcAllDay(
+        isAllDay: Bool,
+        startDate: Date?,
+        endDate: Date?,
+        secondsFromGMT: (Date) -> Int
+    ) -> Bool {
+        guard isAllDay, let startDate else { return false }
+        let startsAtUtcMidnight = Int64(startDate.timeIntervalSince1970).isMultiple(of: 86_400)
+        let endsAtUtcMidnight = endDate.map { Int64($0.timeIntervalSince1970).isMultiple(of: 86_400) } ?? true
+        return startsAtUtcMidnight && endsAtUtcMidnight && secondsFromGMT(startDate) != 0
     }
 
-    static func spanDays(_ item: CalendarItem) -> Int {
-        min(max(dayIndex(spanEnd(item)) - dayIndex(spanStart(item)) + 1, 1), 400)
-    }
+    static func spanDays(_ item: CalendarItem) -> Int { daySpan(item).days }
 
-    static func isMultiDay(_ item: CalendarItem) -> Bool { spanDays(item) > 1 }
+    static func isMultiDay(_ item: CalendarItem) -> Bool { daySpan(item).isMultiDay }
 
     static func covers(_ item: CalendarItem, _ day: String) -> Bool {
-        day >= spanStart(item) && day <= spanEnd(item)
+        let span = daySpan(item)
+        return day >= span.start && day <= span.end
     }
 
     /// Minutes since local midnight.
     static func minutes(_ date: Date) -> Int {
-        let parts = calendar.dateComponents([.hour, .minute], from: date)
-        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+        minutes(date, timeZone: .current)
+    }
+
+    static func minutes(_ date: Date, timeZone: TimeZone) -> Int {
+        let floored = Int64(date.timeIntervalSinceReferenceDate.rounded(.down))
+        let local = floored + Int64(timeZone.secondsFromGMT(for: date))
+        let secOfDay = ((local % 86_400) + 86_400) % 86_400
+        return Int(secOfDay / 60)
+    }
+
+    // MARK: Locale-aware cached civil labels
+
+    private struct DayFormatCache: @unchecked Sendable {
+        var localeIdentifier = ""
+        var dayNumbers: [String] = []
+        var accessibleFormatter: DateFormatter?
+        var accessibleDays: [Int: String] = [:]
+
+        mutating func ensureLocale(_ locale: Locale) {
+            let identifier = locale.identifier
+            guard localeIdentifier != identifier else { return }
+            localeIdentifier = identifier
+            accessibleDays.removeAll(keepingCapacity: true)
+
+            var utc = Calendar(identifier: .gregorian)
+            utc.timeZone = .gmt
+            utc.locale = locale
+
+            var dayStyle = Date.FormatStyle.dateTime.day()
+            dayStyle.locale = locale
+            dayStyle.calendar = utc
+            dayStyle.timeZone = .gmt
+            dayNumbers = (0 ..< 31).map { dayStyle.format(CalendarDates.utcMidnight(dayIndex: $0)) }
+
+            let formatter = DateFormatter()
+            formatter.calendar = utc
+            formatter.timeZone = .gmt
+            formatter.locale = locale
+            formatter.setLocalizedDateFormatFromTemplate("EEEEMMMMd")
+            accessibleFormatter = formatter
+        }
+    }
+
+    private static let formatCache = OSAllocatedUnfairLock(initialState: DayFormatCache())
+
+    /// Locale-exact day number (`1`..`31`), cached per `Locale.identifier`.
+    static func dayNumber(_ key: String) -> String {
+        dayNumber(key, locale: .current)
+    }
+
+    static func dayNumber(_ key: String, locale: Locale) -> String {
+        guard let (_, _, day) = parseYMD(key) else {
+            var style = Date.FormatStyle.dateTime.day()
+            style.locale = locale
+            return start(of: key).formatted(style)
+        }
+        return formatCache.withLock { cache in
+            cache.ensureLocale(locale)
+            return cache.dayNumbers[day - 1]
+        }
+    }
+
+    /// Locale-exact VoiceOver day label (wide weekday, wide month, day),
+    /// formatted via UTC civil midnight and cached per `(locale, dayIndex)`.
+    static func accessibleDay(_ key: String) -> String {
+        accessibleDay(key, locale: .current)
+    }
+
+    static func accessibleDay(_ key: String, locale: Locale) -> String {
+        guard let (year, month, day) = parseYMD(key) else {
+            var style = Date.FormatStyle.dateTime.weekday(.wide).month(.wide).day()
+            style.locale = locale
+            return start(of: key).formatted(style)
+        }
+        let idx = dayIndex(year: year, month: month, day: day)
+        return formatCache.withLock { cache in
+            cache.ensureLocale(locale)
+            if let hit = cache.accessibleDays[idx] { return hit }
+            let formatted = cache.accessibleFormatter?.string(from: utcMidnight(dayIndex: idx)) ?? key
+            if cache.accessibleDays.count > 1024 { cache.accessibleDays.removeAll(keepingCapacity: true) }
+            cache.accessibleDays[idx] = formatted
+            return formatted
+        }
     }
 
     // MARK: Zone for the core

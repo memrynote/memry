@@ -1,10 +1,11 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { TaskRow } from './task-row'
 import { NoteRow } from './note-row'
 import { FileRow } from './file-row'
-import { EventRow } from './event-row'
+import { EventRow, formatEventWhen } from './event-row'
+import { formatRelative } from '../use-relative-time'
 import type { Project } from '@/data/tasks-data'
 import type { Task } from '@/data/task-model'
 import type {
@@ -260,9 +261,134 @@ describe('EventRow', () => {
   it('omits the time for an all-day event', () => {
     const { container } = render(
       <ul>
-        <EventRow event={{ ...event, isAllDay: true }} onOpen={noop} />
+        <EventRow event={{ ...event, isAllDay: true }} onOpen={noop} clockFormat="12h" />
       </ul>
     )
     expect(container.textContent).not.toContain('·')
+  })
+
+  it('matches uncached Intl.DateTimeFormat output across locales and clock formats while caching formatters', () => {
+    const OriginalDateTimeFormat = Intl.DateTimeFormat
+    const spy = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (
+      ...args: ConstructorParameters<typeof Intl.DateTimeFormat>
+    ) {
+      return new OriginalDateTimeFormat(...args)
+    })
+
+    try {
+      const startAt = '2026-08-08T14:35:00.000Z'
+      const startDate = new Date(startAt)
+      const oldDate = new Date('2026-01-15T10:00:00.000Z')
+      const nowMs = new Date('2026-08-08T12:00:00.000Z').getTime()
+
+      for (const locale of ['en-US', 'tr-TR', 'de-DE', 'ja-JP'] as const) {
+        const expectedDate = new OriginalDateTimeFormat(locale, {
+          month: 'short',
+          day: 'numeric'
+        }).format(startDate)
+        const expectedTime12 = new OriginalDateTimeFormat(locale, {
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true
+        }).format(startDate)
+        const expectedTime24 = new OriginalDateTimeFormat(locale, {
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: false
+        }).format(startDate)
+        const expectedOldRel = new OriginalDateTimeFormat(locale, {
+          month: 'short',
+          day: 'numeric'
+        }).format(oldDate)
+
+        // Warmup for this locale
+        expect(formatEventWhen(startAt, true, locale, '12h')).toBe(expectedDate)
+        expect(formatEventWhen(startAt, false, locale, '12h')).toBe(
+          `${expectedDate} · ${expectedTime12}`
+        )
+        expect(formatEventWhen(startAt, false, locale, '24h')).toBe(
+          `${expectedDate} · ${expectedTime24}`
+        )
+        expect(formatRelative(oldDate, locale, nowMs)).toBe(expectedOldRel)
+
+        const callsAfterWarmup = spy.mock.calls.length
+        for (let i = 0; i < 50; i++) {
+          expect(formatEventWhen(startAt, false, locale, '12h')).toBe(
+            `${expectedDate} · ${expectedTime12}`
+          )
+          expect(formatEventWhen(startAt, false, locale, '24h')).toBe(
+            `${expectedDate} · ${expectedTime24}`
+          )
+          expect(formatRelative(oldDate, locale, nowMs)).toBe(expectedOldRel)
+        }
+        expect(spy.mock.calls.length).toBe(callsAfterWarmup)
+      }
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
+
+describe('shared useNowMinute subscription in NoteRow', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('shares a single minute interval across multiple recent rows and updates them on tick', () => {
+    vi.useFakeTimers()
+    const baseTime = new Date('2026-06-15T12:00:00.000Z').getTime()
+    vi.setSystemTime(baseTime)
+    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval')
+
+    const freshNotes: ProjectLinkedNote[] = Array.from({ length: 10 }, (_, i) => ({
+      id: `fresh-${i}`,
+      title: `Fresh ${i}`,
+      emoji: null,
+      modifiedAt: new Date(baseTime - 5 * 60_000).toISOString(),
+      pinned: false
+    }))
+
+    render(
+      <ul>
+        {freshNotes.map((n) => (
+          <NoteRow key={n.id} note={n} onOpen={noop} onIconChange={noop} />
+        ))}
+      </ul>
+    )
+
+    expect(setIntervalSpy).toHaveBeenCalledTimes(1)
+    expect(screen.getAllByText('5m')).toHaveLength(10)
+
+    act(() => {
+      vi.advanceTimersByTime(60_000)
+    })
+
+    expect(screen.getAllByText('6m')).toHaveLength(10)
+  })
+
+  it('skips subscribing notes older than 7 days to the minute clock', () => {
+    vi.useFakeTimers()
+    const baseTime = new Date('2026-06-15T12:00:00.000Z').getTime()
+    vi.setSystemTime(baseTime)
+    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval')
+
+    const oldNotes: ProjectLinkedNote[] = Array.from({ length: 10 }, (_, i) => ({
+      id: `old-${i}`,
+      title: `Old ${i}`,
+      emoji: null,
+      modifiedAt: new Date(baseTime - 15 * 86_400_000).toISOString(),
+      pinned: false
+    }))
+
+    render(
+      <ul>
+        {oldNotes.map((n) => (
+          <NoteRow key={n.id} note={n} onOpen={noop} onIconChange={noop} />
+        ))}
+      </ul>
+    )
+
+    expect(setIntervalSpy).not.toHaveBeenCalled()
   })
 })

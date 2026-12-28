@@ -17,17 +17,21 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, TrySendError, sync_channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+mod preparing;
+mod resync;
 mod retries;
 
+use preparing::Preparing;
+use resync::Resync;
 use retries::Retries;
 
 use super::Applied;
 use super::apply::{Applier, Step};
-use super::walked::{Batch, Found, WalkSnapshot, Walked};
+use super::walked::{Found, WalkSnapshot, Walked};
 use crate::vault::activity::ScanActivity;
 use crate::vault::file_types::{FileType, extension, file_type_of_extension};
 use crate::vault::walk::{Limits, walk_vault_with};
@@ -49,30 +53,51 @@ const FOUND_TOGETHER: usize = 128;
 const FOUND_TOGETHER_BYTES: u64 = 16 * 1024 * 1024;
 /// How long the loop waits for a fact before it looks at the clock.
 const IDLE: Duration = Duration::from_millis(250);
-/// The wait before a resync whose previous pass overflowed again; it doubles up to the cap.
-const FIRST_RESYNC_DELAY: Duration = Duration::from_secs(1);
-const MAX_RESYNC_DELAY: Duration = Duration::from_secs(60);
 
 /// The watcher's side of the queue.
+enum InboxMsg {
+    Event(VaultEvent),
+    Wake,
+}
+
 pub struct Inbox {
-    rx: Receiver<VaultEvent>,
+    rx: Receiver<InboxMsg>,
+    wake: SyncSender<InboxMsg>,
     overflow: Arc<AtomicBool>,
+}
+
+#[cfg(test)]
+impl Inbox {
+    /// Simulates the post-drain overflow race: flags `overflow` with Release and sends `Wake`.
+    pub(super) fn overflow_waker(&self) -> Box<dyn Fn() + Send + Sync> {
+        let full = self.overflow.clone();
+        let wake = self.wake.clone();
+        Box::new(move || {
+            full.store(true, Ordering::Release);
+            let _ = wake.try_send(InboxMsg::Wake);
+        })
+    }
 }
 
 /// A queue for one session: the sink the watcher reports to, and the consumer's end.
 pub fn inbox(capacity: usize) -> (EventSink, Inbox) {
     let (tx, rx) = sync_channel(capacity);
+    let wake = tx.clone();
     let overflow = Arc::new(AtomicBool::new(false));
     let full = overflow.clone();
-    let sink: EventSink = Arc::new(move |event| match tx.try_send(event) {
+    let sink: EventSink = Arc::new(move |event| match tx.try_send(InboxMsg::Event(event)) {
         Ok(()) | Err(TrySendError::Disconnected(_)) => {}
-        Err(TrySendError::Full(_)) => full.store(true, Ordering::Relaxed),
+        Err(TrySendError::Full(_)) => {
+            full.store(true, Ordering::Release);
+            let _ = tx.try_send(InboxMsg::Wake);
+        }
     });
-    (sink, Inbox { rx, overflow })
+    (sink, Inbox { rx, wake, overflow })
 }
 
 pub struct Consumer {
     stop: Arc<AtomicBool>,
+    wake: SyncSender<InboxMsg>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -90,6 +115,7 @@ impl Consumer {
         after_walk: AfterWalk,
     ) -> std::io::Result<Self> {
         let stop = applier.stop.clone();
+        let wake = inbox.wake.clone();
         let mut run = Run {
             filter: WatchFilter::new(exclude.clone()),
             exclude,
@@ -102,12 +128,14 @@ impl Consumer {
             retries: Retries::default(),
             resync: Resync::default(),
             walk_clean: false,
+            follow_pending: false,
         };
         let thread = std::thread::Builder::new()
             .name("vault-consumer".into())
             .spawn(move || run.work())?;
         Ok(Self {
             stop,
+            wake,
             thread: Some(thread),
         })
     }
@@ -115,7 +143,8 @@ impl Consumer {
     /// Stops after the fact or the file being applied, and waits. Facts still queued are
     /// dropped: the rows do not hold them, so the next open finds them again.
     pub fn stop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
+        self.stop.store(true, Ordering::Release);
+        let _ = self.wake.try_send(InboxMsg::Wake);
         if let Some(thread) = self.thread.take()
             && thread.join().is_err()
         {
@@ -148,49 +177,8 @@ struct Run {
     /// The walk ended complete and listed every folder: once no file waits for a retry, every
     /// file it found has a row ([`RowOwner::walked`](super::rows::RowOwner::walked)).
     walk_clean: bool,
-}
-
-/// Resyncs asked of the watcher after the queue overflowed.
-struct Resync {
-    /// Facts were dropped since the last resync was asked for.
-    owed: bool,
-    /// A resync was asked for and its pass has not reported `Rescanned` yet.
-    waiting: bool,
-    not_before: Instant,
-    delay: Duration,
-}
-
-impl Default for Resync {
-    fn default() -> Self {
-        Self {
-            owed: false,
-            waiting: false,
-            not_before: Instant::now(),
-            delay: FIRST_RESYNC_DELAY,
-        }
-    }
-}
-
-impl Resync {
-    /// The pass of the last resync ended. When the queue overflowed again meanwhile, the next
-    /// resync waits, longer each time.
-    fn pass_ended(&mut self, now: Instant) {
-        if !self.waiting {
-            return;
-        }
-        self.waiting = false;
-        if self.owed {
-            self.not_before = now + self.delay;
-            self.delay = (self.delay * 2).min(MAX_RESYNC_DELAY);
-        } else {
-            self.not_before = now;
-            self.delay = FIRST_RESYNC_DELAY;
-        }
-    }
-
-    fn due(&self, now: Instant) -> bool {
-        self.owed && !self.waiting && self.not_before <= now
-    }
+    /// Events were applied since the last quiet check; run `follow_held` once the queue settles.
+    follow_pending: bool,
 }
 
 impl Run {
@@ -201,26 +189,46 @@ impl Run {
         while !self.stopped() {
             self.note_overflow();
             let now = Instant::now();
-            let mut wait = self
-                .retries
-                .next_due()
-                .map_or(IDLE, |due| due.saturating_duration_since(now).min(IDLE));
-            if self.resync.owed && !self.resync.waiting {
-                wait = wait.min(self.resync.not_before.saturating_duration_since(now));
-            }
-            match self.inbox.rx.recv_timeout(wait) {
-                Ok(event) => self.take(event),
-                // A resync waits for its pass's `Rescanned`, facts were dropped since, and the
-                // queue went quiet: that `Rescanned` may have been dropped too, and a pass
-                // still walking reports nothing for a while. The pass counts as ended, and the
-                // next resync waits out the backoff.
-                Err(RecvTimeoutError::Timeout) if self.resync.owed && self.resync.waiting => {
-                    self.resync.pass_ended(Instant::now());
-                    self.applier.follow_held();
+            let quiet = (self.follow_pending || (self.resync.owed && self.resync.waiting))
+                .then(|| now + IDLE);
+            let resync =
+                (self.resync.owed && !self.resync.waiting).then_some(self.resync.not_before);
+            let deadline = [self.retries.next_due(), quiet, resync]
+                .into_iter()
+                .flatten()
+                .min();
+            let received = match deadline {
+                Some(at) => self
+                    .inbox
+                    .rx
+                    .recv_timeout(at.saturating_duration_since(now)),
+                None => self
+                    .inbox
+                    .rx
+                    .recv()
+                    .map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            match received {
+                Ok(InboxMsg::Event(event)) => {
+                    self.follow_pending = true;
+                    self.take(event);
                 }
-                // The queue went quiet, so the batch of a folder's move has ended, with the
-                // rows' lane released: the journal setting follows a folder whose days it held.
-                Err(RecvTimeoutError::Timeout) => self.applier.follow_held(),
+                Ok(InboxMsg::Wake) => {
+                    if self.stopped() {
+                        break;
+                    }
+                    self.note_overflow();
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    if self.resync.owed && self.resync.waiting {
+                        self.resync.pass_ended(Instant::now());
+                    }
+                    if self.follow_pending {
+                        self.applier.follow_held();
+                        self.follow_pending =
+                            crate::journal::folder_follow::has_held_batch(&self.applier.root);
+                    }
+                }
                 Err(RecvTimeoutError::Disconnected) => return,
             }
             let now = Instant::now();
@@ -236,11 +244,11 @@ impl Run {
     }
 
     fn stopped(&self) -> bool {
-        self.stop.load(Ordering::Relaxed)
+        self.stop.load(Ordering::Acquire)
     }
 
     fn note_overflow(&mut self) {
-        if self.inbox.overflow.swap(false, Ordering::Relaxed) && !self.resync.owed {
+        if self.inbox.overflow.swap(false, Ordering::Acquire) && !self.resync.owed {
             tracing::warn!(
                 scope = "vault_consumer",
                 "the watcher reported faster than the index could follow; resyncing"
@@ -363,9 +371,12 @@ impl Run {
         if self.resync.owed {
             snapshot.clear();
         }
-        while let Ok(event) = self.inbox.rx.try_recv() {
-            snapshot.invalidate_event(&event);
-            self.take(event);
+        while let Ok(msg) = self.inbox.rx.try_recv() {
+            if let InboxMsg::Event(event) = msg {
+                self.follow_pending = true;
+                snapshot.invalidate_event(&event);
+                self.take(event);
+            }
         }
     }
 
@@ -489,108 +500,31 @@ impl Run {
     }
 }
 
-/// A batch of the open walk's new files being prepared on its own thread
-/// ([`Applier::prepare_together`]), or prepared already on the consumer's when no thread could
-/// be started. Dropped unjoined, when a close stops the walk, it waits for that thread, which a
-/// close stops between files: nothing outlives the consumer.
-enum Preparing {
-    Thread(Joined),
-    Ready(Batch),
-}
-
-/// The preparing thread, joined when dropped.
-struct Joined(Option<JoinHandle<Batch>>);
-
-impl Preparing {
-    fn start(applier: &Arc<Applier>, new: &mut Vec<Found>, stop: &Arc<AtomicBool>) -> Self {
-        let found = std::mem::take(new);
-        // The files go to the thread once it runs, so a thread that cannot start leaves them.
-        let (send, receive) = std::sync::mpsc::channel::<Vec<Found>>();
-        let (preparer, stopped) = (applier.clone(), stop.clone());
-        let spawned = std::thread::Builder::new()
-            .name("vault-prepare".into())
-            .spawn(move || {
-                let found = receive.recv().unwrap_or_default();
-                preparer.prepare_together(found, &stopped)
-            });
-        match spawned {
-            Ok(thread) => {
-                // The thread holds the receiver until it has the files: this send is taken.
-                let _ = send.send(found);
-                Self::Thread(Joined(Some(thread)))
-            }
-            Err(error) => {
-                tracing::warn!(
-                    scope = "vault_consumer",
-                    "new files are prepared on the consumer's thread: no thread started: {error}"
-                );
-                Self::Ready(applier.prepare_together(found, stop))
-            }
-        }
-    }
-
-    fn is_finished(&self) -> bool {
-        match self {
-            Self::Thread(Joined(Some(thread))) => thread.is_finished(),
-            Self::Thread(Joined(None)) | Self::Ready(_) => true,
-        }
-    }
-
-    fn join(self) -> Batch {
-        match self {
-            Self::Ready(batch) => batch,
-            Self::Thread(mut joined) => joined
-                .0
-                .take()
-                .expect("joined once")
-                .join()
-                .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
-        }
-    }
-}
-
-impl Drop for Joined {
-    fn drop(&mut self) {
-        if let Some(thread) = self.0.take()
-            && thread.join().is_err()
-        {
-            tracing::error!(scope = "vault_consumer", "preparing new files panicked");
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Regression: overflow flags with Release ordering and attempts a wake send so a consumer
+    /// that drained to idle between `Full` and `overflow.store` wakes and resyncs.
     #[test]
-    fn a_resync_waits_for_the_pass_before_it_and_longer_while_passes_overflow() {
-        let t0 = Instant::now();
-        let mut resync = Resync {
-            owed: true,
-            ..Resync::default()
-        };
-        assert!(resync.due(t0 + FIRST_RESYNC_DELAY));
-        resync.owed = false;
-        resync.waiting = true;
-        resync.owed = true;
-        assert!(
-            !resync.due(t0 + MAX_RESYNC_DELAY),
-            "a second resync before its pass ended"
-        );
-        resync.pass_ended(t0);
-        assert!(!resync.due(t0));
-        assert!(resync.due(t0 + FIRST_RESYNC_DELAY));
-        resync.owed = false;
-        resync.waiting = true;
-        resync.owed = true;
-        resync.pass_ended(t0);
-        assert!(!resync.due(t0 + FIRST_RESYNC_DELAY));
-        assert!(resync.due(t0 + FIRST_RESYNC_DELAY * 2));
-        resync.owed = false;
-        resync.waiting = true;
-        resync.pass_ended(t0);
-        resync.owed = true;
-        assert!(resync.due(t0), "a pass that kept up did not reset the wait");
+    fn inbox_overflow_sets_flag_and_wake_wakes_idle_receiver() {
+        let (sink, inbox) = inbox(1);
+        sink(VaultEvent::Reachable);
+        // Channel is now full: second event triggers overflow.
+        sink(VaultEvent::Reachable);
+        assert!(inbox.overflow.load(Ordering::Acquire));
+        assert!(matches!(
+            inbox.rx.try_recv(),
+            Ok(InboxMsg::Event(VaultEvent::Reachable))
+        ));
+
+        // Simulate consumer blocking in `rx.recv()` while overflow flag + Wake land concurrently.
+        inbox.overflow.store(true, Ordering::Release);
+        let wake = inbox.wake.clone();
+        let rx = inbox.rx;
+        let reader = std::thread::spawn(move || rx.recv().ok());
+        let _ = wake.try_send(InboxMsg::Wake);
+        assert!(matches!(reader.join().unwrap(), Some(InboxMsg::Wake)));
+        assert!(inbox.overflow.swap(false, Ordering::Acquire));
     }
 }

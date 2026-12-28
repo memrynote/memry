@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">Semua yang Anda pikirkan, di satu tempat yang tenang.</string>
+    <string name="onboarding_welcome_detail">Catatan, tugas, dan jurnal yang tetap milik Anda. Tanpa perlu akun — mulai menulis di perangkat ini.</string>
+    <string name="onboarding_welcome_get_started">Mulai</string>
+    <string name="onboarding_welcome_continue">Lanjutkan</string>
+    <string name="onboarding_welcome_sign_in">Sudah punya akun? Masuk</string>
+    <string name="onboarding_welcome_open_source">Memry adalah sumber terbuka. Baca kodenya kapan saja.</string>
+    <string name="onboarding_trust_title">Cara Memry menjaga privasi</string>
+    <string name="onboarding_trust_detail">Tiga hal yang perlu diketahui sebelum memulai.</string>
+    <string name="onboarding_fact_encrypted_title">Dienkripsi sebelum keluar</string>
+    <string name="onboarding_fact_encrypted_detail">Kunci Anda tidak pernah sampai ke server kami, jadi kami tidak dapat membaca satu catatan pun.</string>
+    <string name="onboarding_fact_offline_title">Berfungsi tanpa sinyal</string>
+    <string name="onboarding_fact_offline_detail">Semuanya disimpan di perangkat ini terlebih dahulu. Sinkronisasi menyusul saat Anda kembali online.</string>
+    <string name="onboarding_fact_sync_title">Sinkronkan saat Anda mau</string>
+    <string name="onboarding_fact_sync_detail">Tambahkan akun kapan saja agar semua perangkat Anda tetap selaras.</string>
+    <string name="onboarding_choice_title">Bagaimana Anda ingin memulai?</string>
+    <string name="onboarding_choice_detail">Mulai gratis di perangkat ini, atau bawa brankas yang sudah Anda miliki.</string>
+    <string name="onboarding_choice_local_title">Mulai di perangkat ini</string>
+    <string name="onboarding_choice_free_badge">GRATIS</string>
+    <string name="onboarding_choice_local_detail">Tanpa akun, tanpa email. Catatan Anda tetap di sini.</string>
+    <string name="onboarding_choice_sync_title">Masuk dan sinkronkan</string>
+    <string name="onboarding_choice_sync_detail">Lanjutkan dari tempat Anda berhenti di perangkat lain. Terenkripsi end-to-end.</string>
+    <string name="onboarding_choice_start_writing">Mulai menulis</string>
+    <string name="onboarding_choice_continue">Lanjutkan</string>
+    <string name="onboarding_choice_footnote">Aktifkan sinkronisasi nanti di Pengaturan — tidak ada yang hilang.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

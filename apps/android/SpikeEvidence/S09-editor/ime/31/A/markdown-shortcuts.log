@@ -1,0 +1,14 @@
+# M6 markdown shortcuts candidate=A2 api=31
+block trigger='# ' -> kind=heading proposedCount=2
+block trigger='- ' -> kind=bulletListItem proposedCount=2
+block trigger='1. ' -> kind=numberedListItem proposedCount=3
+block trigger='[] ' -> kind=checkListItem proposedCount=3
+block trigger='> ' -> kind=quote proposedCount=2
+block trigger='``` ' -> kind=codeBlock proposedCount=4
+block trigger='---' -> kind=divider proposedCount=3
+heading+10chars -> kind=heading text='QuickTitle' focused=blk-4
+mark typed='**bold**' -> text='bold' marks=[bold]
+mark typed='_it_' -> text='it' marks=[italic]
+mark typed='~~s~~' -> text='s' marks=[strike]
+mark typed='`code`' -> text='code' marks=[code]
+composingGuard '# ' -> kind=paragraph composing=true

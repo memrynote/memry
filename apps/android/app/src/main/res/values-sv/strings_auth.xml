@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">Återställer din session</string>
+    <string name="auth_unavailable_fallback_guidance">Inget på den här enheten ändrades. Öppna Memry igen senare.</string>
+    <string name="auth_action_send_code">Skicka kod</string>
+    <string name="auth_action_verify">Verifiera</string>
+    <string name="auth_action_resend">Skicka en ny kod</string>
+    <string name="auth_action_register_device">Slutför konfigurationen</string>
+    <string name="auth_action_renew_setup">Fortsätt</string>
+    <string name="auth_action_start_over">Logga in igen</string>
+    <string name="auth_action_cancel_reconnect">Tillbaka</string>
+    <string name="auth_action_google">Fortsätt med Google</string>
+    <string name="auth_action_abandon_provider">Använd en e-postkod i stället</string>
+    <string name="auth_progress_send_code">Skickar din kod</string>
+    <string name="auth_progress_verify">Kontrollerar din kod</string>
+    <string name="auth_progress_resend">Skickar en ny kod</string>
+    <string name="auth_progress_register_device">Konfigurerar den här enheten</string>
+    <string name="auth_progress_renew_setup">Fortsätter</string>
+    <string name="auth_progress_start_over">Loggar ut</string>
+    <string name="auth_progress_google">Loggar in med Google</string>
+    <string name="auth_progress_going_back">Går tillbaka</string>
+    <string name="auth_field_email_label">E-post</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">Sexsiffrig kod</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">Logga in på Memry</string>
+    <string name="auth_step_session_expired_title">Din session har gått ut</string>
+    <string name="auth_step_email_detail">Memry mejlar dig en sexsiffrig kod. Det finns inget lösenord att komma ihåg.</string>
+    <string name="auth_step_awaiting_otp_title">Ange din kod</string>
+    <string name="auth_step_awaiting_otp_detail">Memry skickade en sexsiffrig kod till %1$s. Klistra in eller skriv in den.</string>
+    <string name="auth_step_provider_title">Väntar på %1$s</string>
+    <string name="auth_step_provider_detail">Slutför inloggningen i fönstret som öppnades, eller gå tillbaka och använd en e-postkod.</string>
+    <string name="auth_step_setup_pending_title">Konfigurerar den här enheten</string>
+    <string name="auth_step_setup_pending_detail">Memry registrerar den här enheten på ditt konto.</string>
+    <string name="auth_step_setup_expired_title">Inloggningen tog lite för lång tid</string>
+    <string name="auth_step_setup_expired_detail">Memry kan fortsätta utan att mejla dig en ny kod.</string>
+    <string name="auth_step_registered_title">Du är inloggad</string>
+    <string name="auth_step_registered_detail">Nästa steg är att låsa upp ditt valv på den här enheten.</string>
+    <string name="auth_step_refreshing_title">Återansluter</string>
+    <string name="auth_step_refreshing_detail">Memry förnyar sessionen för den här enheten. Inget går förlorat under tiden.</string>
+    <string name="auth_step_revoked_title">Åtkomsten för den här enheten har återkallats</string>
+    <string name="auth_step_revoked_detail">Någon tog bort den här enheten från ditt konto. Logga in igen för att använda Memry här.</string>
+</resources>

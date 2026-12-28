@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome_title">كل ما تفكر فيه، في مكان هادئ واحد.</string>
+    <string name="onboarding_welcome_detail">ملاحظات ومهام ويوميات تبقى ملكك. لا حاجة إلى حساب — ابدأ الكتابة على هذا الجهاز.</string>
+    <string name="onboarding_welcome_get_started">ابدأ</string>
+    <string name="onboarding_welcome_continue">متابعة</string>
+    <string name="onboarding_welcome_sign_in">لديك حساب بالفعل؟ سجّل الدخول</string>
+    <string name="onboarding_welcome_open_source">Memry مفتوح المصدر. اقرأ الشيفرة في أي وقت.</string>
+    <string name="onboarding_trust_title">كيف يحافظ Memry على خصوصيتها</string>
+    <string name="onboarding_trust_detail">ثلاثة أمور تستحق المعرفة قبل أن تبدأ.</string>
+    <string name="onboarding_fact_encrypted_title">مشفّر قبل أن يغادر</string>
+    <string name="onboarding_fact_encrypted_detail">مفتاحك لا يصل أبدًا إلى خوادمنا، لذا لا يمكننا قراءة أي ملاحظة.</string>
+    <string name="onboarding_fact_offline_title">يعمل دون إشارة</string>
+    <string name="onboarding_fact_offline_detail">يُخزَّن كل شيء على هذا الجهاز أولًا. تلحق المزامنة عند عودتك إلى الاتصال.</string>
+    <string name="onboarding_fact_sync_title">المزامنة عندما تريدها</string>
+    <string name="onboarding_fact_sync_detail">أضف حسابًا في أي وقت لإبقاء كل أجهزتك متوافقة.</string>
+    <string name="onboarding_choice_title">كيف تريد أن تبدأ؟</string>
+    <string name="onboarding_choice_detail">ابدأ مجانًا على هذا الجهاز، أو أحضر الخزنة التي لديك بالفعل.</string>
+    <string name="onboarding_choice_local_title">البدء على هذا الجهاز</string>
+    <string name="onboarding_choice_free_badge">مجاني</string>
+    <string name="onboarding_choice_local_detail">بلا حساب، بلا بريد إلكتروني. تبقى ملاحظاتك هنا.</string>
+    <string name="onboarding_choice_sync_title">تسجيل الدخول والمزامنة</string>
+    <string name="onboarding_choice_sync_detail">تابع من حيث توقفت على أجهزتك الأخرى. مشفّر من طرف إلى طرف.</string>
+    <string name="onboarding_choice_start_writing">ابدأ الكتابة</string>
+    <string name="onboarding_choice_continue">متابعة</string>
+    <string name="onboarding_choice_footnote">فعّل المزامنة لاحقًا في الإعدادات — لن يضيع شيء.</string>
+    <string name="onboarding_choice_card_with_badge">%1$s, %2$s</string>
+</resources>

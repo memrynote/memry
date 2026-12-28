@@ -178,6 +178,11 @@ impl ChatBackend for CodexBackend {
             None,
             on_argv.then_some(run.prompt.as_str()),
         );
+        tracing::info!(
+            scope = "AgentCli",
+            mode = "oneshot",
+            "Spawning codex without MCP config"
+        );
         let command = CliCommand {
             program: prepared.program,
             args,
@@ -270,7 +275,7 @@ fn translate(object: &Object) -> BackendEvent {
             _ => BackendEvent::Noop,
         },
         (Some("turn.completed"), _) => BackendEvent::MessageStop,
-        (Some("error"), _) => BackendEvent::Error {
+        (Some("error" | "turn.failed"), _) => BackendEvent::Error {
             message: error_message(object),
         },
         (Some("thread.started" | "turn.started"), _) => BackendEvent::Noop,

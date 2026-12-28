@@ -258,7 +258,7 @@ describe('use-inbox-queries', () => {
     })
     fire('archived')
     expect(reactQuery.queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: ['inbox', 'archived', {}]
+      queryKey: ['inbox', 'archived']
     })
 
     renderHook(() => useInboxTags())

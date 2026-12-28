@@ -32,7 +32,7 @@
   display: none;
 }
 
-.memry-portal-block .portal-window .bn-block:has(> .memry-bullet-toggle[data-portal-fold]) {
+.memry-portal-block .portal-window .bn-block {
   position: relative;
 }
 

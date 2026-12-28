@@ -28,8 +28,9 @@ const mocks = vi.hoisted(() => ({
   },
   dayPanel: {
     isOpen: true,
-    width: 320,
-    isResizing: false
+    isResizing: false,
+    getWidth: () => 320,
+    subscribeWidth: () => () => {}
   },
   tabBars: [] as Array<{ reserveDayPanelSpace?: boolean }>,
   dispatch: vi.fn()
@@ -41,6 +42,7 @@ vi.mock('@dnd-kit/core', () => ({
 
 vi.mock('@/contexts/tabs', () => ({
   useTabs: () => ({ dispatch: mocks.dispatch }),
+  useTabActions: () => ({ dispatch: mocks.dispatch }),
   useTabGroup: () => mocks.group
 }))
 
@@ -77,7 +79,6 @@ describe('TabPaneWithDropZones day panel spacing', () => {
   beforeEach(() => {
     mocks.dispatch.mockClear()
     mocks.dayPanel.isOpen = true
-    mocks.dayPanel.width = 320
     mocks.dayPanel.isResizing = false
     mocks.tabBars = []
   })

@@ -41,7 +41,7 @@ memrynote is one repository with two workspaces. The pnpm and Turborepo workspac
 | `packages/editor-schema`     | The BlockNote schema the editor builds from.                                                     |
 | `packages/domain-tasks`      | UI-agnostic task logic used by the renderer.                                                     |
 | `packages/i18n`              | Translated strings of the desktop app, one JSON file per namespace and locale.                   |
-| `packages/article-extract`   | Article extraction (Defuddle) for the extension and, bundled, for iOS.                           |
+| `packages/article-extract`   | Article extraction (Defuddle) for the browser extension and the conformance vector oracle.       |
 | `packages/typescript-config` | Shared `tsconfig` bases.                                                                         |
 | `packages/swift`             | The `MemryCore` Swift package through which the iOS app reaches `memry-core`.                    |
 

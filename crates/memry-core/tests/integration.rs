@@ -24,6 +24,8 @@ mod account_setup;
 mod agent_envelope_vectors;
 #[path = "agent_records_sync.rs"]
 mod agent_records_sync;
+#[path = "api_article_extract.rs"]
+mod api_article_extract;
 #[path = "api_attachment_fetch.rs"]
 mod api_attachment_fetch;
 #[path = "api_content_admin_templates.rs"]
@@ -105,6 +107,8 @@ mod attachment_plan;
 mod attachment_runners;
 #[path = "attachment_stream.rs"]
 mod attachment_stream;
+#[path = "attachment_sync_perf.rs"]
+mod attachment_sync_perf;
 #[path = "attachment_upload_wire.rs"]
 mod attachment_upload_wire;
 #[path = "auth_session.rs"]
@@ -113,6 +117,8 @@ mod auth_session;
 mod auth_sign_out_marker;
 #[path = "auth_web_callback.rs"]
 mod auth_web_callback;
+#[path = "batch_hydration_perf_guards.rs"]
+mod batch_hydration_perf_guards;
 #[path = "binary_note_files.rs"]
 mod binary_note_files;
 #[path = "block_edit_vectors.rs"]
@@ -141,6 +147,8 @@ mod body_edit_split;
 mod body_tags_reindex;
 #[path = "body_write_handles.rs"]
 mod body_write_handles;
+#[path = "bulk_write_transactions.rs"]
+mod bulk_write_transactions;
 #[path = "calendar_all_day_zone.rs"]
 mod calendar_all_day_zone;
 #[path = "calendar_caldav_merge_export.rs"]
@@ -169,6 +177,8 @@ mod calendar_google_memry;
 mod calendar_google_pull;
 #[path = "calendar_ical_vectors.rs"]
 mod calendar_ical_vectors;
+#[path = "calendar_projection_perf_guards.rs"]
+mod calendar_projection_perf_guards;
 #[path = "calendar_provider_push.rs"]
 mod calendar_provider_push;
 #[path = "calendar_schema.rs"]
@@ -195,8 +205,12 @@ mod calendar_write_vectors;
 mod checklist_plain_proptest;
 #[path = "checklist_plain_vectors.rs"]
 mod checklist_plain_vectors;
+#[path = "core_perf_parity.rs"]
+mod core_perf_parity;
 #[path = "corrupt_recovery.rs"]
 mod corrupt_recovery;
+#[path = "crdt_batch_replay_and_checkbox.rs"]
+mod crdt_batch_replay_and_checkbox;
 #[path = "crdt_blocks.rs"]
 mod crdt_blocks;
 #[path = "crdt_compact.rs"]
@@ -211,8 +225,20 @@ mod crdt_snapshot_batch;
 mod crdt_snapshot_covers_through;
 #[path = "crdt_snapshots.rs"]
 mod crdt_snapshots;
+#[path = "crdt_snapshots_mru_parallel_decode.rs"]
+mod crdt_snapshots_mru_parallel_decode;
 #[path = "crdt_vectors.rs"]
 mod crdt_vectors;
+#[path = "data_db_0063_perf_guards.rs"]
+mod data_db_0063_perf_guards;
+#[path = "data_db_0064_perf_guards.rs"]
+mod data_db_0064_perf_guards;
+#[path = "data_db_0065_perf_guards.rs"]
+mod data_db_0065_perf_guards;
+#[path = "data_db_0066_perf_guards.rs"]
+mod data_db_0066_perf_guards;
+#[path = "data_db_0067_perf_guards.rs"]
+mod data_db_0067_perf_guards;
 #[path = "delete_attestation_vectors.rs"]
 mod delete_attestation_vectors;
 #[path = "delete_keep.rs"]
@@ -427,6 +453,8 @@ mod fold_chunks_store;
 mod header_tags;
 #[path = "header_tags_untrusted.rs"]
 mod header_tags_untrusted;
+#[path = "hot_query_indexes.rs"]
+mod hot_query_indexes;
 #[path = "http_client.rs"]
 mod http_client;
 #[path = "icon_colors.rs"]
@@ -437,6 +465,14 @@ mod inbox_seed_sync;
 mod inbox_suggest_vectors;
 #[path = "inbox_vectors.rs"]
 mod inbox_vectors;
+#[cfg(feature = "markdown")]
+#[path = "index_migration_0017.rs"]
+mod index_migration_0017;
+#[cfg(feature = "markdown")]
+#[path = "index_migration_0018.rs"]
+mod index_migration_0018;
+#[path = "ios_wave2_perf_regressions.rs"]
+mod ios_wave2_perf_regressions;
 #[path = "journal_body.rs"]
 mod journal_body;
 #[path = "journal_day_merge.rs"]
@@ -565,6 +601,8 @@ mod markdown_yxml_linear_insert;
 mod markdown_yxml_vectors;
 #[path = "mention_mask_untrusted.rs"]
 mod mention_mask_untrusted;
+#[path = "n1_query_regressions.rs"]
+mod n1_query_regressions;
 #[path = "note_aliases.rs"]
 mod note_aliases;
 #[path = "note_blocks_vectors.rs"]
@@ -577,6 +615,8 @@ mod note_embedded_attachments;
 mod note_header_status;
 #[path = "note_link_display.rs"]
 mod note_link_display;
+#[path = "note_list_files_vectors_0062.rs"]
+mod note_list_files_vectors_0062;
 #[path = "note_meta.rs"]
 mod note_meta;
 #[path = "note_refs_move.rs"]
@@ -591,6 +631,8 @@ mod note_stats_vectors;
 mod offline_reconnect;
 #[path = "offset_kind.rs"]
 mod offset_kind;
+#[path = "open_keeping_clean_close.rs"]
+mod open_keeping_clean_close;
 #[path = "outbox_claim_load.rs"]
 mod outbox_claim_load;
 #[path = "outbox_crdt_batch_cap.rs"]
@@ -613,10 +655,14 @@ mod folder_view;
 mod property_reads_load;
 #[path = "push_body_state.rs"]
 mod push_body_state;
+#[path = "push_bulk_upload_batching.rs"]
+mod push_bulk_upload_batching;
 #[path = "push_crdt_flush.rs"]
 mod push_crdt_flush;
 #[path = "push_crdt_pacing.rs"]
 mod push_crdt_pacing;
+#[path = "push_crdt_update_batching.rs"]
+mod push_crdt_update_batching;
 #[path = "push_crdt_update_cap.rs"]
 mod push_crdt_update_cap;
 #[path = "push_delete_wins.rs"]
@@ -627,6 +673,8 @@ mod push_seal;
 mod push_too_large_hook;
 #[path = "read_your_writes.rs"]
 mod read_your_writes;
+#[path = "reader_pool_and_n1_regressions.rs"]
+mod reader_pool_and_n1_regressions;
 #[path = "recreate_clock_vectors.rs"]
 mod recreate_clock_vectors;
 #[path = "recurrence_vectors.rs"]
@@ -641,6 +689,10 @@ mod scratch_dirs;
 mod search_backlink_order;
 #[path = "search_body_cache.rs"]
 mod search_body_cache;
+#[path = "search_index_bounds.rs"]
+mod search_index_bounds;
+#[path = "search_perf_regressions.rs"]
+mod search_perf_regressions;
 #[path = "search_task_writes.rs"]
 mod search_task_writes;
 #[path = "session_refresh_errors.rs"]
@@ -653,6 +705,8 @@ mod stamp_inside_hold;
 mod sync_account_key_republish;
 #[path = "sync_applied_records.rs"]
 mod sync_applied_records;
+#[path = "sync_batched_snapshot_pull.rs"]
+mod sync_batched_snapshot_pull;
 #[path = "sync_body_heal.rs"]
 mod sync_body_heal;
 #[path = "sync_body_observers.rs"]
@@ -717,6 +771,8 @@ mod sync_note_body_feed;
 mod sync_note_body_feed_revive;
 #[path = "sync_outbox.rs"]
 mod sync_outbox;
+#[path = "sync_outbox_body_heal_perf.rs"]
+mod sync_outbox_body_heal_perf;
 #[cfg(feature = "markdown")]
 #[path = "sync_project_nested_arrays.rs"]
 mod sync_project_nested_arrays;
@@ -752,6 +808,8 @@ mod tag_definition_sync;
 mod tag_fields;
 #[path = "tag_fold_vectors.rs"]
 mod tag_fold_vectors;
+#[path = "tag_indexes_and_field_holders.rs"]
+mod tag_indexes_and_field_holders;
 #[path = "tag_mint.rs"]
 mod tag_mint;
 #[path = "tag_objects.rs"]
@@ -778,6 +836,8 @@ mod task_views_vectors;
 mod telemetry_send;
 #[path = "text_extract_vectors.rs"]
 mod text_extract_vectors;
+#[path = "token_manager_cache.rs"]
+mod token_manager_cache;
 #[path = "tombstone.rs"]
 mod tombstone;
 #[path = "tombstone_purge.rs"]

@@ -12,6 +12,7 @@
 //! `<64 hex>.<ext>`, inside a store folder that is a real directory of the vault, never a link
 //! ([`AssetError::Escape`]).
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -21,6 +22,7 @@ use memry_core::domain::canvas::canonical_scene;
 use memry_core::sync::attachments::plan::in_grace;
 use memry_core::sync::attachments::transfer::TransferError;
 use rusqlite::{Connection, Row, params};
+use serde::de::{IgnoredAny, MapAccess, Visitor};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
@@ -29,7 +31,7 @@ use super::service::CanvasService;
 use crate::vault::fs_atomic::{WriteError, atomic_create};
 
 const ATTACHMENTS_DIR: &str = "attachments";
-const STORE_DIR: &str = "canvas-assets";
+pub(super) const STORE_DIR: &str = "canvas-assets";
 const MEMRY_FILE_PREFIX: &str = "memry-file://";
 const STORE_MARKER: &str = "/canvas-assets/";
 const SIDECAR_KEY: &str = "memryAssets";
@@ -193,24 +195,71 @@ pub(super) fn descriptors_for_scene(
         .collect())
 }
 
+struct SceneFilesOnly {
+    files: Option<Value>,
+}
+
+impl<'de> Deserialize<'de> for SceneFilesOnly {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct FilesVisitor;
+        impl<'de> Visitor<'de> for FilesVisitor {
+            type Value = SceneFilesOnly;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a scene JSON object")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut files = None;
+                while let Some(key) = map.next_key::<Cow<'de, str>>()? {
+                    if key == "files" {
+                        files = Some(map.next_value::<Value>()?);
+                    } else {
+                        let _ = map.next_value::<IgnoredAny>()?;
+                    }
+                }
+                Ok(SceneFilesOnly { files })
+            }
+        }
+        deserializer.deserialize_map(FilesVisitor)
+    }
+}
+
 /// `extractSceneFileRefs` + `contentHashFromRef`: the content hash of each `files` entry whose
 /// `dataURL` is a canvas-asset `memry-file://` ref.
 pub(super) fn shown_hashes(scene: &serde_json::Map<String, Value>) -> HashSet<String> {
-    let Some(Value::Object(files)) = scene.get("files") else {
+    shown_hashes_from_files(scene.get("files"))
+}
+
+/// Extracts [`shown_hashes`] directly from raw scene JSON without allocating a DOM for
+/// `elements` or `appState`, and returns immediately when the raw text cannot name `STORE_DIR`.
+pub(super) fn shown_hashes_from_json(scene: &str) -> HashSet<String> {
+    if !scene.contains(STORE_DIR) {
+        return HashSet::new();
+    }
+    serde_json::from_str::<SceneFilesOnly>(scene)
+        .map(|parsed| shown_hashes_from_files(parsed.files.as_ref()))
+        .unwrap_or_default()
+}
+
+fn shown_hashes_from_files(files: Option<&Value>) -> HashSet<String> {
+    let Some(Value::Object(files)) = files else {
         return HashSet::new();
     };
     files
         .values()
         .filter_map(|file| file.get("dataURL")?.as_str())
-        .filter(|url| url.starts_with(MEMRY_FILE_PREFIX) && url.contains(STORE_MARKER))
-        .filter_map(|url| {
-            let basename = url.rsplit('/').next().filter(|name| !name.is_empty())?;
-            Some(match basename.rfind('.') {
-                Some(dot) if dot > 0 => basename[..dot].to_owned(),
-                _ => basename.to_owned(),
-            })
-        })
+        .filter_map(hash_from_data_url)
         .collect()
+}
+
+fn hash_from_data_url(url: &str) -> Option<String> {
+    if !url.starts_with(MEMRY_FILE_PREFIX) || !url.contains(STORE_MARKER) {
+        return None;
+    }
+    let basename = url.rsplit('/').next().filter(|name| !name.is_empty())?;
+    Some(match basename.rfind('.') {
+        Some(dot) if dot > 0 => basename[..dot].to_owned(),
+        _ => basename.to_owned(),
+    })
 }
 
 pub(super) fn rows(

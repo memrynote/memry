@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vaults_unnamed">Névtelen széf</string>
+    <string name="vaults_blank_name">Üres nevű széf</string>
+    <string name="vaults_loading">Széfek keresése</string>
+    <string name="vaults_opening">%1$s megnyitása</string>
+    <string name="vaults_choose_title">Széf kiválasztása</string>
+    <string name="vaults_choose_detail">Ez a fiók több széfet tartalmaz. A Memry azt nyitja meg ezen a készüléken, amelyiket kiválasztja.</string>
+    <string name="vaults_open_click_label">Megnyitja ezt a széfet ezen az eszközön.</string>
+    <string name="vaults_empty_title">Nem sikerült megnyitni a széfet</string>
+    <string name="vaults_offline_title">Csatlakozzon az internethez a széfjei betöltéséhez</string>
+    <string name="vaults_offline_detail">Ezen a készüléken még nincs széf. Az első letöltéshez a Memrynek kapcsolatra van szüksége.</string>
+    <string name="vaults_unreadable_title">Nem sikerült betölteni a széfeket</string>
+    <string name="vaults_failed_title">A(z) %1$s nem nyitható meg</string>
+    <string name="vaults_try_again">Újrapróbálkozás</string>
+    <string name="vaults_checking">Ellenőrzés…</string>
+    <string name="vaults_choose_another">Másik széf választása</string>
+    <string name="vaults_session_expired">A munkamenete lejárt.</string>
+    <string name="vaults_sign_in_again">Újbóli bejelentkezés</string>
+    <string name="vaults_removed_detail">Ez a széf el lett távolítva a fiókjából. A másolata ezen az eszközön marad.</string>
+    <string name="vaults_removed_dismiss">Elvetés</string>
+    <string name="vaults_local_prompt_title">A(z) „%1$s” nincs a fiókjában</string>
+    <string name="vaults_local_prompt_detail_named_plan">Az ezen az eszközön lévő „%1$s” széfben olyan jegyzetek vannak, amelyek nincsenek a fiókjában. A(z) %2$s csomagja %3$s szinkronizál, és a(z) „%4$s” már használja. Semmi nem hagyja el ezt az eszközt, amíg nem választ.</string>
+    <string name="vaults_local_prompt_detail_unnamed_plan">Az ezen az eszközön lévő „%1$s” széfben olyan jegyzetek vannak, amelyek nincsenek a fiókjában. A csomagja %2$s szinkronizál, és a(z) „%3$s” már használja. Semmi nem hagyja el ezt az eszközt, amíg nem választ.</string>
+    <string name="vaults_local_prompt_detail_no_billing">Az ezen az eszközön lévő „%1$s” széfben olyan jegyzetek vannak, amelyek nincsenek a fiókjában. A csomagjában nincs hely még egy szinkronizált széf számára. Semmi nem hagyja el ezt az eszközt, amíg nem választ.</string>
+    <plurals name="vaults_count">
+        <item quantity="one">%1$d széf</item>
+        <item quantity="other">%1$d széf</item>
+    </plurals>
+    <string name="vaults_local_prompt_merge">Egyesítés ezzel: „%1$s”</string>
+    <string name="vaults_local_prompt_merge_detail">A jegyzetei átkerülnek ide: „%1$s”, és szinkronizálódnak a többi eszközére.</string>
+    <string name="vaults_local_prompt_keep">Megtartás ezen az eszközön</string>
+    <string name="vaults_local_prompt_keep_detail">Itt marad, és nem szinkronizálódik. A széfváltóból válthat rá.</string>
+    <string name="vaults_local_prompt_plans">Több széfet tartalmazó csomagok</string>
+    <string name="vaults_local_prompt_not_now">Most nem</string>
+    <string name="vaults_local_card_detail">Ez a széf ezen a készüléken marad. A(z) %1$s csomagja a(z) %2$s széfet szinkronizálja, és az használatban van.</string>
+    <string name="vaults_plans_sheet_title">Több széfet kínáló csomagok</string>
+    <string name="vaults_plans_sheet_detail">Kezelje csomagját a Beállításokban, amint elérhetők lesznek a csomagok ebben a verzióban, vagy a memrynote.com oldalon.</string>
+    <string name="vaults_plans_sheet_done">Kész</string>
+</resources>

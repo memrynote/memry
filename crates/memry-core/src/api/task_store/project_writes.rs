@@ -6,11 +6,13 @@
 //! note's file through its property writer, so these writes answer them as [`NoteNames`] and
 //! leave the note's record to that writer.
 
+use std::collections::HashMap;
+
 use rusqlite::{Connection, params};
 
 use super::TaskStore;
 use crate::api::errors::StorageError;
-use crate::api::tasks_write::{now_ms, source_notes};
+use crate::api::tasks_write::{after, now_ms, source_notes};
 use crate::domain::notes::{self, failed};
 use crate::domain::projects::{
     self, LinkItemType, NameEdit, NewProject, Project, ProjectContents, ProjectEdit, ProjectLink,
@@ -185,29 +187,35 @@ impl TaskStore {
     /// succeeds, as desktop's does.
     pub fn delete_project(&self, id: &str) -> Answer<(TaskWrite, Option<NoteNames>)> {
         self.project_write(move |conn, device, now| {
-            let Some(targets) = projects::targets(conn, id)? else {
-                return Ok(Ok((TaskWrite::default(), None)));
-            };
-            if projects::get(conn, id)?.is_some_and(|project| project.is_inbox) {
-                return Ok(Err(ProjectRefusal::Inbox));
-            }
-            let before = source_notes(conn)?;
-            let removed = live_tasks(conn, id)?;
-            projects::delete_leaving_notes(conn, id, TaskDisposition::Delete, device, now)?
-                .acknowledge();
-            let mut write = TaskWrite::default();
-            for task in removed {
-                if !is_live(conn, &task.task_id)? {
-                    write.deleted.push(task.task_id.clone());
-                    write.removed.push(task);
+            let (result, status_notes) = {
+                let tx = nested_tx::begin(conn).map_err(failed)?;
+                let Some(targets) = projects::targets(&tx, id)? else {
+                    return Ok(Ok((TaskWrite::default(), None)));
+                };
+                if projects::get(&tx, id)?.is_some_and(|project| project.is_inbox) {
+                    return Ok(Err(ProjectRefusal::Inbox));
                 }
-            }
-            self.bookkeep(conn, &write, &before, device, now);
-            let notes = NoteNames {
-                note_ids: targets.note_ids,
-                edit: NameEdit::Remove(targets.name),
+                let before = source_notes(&tx)?;
+                let removed = live_tasks(&tx, id)?;
+                projects::delete_leaving_notes(&tx, id, TaskDisposition::Delete, device, now)?
+                    .acknowledge();
+                let mut write = TaskWrite::default();
+                for task in removed {
+                    if !is_live(&tx, &task.task_id)? {
+                        write.deleted.push(task.task_id.clone());
+                        write.removed.push(task);
+                    }
+                }
+                let (_, status_notes) = after(&tx, &write, &before, device, now);
+                tx.commit().map_err(failed)?;
+                let notes = NoteNames {
+                    note_ids: targets.note_ids,
+                    edit: NameEdit::Remove(targets.name),
+                };
+                ((write, Some(notes)), status_notes)
             };
-            Ok(Ok((write, Some(notes))))
+            self.follow.reached(status_notes);
+            Ok(Ok(result))
         })
     }
 
@@ -307,6 +315,23 @@ impl TaskStore {
     /// `tasks:project-list-contents` (`getProjectContents`).
     pub fn project_contents(&self, id: &str) -> Result<ProjectContents, StorageError> {
         self.db.read_blocking(|conn| projects::contents(conn, id))
+    }
+
+    /// Batched [`Self::project_contents`] across multiple projects in one read.
+    pub fn project_contents_many(
+        &self,
+        ids: &[String],
+    ) -> Result<HashMap<String, ProjectContents>, StorageError> {
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        self.db
+            .read_blocking(|conn| projects::contents_many(conn, &refs))
+    }
+
+    /// Live project names for `ids` (archived included), in one batched read.
+    pub fn project_names(&self, ids: &[String]) -> Result<HashMap<String, String>, StorageError> {
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        self.db
+            .read_blocking(|conn| projects::names_by_ids(conn, &refs))
     }
 
     /// `tasks:project-list-for-item` (`getProjectsForItem`).

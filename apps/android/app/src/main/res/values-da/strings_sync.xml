@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Henter noter · %1$s</string>
+    <string name="sync_strip_notes_of">Henter noter · %1$s af %2$s</string>
+    <string name="sync_strip_bodies_count">Henter noteindhold · %1$s</string>
+    <string name="sync_strip_bodies_of">Henter noteindhold · %1$s af %2$s</string>
+    <string name="sync_strip_still_working_count">Arbejder stadig · %1$s</string>
+    <string name="sync_strip_still_working_of">Arbejder stadig · %1$s af %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Det, der allerede er kommet, ses nedenfor.</string>
+    <string name="sync_failure_continue">Fortsæt opsætningen</string>
+    <string name="sync_refusal_untitled">Uden titel</string>
+    <string name="sync_refusal_title">En fil i “%1$s” kunne ikke synkroniseres</string>
+    <string name="sync_refusal_storage_full">Dit lager er fuldt. Filen bliver på denne enhed og synkroniseres, når du frigør plads.</string>
+    <string name="sync_refusal_too_large">Denne fil er for stor til at blive synkroniseret. Den bliver på denne enhed, indtil du fjerner den fra noten.</string>
+    <string name="sync_refusal_not_allowed">Din konto kan ikke uploade denne fil. Den bliver på denne enhed, indtil du fjerner den fra noten.</string>
+    <string name="sync_refusal_plan_inactive">Dit synkroniseringsabonnement er ikke aktivt. Filen bliver på denne enhed og synkroniseres, når du fornyer det.</string>
+    <string name="sync_refusal_local_frame">Denne enhed kunne ikke forberede filen til synkronisering. Den bliver på denne enhed, indtil du fjerner den fra noten.</string>
+    <string name="sync_refusal_server_rejected">Serveren afviste denne fil. Den bliver på denne enhed, indtil du fjerner den fra noten.</string>
+    <string name="sync_refusal_open_note">Åbn note</string>
+    <string name="sync_refusal_free_up_space">Frigør plads</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

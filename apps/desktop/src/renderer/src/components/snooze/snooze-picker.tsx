@@ -27,8 +27,7 @@ import {
   DialogTitle,
   DialogDescription
 } from '@/components/ui/dialog'
-import { snoozePresets, formatSnoozeTime } from './snooze-presets'
-import type { ClockFormat } from '@/lib/time-format'
+import { snoozePresets, formatSnoozeTime, type SnoozePreset } from './snooze-presets'
 import { useT } from '@memry/i18n/renderer'
 
 // ============================================================================
@@ -73,6 +72,65 @@ const getPresetIcon = (presetId: string) => {
   }
 }
 
+interface SnoozePresetMenuBodyProps {
+  onSelectPreset: (preset: SnoozePreset) => void
+  onOpenCustom: () => void
+}
+
+// Mounted only while Radix DropdownMenuContent is open or playing its exit
+// animation, so closed rows skip useGeneralSettings() and preset date math
+// without emptying the menu mid-fade.
+function SnoozePresetMenuBody({
+  onSelectPreset,
+  onOpenCustom
+}: SnoozePresetMenuBodyProps): React.JSX.Element {
+  const { t: tPhaseF } = useT('inbox')
+  const {
+    settings: { clockFormat }
+  } = useGeneralSettings()
+
+  return (
+    <>
+      {/* Preset Options */}
+      {snoozePresets.map((preset) => {
+        const time = preset.getTime()
+        return (
+          <DropdownMenuItem
+            key={preset.id}
+            onClick={() => onSelectPreset(preset)}
+            className="flex items-center gap-2"
+          >
+            {getPresetIcon(preset.id)}
+            <div className="flex flex-col flex-1">
+              <span>{preset.label}</span>
+              <span className="text-xs text-muted-foreground">
+                {formatSnoozeTime(time, clockFormat)}
+              </span>
+            </div>
+          </DropdownMenuItem>
+        )
+      })}
+
+      <DropdownMenuSeparator />
+
+      {/* Custom Date/Time Option - Opens Dialog */}
+      <DropdownMenuItem
+        onSelect={(event) => {
+          // Radix closes the menu after a select and reports onOpenChange(false);
+          // the dialog takes over as the open overlay instead.
+          event.preventDefault()
+          onOpenCustom()
+        }}
+        className="flex items-center gap-2"
+      >
+        <CalendarDays className="h-4 w-4" />
+        <span>{tPhaseF('phaseF.componentsSnoozeSnoozePicker.pickDateTime')}</span>
+        <ChevronRight className="h-4 w-4 ms-auto" />
+      </DropdownMenuItem>
+    </>
+  )
+}
+
 // ============================================================================
 // Component
 // ============================================================================
@@ -88,9 +146,6 @@ export function SnoozePicker({
   onOpenChange
 }: SnoozePickerProps) {
   const { t: tPhaseF } = useT('inbox')
-  const {
-    settings: { clockFormat }
-  } = useGeneralSettings()
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false)
   const [showCustomDialog, setShowCustomDialog] = React.useState(false)
   // The picker stays open, as reported through onOpenChange, until the custom
@@ -111,7 +166,7 @@ export function SnoozePicker({
   }
 
   // Handle preset selection
-  const handlePresetSelect = (preset: (typeof snoozePresets)[0]) => {
+  const handlePresetSelect = (preset: SnoozePreset) => {
     const snoozeTime = preset.getTime()
     onSnooze(snoozeTime.toISOString())
     setIsOpen(false)
@@ -138,42 +193,10 @@ export function SnoozePicker({
       <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
         <DropdownMenuTrigger asChild>{trigger || defaultTrigger}</DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56" onClick={(e) => e.stopPropagation()}>
-          {/* Preset Options */}
-          {snoozePresets.map((preset) => {
-            const time = preset.getTime()
-            return (
-              <DropdownMenuItem
-                key={preset.id}
-                onClick={() => handlePresetSelect(preset)}
-                className="flex items-center gap-2"
-              >
-                {getPresetIcon(preset.id)}
-                <div className="flex flex-col flex-1">
-                  <span>{preset.label}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {formatSnoozeTime(time, clockFormat)}
-                  </span>
-                </div>
-              </DropdownMenuItem>
-            )
-          })}
-
-          <DropdownMenuSeparator />
-
-          {/* Custom Date/Time Option - Opens Dialog */}
-          <DropdownMenuItem
-            onSelect={(event) => {
-              // Radix closes the menu after a select and reports onOpenChange(false);
-              // the dialog takes over as the open overlay instead.
-              event.preventDefault()
-              openCustomDialog()
-            }}
-            className="flex items-center gap-2"
-          >
-            <CalendarDays className="h-4 w-4" />
-            <span>{tPhaseF('phaseF.componentsSnoozeSnoozePicker.pickDateTime')}</span>
-            <ChevronRight className="h-4 w-4 ms-auto" />
-          </DropdownMenuItem>
+          <SnoozePresetMenuBody
+            onSelectPreset={handlePresetSelect}
+            onOpenCustom={openCustomDialog}
+          />
         </DropdownMenuContent>
       </DropdownMenu>
 
@@ -194,7 +217,6 @@ export function SnoozePicker({
           key="custom-snooze-dialog"
           onClose={closeCustomDialog}
           onSnooze={onSnooze}
-          clockFormat={clockFormat}
         />
       ) : null}
     </>
@@ -220,15 +242,13 @@ function getTimeError(selectedDate: Date | undefined, selectedTime: string): str
 interface SnoozeCustomDialogProps {
   onClose: () => void
   onSnooze: (snoozeUntil: string, reason?: string) => void
-  clockFormat: ClockFormat
 }
 
-function SnoozeCustomDialog({
-  onClose,
-  onSnooze,
-  clockFormat
-}: SnoozeCustomDialogProps): React.JSX.Element {
+function SnoozeCustomDialog({ onClose, onSnooze }: SnoozeCustomDialogProps): React.JSX.Element {
   const { t: tPhaseF } = useT('inbox')
+  const {
+    settings: { clockFormat }
+  } = useGeneralSettings()
   const [selectedDate, setSelectedDate] = React.useState<Date | undefined>(() => new Date())
   const [selectedTime, setSelectedTime] = React.useState('09:00')
 
@@ -350,6 +370,8 @@ export interface QuickSnoozeButtonProps {
   showLabel?: boolean
   /** Whether the button is disabled */
   disabled?: boolean
+  /** Called when the snooze dropdown or custom dialog opens or closes */
+  onOpenChange?: (open: boolean) => void
 }
 
 /**
@@ -360,7 +382,8 @@ export function QuickSnoozeButton({
   onSnooze,
   label = 'Snooze',
   showLabel = true,
-  disabled = false
+  disabled = false,
+  onOpenChange
 }: QuickSnoozeButtonProps) {
   const { t: tPhaseF } = useT('inbox')
   const button = (
@@ -383,14 +406,26 @@ export function QuickSnoozeButton({
   // When showing label, just use the button directly
   // When icon-only, wrap the entire SnoozePicker in a Tooltip
   if (showLabel) {
-    return <SnoozePicker onSnooze={onSnooze} disabled={disabled} trigger={button} />
+    return (
+      <SnoozePicker
+        onSnooze={onSnooze}
+        disabled={disabled}
+        trigger={button}
+        onOpenChange={onOpenChange}
+      />
+    )
   }
 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <span className="inline-flex">
-          <SnoozePicker onSnooze={onSnooze} disabled={disabled} trigger={button} />
+          <SnoozePicker
+            onSnooze={onSnooze}
+            disabled={disabled}
+            trigger={button}
+            onOpenChange={onOpenChange}
+          />
         </span>
       </TooltipTrigger>
       <TooltipContent side="bottom">

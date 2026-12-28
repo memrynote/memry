@@ -28,6 +28,12 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
+import {
+  expandToTextblocks,
+  getTransactionChangedRange,
+  isFullDocRange,
+  replaceDecorationsInRange
+} from './pm-changed-range'
 
 export const WIKI_LINK_BROKEN_PLUGIN_KEY = new PluginKey<WikiLinkBrokenPluginState>(
   'wikiLinkBroken'
@@ -60,25 +66,33 @@ export function collectWikiLinkTargets(doc: ProseMirrorNode): string[] {
   return [...targets]
 }
 
-function buildDecorations(
+function collectDecorationsInRange(
   doc: ProseMirrorNode,
+  from: number,
+  to: number,
   { broken, objects }: WikiLinkDecorationTargets
-): DecorationSet {
-  if (broken.size === 0 && objects.size === 0) return DecorationSet.empty
-
+): Decoration[] {
+  if (broken.size === 0 && objects.size === 0) return []
   const decorations: Decoration[] = []
-  doc.descendants((node, pos) => {
-    if (node.type.name !== 'wikiLink') return
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (node.type.name !== 'wikiLink') return true
+    if (pos < from || pos + node.nodeSize > to) return false
     const target = typeof node.attrs.target === 'string' ? node.attrs.target.trim() : ''
-    if (!target) return
+    if (!target) return false
     const key = target.toLowerCase()
     if (broken.has(key)) {
       decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: 'wiki-link-broken' }))
-      return
+      return false
     }
     const object = objects.get(key)
     if (object) decorations.push(Decoration.node(pos, pos + node.nodeSize, object))
+    return false
   })
+  return decorations
+}
+
+function buildDecorations(doc: ProseMirrorNode, targets: WikiLinkDecorationTargets): DecorationSet {
+  const decorations = collectDecorationsInRange(doc, 0, doc.content.size, targets)
   return decorations.length > 0 ? DecorationSet.create(doc, decorations) : DecorationSet.empty
 }
 
@@ -101,11 +115,37 @@ export function createWikiLinkBrokenPlugin(): Plugin {
         decorations: DecorationSet.empty
       }),
 
-      apply(tr, value, _oldState, newState) {
+      apply(tr, value, oldState, newState) {
         const next: WikiLinkDecorationTargets | undefined = tr.getMeta(SET_BROKEN_TARGETS_META)
         if (next) return { ...next, decorations: buildDecorations(newState.doc, next) }
-        if (tr.docChanged) return { ...value, decorations: buildDecorations(newState.doc, value) }
-        return value
+        if (!tr.docChanged) return value
+        if (value.broken.size === 0 && value.objects.size === 0) {
+          return value.decorations === DecorationSet.empty
+            ? value
+            : { ...value, decorations: DecorationSet.empty }
+        }
+
+        const changed = getTransactionChangedRange(tr, oldState.doc)
+        if (!changed || isFullDocRange(changed, newState.doc)) {
+          return { ...value, decorations: buildDecorations(newState.doc, value) }
+        }
+
+        const newBounds = expandToTextblocks(newState.doc, changed.newFrom, changed.newTo)
+        const mapped = value.decorations.map(tr.mapping, newState.doc)
+        const nextDecorations = collectDecorationsInRange(
+          newState.doc,
+          newBounds.from,
+          newBounds.to,
+          value
+        )
+        const decorations = replaceDecorationsInRange(
+          newState.doc,
+          mapped,
+          newBounds.from,
+          newBounds.to,
+          nextDecorations
+        )
+        return { ...value, decorations }
       }
     },
 

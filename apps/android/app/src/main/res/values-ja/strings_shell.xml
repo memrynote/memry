@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">ホーム</string>
+    <string name="shell_tab_notes">ノート</string>
+    <string name="shell_tab_inbox">インボックス</string>
+    <string name="shell_tab_tasks">タスク</string>
+    <string name="shell_tab_journal">ジャーナル</string>
+    <string name="shell_tab_calendar">カレンダー</string>
+    <string name="shell_tab_more">メニュー</string>
+    <string name="shell_settings_title">設定</string>
+    <string name="shell_switch_vault">保管庫を切り替え</string>
+    <string name="shell_quick_capture">クイックキャプチャ</string>
+    <string name="shell_page_limitation_detail">%1$s は Android ではまだ利用できません。デスクトップと iPhone で利用できます。</string>
+    <string name="shell_link_missing_note_title">このノートはこの保管庫にありません</string>
+    <string name="shell_link_missing_task_title">このタスクはこの保管庫にありません</string>
+    <string name="shell_link_missing_journal_title">この日はこの保管庫にありません</string>
+    <string name="shell_link_missing_project_title">このプロジェクトはこの保管庫にありません</string>
+    <string name="shell_link_missing_inbox_title">このインボックス項目はこの保管庫にありません</string>
+    <string name="shell_link_missing_calendar_title">この予定はこの保管庫にありません</string>
+    <string name="shell_link_missing_vault_title">このリンクは別の保管庫のものです</string>
+    <string name="shell_link_missing_other_vault_detail">このデバイスで開くには保管庫を切り替えてください。</string>
+    <string name="shell_link_missing_page_off_title">このデバイスでは%1$sがオフです</string>
+    <string name="shell_link_missing_page_off_detail">開くには、設定 › 機能でオンにしてください。</string>
+    <string name="shell_link_missing_new_note_title">新しいノートはここでは利用できません</string>
+    <string name="shell_link_missing_capture_title">クイックキャプチャはここでは利用できません</string>
+    <string name="shell_link_missing_new_task_title">ここでは新しいタスクを作成できません</string>
+    <string name="shell_link_missing_write_unavailable_detail">このデバイスはこの保管庫に書き込めません。</string>
+    <string name="shell_link_missing_done">完了</string>
+</resources>

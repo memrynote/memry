@@ -156,18 +156,26 @@ async fn a_429_holds_every_document_until_its_retry_after_then_acks_and_requests
         r#"{"error":{"code":"RATE_LIMITED","message":"slow down"}}"#,
         ("retry-after", "7"),
     )]);
-    queue_update(&rig.db, "doc-a");
-    queue_update(&rig.db, "doc-b");
+    // 51 documents span two batches (50 in batch 1, 1 waiting in batch 2).
+    for i in 0..51 {
+        queue_update(&rig.db, &format!("doc-{i:02}"));
+    }
     let before = rows(&rig.db);
 
     let failed = rig.push.drain_wave().await;
     assert!(failed.is_err(), "the 429 fails the wave");
-    assert_eq!(rows(&rig.db), before, "both documents' rows untouched");
-    // Marked sent after admission: a mark moved above it would stamp doc-b, never sent.
-    assert_eq!(body_sync(&rig.db), ["doc-a"]);
+    assert_eq!(rows(&rig.db), before, "all 51 documents' rows untouched");
+    // Marked sent only for the admitted first batch: doc-50 was never admitted or sent.
+    let expected_first_batch: Vec<String> = (0..50).map(|i| format!("doc-{i:02}")).collect();
+    assert_eq!(body_sync(&rig.db), expected_first_batch);
     // Still cooling down: the next wave sends nothing.
     rig.push.drain_wave().await.expect("a wave that skips");
-    assert_eq!(rig.transport.calls_to("/sync/crdt/updates").len(), 1);
+    assert_eq!(
+        rig.transport
+            .calls_to("/sync/crdt/updates/push-batch")
+            .len(),
+        1
+    );
     assert_eq!(rows(&rig.db), before);
     assert!(rig.requests.take_all().is_empty(), "nothing was stored");
 
@@ -176,15 +184,30 @@ async fn a_429_holds_every_document_until_its_retry_after_then_acks_and_requests
         rig.admission.take_resume(),
         "the end of the cooldown asks for a push"
     );
-    rig.transport.push(response(200, r#"{"sequences":[1]}"#));
-    rig.transport.push(response(200, r#"{"sequences":[2]}"#));
+    let batch1_results: Vec<Json> = (0..50)
+        .map(|i| json!({"noteId": format!("doc-{i:02}"), "accepted": true, "sequences": [1]}))
+        .collect();
+    rig.transport.push(response(
+        200,
+        &json!({"results": batch1_results}).to_string(),
+    ));
+    rig.transport.push(response(
+        200,
+        &json!({"results": [{"noteId": "doc-50", "accepted": true, "sequences": [1]}]}).to_string(),
+    ));
     rig.push.drain_wave().await.expect("the wave");
 
-    assert!(rows(&rig.db).is_empty(), "both acked");
-    assert_eq!(rig.transport.calls_to("/sync/crdt/updates").len(), 3);
+    assert!(rows(&rig.db).is_empty(), "all 51 acked");
+    assert_eq!(
+        rig.transport
+            .calls_to("/sync/crdt/updates/push-batch")
+            .len(),
+        3
+    );
     let mut requested = rig.requests.take_all();
     requested.sort();
-    assert_eq!(requested, ["doc-a", "doc-b"]);
+    let expected_all: Vec<String> = (0..51).map(|i| format!("doc-{i:02}")).collect();
+    assert_eq!(requested, expected_all);
 }
 
 #[tokio::test(start_paused = true)]

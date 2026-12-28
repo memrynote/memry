@@ -122,6 +122,13 @@ impl SimilarityStore for Store<'_> {
         self.vault.search.similarity_vector(note_id)
     }
 
+    fn vectors_by_ids(
+        &self,
+        note_ids: &[String],
+    ) -> Result<HashMap<String, Vec<f32>>, StorageError> {
+        self.vault.search.similarity_vectors(note_ids)
+    }
+
     fn nearest(&self, vector: &[f32], k: usize) -> Result<Vec<(String, f64)>, StorageError> {
         self.vault.search.similarity_nearest(vector, k)
     }

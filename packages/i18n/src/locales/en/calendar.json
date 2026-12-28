@@ -1,4 +1,17 @@
 {
+  "invitation": {
+    "title": "See your week at a glance",
+    "subtitle": "Show meetings alongside your tasks.",
+    "compactTitle": "Connect a calendar",
+    "compactSubtitle": "See meetings here as you write.",
+    "dismiss": "Not now",
+    "apple": "Apple Calendar",
+    "appleHint": "Allow read-only access on this Mac",
+    "googleHint": "Sign in with Google",
+    "caldavHint": "Sign in to your calendar server",
+    "ics": "Calendar link (ICS)",
+    "icsHint": "Subscribe to a read-only calendar URL"
+  },
   "view": {
     "day": "Day",
     "week": "Week",
@@ -150,7 +163,6 @@
     "use-this-calendar": "Use this calendar"
   },
   "connect-prompt": {
-    "pill": "Connect Google",
     "aria": "Connect Google Calendar",
     "title": "Finish connecting to Google Calendar",
     "body": "Connect your Google account to do more with your calendar:",

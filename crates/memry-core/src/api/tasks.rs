@@ -18,30 +18,23 @@
 //! core's UTC clock, as desktop writes them. The Today query also carries the
 //! shell's local day as UTC bounds so the core can compare completion stamps.
 
-use std::borrow::Cow;
-use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use rusqlite::{Connection, params};
-use serde_json::Value;
 
 use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, StorageError};
+use crate::api::projects::{SavedFilterItem, TaskSettingsItem};
+use crate::api::task_page::{PageTasks, query_needs_notes};
 use crate::api::task_records::{ProjectItem, TaskGroupItem, TaskItem};
-use crate::domain::calendar::LocalDateTime;
+use crate::api::task_tree::{self, TaskTreeEntry};
 use crate::domain::notes::failed;
-use crate::domain::task_filter::{
-    self, CompletionFilter, FilterProject, FilterStatus, SortDirection, SortField, StatusType,
-    TaskFilters, TaskNoteInfo, TaskSort,
-};
+use crate::domain::task_filter::{self, FilterProject, FilterStatus, StatusType, TaskNoteInfo};
 use crate::domain::task_records::{self, TaskRecord};
-use crate::domain::task_tree::TaskTree;
-use crate::domain::task_views::{self, DueWindow, Selection, TabCounts, ViewTask};
-use crate::domain::{journal, projects};
+use crate::domain::{journal, projects, saved_filters, task_settings};
 use crate::seams::secure_store::SecureStore;
-use crate::storage::Db;
+use crate::storage::{Db, nested_tx};
 
 /// The task surface over one opened vault.
 #[derive(uniffi::Object)]
@@ -135,6 +128,19 @@ pub struct TaskTabCounts {
     pub next7: u32,
 }
 
+/// Everything a Tasks screen needs to load or refresh in one read snapshot,
+/// scanning and parsing `sync_items` once instead of separately for `all`,
+/// `tree`, and `view`.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct TasksPageSnapshot {
+    pub tasks: Vec<TaskItem>,
+    pub projects: Vec<ProjectItem>,
+    pub saved_filters: Vec<SavedFilterItem>,
+    pub settings: TaskSettingsItem,
+    pub tree: Vec<TaskTreeEntry>,
+    pub view: TaskViewResult,
+}
+
 /// One row of the Location filter's picker: a folder or a note that holds
 /// tasks (desktop's `buildTaskLocationOptions`).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -174,19 +180,22 @@ impl Tasks {
     /// Every project with its statuses; archived ones only when asked.
     pub fn projects(&self, include_archived: bool) -> Result<Vec<ProjectItem>, StorageError> {
         self.db.read_blocking(move |conn| {
-            let mut items = Vec::new();
-            for project in projects::list(conn, include_archived)? {
-                let statuses = projects::statuses(conn, &project.id)?;
-                items.push(ProjectItem::new(project, statuses));
-            }
-            Ok(items)
+            let mut by_project = projects::statuses_by_project(conn, include_archived)?;
+            Ok(projects::list(conn, include_archived)?
+                .into_iter()
+                .map(|project| {
+                    let statuses = by_project.remove(&project.id).unwrap_or_default();
+                    ProjectItem::new(project, statuses)
+                })
+                .collect())
         })
     }
 
     /// One Tasks-page query, answered with desktop's rules end to end.
     pub fn view(&self, query: TaskViewQuery) -> Result<TaskViewResult, StorageError> {
+        let needs_notes = query_needs_notes(&query);
         self.db
-            .read_blocking(move |conn| PageTasks::load(conn)?.view(&query))
+            .read_blocking(move |conn| PageTasks::load(conn, needs_notes)?.view(&query))
     }
 
     /// Many Tasks-page queries over one read of the vault, each answered as
@@ -194,9 +203,76 @@ impl Tasks {
     /// widget export asks a hundred at once (#4924), and a read per query
     /// made that seconds long.
     pub fn views(&self, queries: Vec<TaskViewQuery>) -> Result<Vec<TaskViewResult>, StorageError> {
+        let needs_notes = queries.iter().any(query_needs_notes);
         self.db.read_blocking(move |conn| {
-            let page = PageTasks::load(conn)?;
+            let page = PageTasks::load(conn, needs_notes)?;
             queries.iter().map(|query| page.view(query)).collect()
+        })
+    }
+
+    /// Loads tasks, projects, saved filters, settings, hierarchy tree, and one
+    /// page view in a single read snapshot, parsing task payloads once.
+    pub fn snapshot(&self, query: TaskViewQuery) -> Result<TasksPageSnapshot, StorageError> {
+        let needs_notes = query_needs_notes(&query);
+        self.db.read_blocking(move |conn| {
+            let tx = if conn.is_autocommit() {
+                Some(nested_tx::begin_read(conn).map_err(failed)?)
+            } else {
+                None
+            };
+            let mut by_project = projects::statuses_by_project(conn, true)?;
+            let project_list = projects::list(conn, true)?;
+            let mut status_types = HashMap::new();
+            let mut filter_projects = Vec::with_capacity(project_list.len());
+            let mut project_items = Vec::with_capacity(project_list.len());
+            for project in project_list {
+                let raw_statuses = by_project.remove(&project.id).unwrap_or_default();
+                let filter_statuses = raw_statuses
+                    .iter()
+                    .map(|status| {
+                        let kind = status.status_type();
+                        status_types.insert((project.id.clone(), status.id.clone()), kind);
+                        FilterStatus {
+                            status_type: StatusType::from_name(kind.as_str())
+                                .unwrap_or(StatusType::InProgress),
+                            id: status.id.clone(),
+                            color: status.color.clone(),
+                            order: status.position,
+                        }
+                    })
+                    .collect();
+                filter_projects.push(FilterProject {
+                    id: project.id.clone(),
+                    name: project.name.clone(),
+                    color: project.color.clone(),
+                    statuses: filter_statuses,
+                });
+                project_items.push(ProjectItem::new(project, raw_statuses));
+            }
+            let records = task_records::all_with_status_types(conn, &status_types)?;
+            let filters = saved_filters::list(conn)?
+                .into_iter()
+                .map(SavedFilterItem::from)
+                .collect();
+            let settings = task_settings::read(conn)?;
+            let tree = task_tree::tree_entries(&records, settings.nested_subtasks);
+            let notes = needs_notes.then(|| note_index(conn)).transpose()?;
+            let page = PageTasks::from_loaded(records, filter_projects, notes);
+            let view = page.view(&query)?;
+            let tasks = page
+                .into_records()
+                .into_iter()
+                .map(TaskItem::from)
+                .collect();
+            drop(tx);
+            Ok(TasksPageSnapshot {
+                tasks,
+                projects: project_items,
+                saved_filters: filters,
+                settings: settings.into(),
+                tree,
+                view,
+            })
         })
     }
 
@@ -213,7 +289,7 @@ impl Tasks {
         selected_note_ids: Vec<String>,
         query: String,
     ) -> Result<Vec<TaskLocationOption>, StorageError> {
-        self.db.call_blocking(move |conn| {
+        self.db.read_blocking(move |conn| {
             let records = task_records::all(conn)?;
             let tasks: Vec<task_filter::FilterTask> =
                 records.iter().map(TaskRecord::filter_task).collect();
@@ -240,311 +316,32 @@ impl Tasks {
     }
 }
 
-fn parse_now(now: &str) -> Result<LocalDateTime, StorageError> {
-    LocalDateTime::parse(now).ok_or_else(|| StorageError::Invalid {
-        what: format!("`{now}` is not a local YYYY-MM-DDTHH:MM:SS instant"),
-    })
-}
+pub(crate) type FilterProjects = (
+    Vec<FilterProject>,
+    HashMap<(String, String), projects::StatusType>,
+);
 
-fn json_or(text: Option<&str>) -> Value {
-    text.and_then(|text| serde_json::from_str(text).ok())
-        .unwrap_or(Value::Object(Default::default()))
-}
-
-/// What a page query reads from the vault, read once for any number of
-/// queries.
-struct PageTasks {
-    records: Vec<TaskRecord>,
-    /// Index into `records` by task id.
-    by_id: HashMap<String, usize>,
-    /// Each record as the views read it, in `records` order.
-    view_tasks: Vec<ViewTask>,
-    /// Each record as the filters read it, in `records` order.
-    filter_tasks: Vec<task_filter::FilterTask>,
-    projects: Vec<FilterProject>,
-    notes: HashMap<String, TaskNoteInfo>,
-    /// The work queries with the same scope and `now` share, done once per
-    /// batch: a widget export asks a hundred questions over seven days.
-    shared: RefCell<HashMap<SharedKey, Rc<Shared>>>,
-}
-
-/// The archived scope, the project picker and `now`.
-type SharedKey = (bool, Option<String>, LocalDateTime);
-
-/// The rows a page query starts from, and the tab badges.
-struct Shared {
-    base: Vec<task_filter::FilterTask>,
-    counts: TabCounts,
-}
-
-impl PageTasks {
-    fn load(conn: &Connection) -> Result<Self, StorageError> {
-        let records = task_records::all(conn)?;
-        Ok(Self {
-            by_id: records
-                .iter()
-                .enumerate()
-                .map(|(index, task)| (task.id.clone(), index))
-                .collect(),
-            view_tasks: records.iter().map(TaskRecord::view_task).collect(),
-            filter_tasks: records.iter().map(TaskRecord::filter_task).collect(),
-            records,
-            projects: filter_projects(conn)?,
-            notes: note_index(conn)?,
-            shared: RefCell::default(),
-        })
-    }
-
-    fn shared(&self, archived_scope: bool, scope: Option<&str>, now: LocalDateTime) -> Rc<Shared> {
-        let key = (archived_scope, scope.map(str::to_owned), now);
-        if let Some(hit) = self.shared.borrow().get(&key) {
-            return Rc::clone(hit);
-        }
-        // `getFilteredTasks(tasks, 'all')` — or, for the archived scope, the
-        // raw list — narrowed by the project picker.
-        let open: Option<HashSet<&str>> = (!archived_scope).then(|| {
-            task_views::filtered(&self.view_tasks, &Selection::View("all".into()), now)
-                .into_iter()
-                .map(|task| task.id.as_str())
-                .collect()
-        });
-        let base = self
-            .filter_tasks
-            .iter()
-            .filter(|task| {
-                open.as_ref()
-                    .is_none_or(|ids| ids.contains(task.id.as_str()))
-            })
-            .filter(|task| scope.is_none_or(|project| task.project_id == project))
-            .cloned()
-            .collect();
-        let shared = Rc::new(Shared {
-            base,
-            counts: task_views::tab_counts(&self.view_tasks, scope, now),
-        });
-        self.shared.borrow_mut().insert(key, Rc::clone(&shared));
-        shared
-    }
-
-    fn view(&self, query: &TaskViewQuery) -> Result<TaskViewResult, StorageError> {
-        let now = parse_now(&query.now)?;
-        let PageTasks {
-            records,
-            by_id,
-            view_tasks,
-            projects,
-            notes,
-            ..
-        } = self;
-
-        let mut filters = TaskFilters::from_json(&json_or(query.filters_json.as_deref()));
-        if query.tab == "archived" {
-            filters.completion = CompletionFilter::Archived;
-        }
-        let sort = query
-            .sort_json
-            .as_deref()
-            .and_then(|text| serde_json::from_str::<Value>(text).ok())
-            .and_then(|value| TaskSort::from_json(&value))
-            .unwrap_or(TaskSort {
-                field: SortField::DueDate,
-                direction: SortDirection::Asc,
-            });
-        let archived_scope = filters.completion == CompletionFilter::Archived;
-        let scope = query.project_id.as_deref();
-        let shared = self.shared(archived_scope, scope, now);
-        let base = &shared.base;
-        let record = |id: &str| by_id.get(id).map(|&index| &records[index]);
-        let filtered: Vec<&task_filter::FilterTask> = task_filter::apply_filters_and_sort(
-            base,
-            &filters,
-            &sort,
-            projects,
-            now,
-            query.week_starts_on,
-            Some(notes),
-        );
-
-        let window = match query.tab.as_str() {
-            "today" if !archived_scope => Some(DueWindow::Today),
-            "tomorrow" if !archived_scope => Some(DueWindow::Tomorrow),
-            "next7" if !archived_scope => Some(DueWindow::Next7),
-            _ => None,
-        };
-        let task_ids: Vec<String> = match window {
-            Some(window) => {
-                let in_order: Vec<ViewTask> = filtered
-                    .iter()
-                    .filter_map(|task| record(&task.id))
-                    .map(|task| task.view_task())
-                    .collect();
-                task_views::in_due_window(&in_order, window, now)
-                    .into_iter()
-                    .map(|task| task.id.clone())
-                    .collect()
-            }
-            None => filtered.iter().map(|task| task.id.clone()).collect(),
-        };
-
-        let filtered_by_id: HashMap<&str, &task_filter::FilterTask> = filtered
-            .iter()
-            .map(|task| (task.id.as_str(), *task))
-            .collect();
-        let visible: Vec<&task_filter::FilterTask> = task_ids
-            .iter()
-            .filter_map(|id| filtered_by_id.get(id.as_str()).copied())
-            .filter(|task| window.is_some() || task.parent_id.is_none())
-            .collect();
-        let groups = task_filter::group_tasks_for_sort(
-            &visible,
-            &sort.field,
-            &sort.direction,
-            projects,
-            now,
-            Some(notes),
-        )
-        .into_iter()
-        .map(TaskGroupItem::from)
-        .collect();
-
-        let scoped_views: Cow<[ViewTask]> = match scope {
-            None => Cow::Borrowed(view_tasks),
-            Some(_) => Cow::Owned(task_views::scoped(view_tasks, scope)),
-        };
-        let done: Vec<&ViewTask> = if archived_scope {
-            Vec::new()
-        } else {
-            match query.tab.as_str() {
-                "today" => {
-                    let day = query.today_bounds.map_or_else(
-                        || task_views::utc_day(now),
-                        |bounds| bounds.start_ms..bounds.end_ms,
-                    );
-                    task_views::completed_today(&scoped_views, day)
-                }
-                "tomorrow" => {
-                    task_views::completed_in_due_window(&scoped_views, DueWindow::Tomorrow, now)
-                }
-                "next7" => {
-                    task_views::completed_in_due_window(&scoped_views, DueWindow::Next7, now)
-                }
-                _ => task_views::completed_all(&scoped_views),
-            }
-        };
-        let matching = if done.is_empty() {
-            None
-        } else {
-            self.matching(&filters, &sort, scope, now, query.week_starts_on)
-        };
-        let done_ids: Vec<String> = done
-            .into_iter()
-            .filter(|task| matching.as_ref().is_none_or(|ids| ids.contains(&task.id)))
-            .map(|task| task.id.clone())
-            .collect();
-        let mut seen = HashSet::new();
-        let board: Vec<ViewTask> = task_ids
-            .iter()
-            .chain(&done_ids)
-            .filter(|id| seen.insert(id.as_str()))
-            .filter_map(|id| record(id))
-            .map(|task| task.view_task())
-            .collect();
-        let tree = TaskTree::build(&board);
-        let card_ids = board
-            .iter()
-            .filter(|task| tree.is_root(&task.id))
-            .map(|task| task.id.clone())
-            .collect();
-        let counts = shared.counts;
-        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
-
-        Ok(TaskViewResult {
-            filtered_count: count(filtered.len()),
-            rule_count: task_filter::count_rules(filters.expression.as_ref()),
-            total_count: count(base.len()),
-            task_ids,
-            groups,
-            done_ids,
-            card_ids,
-            counts: TaskTabCounts {
-                all: counts.all,
-                archived: counts.archived,
-                today: counts.today,
-                tomorrow: counts.tomorrow,
-                next7: counts.next7,
-            },
-        })
-    }
-
-    /// The tasks `filters` picks in `scope`, completed ones included, which a
-    /// filtered list's Done section is held to (#4924; desktop shows every
-    /// completed task there). An ancestor that joins a deeper match only as
-    /// context does not count. `None` when the filters pick everything.
-    fn matching(
-        &self,
-        filters: &TaskFilters,
-        sort: &TaskSort,
-        scope: Option<&str>,
-        now: LocalDateTime,
-        week_starts_on: u32,
-    ) -> Option<HashSet<String>> {
-        let filters = TaskFilters {
-            completion: CompletionFilter::All,
-            ..filters.clone()
-        };
-        if filters
-            == (TaskFilters {
-                completion: CompletionFilter::All,
-                ..TaskFilters::default()
-            })
-        {
-            return None;
-        }
-        let scoped: Vec<task_filter::FilterTask>;
-        let candidates = match scope {
-            None => &self.filter_tasks,
-            Some(project) => {
-                scoped = self
-                    .filter_tasks
-                    .iter()
-                    .filter(|task| task.project_id == project)
-                    .cloned()
-                    .collect();
-                &scoped
-            }
-        };
-        let (matched, context) = task_filter::apply_filters_and_sort_with_context(
-            candidates,
-            &filters,
-            sort,
-            &self.projects,
-            now,
-            week_starts_on,
-            Some(&self.notes),
-        );
-        Some(
-            matched
-                .into_iter()
-                .filter(|task| !context.contains(task.id.as_str()))
-                .map(|task| task.id.clone())
-                .collect(),
-        )
-    }
-}
-
-/// Every project as the filters read it, archived ones included (a task in an
-/// archived project still sorts and groups by it).
-pub(crate) fn filter_projects(conn: &Connection) -> Result<Vec<FilterProject>, StorageError> {
+/// Every project as the filters read it (archived included), plus the status-type
+/// lookup map built from the same single read of `project_statuses`.
+pub(crate) fn load_filter_projects(conn: &Connection) -> Result<FilterProjects, StorageError> {
+    let mut by_project = projects::statuses_by_project(conn, true)?;
+    let mut types = HashMap::new();
     let mut out = Vec::new();
     for project in projects::list(conn, true)? {
-        let statuses = projects::statuses(conn, &project.id)?
+        let statuses = by_project
+            .remove(&project.id)
+            .unwrap_or_default()
             .into_iter()
-            .map(|status| FilterStatus {
-                status_type: StatusType::from_name(status.status_type().as_str())
-                    .unwrap_or(StatusType::InProgress),
-                id: status.id,
-                color: status.color,
-                order: status.position,
+            .map(|status| {
+                let kind = status.status_type();
+                types.insert((project.id.clone(), status.id.clone()), kind);
+                FilterStatus {
+                    status_type: StatusType::from_name(kind.as_str())
+                        .unwrap_or(StatusType::InProgress),
+                    id: status.id,
+                    color: status.color,
+                    order: status.position,
+                }
             })
             .collect();
         out.push(FilterProject {
@@ -554,11 +351,11 @@ pub(crate) fn filter_projects(conn: &Connection) -> Result<Vec<FilterProject>, S
             statuses,
         });
     }
-    Ok(out)
+    Ok((out, types))
 }
 
 /// The note index the folder and note groupings resolve source notes with.
-fn note_index(conn: &Connection) -> Result<HashMap<String, TaskNoteInfo>, StorageError> {
+pub(crate) fn note_index(conn: &Connection) -> Result<HashMap<String, TaskNoteInfo>, StorageError> {
     let mut statement = conn
         .prepare(&format!(
             "SELECT id, COALESCE(title, ''), COALESCE(folder_path, '')

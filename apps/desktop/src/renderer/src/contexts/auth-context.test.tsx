@@ -210,7 +210,7 @@ describe('AuthProvider', () => {
     expect(requestResult).toEqual({ expiresIn: 90 })
     expect(result.current.state.email).toBe('kaan@example.com')
 
-    let resendResult: { expiresIn?: number } | undefined
+    let resendResult: { expiresIn?: number } | null | undefined
     await act(async () => {
       resendResult = await result.current.resendOtp()
     })

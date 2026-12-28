@@ -32,10 +32,10 @@
 //! Electron's `applyUpsert` does; an open editor ignores a `sync` update (`use-note-body.ts`).
 
 use memry_desktop::notes::read;
-use memry_desktop::notes::view::NoteView;
+use memry_desktop::notes::view::{NoteView, SyncNoteMeta};
 use memry_desktop::session::Session;
 use memry_desktop::vault::consumer::{Applied, ChangeSource, MoveKind};
-use serde_json::json;
+use serde_json::{Value, json};
 use tauri::{AppHandle, Manager, Runtime};
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
@@ -111,6 +111,20 @@ fn emit<R: Runtime>(app: &AppHandle<R>, fact: Applied) {
                 tracing::warn!(scope = "notes", note_id, "a new note was not read: {error}");
             }
         },
+        Outgoing::Updated {
+            note_id,
+            source: NoteEventSource::Sync,
+        } => match read::sync_update_meta(&open, &note_id) {
+            Ok(Some(meta)) => broadcast(app, updated_sync(&meta)),
+            Ok(None) => {}
+            Err(error) => {
+                tracing::warn!(
+                    scope = "notes",
+                    note_id,
+                    "a synced note was not read: {error}"
+                );
+            }
+        },
         Outgoing::Updated { note_id, source } => match read::get(&open, &note_id, None) {
             Ok(Some(note)) => broadcast(app, updated(&note, source)),
             Ok(None) => {}
@@ -162,6 +176,14 @@ fn file_title(path: &str) -> &str {
     name.strip_suffix(".md").unwrap_or(name)
 }
 
+fn updated_sync(meta: &SyncNoteMeta) -> NoteUpdatedEvent {
+    NoteUpdatedEvent {
+        id: meta.id.clone(),
+        changes: meta.changes(),
+        source: NoteEventSource::Sync,
+    }
+}
+
 /// An edit in the app also says the header tags and the icon, as Electron's `updateNote` does.
 /// A pulled change leaves the text out: Electron's `applyUpsert` never sends `content`, so an
 /// open editor does not remount on a pull that did not touch its text (`note-handler.ts:563`).
@@ -170,6 +192,10 @@ fn updated(note: &NoteView, source: NoteEventSource) -> NoteUpdatedEvent {
     match source {
         NoteEventSource::Internal => {
             changes.insert("headerTags".into(), json!(note.header_tags));
+            changes.insert(
+                "frontmatter".into(),
+                Value::Object(note.frontmatter.clone()),
+            );
             changes.insert("emoji".into(), json!(note.emoji));
             changes.insert("iconColor".into(), json!(note.icon_color));
         }
@@ -453,6 +479,31 @@ mod tests {
         assert!(!pulled.contains_key("snippet"), "{pulled:?}");
         assert_eq!(pulled["title"], "N");
         assert_eq!(pulled["tags"], json!(["t"]));
+        let sync_meta = SyncNoteMeta {
+            id: note.id.clone(),
+            title: note.title.clone(),
+            tags: note.tags.clone(),
+            properties: note.properties.clone(),
+            modified: note.modified,
+            word_count: Some(note.word_count),
+            emoji: note.emoji.clone(),
+            icon_color: note.icon_color.clone(),
+        };
+        assert_eq!(
+            updated_sync(&sync_meta),
+            updated(&note, NoteEventSource::Sync)
+        );
+        let unindexed_meta = SyncNoteMeta {
+            word_count: None,
+            ..sync_meta
+        };
+        assert!(
+            !updated_sync(&unindexed_meta)
+                .changes
+                .contains_key("wordCount")
+        );
+        let internal = updated(&note, NoteEventSource::Internal).changes;
+        assert_eq!(internal["frontmatter"], json!({}));
         let outside = updated(&note, NoteEventSource::External).changes;
         assert_eq!(outside["content"], "Some text");
         assert!(outside.contains_key("snippet"));

@@ -121,6 +121,13 @@ struct OpenerFixture {
 
     var id: String { summary.id }
 
+    /// Records `summary` as the last opened vault bound to this fixture's keychain.
+    func recordVerifiedLastVault(_ summary: VaultSummary? = nil) {
+        let target = summary ?? self.summary
+        let verifier = LaunchSnapshot.verifier(for: target.id, store: testKeychain(items))
+        snapshot.vaultOpened(target, verifier: verifier)
+    }
+
     /// The background entry, over a keychain that holds a master key.
     func background(
         mint: (any VaultFillerMinting)?,
@@ -160,7 +167,7 @@ struct SharedVaultOpenerTests {
     @Test("the shell's open racing a background open gets the same handle and filler")
     func theShellJoinsTheBackgroundOpen() async throws {
         let fixture = OpenerFixture(held: true)
-        fixture.snapshot.vaultOpened(fixture.summary)
+        fixture.recordVerifiedLastVault()
         let mint = TallyMint()
         let model = VaultSelectionViewModel(
             registry: ListedVaults(rows: [fixture.summary]),
@@ -213,7 +220,7 @@ struct SharedVaultOpenerTests {
     @Test("a background open leaves the launch snapshot as it was")
     func theBackgroundOpenWritesNoSnapshot() async throws {
         let fixture = OpenerFixture()
-        fixture.snapshot.vaultOpened(fixture.summary)
+        fixture.recordVerifiedLastVault()
         let before = fixture.defaults.persistentDomain(forName: fixture.suite) as NSDictionary?
 
         let opened = await fixture.background(mint: TallyMint()).open(state: .registered)
@@ -225,7 +232,7 @@ struct SharedVaultOpenerTests {
     @Test("a locked keychain opens nothing")
     func aLockedKeychainOpensNothing() async {
         let fixture = OpenerFixture()
-        fixture.snapshot.vaultOpened(fixture.summary)
+        fixture.recordVerifiedLastVault()
         let mint = TallyMint()
 
         let opened = await fixture.background(mint: mint, items: LockedItems()).open(state: .registered)
@@ -242,7 +249,7 @@ struct SharedVaultOpenerTests {
     )
     func aSignedOutAccountOpensNothing(state: AuthState?) async {
         let fixture = OpenerFixture()
-        fixture.snapshot.vaultOpened(fixture.summary)
+        fixture.recordVerifiedLastVault()
 
         let opened = await fixture.background(mint: TallyMint()).open(state: state)
 
@@ -276,7 +283,7 @@ struct SharedVaultOpenerTests {
     @Test("C2: background open refuses to mint a sync filler when the local key is unconfirmed or mismatched")
     func backgroundOpenRefusesSyncWhenKeyUnconfirmed() async throws {
         let fixture = OpenerFixture()
-        fixture.snapshot.vaultOpened(fixture.summary)
+        fixture.recordVerifiedLastVault()
         let mint = TallyMint()
 
         // Unconfirmed key (stale legacy free key): opens locally with no sync filler.
@@ -309,6 +316,93 @@ struct SharedVaultOpenerTests {
         #expect(openedConfirmed.filler != nil)
         #expect(mint.minted == 1)
         openedConfirmed.end()
+    }
+
+    @Test("#8054: background open rejects a previous account's cached vault before ownership is verified")
+    func backgroundOpenRequiresVerifiedOwnershipAcrossAccountSwitch() async throws {
+        let fixture = OpenerFixture()
+        let keyA = String(repeating: "a", count: 32)
+        let keyB = String(repeating: "b", count: 32)
+        let itemsA = SeededKeychainItems(seed: ["master-key": keyA])
+        let itemsB = SeededKeychainItems(seed: ["master-key": keyB])
+        let vaultA = VaultSummary(id: "s8054-account-a-000001", name: "Account A")
+        let vaultB = VaultSummary(id: "s8054-account-b-000002", name: "Account B")
+
+        // Create two isolated empty databases on disk.
+        let openedA = try await fixture.shared.open(vaultA.id, named: "Account A", mint: nil)
+        fixture.shared.release(openedA.lease)
+        let openedB = try await fixture.shared.open(vaultB.id, named: "Account B", mint: nil)
+        fixture.shared.release(openedB.lease)
+        let dirA = fixture.root
+            .appendingPathComponent(VaultFiles.vaultsDirectoryName, isDirectory: true)
+            .appendingPathComponent(vaultA.id, isDirectory: true)
+        #expect(FileManager.default.fileExists(atPath: dirA.path))
+
+        // Account A recorded its last vault with A's verifier.
+        let verifierA = try #require(LaunchSnapshot.verifier(for: vaultA.id, store: testKeychain(itemsA)))
+        fixture.snapshot.vaultOpened(vaultA, verifier: verifierA)
+
+        // Account B signs in and confirms B's key, while B's registry has not arrived yet.
+        let confirmB = AccountKeyConfirmationStore(
+            defaults: try #require(UserDefaults(suiteName: "bg-8054-b-\(UUID().uuidString)"))
+        )
+        confirmB.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: Data(keyB.utf8)))
+        let callsBefore = fixture.counting.calls
+        let mint = TallyMint()
+
+        let wrongAccount = await fixture.background(
+            mint: mint, items: itemsB, keyConfirmation: confirmB
+        ).open(state: .registered)
+
+        #expect(wrongAccount == nil)
+        #expect(fixture.counting.calls == callsBefore)
+        #expect(mint.minted == 0)
+        #expect(!fixture.shared.holds(vaultA.id))
+        // Unverified cache and on-disk database must not be deleted.
+        #expect(fixture.snapshot.lastVault == vaultA.id)
+        #expect(FileManager.default.fileExists(atPath: dirA.path))
+
+        // A bare last-vault ID alone (no verifier, no authenticated sealed name) cannot establish ownership,
+        // even under Account A's own key. Clear first so the prior verifier is actually dropped.
+        let confirmA = AccountKeyConfirmationStore(
+            defaults: try #require(UserDefaults(suiteName: "bg-8054-a-\(UUID().uuidString)"))
+        )
+        confirmA.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: Data(keyA.utf8)))
+        fixture.snapshot.vaultClosed()
+        fixture.snapshot.vaultOpened(vaultA)
+        let bareIdB = await fixture.background(
+            mint: mint, items: itemsB, keyConfirmation: confirmB
+        ).open(state: .registered)
+        #expect(bareIdB == nil)
+        let bareIdA = await fixture.background(
+            mint: mint, items: itemsA, keyConfirmation: confirmA
+        ).open(state: .registered)
+        #expect(bareIdA == nil)
+        #expect(fixture.counting.calls == callsBefore)
+        #expect(mint.minted == 0)
+        #expect(fixture.snapshot.lastVault == vaultA.id)
+
+        // Same-account background open still works once ownership is verified.
+        fixture.snapshot.vaultOpened(vaultA, verifier: verifierA)
+        let sameAccount = try #require(
+            await fixture.background(mint: mint, items: itemsA, keyConfirmation: confirmA).open(state: .registered)
+        )
+        #expect(sameAccount.filler != nil)
+        #expect(mint.minted == 1)
+        #expect(fixture.shared.holds(vaultA.id))
+        sameAccount.end()
+
+        // Account B opens its own verified vault cleanly.
+        let verifierB = try #require(LaunchSnapshot.verifier(for: vaultB.id, store: testKeychain(itemsB)))
+        fixture.snapshot.vaultOpened(vaultB, verifier: verifierB)
+        let ownAccountB = try #require(
+            await fixture.background(mint: mint, items: itemsB, keyConfirmation: confirmB).open(state: .registered)
+        )
+        #expect(ownAccountB.filler != nil)
+        #expect(mint.minted == 2)
+        #expect(fixture.shared.holds(vaultB.id))
+        #expect(!fixture.shared.holds(vaultA.id))
+        ownAccountB.end()
     }
 
     @Test("Switch vault releases the vault it leaves")

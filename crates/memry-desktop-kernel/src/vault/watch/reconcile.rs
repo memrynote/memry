@@ -209,6 +209,28 @@ impl Reconciler {
         std::mem::take(&mut self.rescan_owed)
     }
 
+    pub fn has_rescan_owed(&self) -> bool {
+        self.rescan_owed
+    }
+
+    /// The earliest instant any held add, pending delete, canvas/folder settle or rescan report
+    /// becomes due, or `None` when nothing is waiting on the clock.
+    pub fn next_settle_due(&self) -> Option<Instant> {
+        if self.away {
+            return None;
+        }
+        [
+            self.held_adds.iter().map(|a| a.due).min(),
+            self.tracker.next_expiry(),
+            self.canvas_gone.iter().map(|(_, due)| *due).min(),
+            self.folders_gone.iter().map(|(_, due)| *due).min(),
+            self.rescans.iter().map(|r| r.due).min(),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+    }
+
     pub fn clear(&mut self) {
         self.tracker.clear();
         self.held_adds.clear();

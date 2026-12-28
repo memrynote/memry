@@ -158,4 +158,79 @@ describe('AllTab', () => {
     expect(titles[0]).toContain('Write copy')
     expect(titles[1]).toContain('Redesign brief')
   })
+
+  it('keeps small lists inline at or below the virtualization threshold', () => {
+    const notes: ProjectLinkedNote[] = Array.from({ length: 40 }, (_, i) => ({
+      id: `n-${i}`,
+      title: `Note ${i}`,
+      emoji: null,
+      modifiedAt: new Date().toISOString(),
+      pinned: false
+    }))
+    const { container } = render(
+      <AllTab
+        source={{ project, projectTasks: [], allTasks: [], notes, events: [] }}
+        showDone={false}
+        handlers={handlers()}
+      />
+    )
+
+    expect(container.querySelector('[data-virtualized="true"]')).toBeNull()
+    expect(screen.getAllByRole('listitem')).toHaveLength(40)
+  })
+
+  it('virtualizes large lists with aria-setsize/posinset, keyboard navigation, and 24px font scaling', async () => {
+    const user = userEvent.setup()
+    const onOpenNote = vi.fn()
+    const notes: ProjectLinkedNote[] = Array.from({ length: 120 }, (_, i) => ({
+      id: `n-${String(i).padStart(3, '0')}`,
+      title: `Note ${String(i).padStart(3, '0')}`,
+      emoji: null,
+      modifiedAt: new Date(Date.now() - 10 * 86_400_000).toISOString(),
+      pinned: false
+    }))
+
+    const prevFontSize = document.documentElement.style.fontSize
+    document.documentElement.style.fontSize = '24px'
+    try {
+      const { container } = render(
+        <div data-scroll-pane="" style={{ overflowY: 'auto', height: '600px' }}>
+          <AllTab
+            source={{ project, projectTasks: [], allTasks: [], notes, events: [] }}
+            showDone={false}
+            handlers={handlers({ onOpenNote })}
+          />
+        </div>
+      )
+
+      const list = container.querySelector<HTMLElement>('[data-virtualized="true"]')
+      expect(list).not.toBeNull()
+
+      const mountedItems = screen.getAllByRole('listitem')
+      expect(mountedItems.length).toBeGreaterThan(0)
+      expect(mountedItems.length).toBeLessThan(120)
+      expect(mountedItems[0]).toHaveAttribute('aria-setsize', '120')
+      expect(mountedItems[0]).toHaveAttribute('aria-posinset', '1')
+
+      // At 24px root font-size (1.5x), 120 rows must exceed 120 * 34 = 4080px
+      const totalHeight = Number.parseFloat(list?.style.height ?? '0')
+      expect(totalHeight).toBeGreaterThan(5500)
+
+      const firstOpenBtn = mountedItems[0].querySelector<HTMLButtonElement>('[data-hub-row-open]')
+      expect(firstOpenBtn).not.toBeNull()
+      firstOpenBtn?.focus()
+
+      await user.keyboard('{ArrowDown}')
+      const secondOpenBtn = mountedItems[1].querySelector<HTMLButtonElement>('[data-hub-row-open]')
+      expect(document.activeElement).toBe(secondOpenBtn)
+
+      await user.keyboard('{ArrowUp}')
+      expect(document.activeElement).toBe(firstOpenBtn)
+
+      await user.click(firstOpenBtn as HTMLButtonElement)
+      expect(onOpenNote).toHaveBeenCalledWith('n-000')
+    } finally {
+      document.documentElement.style.fontSize = prevFontSize
+    }
+  })
 })

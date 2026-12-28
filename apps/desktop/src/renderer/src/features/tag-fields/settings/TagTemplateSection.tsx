@@ -9,7 +9,7 @@ import { ArrowUpRight, Plus } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { templatesService } from '@/services/templates-service'
 import { useEditTagSchema } from '../use-tag-schemas'
@@ -30,7 +30,7 @@ export function TagTemplateSection({
   label
 }: TagTemplateSectionProps): React.JSX.Element {
   const { t } = useT('notes')
-  const { openTab } = useTabs()
+  const { openTab } = useTabActions()
   const editSchema = useEditTagSchema()
   const [busy, setBusy] = useState(false)
   const reference = tag?.template ?? null

@@ -3,12 +3,103 @@
  * Kept tiny and dependency-free so the views render notes consistently.
  */
 
+import { observeElementRect, type Rect, type Virtualizer } from '@tanstack/react-virtual'
 import { useT } from '@memry/i18n/renderer'
 import { PageInboxIcon, PageTasksIcon } from '@/lib/icons/page-icons'
 import { cn } from '@/lib/utils'
 import { getActiveLocale } from '@/lib/active-locale'
 import type { NoteWithProperties } from '@memry/contracts/folder-view-api'
 import type { Tag } from '@/components/note/tags-row/TagChip'
+
+const MAX_INTL_CACHE_SIZE = 16
+const numberFormatterCache = new Map<string, Intl.NumberFormat>()
+const shortDateFormatterCache = new Map<string, Intl.DateTimeFormat>()
+
+function getNumberFormatter(locale: string): Intl.NumberFormat {
+  let formatter = numberFormatterCache.get(locale)
+  if (!formatter) {
+    if (numberFormatterCache.size >= MAX_INTL_CACHE_SIZE) numberFormatterCache.clear()
+    formatter = new Intl.NumberFormat(locale)
+    numberFormatterCache.set(locale, formatter)
+  }
+  return formatter
+}
+
+function getShortDateFormatter(locale: string): Intl.DateTimeFormat {
+  let formatter = shortDateFormatterCache.get(locale)
+  if (!formatter) {
+    if (shortDateFormatterCache.size >= MAX_INTL_CACHE_SIZE) shortDateFormatterCache.clear()
+    formatter = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' })
+    shortDateFormatterCache.set(locale, formatter)
+  }
+  return formatter
+}
+
+export const VIRTUAL_FALLBACK_RECT: Rect = { width: 900, height: 720 }
+
+/**
+ * Wraps TanStack Virtual's `observeElementRect` so zero-height containers
+ * (jsdom tests without layout or first-paint before layout settles) render a
+ * single bounded viewport instead of an empty list, while any measured
+ * non-zero container uses its exact DOM rect.
+ */
+export function observeElementRectWithFallback<T extends Element>(
+  instance: Virtualizer<T, Element>,
+  cb: (rect: Rect) => void
+): (() => void) | undefined {
+  return observeElementRect(instance, (rect) => {
+    cb(rect.height > 0 ? rect : VIRTUAL_FALLBACK_RECT)
+  })
+}
+
+export function findNoteIdFromTarget(target: EventTarget | null): string | null {
+  if (!(target instanceof Element)) return null
+  return target.closest('[data-note-id]')?.getAttribute('data-note-id') ?? null
+}
+
+export function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false
+  return target.closest('input, textarea, [contenteditable="true"], [contenteditable=""]') !== null
+}
+
+export function findRowIdFromTarget(target: EventTarget | null): string | null {
+  if (!(target instanceof Element)) return null
+  return target.closest('[data-row-id]')?.getAttribute('data-row-id') ?? null
+}
+
+export function findRowElementById(
+  container: HTMLElement | null,
+  rowId: string
+): HTMLElement | null {
+  if (!container) return null
+  for (const el of container.querySelectorAll('[data-row-id]')) {
+    if (el.getAttribute('data-row-id') === rowId && el instanceof HTMLElement) {
+      return el
+    }
+  }
+  return null
+}
+
+export function focusNoteElement(container: HTMLElement | null, noteId: string): boolean {
+  if (!container) return false
+  for (const el of container.querySelectorAll('[data-note-id]')) {
+    if (el.getAttribute('data-note-id') === noteId && el instanceof HTMLElement) {
+      el.focus({ preventScroll: true })
+      return true
+    }
+  }
+  return false
+}
+
+/** Locale-aware number formatting using a cached Intl.NumberFormat. */
+export function formatNumber(value: number): string {
+  return getNumberFormatter(getActiveLocale()).format(value)
+}
+
+/** Locale-aware compact word count ("1,234w" / "1.234w") using a cached Intl.NumberFormat. */
+export function formatWordCount(wordCount: number): string {
+  return `${formatNumber(wordCount)}w`
+}
 
 /** Color + icon for a tag, keyed by lowercased tag name. */
 export interface TagMeta {
@@ -80,7 +171,7 @@ export function NoteCardKindIcon({
 
 /** Compact relative timestamp ("2h ago" / "Jun 16") for card + row metadata. */
 export function formatRelative(iso: string): string {
-  const t = new Date(iso).getTime()
+  const t = Date.parse(iso)
   if (Number.isNaN(t)) return ''
   const diff = Date.now() - t
   const m = Math.floor(diff / 60000)
@@ -90,5 +181,5 @@ export function formatRelative(iso: string): string {
   if (h < 24) return `${h}h ago`
   const d = Math.floor(h / 24)
   if (d < 7) return `${d}d ago`
-  return new Date(iso).toLocaleDateString(getActiveLocale(), { month: 'short', day: 'numeric' })
+  return getShortDateFormatter(getActiveLocale()).format(t)
 }

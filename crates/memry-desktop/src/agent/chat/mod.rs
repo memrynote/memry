@@ -27,7 +27,7 @@ pub use attachments::{AttachmentInput, snapshot_attachments};
 pub use prompt::MessageAttachment;
 pub(crate) use sources::decorate_tool_result;
 pub use stream::{StreamSink, StreamTargets};
-pub use structured::complete_structured;
+pub use structured::{MAX_REPLY_BYTES, ONESHOT_TIMEOUT, complete_structured};
 pub use turn::{TurnInput, run_turn};
 pub use views::{ConversationView, MessageView};
 

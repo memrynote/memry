@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Λήψη σημειώσεων · %1$s</string>
+    <string name="sync_strip_notes_of">Λήψη σημειώσεων · %1$s από %2$s</string>
+    <string name="sync_strip_bodies_count">Λήψη περιεχομένου σημειώσεων · %1$s</string>
+    <string name="sync_strip_bodies_of">Λήψη περιεχομένου σημειώσεων · %1$s από %2$s</string>
+    <string name="sync_strip_still_working_count">Σε εξέλιξη · %1$s</string>
+    <string name="sync_strip_still_working_of">Σε εξέλιξη · %1$s από %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">Όσα έχουν ήδη φτάσει εμφανίζονται παρακάτω.</string>
+    <string name="sync_failure_continue">Συνέχεια ρύθμισης</string>
+    <string name="sync_refusal_untitled">Χωρίς τίτλο</string>
+    <string name="sync_refusal_title">Ένα αρχείο στην «%1$s» δεν συγχρονίστηκε</string>
+    <string name="sync_refusal_storage_full">Ο αποθηκευτικός σας χώρος είναι πλήρης. Το αρχείο μένει σε αυτή τη συσκευή και συγχρονίζεται μόλις ελευθερώσετε χώρο.</string>
+    <string name="sync_refusal_too_large">Αυτό το αρχείο είναι πολύ μεγάλο για συγχρονισμό. Μένει σε αυτή τη συσκευή μέχρι να το αφαιρέσετε από τη σημείωση.</string>
+    <string name="sync_refusal_not_allowed">Ο λογαριασμός σας δεν μπορεί να ανεβάσει αυτό το αρχείο. Μένει σε αυτή τη συσκευή μέχρι να το αφαιρέσετε από τη σημείωση.</string>
+    <string name="sync_refusal_plan_inactive">Το πρόγραμμα συγχρονισμού σας δεν είναι ενεργό. Το αρχείο μένει σε αυτή τη συσκευή και συγχρονίζεται μόλις το ανανεώσετε.</string>
+    <string name="sync_refusal_local_frame">Αυτή η συσκευή δεν μπόρεσε να προετοιμάσει το αρχείο για συγχρονισμό. Μένει σε αυτή τη συσκευή μέχρι να το αφαιρέσετε από τη σημείωση.</string>
+    <string name="sync_refusal_server_rejected">Ο διακομιστής απέρριψε αυτό το αρχείο. Μένει σε αυτή τη συσκευή μέχρι να το αφαιρέσετε από τη σημείωση.</string>
+    <string name="sync_refusal_open_note">Άνοιγμα σημείωσης</string>
+    <string name="sync_refusal_free_up_space">Απελευθέρωση χώρου</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

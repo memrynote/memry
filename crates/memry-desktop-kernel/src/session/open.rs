@@ -179,24 +179,36 @@ impl Session {
         let path_text = path.to_string_lossy().into_owned();
 
         let data_db = core.join("data.db");
+        let force_sync_check = self.should_force_sync_integrity_check();
         let mut missing = None;
         let vault = Vault::open_reporting(
             core.to_string_lossy().into_owned(),
             OpenOptions {
                 verify_integrity: true,
+                trust_clean_close: !force_sync_check,
                 ..Default::default()
             },
             |warning| missing = Some(warning),
         )
         .map_err(|error| match error {
-            StorageError::Corrupt { .. } => SessionError::Corrupt {
-                path: data_db.to_string_lossy().into_owned(),
-            },
+            StorageError::Corrupt { .. } => {
+                if force_sync_check {
+                    self.clear_previous_crash();
+                }
+                SessionError::Corrupt {
+                    path: data_db.to_string_lossy().into_owned(),
+                }
+            }
             other => SessionError::Storage(other),
         })?;
+        if force_sync_check {
+            self.clear_previous_crash();
+        }
+        let data_integrity_deferred = vault.integrity_deferred();
         record_origin(path, &vault)?;
         let files: Arc<dyn VaultFiles> = Arc::new(DesktopVaultFiles::new(path.to_path_buf()));
-        let (search, index_reason) = vault.search_reporting(Some(files))?;
+        let (search, index_reason, index_integrity_deferred) =
+            vault.search_reporting_with(Some(files), !force_sync_check)?;
         if let Some(reason) = &index_reason {
             self.emit(SessionEvent::IndexRecovered {
                 reason: reason.clone(),
@@ -318,6 +330,22 @@ impl Session {
             });
             warning.acknowledge();
         }
+        let integrity = Arc::new(super::integrity::IntegrityState::new(
+            data_integrity_deferred,
+            index_integrity_deferred,
+        ));
+        let mut background = Vec::new();
+        if (data_integrity_deferred || index_integrity_deferred)
+            && let Some(handle) = self.spawn_background_integrity_check(
+                core,
+                data_integrity_deferred,
+                index_integrity_deferred,
+                runtime.cancel_token(),
+                Arc::clone(&integrity),
+            )
+        {
+            background.push(handle);
+        }
         {
             let mut state = lock(&self.inner.state);
             state.error = None;
@@ -325,9 +353,10 @@ impl Session {
             state.open = Some(Open {
                 view: view.clone(),
                 runtime: runtime.clone(),
-                background: Vec::new(),
+                background,
                 waiting_for_identity,
                 moves_recovered: moves_recovered.clone(),
+                integrity,
             });
         }
         self.emit(SessionEvent::StatusChanged(SessionStatus {
@@ -425,7 +454,7 @@ impl Session {
             }
         }
         if let Some(open) = lock(&self.inner.state).open.as_mut() {
-            open.background = handles;
+            open.background.extend(handles);
         }
     }
 }

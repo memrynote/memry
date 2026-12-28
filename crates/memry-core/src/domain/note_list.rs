@@ -17,10 +17,17 @@
 
 use rusqlite::{Connection, Row, params_from_iter, types::Value as SqlValue};
 
+mod batch;
+mod hydrate;
+pub use batch::{NoteFileRef, file_refs_by_ids, titles_by_ids};
+use hydrate::hydrate_page_extras;
+
 use crate::api::errors::StorageError;
 use crate::domain::note_files;
 use crate::domain::notes::failed;
 use crate::domain::notes::names::parse_stored;
+use crate::domain::tags;
+use crate::storage::tag_folds;
 
 /// One listed note.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,49 +112,108 @@ const TAGS_COLUMN: &str = "(SELECT json_group_array(tag) FROM (\
      AND h.deleted_at IS NULL AND tag_fold(h.tag) = tag_fold(b.tag)) \
      ORDER BY half, rank))";
 
+/// Inclusive lower and exclusive upper bounds for a `BINARY`-collated UTF-8
+/// prefix match (`path >= lower AND path < upper`) ending in an ASCII byte
+/// `suffix` (`< 0x7F`). Because `suffix + 1` is also a single-byte ASCII code
+/// point, any valid UTF-8 string `s` satisfies `lower <= s < upper` iff `s`
+/// starts with `format!("{prefix}{suffix}")`, letting SQLite use the
+/// `note_files(path)` UNIQUE B-tree index instead of scanning with `substr()`.
+pub(crate) fn ascii_prefix_bounds(prefix: &str, suffix: u8) -> (String, String) {
+    debug_assert!(suffix < 0x7F, "suffix + 1 must remain single-byte ASCII");
+    let mut lower = String::with_capacity(prefix.len() + 1);
+    lower.push_str(prefix);
+    lower.push(suffix as char);
+    let mut upper = String::with_capacity(prefix.len() + 1);
+    upper.push_str(prefix);
+    upper.push((suffix + 1) as char);
+    (lower, upper)
+}
+
+/// True when `idx_notes_live_modified` (`ON notes(modified_at DESC, id) WHERE
+/// deleted_at IS NULL`, migration 0062) satisfies the page query directly in
+/// index order with zero temp B-tree sort.
+fn use_modified_index(query: &NoteListQuery) -> bool {
+    !query.include_journals
+        && query.folder.as_deref().is_none_or(str::is_empty)
+        && query.tags.is_empty()
+        && query.sort == NoteSort::Modified
+        && !query.ascending
+}
+
 /// The `FROM ... WHERE` of the notes `query` matches, and its arguments.
-fn matching(query: &NoteListQuery) -> (String, Vec<SqlValue>) {
+fn matching(
+    query: &NoteListQuery,
+    use_folded: bool,
+    cross_join_files: bool,
+) -> (String, Vec<SqlValue>) {
     let mut filters = vec!["n.deleted_at IS NULL".to_owned()];
     let mut args: Vec<SqlValue> = Vec::new();
     if let Some(folder) = query.folder.as_deref().filter(|f| !f.is_empty()) {
-        // An exact prefix, so `_` and `%` in a folder name match only themselves.
-        args.push(SqlValue::Text(format!("{folder}/")));
-        filters.push(format!(
-            "substr(f.path, 1, length(?{0})) = ?{0}",
-            args.len()
-        ));
+        // Exact BINARY UTF-8 range over `note_files(path)` UNIQUE index so `_`
+        // and `%` match only themselves and SQLite avoids a full table scan.
+        let (lower, upper) = ascii_prefix_bounds(folder, b'/');
+        args.push(SqlValue::Text(lower));
+        let lo = args.len();
+        args.push(SqlValue::Text(upper));
+        let hi = args.len();
+        filters.push(format!("f.path >= ?{lo} AND f.path < ?{hi}"));
     }
-    for tag in &query.tags {
-        args.push(SqlValue::Text(tag.clone()));
-        filters.push(format!(
-            "(EXISTS (SELECT 1 FROM note_tags t WHERE t.note_id = n.id \
-             AND t.deleted_at IS NULL AND tag_fold(t.tag) = tag_fold(?{0})) \
-             OR EXISTS (SELECT 1 FROM note_body_tags t WHERE t.note_id = n.id \
-             AND tag_fold(t.tag) = tag_fold(?{0})))",
-            args.len()
-        ));
+    if use_folded && !query.tags.is_empty() {
+        let mut branches = Vec::with_capacity(query.tags.len());
+        for tag in &query.tags {
+            args.push(SqlValue::Text(tags::fold(tag)));
+            let idx = args.len();
+            branches.push(format!(
+                "SELECT DISTINCT note_id FROM note_tag_index WHERE tag_folded = ?{idx}"
+            ));
+        }
+        filters.push(format!("n.id IN ({})", branches.join(" INTERSECT ")));
+    } else {
+        for tag in &query.tags {
+            args.push(SqlValue::Text(tag.clone()));
+            filters.push(format!(
+                "(EXISTS (SELECT 1 FROM note_tags t WHERE t.note_id = n.id \
+                 AND t.deleted_at IS NULL AND tag_fold(t.tag) = tag_fold(?{0})) \
+                 OR EXISTS (SELECT 1 FROM note_body_tags t WHERE t.note_id = n.id \
+                 AND tag_fold(t.tag) = tag_fold(?{0})))",
+                args.len()
+            ));
+        }
     }
     let items = if query.include_journals {
         WITH_DAYS
     } else {
         "notes"
     };
+    let join = if cross_join_files {
+        "CROSS JOIN"
+    } else {
+        "JOIN"
+    };
     let from = format!(
-        "FROM {items} n JOIN note_files f ON f.note_id = n.id WHERE {}",
+        "FROM {items} n {join} note_files f ON f.note_id = n.id WHERE {}",
         filters.join(" AND ")
     );
     (from, args)
 }
 
 /// The two statements a list runs, the match count and the page, and their shared arguments.
-fn statements(query: &NoteListQuery) -> (String, String, Vec<SqlValue>) {
-    let (from, args) = matching(query);
+/// Tags and icon colors are hydrated in bulk for the returned page in [`hydrate_page_extras`]
+/// rather than via per-row correlated subqueries.
+fn statements(query: &NoteListQuery, use_folded: bool) -> (String, String, Vec<SqlValue>) {
+    let drive_by_modified = use_modified_index(query);
+    let (from, args) = matching(query, use_folded, drive_by_modified);
     let date = if query.include_journals {
         "n.date"
     } else {
         "NULL"
     };
+    let has_selective_filter =
+        query.folder.as_deref().is_some_and(|f| !f.is_empty()) || !query.tags.is_empty();
     let order = match query.sort {
+        // Unary `+` keeps identical ordering while stopping SQLite from scanning
+        // `idx_notes_live_modified` instead of seeking a selective folder or tag index.
+        NoteSort::Modified if has_selective_filter => "+n.modified_at",
         NoteSort::Modified => "n.modified_at",
         NoteSort::Created => "n.created_at",
         NoteSort::Title => "n.title",
@@ -156,7 +222,7 @@ fn statements(query: &NoteListQuery) -> (String, String, Vec<SqlValue>) {
     // One past the page tells whether more follow.
     let fetch = i64::from(query.limit) + 1;
     let page = format!(
-        "SELECT {COLUMNS}, {TAGS_COLUMN}, {date}, {ICON_COLOR_COLUMN} {from} ORDER BY {order} {direction}, n.id \
+        "SELECT {COLUMNS}, {date} {from} ORDER BY {order} {direction}, n.id \
          LIMIT {fetch} OFFSET {}",
         query.offset
     );
@@ -165,21 +231,38 @@ fn statements(query: &NoteListQuery) -> (String, String, Vec<SqlValue>) {
 
 /// The page `query` asks for.
 pub fn list(conn: &Connection, query: &NoteListQuery) -> Result<NoteListPage, StorageError> {
-    let (count, page, args) = statements(query);
+    let use_folded = query.tags.is_empty() || !tag_folds::has_owed(conn)?;
+    let (count, page, args) = statements(query, use_folded);
     let total: i64 = conn
         .query_row(&count, params_from_iter(args.iter()), |row| row.get(0))
         .map_err(failed)?;
+    let total_u32 = u32::try_from(total).unwrap_or(u32::MAX);
+    if total <= 0 || i64::from(query.offset) >= total {
+        return Ok(NoteListPage {
+            notes: Vec::new(),
+            total: total_u32,
+            has_more: false,
+        });
+    }
+    if query.limit == 0 {
+        return Ok(NoteListPage {
+            notes: Vec::new(),
+            total: total_u32,
+            has_more: true,
+        });
+    }
     let mut statement = conn.prepare(&page).map_err(failed)?;
     let mut notes = statement
-        .query_map(params_from_iter(args.iter()), read)
+        .query_map(params_from_iter(args.iter()), read_page_row)
         .map_err(failed)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
     let has_more = notes.len() > query.limit as usize;
     notes.truncate(query.limit as usize);
+    hydrate_page_extras(conn, &mut notes, total as usize)?;
     Ok(NoteListPage {
         notes,
-        total: u32::try_from(total).unwrap_or(u32::MAX),
+        total: total_u32,
         has_more,
     })
 }
@@ -190,7 +273,7 @@ pub fn ids(conn: &Connection, folder: Option<&str>) -> Result<Vec<String>, Stora
         folder: folder.map(str::to_owned),
         ..NoteListQuery::default()
     };
-    let (from, args) = matching(&query);
+    let (from, args) = matching(&query, true, false);
     let mut statement = conn
         .prepare(&format!("SELECT n.id {from}"))
         .map_err(failed)?;
@@ -200,6 +283,85 @@ pub fn ids(conn: &Connection, folder: Option<&str>) -> Result<Vec<String>, Stora
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
     Ok(ids)
+}
+
+/// Live filed journal days in `modified_at DESC, id` order, capped at `limit`.
+/// Queries `journal_entries JOIN note_files` directly without scanning `notes` or
+/// running per-row `TAGS_COLUMN` / `ICON_COLOR_COLUMN` subqueries.
+pub fn list_journal_days(conn: &Connection, limit: u32) -> Result<Vec<ListedNote>, StorageError> {
+    let mut statement = conn
+        .prepare(
+            "SELECT j.id, f.path,
+                    CASE WHEN substr(name, -3) = '.md' AND length(name) > 3
+                         THEN substr(name, 1, length(name) - 3) ELSE name END,
+                    j.created_at, j.modified_at, f.file_type, f.mime_type, f.file_size,
+                    f.local_only, j.properties, j.date
+               FROM journal_entries j
+               JOIN (SELECT note_id, path, file_type, mime_type, file_size, local_only,
+                            substr(path, length(rtrim(path, replace(path, '/', ''))) + 1) AS name
+                       FROM note_files) f ON f.note_id = j.id
+              WHERE j.deleted_at IS NULL
+              ORDER BY j.modified_at DESC, j.id
+              LIMIT ?1",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map([i64::from(limit)], read_journal_day)
+        .map_err(failed)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(failed)?;
+    Ok(rows)
+}
+
+/// The live filed journal day matching `date` (`YYYY-MM-DD`), seeking `journal_entries(date)`
+/// directly without scanning all notes or days.
+pub fn journal_day_by_date(
+    conn: &Connection,
+    date: &str,
+) -> Result<Option<ListedNote>, StorageError> {
+    let mut statement = conn
+        .prepare(
+            "SELECT j.id, f.path,
+                    CASE WHEN substr(name, -3) = '.md' AND length(name) > 3
+                         THEN substr(name, 1, length(name) - 3) ELSE name END,
+                    j.created_at, j.modified_at, f.file_type, f.mime_type, f.file_size,
+                    f.local_only, j.properties, j.date
+               FROM journal_entries j
+               JOIN (SELECT note_id, path, file_type, mime_type, file_size, local_only,
+                            substr(path, length(rtrim(path, replace(path, '/', ''))) + 1) AS name
+                       FROM note_files) f ON f.note_id = j.id
+              WHERE j.deleted_at IS NULL AND j.date = ?1
+              ORDER BY j.modified_at DESC, j.id
+              LIMIT 1",
+        )
+        .map_err(failed)?;
+    let mut rows = statement
+        .query_map([date], read_journal_day)
+        .map_err(failed)?;
+    rows.next().transpose().map_err(failed)
+}
+
+fn read_journal_day(row: &Row<'_>) -> rusqlite::Result<ListedNote> {
+    let properties: Option<String> = row.get(9)?;
+    Ok(ListedNote {
+        id: row.get(0)?,
+        path: row.get(1)?,
+        title: row.get(2)?,
+        emoji: None,
+        icon_color: None,
+        created_at: row.get(3)?,
+        modified_at: row.get(4)?,
+        aliases: Vec::new(),
+        tags: Vec::new(),
+        properties: properties
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default(),
+        file_type: row.get(5)?,
+        mime_type: row.get(6)?,
+        file_size: row.get(7)?,
+        local_only: row.get::<_, i64>(8)? != 0,
+        journal_date: Some(row.get(10)?),
+    })
 }
 
 /// The live note `id`, when it has a file.
@@ -250,6 +412,30 @@ fn one_sql(include_journals: bool, filter: &str) -> String {
         "SELECT {COLUMNS}, {TAGS_COLUMN}, {date}, {ICON_COLOR_COLUMN} FROM {items} n JOIN note_files f \
          ON f.note_id = n.id WHERE n.deleted_at IS NULL AND {filter}"
     )
+}
+
+fn read_page_row(row: &Row<'_>) -> rusqlite::Result<ListedNote> {
+    let aliases: Option<String> = row.get(6)?;
+    let properties: Option<String> = row.get(11)?;
+    Ok(ListedNote {
+        id: row.get(0)?,
+        path: row.get(1)?,
+        title: row.get(2)?,
+        emoji: row.get(3)?,
+        icon_color: None,
+        created_at: row.get(4)?,
+        modified_at: row.get(5)?,
+        aliases: parse_stored(aliases).unwrap_or_default(),
+        tags: Vec::new(),
+        properties: properties
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default(),
+        file_type: row.get(7)?,
+        mime_type: row.get(8)?,
+        file_size: row.get(9)?,
+        local_only: row.get::<_, i64>(10)? != 0,
+        journal_date: row.get(12)?,
+    })
 }
 
 fn read(row: &Row<'_>) -> rusqlite::Result<ListedNote> {
@@ -316,8 +502,8 @@ mod tests {
         assert!(scans.is_empty(), "{steps:#?}");
     }
 
-    // A tag read that is not keyed by the listed note scans every tag in the vault once per
-    // listed note. The plan proves each one searches the `(note_id, tag)` keys.
+    // A tag filter seeks `note_tag_index` by `tag_folded` instead of scanning
+    // every note in the vault, and per-page tag reads still key on `note_id`.
     #[test]
     fn reads_tags_by_the_listed_note_key() {
         let db = Db::open_in_memory().expect("open");
@@ -328,19 +514,26 @@ mod tests {
             limit: 10,
             ..NoteListQuery::default()
         };
-        let (count, page, args) = statements(&query);
+        let (count, page, args) = statements(&query, true);
         let steps = [plan(&db, &count, &args), plan(&db, &page, &args)].concat();
 
-        let tag_tables = ["note_tags", "note_body_tags", " h", " b", " t"];
+        let tag_tables = [
+            "note_tags",
+            "note_body_tags",
+            "note_tag_index",
+            " h",
+            " b",
+            " t",
+        ];
         let scans: Vec<&String> = steps
             .iter()
             .filter(|step| step.starts_with("SCAN") && tag_tables.iter().any(|t| step.contains(t)))
             .collect();
         assert!(scans.is_empty(), "{steps:#?}");
-        let searches = steps
+        let folded_seeks = steps
             .iter()
-            .filter(|step| step.starts_with("SEARCH") && step.contains("sqlite_autoindex_note_"))
+            .filter(|step| step.starts_with("SEARCH") && step.contains("note_tag_index"))
             .count();
-        assert!(searches >= 5, "{steps:#?}");
+        assert!(folded_seeks >= 2, "{steps:#?}");
     }
 }

@@ -131,9 +131,9 @@ export const TelemetryResultSchema = z.enum(['success', 'failed', 'canceled', 's
 export const TelemetryBuildChannelSchema = z.enum(['development', 'staging', 'production'])
 export const TelemetryAuthStateSchema = z.enum(['anonymous', 'signed_in', 'signed_out'])
 export const TelemetrySyncStateSchema = z.enum(['disabled', 'enabled', 'unknown'])
-// `ios` is the native iOS shell. Same DEPLOY ORDER as the event names above: a
-// server without it rejects every iOS batch with a 400.
-export const TelemetryPlatformSchema = z.enum(['darwin', 'win32', 'linux', 'ios'])
+// `ios` and `android` are the native mobile shells. Same DEPLOY ORDER as the
+// event names above: a server without them rejects every mobile batch with a 400.
+export const TelemetryPlatformSchema = z.enum(['darwin', 'win32', 'linux', 'ios', 'android'])
 // Additive desktop shell identifier (`electron` vs `tauri`). Omitted by older
 // desktop builds and iOS; older servers strip unknown keys safely.
 export const TelemetryRuntimeSchema = z.enum(['electron', 'tauri'])

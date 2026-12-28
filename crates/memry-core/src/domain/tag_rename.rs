@@ -369,16 +369,17 @@ pub fn finish(conn: &Connection) -> Result<(), StorageError> {
 /// twice (stopped before it was struck off) finds nothing the second time: its old name is
 /// matched whole, and the pairs under it ran before it.
 pub fn rename_shared(conn: &Connection, device_id: &str, now_ms: i64) -> Result<(), StorageError> {
-    while let Some(mut job) = stored(conn)?
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    while let Some(mut job) = stored(&tx)?
         && let Some((from, to)) = job.pairs.first().cloned()
     {
-        rewrite_of(conn, &["task"], &from, Some(&to), device_id, now_ms)?;
-        move_definition(conn, &from, &to, device_id, now_ms)?;
-        tag_schema_refs::rewrite_definitions(conn, &from, Some(&to), device_id, now_ms)?;
+        rewrite_of(&tx, &["task"], &from, Some(&to), device_id, now_ms)?;
+        move_definition(&tx, &from, &to, device_id, now_ms)?;
+        tag_schema_refs::rewrite_definitions(&tx, &from, Some(&to), device_id, now_ms)?;
         job.pairs.remove(0);
-        save(conn, &job)?;
+        save(&tx, &job)?;
     }
-    Ok(())
+    tx.commit().map_err(failed)
 }
 
 /// Whether the recorded rename still lists the holder `id`.
@@ -569,13 +570,15 @@ pub fn rename(
     if new.is_empty() {
         return Err(refuse("a tag name cannot be empty"));
     }
+    let tx = nested_tx::begin(conn).map_err(failed)?;
     let mut items = BTreeSet::new();
-    for (from, to) in pairs(conn, old, new)? {
-        items.extend(rewrite(conn, &from, Some(&to), device_id, now_ms)?);
-        move_definition(conn, &from, &to, device_id, now_ms)?;
-        tag_schema_refs::rewrite_definitions(conn, &from, Some(&to), device_id, now_ms)?;
+    for (from, to) in pairs(&tx, old, new)? {
+        items.extend(rewrite(&tx, &from, Some(&to), device_id, now_ms)?);
+        move_definition(&tx, &from, &to, device_id, now_ms)?;
+        tag_schema_refs::rewrite_definitions(&tx, &from, Some(&to), device_id, now_ms)?;
     }
-    tag_body_rename::rewrite_bodies(conn, old, new, device_id, now_ms);
+    tag_body_rename::rewrite_bodies(&tx, old, new, device_id, now_ms);
+    tx.commit().map_err(failed)?;
     Ok(item_count(items.len()))
 }
 

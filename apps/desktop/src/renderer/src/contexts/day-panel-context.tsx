@@ -4,6 +4,7 @@ import {
   useState,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   type ReactNode
@@ -17,11 +18,61 @@ export const DAY_PANEL_WIDTH_DEFAULT_PX = 320
 export const DAY_PANEL_WIDTH_MIN_PX = 280
 export const DAY_PANEL_WIDTH_MAX_PX = 600
 
+const widthListeners = new Set<(width: number) => void>()
+let liveDayPanelWidth: number | null = null
+
+function readStoredDayPanelWidth(): number {
+  try {
+    const stored = localStorage.getItem(DAY_PANEL_WIDTH_KEY)
+    const parsed = stored ? Number(stored) : Number.NaN
+    if (!Number.isFinite(parsed) || parsed <= 0) return DAY_PANEL_WIDTH_DEFAULT_PX
+    return Math.min(DAY_PANEL_WIDTH_MAX_PX, Math.max(DAY_PANEL_WIDTH_MIN_PX, parsed))
+  } catch {
+    return DAY_PANEL_WIDTH_DEFAULT_PX
+  }
+}
+
+export function getDayPanelWidth(): number {
+  return liveDayPanelWidth ?? readStoredDayPanelWidth()
+}
+
+function clampDayPanelWidthToViewport(width: number): number {
+  if (typeof window === 'undefined' || window.innerWidth <= 0) return width
+  return Math.min(width, window.innerWidth * 0.5)
+}
+
+function getEffectiveDayPanelWidth(): number {
+  return clampDayPanelWidthToViewport(getDayPanelWidth())
+}
+
+function emitDayPanelWidth(width: number): void {
+  const effective = clampDayPanelWidthToViewport(width)
+  for (const listener of Array.from(widthListeners)) {
+    listener(effective)
+  }
+}
+
+export function subscribeDayPanelWidth(listener: (width: number) => void): () => void {
+  widthListeners.add(listener)
+  return () => {
+    widthListeners.delete(listener)
+  }
+}
+
+function persistDayPanelWidth(): void {
+  if (liveDayPanelWidth === null) return
+  try {
+    localStorage.setItem(DAY_PANEL_WIDTH_KEY, String(liveDayPanelWidth))
+    liveDayPanelWidth = null
+  } catch {
+    /* localStorage unavailable: keep the in-memory width */
+  }
+}
+
 export interface DayPanelContextValue {
   isOpen: boolean
   selectedDate: string
   selectedTaskId: string | null
-  width: number
   isResizing: boolean
   toggle: () => void
   open: () => void
@@ -30,6 +81,8 @@ export interface DayPanelContextValue {
   closeForDayView: () => void
   openForTask: (taskId: string) => void
   setDate: (date: string) => void
+  getWidth: () => number
+  subscribeWidth: (listener: (width: number) => void) => () => void
   setWidth: React.Dispatch<React.SetStateAction<number>>
   setIsResizing: React.Dispatch<React.SetStateAction<boolean>>
 }
@@ -63,16 +116,8 @@ export const DayPanelProvider = ({
     return defaultOpen
   })
 
-  const [width, setWidth] = useState(() => {
-    try {
-      const stored = localStorage.getItem(DAY_PANEL_WIDTH_KEY)
-      return stored ? Number(stored) : DAY_PANEL_WIDTH_DEFAULT_PX
-    } catch {
-      return DAY_PANEL_WIDTH_DEFAULT_PX
-    }
-  })
-
-  const [isResizing, setIsResizing] = useState(false)
+  const [isResizing, setIsResizingState] = useState(false)
+  const isResizingRef = useRef(false)
   const [selectedDate, setSelectedDate] = useState(getTodayString)
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const autoModeRef = useRef(false)
@@ -85,15 +130,44 @@ export const DayPanelProvider = ({
     }
   }, [isOpen])
 
-  useEffect(() => {
-    if (isResizing) return () => {}
-    try {
-      localStorage.setItem(DAY_PANEL_WIDTH_KEY, String(width))
-    } catch {
-      /* localStorage unavailable */
+  // Notify subscribed layout nodes directly on viewport resize instead of mutating
+  // :root custom properties (which invalidates style across the entire document) or
+  // storing live width in React context (which re-renders the workspace tree).
+  useLayoutEffect(() => {
+    const syncViewportWidth = (): void => {
+      emitDayPanelWidth(getDayPanelWidth())
     }
-    return () => {}
-  }, [width, isResizing])
+    syncViewportWidth()
+    window.addEventListener('resize', syncViewportWidth)
+    return () => {
+      window.removeEventListener('resize', syncViewportWidth)
+      if (isResizingRef.current) {
+        isResizingRef.current = false
+        persistDayPanelWidth()
+      }
+    }
+  }, [])
+
+  const getWidth = useCallback(() => getEffectiveDayPanelWidth(), [])
+
+  const setWidth = useCallback<React.Dispatch<React.SetStateAction<number>>>((action) => {
+    const nextWidth = typeof action === 'function' ? action(getDayPanelWidth()) : action
+    if (!Number.isFinite(nextWidth)) return
+    liveDayPanelWidth = nextWidth
+    emitDayPanelWidth(nextWidth)
+    if (!isResizingRef.current) {
+      persistDayPanelWidth()
+    }
+  }, [])
+
+  const setIsResizing = useCallback<React.Dispatch<React.SetStateAction<boolean>>>((action) => {
+    const next = typeof action === 'function' ? action(isResizingRef.current) : action
+    isResizingRef.current = next
+    if (!next) {
+      persistDayPanelWidth()
+    }
+    setIsResizingState(next)
+  }, [])
 
   const toggle = useCallback(() => {
     autoModeRef.current = false
@@ -148,7 +222,6 @@ export const DayPanelProvider = ({
       isOpen,
       selectedDate,
       selectedTaskId,
-      width,
       isResizing,
       toggle,
       open,
@@ -157,6 +230,8 @@ export const DayPanelProvider = ({
       closeForDayView,
       openForTask,
       setDate,
+      getWidth,
+      subscribeWidth: subscribeDayPanelWidth,
       setWidth,
       setIsResizing
     }),
@@ -164,7 +239,6 @@ export const DayPanelProvider = ({
       isOpen,
       selectedDate,
       selectedTaskId,
-      width,
       isResizing,
       toggle,
       open,
@@ -172,7 +246,10 @@ export const DayPanelProvider = ({
       openForDayView,
       closeForDayView,
       openForTask,
-      setDate
+      setDate,
+      getWidth,
+      setWidth,
+      setIsResizing
     ]
   )
 

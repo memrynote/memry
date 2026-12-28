@@ -21,12 +21,12 @@ pub struct TaskTree<'a> {
 
 impl<'a> TaskTree<'a> {
     pub fn build<T: TreeNode>(tasks: &'a [T]) -> Self {
-        let declared: HashMap<&str, Option<&str>> = tasks
-            .iter()
-            .map(|task| (task.node_id(), task.node_parent()))
-            .collect();
+        let mut declared: HashMap<&str, Option<&str>> = HashMap::with_capacity(tasks.len());
+        for task in tasks {
+            declared.insert(task.node_id(), task.node_parent());
+        }
         let loop_roots = loop_roots(&declared);
-        let mut parents = HashMap::new();
+        let mut parents = HashMap::with_capacity(tasks.len());
         let mut children: HashMap<&str, Vec<&str>> = HashMap::new();
         for task in tasks {
             let id = task.node_id();
@@ -127,13 +127,18 @@ pub enum ParentRejection {
 /// The smallest id of every `parentId` loop.
 fn loop_roots<'a>(declared: &HashMap<&'a str, Option<&'a str>>) -> HashSet<&'a str> {
     let mut roots = HashSet::new();
-    let mut settled: HashSet<&str> = HashSet::new();
-    for &start in declared.keys() {
-        if settled.contains(start) {
+    let mut settled: HashSet<&str> = HashSet::with_capacity(declared.len());
+    let mut path: Vec<&str> = Vec::new();
+    let mut on_path: HashMap<&str, usize> = HashMap::new();
+    for (&start, &parent) in declared {
+        let Some(first_parent) = parent.filter(|p| *p != start) else {
+            continue;
+        };
+        if settled.contains(start) || !declared.contains_key(first_parent) {
             continue;
         }
-        let mut path: Vec<&str> = Vec::new();
-        let mut on_path: HashMap<&str, usize> = HashMap::new();
+        path.clear();
+        on_path.clear();
         let mut current = Some(start);
         while let Some(id) = current {
             if !declared.contains_key(id) || settled.contains(id) {
@@ -153,7 +158,7 @@ fn loop_roots<'a>(declared: &HashMap<&'a str, Option<&'a str>>) -> HashSet<&'a s
                 .flatten()
                 .filter(|parent| *parent != id);
         }
-        settled.extend(path);
+        settled.extend(path.iter().copied());
     }
     roots
 }

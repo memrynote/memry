@@ -110,6 +110,8 @@ jobs:
             apps/sync-server/**
             pnpm-lock.yaml
             packages/swift/**
+            packages/kotlin/**
+            apps/android/gradle/libs.versions.toml
             packages/contracts/test-vectors/**
             packages/article-extract/**
             scripts/check-line-ceilings.mjs
@@ -119,6 +121,7 @@ jobs:
             scripts/check-uniffi-not-gated.mjs
             scripts/check-rust-toolchain-pin*.mjs
             .github/workflows/rust-ci.yml
+            .github/workflows/android-native.yml
             .github/actions/apt-install/**
             .github/actions/ci-tier/**
             .github/actions/free-disk/**
@@ -193,7 +196,7 @@ jobs:
         uses: ./.github/actions/paths-changed
         with:
           token: ${{ github.token }}
-          include: '^(crates/|\.cargo/|(.*/)?rust-toolchain(\.toml)?$|apps/desktop/(src-tauri|scripts)/|tests/sync-harness/scripts/serve\.ts$|tests/sync-harness/src/|apps/sync-server/|pnpm-lock\.yaml$|packages/swift/|packages/contracts/test-vectors/|packages/article-extract/|scripts/check-line-ceilings\.mjs$|scripts/(report-flaky-tests|check-quarantine)(\.test)?\.mjs$|scripts/check-test-timing(\.test)?\.mjs$|scripts/check-uniffi-not-gated\.mjs$|scripts/check-rust-toolchain-pin(\.test)?\.mjs$|scripts/fetch-pdfium\.mjs$|scripts/fetch-tesseract-sources\.mjs$|\.github/workflows/rust-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|setup-pnpm|tesseract-sources|whisper-windows-arm64)/)'
+          include: '^(crates/|\.cargo/|(.*/)?rust-toolchain(\.toml)?$|apps/desktop/(src-tauri|scripts)/|tests/sync-harness/scripts/serve\.ts$|tests/sync-harness/src/|apps/sync-server/|pnpm-lock\.yaml$|packages/swift/|packages/kotlin/|apps/android/gradle/libs\.versions\.toml$|packages/contracts/test-vectors/|packages/article-extract/|scripts/check-line-ceilings\.mjs$|scripts/(report-flaky-tests|check-quarantine)(\.test)?\.mjs$|scripts/check-test-timing(\.test)?\.mjs$|scripts/check-uniffi-not-gated\.mjs$|scripts/check-rust-toolchain-pin(\.test)?\.mjs$|scripts/fetch-pdfium\.mjs$|scripts/fetch-tesseract-sources\.mjs$|\.github/workflows/(rust-ci|android-native)\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|setup-pnpm|tesseract-sources|whisper-windows-arm64)/)'
 
   lint-and-test:
     name: Rust ${{ matrix.part }} (${{ matrix.os }})
@@ -1820,6 +1823,44 @@ jobs:
           path: packages/swift/MemryCore/MemryCoreFFI.xcframework
           retention-days: 7
 
+  kotlin-bindings-fresh:
+    name: Generated Kotlin bindings are current
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.event.label.name == 'full-ci')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with: *lean-checkout
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.98.1'
+
+      # No cargo cache: extra entries evict the Linux entries PRs restore (#7682).
+
+      - name: Regenerate Kotlin bindings
+        run: crates/memry-core/build-android.sh --bindings-only
+
+      - name: Fail if the committed bindings drifted
+        run: |
+          generated=packages/kotlin/MemryCore/src/main/kotlin/
+          if [ -n "$(git status --porcelain -- "$generated")" ] || ! git diff --exit-code -- "$generated"; then
+            git status --short -- "$generated"
+            git diff -- "$generated"
+            echo "::error::Generated Kotlin bindings are stale. Run crates/memry-core/build-android.sh --bindings-only and commit the result."
+            exit 1
+          fi
+
+  android-native:
+    name: Android native libraries
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.event.label.name == 'full-ci')) }}
+    uses: ./.github/workflows/android-native.yml
+
   # The iOS unit plan (apps/ios/TestPlans/Unit.xctestplan). Not in `gate.needs`: a core Rust PR must not
   # wait on an app build and the full MemryTests on the shared macOS pool, and the plan still has
   # intermittent tests (InboxSyncTests redrive, GlobalSearchSheetTests reindex, the WebView render
@@ -2102,7 +2143,9 @@ jobs:
         test-partitions-macos,
         ml-worker-linux-arm64,
         article-extract-oracle-fresh,
-        swift-bindings-fresh
+        swift-bindings-fresh,
+        kotlin-bindings-fresh,
+        android-native
       ]
     # The PR run is the only gate before a merge on every base (#7681), so a noop run (a label added
     # to a PR) reports the gate of the newest real run on the head commit (noop-mirror.sh): skipped,

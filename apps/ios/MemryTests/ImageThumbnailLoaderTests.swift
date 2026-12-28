@@ -228,7 +228,7 @@ struct ImageThumbnailLoaderTests {
         #expect(cache.cached(url: url, maxPixelSize: 132) === fresh)
     }
 
-    @Test("a cancelled load returns nil and does not populate the cache")
+    @Test("a load cancelled mid-decode returns nil and does not populate the cache")
     func cancelledLoadDoesNotPopulateCache() async throws {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -236,20 +236,41 @@ struct ImageThumbnailLoaderTests {
         let url = dir.appendingPathComponent("cancel.png")
         try writePNG(makePatternImage(width: 200, height: 150), to: url)
 
-        let (started, markStarted) = AsyncStream.makeStream(of: Void.self)
-        let release = DispatchSemaphore(value: 0)
+        let decoded = OSAllocatedUnfairLock(initialState: false)
         let cache = ImageThumbnailCache(totalCostLimit: 4 * 1024 * 1024) { targetURL, maxPixels in
-            markStarted.yield()
-            _ = release.wait(timeout: .now() + 5)
+            let image = ImageDownsampler.decode(url: targetURL, maxPixelSize: maxPixels)
+            decoded.withLock { $0 = true }
+            // Cancel synchronously inside decode so this test never blocks the
+            // Swift cooperative thread pool or races on a wall-clock timeout.
+            withUnsafeCurrentTask { $0?.cancel() }
+            return image
+        }
+
+        let result = await cache.load(url: url, maxPixelSize: 132)
+        #expect(decoded.withLock { $0 })
+        #expect(result == nil)
+        #expect(cache.cached(url: url, maxPixelSize: 132) == nil)
+    }
+
+    @Test("a pre-cancelled load skips decoding and leaves the cache empty")
+    func preCancelledLoadSkipsDecodeAndCache() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let url = dir.appendingPathComponent("precancel.png")
+        try writePNG(makePatternImage(width: 200, height: 150), to: url)
+
+        let decoded = OSAllocatedUnfairLock(initialState: false)
+        let cache = ImageThumbnailCache(totalCostLimit: 4 * 1024 * 1024) { targetURL, maxPixels in
+            decoded.withLock { $0 = true }
             return ImageDownsampler.decode(url: targetURL, maxPixelSize: maxPixels)
         }
 
-        let loadTask = Task { await cache.load(url: url, maxPixelSize: 132) }
-        for await _ in started { break }
-        loadTask.cancel()
-        release.signal()
-
-        let result = await loadTask.value
+        let result = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await cache.load(url: url, maxPixelSize: 132)
+        }.value
+        #expect(!decoded.withLock { $0 })
         #expect(result == nil)
         #expect(cache.cached(url: url, maxPixelSize: 132) == nil)
     }

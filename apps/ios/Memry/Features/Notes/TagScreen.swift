@@ -354,6 +354,8 @@ struct TaggedNotesView: View {
         let name = model.tag
         switch await context.run({ try $0.deleteTag(tag: name) }) {
         case .success:
+            browse.markVaultListsStale()
+            NotificationCenter.default.post(name: NoteReadViewModel.vaultChanged, object: nil)
             await browse.refresh()
             dismiss()
         case let .failure(error):
@@ -362,6 +364,8 @@ struct TaggedNotesView: View {
     }
 
     private func afterWrite() async {
+        browse.markVaultListsStale()
+        NotificationCenter.default.post(name: NoteReadViewModel.vaultChanged, object: nil)
         await model.refresh()
         await browse.refresh()
         await loadAllTags()

@@ -6,11 +6,11 @@
 import {
   createContext,
   useContext,
-  useReducer,
   useCallback,
   useMemo,
   useEffect,
-  useRef,
+  useState,
+  useSyncExternalStore,
   type ReactNode
 } from 'react'
 
@@ -28,6 +28,13 @@ import type {
 } from './types'
 import { tabReducer } from './reducer'
 import { createInitialState, createTabFromSidebarItem, generateId } from './helpers'
+import {
+  TabStateStoreContext,
+  createTabStateStore,
+  useTabSelectorOptional,
+  type ActiveTabIdentity,
+  type TabStateStore
+} from './tab-state-store'
 import { useCloseGuardRegistry, type TabCloseGuard } from './close-guard'
 import { UnsavedChangesDialog } from '@/components/tabs/unsaved-changes-dialog'
 import { onSettingsChanged } from '@/services/settings-service'
@@ -210,6 +217,15 @@ interface TabActionsContextType {
   ) => void
 
   /**
+   * Read the full current tab system state WITHOUT subscribing to it.
+   *
+   * Backed by the provider's committed state store, so the function identity is
+   * stable and callers (such as navigation and split-open event handlers) never
+   * re-render when unrelated tab state changes.
+   */
+  getState: () => TabSystemState
+
+  /**
    * Read a tab out of the current state WITHOUT subscribing to it.
    *
    * Backed by a ref, so the returned function is stable and the caller never
@@ -225,6 +241,13 @@ interface TabActionsContextType {
    * notably the sidebar, which must not re-render on every tab change.
    */
   getActiveTabSnapshot: () => Tab | null
+
+  /**
+   * Read a tab group out of the current state WITHOUT subscribing to it.
+   * Used by event handlers (such as the tab context menu) that need group
+   * membership lazily on interaction without re-rendering every tab on state changes.
+   */
+  getTabGroupSnapshot: (groupId: string) => TabGroup | null
 
   /**
    * Split the view.
@@ -339,6 +362,12 @@ const TabContext = createContext<TabContextType | null>(null)
  */
 const TabActionsContext = createContext<TabActionsContextType | null>(null)
 
+/**
+ * Published separately so `useTabSettings` consumers (like every `RegularTab`)
+ * do not re-render on active-tab switches or unrelated tab state mutations.
+ */
+const TabSettingsContext = createContext<TabSettings | null>(null)
+
 // =============================================================================
 // PROVIDER COMPONENT
 // =============================================================================
@@ -371,22 +400,9 @@ export const TabProvider = ({
     return baseState
   }, [initialState, initialSettings])
 
-  const [state, dispatch] = useReducer(tabReducer, computedInitialState)
-
-  // Use refs for state values to avoid callback dependency changes
-  // This prevents cascade re-renders when activeGroupId/tabGroups change
-  const activeGroupIdRef = useRef(state.activeGroupId)
-  const tabGroupsRef = useRef(state.tabGroups)
-  const stateRef = useRef(state)
-
-  // Keep refs in sync with state (must be in useEffect per React rules).
-  // Every reader is a close/nav callback that runs from an event, so seeing the
-  // committed state rather than the in-progress render is what we want anyway.
-  useEffect(() => {
-    activeGroupIdRef.current = state.activeGroupId
-    tabGroupsRef.current = state.tabGroups
-    stateRef.current = state
-  })
+  const [tabStateStore] = useState(() => createTabStateStore(computedInitialState, tabReducer))
+  const state = useSyncExternalStore(tabStateStore.subscribe, tabStateStore.getState)
+  const dispatch = tabStateStore.dispatch
 
   const closeGuards = useCloseGuardRegistry()
   // Destructured so the close callbacks below depend on a stable function and
@@ -407,7 +423,7 @@ export const TabProvider = ({
     })
 
     return unsubscribe
-  }, [])
+  }, [dispatch])
 
   // =========================================================================
   // CONVENIENCE METHODS
@@ -428,7 +444,7 @@ export const TabProvider = ({
         }
       })
     },
-    []
+    [dispatch]
   )
 
   const openFromSidebar = useCallback(
@@ -444,27 +460,31 @@ export const TabProvider = ({
         }
       })
     },
-    []
+    [dispatch]
   )
 
   const closeTab = useCallback(
     (tabId: string, groupId?: string) => {
-      const actualGroupId = groupId ?? activeGroupIdRef.current
+      const actualGroupId = groupId ?? tabStateStore.getState().activeGroupId
       requestTabClose([tabId], () => {
         dispatch({ type: 'CLOSE_TAB', payload: { tabId, groupId: actualGroupId } })
       })
     },
-    [requestTabClose]
+    [dispatch, requestTabClose, tabStateStore]
   )
 
-  const closeTabsByEntityId = useCallback((entityId: string) => {
-    dispatch({ type: 'CLOSE_TABS_BY_ENTITY', payload: { entityId } })
-  }, [])
+  const closeTabsByEntityId = useCallback(
+    (entityId: string) => {
+      dispatch({ type: 'CLOSE_TABS_BY_ENTITY', payload: { entityId } })
+    },
+    [dispatch]
+  )
 
   const closeOtherTabs = useCallback(
     (tabId: string, groupId?: string) => {
-      const actualGroupId = groupId ?? activeGroupIdRef.current
-      const group = stateRef.current.tabGroups[actualGroupId]
+      const current = tabStateStore.getState()
+      const actualGroupId = groupId ?? current.activeGroupId
+      const group = current.tabGroups[actualGroupId]
       const targets = (group?.tabs ?? [])
         .filter((t) => t.id !== tabId && !t.isPinned)
         .map((t) => t.id)
@@ -472,13 +492,14 @@ export const TabProvider = ({
         dispatch({ type: 'CLOSE_OTHER_TABS', payload: { tabId, groupId: actualGroupId } })
       })
     },
-    [requestTabClose]
+    [dispatch, requestTabClose, tabStateStore]
   )
 
   const closeTabsToRight = useCallback(
     (tabId: string, groupId?: string) => {
-      const actualGroupId = groupId ?? activeGroupIdRef.current
-      const tabs = stateRef.current.tabGroups[actualGroupId]?.tabs ?? []
+      const current = tabStateStore.getState()
+      const actualGroupId = groupId ?? current.activeGroupId
+      const tabs = current.tabGroups[actualGroupId]?.tabs ?? []
       const index = tabs.findIndex((t) => t.id === tabId)
       const targets =
         index === -1
@@ -491,70 +512,92 @@ export const TabProvider = ({
         dispatch({ type: 'CLOSE_TABS_TO_RIGHT', payload: { tabId, groupId: actualGroupId } })
       })
     },
-    [requestTabClose]
+    [dispatch, requestTabClose, tabStateStore]
   )
 
   const closeAllTabs = useCallback(
     (groupId?: string) => {
-      const actualGroupId = groupId ?? activeGroupIdRef.current
-      const targets = (stateRef.current.tabGroups[actualGroupId]?.tabs ?? [])
+      const current = tabStateStore.getState()
+      const actualGroupId = groupId ?? current.activeGroupId
+      const targets = (current.tabGroups[actualGroupId]?.tabs ?? [])
         .filter((t) => !t.isPinned)
         .map((t) => t.id)
       requestTabClose(targets, () => {
         dispatch({ type: 'CLOSE_ALL_TABS', payload: { groupId: actualGroupId } })
       })
     },
-    [requestTabClose]
+    [dispatch, requestTabClose, tabStateStore]
   )
 
-  const setActiveTab = useCallback((tabId: string, groupId?: string) => {
-    const actualGroupId = groupId ?? activeGroupIdRef.current
-    dispatch({
-      type: 'SET_ACTIVE_TAB',
-      payload: { tabId, groupId: actualGroupId }
-    })
-  }, [])
+  const setActiveTab = useCallback(
+    (tabId: string, groupId?: string) => {
+      const actualGroupId = groupId ?? tabStateStore.getState().activeGroupId
+      dispatch({
+        type: 'SET_ACTIVE_TAB',
+        payload: { tabId, groupId: actualGroupId }
+      })
+    },
+    [dispatch, tabStateStore]
+  )
 
-  const setActiveGroup = useCallback((groupId: string) => {
-    dispatch({
-      type: 'SET_ACTIVE_GROUP',
-      payload: { groupId }
-    })
-  }, [])
+  const setActiveGroup = useCallback(
+    (groupId: string) => {
+      dispatch({
+        type: 'SET_ACTIVE_GROUP',
+        payload: { groupId }
+      })
+    },
+    [dispatch]
+  )
 
-  const goToNextTab = useCallback((groupId?: string) => {
-    const actualGroupId = groupId ?? activeGroupIdRef.current
-    dispatch({
-      type: 'GO_TO_NEXT_TAB',
-      payload: { groupId: actualGroupId }
-    })
-  }, [])
+  const goToNextTab = useCallback(
+    (groupId?: string) => {
+      const actualGroupId = groupId ?? tabStateStore.getState().activeGroupId
+      dispatch({
+        type: 'GO_TO_NEXT_TAB',
+        payload: { groupId: actualGroupId }
+      })
+    },
+    [dispatch, tabStateStore]
+  )
 
-  const goToPreviousTab = useCallback((groupId?: string) => {
-    const actualGroupId = groupId ?? activeGroupIdRef.current
-    dispatch({
-      type: 'GO_TO_PREVIOUS_TAB',
-      payload: { groupId: actualGroupId }
-    })
-  }, [])
+  const goToPreviousTab = useCallback(
+    (groupId?: string) => {
+      const actualGroupId = groupId ?? tabStateStore.getState().activeGroupId
+      dispatch({
+        type: 'GO_TO_PREVIOUS_TAB',
+        payload: { groupId: actualGroupId }
+      })
+    },
+    [dispatch, tabStateStore]
+  )
 
-  const goToTabIndex = useCallback((index: number, groupId?: string) => {
-    const actualGroupId = groupId ?? activeGroupIdRef.current
-    dispatch({
-      type: 'GO_TO_TAB_INDEX',
-      payload: { index, groupId: actualGroupId }
-    })
-  }, [])
+  const goToTabIndex = useCallback(
+    (index: number, groupId?: string) => {
+      const actualGroupId = groupId ?? tabStateStore.getState().activeGroupId
+      dispatch({
+        type: 'GO_TO_TAB_INDEX',
+        payload: { index, groupId: actualGroupId }
+      })
+    },
+    [dispatch, tabStateStore]
+  )
 
-  const navBack = useCallback((groupId?: string) => {
-    const actualGroupId = groupId ?? activeGroupIdRef.current
-    dispatch({ type: 'NAV_BACK', payload: { groupId: actualGroupId } })
-  }, [])
+  const navBack = useCallback(
+    (groupId?: string) => {
+      const actualGroupId = groupId ?? tabStateStore.getState().activeGroupId
+      dispatch({ type: 'NAV_BACK', payload: { groupId: actualGroupId } })
+    },
+    [dispatch, tabStateStore]
+  )
 
-  const navForward = useCallback((groupId?: string) => {
-    const actualGroupId = groupId ?? activeGroupIdRef.current
-    dispatch({ type: 'NAV_FORWARD', payload: { groupId: actualGroupId } })
-  }, [])
+  const navForward = useCallback(
+    (groupId?: string) => {
+      const actualGroupId = groupId ?? tabStateStore.getState().activeGroupId
+      dispatch({ type: 'NAV_FORWARD', payload: { groupId: actualGroupId } })
+    },
+    [dispatch, tabStateStore]
+  )
 
   const canNavBack = useMemo(
     () => (state.tabGroups[state.activeGroupId]?.back?.length ?? 0) > 0,
@@ -568,70 +611,89 @@ export const TabProvider = ({
 
   const reopenClosedTab = useCallback(() => {
     dispatch({ type: 'REOPEN_CLOSED_TAB' })
-  }, [])
+  }, [dispatch])
 
   const canReopenClosedTab = useMemo(
     () => (state.recentlyClosed?.length ?? 0) > 0,
     [state.recentlyClosed]
   )
 
-  const pinTab = useCallback((tabId: string, groupId?: string) => {
-    const actualGroupId = groupId ?? activeGroupIdRef.current
-    dispatch({
-      type: 'PIN_TAB',
-      payload: { tabId, groupId: actualGroupId }
-    })
-  }, [])
-
-  const unpinTab = useCallback((tabId: string, groupId?: string) => {
-    const actualGroupId = groupId ?? activeGroupIdRef.current
-    dispatch({
-      type: 'UNPIN_TAB',
-      payload: { tabId, groupId: actualGroupId }
-    })
-  }, [])
-
-  const togglePinTab = useCallback((tabId: string, groupId?: string) => {
-    const actualGroupId = groupId ?? activeGroupIdRef.current
-    const group = tabGroupsRef.current[actualGroupId]
-    const tab = group?.tabs.find((t) => t.id === tabId)
-    if (tab) {
+  const pinTab = useCallback(
+    (tabId: string, groupId?: string) => {
+      const actualGroupId = groupId ?? tabStateStore.getState().activeGroupId
       dispatch({
-        type: tab.isPinned ? 'UNPIN_TAB' : 'PIN_TAB',
+        type: 'PIN_TAB',
         payload: { tabId, groupId: actualGroupId }
       })
-    }
-  }, [])
+    },
+    [dispatch, tabStateStore]
+  )
 
-  const setTabModified = useCallback((tabId: string, isModified: boolean, groupId?: string) => {
-    const actualGroupId = groupId ?? activeGroupIdRef.current
-    dispatch({
-      type: 'SET_TAB_MODIFIED',
-      payload: { tabId, groupId: actualGroupId, isModified }
-    })
-  }, [])
+  const unpinTab = useCallback(
+    (tabId: string, groupId?: string) => {
+      const actualGroupId = groupId ?? tabStateStore.getState().activeGroupId
+      dispatch({
+        type: 'UNPIN_TAB',
+        payload: { tabId, groupId: actualGroupId }
+      })
+    },
+    [dispatch, tabStateStore]
+  )
 
-  const setTabDeleted = useCallback((entityId: string, isDeleted: boolean) => {
-    // Find the tab by entityId across all groups
-    for (const [groupId, group] of Object.entries(tabGroupsRef.current)) {
-      const tab = group.tabs.find((t) => t.entityId === entityId)
+  const togglePinTab = useCallback(
+    (tabId: string, groupId?: string) => {
+      const current = tabStateStore.getState()
+      const actualGroupId = groupId ?? current.activeGroupId
+      const group = current.tabGroups[actualGroupId]
+      const tab = group?.tabs.find((t) => t.id === tabId)
       if (tab) {
         dispatch({
-          type: 'SET_TAB_DELETED',
-          payload: { tabId: tab.id, groupId, isDeleted }
+          type: tab.isPinned ? 'UNPIN_TAB' : 'PIN_TAB',
+          payload: { tabId, groupId: actualGroupId }
         })
-        return
       }
-    }
-  }, [])
+    },
+    [dispatch, tabStateStore]
+  )
 
-  const updateTabTitle = useCallback((tabId: string, title: string, groupId?: string) => {
-    const actualGroupId = groupId ?? activeGroupIdRef.current
-    dispatch({
-      type: 'UPDATE_TAB_TITLE',
-      payload: { tabId, groupId: actualGroupId, title }
-    })
-  }, [])
+  const setTabModified = useCallback(
+    (tabId: string, isModified: boolean, groupId?: string) => {
+      const actualGroupId = groupId ?? tabStateStore.getState().activeGroupId
+      dispatch({
+        type: 'SET_TAB_MODIFIED',
+        payload: { tabId, groupId: actualGroupId, isModified }
+      })
+    },
+    [dispatch, tabStateStore]
+  )
+
+  const setTabDeleted = useCallback(
+    (entityId: string, isDeleted: boolean) => {
+      // Find the tab by entityId across all groups
+      for (const [groupId, group] of Object.entries(tabStateStore.getState().tabGroups)) {
+        const tab = group.tabs.find((t) => t.entityId === entityId)
+        if (tab) {
+          dispatch({
+            type: 'SET_TAB_DELETED',
+            payload: { tabId: tab.id, groupId, isDeleted }
+          })
+          return
+        }
+      }
+    },
+    [dispatch, tabStateStore]
+  )
+
+  const updateTabTitle = useCallback(
+    (tabId: string, title: string, groupId?: string) => {
+      const actualGroupId = groupId ?? tabStateStore.getState().activeGroupId
+      dispatch({
+        type: 'UPDATE_TAB_TITLE',
+        payload: { tabId, groupId: actualGroupId, title }
+      })
+    },
+    [dispatch, tabStateStore]
+  )
 
   /**
    * Retitles EVERY tab showing `entityId`, in every group.
@@ -645,17 +707,20 @@ export const TabProvider = ({
    * autosave would re-render the tab tree and re-arm the debounced write of tab
    * state to disk, for a title that did not change.
    */
-  const updateTabTitleByEntityId = useCallback((entityId: string, title: string) => {
-    for (const [groupId, group] of Object.entries(tabGroupsRef.current)) {
-      for (const tab of group.tabs) {
-        if (tab.entityId !== entityId || tab.title === title) continue
-        dispatch({
-          type: 'UPDATE_TAB_TITLE',
-          payload: { tabId: tab.id, groupId, title }
-        })
+  const updateTabTitleByEntityId = useCallback(
+    (entityId: string, title: string) => {
+      for (const [groupId, group] of Object.entries(tabStateStore.getState().tabGroups)) {
+        for (const tab of group.tabs) {
+          if (tab.entityId !== entityId || tab.title === title) continue
+          dispatch({
+            type: 'UPDATE_TAB_TITLE',
+            payload: { tabId: tab.id, groupId, title }
+          })
+        }
       }
-    }
-  }, [])
+    },
+    [dispatch, tabStateStore]
+  )
 
   const updateTabIconByEntityId = useCallback(
     (
@@ -663,7 +728,7 @@ export const TabProvider = ({
       tabType: 'note' | 'folder' | 'canvas',
       icon: { emoji?: string | null; iconColor?: string | null }
     ) => {
-      for (const [groupId, group] of Object.entries(tabGroupsRef.current)) {
+      for (const [groupId, group] of Object.entries(tabStateStore.getState().tabGroups)) {
         for (const tab of group.tabs) {
           if (tab.entityId !== entityId || tab.type !== tabType) continue
           const nextEmoji = 'emoji' in icon ? icon.emoji : tab.emoji
@@ -681,27 +746,30 @@ export const TabProvider = ({
         }
       }
     },
-    []
+    [dispatch, tabStateStore]
   )
 
   const setTabEntity = useCallback(
     (tabId: string, entityId: string, path: string, groupId?: string) => {
-      const actualGroupId = groupId ?? activeGroupIdRef.current
+      const actualGroupId = groupId ?? tabStateStore.getState().activeGroupId
       dispatch({
         type: 'SET_TAB_ENTITY',
         payload: { tabId, groupId: actualGroupId, entityId, path }
       })
     },
-    []
+    [dispatch, tabStateStore]
   )
 
-  const reorderTabs = useCallback((fromIndex: number, toIndex: number, groupId?: string) => {
-    const actualGroupId = groupId ?? activeGroupIdRef.current
-    dispatch({
-      type: 'REORDER_TABS',
-      payload: { groupId: actualGroupId, fromIndex, toIndex }
-    })
-  }, [])
+  const reorderTabs = useCallback(
+    (fromIndex: number, toIndex: number, groupId?: string) => {
+      const actualGroupId = groupId ?? tabStateStore.getState().activeGroupId
+      dispatch({
+        type: 'REORDER_TABS',
+        payload: { groupId: actualGroupId, fromIndex, toIndex }
+      })
+    },
+    [dispatch, tabStateStore]
+  )
 
   const moveTabToGroup = useCallback(
     (tabId: string, fromGroupId: string, toGroupId: string, toIndex: number) => {
@@ -710,24 +778,36 @@ export const TabProvider = ({
         payload: { tabId, fromGroupId, toGroupId, toIndex }
       })
     },
-    []
+    [dispatch]
   )
 
-  const getTab = useCallback((tabId: string, groupId?: string): Tab | null => {
-    const actualGroupId = groupId ?? activeGroupIdRef.current
-    return stateRef.current.tabGroups[actualGroupId]?.tabs.find((t) => t.id === tabId) ?? null
-  }, [])
+  const getTab = useCallback(
+    (tabId: string, groupId?: string): Tab | null => {
+      const current = tabStateStore.getState()
+      const actualGroupId = groupId ?? current.activeGroupId
+      return current.tabGroups[actualGroupId]?.tabs.find((t) => t.id === tabId) ?? null
+    },
+    [tabStateStore]
+  )
 
   /**
    * One-shot read of the active tab WITHOUT subscribing to tab state — the
-   * ref-backed sibling of `getActiveTab`, for callers outside the tab tree
+   * store-backed sibling of `getActiveTab`, for callers outside the tab tree
    * (the sidebar) that must not re-render on every tab change.
    */
   const getActiveTabSnapshot = useCallback((): Tab | null => {
-    const group = stateRef.current.tabGroups[activeGroupIdRef.current]
+    const current = tabStateStore.getState()
+    const group = current.tabGroups[current.activeGroupId]
     if (!group?.activeTabId) return null
     return group.tabs.find((t) => t.id === group.activeTabId) ?? null
-  }, [])
+  }, [tabStateStore])
+
+  const getTabGroupSnapshot = useCallback(
+    (groupId: string): TabGroup | null => {
+      return tabStateStore.getState().tabGroups[groupId] ?? null
+    },
+    [tabStateStore]
+  )
 
   const saveTabState = useCallback(
     (
@@ -740,7 +820,7 @@ export const TabProvider = ({
       },
       groupId?: string
     ) => {
-      const actualGroupId = groupId ?? activeGroupIdRef.current
+      const actualGroupId = groupId ?? tabStateStore.getState().activeGroupId
       dispatch({
         type: 'SAVE_TAB_STATE',
         payload: {
@@ -750,7 +830,7 @@ export const TabProvider = ({
         }
       })
     },
-    []
+    [dispatch, tabStateStore]
   )
 
   const splitView = useCallback(
@@ -759,10 +839,11 @@ export const TabProvider = ({
       groupId?: string,
       options?: { cloneActiveTab?: boolean; position?: 'first' | 'second' }
     ): string | null => {
-      const actualGroupId = groupId ?? activeGroupIdRef.current
+      const current = tabStateStore.getState()
+      const actualGroupId = groupId ?? current.activeGroupId
       // Mirrors the reducer's own guard: splitting a group that is already gone is
       // a no-op, and callers must not get an id for a pane that was never created.
-      if (!tabGroupsRef.current[actualGroupId]) return null
+      if (!current.tabGroups[actualGroupId]) return null
       // Naming the pane here (instead of inside the reducer) is what makes the
       // split observable to the caller without waiting for a render to commit.
       const newGroupId = generateId()
@@ -778,15 +859,18 @@ export const TabProvider = ({
       })
       return newGroupId
     },
-    []
+    [dispatch, tabStateStore]
   )
 
-  const closeSplit = useCallback((groupId: string) => {
-    dispatch({
-      type: 'CLOSE_SPLIT',
-      payload: { groupId }
-    })
-  }, [])
+  const closeSplit = useCallback(
+    (groupId: string) => {
+      dispatch({
+        type: 'CLOSE_SPLIT',
+        payload: { groupId }
+      })
+    },
+    [dispatch]
+  )
 
   const moveTabToNewSplit = useCallback(
     (
@@ -799,26 +883,32 @@ export const TabProvider = ({
         payload: { tabId, fromGroupId, direction }
       })
     },
-    []
+    [dispatch]
   )
 
-  const updateSettings = useCallback((settings: Partial<TabSettings>) => {
-    dispatch({
-      type: 'UPDATE_SETTINGS',
-      payload: settings
-    })
-  }, [])
+  const updateSettings = useCallback(
+    (settings: Partial<TabSettings>) => {
+      dispatch({
+        type: 'UPDATE_SETTINGS',
+        payload: settings
+      })
+    },
+    [dispatch]
+  )
 
-  const restoreSession = useCallback((sessionState: TabSystemState) => {
-    dispatch({
-      type: 'RESTORE_SESSION',
-      payload: sessionState
-    })
-  }, [])
+  const restoreSession = useCallback(
+    (sessionState: TabSystemState) => {
+      dispatch({
+        type: 'RESTORE_SESSION',
+        payload: sessionState
+      })
+    },
+    [dispatch]
+  )
 
   const resetToDefault = useCallback(() => {
     dispatch({ type: 'RESET_TO_DEFAULT' })
-  }, [])
+  }, [dispatch])
 
   // =========================================================================
   // SELECTORS
@@ -890,8 +980,10 @@ export const TabProvider = ({
       reorderTabs,
       moveTabToGroup,
       saveTabState,
+      getState: tabStateStore.getState,
       getTab,
       getActiveTabSnapshot,
+      getTabGroupSnapshot,
       splitView,
       closeSplit,
       moveTabToNewSplit,
@@ -900,6 +992,7 @@ export const TabProvider = ({
       resetToDefault
     }),
     [
+      dispatch,
       openTab,
       openFromSidebar,
       closeTab,
@@ -928,8 +1021,10 @@ export const TabProvider = ({
       reorderTabs,
       moveTabToGroup,
       saveTabState,
+      tabStateStore,
       getTab,
       getActiveTabSnapshot,
+      getTabGroupSnapshot,
       splitView,
       closeSplit,
       moveTabToNewSplit,
@@ -973,23 +1068,29 @@ export const TabProvider = ({
         .find((t) => t.id === closeGuards.pending?.tabId)?.title ?? '')
     : ''
 
-  // Both providers render unconditionally: swapping either for a Fragment would
+  // All providers render unconditionally: swapping any for a Fragment would
   // remount the whole app subtree.
   return (
-    <TabActionsContext.Provider value={actions}>
-      <TabContext.Provider value={value}>
-        {children}
-        <UnsavedChangesDialog
-          isOpen={closeGuards.pending !== null}
-          tabTitle={pendingTabTitle}
-          onSave={
-            closeGuards.pendingCanSave ? () => void closeGuards.resolvePending('save') : undefined
-          }
-          onDiscard={() => void closeGuards.resolvePending('discard')}
-          onCancel={() => void closeGuards.resolvePending('cancel')}
-        />
-      </TabContext.Provider>
-    </TabActionsContext.Provider>
+    <TabStateStoreContext.Provider value={tabStateStore}>
+      <TabActionsContext.Provider value={actions}>
+        <TabSettingsContext.Provider value={state.settings}>
+          <TabContext.Provider value={value}>
+            {children}
+            <UnsavedChangesDialog
+              isOpen={closeGuards.pending !== null}
+              tabTitle={pendingTabTitle}
+              onSave={
+                closeGuards.pendingCanSave
+                  ? () => void closeGuards.resolvePending('save')
+                  : undefined
+              }
+              onDiscard={() => void closeGuards.resolvePending('discard')}
+              onCancel={() => void closeGuards.resolvePending('cancel')}
+            />
+          </TabContext.Provider>
+        </TabSettingsContext.Provider>
+      </TabActionsContext.Provider>
+    </TabStateStoreContext.Provider>
   )
 }
 
@@ -1049,8 +1150,11 @@ export const useActiveGroupTabs = (): Tab[] => {
  * Hook to get tab settings
  */
 export const useTabSettings = (): TabSettings => {
-  const { state } = useTabs()
-  return state.settings
+  const settings = useContext(TabSettingsContext)
+  if (!settings) {
+    throw new Error('useTabSettings must be used within a TabProvider')
+  }
+  return settings
 }
 
 /**
@@ -1115,3 +1219,37 @@ export const useTabActions = (): TabActionsContextType => {
 export const useTabActionsOptional = (): TabActionsContextType | null => {
   return useContext(TabActionsContext)
 }
+
+const useTabStateStore = (hookName: string): TabStateStore => {
+  const store = useContext(TabStateStoreContext)
+  if (!store) {
+    throw new Error(`${hookName} must be used within a TabProvider`)
+  }
+  return store
+}
+
+/**
+ * Subscribe ONLY to the active tab's identity (`type`, `entityId`, `path`).
+ *
+ * Ignores `isModified`, `title`, `viewState`, scroll, pin, reorder, and
+ * background-tab mutations, so sidebar highlight consumers never re-render
+ * while typing or saving.
+ */
+export const useActiveTabIdentity = (): ActiveTabIdentity | null => {
+  const store = useTabStateStore('useActiveTabIdentity')
+  return useSyncExternalStore(store.subscribeActiveTabIdentity, store.getActiveTabIdentity)
+}
+
+/**
+ * Subscribe to a narrow slice of `TabSystemState`.
+ *
+ * Uses `Object.is` equality on the returned slice (prefer primitives such as
+ * strings or booleans) so unrelated tab mutations never re-render the caller.
+ */
+export const useTabSelector = <T,>(selector: (state: TabSystemState) => T): T => {
+  const store = useTabStateStore('useTabSelector')
+  return useSyncExternalStore(store.subscribe, () => selector(store.getState()))
+}
+
+export { useTabSelectorOptional }
+export type { ActiveTabIdentity }

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_tab_home">Hjem</string>
+    <string name="shell_tab_notes">Noter</string>
+    <string name="shell_tab_inbox">Indbakke</string>
+    <string name="shell_tab_tasks">Opgaver</string>
+    <string name="shell_tab_journal">Dagbog</string>
+    <string name="shell_tab_calendar">Kalender</string>
+    <string name="shell_tab_more">Menu</string>
+    <string name="shell_settings_title">Indstillinger</string>
+    <string name="shell_switch_vault">Skift boks</string>
+    <string name="shell_quick_capture">Hurtig indfangning</string>
+    <string name="shell_page_limitation_detail">%1$s er ikke klar på Android endnu. Det virker på computer og iPhone.</string>
+    <string name="shell_link_missing_note_title">Denne note findes ikke i denne boks</string>
+    <string name="shell_link_missing_task_title">Denne opgave er ikke i denne boks</string>
+    <string name="shell_link_missing_journal_title">Denne dag findes ikke i denne boks</string>
+    <string name="shell_link_missing_project_title">Dette projekt findes ikke i denne boks</string>
+    <string name="shell_link_missing_inbox_title">Dette indbakkeelement findes ikke i denne boks</string>
+    <string name="shell_link_missing_calendar_title">Denne begivenhed findes ikke i denne boks</string>
+    <string name="shell_link_missing_vault_title">Dette link er til en anden boks</string>
+    <string name="shell_link_missing_other_vault_detail">Skift boks for at åbne den på denne enhed.</string>
+    <string name="shell_link_missing_page_off_title">%1$s er slået fra på denne enhed</string>
+    <string name="shell_link_missing_page_off_detail">Slå det til i Indstillinger › Funktioner for at åbne det.</string>
+    <string name="shell_link_missing_new_note_title">Nye noter er ikke tilgængelige her</string>
+    <string name="shell_link_missing_capture_title">Hurtig indfangning er ikke tilgængelig her</string>
+    <string name="shell_link_missing_new_task_title">Nye opgaver er ikke tilgængelige her</string>
+    <string name="shell_link_missing_write_unavailable_detail">Denne enhed kan ikke skrive til denne boks.</string>
+    <string name="shell_link_missing_done">Færdig</string>
+</resources>

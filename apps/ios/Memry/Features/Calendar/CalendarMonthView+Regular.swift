@@ -9,7 +9,7 @@ import SwiftUI
 // tap on the cell selects the day, whose agenda rows (44pt) open the items.
 
 extension CalendarMonthView {
-    func regularLayout(grid: [String], items: [CalendarItem]) -> some View {
+    func regularLayout(grid: [String], buckets: CalendarMonthBuckets) -> some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 weekdayHeader(grid)
@@ -17,7 +17,8 @@ extension CalendarMonthView {
                     ForEach(0 ..< grid.count / 7, id: \.self) { row in
                         CalendarMonthWeekRow(
                             week: Array(grid[row * 7 ..< row * 7 + 7]),
-                            items: items,
+                            bars: row < buckets.weekBars.count ? buckets.weekBars[row] : [],
+                            buckets: buckets,
                             store: store,
                             selection: selectionRange
                         )
@@ -32,7 +33,7 @@ extension CalendarMonthView {
             }
             Rectangle().fill(Tokens.Line.border.color).frame(width: 0.5)
             ScrollView {
-                CalendarAgendaList(store: store, days: [store.anchor], items: items, actions: actions, showsHeader: true)
+                CalendarAgendaList(store: store, days: [store.anchor], items: buckets.items(on: store.anchor), actions: actions, showsHeader: true)
             }
             .pullToQuickOpen()
             .frame(width: Tokens.Size.rail)
@@ -88,7 +89,8 @@ enum CalendarMonthFit {
 /// One week of the regular Month grid.
 struct CalendarMonthWeekRow: View {
     let week: [String]
-    let items: [CalendarItem]
+    let bars: [CalendarLayout.SpanBar<CalendarItem>]
+    let buckets: CalendarMonthBuckets
     @Bindable var store: CalendarStore
     let selection: ClosedRange<String>?
 
@@ -96,8 +98,6 @@ struct CalendarMonthWeekRow: View {
     private let gap: CGFloat = 2
 
     var body: some View {
-        let spans = items.filter { $0.isSpanning && CalendarDates.isMultiDay($0) }
-        let bars = CalendarLayout.spanRows(spans, week: week, key: \.projectionId, first: CalendarDates.spanStart, last: CalendarDates.spanEnd)
         let laneCount = (bars.map(\.row).max() ?? -1) + 1
         GeometryReader { proxy in
             let slots = CalendarMonthFit.slots(height: proxy.size.height - gap * 2, label: label, step: chipHeight + gap)
@@ -133,12 +133,11 @@ struct CalendarMonthWeekRow: View {
         let isToday = day == store.today
         let isSelected = day == store.anchor
         let inSelection = selection.map { $0.contains(day) } ?? false
-        let all = items.filter { CalendarDates.covers($0, day) }
-        let own = all.filter { !($0.isSpanning && CalendarDates.isMultiDay($0)) }
-            .sorted { ($0.isSpanning ? 0 : 1, $0.startAt) < ($1.isSpanning ? 0 : 1, $1.startAt) }
+        let all = buckets.items(on: day)
+        let own = buckets.ownItems(on: day)
         let fit = CalendarMonthFit.cell(slots: slots, lanes: lanes, items: own.count, hiddenSpans: hiddenSpans)
         return VStack(alignment: .leading, spacing: gap) {
-            Text(CalendarDates.start(of: day).formatted(.dateTime.day()))
+            Text(CalendarDates.dayNumber(day))
                 .font(Tokens.Typography.body.font.weight(isToday || isSelected ? .semibold : .regular))
                 .foregroundStyle(isToday ? Tokens.Tint.foreground.color : (inMonth && !CalendarDates.isWeekend(day) ? Tokens.Text.primary.color : Tokens.Text.tertiary.color))
                 .frame(width: Tokens.Calendar.dayCircle, height: Tokens.Calendar.dayCircle)
@@ -175,7 +174,7 @@ struct CalendarMonthWeekRow: View {
         }
         .onTapGesture { store.state.anchorDate = day }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(CalendarWeekStrip.accessibleDay(day)), \(CalendarCopy.itemCount(all.count))")
+        .accessibilityLabel("\(CalendarDates.accessibleDay(day)), \(CalendarCopy.itemCount(all.count))")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { store.state.anchorDate = day }
         .accessibilityIdentifier("calendar.month.\(day)")

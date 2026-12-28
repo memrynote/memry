@@ -41,9 +41,16 @@ use crate::markdown::shared::markdown_code::strip_markdown_comments;
 use crate::markdown::shared::task_block::scan_task_checkbox_states;
 use crate::storage::nested_tx;
 
+mod calendar_reads;
+pub mod cli_reads;
 pub mod filed_tags;
 mod frontmatter_hash;
 mod task_ids;
+pub use calendar_reads::{DayStats, day_stats_of};
+pub use cli_reads::{
+    FiledJournalPropertiesRow, FiledNotePropertiesRow, FolderNoteProperties, IndexedLinkScan,
+    JournalNoteProperties, MarkdownSource,
+};
 pub use filed_tags::FiledNoteTagRow;
 pub use frontmatter_hash::{frontmatter_hash, frontmatter_hash_of_block};
 pub use task_ids::task_ids_of;
@@ -272,6 +279,7 @@ pub fn write(
             .map_err(failed)?;
     }
     if !rows.is_empty() {
+        filed_tags::sync_header_tags_in(&transaction, rows)?;
         let hashes: Vec<(&str, Option<&str>)> = rows
             .iter()
             .map(|row| (row.note_id.as_str(), row.stats.frontmatter_hash.as_deref()))
@@ -330,10 +338,23 @@ pub fn prune(data: &Connection, index: &Connection) -> Result<usize, StorageErro
         note_properties::forget(&transaction, note_id)?;
     }
     if !gone.is_empty() {
+        let gone_json = json(&gone)?;
         transaction
             .execute(
                 "DELETE FROM note_frontmatter_hashes WHERE note_id IN (SELECT value FROM json_each(?1))",
-                params![json(&gone)?],
+                params![gone_json],
+            )
+            .map_err(failed)?;
+        transaction
+            .execute(
+                "DELETE FROM note_header_tags WHERE note_id IN (SELECT value FROM json_each(?1))",
+                params![gone_json],
+            )
+            .map_err(failed)?;
+        transaction
+            .execute(
+                "DELETE FROM index_header_tag_folds_owed WHERE note_id IN (SELECT value FROM json_each(?1))",
+                params![gone_json],
             )
             .map_err(failed)?;
     }
@@ -352,6 +373,18 @@ pub fn forget(index: &Connection, note_id: &str) -> Result<bool, StorageError> {
     transaction
         .execute(
             "DELETE FROM note_frontmatter_hashes WHERE note_id = ?1",
+            params![note_id],
+        )
+        .map_err(failed)?;
+    transaction
+        .execute(
+            "DELETE FROM note_header_tags WHERE note_id = ?1",
+            params![note_id],
+        )
+        .map_err(failed)?;
+    transaction
+        .execute(
+            "DELETE FROM index_header_tag_folds_owed WHERE note_id = ?1",
             params![note_id],
         )
         .map_err(failed)?;

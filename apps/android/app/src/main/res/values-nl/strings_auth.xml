@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_launch_restoring">Je sessie herstellen</string>
+    <string name="auth_unavailable_fallback_guidance">Er is niets gewijzigd op dit apparaat. Open Memry later opnieuw.</string>
+    <string name="auth_action_send_code">Stuur code</string>
+    <string name="auth_action_verify">Verifiëren</string>
+    <string name="auth_action_resend">Stuur een nieuwe code</string>
+    <string name="auth_action_register_device">Voltooi de configuratie</string>
+    <string name="auth_action_renew_setup">Doorgaan</string>
+    <string name="auth_action_start_over">Log opnieuw in</string>
+    <string name="auth_action_cancel_reconnect">Terug</string>
+    <string name="auth_action_google">Doorgaan met Google</string>
+    <string name="auth_action_abandon_provider">Gebruik een e-mailcode</string>
+    <string name="auth_progress_send_code">Je code wordt verstuurd</string>
+    <string name="auth_progress_verify">Je code wordt gecontroleerd</string>
+    <string name="auth_progress_resend">Nieuwe code wordt verstuurd</string>
+    <string name="auth_progress_register_device">Dit apparaat wordt geconfigureerd</string>
+    <string name="auth_progress_renew_setup">Bezig met doorgaan</string>
+    <string name="auth_progress_start_over">Uitloggen</string>
+    <string name="auth_progress_google">Inloggen met Google</string>
+    <string name="auth_progress_going_back">Teruggaan</string>
+    <string name="auth_field_email_label">E-mail</string>
+    <string name="auth_field_email_placeholder">you@example.com</string>
+    <string name="auth_field_code_label">Code van zes cijfers</string>
+    <string name="auth_field_code_placeholder">000000</string>
+    <string name="auth_step_signed_out_title">Log in bij Memry</string>
+    <string name="auth_step_session_expired_title">Je sessie is verlopen</string>
+    <string name="auth_step_email_detail">Memry mailt je een code van zes cijfers. Er is geen wachtwoord om te onthouden.</string>
+    <string name="auth_step_awaiting_otp_title">Voer je code in</string>
+    <string name="auth_step_awaiting_otp_detail">Memry heeft een code van zes cijfers gestuurd naar %1$s. Plak of typ hem.</string>
+    <string name="auth_step_provider_title">Wachten op %1$s</string>
+    <string name="auth_step_provider_detail">Rond het inloggen af in het venster dat is geopend, of ga terug en gebruik een e-mailcode.</string>
+    <string name="auth_step_setup_pending_title">Dit apparaat wordt geconfigureerd</string>
+    <string name="auth_step_setup_pending_detail">Memry registreert dit apparaat bij je account.</string>
+    <string name="auth_step_setup_expired_title">Dat inloggen duurde iets te lang</string>
+    <string name="auth_step_setup_expired_detail">Memry kan doorgaan zonder je een nieuwe code te mailen.</string>
+    <string name="auth_step_registered_title">Je bent ingelogd</string>
+    <string name="auth_step_registered_detail">Hierna ontgrendel je je kluis op dit apparaat.</string>
+    <string name="auth_step_refreshing_title">Opnieuw verbinden</string>
+    <string name="auth_step_refreshing_detail">Memry vernieuwt de sessie van dit apparaat. Er gaat intussen niets verloren.</string>
+    <string name="auth_step_revoked_title">De toegang van dit apparaat is ingetrokken</string>
+    <string name="auth_step_revoked_detail">Iemand heeft dit apparaat uit je account verwijderd. Log opnieuw in om Memry hier te gebruiken.</string>
+</resources>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_strip_notes_count">Baixando notas · %1$s</string>
+    <string name="sync_strip_notes_of">Baixando notas · %1$s de %2$s</string>
+    <string name="sync_strip_bodies_count">Baixando conteúdo das notas · %1$s</string>
+    <string name="sync_strip_bodies_of">Baixando conteúdo das notas · %1$s de %2$s</string>
+    <string name="sync_strip_still_working_count">Ainda trabalhando · %1$s</string>
+    <string name="sync_strip_still_working_of">Ainda trabalhando · %1$s de %2$s</string>
+    <string name="sync_progress_percent">%1$d%%</string>
+    <string name="sync_failure_arrived_below">O que já chegou está abaixo.</string>
+    <string name="sync_failure_continue">Continuar a configuração</string>
+    <string name="sync_refusal_untitled">Sem título</string>
+    <string name="sync_refusal_title">Um arquivo em “%1$s” não pôde ser sincronizado</string>
+    <string name="sync_refusal_storage_full">Seu armazenamento está cheio. O arquivo fica neste dispositivo e é sincronizado quando você liberar espaço.</string>
+    <string name="sync_refusal_too_large">Este arquivo é grande demais para sincronizar. Ele fica neste dispositivo até você removê-lo da nota.</string>
+    <string name="sync_refusal_not_allowed">Sua conta não pode enviar este arquivo. Ele fica neste dispositivo até você removê-lo da nota.</string>
+    <string name="sync_refusal_plan_inactive">Seu plano de sincronização não está ativo. O arquivo fica neste dispositivo e é sincronizado quando você o renovar.</string>
+    <string name="sync_refusal_local_frame">Este dispositivo não pôde preparar o arquivo para sincronização. Ele fica neste dispositivo até você removê-lo da nota.</string>
+    <string name="sync_refusal_server_rejected">O servidor recusou este arquivo. Ele fica neste dispositivo até você removê-lo da nota.</string>
+    <string name="sync_refusal_open_note">Abrir nota</string>
+    <string name="sync_refusal_free_up_space">Liberar espaço</string>
+    <string name="sync_refusal_dismiss">OK</string>
+</resources>

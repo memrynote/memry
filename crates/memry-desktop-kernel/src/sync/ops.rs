@@ -506,13 +506,28 @@ pub struct LargeNotesResult {
     pub notes: Vec<LargeNoteEntry>,
 }
 
-/// `GET_LARGE_NOTES`: the candidates are read under the database, the files measured outside it.
+/// `GET_LARGE_NOTES`: indexed candidates are read under the database, the files measured outside
+/// it. Relies on the running vault walk/watcher keeping `note_files.file_size` and
+/// `note_large_files` current.
 pub fn large_notes(open: Option<&OpenVault>) -> Result<LargeNotesResult, StorageError> {
+    large_notes_with(open, body_state::large_note_candidates)
+}
+
+/// [`large_notes`] for headless callers (`memrynote sync large-notes`) that open the vault
+/// without a vault walk or watcher, so every live syncing markdown file is `stat()`ed on disk.
+pub fn large_notes_uncached(open: Option<&OpenVault>) -> Result<LargeNotesResult, StorageError> {
+    large_notes_with(open, body_state::all_large_note_candidates)
+}
+
+fn large_notes_with(
+    open: Option<&OpenVault>,
+    read_candidates: fn(
+        &rusqlite::Connection,
+    ) -> Result<Vec<body_state::LargeNoteCandidate>, StorageError>,
+) -> Result<LargeNotesResult, StorageError> {
     let (candidates, root) = match open {
         Some(open) => (
-            open.vault
-                .db_handle()
-                .read_blocking(body_state::large_note_candidates)?,
+            open.vault.db_handle().read_blocking(read_candidates)?,
             Some(open.path.clone()),
         ),
         None => (Vec::new(), None),
