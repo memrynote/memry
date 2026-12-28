@@ -1519,6 +1519,7 @@ fn revival_notes_with_attachments_and_batched_mark_cover_all_json_edge_cases() {
 /// - a clean markdown note still holds a stale `attachment_files` row (backfill only adds)
 /// - a pre-record markdown note has references and no files on disk (still writes `COUNTED_EMPTY`)
 /// - `attachments/` is missing or contains a regular file at `attachments/<noteId>` (error kept)
+#[cfg(feature = "markdown")]
 #[tokio::test]
 async fn backfill_short_circuit_and_folder_prelist_preserve_exact_semantics() {
     use memry_core::sync::attachments::backfill::backfill;

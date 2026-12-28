@@ -66,7 +66,7 @@ fn unambiguous_row_value(
     if text == "true"
         || text == "false"
         || text.trim().parse::<f64>().is_ok()
-        || property_type(&prop.name, &YamlValue::String(text.to_owned()), None) == "date"
+        || property_type("", &YamlValue::String(text.to_owned()), None) == "date"
     {
         return None;
     }

@@ -592,6 +592,7 @@ fn journal_properties_and_tags_indexed_stale_and_unindexed_parity() {
                 "done: true\n",
                 "quoted_num: \"42\"\n",
                 "when: 2026-04-05\n",
+                "project: 2026-04-05\n",
                 "items:\n  - a\n  - b\n",
                 "empty_val: null\n",
                 "---\n\nApril 5\n",
@@ -687,6 +688,10 @@ fn journal_properties_and_tags_indexed_stale_and_unindexed_parity() {
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0]["date"], json!("2026-04-05"));
     assert_eq!(rows[0]["properties"]["quoted_num"], json!("42"));
+    assert_eq!(
+        rows[0]["properties"]["project"],
+        json!("2026-04-05T00:00:00.000Z")
+    );
     assert_eq!(rows[0]["properties"]["score"], json!(7.5));
     assert_eq!(rows[0]["properties"]["done"], json!(true));
     assert_eq!(rows[0]["properties"]["empty_val"], Value::Null);
@@ -705,7 +710,7 @@ fn journal_properties_and_tags_indexed_stale_and_unindexed_parity() {
         .collect();
     assert_eq!(summary.get("mood"), Some(&("text", 4)));
     assert_eq!(summary.get("outside_only"), Some(&("checkbox", 1)));
-    assert_eq!(summary.get("project"), Some(&("project", 1)));
+    assert_eq!(summary.get("project"), Some(&("project", 2)));
     assert_eq!(summary.get("quoted_num"), Some(&("text", 1)));
 
     // Corrupt index.db -> journal properties fails closed to disk without error!
