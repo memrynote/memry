@@ -26,6 +26,7 @@ impl Lane<'_> {
         for (note_id, moved) in moves {
             state.index.insert(note_id, moved.new_path);
         }
+        self.bump_generation();
         Ok(())
     }
 
@@ -75,6 +76,7 @@ impl Lane<'_> {
         for note_id in note_ids {
             state.index.remove_note(note_id);
         }
+        self.bump_generation();
         Ok(())
     }
 
