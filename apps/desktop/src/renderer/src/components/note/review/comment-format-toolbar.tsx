@@ -111,15 +111,27 @@ export function CommentFormatButtons({ editor }: { editor: Editor }): React.JSX.
           className="critic-comment-format-button"
           data-test={`comment-format-${item.id}`}
           aria-label={t(item.labelKey)}
-          aria-pressed={editor.isActive(item.markName)}
+          aria-pressed={!editor.isDestroyed && editor.isActive(item.markName)}
           tabIndex={-1}
-          onClick={() => item.run(editor)}
+          onClick={() => {
+            if (!editor.isDestroyed) item.run(editor)
+          }}
         >
           <item.Icon className="size-3.5" aria-hidden="true" />
         </button>
       ))}
     </div>
   )
+}
+
+function getMountedEditorDom(editor: Editor): HTMLElement | null {
+  if (editor.isDestroyed) return null
+  try {
+    return editor.view.dom
+  } catch {
+    // Tiptap throws when reading `view.dom` before `editor.mount()` or after unmount.
+    return null
+  }
 }
 
 export function CommentFormatToolbar({
@@ -166,7 +178,7 @@ export function CommentFormatToolbar({
       if (frame) return
       frame = requestAnimationFrame(() => {
         frame = 0
-        if (editor.isDestroyed) return
+        if (!getMountedEditorDom(editor)) return
         editor.view.dispatch(editor.state.tr.setMeta('bubbleMenu', 'updatePosition'))
       })
     }
@@ -180,7 +192,7 @@ export function CommentFormatToolbar({
 
   // Escape closes the bubble before the composer's own Escape cancels the draft.
   useEffect(() => {
-    const dom = editor.view.dom
+    let attachedDom: HTMLElement | null = null
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       if (!elementRef.current?.isConnected) return
@@ -188,8 +200,27 @@ export function CommentFormatToolbar({
       editor.commands.setTextSelection(editor.state.selection.to)
     }
 
-    dom.addEventListener('keydown', handleKeyDown, true)
-    return () => dom.removeEventListener('keydown', handleKeyDown, true)
+    const detach = () => {
+      attachedDom?.removeEventListener('keydown', handleKeyDown, true)
+      attachedDom = null
+    }
+
+    const attach = () => {
+      const dom = getMountedEditorDom(editor)
+      if (!dom || dom === attachedDom) return
+      detach()
+      attachedDom = dom
+      dom.addEventListener('keydown', handleKeyDown, true)
+    }
+
+    attach()
+    editor.on('mount', attach)
+    editor.on('unmount', detach)
+    return () => {
+      editor.off('mount', attach)
+      editor.off('unmount', detach)
+      detach()
+    }
   }, [editor])
 
   return (

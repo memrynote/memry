@@ -111,6 +111,31 @@ describe('agent desktop API argument schemas', () => {
     })
   })
 
+  it('accept legacy UTC timestamps without seconds in both the bridge and published schema', () => {
+    const operation = 'reminders.list'
+    const ajv = new Ajv2020({ strict: true })
+    addFormats(ajv)
+    const validate = ajv.compile(desktopOperationJsonSchema(operation))
+    const bridge = desktopOperationArgsSchema(operation)
+    const cases = [
+      ['2024-02-29T12:30Z', true],
+      ['2024-02-29T12:30:00Z', true],
+      ['2024-02-29T12:30:00.123456Z', true],
+      ['2025-02-29T12:30Z', false],
+      ['2024-02-29T24:00Z', false],
+      ['2024-02-29T12:30.5Z', false],
+      ['2024-02-29T12:30+00:00', false],
+      ['2024-02-29T12:30', false]
+    ] as const
+    for (const [fromDate, accepted] of cases) {
+      const args = [{ fromDate }]
+      expect([bridge.safeParse(args).success, validate(args)], fromDate).toEqual([
+        accepted,
+        accepted
+      ])
+    }
+  })
+
   it('say which property types each property definition call accepts', () => {
     const ensure = desktopOperationJsonSchema('notes.ensurePropertyDefinition')
     expect(ensure.prefixItems?.[1]).toMatchObject({ enum: ['status', 'select', 'multiselect'] })

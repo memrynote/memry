@@ -66,18 +66,18 @@ async function settledVisibleDayStart(page: Page): Promise<number> {
 }
 
 /**
- * The "Connect Google" pill (`google-calendar-connect-prompt.tsx`) renders once the Google status
- * read returns, and its width pushes the view switcher left: a click aimed at "Week" before then
- * landed on "Timeline" on Windows (run 47700639820). No Google account is linked here, so the pill
- * always shows; `calendar-marquee`'s `openCalendar` waits the same way.
+ * Opens the calendar week view and dismisses the unlinked-vault connection invitation overlay
+ * (`calendar-invitation.tsx`) once it renders.
  */
 async function openCalendarWeekView(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Calendar' }).click()
-  await expect(page.getByTestId('calendar-page')).toBeVisible()
-  await expect(
-    page.getByTestId('calendar-page').getByRole('button', { name: 'Connect Google', exact: true })
-  ).toBeVisible()
-  await page.getByTestId('calendar-page').getByRole('button', { name: 'Week', exact: true }).click()
+  await page.getByRole('button', { name: 'Calendar', exact: true }).click()
+  const calendarPage = page.getByTestId('calendar-page')
+  await expect(calendarPage).toBeVisible()
+  const invitation = calendarPage.getByTestId('calendar-invitation')
+  await expect(invitation).toBeVisible()
+  await invitation.getByRole('button', { name: 'Not now', exact: true }).click()
+  await expect(invitation).toBeHidden()
+  await calendarPage.getByRole('button', { name: 'Week', exact: true }).click()
   await expect(page.getByTestId('calendar-view')).toHaveAttribute('data-view', 'week')
   await expect(page.getByTestId('calendar-week-scroll')).toBeVisible()
   // Let the virtualizer's initial scroll and scroll listener settle, so visibleDayStart reflects

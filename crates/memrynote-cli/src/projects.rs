@@ -142,7 +142,10 @@ fn run(
                 color: flag(parsed, "color"),
                 is_done: parse_boolean_flag(&parsed.flags, "done")?,
             };
-            let created = service.create_status(input).map_err(storage_error)?;
+            let created = service
+                .create_status(input)
+                .map_err(storage_error)?
+                .mutation;
             match created.status {
                 Some(created) => status(created),
                 // The app's refusal of a status for a project no vault holds.
@@ -162,7 +165,10 @@ fn run(
                 is_done: parse_boolean_flag(&parsed.flags, "done")?,
             };
             // `updateStatus` answers `null` for an id no project holds.
-            let updated = service.update_status(input).map_err(storage_error)?;
+            let updated = service
+                .update_status(input)
+                .map_err(storage_error)?
+                .mutation;
             updated.status.map_or(Value::Null, status)
         }
         "status-delete" => {

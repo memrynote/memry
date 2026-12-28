@@ -376,6 +376,7 @@ function renderTaskListItem(item: Tokens.ListItem, key: string): ReactNode {
   return (
     <li
       key={key}
+      data-content-type={taskId ? 'taskBlock' : undefined}
       data-preview-task={taskId ?? undefined}
       data-checked={checked ? 'true' : 'false'}
       data-canceled={canceled ? 'true' : undefined}
