@@ -1,5 +1,6 @@
 package com.memrynote.app.features.tasks
 
+import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.font.FontFamily
@@ -8,13 +9,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import com.memrynote.app.R
 import com.memrynote.app.core.UiText
+import com.memrynote.app.design.DraftCommits
 import com.memrynote.app.features.tasks.composer.QuickAddGhost
+import com.memrynote.app.features.tasks.composer.QuickAddPicksSaver
 import com.memrynote.app.features.tasks.composer.QuickAddTrigger
 import com.memrynote.app.features.tasks.composer.TaskComposerDraft
 import com.memrynote.app.features.tasks.composer.TaskComposerRequest
 import com.memrynote.app.features.tasks.composer.TaskComposerValues
 import com.memrynote.app.features.tasks.detail.TaskDescriptionMarkdown
 import com.memrynote.app.features.tasks.store.DueDateFilterSpec
+import com.memrynote.app.features.tasks.store.QuickAddPicks
 import com.memrynote.app.features.tasks.store.TaskDates
 import com.memrynote.app.features.tasks.store.TaskDueLabel
 import com.memrynote.app.features.tasks.store.TaskFilterSpec
@@ -145,6 +149,80 @@ class TasksPureRulesTest {
                 today = "2026-01-14"
             )
         assertEquals(listOf("today", "done"), allSections.map { it.id })
+    }
+
+    @Test
+    fun hidingCompletedOmitsDoneSectionAndRestoresWhenShown() {
+        val open = sampleTask(id = "open", dueDate = "2026-01-14")
+        val done = sampleTask(id = "done", completedAt = "2026-01-14T10:00:00Z")
+        val items = listOf(open, done).associateBy { it.id }
+        val result =
+            TaskViewResult(
+                taskIds = listOf("open"),
+                groups = emptyList(),
+                doneIds = listOf("done"),
+                cardIds = listOf("open", "done"),
+                counts = TaskTabCounts(all = 1u, archived = 0u, today = 1u, tomorrow = 0u, next7 = 1u),
+                totalCount = 2u,
+                filteredCount = 1u,
+                ruleCount = 0u
+            )
+
+        val hidden =
+            TaskListRules.sections(
+                result = result,
+                view = TasksViewState(tab = TasksTab.ALL, hidesCompleted = true),
+                items = items,
+                today = "2026-01-14"
+            )
+        assertEquals(listOf("flat"), hidden.map { it.id })
+
+        val shown =
+            TaskListRules.sections(
+                result = result,
+                view = TasksViewState(tab = TasksTab.ALL, hidesCompleted = null),
+                items = items,
+                today = "2026-01-14"
+            )
+        assertEquals(listOf("flat", "done"), shown.map { it.id })
+    }
+
+    @Test
+    fun composerAndDraftSaversRoundTripAcrossRecreation() {
+        val scope = SaverScope { true }
+
+        val request = TaskComposerRequest(id = "req-1", projectId = "p1", dueDate = "2026-01-15", priority = 3L)
+        val savedRequest = with(TaskComposerRequest.NullableSaver) { scope.save(request) }
+        assertEquals(request, TaskComposerRequest.NullableSaver.restore(savedRequest!!))
+        val savedNull = with(TaskComposerRequest.NullableSaver) { scope.save(null) }
+        assertNull(TaskComposerRequest.NullableSaver.restore(savedNull!!))
+
+        val draft =
+            TaskComposerDraft(
+                notes = "Keep across rotation",
+                due = TaskComposerDraft.Due.Set("2026-01-20", "14:30"),
+                priority = 4L,
+                projectId = "p1",
+                statusId = "s1",
+                parentId = "parent1",
+                tags = listOf("ops", "android"),
+                rule = TaskComposerDraft.Rule.Set(sampleRepeatRule("never", null, 0), "due"),
+                startDate = "2026-01-14"
+            )
+        val savedDraft = with(TaskComposerDraft.Saver) { scope.save(draft) }
+        assertEquals(draft, TaskComposerDraft.Saver.restore(savedDraft!!))
+
+        val picks = QuickAddPicks(notes = mapOf("spec" to "n1"), projects = mapOf("work" to "p1"))
+        val savedPicks = with(QuickAddPicksSaver) { scope.save(picks) }
+        assertEquals(picks, QuickAddPicksSaver.restore(savedPicks!!))
+
+        val commits = DraftCommits()
+        commits.begin("Original")
+        val savedCommits = with(DraftCommits.Saver) { scope.save(commits) }
+        val restoredCommits = DraftCommits.Saver.restore(savedCommits!!)!!
+        assertTrue(restoredCommits.editing)
+        assertEquals("Dirty", restoredCommits.follow(draft = "Dirty", stored = "Original"))
+        assertEquals("Dirty", restoredCommits.take(draft = "Dirty", explicit = true))
     }
 
     @Test

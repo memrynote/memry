@@ -62,9 +62,11 @@ fun TaskListScreen(
         }
     }
 
-    var composerRequest by remember { mutableStateOf<TaskComposerRequest?>(null) }
+    var composerRequest by rememberSaveable(stateSaver = TaskComposerRequest.NullableSaver) {
+        mutableStateOf(null)
+    }
     var composerDraftText by rememberSaveable { mutableStateOf("") }
-    var showScopeSheet by remember { mutableStateOf(false) }
+    var showScopeSheet by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(externalComposerRequest) {
         if (externalComposerRequest != null) {

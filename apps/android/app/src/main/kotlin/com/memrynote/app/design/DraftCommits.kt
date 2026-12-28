@@ -1,5 +1,7 @@
 package com.memrynote.app.design
 
+import androidx.compose.runtime.saveable.Saver
+
 /**
  * Single draft-commit owner for a text field editing a stored value.
  *
@@ -47,6 +49,11 @@ class DraftCommits(initialBase: String? = null) {
         return when {
             currentBase == null -> stored
 
+            draft == stored -> {
+                base = stored
+                stored
+            }
+
             draft != currentBase -> draft
 
             else -> {
@@ -65,5 +72,13 @@ class DraftCommits(initialBase: String? = null) {
         if (base == null || base == attempted) {
             base = stored
         }
+    }
+
+    companion object {
+        val Saver: Saver<DraftCommits, Any> =
+            Saver(
+                save = { commits -> commits.base ?: false },
+                restore = { saved -> DraftCommits(initialBase = saved as? String) }
+            )
     }
 }

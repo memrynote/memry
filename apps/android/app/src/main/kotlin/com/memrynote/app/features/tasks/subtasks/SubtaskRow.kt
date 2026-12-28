@@ -22,6 +22,7 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,7 +61,7 @@ import com.memrynote.core.TaskItem
 private const val DONE_ROW_ALPHA = 0.65f
 private val SUBTASK_STATUS_SIZE = 18.dp
 
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun ReorderItemScope.SubtaskRow(
     subtask: TaskItem,
@@ -84,6 +85,13 @@ fun ReorderItemScope.SubtaskRow(
     val canMoveDown = index < totalCount - 1
 
     val dismissState = rememberSwipeToDismissBoxState()
+    var pendingReset by remember(subtask.id) { mutableStateOf(false) }
+    LaunchedEffect(pendingReset) {
+        if (pendingReset) {
+            dismissState.reset()
+            pendingReset = false
+        }
+    }
 
     val toggleLabel =
         if (subtask.isDone) {
@@ -109,7 +117,10 @@ fun ReorderItemScope.SubtaskRow(
         enableDismissFromEndToStart = true,
         onDismiss = { direction ->
             if (direction == SwipeToDismissBoxValue.EndToStart) {
-                store.launchAction { requestDelete(subtask) }
+                store.launchAction {
+                    requestDelete(subtask)
+                    pendingReset = true
+                }
             }
         },
         backgroundContent = {

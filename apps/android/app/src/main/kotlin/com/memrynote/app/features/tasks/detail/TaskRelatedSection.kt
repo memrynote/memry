@@ -90,7 +90,12 @@ fun TaskRelatedSection(
                             "journal" -> onOpenJournalDay != null
                             else -> false
                         },
-                onRemove = { store.launchAction { detailRemoveRelated(record, task) } }
+                onRemove = { onComplete ->
+                    store.launchAction {
+                        detailRemoveRelated(record, task)
+                        onComplete()
+                    }
+                }
             )
         }
     }
@@ -99,9 +104,21 @@ fun TaskRelatedSection(
 @OptIn(ExperimentalFoundationApi::class)
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
-private fun LinkedItemRow(record: LinkedItemRecord, canOpen: Boolean, onOpen: () -> Unit, onRemove: () -> Unit) {
+private fun LinkedItemRow(
+    record: LinkedItemRecord,
+    canOpen: Boolean,
+    onOpen: () -> Unit,
+    onRemove: (() -> Unit) -> Unit
+) {
     var menuExpanded by remember { mutableStateOf(false) }
     val dismissState = rememberSwipeToDismissBoxState()
+    var pendingReset by remember(record.id) { mutableStateOf(false) }
+    LaunchedEffect(pendingReset) {
+        if (pendingReset) {
+            dismissState.reset()
+            pendingReset = false
+        }
+    }
     val item = record.item
     val fallbackTitle = stringResource(R.string.tasks_detail_related_item_fallback)
     val displayTitle =
@@ -135,7 +152,7 @@ private fun LinkedItemRow(record: LinkedItemRecord, canOpen: Boolean, onOpen: ()
         enableDismissFromEndToStart = true,
         onDismiss = { direction ->
             if (direction == SwipeToDismissBoxValue.EndToStart) {
-                onRemove()
+                onRemove { pendingReset = true }
             }
         },
         backgroundContent = {
@@ -171,7 +188,7 @@ private fun LinkedItemRow(record: LinkedItemRecord, canOpen: Boolean, onOpen: ()
                             customActions =
                                 listOf(
                                     CustomAccessibilityAction(removeLabel) {
-                                        onRemove()
+                                        onRemove {}
                                         true
                                     }
                                 )
@@ -233,7 +250,7 @@ private fun LinkedItemRow(record: LinkedItemRecord, canOpen: Boolean, onOpen: ()
                     },
                     onClick = {
                         menuExpanded = false
-                        onRemove()
+                        onRemove {}
                     }
                 )
             }

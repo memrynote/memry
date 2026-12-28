@@ -30,7 +30,7 @@ private const val MAX_PREVIEW_SUBTASKS = 3
 
 @Suppress("LongMethod")
 @Composable
-fun TasksPrompts(store: TasksStore) {
+fun TasksPrompts(store: TasksStore, onDeleteParentConfirmed: ((String) -> Unit)? = null) {
     val active by store.prompt.collectAsStateWithLifecycle()
     val data by store.data.collectAsStateWithLifecycle()
 
@@ -76,8 +76,14 @@ fun TasksPrompts(store: TasksStore) {
                     title = task.title,
                     subtaskCount = count,
                     onDismiss = { dismissIfUnchanged(prompt) },
-                    onDeleteAll = { store.launchAction { deleteParent(task.id, keepSubtasks = false) } },
-                    onKeepSubtasks = { store.launchAction { deleteParent(task.id, keepSubtasks = true) } }
+                    onDeleteAll = {
+                        onDeleteParentConfirmed?.invoke(task.id)
+                        store.launchAction { deleteParent(task.id, keepSubtasks = false) }
+                    },
+                    onKeepSubtasks = {
+                        onDeleteParentConfirmed?.invoke(task.id)
+                        store.launchAction { deleteParent(task.id, keepSubtasks = true) }
+                    }
                 )
             }
         }

@@ -6,6 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,9 +30,13 @@ import com.memrynote.app.features.tasks.store.TaskDraft
 import com.memrynote.app.features.tasks.store.TasksStore
 import com.memrynote.app.features.tasks.store.addSubtask
 import com.memrynote.app.features.tasks.store.createTask
+import com.memrynote.app.features.tasks.store.requestComplete
+import com.memrynote.app.features.tasks.store.setShowsCompleted
 import com.memrynote.app.features.tasks.store.subtasks
 import com.memrynote.app.testing.ScratchVault
+import com.memrynote.core.TaskChange
 import com.memrynote.core.Tasks
+import com.memrynote.core.TasksInterface
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -62,8 +69,8 @@ class TasksUiTest {
         tasksCore?.close()
     }
 
-    private fun buildStore(): TasksStore {
-        val core = scratch.vault.tasks(scratch.secureStore).also { tasksCore = it }
+    private fun buildStore(coreOverride: TasksInterface? = null): TasksStore {
+        val core = coreOverride ?: scratch.vault.tasks(scratch.secureStore).also { tasksCore = it }
         val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { scope = it }
         val store =
             TasksStore(
@@ -231,5 +238,186 @@ class TasksUiTest {
             "Expected Wednesday cell to move right under Sunday-first ($sundayStartLeft > $mondayStartLeft)",
             sundayStartLeft > mondayStartLeft
         )
+    }
+
+    @Test
+    fun uncheckingShowCompletedHidesDoneSectionImmediately() {
+        val store = buildStore()
+        runBlocking {
+            val id = store.createTask(TaskDraft(title = "Completed item"))!!
+            store.requestComplete(store.data.value.items[id]!!)
+        }
+
+        compose.setContent {
+            MemryTheme {
+                TaskListScreen(
+                    store = store,
+                    externalComposerRequest = null,
+                    onExternalComposerConsumed = {},
+                    onOpenTask = {},
+                    onOpenBranch = {},
+                    onOpenPathTask = { _, _ -> }
+                )
+            }
+        }
+
+        compose.onNodeWithTag("tasks.group.done").assertIsDisplayed()
+        compose.runOnUiThread { store.setShowsCompleted(false) }
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            compose.onAllNodesWithTag("tasks.group.done").fetchSemanticsNodes().isEmpty()
+        }
+        compose.runOnUiThread { store.setShowsCompleted(true) }
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            compose.onAllNodesWithTag("tasks.group.done").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun localDeleteFromDetailPopsOnceAndRemoteDeleteShowsMissingState() {
+        val store = buildStore()
+        val localId = runBlocking { store.createTask(TaskDraft(title = "Delete locally"))!! }
+        val remoteId = runBlocking { store.createTask(TaskDraft(title = "Deleted remotely"))!! }
+        var currentTaskId by mutableStateOf<String?>(localId)
+        var backCount = 0
+
+        compose.setContent {
+            MemryTheme {
+                val activeId = currentTaskId
+                if (activeId != null) {
+                    TaskDetailScreen(
+                        taskId = activeId,
+                        store = store,
+                        onBack = {
+                            backCount += 1
+                            currentTaskId = null
+                        },
+                        onOpenTask = {},
+                        onOpenNote = {},
+                        onOpenJournalDay = null
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithTag("tasks.detail.more").performClick()
+        compose.onNodeWithTag("tasks.detail.menu.delete").performClick()
+        compose.onNodeWithTag("tasks.detail.delete.confirm").performClick()
+        compose.waitUntil(timeoutMillis = 5_000L) { currentTaskId == null }
+        compose.waitForIdle()
+        assertEquals(1, backCount)
+
+        // Open remoteId and delete it behind the screen's back — must show missing state, not pop.
+        compose.runOnUiThread { currentTaskId = remoteId }
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            compose.onAllNodesWithTag("tasks.detail.title").fetchSemanticsNodes().isNotEmpty()
+        }
+        runBlocking {
+            tasksCore!!.delete(remoteId, promoteSubtasks = false)
+            store.refresh()
+        }
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            compose.onAllNodesWithTag("tasks.detail.missing").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("tasks.detail.missing").assertIsDisplayed()
+        assertEquals(1, backCount)
+    }
+
+    @Test
+    fun failedDescriptionWriteRetainsDraftAcrossReloadAndRetriesCleanly() {
+        val realCore = scratch.vault.tasks(scratch.secureStore).also { tasksCore = it }
+        var shouldFail = true
+        val flakyCore =
+            object : TasksInterface by realCore {
+                override fun setDescription(id: String, description: String?): TaskChange {
+                    if (shouldFail) error("transient write failure")
+                    return realCore.setDescription(id, description)
+                }
+            }
+        val store = buildStore(coreOverride = flakyCore)
+        val taskId = runBlocking { store.createTask(TaskDraft(title = "Description retry"))!! }
+
+        compose.setContent {
+            MemryTheme {
+                TaskDetailScreen(
+                    taskId = taskId,
+                    store = store,
+                    onBack = {},
+                    onOpenTask = {},
+                    onOpenNote = {},
+                    onOpenJournalDay = null
+                )
+            }
+        }
+
+        compose.onNodeWithTag("tasks.detail.description.preview").performClick()
+        compose.onNodeWithTag("tasks.detail.description.field").performTextInput("Draft body kept")
+        compose.onNodeWithTag("tasks.detail.description.done").performClick()
+        compose.waitUntil(timeoutMillis = 5_000L) { store.failure.value != null }
+
+        // Reload from core (which still has null description): draft must stay visible.
+        runBlocking { store.refresh() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("tasks.detail.description.preview").assertTextContains("Draft body kept")
+
+        // Retry after failure clears: opening and pressing Done commits cleanly.
+        shouldFail = false
+        compose.onNodeWithTag("tasks.detail.description.edit").performClick()
+        compose.onNodeWithTag("tasks.detail.description.done").performClick()
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            store.data.value.items[taskId]?.description == "Draft body kept"
+        }
+    }
+
+    @Test
+    fun openComposerAndDetailDraftSurviveStateRestoration() {
+        val store = buildStore()
+        val taskId = runBlocking { store.createTask(TaskDraft(title = "Rotate target"))!! }
+        val restoration = StateRestorationTester(compose)
+        var showDetail by mutableStateOf(false)
+
+        restoration.setContent {
+            MemryTheme {
+                if (showDetail) {
+                    TaskDetailScreen(
+                        taskId = taskId,
+                        store = store,
+                        onBack = {},
+                        onOpenTask = {},
+                        onOpenNote = {},
+                        onOpenJournalDay = null
+                    )
+                } else {
+                    TaskListScreen(
+                        store = store,
+                        externalComposerRequest = null,
+                        onExternalComposerConsumed = {},
+                        onOpenTask = {},
+                        onOpenBranch = {},
+                        onOpenPathTask = { _, _ -> }
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithTag("tasks.addButton").performClick()
+        compose.onNodeWithTag("tasks.addTask.title").performTextInput("Survives rotation")
+        compose.onNodeWithTag("tasks.addTask.notes").performTextInput("Composer notes")
+
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("tasks.addTask.sheet").assertIsDisplayed()
+        compose.onNodeWithTag("tasks.addTask.title").assertTextContains("Survives rotation")
+        compose.onNodeWithTag("tasks.addTask.notes").assertTextContains("Composer notes")
+
+        // Switch to detail screen, start editing description, and restore state.
+        compose.runOnUiThread { showDetail = true }
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            compose.onAllNodesWithTag("tasks.detail.description.preview").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("tasks.detail.description.preview").performClick()
+        compose.onNodeWithTag("tasks.detail.description.field").performTextInput("Surviving desc")
+
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("tasks.detail.description.field").assertIsDisplayed()
+        compose.onNodeWithTag("tasks.detail.description.field").assertTextContains("Surviving desc")
     }
 }

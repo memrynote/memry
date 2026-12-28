@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
@@ -66,9 +67,14 @@ fun TaskDetailFooter(task: TaskItem, store: TasksStore, modifier: Modifier = Mod
 
 @Suppress("LongMethod")
 @Composable
-fun TaskDetailMenu(task: TaskItem, store: TasksStore, onDeleted: () -> Unit, modifier: Modifier = Modifier) {
+fun TaskDetailMenu(
+    task: TaskItem,
+    store: TasksStore,
+    onDeleteRequested: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
     var expanded by remember { mutableStateOf(false) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showDeleteConfirm by rememberSaveable(task.id) { mutableStateOf(false) }
     val canMoveUnder = task.parentId != null || store.rowCanBecomeSubtask(task)
 
     Box(modifier = modifier) {
@@ -174,10 +180,11 @@ fun TaskDetailMenu(task: TaskItem, store: TasksStore, onDeleted: () -> Unit, mod
                 TextButton(
                     onClick = {
                         showDeleteConfirm = false
+                        onDeleteRequested(true)
                         store.launchAction {
                             requestDelete(task)
-                            if (data.value.items[task.id] == null) {
-                                onDeleted()
+                            if (data.value.items[task.id] != null) {
+                                onDeleteRequested(false)
                             }
                         }
                     },

@@ -80,11 +80,13 @@ suspend fun TasksStore.detailSetRepeat(task: TaskItem, rule: RepeatRule?, repeat
     perform(null) { it.setRepeat(id = id, rule = rule, repeatFrom = repeatFrom) }
 }
 
-suspend fun TasksStore.detailSetDescription(taskId: String, text: String) {
-    val task = data.value.items[taskId] ?: return
-    if (text == task.description.orEmpty()) return
-    val value = text.ifEmpty { null }
-    perform(null) { it.setDescription(id = taskId, description = value) }
+suspend fun TasksStore.detailSetDescription(taskId: String, text: String): Boolean {
+    val task = data.value.items[taskId]
+    return when {
+        task == null -> false
+        text == task.description.orEmpty() -> true
+        else -> perform(null) { it.setDescription(id = taskId, description = text.ifEmpty { null }) } != null
+    }
 }
 
 suspend fun TasksStore.detailUnarchive(task: TaskItem) {

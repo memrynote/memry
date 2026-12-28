@@ -29,6 +29,10 @@ import com.memrynote.app.design.FilterField
 import com.memrynote.app.design.MemryIcons
 import com.memrynote.app.design.MemrySheet
 import com.memrynote.app.design.Tokens
+import com.memrynote.app.features.tasks.dates.TaskDateSheet
+import com.memrynote.app.features.tasks.dates.TaskWhenDraft
+import com.memrynote.app.features.tasks.dates.TaskWhenSheet
+import com.memrynote.app.features.tasks.dates.TaskWhenTarget
 import com.memrynote.app.features.tasks.store.TasksStore
 import com.memrynote.app.features.tasks.store.parentCandidates
 import com.memrynote.app.features.tasks.ui.TaskProjectDot
@@ -197,5 +201,90 @@ private fun ComposerParentRow(
         if (selected) {
             Icon(MemryIcons.check, contentDescription = null, tint = Tokens.Text.primary.color)
         }
+    }
+}
+
+@Suppress("LongParameterList", "LongMethod")
+@Composable
+internal fun TaskComposerOverlays(
+    store: TasksStore,
+    values: TaskComposerValues,
+    draft: TaskComposerDraft,
+    onDraftChange: (TaskComposerDraft) -> Unit,
+    showWhenSheet: Boolean,
+    onDismissWhenSheet: () -> Unit,
+    showStartSheet: Boolean,
+    onDismissStartSheet: () -> Unit,
+    showParentPicker: Boolean,
+    onDismissParentPicker: () -> Unit,
+    showHelpSheet: Boolean,
+    onDismissHelpSheet: () -> Unit
+) {
+    if (showWhenSheet) {
+        val initial =
+            TaskWhenDraft(
+                date = values.dueDate,
+                time = values.dueTime,
+                startDate = values.startDate,
+                rule = values.rule,
+                repeatFrom = values.repeatFrom
+            )
+        TaskWhenSheet(
+            store = store,
+            target = TaskWhenTarget.Draft(initial),
+            onDismiss = onDismissWhenSheet,
+            onCommitDraft = { next, _ ->
+                onDraftChange(
+                    draft.copy(
+                        due =
+                            if (next.date == null) {
+                                TaskComposerDraft.Due.Cleared
+                            } else {
+                                TaskComposerDraft.Due.Set(next.date, next.time)
+                            },
+                        startDate = next.startDate,
+                        rule =
+                            if (next.rule == null) {
+                                TaskComposerDraft.Rule.Cleared
+                            } else {
+                                TaskComposerDraft.Rule.Set(next.rule, next.repeatFrom)
+                            }
+                    )
+                )
+            }
+        )
+    }
+
+    if (showStartSheet) {
+        TaskDateSheet(
+            title = stringResource(R.string.tasks_detail_field_start_date),
+            date = values.startDate,
+            time = null,
+            allowsTime = false,
+            store = store,
+            onDismiss = onDismissStartSheet,
+            onCommit = { picked, _ -> onDraftChange(draft.copy(startDate = picked)) }
+        )
+    }
+
+    if (showParentPicker) {
+        TaskComposerParentPicker(
+            store = store,
+            currentProjectId = values.projectId,
+            selectedParentId = values.parentId,
+            onSelect = { parent ->
+                onDraftChange(
+                    draft.copy(
+                        parentId = parent?.id,
+                        projectId = parent?.projectId ?: draft.projectId
+                    )
+                )
+            },
+            onDismiss = onDismissParentPicker
+        )
+    }
+
+    if (showHelpSheet) {
+        QuickAddHelpSheet(onDismiss = onDismissHelpSheet)
     }
 }

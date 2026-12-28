@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,15 +36,12 @@ import com.memrynote.app.design.ErrorNotice
 import com.memrynote.app.design.MemryIcons
 import com.memrynote.app.design.MemrySheet
 import com.memrynote.app.design.Tokens
-import com.memrynote.app.features.tasks.dates.TaskDateSheet
-import com.memrynote.app.features.tasks.dates.TaskWhenDraft
-import com.memrynote.app.features.tasks.dates.TaskWhenSheet
-import com.memrynote.app.features.tasks.dates.TaskWhenTarget
 import com.memrynote.app.features.tasks.store.QuickAddPicks
 import com.memrynote.app.features.tasks.store.TasksStore
 import com.memrynote.app.features.tasks.store.defaultDueDate
 import com.memrynote.app.features.tasks.store.noteSuggestions
 import com.memrynote.app.features.tasks.store.parseQuickAdd
+import com.memrynote.app.features.tasks.store.pickedProjectIdInText
 import com.memrynote.app.features.tasks.store.resolveProjectId
 import com.memrynote.app.features.tasks.ui.TaskStatusIcon
 import com.memrynote.core.QuickAddParse
@@ -63,19 +61,23 @@ fun TaskComposerSheet(
     onTextChanged: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var titleField by remember(request.id) {
+    var titleField by rememberSaveable(request.id, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(text = initialText, selection = TextRange(initialText.length)))
     }
-    var draft by remember(request.id) { mutableStateOf(TaskComposerDraft()) }
-    var picks by remember(request.id) { mutableStateOf(QuickAddPicks()) }
+    var draft by rememberSaveable(request.id, stateSaver = TaskComposerDraft.Saver) {
+        mutableStateOf(TaskComposerDraft())
+    }
+    var picks by rememberSaveable(request.id, stateSaver = QuickAddPicksSaver) {
+        mutableStateOf(QuickAddPicks())
+    }
     var parse by remember(request.id) { mutableStateOf<QuickAddParse?>(null) }
     var noteMatches by remember(request.id) { mutableStateOf<List<RelatedItemRecord>>(emptyList()) }
     var submitting by remember(request.id) { mutableStateOf(false) }
 
-    var showWhenSheet by remember { mutableStateOf(false) }
-    var showStartSheet by remember { mutableStateOf(false) }
-    var showParentPicker by remember { mutableStateOf(false) }
-    var showHelpSheet by remember { mutableStateOf(false) }
+    var showWhenSheet by rememberSaveable(request.id) { mutableStateOf(false) }
+    var showStartSheet by rememberSaveable(request.id) { mutableStateOf(false) }
+    var showParentPicker by rememberSaveable(request.id) { mutableStateOf(false) }
+    var showHelpSheet by rememberSaveable(request.id) { mutableStateOf(false) }
 
     val focusRequester = remember { FocusRequester() }
     val failure by store.failure.collectAsStateWithLifecycle()
@@ -114,15 +116,17 @@ fun TaskComposerSheet(
         }
     }
 
-    val values =
-        TaskComposerValues.resolve(
-            text = titleField.text,
-            parse = parse,
-            draft = draft,
-            request = request,
-            fallbackDue = store.defaultDueDate(),
-            resolveProject = { parsedProject, preferred -> store.resolveProjectId(parsedProject, preferred) }
-        )
+    val pickedProject = remember(titleField.text, picks) { pickedProjectIdInText(titleField.text, picks) }
+    val values = TaskComposerValues.resolve(
+        text = titleField.text,
+        parse = parse,
+        draft = draft,
+        request = request,
+        fallbackDue = store.defaultDueDate(),
+        resolveProject = { parsedProject, preferred ->
+            store.resolveProjectId(pickedProject ?: parsedProject, preferred)
+        }
+    )
 
     val suggestions = buildQuickAddOptions(store = store, trigger = trigger, noteMatches = noteMatches)
 
@@ -166,15 +170,17 @@ fun TaskComposerSheet(
         submitting = true
         store.launchAction {
             val freshParse = parseQuickAdd(rawText)
-            val resolved =
-                TaskComposerValues.resolve(
-                    text = rawText,
-                    parse = freshParse,
-                    draft = currentDraft,
-                    request = request,
-                    fallbackDue = defaultDueDate(),
-                    resolveProject = { parsedProject, preferred -> resolveProjectId(parsedProject, preferred) }
-                )
+            val submitPickedProject = pickedProjectIdInText(rawText, currentPicks)
+            val resolved = TaskComposerValues.resolve(
+                text = rawText,
+                parse = freshParse,
+                draft = currentDraft,
+                request = request,
+                fallbackDue = defaultDueDate(),
+                resolveProject = { parsedProject, preferred ->
+                    resolveProjectId(submitPickedProject ?: parsedProject, preferred)
+                }
+            )
             val created =
                 createComposedTask(
                     values = resolved,
@@ -325,69 +331,18 @@ fun TaskComposerSheet(
         }
     }
 
-    if (showWhenSheet) {
-        val initial =
-            TaskWhenDraft(
-                date = values.dueDate,
-                time = values.dueTime,
-                startDate = values.startDate,
-                rule = values.rule,
-                repeatFrom = values.repeatFrom
-            )
-        TaskWhenSheet(
-            store = store,
-            target = TaskWhenTarget.Draft(initial),
-            onDismiss = { showWhenSheet = false },
-            onCommitDraft = { next, _ ->
-                draft =
-                    draft.copy(
-                        due =
-                            if (next.date == null) {
-                                TaskComposerDraft.Due.Cleared
-                            } else {
-                                TaskComposerDraft.Due.Set(next.date, next.time)
-                            },
-                        startDate = next.startDate,
-                        rule =
-                            if (next.rule == null) {
-                                TaskComposerDraft.Rule.Cleared
-                            } else {
-                                TaskComposerDraft.Rule.Set(next.rule, next.repeatFrom)
-                            }
-                    )
-            }
-        )
-    }
-
-    if (showStartSheet) {
-        TaskDateSheet(
-            title = stringResource(R.string.tasks_detail_field_start_date),
-            date = values.startDate,
-            time = null,
-            allowsTime = false,
-            store = store,
-            onDismiss = { showStartSheet = false },
-            onCommit = { picked, _ -> draft = draft.copy(startDate = picked) }
-        )
-    }
-
-    if (showParentPicker) {
-        TaskComposerParentPicker(
-            store = store,
-            currentProjectId = values.projectId,
-            selectedParentId = values.parentId,
-            onSelect = { parent ->
-                draft =
-                    draft.copy(
-                        parentId = parent?.id,
-                        projectId = parent?.projectId ?: draft.projectId
-                    )
-            },
-            onDismiss = { showParentPicker = false }
-        )
-    }
-
-    if (showHelpSheet) {
-        QuickAddHelpSheet(onDismiss = { showHelpSheet = false })
-    }
+    TaskComposerOverlays(
+        store = store,
+        values = values,
+        draft = draft,
+        onDraftChange = { draft = it },
+        showWhenSheet = showWhenSheet,
+        onDismissWhenSheet = { showWhenSheet = false },
+        showStartSheet = showStartSheet,
+        onDismissStartSheet = { showStartSheet = false },
+        showParentPicker = showParentPicker,
+        onDismissParentPicker = { showParentPicker = false },
+        showHelpSheet = showHelpSheet,
+        onDismissHelpSheet = { showHelpSheet = false }
+    )
 }

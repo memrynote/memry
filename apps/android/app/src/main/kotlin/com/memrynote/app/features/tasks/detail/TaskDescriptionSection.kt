@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,16 +47,17 @@ import kotlinx.coroutines.delay
 private const val DESCRIPTION_DEBOUNCE_MS = 500L
 private val DESCRIPTION_MIN_EDITOR_HEIGHT = 80.dp
 
-@Suppress("LongMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun TaskDescriptionSection(task: TaskItem, store: TasksStore, modifier: Modifier = Modifier) {
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
-    val commits = remember(task.id) { DraftCommits() }
+    val commits = rememberSaveable(task.id, saver = DraftCommits.Saver) { DraftCommits() }
     val stored = task.description.orEmpty()
-    val textState = remember(task.id) { mutableStateOf(stored) }
+    val textState = rememberSaveable(task.id) { mutableStateOf(stored) }
     var text by textState
-    var editing by remember(task.id) { mutableStateOf(false) }
+    var editing by rememberSaveable(task.id) { mutableStateOf(false) }
+    var wasFocused by remember(task.id, editing) { mutableStateOf(false) }
     val latestStored by rememberUpdatedState(stored)
 
     LaunchedEffect(task.id, stored) {
@@ -73,18 +75,28 @@ fun TaskDescriptionSection(task: TaskItem, store: TasksStore, modifier: Modifier
         if (!editing) return@LaunchedEffect
         if (text == latestStored) return@LaunchedEffect
         delay(DESCRIPTION_DEBOUNCE_MS)
-        val snapshot = text
+        val snapshot = textState.value
+        if (snapshot == latestStored) return@LaunchedEffect
         store.launchAction {
-            detailSetDescription(task.id, snapshot)
+            val saved = detailSetDescription(task.id, snapshot)
+            if (saved) {
+                commits.rebase(snapshot)
+            } else {
+                val currentStored = data.value.items[task.id]?.description.orEmpty()
+                commits.onWriteFailed(attempted = snapshot, stored = currentStored)
+            }
         }
-        commits.rebase(snapshot)
     }
 
     fun flush() {
         val draft = commits.take(draft = textState.value, explicit = true) ?: return
         if (draft == latestStored) return
         store.launchAction {
-            detailSetDescription(task.id, draft)
+            val saved = detailSetDescription(task.id, draft)
+            if (!saved) {
+                val currentStored = data.value.items[task.id]?.description.orEmpty()
+                commits.onWriteFailed(attempted = draft, stored = currentStored)
+            }
         }
     }
 
@@ -173,7 +185,10 @@ fun TaskDescriptionSection(task: TaskItem, store: TasksStore, modifier: Modifier
                             .heightIn(min = DESCRIPTION_MIN_EDITOR_HEIGHT)
                             .focusRequester(focusRequester)
                             .onFocusChanged { state ->
-                                if (!state.isFocused && editing) {
+                                if (state.isFocused) {
+                                    wasFocused = true
+                                } else if (wasFocused && editing) {
+                                    wasFocused = false
                                     flush()
                                     editing = false
                                 }

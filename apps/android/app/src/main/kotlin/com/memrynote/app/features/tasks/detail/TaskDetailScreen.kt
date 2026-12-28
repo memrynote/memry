@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,11 +80,11 @@ fun TaskDetailScreen(
     }
 
     val task = data.items[taskId]
-    var hadTask by remember(taskId) { mutableStateOf(false) }
-    LaunchedEffect(task != null) {
-        if (task != null) {
-            hadTask = true
-        } else if (hadTask && loadFinished) {
+    var deleteRequested by rememberSaveable(taskId) { mutableStateOf(false) }
+    var popped by rememberSaveable(taskId) { mutableStateOf(false) }
+    LaunchedEffect(task == null, deleteRequested) {
+        if (task == null && deleteRequested && !popped) {
+            popped = true
             onBack()
         }
     }
@@ -91,10 +92,10 @@ fun TaskDetailScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     TasksToastEffect(store = store, hostState = snackbarHostState)
 
-    var showStartDate by remember { mutableStateOf(false) }
-    var showWhenSheet by remember { mutableStateOf(false) }
-    var showTagsSheet by remember { mutableStateOf(false) }
-    var showRelatedPicker by remember { mutableStateOf(false) }
+    var showStartDate by rememberSaveable(taskId) { mutableStateOf(false) }
+    var showWhenSheet by rememberSaveable(taskId) { mutableStateOf(false) }
+    var showTagsSheet by rememberSaveable(taskId) { mutableStateOf(false) }
+    var showRelatedPicker by rememberSaveable(taskId) { mutableStateOf(false) }
 
     Scaffold(
         modifier =
@@ -132,7 +133,11 @@ fun TaskDetailScreen(
                 },
                 actions = {
                     if (task != null) {
-                        TaskDetailMenu(task = task, store = store, onDeleted = onBack)
+                        TaskDetailMenu(
+                            task = task,
+                            store = store,
+                            onDeleteRequested = { deleteRequested = it }
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Tokens.Canvas.background.color)
@@ -214,7 +219,14 @@ fun TaskDetailScreen(
         }
     }
 
-    TasksPrompts(store = store)
+    TasksPrompts(
+        store = store,
+        onDeleteParentConfirmed = { id ->
+            if (id == taskId) {
+                deleteRequested = true
+            }
+        }
+    )
 }
 
 @Suppress("LongParameterList", "LongMethod")

@@ -109,17 +109,19 @@ object TaskListRules {
                 )
             }
         }
-        val done = rowIds(result.doneIds, view.tab, items)
-        if (done.isNotEmpty()) {
-            out.add(
-                TaskListLayoutSection(
-                    id = "done",
-                    kind = TaskListSection.Kind.DONE,
-                    title = UiText.Resource(R.string.tasks_group_completed),
-                    color = null,
-                    ids = done
+        if (view.showsCompleted) {
+            val done = rowIds(result.doneIds, view.tab, items)
+            if (done.isNotEmpty()) {
+                out.add(
+                    TaskListLayoutSection(
+                        id = "done",
+                        kind = TaskListSection.Kind.DONE,
+                        title = UiText.Resource(R.string.tasks_group_completed),
+                        color = null,
+                        ids = done
+                    )
                 )
-            )
+            }
         }
         return out
     }

@@ -75,6 +75,8 @@ class TasksStore(
 
     private var lastQueriedDay: String? = null
     private var lastQueriedZone: ZoneId? = null
+    private val loadLock = Any()
+    private var activeLoadJob: Job? = null
 
     init {
         if (sync != null) {
@@ -103,19 +105,31 @@ class TasksStore(
     fun launchAction(block: suspend TasksStore.() -> Unit): Job = scope.launch { block() }
 
     suspend fun loadIfNeeded() {
-        if (!_hasLoaded.value && !_isLoading.value) {
-            load()
+        if (_hasLoaded.value) return
+        val existing = synchronized(loadLock) { activeLoadJob?.takeIf { it.isActive } }
+        if (existing != null) {
+            existing.join()
+            if (_hasLoaded.value) return
         }
+        load()
+    }
+
+    suspend fun load() {
+        val job =
+            synchronized(loadLock) {
+                activeLoadJob?.takeIf { it.isActive }
+                    ?: scope.launch { performLoad() }.also { activeLoadJob = it }
+            }
+        job.join()
     }
 
     @Suppress("TooGenericExceptionCaught")
-    suspend fun load() {
+    private suspend fun performLoad() {
         _isLoading.value = true
         try {
             if (!viewStateHydrated && storage != null) {
                 viewStateHydrated = true
-                val saved = storage.read(vaultId)
-                if (saved != null) {
+                storage.read(vaultId)?.let { saved ->
                     _view.value = saved
                     restoredState = true
                 }
@@ -124,11 +138,10 @@ class TasksStore(
             val query = TaskListRules.query(_view.value, now = now, weekStartsOn = weekStartsOn.value)
             var snapshot = executor.run { core.snapshot(query) }
             if (snapshot.projects.none { it.isInbox }) {
-                snapshot =
-                    executor.run {
-                        core.ensureInbox()
-                        core.snapshot(query)
-                    }
+                snapshot = executor.run {
+                    core.ensureInbox()
+                    core.snapshot(query)
+                }
             }
             applySnapshot(snapshot, now)
             _failure.value = null
@@ -327,32 +340,22 @@ class TasksStore(
     }
 
     private fun applySnapshot(snapshot: TasksPageSnapshot, now: ZonedDateTime) {
-        val itemsById = LinkedHashMap<String, TaskItem>(snapshot.tasks.size)
-        for (task in snapshot.tasks) {
-            itemsById.putIfAbsent(task.id, task)
-        }
-        val projectsById = LinkedHashMap<String, ProjectItem>(snapshot.projects.size)
-        for (project in snapshot.projects) {
-            projectsById.putIfAbsent(project.id, project)
-        }
-        val treeById = LinkedHashMap<String, TaskTreeEntry>(snapshot.tree.size)
-        for (entry in snapshot.tree) {
-            treeById.putIfAbsent(entry.id, entry)
-        }
+        val itemsById = snapshot.tasks.associateByTo(LinkedHashMap(snapshot.tasks.size)) { it.id }
+        val projectsById = snapshot.projects.associateByTo(LinkedHashMap(snapshot.projects.size)) { it.id }
+        val treeById = snapshot.tree.associateByTo(LinkedHashMap(snapshot.tree.size)) { it.id }
         lastQueriedDay = TaskDates.key(now)
         lastQueriedZone = now.zone
-        _data.value =
-            TasksData(
-                items = itemsById,
-                ordered = snapshot.tasks,
-                projects = snapshot.projects,
-                projectsById = projectsById,
-                savedFilters = snapshot.savedFilters,
-                settings = snapshot.settings,
-                result = snapshot.view,
-                tree = treeById,
-                version = _data.value.version + 1L
-            )
+        _data.value = TasksData(
+            items = itemsById,
+            ordered = snapshot.tasks,
+            projects = snapshot.projects,
+            projectsById = projectsById,
+            savedFilters = snapshot.savedFilters,
+            settings = snapshot.settings,
+            result = snapshot.view,
+            tree = treeById,
+            version = _data.value.version + 1L
+        )
     }
 
     companion object {

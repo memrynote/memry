@@ -16,8 +16,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,8 +83,8 @@ fun TaskDetailHeader(task: TaskItem, store: TasksStore, modifier: Modifier = Mod
 @Composable
 private fun TaskDetailTitleField(task: TaskItem, store: TasksStore, modifier: Modifier = Modifier) {
     val focusManager = LocalFocusManager.current
-    val commits = remember(task.id) { DraftCommits() }
-    val textState = remember(task.id) { mutableStateOf(task.title) }
+    val commits = rememberSaveable(task.id, saver = DraftCommits.Saver) { DraftCommits() }
+    val textState = rememberSaveable(task.id) { mutableStateOf(task.title) }
     var text by textState
     val latestTask by rememberUpdatedState(task)
 

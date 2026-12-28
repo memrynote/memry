@@ -14,6 +14,7 @@ import com.memrynote.app.features.tasks.dates.TaskWhenCommit
 import com.memrynote.app.features.tasks.dates.TaskWhenDraft
 import com.memrynote.app.features.tasks.store.QuickAddPicks
 import com.memrynote.app.features.tasks.store.TaskDraft
+import com.memrynote.app.features.tasks.store.TaskListSection
 import com.memrynote.app.features.tasks.store.TaskRescheduleOption
 import com.memrynote.app.features.tasks.store.TasksPrompt
 import com.memrynote.app.features.tasks.store.TasksStore
@@ -35,14 +36,18 @@ import com.memrynote.app.features.tasks.store.detailRemoveRelated
 import com.memrynote.app.features.tasks.store.detailRemoveTag
 import com.memrynote.app.features.tasks.store.detailRename
 import com.memrynote.app.features.tasks.store.detailSearchRelated
+import com.memrynote.app.features.tasks.store.detailSetDescription
 import com.memrynote.app.features.tasks.store.detailSetDue
 import com.memrynote.app.features.tasks.store.detailSetPriority
+import com.memrynote.app.features.tasks.store.ensureTaskLoaded
 import com.memrynote.app.features.tasks.store.indent
+import com.memrynote.app.features.tasks.store.listSections
 import com.memrynote.app.features.tasks.store.listSubtitleParts
 import com.memrynote.app.features.tasks.store.makeSubtask
 import com.memrynote.app.features.tasks.store.moveUnder
 import com.memrynote.app.features.tasks.store.moveUnderPlaces
 import com.memrynote.app.features.tasks.store.openProjectScopeLink
+import com.memrynote.app.features.tasks.store.openSavedFilterLink
 import com.memrynote.app.features.tasks.store.openTabLink
 import com.memrynote.app.features.tasks.store.outdent
 import com.memrynote.app.features.tasks.store.parseQuickAdd
@@ -55,21 +60,26 @@ import com.memrynote.app.features.tasks.store.rowReschedule
 import com.memrynote.app.features.tasks.store.selectTab
 import com.memrynote.app.features.tasks.store.setDueForAllSubtasks
 import com.memrynote.app.features.tasks.store.setPriorityForAllSubtasks
+import com.memrynote.app.features.tasks.store.setShowsCompleted
 import com.memrynote.app.features.tasks.store.subtasks
 import com.memrynote.app.testing.ScratchVault
 import com.memrynote.core.ProjectDraft
 import com.memrynote.core.Tasks
+import com.memrynote.core.TasksInterface
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Locale
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -345,5 +355,138 @@ class TasksStoreDeviceTest {
         store.openTabLink(TasksTab.TOMORROW)
         assertEquals(TasksTab.TOMORROW, store.view.value.tab)
         assertNull(store.view.value.projectId)
+    }
+
+    @Test
+    fun loadIfNeededAwaitsInFlightLoadBeforeColdDeepLinkAndEnsureTaskLoaded() = runTest {
+        val core = scratch.vault.tasks(scratch.secureStore)
+        core.ensureInbox()
+        val inboxId = core.projects(includeArchived = false).first { it.isInbox }.id
+        val created = core.create(TaskDraft(title = "Cold task", projectId = inboxId).toInput(inboxId)).created.first()
+        val filterId =
+            core.createSavedFilter(
+                name = "High only",
+                configJson = """{"filters":{"priorities":["high"]}}""",
+                expressionJson = null
+            )
+
+        val readStarted = CompletableDeferred<Unit>()
+        val releaseRead = CompletableDeferred<Unit>()
+        val gatedStorage =
+            object : TasksViewStateStorage {
+                override suspend fun read(vaultId: String): TasksViewState {
+                    readStarted.complete(Unit)
+                    releaseRead.await()
+                    return TasksViewState(tab = TasksTab.ALL)
+                }
+
+                override suspend fun write(vaultId: String, state: TasksViewState) = Unit
+            }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val store =
+            TasksStore(
+                core = core,
+                executor = CoreExecutor(),
+                sync = null,
+                storage = gatedStorage,
+                vaultId = ScratchVault.VAULT_ID,
+                scope = scope,
+                mapping = ::testMapping,
+                clock = { ZonedDateTime.of(2026, 1, 14, 12, 0, 0, 0, ZoneId.of("UTC")) }
+            )
+        try {
+            val initialLoad = launch { store.load() }
+            readStarted.await()
+
+            val linkJob = async {
+                store.loadIfNeeded()
+                store.openTabLink(TasksTab.TOMORROW)
+                store.view.value.tab
+            }
+            val ensureJob = async {
+                store.ensureTaskLoaded(created)
+                store.data.value.items[created]?.title
+            }
+            val filterJob = async {
+                store.loadIfNeeded()
+                store.data.value.savedFilters.any { it.id == filterId }
+            }
+
+            assertFalse(linkJob.isCompleted)
+            assertFalse(ensureJob.isCompleted)
+            releaseRead.complete(Unit)
+
+            initialLoad.join()
+            assertEquals(TasksTab.TOMORROW, linkJob.await())
+            assertEquals("Cold task", ensureJob.await())
+            assertTrue(filterJob.await())
+            store.openSavedFilterLink(filterId)
+            assertEquals(listOf("high"), store.view.value.filters.priorities)
+        } finally {
+            scope.cancel()
+            core.close()
+        }
+    }
+
+    @Test
+    fun showCompletedPersistsAcrossReloadAndDescriptionWriteReturnsResult() = runTest {
+        val core = scratch.vault.tasks(scratch.secureStore)
+        var failDescription = true
+        val wrapped =
+            object : TasksInterface by core {
+                override fun setDescription(id: String, description: String?): com.memrynote.core.TaskChange {
+                    if (failDescription) error("simulated disk failure")
+                    return core.setDescription(id, description)
+                }
+            }
+        val storage = MemoryStorage()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val store =
+            TasksStore(
+                core = wrapped,
+                executor = CoreExecutor(),
+                sync = null,
+                storage = storage,
+                vaultId = ScratchVault.VAULT_ID,
+                scope = scope,
+                mapping = ::testMapping,
+                clock = { ZonedDateTime.of(2026, 1, 14, 12, 0, 0, 0, ZoneId.of("UTC")) }
+            )
+        try {
+            store.load()
+            val id = store.createTask(TaskDraft(title = "Done item"))!!
+            store.requestComplete(store.data.value.items[id]!!)
+            assertTrue(store.listSections().any { it.kind == TaskListSection.Kind.DONE })
+
+            store.setShowsCompleted(false)
+            assertFalse(store.listSections().any { it.kind == TaskListSection.Kind.DONE })
+
+            // Failed description write returns false; retry succeeds and returns true.
+            assertFalse(store.detailSetDescription(id, "Unsaved body"))
+            assertNull(store.data.value.items[id]?.description)
+            failDescription = false
+            assertTrue(store.detailSetDescription(id, "Saved body"))
+            assertEquals("Saved body", store.data.value.items[id]?.description)
+
+            // Reload from storage keeps hidesCompleted persisted.
+            val reloaded =
+                TasksStore.create(
+                    core = core,
+                    executor = CoreExecutor(),
+                    sync = null,
+                    storage = storage,
+                    vaultId = ScratchVault.VAULT_ID,
+                    scope = scope,
+                    mapping = ::testMapping,
+                    clock = { ZonedDateTime.of(2026, 1, 14, 12, 0, 0, 0, ZoneId.of("UTC")) }
+                )
+            reloaded.load()
+            assertFalse(reloaded.view.value.showsCompleted)
+            assertFalse(reloaded.listSections().any { it.kind == TaskListSection.Kind.DONE })
+        } finally {
+            scope.cancel()
+            core.close()
+        }
     }
 }
