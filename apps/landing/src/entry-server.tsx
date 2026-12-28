@@ -16,6 +16,7 @@ import { NoteWhiteboardPage } from '@/pages/NoteWhiteboard'
 import { EmbedViewInNotePage } from '@/pages/EmbedViewInNote'
 import { ChartAPropertyOverTimePage } from '@/pages/ChartAPropertyOverTime'
 import { CreateNotePage } from '@/pages/CreateNote'
+import { CreateAndEditTablePage } from '@/pages/CreateAndEditTable'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { JournalFeaturePage } from '@/pages/Journal'
@@ -103,6 +104,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/embed-a-view-in-a-note': () => <EmbedViewInNotePage />,
   '/features/chart-a-property-over-time': () => <ChartAPropertyOverTimePage />,
   '/features/create-a-note': () => <CreateNotePage />,
+  '/features/create-and-edit-a-table': () => <CreateAndEditTablePage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/journal': () => <JournalFeaturePage />,

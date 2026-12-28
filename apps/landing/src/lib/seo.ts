@@ -101,6 +101,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Create a note on Mac, Windows or Linux, choose its folder and find the Markdown file that memrynote saves on your computer.',
     path: '/features/create-a-note'
   },
+  createAndEditTable: {
+    title: 'Create and edit a table — memrynote desktop guide',
+    description:
+      'Insert a table with /table in a desktop note, label the first row, then add rows and columns from the cell border menu.',
+    path: '/features/create-and-edit-a-table'
+  },
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',
     description:
