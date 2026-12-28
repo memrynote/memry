@@ -12,6 +12,7 @@ import { SlashCommandsPage } from '@/pages/SlashCommands'
 import { MarkdownShortcutsPage } from '@/pages/MarkdownShortcuts'
 import { CodeBlockPage } from '@/pages/CodeBlock'
 import { BuildDiagramPage } from '@/pages/BuildDiagram'
+import { NoteWhiteboardPage } from '@/pages/NoteWhiteboard'
 import { CreateNotePage } from '@/pages/CreateNote'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
@@ -96,6 +97,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/format-text-with-markdown-shortcuts': () => <MarkdownShortcutsPage />,
   '/features/add-a-code-block': () => <CodeBlockPage />,
   '/features/build-a-diagram': () => <BuildDiagramPage />,
+  '/features/draw-on-a-whiteboard-inside-a-note': () => <NoteWhiteboardPage />,
   '/features/create-a-note': () => <CreateNotePage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,

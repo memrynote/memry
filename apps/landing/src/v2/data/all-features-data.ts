@@ -245,6 +245,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'workspace'
   },
 
+  {
+    id: 'draw-on-a-whiteboard-inside-a-note',
+    title: 'Draw on a whiteboard inside a note',
+    description: 'Use /whiteboard to draw with arrows, labels or freehand strokes right in a note.',
+    pillar: 'notes',
+    guide: '/features/draw-on-a-whiteboard-inside-a-note'
+  },
+
   // E
   {
     id: 'end-to-end-encryption',
