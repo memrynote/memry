@@ -2,7 +2,9 @@
 //! title), `GET_EVENT`, `LIST_EVENTS`, `getExternalEventDetails`, and the projects linking an
 //! event.
 
-use rusqlite::{Connection, OptionalExtension};
+use std::collections::HashMap;
+
+use rusqlite::{Connection, OptionalExtension, params_from_iter};
 use serde_json::Value;
 
 use crate::api::calendar_records::{
@@ -182,6 +184,35 @@ pub fn event(conn: &Connection, id: &str) -> Result<Option<CalendarEventRecord>,
     };
     record.binding = live_binding(conn, "event", id)?;
     Ok(Some(record))
+}
+
+/// Live calendar event titles for `ids`, in chunked `IN (...)` queries.
+pub fn event_titles_by_ids(
+    conn: &Connection,
+    ids: &[&str],
+) -> Result<HashMap<String, String>, StorageError> {
+    let mut out = HashMap::new();
+    if ids.is_empty() {
+        return Ok(out);
+    }
+    for chunk in ids.chunks(500) {
+        let ph = vec!["?"; chunk.len()].join(",");
+        let mut stmt = conn
+            .prepare(&format!(
+                "SELECT id, title FROM calendar_events WHERE id IN ({ph}) AND deleted_at IS NULL"
+            ))
+            .map_err(failed)?;
+        let rows = stmt
+            .query_map(params_from_iter(chunk.iter()), |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(failed)?;
+        for row in rows {
+            let (id, title) = row.map_err(failed)?;
+            out.insert(id, title);
+        }
+    }
+    Ok(out)
 }
 
 /// An event as `LIST_EVENTS` answers it: the record plus the columns `GET_EVENT` leaves out.

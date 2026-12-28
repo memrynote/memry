@@ -117,6 +117,8 @@ mod auth_session;
 mod auth_sign_out_marker;
 #[path = "auth_web_callback.rs"]
 mod auth_web_callback;
+#[path = "batch_hydration_perf_guards.rs"]
+mod batch_hydration_perf_guards;
 #[path = "binary_note_files.rs"]
 mod binary_note_files;
 #[path = "block_edit_vectors.rs"]

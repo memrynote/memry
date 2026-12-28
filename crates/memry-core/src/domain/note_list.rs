@@ -17,7 +17,9 @@
 
 use rusqlite::{Connection, Row, params_from_iter, types::Value as SqlValue};
 
+mod batch;
 mod hydrate;
+pub use batch::{NoteFileRef, file_refs_by_ids, titles_by_ids};
 use hydrate::hydrate_page_extras;
 
 use crate::api::errors::StorageError;

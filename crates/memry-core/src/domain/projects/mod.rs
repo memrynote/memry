@@ -79,7 +79,8 @@ use super::task_merge;
 use super::tasks::Inbound;
 
 pub use contents::{
-    LinkedEvent, LinkedFile, LinkedNote, ProjectContents, ProjectRef, contents, projects_for_item,
+    LinkedEvent, LinkedFile, LinkedNote, ProjectContents, ProjectRef, contents, contents_many,
+    names_by_ids, projects_for_item,
 };
 pub use delete::{TaskDisposition, delete, delete_leaving_notes};
 pub use inbox_seed::inbox_is_seed;

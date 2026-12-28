@@ -45,7 +45,7 @@ use super::crdt_wire::read_update_page;
 use super::crypto_batch::off_runtime;
 use super::first_sync_store::{read_meta, write_meta};
 use super::outbox;
-use super::store::{self, RECORD_CURSOR_SCOPE};
+use super::store::{self, BARE_TOMBSTONE_ITEM_TYPE, RECORD_CURSOR_SCOPE};
 
 mod snapshot_batch;
 use snapshot_batch::{BatchPrefetch, fetch_snapshot, prefetch_snapshots};
@@ -549,20 +549,20 @@ fn documents_with_body_state(conn: &Connection) -> Result<Vec<String>, StorageEr
                                        OR nbs.last_confirmed_at IS NOT NULL
                                        OR nbs.last_snapshot_at IS NOT NULL))
              )
+             EXCEPT
+             SELECT item_id FROM sync_items
+              WHERE deleted_at IS NOT NULL
+                AND +item_type IN ('note', 'journal', ?1)
              ORDER BY 1",
         )
         .map_err(sqlite_failed)?;
-    let ids = statement
-        .query_map([], |row| row.get::<_, String>(0))
+    let live = statement
+        .query_map(params![BARE_TOMBSTONE_ITEM_TYPE], |row| {
+            row.get::<_, String>(0)
+        })
         .map_err(sqlite_failed)?
         .collect::<Result<Vec<String>, _>>()
         .map_err(sqlite_failed)?;
-    let mut live = Vec::with_capacity(ids.len());
-    for id in ids {
-        if !body_debt::is_deleted_document(conn, &id)? {
-            live.push(id);
-        }
-    }
     Ok(live)
 }
 
@@ -577,3 +577,7 @@ fn sqlite_failed(error: rusqlite::Error) -> StorageError {
         what: error.to_string(),
     }
 }
+
+#[cfg(test)]
+#[path = "note_body_feed_tests.rs"]
+mod tests;

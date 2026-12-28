@@ -8,6 +8,7 @@
 //! ([`super::tasks_write::after`]). The notes whose header status a write refreshed go to the
 //! shell's follower ([`StatusFollow`]).
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::api::auth::LocalDevice;
@@ -140,6 +141,13 @@ impl TaskStore {
     /// `tasks:get` ([`list::get`]).
     pub fn get(&self, id: &str) -> Result<Option<TaskListItem>, StorageError> {
         self.db.read_blocking(|conn| list::get(conn, id))
+    }
+
+    /// Live task titles for `ids`, in one batched read ([`list::titles_by_ids`]).
+    pub fn task_titles(&self, ids: &[String]) -> Result<HashMap<String, String>, StorageError> {
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        self.db
+            .read_blocking(|conn| list::titles_by_ids(conn, &refs))
     }
 
     /// `tasks:list` ([`list::page`]).
