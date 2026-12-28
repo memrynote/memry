@@ -21,7 +21,6 @@ import com.memrynote.core.TableContent
 import com.memrynote.core.TagSummary
 import com.memrynote.core.TaskCard
 import java.io.File
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -43,6 +42,7 @@ class NotePageStore(
     val scope: CoroutineScope,
     initialNotes: List<NoteSummary> = emptyList(),
     initialTags: List<TagSummary> = emptyList(),
+    internal val linkIndexStore: VaultLinkIndexStore? = null,
     internal val storageLog: Log = Log.storage,
     internal val syncLog: Log = Log.sync
 ) {
@@ -88,31 +88,32 @@ class NotePageStore(
     private val _taskCards = MutableStateFlow<Map<String, TaskCard>>(emptyMap())
     val taskCards: StateFlow<Map<String, TaskCard>> = _taskCards.asStateFlow()
 
-    private val _vaultNotes = MutableStateFlow<List<NoteSummary>>(emptyList())
-    val vaultNotes: StateFlow<List<NoteSummary>> = _vaultNotes.asStateFlow()
+    internal val effectiveLinkIndexStore: VaultLinkIndexStore =
+        linkIndexStore ?: VaultLinkIndexStore(scope = scope, storageLog = storageLog)
+    internal val hasSharedLinkIndex: Boolean
+        get() = linkIndexStore != null
 
-    private val _tagColors = MutableStateFlow<Map<String, String>>(emptyMap())
-    val tagColors: StateFlow<Map<String, String>> = _tagColors.asStateFlow()
+    val linkIndex: StateFlow<VaultLinkIndex>
+        get() = effectiveLinkIndexStore.state
 
-    private val _vaultTagNames = MutableStateFlow<List<String>>(emptyList())
-    val vaultTagNames: StateFlow<List<String>> = _vaultTagNames.asStateFlow()
+    val vaultNotes: List<NoteSummary>
+        get() = linkIndex.value.notes
 
-    private var vaultTitles: Set<String> = emptySet()
-    private var vaultPaths: Set<String> = emptySet()
+    val tagColors: Map<String, String>
+        get() = linkIndex.value.tagColors
+
+    val vaultTagNames: List<String>
+        get() = linkIndex.value.tagNames
+
     internal var hasLoaded = false
-    internal var vaultNotesLoaded = false
-    internal var vaultTagsLoaded = false
     private var openingJob: Job? = null
     private var openAwaitsRefresh = false
 
     init {
-        if (initialNotes.isNotEmpty()) {
-            applyVaultNotes(initialNotes)
-            vaultNotesLoaded = true
-        }
-        if (initialTags.isNotEmpty()) {
-            applyVaultTags(initialTags)
-            vaultTagsLoaded = true
+        if (linkIndexStore != null) {
+            linkIndexStore.seedAsync(notes = initialNotes, tags = initialTags)
+        } else if (initialNotes.isNotEmpty() || initialTags.isNotEmpty()) {
+            effectiveLinkIndexStore.seedSynchronously(notes = initialNotes, tags = initialTags)
         }
     }
 
@@ -135,15 +136,7 @@ class NotePageStore(
         get() = _phase.value is NotePhase.Ready && NoteCoverValue.of(_metadata.value?.coverJson) != null
 
     val titleExists: ((String) -> Boolean)?
-        get() {
-            if (_vaultNotes.value.isEmpty()) return null
-            val titles = vaultTitles
-            val paths = vaultPaths
-            return { target ->
-                WikiTargets.names(target, titles = titles, paths = paths) ||
-                    JournalLink.dateFromWikiTarget(target) != null
-            }
-        }
+        get() = linkIndex.value.titleExists
 
     fun showsPreview(preview: NoteBodyPreview): Boolean = when (preview) {
         is NoteBodyPreview.Text -> _blocksWalked.value
@@ -171,6 +164,9 @@ class NotePageStore(
     }
 
     suspend fun reload(refreshVault: Boolean = false) {
+        if (refreshVault) {
+            effectiveLinkIndexStore.invalidate()
+        }
         loadInternal(quietly = _phase.value is NotePhase.Ready, refreshVault = refreshVault)
     }
 
@@ -325,22 +321,6 @@ class NotePageStore(
             val mapped = mapping().userFacing(error)
             storageLog.error("this note's file could not be read", LogDetail.Code(mapped.code))
         }
-    }
-
-    internal fun applyVaultNotes(notes: List<NoteSummary>) {
-        _vaultNotes.value = notes
-        vaultTitles = notes.mapTo(HashSet(notes.size)) { it.title.lowercase(Locale.ROOT) }
-        vaultPaths = notes.mapTo(HashSet(notes.size)) { WikiTargets.pathKey(it) }
-    }
-
-    internal fun applyVaultTags(tags: List<TagSummary>) {
-        val colors = HashMap<String, String>(tags.size)
-        for (tag in tags) {
-            val color = tag.color?.takeIf { it.isNotEmpty() } ?: continue
-            colors[tag.name.lowercase(Locale.ROOT)] = color
-        }
-        _tagColors.value = colors
-        _vaultTagNames.value = tags.map { it.name }
     }
 
     private suspend fun startOrJoinOpen(): Job? {

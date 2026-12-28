@@ -37,8 +37,8 @@ import com.memrynote.app.design.rememberReduceMotion
 import com.memrynote.app.features.folders.VaultOutline
 import com.memrynote.app.features.notes.NoteRoute
 import com.memrynote.app.features.notes.NotesTelemetry
-import com.memrynote.app.features.notes.blocks.BlockContext
 import com.memrynote.app.features.notes.blocks.NoteBlockList
+import com.memrynote.app.features.notes.blocks.NoteBlockRow
 import com.memrynote.app.features.notes.blocks.NoteBodyIndex
 import com.memrynote.app.features.settings.EditorWidth
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,8 +87,7 @@ fun NotePageScreen(
     val attachmentReloadGeneration by store.attachmentReloadGeneration.collectAsStateWithLifecycle()
     val metadata by store.metadata.collectAsStateWithLifecycle()
     val taskCards by store.taskCards.collectAsStateWithLifecycle()
-    val tagColors by store.tagColors.collectAsStateWithLifecycle()
-    val vaultNotes by store.vaultNotes.collectAsStateWithLifecycle()
+    val linkIndex by store.linkIndex.collectAsStateWithLifecycle()
 
     val isFavorite by actions.isFavorite.collectAsStateWithLifecycle()
     val fullWidthOverride by actions.fullWidth.collectAsStateWithLifecycle()
@@ -228,52 +227,41 @@ fun NotePageScreen(
             }
         }
 
-    val openUrl: (String) -> Unit = { url ->
-        if (!ExternalLinks.open(context, url)) {
-            store.scope.launch { snackbarHostState.showSnackbar(linkRefusedMsg) }
-        }
-    }
-    val openWikiTarget: (String) -> Unit = { target ->
-        store.launchAction {
-            when (val dest = wikiDestination(target)) {
-                is WikiDestination.Note -> onOpenNote(dest.route)
-                is WikiDestination.JournalDay -> onOpenJournalDay?.invoke(dest.date)
-                null -> brokenLinkTitle = target
+    val openUrl: (String) -> Unit =
+        remember(context, store, snackbarHostState, linkRefusedMsg) {
+            { url ->
+                if (!ExternalLinks.open(context, url)) {
+                    store.scope.launch { snackbarHostState.showSnackbar(linkRefusedMsg) }
+                }
             }
         }
-    }
-
-    val titleExistsFn = remember(vaultNotes) { store.titleExists }
+    val onToggleBlock: (NoteBlockRow) -> Unit =
+        remember(store.route.id) {
+            { row ->
+                val key = NoteBlockList.toggleKey(row.block, row.index)
+                val current = flippedList.toSet()
+                flippedList = if (key in current) (current - key).toList() else (current + key).toList()
+            }
+        }
+    val highlightedBlockIndex = if (finding) findMatches.getOrNull(clampedMatchIndex)?.blockIndex else null
     val blockContext =
-        BlockContext(
-            noteId = store.route.id,
-            renderers = slots.renderers,
-            layout = slots.layout,
-            textSlot = slots.textSlot,
-            rowDecorator = slots.rowDecorator,
-            openWikiTarget = openWikiTarget,
-            openTag = onOpenTag,
-            openUrl = openUrl,
-            titleExists = titleExistsFn,
-            tagColors = tagColors,
+        rememberNoteBlockContext(
+            store = store,
+            slots = slots,
+            linkIndex = linkIndex,
             tables = tables,
             attachments = attachments,
             attachmentFetches = attachmentFetches,
             attachmentReloadGeneration = attachmentReloadGeneration,
-            retryAttachments = { store.launchAction { fetchWaitingAttachments(tryAgain = true) } },
-            vaultImagesDir = store.imagesDir,
-            integrityCache = store.integrityCache,
             taskCards = taskCards,
-            inlineTransform = slots.inlineTransform,
-            linkSource = store.reader,
-            linkFiller = store.filler,
-            linkReachability = store.reachability,
             syncPasses = currentSyncPasses,
-            highlightedBlockIndex = if (finding) findMatches.getOrNull(clampedMatchIndex)?.blockIndex else null,
-            onToggleBlock = { row ->
-                val key = NoteBlockList.toggleKey(row.block, row.index)
-                flippedList = if (key in flippedSet) (flippedSet - key).toList() else (flippedSet + key).toList()
-            }
+            highlightedBlockIndex = highlightedBlockIndex,
+            openUrl = openUrl,
+            onOpenNote = onOpenNote,
+            onOpenTag = onOpenTag,
+            onOpenJournalDay = onOpenJournalDay,
+            onBrokenLink = { brokenLinkTitle = it },
+            onToggleBlock = onToggleBlock
         )
 
     val menuCallbacks =

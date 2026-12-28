@@ -36,6 +36,7 @@ class CoreTagAdmin(
     private val store: SecureStore,
     private val executor: CoreExecutor,
     private val requestSync: () -> Unit,
+    private val onVaultChanged: () -> Unit = {},
     private val mapping: () -> ErrorMapping,
     private val storageLog: Log = Log.storage
 ) : TagAdmin {
@@ -70,6 +71,7 @@ class CoreTagAdmin(
     @Suppress("TooGenericExceptionCaught")
     private suspend fun <T> write(block: () -> T): TagAdminResult<T> = try {
         val result = executor.run(block)
+        onVaultChanged()
         requestSync()
         TagAdminResult.Success(result)
     } catch (cancelled: CancellationException) {

@@ -31,7 +31,7 @@ internal suspend fun NotePageStore.pullBodyInternal(activeFiller: VaultFilling) 
 
 internal suspend fun NotePageStore.refreshBinaryFileInternal(shownFileId: String, stale: Boolean): Boolean {
     if (stale) {
-        loadInternal(quietly = true, refreshVault = true)
+        loadInternal(quietly = true, refreshVault = !hasSharedLinkIndex)
         val updatedFileId = file.value?.attachmentId
         if (updatedFileId != null && updatedFileId != shownFileId) {
             setFileFetch(BodyFetch.Idle)
@@ -53,7 +53,7 @@ internal suspend fun NotePageStore.refreshTextNoteInternal(initialStale: Boolean
     } else {
         val pulled = if (currentReady != null) pullPresentBodyIfNeeded() else false
         val stale = initialStale || pulled
-        if (stale) loadInternal(quietly = true, refreshVault = true)
+        if (stale) loadInternal(quietly = true, refreshVault = !hasSharedLinkIndex)
         stale
     }
 }
@@ -189,28 +189,6 @@ private suspend fun NotePageStore.loadMetadataInternal() {
     }
 }
 
-@Suppress("TooGenericExceptionCaught")
 private suspend fun NotePageStore.refreshVaultListsIfNeeded(force: Boolean) {
-    if (force || !vaultNotesLoaded) {
-        try {
-            applyVaultNotes(reader.list())
-            vaultNotesLoaded = true
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Throwable) {
-            storageLog.error("the vault's notes could not be listed for linking")
-            applyVaultNotes(emptyList())
-            vaultNotesLoaded = true
-        }
-    }
-    if (force || !vaultTagsLoaded) {
-        try {
-            applyVaultTags(reader.tags())
-            vaultTagsLoaded = true
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Throwable) {
-            storageLog.error("the vault's tag colours could not be read")
-        }
-    }
+    effectiveLinkIndexStore.load(reader = reader, force = force)
 }
