@@ -9,8 +9,15 @@
 //! column names past the project and status name bounds, land as it wrote them
 //! (`imported-note.ts`, `todoist-importer.ts`, `ticktick/apply-plan.ts`).
 
+mod batch;
+
+use std::sync::{Mutex, PoisonError};
+
 use memry_core::api::errors::StorageError;
 use memry_core::api::task_store::NewDesktopTask;
+
+use batch::BatchState;
+pub use batch::{IMPORT_TASK_FLUSH_AFTER, TaskEventBatch};
 
 use super::checklist::CreatedChecklistTask;
 use super::obsidian_tasks::{ObsidianTaskImport, RepeatFrom};
@@ -31,6 +38,8 @@ use crate::tasks::write_contract::{TaskCompleteInput, TaskSubtasks};
 #[derive(Debug, Clone, PartialEq)]
 pub enum ImportWriteEvent {
     Task(TaskEvent),
+    /// A committed chunk of bulk-imported task writes.
+    TaskBatch(TaskEventBatch),
     /// `reminder:created`, with the pending count for the badge.
     ReminderCreated {
         reminder: Box<ReminderView>,
@@ -66,6 +75,7 @@ pub struct ImportTaskWrites {
     reminders: ReminderService,
     announce: Announce,
     now_ms: fn() -> i64,
+    batch: Mutex<BatchState>,
 }
 
 impl ImportTaskWrites {
@@ -80,12 +90,52 @@ impl ImportTaskWrites {
             reminders,
             announce: Box::new(announce),
             now_ms: wall_ms,
+            batch: Mutex::new(BatchState::new(0)),
         }
     }
 
+    /// Enables chunked SQLite write batching at [`IMPORT_TASK_FLUSH_AFTER`] operations per
+    /// transaction. Callers must call [`Self::finish`] (or drop the sink) to flush the tail.
+    pub fn with_batching(self) -> Self {
+        self.with_batch_size(IMPORT_TASK_FLUSH_AFTER)
+    }
+
+    /// Enables chunked SQLite write batching at `flush_after` operations per transaction
+    /// (`0` disables batching).
+    pub fn with_batch_size(self, flush_after: usize) -> Self {
+        self.batch
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .set_flush_after(flush_after);
+        self
+    }
+
+    /// Flushes all buffered task writes in one SQLite transaction and announces the chunk.
+    /// Any committed operations in the chunk are announced even when a single operation in
+    /// the chunk was refused or faulted, and the first failure is returned as `Err`.
+    pub fn flush(&self) -> Result<(), SinkError> {
+        let (batch, first_failure) = {
+            let mut state = self.batch.lock().unwrap_or_else(PoisonError::into_inner);
+            state.flush(&self.tasks)?
+        };
+        if let Some(batch) = batch {
+            (self.announce)(ImportWriteEvent::TaskBatch(batch));
+        }
+        match first_failure {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+
+    /// Flushes any remaining buffered task writes at the end of an import run.
+    pub fn finish(&self) -> Result<(), SinkError> {
+        self.flush()
+    }
+
     /// The same writes on another clock for the reminders' "later than now" check (tests).
-    pub fn with_clock(self, now_ms: fn() -> i64) -> Self {
-        Self { now_ms, ..self }
+    pub fn with_clock(mut self, now_ms: fn() -> i64) -> Self {
+        self.now_ms = now_ms;
+        self
     }
 
     /// Runs the announce of this run's writes for a write the sink made elsewhere.
@@ -101,8 +151,35 @@ impl ImportTaskWrites {
     }
 
     fn create(&self, task: NewDesktopTask) -> Result<String, SinkError> {
-        let TaskMutation { task, error, .. } =
-            self.publish(self.tasks.create_unchecked(task).map_err(storage)?);
+        let mut pending_task = Some(task);
+        let (batched, flushed, flush_error) = {
+            let mut state = self.batch.lock().unwrap_or_else(PoisonError::into_inner);
+            if state.enabled() {
+                let id = state.queue_create(&self.tasks, pending_task.take().expect("task"))?;
+                let (flushed, flush_error) = if state.should_flush() {
+                    state.flush(&self.tasks)?
+                } else {
+                    (None, None)
+                };
+                (Some(id), flushed, flush_error)
+            } else {
+                (None, None, None)
+            }
+        };
+        if let Some(batch) = flushed {
+            (self.announce)(ImportWriteEvent::TaskBatch(batch));
+        }
+        if let Some(error) = flush_error {
+            return Err(error);
+        }
+        if let Some(id) = batched {
+            return Ok(id);
+        }
+        let TaskMutation { task, error, .. } = self.publish(
+            self.tasks
+                .create_unchecked(pending_task.expect("task"))
+                .map_err(storage)?,
+        );
         match task {
             Some(task) => Ok(task.task.id),
             None => Err(SinkError(
@@ -143,9 +220,21 @@ impl ImportTaskWrites {
     /// delete is the service's, with its outbox entry and its events; one that fails is
     /// logged and the others go on.
     pub fn delete_imported_tasks(&self, note_id: &str, created: &[CreatedChecklistTask]) {
+        if let Err(error) = self.flush() {
+            tracing::warn!(
+                scope = "import",
+                note_id,
+                %error,
+                "flushing pending checklist tasks before rollback failed"
+            );
+        }
         for task in created.iter().rev() {
             match self.tasks.delete(&task.id, TaskSubtasks::Delete) {
                 Ok(written) => {
+                    self.batch
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .forget_task(&task.id);
                     self.publish(written);
                 }
                 Err(error) => tracing::warn!(
@@ -162,6 +251,14 @@ impl ImportTaskWrites {
     /// `getTaskById(db, id) !== undefined`. A read that fails is logged and answers `false`:
     /// the checklist step then files the line top-level rather than under a dangling parent.
     pub fn task_exists(&self, id: &str) -> bool {
+        if self
+            .batch
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .knows_task(id)
+        {
+            return true;
+        }
         self.tasks.get(id).map(|task| task.is_some()).unwrap_or_else(|error| {
             tracing::warn!(scope = "import", %error, "reading an imported checklist's parent task failed");
             false
@@ -213,6 +310,29 @@ impl ImportTaskWrites {
 
     /// `completeTask({ id, completedAt, recordOnly: true })`.
     pub fn complete_task(&self, id: &str, completed_at: Option<&str>) -> Result<(), SinkError> {
+        let (handled, flushed, flush_error) = {
+            let mut state = self.batch.lock().unwrap_or_else(PoisonError::into_inner);
+            if state.enabled() {
+                state.queue_complete(&self.tasks, id, completed_at)?;
+                let (flushed, flush_error) = if state.should_flush() {
+                    state.flush(&self.tasks)?
+                } else {
+                    (None, None)
+                };
+                (true, flushed, flush_error)
+            } else {
+                (false, None, None)
+            }
+        };
+        if let Some(batch) = flushed {
+            (self.announce)(ImportWriteEvent::TaskBatch(batch));
+        }
+        if let Some(error) = flush_error {
+            return Err(error);
+        }
+        if handled {
+            return Ok(());
+        }
         let input = TaskCompleteInput {
             id: id.to_owned(),
             completed_at: completed_at.map(str::to_owned),
@@ -231,6 +351,29 @@ impl ImportTaskWrites {
 
     /// `archiveTask`.
     pub fn archive_task(&self, id: &str) -> Result<(), SinkError> {
+        let (handled, flushed, flush_error) = {
+            let mut state = self.batch.lock().unwrap_or_else(PoisonError::into_inner);
+            if state.enabled() {
+                state.queue_archive(&self.tasks, id)?;
+                let (flushed, flush_error) = if state.should_flush() {
+                    state.flush(&self.tasks)?
+                } else {
+                    (None, None)
+                };
+                (true, flushed, flush_error)
+            } else {
+                (false, None, None)
+            }
+        };
+        if let Some(batch) = flushed {
+            (self.announce)(ImportWriteEvent::TaskBatch(batch));
+        }
+        if let Some(error) = flush_error {
+            return Err(error);
+        }
+        if handled {
+            return Ok(());
+        }
         let ack = self.publish(self.tasks.set_archived(id, true).map_err(storage)?);
         if ack.success {
             Ok(())
@@ -280,7 +423,13 @@ impl ImportTaskWrites {
                 .map_err(storage)?,
         );
         match created.project {
-            Some(project) => Ok(project.project.id),
+            Some(project) => {
+                self.batch
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .note_project(&project.project.id);
+                Ok(project.project.id)
+            }
             None => Err(SinkError(
                 created
                     .error
@@ -346,6 +495,16 @@ impl ImportTaskWrites {
 
     /// `createReminder({ targetType: 'task', targetId, remindAt })`.
     pub fn create_reminder(&self, task_id: &str, remind_at: &str) -> Result<(), SinkError> {
+        // Ensure a pending task row is committed before a reminder referencing it lands
+        // and announces to the renderer.
+        if self
+            .batch
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_pending(task_id)
+        {
+            self.flush()?;
+        }
         let input = ReminderCreateInput {
             target_type: ReminderTargetType::Task,
             target_id: task_id.to_owned(),
@@ -366,6 +525,23 @@ impl ImportTaskWrites {
             pending: written.pending,
         });
         Ok(())
+    }
+}
+
+impl Drop for ImportTaskWrites {
+    fn drop(&mut self) {
+        let has_pending = self
+            .batch
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .has_pending();
+        if has_pending && let Err(error) = self.flush() {
+            tracing::warn!(
+                scope = "import",
+                %error,
+                "flushing remaining imported task writes on drop failed"
+            );
+        }
     }
 }
 

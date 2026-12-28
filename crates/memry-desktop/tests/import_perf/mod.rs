@@ -26,6 +26,8 @@
 //!   -- --ignored --nocapture
 //! ```
 
+mod tasks;
+
 #[allow(dead_code)] // The shared sink carries every importer's seams; this row uses two.
 #[path = "../import_support.rs"]
 mod import_support;
@@ -81,7 +83,7 @@ fn write_folder(root: &Path) {
 }
 
 /// The `quantile`th percentile, nearest rank.
-fn percentile(samples: &mut [Duration], quantile: usize) -> Duration {
+pub(super) fn percentile(samples: &mut [Duration], quantile: usize) -> Duration {
     samples.sort();
     let rank = (samples.len() * quantile).div_ceil(100).max(1);
     samples[rank - 1]

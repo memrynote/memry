@@ -114,6 +114,8 @@ mod import_catalog;
 mod import_sources;
 #[path = "import_start.rs"]
 mod import_start;
+#[path = "import_start_batch.rs"]
+mod import_start_batch;
 #[path = "inbox.rs"]
 mod inbox;
 #[path = "inbox_batch.rs"]

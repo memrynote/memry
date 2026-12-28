@@ -69,7 +69,7 @@ impl CoreSink {
         Self {
             notes,
             open,
-            writes,
+            writes: writes.with_batching(),
             inbox,
             days_read: Mutex::new(HashMap::new()),
             syncs: Mutex::new(SyncBatch::default()),
@@ -210,6 +210,9 @@ impl ImportSink for CoreSink {
     }
 
     fn create_note_as_written(&self, note: ImportedNote) -> Result<(), SinkError> {
+        // Flush any tasks created for this note before writing the file so no `{task:<id>}`
+        // line on disk ever references an uncommitted task row.
+        self.writes.flush()?;
         self.batched(|| self.notes.create(&self.open, new_note_file(note)))
             .map(drop)
             .map_err(failed)
@@ -244,6 +247,8 @@ impl ImportSink for CoreSink {
     }
 
     fn create_journal_entry(&self, entry: ImportedJournalEntry) -> Result<(), SinkError> {
+        // Flush any tasks created for this journal entry before writing its file.
+        self.writes.flush()?;
         // A day this batch made has no hashes until the batch settles, and a write to it would
         // read that row as a file the app never read: a second calendar file of one date.
         if self.notes.holds_row(&self.day_id(&entry.date)?) {
@@ -285,6 +290,9 @@ impl ImportSink for CoreSink {
     }
 
     fn finish(&self) {
+        if let Err(error) = self.writes.finish() {
+            tracing::warn!(scope = "import", %error, "flushing imported task writes failed");
+        }
         self.settle(&mut self.syncs.lock().unwrap_or_else(PoisonError::into_inner));
     }
 }
