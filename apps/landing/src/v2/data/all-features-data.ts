@@ -215,6 +215,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/create-a-note'
   },
   {
+    id: 'create-a-toggle-list',
+    title: 'Create a toggle list',
+    description: 'Use /toggle to hide extra details under a short label in a desktop note.',
+    pillar: 'notes',
+    guide: '/features/create-a-toggle-list'
+  },
+  {
     id: 'create-and-edit-a-table',
     title: 'Create and edit a table',
     description:
