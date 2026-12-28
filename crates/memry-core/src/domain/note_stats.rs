@@ -48,7 +48,8 @@ mod frontmatter_hash;
 mod task_ids;
 pub use calendar_reads::{DayStats, day_stats_of};
 pub use cli_reads::{
-    FiledNotePropertiesRow, FolderNoteProperties, IndexedLinkScan, MarkdownSource,
+    FiledJournalPropertiesRow, FiledNotePropertiesRow, FolderNoteProperties, IndexedLinkScan,
+    JournalNoteProperties, MarkdownSource,
 };
 pub use filed_tags::FiledNoteTagRow;
 pub use frontmatter_hash::{frontmatter_hash, frontmatter_hash_of_block};

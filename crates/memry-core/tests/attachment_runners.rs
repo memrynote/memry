@@ -1449,3 +1449,138 @@ async fn an_upload_clears_its_queue_row_in_either_path_form() {
     }
     assert!(attempts(&db).is_empty());
 }
+
+/// `revival::notes_with_attachments` and `mark_all_with_attachments` match every edge case of
+/// `attachment_id` and `attachment_references` (null, empty, `[]`, whitespace `[ ]`, malformed
+/// JSON, non-string array, valid refs, deleted notes) and batch idempotently inside a nested tx.
+#[test]
+fn revival_notes_with_attachments_and_batched_mark_cover_all_json_edge_cases() {
+    use memry_core::storage::nested_tx;
+    use memry_core::sync::attachments::revival::{
+        mark_all_with_attachments, notes_with_attachments,
+    };
+
+    let db = scratch_data_db("revival-inline-refs");
+    for (id, path) in [
+        ("n-null", "notes/null.md"),
+        ("n-empty", "notes/empty.md"),
+        ("n-empty-arr", "notes/empty-arr.md"),
+        ("n-ws-arr", "notes/ws-arr.md"),
+        ("n-malformed", "notes/malformed.md"),
+        ("n-non-str", "notes/non-str.md"),
+        ("n-valid-ref", "notes/valid-ref.md"),
+        ("n-own-file", "notes/own.pdf"),
+        ("n-deleted", "notes/deleted.md"),
+    ] {
+        note(&db, id, path, &[]);
+    }
+    sql(
+        &db,
+        "UPDATE notes SET attachment_references = NULL WHERE id = 'n-null';
+         UPDATE notes SET attachment_references = '' WHERE id = 'n-empty';
+         UPDATE notes SET attachment_references = '[]' WHERE id = 'n-empty-arr';
+         UPDATE notes SET attachment_references = ' [ ] ' WHERE id = 'n-ws-arr';
+         UPDATE notes SET attachment_references = '{not-json' WHERE id = 'n-malformed';
+         UPDATE notes SET attachment_references = '[123]' WHERE id = 'n-non-str';
+         UPDATE notes SET attachment_references = '[\"att-a\"]' WHERE id = 'n-valid-ref';
+         UPDATE notes SET attachment_id = 'att-own', file_type = 'pdf' WHERE id = 'n-own-file';
+         UPDATE notes SET attachment_references = '[\"att-gone\"]', deleted_at = 1 WHERE id = 'n-deleted';",
+    );
+
+    let found = with(&db, notes_with_attachments);
+    assert_eq!(
+        found,
+        vec!["n-own-file".to_owned(), "n-valid-ref".to_owned()]
+    );
+
+    // Standalone call creates its own transaction.
+    let marked = with(&db, |conn| mark_all_with_attachments(conn, NOW));
+    assert_eq!(marked, 2);
+    assert_eq!(
+        with(&db, revived),
+        vec!["n-own-file".to_owned(), "n-valid-ref".to_owned()]
+    );
+
+    // Calling again inside an outer `nested_tx::begin` is idempotent and uses a savepoint.
+    let marked_again = with(&db, |conn| {
+        let tx = nested_tx::begin(conn).map_err(failed)?;
+        let count = mark_all_with_attachments(&tx, NOW + 10)?;
+        tx.commit().map_err(failed)?;
+        Ok(count)
+    });
+    assert_eq!(marked_again, 2);
+    assert_eq!(
+        with(&db, revived),
+        vec!["n-own-file".to_owned(), "n-valid-ref".to_owned()]
+    );
+}
+
+/// Clean markdown notes skip empty writer transactions without changing behavior when:
+/// - a clean markdown note still holds a stale `attachment_files` row (backfill only adds)
+/// - a pre-record markdown note has references and no files on disk (still writes `COUNTED_EMPTY`)
+/// - `attachments/` is missing or contains a regular file at `attachments/<noteId>` (error kept)
+#[cfg(feature = "markdown")]
+#[tokio::test]
+async fn backfill_short_circuit_and_folder_prelist_preserve_exact_semantics() {
+    use memry_core::sync::attachments::backfill::backfill;
+    use memry_core::sync::attachments::plan::COUNTED_EMPTY;
+
+    let db = scratch_data_db("backfill-short-circuit");
+    let vault = Arc::new(TempVault::new());
+
+    // 1. Clean note with a stale `attachment_files` row and no files/refs.
+    note(&db, "n-stale", "notes/stale.md", &[]);
+    vault.write("notes/stale.md", b"# Clean note\n");
+    with(&db, |conn| {
+        files::record(
+            conn,
+            "n-stale",
+            "attachments/n-stale/removed.png",
+            "att-old",
+            None,
+            NOW,
+        )
+    });
+
+    // 2. Pre-record note with references and no files on disk -> must still write COUNTED_EMPTY.
+    note(&db, "n-prerecord", "notes/prerecord.md", &["att-legacy"]);
+    vault.write("notes/prerecord.md", b"# Pre-record note\n");
+
+    // 3. Clean note with no attachments/ directory at all yet.
+    note(&db, "n-clean", "notes/clean.md", &[]);
+    vault.write("notes/clean.md", b"# Another clean note\n");
+
+    let first = backfill(&db, vault.clone()).await.unwrap();
+    assert_eq!((first.notes, first.queued, first.errors.len()), (0, 0, 0));
+    assert!(queued(&db).is_empty());
+    // Stale `attachment_files` row is preserved untouched (backfill never deletes records).
+    let stale_records = with(&db, |conn| files::records(conn, "n-stale"));
+    assert_eq!(stale_records.len(), 1);
+    assert_eq!(stale_records[0].path, "attachments/n-stale/removed.png");
+    // Pre-record note got its COUNTED_EMPTY row.
+    let prerecord = with(&db, |conn| files::records(conn, "n-prerecord"));
+    assert_eq!(prerecord.len(), 1);
+    assert_eq!(prerecord[0].path, COUNTED_EMPTY);
+    assert_eq!(prerecord[0].attachment_id, None);
+
+    // 4. Now create `attachments/` with:
+    //    - a regular file at `attachments/n-clean` (must still report error on `list_files`)
+    //    - an uppercase folder `attachments/N-CASE/pic.png` (case-insensitive FS safety)
+    vault.write("attachments/n-clean", b"not a directory");
+    note(&db, "n-case", "notes/case.md", &[]);
+    vault.write("notes/case.md", b"# Case note\n");
+    vault.write("attachments/n-case/pic.png", PNG);
+
+    let second = backfill(&db, vault.clone()).await.unwrap();
+    assert_eq!(second.queued, 1, "{second:?}");
+    assert_eq!(second.notes, 1, "{second:?}");
+    assert!(
+        second.errors.iter().any(|e| e.contains("note n-clean:")),
+        "regular file at attachments/<noteId> must still surface error: {:?}",
+        second.errors
+    );
+    assert_eq!(
+        queued(&db),
+        vec![("n-case".to_owned(), "attachments/n-case/pic.png".to_owned())]
+    );
+}

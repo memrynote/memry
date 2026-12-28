@@ -13,6 +13,7 @@ use super::list::{LIVE, TaskListItem, ids_where, items};
 use crate::api::errors::StorageError;
 use crate::domain::calendar::CivilDate;
 use crate::domain::notes::failed;
+use crate::domain::task_records::{self, TaskRecord};
 
 /// `getTaskStats` over the live, unarchived tasks.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -88,6 +89,47 @@ pub fn overdue(conn: &Connection, today: CivilDate) -> Result<Vec<TaskListItem>,
         vec![today.key()],
         "t.due_date, t.position, t.id",
     )
+}
+
+/// Open tasks due on a journal day (in `position, id` order) and the count of
+/// open unarchived tasks due strictly before that date.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DayTaskContext {
+    pub due: Vec<TaskRecord>,
+    pub overdue_count: i64,
+}
+
+/// `journal context`: open, unarchived tasks due on `date` (in `position, id`
+/// order) plus the count of open, unarchived tasks with non-empty `due_date < date`.
+/// Both queries seek `idx_tasks_due_date` and probe `sync_items_live`.
+pub fn day_context(conn: &Connection, date: &str) -> Result<DayTaskContext, StorageError> {
+    let overdue_count: i64 = conn
+        .query_row(
+            &format!(
+                "SELECT COUNT(*) {LIVE}
+                    AND t.archived_at IS NULL
+                    AND t.completed_at IS NULL
+                    AND t.due_date IS NOT NULL
+                    AND t.due_date > ''
+                    AND t.due_date < ?1"
+            ),
+            params![date],
+            |row| row.get(0),
+        )
+        .map_err(failed)?;
+    let ids = ids_where(
+        conn,
+        "AND t.archived_at IS NULL AND t.completed_at IS NULL AND t.due_date IS NOT NULL AND t.due_date = ?",
+        vec![SqlValue::from(date.to_owned())],
+        "t.position, t.id",
+    )?;
+    let mut due = task_records::by_ids(conn, &ids)?;
+    due.retain(|task| {
+        task.completed_at.is_none()
+            && task.archived_at.is_none()
+            && task.due_date.as_deref() == Some(date)
+    });
+    Ok(DayTaskContext { due, overdue_count })
 }
 
 fn open_due(

@@ -186,4 +186,23 @@ impl Vault {
         );
         Ok(crate::domain::note_stats::FolderNoteProperties { rows, typed_with })
     }
+
+    /// Live filed journal days in `modified_at DESC, id` order with fresh `note_properties`
+    /// and `typed_with` attached read-only from `index.db`, for `journal properties`.
+    /// Not part of the FFI surface.
+    #[cfg(feature = "markdown")]
+    #[doc(hidden)]
+    pub fn journal_note_properties(
+        &self,
+        limit: i64,
+    ) -> Result<crate::domain::note_stats::JournalNoteProperties, StorageError> {
+        let mut rows = self.db.read_blocking(move |conn| {
+            crate::domain::note_stats::cli_reads::read_journal_property_rows(conn, limit)
+        })?;
+        let typed_with = crate::domain::note_stats::cli_reads::attach_journal_index_properties(
+            &self.directory().join("index.db"),
+            &mut rows,
+        );
+        Ok(crate::domain::note_stats::JournalNoteProperties { rows, typed_with })
+    }
 }
