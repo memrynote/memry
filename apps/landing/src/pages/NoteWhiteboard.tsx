@@ -14,7 +14,7 @@ const sections = [
       <>
         <p>
           Use the desktop app with <strong>Canvas</strong> turned on in <strong>Settings</strong> →{' '}
-          <strong>Features</strong>. If <kbd>/whiteboard</kbd> doesn’t appear in the slash menu,
+          <strong>Modules</strong>. If <kbd>/whiteboard</kbd> doesn’t appear in the slash menu,
           check that Canvas is on.
         </p>
         <ol>
