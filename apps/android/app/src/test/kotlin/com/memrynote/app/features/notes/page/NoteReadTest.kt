@@ -39,6 +39,8 @@ import java.io.File
 import java.time.ZoneOffset
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -563,6 +565,111 @@ class NoteReadTest {
         currentFileId = "file-v2"
         store.refreshFromRemote()
         assertEquals(listOf("file-v1", "file-v2"), fetched)
+    }
+
+    private fun cachedImage(id: String, name: String, localPath: String?) = CachedAttachment(
+        attachmentId = id,
+        manifest = """{"size":4}""",
+        noteRefs = listOf("n1"),
+        remoteSize = 4L,
+        localPath = localPath,
+        downloadedAt = if (localPath != null) 1L else null,
+        unmeteredOnly = false,
+        pinned = false,
+        filename = name,
+        mimeType = "image/png"
+    )
+
+    private fun boundLocalPath(store: NotePageStore, url: String): String? =
+        (store.attachments.value[url] as? BlockAttachment.Bound)?.attachment?.localPath
+
+    private fun twoImageReader(firstPath: () -> String?, secondPath: () -> String?): FakeReader = FakeReader(
+        detailAnswer = { detail(id = "n1", text = "two images", present = true) },
+        blocksAnswer = {
+            listOf(
+                Block("i1", "image", 0u, listOf(BlockProp("url", "first.png")), emptyList()),
+                Block("i2", "image", 0u, listOf(BlockProp("url", "second.png")), emptyList())
+            )
+        },
+        attachmentAnswer = { _, url ->
+            when (url) {
+                "first.png" -> BlockAttachment.Bound(cachedImage("att-1", "first.png", firstPath()))
+                "second.png" -> BlockAttachment.Bound(cachedImage("att-2", "second.png", secondPath()))
+                else -> BlockAttachment.Unknown
+            }
+        }
+    )
+
+    @Test
+    fun cancellingMidBatchStillRebindsLandedAttachmentAndClearsDownloading() = runTest {
+        val imagesDir = tempFolder.newFolder("mid-cancel-images")
+        var firstLocalPath: String? = null
+        var secondLocalPath: String? = null
+        val secondStarted = CompletableDeferred<Unit>()
+        val secondGate = CompletableDeferred<Unit>()
+        val fetched = ArrayList<String>()
+
+        val reader = twoImageReader({ firstLocalPath }, { secondLocalPath })
+        val filler =
+            object : StubVaultFilling() {
+                override suspend fun fetchAttachment(
+                    attachmentId: String,
+                    reachable: Reachable
+                ): AttachmentFetchSummary {
+                    fetched.add(attachmentId)
+                    if (attachmentId == "att-1") {
+                        File(imagesDir, "first.png").writeBytes(byteArrayOf(1, 2, 3, 4))
+                        firstLocalPath = "first.png"
+                        return AttachmentFetchSummary(true, false, 4uL, "first.png")
+                    }
+                    secondStarted.complete(Unit)
+                    secondGate.await()
+                    File(imagesDir, "second.png").writeBytes(byteArrayOf(5, 6, 7, 8))
+                    secondLocalPath = "second.png"
+                    return AttachmentFetchSummary(true, false, 4uL, "second.png")
+                }
+            }
+
+        var landedSignals = 0
+        val signalCollector = backgroundScope.launch { filler.signals.attachmentLanded.collect { landedSignals += 1 } }
+        val store =
+            NotePageStore(
+                route = NoteRoute("n1"),
+                reader = reader,
+                filler = filler,
+                reachability = { Reachable.WIFI },
+                imagesDir = imagesDir,
+                integrityCache = AttachmentIntegrityCache(),
+                mapping = ::testMapping,
+                scope = backgroundScope,
+                storageLog = Log.capturing { _, _ -> },
+                syncLog = Log.capturing { _, _ -> }
+            )
+        store.loadIfNeeded()
+        val beforeGen = store.attachmentReloadGeneration.value
+
+        val callerJob = launch { store.fetchWaitingAttachments() }
+        secondStarted.await()
+        assertEquals(AttachmentFetchState.Downloading, store.attachmentFetches.value["att-1"])
+        assertEquals(AttachmentFetchState.Downloading, store.attachmentFetches.value["att-2"])
+
+        callerJob.cancel()
+        callerJob.join()
+        testScheduler.runCurrent()
+
+        assertTrue("attachmentLanded must still emit on cancel", landedSignals >= 1)
+        assertTrue("reload generation must advance after rebind", store.attachmentReloadGeneration.value > beforeGen)
+        assertNull("landed att-1 must not stay Downloading", store.attachmentFetches.value["att-1"])
+        assertNull("cancelled att-2 must not stay Downloading", store.attachmentFetches.value["att-2"])
+        assertEquals("first.png", boundLocalPath(store, "first.png"))
+
+        secondGate.complete(Unit)
+        fetched.clear()
+        store.fetchWaitingAttachments()
+        assertEquals(listOf("att-2"), fetched)
+        assertEquals("second.png", boundLocalPath(store, "second.png"))
+        assertNull(store.attachmentFetches.value["att-2"])
+        signalCollector.cancel()
     }
 }
 

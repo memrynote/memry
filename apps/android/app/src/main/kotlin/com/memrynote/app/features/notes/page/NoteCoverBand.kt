@@ -53,6 +53,7 @@ import kotlin.math.roundToInt
 
 private const val CREDIT_SCRIM_ALPHA = 0.82f
 private const val PERCENT_MAX = 100f
+private const val CENTER_FOCUS = 50
 
 @Suppress("LongParameterList")
 @Composable
@@ -195,7 +196,7 @@ private fun computeCoverToneSample(
             when (picture) {
                 is NoteCoverPicture.Local -> pictureTone?.let { NoteCoverToneSample(it, focus) }
 
-                is NoteCoverPicture.Remote -> pictureTone?.let { NoteCoverToneSample(it, 0) } ?: seed
+                is NoteCoverPicture.Remote -> pictureTone?.let { NoteCoverToneSample(it, CENTER_FOCUS) } ?: seed
 
                 NoteCoverPicture.Pending,
                 NoteCoverPicture.Waiting,
@@ -258,7 +259,7 @@ private fun RemoteCoverImage(
     LaunchedEffect(remoteBitmap, sampleTone) {
         val bmp = remoteBitmap
         if (bmp != null && sampleTone) {
-            onSampledTone(NoteCoverTone.fromBitmap(bmp, useBitmapSize = false))
+            onSampledTone(NoteCoverTone.fromBitmap(bmp, useBitmapSize = true))
         }
     }
     RemoteImage(

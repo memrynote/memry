@@ -127,6 +127,8 @@
     <string name="notes_block_placeholder_task">งาน</string>
     <string name="notes_block_placeholder_diagram">ไดอะแกรม</string>
     <string name="notes_block_placeholder_whiteboard">ไวต์บอร์ด</string>
+    <string name="notes_block_placeholder_view">มุมมอง</string>
+    <string name="notes_block_placeholder_portal">พอร์ทัล</string>
     <string name="notes_cover_wash_sage">สีเสจ</string>
     <string name="notes_cover_wash_sand">สีทราย</string>
     <string name="notes_cover_wash_lilac">สีม่วงไลแลก</string>

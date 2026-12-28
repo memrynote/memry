@@ -139,6 +139,8 @@
     <string name="notes_block_placeholder_task">Úloha</string>
     <string name="notes_block_placeholder_diagram">Diagram</string>
     <string name="notes_block_placeholder_whiteboard">Biela tabuľa</string>
+    <string name="notes_block_placeholder_view">Zobrazenie</string>
+    <string name="notes_block_placeholder_portal">Portál</string>
     <string name="notes_cover_wash_sage">Šalviová</string>
     <string name="notes_cover_wash_sand">Piesok</string>
     <string name="notes_cover_wash_lilac">Orgován</string>

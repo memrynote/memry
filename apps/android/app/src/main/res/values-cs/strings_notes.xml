@@ -139,6 +139,8 @@
     <string name="notes_block_placeholder_task">Úkol</string>
     <string name="notes_block_placeholder_diagram">Diagram</string>
     <string name="notes_block_placeholder_whiteboard">Tabule</string>
+    <string name="notes_block_placeholder_view">Zobrazení</string>
+    <string name="notes_block_placeholder_portal">Portál</string>
     <string name="notes_cover_wash_sage">Šalvějová</string>
     <string name="notes_cover_wash_sand">Písková</string>
     <string name="notes_cover_wash_lilac">Šeřík</string>

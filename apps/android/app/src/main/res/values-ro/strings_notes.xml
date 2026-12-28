@@ -135,6 +135,8 @@
     <string name="notes_block_placeholder_task">Sarcină</string>
     <string name="notes_block_placeholder_diagram">Diagramă</string>
     <string name="notes_block_placeholder_whiteboard">Tablă albă</string>
+    <string name="notes_block_placeholder_view">Vizualizare</string>
+    <string name="notes_block_placeholder_portal">Portal</string>
     <string name="notes_cover_wash_sage">Salvie</string>
     <string name="notes_cover_wash_sand">Nisip</string>
     <string name="notes_cover_wash_lilac">Liliac</string>

@@ -131,6 +131,8 @@
     <string name="notes_block_placeholder_task">Taak</string>
     <string name="notes_block_placeholder_diagram">Diagram</string>
     <string name="notes_block_placeholder_whiteboard">Whiteboard</string>
+    <string name="notes_block_placeholder_view">Weergave</string>
+    <string name="notes_block_placeholder_portal">Portaal</string>
     <string name="notes_cover_wash_sage">Salie</string>
     <string name="notes_cover_wash_sand">Zand</string>
     <string name="notes_cover_wash_lilac">Lila</string>

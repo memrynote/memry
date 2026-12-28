@@ -135,6 +135,8 @@
     <string name="notes_block_placeholder_task">Attività</string>
     <string name="notes_block_placeholder_diagram">Diagramma</string>
     <string name="notes_block_placeholder_whiteboard">Lavagna</string>
+    <string name="notes_block_placeholder_view">Vista</string>
+    <string name="notes_block_placeholder_portal">Portale</string>
     <string name="notes_cover_wash_sage">Salvia</string>
     <string name="notes_cover_wash_sand">Sabbia</string>
     <string name="notes_cover_wash_lilac">Lilla</string>

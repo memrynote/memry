@@ -127,6 +127,8 @@
     <string name="notes_block_placeholder_task">작업</string>
     <string name="notes_block_placeholder_diagram">다이어그램</string>
     <string name="notes_block_placeholder_whiteboard">화이트보드</string>
+    <string name="notes_block_placeholder_view">보기</string>
+    <string name="notes_block_placeholder_portal">포털</string>
     <string name="notes_cover_wash_sage">세이지</string>
     <string name="notes_cover_wash_sand">모래</string>
     <string name="notes_cover_wash_lilac">라일락</string>

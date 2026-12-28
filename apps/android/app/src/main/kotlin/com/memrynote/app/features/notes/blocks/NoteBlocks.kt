@@ -244,12 +244,19 @@ fun registerDefaultBlockRenderers(renderers: BlockRenderers) {
     }
 
     renderers.register(kind = "codeBlock") { row, ctx ->
-        CodeRow(
-            row = row,
-            language = row.block.propValue("language"),
-            text = row.block.plainText,
-            ctx = ctx
-        )
+        when (val language = row.block.propValue("language")) {
+            "memry-view" -> BlockPlaceholderRow(label = stringResource(R.string.notes_block_placeholder_view))
+
+            "memry-portal" -> BlockPlaceholderRow(label = stringResource(R.string.notes_block_placeholder_portal))
+
+            else ->
+                CodeRow(
+                    row = row,
+                    language = language,
+                    text = row.block.plainText,
+                    ctx = ctx
+                )
+        }
     }
 
     renderers.register(kind = "divider") { _, _ ->

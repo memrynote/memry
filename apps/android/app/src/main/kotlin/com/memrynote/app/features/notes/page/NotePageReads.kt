@@ -16,8 +16,11 @@ import com.memrynote.core.Reachable
 import com.memrynote.core.ReviewComment
 import com.memrynote.core.TableContent
 import com.memrynote.core.TaskCard
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 sealed interface NotePhase {
     data object Loading : NotePhase
@@ -163,17 +166,29 @@ internal suspend fun NotePageStore.fetchWaitingAttachmentsInternal(tryAgain: Boo
 
     val waiting = collectWaitingAttachmentIds()
     val landed = ArrayList<String>()
-    for (id in waiting) {
-        if (shouldAskForAttachment(id, tryAgain) && fetchOneAttachment(activeFiller, id, reachable)) {
-            landed.add(id)
+    try {
+        for (id in waiting) {
+            if (!coroutineContext.isActive) break
+            if (shouldAskForAttachment(id, tryAgain) && fetchOneAttachment(activeFiller, id, reachable)) {
+                landed.add(id)
+            }
         }
-    }
-
-    if (landed.isNotEmpty()) {
-        activeFiller.signals.emitAttachmentLanded()
-        scope.async { refreshAttachments() }.await()
-        for (id in landed) {
-            setAttachmentFetchState(id, null)
+    } finally {
+        if (landed.isNotEmpty()) {
+            val rebind =
+                scope.launch {
+                    try {
+                        activeFiller.signals.emitAttachmentLanded()
+                        refreshAttachments()
+                    } finally {
+                        for (id in landed) {
+                            setAttachmentFetchState(id, null)
+                        }
+                    }
+                }
+            if (coroutineContext.isActive) {
+                rebind.join()
+            }
         }
     }
 }

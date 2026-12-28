@@ -103,7 +103,10 @@ fun NotePageScreen(
         if (store.route.heading != null) {
             rememberLazyListState()
         } else {
-            rememberRestoredLazyListState("note.${store.route.id}")
+            rememberRestoredLazyListState(
+                name = "note.${store.route.id}",
+                ready = phase != NotePhase.Loading
+            )
         }
 
     var flippedList by rememberSaveable(store.route.id) { mutableStateOf(emptyList<String>()) }

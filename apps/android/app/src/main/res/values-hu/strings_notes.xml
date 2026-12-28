@@ -131,6 +131,8 @@
     <string name="notes_block_placeholder_task">Feladat</string>
     <string name="notes_block_placeholder_diagram">Diagram</string>
     <string name="notes_block_placeholder_whiteboard">Rajztábla</string>
+    <string name="notes_block_placeholder_view">Nézet</string>
+    <string name="notes_block_placeholder_portal">Portál</string>
     <string name="notes_cover_wash_sage">Zsálya</string>
     <string name="notes_cover_wash_sand">Homok</string>
     <string name="notes_cover_wash_lilac">Orgona</string>

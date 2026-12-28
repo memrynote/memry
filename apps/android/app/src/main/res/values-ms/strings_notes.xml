@@ -127,6 +127,8 @@
     <string name="notes_block_placeholder_task">Tugas</string>
     <string name="notes_block_placeholder_diagram">Rajah</string>
     <string name="notes_block_placeholder_whiteboard">Papan putih</string>
+    <string name="notes_block_placeholder_view">Paparan</string>
+    <string name="notes_block_placeholder_portal">Portal</string>
     <string name="notes_cover_wash_sage">Sage</string>
     <string name="notes_cover_wash_sand">Pasir</string>
     <string name="notes_cover_wash_lilac">Ungu lila</string>

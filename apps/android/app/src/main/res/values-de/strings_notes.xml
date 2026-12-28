@@ -131,6 +131,8 @@
     <string name="notes_block_placeholder_task">Aufgabe</string>
     <string name="notes_block_placeholder_diagram">Diagramm</string>
     <string name="notes_block_placeholder_whiteboard">Whiteboard</string>
+    <string name="notes_block_placeholder_view">Ansicht</string>
+    <string name="notes_block_placeholder_portal">Portal</string>
     <string name="notes_cover_wash_sage">Salbei</string>
     <string name="notes_cover_wash_sand">Sand</string>
     <string name="notes_cover_wash_lilac">Flieder</string>
@@ -161,7 +163,7 @@
     <string name="notes_menu_export">Exportieren</string>
     <string name="notes_menu_copy_path">Pfad kopieren</string>
     <string name="notes_page_rename_title">Diese Notiz umbenennen</string>
-    <string name="notes_page_delete_body">Er wird von allen Geräten entfernt, die bei diesem Tresor angemeldet sind.</string>
+    <string name="notes_page_delete_body">Sie wird von allen Geräten entfernt, die bei diesem Tresor angemeldet sind.</string>
     <string name="notes_broken_link_title">Es gibt keine Notiz namens „%1$s“</string>
     <string name="notes_broken_link_body">Der Link verweist auf eine Notiz, die nicht in diesem Tresor ist. Du kannst sie auf einem anderen Gerät erstellen.</string>
     <string name="notes_find_placeholder">In der Notiz suchen</string>

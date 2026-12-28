@@ -135,6 +135,8 @@
     <string name="notes_block_placeholder_task">Tarefa</string>
     <string name="notes_block_placeholder_diagram">Diagrama</string>
     <string name="notes_block_placeholder_whiteboard">Quadro branco</string>
+    <string name="notes_block_placeholder_view">Visualização</string>
+    <string name="notes_block_placeholder_portal">Portal</string>
     <string name="notes_cover_wash_sage">Sálvia</string>
     <string name="notes_cover_wash_sand">Areia</string>
     <string name="notes_cover_wash_lilac">Lilás</string>

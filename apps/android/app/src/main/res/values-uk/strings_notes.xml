@@ -139,6 +139,8 @@
     <string name="notes_block_placeholder_task">Завдання</string>
     <string name="notes_block_placeholder_diagram">Діаграма</string>
     <string name="notes_block_placeholder_whiteboard">Дошка для малювання</string>
+    <string name="notes_block_placeholder_view">Подання</string>
+    <string name="notes_block_placeholder_portal">Портал</string>
     <string name="notes_cover_wash_sage">Шавлієвий</string>
     <string name="notes_cover_wash_sand">Пісочний</string>
     <string name="notes_cover_wash_lilac">Бузок</string>

@@ -131,6 +131,8 @@
     <string name="notes_block_placeholder_task">Opgave</string>
     <string name="notes_block_placeholder_diagram">Diagram</string>
     <string name="notes_block_placeholder_whiteboard">Whiteboard</string>
+    <string name="notes_block_placeholder_view">Visning</string>
+    <string name="notes_block_placeholder_portal">Portal</string>
     <string name="notes_cover_wash_sage">Salvie</string>
     <string name="notes_cover_wash_sand">Sand</string>
     <string name="notes_cover_wash_lilac">Syren</string>

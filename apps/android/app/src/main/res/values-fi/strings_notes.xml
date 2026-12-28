@@ -131,6 +131,8 @@
     <string name="notes_block_placeholder_task">Tehtävä</string>
     <string name="notes_block_placeholder_diagram">Kaavio</string>
     <string name="notes_block_placeholder_whiteboard">Valkotaulu</string>
+    <string name="notes_block_placeholder_view">Näkymä</string>
+    <string name="notes_block_placeholder_portal">Portaali</string>
     <string name="notes_cover_wash_sage">Salvia</string>
     <string name="notes_cover_wash_sand">Hiekka</string>
     <string name="notes_cover_wash_lilac">Lila</string>

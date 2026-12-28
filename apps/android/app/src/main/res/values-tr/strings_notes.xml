@@ -131,6 +131,8 @@
     <string name="notes_block_placeholder_task">Görev</string>
     <string name="notes_block_placeholder_diagram">Diyagram</string>
     <string name="notes_block_placeholder_whiteboard">Beyaz tahta</string>
+    <string name="notes_block_placeholder_view">Görünüm</string>
+    <string name="notes_block_placeholder_portal">Portal</string>
     <string name="notes_cover_wash_sage">Adaçayı</string>
     <string name="notes_cover_wash_sand">Kum</string>
     <string name="notes_cover_wash_lilac">Leylak</string>

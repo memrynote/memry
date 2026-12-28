@@ -135,6 +135,8 @@
     <string name="notes_block_placeholder_task">Tâche</string>
     <string name="notes_block_placeholder_diagram">Diagramme</string>
     <string name="notes_block_placeholder_whiteboard">Tableau blanc</string>
+    <string name="notes_block_placeholder_view">Vue</string>
+    <string name="notes_block_placeholder_portal">Portail</string>
     <string name="notes_cover_wash_sage">Sauge</string>
     <string name="notes_cover_wash_sand">Sable</string>
     <string name="notes_cover_wash_lilac">Lilas</string>

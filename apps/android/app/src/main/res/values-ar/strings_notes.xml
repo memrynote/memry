@@ -147,6 +147,8 @@
     <string name="notes_block_placeholder_task">مهمة</string>
     <string name="notes_block_placeholder_diagram">رسم تخطيطي</string>
     <string name="notes_block_placeholder_whiteboard">سبورة بيضاء</string>
+    <string name="notes_block_placeholder_view">عرض</string>
+    <string name="notes_block_placeholder_portal">بوابة</string>
     <string name="notes_cover_wash_sage">مريمي</string>
     <string name="notes_cover_wash_sand">رملي</string>
     <string name="notes_cover_wash_lilac">ليلكي</string>

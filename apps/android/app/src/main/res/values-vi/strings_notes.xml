@@ -127,6 +127,8 @@
     <string name="notes_block_placeholder_task">Công việc</string>
     <string name="notes_block_placeholder_diagram">Sơ đồ</string>
     <string name="notes_block_placeholder_whiteboard">Bảng trắng</string>
+    <string name="notes_block_placeholder_view">Chế độ xem</string>
+    <string name="notes_block_placeholder_portal">Portal</string>
     <string name="notes_cover_wash_sage">Xanh xô thơm</string>
     <string name="notes_cover_wash_sand">Cát</string>
     <string name="notes_cover_wash_lilac">Tử đinh hương</string>

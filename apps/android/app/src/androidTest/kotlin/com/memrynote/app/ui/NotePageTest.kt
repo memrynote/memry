@@ -1,10 +1,12 @@
 package com.memrynote.app.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -14,6 +16,10 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.memrynote.app.app.LaunchSnapshot
+import com.memrynote.app.app.LocalLaunchSnapshot
+import com.memrynote.app.app.ScrollAnchor
+import com.memrynote.app.core.DevicePrefs
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.ErrorStrings
 import com.memrynote.app.core.Log
@@ -28,6 +34,8 @@ import com.memrynote.app.features.notes.page.NotePageStore
 import com.memrynote.app.features.notes.page.SearchFindRequests
 import com.memrynote.app.features.sync.VaultFilling
 import com.memrynote.app.features.sync.VaultSignals
+import com.memrynote.app.seams.StoragePaths
+import com.memrynote.app.testing.ScratchDir
 import com.memrynote.core.AttachmentFetchSummary
 import com.memrynote.core.AttachmentRedriveSummary
 import com.memrynote.core.Block
@@ -49,12 +57,16 @@ import com.memrynote.core.NoteSummary
 import com.memrynote.core.Reachable
 import com.memrynote.core.SyncPassSummary
 import com.memrynote.core.SyncProgress
+import java.io.File
+import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -66,6 +78,9 @@ import org.junit.runner.RunWith
 class NotePageTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @get:Rule
+    val scratch = ScratchDir()
 
     private var scope: CoroutineScope? = null
 
@@ -86,24 +101,37 @@ class NotePageTest {
     private fun setPage(
         store: NotePageStore,
         actions: NotePageActions,
+        snapshot: LaunchSnapshot? = null,
         onBack: () -> Unit = {},
         onOpenNote: (NoteRoute) -> Unit = {}
     ) {
         compose.setContent {
             MemryTheme {
-                NotePageScreen(
-                    store = store,
-                    actions = actions,
-                    slots = NotePageSlots(),
-                    searchFindRequests = SearchFindRequests(),
-                    syncPasses = MutableStateFlow(0),
-                    firstSyncLanded = MutableStateFlow(0),
-                    bodyLanded = null,
-                    attachmentLanded = null,
-                    onBack = onBack,
-                    onOpenNote = onOpenNote
-                )
+                CompositionLocalProvider(LocalLaunchSnapshot provides snapshot) {
+                    NotePageScreen(
+                        store = store,
+                        actions = actions,
+                        slots = NotePageSlots(),
+                        searchFindRequests = SearchFindRequests(),
+                        syncPasses = MutableStateFlow(0),
+                        firstSyncLanded = MutableStateFlow(0),
+                        bodyLanded = null,
+                        attachmentLanded = null,
+                        onBack = onBack,
+                        onOpenNote = onOpenNote
+                    )
+                }
             }
+        }
+    }
+
+    private fun testSnapshot(scope: CoroutineScope, key: String, anchor: ScrollAnchor): LaunchSnapshot {
+        val dir = File(scratch.root, "prefs-$key").apply { mkdirs() }
+        val prefs = DevicePrefs.create(StoragePaths(dir), scope)
+        runBlocking { prefs.loaded.await() }
+        return LaunchSnapshot(prefs, secureStoreLog = Log.capturing { _, _ -> }).apply {
+            vaultOpened("v1")
+            setScroll(key, anchor)
         }
     }
 
@@ -353,6 +381,120 @@ class NotePageTest {
         compose.onNodeWithTag("note.brokenLink.ok").assertIsDisplayed().performClick()
         compose.waitForIdle()
         assertTrue(compose.onAllNodesWithTag("note.brokenLink.ok").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun coldLaunchScrollRestorePreservesIndexZeroOffsetAcrossLoading() {
+        val gate = CompletableDeferred<Unit>()
+        val s = testScope()
+        val saved = ScrollAnchor(index = 0, offset = 120)
+        val snapshot = testSnapshot(s, "note.n-idx0", saved)
+        val reader =
+            PageFakeReader(
+                detailFn = {
+                    gate.await()
+                    sampleDetail(
+                        title = "Tall Header Note With Saved Offset That Wraps Across Multiple Lines",
+                        present = true
+                    )
+                },
+                blocksFn = {
+                    List(35) { idx -> para("b$idx", "Line $idx with enough text to scroll smoothly past top") }
+                }
+            )
+        val store = NotePageStore(NoteRoute("n-idx0"), reader = reader, mapping = ::testMapping, scope = s)
+        setPage(store, NotePageActions("n-idx0", writer = null, mapping = ::testMapping, scope = s), snapshot)
+
+        compose.onNodeWithTag("note.loading").assertIsDisplayed()
+        compose.waitForIdle()
+        assertEquals(saved, snapshot.scroll("note.n-idx0"))
+
+        gate.complete(Unit)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithTag("note.title").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onNodeWithTag("note.title").getUnclippedBoundsInRoot().top <
+                compose.onNodeWithTag("note.moreButton").getUnclippedBoundsInRoot().bottom
+        }
+        compose.waitForIdle()
+        val restored = snapshot.scroll("note.n-idx0")
+        assertEquals(0, restored?.index)
+        assertTrue("expected offset near 120, got $restored", restored != null && abs(restored.offset - 120) <= 4)
+    }
+
+    @Test
+    fun slowColdLaunchOverTwoSecondsStillRestoresSavedScrollAnchor() {
+        val s = testScope()
+        val saved = ScrollAnchor(index = 14, offset = 40)
+        val snapshot = testSnapshot(s, "note.n-slow", saved)
+        val reader =
+            PageFakeReader(
+                detailFn = {
+                    delay(2_300L)
+                    sampleDetail(title = "Slow Cold Load Note", present = true)
+                },
+                blocksFn = {
+                    List(40) { idx -> para("s$idx", "Slow note paragraph $idx with body content") }
+                }
+            )
+        val store = NotePageStore(NoteRoute("n-slow"), reader = reader, mapping = ::testMapping, scope = s)
+        setPage(store, NotePageActions("n-slow", writer = null, mapping = ::testMapping, scope = s), snapshot)
+
+        compose.onNodeWithTag("note.loading").assertIsDisplayed()
+        assertEquals(saved, snapshot.scroll("note.n-slow"))
+
+        compose.waitUntil(timeoutMillis = 8_000) {
+            compose.onAllNodesWithTag("note.block.s14").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitForIdle()
+        val restored = snapshot.scroll("note.n-slow")
+        assertEquals(14, restored?.index)
+        assertTrue("expected offset near 40, got $restored", restored != null && abs(restored.offset - 40) <= 4)
+    }
+
+    @Test
+    fun memryViewAndPortalFencesRenderPlaceholderRows() {
+        val s = testScope()
+        val reader =
+            PageFakeReader(
+                detailFn = { sampleDetail(title = "Fences", present = true) },
+                blocksFn = {
+                    listOf(
+                        Block(
+                            "v1",
+                            "codeBlock",
+                            0u,
+                            listOf(BlockProp("language", "memry-view")),
+                            listOf(
+                                InlineRun(
+                                    text = """{"type":"table"}""",
+                                    marks = emptyList(),
+                                    target = null,
+                                    markAttrs = emptyMap()
+                                )
+                            )
+                        ),
+                        Block(
+                            "p1",
+                            "codeBlock",
+                            0u,
+                            listOf(BlockProp("language", "memry-portal")),
+                            listOf(
+                                InlineRun(
+                                    text = """{"noteId":"x"}""",
+                                    marks = emptyList(),
+                                    target = null,
+                                    markAttrs = emptyMap()
+                                )
+                            )
+                        )
+                    )
+                }
+            )
+        val store = NotePageStore(NoteRoute("n-fence"), reader = reader, mapping = ::testMapping, scope = s)
+        setPage(store, NotePageActions("n-fence", writer = null, mapping = ::testMapping, scope = s))
+        compose.waitForIdle()
+        compose.onNodeWithText("View").assertIsDisplayed()
+        compose.onNodeWithText("Portal").assertIsDisplayed()
     }
 
     private fun sampleDetail(title: String, present: Boolean = true): NoteDetail = NoteDetail(

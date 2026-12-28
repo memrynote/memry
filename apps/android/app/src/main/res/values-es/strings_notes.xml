@@ -135,6 +135,8 @@
     <string name="notes_block_placeholder_task">Tarea</string>
     <string name="notes_block_placeholder_diagram">Diagrama</string>
     <string name="notes_block_placeholder_whiteboard">Pizarra</string>
+    <string name="notes_block_placeholder_view">Vista</string>
+    <string name="notes_block_placeholder_portal">Portal</string>
     <string name="notes_cover_wash_sage">Salvia</string>
     <string name="notes_cover_wash_sand">Arena</string>
     <string name="notes_cover_wash_lilac">Lila</string>

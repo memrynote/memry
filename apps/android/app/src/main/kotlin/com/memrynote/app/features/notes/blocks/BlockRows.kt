@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -336,13 +337,15 @@ fun CodeRow(row: NoteBlockRow, language: String?, text: String, ctx: BlockContex
             )
         }
         Box(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            ctx.textSlot.Text(
-                row = row,
-                text = AnnotatedString(text),
-                style = Tokens.Typography.recoveryMaterial.style.copy(color = Tokens.Text.primary.color),
-                align = TextAlign.Start,
-                modifier = Modifier
-            )
+            SelectionContainer {
+                ctx.textSlot.Text(
+                    row = row,
+                    text = AnnotatedString(text),
+                    style = Tokens.Typography.recoveryMaterial.style.copy(color = Tokens.Text.primary.color),
+                    align = TextAlign.Start,
+                    modifier = Modifier
+                )
+            }
         }
     }
 }

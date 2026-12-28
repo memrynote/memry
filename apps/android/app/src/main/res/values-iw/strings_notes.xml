@@ -135,6 +135,8 @@
     <string name="notes_block_placeholder_task">משימה</string>
     <string name="notes_block_placeholder_diagram">תרשים</string>
     <string name="notes_block_placeholder_whiteboard">לוח לבן</string>
+    <string name="notes_block_placeholder_view">תצוגה</string>
+    <string name="notes_block_placeholder_portal">פורטל</string>
     <string name="notes_cover_wash_sage">מרווה</string>
     <string name="notes_cover_wash_sand">חול</string>
     <string name="notes_cover_wash_lilac">לילך</string>
@@ -165,7 +167,7 @@
     <string name="notes_menu_export">ייצוא</string>
     <string name="notes_menu_copy_path">העתקת נתיב</string>
     <string name="notes_page_rename_title">שינוי שם הפתק</string>
-    <string name="notes_page_delete_body">היא תוסר מכל מכשיר שמחובר לכספת הזו.</string>
+    <string name="notes_page_delete_body">הוא יוסר מכל מכשיר שמחובר לכספת הזו.</string>
     <string name="notes_broken_link_title">אין פתק בשם „%1$s”</string>
     <string name="notes_broken_link_body">הקישור מוביל לפתק שלא נמצא בכספת הזו. אפשר ליצור אותו במכשיר אחר.</string>
     <string name="notes_find_placeholder">חיפוש בפתק</string>

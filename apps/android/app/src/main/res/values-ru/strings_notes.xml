@@ -139,6 +139,8 @@
     <string name="notes_block_placeholder_task">Задача</string>
     <string name="notes_block_placeholder_diagram">Диаграмма</string>
     <string name="notes_block_placeholder_whiteboard">Доска</string>
+    <string name="notes_block_placeholder_view">Представление</string>
+    <string name="notes_block_placeholder_portal">Портал</string>
     <string name="notes_cover_wash_sage">Шалфейный</string>
     <string name="notes_cover_wash_sand">Песочный</string>
     <string name="notes_cover_wash_lilac">Сирень</string>

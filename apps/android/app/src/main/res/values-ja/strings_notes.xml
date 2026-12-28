@@ -127,6 +127,8 @@
     <string name="notes_block_placeholder_task">タスク</string>
     <string name="notes_block_placeholder_diagram">ダイアグラム</string>
     <string name="notes_block_placeholder_whiteboard">ホワイトボード</string>
+    <string name="notes_block_placeholder_view">ビュー</string>
+    <string name="notes_block_placeholder_portal">ポータル</string>
     <string name="notes_cover_wash_sage">セージ</string>
     <string name="notes_cover_wash_sand">サンド</string>
     <string name="notes_cover_wash_lilac">ライラック</string>

@@ -131,6 +131,8 @@
     <string name="notes_block_placeholder_task">Εργασία</string>
     <string name="notes_block_placeholder_diagram">Διάγραμμα</string>
     <string name="notes_block_placeholder_whiteboard">Λευκός πίνακας</string>
+    <string name="notes_block_placeholder_view">Προβολή</string>
+    <string name="notes_block_placeholder_portal">Πύλη</string>
     <string name="notes_cover_wash_sage">Φασκομηλιά</string>
     <string name="notes_cover_wash_sand">Άμμος</string>
     <string name="notes_cover_wash_lilac">Πασχαλιά</string>
