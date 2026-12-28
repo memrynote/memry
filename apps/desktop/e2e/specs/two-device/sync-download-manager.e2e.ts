@@ -2,11 +2,11 @@
 // three-chunk attachment; device B downloads it with the transport cut while the transfer is in
 // flight. Asserted against real bytes on real disk:
 //
-//   STREAMS TO DISK: while the transfer is broken, the verified prefix sits in a `.mrypart` file
-//   next to the destination (`memry-core` `sync/attachments/resume.rs`).
+//   STREAMS TO DISK: while the transfer is broken, the verified chunk sits in a `.mrypart` file
+//   next to the destination with its resume sidecar (`memry-core` `sync/attachments/resume.rs`).
 //   SURVIVES AN ABANDONED TRANSFER: the cut outlasts one call's retry ladder, so the call fails
 //   and the download queue re-drives it (`sync/attachments/queue.rs` `Retry::Network`); the
-//   prefix and its sidecar are still there for the next call.
+//   verified chunk and its sidecar are still there for the next call.
 //   RESUMES, never restarts: the chunk that landed before the cut is never requested again.
 //   DOES NOT RE-APPLY THE NOTE: the failed and re-driven transfer leaves the note record alone.
 //
@@ -42,8 +42,11 @@ const CHUNK_PATH_PREFIX = '/sync/attachments/chunks/'
 
 // `memry-core` `protocol/attachment_upload.rs` `DEFAULT_CHUNK_SIZE`.
 const CHUNK_BYTES = 8 * 1024 * 1024
-const FILE_BYTES = CHUNK_BYTES * 2 + 512 * 1024 // three chunks: 8 MiB, 8 MiB, 512 KiB
+const LAST_CHUNK_BYTES = 512 * 1024
+const FILE_BYTES = CHUNK_BYTES * 2 + LAST_CHUNK_BYTES // three chunks: 8 MiB, 8 MiB, 512 KiB
 const EXPECTED_CHUNKS = 3
+const CHUNK_SIZES = [CHUNK_BYTES, CHUNK_BYTES, LAST_CHUNK_BYTES] as const
+const CHUNK_ENDS = [CHUNK_BYTES, CHUNK_BYTES * 2, FILE_BYTES] as const
 const FILE_NAME = 'large-fixture.txt'
 /** The renderer's `UPLOAD_CHUNK_BYTES` (`services/notes-service.ts`). */
 const UPLOAD_PART_BYTES = 8 * 1024 * 1024
@@ -53,10 +56,13 @@ const SEVER_BEFORE_RESPONSE = 0
 /** Sever 64 KiB into the body: headers are out, bytes flow, then the socket dies. */
 const SEVER_MID_BODY = 64 * 1024
 
-// One call spends at most `1 + DEFAULT_MAX_RETRIES` attempts on a chunk (`memry-core`
-// `protocol/http/retry.rs`). A severed GET beyond that count was sent by a second call: the
-// queue re-drove the item, and the new call read its starting chunk off the sidecar.
+// One call spends at most `1 + DEFAULT_MAX_RETRIES` attempts per chunk (`memry-core`
+// `protocol/http/retry.rs`). Parallel downloads (`MAX_CONCURRENT_CHUNKS = 4`) run the remaining
+// `EXPECTED_CHUNKS - 1` severed chunks concurrently in one call, so a single call can trigger at
+// most `(EXPECTED_CHUNKS - 1) * IN_CALL_CHUNK_ATTEMPTS` fault hits. A severed GET beyond that
+// count was sent by a second call: the queue re-drove the item off the sidecar.
 const IN_CALL_CHUNK_ATTEMPTS = 4
+const MAX_IN_CALL_FAULT_HITS = (EXPECTED_CHUNKS - 1) * IN_CALL_CHUNK_ATTEMPTS
 
 /** The window key the background download's answer lands under. */
 const RESULT_KEY = '__memryDownloadNoteFiles'
@@ -76,8 +82,17 @@ function fixtureBytes(): Buffer {
 
 interface PartialState {
   size: number
-  chunksDone: number
+  completedChunks: number[]
+  bytesWritten: number
   chunkCount: number
+}
+
+interface SidecarJson {
+  version?: number
+  chunkCount?: number
+  chunksDone?: number
+  completedChunks?: number[]
+  bytesWritten?: number
 }
 
 /** The `.mrypart` + sidecar pair in `dir`, or null if absent. */
@@ -92,13 +107,23 @@ function readPartial(dir: string): PartialState | null {
   if (!found) return null
   const partial = join(dir, found)
   try {
-    const sidecar = JSON.parse(readFileSync(`${partial}.json`, 'utf8')) as {
-      chunksDone: number
-      chunkCount: number
+    const sidecar = JSON.parse(readFileSync(`${partial}.json`, 'utf8')) as SidecarJson
+    const completedChunks = Array.isArray(sidecar.completedChunks)
+      ? sidecar.completedChunks
+      : typeof sidecar.chunksDone === 'number'
+        ? Array.from({ length: sidecar.chunksDone }, (_, i) => i)
+        : null
+    if (
+      completedChunks === null ||
+      typeof sidecar.chunkCount !== 'number' ||
+      typeof sidecar.bytesWritten !== 'number'
+    ) {
+      return null
     }
     return {
       size: statSync(partial).size,
-      chunksDone: sidecar.chunksDone,
+      completedChunks,
+      bytesWritten: sidecar.bytesWritten,
       chunkCount: sidecar.chunkCount
     }
   } catch {
@@ -290,11 +315,24 @@ function chunkGets(proxy: SyncProxy, deviceB: string, from: number): Map<string,
   return counts
 }
 
-/** Waits for the verified first chunk on disk; fails with the download's answer if it settled. */
-async function waitForPrefix(page: Page, dir: string): Promise<void> {
+/**
+ * Expected `.mrypart` + sidecar state once one verified chunk (`ordinal`) has landed at its
+ * fixed offset while the other two chunks were severed before decryption.
+ */
+function expectedSingleChunkPartial(ordinal: number): PartialState {
+  return {
+    chunkCount: EXPECTED_CHUNKS,
+    completedChunks: [ordinal],
+    bytesWritten: CHUNK_SIZES[ordinal],
+    size: CHUNK_ENDS[ordinal]
+  }
+}
+
+/** Waits for the first verified chunk on disk; fails with the download's answer if it settled. */
+async function waitForPrefix(page: Page, dir: string): Promise<PartialState> {
   const seen = await pollUntil(
     async () => {
-      if ((readPartial(dir)?.chunksDone ?? 0) >= 1) return 'partial'
+      if ((readPartial(dir)?.completedChunks.length ?? 0) >= 1) return 'partial'
       return (await downloadResult(page)) ? 'settled' : undefined
     },
     { timeoutMs: 120_000, intervalMs: 250 }
@@ -304,12 +342,18 @@ async function waitForPrefix(page: Page, dir: string): Promise<void> {
       `download settled before any chunk reached disk: ${JSON.stringify(await downloadResult(page))}`
     )
   }
-  expect(seen, 'no verified prefix ever appeared next to the destination').toBe('partial')
-  expect(readPartial(dir)).toEqual({
-    chunkCount: EXPECTED_CHUNKS,
-    chunksDone: 1,
-    size: CHUNK_BYTES
-  })
+  expect(seen, 'no verified chunk ever appeared next to the destination').toBe('partial')
+  const partial = readPartial(dir)
+  if (partial === null) {
+    throw new Error('partial disappeared immediately after appearing')
+  }
+  expect(partial.completedChunks).toHaveLength(1)
+  const ordinal = partial.completedChunks[0]
+  expect(ordinal).toBeGreaterThanOrEqual(0)
+  expect(ordinal).toBeLessThan(EXPECTED_CHUNKS)
+  const expected = expectedSingleChunkPartial(ordinal)
+  expect(partial).toEqual(expected)
+  return expected
 }
 
 /** Lifts the cut, waits for the download, and checks the landed bytes and the chunk GETs. */
@@ -376,7 +420,7 @@ test.describe('Attachment download manager', () => {
     await startDownload(pageB, staged.noteId)
 
     // STREAMS TO DISK.
-    await waitForPrefix(pageB, staged.dir)
+    const partialBeforeCut = await waitForPrefix(pageB, staged.dir)
     // The first chunk can land before the next GET goes out, so the cut is waited for.
     expect(
       await pollUntil(() => syncProxy.faultHits() > 0, { timeoutMs: 60_000, intervalMs: 100 }),
@@ -385,9 +429,9 @@ test.describe('Attachment download manager', () => {
     expect(chunkGets(syncProxy, staged.deviceB, from).get(firstChunk())).toBe(1)
 
     // SURVIVES AN ABANDONED TRANSFER: more severed GETs than one call may send means the first
-    // call failed and the queue re-drove it; the prefix must still be on disk.
+    // call failed and the queue re-drove it; the verified chunk must still be on disk.
     const severedBeyondOneCall = await pollUntil(
-      () => syncProxy.faultHits() > IN_CALL_CHUNK_ATTEMPTS,
+      () => syncProxy.faultHits() > MAX_IN_CALL_FAULT_HITS,
       { timeoutMs: 240_000, intervalMs: 250 }
     )
     expect(
@@ -396,8 +440,9 @@ test.describe('Attachment download manager', () => {
     ).toBe(true)
     expect(
       readPartial(staged.dir),
-      'the abandoned transfer discarded its verified prefix instead of keeping it for the re-drive'
-    ).toEqual({ chunkCount: EXPECTED_CHUNKS, chunksDone: 1, size: CHUNK_BYTES })
+      'the abandoned transfer discarded its verified chunk instead of keeping it for the re-drive'
+    ).toEqual(partialBeforeCut)
+    expect(chunkGets(syncProxy, staged.deviceB, from).get(firstChunk())).toBe(1)
     expect(await downloadResult(pageB), 'the open gave up on a transient cut').toBeNull()
 
     await finishAndCheck({ page: pageB, proxy: syncProxy, staged, from, firstChunk: firstChunk() })
@@ -421,20 +466,19 @@ test.describe('Attachment download manager', () => {
     const from = syncProxy.records.length
     const firstChunk = cutAfterFirstChunk(syncProxy, staged.deviceB, SEVER_MID_BODY)
     await startDownload(pageB, staged.noteId)
-    await waitForPrefix(pageB, staged.dir)
+    const partialBeforeCut = await waitForPrefix(pageB, staged.dir)
 
     // A mid-body cut is still only the transport failing: the call that hit it fails, the queue
     // re-drives, and the verified chunk on disk survives both.
     const severedBeyondOneCall = await pollUntil(
-      () => syncProxy.faultHits() > IN_CALL_CHUNK_ATTEMPTS,
+      () => syncProxy.faultHits() > MAX_IN_CALL_FAULT_HITS,
       { timeoutMs: 240_000, intervalMs: 250 }
     )
     expect(severedBeyondOneCall, 'a mid-body cut was not re-driven').toBe(true)
-    expect(readPartial(staged.dir), 'the mid-body cut discarded the verified prefix').toEqual({
-      chunkCount: EXPECTED_CHUNKS,
-      chunksDone: 1,
-      size: CHUNK_BYTES
-    })
+    expect(readPartial(staged.dir), 'the mid-body cut discarded the verified chunk').toEqual(
+      partialBeforeCut
+    )
+    expect(chunkGets(syncProxy, staged.deviceB, from).get(firstChunk())).toBe(1)
     expect(await downloadResult(pageB), 'the open gave up on a mid-body cut').toBeNull()
 
     await finishAndCheck({ page: pageB, proxy: syncProxy, staged, from, firstChunk: firstChunk() })
