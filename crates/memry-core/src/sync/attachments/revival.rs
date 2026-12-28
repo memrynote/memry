@@ -19,7 +19,8 @@ use std::collections::BTreeSet;
 use std::io;
 use std::sync::Arc;
 
-use rusqlite::{Connection, params};
+use rusqlite::types::ValueRef;
+use rusqlite::{Connection, Row, params};
 
 use super::holds::{AttachmentChunks, HoldOutcome};
 use super::plan::{ChangePlan, FileRecord, NoteAttachments};
@@ -28,7 +29,7 @@ use super::server::AttachmentServer;
 use super::store::{files, upload_queue};
 use super::transfer::now_ms;
 use crate::api::errors::StorageError;
-use crate::domain::notes::{read_attachment_references, remove_attachment_reference};
+use crate::domain::notes::{parse_attachment_references, remove_attachment_reference};
 use crate::storage::{Db, nested_tx};
 
 /// This device's edit beat a pulled delete of `note_id` (the
@@ -48,20 +49,27 @@ pub fn mark_revived(conn: &Connection, note_id: &str, now_ms: i64) -> Result<(),
 /// `queueKeyChangeRecheck` (`note-attachment-revival.ts:87-104`).
 pub fn notes_with_attachments(conn: &Connection) -> Result<Vec<String>, StorageError> {
     let mut statement = conn
-        .prepare(
-            "SELECT id, COALESCE(attachment_id, '') <> '' FROM notes
-             WHERE deleted_at IS NULL ORDER BY id",
+        .prepare_cached(
+            "SELECT id, COALESCE(attachment_id, '') <> '', attachment_references
+               FROM notes
+              WHERE deleted_at IS NULL
+                AND (
+                  COALESCE(attachment_id, '') <> ''
+                  OR (
+                    attachment_references IS NOT NULL
+                    AND attachment_references <> ''
+                    AND attachment_references <> '[]'
+                  )
+                )
+              ORDER BY id",
         )
         .map_err(failed)?;
-    let notes: Vec<(String, bool)> = statement
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-        .map_err(failed)?
-        .collect::<Result<_, _>>()
-        .map_err(failed)?;
+    let mut rows = statement.query([]).map_err(failed)?;
     let mut ids = Vec::new();
-    for (id, has_file) in notes {
-        if has_file || !read_attachment_references(conn, &id)?.is_empty() {
-            ids.push(id);
+    while let Some(row) = rows.next().map_err(failed)? {
+        let has_file: bool = row.get(1).map_err(failed)?;
+        if has_file || !references_col(row, 2).map_err(failed)?.is_empty() {
+            ids.push(row.get(0).map_err(failed)?);
         }
     }
     Ok(ids)
@@ -73,9 +81,22 @@ pub fn notes_with_attachments(conn: &Connection) -> Result<Vec<String>, StorageE
 /// Idempotent; returns how many notes were marked.
 pub fn mark_all_with_attachments(conn: &Connection, now_ms: i64) -> Result<usize, StorageError> {
     let ids = notes_with_attachments(conn)?;
-    for note_id in &ids {
-        mark_revived(conn, note_id, now_ms)?;
+    if ids.is_empty() {
+        return Ok(0);
     }
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    {
+        let mut insert = tx
+            .prepare_cached(
+                "INSERT OR IGNORE INTO attachment_revived_notes (note_id, revived_at)
+                 VALUES (?1, ?2)",
+            )
+            .map_err(failed)?;
+        for note_id in &ids {
+            insert.execute(params![note_id, now_ms]).map_err(failed)?;
+        }
+    }
+    tx.commit().map_err(failed)?;
     Ok(ids.len())
 }
 
@@ -273,34 +294,69 @@ pub(super) fn live_notes(
     conn: &Connection,
     only: Option<&str>,
 ) -> Result<Vec<NoteRow>, StorageError> {
-    let mut statement = conn
-        .prepare(
-            "SELECT n.id, f.path, n.file_type, n.attachment_id, COALESCE(f.local_only, 0)
-             FROM notes n LEFT JOIN note_files f ON f.note_id = n.id
-             WHERE n.deleted_at IS NULL AND (?1 IS NULL OR n.id = ?1)
-             ORDER BY n.id",
-        )
-        .map_err(failed)?;
-    let rows = statement
-        .query_map(params![only], |row| {
-            Ok(NoteRow {
-                id: row.get(0)?,
-                path: row.get(1)?,
-                markdown: row.get::<_, String>(2)? == "markdown",
-                attachment_id: row.get(3)?,
-                references: Vec::new(),
-                local_only: row.get::<_, i64>(4)? != 0,
-            })
+    let read_row = |row: &Row<'_>| -> rusqlite::Result<NoteRow> {
+        Ok(NoteRow {
+            id: row.get(0)?,
+            path: row.get(1)?,
+            markdown: row.get::<_, String>(2)? == "markdown",
+            attachment_id: row.get(3)?,
+            references: references_col(row, 5)?,
+            local_only: row.get::<_, i64>(4)? != 0,
         })
-        .map_err(failed)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(failed)?;
-    rows.into_iter()
-        .map(|mut note| {
-            note.references = read_attachment_references(conn, &note.id)?;
-            Ok(note)
-        })
-        .collect()
+    };
+    match only {
+        Some(note_id) => {
+            let mut statement = conn
+                .prepare_cached(
+                    "SELECT n.id, f.path, n.file_type, n.attachment_id, COALESCE(f.local_only, 0),
+                            n.attachment_references
+                       FROM notes n LEFT JOIN note_files f ON f.note_id = n.id
+                      WHERE n.deleted_at IS NULL AND n.id = ?1",
+                )
+                .map_err(failed)?;
+            statement
+                .query_map(params![note_id], read_row)
+                .map_err(failed)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(failed)
+        }
+        None => {
+            let mut statement = conn
+                .prepare_cached(
+                    "SELECT n.id, f.path, n.file_type, n.attachment_id, COALESCE(f.local_only, 0),
+                            n.attachment_references
+                       FROM notes n LEFT JOIN note_files f ON f.note_id = n.id
+                      WHERE n.deleted_at IS NULL
+                      ORDER BY n.id",
+                )
+                .map_err(failed)?;
+            statement
+                .query_map([], read_row)
+                .map_err(failed)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(failed)
+        }
+    }
+}
+
+fn references_col(row: &Row<'_>, index: usize) -> rusqlite::Result<Vec<String>> {
+    match row.get_ref(index)? {
+        ValueRef::Null => Ok(Vec::new()),
+        ValueRef::Text(bytes) => {
+            let raw = std::str::from_utf8(bytes).map_err(|err| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    index,
+                    rusqlite::types::Type::Text,
+                    Box::new(err),
+                )
+            })?;
+            Ok(parse_attachment_references(Some(raw)))
+        }
+        _ => {
+            let raw: Option<String> = row.get(index)?;
+            Ok(parse_attachment_references(raw.as_deref()))
+        }
+    }
 }
 
 /// The files of the note's own `attachments/<noteId>/` folder, without dotfiles: a download's

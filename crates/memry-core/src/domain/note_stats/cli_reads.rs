@@ -127,6 +127,64 @@ pub struct FolderNoteProperties {
     pub typed_with: Option<BTreeMap<String, String>>,
 }
 
+/// Live filed journal days (`LIMIT limit`) in `modified_at DESC, id` order, ready for
+/// [`attach_journal_index_properties`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FiledJournalPropertiesRow {
+    pub id: String,
+    pub path: String,
+    pub title: String,
+    pub journal_date: String,
+    pub modified_at: Option<i64>,
+    pub file_hash: Option<String>,
+    /// `Some(props)` (possibly empty) when `note_stats` proves `index.db` is current for this
+    /// file; `None` requires a frontmatter read from disk.
+    pub indexed_properties: Option<Vec<StoredProperty>>,
+}
+
+/// Live filed journal days together with the vault property definitions map recorded in
+/// `index.db` (`note_properties.typed_with`) when those `note_properties` rows were written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JournalNoteProperties {
+    pub rows: Vec<FiledJournalPropertiesRow>,
+    pub typed_with: Option<BTreeMap<String, String>>,
+}
+
+/// Live filed journal days (`LIMIT limit`) in `modified_at DESC, id` order, carrying current
+/// `data.db` file hashes for freshness verification against `index.db`.
+pub fn read_journal_property_rows(
+    conn: &Connection,
+    limit: i64,
+) -> Result<Vec<FiledJournalPropertiesRow>, StorageError> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT j.id, f.path, j.date, j.modified_at,
+                    COALESCE(f.content_hash, h.file_hash)
+               FROM journal_entries j
+               JOIN note_files f ON f.note_id = j.id
+               LEFT JOIN note_file_hashes h ON h.note_id = j.id
+              WHERE j.deleted_at IS NULL
+              ORDER BY j.modified_at DESC, j.id
+              LIMIT ?1",
+        )
+        .map_err(failed)?;
+    let mapped = stmt
+        .query_map([limit], |row| {
+            let path: String = row.get(1)?;
+            Ok(FiledJournalPropertiesRow {
+                id: row.get(0)?,
+                title: day_title(&path),
+                path,
+                journal_date: row.get(2)?,
+                modified_at: row.get(3)?,
+                file_hash: row.get(4)?,
+                indexed_properties: None,
+            })
+        })
+        .map_err(failed)?;
+    mapped.collect::<Result<Vec<_>, _>>().map_err(failed)
+}
+
 /// Attaches fresh `note_properties` from `index_path` over a strictly read-only probe without
 /// ever creating, writing, migrating, or running `quick_check` on `index.db`. Returns the
 /// `note_properties.typed_with` definition map recorded in `index_meta` when present. Any error
@@ -135,35 +193,66 @@ pub fn attach_index_properties(
     index_path: &Path,
     rows: &mut [FiledNotePropertiesRow],
 ) -> Option<BTreeMap<String, String>> {
+    attach_properties_to(
+        index_path,
+        rows,
+        |r| (r.id.as_str(), r.file_hash.as_deref(), r.modified_at),
+        |r, props| r.indexed_properties = Some(props),
+    )
+}
+
+/// Same freshness-verified read-only `note_properties` attachment as [`attach_index_properties`],
+/// for journal days.
+pub fn attach_journal_index_properties(
+    index_path: &Path,
+    rows: &mut [FiledJournalPropertiesRow],
+) -> Option<BTreeMap<String, String>> {
+    attach_properties_to(
+        index_path,
+        rows,
+        |r| (r.id.as_str(), r.file_hash.as_deref(), r.modified_at),
+        |r, props| r.indexed_properties = Some(props),
+    )
+}
+
+fn attach_properties_to<T>(
+    index_path: &Path,
+    rows: &mut [T],
+    key: impl Fn(&T) -> (&str, Option<&str>, Option<i64>),
+    set: impl Fn(&mut T, Vec<StoredProperty>),
+) -> Option<BTreeMap<String, String>> {
     if rows.is_empty() {
         return None;
     }
     let conn = open_index_probe(index_path)?;
     let typed_with = note_properties::typed_with(&conn).ok().flatten();
-    let Ok(stats) = load_fresh_stats(&conn, true) else {
+    let targets: Vec<(&str, Option<&str>, Option<i64>)> = rows.iter().map(&key).collect();
+    let ids: Vec<&str> = targets.iter().map(|(id, _, _)| *id).collect();
+    let Ok(stats) = load_fresh_stats_for(&conn, &ids) else {
         return typed_with;
     };
-    let mut fresh_ids = HashSet::new();
-    for row in rows.iter() {
-        if is_fresh(
-            row.file_hash.as_deref(),
-            row.modified_at,
-            stats.get(&row.id),
-        ) {
-            fresh_ids.insert(row.id.clone());
-        }
-    }
+    let fresh_ids: Vec<&str> = targets
+        .into_iter()
+        .filter(|(id, file_hash, modified_at)| is_fresh(*file_hash, *modified_at, stats.get(*id)))
+        .map(|(id, _, _)| id)
+        .collect();
     if fresh_ids.is_empty() {
         return typed_with;
     }
-    let Ok(mut stmt) =
-        conn.prepare("SELECT note_id, name, value, type FROM note_properties ORDER BY rowid")
-    else {
+    let Ok(fresh_json) = serde_json::to_string(&fresh_ids) else {
         return typed_with;
     };
-    let Ok(mapped) = stmt.query_map([], |row| {
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT note_id, name, value, type, rowid
+           FROM note_properties
+          WHERE note_id IN (SELECT value FROM json_each(?1))",
+    ) else {
+        return typed_with;
+    };
+    let Ok(mapped) = stmt.query_map([fresh_json], |row| {
         Ok((
             row.get::<_, String>(0)?,
+            row.get::<_, i64>(4)?,
             StoredProperty {
                 name: row.get(1)?,
                 text: row.get(2)?,
@@ -173,21 +262,51 @@ pub fn attach_index_properties(
     }) else {
         return typed_with;
     };
-    let mut by_note: HashMap<String, Vec<StoredProperty>> = HashMap::with_capacity(fresh_ids.len());
+    let mut grouped: HashMap<String, Vec<(i64, StoredProperty)>> =
+        HashMap::with_capacity(fresh_ids.len());
     for entry in mapped {
-        let Ok((note_id, prop)) = entry else {
+        let Ok((note_id, rowid, prop)) = entry else {
             return typed_with;
         };
-        if fresh_ids.contains(&note_id) {
-            by_note.entry(note_id).or_default().push(prop);
-        }
+        grouped.entry(note_id).or_default().push((rowid, prop));
     }
+    let fresh_set: HashSet<String> = fresh_ids.into_iter().map(str::to_owned).collect();
     for row in rows.iter_mut() {
-        if fresh_ids.contains(&row.id) {
-            row.indexed_properties = Some(by_note.remove(&row.id).unwrap_or_default());
+        let id = key(row).0;
+        if fresh_set.contains(id) {
+            let mut props = grouped.remove(id).unwrap_or_default();
+            props.sort_by_key(|(rowid, _)| *rowid);
+            set(row, props.into_iter().map(|(_, prop)| prop).collect());
         }
     }
     typed_with
+}
+
+fn load_fresh_stats_for(
+    index: &Connection,
+    ids: &[&str],
+) -> Result<HashMap<String, (String, i64)>, StorageError> {
+    let ids_json = serde_json::to_string(ids).map_err(|err| StorageError::Failed {
+        what: format!("note ids will not serialise: {err}"),
+    })?;
+    let mut stmt = index
+        .prepare(
+            "SELECT note_id, file_hash, indexed_at
+               FROM note_stats
+              WHERE note_id IN (SELECT value FROM json_each(?1))
+                AND header_read = 1
+                AND file_hash IS NOT NULL",
+        )
+        .map_err(failed)?;
+    let rows = stmt
+        .query_map([ids_json], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                (row.get::<_, String>(1)?, row.get::<_, i64>(2)?),
+            ))
+        })
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
 }
 
 /// One live markdown note or journal day in `notes links` / `notes unlinked-mentions` order.
@@ -232,7 +351,7 @@ pub fn scan_markdown_links(
 
     let mut fresh_ids = HashSet::new();
     if let Some(stale_search_ids) = ReindexPass::stale_note_ids(data, index)? {
-        let stats = load_fresh_stats(index, false)?;
+        let stats = load_fresh_stats(index)?;
         let fts_ids = load_fts_note_ids(index)?;
         fresh_ids.reserve(sources.len().min(stats.len()));
         for source in &sources {
@@ -354,17 +473,12 @@ fn read_markdown_sources(conn: &Connection) -> Result<Vec<MarkdownSource>, Stora
     Ok(out)
 }
 
-fn load_fresh_stats(
-    index: &Connection,
-    require_header_read: bool,
-) -> Result<HashMap<String, (String, i64)>, StorageError> {
-    let sql = if require_header_read {
-        "SELECT note_id, file_hash, indexed_at FROM note_stats
-          WHERE header_read = 1 AND file_hash IS NOT NULL"
-    } else {
-        "SELECT note_id, file_hash, indexed_at FROM note_stats WHERE file_hash IS NOT NULL"
-    };
-    let mut stmt = index.prepare(sql).map_err(failed)?;
+fn load_fresh_stats(index: &Connection) -> Result<HashMap<String, (String, i64)>, StorageError> {
+    let mut stmt = index
+        .prepare(
+            "SELECT note_id, file_hash, indexed_at FROM note_stats WHERE file_hash IS NOT NULL",
+        )
+        .map_err(failed)?;
     let rows = stmt
         .query_map([], |row| {
             Ok((

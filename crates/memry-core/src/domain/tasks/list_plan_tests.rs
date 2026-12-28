@@ -2,23 +2,24 @@
 //! `sync_items_live` partial index (migration 0054, #7585), not the table row.
 
 use super::LIVE;
-use crate::storage::open_data;
+use crate::storage::{open_data, open_index};
+
+fn plan_on(conn: &rusqlite::Connection, sql: &str) -> Vec<String> {
+    let mut statement = conn
+        .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+        .expect("explain");
+    statement
+        .query_map([], |row| row.get::<_, String>(3))
+        .expect("query plan")
+        .collect::<Result<Vec<_>, _>>()
+        .expect("rows")
+}
 
 fn plan(sql: &str) -> Vec<String> {
     let dir = tempfile::tempdir().expect("temp dir");
     let db = open_data(&dir.path().join("data.db")).expect("open data.db");
-    db.read_blocking(|conn| {
-        let mut statement = conn
-            .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
-            .map_err(crate::domain::notes::failed)?;
-        let steps = statement
-            .query_map([], |row| row.get::<_, String>(3))
-            .map_err(crate::domain::notes::failed)?;
-        steps
-            .collect::<Result<_, _>>()
-            .map_err(crate::domain::notes::failed)
-    })
-    .expect("plan")
+    db.read_blocking(|conn| Ok(plan_on(conn, sql)))
+        .expect("plan")
 }
 
 #[test]
@@ -47,4 +48,150 @@ fn the_task_reads_probe_live_records_through_the_partial_index() {
             "{sql}\n{steps:?}"
         );
     }
+}
+
+#[test]
+fn day_context_and_indexed_property_plans_hold_pre_and_post_analyze() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data = open_data(&dir.path().join("data.db")).expect("open data.db");
+    let index = open_index(&dir.path().join("index.db"))
+        .expect("open index.db")
+        .db;
+
+    // Seed realistic rows so post-ANALYZE stats reflect skewed production cardinalities.
+    data.call_blocking(|conn| {
+        let tx = crate::storage::nested_tx::begin(conn).map_err(crate::domain::notes::failed)?;
+        for i in 0..500_i64 {
+            let id = format!("t-{i:04}");
+            let due = format!("2026-{:02}-{:02}", (i % 12) + 1, (i % 28) + 1);
+            tx.execute(
+                "INSERT INTO tasks (id, title, project_id, position, due_date)
+                 VALUES (?1, 'task', 'inbox', ?2, ?3)",
+                rusqlite::params![id, i, due],
+            )
+            .map_err(crate::domain::notes::failed)?;
+            tx.execute(
+                "INSERT INTO sync_items (item_type, item_id, payload, payload_state, updated_at)
+                 VALUES ('task', ?1, '{}', 'ok', 100)",
+                rusqlite::params![id],
+            )
+            .map_err(crate::domain::notes::failed)?;
+        }
+        tx.commit().map_err(crate::domain::notes::failed)
+    })
+    .expect("seed data");
+
+    index
+        .call_blocking(|conn| {
+            let tx =
+                crate::storage::nested_tx::begin(conn).map_err(crate::domain::notes::failed)?;
+            for i in 0..500_i64 {
+                let id = format!("n-{i:04}");
+                tx.execute(
+                    "INSERT INTO note_stats (
+                        note_id, file_hash, word_count, character_count, snippet,
+                        task_ids, header_tags, header_read, indexed_at
+                     ) VALUES (?1, 'h', 0, 0, '', '[]', '[]', 1, 100)",
+                    rusqlite::params![id],
+                )
+                .map_err(crate::domain::notes::failed)?;
+                tx.execute(
+                    "INSERT INTO note_properties (note_id, name, value, type)
+                     VALUES (?1, 'mood', 'good', 'text')",
+                    rusqlite::params![id],
+                )
+                .map_err(crate::domain::notes::failed)?;
+            }
+            tx.commit().map_err(crate::domain::notes::failed)
+        })
+        .expect("seed index");
+
+    let check_data = |phase: &str| {
+        let overdue_sql = format!(
+            "SELECT COUNT(*) {LIVE}
+                AND t.archived_at IS NULL
+                AND t.completed_at IS NULL
+                AND t.due_date IS NOT NULL
+                AND t.due_date > ''
+                AND t.due_date < '2026-06-15'"
+        );
+        let due_sql = format!(
+            "SELECT t.id {LIVE}
+                AND t.archived_at IS NULL
+                AND t.completed_at IS NULL
+                AND t.due_date IS NOT NULL
+                AND t.due_date = '2026-06-15'
+             ORDER BY t.position, t.id"
+        );
+        let live_one_sql = "SELECT n.id, f.path, n.file_type, n.attachment_id,
+                                   COALESCE(f.local_only, 0), n.attachment_references
+                              FROM notes n LEFT JOIN note_files f ON f.note_id = n.id
+                             WHERE n.deleted_at IS NULL AND n.id = 'n-0001'";
+        data.read_blocking(|conn| {
+            for (name, sql) in [("overdue", &overdue_sql), ("due", &due_sql)] {
+                let steps = plan_on(conn, sql);
+                assert!(
+                    steps.iter().any(|s| s.contains("idx_tasks_due_date")),
+                    "{phase} {name} must use idx_tasks_due_date: {steps:?}"
+                );
+                assert!(
+                    steps.iter().any(|s| s.contains("sync_items_live")),
+                    "{phase} {name} must probe sync_items_live: {steps:?}"
+                );
+            }
+            let one_steps = plan_on(conn, live_one_sql);
+            assert!(
+                one_steps
+                    .iter()
+                    .any(|s| s.contains("SEARCH n USING INDEX sqlite_autoindex_notes_1")),
+                "{phase} live_notes(Some) must PK-seek notes: {one_steps:?}"
+            );
+            Ok(())
+        })
+        .expect("check data plans");
+    };
+
+    let check_index = |phase: &str| {
+        let stats_sql = "SELECT note_id, file_hash, indexed_at FROM note_stats
+                          WHERE note_id IN (SELECT value FROM json_each('[\"n-0001\"]'))
+                            AND header_read = 1 AND file_hash IS NOT NULL";
+        let props_sql = "SELECT note_id, name, value, type, rowid FROM note_properties
+                          WHERE note_id IN (SELECT value FROM json_each('[\"n-0001\"]'))";
+        index
+            .read_blocking(|conn| {
+                let stats_steps = plan_on(conn, stats_sql);
+                assert!(
+                    stats_steps.iter().any(|s| s
+                        .contains("SEARCH note_stats USING INDEX sqlite_autoindex_note_stats_1")),
+                    "{phase} note_stats json_each must seek PK: {stats_steps:?}"
+                );
+                let props_steps = plan_on(conn, props_sql);
+                assert!(
+                    props_steps.iter().any(|s| s.contains(
+                        "SEARCH note_properties USING INDEX sqlite_autoindex_note_properties_1"
+                    )),
+                    "{phase} note_properties json_each must seek PK: {props_steps:?}"
+                );
+                Ok(())
+            })
+            .expect("check index plans");
+    };
+
+    check_data("pre-ANALYZE");
+    check_index("pre-ANALYZE");
+
+    data.call_blocking(|conn| {
+        conn.execute_batch("ANALYZE")
+            .map_err(crate::domain::notes::failed)
+    })
+    .expect("analyze data");
+    index
+        .call_blocking(|conn| {
+            conn.execute_batch("ANALYZE")
+                .map_err(crate::domain::notes::failed)
+        })
+        .expect("analyze index");
+
+    check_data("post-ANALYZE");
+    check_index("post-ANALYZE");
 }

@@ -4,7 +4,7 @@
 //! the UTC date `todayIso` gave; the feed is the app's own (`TasksService::activity`).
 
 use memry_core::api::auth::LocalDevice;
-use memry_desktop::tasks::contract::TaskView;
+use memry_desktop::tasks::contract::{TaskListInput, TaskSortBy, TaskSortOrder, TaskView};
 use memry_desktop::tasks::service::TasksService;
 use memry_desktop::tasks::write_contract::TaskActivityListInput;
 use serde_json::{Value, json};
@@ -12,10 +12,13 @@ use serde_json::{Value, json};
 use crate::context::{VaultContext, storage_error};
 use crate::journal::{date_of_number, day_number, today};
 use crate::output::print;
-use crate::parse::ParsedCli;
-use crate::tasks::{self, record, whole};
+use crate::parse::{Flags, ParsedCli};
+use crate::tasks::{self, nullable, record, whole};
 use crate::values::{parse_number, require_first};
 use crate::{CliError, CliIo, CliResult};
+
+/// Maximum page size accepted by `TaskListInput`.
+const PAGE_MAX: usize = 1000;
 
 /// The subcommands this module reads.
 pub(crate) const READS: [&str; 5] = ["today", "upcoming", "overdue", "stats", "activity"];
@@ -55,6 +58,151 @@ pub(crate) fn read(
     };
     print(io, parsed.json, Some(&value));
     Ok(())
+}
+
+/// `list` (`createTasksService.list`): pushes compatible filters, position sort, limit, and
+/// offset directly into [`TasksService::list`] so bounded or filtered queries avoid paging
+/// every task in the vault. Falls back to Rust filtering/sorting only for semantics SQL does
+/// not mirror verbatim (empty `--project`, `--due-before` including undated tasks, exact-case
+/// `--tag`, `--search`, or non-position sort keys that tie-break by position).
+pub(crate) fn list(tasks: &TasksService, flags: &Flags) -> Result<Vec<Value>, CliError> {
+    let offset = match flags.has("offset") {
+        true => parse_number(flags.get("offset"), 0.0)?.max(0.0) as usize,
+        false => 0,
+    };
+    let explicit_limit = match flags.has("limit") {
+        true => Some(parse_number(flags.get("limit"), 100.0)?.max(0.0) as usize),
+        false => None,
+    };
+    if explicit_limit == Some(0) {
+        return Ok(Vec::new());
+    }
+
+    let completed = flags.has("completed");
+    let archived = flags.has("archived");
+    let project = flags.get("project");
+    let (status, parent) = (nullable(flags, "status"), nullable(flags, "parent"));
+    let (before, after) = (flags.get("due-before"), flags.get("due-after"));
+    let tags: Vec<&str> = flags.list("tag").iter().map(|tag| tag.trim()).collect();
+    let search = flags.get("search").map(str::to_lowercase);
+    let descending = flags.get("sort-order") == Some("desc");
+    let sort_by = flags.get("sort-by");
+    let is_position_sort = !matches!(
+        sort_by,
+        Some("created" | "modified" | "priority" | "dueDate")
+    );
+
+    let sql_project = project.filter(|p| !p.is_empty()).map(str::to_owned);
+    let sql_after = after.filter(|d| !d.is_empty()).map(str::to_owned);
+
+    // Direct SQL slice when every active filter and the sort/tie-break match SQL 1:1.
+    let can_push_slice = project.is_none_or(|p| !p.is_empty())
+        && before.is_none()
+        && tags.is_empty()
+        && search.is_none()
+        && is_position_sort
+        && offset <= u32::MAX as usize;
+
+    if can_push_slice {
+        let mut out = Vec::new();
+        let mut cursor = offset;
+        loop {
+            let remaining = explicit_limit.map_or(PAGE_MAX, |lim| lim.saturating_sub(out.len()));
+            if remaining == 0 {
+                break;
+            }
+            let chunk = remaining.min(PAGE_MAX);
+            let Ok(sql_offset) = i64::try_from(cursor) else {
+                break;
+            };
+            if sql_offset > i64::from(u32::MAX) {
+                break;
+            }
+            let input = TaskListInput {
+                project_id: sql_project.clone(),
+                status_id: status.clone(),
+                parent_id: parent.clone(),
+                include_completed: Some(completed),
+                include_archived: Some(archived),
+                due_after: sql_after.clone(),
+                sort_by: Some(TaskSortBy::Position),
+                sort_order: Some(if descending {
+                    TaskSortOrder::Desc
+                } else {
+                    TaskSortOrder::Asc
+                }),
+                limit: Some(chunk as i64),
+                offset: Some(sql_offset),
+                ..TaskListInput::default()
+            };
+            let page = tasks.list(input).map_err(storage_error)?;
+            let got = page.tasks.len();
+            out.extend(page.tasks.iter().map(|item| record(&item.task)));
+            cursor = cursor.saturating_add(got);
+            if got < chunk || !page.has_more {
+                break;
+            }
+        }
+        return Ok(out);
+    }
+
+    // Fallback: still push all SQL-compatible predicates (including folded tag pre-filter)
+    // so only candidate rows are hydrated and sorted in Rust with exact tie-breaking.
+    let sql_tags = (!tags.is_empty() && tags.iter().all(|t| !t.is_empty()))
+        .then(|| tags.iter().map(|t| (*t).to_owned()).collect::<Vec<_>>());
+    let mut found: Vec<TaskView> = Vec::new();
+    let mut cursor = 0_usize;
+    loop {
+        let input = TaskListInput {
+            project_id: sql_project.clone(),
+            status_id: status.clone(),
+            parent_id: parent.clone(),
+            include_completed: Some(completed),
+            include_archived: Some(archived),
+            due_after: sql_after.clone(),
+            tags: sql_tags.clone(),
+            sort_by: Some(TaskSortBy::Position),
+            sort_order: Some(TaskSortOrder::Asc),
+            limit: Some(PAGE_MAX as i64),
+            offset: Some(cursor as i64),
+            ..TaskListInput::default()
+        };
+        let page = tasks.list(input).map_err(storage_error)?;
+        let got = page.tasks.len();
+        found.extend(page.tasks.into_iter().map(|item| item.task));
+        cursor += got;
+        if got < PAGE_MAX || !page.has_more {
+            break;
+        }
+    }
+
+    found.retain(|task| {
+        let due = task.due_date.as_deref().unwrap_or_default();
+        project.is_none_or(|project| task.project_id == project)
+            && before.is_none_or(|before| due <= before)
+            && tags
+                .iter()
+                .all(|tag| task.tags.iter().any(|held| held == tag))
+            && search.as_deref().is_none_or(|search| {
+                task.title.to_lowercase().contains(search)
+                    || task
+                        .description
+                        .as_deref()
+                        .is_some_and(|text| text.to_lowercase().contains(search))
+            })
+    });
+    found.sort_by(|left, right| {
+        let order = match sort_by {
+            Some("created") => left.created_at.cmp(&right.created_at),
+            Some("modified") => left.modified_at.cmp(&right.modified_at),
+            Some("priority") => left.priority.cmp(&right.priority),
+            Some("dueDate") => left.due_date.cmp(&right.due_date),
+            _ => left.position.cmp(&right.position),
+        };
+        if descending { order.reverse() } else { order }
+    });
+    let limit = explicit_limit.unwrap_or(found.len());
+    Ok(found.iter().skip(offset).take(limit).map(record).collect())
 }
 
 /// The open, unarchived tasks whose due date passes `keep`, in position order (`list`).

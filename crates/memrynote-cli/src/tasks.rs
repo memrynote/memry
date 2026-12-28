@@ -79,7 +79,7 @@ fn read(
     let tasks = TasksService::new(vault.vault.task_store_for(device));
     let value = match parsed.subcommand.as_deref().unwrap_or_default() {
         "get" => get(&tasks, require_first(&parsed.positionals, "task id")?)?,
-        "list" => Value::Array(list(&tasks, &parsed.flags)?),
+        "list" => Value::Array(task_reads::list(&tasks, &parsed.flags)?),
         "get-subtasks" => {
             let parent = require_first(&parsed.positionals, "task id")?;
             let subtasks = tasks.subtasks(parent).map_err(storage_error)?;
@@ -426,59 +426,6 @@ pub(crate) fn every(
             return Ok(found);
         }
     }
-}
-
-/// `list` (`createTasksService.list`): [`every`] task the `--completed` and `--archived`
-/// switches let through, then the TypeScript's filters, order and slice.
-fn list(tasks: &TasksService, flags: &Flags) -> Result<Vec<Value>, CliError> {
-    let mut found = every(tasks, flags.has("completed"), flags.has("archived"))?;
-    let project = flags.get("project");
-    let (status, parent) = (nullable(flags, "status"), nullable(flags, "parent"));
-    let (before, after) = (flags.get("due-before"), flags.get("due-after"));
-    let tags: Vec<&str> = flags.list("tag").iter().map(|tag| tag.trim()).collect();
-    let search = flags.get("search").map(str::to_lowercase);
-    found.retain(|task| {
-        let due = task.due_date.as_deref().unwrap_or_default();
-        project.is_none_or(|project| task.project_id == project)
-            && status
-                .as_ref()
-                .is_none_or(|status| task.status_id == *status)
-            && parent
-                .as_ref()
-                .is_none_or(|parent| task.parent_id == *parent)
-            && before.is_none_or(|before| due <= before)
-            && after.is_none_or(|after| due >= after)
-            && tags
-                .iter()
-                .all(|tag| task.tags.iter().any(|held| held == tag))
-            && search.as_deref().is_none_or(|search| {
-                task.title.to_lowercase().contains(search)
-                    || task
-                        .description
-                        .as_deref()
-                        .is_some_and(|text| text.to_lowercase().contains(search))
-            })
-    });
-    let descending = flags.get("sort-order") == Some("desc");
-    found.sort_by(|left, right| {
-        let order = match flags.get("sort-by") {
-            Some("created") => left.created_at.cmp(&right.created_at),
-            Some("modified") => left.modified_at.cmp(&right.modified_at),
-            Some("priority") => left.priority.cmp(&right.priority),
-            Some("dueDate") => left.due_date.cmp(&right.due_date),
-            _ => left.position.cmp(&right.position),
-        };
-        if descending { order.reverse() } else { order }
-    });
-    let offset = match flags.has("offset") {
-        true => parse_number(flags.get("offset"), 0.0)?.max(0.0) as usize,
-        false => 0,
-    };
-    let limit = match flags.has("limit") {
-        true => parse_number(flags.get("limit"), 100.0)?.max(0.0) as usize,
-        false => found.len(),
-    };
-    Ok(found.iter().skip(offset).take(limit).map(record).collect())
 }
 
 /// The `TaskRecord` of `createTasksService`, in its key order.

@@ -21,7 +21,7 @@ use crate::domain::projects::{
 };
 use crate::domain::task_records::TaskRecord;
 use crate::domain::tasks::list::{self, ListQuery, TagCount, TaskListItem, TaskPage};
-use crate::domain::tasks::stats::{self, TaskStats};
+use crate::domain::tasks::stats::{self, DayTaskContext, TaskStats};
 use crate::domain::tasks::{self, TaskPatch, TaskUpdate, UpdateRefusal};
 use crate::domain::{task_links, task_settings};
 use crate::seams::secure_store::SecureStore;
@@ -184,6 +184,15 @@ impl TaskStore {
     pub fn overdue(&self, local_now: LocalDateTime) -> Result<Vec<TaskListItem>, StorageError> {
         self.db
             .read_blocking(|conn| stats::overdue(conn, local_now.date()))
+    }
+
+    /// `journal context`: open, unarchived tasks due on `date` plus overdue count,
+    /// without hydrating unrelated tasks. Not on the FFI surface.
+    #[doc(hidden)]
+    pub fn day_context(&self, date: &str) -> Result<DayTaskContext, StorageError> {
+        let date = date.to_owned();
+        self.db
+            .read_blocking(move |conn| stats::day_context(conn, &date))
     }
 
     /// `tasks:get-linked-tasks` ([`task_links::linked_tasks`]).
