@@ -231,6 +231,8 @@ mod crdt_vectors;
 mod data_db_0063_perf_guards;
 #[path = "data_db_0064_perf_guards.rs"]
 mod data_db_0064_perf_guards;
+#[path = "data_db_0065_perf_guards.rs"]
+mod data_db_0065_perf_guards;
 #[path = "delete_attestation_vectors.rs"]
 mod delete_attestation_vectors;
 #[path = "delete_keep.rs"]

@@ -302,12 +302,15 @@ pub(crate) fn seal_pending(
 type PendingRow = (String, String, String, Option<i64>);
 
 /// The sealed-pending records with a payload.
+///
+/// `CROSS JOIN` pins `agent_sealed_pending` as the outer loop so an empty or
+/// small pending queue never scans `sync_items`.
 fn pending_rows(conn: &Connection) -> Result<Vec<PendingRow>, StorageError> {
     let mut statement = conn
-        .prepare(
+        .prepare_cached(
             "SELECT s.item_type, s.item_id, s.payload, s.deleted_at
              FROM agent_sealed_pending p
-             JOIN sync_items s ON s.item_type = p.item_type AND s.item_id = p.item_id
+             CROSS JOIN sync_items s ON s.item_type = p.item_type AND s.item_id = p.item_id
              WHERE s.payload IS NOT NULL",
         )
         .map_err(failed)?;

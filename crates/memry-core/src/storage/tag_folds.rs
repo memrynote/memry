@@ -176,7 +176,7 @@ pub(crate) fn settle_index_header_tags(conn: &Connection) -> Result<usize, Stora
             .prepare_cached(
                 "SELECT s.note_id, s.header_tags, s.date IS NULL
                    FROM index_header_tag_folds_owed o
-                   JOIN note_stats s ON s.note_id = o.note_id",
+                   CROSS JOIN note_stats s ON s.note_id = o.note_id",
             )
             .map_err(failed)?;
         let mapped = stmt

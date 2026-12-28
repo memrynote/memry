@@ -506,8 +506,8 @@ fn migration_0064_upgrades_from_v63_idempotently() {
     db.call_blocking(|conn| {
         assert_eq!(migrations::run(conn, &DATA_MIGRATIONS[..63])?, 63);
         seed_realistic_data(conn);
+        assert_eq!(migrations::run(conn, &DATA_MIGRATIONS[..64])?, 64);
         let version = migrations::run(conn, DATA_MIGRATIONS)?;
-        assert_eq!(version, 64);
         assert_eq!(version, latest_version(DATA_MIGRATIONS));
 
         // Crash-window idempotent re-run.

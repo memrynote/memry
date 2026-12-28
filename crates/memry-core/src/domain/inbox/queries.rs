@@ -506,8 +506,8 @@ pub fn duplicate_by_content(
     let mut statement = conn
         .prepare_cached(
             "SELECT id, content FROM inbox_items
-              WHERE +deleted_at IS NULL AND +type = 'note'
-                AND +filed_at IS NULL AND +archived_at IS NULL
+              WHERE deleted_at IS NULL AND type = 'note'
+                AND filed_at IS NULL AND archived_at IS NULL
                 AND content IS NOT NULL AND content <> ''
               ORDER BY created_at, id",
         )
