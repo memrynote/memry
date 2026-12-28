@@ -245,7 +245,7 @@ pub(super) fn load_live(conn: &Connection, task_id: &str) -> Result<StoredTask, 
 /// The live subtasks of `parent_id`, in `position` then `id` order.
 pub(super) fn subtask_ids(conn: &Connection, parent_id: &str) -> Result<Vec<String>, StorageError> {
     let mut statement = conn
-        .prepare(
+        .prepare_cached(
             "SELECT id FROM tasks
               WHERE parent_id = ?1 AND deleted_at IS NULL
               ORDER BY position, id",
@@ -289,14 +289,15 @@ pub(super) fn next_position(
 ) -> Result<i64, StorageError> {
     // `parent_id IS ?2` matches a NULL parent when `?2` is NULL, and lets the
     // `tasks_project_parent` index answer from its last entry.
-    let largest: Option<i64> = conn
-        .query_row(
+    let mut statement = conn
+        .prepare_cached(
             "SELECT position FROM tasks
               WHERE project_id = ?1 AND parent_id IS ?2 AND deleted_at IS NULL
               ORDER BY position DESC LIMIT 1",
-            params![project_id, parent_id],
-            |row| row.get(0),
         )
+        .map_err(failed)?;
+    let largest: Option<i64> = statement
+        .query_row(params![project_id, parent_id], |row| row.get(0))
         .optional()
         .map_err(failed)?;
     Ok(largest.map_or(0, |position| position + 1))

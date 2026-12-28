@@ -59,6 +59,13 @@ pub fn create_with_checklist_tasks(
         Utc::now(),
         &Local,
     );
+    // Commit this note's checklist tasks in one transaction before writing the `.md` file so
+    // no `{task:<id>}` line ever names a row that has not committed yet.
+    if !planned.created.is_empty()
+        && let Err(error) = writes.flush()
+    {
+        tracing::warn!(scope = "import", note_id = id.as_str(), %error, "flushing checklist tasks before note write failed");
+    }
     note.content = planned.markdown.clone();
     let created = notes.create(open, note).inspect_err(|error| {
         tracing::warn!(scope = "import", note_id = id.as_str(), %error, "an imported note was not written; rolling back its checklist tasks");

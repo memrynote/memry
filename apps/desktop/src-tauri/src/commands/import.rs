@@ -20,7 +20,7 @@ use memry_desktop::config::RuntimeConfig;
 use memry_desktop::import::core_sink::{CoreSink, ImportInbox};
 use memry_desktop::import::onenote::importer::SignIn;
 use memry_desktop::import::runner::{ImportRunner, RunRequest, RunTarget};
-use memry_desktop::import::task_writes::{ImportTaskWrites, ImportWriteEvent};
+use memry_desktop::import::task_writes::{ImportTaskWrites, ImportWriteEvent, TaskEventBatch};
 use memry_desktop::import::{
     ImportError, ImportInput, ImportProgress, ImportSummary, ImporterMeta, Registry,
 };
@@ -31,7 +31,7 @@ use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use memry_desktop::services::inbox_jobs::InboxJobs;
 use memry_desktop::session::OpenVault;
 use memry_desktop::tasks::reminder_service::ReminderService;
-use memry_desktop::tasks::service::TasksService;
+use memry_desktop::tasks::service::{TaskEvent, TasksService};
 use memry_desktop::telemetry::Service;
 use memry_desktop::telemetry::events::{Metrics, to_safe_token};
 use memry_desktop::vault::activity::ActivityLog;
@@ -46,7 +46,7 @@ use super::inbox::{announce_and_sync, opened};
 use super::journal::{Landed, announce};
 use super::notes::service;
 use super::notes_import::grants;
-use super::tasks::announce_events;
+use super::tasks::{announce_event, announce_events};
 use super::{VaultWrite, blocking};
 use crate::events::{ImportProgressEvent, ReminderCreatedEvent, ReminderHint, broadcast};
 use crate::shell::{dialogs, journal_events, services};
@@ -164,6 +164,11 @@ fn invalid(field: &str) -> CommandError {
     )
 }
 
+/// Up to this many task mutations in a flushed batch are announced individually (preserving
+/// exact per-task projections for small checklist notes); larger bulk chunks coalesce into one
+/// representative event per kind plus one calendar projection refresh.
+const SMALL_TASK_BATCH_ANNOUNCE_LIMIT: usize = 8;
+
 /// A task write or reminder a note's checklist lines became, announced with its calendar
 /// effects as the `tasks:*` and `reminder:*` commands announce theirs (Electron's imported note
 /// uses `createTasksPublisher` and `createReminder`, `import/_shared/imported-note.ts:128,207`,
@@ -173,6 +178,7 @@ fn invalid(field: &str) -> CommandError {
 pub(crate) fn announce_import_write<R: Runtime>(app: &AppHandle<R>, event: ImportWriteEvent) {
     match event {
         ImportWriteEvent::Task(event) => announce_events(app, std::slice::from_ref(&event)),
+        ImportWriteEvent::TaskBatch(batch) => announce_task_batch(app, &batch),
         ImportWriteEvent::ReminderCreated { reminder, .. } => {
             broadcast(
                 app,
@@ -201,6 +207,110 @@ pub(crate) fn announce_import_write<R: Runtime>(app: &AppHandle<R>, event: Impor
                 );
             }
         },
+    }
+}
+
+/// Announces one committed import task batch. Small batches emit every task event verbatim;
+/// bulk chunks emit at most one representative event per task-event kind (preferring the
+/// earliest non-null `dueDate` so date-filtered views like `useDayContext` refresh for every
+/// affected day) plus one calendar projection refresh.
+fn announce_task_batch<R: Runtime>(app: &AppHandle<R>, batch: &TaskEventBatch) {
+    if batch.events.is_empty() {
+        return;
+    }
+    let task_mutations = batch
+        .events
+        .iter()
+        .filter(|event| {
+            matches!(
+                event,
+                TaskEvent::Created(_)
+                    | TaskEvent::Updated(_)
+                    | TaskEvent::Deleted(_)
+                    | TaskEvent::Completed(_)
+                    | TaskEvent::Moved(_)
+                    | TaskEvent::Reordered(_)
+            )
+        })
+        .count();
+    if task_mutations <= SMALL_TASK_BATCH_ANNOUNCE_LIMIT {
+        announce_events(app, &batch.events);
+        return;
+    }
+
+    let mut coalesced = Vec::with_capacity(6);
+    let mut created_fallback: Option<&String> = None;
+    let mut completed_fallback: Option<&String> = None;
+    let mut updated_fallback: Option<&String> = None;
+    let mut moved_fallback: Option<&String> = None;
+    let mut tags_changed = false;
+
+    for event in &batch.events {
+        match event {
+            TaskEvent::Created(id) => {
+                created_fallback.get_or_insert(id);
+            }
+            TaskEvent::Completed(id) => {
+                completed_fallback.get_or_insert(id);
+            }
+            TaskEvent::Updated(id) => {
+                updated_fallback.get_or_insert(id);
+            }
+            TaskEvent::Moved(id) => {
+                moved_fallback.get_or_insert(id);
+            }
+            TaskEvent::TagsChanged => tags_changed = true,
+            TaskEvent::Deleted(_)
+            | TaskEvent::Reordered(_)
+            | TaskEvent::ProjectCreated(_)
+            | TaskEvent::ProjectUpdated(_)
+            | TaskEvent::ProjectDeleted(_) => coalesced.push(event.clone()),
+        }
+    }
+
+    let created = batch
+        .earliest_created_due
+        .as_ref()
+        .or(created_fallback)
+        .cloned();
+    let completed = batch
+        .earliest_completed_due
+        .as_ref()
+        .or(completed_fallback)
+        .cloned();
+    let updated = batch
+        .earliest_updated_due
+        .as_ref()
+        .or(updated_fallback)
+        .cloned();
+    let calendar_rep = created
+        .as_ref()
+        .or(completed.as_ref())
+        .or(updated.as_ref())
+        .or(moved_fallback)
+        .cloned();
+
+    if let Some(id) = created {
+        coalesced.push(TaskEvent::Created(id));
+    }
+    if let Some(id) = completed {
+        coalesced.push(TaskEvent::Completed(id));
+    }
+    if let Some(id) = updated {
+        coalesced.push(TaskEvent::Updated(id));
+    }
+    if let Some(id) = moved_fallback {
+        coalesced.push(TaskEvent::Moved(id.clone()));
+    }
+    if tags_changed {
+        coalesced.push(TaskEvent::TagsChanged);
+    }
+
+    for event in &coalesced {
+        announce_event(app, event);
+    }
+    if let Some(id) = calendar_rep {
+        source_changed(app, [projection(format!("task:{id}"))]);
     }
 }
 
