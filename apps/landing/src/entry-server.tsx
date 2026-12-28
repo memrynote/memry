@@ -19,6 +19,7 @@ import { CreateNotePage } from '@/pages/CreateNote'
 import { CreateAndEditTablePage } from '@/pages/CreateAndEditTable'
 import { CalloutsPage } from '@/pages/Callouts'
 import { CreateToggleListPage } from '@/pages/CreateToggleList'
+import { ArrangeBlocksInColumnsPage } from '@/pages/ArrangeBlocksInColumns'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { JournalFeaturePage } from '@/pages/Journal'
@@ -109,6 +110,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/create-and-edit-a-table': () => <CreateAndEditTablePage />,
   '/features/highlight-important-text-with-callouts': () => <CalloutsPage />,
   '/features/create-a-toggle-list': () => <CreateToggleListPage />,
+  '/features/arrange-blocks-in-columns': () => <ArrangeBlocksInColumnsPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/journal': () => <JournalFeaturePage />,

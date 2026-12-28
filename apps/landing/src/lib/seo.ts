@@ -119,6 +119,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Insert a toggle list with /toggle in a desktop note, add details under its label, and collapse it to keep the main plan visible.',
     path: '/features/create-a-toggle-list'
   },
+  arrangeBlocksInColumns: {
+    title: 'Arrange blocks in columns — memrynote desktop guide',
+    description:
+      'Arrange note blocks side by side in memrynote on desktop. Insert columns, move existing blocks beside each other, and resize the layout.',
+    path: '/features/arrange-blocks-in-columns'
+  },
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',
     description:

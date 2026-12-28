@@ -128,6 +128,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/CreateToggleList'), 'CreateToggleListPage')
   },
   {
+    path: '/features/arrange-blocks-in-columns',
+    Component: lazyPage(
+      () => import('@/pages/ArrangeBlocksInColumns'),
+      'ArrangeBlocksInColumnsPage'
+    )
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },

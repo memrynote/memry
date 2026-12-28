@@ -122,6 +122,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes'
   },
   {
+    id: 'arrange-blocks-in-columns',
+    title: 'Arrange blocks in columns',
+    description: 'Put related blocks side by side in a desktop note, then resize the columns.',
+    pillar: 'notes',
+    guide: '/features/arrange-blocks-in-columns'
+  },
+  {
     id: 'audio-voice-blocks',
     title: 'Audio & voice blocks',
     description:
