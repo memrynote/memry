@@ -17,6 +17,7 @@ import com.memrynote.core.AppPhase
 import com.memrynote.core.AttachmentRedriveSummary
 import com.memrynote.core.InboxAttachmentSyncSummary
 import com.memrynote.core.NoHandle
+import com.memrynote.core.NoteSummary
 import com.memrynote.core.Reachable
 import com.memrynote.core.SyncException
 import com.memrynote.core.TransportException
@@ -34,6 +35,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -316,6 +318,39 @@ class VaultGraphTest {
         assertFalse(graph.isFirstSyncPending.value)
         assertEquals(2, syncPasses)
         graph.close()
+    }
+
+    @Test
+    fun pauseSyncPreservesVaultLinkIndexWhileCloseClearsIt() {
+        val appGraph = AppGraph(FakeApplication())
+        val graph =
+            appGraph.openVaultGraph(
+                VaultSummary(id = "vault-offline", name = "Offline"),
+                Vault(NoHandle),
+                File("/tmp/memry-test-vault-offline")
+            )
+        val note =
+            NoteSummary(
+                id = "n1",
+                title = "OfflineNote",
+                folderPath = null,
+                emoji = null,
+                iconColor = null,
+                createdAt = null,
+                modifiedAt = null,
+                aliases = emptyList()
+            )
+        graph.vaultLinkIndex.seedSynchronously(notes = listOf(note), tags = emptyList())
+        assertNotNull(graph.vaultLinkIndex.state.value.titleExists)
+        assertTrue(graph.vaultLinkIndex.state.value.titleExists!!.invoke("OfflineNote"))
+
+        graph.pauseSync()
+        assertNotNull(graph.vaultLinkIndex.state.value.titleExists)
+        assertTrue(graph.vaultLinkIndex.state.value.titleExists!!.invoke("OfflineNote"))
+
+        appGraph.closeVaultGraph()
+        assertNull(graph.vaultLinkIndex.current)
+        assertNull(graph.vaultLinkIndex.state.value.titleExists)
     }
 
     private suspend fun buildWiredSyncGraph(

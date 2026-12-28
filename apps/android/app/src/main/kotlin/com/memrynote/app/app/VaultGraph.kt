@@ -263,7 +263,6 @@ class VaultGraph(
 
     fun pauseSync() {
         syncWiringJob.cancel()
-        vaultLinkIndex.clear()
         realtime?.close()
         fill?.close()
         sync.close()

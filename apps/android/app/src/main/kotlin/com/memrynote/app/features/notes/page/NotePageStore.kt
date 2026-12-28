@@ -111,9 +111,7 @@ class NotePageStore(
 
     init {
         if (linkIndexStore != null) {
-            if (linkIndexStore.current == null && (initialNotes.isNotEmpty() || initialTags.isNotEmpty())) {
-                linkIndexStore.publish(notes = initialNotes, tags = initialTags)
-            }
+            linkIndexStore.seedAsync(notes = initialNotes, tags = initialTags)
         } else if (initialNotes.isNotEmpty() || initialTags.isNotEmpty()) {
             effectiveLinkIndexStore.seedSynchronously(notes = initialNotes, tags = initialTags)
         }

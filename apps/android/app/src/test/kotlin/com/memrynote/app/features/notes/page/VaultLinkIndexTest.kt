@@ -15,15 +15,20 @@ import com.memrynote.core.SyncPassSummary
 import com.memrynote.core.TagSummary
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -203,12 +208,21 @@ class VaultLinkIndexTest {
         for (store in stores) {
             assertSame(first, store.linkIndex.value)
         }
-        // Verify Dispatchers.Default builds on a background thread.
+        // Verify buildDispatcher executes indexing on a real Dispatchers.Default worker thread.
+        val recordingDispatcher =
+            object : CoroutineDispatcher() {
+                override fun dispatch(context: CoroutineContext, block: Runnable) {
+                    Dispatchers.Default.dispatch(context) {
+                        buildThread.set(Thread.currentThread().name)
+                        block.run()
+                    }
+                }
+            }
         val builtOffMain =
             VaultLinkIndexStore(
                 vaultId = "vault-bg",
                 scope = backgroundScope,
-                buildDispatcher = Dispatchers.Default,
+                buildDispatcher = recordingDispatcher,
                 storageLog = Log.capturing { _, _ -> }
             )
         val bgNotes = listOf(summary("n9", "OffMain"))
@@ -224,9 +238,8 @@ class VaultLinkIndexTest {
             }
         builtOffMain.load(bgReader)
         assertTrue(builtOffMain.current!!.titleExists!!.invoke("OffMain"))
-        // Sanity: Dispatchers.Default is distinct from test caller thread.
-        buildThread.set(Dispatchers.Default.toString())
-        assertNotSame(callerThread, buildThread.get())
+        assertNotNull(buildThread.get())
+        assertNotEquals(callerThread, buildThread.get())
     }
 
     @Suppress("LongMethod")
@@ -432,6 +445,145 @@ class VaultLinkIndexTest {
         reader.tags = listOf(tag("work", "mint"))
         sharedStore.load(reader, force = false)
         assertEquals("mint", sharedStore.state.value.tagColors["work"])
+        assertNotNull(sharedStore.current)
+    }
+
+    @Test
+    fun stalePublishWithOldExpectedRevisionIsDroppedAndPublishClearsWarmDuringBuild() = runTest {
+        val queuedDispatcher = StandardTestDispatcher(testScheduler)
+        val store =
+            VaultLinkIndexStore(
+                vaultId = "vault-rev",
+                scope = backgroundScope,
+                buildDispatcher = queuedDispatcher,
+                storageLog = Log.capturing { _, _ -> }
+            )
+        val initialRev = store.currentRevision()
+        store.publish(
+            notes = listOf(summary("n1", "Old")),
+            tags = listOf(tag("t1", "blue")),
+            expectedRevision = initialRev
+        )
+        testScheduler.runCurrent()
+        assertTrue(store.current!!.titleExists!!.invoke("Old"))
+
+        // Starting a new publish clears warm so concurrent load() awaits it instead of returning stale warm.
+        val revBeforeSecond = store.currentRevision()
+        store.publish(
+            notes = listOf(summary("n2", "Fresh")),
+            tags = listOf(tag("t2", "amber")),
+            expectedRevision = revBeforeSecond
+        )
+        assertNull("publish must clear warm while build is pending", store.current)
+        val reader = CountingReader(notes = listOf(summary("n3", "Unused")), tags = emptyList())
+        val loadJob = async { store.load(reader) }
+        testScheduler.runCurrent()
+        val loaded = loadJob.await()
+        assertTrue(loaded!!.titleExists!!.invoke("Fresh"))
+        assertEquals(0, reader.listCalls.get())
+
+        // An overlapping browse refresh captured before invalidate() must be dropped.
+        val staleRev = store.currentRevision()
+        store.invalidate()
+        store.publish(notes = listOf(summary("n-stale", "Stale")), tags = emptyList(), expectedRevision = staleRev)
+        testScheduler.runCurrent()
+        assertNull(store.current)
+        assertFalse(store.state.value.titleExists!!.invoke("Stale"))
+    }
+
+    @Test
+    fun overlappingBrowseRefreshInvalidatedMidReadDoesNotPublishStaleSnapshot() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val gate = CompletableDeferred<Unit>()
+        val reader =
+            CountingReader(
+                notes = listOf(summary("n1", "V1")),
+                tags = listOf(tag("t1", "teal"))
+            )
+        val sharedStore =
+            VaultLinkIndexStore(
+                vaultId = "vault-overlap",
+                scope = backgroundScope,
+                buildDispatcher = dispatcher,
+                storageLog = Log.capturing { _, _ -> }
+            )
+        val browse =
+            NotesBrowseStore(
+                reader = reader,
+                writer = null,
+                mapping = ::testMapping,
+                scope = backgroundScope,
+                storageLog = Log.capturing { _, _ -> },
+                linkIndexStore = sharedStore
+            )
+        browse.loadIfNeeded()
+        assertTrue(sharedStore.current!!.titleExists!!.invoke("V1"))
+
+        reader.gate = gate
+        val staleRefresh = async { browse.refresh() }
+        testScheduler.runCurrent()
+        // Invalidate while refresh is paused inside reader.list().
+        sharedStore.invalidate()
+        gate.complete(Unit)
+        staleRefresh.await()
+
+        assertNull("stale refresh after invalidate must not repopulate warm", sharedStore.current)
+    }
+
+    @Test
+    fun partialInitialNotesSeedPreservesNotesAndLoadsTagsForStandaloneAndSharedStores() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val reader =
+            CountingReader(
+                notes = listOf(summary("from-reader", "ReaderNote")),
+                tags = listOf(tag("work", "violet"))
+            )
+
+        // Standalone NotePageStore with initialNotes only: keeps seeded notes and still loads tags.
+        val standalone =
+            NotePageStore(
+                route = NoteRoute("n1"),
+                reader = reader,
+                mapping = ::testMapping,
+                scope = backgroundScope,
+                initialNotes = listOf(summary("seeded", "SeededNote")),
+                storageLog = Log.capturing { _, _ -> },
+                syncLog = Log.capturing { _, _ -> }
+            )
+        assertTrue(standalone.titleExists!!.invoke("SeededNote"))
+        standalone.loadIfNeeded()
+        assertEquals(0, reader.listCalls.get())
+        assertEquals(1, reader.tagCalls.get())
+        assertTrue(standalone.titleExists!!.invoke("SeededNote"))
+        assertFalse(standalone.titleExists!!.invoke("ReaderNote"))
+        assertEquals("violet", standalone.tagColors["work"])
+
+        // Shared store with partial initialNotes: does not mark warm without tags, loads tags once.
+        val sharedStore =
+            VaultLinkIndexStore(
+                vaultId = "vault-partial",
+                scope = backgroundScope,
+                buildDispatcher = dispatcher,
+                storageLog = Log.capturing { _, _ -> }
+            )
+        val sharedPage =
+            NotePageStore(
+                route = NoteRoute("n1"),
+                reader = reader,
+                mapping = ::testMapping,
+                scope = backgroundScope,
+                initialNotes = listOf(summary("seeded", "SeededShared")),
+                linkIndexStore = sharedStore,
+                storageLog = Log.capturing { _, _ -> },
+                syncLog = Log.capturing { _, _ -> }
+            )
+        testScheduler.runCurrent()
+        assertNull("partial notes seed must not mark shared store warm without tags", sharedStore.current)
+        sharedPage.loadIfNeeded()
+        assertEquals(0, reader.listCalls.get())
+        assertEquals(2, reader.tagCalls.get())
+        assertTrue(sharedPage.titleExists!!.invoke("SeededShared"))
+        assertEquals("violet", sharedPage.tagColors["work"])
         assertNotNull(sharedStore.current)
     }
 }

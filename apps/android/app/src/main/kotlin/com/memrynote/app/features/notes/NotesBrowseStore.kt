@@ -133,6 +133,7 @@ class NotesBrowseStore(
             is BrowsePhase.Ready, BrowsePhase.Empty -> Unit
             BrowsePhase.Loading, is BrowsePhase.Unreadable -> return
         }
+        val linkRevision = linkIndexStore.currentRevision()
         val folders: List<FolderSummary>
         val notes: List<NoteSummary>
         try {
@@ -153,7 +154,7 @@ class NotesBrowseStore(
             _phase.value = nextPhase
         }
         if (loadShortcuts()) {
-            linkIndexStore.publish(notes = notes, tags = _tags.value)
+            linkIndexStore.publish(notes = notes, tags = _tags.value, expectedRevision = linkRevision)
         }
         if (prefs.rowStyle.value == NoteRowStyle.DETAILED) {
             loadDetails()
@@ -189,6 +190,7 @@ class NotesBrowseStore(
     private suspend fun load() {
         hasLoaded = true
         _phase.value = BrowsePhase.Loading
+        val linkRevision = linkIndexStore.currentRevision()
         val folders: List<FolderSummary>
         val notes: List<NoteSummary>
         try {
@@ -209,12 +211,12 @@ class NotesBrowseStore(
             _phase.value = BrowsePhase.Empty
             _bookmarks.value = emptyList()
             _tags.value = emptyList()
-            linkIndexStore.publish(notes = emptyList(), tags = emptyList())
+            linkIndexStore.publish(notes = emptyList(), tags = emptyList(), expectedRevision = linkRevision)
             return
         }
         _phase.value = BrowsePhase.Ready(VaultOutline.build(folders, notes, nameComparator))
         if (loadShortcuts()) {
-            linkIndexStore.publish(notes = notes, tags = _tags.value)
+            linkIndexStore.publish(notes = notes, tags = _tags.value, expectedRevision = linkRevision)
         }
         if (prefs.rowStyle.value == NoteRowStyle.DETAILED) {
             loadDetails()
