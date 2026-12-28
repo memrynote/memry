@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CodeBlockToolbar } from './code-block-toolbar'
@@ -7,12 +7,17 @@ const editor = {
   isEditable: true,
   getBlock: vi.fn(() => ({ type: 'codeBlock', props: { language: 'powershell' } })),
   updateBlock: vi.fn(),
-  getTextCursorPosition: vi.fn(() => ({ block: { type: 'paragraph', id: 'p1' } }))
+  getTextCursorPosition: vi.fn(() => ({
+    block: { type: 'codeBlock', id: 'code-1', props: { language: 'powershell' } }
+  }))
 }
 
+let selectionChanged: () => void
 vi.mock('@blocknote/react', () => ({
   useBlockNoteEditor: () => editor,
-  useEditorSelectionChange: () => undefined
+  useEditorSelectionChange: (callback: () => void) => {
+    selectionChanged = callback
+  }
 }))
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -60,6 +65,24 @@ describe('CodeBlockToolbar', () => {
     render(<CodeBlockToolbar containerEl={container} />)
 
     // #then
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('keeps the language picker and copy button off hovered and focused PDF highlights', () => {
+    const { container, block, pre } = makeEditor()
+    const language = 'memry-pdf-highlight'
+    block.dataset.language = language
+    editor.getTextCursorPosition.mockReturnValueOnce({
+      block: { type: 'codeBlock', id: 'code-1', props: { language } }
+    })
+    render(<CodeBlockToolbar containerEl={container} />)
+
+    fireEvent.pointerOver(pre)
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+
+    act(() => selectionChanged())
+    expect(screen.queryByRole('combobox')).toBeNull()
     expect(screen.queryByRole('button')).toBeNull()
   })
 

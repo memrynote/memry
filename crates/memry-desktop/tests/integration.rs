@@ -553,6 +553,8 @@ mod paid_recovery_key_setup;
 mod path_collision;
 #[path = "paths.rs"]
 mod paths;
+#[path = "pdf_highlights.rs"]
+mod pdf_highlights;
 #[path = "portals.rs"]
 mod portals;
 #[path = "project_note_files.rs"]

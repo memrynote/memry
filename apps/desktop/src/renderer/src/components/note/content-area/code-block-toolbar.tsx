@@ -7,6 +7,7 @@ import { memryCodeBlockOptions } from '@memry/editor-schema/code-block'
 import { useT } from '@memry/i18n/renderer'
 import { PORTAL_BLOCK_LANGUAGE } from '@memry/shared/portal-block'
 import { VIEW_BLOCK_LANGUAGE } from '@memry/shared/view-block'
+import { PDF_HIGHLIGHT_BLOCK_LANGUAGE } from '@/components/pdf-annotations/pdf-highlight-block-codec'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
 
@@ -30,13 +31,18 @@ const log = createLogger('CodeBlockToolbar')
  * every user has, and without the second the picker is unreachable by keyboard.
  */
 
-// A `memry-view` code block is drawn as a live list (view-block.tsx) and a
-// `memry-portal` one as a window onto another note (portal/). Each has its own
-// header; a language picker on either would offer to turn it into code.
-const CODE_BLOCK_SELECTOR = `[data-content-type="codeBlock"]:not([data-language="${VIEW_BLOCK_LANGUAGE}"]):not([data-language="${PORTAL_BLOCK_LANGUAGE}"])`
+// These blocks store their data as code but render their own controls.
+const DRAWN_LANGUAGES: readonly string[] = [
+  VIEW_BLOCK_LANGUAGE,
+  PORTAL_BLOCK_LANGUAGE,
+  PDF_HIGHLIGHT_BLOCK_LANGUAGE
+]
+const CODE_BLOCK_SELECTOR = `[data-content-type="codeBlock"]:not(${DRAWN_LANGUAGES.map(
+  (language) => `[data-language="${language}"]`
+).join(', ')})`
 
 function isDrawnCodeBlock(language: unknown): boolean {
-  return language === VIEW_BLOCK_LANGUAGE || language === PORTAL_BLOCK_LANGUAGE
+  return typeof language === 'string' && DRAWN_LANGUAGES.includes(language)
 }
 
 /** Marks the toolbar, so the pointer leaving the block for it is not "left". */

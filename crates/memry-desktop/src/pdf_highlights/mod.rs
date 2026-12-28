@@ -105,7 +105,9 @@ fn rebind_orphaned_file_note_for_record(
     for (_, note_id, rel_path) in pdf_candidates {
         let disk_path = open.path.join(&rel_path);
         if sha256_file_if_present(&disk_path).as_deref() == Some(expected_hash) {
-            return Ok(handle.rebind_orphaned_file_note_by_hash(expected_hash, &note_id)? > 0);
+            let rebound = handle.rebind_orphaned_file_note_by_hash(expected_hash, &note_id)?;
+            // Another reader may have rebound the row while we hashed the PDF.
+            return Ok(rebound > 0 || record.source_id != note_id);
         }
     }
     Ok(false)
