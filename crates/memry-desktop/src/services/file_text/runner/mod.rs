@@ -43,6 +43,7 @@
 
 mod extract;
 mod queue;
+mod scan_cache;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -149,6 +150,10 @@ pub struct FileTextRunner {
     rescanned: Mutex<Rescanned>,
     /// HTML files parsed, for the tests.
     html_parses: AtomicUsize,
+    /// Per-note attachment scan cache loaded from `index_meta`.
+    scan_cache: Mutex<scan_cache::AttachmentScanCache>,
+    /// Markdown note files read from disk during attachment scans, for the tests.
+    note_reads: AtomicUsize,
 }
 
 /// OCR text read without one of `languages`. `None` is a build that read English only.
@@ -163,6 +168,10 @@ fn misses_ocr_language(read_with: Option<&str>, languages: &[String]) -> bool {
 /// not read again.
 fn file_signature(path: &Path) -> Option<Signature> {
     let stats = std::fs::metadata(path).ok()?;
+    signature_from_metadata(&stats)
+}
+
+fn signature_from_metadata(stats: &std::fs::Metadata) -> Option<Signature> {
     let modified = stats.modified().ok()?;
     let mtime_ms = match modified.duration_since(UNIX_EPOCH) {
         Ok(after) => i128::try_from(after.as_millis()).ok()?,
@@ -242,6 +251,8 @@ impl FileTextRunner {
             compared: AtomicUsize::new(0),
             rescanned: Mutex::default(),
             html_parses: AtomicUsize::new(0),
+            scan_cache: Mutex::default(),
+            note_reads: AtomicUsize::new(0),
         })
     }
 
@@ -298,6 +309,12 @@ impl FileTextRunner {
     #[doc(hidden)]
     pub fn html_parses(&self) -> usize {
         self.html_parses.load(Ordering::SeqCst)
+    }
+
+    /// Markdown note files read from disk by attachment scans.
+    #[doc(hidden)]
+    pub fn note_reads(&self) -> usize {
+        self.note_reads.load(Ordering::SeqCst)
     }
 
     fn lock(&self) -> MutexGuard<'_, Wake> {

@@ -312,3 +312,84 @@ fn a_status_a_newer_build_wrote_reads_as_pending() {
     })
     .expect("run");
 }
+
+#[test]
+fn jobs_for_returns_all_or_selected_notes_only() {
+    let db = index();
+    db.call_blocking(|conn| {
+        for (note, source) in [
+            ("a", OWN_FILE),
+            ("a", "x.png"),
+            ("b", "y.pdf"),
+            ("c", OWN_FILE),
+        ] {
+            reset_file(conn, &src(note, source), "s", "1", T0)?;
+        }
+        let all: BTreeSet<_> = jobs_for(conn, None)?
+            .into_iter()
+            .map(|job| TextSource::new(job.owner, job.source))
+            .collect();
+        assert_eq!(
+            all,
+            BTreeSet::from([
+                src("a", OWN_FILE),
+                src("a", "x.png"),
+                src("b", "y.pdf"),
+                src("c", OWN_FILE),
+            ])
+        );
+        let some: BTreeSet<_> = jobs_for(conn, Some(&["a".to_owned(), "c".to_owned()]))?
+            .into_iter()
+            .map(|job| TextSource::new(job.owner, job.source))
+            .collect();
+        assert_eq!(
+            some,
+            BTreeSet::from([src("a", OWN_FILE), src("a", "x.png"), src("c", OWN_FILE)])
+        );
+        assert!(jobs_for(conn, Some(&[])).unwrap().is_empty());
+        Ok(())
+    })
+    .expect("run");
+}
+
+#[test]
+fn sources_with_method_filters_by_method_and_notes() {
+    let db = index();
+    db.call_blocking(|conn| {
+        let a_img = src("a", "img.png");
+        let a_pdf = src("a", "doc.pdf");
+        let b_img = src("b", "scan.png");
+        save_part(conn, &a_img, 1, ExtractedTextMethod::Ocr, "text")?;
+        save_part(conn, &a_pdf, 1, ExtractedTextMethod::PdfText, "layer")?;
+        save_part(conn, &a_pdf, 2, ExtractedTextMethod::Unreadable, "")?;
+        save_part(conn, &b_img, 1, ExtractedTextMethod::Ocr, "other")?;
+
+        let all_ocr = sources_with_method(conn, ExtractedTextMethod::Ocr, None)?;
+        assert_eq!(all_ocr, HashSet::from([a_img.clone(), b_img]));
+        let a_only_ocr =
+            sources_with_method(conn, ExtractedTextMethod::Ocr, Some(&["a".to_owned()]))?;
+        assert_eq!(a_only_ocr, HashSet::from([a_img]));
+        let all_unreadable = sources_with_method(conn, ExtractedTextMethod::Unreadable, None)?;
+        assert_eq!(all_unreadable, HashSet::from([a_pdf]));
+        assert!(sources_with_method(conn, ExtractedTextMethod::Ocr, Some(&[]))?.is_empty());
+        Ok(())
+    })
+    .expect("run");
+}
+
+#[test]
+fn attachment_scan_cache_roundtrips_in_index_meta() {
+    let db = index();
+    db.call_blocking(|conn| {
+        assert_eq!(load_attachment_scan_cache(conn)?, None);
+        save_attachment_scan_cache(conn, r#"{"n1":{"matched":["a.png"]}}"#)?;
+        assert_eq!(
+            load_attachment_scan_cache(conn)?.as_deref(),
+            Some(r#"{"n1":{"matched":["a.png"]}}"#)
+        );
+        save_attachment_scan_cache(conn, "{}")?;
+        assert_eq!(load_attachment_scan_cache(conn)?.as_deref(), Some("{}"));
+        Ok(())
+    })
+    .expect("run");
+}

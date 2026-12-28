@@ -590,8 +590,9 @@ pub fn prune_orphans(
 #[path = "file_text_queue.rs"]
 mod queue;
 pub use queue::{
-    attachment_jobs, delete_notes, jobs_with_status, next_pending, note_ids, requeue,
-    set_page_count,
+    attachment_jobs, delete_notes, jobs_for, jobs_with_status, load_attachment_scan_cache,
+    next_pending, note_ids, requeue, save_attachment_scan_cache, set_page_count,
+    sources_with_method,
 };
 
 #[cfg(test)]

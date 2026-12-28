@@ -243,6 +243,8 @@ mod file_open;
 mod file_text_env;
 #[path = "file_text_ocr.rs"]
 mod file_text_ocr;
+#[path = "file_text_rescan_cache.rs"]
+mod file_text_rescan_cache;
 #[path = "file_text_runner.rs"]
 mod file_text_runner;
 #[path = "fold_agent.rs"]
