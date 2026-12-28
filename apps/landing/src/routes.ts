@@ -116,6 +116,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/CreateNote'), 'CreateNotePage')
   },
   {
+    path: '/features/create-and-edit-a-table',
+    Component: lazyPage(() => import('@/pages/CreateAndEditTable'), 'CreateAndEditTablePage')
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },

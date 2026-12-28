@@ -214,6 +214,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/create-a-note'
   },
+  {
+    id: 'create-and-edit-a-table',
+    title: 'Create and edit a table',
+    description:
+      'Use /table to put a grid in a desktop note, then add rows and columns without starting over.',
+    pillar: 'notes',
+    guide: '/features/create-and-edit-a-table'
+  },
 
   // D
   {
