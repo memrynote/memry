@@ -107,6 +107,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Insert a table with /table in a desktop note, label the first row, then add rows and columns from the cell border menu.',
     path: '/features/create-and-edit-a-table'
   },
+  callouts: {
+    title: 'Highlight important text with callouts — memrynote desktop guide',
+    description:
+      'Turn a paragraph into a callout in a desktop note, change it to a Warning, and fold or reopen it without losing the text.',
+    path: '/features/highlight-important-text-with-callouts'
+  },
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',
     description:
