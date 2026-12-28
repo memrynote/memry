@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
-import type { NoteLinksChangedEvent } from '@memry/contracts/notes-api'
-import { UnlinkedMentionsSection } from './UnlinkedMentionsSection'
+import type { NoteLinksChangedEvent, UnlinkedMention } from '@memry/contracts/notes-api'
+import { UNLINKED_MENTIONS_INITIAL_COUNT, UnlinkedMentionsSection } from './UnlinkedMentionsSection'
 
 const service = vi.hoisted(() => ({
   getUnlinkedMentions: vi.fn(),
@@ -85,5 +85,71 @@ describe('UnlinkedMentionsSection', () => {
 
     await waitFor(() => expect(service.getUnlinkedMentions).toHaveBeenCalledTimes(2))
     expect(service.getUnlinkedMentions).toHaveBeenLastCalledWith('target')
+  })
+
+  it('paginates large mention lists with Show more, preserves total count, and resets on note change', async () => {
+    const makeMentions = (prefix: string, count: number): UnlinkedMention[] =>
+      Array.from({ length: count }, (_, i) => ({
+        sourceId: `${prefix}-${i}`,
+        sourcePath: `${prefix}-${i}.md`,
+        sourceTitle: `${prefix} Note ${i}`,
+        sourceJournalDate: null,
+        sourceTags: [],
+        contexts: [
+          { snippet: `mention of target in ${prefix} ${i}`, linkStart: 11, linkEnd: 17 },
+          { snippet: `second target ref in ${prefix} ${i}`, linkStart: 7, linkEnd: 13 }
+        ]
+      }))
+
+    service.getUnlinkedMentions.mockImplementation(async (id: string) =>
+      id === 'target-a' ? makeMentions('Alpha', 25) : makeMentions('Beta', 25)
+    )
+    service.linkMention.mockResolvedValue({ linked: true })
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { rerender } = render(
+      <QueryClientProvider client={client}>
+        <UnlinkedMentionsSection noteId="target-a" onOpen={vi.fn()} />
+      </QueryClientProvider>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'title' }))
+    await screen.findByRole('button', { name: 'Alpha Note 0' })
+
+    // Initially mounts only UNLINKED_MENTIONS_INITIAL_COUNT (10) sources.
+    expect(screen.getAllByRole('group')).toHaveLength(UNLINKED_MENTIONS_INITIAL_COUNT)
+    expect(screen.queryByRole('button', { name: 'Alpha Note 10' })).toBeNull()
+
+    // Clicking "Show more" reveals the next 10 sources.
+    fireEvent.click(screen.getByRole('button', { name: 'showMore' }))
+    expect(screen.getAllByRole('group')).toHaveLength(UNLINKED_MENTIONS_INITIAL_COUNT * 2)
+    expect(screen.getByRole('button', { name: 'Alpha Note 15' })).toBeInTheDocument()
+
+    // Clicking Link on a newly revealed source works.
+    const groups = screen.getAllByRole('group')
+    const linkButtons = groups[12].querySelectorAll('button')
+    fireEvent.click(linkButtons[1])
+    await waitFor(() =>
+      expect(service.linkMention).toHaveBeenCalledWith({
+        sourceId: 'Alpha-12',
+        targetId: 'target-a',
+        ordinal: 0
+      })
+    )
+
+    // Clicking "Show more" again reveals all 25 and hides the button.
+    fireEvent.click(screen.getByRole('button', { name: 'showMore' }))
+    expect(screen.getAllByRole('group')).toHaveLength(25)
+    expect(screen.queryByRole('button', { name: 'showMore' })).toBeNull()
+
+    // Switching notes resets pagination back to UNLINKED_MENTIONS_INITIAL_COUNT.
+    rerender(
+      <QueryClientProvider client={client}>
+        <UnlinkedMentionsSection noteId="target-b" onOpen={vi.fn()} />
+      </QueryClientProvider>
+    )
+    await screen.findByRole('button', { name: 'Beta Note 0' })
+    expect(screen.getAllByRole('group')).toHaveLength(UNLINKED_MENTIONS_INITIAL_COUNT)
+    expect(screen.getByRole('button', { name: 'showMore' })).toBeInTheDocument()
   })
 })

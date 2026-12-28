@@ -7,9 +7,15 @@ import { getI18n } from 'react-i18next'
  * @module hooks/use-property-definitions
  */
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useContext, useMemo } from 'react'
+import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query'
+import { useVaultScope } from '@/contexts/vault-scope'
 import { createLogger } from '@/lib/logger'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { registerRendererCacheReset } from '@/lib/renderer-cache-registry'
+import { onPropertyDefinitionChanged } from '@/services/tags-service'
+import { subscribeToEvent } from '@/services/tauri-event'
+import { events } from '../../../generated/bindings'
 
 import {
   notesService,
@@ -18,6 +24,98 @@ import {
 } from '@/services/notes-service'
 
 const log = createLogger('Hook:PropertyDefinitions')
+
+export const PROPERTY_DEFINITIONS_QUERY_KEY = ['property-definitions'] as const
+
+const PROPERTY_DEFINITIONS_STALE_TIME_MS = 30_000
+const EMPTY_DEFINITIONS: PropertyDefinition[] = []
+
+interface ClientInvalidationEntry {
+  count: number
+  scopes: Map<string | null, number>
+  stop: () => void
+}
+
+const clientSubscriptions = new WeakMap<QueryClient, ClientInvalidationEntry>()
+const activeSubscriptions = new Set<ClientInvalidationEntry>()
+
+function resetPropertyDefinitionSubscriptions(): void {
+  for (const entry of activeSubscriptions) {
+    entry.stop()
+  }
+  activeSubscriptions.clear()
+}
+
+registerRendererCacheReset(resetPropertyDefinitionSubscriptions)
+
+function subscribeClientInvalidation(queryClient: QueryClient, scope: string | null): () => void {
+  let entry = clientSubscriptions.get(queryClient)
+  if (!entry) {
+    const scopes = new Map<string | null, number>()
+    const stopDefChanges = onPropertyDefinitionChanged(() => {
+      void queryClient.invalidateQueries({ queryKey: PROPERTY_DEFINITIONS_QUERY_KEY })
+    })
+    const stopVaultChanges = subscribeToEvent(
+      events.vaultStatusChangedEvent,
+      ({ isOpen, path }) => {
+        if (!isOpen) {
+          void queryClient.invalidateQueries({
+            queryKey: PROPERTY_DEFINITIONS_QUERY_KEY,
+            refetchType: 'none'
+          })
+          return
+        }
+        if (scopes.has(null) || (path !== null && scopes.has(path))) {
+          void queryClient.invalidateQueries({ queryKey: PROPERTY_DEFINITIONS_QUERY_KEY })
+        } else {
+          void queryClient.invalidateQueries({
+            queryKey: PROPERTY_DEFINITIONS_QUERY_KEY,
+            refetchType: 'none'
+          })
+        }
+      }
+    )
+    const created: ClientInvalidationEntry = {
+      count: 0,
+      scopes,
+      stop: () => {
+        stopDefChanges()
+        stopVaultChanges()
+        clientSubscriptions.delete(queryClient)
+        activeSubscriptions.delete(created)
+      }
+    }
+    entry = created
+    clientSubscriptions.set(queryClient, created)
+    activeSubscriptions.add(created)
+  }
+
+  entry.count += 1
+  entry.scopes.set(scope, (entry.scopes.get(scope) ?? 0) + 1)
+
+  const currentEntry = entry
+  return () => {
+    const nextScopeCount = (currentEntry.scopes.get(scope) ?? 1) - 1
+    if (nextScopeCount <= 0) {
+      currentEntry.scopes.delete(scope)
+    } else {
+      currentEntry.scopes.set(scope, nextScopeCount)
+    }
+    currentEntry.count -= 1
+    if (currentEntry.count <= 0) {
+      currentEntry.stop()
+    }
+  }
+}
+
+async function fetchPropertyDefinitions(): Promise<PropertyDefinition[]> {
+  try {
+    return await notesService.getPropertyDefinitions()
+  } catch (err) {
+    log.error('Error fetching definitions:', err)
+    throw err
+  }
+}
 
 export interface UsePropertyDefinitionsReturn {
   /** All property definitions */
@@ -42,80 +140,60 @@ export interface UsePropertyDefinitionsReturn {
 /**
  * Hook for managing vault-wide property definitions.
  *
- * Property definitions define the schema for properties used across all notes:
- * - Type (text, number, checkbox, date, select, multiselect, url, rating)
- * - Options (for select/multiselect types)
- * - Default value
- * - Color (for visual styling)
- *
- * @example
- * ```tsx
- * function PropertySchemaEditor() {
- *   const { definitions, createDefinition, updateDefinition, isLoading } =
- *     usePropertyDefinitions()
- *
- *   const handleAddProperty = async () => {
- *     await createDefinition({
- *       name: 'status',
- *       type: 'select',
- *       options: ['draft', 'review', 'published'],
- *       color: '#3B82F6'
- *     })
- *   }
- *
- *   if (isLoading) return <Spinner />
- *
- *   return (
- *     <div>
- *       {definitions.map(def => (
- *         <PropertyDefinitionRow
- *           key={def.name}
- *           definition={def}
- *           onUpdate={(updates) => updateDefinition(def.name, updates)}
- *         />
- *       ))}
- *       <Button onClick={handleAddProperty}>Add Property</Button>
- *     </div>
- *   )
- * }
- * ```
+ * Backed by a shared TanStack Query entry (`['property-definitions']`) so
+ * mounting many property editors simultaneously issues a single cold IPC read
+ * and zero warm reads, with an O(1) name-indexed lookup map.
  */
 export function usePropertyDefinitions(): UsePropertyDefinitionsReturn {
-  const [definitions, setDefinitions] = useState<PropertyDefinition[]>([])
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const scope = useVaultScope()
+  const contextClient = useContext(QueryClientContext)
+  // Standalone callers/tests rendered outside QueryClientProvider still work
+  // through an isolated per-hook QueryClient with zero overhead when provided.
+  const [fallbackClient] = useState<QueryClient | null>(() =>
+    contextClient
+      ? null
+      : new QueryClient({
+          defaultOptions: {
+            queries: { retry: false }
+          }
+        })
+  )
+  const queryClient = contextClient ?? fallbackClient!
+  const [, setMutationTick] = useState(0)
 
-  // Fetch all definitions
-  const fetchDefinitions = useCallback(async () => {
-    setIsLoading(true)
-    setError(null)
+  useEffect(() => {
+    if (!fallbackClient) return undefined
+    return () => {
+      fallbackClient.clear()
+    }
+  }, [fallbackClient])
 
-    try {
-      const result = await notesService.getPropertyDefinitions()
-      setDefinitions(result)
-    } catch (err) {
-      const message = extractErrorMessage(
-        err,
+  useEffect(() => {
+    return subscribeClientInvalidation(queryClient, scope)
+  }, [queryClient, scope])
+
+  const query = useQuery(
+    {
+      queryKey: PROPERTY_DEFINITIONS_QUERY_KEY,
+      queryFn: fetchPropertyDefinitions,
+      staleTime: PROPERTY_DEFINITIONS_STALE_TIME_MS,
+      retry: false
+    },
+    queryClient
+  )
+
+  const definitions = query.data ?? EMPTY_DEFINITIONS
+  const isLoading = query.isLoading
+  const error = query.error
+    ? extractErrorMessage(
+        query.error,
         getI18n().getFixedT(null, 'notes')('phaseI.errors.failedToLoadPropertyDefinitions')
       )
-      setError(message)
-      log.error('Error fetching definitions:', err)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [])
+    : null
 
-  // Initial fetch
-  useEffect(() => {
-    let cancelled = false
-    void (async () => {
-      await fetchDefinitions()
-      if (cancelled) return
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [fetchDefinitions])
+  const refresh = useCallback(async () => {
+    await queryClient.refetchQueries({ queryKey: PROPERTY_DEFINITIONS_QUERY_KEY })
+  }, [queryClient])
 
   // Create a new definition
   const createDefinition = useCallback(
@@ -125,15 +203,22 @@ export function usePropertyDefinitions(): UsePropertyDefinitionsReturn {
         if (!result.success || !result.definition) {
           throw new Error(result.error ?? 'Failed to create property definition')
         }
-        // Add to local state
-        setDefinitions((prev) => [...prev, result.definition!])
-        return result.definition
+        const created = result.definition
+        queryClient.setQueryData<PropertyDefinition[]>(
+          PROPERTY_DEFINITIONS_QUERY_KEY,
+          (prev = []) =>
+            prev.some((def) => def.name === created.name)
+              ? prev.map((def) => (def.name === created.name ? created : def))
+              : [...prev, created]
+        )
+        setMutationTick((tick) => tick + 1)
+        return created
       } catch (err) {
         log.error('Error creating definition:', err)
         throw err
       }
     },
-    []
+    [queryClient]
   )
 
   // Update an existing definition
@@ -150,23 +235,35 @@ export function usePropertyDefinitions(): UsePropertyDefinitionsReturn {
         if (!result.success || !result.definition) {
           throw new Error(result.error ?? 'Failed to update property definition')
         }
-        // Update local state
-        setDefinitions((prev) => prev.map((def) => (def.name === name ? result.definition! : def)))
-        return result.definition
+        const updated = result.definition
+        queryClient.setQueryData<PropertyDefinition[]>(
+          PROPERTY_DEFINITIONS_QUERY_KEY,
+          (prev = []) => prev.map((def) => (def.name === name ? updated : def))
+        )
+        setMutationTick((tick) => tick + 1)
+        return updated
       } catch (err) {
         log.error('Error updating definition:', err)
         throw err
       }
     },
-    []
+    [queryClient]
   )
 
-  // Get a definition by name
+  // O(1) lookup by exact case-sensitive name, preserving first-match semantics.
+  const definitionsByName = useMemo(() => {
+    const map = new Map<string, PropertyDefinition>()
+    for (const def of definitions) {
+      if (!map.has(def.name)) {
+        map.set(def.name, def)
+      }
+    }
+    return map
+  }, [definitions])
+
   const getDefinition = useCallback(
-    (name: string): PropertyDefinition | undefined => {
-      return definitions.find((def) => def.name === name)
-    },
-    [definitions]
+    (name: string): PropertyDefinition | undefined => definitionsByName.get(name),
+    [definitionsByName]
   )
 
   return {
@@ -175,7 +272,7 @@ export function usePropertyDefinitions(): UsePropertyDefinitionsReturn {
     error,
     createDefinition,
     updateDefinition,
-    refresh: fetchDefinitions,
+    refresh,
     getDefinition
   }
 }

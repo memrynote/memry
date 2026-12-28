@@ -11,6 +11,7 @@ import { I18nextProvider } from 'react-i18next'
 import type { i18n as I18nInstance } from 'i18next'
 import { createRendererI18n } from '@memry/i18n/renderer'
 import { TagsRow } from './TagsRow'
+import { TAG_INPUT_VIRTUALIZE_THRESHOLD } from './TagInputPopup'
 import type { Tag } from './TagChip'
 
 const suggestions = vi.hoisted(() => ({
@@ -361,6 +362,69 @@ describe('T512: TagsRow - tag add and autocomplete', () => {
     const typescriptInPopup = screen.queryAllByText('typescript')
     // If typescript appears, it should only be in the existing tags row, not the suggestions
     expect(typescriptInPopup.length).toBeLessThanOrEqual(1)
+  })
+
+  it('virtualizes large tag lists above threshold and preserves keyboard nav, filtering, and create-tag', async () => {
+    const user = userEvent.setup()
+    const onAddTag = vi.fn()
+    const onCreateTag = vi.fn()
+    const manyTags: Tag[] = Array.from({ length: 120 }, (_, i) =>
+      createTag(`tag-${i}`, `topic-${String(i).padStart(3, '0')}`, 'blue')
+    )
+
+    // Below threshold renders inline without virtualization.
+    const small = renderWithI18n(
+      <TagsRow
+        tags={[]}
+        availableTags={manyTags.slice(0, TAG_INPUT_VIRTUALIZE_THRESHOLD - 1)}
+        recentTags={[]}
+        onAddTag={onAddTag}
+        onCreateTag={onCreateTag}
+        onRemoveTag={vi.fn()}
+      />
+    )
+    await user.click(screen.getByRole('button', { name: /add tag/i }))
+    expect(screen.queryByTestId('tag-input-virtual-list')).toBeNull()
+    expect(
+      screen.getByText(`topic-${String(TAG_INPUT_VIRTUALIZE_THRESHOLD - 2).padStart(3, '0')}`)
+    ).toBeInTheDocument()
+    small.unmount()
+
+    // Above threshold virtualizes chips and excludes current tags.
+    renderWithI18n(
+      <TagsRow
+        tags={[manyTags[0]]}
+        availableTags={manyTags}
+        recentTags={[]}
+        onAddTag={onAddTag}
+        onCreateTag={onCreateTag}
+        onRemoveTag={vi.fn()}
+      />
+    )
+    await user.click(screen.getByRole('button', { name: /add tag/i }))
+
+    const virtualList = screen.getByTestId('tag-input-virtual-list')
+    const renderedOptions = within(virtualList).getAllByRole('option')
+    expect(renderedOptions.length).toBeGreaterThan(0)
+    expect(renderedOptions.length).toBeLessThan(manyTags.length - 1)
+    expect(within(virtualList).queryByText('topic-000')).toBeNull()
+
+    // ArrowUp wraps to the last offscreen tag, mounts it, and Enter adds it.
+    await user.keyboard('{ArrowUp}{Enter}')
+    expect(onAddTag).toHaveBeenCalledWith('tag-119')
+
+    // Reopen, filter down to a specific tag, select with ArrowDown + Enter.
+    await user.click(screen.getByRole('button', { name: /add tag/i }))
+    const input = screen.getByRole('textbox')
+    await user.type(input, 'topic-095')
+    expect(screen.getByText('topic-095')).toBeInTheDocument()
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(onAddTag).toHaveBeenCalledWith('tag-95')
+
+    // Reopen, type a brand new tag name, and Enter creates it.
+    await user.click(screen.getByRole('button', { name: /add tag/i }))
+    await user.type(screen.getByRole('textbox'), 'brand-new-tag{Enter}')
+    expect(onCreateTag).toHaveBeenCalledWith('brand-new-tag', expect.any(String))
   })
 })
 
