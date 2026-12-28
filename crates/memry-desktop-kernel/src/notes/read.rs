@@ -16,11 +16,11 @@ use memry_core::markdown::shared::markdown_class::{
 };
 
 use super::error::{NotesError, SCOPE};
-use super::frontmatter::{FileFields, file_fields};
+use super::frontmatter::{FileFields, file_fields, is_reserved_key};
 use super::view::{
     AttachedFileType, FileView, LargeFileInfo, LargeFileReasonView, NoteListFields,
     NoteListItemView, NoteListOptions, NoteListPageView, NoteView, SizeClass, SortOrder,
-    TranscriptionStatus, dates,
+    SyncNoteMeta, TranscriptionStatus, dates,
 };
 use crate::session::OpenVault;
 use crate::shell::file_open::Resolution;
@@ -250,6 +250,67 @@ pub fn list_item(open: &OpenVault, note_id: &str) -> Result<Option<NoteListItemV
     let mut item = listed.map(|note| NoteListItemView::of(note, false));
     fill_task_ids(open, item.as_mut_slice());
     Ok(item)
+}
+
+/// Metadata-only read for a `ChangeSource::Sync` `notes:updated` event.
+/// Matches [`get`] + `NoteView::changes()` (minus `content`/`snippet`) without reading the
+/// `.md` body from disk, scanning markdown blocks, parsing YAML, or computing a snippet.
+pub fn sync_update_meta(
+    open: &OpenVault,
+    note_id: &str,
+) -> Result<Option<SyncNoteMeta>, NotesError> {
+    let Some(mut listed) = open.vault.note_files().listed_by_id(note_id)? else {
+        return Ok(None);
+    };
+    match resolve_vault_file(&open.path, &listed.path)? {
+        Resolution::Inside(_) => {}
+        Resolution::Missing => return Ok(None),
+        Resolution::Outside => return Err(NotesError::Outside),
+    }
+    let stats = match open.search.note_stats(&listed.id) {
+        Ok(stats) => stats,
+        Err(error) => {
+            tracing::warn!(
+                scope = SCOPE,
+                note_id = listed.id,
+                "a note's index row does not read: {error}"
+            );
+            None
+        }
+    };
+    let (_, modified) = dates(&listed);
+    let (word_count, tags) = match stats {
+        Some(stored) if stored.file_hash.is_some() => {
+            let on_disk_hash = open
+                .vault
+                .note_files()
+                .by_id(&listed.id)?
+                .and_then(|file| file.file_hash);
+            if on_disk_hash.is_some() && stored.file_hash == on_disk_hash {
+                let tags = open
+                    .search
+                    .note_tags(&listed.id, stored.stats.header_tags, stored.file_hash)?
+                    .unwrap_or(listed.tags);
+                (Some(stored.stats.word_count), tags)
+            } else {
+                (None, listed.tags)
+            }
+        }
+        _ => (None, listed.tags),
+    };
+    listed
+        .properties
+        .retain(|name, value| !is_reserved_key(name, value));
+    Ok(Some(SyncNoteMeta {
+        id: listed.id,
+        title: listed.title,
+        tags,
+        properties: listed.properties,
+        modified,
+        word_count,
+        emoji: listed.emoji,
+        icon_color: listed.icon_color,
+    }))
 }
 
 pub fn list(open: &OpenVault, options: &NoteListOptions) -> Result<NoteListPageView, NotesError> {
