@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
-import { VersionHistory } from './version-history'
+import { VERSION_HISTORY_VIRTUALIZE_THRESHOLD, VersionHistory } from './version-history'
 
 const mocks = vi.hoisted(() => ({
   getVersions: vi.fn(),
@@ -247,6 +247,62 @@ describe('VersionHistory', () => {
 
     await waitFor(() => {
       expect(mocks.toastError).toHaveBeenCalledWith('versionHistory.toast.loadPreviewFailed')
+    })
+  })
+
+  it('keeps small lists inline and virtualizes lists at or above the threshold with selection and restore', async () => {
+    const makeVersions = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `version-${i}`,
+        title: `Snapshot ${i}`,
+        reason: 'auto' as const,
+        wordCount: 100 + i,
+        createdAt: new Date(Date.UTC(2026, 4, 10, 9, 0, 0) - i * 3_600_000).toISOString()
+      }))
+
+    // Below threshold: non-virtualized inline list mounts every snapshot.
+    mocks.getVersions.mockResolvedValueOnce(makeVersions(VERSION_HISTORY_VIRTUALIZE_THRESHOLD - 1))
+    const small = renderHistory({ noteId: 'note-small' })
+    expect(await screen.findByText('Snapshot 0')).toBeInTheDocument()
+    expect(
+      screen.getByText(`Snapshot ${VERSION_HISTORY_VIRTUALIZE_THRESHOLD - 2}`)
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId('version-history-virtual-scroll')).toBeNull()
+    small.unmount()
+
+    // At/above threshold: virtualized list mounts only a small visible window.
+    const total = 80
+    mocks.getVersions.mockResolvedValueOnce(makeVersions(total))
+    mocks.getVersion.mockResolvedValueOnce({
+      id: 'version-2',
+      title: 'Snapshot 2',
+      createdAt: '2026-05-10T07:00:00Z',
+      fileContent: '# Virtual snapshot 2'
+    })
+    mocks.restoreVersion.mockReset().mockResolvedValue({ success: true })
+    const onRestore = vi.fn()
+    renderHistory({ noteId: 'note-large', onRestore })
+
+    const scrollBox = await screen.findByTestId('version-history-virtual-scroll')
+    const renderedItems = scrollBox.querySelectorAll('[role="listitem"]')
+    expect(renderedItems.length).toBeGreaterThan(0)
+    expect(renderedItems.length).toBeLessThan(total)
+    expect(renderedItems[0].getAttribute('aria-setsize')).toBe(String(total))
+    expect(renderedItems[0].getAttribute('aria-posinset')).toBe('1')
+
+    // Select, preview, and restore a virtualized row.
+    fireEvent.click(screen.getByText('Snapshot 2'))
+    await waitFor(() => {
+      expect(mocks.getVersion).toHaveBeenCalledWith('version-2')
+    })
+    fireEvent.click(screen.getByText('versionHistory.showPreview'))
+    expect(await screen.findByText('# Virtual snapshot 2')).toBeInTheDocument()
+
+    fireEvent.click(screen.getAllByText('versionHistory.restore')[0])
+    fireEvent.click(screen.getAllByText('versionHistory.restore')[1])
+    await waitFor(() => {
+      expect(mocks.restoreVersion).toHaveBeenCalledWith('version-2')
+      expect(onRestore).toHaveBeenCalledTimes(1)
     })
   })
 })

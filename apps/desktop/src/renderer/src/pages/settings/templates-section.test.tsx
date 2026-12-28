@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { TemplatesSettings } from './templates-section'
+import { TEMPLATES_VIRTUALIZE_THRESHOLD, TemplatesSettings } from './templates-section'
 
 const openTab = vi.fn()
 const deleteTemplate = vi.fn()
@@ -305,6 +305,116 @@ describe('TemplatesSettings — row click', () => {
     // the row's onSelect; Duplicate must not open a tab.
     await openRowMenu(user)
     await user.click(await screen.findByRole('menuitem', { name: /templates.actions.duplicate/ }))
+    expect(openTab).not.toHaveBeenCalled()
+  })
+})
+
+describe('TemplatesSettings — virtualization and hoisted single menu safety', () => {
+  const makeTemplates = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      id: `custom-${i}`,
+      name: `Template ${String(i).padStart(3, '0')}`,
+      description: `Description ${i}`,
+      icon: null,
+      isBuiltIn: false
+    }))
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    isLoadingState = false
+    deleteTemplate.mockResolvedValue(true)
+    duplicateTemplate.mockResolvedValue({ id: 'copy' })
+  })
+
+  it('keeps small lists inline and virtualizes lists at or above the threshold', async () => {
+    const user = userEvent.setup()
+    templatesState = makeTemplates(TEMPLATES_VIRTUALIZE_THRESHOLD - 1)
+    const { rerender } = render(<TemplatesSettings />)
+
+    expect(screen.queryByTestId('templates-virtual-scroll')).toBeNull()
+    expect(
+      screen.getByRole('button', {
+        name: `Template ${String(TEMPLATES_VIRTUALIZE_THRESHOLD - 2).padStart(3, '0')}`
+      })
+    ).toBeInTheDocument()
+
+    templatesState = makeTemplates(80)
+    rerender(<TemplatesSettings />)
+
+    const scrollBox = screen.getByTestId('templates-virtual-scroll')
+    const renderedItems = scrollBox.querySelectorAll('[role="listitem"]')
+    expect(renderedItems.length).toBeGreaterThan(0)
+    expect(renderedItems.length).toBeLessThan(80)
+    expect(renderedItems[0].getAttribute('aria-setsize')).toBe('80')
+    expect(renderedItems[0].getAttribute('aria-posinset')).toBe('1')
+
+    // Opening the single lazy menu on a virtualized row works and restores focus on Escape.
+    const trigger = screen.getByRole('button', { name: 'Actions for Template 000' })
+    await user.click(trigger)
+    expect(await screen.findByRole('menu')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Actions for Template 000' })
+    )
+  })
+
+  it('clears open menu state and releases body pointer-events when target template is deleted while menu is open', async () => {
+    const user = userEvent.setup()
+    const initial = makeTemplates(40)
+    templatesState = initial
+    const { rerender } = render(<TemplatesSettings />)
+
+    await user.click(screen.getByRole('button', { name: 'Actions for Template 000' }))
+    expect(await screen.findByRole('menu')).toBeInTheDocument()
+
+    // Simulate external deletion of the open row's template while its menu is open.
+    templatesState = initial.slice(1)
+    rerender(<TemplatesSettings />)
+
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    expect(document.body.style.pointerEvents).not.toBe('none')
+
+    // Re-adding a template with the same ID must not spontaneously reopen the menu.
+    templatesState = initial
+    rerender(<TemplatesSettings />)
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('activates the closed actions button and open menu items via keyboard without selecting the row', async () => {
+    const user = userEvent.setup()
+    templatesState = [
+      {
+        id: 'custom',
+        name: 'Meeting Notes',
+        description: 'Agenda and decisions',
+        icon: null,
+        isBuiltIn: false
+      }
+    ]
+    render(<TemplatesSettings />)
+
+    const actionsBtn = screen.getByRole('button', { name: 'Actions for Meeting Notes' })
+    actionsBtn.focus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('menu')).toBeInTheDocument()
+    expect(openTab).not.toHaveBeenCalled()
+
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+
+    const actionsBtnAgain = screen.getByRole('button', { name: 'Actions for Meeting Notes' })
+    actionsBtnAgain.focus()
+    await user.keyboard(' ')
+    const menu = await screen.findByRole('menu')
+    expect(openTab).not.toHaveBeenCalled()
+
+    const duplicateItem = within(menu).getByRole('menuitem', {
+      name: /templates.actions.duplicate/
+    })
+    duplicateItem.focus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
     expect(openTab).not.toHaveBeenCalled()
   })
 })
