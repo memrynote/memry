@@ -2,10 +2,18 @@
  * TemplateSelector Component
  *
  * A refined, editorial-style dialog for selecting a template when creating a new note.
- * Uses reusable SelectableList, LabeledCheckbox, and PrimaryActionButton components.
+ * Lazy-loads templates only while open (`autoLoad: isOpen`) and threshold-gates
+ * `@tanstack/react-virtual` virtualization when template lists grow large.
  */
 
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo, useCallback, useRef, useLayoutEffect, useEffect } from 'react'
+import {
+  defaultRangeExtractor,
+  useVirtualizer,
+  type Range,
+  type Rect,
+  type Virtualizer
+} from '@tanstack/react-virtual'
 import {
   Dialog,
   DialogContent,
@@ -15,14 +23,28 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { SelectableListSection, SelectableListItem } from '@/components/ui/selectable-list'
 import { LabeledCheckbox } from '@/components/ui/labeled-checkbox'
 import { PrimaryActionButton } from '@/components/ui/primary-action-button'
 import { Search, Lock, Sparkles, PenLine } from '@/lib/icons'
 import { useTemplates } from '@/hooks/use-templates'
+import type { TemplateListItem } from '@/services/templates-service'
+import {
+  createObserveScrollElementRect,
+  getRootFontScale,
+  measureVirtualElement,
+  ownsArrowKeys,
+  useSearchScrollReset
+} from '@/components/tasks/virtual-picker-utils'
 import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
+
+export const TEMPLATE_SELECTOR_VIRTUALIZE_THRESHOLD = 30
+const TEMPLATE_ROW_HEIGHT_PX = 58
+const TEMPLATE_VIRTUAL_OVERSCAN = 5
+const TEMPLATE_VIRTUAL_INITIAL_RECT: Rect = { width: 532, height: 340 }
+
+const observeTemplateScrollRect = createObserveScrollElementRect(TEMPLATE_VIRTUAL_INITIAL_RECT)
 
 interface TemplateSelectorProps {
   /** Whether the dialog is open */
@@ -45,6 +67,164 @@ interface TemplateSelectorProps {
   applyMode?: boolean
 }
 
+interface VirtualizedTemplateSectionItemsProps {
+  templates: readonly TemplateListItem[]
+  selectedId: string | null
+  search: string
+  scrollRef: React.RefObject<HTMLDivElement | null>
+  resetScrollOnMount: boolean
+  navScrollSeq: number
+  isBuiltInSection?: boolean
+}
+
+function VirtualizedTemplateSectionItems({
+  templates,
+  selectedId,
+  search,
+  scrollRef,
+  resetScrollOnMount,
+  navScrollSeq,
+  isBuiltInSection = false
+}: VirtualizedTemplateSectionItemsProps): React.JSX.Element {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const [scrollMargin, setScrollMargin] = useState(0)
+
+  const measureScrollMargin = useCallback(() => {
+    const container = containerRef.current
+    const scroller = scrollRef.current
+    if (!container || !scroller) return
+    const scrollerRect = scroller.getBoundingClientRect()
+    if (scrollerRect.height > 0) {
+      const containerRect = container.getBoundingClientRect()
+      const margin = Math.max(
+        0,
+        Math.round(containerRect.top - scrollerRect.top + scroller.scrollTop)
+      )
+      setScrollMargin((prev) => (Math.abs(prev - margin) >= 1 ? margin : prev))
+    }
+  }, [scrollRef])
+
+  useLayoutEffect(() => {
+    measureScrollMargin()
+  }, [measureScrollMargin, search, templates.length])
+
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const container = containerRef.current
+    const scroller = scrollRef.current
+    if (!container || !scroller) return undefined
+    const observer = new ResizeObserver(measureScrollMargin)
+    observer.observe(container)
+    observer.observe(scroller)
+    if (container.parentElement) observer.observe(container.parentElement)
+    return () => observer.disconnect()
+  }, [scrollRef, measureScrollMargin])
+
+  const getScrollElement = useCallback(() => scrollRef.current, [scrollRef])
+  const getInitialOffset = useCallback(
+    () => (resetScrollOnMount ? 0 : (scrollRef.current?.scrollTop ?? 0)),
+    [resetScrollOnMount, scrollRef]
+  )
+
+  const selectedIndex = useMemo(() => {
+    if (!selectedId) return -1
+    return templates.findIndex((template) => template.id === selectedId)
+  }, [templates, selectedId])
+
+  const rowHeightPx = useMemo(() => Math.round(TEMPLATE_ROW_HEIGHT_PX * getRootFontScale()), [])
+  const estimateSize = useCallback(() => rowHeightPx, [rowHeightPx])
+  const getItemKey = useCallback((index: number) => templates[index]?.id ?? index, [templates])
+  const measureElement = useCallback(
+    (
+      element: Element,
+      entry: ResizeObserverEntry | undefined,
+      instance: Virtualizer<HTMLDivElement, Element>
+    ) => measureVirtualElement(element, entry, instance, () => rowHeightPx),
+    [rowHeightPx]
+  )
+
+  const rangeExtractor = useCallback(
+    (range: Range) => {
+      const base = defaultRangeExtractor(range)
+      if (selectedIndex < 0 || selectedIndex >= templates.length) return base
+      if (base.includes(selectedIndex)) return base
+      return [...base, selectedIndex].toSorted((a, b) => a - b)
+    },
+    [selectedIndex, templates.length]
+  )
+
+  // oxlint-disable-next-line react/incompatible-library -- @tanstack/react-virtual returns stateful virtualizer methods
+  const virtualizer = useVirtualizer({
+    count: templates.length,
+    getScrollElement,
+    estimateSize,
+    getItemKey,
+    measureElement,
+    overscan: TEMPLATE_VIRTUAL_OVERSCAN,
+    scrollMargin,
+    rangeExtractor,
+    initialRect: TEMPLATE_VIRTUAL_INITIAL_RECT,
+    initialOffset: getInitialOffset,
+    observeElementRect: observeTemplateScrollRect
+  })
+
+  const prevSearchRef = useRef(search)
+  useLayoutEffect(() => {
+    if (prevSearchRef.current === search) return
+    prevSearchRef.current = search
+    virtualizer.scrollToOffset(0)
+  }, [search, virtualizer])
+
+  const prevNavSeqRef = useRef(navScrollSeq)
+  useLayoutEffect(() => {
+    if (prevNavSeqRef.current === navScrollSeq) return
+    prevNavSeqRef.current = navScrollSeq
+    if (selectedIndex >= 0 && selectedIndex < templates.length) {
+      if (selectedIndex === 0 && !isBuiltInSection) {
+        virtualizer.scrollToOffset(0)
+      } else {
+        virtualizer.scrollToIndex(selectedIndex, { align: 'auto' })
+      }
+    }
+  }, [navScrollSeq, selectedIndex, templates.length, isBuiltInSection, virtualizer])
+
+  return (
+    <div
+      ref={containerRef}
+      data-testid="template-selector-virtual"
+      className="relative w-full"
+      style={{ height: `${virtualizer.getTotalSize()}px` }}
+    >
+      {virtualizer.getVirtualItems().map((virtualRow) => {
+        const template = templates[virtualRow.index]
+        if (!template) return null
+
+        return (
+          <div
+            key={template.id}
+            data-index={virtualRow.index}
+            ref={virtualizer.measureElement}
+            className="absolute top-0 start-0 end-0 pb-0.5"
+            style={{ transform: `translateY(${virtualRow.start - scrollMargin}px)` }}
+          >
+            <SelectableListItem
+              id={template.id}
+              label={template.name}
+              description={template.description}
+              icon={template.icon}
+              badge={
+                isBuiltInSection ? (
+                  <Lock className="w-3 h-3 text-muted-foreground/40 flex-shrink-0" />
+                ) : undefined
+              }
+            />
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export function TemplateSelector({
   isOpen,
   onClose,
@@ -58,11 +238,14 @@ export function TemplateSelector({
 }: TemplateSelectorProps) {
   const { t } = useT('notes')
   const { t: tCommon } = useT('common')
-  const { templates, isLoading } = useTemplates()
+  const { templates, isLoading } = useTemplates({ autoLoad: isOpen })
   const [search, setSearch] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>('blank')
   const [setAsFolderDefault, setSetAsFolderDefault] = useState(false)
   const [setAsJournalDefault, setSetAsJournalDefault] = useState(false)
+  const [builtInCollapsed, setBuiltInCollapsed] = useState(true)
+  const [navScrollSeq, setNavScrollSeq] = useState(0)
+  const scrollRef = useRef<HTMLDivElement>(null)
 
   // Filter templates based on search
   const filteredTemplates = useMemo(() => {
@@ -86,6 +269,16 @@ export function TemplateSelector({
     [filteredTemplates]
   )
 
+  const navigableTemplates = useMemo(
+    () => (builtInCollapsed ? customTemplates : [...customTemplates, ...builtInTemplates]),
+    [builtInCollapsed, customTemplates, builtInTemplates]
+  )
+
+  const virtualizeCustom = customTemplates.length >= TEMPLATE_SELECTOR_VIRTUALIZE_THRESHOLD
+  const virtualizeBuiltIn = builtInTemplates.length >= TEMPLATE_SELECTOR_VIRTUALIZE_THRESHOLD
+  const resetCustomScrollOnMount = useSearchScrollReset(scrollRef, search, virtualizeCustom)
+  const resetBuiltInScrollOnMount = useSearchScrollReset(scrollRef, search, virtualizeBuiltIn)
+
   const handleSelect = useCallback(() => {
     onSelect(selectedId)
 
@@ -104,6 +297,7 @@ export function TemplateSelector({
     setSelectedId('blank')
     setSetAsFolderDefault(false)
     setSetAsJournalDefault(false)
+    setBuiltInCollapsed(true)
   }, [
     selectedId,
     setAsFolderDefault,
@@ -117,12 +311,59 @@ export function TemplateSelector({
     setSearch('')
     setSelectedId('blank')
     setSetAsFolderDefault(false)
+    setSetAsJournalDefault(false)
+    setBuiltInCollapsed(true)
     onClose()
   }, [onClose])
+
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>): void => {
+      if (e.defaultPrevented || e.nativeEvent.isComposing || e.key === 'Process') return
+      const count = navigableTemplates.length
+
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (count === 0) return
+        e.preventDefault()
+        const currentIndex = selectedId
+          ? navigableTemplates.findIndex((tpl) => tpl.id === selectedId)
+          : -1
+        const nextIndex =
+          e.key === 'ArrowDown'
+            ? currentIndex === -1
+              ? 0
+              : (currentIndex + 1) % count
+            : currentIndex === -1
+              ? count - 1
+              : (currentIndex - 1 + count) % count
+        setSelectedId(navigableTemplates[nextIndex].id)
+        setNavScrollSeq((seq) => seq + 1)
+        return
+      }
+
+      if ((e.key === 'Home' || e.key === 'End') && !ownsArrowKeys(e.target)) {
+        if (count === 0) return
+        e.preventDefault()
+        setSelectedId(navigableTemplates[e.key === 'Home' ? 0 : count - 1].id)
+        setNavScrollSeq((seq) => seq + 1)
+        return
+      }
+
+      if (
+        e.key === 'Enter' &&
+        e.target instanceof HTMLInputElement &&
+        e.target.type !== 'checkbox'
+      ) {
+        e.preventDefault()
+        handleSelect()
+      }
+    },
+    [navigableTemplates, selectedId, handleSelect]
+  )
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
       <DialogContent
+        onKeyDown={handleKeyDown}
         className={cn(
           'sm:max-w-[580px] p-0 gap-0 overflow-hidden',
           'bg-background',
@@ -182,7 +423,7 @@ export function TemplateSelector({
         </div>
 
         {/* Template list */}
-        <ScrollArea className="h-[340px] px-6">
+        <div ref={scrollRef} className="h-[340px] px-6 overflow-y-auto">
           {isLoading ? (
             <div className="flex flex-col items-center justify-center h-full text-muted-foreground gap-3">
               <div className="w-8 h-8 border-2 border-amber-200 dark:border-amber-800 border-t-amber-500 dark:border-t-amber-500 rounded-full animate-spin" />
@@ -203,15 +444,26 @@ export function TemplateSelector({
                   selectedId={selectedId}
                   onSelect={setSelectedId}
                 >
-                  {customTemplates.map((template) => (
-                    <SelectableListItem
-                      key={template.id}
-                      id={template.id}
-                      label={template.name}
-                      description={template.description}
-                      icon={template.icon}
+                  {virtualizeCustom ? (
+                    <VirtualizedTemplateSectionItems
+                      templates={customTemplates}
+                      selectedId={selectedId}
+                      search={search}
+                      scrollRef={scrollRef}
+                      resetScrollOnMount={resetCustomScrollOnMount}
+                      navScrollSeq={navScrollSeq}
                     />
-                  ))}
+                  ) : (
+                    customTemplates.map((template) => (
+                      <SelectableListItem
+                        key={template.id}
+                        id={template.id}
+                        label={template.name}
+                        description={template.description}
+                        icon={template.icon}
+                      />
+                    ))
+                  )}
                 </SelectableListSection>
               )}
 
@@ -225,22 +477,35 @@ export function TemplateSelector({
                   onSelect={setSelectedId}
                   collapsible
                   defaultCollapsed
+                  onCollapsedChange={setBuiltInCollapsed}
                 >
-                  {builtInTemplates.map((template) => (
-                    <SelectableListItem
-                      key={template.id}
-                      id={template.id}
-                      label={template.name}
-                      description={template.description}
-                      icon={template.icon}
-                      badge={<Lock className="w-3 h-3 text-muted-foreground/40 flex-shrink-0" />}
+                  {virtualizeBuiltIn ? (
+                    <VirtualizedTemplateSectionItems
+                      templates={builtInTemplates}
+                      selectedId={selectedId}
+                      search={search}
+                      scrollRef={scrollRef}
+                      resetScrollOnMount={resetBuiltInScrollOnMount}
+                      navScrollSeq={navScrollSeq}
+                      isBuiltInSection
                     />
-                  ))}
+                  ) : (
+                    builtInTemplates.map((template) => (
+                      <SelectableListItem
+                        key={template.id}
+                        id={template.id}
+                        label={template.name}
+                        description={template.description}
+                        icon={template.icon}
+                        badge={<Lock className="w-3 h-3 text-muted-foreground/40 flex-shrink-0" />}
+                      />
+                    ))
+                  )}
                 </SelectableListSection>
               )}
             </div>
           )}
-        </ScrollArea>
+        </div>
 
         {/* Footer with refined actions */}
         <div className={cn('px-6 py-4 border-t', 'bg-muted/30', 'border-border/60')}>

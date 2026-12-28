@@ -5,7 +5,7 @@ import { renderWithProviders } from '@tests/utils/render'
 import { commands } from '../../../../generated/bindings'
 
 import { AISettingsProvider } from '@/contexts/ai-settings-context'
-import { MoveToFolderDialog } from './move-to-folder-dialog'
+import { MoveToFolderDialog, MOVE_TO_FOLDER_VIRTUALIZE_THRESHOLD } from './move-to-folder-dialog'
 import { notesService } from '@/services/notes-service'
 
 vi.mock('@memry/i18n/renderer', () => ({
@@ -190,5 +190,56 @@ describe('MoveToFolderDialog', () => {
     onMove.mockClear()
     await user.click(screen.getByRole('button', { name: 'Move' }))
     expect(onMove).toHaveBeenCalledWith('Projects/memrynote')
+  })
+
+  it('virtualizes large folder lists, navigates off-screen via keyboard, and blocks moving to currentFolder', async () => {
+    const user = userEvent.setup()
+    const folders = Array.from({ length: 200 }, (_, i) => ({
+      path: `Area-${String(i).padStart(3, '0')}`,
+      icon: null
+    }))
+    vi.mocked(notesService.getFolders).mockResolvedValue(folders)
+    vi.mocked(commands.folderViewGetFolderSuggestions).mockResolvedValue({ suggestions: [] })
+
+    const onMove = vi.fn()
+    const onOpenChange = vi.fn()
+
+    renderWithProviders(
+      <MoveToFolderDialog
+        open
+        onOpenChange={onOpenChange}
+        noteIds={['note-1']}
+        currentFolder=""
+        onMove={onMove}
+      />
+    )
+
+    const virtualList = await screen.findByTestId('move-to-folder-virtual-list')
+    const mountedRows = virtualList.querySelectorAll('[data-index]')
+    expect(mountedRows.length).toBeGreaterThan(0)
+    expect(mountedRows.length).toBeLessThan(MOVE_TO_FOLDER_VIRTUALIZE_THRESHOLD)
+    expect(mountedRows[0].className).toContain('start-0')
+    expect(mountedRows[0].className).toContain('end-0')
+
+    // Index 0 is Notes (root) which matches currentFolder="": disabled, Enter must not move.
+    const rootButton = screen.getByRole('button', { name: /Notes \(root\)/ })
+    expect(rootButton).toBeDisabled()
+    await user.keyboard('{Enter}')
+    expect(onMove).not.toHaveBeenCalled()
+
+    // ArrowUp wraps to the 200th folder (Area-199), mounts it, and Enter moves there.
+    await user.keyboard('{ArrowUp}')
+    expect(screen.getByRole('button', { name: 'Area-199' })).toBeInTheDocument()
+    await user.keyboard('{Enter}')
+    expect(onMove).toHaveBeenCalledWith('Area-199')
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+
+    // Search filters down below threshold cleanly.
+    onMove.mockClear()
+    const search = screen.getByPlaceholderText('searchFolders')
+    await user.type(search, 'Area-142')
+    expect(screen.queryByTestId('move-to-folder-virtual-list')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Area-142/ }))
+    expect(onMove).toHaveBeenCalledWith('Area-142')
   })
 })

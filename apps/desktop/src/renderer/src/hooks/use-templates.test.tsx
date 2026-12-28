@@ -1,6 +1,10 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { act, render, renderHook, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { VaultScopeProvider } from '@/contexts/vault-scope'
+import { events } from '../../../generated/bindings'
 import { useTemplates } from './use-templates'
 
 const mocks = vi.hoisted(() => ({
@@ -69,7 +73,7 @@ describe('useTemplates', () => {
     })
   })
 
-  it('loads, reloads on service events, and exposes template CRUD helpers', async () => {
+  it('loads, reloads on service events, and exposes template CRUD helpers outside QueryClientProvider', async () => {
     const { result } = renderHook(() => useTemplates())
 
     await waitFor(() => expect(result.current.isLoading).toBe(false))
@@ -154,6 +158,205 @@ describe('useTemplates', () => {
       })
       const updated = result.current.updateTemplate({ id: 'tpl-2', name: 'Daily' })
       await expect(updated).rejects.toMatchObject({ code: 'template-name-taken' })
+    })
+  })
+
+  describe('shared QueryClient caching, vault isolation, and lazy autoLoad', () => {
+    it('deduplicates 7 concurrent callers into 1 cold IPC and 0 warm IPCs with 1 ref-counted subscription', async () => {
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } }
+      })
+
+      function Consumer({ index }: { index: number }) {
+        const { templates } = useTemplates()
+        return <span data-testid={`tpl-consumer-${index}`}>{templates[0]?.name ?? ''}</span>
+      }
+
+      const { getByTestId, rerender, unmount } = render(
+        <QueryClientProvider client={client}>
+          {Array.from({ length: 7 }, (_, i) => (
+            <Consumer key={i} index={i} />
+          ))}
+        </QueryClientProvider>
+      )
+
+      await waitFor(() => {
+        expect(getByTestId('tpl-consumer-0').textContent).toBe('Daily')
+        expect(getByTestId('tpl-consumer-6').textContent).toBe('Daily')
+      })
+
+      expect(mocks.service.list).toHaveBeenCalledTimes(1)
+      expect(mocks.events.created).toHaveLength(1)
+      expect(mocks.events.updated).toHaveLength(1)
+      expect(mocks.events.deleted).toHaveLength(1)
+
+      // Mounting additional consumers while cache is warm triggers 0 extra IPC calls.
+      rerender(
+        <QueryClientProvider client={client}>
+          {Array.from({ length: 12 }, (_, i) => (
+            <Consumer key={i} index={i} />
+          ))}
+        </QueryClientProvider>
+      )
+
+      expect(getByTestId('tpl-consumer-11').textContent).toBe('Daily')
+      expect(mocks.service.list).toHaveBeenCalledTimes(1)
+      unmount()
+    })
+
+    it('fires 0 IPCs and registers 0 event listeners while autoLoad is false, then loads when enabled', async () => {
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } }
+      })
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      )
+
+      const { result, rerender } = renderHook(
+        ({ autoLoad }: { autoLoad: boolean }) => useTemplates({ autoLoad }),
+        { initialProps: { autoLoad: false }, wrapper }
+      )
+
+      expect(result.current.isLoading).toBe(false)
+      expect(result.current.templates).toEqual([])
+      expect(mocks.service.list).not.toHaveBeenCalled()
+      expect(mocks.events.created).toHaveLength(0)
+
+      rerender({ autoLoad: true })
+
+      await waitFor(() => expect(result.current.templates).toHaveLength(1))
+      expect(mocks.service.list).toHaveBeenCalledTimes(1)
+      expect(mocks.events.created).toHaveLength(1)
+    })
+
+    it('propagates create, update, duplicate, and delete mutations across sibling consumers immediately', async () => {
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } }
+      })
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      )
+
+      const first = renderHook(() => useTemplates(), { wrapper })
+      const second = renderHook(() => useTemplates(), { wrapper })
+
+      await waitFor(() => {
+        expect(first.result.current.isLoading).toBe(false)
+        expect(second.result.current.isLoading).toBe(false)
+      })
+      expect(mocks.service.list).toHaveBeenCalledTimes(1)
+
+      await act(async () => {
+        await first.result.current.createTemplate({ name: 'Weekly', content: '' })
+      })
+      await waitFor(() => {
+        expect(second.result.current.templates.map((t) => t.name)).toEqual(['Daily', 'Weekly'])
+      })
+
+      await act(async () => {
+        await first.result.current.updateTemplate({ id: 'tpl-2', name: 'Week Plan' })
+      })
+      await waitFor(() => {
+        expect(second.result.current.templates.map((t) => t.name)).toEqual(['Daily', 'Week Plan'])
+      })
+
+      await act(async () => {
+        await first.result.current.duplicateTemplate('tpl-1', 'Daily Copy')
+      })
+      await waitFor(() => {
+        expect(second.result.current.templates.map((t) => t.name)).toEqual([
+          'Daily',
+          'Week Plan',
+          'Daily Copy'
+        ])
+      })
+
+      await act(async () => {
+        await first.result.current.deleteTemplate('tpl-1')
+      })
+      await waitFor(() => {
+        expect(second.result.current.templates.map((t) => t.name)).toEqual([
+          'Week Plan',
+          'Daily Copy'
+        ])
+      })
+      expect(mocks.service.list).toHaveBeenCalledTimes(1)
+    })
+
+    it('isolates cached templates across VaultScopeProvider switches and avoids hidden-vault refetches', async () => {
+      mocks.service.list
+        .mockResolvedValueOnce({
+          templates: [{ id: 'a-1', name: 'Vault A Template', isBuiltIn: false }]
+        })
+        .mockResolvedValueOnce({
+          templates: [{ id: 'b-1', name: 'Vault B Template', isBuiltIn: false }]
+        })
+
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } }
+      })
+      let currentScope = '/vault-a'
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>
+          <VaultScopeProvider vaultPath={currentScope}>{children}</VaultScopeProvider>
+        </QueryClientProvider>
+      )
+
+      const { result, rerender } = renderHook(() => useTemplates(), { wrapper })
+      await waitFor(() => expect(result.current.templates[0]?.name).toBe('Vault A Template'))
+      expect(mocks.service.list).toHaveBeenCalledTimes(1)
+
+      // Vault status event for another vault does not prematurely refetch /vault-a.
+      act(() => {
+        for (const [listener] of vi.mocked(events.vaultStatusChangedEvent.listen).mock.calls) {
+          listener({ payload: { isOpen: true, path: '/vault-b' } } as never)
+        }
+      })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(mocks.service.list).toHaveBeenCalledTimes(1)
+
+      // Switch to vault B: must not leak vault A's templates and must fetch vault B.
+      currentScope = '/vault-b'
+      rerender()
+
+      expect(result.current.templates.find((t) => t.id === 'a-1')).toBeUndefined()
+      await waitFor(() => expect(result.current.templates[0]?.name).toBe('Vault B Template'))
+      expect(mocks.service.list).toHaveBeenCalledTimes(2)
+    })
+
+    it('does not flip isLoading to false with partial cache if updateTemplate runs before initial load settles', async () => {
+      let resolveList!: (val: {
+        templates: Array<{ id: string; name: string; isBuiltIn: boolean }>
+      }) => void
+      mocks.service.list.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveList = resolve
+          })
+      )
+
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } }
+      })
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      )
+
+      const { result } = renderHook(() => useTemplates(), { wrapper })
+      expect(result.current.isLoading).toBe(true)
+
+      await act(async () => {
+        await result.current.updateTemplate({ id: 'tpl-2', name: 'Early' })
+      })
+      expect(result.current.isLoading).toBe(true)
+
+      await act(async () => {
+        resolveList({
+          templates: [{ id: 'tpl-1', name: 'Daily', isBuiltIn: true }]
+        })
+      })
+      await waitFor(() => expect(result.current.isLoading).toBe(false))
+      expect(result.current.templates).toHaveLength(1)
     })
   })
 })

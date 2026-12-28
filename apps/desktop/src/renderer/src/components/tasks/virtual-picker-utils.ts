@@ -123,6 +123,8 @@ interface UseVirtualRowKeyboardNavOptions {
   scrollRef: RefObject<HTMLDivElement | null>
   rowKeys: readonly string[]
   keyIndexMap: ReadonlyMap<string, number>
+  /** Optional map from selectable row key to its index in the virtualizer (when non-selectable headers are interleaved). */
+  virtualIndexByKey?: ReadonlyMap<string, number>
   dataKeyAttr: string
   searchQuery: string
   virtualizer: Virtualizer<HTMLDivElement, Element>
@@ -139,6 +141,7 @@ export function useVirtualRowKeyboardNav({
   scrollRef,
   rowKeys,
   keyIndexMap,
+  virtualIndexByKey,
   dataKeyAttr,
   searchQuery,
   virtualizer,
@@ -158,9 +161,9 @@ export function useVirtualRowKeyboardNav({
     }
   }, [containerRef, dataKeyAttr, focusRequest])
 
-  const navRef = useRef({ rowKeys, keyIndexMap, searchQuery, virtualizer })
+  const navRef = useRef({ rowKeys, keyIndexMap, virtualIndexByKey, searchQuery, virtualizer })
   useLayoutEffect(() => {
-    navRef.current = { rowKeys, keyIndexMap, searchQuery, virtualizer }
+    navRef.current = { rowKeys, keyIndexMap, virtualIndexByKey, searchQuery, virtualizer }
   })
 
   const findKeyTarget = useCallback((): HTMLElement | null => {
@@ -205,6 +208,7 @@ export function useVirtualRowKeyboardNav({
       const {
         rowKeys: keys,
         keyIndexMap: indexByKey,
+        virtualIndexByKey: virtualByKey,
         searchQuery: currentQuery,
         virtualizer: v
       } = navRef.current
@@ -239,7 +243,8 @@ export function useVirtualRowKeyboardNav({
       if (nextPos === 0) {
         v.scrollToOffset(0)
       } else {
-        v.scrollToIndex(nextPos, { align: 'auto' })
+        const targetVirtualIndex = virtualByKey?.get(targetKey) ?? nextPos
+        v.scrollToIndex(targetVirtualIndex, { align: 'auto' })
       }
       setFocusRequest((prev) => ({ query: currentQuery, key: targetKey, seq: prev.seq + 1 }))
     }
