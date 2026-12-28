@@ -15,7 +15,6 @@
 //! (`NewFiles::PairOnly`), so such files cannot flood it.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
@@ -23,14 +22,16 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 mod preparing;
+mod resync;
 mod retries;
 
 use preparing::Preparing;
+use resync::Resync;
 use retries::Retries;
 
 use super::Applied;
 use super::apply::{Applier, Step};
-use super::walked::{Found, Walked};
+use super::walked::{Found, WalkSnapshot, Walked};
 use crate::vault::activity::ScanActivity;
 use crate::vault::file_types::{FileType, extension, file_type_of_extension};
 use crate::vault::walk::{Limits, walk_vault_with};
@@ -52,9 +53,6 @@ const FOUND_TOGETHER: usize = 128;
 const FOUND_TOGETHER_BYTES: u64 = 16 * 1024 * 1024;
 /// How long the loop waits for a fact before it looks at the clock.
 const IDLE: Duration = Duration::from_millis(250);
-/// The wait before a resync whose previous pass overflowed again; it doubles up to the cap.
-const FIRST_RESYNC_DELAY: Duration = Duration::from_secs(1);
-const MAX_RESYNC_DELAY: Duration = Duration::from_secs(60);
 
 /// The watcher's side of the queue.
 enum InboxMsg {
@@ -181,49 +179,6 @@ struct Run {
     walk_clean: bool,
     /// Events were applied since the last quiet check; run `follow_held` once the queue settles.
     follow_pending: bool,
-}
-
-/// Resyncs asked of the watcher after the queue overflowed.
-struct Resync {
-    /// Facts were dropped since the last resync was asked for.
-    owed: bool,
-    /// A resync was asked for and its pass has not reported `Rescanned` yet.
-    waiting: bool,
-    not_before: Instant,
-    delay: Duration,
-}
-
-impl Default for Resync {
-    fn default() -> Self {
-        Self {
-            owed: false,
-            waiting: false,
-            not_before: Instant::now(),
-            delay: FIRST_RESYNC_DELAY,
-        }
-    }
-}
-
-impl Resync {
-    /// The pass of the last resync ended. When the queue overflowed again meanwhile, the next
-    /// resync waits, longer each time.
-    fn pass_ended(&mut self, now: Instant) {
-        if !self.waiting {
-            return;
-        }
-        self.waiting = false;
-        if self.owed {
-            self.not_before = now + self.delay;
-            self.delay = (self.delay * 2).min(MAX_RESYNC_DELAY);
-        } else {
-            self.not_before = now;
-            self.delay = FIRST_RESYNC_DELAY;
-        }
-    }
-
-    fn due(&self, now: Instant) -> bool {
-        self.owed && !self.waiting && self.not_before <= now
-    }
 }
 
 impl Run {
@@ -383,6 +338,7 @@ impl Run {
         new: &mut Vec<Found>,
         preparing: &mut Option<Preparing>,
         scan: &mut ScanActivity,
+        snapshot: &mut WalkSnapshot,
     ) -> bool {
         let next = (!new.is_empty()).then(|| Preparing::start(&self.applier, new, &self.stop));
         let Some(previous) = std::mem::replace(preparing, next) else {
@@ -401,20 +357,24 @@ impl Run {
                 return false;
             }
             self.note_overflow();
-            self.take_waiting();
+            self.take_waiting(snapshot);
             let path = file.path.clone();
             let step = self.applier.found_alone(file, scan);
             self.settle(step, Some(&path));
         }
-        self.take_waiting();
+        self.take_waiting(snapshot);
         true
     }
 
-    /// Applies the facts waiting in the inbox.
-    fn take_waiting(&mut self) {
+    /// Applies the facts waiting in the inbox and invalidates their paths in `snapshot`.
+    fn take_waiting(&mut self, snapshot: &mut WalkSnapshot) {
+        if self.resync.owed {
+            snapshot.clear();
+        }
         while let Ok(msg) = self.inbox.rx.try_recv() {
             if let InboxMsg::Event(event) = msg {
                 self.follow_pending = true;
+                snapshot.invalidate_event(&event);
                 self.take(event);
             }
         }
@@ -438,7 +398,10 @@ impl Run {
     fn walk(&mut self, removals_withheld: bool) {
         let theirs = self.applier.settle_crossings();
         let root = self.applier.root.clone();
-        let walk = walk_vault_with(&root, &self.exclude, Limits::DEFAULT);
+        let walk = self
+            .watch
+            .take_open_walk()
+            .unwrap_or_else(|| walk_vault_with(&root, &self.exclude, Limits::DEFAULT));
         let walk_truncated = walk.truncated.is_some() || walk.too_deep > 0;
         let complete = !walk_truncated;
         let collected = walk.unsupported.len();
@@ -457,21 +420,25 @@ impl Run {
             .files
             .into_iter()
             .partition(|path| file_type_of_extension(&extension(path)) == Some(FileType::Markdown));
+        let mut snapshot = self.applier.walk_snapshot();
         let (mut new, mut new_bytes, mut preparing) = (Vec::new(), 0, None);
         for path in others.into_iter().chain(notes) {
             if self.stopped() {
                 return;
             }
             self.note_overflow();
-            self.take_waiting();
+            self.take_waiting(&mut snapshot);
             if !self.filter.takes_file(&path) {
                 continue;
             }
-            let Ok(meta) = std::fs::symlink_metadata(PathBuf::from(&root).join(&path)) else {
+            let Ok(meta) = std::fs::symlink_metadata(root.join(&path)) else {
                 continue;
             };
             if meta.is_file() {
-                match self.applier.walked(&path, &meta, &mut scan) {
+                match self
+                    .applier
+                    .walked_with(&path, &meta, Some(&mut snapshot), &mut scan)
+                {
                     Walked::Applied(step) => {
                         self.settle(step, Some(&path));
                         // A batch prepared while the walk went on through known files is
@@ -479,7 +446,12 @@ impl Run {
                         // mostly known files may be the walk's end. Among new files the walk
                         // fills the next batch first, so the two overlap.
                         if preparing.as_ref().is_some_and(Preparing::is_finished)
-                            && !self.found_together(&mut Vec::new(), &mut preparing, &mut scan)
+                            && !self.found_together(
+                                &mut Vec::new(),
+                                &mut preparing,
+                                &mut scan,
+                                &mut snapshot,
+                            )
                         {
                             return;
                         }
@@ -488,7 +460,14 @@ impl Run {
                         new_bytes += file.size;
                         new.push(file);
                         let full = new.len() == FOUND_TOGETHER || new_bytes >= FOUND_TOGETHER_BYTES;
-                        if full && !self.found_together(&mut new, &mut preparing, &mut scan) {
+                        if full
+                            && !self.found_together(
+                                &mut new,
+                                &mut preparing,
+                                &mut scan,
+                                &mut snapshot,
+                            )
+                        {
                             return;
                         }
                         if new.is_empty() {
@@ -500,7 +479,7 @@ impl Run {
         }
         // The last batch put aside, then the one being prepared.
         while !new.is_empty() || preparing.is_some() {
-            if !self.found_together(&mut new, &mut preparing, &mut scan) {
+            if !self.found_together(&mut new, &mut preparing, &mut scan, &mut snapshot) {
                 return;
             }
         }
@@ -524,37 +503,6 @@ impl Run {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_resync_waits_for_the_pass_before_it_and_longer_while_passes_overflow() {
-        let t0 = Instant::now();
-        let mut resync = Resync {
-            owed: true,
-            ..Resync::default()
-        };
-        assert!(resync.due(t0 + FIRST_RESYNC_DELAY));
-        resync.owed = false;
-        resync.waiting = true;
-        resync.owed = true;
-        assert!(
-            !resync.due(t0 + MAX_RESYNC_DELAY),
-            "a second resync before its pass ended"
-        );
-        resync.pass_ended(t0);
-        assert!(!resync.due(t0));
-        assert!(resync.due(t0 + FIRST_RESYNC_DELAY));
-        resync.owed = false;
-        resync.waiting = true;
-        resync.owed = true;
-        resync.pass_ended(t0);
-        assert!(!resync.due(t0 + FIRST_RESYNC_DELAY));
-        assert!(resync.due(t0 + FIRST_RESYNC_DELAY * 2));
-        resync.owed = false;
-        resync.waiting = true;
-        resync.pass_ended(t0);
-        resync.owed = true;
-        assert!(resync.due(t0), "a pass that kept up did not reset the wait");
-    }
 
     /// Regression: overflow flags with Release ordering and attempts a wake send so a consumer
     /// that drained to idle between `Full` and `overflow.store` wakes and resyncs.

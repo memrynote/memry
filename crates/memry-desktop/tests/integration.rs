@@ -297,6 +297,8 @@ mod import_imported_note;
 mod import_runner;
 #[path = "import_task_writes.rs"]
 mod import_task_writes;
+#[path = "import_task_writes_batch.rs"]
+mod import_task_writes_batch;
 #[path = "import_ticktick_reminder.rs"]
 mod import_ticktick_reminder;
 #[path = "importer_apple_notes.rs"]

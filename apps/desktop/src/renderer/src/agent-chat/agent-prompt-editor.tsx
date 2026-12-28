@@ -402,7 +402,7 @@ function dedupeAttachments(attachments: AttachmentInput[]): AttachmentInput[] {
 }
 
 function readEditorValue(editor: Editor | null): AgentPromptValue {
-  if (!editor) return emptyPromptValue()
+  if (!editor || editor.isDestroyed) return emptyPromptValue()
 
   const json = editor.getJSON()
   const runs: PromptTextRun[] = []
@@ -424,6 +424,34 @@ function readEditorValue(editor: Editor | null): AgentPromptValue {
 
 function emptyPromptValue(): AgentPromptValue {
   return { text: '', attachments: [], formatRanges: [] }
+}
+
+function buildSeedDoc(parts: AgentPromptSeedPart[]): JSONContent {
+  const paragraphs: JSONContent[][] = [[]]
+  for (const part of parts) {
+    const marks = seedMarks(part.marks)
+    if (part.kind === 'mention') {
+      paragraphs[paragraphs.length - 1].push({
+        type: 'agentMention',
+        attrs: mentionAttrs(part.attachment),
+        ...marks
+      })
+      continue
+    }
+    part.text.split('\n').forEach((chunk, index) => {
+      if (index > 0) paragraphs.push([])
+      if (chunk) {
+        paragraphs[paragraphs.length - 1].push({ type: 'text', text: chunk, ...marks })
+      }
+    })
+  }
+
+  return {
+    type: 'doc',
+    content: paragraphs.map((content) =>
+      content.length ? { type: 'paragraph', content } : { type: 'paragraph' }
+    )
+  }
 }
 
 function seedMarks(marks: CriticMarkupCommentFormatMark[] | undefined): {
@@ -518,6 +546,8 @@ export const AgentPromptEditor = forwardRef<AgentPromptEditorHandle, AgentPrompt
   ) {
     const activeMentionRef = useRef<MentionQuery | null>(null)
     const hasMountedOnceRef = useRef(false)
+    const pendingSeedRef = useRef<AgentPromptSeedPart[] | null>(null)
+    const pendingFocusRef = useRef(false)
     const getRestoreDocRef = useRef(getRestoreDoc)
     const onEscapeRef = useRef(onEscape)
     const onMentionKeyDownRef = useRef(onMentionKeyDown)
@@ -542,6 +572,10 @@ export const AgentPromptEditor = forwardRef<AgentPromptEditorHandle, AgentPrompt
     const [initialContent] = useState<JSONContent | string>(() => initialDoc ?? '')
 
     const editor = useEditor({
+      // Defer Editor construction to `useEffect` so Tiptap's 1 ms pre-mount
+      // `scheduleDestroy` timer cannot destroy the editor between render and
+      // commit when mounted inside `<Suspense>` (e.g. `LazyReviewRail`).
+      immediatelyRender: false,
       extensions,
       content: initialContent,
       editable: !disabled,
@@ -576,17 +610,29 @@ export const AgentPromptEditor = forwardRef<AgentPromptEditorHandle, AgentPrompt
         }
       },
       onMount: ({ editor: mountedEditor }) => {
-        if (!hasMountedOnceRef.current) {
-          hasMountedOnceRef.current = true
-          return
+        const isFirstMount = !hasMountedOnceRef.current
+        hasMountedOnceRef.current = true
+        const pendingSeed = pendingSeedRef.current
+        if (pendingSeed) {
+          pendingSeedRef.current = null
+          mountedEditor.commands.setContent(buildSeedDoc(pendingSeed))
+          activeMentionRef.current = null
+          onMentionQueryChangeRef.current(null)
+          onValueChangeRef.current(readEditorValue(mountedEditor))
+        } else if (!isFirstMount) {
+          const getRestoreDocFn = getRestoreDocRef.current
+          if (getRestoreDocFn) {
+            const restored = getRestoreDocFn()
+            if (restored) {
+              mountedEditor.commands.setContent(restored, { emitUpdate: false })
+            } else {
+              mountedEditor.commands.clearContent(false)
+            }
+          }
         }
-        const getRestoreDocFn = getRestoreDocRef.current
-        if (!getRestoreDocFn) return
-        const restored = getRestoreDocFn()
-        if (restored) {
-          mountedEditor.commands.setContent(restored, { emitUpdate: false })
-        } else {
-          mountedEditor.commands.clearContent(false)
+        if (pendingFocusRef.current) {
+          pendingFocusRef.current = false
+          mountedEditor.commands.focus('end')
         }
       },
       onUpdate: ({ editor: updatedEditor }) => {
@@ -602,92 +648,88 @@ export const AgentPromptEditor = forwardRef<AgentPromptEditorHandle, AgentPrompt
       }
     })
 
+    const liveEditor = editor && !editor.isDestroyed ? editor : null
+
+    useEffect(
+      () => () => {
+        pendingSeedRef.current = null
+        pendingFocusRef.current = false
+      },
+      []
+    )
+
     useEffect(() => {
       // Tiptap exposes editable state through the editor instance after initialization.
       // Pass `emitUpdate = false` so toggling disabled or recreating the editor under
       // `<Activity>` does not emit a spurious `onUpdate` that would overwrite saved drafts.
       // oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-ref-to-parent, react-you-might-not-need-an-effect/no-pass-live-state-to-parent -- syncs external Tiptap editor editable state
-      editor?.setEditable(!disabled, false)
-    }, [disabled, editor])
+      liveEditor?.setEditable(!disabled, false)
+    }, [disabled, liveEditor])
 
     useImperativeHandle(
       ref,
       () => ({
         clear: () => {
-          editor?.commands.clearContent(true)
+          pendingSeedRef.current = null
+          if (!liveEditor) return
+          liveEditor.commands.clearContent(true)
           activeMentionRef.current = null
           onMentionQueryChangeRef.current(null)
           onValueChangeRef.current(emptyPromptValue())
         },
         focus: () => {
-          editor?.commands.focus('end')
+          if (!liveEditor) {
+            pendingFocusRef.current = true
+            return
+          }
+          pendingFocusRef.current = false
+          liveEditor.commands.focus('end')
         },
-        getDoc: () => (editor ? editor.getJSON() : null),
-        getValue: () => readEditorValue(editor),
+        getDoc: () => (liveEditor ? liveEditor.getJSON() : null),
+        getValue: () => readEditorValue(liveEditor),
         insertText: (text) => {
-          if (!editor || !text) return
+          if (!liveEditor || !text) return
 
-          editor.chain().focus().insertContent(text).run()
+          liveEditor.chain().focus().insertContent(text).run()
 
-          const mentionQuery = findMentionQuery(editor)
+          const mentionQuery = findMentionQuery(liveEditor)
           activeMentionRef.current = mentionQuery
           onMentionQueryChangeRef.current(mentionQuery?.query ?? null)
-          onValueChangeRef.current(readEditorValue(editor))
+          onValueChangeRef.current(readEditorValue(liveEditor))
         },
         insertMentionTrigger: () => {
-          if (!editor) return
+          if (!liveEditor) return
 
-          const { $from } = editor.state.selection
+          const { $from } = liveEditor.state.selection
           const textBefore = $from.parent.textBetween(0, $from.parentOffset, '\n', '￼')
           const needsSpace = textBefore.length > 0 && !/\s$/.test(textBefore)
 
-          editor
+          liveEditor
             .chain()
             .focus()
             .insertContent(needsSpace ? ' @' : '@')
             .run()
 
-          const mentionQuery = findMentionQuery(editor)
+          const mentionQuery = findMentionQuery(liveEditor)
           activeMentionRef.current = mentionQuery
           onMentionQueryChangeRef.current(mentionQuery?.query ?? null)
-          onValueChangeRef.current(readEditorValue(editor))
+          onValueChangeRef.current(readEditorValue(liveEditor))
         },
         seed: (parts) => {
-          if (!editor) return
-
-          const paragraphs: JSONContent[][] = [[]]
-          for (const part of parts) {
-            const marks = seedMarks(part.marks)
-            if (part.kind === 'mention') {
-              paragraphs[paragraphs.length - 1].push({
-                type: 'agentMention',
-                attrs: mentionAttrs(part.attachment),
-                ...marks
-              })
-              continue
-            }
-            part.text.split('\n').forEach((chunk, index) => {
-              if (index > 0) paragraphs.push([])
-              if (chunk) {
-                paragraphs[paragraphs.length - 1].push({ type: 'text', text: chunk, ...marks })
-              }
-            })
+          if (!liveEditor) {
+            pendingSeedRef.current = parts
+            return
           }
-
-          editor.commands.setContent({
-            type: 'doc',
-            content: paragraphs.map((content) =>
-              content.length ? { type: 'paragraph', content } : { type: 'paragraph' }
-            )
-          })
+          pendingSeedRef.current = null
+          liveEditor.commands.setContent(buildSeedDoc(parts))
           activeMentionRef.current = null
           onMentionQueryChangeRef.current(null)
-          onValueChangeRef.current(readEditorValue(editor))
+          onValueChangeRef.current(readEditorValue(liveEditor))
         },
         insertMention: (attachment) => {
-          if (!editor || !activeMentionRef.current) return
+          if (!liveEditor || !activeMentionRef.current) return
 
-          editor
+          liveEditor
             .chain()
             .focus()
             .insertContentAt(activeMentionRef.current.range, [
@@ -698,29 +740,29 @@ export const AgentPromptEditor = forwardRef<AgentPromptEditorHandle, AgentPrompt
 
           activeMentionRef.current = null
           onMentionQueryChangeRef.current(null)
-          onValueChangeRef.current(readEditorValue(editor))
+          onValueChangeRef.current(readEditorValue(liveEditor))
         },
         setDoc: (doc) => {
-          if (!editor) return null
+          if (!liveEditor) return null
 
           if (doc) {
-            editor.commands.setContent(doc, { emitUpdate: false })
+            liveEditor.commands.setContent(doc, { emitUpdate: false })
           } else {
-            editor.commands.clearContent(false)
+            liveEditor.commands.clearContent(false)
           }
 
           activeMentionRef.current = null
           onMentionQueryChangeRef.current(null)
-          return readEditorValue(editor)
+          return readEditorValue(liveEditor)
         }
       }),
-      [editor]
+      [liveEditor]
     )
 
     return (
       <>
-        <EditorContent editor={editor} />
-        {editor && renderSelectionToolbar?.(editor)}
+        <EditorContent editor={liveEditor} />
+        {liveEditor && renderSelectionToolbar?.(liveEditor)}
       </>
     )
   }

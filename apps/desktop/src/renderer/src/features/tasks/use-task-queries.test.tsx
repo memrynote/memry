@@ -394,6 +394,40 @@ describe('useTaskWorkspaceData', () => {
     expect(invalidate.mock.calls).toEqual([[{ queryKey: taskKeys.tasks() }]])
   })
 
+  it('refreshes project statuses when a status mutation emits projectUpdated', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { result } = renderHook(() => useTaskWorkspaceData({ enabled: true }), {
+      wrapper: createWrapper(queryClient)
+    })
+
+    await waitFor(() => expect(result.current.projects[0]?.statuses).toHaveLength(3))
+
+    vi.mocked(tasksService.listStatuses).mockResolvedValueOnce([
+      { id: 'todo', name: 'Todo', color: '#aaa', position: 0, isDefault: true, isDone: false },
+      { id: 'doing', name: 'Doing', color: '#bbb', position: 1, isDefault: true, isDone: false },
+      {
+        id: 'review',
+        name: 'Review',
+        color: '#f59e0b',
+        position: 2,
+        isDefault: false,
+        isDone: false
+      },
+      { id: 'done', name: 'Done', color: '#ccc', position: 3, isDefault: false, isDone: true }
+    ] as never)
+
+    act(() => mocks.listeners.projectUpdated('updated', 'project-1'))
+
+    await waitFor(() =>
+      expect(result.current.projects[0]?.statuses.map((status) => status.name)).toEqual([
+        'Todo',
+        'Doing',
+        'Review',
+        'Done'
+      ])
+    )
+  })
+
   it('fails the projects query when a project statuses read fails, and recovers on refetch', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     vi.mocked(tasksService.listStatuses).mockRejectedValueOnce(new Error('read pool exhausted'))

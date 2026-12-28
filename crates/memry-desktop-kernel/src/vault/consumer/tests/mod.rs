@@ -529,3 +529,4 @@ mod replace_race;
 mod rewatch;
 mod slow_watch_stop;
 mod typing_wins;
+mod unchanged_walk;

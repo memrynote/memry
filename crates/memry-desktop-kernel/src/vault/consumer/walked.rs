@@ -15,7 +15,7 @@
 //! notes without rows whose bodies are their files' text, which the next open adopts by
 //! folder and title, as it does after a crash between a create and its seed.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::num::NonZero;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -37,7 +37,8 @@ use crate::vault::note_file::{
     NoteFile, large_by_size, large_file_class, read_note, record_large_file,
 };
 use crate::vault::path_key::folded_key;
-use crate::vault::watch::reconcile::{coarse_mtime, modified_ms};
+use crate::vault::watch::VaultEvent;
+use crate::vault::watch::reconcile::{COARSE_TICK_MS, coarse_mtime, modified_ms};
 
 const SCOPE: &str = "vault_consumer";
 
@@ -73,40 +74,165 @@ pub(super) enum Walked {
     New(Found),
 }
 
+/// Bulk-loaded `note_files` stats taken once at the start of an open walk so unchanged files
+/// skip per-file lane acquisitions (`flock` + `PRAGMA data_version` + `SELECT`). Any miss,
+/// stat mismatch, or concurrent [`RowOwner`](super::rows::RowOwner) mutation (detected via
+/// `generation`) invalidates the fast path and falls back to the full [`Lane`] check against
+/// SQLite before acting.
+#[derive(Default)]
+pub(super) struct WalkSnapshot {
+    generation: u64,
+    rows: HashMap<String, WalkRow>,
+}
+
+struct WalkRow {
+    file_size: Option<i64>,
+    indexed_at: i64,
+    md_hashes_ok: bool,
+}
+
+impl WalkSnapshot {
+    pub(super) fn invalidate_event(&mut self, event: &VaultEvent) {
+        match event {
+            VaultEvent::Added { path, .. }
+            | VaultEvent::Changed { path, .. }
+            | VaultEvent::Removed { path, .. }
+            | VaultEvent::Unreadable { path, .. } => {
+                self.rows.remove(path);
+            }
+            VaultEvent::Renamed {
+                old_path, new_path, ..
+            } => {
+                self.rows.remove(old_path);
+                self.rows.remove(new_path);
+            }
+            VaultEvent::Rescanned { .. } => self.rows.clear(),
+            _ => {}
+        }
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.rows.clear();
+    }
+}
+
+/// Git's racy-clean window for whole-second mtimes (matching `vault::watch::rescan`): a file
+/// whose coarse mtime sits within [`COARSE_TICK_MS`] of `indexed_at` could have taken a
+/// same-size edit inside that tick and must still be verified by bytes.
+fn racy_clean(modified: i64, indexed_at: i64) -> bool {
+    coarse_mtime(modified) && modified.saturating_add(COARSE_TICK_MS) > indexed_at
+}
+
+fn row_is_clean(
+    file_type: FileType,
+    size: u64,
+    modified: i64,
+    row_size: Option<i64>,
+    indexed_at: i64,
+    md_hashes_ok: bool,
+) -> bool {
+    row_size == i64::try_from(size).ok()
+        && modified <= indexed_at
+        && if file_type == FileType::Markdown {
+            md_hashes_ok
+        } else {
+            !racy_clean(modified, indexed_at)
+        }
+}
+
 impl Applier {
+    /// Loads every `note_files` candidate once under a single lane acquisition (so foreign-process
+    /// catch-up still runs before the walk). On any error, returns an empty snapshot so every file
+    /// falls back to the per-file lane check.
+    pub(super) fn walk_snapshot(&self) -> WalkSnapshot {
+        let Ok(lane) = self.rows.lane_of(self.session) else {
+            return WalkSnapshot::default();
+        };
+        let Ok(rows) = lane.files().list_missing_candidates() else {
+            return WalkSnapshot::default();
+        };
+        let generation = self.rows.generation();
+        let mut map = HashMap::with_capacity(rows.len());
+        for row in rows {
+            let md_hashes_ok = row.content_hash.is_some() && row.file_hash == row.content_hash;
+            map.insert(
+                row.path,
+                WalkRow {
+                    file_size: row.file_size,
+                    indexed_at: row.indexed_at,
+                    md_hashes_ok,
+                },
+            );
+        }
+        WalkSnapshot {
+            generation,
+            rows: map,
+        }
+    }
+
     /// A file the open walk found. Goes through the same handler as a watcher's `Added`. A
     /// row whose size is the file's and that was written after the file's last modification
     /// is not read again, as the rescan does: reading every file costs a vault-sized read. A
     /// markdown row is, unless both its hashes name the same bytes: one without a content hash
     /// (its text never reached the note), and one whose file hash is missing or names other
     /// bytes (a row an older build wrote, or one salvaged), which the read mends. Any other file
-    /// is, when its mtime is whole seconds: an edit inside the tick keeps it. A markdown
-    /// file no row names is put aside. What the activity log is told goes into `scan`.
+    /// is, when its mtime is whole seconds inside the [`COARSE_TICK_MS`] racy-clean window of
+    /// `indexed_at` (matching `vault::watch::rescan`). A markdown file no row names is put aside.
+    /// What the activity log is told goes into `scan`.
+    #[cfg(test)]
     pub(super) fn walked(
         &self,
         path: &str,
         meta: &std::fs::Metadata,
         scan: &mut ScanActivity,
     ) -> Walked {
+        self.walked_with(path, meta, None, scan)
+    }
+
+    pub(super) fn walked_with(
+        &self,
+        path: &str,
+        meta: &std::fs::Metadata,
+        snapshot: Option<&mut WalkSnapshot>,
+        scan: &mut ScanActivity,
+    ) -> Walked {
         let Some(file_type) = file_type_of_extension(&extension(path)) else {
             return Walked::Applied(Step::Done);
         };
+        let modified = modified_ms(meta);
+        if let Some(snap) = snapshot {
+            if self.rows.generation() != snap.generation {
+                snap.clear();
+            } else if let Some(row) = snap.rows.get(path)
+                && row_is_clean(
+                    file_type,
+                    meta.len(),
+                    modified,
+                    row.file_size,
+                    row.indexed_at,
+                    row.md_hashes_ok,
+                )
+            {
+                scan.known += 1;
+                return Walked::Applied(Step::Done);
+            }
+        }
         let mut lane = match self.rows.lane_of(self.session) {
             Ok(lane) => lane,
             Err(error) => return Walked::Applied(Step::no_lane(path, error)),
         };
-        let modified = modified_ms(meta);
         match lane.row_at(path) {
             Ok(Some(row)) => {
                 scan.known += 1;
-                if row.file_size == i64::try_from(meta.len()).ok()
-                    && modified <= row.indexed_at
-                    && if file_type == FileType::Markdown {
-                        row.content_hash.is_some() && row.file_hash == row.content_hash
-                    } else {
-                        !coarse_mtime(modified)
-                    }
-                {
+                let md_hashes_ok = row.content_hash.is_some() && row.file_hash == row.content_hash;
+                if row_is_clean(
+                    file_type,
+                    meta.len(),
+                    modified,
+                    row.file_size,
+                    row.indexed_at,
+                    md_hashes_ok,
+                ) {
                     return Walked::Applied(Step::Done);
                 }
             }

@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reminders_channel_reminders_name">Emlékeztetők</string>
+    <string name="reminders_channel_inbox_name">Beérkezők</string>
+    <string name="reminders_notification_default">Emlékeztető</string>
+    <string name="reminders_notification_due">Határidő: %1$s</string>
+    <string name="reminders_notification_due_date_time">%1$s, %2$s</string>
+    <string name="reminders_notification_context_join">%1$s · %2$s</string>
+    <string name="reminders_notification_body_task">Feladatemlékeztető</string>
+    <string name="reminders_notification_body_note">Jegyzetemlékeztető</string>
+    <string name="reminders_notification_body_journal">Naplóemlékeztető</string>
+    <string name="reminders_notification_body_highlight">Emlékeztető kiemeléshez</string>
+    <string name="reminders_notification_body_default">Emlékeztető esedékes</string>
+    <string name="reminders_notification_journal_title">Naplóemlékeztető</string>
+    <string name="reminders_notification_journal_body">%1$s újranézése</string>
+    <string name="reminders_notification_action_dismiss">Elvetés</string>
+    <string name="reminders_notification_action_snooze_15m">Szundi 15 p</string>
+    <string name="reminders_notification_action_snooze_5m">Szundi 5 p</string>
+    <string name="reminders_notification_test_title">Teszt emlékeztető</string>
+    <string name="reminders_notification_test_body">Így fognak megjelenni a Memry emlékeztető értesítései.</string>
+    <string name="reminders_calendar_fallback_title">Naptár</string>
+    <string name="reminders_calendar_starting_now">Most kezdődik</string>
+    <string name="reminders_calendar_in_progress">Folyamatban</string>
+    <string name="reminders_calendar_all_day_today">Ma egész nap</string>
+    <string name="reminders_calendar_all_day_upcoming">Egész napos esemény</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">%1$d perc múlva kezdődik</string>
+    <string name="reminders_inbox_review_body">Dolgozza fel a mai rögzítéseket egyetlen nyugodt menetben.</string>
+    <string name="reminders_inbox_test_title">Ideje átnézni a Beérkezőket</string>
+    <string name="reminders_inbox_test_body">Ez egy teszt – így fognak kinézni a napi átnézési emlékeztetői.</string>
+    <string name="reminders_set_title">Emlékeztető beállítása</string>
+    <string name="reminders_edit_title">Emlékeztető szerkesztése</string>
+    <string name="reminders_save">Mentés</string>
+    <string name="reminders_cancel">Mégse</string>
+    <string name="reminders_ok">OK</string>
+    <string name="reminders_close">Bezárás</string>
+    <string name="reminders_remind_me">Emlékeztessen</string>
+    <string name="reminders_pick_date_time">Dátum és időpont kiválasztása</string>
+    <string name="reminders_note_placeholder">Megjegyzés hozzáadása (nem kötelező)</string>
+    <string name="reminders_note_label">Megjegyzés (nem kötelező)</string>
+    <string name="reminders_note_hint">Miért állítja be ezt az emlékeztetőt?</string>
+    <string name="reminders_back_to_presets">Vissza az előre beállított értékekhez</string>
+    <string name="reminders_date">Dátum</string>
+    <string name="reminders_time">Idő</string>
+    <string name="reminders_preset_later_today">Ma később</string>
+    <string name="reminders_preset_tomorrow">Holnap</string>
+    <string name="reminders_preset_tomorrow_detail">Holnap 9:00</string>
+    <string name="reminders_preset_next_week">Jövő héten</string>
+    <string name="reminders_preset_next_week_detail">Hétfő 9:00</string>
+    <string name="reminders_preset_in_one_month">1 hónap múlva</string>
+    <string name="reminders_preset_same_day_next_month">Jövő hónapban ugyanezen a napon</string>
+    <string name="reminders_snooze_tomorrow_morning">Holnap reggel</string>
+    <string name="reminders_today_at">Ma %1$s</string>
+    <string name="reminders_tomorrow_at">Holnap %1$s</string>
+    <string name="reminders_date_at">%1$s, %2$s</string>
+    <string name="reminders_open_settings">Beállítások megnyitása</string>
+    <string name="reminders_note_section_title">Emlékeztetők</string>
+    <string name="reminders_note_menu_item">Emlékeztető</string>
+    <string name="reminders_note_add_title">Emlékeztető hozzáadása</string>
+    <string name="reminders_note_add_button">Hozzáadás</string>
+    <string name="reminders_note_remind_me_at">Emlékeztessen ekkor</string>
+    <string name="reminders_note_anchored_date">A jegyzetben szereplő dátum alapján beállítva</string>
+    <string name="reminders_note_dismiss">Elvetés</string>
+    <string name="reminders_channel_reminders_description">Feladat-, jegyzet- és naplóemlékeztetők</string>
+    <string name="reminders_channel_inbox_description">Napi áttekintés és visszatérő elhalasztott elemek</string>
+    <string name="reminders_notifications_off">Az értesítések ki vannak kapcsolva a Memry számára, így az emlékeztetők nem fognak jelezni ezen az eszközön.</string>
+    <string name="reminders_exact_alarms_off">Az emlékeztetők késhetnek ezen az eszközön. Engedélyezd az Ébresztések és emlékeztetők jogosultságot a Memry számára, hogy időben jelezzenek.</string>
+    <string name="reminders_exact_alarms_action">Ébresztések és emlékeztetők</string>
+    <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 óra múlva kezdődik</item>
+        <item quantity="other">%1$d óra múlva kezdődik</item>
+    </plurals>
+    <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 nap múlva kezdődik</item>
+        <item quantity="other">%1$d nap múlva kezdődik</item>
+    </plurals>
+    <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Ideje áttekinteni 1 elemet</item>
+        <item quantity="other">Ideje áttekinteni %1$d elemet</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 elhalasztott elem</item>
+        <item quantity="other">%1$d elhalasztott elem</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_body" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Az elhalasztott elem készen áll az áttekintésre</item>
+        <item quantity="other">Az elhalasztott elemek készen állnak</item>
+    </plurals>
+    <plurals name="reminders_preset_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 óra múlva</item>
+        <item quantity="other">%1$d óra múlva</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_minutes">
+        <item quantity="one">%1$d perc múlva</item>
+        <item quantity="other">%1$d perc múlva</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 óra múlva</item>
+        <item quantity="other">%1$d óra múlva</item>
+    </plurals>
+    <plurals name="reminders_window_limit">
+        <item quantity="one">Ez az eszköz egyszerre a következő %1$d emlékeztetőt tartja meg. %2$d későbbi kerül ütemezésre a korábbiak lefutásakor, minden alkalommal, amikor a Memry megnyílik.</item>
+        <item quantity="other">Ez az eszköz egyszerre a következő %1$d emlékeztetőt tartja meg. %2$d későbbi kerül ütemezésre a korábbiak lefutásakor, minden alkalommal, amikor a Memry megnyílik.</item>
+    </plurals>
+</resources>

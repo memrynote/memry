@@ -24,6 +24,9 @@ use unicode_normalization::UnicodeNormalization;
 
 /// The comparison key of a vault-relative path.
 pub fn folded_key(path: &str) -> String {
+    if path.is_ascii() {
+        return path.to_ascii_lowercase();
+    }
     path.nfc().collect::<String>().to_uppercase().to_lowercase()
 }
 
@@ -63,8 +66,12 @@ pub struct PathIndex {
 
 impl PathIndex {
     pub fn load(files: &NoteFiles) -> Result<Self, StorageError> {
-        let mut index = Self::default();
-        for (note_id, path) in files.list_paths()? {
+        let paths = files.list_paths()?;
+        let mut index = Self {
+            by_key: HashMap::with_capacity(paths.len()),
+            by_note: HashMap::with_capacity(paths.len()),
+        };
+        for (note_id, path) in paths {
             index.insert(&note_id, &path);
         }
         for collision in index.collisions() {

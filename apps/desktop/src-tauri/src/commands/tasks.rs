@@ -4,12 +4,12 @@
 //! `tasks-api.ts` bound and a storage failure reject with the `CommandError`.
 //!
 //! After a landed write [`announce`] sends the events the service lists, in `publisher.ts`'s
-//! order. The status commands send nothing, as Electron's publisher sends nothing for them. Every
-//! landed write, a status one included, asks sync for one push, as Electron's queue does for each
-//! row it enqueues (`runtime.ts:899`). The notes whose header status a write moved take it into
-//! their files through the vault's task store, whoever wrote
-//! (`memry_desktop::notes::service::NotesService::register_task_status`). The other task writes
-//! live in `task_writes`, the project commands in `task_projects`.
+//! order; status writes announce `ProjectUpdatedEvent` for their owning project so cached project
+//! status lists and Kanban columns refresh immediately. Every landed write, a status one included,
+//! asks sync for one push, as Electron's queue does for each row it enqueues (`runtime.ts:899`).
+//! The notes whose header status a write moved take it into their files through the vault's task
+//! store, whoever wrote (`memry_desktop::notes::service::NotesService::register_task_status`).
+//! The other task writes live in `task_writes`, the project commands in `task_projects`.
 
 use std::sync::Arc;
 
@@ -89,20 +89,6 @@ pub fn announce_events<R: Runtime>(app: &AppHandle<R>, events: &[TaskEvent]) {
         | TaskEvent::ProjectDeleted(_) => &[],
     });
     source_changed(app, tasks.map(|id| projection(format!("task:{id}"))));
-}
-
-/// Runs one status write; a landed one rewrote its project's `statuses`.
-async fn status_write<R, E, F>(
-    app: AppHandle<R>,
-    command: &'static str,
-    work: F,
-) -> Result<StatusMutation, CommandError>
-where
-    R: Runtime,
-    E: CoreError,
-    F: FnOnce(&TasksService) -> Result<StatusMutation, E> + Send + 'static,
-{
-    run(app, command, move |tasks, _| work(tasks)).await
 }
 
 /// The renderer event of one task write's `event`.
@@ -264,7 +250,7 @@ pub async fn tasks_status_create<R: Runtime>(
     app: AppHandle<R>,
     input: StatusCreateInput,
 ) -> Result<StatusMutation, CommandError> {
-    status_write(app, "tasks_status_create", move |tasks| {
+    write(app, "tasks_status_create", move |tasks| {
         tasks.create_status(input)
     })
     .await
@@ -276,7 +262,7 @@ pub async fn tasks_status_update<R: Runtime>(
     app: AppHandle<R>,
     input: StatusUpdateInput,
 ) -> Result<StatusMutation, CommandError> {
-    status_write(app, "tasks_status_update", move |tasks| {
+    write(app, "tasks_status_update", move |tasks| {
         tasks.update_status(input)
     })
     .await
@@ -288,7 +274,7 @@ pub async fn tasks_status_delete<R: Runtime>(
     app: AppHandle<R>,
     id: String,
 ) -> Result<StatusMutation, CommandError> {
-    status_write(app, "tasks_status_delete", move |tasks| {
+    write(app, "tasks_status_delete", move |tasks| {
         tasks.delete_status(&id)
     })
     .await
@@ -300,7 +286,7 @@ pub async fn tasks_status_reorder<R: Runtime>(
     app: AppHandle<R>,
     input: StatusReorderInput,
 ) -> Result<StatusMutation, CommandError> {
-    status_write(app, "tasks_status_reorder", move |tasks| {
+    write(app, "tasks_status_reorder", move |tasks| {
         tasks.reorder_statuses(input)
     })
     .await

@@ -43,12 +43,53 @@ pub struct NewDesktopTask {
 }
 
 /// `Ok(None)` for a task no vault holds.
-fn found<T>(result: Result<T, StorageError>) -> Result<Option<T>, StorageError> {
+pub(super) fn found<T>(result: Result<T, StorageError>) -> Result<Option<T>, StorageError> {
     match result {
         Ok(value) => Ok(Some(value)),
         Err(StorageError::NotFound { .. }) => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+/// Creates one task under `id` inside an already-open writer connection or transaction.
+pub(super) fn create_in(
+    conn: &Connection,
+    id: &str,
+    task: NewDesktopTask,
+    allow_nested: bool,
+    device: &str,
+    now: i64,
+) -> Result<Result<(), UpdateRefusal>, StorageError> {
+    let parent = task.parent_id.as_deref();
+    if let Some(refusal) = tasks::create_refusal(conn, id, &task.project_id, parent, allow_nested)?
+    {
+        return Ok(Err(refusal));
+    }
+    let new = NewTask {
+        id,
+        title: &task.title,
+        project_id: &task.project_id,
+        due_date: task.due_date.as_deref(),
+        due_time: task.due_time.as_deref(),
+        priority: task.priority,
+        repeat_config: task.repeat_config.as_ref(),
+        tags: &task.tags,
+    };
+    let details = TaskDetails {
+        description: task.description.as_deref(),
+        status_id: task.status_id.as_deref(),
+        parent_id: parent,
+        start_date: task.start_date.as_deref(),
+        repeat_from: task.repeat_from.as_deref(),
+        linked_note_ids: &task.linked_note_ids,
+        linked_canvas_ids: &task.linked_canvas_ids,
+        source_note_id: task.source_note_id.as_deref(),
+        position: task.position,
+        duration_minutes: task.duration_minutes,
+        fields: task.fields.as_ref(),
+    };
+    tasks::create_detailed(conn, &new, &details, device, now)?.acknowledge();
+    Ok(Ok(()))
 }
 
 impl TaskStore {
@@ -108,41 +149,16 @@ impl TaskStore {
     ) -> Result<Result<String, UpdateRefusal>, StorageError> {
         self.write(move |conn, device, now| {
             let id = tasks::new_task_id();
-            let parent = task.parent_id.as_deref();
-            if let Some(refusal) =
-                tasks::create_refusal(conn, &id, &task.project_id, parent, allow_nested)?
-            {
-                return Ok((Err(refusal), None));
+            match create_in(conn, &id, task, allow_nested, device, now)? {
+                Ok(()) => {
+                    let write = TaskWrite {
+                        created: vec![id.clone()],
+                        ..TaskWrite::default()
+                    };
+                    Ok((Ok(id), Some(write)))
+                }
+                Err(refusal) => Ok((Err(refusal), None)),
             }
-            let new = NewTask {
-                id: &id,
-                title: &task.title,
-                project_id: &task.project_id,
-                due_date: task.due_date.as_deref(),
-                due_time: task.due_time.as_deref(),
-                priority: task.priority,
-                repeat_config: task.repeat_config.as_ref(),
-                tags: &task.tags,
-            };
-            let details = TaskDetails {
-                description: task.description.as_deref(),
-                status_id: task.status_id.as_deref(),
-                parent_id: parent,
-                start_date: task.start_date.as_deref(),
-                repeat_from: task.repeat_from.as_deref(),
-                linked_note_ids: &task.linked_note_ids,
-                linked_canvas_ids: &task.linked_canvas_ids,
-                source_note_id: task.source_note_id.as_deref(),
-                position: task.position,
-                duration_minutes: task.duration_minutes,
-                fields: task.fields.as_ref(),
-            };
-            tasks::create_detailed(conn, &new, &details, device, now)?.acknowledge();
-            let write = TaskWrite {
-                created: vec![id.clone()],
-                ..TaskWrite::default()
-            };
-            Ok((Ok(id), Some(write)))
         })
     }
 

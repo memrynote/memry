@@ -58,7 +58,7 @@ async function seededSnoozeId(page: Page): Promise<string> {
 }
 
 async function openDayView(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Calendar' }).click()
+  await page.getByRole('button', { name: 'Calendar', exact: true }).click()
   await expect(page.getByTestId('calendar-page')).toBeVisible()
   await page.getByTestId('calendar-page').getByRole('button', { name: 'Day', exact: true }).click()
   await expect(page.getByTestId('calendar-view')).toHaveAttribute('data-view', 'day')

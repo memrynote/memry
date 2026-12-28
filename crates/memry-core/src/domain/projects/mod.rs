@@ -204,16 +204,18 @@ pub fn list(conn: &Connection, include_archived: bool) -> Result<Vec<Project>, S
 
 /// One live project by id, archived or not.
 pub fn get(conn: &Connection, project_id: &str) -> Result<Option<Project>, StorageError> {
-    conn.query_row(
-        "SELECT id, name, description, color, icon, position, is_inbox, archived_at,
-                home_note_id
-           FROM projects
-          WHERE id = ?1 AND deleted_at IS NULL",
-        params![project_id],
-        read_project,
-    )
-    .optional()
-    .map_err(failed)
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT id, name, description, color, icon, position, is_inbox, archived_at,
+                    home_note_id
+               FROM projects
+              WHERE id = ?1 AND deleted_at IS NULL",
+        )
+        .map_err(failed)?;
+    statement
+        .query_row(params![project_id], read_project)
+        .optional()
+        .map_err(failed)
 }
 
 /// The Inbox, or `None` when no project carries the flag.
@@ -239,7 +241,7 @@ pub fn inbox(conn: &Connection) -> Result<Option<Project>, StorageError> {
 /// A project's status columns, in `position` order.
 pub fn statuses(conn: &Connection, project_id: &str) -> Result<Vec<Status>, StorageError> {
     let mut statement = conn
-        .prepare(
+        .prepare_cached(
             "SELECT id, project_id, name, color, position, COALESCE(is_default, 0),
                     COALESCE(is_done, 0), created_at
                FROM project_statuses

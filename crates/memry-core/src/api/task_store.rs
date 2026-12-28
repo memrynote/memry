@@ -29,10 +29,12 @@ use crate::domain::{task_links, task_settings};
 use crate::seams::secure_store::SecureStore;
 use crate::storage::{Db, nested_tx};
 
+mod import_batch;
 mod project_writes;
 mod saved_filters;
 mod writes;
 
+pub use import_batch::{ImportTaskOp, ImportTaskOutcome};
 pub use project_writes::{NoteNames, ProjectRefusal, StoredProject};
 pub use saved_filters::SavedFilterEdit;
 pub use writes::NewDesktopTask;

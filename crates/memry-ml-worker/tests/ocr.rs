@@ -5,11 +5,13 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 use flate2::read::GzDecoder;
 use image::ImageEncoder;
-use memry_ml_worker::{Limits, Supervisor, SystemClock, WorkerError};
+use memry_ml_worker::frame::{read_frame, write_frame};
+use memry_ml_worker::{Limits, Request, Response, Supervisor, SystemClock, WorkerError};
 
 fn worker() -> Supervisor {
     Supervisor::new(
@@ -61,6 +63,36 @@ fn reads_the_text_of_an_image_with_the_bundled_english_data() {
         .recognize(data.path(), &eng(), fixture())
         .expect("read");
     assert_eq!(text.trim(), "Heron count at dawn");
+}
+
+#[test]
+fn recognizing_text_does_not_emit_image_format_fallbacks() {
+    let data = tessdata();
+    let request = Request::Ocr {
+        datapath: data.path().to_str().unwrap().into(),
+        languages: eng(),
+        png: fixture(),
+    };
+    let mut child = Command::new(env!("CARGO_BIN_EXE_memry-ml-worker"))
+        .args(["--role", "ocr"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    write_frame(&mut child.stdin.take().unwrap(), &request.to_frame(1)).unwrap();
+    let output = child.wait_with_output().unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    let mut stdout = output.stdout.as_slice();
+    let ready = read_frame(&mut stdout).unwrap().unwrap();
+    assert_eq!(Response::from_frame(&ready).unwrap(), Response::Ready);
+    let frame = read_frame(&mut stdout).unwrap().unwrap();
+    let Response::Text(text) = Response::from_frame(&frame).unwrap() else {
+        panic!("expected recognized text: {stderr}");
+    };
+    assert_eq!(text.trim(), "Heron count at dawn");
+    assert!(!stderr.contains("changeFormatForMissingLib"), "{stderr}");
 }
 
 /// A Windows profile dir like `C:\Users\Çağrı`: Tesseract's narrow `fopen` reads the path in

@@ -38,7 +38,7 @@ use memry_core::domain::folders::valid_path;
 
 use super::{NotesIdentity, SCOPE, electron_db_beside};
 use crate::notes::error::NotesError;
-use crate::notes::folders::{directories, tree_filter};
+use crate::notes::folders::{directories_shown, tree_filter};
 use crate::session::{OpenVault, Session};
 use crate::vault::app_move::on_disk;
 use crate::vault::consumer::identity::{IdentityCtx, IdentityError};
@@ -55,13 +55,7 @@ const MAX_FOUND: usize = 10_000;
 impl NotesIdentity {
     pub(super) fn seed_seen_dirs_from_disk(&self, root: &Path) {
         let shown = tree_filter(root);
-        let dirs = match directories(root) {
-            Ok(dirs) => dirs
-                .into_iter()
-                .filter(|dir| listed(&shown, dir))
-                .collect::<Vec<_>>(),
-            Err(_) => Vec::new(),
-        };
+        let dirs = directories_shown(root, &shown).unwrap_or_default();
         self.observed_dirs.replace(root, &dirs);
     }
 
@@ -290,10 +284,7 @@ pub fn record_unrecorded_folders(
         return Ok(0);
     }
     let shown = tree_filter(root);
-    let listed_dirs: Vec<String> = directories(root)?
-        .into_iter()
-        .filter(|folder| listed(&shown, folder))
-        .collect();
+    let listed_dirs = directories_shown(root, &shown)?;
     let session = rows.session_for(&open.vault)?;
     if !listed_dirs.is_empty() && !stopped() {
         let _lane = rows.lane_owed(session, "the folder disk receipts' backfill", stopped)?;
