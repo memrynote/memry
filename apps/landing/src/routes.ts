@@ -105,6 +105,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/EmbedViewInNote'), 'EmbedViewInNotePage')
   },
   {
+    path: '/features/chart-a-property-over-time',
+    Component: lazyPage(
+      () => import('@/pages/ChartAPropertyOverTime'),
+      'ChartAPropertyOverTimePage'
+    )
+  },
+  {
     path: '/features/create-a-note',
     Component: lazyPage(() => import('@/pages/CreateNote'), 'CreateNotePage')
   },

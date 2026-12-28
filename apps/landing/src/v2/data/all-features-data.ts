@@ -187,8 +187,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'chart-blocks',
     title: 'Chart blocks',
     description:
-      'Plot any logged property — sleep, mood, reading pages — as live charts in notes, journals or Home.',
-    pillar: 'notes'
+      'Chart a property over time in a desktop note, leave gaps for missing days, and open the Journal entry behind a point.',
+    pillar: 'notes',
+    guide: '/features/chart-a-property-over-time'
   },
   {
     id: 'command-line-cli',
