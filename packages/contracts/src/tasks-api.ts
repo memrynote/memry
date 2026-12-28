@@ -8,6 +8,7 @@
 import { z } from 'zod'
 import { CalendarDateSchema } from './calendar-date.ts'
 import { PlainChecklistsOptionSchema } from './plain-checklists.ts'
+import { UtcTimestampSchema } from './utc-timestamp.ts'
 import type { ProjectWithStats, Task, TaskFieldValue, TaskListItem } from '@memry/domain-tasks'
 export type {
   RepeatConfig,
@@ -138,7 +139,7 @@ export const TaskUpdateSchema = z.object({
 
 export const TaskCompleteSchema = z.object({
   id: z.string(),
-  completedAt: z.iso.datetime().optional(), // Defaults to now
+  completedAt: UtcTimestampSchema.optional(), // Defaults to now
   // A completion recorded from elsewhere: closes without rolling a repeat series.
   recordOnly: z.boolean().optional()
 })

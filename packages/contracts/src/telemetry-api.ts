@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { redactText, type RedactOptions } from './redact'
+import { UtcTimestampSchema } from './utc-timestamp'
 
 // DEPLOY ORDER: the sync-server validates /telemetry/batch with THIS schema
 // (apps/sync-server/src/routes/telemetry.ts). A server running older contracts
@@ -353,7 +354,7 @@ export const sanitizeTelemetryFailure = (
 export const TelemetryEventSchema = z.object({
   id: z.uuid(),
   name: TelemetryEventNameSchema,
-  occurredAt: z.iso.datetime(),
+  occurredAt: UtcTimestampSchema,
   surface: TelemetrySurfaceSchema,
   action: SafeDimensionValueSchema,
   objectType: SafeDimensionValueSchema.optional(),

@@ -756,7 +756,13 @@ function exactTuple(items: JsonSchemaNode[]): DesktopArgsTuple {
 export function desktopOperationJsonSchema(
   operation: AgentMcpDesktopOperation
 ): DesktopArgsJsonSchema {
-  const { prefixItems, ...schema } = z.toJSONSchema(desktopOperationArgsSchema(operation), {
+  // Our exact lengths close the tuples. Zod's root `items: false` would reject
+  // every nonempty call when `prefixItems` moves into the `anyOf` branches.
+  const {
+    prefixItems,
+    items: _closedTuple,
+    ...schema
+  } = z.toJSONSchema(desktopOperationArgsSchema(operation), {
     io: 'input',
     unrepresentable: 'any'
   }) as JsonSchemaNode
