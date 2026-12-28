@@ -135,6 +135,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/write-equations-in-latex',
+    Component: lazyPage(() => import('@/pages/WriteEquationsInLatex'), 'WriteEquationsInLatexPage')
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },

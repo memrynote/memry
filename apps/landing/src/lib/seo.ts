@@ -125,6 +125,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Arrange note blocks side by side in memrynote on desktop. Insert columns, move existing blocks beside each other, and resize the layout.',
     path: '/features/arrange-blocks-in-columns'
   },
+  writeEquationsInLatex: {
+    title: 'Write equations in LaTeX — memrynote desktop guide',
+    description:
+      'Insert an equation block with /math in a desktop note, enter LaTeX, and reopen the typeset formula to edit its source.',
+    path: '/features/write-equations-in-latex'
+  },
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',
     description:
