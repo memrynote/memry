@@ -312,6 +312,18 @@ object MemryIcons {
     val undo: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_undo)
 
+    val notifications: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_notifications)
+
+    val notificationsOff: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_notifications_off)
+
+    val notificationsActive: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_notifications_active)
+
+    val snooze: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_snooze)
+
     @Composable
     fun emojiCategory(id: String): ImageVector = when (id) {
         "people" -> emojiPeople

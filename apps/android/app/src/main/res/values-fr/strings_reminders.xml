@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reminders_channel_reminders_name">Rappels</string>
+    <string name="reminders_channel_inbox_name">Boîte de réception</string>
+    <string name="reminders_notification_default">Rappel</string>
+    <string name="reminders_notification_due">Échéance : %1$s</string>
+    <string name="reminders_notification_due_date_time">%1$s, %2$s</string>
+    <string name="reminders_notification_context_join">%1$s · %2$s</string>
+    <string name="reminders_notification_body_task">Rappel de tâche</string>
+    <string name="reminders_notification_body_note">Rappel de note</string>
+    <string name="reminders_notification_body_journal">Rappel du journal</string>
+    <string name="reminders_notification_body_highlight">Rappel de surlignage</string>
+    <string name="reminders_notification_body_default">Rappel arrivé à échéance</string>
+    <string name="reminders_notification_journal_title">Rappel du journal</string>
+    <string name="reminders_notification_journal_body">Revoir %1$s</string>
+    <string name="reminders_notification_action_dismiss">Ignorer</string>
+    <string name="reminders_notification_action_snooze_15m">Répéter 15 min</string>
+    <string name="reminders_notification_action_snooze_5m">Répéter 5 min</string>
+    <string name="reminders_notification_test_title">Rappel de test</string>
+    <string name="reminders_notification_test_body">Voici comment apparaîtront vos notifications de rappel Memry.</string>
+    <string name="reminders_calendar_fallback_title">Calendrier</string>
+    <string name="reminders_calendar_starting_now">Commence maintenant</string>
+    <string name="reminders_calendar_in_progress">En cours</string>
+    <string name="reminders_calendar_all_day_today">Toute la journée aujourd’hui</string>
+    <string name="reminders_calendar_all_day_upcoming">Événement sur la journée</string>
+    <string name="reminders_calendar_starts_in_minutes" tools:ignore="PluralsCandidate">Commence dans %1$d min</string>
+    <string name="reminders_inbox_review_body">Traitez les captures du jour en une seule passe, au calme.</string>
+    <string name="reminders_inbox_test_title">Il est temps de passer en revue votre boîte de réception</string>
+    <string name="reminders_inbox_test_body">Ceci est un test : vos rappels de revue quotidienne ressembleront à ceci.</string>
+    <string name="reminders_set_title">Définir un rappel</string>
+    <string name="reminders_edit_title">Modifier le rappel</string>
+    <string name="reminders_save">Enregistrer</string>
+    <string name="reminders_cancel">Annuler</string>
+    <string name="reminders_ok">OK</string>
+    <string name="reminders_close">Fermer</string>
+    <string name="reminders_remind_me">Me rappeler</string>
+    <string name="reminders_pick_date_time">Choisir la date et l\'heure</string>
+    <string name="reminders_note_placeholder">Ajouter une note (facultatif)</string>
+    <string name="reminders_note_label">Note (facultative)</string>
+    <string name="reminders_note_hint">Pourquoi définissez-vous ce rappel ?</string>
+    <string name="reminders_back_to_presets">Retour aux préréglages</string>
+    <string name="reminders_date">Date</string>
+    <string name="reminders_time">Heure</string>
+    <string name="reminders_preset_later_today">Plus tard aujourd\'hui</string>
+    <string name="reminders_preset_tomorrow">Demain</string>
+    <string name="reminders_preset_tomorrow_detail">Demain à 9 h</string>
+    <string name="reminders_preset_next_week">La semaine prochaine</string>
+    <string name="reminders_preset_next_week_detail">Lundi à 9 h</string>
+    <string name="reminders_preset_in_one_month">Dans 1 mois</string>
+    <string name="reminders_preset_same_day_next_month">Même jour le mois prochain</string>
+    <string name="reminders_snooze_tomorrow_morning">Demain matin</string>
+    <string name="reminders_today_at">Aujourd\'hui à %1$s</string>
+    <string name="reminders_tomorrow_at">Demain à %1$s</string>
+    <string name="reminders_date_at">%1$s à %2$s</string>
+    <string name="reminders_open_settings">Ouvrir les paramètres</string>
+    <string name="reminders_note_section_title">Rappels</string>
+    <string name="reminders_note_menu_item">Rappel</string>
+    <string name="reminders_note_add_title">Ajouter un rappel</string>
+    <string name="reminders_note_add_button">Ajouter</string>
+    <string name="reminders_note_remind_me_at">Me rappeler à</string>
+    <string name="reminders_note_anchored_date">Défini par une date dans cette note</string>
+    <string name="reminders_note_dismiss">Ignorer</string>
+    <string name="reminders_channel_reminders_description">Rappels de tâches, de notes et du journal</string>
+    <string name="reminders_channel_inbox_description">Revue quotidienne et éléments reportés de retour</string>
+    <string name="reminders_notifications_off">Les notifications sont désactivées pour Memry : les rappels ne vous alerteront pas sur cet appareil.</string>
+    <string name="reminders_exact_alarms_off">Les rappels peuvent arriver en retard sur cet appareil. Autorisez Alarmes et rappels pour Memry afin qu’ils s’affichent à l’heure.</string>
+    <string name="reminders_exact_alarms_action">Alarmes et rappels</string>
+    <plurals name="reminders_calendar_starts_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Commence dans 1 heure</item>
+        <item quantity="many">Commence dans %1$d heures</item>
+        <item quantity="other">Commence dans %1$d heures</item>
+    </plurals>
+    <plurals name="reminders_calendar_starts_in_days" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Commence dans 1 jour</item>
+        <item quantity="many">Commence dans %1$d jours</item>
+        <item quantity="other">Commence dans %1$d jours</item>
+    </plurals>
+    <plurals name="reminders_inbox_review_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Il est temps de passer en revue 1 élément</item>
+        <item quantity="many">Il est temps de passer en revue %1$d éléments</item>
+        <item quantity="other">Il est temps de passer en revue %1$d éléments</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_title" tools:ignore="ImpliedQuantity">
+        <item quantity="one">1 élément reporté</item>
+        <item quantity="many">%1$d éléments reportés</item>
+        <item quantity="other">%1$d éléments reportés</item>
+    </plurals>
+    <plurals name="reminders_inbox_snooze_body" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Votre élément reporté est prêt pour la revue</item>
+        <item quantity="many">Vos éléments reportés sont prêts</item>
+        <item quantity="other">Vos éléments reportés sont prêts</item>
+    </plurals>
+    <plurals name="reminders_preset_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Dans 1 heure</item>
+        <item quantity="many">Dans %1$d heures</item>
+        <item quantity="other">Dans %1$d heures</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_minutes">
+        <item quantity="one">Dans %1$d minute</item>
+        <item quantity="many">Dans %1$d minutes</item>
+        <item quantity="other">Dans %1$d minutes</item>
+    </plurals>
+    <plurals name="reminders_snooze_in_hours" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Dans 1 heure</item>
+        <item quantity="many">Dans %1$d heures</item>
+        <item quantity="other">Dans %1$d heures</item>
+    </plurals>
+    <plurals name="reminders_window_limit">
+        <item quantity="one">Cet appareil conserve les %1$d prochains rappels à la fois. %2$d rappel ultérieur est programmé à mesure que les précédents se déclenchent, à chaque ouverture de Memry.</item>
+        <item quantity="many">Cet appareil conserve les %1$d prochains rappels à la fois. %2$d rappels ultérieurs sont programmés à mesure que les précédents se déclenchent, à chaque ouverture de Memry.</item>
+        <item quantity="other">Cet appareil conserve les %1$d prochains rappels à la fois. %2$d rappels ultérieurs sont programmés à mesure que les précédents se déclenchent, à chaque ouverture de Memry.</item>
+    </plurals>
+</resources>

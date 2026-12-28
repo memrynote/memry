@@ -28,6 +28,10 @@ import com.memrynote.app.core.telemetry.TelemetryQueueStore
 import com.memrynote.app.design.AppearanceState
 import com.memrynote.app.features.auth.AuthStartup
 import com.memrynote.app.features.auth.ShellErrors
+import com.memrynote.app.features.reminders.ColdNotificationActions
+import com.memrynote.app.features.reminders.CoreColdVaultActionExecutor
+import com.memrynote.app.features.reminders.NotificationResponseRouter
+import com.memrynote.app.features.reminders.PendingNotificationActions
 import com.memrynote.app.features.settings.LocalSettings
 import com.memrynote.app.features.sync.AttachmentRefusals
 import com.memrynote.app.features.sync.CoreVaultFillerMint
@@ -41,6 +45,9 @@ import com.memrynote.app.features.sync.WorkManagerVaultWorkScheduler
 import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
 import com.memrynote.app.features.vaults.LocalVaultStore
 import com.memrynote.app.features.vaults.OpenVaultHost
+import com.memrynote.app.seams.AndroidNotificationCenter
+import com.memrynote.app.seams.ArmedNotification
+import com.memrynote.app.seams.ArmedNotifications
 import com.memrynote.app.seams.AtomicSecretFiles
 import com.memrynote.app.seams.CameraPermission
 import com.memrynote.app.seams.CredentialManagerGoogleSignIn
@@ -48,6 +55,8 @@ import com.memrynote.app.seams.DefaultNetworkSource
 import com.memrynote.app.seams.KeystoreProbe
 import com.memrynote.app.seams.KeystoreSecretBox
 import com.memrynote.app.seams.KeystoreSecureStore
+import com.memrynote.app.seams.NotificationAccess
+import com.memrynote.app.seams.NotificationTap
 import com.memrynote.app.seams.OkHttpTransport
 import com.memrynote.app.seams.OkHttpWebFetch
 import com.memrynote.app.seams.PathReachability
@@ -211,6 +220,31 @@ class AppGraph(
     }
     val tabOrder: VaultTabOrder by lazy { VaultTabOrder(prefs = prefs) }
     val appLinks: AppLinks by lazy { AppLinks(telemetry = telemetry) }
+    val notificationLedger: ArmedNotifications by lazy {
+        ArmedNotifications(file = paths.notificationLedger, ioDispatcher = ioDispatcher)
+    }
+    val notificationCenter: AndroidNotificationCenter by lazy {
+        AndroidNotificationCenter(context = appContext, ledger = notificationLedger)
+    }
+    val notificationAccess: NotificationAccess by lazy {
+        NotificationAccess(
+            context = appContext,
+            prefs = prefs,
+            host = activityHost,
+            center = notificationCenter
+        )
+    }
+    val pendingNotificationActions: PendingNotificationActions by lazy {
+        PendingNotificationActions(file = paths.pendingNotificationActions, ioDispatcher = ioDispatcher)
+    }
+    val coldNotificationActions: ColdNotificationActions by lazy {
+        ColdNotificationActions(
+            center = notificationCenter,
+            access = notificationAccess,
+            pending = pendingNotificationActions,
+            coldExecutor = CoreColdVaultActionExecutor(app = this)
+        )
+    }
     val localVaultStore: LocalVaultStore by lazy {
         LocalVaultStore(
             prefs = prefs,
@@ -244,6 +278,9 @@ class AppGraph(
 
     private val started = AtomicBoolean(false)
 
+    val isStarted: Boolean
+        get() = started.get()
+
     fun start(application: Application) {
         if (!started.compareAndSet(false, true)) return
         if (processWorkScheduler == null) {
@@ -252,6 +289,7 @@ class AppGraph(
 
         // Read smallestScreenWidthDp on the main thread once at launch.
         thisDevice
+        notificationCenter.ensureChannels()
         // Register the background exchange hold observer (ProcessLifecycleOwner requires main thread).
         ProcessLifecycleOwner.get().lifecycle.addObserver(exchangeHold)
         Log.attachTelemetry { message, code, subsystem ->
@@ -324,6 +362,34 @@ class AppGraph(
     }
 
     fun backgroundVault(): VaultGraph? = openVault.value
+
+    fun launchIo(block: suspend CoroutineScope.() -> Unit) {
+        scope.launch(ioDispatcher) { block() }
+    }
+
+    fun handleNotificationTap(tap: NotificationTap) {
+        scope.launch {
+            NotificationResponseRouter.handleTap(
+                tap = tap,
+                scheduler = openVault.value?.reminderScheduler,
+                center = notificationCenter,
+                appLinks = appLinks
+            )
+        }
+    }
+
+    suspend fun handleNotificationAction(
+        action: String,
+        tap: NotificationTap,
+        sourceNotification: ArmedNotification? = null
+    ) {
+        coldNotificationActions.handle(
+            action = action,
+            tap = tap,
+            sourceNotification = sourceNotification,
+            openVault = { openVault.value }
+        )
+    }
 
     fun fillerMint(): VaultFillerMinting? {
         val coreSession = authStartup.coreSession ?: return null

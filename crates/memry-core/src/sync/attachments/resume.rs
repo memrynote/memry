@@ -5,8 +5,9 @@
 //! Shipped format compatibility:
 //! - Version 1 (Electron and earlier Rust builds) tracks a contiguous prefix
 //!   `0..chunksDone` with `partial.len() == bytesWritten`. Always accepted on
-//!   load, and still written whenever completed chunks form a contiguous prefix
-//!   matching the partial's length.
+//!   load, and written for single-chunk contiguous partials; multi-chunk
+//!   downloads always write version 2 so concurrent chunk writes never
+//!   invalidate a completed chunk's byte-length check on crash.
 //! - Version 2 tracks a sorted set `completedChunks` written at fixed byte
 //!   offsets in `.<id>.<dest name>.mrypart`, so an interrupted parallel
 //!   download resumes only its missing chunks.
