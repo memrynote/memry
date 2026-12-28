@@ -240,7 +240,8 @@ vi.mock('@/contexts/tabs', () => ({
   ),
   useTabs: () => ({ openTab }),
   useTabActions: () => tabActions,
-  useActiveTab: () => activeTab
+  useActiveTab: () => activeTab,
+  useActiveTabIdentity: () => (activeTab ? { type: activeTab.type, entityId: '', path: '' } : null)
 }))
 
 vi.mock('@/contexts/tabs/tabs-command-bridge', () => ({

@@ -39,6 +39,7 @@ import { createTabFromSidebarItem } from '@/contexts/tabs/helpers'
 import { BookmarkItemTypes } from '@memry/contracts/bookmarks-api'
 import { useBookmarks, type BookmarkWithItem } from '@/hooks/use-bookmarks'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
+import { useIsItemActive } from '@/hooks/use-is-item-active'
 import { bookmarkIcon, bookmarkSidebarItem } from '@/lib/bookmark-items'
 import type { SidebarItem } from '@/contexts/tabs/types'
 import { useT } from '@memry/i18n/renderer'
@@ -389,7 +390,8 @@ export function SidebarBookmarkList({
     sortBy: 'position',
     sortOrder: 'asc'
   })
-  const { isActiveItem, openSidebarItem } = useSidebarNavigation()
+  const { openSidebarItem } = useSidebarNavigation()
+  const isActiveItem = useIsItemActive()
   const { openInNewTab } = useOpenTarget()
   const [showAll, setShowAll] = React.useState(false)
   const [activeDragId, setActiveDragId] = React.useState<string | null>(null)

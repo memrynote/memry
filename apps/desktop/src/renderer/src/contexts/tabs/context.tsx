@@ -10,7 +10,10 @@ import {
   useCallback,
   useMemo,
   useEffect,
+  useLayoutEffect,
   useRef,
+  useState,
+  useSyncExternalStore,
   type ReactNode
 } from 'react'
 
@@ -28,6 +31,7 @@ import type {
 } from './types'
 import { tabReducer } from './reducer'
 import { createInitialState, createTabFromSidebarItem, generateId } from './helpers'
+import { createTabStateStore, type ActiveTabIdentity, type TabStateStore } from './tab-state-store'
 import { useCloseGuardRegistry, type TabCloseGuard } from './close-guard'
 import { UnsavedChangesDialog } from '@/components/tabs/unsaved-changes-dialog'
 import { onSettingsChanged } from '@/services/settings-service'
@@ -210,6 +214,15 @@ interface TabActionsContextType {
   ) => void
 
   /**
+   * Read the full current tab system state WITHOUT subscribing to it.
+   *
+   * Backed by the provider's committed state store, so the function identity is
+   * stable and callers (such as navigation and split-open event handlers) never
+   * re-render when unrelated tab state changes.
+   */
+  getState: () => TabSystemState
+
+  /**
    * Read a tab out of the current state WITHOUT subscribing to it.
    *
    * Backed by a ref, so the returned function is stable and the caller never
@@ -352,6 +365,12 @@ const TabActionsContext = createContext<TabActionsContextType | null>(null)
  */
 const TabSettingsContext = createContext<TabSettings | null>(null)
 
+/**
+ * Stable external store backing selective subscriptions (`useActiveTabIdentity`,
+ * `useTabSelector`) without notifying subscribers on unrelated tab mutations.
+ */
+const TabStateStoreContext = createContext<TabStateStore | null>(null)
+
 // =============================================================================
 // PROVIDER COMPONENT
 // =============================================================================
@@ -385,6 +404,7 @@ export const TabProvider = ({
   }, [initialState, initialSettings])
 
   const [state, dispatch] = useReducer(tabReducer, computedInitialState)
+  const [tabStateStore] = useState(() => createTabStateStore(computedInitialState))
 
   // Use refs for state values to avoid callback dependency changes
   // This prevents cascade re-renders when activeGroupId/tabGroups change
@@ -392,13 +412,15 @@ export const TabProvider = ({
   const tabGroupsRef = useRef(state.tabGroups)
   const stateRef = useRef(state)
 
-  // Keep refs in sync with state (must be in useEffect per React rules).
-  // Every reader is a close/nav callback that runs from an event, so seeing the
-  // committed state rather than the in-progress render is what we want anyway.
-  useEffect(() => {
+  // Keep refs and the selective-subscription store in sync before paint.
+  // Event handlers and layout effects read committed state, and selective
+  // subscribers (active-item highlights, per-tab view-state selectors) update
+  // synchronously before the browser paints without waking unrelated trees.
+  useLayoutEffect(() => {
     activeGroupIdRef.current = state.activeGroupId
     tabGroupsRef.current = state.tabGroups
     stateRef.current = state
+    tabStateStore.commit(state)
   })
 
   const closeGuards = useCloseGuardRegistry()
@@ -907,6 +929,7 @@ export const TabProvider = ({
       reorderTabs,
       moveTabToGroup,
       saveTabState,
+      getState: tabStateStore.getState,
       getTab,
       getActiveTabSnapshot,
       getTabGroupSnapshot,
@@ -946,6 +969,7 @@ export const TabProvider = ({
       reorderTabs,
       moveTabToGroup,
       saveTabState,
+      tabStateStore,
       getTab,
       getActiveTabSnapshot,
       getTabGroupSnapshot,
@@ -992,25 +1016,29 @@ export const TabProvider = ({
         .find((t) => t.id === closeGuards.pending?.tabId)?.title ?? '')
     : ''
 
-  // Both providers render unconditionally: swapping either for a Fragment would
+  // All providers render unconditionally: swapping any for a Fragment would
   // remount the whole app subtree.
   return (
-    <TabActionsContext.Provider value={actions}>
-      <TabSettingsContext.Provider value={state.settings}>
-        <TabContext.Provider value={value}>
-          {children}
-          <UnsavedChangesDialog
-            isOpen={closeGuards.pending !== null}
-            tabTitle={pendingTabTitle}
-            onSave={
-              closeGuards.pendingCanSave ? () => void closeGuards.resolvePending('save') : undefined
-            }
-            onDiscard={() => void closeGuards.resolvePending('discard')}
-            onCancel={() => void closeGuards.resolvePending('cancel')}
-          />
-        </TabContext.Provider>
-      </TabSettingsContext.Provider>
-    </TabActionsContext.Provider>
+    <TabStateStoreContext.Provider value={tabStateStore}>
+      <TabActionsContext.Provider value={actions}>
+        <TabSettingsContext.Provider value={state.settings}>
+          <TabContext.Provider value={value}>
+            {children}
+            <UnsavedChangesDialog
+              isOpen={closeGuards.pending !== null}
+              tabTitle={pendingTabTitle}
+              onSave={
+                closeGuards.pendingCanSave
+                  ? () => void closeGuards.resolvePending('save')
+                  : undefined
+              }
+              onDiscard={() => void closeGuards.resolvePending('discard')}
+              onCancel={() => void closeGuards.resolvePending('cancel')}
+            />
+          </TabContext.Provider>
+        </TabSettingsContext.Provider>
+      </TabActionsContext.Provider>
+    </TabStateStoreContext.Provider>
   )
 }
 
@@ -1139,3 +1167,36 @@ export const useTabActions = (): TabActionsContextType => {
 export const useTabActionsOptional = (): TabActionsContextType | null => {
   return useContext(TabActionsContext)
 }
+
+const useTabStateStore = (hookName: string): TabStateStore => {
+  const store = useContext(TabStateStoreContext)
+  if (!store) {
+    throw new Error(`${hookName} must be used within a TabProvider`)
+  }
+  return store
+}
+
+/**
+ * Subscribe ONLY to the active tab's identity (`type`, `entityId`, `path`).
+ *
+ * Ignores `isModified`, `title`, `viewState`, scroll, pin, reorder, and
+ * background-tab mutations, so sidebar highlight consumers never re-render
+ * while typing or saving.
+ */
+export const useActiveTabIdentity = (): ActiveTabIdentity | null => {
+  const store = useTabStateStore('useActiveTabIdentity')
+  return useSyncExternalStore(store.subscribeActiveTabIdentity, store.getActiveTabIdentity)
+}
+
+/**
+ * Subscribe to a narrow slice of `TabSystemState`.
+ *
+ * Uses `Object.is` equality on the returned slice (prefer primitives such as
+ * strings or booleans) so unrelated tab mutations never re-render the caller.
+ */
+export const useTabSelector = <T,>(selector: (state: TabSystemState) => T): T => {
+  const store = useTabStateStore('useTabSelector')
+  return useSyncExternalStore(store.subscribe, () => selector(store.getState()))
+}
+
+export type { ActiveTabIdentity }

@@ -1,10 +1,14 @@
 import React, { useEffect } from 'react'
 import { act, render } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { TabProvider, useTabActions } from '@/contexts/tabs'
+import { TabProvider, useTabActions, useTabSelector } from '@/contexts/tabs'
+import { SettingsModalProvider } from '@/contexts/settings-modal-context'
 import { TabPageTelemetry } from '@/App'
 import { useMouseNavButtons } from '@/hooks/use-mouse-nav-buttons'
+import { useOpenTarget } from '@/hooks/use-open-target'
+import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { AccessibleTab } from '@/components/tabs/accessible-tab'
+import { FEATURES_SETTINGS_DEFAULTS } from '@memry/contracts/settings-schemas'
 import type { Tab } from '@/contexts/tabs/types'
 
 const telemetryMocks = vi.hoisted(() => ({
@@ -29,6 +33,14 @@ vi.mock('@/services/window-service', () => ({
     requestNavigation: vi.fn(),
     onAppNavigationCommand: () => () => {}
   }
+}))
+
+vi.mock('@/hooks/use-feature-flags', () => ({
+  useFeatureFlags: () => ({ flags: FEATURES_SETTINGS_DEFAULTS })
+}))
+
+vi.mock('@/hooks/use-general-settings', () => ({
+  useGeneralSettings: () => ({ settings: { openPagesInNewTab: true } })
 }))
 
 const staticTab: Tab = {
@@ -180,5 +192,147 @@ describe('useTabActions isolation and TabPageTelemetry', () => {
     expect(onActionsRender).toHaveBeenCalledTimes(1)
     expect(onMouseNavRender).toHaveBeenCalledTimes(1)
     expect(onAccessibleTabRender).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not re-render useOpenTarget, useSidebarNavigation, or unrelated useTabSelector callers on tab switches or setTabModified', () => {
+    const onOpenTargetRender = vi.fn()
+    const onSidebarNavRender = vi.fn()
+    const onJournalDateRender = vi.fn()
+    const actionsBox: { current: ReturnType<typeof useTabActions> | null } = { current: null }
+    const openTargetBox: { current: ReturnType<typeof useOpenTarget> | null } = { current: null }
+    const sidebarNavBox: { current: ReturnType<typeof useSidebarNavigation> | null } = {
+      current: null
+    }
+    let lastSelectedDate: string | undefined
+
+    const ActionsProbe = React.memo(function ActionsProbe() {
+      const actions = useTabActions()
+      useEffect(() => {
+        actionsBox.current = actions
+      }, [actions])
+      return null
+    })
+
+    const OpenTargetProbe = React.memo(function OpenTargetProbe() {
+      const api = useOpenTarget()
+      onOpenTargetRender()
+      useEffect(() => {
+        openTargetBox.current = api
+      }, [api])
+      return null
+    })
+
+    const SidebarNavProbe = React.memo(function SidebarNavProbe() {
+      const api = useSidebarNavigation()
+      onSidebarNavRender()
+      useEffect(() => {
+        sidebarNavBox.current = api
+      }, [api])
+      return null
+    })
+
+    const JournalDateSelectorProbe = React.memo(function JournalDateSelectorProbe() {
+      const date = useTabSelector((state) => {
+        for (const group of Object.values(state.tabGroups)) {
+          const journal = group.tabs.find((t) => t.type === 'journal')
+          if (journal) {
+            const raw = journal.viewState?.date
+            return typeof raw === 'string' ? raw : undefined
+          }
+        }
+        return undefined
+      })
+      onJournalDateRender()
+      useEffect(() => {
+        lastSelectedDate = date
+      }, [date])
+      return null
+    })
+
+    render(
+      <SettingsModalProvider>
+        <TabProvider>
+          <ActionsProbe />
+          <OpenTargetProbe />
+          <SidebarNavProbe />
+          <JournalDateSelectorProbe />
+        </TabProvider>
+      </SettingsModalProvider>
+    )
+
+    expect(onOpenTargetRender).toHaveBeenCalledTimes(1)
+    expect(onSidebarNavRender).toHaveBeenCalledTimes(1)
+    expect(onJournalDateRender).toHaveBeenCalledTimes(1)
+
+    // Open a journal tab with date 2026-01-15: only JournalDateSelectorProbe re-renders.
+    act(() => {
+      sidebarNavBox.current?.openSidebarItem({
+        type: 'journal',
+        title: 'Journal',
+        path: '/journal',
+        viewState: { date: '2026-01-15' }
+      })
+    })
+    expect(lastSelectedDate).toBe('2026-01-15')
+    expect(onOpenTargetRender).toHaveBeenCalledTimes(1)
+    expect(onSidebarNavRender).toHaveBeenCalledTimes(1)
+    expect(onJournalDateRender).toHaveBeenCalledTimes(2)
+
+    const journalTabId = actionsBox.current?.getActiveTabSnapshot()?.id
+    expect(journalTabId).toBeTruthy()
+
+    // Non-date mutations (setTabModified, title, scroll, unrelated tab open + split)
+    // must cause 0 re-renders on all three probes.
+    act(() => {
+      if (journalTabId) {
+        actionsBox.current?.setTabModified(journalTabId, true)
+        actionsBox.current?.updateTabTitle(journalTabId, 'Journal Edited')
+        actionsBox.current?.saveTabState(journalTabId, { scrollPosition: 320 })
+        actionsBox.current?.setTabModified(journalTabId, false)
+      }
+      openTargetBox.current?.openToTheSide({
+        type: 'note',
+        title: 'Side Note',
+        icon: 'file-text',
+        path: '/notes/side-note',
+        entityId: 'side-note',
+        isPinned: false,
+        isModified: false,
+        isPreview: false,
+        isDeleted: false
+      })
+    })
+
+    expect(Object.keys(actionsBox.current?.getState().tabGroups ?? {})).toHaveLength(2)
+    expect(
+      sidebarNavBox.current?.isOpenInTab({
+        type: 'note',
+        title: 'Side Note',
+        path: '/notes/side-note',
+        entityId: 'side-note'
+      })
+    ).toBe(true)
+    expect(onOpenTargetRender).toHaveBeenCalledTimes(1)
+    expect(onSidebarNavRender).toHaveBeenCalledTimes(1)
+    expect(onJournalDateRender).toHaveBeenCalledTimes(2)
+
+    // Updating the journal tab's date notifies only JournalDateSelectorProbe.
+    act(() => {
+      actionsBox.current?.openTab({
+        type: 'journal',
+        title: 'Journal',
+        icon: 'book-open',
+        path: '/journal',
+        isPinned: false,
+        isModified: false,
+        isPreview: false,
+        isDeleted: false,
+        viewState: { date: '2026-01-20' }
+      })
+    })
+    expect(lastSelectedDate).toBe('2026-01-20')
+    expect(onOpenTargetRender).toHaveBeenCalledTimes(1)
+    expect(onSidebarNavRender).toHaveBeenCalledTimes(1)
+    expect(onJournalDateRender).toHaveBeenCalledTimes(3)
   })
 })

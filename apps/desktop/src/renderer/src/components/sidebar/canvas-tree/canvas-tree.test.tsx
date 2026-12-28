@@ -98,8 +98,8 @@ vi.mock('@/services/canvas-folder-service', () => ({
   }
 }))
 
-vi.mock('@/hooks/use-sidebar-navigation', () => ({
-  useSidebarNavigation: () => ({ isActiveItem: () => false })
+vi.mock('@/hooks/use-is-item-active', () => ({
+  useIsItemActive: () => () => false
 }))
 
 /** The canvas_folder records sync pulled: an id and an operation, never a path. */

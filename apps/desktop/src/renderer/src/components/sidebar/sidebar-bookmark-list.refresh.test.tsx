@@ -37,7 +37,10 @@ vi.mock('../../../../generated/bindings', async (importActual) => await importAc
 vi.mock('@tauri-apps/api/core', () => ({ invoke: transport.invoke, Channel: vi.fn() }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: transport.listen }))
 vi.mock('@/hooks/use-sidebar-navigation', () => ({
-  useSidebarNavigation: () => ({ isActiveItem: () => false, openSidebarItem: vi.fn() })
+  useSidebarNavigation: () => ({ openSidebarItem: vi.fn() })
+}))
+vi.mock('@/hooks/use-is-item-active', () => ({
+  useIsItemActive: () => () => false
 }))
 vi.mock('@/hooks/use-open-target', () => ({
   useOpenTarget: () => ({ openInNewTab: vi.fn(), openToTheSide: vi.fn() })

@@ -73,8 +73,8 @@ vi.mock('@/services/canvas-folder-service', () => ({
   onCanvasFolderDeleted: () => () => {}
 }))
 
-vi.mock('@/hooks/use-sidebar-navigation', () => ({
-  useSidebarNavigation: () => ({ isActiveItem: () => false })
+vi.mock('@/hooks/use-is-item-active', () => ({
+  useIsItemActive: () => () => false
 }))
 
 vi.mock('@/components/sidebar/bookmark-menu-item', () => ({

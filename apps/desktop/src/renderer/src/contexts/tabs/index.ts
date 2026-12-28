@@ -57,8 +57,12 @@ export {
   useTabLayout,
   useTabCounts,
   useTabActions,
-  useTabActionsOptional
+  useTabActionsOptional,
+  useActiveTabIdentity,
+  useTabSelector
 } from './context'
+
+export type { ActiveTabIdentity } from './context'
 
 export type { TabCloseGuard } from './close-guard'
 

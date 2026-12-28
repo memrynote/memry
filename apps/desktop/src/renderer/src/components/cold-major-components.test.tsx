@@ -132,9 +132,12 @@ vi.mock('@/hooks/use-bookmarks', () => ({
 
 vi.mock('@/hooks/use-sidebar-navigation', () => ({
   useSidebarNavigation: () => ({
-    isActiveItem: mocks.isActiveItem,
     openSidebarItem: mocks.openSidebarItem
   })
+}))
+
+vi.mock('@/hooks/use-is-item-active', () => ({
+  useIsItemActive: () => mocks.isActiveItem
 }))
 
 vi.mock('@/contexts/day-panel-context', () => ({
