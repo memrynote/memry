@@ -2,6 +2,7 @@
 //! (`queueFiles`, `attachmentFiles` and the retry rules of `runner.ts`).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::io;
 use std::path::Path;
 use std::sync::PoisonError;
 use std::sync::atomic::Ordering;
@@ -57,6 +58,24 @@ impl<'a> MethodSets<'a> {
     }
 }
 
+fn directory_names(path: &Path, files_only: bool) -> io::Result<Vec<String>> {
+    let entries = match std::fs::read_dir(path) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    let mut names = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        if (!files_only || entry.file_type()?.is_file())
+            && let Ok(name) = entry.file_name().into_string()
+        {
+            names.push(name);
+        }
+    }
+    Ok(names)
+}
+
 impl FileTextRunner {
     /// PDFs, images and HTML files in the attachments folders of the given notes, or of every
     /// note, that the note's body still embeds, and the notes whose body could not be read:
@@ -69,13 +88,14 @@ impl FileTextRunner {
         let root = self.deps.vault_path.join(ATTACHMENTS_DIR);
         let folders: Vec<String> = match ids {
             Some(ids) => ids.to_vec(),
-            None => std::fs::read_dir(&root)
-                .map(|entries| {
-                    entries
-                        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
-                        .collect()
-                })
-                .unwrap_or_default(),
+            None => match directory_names(&root, false) {
+                Ok(folders) => folders,
+                Err(error) => {
+                    tracing::warn!(scope = "FileText", %error, "Could not list attachment folders");
+                    let unread = self.deps.search.file_text_note_ids().map_err(text)?;
+                    return Ok((Vec::new(), unread.into_iter().collect()));
+                }
+            },
         };
         let mut cache = self
             .scan_cache
@@ -143,16 +163,16 @@ impl FileTextRunner {
                 }
             }
 
-            let candidates: Vec<String> = std::fs::read_dir(root.join(note_id))
-                .map(|entries| {
-                    entries
-                        .filter_map(Result::ok)
-                        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
-                        .filter_map(|entry| entry.file_name().into_string().ok())
-                        .filter(|name| !name.starts_with('.') && attachment_kind(name).is_some())
-                        .collect()
-                })
-                .unwrap_or_default();
+            let mut candidates = match directory_names(&root.join(note_id), true) {
+                Ok(names) => names,
+                Err(error) => {
+                    tracing::warn!(scope = "FileText", note_id, %error, "Could not list note attachments");
+                    unread.insert(note_id.clone());
+                    dirty |= cache.entries.remove(note_id).is_some();
+                    continue;
+                }
+            };
+            candidates.retain(|name| !name.starts_with('.') && attachment_kind(name).is_some());
             if candidates.is_empty() {
                 let updated = dir_stamp
                     .filter(|stamp| stamp.is_settled(scan_started))

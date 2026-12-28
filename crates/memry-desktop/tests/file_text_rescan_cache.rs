@@ -232,6 +232,63 @@ fn warm_cache_detects_added_modified_unreferenced_and_deleted_attachments_while_
 
 #[cfg(unix)]
 #[test]
+fn unreadable_attachment_directory_preserves_text_until_the_next_complete_scan() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mut f = ft(&[("independent.png", b"first")]);
+    let independent = f.id_of("independent.png");
+    *f.ocr.lock().unwrap() = Some("original".into());
+    let id = f.write_note("n.md", "# Note\n");
+    let folder = f.e.vault.join("attachments").join(&id);
+    std::fs::create_dir_all(&folder).unwrap();
+    let image = folder.join("shot.png");
+    std::fs::write(&image, b"first").unwrap();
+    f.write_note("n.md", &format!("![](attachments/{id}/shot.png)\n"));
+    f.scanned();
+    assert_eq!(f.text(&id), "original");
+
+    let permissions = folder.metadata().unwrap().permissions();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o300)).unwrap();
+    assert_eq!(
+        std::fs::read_dir(&folder).unwrap_err().kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
+    f.scanned();
+    std::fs::set_permissions(&folder, permissions).unwrap();
+    assert_eq!(f.text(&id), "original");
+
+    let root = folder.parent().unwrap();
+    let permissions = root.metadata().unwrap().permissions();
+    std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o300)).unwrap();
+    *f.ocr.lock().unwrap() = Some("independent".into());
+    std::fs::write(f.e.vault.join("independent.png"), b"updated image").unwrap();
+    f.scanned();
+    std::fs::set_permissions(root, permissions).unwrap();
+    assert_eq!(f.text(&independent), "independent");
+    assert_eq!(f.text(&id), "original");
+
+    *f.ocr.lock().unwrap() = Some("replacement".into());
+    std::fs::write(image, b"second image").unwrap();
+    f.scanned();
+    assert_eq!(f.text(&id), "replacement");
+}
+
+#[cfg(unix)]
+#[test]
+fn attachment_with_literal_backslash_is_indexed_under_its_real_name() {
+    let mut f = ft(&[]);
+    *f.ocr.lock().unwrap() = Some("literal".into());
+    let id = f.write_note("n.md", "# Note\n");
+    let folder = f.e.vault.join("attachments").join(&id);
+    std::fs::create_dir_all(folder.join("a")).unwrap();
+    std::fs::write(folder.join(r"a\b.png"), b"image").unwrap();
+    f.write_note("n.md", &format!(r"![](attachments/{id}/a\b.png)"));
+    f.scanned();
+    assert_eq!(f.text(&id), "literal");
+}
+
+#[cfg(unix)]
+#[test]
 fn cached_attachment_swapped_for_outside_symlink_is_rejected_on_reopen() {
     let mut f = ft(&[]);
     *f.ocr.lock().unwrap() = Some("safe text".into());

@@ -354,7 +354,7 @@ fn split_strict_rel(path: &Path) -> Option<(PathBuf, &str)> {
         return None;
     }
     let mut parts: Vec<&str> = Vec::new();
-    for part in raw.split(['/', '\\']) {
+    for part in raw.split(std::path::is_separator) {
         if !is_plain_segment(part) {
             return None;
         }
