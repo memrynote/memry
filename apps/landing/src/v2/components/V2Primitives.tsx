@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router'
 import type { DemoSceneId } from '../types'
 
 const MEMRY_MARK_PATH =
@@ -59,7 +60,7 @@ export function RailCrosshairs() {
 export function RailChapter({
   id,
   className = '',
-  bodyClassName = 'px-5 sm:px-6 pt-20 sm:pt-28 lg:pt-32 pb-28 sm:pb-40 lg:pb-48',
+  bodyClassName = 'v2-chapter-body px-5 sm:px-6 pt-20 sm:pt-28 lg:pt-32 pb-28 sm:pb-40 lg:pb-48',
   children
 }: {
   id?: string
@@ -93,7 +94,7 @@ export function ChapterHeading({
 }) {
   return (
     <h2
-      className={`v2-h2 mx-auto flex max-w-[46rem] flex-col items-center pb-16 text-center sm:pb-24 lg:pb-32 ${className}`}
+      className={`v2-h2 v2-chapter-heading mx-auto flex max-w-[46rem] flex-col items-center pb-16 text-center sm:pb-24 lg:pb-32 ${className}`}
     >
       <span className="text-[var(--v2-ink)]">{line1}</span>
       <span className="v2-two block">{line2}</span>
@@ -104,14 +105,16 @@ export function ChapterHeading({
 export function DemoJumpButton({
   label,
   scene,
-  onJump
+  onJump,
+  more
 }: {
   label: string
   scene: DemoSceneId
   onJump: (scene: DemoSceneId) => void
+  more?: { readonly to: string; readonly label: string }
 }) {
   return (
-    <div className="flex pt-9 lg:pt-[52px]">
+    <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-3 pt-9 lg:pt-[52px]">
       <button type="button" onClick={() => onJump(scene)} className="v2-btn v2-btn-ghost v2-btn-sm">
         <span>{label}</span>
         <svg
@@ -131,7 +134,19 @@ export function DemoJumpButton({
           />
         </svg>
       </button>
+      {more && <ChapterMoreLink {...more} />}
     </div>
+  )
+}
+
+export function ChapterMoreLink({ to, label }: { to: string; label: string }) {
+  return (
+    <Link
+      to={to}
+      className="rounded-sm text-[14px] font-medium text-[var(--v2-ink-soft)] underline decoration-[var(--v2-rule-strong)] underline-offset-4 transition-colors hover:text-[var(--v2-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
+    >
+      {label}
+    </Link>
   )
 }
 

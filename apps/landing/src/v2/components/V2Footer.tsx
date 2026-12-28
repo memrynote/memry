@@ -97,7 +97,7 @@ export function V2Footer() {
         <div className="flex w-full flex-col gap-10 lg:flex-row lg:justify-between lg:gap-8">
           <div className="flex flex-col lg:w-[250px] lg:shrink-0">
             <Link
-              to="/v2"
+              to="/"
               className="group inline-flex w-fit items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
               onClick={() => trackLandingEvent('landing_nav_click', 'footer:logo')}
             >

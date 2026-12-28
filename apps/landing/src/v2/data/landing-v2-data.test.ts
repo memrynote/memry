@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 
-import { isStandaloneRoute } from '../../lib/standalone-route.ts'
 import {
   primaryDownloadForOS,
   V2_DESKTOP_DOWNLOADS,
@@ -111,17 +110,10 @@ describe('landing v2 data and wiring invariants', () => {
     assert.equal(android?.badge, 'Soon')
   })
 
-  it('keeps /v2 marked standalone in both App.tsx and entry-server.tsx for hydration parity', () => {
-    const appSource = readFileSync(new URL('../../App.tsx', import.meta.url), 'utf8')
+  it('prerenders the landing pages for direct loads', () => {
     const serverSource = readFileSync(new URL('../../entry-server.tsx', import.meta.url), 'utf8')
 
-    assert.equal(isStandaloneRoute('/v2'), true)
-    assert.equal(isStandaloneRoute('/'), false)
-    assert.equal(isStandaloneRoute('/pricing'), true)
-    assert.equal(isStandaloneRoute('/tablet'), true)
-    assert.match(appSource, /isStandaloneRoute\(/)
-    assert.match(serverSource, /isStandaloneRoute\(/)
-    assert.match(serverSource, /['"]\/v2['"]\s*:\s*\(\)\s*=>\s*<LandingV2Page\s*\/>/)
+    assert.match(serverSource, /['"]\/['"]\s*:\s*\(\)\s*=>\s*<Home\s*\/>/)
     assert.match(serverSource, /['"]\/tablet['"]\s*:\s*\(\)\s*=>\s*<TabletPage\s*\/>/)
   })
 })

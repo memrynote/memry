@@ -1,8 +1,6 @@
 import { useState } from 'react'
-import { CALENDAR_SOURCES } from '../data/landing-v2-data'
 import { parseQuickTask } from '../lib/quick-add-parser'
 import type { DemoSceneId, ParsedQuickTask, QuickAddSegment, QuickAddTokenKind } from '../types'
-import { V2PlanSyncCard } from './V2PlanSyncCard'
 import { V2PlanWeekBoard } from './V2PlanWeekBoard'
 import {
   BentoTile,
@@ -388,85 +386,6 @@ function ProjectHubCard() {
   )
 }
 
-function CalendarSourcesList() {
-  const [enabled, setEnabled] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(CALENDAR_SOURCES.map((source) => [source.id, source.initialEnabled]))
-  )
-
-  return (
-    <div className="flex flex-col gap-2">
-      {CALENDAR_SOURCES.map((source) => {
-        const isEnabled = enabled[source.id]
-        return (
-          <button
-            key={source.id}
-            type="button"
-            aria-pressed={isEnabled}
-            onClick={() => setEnabled((prev) => ({ ...prev, [source.id]: !prev[source.id] }))}
-            className={`v2-obj flex h-[50px] w-full shrink-0 cursor-pointer items-center gap-[10px] !rounded-[12px] px-3 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] ${
-              isEnabled ? 'ring-[1.5px] ring-[var(--v2-ink)]' : 'opacity-85 hover:opacity-100'
-            }`}
-          >
-            <span
-              style={{ backgroundColor: source.badgeBg }}
-              className="flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[8px] text-white"
-            >
-              {source.icon === 'device' ? (
-                <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
-                  <rect
-                    x="4"
-                    y="5"
-                    width="16"
-                    height="11"
-                    rx="1.5"
-                    fill="none"
-                    stroke="#FFFFFF"
-                    strokeWidth="1.8"
-                  />
-                  <path
-                    d="M2 19h20"
-                    fill="none"
-                    stroke="#FFFFFF"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              ) : (
-                <span className="v2-font-ui text-[13px] font-bold leading-[16px]">
-                  {source.badgeText}
-                </span>
-              )}
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="v2-font-ui text-[13px] font-semibold leading-[16px] text-[var(--v2-ink)]">
-                {source.name}
-              </span>
-              <span className="v2-font-ui text-[11px] leading-[14px] text-[var(--v2-ink-soft)]">
-                {source.detail}
-              </span>
-            </span>
-            {isEnabled ? (
-              <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-[var(--v2-green)]">
-                <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    d="m5 12 5 5 9-10"
-                    fill="none"
-                    stroke="#FFFFFF"
-                    strokeWidth="3.5"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </span>
-            ) : (
-              <span className="h-[18px] w-[18px] shrink-0 rounded-full border-[1.5px] border-[var(--v2-rule-strong)]" />
-            )}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
 export function V2PlanSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoSceneId) => void }) {
   return (
     <RailChapter id="v2-plan">
@@ -504,25 +423,13 @@ export function V2PlanSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoScen
             <ProjectHubCard />
           </BentoTile>
         </div>
-        <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-2">
-          <BentoTile
-            tone="green"
-            title="Sync it, and know."
-            description="Two-way sync with Google and CalDAV. Every change stays encrypted in your vault and lands on all your devices."
-            titleMaxWidthClass="max-w-[460px]"
-          >
-            <V2PlanSyncCard />
-          </BentoTile>
-          <BentoTile
-            title="Every calendar you have."
-            description="Google both ways, CalDAV, ICS feeds and your local calendars."
-            titleMaxWidthClass="max-w-[440px]"
-          >
-            <CalendarSourcesList />
-          </BentoTile>
-        </div>
       </div>
-      <DemoJumpButton label="See the week in the demo" scene="calendar" onJump={onJumpToDemo} />
+      <DemoJumpButton
+        label="See the week in the demo"
+        scene="calendar"
+        onJump={onJumpToDemo}
+        more={{ to: '/features/calendar', label: 'More on calendar sync' }}
+      />
     </RailChapter>
   )
 }

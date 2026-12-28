@@ -2,12 +2,12 @@ import {
   FAQ_ITEMS,
   FEATURES,
   GITHUB_URL,
-  HOME_FAQ_ITEMS,
   REDDIT_URL,
   DISCORD_URL,
   YOUTUBE_URL,
   TWITTER_DEV_URL
 } from './constants'
+import { V2_FAQ_ITEMS } from '../v2/data/landing-v2-data'
 
 export const BASE_URL = 'https://memrynote.com'
 export const SITE_NAME = 'memrynote'
@@ -484,7 +484,7 @@ function getFaqPageJsonLdObject() {
     '@id': `${BASE_URL}/#faq`,
     // Google retired FAQ rich results (May 2026); this stays for AI-search citation
     // (Perplexity / ChatGPT / AI Overviews), since on-page answers live in a JS accordion.
-    mainEntity: HOME_FAQ_ITEMS.map((item) => ({
+    mainEntity: V2_FAQ_ITEMS.map((item) => ({
       '@type': 'Question',
       name: item.question,
       acceptedAnswer: {

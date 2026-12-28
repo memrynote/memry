@@ -5,9 +5,7 @@ import { MotionConfig } from 'motion/react'
 import { HelmetProvider, HelmetData, type HelmetServerState } from 'react-helmet-async'
 import { AuthProvider } from '@/contexts/auth-context'
 import { SiteShell } from '@/components/layout/SiteShell'
-import { isStandaloneRoute } from '@/lib/standalone-route'
 import { Home } from '@/pages/Home'
-import { LandingV2Page } from '@/pages/LandingV2'
 import { TestimonialsPage } from '@/pages/Testimonials'
 import { FeaturesPage } from '@/pages/Features'
 import { NotesFeaturePage } from '@/pages/Notes'
@@ -87,7 +85,6 @@ const accountShell = () => (
 
 const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/': () => <Home />,
-  '/v2': () => <LandingV2Page />,
   '/testimonials': () => <TestimonialsPage />,
   '/features': () => <FeaturesPage />,
   '/features/notes': () => <NotesFeaturePage />,
@@ -167,7 +164,6 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
 export function render(url: string): { html: string; helmet: HelmetServerState | null } {
   const helmetData = new HelmetData({})
   const Page = ROUTE_MAP[url]
-  const standalone = isStandaloneRoute(url)
 
   const html = renderToString(
     <HelmetProvider context={helmetData.context}>
@@ -177,7 +173,7 @@ export function render(url: string): { html: string; helmet: HelmetServerState |
               into the markup, so a different config here would render different HTML
               than the client hydrates with. */}
           <MotionConfig reducedMotion="user">
-            <SiteShell standalone={standalone}>{Page ? <Page /> : null}</SiteShell>
+            <SiteShell>{Page ? <Page /> : null}</SiteShell>
           </MotionConfig>
         </AuthProvider>
       </StaticRouter>

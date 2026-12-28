@@ -1,6 +1,6 @@
 # v2 hero
 
-The room behind the `/v2` hero. Blender renders light, not pictures: the colour of every surface,
+The room behind the home page hero. Blender renders light, not pictures: the colour of every surface,
 the sky, the lamp, the glow of the screens, and 48 frames of bare sunlight from 06:30 to 19:30. The
 shader in `src/v2/hero/room-scene.ts` mixes them for any hour and puts the app views on the screens.
 

@@ -16,6 +16,16 @@ function discord(author: string, message: string, channel = '1561685485275971648
   }
 }
 
+/** One sentence from the `central-tool` quote, for the spot under the hero. */
+export const heroTestimonial = {
+  source: reddit('PaulJNorris', '1w5sb4f', 'p7jf0cj'),
+  quote: (
+    <>
+      I am now switching over to this as my central tool, <strong>I am using it every day.</strong>
+    </>
+  )
+}
+
 export const testimonials = [
   {
     id: 'projects',
@@ -139,7 +149,7 @@ export const testimonials = [
   },
   {
     id: 'central-tool',
-    source: reddit('PaulJNorris', '1w5sb4f', 'p7jf0cj'),
+    source: heroTestimonial.source,
     quote: (
       <>
         Thanks for the update Kaan, this is fantastic. I am now switching over to this as my central

@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* The retired landing page is not served, so its classes stay out of the bundle. */
+@source not './deprecated';
 
 /* Self-hosted fonts. They used to come from a render-blocking
    fonts.googleapis.com stylesheet, which cost ~900ms on the critical path: two

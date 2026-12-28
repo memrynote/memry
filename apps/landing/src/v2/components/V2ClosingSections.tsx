@@ -1,133 +1,90 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { TWITTER_DEV_URL } from '@/lib/constants'
 import { V2_FAQ_ITEMS } from '../data/landing-v2-data'
 import { V2DownloadSplitButton } from './V2DownloadSplitButton'
-import { MemryMark, RailChapter } from './V2Primitives'
+import { RailChapter } from './V2Primitives'
 
-export function V2ClosingSections() {
+export function V2Faq() {
   const [openFaqId, setOpenFaqId] = useState<string | null>(V2_FAQ_ITEMS[0]?.id ?? null)
 
   return (
-    <>
-      {/* FAQ */}
-      <RailChapter id="v2-faq">
-        <h2 className="v2-h2 pb-16 text-center text-[var(--v2-ink)] sm:pb-24 lg:pb-32">
-          Questions
-        </h2>
+    <RailChapter id="v2-faq">
+      <h2 className="v2-h2 pb-16 text-center text-[var(--v2-ink)] sm:pb-24 lg:pb-32">Questions</h2>
 
-        <div className="flex w-full max-w-[680px] flex-col border-t border-[var(--v2-rule)]">
-          {V2_FAQ_ITEMS.map((item) => {
-            const isOpen = openFaqId === item.id
-            const panelId = `v2-faq-panel-${item.id}`
+      <div className="flex w-full max-w-[680px] flex-col border-t border-[var(--v2-rule)]">
+        {V2_FAQ_ITEMS.map((item) => {
+          const isOpen = openFaqId === item.id
+          const panelId = `v2-faq-panel-${item.id}`
 
-            return (
-              <div key={item.id} className="border-b border-[var(--v2-rule)]">
-                <button
-                  type="button"
-                  aria-expanded={isOpen}
-                  aria-controls={panelId}
-                  onClick={() => setOpenFaqId(isOpen ? null : item.id)}
-                  className="flex w-full cursor-pointer items-center justify-between gap-4 py-5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
+          return (
+            <div key={item.id} className="border-b border-[var(--v2-rule)]">
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                aria-controls={panelId}
+                onClick={() => setOpenFaqId(isOpen ? null : item.id)}
+                className="flex w-full cursor-pointer items-center justify-between gap-4 py-5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
+              >
+                <span className="text-[17px] font-medium leading-6 text-[var(--v2-ink)]">
+                  {item.question}
+                </span>
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  className={`shrink-0 transition-colors ${
+                    isOpen ? 'text-[var(--v2-ink)]' : 'text-[var(--v2-ink-faint)]'
+                  }`}
                 >
-                  <span className="text-[17px] font-medium leading-6 text-[var(--v2-ink)]">
-                    {item.question}
-                  </span>
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                    className={`shrink-0 transition-colors ${
-                      isOpen ? 'text-[var(--v2-ink)]' : 'text-[var(--v2-ink-faint)]'
-                    }`}
-                  >
-                    {isOpen ? (
-                      <path
-                        d="M5 12h14"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                      />
-                    ) : (
-                      <path
-                        d="M12 5v14M5 12h14"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                      />
-                    )}
-                  </svg>
-                </button>
-                {isOpen && (
-                  <div
-                    id={panelId}
-                    className="-mt-2 max-w-[620px] pb-5 text-[15px] leading-[24px] text-[var(--v2-ink-soft)]"
-                  >
-                    {item.link && item.answer.includes(item.link.label) ? (
-                      <>
-                        {item.answer.slice(0, item.answer.indexOf(item.link.label))}
-                        <Link
-                          to={item.link.to}
-                          className="font-medium text-[var(--v2-ink)] underline decoration-[var(--v2-rule-strong)] underline-offset-[3px] transition-colors hover:text-[var(--v2-accent)] hover:decoration-[var(--v2-accent)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
-                        >
-                          {item.link.label}
-                        </Link>
-                        {item.answer.slice(
-                          item.answer.indexOf(item.link.label) + item.link.label.length
-                        )}
-                      </>
-                    ) : (
-                      item.answer
-                    )}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      </RailChapter>
-
-      {/* Founder letter */}
-      <RailChapter
-        id="v2-founder"
-        bodyClassName="px-5 sm:px-6 pt-28 sm:pt-40 lg:pt-48 pb-28 sm:pb-40 lg:pb-48"
-      >
-        <div className="flex w-full max-w-[780px] flex-col items-center gap-7 lg:gap-9">
-          <p className="w-full text-start text-[clamp(1.375rem,2.6vw,2.25rem)] font-medium leading-[1.35] tracking-[-0.03em] text-[var(--v2-ink)] lg:text-center">
-            I built memrynote because my day lived in four apps, and none of them were mine. Inbox
-            in one, calendar in another, notes in a third, all on servers I’d never see.
-          </p>
-          <p className="v2-two w-full text-start text-[clamp(1.375rem,2.6vw,2.25rem)] font-medium leading-[1.35] tracking-[-0.03em] lg:text-center">
-            So I made one calm place that runs on my own machine, encrypts before it syncs, and lets
-            the agent I already pay for read my notes.
-          </p>
-          <p className="v2-two w-full text-start text-[clamp(1.375rem,2.6vw,2.25rem)] font-medium leading-[1.35] tracking-[-0.03em] lg:text-center">
-            It’s free on your device. Pay only if you want sync, and if you stop, your notes stay.
-          </p>
-
-          <div className="flex flex-col items-center pt-3 text-[clamp(1.75rem,3.2vw,2.75rem)] font-medium leading-[1.15] tracking-[-0.035em] text-[var(--v2-ink)]">
-            <div className="flex items-center gap-2.5 lg:gap-3.5">
-              <span>Let</span>
-              <MemryMark
-                width={42}
-                height={34}
-                className="h-[26px] w-[32px] lg:h-[34px] lg:w-[42px]"
-              />
-              <span>memrynote</span>
+                  {isOpen ? (
+                    <path
+                      d="M5 12h14"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                    />
+                  ) : (
+                    <path
+                      d="M12 5v14M5 12h14"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                    />
+                  )}
+                </svg>
+              </button>
+              {isOpen && (
+                <div
+                  id={panelId}
+                  className="-mt-2 max-w-[620px] pb-5 text-[15px] leading-[24px] text-[var(--v2-ink-soft)]"
+                >
+                  {item.link && item.answer.includes(item.link.label) ? (
+                    <>
+                      {item.answer.slice(0, item.answer.indexOf(item.link.label))}
+                      <Link
+                        to={item.link.to}
+                        className="font-medium text-[var(--v2-ink)] underline decoration-[var(--v2-rule-strong)] underline-offset-[3px] transition-colors hover:text-[var(--v2-accent)] hover:decoration-[var(--v2-accent)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
+                      >
+                        {item.link.label}
+                      </Link>
+                      {item.answer.slice(
+                        item.answer.indexOf(item.link.label) + item.link.label.length
+                      )}
+                    </>
+                  ) : (
+                    item.answer
+                  )}
+                </div>
+              )}
             </div>
-            <div>hold the thread.</div>
-          </div>
-
-          <V2FounderSignoff />
-        </div>
-      </RailChapter>
-
-      {/* Final CTA */}
-      <V2FinalCta location="v2-closing" secondaryAction="discover" />
-    </>
+          )
+        })}
+      </div>
+    </RailChapter>
   )
 }
 
@@ -152,6 +109,7 @@ export function V2FounderSignoff() {
         >
           <img
             src="/founder-h4yfans.jpg"
+            loading="lazy"
             alt="Kaan (@h4yfans), founder of memrynote"
             width={44}
             height={44}
@@ -216,7 +174,8 @@ export function V2FinalCta({
   line1 = 'Close the other tabs.',
   line2 = 'Keep one calm place.',
   customSecondary,
-  footnote = 'macOS, Windows, Linux and iOS · Free on your device, no account'
+  footnote = 'macOS, Windows, Linux and iOS · Free on your device, no account',
+  children
 }: {
   location: string
   secondaryAction?: keyof typeof FINAL_CTA_SECONDARY
@@ -224,13 +183,16 @@ export function V2FinalCta({
   line2?: string
   customSecondary?: { readonly to: string; readonly label: string }
   footnote?: string
+  /** Shown above the headline, inside the same chapter. */
+  children?: ReactNode
 }) {
   const secondary = customSecondary ?? FINAL_CTA_SECONDARY[secondaryAction]
   return (
     <RailChapter
       id="v2-cta"
-      bodyClassName="px-5 sm:px-6 pt-28 sm:pt-40 lg:pt-48 pb-28 sm:pb-40 lg:pb-48"
+      bodyClassName="v2-chapter-body px-5 sm:px-6 pt-28 sm:pt-40 lg:pt-48 pb-28 sm:pb-40 lg:pb-48"
     >
+      {children}
       <h2 className="flex flex-col items-center text-center text-[clamp(2rem,4.8vw,4rem)] font-medium leading-[1.06] tracking-[-0.04em]">
         <span className="text-[var(--v2-ink)]">{line1}</span>
         <span className="v2-two">{line2}</span>

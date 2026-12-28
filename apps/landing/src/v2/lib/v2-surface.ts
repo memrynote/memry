@@ -7,10 +7,9 @@ export interface ViteManifestEntry {
 export type ViteManifest = Readonly<Record<string, ViteManifestEntry>>
 
 export const V2_THEME_STORAGE_KEY = 'memry-v2-theme'
-export const V2_STYLESHEET_MANIFEST_ENTRY = 'src/pages/LandingV2.tsx'
 
 /**
- * Collect stylesheets reachable from a lazy route's manifest entry that are not
+ * Collect stylesheets reachable from a dynamically imported chunk that are not
  * already linked by `index.html`.
  */
 export function collectManifestStylesheets(manifest: ViteManifest, entryKey: string): string[] {

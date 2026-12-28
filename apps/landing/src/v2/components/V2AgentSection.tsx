@@ -89,6 +89,7 @@ function ClaudeLogoMark({ size }: { size: number }) {
   return (
     <img
       src="/agent-logos/claude.svg"
+      loading="lazy"
       alt=""
       width={size}
       height={size}
@@ -519,6 +520,7 @@ export function V2AgentSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoSce
                 >
                   <img
                     src={runtime.logoSrc}
+                    loading="lazy"
                     alt=""
                     width={20}
                     height={20}

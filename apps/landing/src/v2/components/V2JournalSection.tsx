@@ -1,5 +1,3 @@
-import { useCallback, useState, type PointerEvent } from 'react'
-import { SLEEP_CHART_VALUES } from '../data/landing-v2-data'
 import type { DemoSceneId } from '../types'
 import {
   BentoTile,
@@ -58,65 +56,7 @@ const ON_THIS_DAY_CARDS: readonly {
   }
 ]
 
-const CONNECTION_ENTRIES: readonly {
-  id: string
-  title: string
-  date: string
-  score: string
-  featured?: boolean
-}[] = [
-  {
-    id: 'new-flat',
-    title: 'First week in the new flat',
-    date: 'Jul 2, 2025',
-    score: '86%',
-    featured: true
-  },
-  { id: 'porto', title: 'Porto, the slow version', date: 'Oct 19, 2024', score: '79%' },
-  { id: 'long-walk', title: 'Long walk, short list', date: 'Mar 14, 2026', score: '71%' }
-]
-
-const BAR_WIDTH = 15.8
-const BAR_STEP = 602.2 / (SLEEP_CHART_VALUES.length - 1)
-const CHART_BASELINE_Y = 150
-
 export function V2JournalSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoSceneId) => void }) {
-  const [chartEntered, setChartEntered] = useState(false)
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
-
-  const chartCardRef = useCallback((node: HTMLDivElement | null) => {
-    if (!node) return undefined
-    if (typeof IntersectionObserver === 'undefined') {
-      const timer = window.setTimeout(() => setChartEntered(true), 0)
-      return () => window.clearTimeout(timer)
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setChartEntered(true)
-            observer.disconnect()
-            break
-          }
-        }
-      },
-      { threshold: 0.1 }
-    )
-
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [])
-
-  const handleChartPointerMove = (event: PointerEvent<SVGSVGElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect()
-    if (rect.width <= 0) return
-    const index = Math.floor(((event.clientX - rect.left) / rect.width) * SLEEP_CHART_VALUES.length)
-    if (index >= 0 && index < SLEEP_CHART_VALUES.length) setHoveredIndex(index)
-  }
-
-  const hoveredEntry = hoveredIndex === null ? null : (SLEEP_CHART_VALUES[hoveredIndex] ?? null)
-
   return (
     <RailChapter id="v2-journal">
       <ChapterHeading line1="Write today." line2="Find it in five years." />
@@ -246,154 +186,14 @@ export function V2JournalSection({ onJumpToDemo }: { onJumpToDemo: (scene: DemoS
             </div>
           </BentoTile>
         </div>
-
-        <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-[348fr_714fr]">
-          <BentoTile
-            title="Connections."
-            description="Past entries that read like today, found by a model on your device."
-            titleMaxWidthClass="max-w-[292px]"
-          >
-            <div className="v2-obj flex flex-col px-1 py-[6px]">
-              {CONNECTION_ENTRIES.map((entry, index) => (
-                <div
-                  key={entry.id}
-                  className={`flex h-[48px] shrink-0 items-center gap-[10px] px-3 ${
-                    index > 0 ? 'border-t border-[var(--v2-rule)]' : ''
-                  }`}
-                >
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="v2-font-ui truncate text-[12.5px] font-medium leading-[16px] text-[var(--v2-ink)]">
-                      {entry.title}
-                    </span>
-                    <span className="v2-font-ui text-[11px] leading-[14px] text-[var(--v2-ink-faint)]">
-                      {entry.date}
-                    </span>
-                  </div>
-                  <span
-                    className={`v2-font-ui inline-flex h-[22px] shrink-0 items-center rounded-full px-2 text-[11px] font-semibold leading-[14px] ${
-                      entry.featured
-                        ? 'bg-[color-mix(in_oklab,var(--v2-word-green)_16%,transparent)] text-[var(--v2-word-green)]'
-                        : 'bg-[color-mix(in_oklab,var(--v2-ink)_8%,transparent)] text-[var(--v2-ink-soft)]'
-                    }`}
-                  >
-                    {entry.score}
-                  </span>
-                </div>
-              ))}
-
-              <div className="flex h-[30px] shrink-0 items-center gap-[6px] px-3 text-[var(--v2-ink-faint)]">
-                <svg
-                  width="11"
-                  height="11"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                  className="shrink-0"
-                >
-                  <rect
-                    x="4"
-                    y="11"
-                    width="16"
-                    height="10"
-                    rx="2"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  />
-                  <path
-                    d="M8 11V7a4 4 0 0 1 8 0v4"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  />
-                </svg>
-                <span className="v2-font-ui text-[11px] leading-[14px]">
-                  Local embeddings, nothing uploaded
-                </span>
-              </div>
-            </div>
-          </BentoTile>
-
-          <BentoTile
-            title="Track anything."
-            description="A Chart block plots any property you log: sleep, mood, pages read, kilometers walked."
-            titleMaxWidthClass="max-w-[620px]"
-          >
-            <div ref={chartCardRef} className="v2-obj flex flex-col gap-[14px] px-5 py-[18px]">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <div className="flex flex-wrap items-baseline gap-[10px]">
-                  <span className="v2-font-ui text-[14px] font-semibold leading-[18px] text-[var(--v2-ink)]">
-                    Sleep
-                  </span>
-                  <span className="v2-font-ui text-[12px] leading-[16px] text-[var(--v2-ink-faint)]">
-                    last 30 days · from journal property “sleep”
-                  </span>
-                </div>
-                <div className="flex min-w-[104px] items-baseline justify-end gap-1">
-                  <span className="v2-font-ui text-[22px] font-bold leading-[28px] text-[var(--v2-ink)] tabular-nums">
-                    {hoveredEntry ? hoveredEntry.hours.toFixed(1) : '7.3'}
-                  </span>
-                  <span className="v2-font-ui text-[12px] leading-[16px] text-[var(--v2-ink-faint)]">
-                    {hoveredEntry ? `h · ${hoveredEntry.day}` : 'h avg'}
-                  </span>
-                </div>
-              </div>
-
-              <svg
-                viewBox="0 0 618 154"
-                aria-label="Sleep hours logged over the last 30 days, averaging 7.3 hours"
-                onPointerDown={handleChartPointerMove}
-                onPointerMove={handleChartPointerMove}
-                onPointerLeave={() => setHoveredIndex(null)}
-                className="block h-auto w-full cursor-crosshair touch-pan-y"
-              >
-                <title>Sleep hours logged over the last 30 days, averaging 7.3 hours</title>
-                {SLEEP_CHART_VALUES.map((entry, index) => {
-                  const height = Math.round((entry.hours - 3.7) * 30)
-                  const y = CHART_BASELINE_Y - height
-                  const x = Number((index * BAR_STEP).toFixed(1))
-                  const isLast = index === SLEEP_CHART_VALUES.length - 1
-                  const fill =
-                    hoveredIndex === index || (hoveredIndex === null && isLast)
-                      ? 'var(--v2-word-orange)'
-                      : 'color-mix(in oklab, var(--v2-word-orange) 38%, transparent)'
-                  return (
-                    <rect
-                      key={entry.day}
-                      x={x}
-                      y={y}
-                      width={BAR_WIDTH}
-                      height={height}
-                      rx="3"
-                      fill={fill}
-                      style={{ transitionDelay: `${index * 16}ms` }}
-                      className={`v2-chart-bar motion-reduce:[transform:scaleY(1)] ${
-                        chartEntered ? '[transform:scaleY(1)]' : '[transform:scaleY(0)]'
-                      }`}
-                    />
-                  )
-                })}
-                <line
-                  x1="0"
-                  y1="51"
-                  x2="618"
-                  y2="51"
-                  stroke="var(--v2-ink)"
-                  strokeDasharray="3 4"
-                  opacity="0.3"
-                />
-              </svg>
-
-              <div className="v2-font-ui flex justify-between text-[11px] leading-[14px] text-[var(--v2-ink-faint)]">
-                <span>Jul 9</span>
-                <span>Jul 24</span>
-                <span>Aug 7</span>
-              </div>
-            </div>
-          </BentoTile>
-        </div>
       </div>
 
-      <DemoJumpButton label="Open today’s page in the demo" scene="journal" onJump={onJumpToDemo} />
+      <DemoJumpButton
+        label="Open today’s page in the demo"
+        scene="journal"
+        onJump={onJumpToDemo}
+        more={{ to: '/features/journal', label: 'More on the journal' }}
+      />
     </RailChapter>
   )
 }

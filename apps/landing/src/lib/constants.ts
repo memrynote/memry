@@ -268,9 +268,6 @@ export const FAQ_ITEMS = [
   }
 ] as const
 
-export const HOME_FAQ_COUNT = 6
-export const HOME_FAQ_ITEMS = FAQ_ITEMS.slice(0, HOME_FAQ_COUNT)
-
 export const USE_CASES = [
   {
     id: 'knowledge-workers',

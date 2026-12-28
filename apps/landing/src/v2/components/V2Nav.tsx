@@ -21,7 +21,7 @@ export function V2Nav({
   barStyle?: MotionStyle
 }) {
   const { pathname } = useLocation()
-  const isV2Home = pathname === '/v2'
+  const isHome = pathname === '/'
   const os = useDetectedOS()
   const primary = primaryDownloadForOS(os)
   const [openForPath, setOpenForPath] = useState<string | null>(null)
@@ -60,10 +60,10 @@ export function V2Nav({
       <motion.div style={barStyle} className="mx-auto w-full max-w-[1176px] sm:px-6">
         <div className="flex h-12 items-center justify-between gap-3 px-4 sm:gap-4 sm:px-6">
           <Link
-            to="/v2"
+            to="/"
             onClick={() => {
               setOpenForPath(null)
-              if (isV2Home) scrollToLandingTarget('top', { offset: 0 })
+              if (isHome) scrollToLandingTarget('top', { offset: 0 })
             }}
             className="inline-flex shrink-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
           >

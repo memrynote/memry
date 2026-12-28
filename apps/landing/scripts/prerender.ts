@@ -5,12 +5,7 @@ import { createServer } from 'vite'
 import { buildChangelogRssXml } from '../src/lib/changelog.ts'
 import { buildLlmsTxt, buildRobotsTxt, buildSitemapXml } from '../src/lib/crawl-files.ts'
 import { buildIndexNowKeyFile, INDEXNOW_KEY_FILENAME } from '../src/lib/indexnow.ts'
-import { isStandaloneRoute } from '../src/lib/standalone-route.ts'
-import {
-  collectManifestStylesheets,
-  V2_STYLESHEET_MANIFEST_ENTRY,
-  type ViteManifest
-} from '../src/v2/lib/v2-surface.ts'
+import { collectManifestStylesheets, type ViteManifest } from '../src/v2/lib/v2-surface.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -96,14 +91,20 @@ function readViteManifest(): ViteManifest | null {
   return JSON.parse(fs.readFileSync(manifestPath, 'utf-8')) as ViteManifest
 }
 
+// boot is a dynamic import, so its manifest key is the emitted chunk, not the source
+// path an entry would get. Vite names it after the module, and gives its stylesheet a
+// manifest entry with the same prefix, hence both checks.
+function findBootKey(manifest: ViteManifest): string | undefined {
+  return Object.keys(manifest).find((key) => {
+    const file = manifest[key]?.file
+    return file?.startsWith('assets/boot-') && file.endsWith('.js')
+  })
+}
+
 function bootModulePreloads(manifest: ViteManifest | null): string {
   if (!manifest) return ''
 
-  // boot is a dynamic import, so its manifest key is the emitted chunk, not the source
-  // path an entry would get. Vite names it after the module, hence the prefix match.
-  const bootKey = Object.keys(manifest).find((key) =>
-    manifest[key]?.file?.startsWith('assets/boot-')
-  )
+  const bootKey = findBootKey(manifest)
   if (!bootKey) return ''
 
   const files = new Set<string>()
@@ -122,9 +123,10 @@ function bootModulePreloads(manifest: ViteManifest | null): string {
 }
 
 function v2StylesheetLinks(manifest: ViteManifest | null): string {
-  if (!manifest) return ''
+  const bootKey = manifest && findBootKey(manifest)
+  if (!bootKey) return ''
 
-  return collectManifestStylesheets(manifest, V2_STYLESHEET_MANIFEST_ENTRY)
+  return collectManifestStylesheets(manifest, bootKey)
     .map((file) => `<link rel="stylesheet" crossorigin href="/${file}">`)
     .join('\n    ')
 }
@@ -157,26 +159,21 @@ async function prerender() {
       const { cleaned: withoutSeo, headTags: embeddedHeadTags } = extractSeoTags(appHtml)
       const { cleaned: cleanedAppHtml, preloads } = hoistImagePreloads(withoutSeo)
       const headTags = markHelmetManagedHeadTags(embeddedHeadTags)
-      const isV2Route = isStandaloneRoute(route)
 
       let page = templateWithoutSeo.replace(
         '<div id="root"></div>',
         `<div id="root">${cleanedAppHtml}</div>`
       )
 
-      if (isV2Route) {
-        page = page.replace('<html lang="en">', '<html lang="en" data-surface="v2">')
-      }
-
       // Ahead of the <script>/<link> block Vite appends, so the LCP image is requested
       // in the same round trip as the JS rather than behind it.
       page = page.replace('<!--image-preloads-->', preloads)
       page = page.replace('<!--boot-modulepreloads-->', bootPreloads)
 
-      // Lazy route stylesheets land after Vite's entry stylesheet without data-rh="true"
+      // The boot chunk's stylesheets land after Vite's entry stylesheet without data-rh="true"
       // so they block first paint in the same cascade order as runtime imports and survive
       // boot.tsx's Helmet cleanup.
-      if (isV2Route && v2Stylesheets) {
+      if (v2Stylesheets) {
         page = page.replace('</head>', `    ${v2Stylesheets}\n  </head>`)
       }
 

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 
-import { isStandaloneRoute } from '../../lib/standalone-route.ts'
 import {
   ALL_FEATURES,
   ALPHABET_LETTERS,
@@ -94,25 +93,18 @@ describe('all-features A-Z catalog invariants', () => {
     assert.equal(empty.length, 0)
   })
 
-  it('keeps /features standalone in App.tsx and entry-server.tsx and linked from the v2 Discover product CTA', () => {
-    const appSource = readFileSync(new URL('../../App.tsx', import.meta.url), 'utf8')
-    const serverSource = readFileSync(new URL('../../entry-server.tsx', import.meta.url), 'utf8')
+  it('links /features from the home page Discover product CTA', () => {
+    const homeSource = readFileSync(new URL('../../home/HomeSections.tsx', import.meta.url), 'utf8')
     const closingSource = readFileSync(
       new URL('../components/V2ClosingSections.tsx', import.meta.url),
       'utf8'
     )
 
-    assert.equal(isStandaloneRoute('/features'), true)
-    assert.match(appSource, /isStandaloneRoute\(/)
-    assert.match(serverSource, /isStandaloneRoute\(/)
     assert.match(
       closingSource,
       /discover:\s*\{\s*to:\s*['"]\/features['"],\s*label:\s*['"]Discover product['"]\s*\}/
     )
-    assert.match(
-      closingSource,
-      /<V2FinalCta\s+location="v2-closing"\s+secondaryAction="discover"\s*\/>/
-    )
+    assert.match(homeSource, /<V2FinalCta\s+location="home-closing">/)
 
     const directorySource = readFileSync(
       new URL('../components/V2AllFeaturesDirectory.tsx', import.meta.url),

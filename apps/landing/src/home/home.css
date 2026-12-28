@@ -1,0 +1,8 @@
+/* The home page sets its chapters closer together than the feature pages do. Unlayered, so it wins over the v2 utilities. */
+.home-root .v2-chapter-body {
+  padding-block: clamp(4rem, 7vw, 6rem);
+}
+
+.home-root .v2-chapter-heading {
+  padding-bottom: clamp(2.5rem, 4.5vw, 4rem);
+}
