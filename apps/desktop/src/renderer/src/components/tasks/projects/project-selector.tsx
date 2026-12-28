@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Pencil, Archive, Trash2, MoreHorizontal } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 import { buttonVariants } from '@/components/ui/button-variants'
@@ -53,7 +53,7 @@ export function computeProjectTaskCounts(
   const doneStatusesByProject = new Map<string, ReadonlySet<string>>()
 
   for (const project of activeProjects) {
-    if (doneStatusesByProject.has(project.id)) continue
+    if (project.isArchived || doneStatusesByProject.has(project.id)) continue
     counts[project.id] = 0
     let doneIds: Set<string> | null = null
     for (const status of project.statuses) {
@@ -105,6 +105,7 @@ function ProjectActionsTrigger({
         onOpen(project, e.currentTarget)
       }}
       onKeyDown={(e) => {
+        if (e.defaultPrevented) return
         if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'ArrowDown') return
         e.preventDefault()
         e.stopPropagation()
@@ -165,7 +166,7 @@ export const ProjectSelector = ({
     setMenuState(null)
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     menuOpenRef.current = menuProject !== null
   }, [menuProject])
 
@@ -254,6 +255,8 @@ export const ProjectSelector = ({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
+          aria-label={moreLabel}
+          aria-labelledby={undefined}
           className="w-48"
           onCloseAutoFocus={(event) => {
             event.preventDefault()

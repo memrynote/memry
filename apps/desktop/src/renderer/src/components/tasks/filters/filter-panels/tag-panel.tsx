@@ -1,5 +1,5 @@
 import { foldTag } from '@memry/shared/tag-fold'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import {
   defaultRangeExtractor,
   useVirtualizer,
@@ -16,11 +16,11 @@ import { StatusDot } from '@/components/ui/status-dot'
 import { getTagColors } from '@/components/note/tags-row'
 import { useNoteTagsQuery } from '@/hooks/use-notes-query'
 import {
-  INITIAL_FOCUS_REQUEST,
   createObserveScrollElementRect,
   getRootFontScale,
   measureVirtualElement,
   useSearchScrollReset,
+  useVirtualFocusRequest,
   useVirtualRowKeyboardNav
 } from '@/components/tasks/virtual-picker-utils'
 import type { Task } from '@/data/task-model'
@@ -157,7 +157,7 @@ function VirtualizedTagPanelRows({
     [rowHeightPx]
   )
 
-  const [focusRequest, setFocusRequest] = useState(INITIAL_FOCUS_REQUEST)
+  const [focusRequest, setFocusRequest] = useVirtualFocusRequest(searchQuery)
   const focusedRowIndex = focusRequest.key ? (keyIndexMap.get(focusRequest.key) ?? -1) : -1
 
   const rangeExtractor = useCallback(
@@ -181,6 +181,7 @@ function VirtualizedTagPanelRows({
     overscan: TAG_VIRTUAL_OVERSCAN,
     rangeExtractor,
     scrollMargin: listPaddingPx,
+    scrollPaddingStart: listPaddingPx,
     scrollPaddingEnd: listPaddingPx,
     initialRect: TAG_VIRTUAL_INITIAL_RECT,
     initialOffset: getInitialOffset,
@@ -193,6 +194,7 @@ function VirtualizedTagPanelRows({
     rowKeys,
     keyIndexMap,
     dataKeyAttr: 'data-tag-key',
+    searchQuery,
     virtualizer,
     focusRequest,
     setFocusRequest

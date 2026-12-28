@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import {
   defaultRangeExtractor,
   useVirtualizer,
@@ -16,11 +16,11 @@ import { buildTaskLocationOptions, type TaskLocationOption } from '@/lib/task-lo
 import { useNoteFoldersQuery } from '@/hooks/use-notes-query'
 import { NoteIconDisplay } from '@/lib/render-note-icon'
 import {
-  INITIAL_FOCUS_REQUEST,
   createObserveScrollElementRect,
   getRootFontScale,
   measureVirtualElement,
   useSearchScrollReset,
+  useVirtualFocusRequest,
   useVirtualRowKeyboardNav
 } from '@/components/tasks/virtual-picker-utils'
 import { BackButton } from './priority-panel'
@@ -245,7 +245,7 @@ function VirtualizedLocationRows({
     [estimateRowHeight]
   )
 
-  const [focusRequest, setFocusRequest] = useState(INITIAL_FOCUS_REQUEST)
+  const [focusRequest, setFocusRequest] = useVirtualFocusRequest(searchQuery)
   const focusedRowIndex = focusRequest.key ? (keyIndexMap.get(focusRequest.key) ?? -1) : -1
 
   const rangeExtractor = useCallback(
@@ -273,6 +273,7 @@ function VirtualizedLocationRows({
     overscan: LOCATION_VIRTUAL_OVERSCAN,
     rangeExtractor,
     scrollMargin: listPaddingPx,
+    scrollPaddingStart: listPaddingPx,
     scrollPaddingEnd: listPaddingPx,
     initialRect: LOCATION_VIRTUAL_INITIAL_RECT,
     initialOffset: getInitialOffset,
@@ -285,10 +286,18 @@ function VirtualizedLocationRows({
     rowKeys,
     keyIndexMap,
     dataKeyAttr: 'data-location-key',
+    searchQuery,
     virtualizer,
     focusRequest,
     setFocusRequest
   })
+
+  const prevIsSearchingRef = useRef(isSearching)
+  useLayoutEffect(() => {
+    if (prevIsSearchingRef.current === isSearching) return
+    prevIsSearchingRef.current = isSearching
+    virtualizer.measure()
+  }, [isSearching, virtualizer])
 
   const prevQueryRef = useRef(searchQuery)
   useLayoutEffect(() => {

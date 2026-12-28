@@ -163,4 +163,75 @@ describe('LocationPanel', () => {
     expect(matchedNoteBtn.style.paddingInlineStart).toBe('8px')
     expect(screen.getByText('Area-000')).toBeInTheDocument()
   })
+
+  it('remeasures virtualized row heights when isSearching flips ("" -> "Note" -> "") and unpins stale focused rows', async () => {
+    const { tasks, noteIndex } = buildDataset(100) // 20 folders + 100 notes = 120 rows
+
+    const { rerender } = render(
+      <LocationPanel
+        searchQuery=""
+        onSearchChange={vi.fn()}
+        selectedFolderPaths={[]}
+        selectedNoteIds={[]}
+        onToggleFolder={vi.fn()}
+        onToggleNote={vi.fn()}
+        onGoBack={vi.fn()}
+        tasks={tasks}
+        noteIndex={noteIndex}
+      />
+    )
+
+    const virtualEl = screen.getByTestId('location-panel-virtual')
+    const scrollContainer = virtualEl.parentElement!
+    // Unfiltered: 120 single-line rows (28px each) -> 3360px total
+    expect(virtualEl.style.height).toBe('3360px')
+
+    // Pin the final row via End before changing searchQuery while staying virtualized
+    const firstBtn = virtualEl.querySelector<HTMLButtonElement>('button[data-location-key]')!
+    firstBtn.focus()
+    fireEvent.keyDown(scrollContainer, { key: 'End' })
+    await waitFor(() =>
+      expect(document.activeElement).toHaveAttribute('data-location-key', 'note:note-099')
+    )
+
+    // Flip isSearching false -> true while remaining virtualized (100 2-line rows, 42px each -> 4200px)
+    rerender(
+      <LocationPanel
+        searchQuery="Note"
+        onSearchChange={vi.fn()}
+        selectedFolderPaths={[]}
+        selectedNoteIds={[]}
+        onToggleFolder={vi.fn()}
+        onToggleNote={vi.fn()}
+        onGoBack={vi.fn()}
+        tasks={tasks}
+        noteIndex={noteIndex}
+      />
+    )
+
+    expect(virtualEl.style.height).toBe('4200px')
+    const secondSearchWrapper = virtualEl.querySelector<HTMLElement>('[data-index="1"]')!
+    expect(secondSearchWrapper.style.transform).toBe('translateY(42px)')
+    // Stale pinned row note:note-099 must be unpinned immediately on search change
+    expect(virtualEl.querySelector('[data-location-key="note:note-099"]')).toBeNull()
+
+    // Flip isSearching true -> false back to 120 single-line rows (28px each -> 3360px)
+    rerender(
+      <LocationPanel
+        searchQuery=""
+        onSearchChange={vi.fn()}
+        selectedFolderPaths={[]}
+        selectedNoteIds={[]}
+        onToggleFolder={vi.fn()}
+        onToggleNote={vi.fn()}
+        onGoBack={vi.fn()}
+        tasks={tasks}
+        noteIndex={noteIndex}
+      />
+    )
+
+    expect(virtualEl.style.height).toBe('3360px')
+    const secondResetWrapper = virtualEl.querySelector<HTMLElement>('[data-index="1"]')!
+    expect(secondResetWrapper.style.transform).toBe('translateY(28px)')
+  })
 })

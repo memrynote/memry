@@ -462,4 +462,58 @@ describe('ProjectPicker — virtualization', () => {
     expect(screen.getByTestId('project-picker-virtual')).toBeInTheDocument()
     expect(listbox.scrollTop).toBe(0)
   })
+
+  it('keeps scrollTop at 0 across 50 -> 5 -> 50 and 50 -> 0 -> 50 transitions when selected project is below the fold', async () => {
+    const user = userEvent.setup()
+    const fiftyProjects = makeManyProjects(50)
+
+    renderWithI18n(
+      <ProjectPicker value="proj-40" onChange={vi.fn()} projects={fiftyProjects} searchable />
+    )
+
+    await user.click(screen.getByRole('combobox'))
+    const input = screen.getByRole('textbox')
+
+    // 50 -> 10 (below threshold) -> 50
+    await user.type(input, '04')
+    expect(screen.queryByTestId('project-picker-virtual')).not.toBeInTheDocument()
+    await user.clear(input)
+    expect(screen.getByTestId('project-picker-virtual')).toBeInTheDocument()
+    expect(screen.getByRole('listbox').scrollTop).toBe(0)
+
+    // 50 -> 0 (empty state) -> 50
+    await user.type(input, 'zzz-no-match')
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    await user.clear(input)
+    expect(screen.getByTestId('project-picker-virtual')).toBeInTheDocument()
+    expect(screen.getByRole('listbox').scrollTop).toBe(0)
+  })
+
+  it('unpins a keyboard-focused distant row when searchQuery changes while staying virtualized and ignores modified keys', async () => {
+    const user = userEvent.setup()
+    const manyProjects = makeManyProjects(100)
+
+    renderWithI18n(
+      <ProjectPicker value="proj-0" onChange={vi.fn()} projects={manyProjects} searchable />
+    )
+
+    await user.click(screen.getByRole('combobox'))
+    const content = document.querySelector<HTMLElement>('[data-slot="picker-content"]')!
+    const firstOption = screen.getByRole('option', { name: /Project 000/ })
+    firstOption.focus()
+
+    // Modified End should not hijack virtualized keyboard navigation.
+    fireEvent.keyDown(content, { key: 'End', metaKey: true })
+    expect(firstOption).toHaveFocus()
+
+    // End pins Project 099.
+    fireEvent.keyDown(content, { key: 'End' })
+    await waitFor(() => expect(screen.getByRole('option', { name: /Project 099/ })).toHaveFocus())
+
+    // Filtering while remaining virtualized (100 -> 100 matching 'Project') resets scroll & unpins Project 099.
+    const input = screen.getByRole('textbox')
+    await user.type(input, 'Project')
+    expect(screen.getByTestId('project-picker-virtual')).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /Project 099/ })).not.toBeInTheDocument()
+  })
 })

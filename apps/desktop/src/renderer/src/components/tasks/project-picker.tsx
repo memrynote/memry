@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import {
   defaultRangeExtractor,
   useVirtualizer,
@@ -12,11 +12,11 @@ import { cn } from '@/lib/utils'
 import { Picker, usePickerContext, usePickerSearch } from '@/components/ui/picker'
 import { ProjectCreateFooter, useProjectQuickCreate } from './use-project-quick-create'
 import {
-  INITIAL_FOCUS_REQUEST,
   createObserveScrollElementRect,
   getRootFontScale,
   measureVirtualElement,
   useSearchScrollReset,
+  useVirtualFocusRequest,
   useVirtualRowKeyboardNav
 } from './virtual-picker-utils'
 import type { Project } from '@/data/tasks-data'
@@ -203,7 +203,7 @@ function VirtualizedProjectRows({
     [rowHeightPx]
   )
 
-  const [focusRequest, setFocusRequest] = useState(INITIAL_FOCUS_REQUEST)
+  const [focusRequest, setFocusRequest] = useVirtualFocusRequest(searchQuery)
   const focusedRowIndex = focusRequest.key ? (keyIndexMap.get(focusRequest.key) ?? -1) : -1
 
   const rangeExtractor = useCallback(
@@ -236,6 +236,7 @@ function VirtualizedProjectRows({
     overscan: PROJECT_VIRTUAL_OVERSCAN,
     rangeExtractor,
     scrollMargin: listPaddingPx,
+    scrollPaddingStart: listPaddingPx,
     scrollPaddingEnd: listPaddingPx,
     initialRect: PROJECT_VIRTUAL_INITIAL_RECT,
     initialOffset: getInitialOffset,
@@ -248,6 +249,7 @@ function VirtualizedProjectRows({
     rowKeys,
     keyIndexMap,
     dataKeyAttr: 'data-project-key',
+    searchQuery,
     virtualizer,
     focusRequest,
     setFocusRequest
@@ -256,10 +258,10 @@ function VirtualizedProjectRows({
   useLayoutEffect(() => {
     if (didInitialScrollRef.current) return
     didInitialScrollRef.current = true
-    if (searchQuery !== '' || selectedRowIndex <= 6) return
+    if (resetScrollOnMount || searchQuery !== '' || selectedRowIndex <= 6) return
     if ((scrollRef.current?.scrollTop ?? 0) > 0) return
     virtualizer.scrollToIndex(selectedRowIndex, { align: 'center' })
-  }, [searchQuery, selectedRowIndex, scrollRef, virtualizer])
+  }, [resetScrollOnMount, searchQuery, selectedRowIndex, scrollRef, virtualizer])
 
   const prevQueryRef = useRef(searchQuery)
   useLayoutEffect(() => {

@@ -167,4 +167,49 @@ describe('TagPanel', () => {
     expect(scrollContainer.scrollTop).toBe(0)
     expect(screen.getByText('AlphaTag')).toBeInTheDocument()
   })
+
+  it('unpins a keyboard-focused distant tag when searchQuery changes while staying virtualized', async () => {
+    const manyTagDefs = Array.from({ length: 120 }, (_, idx) => ({
+      tag: `Tag-${String(idx).padStart(3, '0')}`,
+      color: 'rose',
+      count: 0,
+      icon: null
+    }))
+    mockTags.mockReturnValue(manyTagDefs)
+
+    const { rerender } = render(
+      <TagPanel
+        searchQuery=""
+        onSearchChange={vi.fn()}
+        selectedTags={[]}
+        onToggleTag={vi.fn()}
+        onClose={vi.fn()}
+        onGoBack={vi.fn()}
+        tasks={[]}
+      />
+    )
+
+    const virtualEl = screen.getByTestId('tag-panel-virtual')
+    const scrollContainer = virtualEl.parentElement!
+    const firstBtn = screen.getByText('Tag-000').closest('button')!
+    firstBtn.focus()
+
+    fireEvent.keyDown(scrollContainer, { key: 'End' })
+    await waitFor(() => expect(screen.getByText('Tag-119').closest('button')).toHaveFocus())
+
+    // Filter stays virtualized (120 matching 'Tag-') and must immediately unpin Tag-119.
+    rerender(
+      <TagPanel
+        searchQuery="Tag-"
+        onSearchChange={vi.fn()}
+        selectedTags={[]}
+        onToggleTag={vi.fn()}
+        onClose={vi.fn()}
+        onGoBack={vi.fn()}
+        tasks={[]}
+      />
+    )
+    expect(screen.getByTestId('tag-panel-virtual')).toBeInTheDocument()
+    expect(screen.queryByText('Tag-119')).not.toBeInTheDocument()
+  })
 })

@@ -261,11 +261,55 @@ describe('ProjectSelector', () => {
 
     expect(onProjectEdit).toHaveBeenCalledWith(manyProjects[0])
   })
+
+  it('opens the hoisted menu from More via Enter, Space, and ArrowDown in a virtualized list', async () => {
+    const user = userEvent.setup()
+    const manyProjects: Project[] = Array.from({ length: 40 }, (_, idx) => ({
+      id: `proj-${idx}`,
+      name: `Project ${idx}`,
+      description: '',
+      icon: 'briefcase',
+      color: '#EF4444',
+      statuses,
+      isDefault: false,
+      isArchived: false,
+      createdAt: new Date(),
+      taskCount: 0
+    }))
+
+    renderWithI18n(
+      <ProjectSelector
+        tasks={[]}
+        projects={manyProjects}
+        selectedProjectId="proj-1"
+        onProjectSelect={onProjectSelect}
+        onProjectEdit={onProjectEdit}
+        onProjectArchive={onProjectArchive}
+        onProjectDelete={onProjectDelete}
+      />
+    )
+
+    await user.click(screen.getByRole('combobox'))
+    expect(screen.getByTestId('project-picker-virtual')).toBeInTheDocument()
+
+    const firstOption = screen.getByRole('option', { name: /Project 0/ })
+    const moreTrigger = within(firstOption).getByRole('button', { name: 'More' })
+
+    for (const key of ['{Enter}', ' ', '{ArrowDown}']) {
+      moreTrigger.focus()
+      await user.keyboard(key)
+      const menu = await screen.findByRole('menu', { name: 'More' })
+      expect(menu).toBeInTheDocument()
+      await user.keyboard('{Escape}')
+      await waitFor(() =>
+        expect(screen.queryByRole('menu', { name: 'More' })).not.toBeInTheDocument()
+      )
+    }
+  })
 })
 
 describe('computeProjectTaskCounts', () => {
   it('matches reference semantics across done, status-less, archived, subtask, and archived-project cases', () => {
-    const active = projects.filter((p) => !p.isArchived)
     const sampleTasks = [
       // Counted: active project, top-level, non-archived, todo status
       { id: 't1', projectId: 'work', statusId: 'todo', parentId: null, archivedAt: null },
@@ -278,7 +322,7 @@ describe('computeProjectTaskCounts', () => {
       { id: 't5', projectId: 'work', statusId: 'todo', parentId: 't1', archivedAt: null },
       // Excluded: archived task
       { id: 't6', projectId: 'work', statusId: 'todo', parentId: null, archivedAt: '2026-01-01' },
-      // Excluded: archived project
+      // Excluded: archived project (self-enforced even when unfiltered projects array is passed)
       { id: 't7', projectId: 'old', statusId: 'todo', parentId: null, archivedAt: null },
       // Excluded: unknown project
       { id: 't8', projectId: 'unknown', statusId: 'todo', parentId: null, archivedAt: null },
@@ -293,7 +337,7 @@ describe('computeProjectTaskCounts', () => {
       }
     ] as unknown as Task[]
 
-    expect(computeProjectTaskCounts(active, sampleTasks)).toEqual({
+    expect(computeProjectTaskCounts(projects, sampleTasks)).toEqual({
       work: 3,
       home: 1
     })

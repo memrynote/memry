@@ -16,11 +16,28 @@ import {
 } from '@tanstack/react-virtual'
 
 export interface VirtualFocusRequest {
+  query: string
   key: string | null
   seq: number
 }
 
-export const INITIAL_FOCUS_REQUEST: VirtualFocusRequest = { key: null, seq: 0 }
+export function useVirtualFocusRequest(
+  searchQuery: string
+): [VirtualFocusRequest, Dispatch<SetStateAction<VirtualFocusRequest>>] {
+  const [focusRequest, setFocusRequest] = useState<VirtualFocusRequest>({
+    query: searchQuery,
+    key: null,
+    seq: 0
+  })
+
+  if (focusRequest.query !== searchQuery && (focusRequest.key !== null || focusRequest.seq !== 0)) {
+    const reset: VirtualFocusRequest = { query: searchQuery, key: null, seq: 0 }
+    setFocusRequest(reset)
+    return [reset, setFocusRequest]
+  }
+
+  return [focusRequest, setFocusRequest]
+}
 
 export function getRootFontScale(): number {
   if (typeof window === 'undefined' || typeof document === 'undefined') return 1
@@ -107,6 +124,7 @@ interface UseVirtualRowKeyboardNavOptions {
   rowKeys: readonly string[]
   keyIndexMap: ReadonlyMap<string, number>
   dataKeyAttr: string
+  searchQuery: string
   virtualizer: Virtualizer<HTMLDivElement, Element>
   focusRequest: VirtualFocusRequest
   setFocusRequest: Dispatch<SetStateAction<VirtualFocusRequest>>
@@ -122,6 +140,7 @@ export function useVirtualRowKeyboardNav({
   rowKeys,
   keyIndexMap,
   dataKeyAttr,
+  searchQuery,
   virtualizer,
   focusRequest,
   setFocusRequest
@@ -139,9 +158,9 @@ export function useVirtualRowKeyboardNav({
     }
   }, [containerRef, dataKeyAttr, focusRequest])
 
-  const navRef = useRef({ rowKeys, keyIndexMap, virtualizer })
-  useEffect(() => {
-    navRef.current = { rowKeys, keyIndexMap, virtualizer }
+  const navRef = useRef({ rowKeys, keyIndexMap, searchQuery, virtualizer })
+  useLayoutEffect(() => {
+    navRef.current = { rowKeys, keyIndexMap, searchQuery, virtualizer }
   })
 
   const findKeyTarget = useCallback((): HTMLElement | null => {
@@ -156,7 +175,16 @@ export function useVirtualRowKeyboardNav({
     if (!targetEl) return undefined
 
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented) return
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.key === 'Process' ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey
+      ) {
+        return
+      }
       if (
         event.key !== 'ArrowDown' &&
         event.key !== 'ArrowUp' &&
@@ -166,8 +194,20 @@ export function useVirtualRowKeyboardNav({
         return
       }
       if (ownsArrowKeys(event.target)) return
+      if (
+        event.key === 'ArrowDown' &&
+        event.target instanceof HTMLElement &&
+        event.target.closest('[aria-haspopup="menu"]')
+      ) {
+        return
+      }
 
-      const { rowKeys: keys, keyIndexMap: indexByKey, virtualizer: v } = navRef.current
+      const {
+        rowKeys: keys,
+        keyIndexMap: indexByKey,
+        searchQuery: currentQuery,
+        virtualizer: v
+      } = navRef.current
       if (keys.length === 0) return
 
       event.preventDefault()
@@ -196,8 +236,12 @@ export function useVirtualRowKeyboardNav({
       const targetKey = keys[nextPos]
       if (!targetKey) return
 
-      v.scrollToIndex(nextPos, { align: 'auto' })
-      setFocusRequest((prev) => ({ key: targetKey, seq: prev.seq + 1 }))
+      if (nextPos === 0) {
+        v.scrollToOffset(0)
+      } else {
+        v.scrollToIndex(nextPos, { align: 'auto' })
+      }
+      setFocusRequest((prev) => ({ query: currentQuery, key: targetKey, seq: prev.seq + 1 }))
     }
 
     targetEl.addEventListener('keydown', handleKeyDown, true)
