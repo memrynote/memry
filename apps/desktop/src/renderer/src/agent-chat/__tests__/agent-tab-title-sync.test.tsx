@@ -5,7 +5,7 @@ const mockUseAgentOptional = vi.hoisted(() => vi.fn())
 const mockUpdateTabTitle = vi.hoisted(() => vi.fn())
 
 vi.mock('../agent-context', () => ({
-  useAgentOptional: mockUseAgentOptional
+  useAgentMetaOptional: () => mockUseAgentOptional()?.state ?? null
 }))
 
 vi.mock('@/contexts/tabs', () => ({

@@ -21,7 +21,11 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { commands } from '../../../../generated/bindings'
-import { useAgentOptional } from '../agent-context'
+import {
+  useAgentActionsOptional,
+  useAgentApprovalsOptional,
+  type AgentActionsContextValue
+} from '../agent-context'
 import { editedArgsWithCandidate } from '../approval-args'
 import type { PendingToolApproval } from '../agent-context.reducer'
 import { ApprovalActions } from './approval-actions'
@@ -152,11 +156,11 @@ export function humanizeToolName(name: string, args: unknown): string {
 }
 
 function InlineDiffApproval({
-  agent,
+  approveTool,
   pending,
   toolLabel
 }: {
-  agent: NonNullable<ReturnType<typeof useAgentOptional>>
+  approveTool: AgentActionsContextValue['approveTool']
   pending: PendingToolApproval
   toolLabel: string
 }): React.JSX.Element {
@@ -186,7 +190,7 @@ function InlineDiffApproval({
   }, [pending.conversationId, pending.toolCallId, t])
 
   function deny(): void {
-    void agent.approveTool({
+    void approveTool({
       conversationId: pending.conversationId,
       toolCallId: pending.toolCallId,
       decision: { kind: 'deny' }
@@ -194,7 +198,7 @@ function InlineDiffApproval({
   }
 
   function applyOriginal(): void {
-    void agent.approveTool({
+    void approveTool({
       conversationId: pending.conversationId,
       toolCallId: pending.toolCallId,
       decision: { kind: 'allow' }
@@ -202,7 +206,7 @@ function InlineDiffApproval({
   }
 
   function applyEdited(): void {
-    void agent.approveTool({
+    void approveTool({
       conversationId: pending.conversationId,
       toolCallId: pending.toolCallId,
       decision: {
@@ -213,7 +217,7 @@ function InlineDiffApproval({
   }
 
   function allowAlways(scope: AlwaysAllowScope): void {
-    void agent.approveTool({
+    void approveTool({
       conversationId: pending.conversationId,
       toolCallId: pending.toolCallId,
       decision: { kind: 'allow_always', scope }
@@ -269,10 +273,9 @@ function InlineDiffApproval({
 
 export function ToolCallMessage({ message }: { message: Message }): React.JSX.Element | null {
   const { t } = useT('common')
-  const agent = useAgentOptional()
-  const pending = agent?.state.pendingApprovals.find(
-    (approval) => approval.toolCallId === message.toolCallId
-  )
+  const actions = useAgentActionsOptional()
+  const pendingApprovals = useAgentApprovalsOptional()
+  const pending = pendingApprovals?.find((approval) => approval.toolCallId === message.toolCallId)
   const [editing, setEditing] = useState(false)
   const [edited, setEdited] = useState('')
   const [parseError, setParseError] = useState<string | null>(null)
@@ -308,9 +311,9 @@ export function ToolCallMessage({ message }: { message: Message }): React.JSX.El
   }
 
   async function respond(decision: ApproveToolDecision): Promise<void> {
-    if (!agent || !pending) return
+    if (!actions || !pending) return
     setParseError(null)
-    await agent.approveTool({
+    await actions.approveTool({
       conversationId: pending.conversationId,
       toolCallId: pending.toolCallId,
       decision
@@ -337,18 +340,18 @@ export function ToolCallMessage({ message }: { message: Message }): React.JSX.El
         <ToolText value={message.content.data.tool} />
         <ToolInput input={message.content.data.args} label={t('agentChat.toolCall.parameters')} />
         <ToolOutput errorText={errorText} output={message.content.data.output} />
-        {agent && pending?.reviewTarget && (
+        {actions && pending?.reviewTarget && (
           <InPageReviewPointer
             key={pending.toolCallId}
-            agent={agent}
+            approveTool={actions.approveTool}
             pending={pending}
             target={pending.reviewTarget}
           />
         )}
-        {agent && pending?.requiresDiff && !pending.reviewTarget && (
+        {actions && pending?.requiresDiff && !pending.reviewTarget && (
           <InlineDiffApproval
             key={pending.toolCallId}
-            agent={agent}
+            approveTool={actions.approveTool}
             pending={pending}
             toolLabel={toolLabel}
           />

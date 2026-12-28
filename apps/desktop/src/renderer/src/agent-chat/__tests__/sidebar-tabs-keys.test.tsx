@@ -7,7 +7,11 @@ const mockUseAISettingsContext = vi.hoisted(() =>
   vi.fn(() => ({ enabled: true, isLoading: false, reload: async () => {} }))
 )
 
-vi.mock('../agent-context', () => ({ useAgentOptional: () => null }))
+vi.mock('../agent-context', () => ({
+  useAgentActionsOptional: () => null,
+  useAgentMetaOptional: () => null,
+  useAgentApprovalsOptional: () => null
+}))
 vi.mock('@/contexts/tabs', () => ({
   useTabs: () => ({ openTab: vi.fn() }),
   useTabActions: () => ({ openTab: vi.fn() })

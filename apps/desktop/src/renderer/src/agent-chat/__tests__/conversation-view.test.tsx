@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from 'vitest'
 const mockUseAgentOptional = vi.hoisted(() => vi.fn())
 
 vi.mock('../agent-context', () => ({
-  useAgentOptional: mockUseAgentOptional
+  useAgentActionsOptional: () => mockUseAgentOptional(),
+  useAgentMetaOptional: () => mockUseAgentOptional()?.state ?? null,
+  useAgentApprovalsOptional: () => mockUseAgentOptional()?.state?.pendingApprovals ?? null,
+  useAgentMessagesOptional: () => mockUseAgentOptional()?.state?.messagesByConversation ?? null
 }))
 
 const mockComposerSend = vi.hoisted(() => vi.fn())

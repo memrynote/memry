@@ -13,7 +13,7 @@ import { useT } from '@memry/i18n/renderer'
 
 import { createLogger } from '@/lib/logger'
 import { commands, type AgentLocalProviderSettings } from '../../../generated/bindings'
-import { useAgentOptional } from './agent-context'
+import { useAgentMetaOptional } from './agent-context'
 import {
   type AgentProvider,
   persistAgentModelPreference,
@@ -59,7 +59,7 @@ export interface ComposerModel {
  */
 export function useComposerModel(conversationId: string | null): ComposerModel {
   const { t } = useT('common')
-  const agent = useAgentOptional()
+  const meta = useAgentMetaOptional()
   const [storedPreference] = useState(readAgentModelPreference)
   const [selectedProvider, setSelectedProvider] = useState<AgentProvider>(
     storedPreference?.provider ?? 'claude_cli'
@@ -86,7 +86,7 @@ export function useComposerModel(conversationId: string | null): ComposerModel {
     storedPreference?.efforts?.local_openai_compatible ?? 'default'
   )
 
-  const conversations = agent?.state.conversations
+  const conversations = meta?.conversations
   const activeConversation = conversationId ? conversations?.[conversationId] : null
   const hasActiveConversation = Boolean(activeConversation)
 
@@ -125,7 +125,7 @@ export function useComposerModel(conversationId: string | null): ComposerModel {
     }
   }
 
-  const backendStatuses = agent?.state.backendStatuses
+  const backendStatuses = meta?.backendStatuses
   const {
     claude: claudeAvailable,
     codex: codexAvailable,

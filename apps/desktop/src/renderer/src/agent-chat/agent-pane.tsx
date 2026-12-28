@@ -1,14 +1,15 @@
 import { useT } from '@memry/i18n/renderer'
 
-import { useAgentOptional } from './agent-context'
+import { useAgentActionsOptional, useAgentMetaOptional } from './agent-context'
 import { ConversationView } from './conversation-view'
 import { Enablement } from './enablement'
 
 export function AgentPane(): React.JSX.Element {
   const { t } = useT('common')
-  const agent = useAgentOptional()
+  const meta = useAgentMetaOptional()
+  const actions = useAgentActionsOptional()
 
-  if (!agent) {
+  if (!meta || !actions) {
     return (
       <section
         className="flex h-full min-h-0 flex-col bg-background"
@@ -22,13 +23,11 @@ export function AgentPane(): React.JSX.Element {
     )
   }
 
-  const { state } = agent
-
   // Only block the pane on the disclosure state — that decides enablement vs.
   // conversation. Backend detection (backendStatuses) populates asynchronously
   // and the composer tolerates a null value, so it must not gate the whole pane
   // (otherwise a slow/failed backend probe leaves it stuck on "Loading…").
-  if (state.disclosureAccepted === null) {
+  if (meta.disclosureAccepted === null) {
     return (
       <div className="flex h-full items-start p-5 text-sm text-muted-foreground">
         {t('agentChat.loading')}
@@ -36,11 +35,11 @@ export function AgentPane(): React.JSX.Element {
     )
   }
 
-  if (!state.disclosureAccepted) {
-    return <Enablement onAccept={agent.acceptDisclosure} />
+  if (!meta.disclosureAccepted) {
+    return <Enablement onAccept={actions.acceptDisclosure} />
   }
 
-  return <ConversationView conversationId={state.activeConversationId} />
+  return <ConversationView conversationId={meta.activeConversationId} />
 }
 
 export default AgentPane
