@@ -270,6 +270,48 @@ object MemryIcons {
     val duplicate: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_duplicate)
 
+    val repeat: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_repeat)
+
+    val archive: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_archive)
+
+    val unarchive: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_unarchive)
+
+    val subdirectoryArrowRight: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_subdirectory_arrow_right)
+
+    val indentIncrease: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_format_indent_increase)
+
+    val indentDecrease: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_format_indent_decrease)
+
+    val link: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_link)
+
+    val sunny: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_wb_sunny)
+
+    val eventBusy: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_event_busy)
+
+    val eventUpcoming: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_event_upcoming)
+
+    val sparkles: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_auto_awesome)
+
+    val dragHandle: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_drag_indicator)
+
+    val keyboardTab: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_keyboard_tab)
+
+    val undo: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_undo)
+
     @Composable
     fun emojiCategory(id: String): ImageVector = when (id) {
         "people" -> emojiPeople

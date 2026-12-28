@@ -5,6 +5,9 @@ import android.app.Application
 import android.content.Context
 import android.os.Bundle
 import android.os.UserManager
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.memrynote.app.BuildConfig
@@ -96,6 +99,17 @@ class AppGraph(
 
     val paths: StoragePaths by lazy { StoragePaths(appContext) }
     val prefs: DevicePrefs by lazy { DevicePrefs.create(paths, scope) }
+    val tasksPrefs: DataStore<Preferences> by lazy {
+        val parentJob = scope.coroutineContext[kotlinx.coroutines.Job]
+        PreferenceDataStoreFactory.create(
+            scope = CoroutineScope(SupervisorJob(parentJob) + ioDispatcher),
+            produceFile = {
+                val file = paths.dataStore("tasks.preferences_pb")
+                file.parentFile?.mkdirs()
+                file
+            }
+        )
+    }
     val telemetry: Telemetry by lazy {
         Telemetry(
             store = TelemetryQueueStore.inPaths(paths),
