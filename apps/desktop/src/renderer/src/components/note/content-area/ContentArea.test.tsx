@@ -1,4 +1,7 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { taskKeys } from '@/features/tasks/task-cache-patch'
+import { useTasksOptional } from '@/contexts/tasks'
 import { renderWithProviders as render } from '@tests/utils/render'
 import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -385,7 +388,9 @@ vi.mock('@/hooks/use-sidebar-navigation', () => ({
 }))
 
 vi.mock('@/contexts/tasks', () => ({
-  useTasksOptional: vi.fn(() => ({ projects: [] }))
+  useTasksOptional: vi.fn(() => ({ projects: [] })),
+  useTaskProjectsOptional: vi.fn(() => ({ projects: [] })),
+  useTaskProjectDefinitionsOptional: vi.fn(() => [])
 }))
 
 vi.mock('@/lib/url-metadata', () => ({
@@ -3835,5 +3840,65 @@ describe('ContentArea', () => {
       ])
     )
     expect(contentAreaMocks.toastError).not.toHaveBeenCalled()
+  })
+
+  it('resolves projects from query cache during checkbox conversion without subscribing to TasksContext', async () => {
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(taskKeys.projects(), [
+      {
+        id: 'cached-project',
+        name: 'Cached Project',
+        description: '',
+        icon: 'folder',
+        color: '#3b82f6',
+        statuses: [],
+        isDefault: true,
+        isArchived: false,
+        createdAt: new Date(1),
+        taskCount: 0
+      }
+    ])
+    vi.mocked(useTasksOptional).mockClear()
+    contentAreaMocks.tasksService.listProjects.mockClear()
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ContentArea noteId="note-1" initialContent="- [ ] cached checklist" />
+      </QueryClientProvider>
+    )
+
+    // ContentArea must not subscribe to TasksContext on render.
+    expect(useTasksOptional).not.toHaveBeenCalled()
+
+    fireEvent.contextMenu(screen.getByText('checklist target'))
+    await waitFor(() =>
+      expect(contentAreaMocks.tasksService.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          projectId: 'cached-project'
+        })
+      )
+    )
+    expect(contentAreaMocks.tasksService.listProjects).not.toHaveBeenCalled()
+  })
+
+  it('falls back to tasksService.listProjects when project cache is empty', async () => {
+    const queryClient = new QueryClient()
+    contentAreaMocks.tasksService.listProjects.mockClear()
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ContentArea noteId="note-1" initialContent="- [ ] uncached checklist" />
+      </QueryClientProvider>
+    )
+
+    fireEvent.contextMenu(screen.getByText('checklist target'))
+    await waitFor(() =>
+      expect(contentAreaMocks.tasksService.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          projectId: 'project-1'
+        })
+      )
+    )
+    expect(contentAreaMocks.tasksService.listProjects).toHaveBeenCalledTimes(1)
   })
 })

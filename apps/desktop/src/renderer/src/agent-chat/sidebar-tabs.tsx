@@ -5,7 +5,7 @@ import type { Conversation } from '@memry/contracts/ipc-agent'
 
 import { useAISettingsContext } from '@/contexts/ai-settings-context'
 import { useDayPanel } from '@/contexts/day-panel-context'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -220,7 +220,7 @@ type AgentState = NonNullable<ReturnType<typeof useAgentOptional>>
 
 /** Opens the panel's active conversation as a tab and closes the panel. */
 function useOpenActiveConversationInTab(agent: AgentState | null): (() => void) | null {
-  const { openTab } = useTabs()
+  const { openTab } = useTabActions()
   const { close } = useDayPanel()
   const activeConversationId = agent?.state.activeConversationId
   const activeConversation =

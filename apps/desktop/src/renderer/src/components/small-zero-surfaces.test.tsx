@@ -92,7 +92,8 @@ vi.mock('@/contexts/day-panel-context', () => ({
 
 vi.mock('@/contexts/tabs', () => ({
   useTabGroup: () => mocks.tabGroup,
-  useTabs: () => ({ dispatch: mocks.dispatch })
+  useTabs: () => ({ dispatch: mocks.dispatch }),
+  useTabActions: () => ({ dispatch: mocks.dispatch })
 }))
 
 vi.mock('@/components/tabs', () => ({

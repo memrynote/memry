@@ -65,7 +65,7 @@ import { useTabActions } from '@/contexts/tabs'
 import { useSettingsModal } from '@/contexts/settings-modal-context'
 import { notesService } from '@/services/notes-service'
 import { canvasService, type CanvasSummary } from '@/services/canvas-service'
-import { useTasksOptional } from '@/contexts/tasks'
+import { useTaskProjectsOptional } from '@/contexts/tasks'
 import { useAuth } from '@/contexts/auth-context'
 import { SyncStatus } from '@/components/sync/sync-status'
 import { useInboxBadgeCount } from '@/hooks/use-inbox'
@@ -109,9 +109,13 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   viewCounts: Record<string, number>
 }
 
-export function AppSidebar({ currentPage, viewCounts, ...props }: AppSidebarProps) {
+export const AppSidebar = React.memo(function AppSidebar({
+  currentPage,
+  viewCounts,
+  ...props
+}: AppSidebarProps) {
   return <AppSidebarInner currentPage={currentPage} viewCounts={viewCounts} {...props} />
-}
+})
 
 /**
  * Inner sidebar component that has access to the drill-down context.
@@ -319,10 +323,11 @@ function AppSidebarInner({ currentPage: _currentPage, viewCounts, ...props }: Ap
     }
   }, [handleCanvasOpen])
 
-  // Active (non-archived) projects, sourced from the same TasksProvider context
-  // the Tasks page reads from. Nullable accessor so the sidebar still renders
+  // Active (non-archived) projects, sourced from the projects-only slice of
+  // TasksProvider so task mutations that leave project metadata/counts intact do
+  // not re-render the sidebar. Nullable accessor so the sidebar still renders
   // if it's ever mounted outside a TasksProvider (see app-sidebar.test.tsx).
-  const tasksContext = useTasksOptional()
+  const tasksContext = useTaskProjectsOptional()
   const activeProjects = useMemo(() => {
     const active = (tasksContext?.projects ?? []).filter((project) => !project.isArchived)
     // The context already hands these over in stored-position order, so the

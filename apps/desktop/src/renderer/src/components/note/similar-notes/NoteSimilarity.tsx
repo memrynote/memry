@@ -11,7 +11,7 @@ import { toast } from 'sonner'
 import type { SimilarNoteItem } from '@memry/contracts/notes-api'
 import { useT } from '@memry/i18n/renderer'
 import { createWikiLinkInlineContent } from '@/components/note/content-area/wiki-link'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { useFeatureFlags } from '@/hooks/use-feature-flags'
 import { useSimilarNotes } from '@/hooks/use-note-similarity'
 import { extractErrorMessage } from '@/lib/ipc-error'
@@ -46,7 +46,7 @@ function appendWikiLink(editor: AppendableEditor, title: string): boolean {
 }
 
 /** Opens a tab, honouring the page's reuse-tab preference. */
-type OpenTab = (tab: Parameters<ReturnType<typeof useTabs>['openTab']>[0]) => void
+type OpenTab = (tab: Parameters<ReturnType<typeof useTabActions>['openTab']>[0]) => void
 
 export function NoteSimilarNotes({
   noteId,
@@ -67,7 +67,7 @@ export function NoteSimilarNotes({
   const { t } = useT('notes')
   const notes = useSimilarNotes(noteId)
   const { flags } = useFeatureFlags()
-  const { openTab } = useTabs()
+  const { openTab } = useTabActions()
 
   const handleLink = useCallback(
     (similar: SimilarNoteItem) => {

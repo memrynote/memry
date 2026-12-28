@@ -49,7 +49,7 @@ import { isUnwrittenJournalDay, useRelationNavigation } from '@/hooks/use-relati
 import { useJournalRelationRevision } from '@/hooks/use-journal-relation-revision'
 import { ObjectAvatar, TagGlyph } from '@/features/tag-fields/object-avatar'
 import { useOptionalObjectIdentity } from '@/features/tag-fields/use-optional-object-identity'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { useTasksOptional } from '@/contexts/tasks'
 import { ProjectIcon } from '@/components/tasks/project-icon'
 import type { Project } from '@/data/tasks-data'
@@ -961,7 +961,7 @@ export const ProjectCell = memo(function ProjectCell({
   value: unknown
   className?: string
 }): React.JSX.Element {
-  const { openTab } = useTabs()
+  const { openTab } = useTabActions()
   const projects = useTasksOptional()?.projects ?? EMPTY_PROJECTS
 
   const names = useMemo(() => toProjectNames(value), [value])

@@ -27,7 +27,8 @@ vi.mock('sonner', () => ({
 }))
 
 vi.mock('@/contexts/tabs', () => ({
-  useTabs: () => ({ openTab: mocks.openTab })
+  useTabs: () => ({ openTab: mocks.openTab }),
+  useTabActions: () => ({ openTab: mocks.openTab })
 }))
 
 vi.mock('@/services/inbox-service', () => ({

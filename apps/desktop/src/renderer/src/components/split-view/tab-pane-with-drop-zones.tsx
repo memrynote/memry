@@ -5,7 +5,7 @@
 
 import { useState } from 'react'
 import { useDndMonitor } from '@dnd-kit/core'
-import { useTabGroup, useTabs } from '@/contexts/tabs'
+import { useTabActions, useTabGroup } from '@/contexts/tabs'
 import { useDayPanel } from '@/contexts/day-panel-context'
 import { TabBarWithDrag } from '@/components/tabs'
 import { TabContent } from './tab-content'
@@ -45,7 +45,7 @@ export const TabPaneWithDropZones = ({
   inTitleRow = true,
   className
 }: TabPaneWithDropZonesProps): React.JSX.Element | null => {
-  const { dispatch } = useTabs()
+  const { dispatch } = useTabActions()
   const group = useTabGroup(groupId)
   const {
     isOpen: isDayPanelOpen,

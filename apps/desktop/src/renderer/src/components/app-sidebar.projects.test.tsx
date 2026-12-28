@@ -192,6 +192,10 @@ vi.mock('@/contexts/tasks', () => ({
   useTasksOptional: () => ({
     projects: mocks.projects,
     updateProject: mocks.updateProject
+  }),
+  useTaskProjectsOptional: () => ({
+    projects: mocks.projects,
+    updateProject: mocks.updateProject
   })
 }))
 

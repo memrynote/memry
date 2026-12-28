@@ -33,7 +33,10 @@ vi.mock('@/hooks/use-project', () => ({
 }))
 vi.mock('@/hooks/use-notes-query', () => ({ useNoteTagsQuery: () => ({ tags: [] }) }))
 vi.mock('@/contexts/tasks', () => ({ useTasksOptional: () => ({ projects: [] }) }))
-vi.mock('@/contexts/tabs', () => ({ useTabs: () => ({ openTab: vi.fn() }) }))
+vi.mock('@/contexts/tabs', () => ({
+  useTabs: () => ({ openTab: vi.fn() }),
+  useTabActions: () => ({ openTab: vi.fn() })
+}))
 vi.mock('@/hooks/use-sidebar-navigation', () => ({
   useSidebarNavigation: () => ({ openSidebarItem: vi.fn() })
 }))

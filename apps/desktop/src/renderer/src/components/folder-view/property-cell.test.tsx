@@ -69,7 +69,8 @@ vi.mock('@/services/properties-service', () => ({
 // RelationCell and ProjectCell chips navigate by opening a tab, which reads the
 // tabs context. There is no TabsProvider in these tests.
 vi.mock('@/contexts/tabs', () => ({
-  useTabs: () => ({ openTab: mocks.openTab })
+  useTabs: () => ({ openTab: mocks.openTab }),
+  useTabActions: () => ({ openTab: mocks.openTab })
 }))
 
 // ProjectCell resolves names against the live project list from the tasks

@@ -47,6 +47,7 @@ vi.mock('@/contexts/day-panel-context', () => ({
 
 vi.mock('@/contexts/tabs', () => ({
   useTabs: () => ({ openTab: tabs.openTab }),
+  useTabActions: () => ({ openTab: tabs.openTab }),
   useActiveTab: () => tabs.activeTab
 }))
 

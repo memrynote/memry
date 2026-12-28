@@ -48,6 +48,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => ({
 
 vi.mock('@/contexts/tabs', () => ({
   useTabs: () => ({ openTab: mocks.openTab }),
+  useTabActions: () => ({ openTab: mocks.openTab }),
   useTabActionsOptional: () => null
 }))
 

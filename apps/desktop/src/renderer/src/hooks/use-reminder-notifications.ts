@@ -12,7 +12,7 @@
 import { createElement, useEffect, useCallback, useRef } from 'react'
 import { createLogger } from '@/lib/logger'
 import { toast } from 'sonner'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { useT } from '@memry/i18n/renderer'
 import { useSnoozeReminder } from '@/hooks/use-reminders'
 import { buildReminderTargetTab } from '@/lib/open-reminder-target'
@@ -71,7 +71,7 @@ function formatCalendarAlertTiming(
  * Should be used once at the app level.
  */
 export function useReminderNotifications(): void {
-  const { openTab } = useTabs()
+  const { openTab } = useTabActions()
   const { t } = useT('common')
   // The reminder target fallbacks live in the inbox namespace, beside the other
   // reminder strings the detail panel and the reminder list already use.

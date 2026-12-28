@@ -38,7 +38,7 @@ import {
 import { FileText, Plus, MoreHorizontal, Pencil, Copy, Trash2, Lock } from '@/lib/icons'
 import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { useTemplates } from '@/hooks/use-templates'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { useSettingsModal } from '@/contexts/settings-modal-context'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
@@ -88,7 +88,7 @@ export function TemplatesSettings() {
   const { t } = useT('settings')
   const { t: tCommon } = useT('common')
   const { templates, isLoading, deleteTemplate, duplicateTemplate } = useTemplates()
-  const { openTab } = useTabs()
+  const { openTab } = useTabActions()
   const { close: closeSettings } = useSettingsModal()
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
   const [duplicateName, setDuplicateName] = useState('')

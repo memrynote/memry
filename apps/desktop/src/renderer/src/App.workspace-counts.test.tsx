@@ -216,6 +216,8 @@ vi.mock('@/features/tasks/use-task-queries', () => ({
 }))
 
 vi.mock('@/features/tasks/use-task-ui-store', () => ({
+  getSelectedTaskIds: () => new Set<string>(),
+  setSelectedTaskIds: vi.fn(),
   useTaskUiStore: () => ({ selectedTaskIds: new Set<string>(), setSelectedTaskIds: vi.fn() })
 }))
 

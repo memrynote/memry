@@ -50,6 +50,10 @@ vi.mock('@/contexts/tabs', () => ({
   useTabs: () => ({
     openTab: mocks.openTab,
     closeAllTabs: mocks.closeAllTabs
+  }),
+  useTabActions: () => ({
+    openTab: mocks.openTab,
+    closeAllTabs: mocks.closeAllTabs
   })
 }))
 

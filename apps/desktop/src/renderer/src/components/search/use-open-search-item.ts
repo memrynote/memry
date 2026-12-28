@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import type { ContentType, SearchResultItem } from '@memry/contracts/search-api'
 import { getTabIconForFileType } from '@memry/shared/file-types'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { FIND_REQUEST_KEY, type FindRequest } from '@/lib/find-request'
 import { trackTelemetry } from '@/lib/telemetry'
 
@@ -16,7 +16,7 @@ export interface OpenableSearchItem {
 
 /** Opens a search hit in the tab its type belongs to. */
 export function useOpenSearchItem(): (item: OpenableSearchItem) => void {
-  const { openTab } = useTabs()
+  const { openTab } = useTabActions()
   return useCallback(
     (item: OpenableSearchItem) => {
       void trackTelemetry('search_result_opened', {

@@ -26,7 +26,7 @@ import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { useTemplates } from '@/hooks/use-templates'
 import { useNoteTagsQuery } from '@/hooks/use-notes-query'
 import { useNoteEditorSettings } from '@/hooks/use-note-editor-settings'
-import { useTabs, useActiveTab } from '@/contexts/tabs'
+import { useTabActions, useActiveTab } from '@/contexts/tabs'
 import { useTemplateDraft, type TemplateDraftFields } from '@/hooks/use-template-draft'
 import {
   addProperty,
@@ -86,7 +86,7 @@ function TemplateEditorSurface({
   const { tags: allAvailableTags } = useNoteTagsQuery()
   const { settings: editorSettings, setToolbarMode } = useNoteEditorSettings()
   const { closeTab, openTab, updateTabTitle, setTabModified, setTabEntity, registerCloseGuard } =
-    useTabs()
+    useTabActions()
   const activeTab = useActiveTab()
   const tabId = ownTabId ?? activeTab?.id
 

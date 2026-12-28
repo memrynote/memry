@@ -99,7 +99,7 @@ import { RESTORE_MAX_MS } from '@/hooks/use-tab-scroll-restore'
 import { useBlockRefScroll } from '@/hooks/use-block-ref-scroll'
 import type { BlockRef } from '@/lib/block-ref'
 import { splitWikiTarget, normalizeHeading } from '@memry/shared/wiki-target'
-import { useTabs, useActiveTab, useIsTabActive } from '@/contexts/tabs'
+import { useTabActions, useActiveTab, useIsTabActive } from '@/contexts/tabs'
 import { useTabIdentity } from '@/contexts/tabs/tab-identity'
 import { useOpenPage, useOpenTarget } from '@/hooks/use-open-target'
 import { useNoteDeleteGuard } from '@/components/note/content-area/portal-flows/use-note-delete-guard'
@@ -357,7 +357,8 @@ export function NotePage({ noteId }: NotePageProps) {
   } = useNoteLinksQuery(noteId ?? null)
   const { tasks: linkedTasks, isLoading: linkedTasksLoading } = useTasksLinkedToNote(noteId ?? null)
   const { tags: allAvailableTags } = useNoteTagsQuery()
-  const { openTab, setTabDeleted, updateTabTitleByEntityId, closeTab, saveTabState } = useTabs()
+  const { openTab, setTabDeleted, updateTabTitleByEntityId, closeTab, saveTabState } =
+    useTabActions()
   const openTaskDetail = useOpenTaskDetail()
   const activeTab = useActiveTab()
   const { openSidebarItem } = useSidebarNavigation()

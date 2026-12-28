@@ -194,7 +194,8 @@ vi.mock('@/components/ui/picker', () => ({
 // TasksProvider context used elsewhere (@/contexts/tasks), via the nullable
 // accessor so the sidebar still renders when no TasksProvider is mounted.
 vi.mock('@/contexts/tasks', () => ({
-  useTasksOptional: () => ({ projects: mocks.projects })
+  useTasksOptional: () => ({ projects: mocks.projects }),
+  useTaskProjectsOptional: () => ({ projects: mocks.projects })
 }))
 
 // Heavy child (drag-and-drop, edit/archive/delete affordances) — this test only

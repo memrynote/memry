@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { createLogger } from '@/lib/logger'
 import { DEMO_RELEASE_NOTES_HTML } from './demo-release-notes'
 
@@ -15,7 +15,7 @@ export { DEMO_RELEASE_NOTES_HTML } from './demo-release-notes'
  * the helper there.
  */
 export function ReleaseNotesDevTrigger(): null {
-  const { openTab } = useTabs()
+  const { openTab } = useTabActions()
 
   useEffect(() => {
     if (!import.meta.env.DEV) return undefined

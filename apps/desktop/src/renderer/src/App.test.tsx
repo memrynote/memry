@@ -226,6 +226,8 @@ vi.mock('@/features/tasks/use-task-queries', () => ({
 }))
 
 vi.mock('@/features/tasks/use-task-ui-store', () => ({
+  getSelectedTaskIds: () => new Set(['task-1']),
+  setSelectedTaskIds: (...args: unknown[]) => updateSelectedTaskIds(...args),
   useTaskUiStore: () => ({
     selectedTaskIds: new Set(['task-1']),
     setSelectedTaskIds: updateSelectedTaskIds

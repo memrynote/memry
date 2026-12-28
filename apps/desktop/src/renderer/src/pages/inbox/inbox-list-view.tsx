@@ -5,7 +5,7 @@ import { Check, Loader2, AlertCircle } from '@/lib/icons'
 import { useQueryClient } from '@tanstack/react-query'
 import { useT } from '@memry/i18n/renderer'
 
-import { useTabs } from '@/contexts/tabs'
+import { useTabActions } from '@/contexts/tabs'
 import { useTabViewState } from '@/hooks/use-tab-view-state'
 import { useTabScrollRestore } from '@/hooks/use-tab-scroll-restore'
 import { useResolvedEntityId } from '@/hooks/use-resolved-entity-id'
@@ -76,7 +76,7 @@ export function InboxListView({
 }: InboxListViewProps): React.JSX.Element {
   const { t } = useT('inbox')
   const queryClient = useQueryClient()
-  const { openTab } = useTabs()
+  const { openTab } = useTabActions()
   const { enabled: aiEnabled } = useAISettingsContext()
 
   const densityConfig = DENSITY_CONFIG[density]
