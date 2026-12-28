@@ -137,6 +137,14 @@ The S09 editor architecture spike outcome is `undecided`: Candidate A (`BasicTex
 - Detailed note row previews (`NoteRowDetail` / `NoteInlineLabel`) render inline marks, literal `[[Note]]` / `[[Note|alias]]`, and `#tag` tints without attaching clickable link annotations, so tapping anywhere on a row opens the note.
 - Never log note titles, IDs, folder paths, or raw exception messages; use literal strings with `LogDetail.Count` or `LogDetail.Code`.
 
+## Note page
+
+- `NotePageStore` (`features/notes/page/`) owns note reads, body pulls, binary file reads (`NoteFileView`), attachment bindings, and cover resolution; `NotePageActions` owns note-page mutations (`rename`, `move`, `duplicate`, `delete`, `toggleFavorite`, `toggleFullWidth`, `setIcon`) on the vault/store `CoroutineScope`.
+- Opening a note calls `store.open()` and `store.refreshFromRemote()` on appear and on every `syncPasses`, pulling both windowed-out bodies and body-only peer edits through `VaultFilling.fetchNoteBody`, and reloads on `bodyLanded`, `attachmentLanded`, and `firstSyncLanded`. Cold process-death restores directly onto `NoteRoute` without `NotesRootScreen` composed first.
+- Opening a note is explicit for attachment downloads (`AttachmentDownload.openedPath` maps cellular to `Reachable.WIFI` while keeping offline `Reachable.OFFLINE`). Unbound attachments ask `fetchNoteManifests`, deferred images stay in the waiting state ("Not downloaded yet") instead of failing, and shared-folder covers provisionally rebind across sync passes.
+- `NotePageSlots` (`title`, `metadata`, `belowBody`, `afterBody`, `renderers`, `layout`, `textSlot`, `rowDecorator`, `inlineTransform`, and menu groups) is the single extension surface for Steps 17–33 so later features plug in without rewiring `NotePageScreen`.
+- `DefaultNoteBodyLayout` keys every rendered block row by `"b:<block.id>"` when unique (falling back to `"i:<index>"`) with `contentType = block.kind`, keeping `LazyColumn` scroll offsets and focus pinning stable when blocks are inserted above.
+
 ## Large screens
 
 Layouts are phone layouts. Tablets, foldables and split screen get the phone layout at whatever size the window has (ADR 0002, decision 2).

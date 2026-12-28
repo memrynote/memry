@@ -155,4 +155,6 @@ object Tokens {
     }
 
     object Journal : TokensJournal()
+
+    object Cover : CoverTokens()
 }

@@ -46,6 +46,7 @@ import com.memrynote.app.seams.KeystoreProbe
 import com.memrynote.app.seams.KeystoreSecretBox
 import com.memrynote.app.seams.KeystoreSecureStore
 import com.memrynote.app.seams.OkHttpTransport
+import com.memrynote.app.seams.OkHttpWebFetch
 import com.memrynote.app.seams.PathReachability
 import com.memrynote.app.seams.ProcessExchangeHold
 import com.memrynote.app.seams.QrCodeScanner
@@ -54,6 +55,7 @@ import com.memrynote.app.seams.SecretFiles
 import com.memrynote.app.seams.StoragePaths
 import com.memrynote.app.seams.SystemFileAttributes
 import com.memrynote.app.seams.VaultFiles
+import com.memrynote.app.seams.WebFetching
 import com.memrynote.core.RuntimeHost
 import com.memrynote.core.Vault
 import com.memrynote.core.VaultSummary
@@ -168,6 +170,7 @@ class AppGraph(
             exchangeHold = exchangeHold
         )
     }
+    val webFetch: WebFetching by lazy { OkHttpWebFetch() }
     val keyConfirmation: AccountKeyConfirmationStore by lazy { AccountKeyConfirmationStore(prefs) }
     val cameraPermission: CameraPermission by lazy {
         CameraPermission(

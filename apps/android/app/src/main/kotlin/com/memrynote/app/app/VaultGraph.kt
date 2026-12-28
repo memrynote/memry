@@ -18,7 +18,10 @@ import com.memrynote.app.features.notes.NotesReading
 import com.memrynote.app.features.notes.NotesTelemetry
 import com.memrynote.app.features.notes.NotesWriting
 import com.memrynote.app.features.notes.TagAdmin
+import com.memrynote.app.features.notes.blocks.AttachmentIntegrityCache
 import com.memrynote.app.features.notes.observeNotesSyncSignals
+import com.memrynote.app.features.notes.page.NotePageSlots
+import com.memrynote.app.features.notes.page.SearchFindRequests
 import com.memrynote.app.features.notes.registerNotesFeature
 import com.memrynote.app.features.notes.registerNotesNavigatorDestinations
 import com.memrynote.app.features.settings.AttachmentDownload
@@ -31,6 +34,7 @@ import com.memrynote.app.features.sync.VaultFilling
 import com.memrynote.app.features.sync.VaultSignals
 import com.memrynote.app.features.sync.VaultSyncScheduler
 import com.memrynote.app.features.sync.VaultWorkScheduler
+import com.memrynote.app.seams.VaultFiles
 import com.memrynote.core.AppPhase
 import com.memrynote.core.Reachable
 import com.memrynote.core.Vault
@@ -196,6 +200,15 @@ class VaultGraph(
     val notesTelemetry: NotesTelemetry by lazy {
         NotesTelemetry(telemetry = app.telemetry)
     }
+
+    val imagesDirectory: File
+        get() = File(directory, VaultFiles.IMAGES_DIRECTORY_NAME)
+
+    val attachmentIntegrityCache: AttachmentIntegrityCache = AttachmentIntegrityCache()
+
+    val searchFindRequests: SearchFindRequests = SearchFindRequests()
+
+    val notePageSlots: NotePageSlots = NotePageSlots()
 
     val notesBrowseStore: NotesBrowseStore by lazy {
         NotesBrowseStore(

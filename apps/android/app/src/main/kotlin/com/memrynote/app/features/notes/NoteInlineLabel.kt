@@ -2,14 +2,18 @@ package com.memrynote.app.features.notes
 
 import com.memrynote.core.InlineRun
 import java.net.IDN
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.time.format.FormatStyle
+import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 data class WikiLiteralMatch(val range: IntRange, val target: String, val label: String)
@@ -47,12 +51,26 @@ object HashTagMatcher {
     }
 }
 
+data class DateMentionStrings(
+    val fallback: String = "Date",
+    val today: String = "Today",
+    val tomorrow: String = "Tomorrow",
+    val yesterday: String = "Yesterday",
+    val thisWeekday: (String) -> String = { "This $it" },
+    val nextWeekday: (String) -> String = { "Next $it" },
+    val lastWeekday: (String) -> String = { "Last $it" }
+) {
+    companion object {
+        val Default: DateMentionStrings = DateMentionStrings()
+    }
+}
+
 object NoteInlineLabel {
     private const val REMINDER_ALARM = "\u23F0\uFE0E"
     private const val CHECKBOX_CHECKED = "\u2611"
     private const val CHECKBOX_UNCHECKED = "\u2610"
     private const val ASCII_MAX = 0x7F
-    private const val ISO_DATE_PREFIX_LEN = 10
+    private const val ISO_DATE_LENGTH = 10
     private val HOST_CHARS = Regex("""^[^\s/?#@:%\\\[\]]+$""")
     private val DATE_FULL_FORMAT = DateTimeFormatter.ofPattern("d MMM, yyyy", Locale.ROOT)
 
@@ -60,7 +78,8 @@ object NoteInlineLabel {
         run: InlineRun,
         now: Instant = Instant.now(),
         zoneId: ZoneId = ZoneId.systemDefault(),
-        locale: Locale = Locale.getDefault()
+        locale: Locale = Locale.getDefault(),
+        dateStrings: DateMentionStrings = DateMentionStrings.Default
     ): String {
         if (run.text.isNotEmpty()) return run.text
         return when {
@@ -72,29 +91,81 @@ object NoteInlineLabel {
             "linkMention" in run.marks -> linkMentionText(run)
 
             "dateMention" in run.marks -> {
-                val base = dateMentionText(run, now, zoneId, locale)
+                val base = dateMentionText(run, now, zoneId, locale, dateStrings)
                 "@$base" + if (isReminding(run)) " $REMINDER_ALARM" else ""
             }
 
-            "hashTag" in run.marks -> nonEmpty(run.markAttrs["hashTag.tag"])?.let { "#$it" }
-                ?: nonEmpty(run.target)?.let { "#$it" }.orEmpty()
+            "hashTag" in run.marks -> run.markAttrs["hashTag.tag"]?.takeIf { it.isNotEmpty() }?.let { "#$it" }
+                ?: run.target?.takeIf { it.isNotEmpty() }?.let { "#$it" }.orEmpty()
 
             else -> ""
         }
     }
 
+    fun dateMentionText(
+        run: InlineRun,
+        now: Instant = Instant.now(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
+        strings: DateMentionStrings = DateMentionStrings.Default
+    ): String {
+        val iso =
+            run.markAttrs["dateMention.dateISO"]?.takeIf { it.isNotEmpty() }
+                ?: run.target?.takeIf { it.isNotEmpty() }
+        val instant = iso?.let(::parseIsoInstant) ?: return strings.fallback
+        val day = instant.atZone(zoneId).toLocalDate()
+        val full = run.markAttrs["dateMention.dateFormat"] == "full"
+        val base =
+            if (full) {
+                formatAbsoluteDate(day, locale)
+            } else {
+                formatRelativeDay(day, now.atZone(zoneId).toLocalDate(), locale, strings)
+            }
+        return if (run.markAttrs["dateMention.hasTime"] == "true") {
+            val time =
+                instant.atZone(zoneId).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))
+            "$base $time"
+        } else {
+            base
+        }
+    }
+
+    private fun formatAbsoluteDate(day: LocalDate, locale: Locale): String =
+        day.format(DATE_FULL_FORMAT.withLocale(locale))
+
+    private fun formatRelativeDay(
+        day: LocalDate,
+        today: LocalDate,
+        locale: Locale,
+        strings: DateMentionStrings
+    ): String {
+        val days = ChronoUnit.DAYS.between(today, day)
+        val weekday = day.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
+        val dayWeekStart = day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val thisWeekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        return when {
+            days == 0L -> strings.today
+            days == 1L -> strings.tomorrow
+            days == -1L -> strings.yesterday
+            dayWeekStart == thisWeekStart -> if (days >= 2L) strings.thisWeekday(weekday) else weekday
+            dayWeekStart == thisWeekStart.plusWeeks(1) -> strings.nextWeekday(weekday)
+            dayWeekStart == thisWeekStart.minusWeeks(1) -> strings.lastWeekday(weekday)
+            else -> formatAbsoluteDate(day, locale)
+        }
+    }
+
     private fun wikiLinkText(run: InlineRun): String = (
-        nonEmpty(run.markAttrs["wikiLink.alias"])
-            ?: nonEmpty(run.markAttrs["wikiLink.target"])
-            ?: nonEmpty(run.target)
+        run.markAttrs["wikiLink.alias"]?.takeIf { it.isNotEmpty() }
+            ?: run.markAttrs["wikiLink.target"]?.takeIf { it.isNotEmpty() }
+            ?: run.target?.takeIf { it.isNotEmpty() }
         ).orEmpty()
 
     private fun linkMentionText(run: InlineRun): String = (
-        nonEmpty(run.markAttrs["linkMention.title"])
-            ?: nonEmpty(run.markAttrs["linkMention.siteName"])
-            ?: nonEmpty(run.markAttrs["linkMention.domain"])?.let(::displayHost)
-            ?: nonEmpty(run.markAttrs["linkMention.url"])
-            ?: nonEmpty(run.target)
+        run.markAttrs["linkMention.title"]?.takeIf { it.isNotEmpty() }
+            ?: run.markAttrs["linkMention.siteName"]?.takeIf { it.isNotEmpty() }
+            ?: run.markAttrs["linkMention.domain"]?.takeIf { it.isNotEmpty() }?.let(::displayHost)
+            ?: run.markAttrs["linkMention.url"]?.takeIf { it.isNotEmpty() }
+            ?: run.target?.takeIf { it.isNotEmpty() }
         ).orEmpty()
 
     fun isReminding(run: InlineRun): Boolean {
@@ -133,47 +204,22 @@ object NoteInlineLabel {
         null
     }
 
-    private fun dateMentionText(run: InlineRun, now: Instant, zoneId: ZoneId, locale: Locale): String {
-        val iso = nonEmpty(run.markAttrs["dateMention.dateISO"]) ?: nonEmpty(run.target)
-        val parsed = iso?.let { parseDateOrInstant(it, zoneId) } ?: return "Date"
-        val day = parsed.first
-        val full = run.markAttrs["dateMention.dateFormat"] == "full"
-        val base =
-            if (full) {
-                day.format(DATE_FULL_FORMAT.withLocale(locale))
-            } else {
-                val today = now.atZone(zoneId).toLocalDate()
-                when (ChronoUnit.DAYS.between(today, day)) {
-                    0L -> "Today"
-                    1L -> "Tomorrow"
-                    -1L -> "Yesterday"
-                    else -> day.format(DATE_FULL_FORMAT.withLocale(locale))
-                }
+    internal fun parseIsoInstant(raw: String): Instant? {
+        val offsetInstant =
+            try {
+                OffsetDateTime.parse(raw).toInstant()
+            } catch (_: DateTimeParseException) {
+                null
             }
-        val instant = parsed.second
-        return if (run.markAttrs["dateMention.hasTime"] == "true" && instant != null) {
-            val time =
-                instant.atZone(zoneId).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))
-            "$base $time"
-        } else {
-            base
-        }
+        return offsetInstant
+            ?: if (raw.length == ISO_DATE_LENGTH) {
+                try {
+                    LocalDate.parse(raw).atStartOfDay(ZoneOffset.UTC).toInstant()
+                } catch (_: DateTimeParseException) {
+                    null
+                }
+            } else {
+                null
+            }
     }
-
-    private fun parseDateOrInstant(raw: String, zoneId: ZoneId): Pair<LocalDate, Instant?>? {
-        try {
-            val odt = OffsetDateTime.parse(raw)
-            val inst = odt.toInstant()
-            return inst.atZone(zoneId).toLocalDate() to inst
-        } catch (_: DateTimeParseException) {
-            // Try local date below.
-        }
-        return try {
-            LocalDate.parse(raw.take(ISO_DATE_PREFIX_LEN)) to null
-        } catch (_: DateTimeParseException) {
-            null
-        }
-    }
-
-    private fun nonEmpty(value: String?): String? = value?.takeIf { it.isNotEmpty() }
 }

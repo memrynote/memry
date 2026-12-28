@@ -56,6 +56,16 @@ class NotesTelemetry(
         )
     }
 
+    fun noteOpened() {
+        telemetry?.track(
+            name = TelemetryEventName.NOTE_OPENED,
+            surface = TelemetrySurface.NOTES,
+            action = "opened",
+            objectType = "note",
+            result = TelemetryResult.SUCCESS
+        )
+    }
+
     fun noteCreated() {
         telemetry?.track(
             name = TelemetryEventName.NOTE_CREATED,

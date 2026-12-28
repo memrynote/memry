@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memrynote.app.core.UserFacingError
 import com.memrynote.app.design.ErrorNotice
+import com.memrynote.app.design.LocalWebFetch
 import com.memrynote.app.design.Tokens
 import com.memrynote.app.design.calmSpec
 
@@ -30,7 +31,10 @@ fun AppRoot(graph: AppGraph) {
         graph.authStartup.begin()
     }
     val secureStoreNotice by graph.shell.secureStoreNotice.collectAsStateWithLifecycle()
-    CompositionLocalProvider(LocalLaunchSnapshot provides graph.launchSnapshot) {
+    CompositionLocalProvider(
+        LocalLaunchSnapshot provides graph.launchSnapshot,
+        LocalWebFetch provides graph.webFetch
+    ) {
         AppRootFrame(secureStoreNotice = secureStoreNotice) {
             AppContent(
                 flow = graph.appFlow,
