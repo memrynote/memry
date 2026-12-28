@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { commands } from '../../../../../generated/bindings'
 import * as Y from 'yjs'
 import { getDefaultReactSlashMenuItems } from '@blocknote/react'
+import { AIExtension } from '@blocknote/xl-ai'
 import {
   parseCriticMarkup,
   readCriticMarkupMarksFromYDoc,
@@ -535,7 +536,7 @@ import type * as ScanTaskIntents from './scan-task-intents'
 import { markTaskRemovalsHandled } from './task-removal'
 import { useYjsCollaboration } from '@/sync/use-yjs-collaboration'
 import { useAuthOptional } from '@/contexts/auth-context'
-import { useEditorSync } from './hooks'
+import { useBlockNoteSetup, useEditorSync } from './hooks'
 import { useCriticMarkupReview } from '../review/use-critic-markup-review'
 
 function createBlock(id: string, overrides: Record<string, unknown> = {}) {
@@ -2677,6 +2678,18 @@ describe('ContentArea', () => {
     expect(
       plugins.some((p: { spec?: { key?: unknown } }) => p?.spec?.key === WIKI_LINK_EDIT_PLUGIN_KEY)
     ).toBe(true)
+  })
+
+  it('leaves AIExtension registration to useBlockNoteSetup instead of baking it into editor construction', () => {
+    render(<ContentArea noteId="note-1" />)
+
+    // Baking AIExtension into `useCreateBlockNote({ extensions })` causes
+    // Tiptap's `createView` to resurrect `blocknote-ai-plugin$` on StrictMode /
+    // `<Activity>` remount after `useBlockNoteSetup`'s cleanup calls
+    // `unregisterExtension('ai')`, crashing ProseMirror with a duplicate keyed
+    // plugin error. Only `aiSuggestionMarksExtension` belongs at construction.
+    expect(AIExtension).not.toHaveBeenCalled()
+    expect(useBlockNoteSetup).toHaveBeenLastCalledWith(expect.objectContaining({ aiEnabled: true }))
   })
 
   it('offers a "link to note" slash item that hands over to the [[ menu', async () => {
