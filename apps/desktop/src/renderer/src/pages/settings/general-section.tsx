@@ -22,6 +22,7 @@ import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { useTelemetrySettings } from '@/hooks/use-telemetry-settings'
 import { useReportIncident } from '@/components/diagnostics/incident-report-provider'
 import { OcrLanguagesRow } from './ocr-languages-row'
+import { DefaultNoteFolderPicker } from './default-note-folder-picker'
 import { ReminderNotificationsGroup } from './reminder-notifications-group'
 import { StickySettingsGroup } from './sticky-settings-group'
 import { useVault } from '@/hooks/use-vault'
@@ -38,9 +39,6 @@ import {
 } from '@/components/settings/settings-primitives'
 
 type SettingsT = ReturnType<typeof useT>['t']
-
-// Radix Select reserves '' so the vault root needs a sentinel value.
-const ROOT_FOLDER_VALUE = '__root__'
 
 export function GeneralSettings() {
   const { t, i18n } = useT('settings')
@@ -126,8 +124,7 @@ export function GeneralSettings() {
   )
 
   const handleDefaultNoteFolderChange = useCallback(
-    (value: string) => {
-      const defaultNoteFolder = value === ROOT_FOLDER_VALUE ? '' : value
+    (defaultNoteFolder: string) => {
       if (config && defaultNoteFolder !== config.defaultNoteFolder) {
         void updateConfig({ defaultNoteFolder })
       }
@@ -267,11 +264,6 @@ export function GeneralSettings() {
             : tCommon('update.installing.titleUnknownVersion')
   const updateDescription = getUpdateDescription(updateState, updaterError, t, i18n.language)
   const defaultNoteFolder = config?.defaultNoteFolder ?? ''
-  const folderOptions = folders.some((folder) => folder.path === defaultNoteFolder)
-    ? folders
-    : defaultNoteFolder
-      ? [{ path: defaultNoteFolder }, ...folders]
-      : folders
   const updateActionLabel = getUpdateActionLabel(updateState, t)
   const isUpdateActionDisabled =
     updaterLoading || updateState.status === 'checking' || updateState.status === 'downloading'
@@ -436,28 +428,12 @@ export function GeneralSettings() {
           label={t('general.fileCreation.defaultNoteFolder.label')}
           description={t('general.fileCreation.defaultNoteFolder.description')}
         >
-          <Select
-            value={defaultNoteFolder || ROOT_FOLDER_VALUE}
-            onValueChange={handleDefaultNoteFolderChange}
+          <DefaultNoteFolderPicker
+            value={defaultNoteFolder}
+            folders={folders}
             disabled={!config}
-          >
-            <SelectTrigger
-              aria-label={t('general.fileCreation.defaultNoteFolder.label')}
-              className={`${COMPACT_SELECT} max-w-56 font-mono`}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="end" className="max-h-60 overflow-y-auto">
-              <SelectItem value={ROOT_FOLDER_VALUE} className="font-mono text-xs/4">
-                {t('general.fileCreation.defaultNoteFolder.root')}
-              </SelectItem>
-              {folderOptions.map((folder) => (
-                <SelectItem key={folder.path} value={folder.path} className="font-mono text-xs/4">
-                  /{folder.path}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            onSelect={handleDefaultNoteFolderChange}
+          />
         </SettingRow>
 
         <SettingRow label={t('general.fileCreation.createInSelectedFolder.label')}>
