@@ -173,7 +173,7 @@ const createPushDb = (
       // oxlint-disable-next-line typescript/only-throw-error -- the test deliberately throws a non-Error to exercise the handler's fallback
       if (options.writeError) throw options.writeError
       if (isCursorReservation(stmt.sql)) return answerCursorReservation(stmt.binds)
-      return { success: true, results: [] }
+      return { success: true, results: [], meta: { changes: 1 } }
     })
   })
 
@@ -2773,7 +2773,7 @@ describe('concurrent same-item pushes (torn blob regression)', () => {
         return statements.map((stmt) =>
           isCursorReservation(stmt.sql)
             ? answerCursorReservation(stmt.binds)
-            : { success: true, results: [] }
+            : { success: true, results: [], meta: { changes: 1 } }
         )
       })
       return { prepare, batch }
@@ -3034,7 +3034,7 @@ describe('processRecordPushBatch committedItems', () => {
     const head = upsert.binds.slice(0, 11)
     // After the cursor: signer, signature, state vector, clock, created,
     // updated, deleted, platform, version, committed ms, delete attestation.
-    const tail = upsert.binds.slice(-11)
+    const tail = upsert.binds.slice(13, 24)
     const row = {
       item_type: head[3],
       item_id: head[4],
