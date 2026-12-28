@@ -55,8 +55,16 @@ overrides:
   express-rate-limit: '>=8.2.2'
   'minimatch@<4': 3.1.5
   'minimatch@>=5 <6': 5.1.9
-  'minimatch@>=9 <10': 9.0.9
-  'minimatch@>=10': 10.2.5
+  # glob 13 bundles minimatch; updating only its lockfile edge leaves the old copy in use.
+  '@wdio/config@9.32.0>glob': 14.0.8
+  '@vercel/nft@1.5.0>glob': 14.0.8
+  'react-email@6.1.5>glob': 14.0.8
+  'archiver@8.0.0>readdir-glob': 4.0.1
+  # These Python builders only use the named match() export, retained in v11.
+  '@vercel/python-analysis@0.11.0>minimatch': 11.0.10
+  '@vercel/python-analysis@0.11.1>minimatch': 11.0.10
+  'glob@14.0.8>minimatch': 11.0.10
+  'readdir-glob@4.0.1>minimatch': 11.0.10
   undici: '>=7.28.0 <8'
   flatted: '>=3.4.2'
   lodash: '>=4.18.1'
