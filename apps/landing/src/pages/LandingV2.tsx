@@ -1,12 +1,14 @@
 import '@/v2/v2.css'
 
-import { useState } from 'react'
+import { useRef } from 'react'
+import { motion } from 'motion/react'
 import { Helmet } from 'react-helmet-async'
 import { scrollToLandingTarget } from '@/lib/smooth-scroll'
 import type { DemoSceneId } from '@/v2/types'
 import { useV2Theme, V2_GOOGLE_FONTS_HREF } from '@/v2/lib/use-v2-theme'
 import { V2Nav } from '@/v2/components/V2Nav'
-import { V2Hero } from '@/v2/components/V2Hero'
+import { HERO_EDGE, V2Hero, type V2HeroHandle } from '@/v2/hero/V2Hero'
+import { useRoomClose } from '@/v2/hero/use-room-close'
 import { V2Manifesto } from '@/v2/components/V2Manifesto'
 import { V2CaptureSection } from '@/v2/components/V2CaptureSection'
 import { V2TriageSection } from '@/v2/components/V2TriageSection'
@@ -23,17 +25,12 @@ import { V2Footer } from '@/v2/components/V2Footer'
 
 export function LandingV2Page() {
   const { theme, toggleTheme } = useV2Theme()
-  const [activeScene, setActiveScene] = useState<DemoSceneId>('notes')
-  const [demoSelectionTick, setDemoSelectionTick] = useState(0)
-
-  const handleSelectScene = (scene: DemoSceneId) => {
-    setActiveScene(scene)
-  }
+  const heroRef = useRef<V2HeroHandle>(null)
+  const { room, bar } = useRoomClose(HERO_EDGE)
 
   const handleJumpToDemo = (scene: DemoSceneId) => {
-    setActiveScene(scene)
-    setDemoSelectionTick((prev) => prev + 1)
-    scrollToLandingTarget('#v2-hero-demo', { offset: -76 })
+    heroRef.current?.show(scene)
+    scrollToLandingTarget('top', { offset: 0 })
   }
 
   return (
@@ -58,17 +55,14 @@ export function LandingV2Page() {
           Skip to content
         </a>
 
-        <V2Nav theme={theme} onToggleTheme={toggleTheme} />
+        <V2Nav theme={theme} onToggleTheme={toggleTheme} barStyle={bar} />
 
         <div id="v2-content" tabIndex={-1} className="focus:outline-none">
-          <div className="mx-auto w-full max-w-[1176px] sm:px-6">
-            <V2Hero
-              theme={theme}
-              activeScene={activeScene}
-              onSelectScene={handleSelectScene}
-              demoSelectionTick={demoSelectionTick}
-            />
+          <motion.div style={room} className="origin-bottom overflow-hidden">
+            <V2Hero ref={heroRef} theme={theme} />
+          </motion.div>
 
+          <div className="mx-auto w-full max-w-[1176px] sm:px-6">
             <div className="v2-lines [container-type:inline-size] flex w-full flex-col">
               <V2Manifesto />
               <V2CaptureSection onJumpToDemo={handleJumpToDemo} />

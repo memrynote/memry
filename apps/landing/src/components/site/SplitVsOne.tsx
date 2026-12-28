@@ -1,4 +1,4 @@
-import type { ComponentType, CSSProperties } from 'react'
+import type { ComponentType } from 'react'
 import { motion } from 'motion/react'
 import { Link } from 'react-router'
 import {
@@ -12,12 +12,7 @@ import {
 import { Mascot } from '@/components/ui/mascot'
 import { MemoMascot } from '@/components/ui/memo-mascot'
 import { HomeSection } from '@/components/site/primitives'
-import { cn } from '@/lib/utils'
-
-// CSS custom properties are valid style keys that CSSProperties does not list.
-function cssVars(vars: Record<`--${string}`, string>): CSSProperties {
-  return vars
-}
+import { cn, cssVars } from '@/lib/utils'
 
 const EASE = [0.16, 1, 0.3, 1] as const
 

@@ -11,10 +11,8 @@ import {
 import {
   AGENT_THREADS,
   CAPTURE_CARDS,
-  DEMO_TABS,
   GRAPH_EDGES,
   GRAPH_NODES,
-  HERO_ROTATING_WORDS,
   IMPORT_WHEEL_APPS,
   PRICING_PLANS,
   V2_FAQ_ITEMS
@@ -23,32 +21,6 @@ import {
 describe('landing v2 data and wiring invariants', () => {
   it('references only image assets that exist in apps/landing/public', () => {
     const publicDir = new URL('../../../public', import.meta.url)
-
-    for (const item of HERO_ROTATING_WORDS) {
-      const assetPath = new URL(`.${item.iconSrc}`, `${publicDir.href}/`)
-      assert.ok(existsSync(assetPath), `Missing hero icon asset: ${item.iconSrc}`)
-      const darkAssetPath = new URL(`.${item.darkIconSrc}`, `${publicDir.href}/`)
-      assert.ok(existsSync(darkAssetPath), `Missing dark hero icon asset: ${item.darkIconSrc}`)
-    }
-
-    for (const tab of DEMO_TABS) {
-      const lightPath = new URL(`.${tab.lightSrc}`, `${publicDir.href}/`)
-      assert.ok(existsSync(lightPath), `Missing light hero screenshot: ${tab.lightSrc}`)
-      const darkPath = new URL(`.${tab.darkSrc}`, `${publicDir.href}/`)
-      assert.ok(existsSync(darkPath), `Missing dark hero screenshot: ${tab.darkSrc}`)
-      if (tab.companion) {
-        const compLight = new URL(`.${tab.companion.lightSrc}`, `${publicDir.href}/`)
-        assert.ok(
-          existsSync(compLight),
-          `Missing light companion screenshot: ${tab.companion.lightSrc}`
-        )
-        const compDark = new URL(`.${tab.companion.darkSrc}`, `${publicDir.href}/`)
-        assert.ok(
-          existsSync(compDark),
-          `Missing dark companion screenshot: ${tab.companion.darkSrc}`
-        )
-      }
-    }
 
     for (const app of IMPORT_WHEEL_APPS) {
       const assetPath = new URL(`.${app.logoSrc}`, `${publicDir.href}/`)
@@ -88,7 +60,6 @@ describe('landing v2 data and wiring invariants', () => {
   })
 
   it('keeps core v2 collections populated and unique', () => {
-    assert.equal(DEMO_TABS.length, 8)
     assert.equal(CAPTURE_CARDS.length, 6)
     assert.equal(PRICING_PLANS.length, 4)
     assert.equal(V2_FAQ_ITEMS.length, 8)

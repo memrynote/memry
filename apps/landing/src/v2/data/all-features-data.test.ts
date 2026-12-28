@@ -94,10 +94,9 @@ describe('all-features A-Z catalog invariants', () => {
     assert.equal(empty.length, 0)
   })
 
-  it('keeps /features standalone in App.tsx and entry-server.tsx and linked from v2 Discover product CTAs', () => {
+  it('keeps /features standalone in App.tsx and entry-server.tsx and linked from the v2 Discover product CTA', () => {
     const appSource = readFileSync(new URL('../../App.tsx', import.meta.url), 'utf8')
     const serverSource = readFileSync(new URL('../../entry-server.tsx', import.meta.url), 'utf8')
-    const heroSource = readFileSync(new URL('../components/V2Hero.tsx', import.meta.url), 'utf8')
     const closingSource = readFileSync(
       new URL('../components/V2ClosingSections.tsx', import.meta.url),
       'utf8'
@@ -106,7 +105,6 @@ describe('all-features A-Z catalog invariants', () => {
     assert.equal(isStandaloneRoute('/features'), true)
     assert.match(appSource, /isStandaloneRoute\(/)
     assert.match(serverSource, /isStandaloneRoute\(/)
-    assert.match(heroSource, /to="\/features"[\s\S]*?Discover product/)
     assert.match(
       closingSource,
       /discover:\s*\{\s*to:\s*['"]\/features['"],\s*label:\s*['"]Discover product['"]\s*\}/

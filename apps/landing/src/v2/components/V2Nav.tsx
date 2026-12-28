@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
+import { motion, type MotionStyle } from 'motion/react'
 import { GitHubLink } from '@/components/layout/SocialLinks'
 import { useDetectedOS } from '@/lib/download'
 import { scrollToLandingTarget } from '@/lib/smooth-scroll'
@@ -9,7 +10,16 @@ import { OSBrandGlyph } from './V2DownloadSplitButton'
 import { MemryMark } from './V2Primitives'
 import { V2NavLinks } from './V2NavLinks'
 
-export function V2Nav({ theme, onToggleTheme }: { theme: V2Theme; onToggleTheme: () => void }) {
+export function V2Nav({
+  theme,
+  onToggleTheme,
+  barStyle
+}: {
+  theme: V2Theme
+  onToggleTheme: () => void
+  /** Lets a full-bleed hero move the bar's edges; without it the bar keeps the page column. */
+  barStyle?: MotionStyle
+}) {
   const { pathname } = useLocation()
   const isV2Home = pathname === '/v2'
   const os = useDetectedOS()
@@ -47,7 +57,7 @@ export function V2Nav({ theme, onToggleTheme }: { theme: V2Theme; onToggleTheme:
       ref={headerRef}
       className="sticky top-0 z-50 w-full border-b border-[var(--v2-rule)] before:absolute before:inset-0 before:-z-10 before:bg-[color-mix(in_oklab,var(--v2-paper)_80%,transparent)] before:backdrop-blur-xl before:backdrop-saturate-150"
     >
-      <div className="mx-auto w-full max-w-[1176px] sm:px-6">
+      <motion.div style={barStyle} className="mx-auto w-full max-w-[1176px] sm:px-6">
         <div className="flex h-12 items-center justify-between gap-3 px-4 sm:gap-4 sm:px-6">
           <Link
             to="/v2"
@@ -144,7 +154,7 @@ export function V2Nav({ theme, onToggleTheme }: { theme: V2Theme; onToggleTheme:
             </button>
           </div>
         </div>
-      </div>
+      </motion.div>
 
       {menuOpen && (
         <nav

@@ -2,149 +2,16 @@ import type {
   AgentThreadSpec,
   CalendarSource,
   CaptureCardSpec,
-  DemoTabSpec,
   FaqEntry,
   FeatureModuleSpec,
   GraphEdge,
   GraphNode,
-  HeroWord,
   ImportAppSpec,
   PlanDayId,
   PricingPlanSpec,
   ScheduledEvent,
   UnscheduledTask
 } from '../types'
-
-export const HERO_ROTATING_WORDS: readonly HeroWord[] = [
-  {
-    id: 'notes',
-    word: 'notes,',
-    iconSrc: '/mascots/notes.webp',
-    darkIconSrc: '/mascots/notes-dark.webp',
-    iconAlt: 'Notes icon'
-  },
-  {
-    id: 'inbox',
-    word: 'inbox,',
-    iconSrc: '/mascots/inbox.webp',
-    darkIconSrc: '/mascots/inbox-dark.webp',
-    iconAlt: 'Inbox icon'
-  },
-  {
-    id: 'tasks',
-    word: 'tasks,',
-    iconSrc: '/mascots/tasks.webp',
-    darkIconSrc: '/mascots/tasks-dark.webp',
-    iconAlt: 'Tasks icon'
-  },
-  {
-    id: 'journal',
-    word: 'journal,',
-    iconSrc: '/mascots/journal.webp',
-    darkIconSrc: '/mascots/journal-dark.webp',
-    iconAlt: 'Journal icon'
-  },
-  {
-    id: 'calendar',
-    word: 'calendar,',
-    iconSrc: '/mascots/calendar.webp',
-    darkIconSrc: '/mascots/calendar-dark.webp',
-    iconAlt: 'Calendar icon'
-  }
-] as const
-
-export const DEMO_TABS: readonly DemoTabSpec[] = [
-  {
-    id: 'notes',
-    label: 'Notes',
-    lightSrc: '/hero-v2/light/notes.webp',
-    darkSrc: '/hero-v2/dark/notes.webp',
-    alt: 'MemryNote Notes editor showing a cover photo, tags, wiki-links, callout, and itinerary table in Markdown',
-    companion: {
-      kind: 'ipad',
-      side: 'end',
-      lightSrc: '/hero-v2/ipad/light/notes.webp',
-      darkSrc: '/hero-v2/ipad/dark/notes.webp',
-      alt: 'MemryNote iPad landscape split view showing collections, tags, and Lisbon Notes with cover photo and callout'
-    }
-  },
-  {
-    id: 'inbox',
-    label: 'Inbox',
-    lightSrc: '/hero-v2/light/inbox.webp',
-    darkSrc: '/hero-v2/dark/inbox.webp',
-    alt: 'MemryNote Inbox with voice memos, links, images, PDFs, and an open audio waveform player with local transcription',
-    companion: {
-      kind: 'iphone',
-      side: 'end',
-      lightSrc: '/hero-v2/iphone/light/inbox.webp',
-      darkSrc: '/hero-v2/iphone/dark/inbox.webp',
-      alt: 'MemryNote iPhone Inbox showing voice memos, links, clips, and PDFs ready to file'
-    }
-  },
-  {
-    id: 'tasks',
-    label: 'Tasks',
-    lightSrc: '/hero-v2/light/tasks.webp',
-    darkSrc: '/hero-v2/dark/tasks.webp',
-    alt: 'MemryNote Tasks view organized by overdue, today, and upcoming with an open task drawer and sub-issues',
-    companion: {
-      kind: 'iphone',
-      side: 'end',
-      lightSrc: '/hero-v2/iphone/light/tasks.webp',
-      darkSrc: '/hero-v2/iphone/dark/tasks.webp',
-      alt: 'MemryNote iPhone Tasks list showing overdue, today, project badges, priorities, and subtasks'
-    }
-  },
-  {
-    id: 'journal',
-    label: 'Journal',
-    lightSrc: '/hero-v2/light/journal.webp',
-    darkSrc: '/hero-v2/dark/journal.webp',
-    alt: 'MemryNote Daily Journal with wiki-links, embedded 30-day sleep chart, and right day panel calendar',
-    companion: {
-      kind: 'iphone',
-      side: 'end',
-      lightSrc: '/hero-v2/iphone/light/journal.webp',
-      darkSrc: '/hero-v2/iphone/dark/journal.webp',
-      alt: 'MemryNote iPhone daily journal for Wednesday, December 23 synced with desktop'
-    }
-  },
-  {
-    id: 'calendar',
-    label: 'Calendar',
-    lightSrc: '/hero-v2/light/calendar.webp',
-    darkSrc: '/hero-v2/dark/calendar.webp',
-    alt: 'MemryNote Calendar week view combining multi-day events, daytime schedule blocks, and due tasks'
-  },
-  {
-    id: 'home',
-    label: 'Home',
-    lightSrc: '/hero-v2/light/home.webp',
-    darkSrc: '/hero-v2/dark/home.webp',
-    alt: 'MemryNote Home dashboard with today tasks, calendar agenda, sleep trend chart, and live inbox widgets',
-    companion: {
-      kind: 'iphone',
-      lightSrc: '/hero-v2/iphone/light/home.webp',
-      darkSrc: '/hero-v2/iphone/dark/home.webp',
-      alt: 'MemryNote iPhone calendar and daily agenda view synced with the same vault'
-    }
-  },
-  {
-    id: 'canvas',
-    label: 'Canvas',
-    lightSrc: '/hero-v2/light/canvas.webp',
-    darkSrc: '/hero-v2/dark/canvas.webp',
-    alt: 'MemryNote spatial Canvas whiteboard combining photos, live note and task cards, calendar events, and connectors'
-  },
-  {
-    id: 'agent',
-    label: 'Agent',
-    lightSrc: '/hero-v2/light/agent.webp',
-    darkSrc: '/hero-v2/dark/agent.webp',
-    alt: 'MemryNote Agent running vault MCP tools and proposing an inline note diff awaiting approval'
-  }
-] as const
 
 export const CAPTURE_CARDS: readonly CaptureCardSpec[] = [
   { id: 'link', kind: 'link', label: 'Link', age: '19m', folder: 'Recipes' },

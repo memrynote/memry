@@ -553,94 +553,6 @@ html[data-v2-theme='dark'] .v2-root {
   }
 }
 
-/* Item 1: Holographic foil badge (slideshow.sh .mc-holo) */
-@keyframes v2-holo-sway {
-  50% {
-    transform: rotate(10deg);
-  }
-}
-
-@layer components {
-  .v2-holo {
-    position: relative;
-    isolation: isolate;
-    display: inline-flex;
-    height: 1.875rem;
-    align-items: center;
-    gap: 0.375rem;
-    overflow: hidden;
-    border-radius: 7px;
-    background: #ddd;
-    padding-inline: 0.75rem;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    line-height: 1;
-    letter-spacing: -0.01em;
-    white-space: nowrap;
-    color: #666;
-    transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-    transition: transform 0.5s var(--v2-ease-spring);
-  }
-}
-
-.v2-holo[data-live='true'] {
-  transition: transform 0.11s linear;
-}
-
-.v2-holo::before {
-  content: '';
-  pointer-events: none;
-  position: absolute;
-  inset: 3px;
-  border: 1px solid #bbb;
-  border-radius: 4.5px;
-}
-
-.v2-holo-foil {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 108%;
-  aspect-ratio: 1;
-  translate: -50% -50%;
-  scale: 1 0.5;
-  mix-blend-mode: overlay;
-  pointer-events: none;
-}
-
-.v2-holo-foil > span {
-  position: absolute;
-  inset: 0;
-  rotate: var(--foil, 0deg);
-  transition: rotate 0.2s ease-out;
-}
-
-.v2-holo-foil > span::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  filter: blur(3px);
-  background: repeating-conic-gradient(
-    from 90deg,
-    #ff3d4442 0deg,
-    #ff800042 10deg,
-    #ffff0042 20deg,
-    #66ff0042 30deg,
-    #122ade42 40deg,
-    #7b12de42 50deg,
-    #6b476b33 60deg,
-    transparent 74deg,
-    #ffffff4d 90deg,
-    transparent 106deg 166deg,
-    #ff3d4442 180deg
-  );
-  animation: 5s infinite v2-holo-sway;
-}
-
-.v2-holo[data-live='true'] .v2-holo-foil > span::before {
-  animation-play-state: paused;
-}
-
 /* Item 8: Rainbow-glow primary button (slideshow.sh animate-rainbow CTA) */
 @keyframes v2-rainbow {
   0% {
@@ -768,25 +680,6 @@ html[data-v2-theme='dark'] .v2-root .v2-btn-rainbow {
     animation-timeline: view();
     animation-range: entry 0% entry 45%;
   }
-}
-
-/* Item 2: Hero active tab media-player timeline progress bar */
-@keyframes v2-progress {
-  0% {
-    transform: scaleX(0);
-  }
-  100% {
-    transform: scaleX(1);
-  }
-}
-
-.v2-tab-progress {
-  position: absolute;
-  inset: auto 0 0 0;
-  height: 2px;
-  background: var(--v2-ink);
-  transform-origin: 0 50%;
-  animation: v2-progress var(--v2-tab-duration, 4000ms) linear forwards;
 }
 
 .v2-hero-grid-top {
@@ -1052,9 +945,7 @@ html[data-v2-theme='dark'] .v2-root .v2-btn-rainbow {
 
   .v2-marquee-track,
   .v2-vmarquee,
-  .v2-holo-foil > span::before,
   .v2-sheen::after,
-  .v2-tab-progress,
   .v2-caret,
   .v2-dim,
   .v2-dim-out,
@@ -1076,8 +967,7 @@ html[data-v2-theme='dark'] .v2-root .v2-btn-rainbow {
 
   .v2-otd-stack .v2-otd-card,
   .v2-chart-bar,
-  .v2-tilt,
-  .v2-holo {
+  .v2-tilt {
     transition: none;
   }
 }

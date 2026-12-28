@@ -1,43 +1,8 @@
-export type DemoSceneId =
-  | 'home'
-  | 'inbox'
-  | 'notes'
-  | 'tasks'
-  | 'journal'
-  | 'calendar'
-  | 'canvas'
-  | 'agent'
+export type DemoSceneId = 'inbox' | 'notes' | 'tasks' | 'journal' | 'calendar' | 'canvas' | 'agent'
 
 export type V2Theme = 'light' | 'dark'
 
 export type TriageTarget = 'note' | 'task' | 'event' | 'reminder'
-
-export type HeroWord = {
-  readonly id: string
-  readonly word: string
-  readonly iconSrc: string
-  readonly darkIconSrc: string
-  readonly iconAlt: string
-}
-
-export type CompanionDeviceKind = 'iphone' | 'ipad'
-
-export type CompanionDeviceSpec = {
-  readonly kind: CompanionDeviceKind
-  readonly side?: 'start' | 'end'
-  readonly lightSrc: string
-  readonly darkSrc: string
-  readonly alt: string
-}
-
-export type DemoTabSpec = {
-  readonly id: DemoSceneId
-  readonly label: string
-  readonly lightSrc: string
-  readonly darkSrc: string
-  readonly alt: string
-  readonly companion?: CompanionDeviceSpec
-}
 
 export type CaptureCardKind = 'link' | 'voice' | 'clip' | 'image' | 'post' | 'pdf'
 
