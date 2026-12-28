@@ -6,9 +6,9 @@ Press ⌘K to search everything: notes, tasks, inbox items, and the text inside 
 
 ## Text inside files
 
-Memry extracts text from attachments so search finds it:
+Memry extracts text from attachments so search finds it — and indexes your PDF highlights and comments (see [[15 PDF annotations]]):
 
-- PDFs with a text layer, like the papers in Research/Papers
+- PDFs with a text layer, like the papers in Research/Papers (try searching for *first-order object* or *transient*)
 - Scanned PDFs with no text layer at all, through OCR: [[In Event of Moon Disaster]] and [[Apollo 1 memo, 1967]]. Try searching for *rest in peace*.
 - Photos of printed pages: [[Strawberry shortcake, 1918]], [[Omit needless words]], and the nutrition label in [[Weekday granola]]
 

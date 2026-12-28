@@ -136,3 +136,5 @@ A portal is one block. Press **Backspace** at the start of its first line to sel
 ## When the source changes
 
 Delete the block a portal shows and the portal says so and offers **Pick another**. Delete a note, or a block other notes show, and Memry asks first: inside a portal you can choose **Hide here instead**. If a portal would show itself, it stops after one level.
+
+Next: [[15 PDF annotations]].

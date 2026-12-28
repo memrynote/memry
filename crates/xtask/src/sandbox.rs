@@ -89,7 +89,7 @@ fn is_missing_or_empty(dir: &Path) -> Result<bool, String> {
 
 /// The generator's count table (`apps/cli/src/sandbox/generate.ts:38-55,72`), in its order, for
 /// what the replay writes.
-fn rows(counts: &SeedCounts) -> [(&'static str, usize); 17] {
+fn rows(counts: &SeedCounts) -> [(&'static str, usize); 18] {
     [
         ("notes", counts.notes),
         ("journal entries", counts.journal_entries),
@@ -108,6 +108,7 @@ fn rows(counts: &SeedCounts) -> [(&'static str, usize); 17] {
         ("task activity", counts.task_activity),
         ("versions", counts.versions),
         ("canvases", counts.canvases),
+        ("pdf highlights", counts.pdf_highlights),
     ]
 }
 

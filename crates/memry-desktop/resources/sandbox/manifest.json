@@ -3,7 +3,7 @@
   "generatedAt": "2026-01-14T12:00:00.000Z",
   "timezone": "UTC",
   "counts": {
-    "notes": 98,
+    "notes": 99,
     "journal entries": 71,
     "files": 4,
     "projects": 4,
@@ -19,6 +19,7 @@
     "tasks with fields": 5,
     "task activity": 19,
     "versions": 3,
-    "canvases": 2
+    "canvases": 2,
+    "pdf highlights": 7
   }
 }

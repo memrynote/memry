@@ -404,7 +404,16 @@
       "version": 1,
       "versionNonce": 10,
       "isDeleted": false,
-      "boundElements": [],
+      "boundElements": [
+        {
+          "type": "arrow",
+          "id": "arrow-paper-hl-first-order"
+        },
+        {
+          "type": "arrow",
+          "id": "arrow-paper-hl-fig4"
+        }
+      ],
       "updated": 0,
       "link": null,
       "locked": false,
@@ -828,6 +837,190 @@
       },
       "endBinding": {
         "elementId": "card-reading-view",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "card-pdfhl-first-order",
+      "type": "rectangle",
+      "x": 1320,
+      "y": 0,
+      "width": 300,
+      "height": 200,
+      "angle": 0,
+      "strokeColor": "#ced4da",
+      "backgroundColor": "#ffffff",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 101,
+      "version": 1,
+      "versionNonce": 101,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "arrow",
+          "id": "arrow-paper-hl-first-order"
+        }
+      ],
+      "updated": 0,
+      "link": null,
+      "locked": false,
+      "customData": {
+        "entityType": "pdf_highlight",
+        "entityId": "pdfhl_02firstOrder",
+        "displayMode": "excerpt"
+      }
+    },
+    {
+      "id": "card-pdfhl-fig4",
+      "type": "rectangle",
+      "x": 1320,
+      "y": 240,
+      "width": 300,
+      "height": 260,
+      "angle": 0,
+      "strokeColor": "#ced4da",
+      "backgroundColor": "#ffffff",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 3
+      },
+      "seed": 102,
+      "version": 1,
+      "versionNonce": 102,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "type": "arrow",
+          "id": "arrow-paper-hl-fig4"
+        }
+      ],
+      "updated": 0,
+      "link": null,
+      "locked": false,
+      "customData": {
+        "entityType": "pdf_highlight",
+        "entityId": "pdfhl_04fig4Area00",
+        "displayMode": "excerpt"
+      }
+    },
+    {
+      "id": "arrow-paper-hl-first-order",
+      "type": "arrow",
+      "x": 1254,
+      "y": 100,
+      "width": 62,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 103,
+      "version": 1,
+      "versionNonce": 103,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 0,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          62,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "card-paper",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "card-pdfhl-first-order",
+        "focus": 0,
+        "gap": 4
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "arrow-paper-hl-fig4",
+      "type": "arrow",
+      "x": 1254,
+      "y": 180,
+      "width": 62,
+      "height": 160,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "roundness": {
+        "type": 2
+      },
+      "seed": 104,
+      "version": 1,
+      "versionNonce": 104,
+      "isDeleted": false,
+      "boundElements": [],
+      "updated": 0,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          62,
+          160
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "card-paper",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "card-pdfhl-fig4",
         "focus": 0,
         "gap": 4
       },

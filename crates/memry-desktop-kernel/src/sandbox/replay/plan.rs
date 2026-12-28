@@ -47,6 +47,7 @@ const ID_PREFIXES: &[&str] = &[
     "filter_",
     "home_",
     "snapshot_",
+    "pdfhl_",
 ];
 const ID_TAIL: usize = 12;
 
