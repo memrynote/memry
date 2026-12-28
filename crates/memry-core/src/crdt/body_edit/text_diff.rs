@@ -66,8 +66,28 @@ const ALIGNMENT_CELL_LIMIT: usize = 1 << 20;
 
 /// The nodes `current` and `wanted` both keep, as index pairs in order.
 fn kept_nodes(current: &[char], wanted: &[char]) -> Vec<(usize, usize)> {
-    if !current.iter().any(is_node) || !wanted.iter().any(is_node) {
+    let cur_nodes: Vec<usize> = current
+        .iter()
+        .enumerate()
+        .filter_map(|(i, c)| is_node(c).then_some(i))
+        .collect();
+    if cur_nodes.is_empty() {
         return Vec::new();
+    }
+    let want_nodes: Vec<usize> = wanted
+        .iter()
+        .enumerate()
+        .filter_map(|(i, c)| is_node(c).then_some(i))
+        .collect();
+    if want_nodes.is_empty() {
+        return Vec::new();
+    }
+    // Every node is `INLINE_NODE_PLACEHOLDER` with weight `min(rows, columns) + 1`,
+    // which strictly exceeds the sum of all non-node character weights. When both
+    // slices contain the same number of nodes, every optimal alignment in `common`
+    // pairs all of them in order, making their positional zip uniquely optimal.
+    if cur_nodes.len() == want_nodes.len() {
+        return cur_nodes.into_iter().zip(want_nodes).collect();
     }
     common(current, wanted)
         .into_iter()
@@ -187,4 +207,105 @@ pub(super) fn rebase(base: &[char], current: &[char], wanted: &[char]) -> Vec<ch
         out.extend_from_slice(text);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dp_kept_nodes(current: &[char], wanted: &[char]) -> Vec<(usize, usize)> {
+        if !current.iter().any(is_node) || !wanted.iter().any(is_node) {
+            return Vec::new();
+        }
+        common(current, wanted)
+            .into_iter()
+            .filter(|&(at, _)| is_node(&current[at]))
+            .collect()
+    }
+
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            let mut x = self.0;
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            self.0 = x;
+            x
+        }
+
+        fn range(&mut self, bound: usize) -> usize {
+            (self.next() as usize) % bound
+        }
+    }
+
+    const ALPHABET: &[char] = &['a', 'b', 'c', 'd', ' ', 'é', '日', '😀'];
+
+    fn random_slice(rng: &mut Rng, len: usize, node_count: usize) -> Vec<char> {
+        let mut out: Vec<char> = (0..len)
+            .map(|_| ALPHABET[rng.range(ALPHABET.len())])
+            .collect();
+        let placed = node_count.min(len);
+        let mut positions: Vec<usize> = (0..len).collect();
+        for i in 0..placed {
+            let pick = i + rng.range(len - i);
+            positions.swap(i, pick);
+            out[positions[i]] = INLINE_NODE_PLACEHOLDER;
+        }
+        out
+    }
+
+    #[test]
+    fn kept_nodes_matches_dp_across_5000_randomized_cases() {
+        let mut rng = Rng(0x5EED_0067_CAFE_BABEu64);
+        // 3,500 equal-node-count cases (exercising the O(N) zip fast path)
+        // plus 1,500 unequal / zero-node cases (exercising the fallback + empty guards).
+        for case in 0..5_000usize {
+            let cur_len = rng.range(80);
+            let want_len = rng.range(80);
+            let (cur_nodes, want_nodes) = if case < 3_500 {
+                let max_k = cur_len.min(want_len).min(12);
+                let k = if max_k == 0 { 0 } else { 1 + rng.range(max_k) };
+                (k, k)
+            } else {
+                let kc = rng.range(cur_len.min(10) + 1);
+                let kw = rng.range(want_len.min(10) + 1);
+                (kc, kw)
+            };
+            let cur = random_slice(&mut rng, cur_len, cur_nodes);
+            let want = random_slice(&mut rng, want_len, want_nodes);
+            assert_eq!(
+                kept_nodes(&cur, &want),
+                dp_kept_nodes(&cur, &want),
+                "case={case} cur={cur:?} want={want:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn kept_nodes_handles_adjacent_edge_and_large_equal_node_blocks() {
+        let n = INLINE_NODE_PLACEHOLDER;
+        for (cur, want) in [
+            (vec![], vec![]),
+            (vec![n], vec![n]),
+            (vec![n, n, n], vec![n, n, n]),
+            (vec!['a', n, 'b', n, 'c'], vec!['x', 'y', n, n, 'z']),
+            (vec![n, 'a', 'b', 'c'], vec!['a', 'b', 'c', n]),
+            (vec![n, n, 'a', 'b'], vec!['a', 'b', n]),
+        ] {
+            assert_eq!(kept_nodes(&cur, &want), dp_kept_nodes(&cur, &want));
+        }
+        // Above ALIGNMENT_CELL_LIMIT (1024 * 1024 = 1M): fast path returns exact positions.
+        let mut big_a = vec!['a'; 1_200];
+        let mut big_b = vec!['b'; 1_300];
+        for (a, b) in [(5, 10), (400, 500), (1_199, 1_299)] {
+            big_a[a] = n;
+            big_b[b] = n;
+        }
+        assert_eq!(
+            kept_nodes(&big_a, &big_b),
+            vec![(5, 10), (400, 500), (1_199, 1_299)]
+        );
+    }
 }

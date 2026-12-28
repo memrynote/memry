@@ -347,13 +347,43 @@ pub fn file_tags_with_dates_of(
 
 /// Note ids in `note_stats` whose `header_tags` carry a tag whose [`fold`]
 /// equals `wanted` (already folded), or a `/` descendant when `descendants` is
-/// true. Uses a byte pre-check on pure-ASCII unescaped JSON rows to skip JSON
-/// parsing for non-matching notes without false negatives.
+/// true. Seeks `note_header_tags` via its covering primary key when `wanted` is
+/// trimmed non-empty and no non-ASCII folds are owed, and falls back to
+/// scanning `note_stats` otherwise.
 pub fn matching_header_note_ids_by_fold(
     index: &Connection,
     wanted: &str,
     descendants: bool,
 ) -> Result<HashSet<String>, StorageError> {
+    if !wanted.is_empty() && wanted.trim() == wanted && !tag_folds::has_index_header_owed(index)? {
+        let mut matched = HashSet::new();
+        if descendants {
+            let (lo, hi) = ascii_prefix_bounds(wanted, b'/');
+            let mut stmt = index
+                .prepare_cached(
+                    "SELECT note_id FROM note_header_tags
+                      WHERE tag_folded = ?1 OR (tag_folded >= ?2 AND tag_folded < ?3)",
+                )
+                .map_err(failed)?;
+            let rows = stmt
+                .query_map(params![wanted, lo, hi], |row| row.get::<_, String>(0))
+                .map_err(failed)?;
+            for row in rows {
+                matched.insert(row.map_err(failed)?);
+            }
+        } else {
+            let mut stmt = index
+                .prepare_cached("SELECT note_id FROM note_header_tags WHERE tag_folded = ?1")
+                .map_err(failed)?;
+            let rows = stmt
+                .query_map(params![wanted], |row| row.get::<_, String>(0))
+                .map_err(failed)?;
+            for row in rows {
+                matched.insert(row.map_err(failed)?);
+            }
+        }
+        return Ok(matched);
+    }
     let ascii_needle = (wanted.is_ascii() && !wanted.is_empty()).then_some(wanted.as_bytes());
     let mut stmt = index
         .prepare_cached("SELECT note_id, header_tags FROM note_stats WHERE header_tags <> '[]'")

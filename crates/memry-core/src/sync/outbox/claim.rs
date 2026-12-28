@@ -304,7 +304,7 @@ pub fn claim_crdt_update_docs(
                     SELECT 1 FROM outbox held
                      WHERE held.op = '{OP_CRDT_UPDATE}'
                        AND held.item_id = o.item_id
-                       AND held.id < o.id
+                       AND +held.id < o.id
                        AND held.next_attempt_at IS NOT NULL
                        AND held.next_attempt_at > ?1
                 )
@@ -339,7 +339,7 @@ pub fn claim_crdt_update_docs(
                     SELECT 1 FROM outbox held
                      WHERE held.op = '{OP_CRDT_UPDATE}'
                        AND held.item_id = outbox.item_id
-                       AND held.id < outbox.id
+                       AND +held.id < outbox.id
                        AND held.next_attempt_at IS NOT NULL
                        AND held.next_attempt_at > ?2
                 )
@@ -385,10 +385,12 @@ pub fn claim_crdt_update_docs(
 /// Every document with a CRDT row queued, for a wave that skips them all.
 pub fn crdt_docs(conn: &Connection) -> Result<Vec<String>, StorageError> {
     let mut statement = conn
-        .prepare("SELECT DISTINCT item_id FROM outbox WHERE op = ?1")
+        .prepare_cached(&format!(
+            "SELECT DISTINCT item_id FROM outbox WHERE op = '{OP_CRDT_UPDATE}'"
+        ))
         .map_err(failed)?;
     let docs = statement
-        .query_map([OP_CRDT_UPDATE], |row| row.get(0))
+        .query_map([], |row| row.get(0))
         .map_err(failed)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
@@ -404,17 +406,17 @@ pub fn crdt_docs(conn: &Connection) -> Result<Vec<String>, StorageError> {
 /// share an `item_id`.
 pub fn crdt_docs_without_delete(conn: &Connection) -> Result<Vec<String>, StorageError> {
     let mut statement = conn
-        .prepare_cached(
+        .prepare_cached(&format!(
             "SELECT DISTINCT body.item_id FROM outbox body
-              WHERE body.op = ?1 AND NOT EXISTS (
+              WHERE body.op = '{OP_CRDT_UPDATE}' AND NOT EXISTS (
                     SELECT 1 FROM outbox gone
                      WHERE gone.item_type IN ('note', 'journal')
                        AND gone.item_id = body.item_id
-                       AND gone.op = ?2)",
-        )
+                       AND gone.op = ?1)"
+        ))
         .map_err(failed)?;
     let docs = statement
-        .query_map(params![OP_CRDT_UPDATE, OP_DELETE], |row| row.get(0))
+        .query_map(params![OP_DELETE], |row| row.get(0))
         .map_err(failed)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
@@ -444,7 +446,7 @@ fn claimable() -> String {
          AND NOT (op = ?2 AND EXISTS (
                SELECT 1 FROM outbox held
                 WHERE held.op = '{OP_CRDT_UPDATE}' AND held.item_id = outbox.item_id
-                  AND held.id < outbox.id AND held.next_attempt_at IS NOT NULL
+                  AND +held.id < outbox.id AND held.next_attempt_at IS NOT NULL
                   AND held.next_attempt_at > ?1))
          AND NOT (op = ?2 AND item_id IN (SELECT value FROM json_each(?4)))
          AND id NOT IN (SELECT value FROM json_each(?6))

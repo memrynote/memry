@@ -562,3 +562,67 @@ fn an_unreadable_features_setting_keeps_the_owed_journal_days() {
     );
     assert!(v.state().journal_pending().unwrap().is_empty());
 }
+
+/// `book_title` reads note metadata without parsing the markdown body, and keeps `read::get`'s
+/// exact fallback behavior: a linked book whose file is missing on disk is skipped cleanly, and
+/// a book with an empty title links as `[[Untitled]]`.
+#[test]
+fn journal_flush_skips_missing_book_file_and_handles_empty_title() {
+    use chrono_tz::UTC;
+    use memry_desktop::readwise::journal_sync::{FlushOptions, flush_journal};
+    use std::collections::{BTreeMap, HashSet};
+
+    let v = journal_vault();
+    let book_note = v.note(1);
+    let abs_path = v.e.vault.join(&book_note.path);
+
+    // Seed one highlight on `DAY` in the highlight index and mark `DAY` pending for book 1.
+    v.add_highlight(13, "Third idea", "2026-10-23T09:00:00.000Z");
+    v.run();
+    assert!(v.day(DAY).is_some());
+
+    // 1. Delete the book's `.md` file while the Readwise link is still `linked`:
+    //    `book_title` must return `None` (matching `read::get`), so flushing a fresh day with
+    //    only that missing book writes no journal entry.
+    let missing_day = "2026-10-24";
+    fs::remove_file(&abs_path).unwrap();
+    let mut pending = BTreeMap::new();
+    pending.insert(
+        missing_day.to_owned(),
+        BTreeMap::from([("1".to_owned(), 1u64)]),
+    );
+    v.state().set_journal_pending(&pending).unwrap();
+    let retry = HashSet::new();
+    let opts = FlushOptions {
+        time_zone: UTC,
+        retry_book_ids: &retry,
+    };
+    flush_journal(&v.library, &v.state(), &opts, &mut || false).unwrap();
+    assert!(
+        v.day(missing_day).is_none(),
+        "missing book file must not write a broken journal entry"
+    );
+
+    // 2. Restore the file and blank the note's title in `data.db`:
+    //    `book_title` returns `Some("")`, which `journal::line` formats as `[[Untitled]]`.
+    fs::write(&abs_path, "---\ntitle: \"\"\n---\nbody\n").unwrap();
+    let data_path = v.e.vault.join(".memry/core/data.db");
+    let conn = rusqlite::Connection::open(&data_path).unwrap();
+    conn.execute(
+        "UPDATE notes SET title = '' WHERE id = ?1",
+        rusqlite::params![book_note.id],
+    )
+    .unwrap();
+    drop(conn);
+
+    let mut pending_day = BTreeMap::new();
+    pending_day.insert(DAY.to_owned(), BTreeMap::from([("1".to_owned(), 1u64)]));
+    v.state().set_journal_pending(&pending_day).unwrap();
+    flush_journal(&v.library, &v.state(), &opts, &mut || false).unwrap();
+    let day = v.day(DAY).expect("journal day written");
+    assert!(
+        day.content.contains("- [[Untitled]]: 1 highlight"),
+        "{}",
+        day.content
+    );
+}

@@ -118,7 +118,9 @@ pub(super) fn memry_events(
     let mut series = match &input.event_zones {
         Some(_) => event_rows(
             conn,
-            &format!("{live} AND start_at < ?1 AND {IS_SERIES}"),
+            &format!(
+                "{live} AND recurrence_rule IS NOT NULL AND recurrence_rule <> '' AND start_at < ?1 AND {IS_SERIES}"
+            ),
             &[&input.end_at],
         )?,
         None => Vec::new(),
