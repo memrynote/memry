@@ -308,7 +308,7 @@ export const PAGE_META: Record<string, PageMeta> = {
     path: '/onenote-alternative'
   },
   upnoteAlternative: {
-    title: 'UpNote alternative — memrynote',
+    title: 'UpNote Alternative for Linked Markdown Notes — memrynote',
     description:
       'An UpNote alternative with plain Markdown files you own, end-to-end encrypted sync, and built-in tasks, calendar, and journal. Open source.',
     path: '/upnote-alternative'
