@@ -13,7 +13,7 @@
 use std::path::{Path, PathBuf};
 
 /// Bump when a cmake option below changes, so every machine and CI cache builds again.
-const BUILD_KEY: &str = "b2";
+const BUILD_KEY: &str = "b3";
 const LEPTONICA: &str = "leptonica-1.87.0";
 const TESSERACT: &str = "tesseract-5.5.2";
 
@@ -129,6 +129,8 @@ fn tesseract(target_os: &str, msvc: bool) {
             .define("WIN32_MT_BUILD", "ON")
             .define("OPENMP_BUILD", "OFF")
             .define("GRAPHICS_DISABLED", "ON")
+            // Keep each OCR line as a Pix instead of requesting PNG from our codec-free Leptonica.
+            .cxxflag("-DTESSERACT_IMAGEDATA_AS_PIX")
             // The legacy engine stays compiled (5.5.2 does not build without it); the app reads
             // with OEM 1 (LSTM only).
             .define("DISABLED_LEGACY_ENGINE", "OFF")
