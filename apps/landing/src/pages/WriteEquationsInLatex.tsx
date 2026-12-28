@@ -39,7 +39,7 @@ const sections = [
           </li>
           <li>Paste the formula below, without dollar signs.</li>
         </ol>
-        <pre className="overflow-x-auto" dir="ltr">
+        <pre className="whitespace-pre-wrap break-words" dir="ltr">
           <code>{latex}</code>
         </pre>
         <p>
