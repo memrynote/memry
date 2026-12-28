@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">Search tags</string>
+    <string name="tags_empty_title">No tags</string>
+    <string name="tags_empty_body">No note here carries a tag yet.</string>
+    <string name="tags_loading">Reading these notes</string>
+    <string name="tags_no_notes_title">No notes with this tag</string>
+    <string name="tags_no_notes_body">No note on this device carries #%1$s.</string>
+    <string name="tags_actions_title">Tag actions</string>
+    <string name="tags_new_note_with_tag">New note with #%1$s</string>
+
+    <string name="tags_action_style">Change color and icon</string>
+    <string name="tags_action_merge">Merge into\u2026</string>
+    <string name="tags_rename_title">Rename #%1$s</string>
+    <string name="tags_rename_field_label">New name</string>
+    <string name="tags_delete_title">Delete #%1$s?</string>
+    <string name="tags_delete_confirm">Delete tag</string>
+    <string name="tags_merge_title">Merge #%1$s</string>
+    <string name="tags_merge_into_header">Merge into</string>
+    <string name="tags_merge_confirm_title">Merge #%1$s into #%2$s?</string>
+    <string name="tags_merge_confirm_action">Merge</string>
+
+    <string name="tags_style_color">Color</string>
+    <string name="tags_style_icon">Icon</string>
+    <string name="tags_style_icon_placeholder">An emoji</string>
+    <string name="tags_style_no_icon">None</string>
+    <string name="tags_style_icon_from_desktop">Icon set on another device. Type an emoji to replace it.</string>
+    <string name="tags_style_icon_footer">Shows beside the tag in notes, tasks and the tag list. Shared with your other devices.</string>
+
+    <plurals name="tags_note_count">
+        <item quantity="one">%1$d note</item>
+        <item quantity="other">%1$d notes</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="one">Updates it in all %1$d item.</item>
+        <item quantity="other">Updates it in all %1$d items.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="one">It is removed from %1$d item. The item stays.</item>
+        <item quantity="other">It is removed from %1$d items. The items stay.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="one">Its %1$d item gets the tag you pick. #%2$s is removed.</item>
+        <item quantity="other">Its %1$d items get the tag you pick. #%2$s is removed.</item>
+    </plurals>
+</resources>

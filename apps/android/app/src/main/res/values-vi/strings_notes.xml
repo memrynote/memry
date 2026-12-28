@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Đang đọc kho này</string>
+    <string name="notes_empty_title">Không có ghi chú nào trong kho này</string>
+    <string name="notes_empty_body">Thiết bị này chưa có ghi chú hoặc thư mục nào cho kho này.</string>
+    <string name="notes_try_again">Thử lại</string>
+    <string name="notes_untitled">Ghi chú không có tiêu đề</string>
+    <string name="notes_bookmark_untitled">Không có tiêu đề</string>
+    <string name="notes_section_collections">Bộ sưu tập</string>
+    <string name="notes_section_bookmarks">Dấu trang</string>
+    <string name="notes_section_tags">Thẻ</string>
+    <string name="notes_unplaced_header">Ngoài danh sách thư mục</string>
+    <string name="notes_unplaced_footer">Các ghi chú này nằm trong thư mục mà kho này không có bản ghi.</string>
+    <string name="notes_sort_by">Sắp xếp theo</string>
+    <string name="notes_sort_folders_caption">Thư mục luôn xếp A → Z ở mọi chế độ thời gian.</string>
+    <string name="notes_sort_name_asc">Tên A → Z</string>
+    <string name="notes_sort_name_desc">Tên Z → A</string>
+    <string name="notes_sort_modified_desc">Ngày sửa đổi: mới nhất trước</string>
+    <string name="notes_sort_modified_asc">Ngày sửa đổi: cũ nhất trước</string>
+    <string name="notes_sort_created_desc">Ngày tạo: mới nhất trước</string>
+    <string name="notes_sort_created_asc">Ngày tạo: cũ nhất trước</string>
+    <string name="notes_row_style_header">Hiển thị ghi chú dạng</string>
+    <string name="notes_row_style_compact">Thu gọn</string>
+    <string name="notes_row_style_detailed">Chi tiết</string>
+    <string name="notes_more_actions">Thêm</string>
+    <string name="notes_action_search">Tìm kiếm</string>
+    <string name="notes_create_new_note">Ghi chú mới</string>
+    <string name="notes_create_new_folder">Thư mục mới</string>
+    <string name="notes_create_from_template">Từ mẫu…</string>
+    <string name="notes_new_folder_root_place">Ở cấp cao nhất của kho này.</string>
+    <string name="notes_state_expanded">Đã mở rộng</string>
+    <string name="notes_state_collapsed">Đã thu gọn</string>
+    <string name="notes_action_open_folder">Mở thư mục</string>
+    <string name="notes_action_rename">Đổi tên</string>
+    <string name="notes_action_move_to_folder">Di chuyển đến thư mục</string>
+    <string name="notes_action_set_icon">Đặt biểu tượng</string>
+    <string name="notes_action_remove_icon">Gỡ biểu tượng</string>
+    <string name="notes_action_share_copy">Chia sẻ bản sao</string>
+    <string name="notes_action_delete">Xóa</string>
+    <string name="notes_action_delete_note">Xóa ghi chú</string>
+    <string name="notes_move_top_of_vault">Cấp cao nhất của kho</string>
+    <string name="notes_rename_dialog_title">Đổi tên ghi chú</string>
+    <string name="notes_rename_field_label">Tiêu đề</string>
+    <string name="notes_rename_dialog_message">Ghi chú không có tiêu đề được liệt kê theo ngày cho đến khi có tiêu đề.</string>
+    <string name="notes_delete_dialog_title">Xóa ghi chú này?</string>
+    <string name="notes_delete_dialog_message">Ghi chú sẽ bị xóa khỏi mọi thiết bị trong tài khoản này. Các thiết bị khác của bạn cũng không giữ bản sao nào.</string>
+    <string name="notes_dialog_save">Lưu</string>
+    <string name="notes_dialog_cancel">Hủy</string>
+    <string name="notes_dialog_create">Tạo</string>
+    <string name="notes_dialog_keep">Giữ lại</string>
+    <string name="notes_dialog_ok">OK</string>
+    <string name="notes_bookmarks_search_placeholder">Tìm dấu trang</string>
+    <string name="notes_bookmarks_empty_title">Không có dấu trang</string>
+    <string name="notes_bookmarks_empty_body">Dấu trang bạn tạo trên các thiết bị khác sẽ hiện ở đây.</string>
+    <string name="notes_search_no_results_title">Không có kết quả cho “%1$s”</string>
+    <string name="notes_search_no_results_body">Kiểm tra chính tả hoặc thử tìm kiếm mới.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="other">Hiện tất cả %1$d dấu trang</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="other">Hiện tất cả %1$d thẻ</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="other">%1$s, %2$d ghi chú</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="other">%1$s, %2$d ghi chú</item>
+    </plurals>
+</resources>

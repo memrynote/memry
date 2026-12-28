@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Se citește acest seif</string>
+    <string name="notes_empty_title">Nicio notiță în acest seif</string>
+    <string name="notes_empty_body">Acest dispozitiv nu conține încă notițe sau dosare pentru acest seif.</string>
+    <string name="notes_try_again">Reîncearcă</string>
+    <string name="notes_untitled">Notiță fără titlu</string>
+    <string name="notes_bookmark_untitled">Fără titlu</string>
+    <string name="notes_section_collections">Colecții</string>
+    <string name="notes_section_bookmarks">Marcaje</string>
+    <string name="notes_section_tags">Etichete</string>
+    <string name="notes_unplaced_header">În afara listei de dosare</string>
+    <string name="notes_unplaced_footer">Aceste notițe sunt în dosare pentru care acest seif nu are nicio înregistrare.</string>
+    <string name="notes_sort_by">Sortează după</string>
+    <string name="notes_sort_folders_caption">Dosarele rămân A → Z în orice mod de timp.</string>
+    <string name="notes_sort_name_asc">Nume A → Z</string>
+    <string name="notes_sort_name_desc">Nume Z → A</string>
+    <string name="notes_sort_modified_desc">Data modificării: cele mai noi primele</string>
+    <string name="notes_sort_modified_asc">Data modificării: cele mai vechi primele</string>
+    <string name="notes_sort_created_desc">Data creării: cele mai noi primele</string>
+    <string name="notes_sort_created_asc">Data creării: cele mai vechi primele</string>
+    <string name="notes_row_style_header">Afișează notițele ca</string>
+    <string name="notes_row_style_compact">Compact</string>
+    <string name="notes_row_style_detailed">Detaliat</string>
+    <string name="notes_more_actions">Mai multe</string>
+    <string name="notes_action_search">Caută</string>
+    <string name="notes_create_new_note">Notiță nouă</string>
+    <string name="notes_create_new_folder">Dosar nou</string>
+    <string name="notes_create_from_template">Din șablon…</string>
+    <string name="notes_new_folder_root_place">În partea de sus a acestui seif.</string>
+    <string name="notes_state_expanded">Extins</string>
+    <string name="notes_state_collapsed">Restrâns</string>
+    <string name="notes_action_open_folder">Deschide dosarul</string>
+    <string name="notes_action_rename">Redenumește</string>
+    <string name="notes_action_move_to_folder">Mută în dosar</string>
+    <string name="notes_action_set_icon">Setează pictograma</string>
+    <string name="notes_action_remove_icon">Elimină pictograma</string>
+    <string name="notes_action_share_copy">Partajează o copie</string>
+    <string name="notes_action_delete">Șterge</string>
+    <string name="notes_action_delete_note">Ștergeți notița</string>
+    <string name="notes_move_top_of_vault">Rădăcina seifului</string>
+    <string name="notes_rename_dialog_title">Redenumește notița</string>
+    <string name="notes_rename_field_label">Titlu</string>
+    <string name="notes_rename_dialog_message">O notiță fără titlu este listată după dată până primește unul.</string>
+    <string name="notes_delete_dialog_title">Ștergeți această notiță?</string>
+    <string name="notes_delete_dialog_message">Dispare de pe toate dispozitivele acestui cont. Nici celelalte dispozitive nu păstrează o copie.</string>
+    <string name="notes_dialog_save">Salvează</string>
+    <string name="notes_dialog_cancel">Anulează</string>
+    <string name="notes_dialog_create">Creează</string>
+    <string name="notes_dialog_keep">Păstrează</string>
+    <string name="notes_dialog_ok">OK</string>
+    <string name="notes_bookmarks_search_placeholder">Caută în marcaje</string>
+    <string name="notes_bookmarks_empty_title">Niciun marcaj</string>
+    <string name="notes_bookmarks_empty_body">Marcajele create pe celelalte dispozitive apar aici.</string>
+    <string name="notes_search_no_results_title">Niciun rezultat pentru „%1$s”</string>
+    <string name="notes_search_no_results_body">Verifică ortografia sau încearcă o nouă căutare.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="one">Afișează %1$d marcaj</item>
+        <item quantity="few">Afișează toate cele %1$d marcaje</item>
+        <item quantity="other">Afișează toate cele %1$d de marcaje</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="one">Afișează %1$d etichetă</item>
+        <item quantity="few">Afișează toate cele %1$d etichete</item>
+        <item quantity="other">Afișează toate cele %1$d de etichete</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="one">%1$s, %2$d notiță</item>
+        <item quantity="few">%1$s, %2$d notițe</item>
+        <item quantity="other">%1$s, %2$d notițe</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="one">%1$s, %2$d notiță</item>
+        <item quantity="few">%1$s, %2$d notițe</item>
+        <item quantity="other">%1$s, %2$d notițe</item>
+    </plurals>
+</resources>

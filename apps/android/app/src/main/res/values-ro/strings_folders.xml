@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Dosar cu nume gol</string>
+    <string name="folders_view_options">Opțiuni de vizualizare</string>
+    <string name="folders_sort_by">Sortează după</string>
+    <string name="folders_group_by">Grupează după</string>
+    <string name="folders_group_none">Niciuna</string>
+    <string name="folders_group_date">Dată</string>
+    <string name="folders_bucket_today">Azi</string>
+    <string name="folders_bucket_yesterday">Ieri</string>
+    <string name="folders_bucket_previous_week">Ultimele 7 zile</string>
+    <string name="folders_bucket_previous_month">Ultimele 30 de zile</string>
+    <string name="folders_bucket_older">Mai vechi</string>
+    <string name="folders_bucket_undated">Fără dată</string>
+    <string name="folders_empty_title">Acest dosar este gol</string>
+    <string name="folders_empty_body">Nu conține notițe sau dosare pe acest dispozitiv.</string>
+    <string name="folders_missing_title">Acest dosar nu se află în acest seif</string>
+    <string name="folders_missing_body">Poate a fost eliminat sau acest dispozitiv nu are nicio evidență a lui.</string>
+    <string name="folders_name_field_label">Nume</string>
+    <string name="folders_new_inside_place">În %1$s.</string>
+    <string name="folders_rename_dialog_title">Redenumește dosarul</string>
+    <string name="folders_action_expand_subfolders">Extinde subdosarele</string>
+    <string name="folders_action_collapse_subfolders">Restrânge subdosarele</string>
+    <string name="folders_action_move_to">Mută dosarul în</string>
+    <string name="folders_action_delete">Șterge dosarul</string>
+    <string name="folders_delete_dialog_title">Ștergeți %1$s?</string>
+    <string name="folders_delete_empty_message">Dispare de pe toate dispozitivele acestui cont.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">Cea %1$d notiță a sa dispare odată cu el, pe toate dispozitivele acestui cont.</item>
+        <item quantity="few">Cele %1$d notițe ale sale dispar odată cu el, pe toate dispozitivele acestui cont.</item>
+        <item quantity="other">Cele %1$d de notițe ale sale dispar odată cu el, pe toate dispozitivele acestui cont.</item>
+    </plurals>
+</resources>

@@ -21,6 +21,54 @@ object MemryIcons {
     val arrowDown: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_arrow_down)
 
+    val arrowForward: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_arrow_forward)
+
+    val moreVert: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_more_vert)
+
+    val sort: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_sort)
+
+    val tune: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_tune)
+
+    val edit: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_edit)
+
+    val delete: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_delete)
+
+    val share: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_share)
+
+    val moveToFolder: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_drive_file_move)
+
+    val createNewFolder: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_create_new_folder)
+
+    val folderOff: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_folder_off)
+
+    val tag: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_tag)
+
+    val bookmark: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_bookmark)
+
+    val palette: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_palette)
+
+    val merge: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_merge)
+
+    val unfoldMore: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_unfold_more)
+
+    val unfoldLess: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_unfold_less)
+
     val refresh: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_memry_refresh)
 

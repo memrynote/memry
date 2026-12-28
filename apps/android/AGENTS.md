@@ -130,6 +130,13 @@ The S09 editor architecture spike outcome is `undecided`: Candidate A (`BasicTex
 - First sync keeps the vault browsable behind `VaultFillContainer` and `FirstSyncStrip` (no full-screen setup gate), resumes incomplete body drains in bounded foreground rounds, and logs unopened rows (`first sync partial`) to diagnostics without showing a false retry banner.
 - Background work registers on `VaultGraph.backgroundTasks` (`BackgroundTasks`) rather than scheduling a second periodic WorkManager job; `WorkManagerVaultWorkScheduler` owns `vault-background` and `vault-sync-finish`.
 
+## Notes
+
+- `NotesBrowseStore` owns the vault outline, bookmarks, tags, detailed preview cache (`NoteRowDetailCache`), and note/folder mutations. Run mutations on the vault/store `CoroutineScope` (never `rememberCoroutineScope()` in composables), call `requestSync()` on every write, and refresh after Back, `firstSyncLanded`, `bodyLanded`, and `syncPasses`.
+- `NoteRowLabel` (`features/notes/NoteRowView.kt`) and `StoredIcon` (`design/StoredIcon.kt`) are the shared row and icon components reused by Notes, Search, Tasks, and Widgets. `StoredIcon` renders emoji, native `HugeIconView` (`assets/hugeicons.bin`, `icon:<Name>`), and `custom:<id>` over the 18-swatch `IconColor` palette (`design/IconColor.kt`) while preserving unknown icon values untouched.
+- Detailed note row previews (`NoteRowDetail` / `NoteInlineLabel`) render inline marks, literal `[[Note]]` / `[[Note|alias]]`, and `#tag` tints without attaching clickable link annotations, so tapping anywhere on a row opens the note.
+- Never log note titles, IDs, folder paths, or raw exception messages; use literal strings with `LogDetail.Count` or `LogDetail.Code`.
+
 ## Large screens
 
 Layouts are phone layouts. Tablets, foldables and split screen get the phone layout at whatever size the window has (ADR 0002, decision 2).

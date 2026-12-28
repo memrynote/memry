@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">กำลังอ่านคลังข้อมูลนี้</string>
+    <string name="notes_empty_title">ไม่มีโน้ตในคลังข้อมูลนี้</string>
+    <string name="notes_empty_body">อุปกรณ์นี้ยังไม่มีโน้ตหรือโฟลเดอร์สำหรับคลังข้อมูลนี้</string>
+    <string name="notes_try_again">ลองอีกครั้ง</string>
+    <string name="notes_untitled">โน้ตไม่มีชื่อ</string>
+    <string name="notes_bookmark_untitled">ไม่มีชื่อ</string>
+    <string name="notes_section_collections">คอลเลกชัน</string>
+    <string name="notes_section_bookmarks">บุ๊กมาร์ก</string>
+    <string name="notes_section_tags">แท็ก</string>
+    <string name="notes_unplaced_header">นอกรายการโฟลเดอร์</string>
+    <string name="notes_unplaced_footer">โน้ตเหล่านี้อยู่ในโฟลเดอร์ที่คลังข้อมูลนี้ไม่มีข้อมูลโฟลเดอร์</string>
+    <string name="notes_sort_by">เรียงตาม</string>
+    <string name="notes_sort_folders_caption">โฟลเดอร์เรียง A → Z เสมอในทุกโหมดเวลา</string>
+    <string name="notes_sort_name_asc">ชื่อ A → Z</string>
+    <string name="notes_sort_name_desc">ชื่อ Z → A</string>
+    <string name="notes_sort_modified_desc">วันที่แก้ไข: ใหม่สุดก่อน</string>
+    <string name="notes_sort_modified_asc">วันที่แก้ไข: เก่าสุดก่อน</string>
+    <string name="notes_sort_created_desc">วันที่สร้าง: ใหม่สุดก่อน</string>
+    <string name="notes_sort_created_asc">วันที่สร้าง: เก่าสุดก่อน</string>
+    <string name="notes_row_style_header">แสดงโน้ตเป็น</string>
+    <string name="notes_row_style_compact">กะทัดรัด</string>
+    <string name="notes_row_style_detailed">แบบละเอียด</string>
+    <string name="notes_more_actions">เพิ่มเติม</string>
+    <string name="notes_action_search">ค้นหา</string>
+    <string name="notes_create_new_note">โน้ตใหม่</string>
+    <string name="notes_create_new_folder">โฟลเดอร์ใหม่</string>
+    <string name="notes_create_from_template">จากเทมเพลต…</string>
+    <string name="notes_new_folder_root_place">ที่บนสุดของคลังข้อมูลนี้</string>
+    <string name="notes_state_expanded">ขยายไว้</string>
+    <string name="notes_state_collapsed">ย่อไว้</string>
+    <string name="notes_action_open_folder">เปิดโฟลเดอร์</string>
+    <string name="notes_action_rename">เปลี่ยนชื่อ</string>
+    <string name="notes_action_move_to_folder">ย้ายไปที่โฟลเดอร์</string>
+    <string name="notes_action_set_icon">ตั้งไอคอน</string>
+    <string name="notes_action_remove_icon">นำไอคอนออก</string>
+    <string name="notes_action_share_copy">แชร์สำเนา</string>
+    <string name="notes_action_delete">ลบ</string>
+    <string name="notes_action_delete_note">ลบโน้ต</string>
+    <string name="notes_move_top_of_vault">บนสุดของคลังข้อมูล</string>
+    <string name="notes_rename_dialog_title">เปลี่ยนชื่อโน้ต</string>
+    <string name="notes_rename_field_label">หัวข้อ</string>
+    <string name="notes_rename_dialog_message">โน้ตที่ไม่มีชื่อจะแสดงตามวันที่จนกว่าจะมีชื่อ</string>
+    <string name="notes_delete_dialog_title">ลบโน้ตนี้หรือไม่</string>
+    <string name="notes_delete_dialog_message">จะถูกลบออกจากทุกอุปกรณ์ในบัญชีนี้ อุปกรณ์อื่นของคุณก็จะไม่เก็บสำเนาไว้</string>
+    <string name="notes_dialog_save">บันทึก</string>
+    <string name="notes_dialog_cancel">ยกเลิก</string>
+    <string name="notes_dialog_create">สร้าง</string>
+    <string name="notes_dialog_keep">เก็บไว้</string>
+    <string name="notes_dialog_ok">ตกลง</string>
+    <string name="notes_bookmarks_search_placeholder">ค้นหาบุ๊กมาร์ก</string>
+    <string name="notes_bookmarks_empty_title">ไม่มีบุ๊กมาร์ก</string>
+    <string name="notes_bookmarks_empty_body">บุ๊กมาร์กที่คุณสร้างบนอุปกรณ์อื่นจะแสดงที่นี่</string>
+    <string name="notes_search_no_results_title">ไม่มีผลลัพธ์สำหรับ “%1$s”</string>
+    <string name="notes_search_no_results_body">ตรวจสอบการสะกดคำหรือลองค้นหาใหม่</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="other">แสดงบุ๊กมาร์กทั้งหมด %1$d รายการ</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="other">แสดงแท็กทั้งหมด %1$d รายการ</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="other">%1$s, %2$d โน้ต</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="other">%1$s, %2$d โน้ต</item>
+    </plurals>
+</resources>

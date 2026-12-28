@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">Mapa bez naziva</string>
+    <string name="folders_view_options">Mogućnosti prikaza</string>
+    <string name="folders_sort_by">Sortiraj po</string>
+    <string name="folders_group_by">Grupiraj po</string>
+    <string name="folders_group_none">Nijedan</string>
+    <string name="folders_group_date">Datum</string>
+    <string name="folders_bucket_today">Danas</string>
+    <string name="folders_bucket_yesterday">Jučer</string>
+    <string name="folders_bucket_previous_week">Prethodnih 7 dana</string>
+    <string name="folders_bucket_previous_month">Prethodnih 30 dana</string>
+    <string name="folders_bucket_older">Starije</string>
+    <string name="folders_bucket_undated">Bez datuma</string>
+    <string name="folders_empty_title">Ova je mapa prazna</string>
+    <string name="folders_empty_body">Na ovom uređaju ne sadrži bilješke ni mape.</string>
+    <string name="folders_missing_title">Ova mapa nije u ovom trezoru</string>
+    <string name="folders_missing_body">Možda je uklonjena ili ovaj uređaj nema zapis o njoj.</string>
+    <string name="folders_name_field_label">Naziv</string>
+    <string name="folders_new_inside_place">Unutar: %1$s.</string>
+    <string name="folders_rename_dialog_title">Preimenuj mapu</string>
+    <string name="folders_action_expand_subfolders">Proširi podmape</string>
+    <string name="folders_action_collapse_subfolders">Sažmi podmape</string>
+    <string name="folders_action_move_to">Premjesti mapu u</string>
+    <string name="folders_action_delete">Izbriši mapu</string>
+    <string name="folders_delete_dialog_title">Izbrisati kategoriju „%1$s”?</string>
+    <string name="folders_delete_empty_message">Uklanja se sa svih uređaja na ovom računu.</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="one">Njezina %1$d bilješka briše se s njom, na svim uređajima na ovom računu.</item>
+        <item quantity="few">Njezine %1$d bilješke brišu se s njom, na svim uređajima na ovom računu.</item>
+        <item quantity="other">Njezinih %1$d bilješki briše se s njom, na svim uređajima na ovom računu.</item>
+    </plurals>
+</resources>

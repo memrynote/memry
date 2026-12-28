@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Läser valvet</string>
+    <string name="notes_empty_title">Inga anteckningar i valvet</string>
+    <string name="notes_empty_body">Den här enheten innehåller inga anteckningar eller mappar för det här valvet ännu.</string>
+    <string name="notes_try_again">Försök igen</string>
+    <string name="notes_untitled">Namnlös anteckning</string>
+    <string name="notes_bookmark_untitled">Namnlös</string>
+    <string name="notes_section_collections">Samlingar</string>
+    <string name="notes_section_bookmarks">Bokmärken</string>
+    <string name="notes_section_tags">Taggar</string>
+    <string name="notes_unplaced_header">Utanför mapplistan</string>
+    <string name="notes_unplaced_footer">De här anteckningarna ligger i mappar som valvet saknar uppgifter om.</string>
+    <string name="notes_sort_by">Sortera efter</string>
+    <string name="notes_sort_folders_caption">Mappar sorteras alltid A → Ö, oavsett tidsläge.</string>
+    <string name="notes_sort_name_asc">Namn A → Ö</string>
+    <string name="notes_sort_name_desc">Namn Ö → A</string>
+    <string name="notes_sort_modified_desc">Ändrad: nyast först</string>
+    <string name="notes_sort_modified_asc">Ändrad: äldst först</string>
+    <string name="notes_sort_created_desc">Skapad: nyast först</string>
+    <string name="notes_sort_created_asc">Skapad: äldst först</string>
+    <string name="notes_row_style_header">Visa anteckningar som</string>
+    <string name="notes_row_style_compact">Kompakt</string>
+    <string name="notes_row_style_detailed">Detaljerad</string>
+    <string name="notes_more_actions">Mer</string>
+    <string name="notes_action_search">Sök</string>
+    <string name="notes_create_new_note">Ny anteckning</string>
+    <string name="notes_create_new_folder">Ny mapp</string>
+    <string name="notes_create_from_template">Från mall…</string>
+    <string name="notes_new_folder_root_place">Högst upp i valvet.</string>
+    <string name="notes_state_expanded">Expanderad</string>
+    <string name="notes_state_collapsed">Hopfälld</string>
+    <string name="notes_action_open_folder">Öppna mapp</string>
+    <string name="notes_action_rename">Byt namn</string>
+    <string name="notes_action_move_to_folder">Flytta till mapp</string>
+    <string name="notes_action_set_icon">Välj ikon</string>
+    <string name="notes_action_remove_icon">Ta bort ikon</string>
+    <string name="notes_action_share_copy">Dela en kopia</string>
+    <string name="notes_action_delete">Radera</string>
+    <string name="notes_action_delete_note">Radera anteckning</string>
+    <string name="notes_move_top_of_vault">Valvets översta nivå</string>
+    <string name="notes_rename_dialog_title">Byt namn på anteckning</string>
+    <string name="notes_rename_field_label">Titel</string>
+    <string name="notes_rename_dialog_message">En namnlös anteckning listas efter sitt datum tills den har ett namn.</string>
+    <string name="notes_delete_dialog_title">Radera anteckningen?</string>
+    <string name="notes_delete_dialog_message">Den försvinner från alla enheter på det här kontot. Dina andra enheter behåller inte heller någon kopia.</string>
+    <string name="notes_dialog_save">Spara</string>
+    <string name="notes_dialog_cancel">Avbryt</string>
+    <string name="notes_dialog_create">Skapa</string>
+    <string name="notes_dialog_keep">Behåll</string>
+    <string name="notes_dialog_ok">OK</string>
+    <string name="notes_bookmarks_search_placeholder">Sök bokmärken</string>
+    <string name="notes_bookmarks_empty_title">Inga bokmärken</string>
+    <string name="notes_bookmarks_empty_body">Bokmärken du skapar på dina andra enheter visas här.</string>
+    <string name="notes_search_no_results_title">Inga resultat för ”%1$s”</string>
+    <string name="notes_search_no_results_body">Kontrollera stavningen eller prova en ny sökning.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="one">Visa alla %1$d bokmärken</item>
+        <item quantity="other">Visa alla %1$d bokmärken</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="one">Visa alla %1$d taggar</item>
+        <item quantity="other">Visa alla %1$d taggar</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="one">%1$s, %2$d anteckning</item>
+        <item quantity="other">%1$s, %2$d anteckningar</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="one">%1$s, %2$d anteckning</item>
+        <item quantity="other">%1$s, %2$d anteckningar</item>
+    </plurals>
+</resources>

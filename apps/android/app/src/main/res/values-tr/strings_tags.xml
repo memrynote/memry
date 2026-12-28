@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">Etiketlerde ara</string>
+    <string name="tags_empty_title">Etiket yok</string>
+    <string name="tags_empty_body">Buradaki hiçbir notta henüz etiket yok.</string>
+    <string name="tags_loading">Bu notlar okunuyor</string>
+    <string name="tags_no_notes_title">Bu etiketi taşıyan not yok</string>
+    <string name="tags_no_notes_body">Bu cihazdaki hiçbir notta #%1$s yok.</string>
+    <string name="tags_actions_title">Etiket işlemleri</string>
+    <string name="tags_new_note_with_tag">#%1$s etiketli yeni not</string>
+    <string name="tags_action_style">Rengi ve simgeyi değiştir</string>
+    <string name="tags_action_merge">Şununla birleştir…</string>
+    <string name="tags_rename_title">#%1$s etiketini yeniden adlandır</string>
+    <string name="tags_rename_field_label">Yeni ad</string>
+    <string name="tags_delete_title">#%1$s silinsin mi?</string>
+    <string name="tags_delete_confirm">Etiketi sil</string>
+    <string name="tags_merge_title">#%1$s etiketini birleştir</string>
+    <string name="tags_merge_into_header">Şununla birleştir</string>
+    <string name="tags_merge_confirm_title">#%1$s, #%2$s ile birleştirilsin mi?</string>
+    <string name="tags_merge_confirm_action">Birleştir</string>
+    <string name="tags_style_color">Renk</string>
+    <string name="tags_style_icon">Simge</string>
+    <string name="tags_style_icon_placeholder">Bir emoji</string>
+    <string name="tags_style_no_icon">Yok</string>
+    <string name="tags_style_icon_from_desktop">Simge başka bir cihazda ayarlandı. Değiştirmek için bir emoji yazın.</string>
+    <string name="tags_style_icon_footer">Notlarda, görevlerde ve etiket listesinde etiketin yanında görünür. Diğer cihazlarınızla paylaşılır.</string>
+    <plurals name="tags_note_count">
+        <item quantity="one">%1$d not</item>
+        <item quantity="other">%1$d not</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="one">%1$d öğenin tümünde günceller.</item>
+        <item quantity="other">%1$d öğenin tümünde günceller.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="one">%1$d öğeden kaldırılır. Öğeler kalır.</item>
+        <item quantity="other">%1$d öğeden kaldırılır. Öğeler kalır.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="one">%1$d öğesi seçtiğiniz etiketi alır. #%2$s kaldırılır.</item>
+        <item quantity="other">%1$d öğesi seçtiğiniz etiketi alır. #%2$s kaldırılır.</item>
+    </plurals>
+</resources>

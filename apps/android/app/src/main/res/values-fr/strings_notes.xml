@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Lecture de ce coffre</string>
+    <string name="notes_empty_title">Aucune note dans ce coffre</string>
+    <string name="notes_empty_body">Cet appareil ne contient encore aucune note ni aucun dossier pour ce coffre.</string>
+    <string name="notes_try_again">Réessayer</string>
+    <string name="notes_untitled">Note sans titre</string>
+    <string name="notes_bookmark_untitled">Sans titre</string>
+    <string name="notes_section_collections">Collections</string>
+    <string name="notes_section_bookmarks">Favoris</string>
+    <string name="notes_section_tags">Tags</string>
+    <string name="notes_unplaced_header">Hors de la liste des dossiers</string>
+    <string name="notes_unplaced_footer">Ces notes sont dans des dossiers dont ce coffre n\'a aucune trace.</string>
+    <string name="notes_sort_by">Trier par</string>
+    <string name="notes_sort_folders_caption">Les dossiers restent de A à Z dans tous les modes de temps.</string>
+    <string name="notes_sort_name_asc">Nom A → Z</string>
+    <string name="notes_sort_name_desc">Nom Z → A</string>
+    <string name="notes_sort_modified_desc">Modification : plus récente d\'abord</string>
+    <string name="notes_sort_modified_asc">Modification : plus ancienne d\'abord</string>
+    <string name="notes_sort_created_desc">Création : plus récente d\'abord</string>
+    <string name="notes_sort_created_asc">Création : plus ancienne d\'abord</string>
+    <string name="notes_row_style_header">Afficher les notes en</string>
+    <string name="notes_row_style_compact">Compact</string>
+    <string name="notes_row_style_detailed">Détaillé</string>
+    <string name="notes_more_actions">Plus</string>
+    <string name="notes_action_search">Rechercher</string>
+    <string name="notes_create_new_note">Nouvelle note</string>
+    <string name="notes_create_new_folder">Nouveau dossier</string>
+    <string name="notes_create_from_template">Depuis un modèle…</string>
+    <string name="notes_new_folder_root_place">À la racine de ce coffre.</string>
+    <string name="notes_state_expanded">Développé</string>
+    <string name="notes_state_collapsed">Réduit</string>
+    <string name="notes_action_open_folder">Ouvrir le dossier</string>
+    <string name="notes_action_rename">Renommer</string>
+    <string name="notes_action_move_to_folder">Déplacer vers un dossier</string>
+    <string name="notes_action_set_icon">Définir une icône</string>
+    <string name="notes_action_remove_icon">Retirer l\'icône</string>
+    <string name="notes_action_share_copy">Partager une copie</string>
+    <string name="notes_action_delete">Supprimer</string>
+    <string name="notes_action_delete_note">Supprimer la note</string>
+    <string name="notes_move_top_of_vault">Racine du coffre</string>
+    <string name="notes_rename_dialog_title">Renommer la note</string>
+    <string name="notes_rename_field_label">Titre</string>
+    <string name="notes_rename_dialog_message">Une note sans titre est listée par sa date jusqu\'à ce qu\'elle en ait un.</string>
+    <string name="notes_delete_dialog_title">Supprimer cette note ?</string>
+    <string name="notes_delete_dialog_message">Elle disparaît de tous les appareils de ce compte. Vos autres appareils n\'en gardent aucune copie non plus.</string>
+    <string name="notes_dialog_save">Enregistrer</string>
+    <string name="notes_dialog_cancel">Annuler</string>
+    <string name="notes_dialog_create">Créer</string>
+    <string name="notes_dialog_keep">Conserver</string>
+    <string name="notes_dialog_ok">OK</string>
+    <string name="notes_bookmarks_search_placeholder">Rechercher dans les favoris</string>
+    <string name="notes_bookmarks_empty_title">Aucun favori</string>
+    <string name="notes_bookmarks_empty_body">Les favoris créés sur vos autres appareils s\'affichent ici.</string>
+    <string name="notes_search_no_results_title">Aucun résultat pour « %1$s »</string>
+    <string name="notes_search_no_results_body">Vérifiez l\'orthographe ou essayez une nouvelle recherche.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="one">Afficher le favori (%1$d)</item>
+        <item quantity="many">Afficher les %1$d favoris</item>
+        <item quantity="other">Afficher les %1$d favoris</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="one">Afficher le tag (%1$d)</item>
+        <item quantity="many">Afficher les %1$d tags</item>
+        <item quantity="other">Afficher les %1$d tags</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="one">%1$s, %2$d note</item>
+        <item quantity="many">%1$s, %2$d notes</item>
+        <item quantity="other">%1$s, %2$d notes</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="one">%1$s, %2$d note</item>
+        <item quantity="many">%1$s, %2$d notes</item>
+        <item quantity="other">%1$s, %2$d notes</item>
+    </plurals>
+</resources>

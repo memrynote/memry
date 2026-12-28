@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folders_blank_name">名前のないフォルダー</string>
+    <string name="folders_view_options">表示オプション</string>
+    <string name="folders_sort_by">並べ替え</string>
+    <string name="folders_group_by">グループ化</string>
+    <string name="folders_group_none">なし</string>
+    <string name="folders_group_date">日付</string>
+    <string name="folders_bucket_today">今日</string>
+    <string name="folders_bucket_yesterday">昨日</string>
+    <string name="folders_bucket_previous_week">過去7日間</string>
+    <string name="folders_bucket_previous_month">過去30日間</string>
+    <string name="folders_bucket_older">それ以前</string>
+    <string name="folders_bucket_undated">日付なし</string>
+    <string name="folders_empty_title">このフォルダーは空です</string>
+    <string name="folders_empty_body">このデバイスにはノートもフォルダーもありません。</string>
+    <string name="folders_missing_title">このフォルダーはこの保管庫にありません</string>
+    <string name="folders_missing_body">削除されたか、このデバイスに記録がない可能性があります。</string>
+    <string name="folders_name_field_label">名前</string>
+    <string name="folders_new_inside_place">%1$s の中。</string>
+    <string name="folders_rename_dialog_title">フォルダー名を変更</string>
+    <string name="folders_action_expand_subfolders">サブフォルダーを展開</string>
+    <string name="folders_action_collapse_subfolders">サブフォルダーを折りたたむ</string>
+    <string name="folders_action_move_to">フォルダーの移動先</string>
+    <string name="folders_action_delete">フォルダーを削除</string>
+    <string name="folders_delete_dialog_title">%1$s を削除しますか？</string>
+    <string name="folders_delete_empty_message">このアカウントのすべてのデバイスから削除されます。</string>
+    <plurals name="folders_delete_notes_message">
+        <item quantity="other">このアカウントのすべてのデバイスで、中の %1$d 件のノートも削除されます。</item>
+    </plurals>
+</resources>

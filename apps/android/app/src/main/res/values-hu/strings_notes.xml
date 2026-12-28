@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Széf beolvasása</string>
+    <string name="notes_empty_title">Nincsenek jegyzetek ebben a széfben</string>
+    <string name="notes_empty_body">Ez az eszköz még nem tartalmaz jegyzeteket vagy mappákat ehhez a tárhoz.</string>
+    <string name="notes_try_again">Újrapróbálkozás</string>
+    <string name="notes_untitled">Névtelen jegyzet</string>
+    <string name="notes_bookmark_untitled">Névtelen</string>
+    <string name="notes_section_collections">Gyűjtemények</string>
+    <string name="notes_section_bookmarks">Könyvjelzők</string>
+    <string name="notes_section_tags">Címkék</string>
+    <string name="notes_unplaced_header">A mappalistán kívül</string>
+    <string name="notes_unplaced_footer">Ezek a jegyzetek olyan mappákban vannak, amelyekről a széf nem tartalmaz bejegyzést.</string>
+    <string name="notes_sort_by">Rendezés alapja</string>
+    <string name="notes_sort_folders_caption">A mappák minden időmódban A → Z sorrendben maradnak.</string>
+    <string name="notes_sort_name_asc">Név A → Z</string>
+    <string name="notes_sort_name_desc">Név Z → A</string>
+    <string name="notes_sort_modified_desc">Módosítva: legújabb elöl</string>
+    <string name="notes_sort_modified_asc">Módosítva: legrégebbi elöl</string>
+    <string name="notes_sort_created_desc">Létrehozva: legújabb elöl</string>
+    <string name="notes_sort_created_asc">Létrehozva: legrégebbi elöl</string>
+    <string name="notes_row_style_header">Jegyzetek megjelenítése</string>
+    <string name="notes_row_style_compact">Tömör</string>
+    <string name="notes_row_style_detailed">Részletes</string>
+    <string name="notes_more_actions">Továbbiak</string>
+    <string name="notes_action_search">Keresés</string>
+    <string name="notes_create_new_note">Új jegyzet</string>
+    <string name="notes_create_new_folder">Új mappa</string>
+    <string name="notes_create_from_template">Sablonból…</string>
+    <string name="notes_new_folder_root_place">A széf legfelső szintjén.</string>
+    <string name="notes_state_expanded">Kibontva</string>
+    <string name="notes_state_collapsed">Összecsukva</string>
+    <string name="notes_action_open_folder">Mappa megnyitása</string>
+    <string name="notes_action_rename">Átnevezés</string>
+    <string name="notes_action_move_to_folder">Áthelyezés mappába</string>
+    <string name="notes_action_set_icon">Ikon beállítása</string>
+    <string name="notes_action_remove_icon">Ikon eltávolítása</string>
+    <string name="notes_action_share_copy">Másolat megosztása</string>
+    <string name="notes_action_delete">Törlés</string>
+    <string name="notes_action_delete_note">Jegyzet törlése</string>
+    <string name="notes_move_top_of_vault">A széf legfelső szintje</string>
+    <string name="notes_rename_dialog_title">Jegyzet átnevezése</string>
+    <string name="notes_rename_field_label">Cím</string>
+    <string name="notes_rename_dialog_message">A névtelen jegyzet a dátuma szerint jelenik meg, amíg nincs címe.</string>
+    <string name="notes_delete_dialog_title">Törli ezt a jegyzetet?</string>
+    <string name="notes_delete_dialog_message">Törlődik a fiók összes eszközéről. A többi eszköze sem őriz meg róla másolatot.</string>
+    <string name="notes_dialog_save">Mentés</string>
+    <string name="notes_dialog_cancel">Mégse</string>
+    <string name="notes_dialog_create">Létrehozás</string>
+    <string name="notes_dialog_keep">Megtartás</string>
+    <string name="notes_dialog_ok">OK</string>
+    <string name="notes_bookmarks_search_placeholder">Keresés a könyvjelzők között</string>
+    <string name="notes_bookmarks_empty_title">Nincsenek könyvjelzők</string>
+    <string name="notes_bookmarks_empty_body">A többi eszközén létrehozott könyvjelzők itt jelennek meg.</string>
+    <string name="notes_search_no_results_title">Nincs találat erre: „%1$s”</string>
+    <string name="notes_search_no_results_body">Ellenőrizd a helyesírást, vagy próbálj új keresést.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="one">Mind a(z) %1$d könyvjelző megjelenítése</item>
+        <item quantity="other">Mind a(z) %1$d könyvjelző megjelenítése</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="one">Mind a(z) %1$d címke megjelenítése</item>
+        <item quantity="other">Mind a(z) %1$d címke megjelenítése</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="one">%1$s, %2$d jegyzet</item>
+        <item quantity="other">%1$s, %2$d jegyzet</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="one">%1$s, %2$d jegyzet</item>
+        <item quantity="other">%1$s, %2$d jegyzet</item>
+    </plurals>
+</resources>

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">Hae tunnisteita</string>
+    <string name="tags_empty_title">Ei tunnisteita</string>
+    <string name="tags_empty_body">Missään muistiinpanossa ei ole vielä tunnistetta.</string>
+    <string name="tags_loading">Luetaan muistiinpanoja</string>
+    <string name="tags_no_notes_title">Ei muistiinpanoja tällä tunnisteella</string>
+    <string name="tags_no_notes_body">Missään tämän laitteen muistiinpanossa ei ole tunnistetta #%1$s.</string>
+    <string name="tags_actions_title">Tunnistetoiminnot</string>
+    <string name="tags_new_note_with_tag">Uusi muistiinpano tunnisteella #%1$s</string>
+    <string name="tags_action_style">Vaihda väri ja kuvake</string>
+    <string name="tags_action_merge">Yhdistä kohteeseen…</string>
+    <string name="tags_rename_title">Nimeä #%1$s uudelleen</string>
+    <string name="tags_rename_field_label">Uusi nimi</string>
+    <string name="tags_delete_title">Poistetaanko #%1$s?</string>
+    <string name="tags_delete_confirm">Poista tunniste</string>
+    <string name="tags_merge_title">Yhdistä #%1$s</string>
+    <string name="tags_merge_into_header">Yhdistä kohteeseen</string>
+    <string name="tags_merge_confirm_title">Yhdistetäänkö #%1$s tunnisteeseen #%2$s?</string>
+    <string name="tags_merge_confirm_action">Yhdistä</string>
+    <string name="tags_style_color">Väri</string>
+    <string name="tags_style_icon">Kuvake</string>
+    <string name="tags_style_icon_placeholder">Emoji</string>
+    <string name="tags_style_no_icon">Ei mitään</string>
+    <string name="tags_style_icon_from_desktop">Kuvake asetettu toisella laitteella. Korvaa se kirjoittamalla emoji.</string>
+    <string name="tags_style_icon_footer">Näkyy tunnisteen vieressä muistiinpanoissa, tehtävissä ja tunnisteluettelossa. Jaetaan muille laitteillesi.</string>
+    <plurals name="tags_note_count">
+        <item quantity="one">%1$d muistiinpano</item>
+        <item quantity="other">%1$d muistiinpanoa</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="one">Päivittää sen kaikkiin %1$d kohteeseen.</item>
+        <item quantity="other">Päivittää sen kaikkiin %1$d kohteeseen.</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="one">Se poistetaan %1$d kohteesta. Kohteet säilyvät.</item>
+        <item quantity="other">Se poistetaan %1$d kohteesta. Kohteet säilyvät.</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="one">Sen %1$d kohdetta saavat valitsemasi tunnisteen. #%2$s poistetaan.</item>
+        <item quantity="other">Sen %1$d kohdetta saavat valitsemasi tunnisteen. #%2$s poistetaan.</item>
+    </plurals>
+</resources>

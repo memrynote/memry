@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Lendo este cofre</string>
+    <string name="notes_empty_title">Nenhuma nota neste cofre</string>
+    <string name="notes_empty_body">Este dispositivo ainda não tem notas nem pastas para este cofre.</string>
+    <string name="notes_try_again">Tentar novamente</string>
+    <string name="notes_untitled">Nota sem título</string>
+    <string name="notes_bookmark_untitled">Sem título</string>
+    <string name="notes_section_collections">Coleções</string>
+    <string name="notes_section_bookmarks">Favoritos</string>
+    <string name="notes_section_tags">Tags</string>
+    <string name="notes_unplaced_header">Fora da lista de pastas</string>
+    <string name="notes_unplaced_footer">Estas notas estão em pastas das quais este cofre não tem registro.</string>
+    <string name="notes_sort_by">Ordenar por</string>
+    <string name="notes_sort_folders_caption">As pastas ficam em ordem A → Z em todos os modos de tempo.</string>
+    <string name="notes_sort_name_asc">Nome A → Z</string>
+    <string name="notes_sort_name_desc">Nome Z → A</string>
+    <string name="notes_sort_modified_desc">Modificação: mais recentes primeiro</string>
+    <string name="notes_sort_modified_asc">Modificação: mais antigos primeiro</string>
+    <string name="notes_sort_created_desc">Criação: mais recentes primeiro</string>
+    <string name="notes_sort_created_asc">Criação: mais antigos primeiro</string>
+    <string name="notes_row_style_header">Mostrar notas como</string>
+    <string name="notes_row_style_compact">Compacto</string>
+    <string name="notes_row_style_detailed">Detalhado</string>
+    <string name="notes_more_actions">Mais</string>
+    <string name="notes_action_search">Pesquisar</string>
+    <string name="notes_create_new_note">Nova nota</string>
+    <string name="notes_create_new_folder">Nova pasta</string>
+    <string name="notes_create_from_template">A partir de modelo…</string>
+    <string name="notes_new_folder_root_place">No topo deste cofre.</string>
+    <string name="notes_state_expanded">Expandido</string>
+    <string name="notes_state_collapsed">Recolhido</string>
+    <string name="notes_action_open_folder">Abrir pasta</string>
+    <string name="notes_action_rename">Renomear</string>
+    <string name="notes_action_move_to_folder">Mover para pasta</string>
+    <string name="notes_action_set_icon">Definir ícone</string>
+    <string name="notes_action_remove_icon">Remover ícone</string>
+    <string name="notes_action_share_copy">Compartilhar uma cópia</string>
+    <string name="notes_action_delete">Excluir</string>
+    <string name="notes_action_delete_note">Excluir nota</string>
+    <string name="notes_move_top_of_vault">Topo do cofre</string>
+    <string name="notes_rename_dialog_title">Renomear nota</string>
+    <string name="notes_rename_field_label">Título</string>
+    <string name="notes_rename_dialog_message">Uma nota sem título aparece pela data até receber um título.</string>
+    <string name="notes_delete_dialog_title">Excluir esta nota?</string>
+    <string name="notes_delete_dialog_message">Ela sai de todos os dispositivos desta conta. Seus outros dispositivos também não guardam cópia.</string>
+    <string name="notes_dialog_save">Salvar</string>
+    <string name="notes_dialog_cancel">Cancelar</string>
+    <string name="notes_dialog_create">Criar</string>
+    <string name="notes_dialog_keep">Manter</string>
+    <string name="notes_dialog_ok">OK</string>
+    <string name="notes_bookmarks_search_placeholder">Pesquisar marcadores</string>
+    <string name="notes_bookmarks_empty_title">Nenhum marcador</string>
+    <string name="notes_bookmarks_empty_body">Os marcadores que você cria nos seus outros dispositivos aparecem aqui.</string>
+    <string name="notes_search_no_results_title">Nenhum resultado para “%1$s”</string>
+    <string name="notes_search_no_results_body">Verifique a ortografia ou tente uma nova pesquisa.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="one">Mostrar %1$d marcador</item>
+        <item quantity="many">Mostrar todos os %1$d marcadores</item>
+        <item quantity="other">Mostrar todos os %1$d marcadores</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="one">Mostrar %1$d tag</item>
+        <item quantity="many">Mostrar todas as %1$d tags</item>
+        <item quantity="other">Mostrar todas as %1$d tags</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="one">%1$s, %2$d nota</item>
+        <item quantity="many">%1$s, %2$d notas</item>
+        <item quantity="other">%1$s, %2$d notas</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="one">%1$s, %2$d nota</item>
+        <item quantity="many">%1$s, %2$d notas</item>
+        <item quantity="other">%1$s, %2$d notas</item>
+    </plurals>
+</resources>

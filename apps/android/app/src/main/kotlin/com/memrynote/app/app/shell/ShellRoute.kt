@@ -1,6 +1,11 @@
 package com.memrynote.app.app.shell
 
 import androidx.navigation3.runtime.NavKey
+import com.memrynote.app.features.notes.BookmarkListRoute
+import com.memrynote.app.features.notes.FolderRoute
+import com.memrynote.app.features.notes.NoteRoute
+import com.memrynote.app.features.notes.TagListRoute
+import com.memrynote.app.features.notes.TagRoute
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
@@ -22,6 +27,11 @@ object ShellRoutes {
         SerializersModule {
             polymorphic(ShellRoute::class) {
                 subclass(PageRoot::class)
+                subclass(NoteRoute::class)
+                subclass(FolderRoute::class)
+                subclass(TagRoute::class)
+                subclass(TagListRoute::class)
+                subclass(BookmarkListRoute::class)
             }
         }
 

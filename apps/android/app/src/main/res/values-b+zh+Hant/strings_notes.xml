@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">正在讀取此儲存庫</string>
+    <string name="notes_empty_title">此儲存庫中沒有筆記</string>
+    <string name="notes_empty_body">此裝置尚未保存此保管庫的任何筆記或資料夾。</string>
+    <string name="notes_try_again">再試一次</string>
+    <string name="notes_untitled">未命名筆記</string>
+    <string name="notes_bookmark_untitled">未命名</string>
+    <string name="notes_section_collections">集合</string>
+    <string name="notes_section_bookmarks">書籤</string>
+    <string name="notes_section_tags">標籤</string>
+    <string name="notes_unplaced_header">不在資料夾清單中</string>
+    <string name="notes_unplaced_footer">這些筆記所在的資料夾在此儲存庫中沒有資料夾記錄。</string>
+    <string name="notes_sort_by">排序依據</string>
+    <string name="notes_sort_folders_caption">在每種時間模式下，資料夾都維持 A → Z 排序。</string>
+    <string name="notes_sort_name_asc">名稱 A → Z</string>
+    <string name="notes_sort_name_desc">名稱 Z → A</string>
+    <string name="notes_sort_modified_desc">修改時間：由新到舊</string>
+    <string name="notes_sort_modified_asc">修改時間：由舊到新</string>
+    <string name="notes_sort_created_desc">建立時間：由新到舊</string>
+    <string name="notes_sort_created_asc">建立時間：由舊到新</string>
+    <string name="notes_row_style_header">筆記顯示方式</string>
+    <string name="notes_row_style_compact">精簡</string>
+    <string name="notes_row_style_detailed">詳細</string>
+    <string name="notes_more_actions">更多</string>
+    <string name="notes_action_search">搜尋</string>
+    <string name="notes_create_new_note">新增筆記</string>
+    <string name="notes_create_new_folder">新增資料夾</string>
+    <string name="notes_create_from_template">從範本…</string>
+    <string name="notes_new_folder_root_place">位於此儲存庫頂層。</string>
+    <string name="notes_state_expanded">已展開</string>
+    <string name="notes_state_collapsed">已收合</string>
+    <string name="notes_action_open_folder">開啟資料夾</string>
+    <string name="notes_action_rename">重新命名</string>
+    <string name="notes_action_move_to_folder">移至資料夾</string>
+    <string name="notes_action_set_icon">設定圖示</string>
+    <string name="notes_action_remove_icon">移除圖示</string>
+    <string name="notes_action_share_copy">分享副本</string>
+    <string name="notes_action_delete">刪除</string>
+    <string name="notes_action_delete_note">刪除筆記</string>
+    <string name="notes_move_top_of_vault">儲存庫頂層</string>
+    <string name="notes_rename_dialog_title">重新命名筆記</string>
+    <string name="notes_rename_field_label">標題</string>
+    <string name="notes_rename_dialog_message">未命名的筆記在有標題之前會以日期列出。</string>
+    <string name="notes_delete_dialog_title">要刪除此筆記嗎？</string>
+    <string name="notes_delete_dialog_message">它會從此帳號的所有裝置上移除。你的其他裝置也不會保留副本。</string>
+    <string name="notes_dialog_save">儲存</string>
+    <string name="notes_dialog_cancel">取消</string>
+    <string name="notes_dialog_create">建立</string>
+    <string name="notes_dialog_keep">保留</string>
+    <string name="notes_dialog_ok">好</string>
+    <string name="notes_bookmarks_search_placeholder">搜尋書籤</string>
+    <string name="notes_bookmarks_empty_title">沒有書籤</string>
+    <string name="notes_bookmarks_empty_body">你在其他裝置上建立的書籤會顯示在這裡。</string>
+    <string name="notes_search_no_results_title">沒有「%1$s」的結果</string>
+    <string name="notes_search_no_results_body">請檢查拼字或嘗試新的搜尋。</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="other">顯示全部 %1$d 個書籤</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="other">顯示全部 %1$d 個標籤</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="other">%1$s，%2$d 則筆記</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="other">%1$s，%2$d 則筆記</item>
+    </plurals>
+</resources>

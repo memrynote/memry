@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">正在读取此仓库</string>
+    <string name="notes_empty_title">此仓库中没有笔记</string>
+    <string name="notes_empty_body">此设备尚未保存此保管库的任何笔记或文件夹。</string>
+    <string name="notes_try_again">重试</string>
+    <string name="notes_untitled">无标题笔记</string>
+    <string name="notes_bookmark_untitled">无标题</string>
+    <string name="notes_section_collections">集合</string>
+    <string name="notes_section_bookmarks">书签</string>
+    <string name="notes_section_tags">标签</string>
+    <string name="notes_unplaced_header">不在文件夹列表中</string>
+    <string name="notes_unplaced_footer">这些笔记所在的文件夹在此仓库中没有文件夹记录。</string>
+    <string name="notes_sort_by">排序方式</string>
+    <string name="notes_sort_folders_caption">在所有时间模式下，文件夹都按 A → Z 排列。</string>
+    <string name="notes_sort_name_asc">名称 A → Z</string>
+    <string name="notes_sort_name_desc">名称 Z → A</string>
+    <string name="notes_sort_modified_desc">修改时间：从新到旧</string>
+    <string name="notes_sort_modified_asc">修改时间：从旧到新</string>
+    <string name="notes_sort_created_desc">创建时间：从新到旧</string>
+    <string name="notes_sort_created_asc">创建时间：从旧到新</string>
+    <string name="notes_row_style_header">笔记显示方式</string>
+    <string name="notes_row_style_compact">紧凑</string>
+    <string name="notes_row_style_detailed">详细</string>
+    <string name="notes_more_actions">更多</string>
+    <string name="notes_action_search">搜索</string>
+    <string name="notes_create_new_note">新建笔记</string>
+    <string name="notes_create_new_folder">新建文件夹</string>
+    <string name="notes_create_from_template">从模板…</string>
+    <string name="notes_new_folder_root_place">位于此仓库顶层。</string>
+    <string name="notes_state_expanded">已展开</string>
+    <string name="notes_state_collapsed">已收起</string>
+    <string name="notes_action_open_folder">打开文件夹</string>
+    <string name="notes_action_rename">重命名</string>
+    <string name="notes_action_move_to_folder">移动到文件夹</string>
+    <string name="notes_action_set_icon">设置图标</string>
+    <string name="notes_action_remove_icon">移除图标</string>
+    <string name="notes_action_share_copy">共享副本</string>
+    <string name="notes_action_delete">删除</string>
+    <string name="notes_action_delete_note">删除笔记</string>
+    <string name="notes_move_top_of_vault">仓库顶层</string>
+    <string name="notes_rename_dialog_title">重命名笔记</string>
+    <string name="notes_rename_field_label">标题</string>
+    <string name="notes_rename_dialog_message">未命名的笔记在有标题之前按日期列出。</string>
+    <string name="notes_delete_dialog_title">删除此笔记？</string>
+    <string name="notes_delete_dialog_message">它将从此账户的所有设备中移除。你的其他设备也不会保留副本。</string>
+    <string name="notes_dialog_save">保存</string>
+    <string name="notes_dialog_cancel">取消</string>
+    <string name="notes_dialog_create">创建</string>
+    <string name="notes_dialog_keep">保留</string>
+    <string name="notes_dialog_ok">好</string>
+    <string name="notes_bookmarks_search_placeholder">搜索书签</string>
+    <string name="notes_bookmarks_empty_title">没有书签</string>
+    <string name="notes_bookmarks_empty_body">你在其他设备上添加的书签会显示在这里。</string>
+    <string name="notes_search_no_results_title">没有“%1$s”的结果</string>
+    <string name="notes_search_no_results_body">请检查拼写或尝试新的搜索。</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="other">显示全部 %1$d 个书签</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="other">显示全部 %1$d 个标签</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="other">%1$s，%2$d 篇笔记</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="other">%1$s，%2$d 篇笔记</item>
+    </plurals>
+</resources>

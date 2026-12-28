@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tags_search_placeholder">搜尋標籤</string>
+    <string name="tags_empty_title">沒有標籤</string>
+    <string name="tags_empty_body">這裡目前沒有任何帶標籤的筆記。</string>
+    <string name="tags_loading">正在讀取這些筆記</string>
+    <string name="tags_no_notes_title">沒有帶此標籤的筆記</string>
+    <string name="tags_no_notes_body">此裝置上沒有帶有 #%1$s 的筆記。</string>
+    <string name="tags_actions_title">標籤操作</string>
+    <string name="tags_new_note_with_tag">使用 #%1$s 新增筆記</string>
+    <string name="tags_action_style">變更顏色與圖示</string>
+    <string name="tags_action_merge">合併到…</string>
+    <string name="tags_rename_title">重新命名 #%1$s</string>
+    <string name="tags_rename_field_label">新名稱</string>
+    <string name="tags_delete_title">要刪除 #%1$s 嗎?</string>
+    <string name="tags_delete_confirm">刪除標籤</string>
+    <string name="tags_merge_title">合併 #%1$s</string>
+    <string name="tags_merge_into_header">合併到</string>
+    <string name="tags_merge_confirm_title">要將 #%1$s 合併到 #%2$s 嗎？</string>
+    <string name="tags_merge_confirm_action">合併</string>
+    <string name="tags_style_color">顏色</string>
+    <string name="tags_style_icon">圖示</string>
+    <string name="tags_style_icon_placeholder">一個表情符號</string>
+    <string name="tags_style_no_icon">無</string>
+    <string name="tags_style_icon_from_desktop">圖示是在其他裝置上設定的。輸入表情符號即可取代。</string>
+    <string name="tags_style_icon_footer">顯示在筆記、任務與標籤清單中的標籤旁。與你的其他裝置共用。</string>
+    <plurals name="tags_note_count">
+        <item quantity="other">%1$d 則筆記</item>
+    </plurals>
+    <plurals name="tags_rename_message">
+        <item quantity="other">在全部 %1$d 個項目中更新。</item>
+    </plurals>
+    <plurals name="tags_delete_message">
+        <item quantity="other">它會從 %1$d 個項目中移除。項目本身會保留。</item>
+    </plurals>
+    <plurals name="tags_merge_footer">
+        <item quantity="other">其 %1$d 個項目會改用你選擇的標籤。#%2$s 會被移除。</item>
+    </plurals>
+</resources>

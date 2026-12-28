@@ -8,6 +8,19 @@ import com.memrynote.app.app.shell.ShellNavigator
 import com.memrynote.app.app.shell.VaultTabLayout
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.Log
+import com.memrynote.app.features.notes.CoreNotesReader
+import com.memrynote.app.features.notes.CoreNotesWriter
+import com.memrynote.app.features.notes.CoreTagAdmin
+import com.memrynote.app.features.notes.DeviceNotesBrowsePreferences
+import com.memrynote.app.features.notes.NotesBrowsePreferences
+import com.memrynote.app.features.notes.NotesBrowseStore
+import com.memrynote.app.features.notes.NotesReading
+import com.memrynote.app.features.notes.NotesTelemetry
+import com.memrynote.app.features.notes.NotesWriting
+import com.memrynote.app.features.notes.TagAdmin
+import com.memrynote.app.features.notes.observeNotesSyncSignals
+import com.memrynote.app.features.notes.registerNotesFeature
+import com.memrynote.app.features.notes.registerNotesNavigatorDestinations
 import com.memrynote.app.features.settings.AttachmentDownload
 import com.memrynote.app.features.sync.AttachmentRedriver
 import com.memrynote.app.features.sync.BackgroundTasks
@@ -158,6 +171,49 @@ class VaultGraph(
         }.stateIn(scope = scope, started = SharingStarted.Eagerly, initialValue = initial)
     }
 
+    val notesReader: NotesReading by lazy {
+        CoreNotesReader(vault = vault, executor = app.executor)
+    }
+
+    val notesWriter: NotesWriting? by lazy {
+        CoreNotesWriter(vault = vault, store = app.secureStore, executor = app.executor)
+    }
+
+    val tagAdmin: TagAdmin? by lazy {
+        CoreTagAdmin(
+            vault = vault,
+            store = app.secureStore,
+            executor = app.executor,
+            requestSync = ::requestSync,
+            mapping = errorMappingProvider
+        )
+    }
+
+    val notesBrowsePrefs: NotesBrowsePreferences by lazy {
+        DeviceNotesBrowsePreferences(app.prefs)
+    }
+
+    val notesTelemetry: NotesTelemetry by lazy {
+        NotesTelemetry(telemetry = app.telemetry)
+    }
+
+    val notesBrowseStore: NotesBrowseStore by lazy {
+        NotesBrowseStore(
+            reader = notesReader,
+            writer = notesWriter,
+            filler = filler,
+            canSetIcon = notesWriter != null,
+            requestSyncProvider = ::requestSync,
+            newNotesFolderProvider = { app.localSettings.newNotesFolder.value },
+            mapping = errorMappingProvider,
+            telemetry = notesTelemetry,
+            prefs = notesBrowsePrefs,
+            scope = scope
+        ).also { store ->
+            observeNotesSyncSignals(this, store)
+        }
+    }
+
     val navigator: ShellNavigator by lazy {
         ShellNavigator(
             snapshot = app.launchSnapshot,
@@ -166,10 +222,13 @@ class VaultGraph(
             isShown = { tab -> tab.isShown(app.localSettings.enabledFeatures.value) },
             telemetry = app.telemetry,
             scope = scope
-        )
+        ).also { nav ->
+            registerNotesNavigatorDestinations(nav)
+        }
     }
 
     init {
+        registerNotesFeature(this)
         workScheduler?.enqueuePeriodic()
         if (wireLifecycleTriggers) {
             startVaultSyncWiring()

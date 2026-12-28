@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_loading">Читання цього сховища</string>
+    <string name="notes_empty_title">У цьому сховищі немає нотаток</string>
+    <string name="notes_empty_body">На цьому пристрої ще немає нотаток і папок для цього сховища.</string>
+    <string name="notes_try_again">Спробувати ще раз</string>
+    <string name="notes_untitled">Нотатка без назви</string>
+    <string name="notes_bookmark_untitled">Без назви</string>
+    <string name="notes_section_collections">Колекції</string>
+    <string name="notes_section_bookmarks">Закладки</string>
+    <string name="notes_section_tags">Теги</string>
+    <string name="notes_unplaced_header">Поза списком папок</string>
+    <string name="notes_unplaced_footer">Ці нотатки в папках, для яких у цьому сховищі немає запису папки.</string>
+    <string name="notes_sort_by">Сортувати за</string>
+    <string name="notes_sort_folders_caption">Папки завжди впорядковані від А до Я в будь-якому режимі часу.</string>
+    <string name="notes_sort_name_asc">Назва: А → Я</string>
+    <string name="notes_sort_name_desc">Назва: Я → А</string>
+    <string name="notes_sort_modified_desc">Змінено: спершу нові</string>
+    <string name="notes_sort_modified_asc">Змінено: спершу старі</string>
+    <string name="notes_sort_created_desc">Створено: спершу нові</string>
+    <string name="notes_sort_created_asc">Створено: спершу старі</string>
+    <string name="notes_row_style_header">Показувати нотатки</string>
+    <string name="notes_row_style_compact">Компактно</string>
+    <string name="notes_row_style_detailed">Детально</string>
+    <string name="notes_more_actions">Ще</string>
+    <string name="notes_action_search">Пошук</string>
+    <string name="notes_create_new_note">Нова нотатка</string>
+    <string name="notes_create_new_folder">Нова папка</string>
+    <string name="notes_create_from_template">Із шаблону…</string>
+    <string name="notes_new_folder_root_place">У корені цього сховища.</string>
+    <string name="notes_state_expanded">Розгорнуто</string>
+    <string name="notes_state_collapsed">Згорнуто</string>
+    <string name="notes_action_open_folder">Відкрити папку</string>
+    <string name="notes_action_rename">Перейменувати</string>
+    <string name="notes_action_move_to_folder">Перемістити в папку</string>
+    <string name="notes_action_set_icon">Вибрати значок</string>
+    <string name="notes_action_remove_icon">Прибрати значок</string>
+    <string name="notes_action_share_copy">Поділитися копією</string>
+    <string name="notes_action_delete">Видалити</string>
+    <string name="notes_action_delete_note">Видалити нотатку</string>
+    <string name="notes_move_top_of_vault">Корінь сховища</string>
+    <string name="notes_rename_dialog_title">Перейменувати нотатку</string>
+    <string name="notes_rename_field_label">Назва</string>
+    <string name="notes_rename_dialog_message">Нотатка без назви показується за датою, доки не отримає назву.</string>
+    <string name="notes_delete_dialog_title">Видалити цю нотатку?</string>
+    <string name="notes_delete_dialog_message">Її буде видалено з усіх пристроїв цього облікового запису. Інші ваші пристрої теж не зберігають її копії.</string>
+    <string name="notes_dialog_save">Зберегти</string>
+    <string name="notes_dialog_cancel">Скасувати</string>
+    <string name="notes_dialog_create">Створити</string>
+    <string name="notes_dialog_keep">Залишити</string>
+    <string name="notes_dialog_ok">OK</string>
+    <string name="notes_bookmarks_search_placeholder">Пошук закладок</string>
+    <string name="notes_bookmarks_empty_title">Немає закладок</string>
+    <string name="notes_bookmarks_empty_body">Тут з’являться закладки, створені на інших ваших пристроях.</string>
+    <string name="notes_search_no_results_title">Немає результатів для «%1$s»</string>
+    <string name="notes_search_no_results_body">Перевірте правопис або спробуйте новий пошук.</string>
+    <plurals name="notes_bookmarks_show_all">
+        <item quantity="one">Показати всі закладки (%1$d)</item>
+        <item quantity="few">Показати всі закладки (%1$d)</item>
+        <item quantity="many">Показати всі закладки (%1$d)</item>
+        <item quantity="other">Показати всі закладки (%1$d)</item>
+    </plurals>
+    <plurals name="notes_tags_show_all">
+        <item quantity="one">Показати всі теги (%1$d)</item>
+        <item quantity="few">Показати всі теги (%1$d)</item>
+        <item quantity="many">Показати всі теги (%1$d)</item>
+        <item quantity="other">Показати всі теги (%1$d)</item>
+    </plurals>
+    <plurals name="notes_folder_a11y_count">
+        <item quantity="one">%1$s, %2$d нотатка</item>
+        <item quantity="few">%1$s, нотаток: %2$d</item>
+        <item quantity="many">%1$s, нотаток: %2$d</item>
+        <item quantity="other">%1$s, нотаток: %2$d</item>
+    </plurals>
+    <plurals name="notes_tag_a11y_count">
+        <item quantity="one">%1$s, %2$d нотатка</item>
+        <item quantity="few">%1$s, нотаток: %2$d</item>
+        <item quantity="many">%1$s, нотаток: %2$d</item>
+        <item quantity="other">%1$s, нотаток: %2$d</item>
+    </plurals>
+</resources>
