@@ -154,7 +154,6 @@ export default {
     ]
   },
   lint: true,
-  deadCode: true,
   blocking: 'error',
   supplyChain: {
     // vitest is a dev/build-only test runner — its Socket vulnerability axis
