@@ -55,6 +55,11 @@ struct ServerConfig {
     /// Optional gate the dropped PUT waits on before returning `Cancelled`
     /// (e.g. signaled from `on_progress` once 3 direct chunks are recorded).
     drop_gate: Option<Arc<Notify>>,
+    /// Drop every chunk GET whose hash does not match this allowed hash.
+    allow_only_chunk_hash: Option<String>,
+    /// Optional sticky latch the dropped chunk GET waits on before returning
+    /// `Cancelled` (race-free for multiple concurrent waiters).
+    drop_until: Option<tokio::sync::watch::Receiver<bool>>,
     /// Run once right before `POST .../complete` succeeds (e.g. simulate same-tick edit).
     on_complete_once: Option<Arc<dyn Fn() + Send + Sync>>,
 }
@@ -180,7 +185,7 @@ impl Transport for MockAttachmentServer {
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
         let route = classify(&request.method, &request.url);
         let is_chunk_get = route == "GET R2" || route == "GET /chunks/:hash";
-        let (barrier, should_drop, wait_r2_landed, wait_worker_landed, drop_gate) = {
+        let (barrier, should_drop, wait_r2_landed, wait_worker_landed, drop_gate, drop_until) = {
             let mut s = self.inner.lock().unwrap();
             *s.by_route.entry(route.clone()).or_insert(0) += 1;
             let drop_after_r2 = if let Some(n) = s.config.drop_after_r2_puts {
@@ -198,24 +203,34 @@ impl Transport for MockAttachmentServer {
                     .drop_once_url_contains
                     .as_deref()
                     .is_some_and(|pat| request.url.contains(pat));
-            let (drop_now, wait_r2, wait_worker, gate) = if drop_after_r2 {
+            let drop_other_chunk_get = is_chunk_get
+                && s.config
+                    .allow_only_chunk_hash
+                    .as_deref()
+                    .is_some_and(|allowed| !request.url.ends_with(allowed));
+            let (drop_now, wait_r2, wait_worker, gate, until) = if drop_after_r2 {
                 let is_fallback = route == "PUT /upload/:sid/chunk/:i";
                 let wait_r2 = is_fallback.then_some(s.config.drop_after_r2_puts.unwrap_or(0));
                 let gate = is_fallback.then(|| s.config.drop_gate.clone()).flatten();
-                (true, wait_r2, None, gate)
+                (true, wait_r2, None, gate, None)
+            } else if drop_other_chunk_get {
+                if let Some(hash) = request.url.rsplit('/').next() {
+                    s.chunk_gets.push(hash.to_owned());
+                }
+                (true, None, None, None, s.config.drop_until.clone())
             } else if drop_pat {
                 s.dropped_once = true;
                 let wait_worker = (route == "PUT /upload/:sid/chunk/:i").then_some(3usize);
-                (true, None, wait_worker, None)
+                (true, None, wait_worker, None, None)
             } else {
-                (false, None, None, None)
+                (false, None, None, None, None)
             };
             let barrier = if route == "GET R2" {
                 s.config.chunk_get_barrier.clone()
             } else {
                 None
             };
-            (barrier, drop_now, wait_r2, wait_worker, gate)
+            (barrier, drop_now, wait_r2, wait_worker, gate, until)
         };
 
         if is_chunk_get {
@@ -226,7 +241,9 @@ impl Transport for MockAttachmentServer {
             }
         }
 
-        if let Some(gate) = drop_gate {
+        if let Some(mut watch) = drop_until {
+            let _ = watch.wait_for(|released| *released).await;
+        } else if let Some(gate) = drop_gate {
             gate.notified().await;
         } else if let Some(target_r2) = wait_r2_landed {
             loop {
@@ -1436,4 +1453,135 @@ async fn auth_error_on_resume_preserves_sidecar_and_aad_and_disk_gc_work() {
         .await
         .unwrap();
     assert_eq!(sha256_file(&dst), expected_sha);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn interrupted_three_chunk_proxied_download_persists_v2_partial_and_resumes_any_chunk() {
+    use memry_core::sync::attachments::upload::{OnProgress, TransferPhase};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let chunk_bytes = 8 * MIB;
+    let tail_bytes = 512 * 1024;
+    let file_bytes = chunk_bytes * 2 + tail_bytes;
+    let path = tmp.path().join("three_chunks.bin");
+    let expected_sha = write_png_bytes(&path, file_bytes, 21);
+
+    let server = MockAttachmentServer::new(ServerConfig {
+        serve_presign: false,
+        ..ServerConfig::default()
+    });
+    let xfer = make_transfer(&server, None);
+    let uploaded = xfer
+        .upload_file(File::open(&path).unwrap(), "three_chunks.bin", &[], None)
+        .await
+        .unwrap();
+    let hashes = server.latest_chunk_hashes();
+    assert_eq!(hashes.len(), 3);
+
+    // Exercise both chunk 0 (contiguous prefix) and chunk 2 (non-zero tail offset):
+    // either chunk can win the parallel race when a transport fault cuts all others.
+    for (allowed_idx, expected_written, expected_partial_len) in [
+        (0u32, chunk_bytes as u64, chunk_bytes as u64),
+        (2u32, tail_bytes as u64, file_bytes as u64),
+    ] {
+        let dst = tmp.path().join(format!("resumed_{allowed_idx}.bin"));
+        let (partial, sidecar) =
+            resume::partial_paths(&dst, &uploaded.attachment_id, |s| s.to_owned());
+        let allowed_hash = hashes[allowed_idx as usize].clone();
+
+        // Call 1: allow only `allowed_idx` through; hold the other two chunks on a sticky
+        // latch until `allowed_idx` lands on disk, then cut them with a resumable transport error.
+        let (release_tx, release_rx) = tokio::sync::watch::channel(false);
+        let on_progress: OnProgress = Arc::new(move |step| {
+            if step.phase == TransferPhase::Decrypting && step.chunks_completed >= 1 {
+                let _ = release_tx.send(true);
+            }
+        });
+        server.reset_counts();
+        server.set_config(ServerConfig {
+            serve_presign: false,
+            allow_only_chunk_hash: Some(allowed_hash.clone()),
+            drop_until: Some(release_rx),
+            ..ServerConfig::default()
+        });
+        let err = xfer
+            .download_landing(
+                &uploaded.attachment_id,
+                DownloadTarget::Path(dst.clone()),
+                || async { Ok(LandingDecision::Land) },
+                Some(on_progress),
+            )
+            .await
+            .expect_err("cut chunks must fail call 1");
+        assert!(err.is_resumable(), "{err}");
+
+        assert!(
+            partial.exists() && sidecar.exists(),
+            "partial and sidecar stay next to dest for chunk {allowed_idx}"
+        );
+        assert_eq!(
+            std::fs::metadata(&partial).unwrap().len(),
+            expected_partial_len
+        );
+        let sidecar_json: Value =
+            serde_json::from_str(&std::fs::read_to_string(&sidecar).unwrap()).unwrap();
+        assert_eq!(sidecar_json["version"], 2);
+        assert_eq!(sidecar_json["chunkCount"], 3);
+        assert_eq!(sidecar_json["completedChunks"], json!([allowed_idx]));
+        assert_eq!(sidecar_json["bytesWritten"], expected_written);
+
+        // Call 2 (re-drive while cut still stands): must skip `allowed_idx` and keep the sidecar.
+        server.reset_counts();
+        server.set_config(ServerConfig {
+            serve_presign: false,
+            allow_only_chunk_hash: Some(allowed_hash.clone()),
+            ..ServerConfig::default()
+        });
+        let err = xfer
+            .download_to_file(&uploaded.attachment_id, DownloadTarget::Path(dst.clone()))
+            .await
+            .expect_err("cut chunks still fail call 2");
+        assert!(err.is_resumable(), "{err}");
+        assert!(
+            !server
+                .inner
+                .lock()
+                .unwrap()
+                .chunk_gets
+                .contains(&allowed_hash),
+            "call 2 must not re-request already-landed chunk {allowed_idx}"
+        );
+        let sidecar_after: Value =
+            serde_json::from_str(&std::fs::read_to_string(&sidecar).unwrap()).unwrap();
+        assert_eq!(sidecar_after, sidecar_json);
+        assert_eq!(
+            std::fs::metadata(&partial).unwrap().len(),
+            expected_partial_len
+        );
+
+        // Call 3 (fault cleared): fetches only the two missing chunks and lands byte-identical.
+        server.reset_counts();
+        server.set_config(ServerConfig {
+            serve_presign: false,
+            ..ServerConfig::default()
+        });
+        xfer.download_to_file(&uploaded.attachment_id, DownloadTarget::Path(dst.clone()))
+            .await
+            .expect("resumed download completes");
+        let mut fetched = server.inner.lock().unwrap().chunk_gets.clone();
+        fetched.sort();
+        let mut expected_missing: Vec<String> = hashes
+            .iter()
+            .enumerate()
+            .filter(|(idx, _)| *idx != allowed_idx as usize)
+            .map(|(_, h)| h.clone())
+            .collect();
+        expected_missing.sort();
+        assert_eq!(
+            fetched, expected_missing,
+            "resumed download must fetch only missing chunks for chunk {allowed_idx}"
+        );
+        assert_eq!(sha256_file(&dst), expected_sha);
+        assert!(!partial.exists() && !sidecar.exists());
+    }
 }
