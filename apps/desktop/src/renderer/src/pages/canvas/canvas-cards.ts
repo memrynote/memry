@@ -198,6 +198,76 @@ export function getCardRefs(elements: readonly CardElement[]): CanvasCardRef[] {
   return cards
 }
 
+interface CardRefEntry {
+  element: CardElement
+  customData: unknown
+  ref: CanvasCardRef
+}
+
+export interface CardRefsCache {
+  /**
+   * Returns live card refs for `elements`, reusing the cached array while the
+   * scene array identity is unchanged and no cached card element mutated in
+   * place (Excalidraw mutates x/y/width/height/angle/isDeleted/customData on
+   * elements without replacing the array).
+   */
+  read(elements: readonly CardElement[]): readonly CanvasCardRef[]
+}
+
+export function createCardRefsCache(): CardRefsCache {
+  let lastElements: readonly CardElement[] | null = null
+  let entries: CardRefEntry[] = []
+  let cards: CanvasCardRef[] = []
+
+  return {
+    read(elements: readonly CardElement[]): readonly CanvasCardRef[] {
+      if (elements !== lastElements) {
+        lastElements = elements
+        entries = []
+        cards = []
+        for (const element of elements) {
+          const ref = getCardRef(element)
+          if (!ref) continue
+          entries.push({ element, customData: element.customData, ref })
+          cards.push(ref)
+        }
+        return cards
+      }
+
+      let mutated = false
+      for (let i = 0; i < entries.length; i += 1) {
+        const { element, customData, ref } = entries[i]
+        if (
+          element.isDeleted ||
+          element.x !== ref.x ||
+          element.y !== ref.y ||
+          element.width !== ref.width ||
+          element.height !== ref.height ||
+          (element.angle ?? 0) !== ref.angle ||
+          element.customData !== customData
+        ) {
+          mutated = true
+          break
+        }
+      }
+      if (!mutated) return cards
+
+      const nextEntries: CardRefEntry[] = []
+      const nextCards: CanvasCardRef[] = []
+      for (let i = 0; i < entries.length; i += 1) {
+        const element = entries[i].element
+        const ref = getCardRef(element)
+        if (!ref) continue
+        nextEntries.push({ element, customData: element.customData, ref })
+        nextCards.push(ref)
+      }
+      entries = nextEntries
+      cards = nextCards
+      return cards
+    }
+  }
+}
+
 /**
  * The one derivation of an entity's string identity. Everything that keys a
  * Map/Set by (entityType, entityId) — ref dedup, the resolved-entity map, the

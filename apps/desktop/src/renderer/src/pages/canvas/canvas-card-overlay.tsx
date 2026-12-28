@@ -38,6 +38,7 @@ import { useCanvasEntities, entityKey } from './use-canvas-entities'
 import {
   cardDefaultSize,
   computeVisibleCardIds,
+  createCardRefsCache,
   findFreeCardCenter,
   getCardRefs,
   isEditableInPlace,
@@ -49,7 +50,8 @@ import {
   CANVAS_ITEM_DRAG_MIME,
   type CanvasAppStateView,
   type CanvasCardRef,
-  type CardElement
+  type CardElement,
+  type CardRefsCache
 } from './canvas-cards'
 import {
   CANVAS_DROP_DATA,
@@ -58,7 +60,7 @@ import {
   pointerFromDragEnd
 } from './canvas-drop-entity'
 import { buildMemryHref, tabFromMemryHref } from '@/lib/memry-links'
-import { frameAtPoint, placeInFrame, type FrameSceneElement } from './canvas-frame-binding'
+import { frameAtPoint, placeInFramesBatch, type FrameSceneElement } from './canvas-frame-binding'
 import { noteCardClaims } from './canvas-note-lock'
 import { useNoteEditLock, lockReasonForCard } from './use-note-edit-lock'
 import { CanvasAddCardDialog } from './canvas-add-card-dialog'
@@ -122,6 +124,7 @@ export const CanvasCardLayer = ({
   const clipSizeRef = useRef<{ width: number; height: number } | null>(null)
   /** The coalescing frame, so N Excalidraw commits in one frame cost one pass. */
   const frameRef = useRef<number | null>(null)
+  const cardCacheRef = useRef<CardRefsCache | null>(null)
 
   // Level of detail: cards render their entity at full editor fidelity until
   // the scene gets too small to read or too crowded to mount (see
@@ -169,19 +172,25 @@ export const CanvasCardLayer = ({
     visibleRefsRef.current = visibleRefs
   }, [visibleRefs])
 
+  const getCachedCards = useCallback((): readonly CanvasCardRef[] => {
+    // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- Excalidraw's element/appState types are wider than the structural subset this module reads, narrowed at the library boundary
+    const elements = excalidrawAPI.getSceneElements() as unknown as readonly CardElement[]
+    const cache = (cardCacheRef.current ??= createCardRefsCache())
+    return cache.read(elements)
+  }, [excalidrawAPI])
+
   const readScene = useCallback((): {
-    cards: CanvasCardRef[]
+    cards: readonly CanvasCardRef[]
     appState: CanvasAppStateView & { offsetLeft: number; offsetTop: number }
   } => {
-    // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- Excalidraw's element/appState types are wider than the structural subset this module reads, narrowed at the library boundary
-    const elements = excalidrawAPI.getSceneElements() as unknown as CardElement[]
+    const cards = getCachedCards()
     // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- Excalidraw's element/appState types are wider than the structural subset this module reads, narrowed at the library boundary
     const appState = excalidrawAPI.getAppState() as unknown as CanvasAppStateView & {
       offsetLeft: number
       offsetTop: number
     }
-    return { cards: getCardRefs(elements), appState }
-  }, [excalidrawAPI])
+    return { cards, appState }
+  }, [excalidrawAPI, getCachedCards])
 
   /**
    * Glue the layer onto the scene. Style writes only, no layout read, so this
@@ -424,8 +433,11 @@ export const CanvasCardLayer = ({
           })
           if (frameId) byFrame.set(frameId, (byFrame.get(frameId) ?? new Set()).add(element.id))
         }
-        for (const [frameId, childIds] of byFrame) {
-          elements = placeInFrame(elements, childIds, frameId)
+        if (byFrame.size > 0) {
+          elements = placeInFramesBatch(
+            elements,
+            Array.from(byFrame, ([frameId, childIds]) => ({ frameId, childIds }))
+          )
         }
       }
       excalidrawAPI.updateScene({
@@ -702,7 +714,7 @@ export const CanvasCardLayer = ({
         { clientX: e.clientX, clientY: e.clientY },
         appState
       )
-      const cards = getCardRefs(excalidrawAPI.getSceneElements())
+      const cards = getCachedCards()
       const hit = hitTestCard(cards, scene)
       if (hit) {
         e.preventDefault()
@@ -746,7 +758,7 @@ export const CanvasCardLayer = ({
         { clientX: e.clientX, clientY: e.clientY },
         appState
       )
-      const cards = getCardRefs(excalidrawAPI.getSceneElements())
+      const cards = getCachedCards()
       const hit = hitTestCard(cards, scene)
       if (!hit || hit.elementId === activeCardIdRef.current) {
         return
@@ -805,6 +817,7 @@ export const CanvasCardLayer = ({
   }, [
     wrapperRef,
     excalidrawAPI,
+    getCachedCards,
     createCardElement,
     placeBatch,
     resolveCardSize,
