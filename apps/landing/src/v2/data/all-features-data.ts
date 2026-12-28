@@ -325,6 +325,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     tag: 'Opt-in'
   },
   {
+    id: 'insert-blocks-with-slash-commands',
+    title: 'Insert blocks with slash commands',
+    description:
+      'Type / in a desktop note to find a block or turn an existing line into a checklist item without retyping it.',
+    pillar: 'notes',
+    guide: '/features/insert-blocks-with-slash-commands'
+  },
+  {
     id: 'iphone-ipad-widgets',
     title: 'iPhone & iPad widgets',
     description:

@@ -53,6 +53,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Browse memrynote features and step-by-step guides for notes, inbox, tasks, journal, calendar, canvas and optional AI.',
     path: '/features'
   },
+  slashCommands: {
+    title: 'Insert blocks with slash commands — memrynote desktop guide',
+    description:
+      'Type / in a desktop note to find a block or turn an existing line into a checklist item without retyping it.',
+    path: '/features/insert-blocks-with-slash-commands'
+  },
   createNote: {
     title: 'Create a note — memrynote desktop guide',
     description:

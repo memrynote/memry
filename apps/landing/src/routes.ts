@@ -81,6 +81,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   { path: '/', Component: HomePage },
   { path: '/features', Component: lazyPage(() => import('@/pages/Features'), 'FeaturesPage') },
   {
+    path: '/features/insert-blocks-with-slash-commands',
+    Component: lazyPage(() => import('@/pages/SlashCommands'), 'SlashCommandsPage')
+  },
+  {
     path: '/features/create-a-note',
     Component: lazyPage(() => import('@/pages/CreateNote'), 'CreateNotePage')
   },
