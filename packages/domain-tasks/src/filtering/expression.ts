@@ -163,7 +163,7 @@ const compileDueRule = (
           const dueDate = task.dueDate
           if (!dueDate) return true
           const time = dueDate.getTime()
-          return time < startMs || time > endMs
+          return !(time >= startMs && time <= endMs)
         }
       : (task) => {
           const dueDate = task.dueDate

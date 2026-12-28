@@ -376,6 +376,147 @@ describe('useRelatedItemInfo', () => {
     expect(commands.notesGetListItem).toHaveBeenCalledTimes(1)
   })
 
+  it('clears forgotten tombstones when linked refs change so unlink -> undo / external re-link renders immediately', async () => {
+    vi.mocked(commands.notesGetListItem).mockResolvedValue(makeNoteListItem('n-1', 'My Note'))
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+
+    const { result, rerender } = renderHook(
+      ({ noteIds }) => useRelatedItemInfo(noteIds, [], 'Untitled Canvas'),
+      { initialProps: { noteIds: ['n-1'] as string[] }, wrapper }
+    )
+
+    await waitFor(() => {
+      expect(result.current.infoByKey['note:n-1']?.title).toBe('My Note')
+    })
+
+    // Unlink: forget + remove from linkedNoteIds.
+    act(() => {
+      result.current.forget({ kind: 'note', id: 'n-1' })
+    })
+    expect(result.current.infoByKey['note:n-1']).toBeUndefined()
+
+    rerender({ noteIds: [] })
+    expect(result.current.refs).toEqual([])
+
+    // Undo / external re-link restores the exact same linkedNoteIds snapshot without calling remember().
+    rerender({ noteIds: ['n-1'] })
+    expect(result.current.infoByKey['note:n-1']?.title).toBe('My Note')
+  })
+
+  it('evicts optimistic canvas entries when a fresh list settles without the canvas and isolates them across vault scopes', async () => {
+    let resolveList!: (value: { canvases: CanvasSummaryView[] }) => void
+    vi.mocked(commands.canvasList).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveList = resolve
+        })
+    )
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    let currentScope = '/vault-a'
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>
+        <VaultScopeProvider vaultPath={currentScope}>{children}</VaultScopeProvider>
+      </QueryClientProvider>
+    )
+
+    const { result, rerender } = renderHook(
+      ({ canvasIds }) => useRelatedItemInfo([], canvasIds, 'Untitled Canvas'),
+      { initialProps: { canvasIds: ['c-del'] as string[] }, wrapper }
+    )
+
+    act(() => {
+      result.current.remember(
+        { kind: 'canvas', id: 'c-del' },
+        { kind: 'canvas', title: 'Deleted Soon', icon: null, iconColor: null }
+      )
+    })
+    expect(result.current.infoByKey['canvas:c-del']?.title).toBe('Deleted Soon')
+
+    // Authoritative canvas list settles without c-del -> optimistic entry must be evicted.
+    await act(async () => {
+      resolveList({ canvases: [] })
+    })
+    await waitFor(() => {
+      expect(result.current.infoByKey['canvas:c-del']).toBeUndefined()
+    })
+
+    // Remember a canvas under /vault-a and switch to /vault-b: must never leak across vault scopes.
+    vi.mocked(commands.canvasList).mockImplementationOnce(() => new Promise(() => undefined))
+    act(() => {
+      result.current.remember(
+        { kind: 'canvas', id: 'c-del' },
+        { kind: 'canvas', title: 'Vault A Optimistic', icon: null, iconColor: null }
+      )
+    })
+    expect(result.current.infoByKey['canvas:c-del']?.title).toBe('Vault A Optimistic')
+
+    currentScope = '/vault-b'
+    rerender({ canvasIds: ['c-del'] })
+    expect(result.current.infoByKey['canvas:c-del']).toBeUndefined()
+  })
+
+  it('invalidates cached null notes on noteCreatedEvent and ignores late events while vault is closed', async () => {
+    vi.mocked(commands.notesGetListItem)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(makeNoteListItem('n-restored', 'Restored Note'))
+    vi.mocked(commands.canvasList).mockResolvedValue({
+      canvases: [makeCanvasSummary('c-1', 'Canvas 1')]
+    })
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>
+        <VaultScopeProvider vaultPath="/vault-a">{children}</VaultScopeProvider>
+      </QueryClientProvider>
+    )
+
+    const { result } = renderHook(
+      () => useRelatedItemInfo(['n-restored'], ['c-1'], 'Untitled Canvas'),
+      { wrapper }
+    )
+
+    await waitFor(() => {
+      expect(commands.notesGetListItem).toHaveBeenCalledTimes(1)
+      expect(result.current.infoByKey['canvas:c-1']?.title).toBe('Canvas 1')
+    })
+    expect(result.current.infoByKey['note:n-restored']).toBeUndefined()
+
+    // noteCreatedEvent invalidates the cached null entry and fetches the newly arrived note.
+    act(() => {
+      emitEvent(events.noteCreatedEvent.listen, {
+        note: makeNoteListItem('n-restored', 'Restored Note'),
+        source: 'sync'
+      })
+    })
+    await waitFor(() => {
+      expect(result.current.infoByKey['note:n-restored']?.title).toBe('Restored Note')
+    })
+    expect(commands.notesGetListItem).toHaveBeenCalledTimes(2)
+
+    // Vault closes: late note/canvas events while closed must not trigger refetches.
+    act(() => {
+      emitEvent(events.vaultStatusChangedEvent.listen, { isOpen: false, path: null })
+    })
+    act(() => {
+      emitEvent(events.noteRenamedEvent.listen, {
+        id: 'n-restored',
+        oldPath: 'a.md',
+        newPath: 'b.md',
+        oldTitle: 'Restored Note',
+        newTitle: 'Late Rename'
+      })
+      emitEvent(events.canvasUpdatedEvent.listen, { id: 'c-1' })
+    })
+    await new Promise((resolve) => setTimeout(resolve, 25))
+    expect(commands.notesGetListItem).toHaveBeenCalledTimes(2)
+    expect(commands.canvasList).toHaveBeenCalledTimes(1)
+  })
+
   it('works cleanly outside QueryClientProvider via an isolated fallback client', async () => {
     vi.mocked(commands.notesGetListItem).mockResolvedValueOnce(
       makeNoteListItem('standalone-1', 'Standalone Note')

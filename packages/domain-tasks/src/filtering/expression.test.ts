@@ -435,6 +435,25 @@ describe('compileTaskFilterExpression', () => {
     const locCompiled = compileTaskFilterExpression({ match: 'all', rules: [locAny] }, ctxWithIndex)
     expect(locCompiled(workTask)).toBe(true)
     expect(locCompiled(workshopTask)).toBe(false)
+
+    // Invalid Date (NaN timestamp) must match single-window `isNot` (true) and fail `is` (false),
+    // identical to the reference dimension filter and multi-window path.
+    const invalidDueTask: FilterTask = { ...tasks[0], dueDate: new Date(Number.NaN) }
+    const singleDueIs: TaskFilterGroup = {
+      match: 'all',
+      rules: [{ field: 'due', op: 'is', values: ['today'] }]
+    }
+    const singleDueIsNot: TaskFilterGroup = {
+      match: 'all',
+      rules: [{ field: 'due', op: 'isNot', values: ['today'] }]
+    }
+    expect(compileTaskFilterExpression(singleDueIs, ctxWithIndex)(invalidDueTask)).toBe(
+      refMatchesExpression(invalidDueTask, singleDueIs, ctxWithIndex)
+    )
+    expect(compileTaskFilterExpression(singleDueIsNot, ctxWithIndex)(invalidDueTask)).toBe(true)
+    expect(compileTaskFilterExpression(singleDueIsNot, ctxWithIndex)(invalidDueTask)).toBe(
+      refMatchesExpression(invalidDueTask, singleDueIsNot, ctxWithIndex)
+    )
   })
 
   it('maintains 100% differential parity with the dimension-filter reference across 1,500 tasks and 80 randomized nested expressions', () => {

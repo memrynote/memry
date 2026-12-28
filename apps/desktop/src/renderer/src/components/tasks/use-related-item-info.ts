@@ -72,6 +72,7 @@ const splitKey = (key: string): string[] => (key ? key.split(',') : [])
 interface ClientInvalidationEntry {
   count: number
   detachToken: number
+  vaultOpen: boolean
   openVaultPath: string | null
   scopes: Map<string | null, number>
   stop: () => void
@@ -90,6 +91,7 @@ function resetRelatedItemSubscriptions(): void {
 registerRendererCacheReset(resetRelatedItemSubscriptions)
 
 function scopesMatchingOpenVault(entry: ClientInvalidationEntry): Array<string | null> {
+  if (!entry.vaultOpen) return []
   const targetPath = entry.openVaultPath
   const matched: Array<string | null> = []
   for (const registeredScope of entry.scopes.keys()) {
@@ -108,11 +110,13 @@ function subscribeRelatedItemInvalidation(
   if (!entry) {
     const scopes = new Map<string | null, number>()
     let stopped = false
+    const cachedVault = getCachedVaultStatus()
 
     const created: ClientInvalidationEntry = {
       count: 0,
       detachToken: 0,
-      openVaultPath: getCachedVaultStatus()?.path ?? null,
+      vaultOpen: cachedVault ? cachedVault.isOpen : true,
+      openVaultPath: cachedVault?.isOpen ? cachedVault.path : null,
       scopes,
       stop: () => undefined
     }
@@ -142,6 +146,9 @@ function subscribeRelatedItemInvalidation(
     }
 
     const unsubs = [
+      subscribeToEvent(events.noteCreatedEvent, ({ note }) => {
+        invalidateNote(note.id)
+      }),
       subscribeToEvent(events.noteRenamedEvent, ({ id }) => {
         invalidateNote(id)
       }),
@@ -165,6 +172,7 @@ function subscribeRelatedItemInvalidation(
         invalidateCanvases()
       }),
       subscribeToEvent(events.vaultStatusChangedEvent, ({ isOpen, path }) => {
+        created.vaultOpen = isOpen
         created.openVaultPath = isOpen ? path : null
         if (!isOpen) {
           void queryClient.invalidateQueries({
@@ -276,6 +284,12 @@ export interface RelatedItemInfoState {
   forget: (ref: RelatedRef) => void
 }
 
+interface OptimisticCanvasEntry {
+  info: RelatedCanvasInfo
+  scope: string | null
+  baseData: CanvasSummary[] | undefined
+}
+
 export function useRelatedItemInfo(
   linkedNoteIds: readonly string[] | undefined,
   linkedCanvasIds: readonly string[] | undefined,
@@ -311,12 +325,24 @@ export function useRelatedItemInfo(
   const refSnapshot = `${noteKey}\0${canvasKey}`
 
   const [optimisticCanvases, setOptimisticCanvases] = useState<
-    Partial<Record<RelatedItemKey, RelatedCanvasInfo>>
+    Partial<Record<RelatedItemKey, OptimisticCanvasEntry>>
   >({})
-  const [forgottenState, setForgottenState] = useState<{
-    snapshot: string
-    keys: ReadonlySet<RelatedItemKey>
-  } | null>(null)
+  const [forgottenKeys, setForgottenKeys] = useState<ReadonlySet<RelatedItemKey> | null>(null)
+  const [prevScope, setPrevScope] = useState(scope)
+  const [prevRefSnapshot, setPrevRefSnapshot] = useState(refSnapshot)
+
+  // Reset vault-scoped optimistic overlays and local unlink tombstones when
+  // switching vaults or when the task's linked refs change (so unlink -> undo
+  // / external re-link never resurrects a stale tombstone).
+  if (prevScope !== scope) {
+    setPrevScope(scope)
+    setOptimisticCanvases({})
+    setForgottenKeys(null)
+  }
+  if (prevRefSnapshot !== refSnapshot) {
+    setPrevRefSnapshot(refSnapshot)
+    setForgottenKeys(null)
+  }
 
   const refs = useMemo<RelatedRef[]>(
     () => [
@@ -369,17 +395,15 @@ export function useRelatedItemInfo(
     queryClient
   )
 
+  const canvasData = canvasQuery.data
   const canvasById = useMemo(() => {
-    const list = canvasQuery.data
-    if (!list || list.length === 0) return null
+    if (!canvasData || canvasData.length === 0) return null
     const map = new Map<string, CanvasSummary>()
-    for (const canvas of list) {
+    for (const canvas of canvasData) {
       map.set(canvas.id, canvas)
     }
     return map
-  }, [canvasQuery.data])
-
-  const forgottenKeys = forgottenState?.snapshot === refSnapshot ? forgottenState.keys : null
+  }, [canvasData])
 
   const infoByKey = useMemo<RelatedItemInfoByKey>(() => {
     if (refs.length === 0) return EMPTY_RELATED_ITEMS
@@ -411,8 +435,10 @@ export function useRelatedItemInfo(
           populated = true
         } else {
           const optimistic = optimisticCanvases[key]
-          if (optimistic) {
-            next[key] = optimistic
+          // Only honor an optimistic entry within its vault scope while the
+          // canvas list has not settled a newer authoritative response.
+          if (optimistic?.scope === scope && optimistic.baseData === canvasData) {
+            next[key] = optimistic.info
             populated = true
           }
         }
@@ -427,6 +453,8 @@ export function useRelatedItemInfo(
     noteQueryResults,
     uniqueCanvasIds,
     canvasById,
+    canvasData,
+    scope,
     untitledCanvasLabel,
     optimisticCanvases,
     forgottenKeys
@@ -435,11 +463,11 @@ export function useRelatedItemInfo(
   const remember = useCallback(
     (ref: RelatedRef, info: RelatedItemInfo) => {
       const key = relatedItemKey(ref)
-      setForgottenState((prev) => {
-        if (!prev || !prev.keys.has(key)) return prev
-        const nextKeys = new Set(prev.keys)
+      setForgottenKeys((prev) => {
+        if (!prev?.has(key)) return prev
+        const nextKeys = new Set(prev)
         nextKeys.delete(key)
-        return nextKeys.size > 0 ? { snapshot: prev.snapshot, keys: nextKeys } : null
+        return nextKeys.size > 0 ? nextKeys : null
       })
 
       if (info.kind === 'note') {
@@ -450,7 +478,6 @@ export function useRelatedItemInfo(
         return
       }
 
-      setOptimisticCanvases((prev) => ({ ...prev, [key]: info }))
       queryClient.setQueryData<CanvasSummary[]>(canvasQueryKey, (prev) => {
         if (prev === undefined) return undefined
         const summary: CanvasSummary = {
@@ -476,30 +503,31 @@ export function useRelatedItemInfo(
             )
           : [...prev, summary]
       })
+      const baseData = queryClient.getQueryData<CanvasSummary[]>(canvasQueryKey)
+      setOptimisticCanvases((prev) => ({
+        ...prev,
+        [key]: { info, scope, baseData }
+      }))
     },
     [queryClient, scope, canvasQueryKey]
   )
 
-  const forget = useCallback(
-    (ref: RelatedRef) => {
-      const key = relatedItemKey(ref)
-      if (ref.kind === 'canvas') {
-        setOptimisticCanvases((prev) => {
-          if (!(key in prev)) return prev
-          const next = { ...prev }
-          delete next[key]
-          return next
-        })
-      }
-      setForgottenState((prev) => {
-        const nextKeys =
-          prev?.snapshot === refSnapshot ? new Set(prev.keys) : new Set<RelatedItemKey>()
-        nextKeys.add(key)
-        return { snapshot: refSnapshot, keys: nextKeys }
+  const forget = useCallback((ref: RelatedRef) => {
+    const key = relatedItemKey(ref)
+    if (ref.kind === 'canvas') {
+      setOptimisticCanvases((prev) => {
+        if (!(key in prev)) return prev
+        const next = { ...prev }
+        delete next[key]
+        return next
       })
-    },
-    [refSnapshot]
-  )
+    }
+    setForgottenKeys((prev) => {
+      const nextKeys = prev ? new Set(prev) : new Set<RelatedItemKey>()
+      nextKeys.add(key)
+      return nextKeys
+    })
+  }, [])
 
   return { refs, infoByKey, remember, forget }
 }
