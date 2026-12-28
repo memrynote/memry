@@ -11,6 +11,7 @@ import type { Task } from '@/data/task-model'
 import type { Project } from '@/data/tasks-data'
 
 vi.mock('@/services/notes-service', () => ({
+  getNoteListItem: vi.fn().mockResolvedValue(null),
   notesService: {
     get: vi.fn().mockResolvedValue(null),
     getFile: vi.fn().mockResolvedValue(null),
