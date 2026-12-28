@@ -3,7 +3,7 @@
  * Enhanced TabPane with drag-to-split functionality
  */
 
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useDndMonitor } from '@dnd-kit/core'
 import { useTabGroup, useTabs } from '@/contexts/tabs'
 import { useDayPanel } from '@/contexts/day-panel-context'
@@ -49,9 +49,28 @@ export const TabPaneWithDropZones = ({
   const group = useTabGroup(groupId)
   const {
     isOpen: isDayPanelOpen,
-    width: dayPanelWidth,
-    isResizing: dayPanelResizing
+    isResizing: dayPanelResizing,
+    getWidth: getDayPanelWidth,
+    subscribeWidth: subscribeDayPanelWidth
   } = useDayPanel()
+  const contentRef = useRef<HTMLDivElement>(null)
+  const shouldReserveDayPanelSpace = reserveDayPanelSpace && isDayPanelOpen
+  const hasGroup = Boolean(group)
+
+  useLayoutEffect(() => {
+    if (!hasGroup) return undefined
+    const el = contentRef.current
+    if (!el) return undefined
+    if (!shouldReserveDayPanelSpace) {
+      el.style.marginInlineEnd = '0px'
+      return undefined
+    }
+    const sync = (width: number): void => {
+      el.style.marginInlineEnd = `${width}px`
+    }
+    sync(getDayPanelWidth())
+    return subscribeDayPanelWidth(sync)
+  }, [hasGroup, shouldReserveDayPanelSpace, getDayPanelWidth, subscribeDayPanelWidth])
 
   // Drag state
   const [isDraggingTab, setIsDraggingTab] = useState(false)
@@ -184,13 +203,14 @@ export const TabPaneWithDropZones = ({
       {/* Content area. data-window-controls-pane: the top-start pane's content takes the
           surface's rounded corner while the sidebar is collapsed (main.css). */}
       <div
+        ref={contentRef}
         data-window-controls-pane={reserveWindowControls || undefined}
         className={cn(
           'flex-1 overflow-hidden relative',
           !dayPanelResizing && 'transition-[margin] duration-200 ease-linear'
         )}
         style={{
-          marginInlineEnd: reserveDayPanelSpace && isDayPanelOpen ? `${dayPanelWidth}px` : 0
+          marginInlineEnd: shouldReserveDayPanelSpace ? `${getDayPanelWidth()}px` : 0
         }}
       >
         {activeTab ? (
