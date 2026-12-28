@@ -31,15 +31,21 @@ vi.mock('@/hooks/use-general-settings', () => ({
   })
 }))
 
+const mockTabState = {
+  tabGroups: { 'pane-1': { id: 'pane-1', tabs: [], activeTabId: null } },
+  layout: { type: 'leaf', tabGroupId: 'pane-1' },
+  activeGroupId: 'pane-1'
+}
+
 vi.mock('@/contexts/tabs', () => ({
   useTabs: () => ({
-    state: {
-      tabGroups: { 'pane-1': { id: 'pane-1', tabs: [], activeTabId: null } },
-      layout: { type: 'leaf', tabGroupId: 'pane-1' },
-      activeGroupId: 'pane-1'
-    }
+    state: mockTabState
   }),
-  useTabActions: () => ({ openTab: mocks.openTab, splitView: mocks.splitView })
+  useTabActions: () => ({
+    openTab: mocks.openTab,
+    splitView: mocks.splitView,
+    getState: () => mockTabState
+  })
 }))
 
 vi.mock('@/components/sidebar/bookmark-menu-item', () => ({

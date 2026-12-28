@@ -1,10 +1,33 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 
 import { useAISettingsContext } from '@/contexts/ai-settings-context'
 import { useDayPanel } from '@/contexts/day-panel-context'
-import { useActiveTab } from '@/contexts/tabs'
+import { useActiveTabIdentity } from '@/contexts/tabs'
 import { AgentProvider } from './agent-context'
 import { RIGHT_SIDEBAR_TAB_KEY } from './sidebar-tabs'
+
+/**
+ * Zero-UI observer that watches for the first agent-surface trigger
+ * (`agent-chat` tab or persisted agent right-sidebar tab).
+ *
+ * Mounted only while `enabled && !activated`, then unmounted once `activated`
+ * latches `true`, so neither `AgentFeatureProvider` nor `AgentProvider` ever
+ * re-renders on tab switches, `setTabModified`, or day-panel toggles.
+ */
+function AgentActivationObserver({ onActivate }: { onActivate: () => void }): null {
+  const activeTab = useActiveTabIdentity()
+  const { isOpen: isDayPanelOpen } = useDayPanel()
+  const shouldActivate =
+    activeTab?.type === 'agent-chat' ||
+    (isDayPanelOpen && readPersistedRightSidebarTab() === 'agent')
+
+  useLayoutEffect(() => {
+    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-live-state-to-parent -- one-shot activation latch so the observer can unmount once an agent surface opens
+    if (shouldActivate) onActivate()
+  }, [shouldActivate, onActivate])
+
+  return null
+}
 
 /**
  * Gates the agent bootstrap (IPC probes + event subscription) so it only runs
@@ -18,21 +41,23 @@ import { RIGHT_SIDEBAR_TAB_KEY } from './sidebar-tabs'
  */
 export function AgentFeatureProvider({ children }: { children: ReactNode }): React.JSX.Element {
   const { enabled } = useAISettingsContext()
-  const activeTab = useActiveTab()
-  const { isOpen: isDayPanelOpen } = useDayPanel()
   const [activated, setActivated] = useState(false)
 
-  useEffect(() => {
-    const activate = () => setActivated(true)
-    window.addEventListener('memry:agent-surface-opened', activate)
-    return () => window.removeEventListener('memry:agent-surface-opened', activate)
+  const handleActivate = useCallback(() => {
+    setActivated(true)
   }, [])
 
-  const isPersistedAgentPanelOpen = isDayPanelOpen && readPersistedRightSidebarTab() === 'agent'
-  const shouldMountAgent =
-    enabled && (activated || activeTab?.type === 'agent-chat' || isPersistedAgentPanelOpen)
+  useEffect(() => {
+    window.addEventListener('memry:agent-surface-opened', handleActivate)
+    return () => window.removeEventListener('memry:agent-surface-opened', handleActivate)
+  }, [handleActivate])
 
-  return <AgentProvider active={shouldMountAgent}>{children}</AgentProvider>
+  return (
+    <AgentProvider active={enabled && activated}>
+      {enabled && !activated ? <AgentActivationObserver onActivate={handleActivate} /> : null}
+      {children}
+    </AgentProvider>
+  )
 }
 
 function readPersistedRightSidebarTab(): string | null {

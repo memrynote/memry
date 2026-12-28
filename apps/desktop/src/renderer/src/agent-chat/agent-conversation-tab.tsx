@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
 
 import { ConversationView } from './conversation-view'
-import { useAgentOptional } from './agent-context'
+import { useAgentActionsOptional, useAgentMetaOptional } from './agent-context'
 
 interface AgentConversationTabProps {
   conversationId?: string
@@ -12,14 +12,13 @@ export function AgentConversationTab({
   conversationId
 }: AgentConversationTabProps): React.JSX.Element {
   const { t } = useT('common')
-  const agent = useAgentOptional()
-  const loadConversation = agent?.loadConversation
+  const meta = useAgentMetaOptional()
+  const actions = useAgentActionsOptional()
+  const loadConversation = actions?.loadConversation
   const [settledLoadId, setSettledLoadId] = useState<string | null>(null)
-  const hasConversation = conversationId
-    ? Boolean(agent?.state.conversations[conversationId])
-    : false
+  const hasConversation = conversationId ? Boolean(meta?.conversations[conversationId]) : false
   const hasMessages = conversationId
-    ? agent?.state.messagesByConversation[conversationId] !== undefined
+    ? Boolean(meta?.hydratedConversationIds?.includes(conversationId))
     : false
   // A loaded conversation clears the marker, so a later reload (the list refresh
   // dropped it) shows the loading text again until that load settles.

@@ -149,9 +149,12 @@ vi.mock('@/hooks/use-sidebar-section-order', () => ({
 
 vi.mock('@/hooks/use-sidebar-navigation', () => ({
   useSidebarNavigation: () => ({
-    openSidebarItem: mocks.openSidebarItem,
-    isActiveItem: mocks.isActiveItem
+    openSidebarItem: mocks.openSidebarItem
   })
+}))
+
+vi.mock('@/hooks/use-is-item-active', () => ({
+  useIsItemActive: () => mocks.isActiveItem
 }))
 
 vi.mock('@/contexts/tabs', () => ({

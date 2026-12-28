@@ -12,7 +12,7 @@ import {
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { buildMemryHref } from '@/lib/memry-links'
 import { commands } from '../../../../generated/bindings'
-import type { useAgentOptional } from '../agent-context'
+import type { AgentActionsContextValue } from '../agent-context'
 import type { PendingToolApproval } from '../agent-context.reducer'
 import { useIsReviewHostMounted } from '../review-hosts'
 import { useMemryLinkNavigation } from './memry-links'
@@ -27,11 +27,11 @@ import { useMemryLinkNavigation } from './memry-links'
  * edits ask every time.
  */
 export function InPageReviewPointer({
-  agent,
+  approveTool,
   pending,
   target
 }: {
-  agent: NonNullable<ReturnType<typeof useAgentOptional>>
+  approveTool: AgentActionsContextValue['approveTool']
   pending: PendingToolApproval
   target: AgentReviewTarget
 }): React.JSX.Element {
@@ -75,17 +75,15 @@ export function InPageReviewPointer({
   function accept(): void {
     if (accepting) return
     setAccepting(true)
-    void agent
-      .approveTool({
-        conversationId: pending.conversationId,
-        toolCallId: pending.toolCallId,
-        decision: { kind: 'allow' }
-      })
-      .finally(() => setAccepting(false))
+    void approveTool({
+      conversationId: pending.conversationId,
+      toolCallId: pending.toolCallId,
+      decision: { kind: 'allow' }
+    }).finally(() => setAccepting(false))
   }
 
   function deny(): void {
-    void agent.approveTool({
+    void approveTool({
       conversationId: pending.conversationId,
       toolCallId: pending.toolCallId,
       decision: { kind: 'deny' }

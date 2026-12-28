@@ -12,8 +12,8 @@
  * often as it is copied correctly.
  */
 
-import { useCallback, useEffect, useRef } from 'react'
-import { useTabActions, useTabs } from '@/contexts/tabs'
+import { useCallback } from 'react'
+import { useTabActions } from '@/contexts/tabs'
 import type { OpenTabOptions, Tab } from '@/contexts/tabs/types'
 import { getSiblingGroupId } from '@/components/split-view/layout-helpers'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
@@ -58,15 +58,7 @@ export const useOpenPage = () => {
 }
 
 export const useOpenTarget = () => {
-  const { openTab, splitView } = useTabActions()
-  const { state } = useTabs()
-
-  // Same ref pattern as useSidebarNavigation: keeps both callbacks stable so a
-  // menu row does not re-render every sidebar item on each tab-state change.
-  const stateRef = useRef(state)
-  useEffect(() => {
-    stateRef.current = state
-  })
+  const { openTab, splitView, getState } = useTabActions()
 
   /**
    * Open in a second tab in the current pane, beside whatever is already there.
@@ -94,7 +86,7 @@ export const useOpenTarget = () => {
    */
   const openToTheSide = useCallback(
     (tab: OpenTargetTab, options: OpenTargetOptions = {}) => {
-      const current = stateRef.current
+      const current = getState()
       const sibling = getSiblingGroupId(current.layout, current.activeGroupId)
 
       if (sibling) {
@@ -107,7 +99,7 @@ export const useOpenTarget = () => {
       })
       openTab(tab, { groupId: newGroupId ?? undefined, background: options.background })
     },
-    [openTab, splitView]
+    [openTab, splitView, getState]
   )
 
   return { openInNewTab, openToTheSide }

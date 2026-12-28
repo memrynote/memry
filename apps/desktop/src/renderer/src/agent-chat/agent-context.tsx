@@ -1,13 +1,4 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState
-} from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import type {
@@ -29,45 +20,30 @@ import { registerVaultLeaveFlush } from '@/lib/vault-workspace-lifecycle'
 import { agentService } from '@/services/agent-service'
 
 import { invokeWhenAgentReady } from './agent-runtime-ready'
-import { createAgentDraftStore, type AgentDraftStore } from './agent-draft-store'
+import { createAgentDraftStore } from './agent-draft-store'
+import { agentReducer, initialAgentState, type QueuedTurn } from './agent-context.reducer'
 import {
-  agentReducer,
-  initialAgentState,
-  type AgentAction,
-  type AgentState,
-  type QueuedTurn
-} from './agent-context.reducer'
+  AgentActionsContext,
+  AgentApprovalsContext,
+  AgentMessagesContext,
+  AgentMetaContext,
+  type AgentActionsContextValue,
+  type AgentMetaState
+} from './agent-contexts'
 
-interface AgentContextValue {
-  state: AgentState
-  drafts: AgentDraftStore
-  dispatch: React.Dispatch<AgentAction>
-  refreshConversations: () => Promise<void>
-  createConversation: (input?: {
-    backend?: AgentBackendId
-    backendModel?: string | null
-  }) => Promise<Conversation>
-  loadConversation: (id: string, options?: { activate?: boolean }) => Promise<void>
-  clearActiveConversation: () => void
-  sendTurn: (input: {
-    conversationId: string
-    sourceWindowId: string
-    text: string
-    backendOptions: AgentBackendOptions
-    permissions?: AgentTurnPermissions
-    attachments?: AttachmentInput[]
-  }) => Promise<void>
-  cancelTurn: (conversationId: string) => Promise<void>
-  approveTool: (input: ApproveToolRequest) => Promise<void>
-  editTrustList: (input: {
-    conversationId: string
-    add?: string[]
-    remove?: string[]
-  }) => Promise<void>
-  acceptDisclosure: () => Promise<void>
-}
-
-const AgentContext = createContext<AgentContextValue | null>(null)
+export {
+  useAgentActions,
+  useAgentActionsOptional,
+  useAgentApprovals,
+  useAgentApprovalsOptional,
+  useAgentMessages,
+  useAgentMessagesOptional,
+  useAgentMeta,
+  useAgentMetaOptional,
+  type AgentActionsContextValue,
+  type AgentMessagesByConversation,
+  type AgentMetaState
+} from './agent-contexts'
 
 /**
  * Main broadcasts the end of a turn before it releases the conversation's turn
@@ -492,8 +468,7 @@ export function AgentProvider({
         if (conversation) {
           dispatch({
             type: 'set_active_conversation',
-            conversation,
-            messages: state.messagesByConversation[conversation.id] ?? []
+            conversation
           })
         }
       } catch (error) {
@@ -504,7 +479,7 @@ export function AgentProvider({
         })
       }
     },
-    [state.messagesByConversation, t]
+    [t]
   )
 
   const acceptDisclosure = useCallback(async () => {
@@ -643,9 +618,8 @@ export function AgentProvider({
     }
   }, [active, state.activeConversationId, applyAgentEvent])
 
-  const value = useMemo<AgentContextValue>(
+  const actionsValue = useMemo<AgentActionsContextValue>(
     () => ({
-      state,
       drafts,
       dispatch,
       refreshConversations,
@@ -659,7 +633,6 @@ export function AgentProvider({
       acceptDisclosure
     }),
     [
-      state,
       drafts,
       refreshConversations,
       createConversation,
@@ -673,15 +646,44 @@ export function AgentProvider({
     ]
   )
 
-  return <AgentContext.Provider value={active ? value : null}>{children}</AgentContext.Provider>
-}
+  const metaValue = useMemo<AgentMetaState>(
+    () => ({
+      backendStatuses: state.backendStatuses,
+      disclosureAccepted: state.disclosureAccepted,
+      sourceWindowId: state.sourceWindowId,
+      activeConversationId: state.activeConversationId,
+      conversations: state.conversations,
+      conversationIds: state.conversationIds,
+      hydratedConversationIds: state.hydratedConversationIds,
+      inFlight: state.inFlight,
+      queuedTurns: state.queuedTurns,
+      hasStreamingMessage: state.hasStreamingMessage,
+      error: state.error
+    }),
+    [
+      state.backendStatuses,
+      state.disclosureAccepted,
+      state.sourceWindowId,
+      state.activeConversationId,
+      state.conversations,
+      state.conversationIds,
+      state.hydratedConversationIds,
+      state.inFlight,
+      state.queuedTurns,
+      state.hasStreamingMessage,
+      state.error
+    ]
+  )
 
-export function useAgent(): AgentContextValue {
-  const context = useContext(AgentContext)
-  if (!context) throw new Error('useAgent must be used within AgentProvider')
-  return context
-}
-
-export function useAgentOptional(): AgentContextValue | null {
-  return useContext(AgentContext)
+  return (
+    <AgentActionsContext.Provider value={active ? actionsValue : null}>
+      <AgentMetaContext.Provider value={active ? metaValue : null}>
+        <AgentApprovalsContext.Provider value={active ? state.pendingApprovals : null}>
+          <AgentMessagesContext.Provider value={active ? state.messagesByConversation : null}>
+            {children}
+          </AgentMessagesContext.Provider>
+        </AgentApprovalsContext.Provider>
+      </AgentMetaContext.Provider>
+    </AgentActionsContext.Provider>
+  )
 }

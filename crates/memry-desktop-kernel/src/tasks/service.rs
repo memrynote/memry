@@ -3,7 +3,7 @@
 //! every rule; this layer checks the zod bounds the core does not, maps a refusal to the
 //! `withDb` envelope (`{ success: false, error }`) and says what the shell must announce.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use memry_core::api::auth::{LocalDevice, ensure_device_identity};
@@ -11,6 +11,7 @@ use memry_core::api::errors::{AuthError, StorageError};
 use memry_core::api::task_store::TaskStore;
 use memry_core::domain::calendar::LocalDateTime;
 use memry_core::domain::projects::{NewStatus, StatusPatch};
+use memry_core::domain::tasks::stats::AllTaskStats;
 use memry_core::seams::secure_store::SecureStore;
 
 use super::contract::{
@@ -158,6 +159,54 @@ impl TasksService {
     /// `tasks:get-linked-tasks`: the tasks whose `linkedNoteIds` name the note.
     pub fn linked_tasks(&self, note_id: &str) -> Result<Vec<TaskView>, StorageError> {
         Ok(views(self.store.linked_tasks(note_id)?))
+    }
+
+    /// Single-query SQL aggregate over every live task (completed and archived included).
+    pub fn all_stats(&self, date: &str) -> Result<AllTaskStats, StorageError> {
+        self.store.all_stats(date)
+    }
+
+    /// Open, unarchived live tasks with `due_date = date`, in `(position, id)` order.
+    pub fn open_due_on(&self, date: &str) -> Result<Vec<TaskView>, StorageError> {
+        Ok(views(self.store.open_due_on(date)?))
+    }
+
+    /// Open, unarchived live tasks with `from <= due_date <= until`, in `(position, id)` order.
+    pub fn open_due_between(&self, from: &str, until: &str) -> Result<Vec<TaskView>, StorageError> {
+        Ok(views(self.store.open_due_between(from, until)?))
+    }
+
+    /// Open, unarchived live tasks with non-empty `due_date < date`, in `(position, id)` order.
+    pub fn open_overdue(&self, date: &str) -> Result<Vec<TaskView>, StorageError> {
+        Ok(views(self.store.open_overdue(date)?))
+    }
+
+    /// One past the largest `position` among live tasks in `project_id`, or `0` if empty.
+    pub fn next_project_position(&self, project_id: &str) -> Result<i64, StorageError> {
+        self.store.next_project_position(project_id)
+    }
+
+    /// Which ids among `ids` name a live task, in one batched read.
+    pub fn existing_ids(&self, ids: &[String]) -> Result<HashSet<String>, StorageError> {
+        self.store.existing_ids(ids)
+    }
+
+    /// Distinct note ids referenced by live tasks in `root_ids`, optionally following subtasks.
+    pub fn note_refs_for_tasks(
+        &self,
+        root_ids: &[String],
+        include_subtasks: bool,
+    ) -> Result<Vec<String>, StorageError> {
+        self.store.note_refs_for_tasks(root_ids, include_subtasks)
+    }
+
+    /// Filters `found_ids` to live tasks with no surviving linked note outside `deleting_notes`.
+    pub fn filter_carried_tasks(
+        &self,
+        found_ids: &[String],
+        deleting_notes: &HashSet<String>,
+    ) -> Result<Vec<String>, StorageError> {
+        self.store.filter_carried_tasks(found_ids, deleting_notes)
     }
 
     /// `tasks:update`. A refusal is the envelope with `UpdateRefusal::error_key` and writes

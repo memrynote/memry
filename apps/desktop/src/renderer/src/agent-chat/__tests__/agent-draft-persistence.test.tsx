@@ -67,7 +67,7 @@ vi.mock('@/contexts/ai-settings-context', () => ({
 
 import { SettingsModalProvider } from '@/contexts/settings-modal-context'
 import { VaultScopeProvider } from '@/contexts/vault-scope'
-import { AgentProvider, useAgent } from '../agent-context'
+import { AgentProvider, useAgentActions } from '../agent-context'
 import { AgentConversationTab } from '../agent-conversation-tab'
 import { AgentPane } from '../agent-pane'
 import { SidebarTabs } from '../sidebar-tabs'
@@ -282,7 +282,7 @@ describe('Agent chat draft persistence (#8088)', () => {
 
   it('keeps drafts isolated per conversation and never leaks them into another chat', async () => {
     function ConversationSwitcher(): React.JSX.Element {
-      const { loadConversation, clearActiveConversation } = useAgent()
+      const { loadConversation, clearActiveConversation } = useAgentActions()
       return (
         <div>
           <button type="button" onClick={() => void loadConversation('conv-1')}>
@@ -338,7 +338,7 @@ describe('Agent chat draft persistence (#8088)', () => {
 
   it('carries a sidebar conversation draft over when opened in a workspace tab', async () => {
     function SidebarToTabHost(): React.JSX.Element {
-      const { loadConversation } = useAgent()
+      const { loadConversation } = useAgentActions()
       const [mode, setMode] = useState<'sidebar' | 'tab'>('sidebar')
       return (
         <div>
@@ -513,7 +513,7 @@ describe('Agent chat draft persistence (#8088)', () => {
 
   it('clears the new-chat draft after creating a conversation and sending, and keeps it on send failure', async () => {
     function NewChatHost(): React.JSX.Element {
-      const { clearActiveConversation } = useAgent()
+      const { clearActiveConversation } = useAgentActions()
       const [visible, setVisible] = useState(true)
       return (
         <div>

@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils'
 import { createLogger } from '@/lib/logger'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { useT } from '@memry/i18n/renderer'
-import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
+import { useIsItemActive } from '@/hooks/use-is-item-active'
 import { canvasService, type CanvasSummary } from '@/services/canvas-service'
 import { canvasFolderService } from '@/services/canvas-folder-service'
 import {
@@ -245,7 +245,7 @@ export function CanvasTree({
   className
 }: CanvasTreeProps): React.JSX.Element {
   const { t } = useT('common')
-  const { isActiveItem } = useSidebarNavigation()
+  const isActiveItem = useIsItemActive()
 
   const [expanded, setExpanded] = React.useState<Set<string>>(() => loadExpanded())
 

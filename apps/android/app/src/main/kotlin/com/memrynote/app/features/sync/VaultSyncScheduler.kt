@@ -27,6 +27,7 @@ class VaultSyncScheduler(
     private val mapping: () -> ErrorMapping,
     private val scope: CoroutineScope,
     private val debounceMs: Long = DEFAULT_DEBOUNCE_MS,
+    private val onRemoteChanges: () -> Unit = {},
     private val syncLog: Log = Log.sync,
     private val coreLog: Log = Log.core
 ) : AutoCloseable {
@@ -46,6 +47,9 @@ class VaultSyncScheduler(
 
     private val _passes = MutableStateFlow(0)
     val passes: StateFlow<Int> = _passes.asStateFlow()
+
+    private val _remoteChanges = MutableStateFlow(0)
+    val remoteChanges: StateFlow<Int> = _remoteChanges.asStateFlow()
 
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
@@ -250,8 +254,10 @@ class VaultSyncScheduler(
         val activeFiller = filler ?: return
         _isSyncing.value = true
         var reached = false
+        var hadRemoteChanges = false
         try {
             val pass = activeFiller.syncNow()
+            hadRemoteChanges = pass.pulled > 0u || pass.deleted > 0u || pass.bodies > 0u
             syncLog.info("task sync pass pulled", LogDetail.Count(pass.pulled.toInt()))
             syncLog.info("task sync pass pushed", LogDetail.Count(pass.pushed.toInt()))
             if (pass.rejected > 0u) {
@@ -272,6 +278,10 @@ class VaultSyncScheduler(
                 _failures.tryEmit(mapped)
             }
             _finished.tryEmit(false)
+        }
+        if (hadRemoteChanges) {
+            _remoteChanges.value += 1
+            onRemoteChanges()
         }
         _passes.value += 1
         signals.emitIndexRequested()

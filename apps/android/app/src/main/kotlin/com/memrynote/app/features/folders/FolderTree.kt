@@ -1,10 +1,12 @@
 package com.memrynote.app.features.folders
 
 import com.memrynote.app.core.text.NameOrder
+import com.memrynote.app.features.notes.NoteSliceCache
 import com.memrynote.core.FolderSummary
 import com.memrynote.core.NoteSummary
 
 data class FolderNode(val folder: FolderSummary, val children: List<FolderNode>, val notes: List<NoteSummary>) {
+    internal val noteCache: NoteSliceCache = NoteSliceCache(notes)
     val id: String
         get() = folder.path
 
@@ -47,6 +49,8 @@ data class VaultOutline(
     val noteCount: Int,
     val configuredPaths: Set<String> = emptySet()
 ) {
+    internal val rootNoteCache: NoteSliceCache = NoteSliceCache(rootNotes)
+    internal val unplacedNoteCache: NoteSliceCache = NoteSliceCache(unplacedNotes)
     val isEmpty: Boolean
         get() = roots.isEmpty() && rootNotes.isEmpty() && unplacedNotes.isEmpty()
 
@@ -71,17 +75,18 @@ data class VaultOutline(
             notes: List<NoteSummary>,
             nameComparator: Comparator<String> = NameOrder.finder
         ): VaultOutline {
+            val resolvedComparator = NameOrder.resolve(nameComparator)
             val combined = folders + derivedFolders(configured = folders, notes = notes)
             val index = FolderIndex(combined)
             val placement = NotePlacement(notes = notes, configured = index.paths)
             val visited = HashSet<String>()
             val roots = ArrayList<FolderNode>()
-            for (path in sortedByTitle(index.rootPaths, index, nameComparator)) {
-                buildNode(path, index, placement, visited, nameComparator)?.let(roots::add)
+            for (path in sortedByTitle(index.rootPaths, index, resolvedComparator)) {
+                buildNode(path, index, placement, visited, resolvedComparator)?.let(roots::add)
             }
             for (path in index.order) {
                 if (path !in visited) {
-                    buildNode(path, index, placement, visited, nameComparator)?.let(roots::add)
+                    buildNode(path, index, placement, visited, resolvedComparator)?.let(roots::add)
                 }
             }
             return VaultOutline(

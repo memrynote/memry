@@ -152,6 +152,41 @@ impl NoteView {
     }
 }
 
+/// Metadata-only view of a synced note update (`notes:updated` with `source = Sync`),
+/// read from `data.db` and `index.db` without opening or parsing the `.md` body on disk.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SyncNoteMeta {
+    pub id: String,
+    pub title: String,
+    pub tags: Vec<String>,
+    pub properties: Map<String, Value>,
+    pub modified: i64,
+    /// Present only when `index.db`'s `note_stats` row matches the current on-disk file hash;
+    /// omitted when missing or stale so listeners keep their existing word count.
+    pub word_count: Option<u32>,
+    pub emoji: Option<String>,
+    pub icon_color: Option<String>,
+}
+
+impl SyncNoteMeta {
+    /// Exact `NoteUpdatedEvent.changes` map for `NoteEventSource::Sync`, matching
+    /// [`NoteView::changes`] minus `content`/`snippet` plus `emoji`/`iconColor`,
+    /// omitting `wordCount` when no current index measurement exists.
+    pub fn changes(&self) -> Map<String, Value> {
+        let mut changes = Map::new();
+        changes.insert("title".into(), json!(self.title));
+        changes.insert("tags".into(), json!(self.tags));
+        changes.insert("properties".into(), Value::Object(self.properties.clone()));
+        changes.insert("modified".into(), json!(self.modified));
+        if let Some(word_count) = self.word_count {
+            changes.insert("wordCount".into(), json!(word_count));
+        }
+        changes.insert("emoji".into(), json!(self.emoji));
+        changes.insert("iconColor".into(), json!(self.icon_color));
+        changes
+    }
+}
+
 /// `notes:move`'s answer: the note, and why its relative links to images and files still point
 /// from its old folder when they could not follow it (`rewriteNoteRefsForMove`; Electron logs
 /// that and answers success).

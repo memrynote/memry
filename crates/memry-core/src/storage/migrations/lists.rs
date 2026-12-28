@@ -348,6 +348,11 @@ pub const DATA_MIGRATIONS: &[Migration] = &[
         name: "filed_voice_cal_ext_note_attachments_indexes",
         sql: include_str!("data/0066_filed_voice_cal_ext_note_attachments_indexes.sql"),
     },
+    Migration {
+        version: 67,
+        name: "calendar_readwise_journal_outbox_indexes",
+        sql: include_str!("data/0067_calendar_readwise_journal_outbox_indexes.sql"),
+    },
 ];
 
 /// `index.db`: the rebuildable search and link index.

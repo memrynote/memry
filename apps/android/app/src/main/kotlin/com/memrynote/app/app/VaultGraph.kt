@@ -24,6 +24,7 @@ import com.memrynote.app.features.notes.blocks.AttachmentIntegrityCache
 import com.memrynote.app.features.notes.observeNotesSyncSignals
 import com.memrynote.app.features.notes.page.NotePageSlots
 import com.memrynote.app.features.notes.page.SearchFindRequests
+import com.memrynote.app.features.notes.page.VaultLinkIndexStore
 import com.memrynote.app.features.notes.registerNotesFeature
 import com.memrynote.app.features.notes.registerNotesNavigatorDestinations
 import com.memrynote.app.features.settings.AttachmentDownload
@@ -148,6 +149,8 @@ class VaultGraph(
             )
         }
 
+    val vaultLinkIndex: VaultLinkIndexStore = VaultLinkIndexStore(vaultId = vaultId, scope = scope)
+
     val sync: VaultSyncScheduler =
         VaultSyncScheduler(
             filler = filler,
@@ -155,6 +158,7 @@ class VaultGraph(
             signals = signals,
             mapping = errorMappingProvider,
             scope = scope,
+            onRemoteChanges = vaultLinkIndex::invalidate,
             syncLog = syncLog,
             coreLog = coreLog
         )
@@ -198,6 +202,7 @@ class VaultGraph(
             store = app.secureStore,
             executor = app.executor,
             requestSync = ::requestSync,
+            onVaultChanged = vaultLinkIndex::invalidate,
             mapping = errorMappingProvider
         )
     }
@@ -230,7 +235,8 @@ class VaultGraph(
             mapping = errorMappingProvider,
             telemetry = notesTelemetry,
             prefs = notesBrowsePrefs,
-            scope = scope
+            scope = scope,
+            linkIndexStore = vaultLinkIndex
         ).also { store ->
             observeNotesSyncSignals(this, store)
         }
@@ -383,6 +389,7 @@ class VaultGraph(
     override fun close() {
         var failure: Exception? = null
         syncWiringJob.cancel()
+        vaultLinkIndex.clear()
         realtime?.close()
         fill?.close()
         sync.close()

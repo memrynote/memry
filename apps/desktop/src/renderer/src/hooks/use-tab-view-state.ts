@@ -12,6 +12,7 @@
 
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useTabActionsOptional } from '@/contexts/tabs'
+import { useTabSelectorOptional } from '@/contexts/tabs/tab-state-store'
 import { useTabIdentity } from '@/contexts/tabs/tab-identity'
 import { createLogger } from '@/lib/logger'
 
@@ -74,9 +75,35 @@ export function useTabViewState<T>({
 
   // The tab's stored value for this key, as written: by this hook, or by an
   // `openTab` that merged view state into a tab that is already open.
-  const viewState = identity ? getTab?.(identity.tabId, identity.groupId)?.viewState : undefined
-  const names = aliasToken === '' ? [key] : [key, ...aliasToken.split(ALIAS_SEPARATOR)]
-  const stored = names.map((name) => viewState?.[name]).find((raw) => raw !== undefined)
+  // Subscribed narrowly via `useTabSelectorOptional` so merging a key into an
+  // already-active tab (such as `findRequest`, `headingText`, or
+  // `versionHistory`) wakes this hook immediately while unrelated mutations
+  // (`setTabModified`, title, scroll, other tabs) keep `Object.is` true and
+  // trigger zero re-renders.
+  const stored = useTabSelectorOptional(
+    (state) => {
+      if (!identity) return undefined
+      const viewState = state.tabGroups[identity.groupId]?.tabs.find(
+        (t) => t.id === identity.tabId
+      )?.viewState
+      if (!viewState) return undefined
+      if (aliasToken === '') return viewState[key]
+      for (const name of [key, ...aliasToken.split(ALIAS_SEPARATOR)]) {
+        if (viewState[name] !== undefined) return viewState[name]
+      }
+      return undefined
+    },
+    () => {
+      if (!identity) return undefined
+      const viewState = getTab?.(identity.tabId, identity.groupId)?.viewState
+      if (!viewState) return undefined
+      if (aliasToken === '') return viewState[key]
+      for (const name of [key, ...aliasToken.split(ALIAS_SEPARATOR)]) {
+        if (viewState[name] !== undefined) return viewState[name]
+      }
+      return undefined
+    }
+  )
 
   const read = useCallback((): T => {
     if (!identity) return defaultValue

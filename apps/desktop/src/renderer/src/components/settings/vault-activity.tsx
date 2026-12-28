@@ -1,4 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode
+} from 'react'
+import { useVirtualizer, type Rect, type Virtualizer } from '@tanstack/react-virtual'
 import { toast } from 'sonner'
 import { useQueryClient } from '@tanstack/react-query'
 import { useT } from '@memry/i18n/renderer'
@@ -43,9 +54,28 @@ import { cn } from '@/lib/utils'
 import { useImporters } from '@/hooks/use-importers'
 import type { SettingsFocusTarget } from '@/contexts/settings-modal-context'
 import { useVaultActivity, vaultActivityKeys } from '@/hooks/use-vault-activity'
+import {
+  createObserveScrollElementRect,
+  getRootFontScale,
+  measureVirtualElement
+} from '@/components/tasks/virtual-picker-utils'
 import { COMPACT_SELECT, SettingsGroup, SettingRow } from './settings-primitives'
 import { describeVaultActivity, type VaultActivityTone } from './vault-activity-describe'
 import { isHour12 } from '@/lib/time-format'
+
+export const VAULT_ACTIVITY_VIRTUALIZE_THRESHOLD = 40
+export const VAULT_ACTIVITY_ITEMS_VIRTUALIZE_THRESHOLD = 40
+
+const VAULT_ACTIVITY_ROW_HEIGHT_PX = 40
+const VAULT_ACTIVITY_OVERSCAN = 6
+const VAULT_ACTIVITY_INITIAL_RECT: Rect = { width: 520, height: 384 }
+
+const VAULT_ACTIVITY_NESTED_ITEM_HEIGHT_PX = 18
+const VAULT_ACTIVITY_NESTED_OVERSCAN = 5
+const VAULT_ACTIVITY_NESTED_INITIAL_RECT: Rect = { width: 440, height: 192 }
+
+const observeActivityScrollRect = createObserveScrollElementRect(VAULT_ACTIVITY_INITIAL_RECT)
+const observeNestedScrollRect = createObserveScrollElementRect(VAULT_ACTIVITY_NESTED_INITIAL_RECT)
 
 const KIND_ICONS: Record<VaultActivityEntry['kind'], AppIcon> = {
   added: FilePlus,
@@ -82,6 +112,7 @@ export function VaultActivitySettings({ focusTarget, focusRequestId }: VaultActi
   const queryClient = useQueryClient()
   const [filter, setFilter] = useState<VaultActivityFilter>('all')
   const [confirmClear, setConfirmClear] = useState(false)
+  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set())
   const { data, isLoading, error } = useVaultActivity(filter)
   const { importers } = useImporters()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -139,14 +170,30 @@ export function VaultActivitySettings({ focusTarget, focusRequestId }: VaultActi
     try {
       await commands.vaultActivityClear()
       setConfirmClear(false)
+      setExpandedIds(new Set())
       await refetch()
     } catch (err) {
       toast.error(extractErrorMessage(err, t('vault.activity.actionFailed')))
     }
   }, [refetch, t])
 
+  const handleToggleExpanded = useCallback((id: string, isOpen: boolean) => {
+    setExpandedIds((prev) => {
+      const has = prev.has(id)
+      if (isOpen === has) return prev
+      const next = new Set(prev)
+      if (isOpen) {
+        next.add(id)
+      } else {
+        next.delete(id)
+      }
+      return next
+    })
+  }, [])
+
   const entries = data?.entries ?? []
   const available = data?.available ?? true
+  const isVirtualized = entries.length > VAULT_ACTIVITY_VIRTUALIZE_THRESHOLD
 
   let body: ReactNode
   if (error) {
@@ -163,18 +210,32 @@ export function VaultActivitySettings({ focusTarget, focusRequestId }: VaultActi
         {filter === 'problems' ? t('vault.activity.emptyProblems') : t('vault.activity.empty')}
       </p>
     )
+  } else if (isVirtualized) {
+    body = (
+      <VirtualizedVaultActivityList
+        entries={entries}
+        filter={filter}
+        dateFormatter={dateFormatter}
+        resolveImporterName={resolveImporterName}
+        expandedIds={expandedIds}
+        onToggleExpanded={handleToggleExpanded}
+      />
+    )
   } else {
     body = (
       <ul
         className="flex flex-col max-h-96 overflow-y-auto border-t border-border"
         data-testid="vault-activity-list"
       >
-        {entries.map((entry) => (
+        {entries.map((entry, index) => (
           <VaultActivityRow
             key={entry.id}
             entry={entry}
             time={dateFormatter.format(new Date(entry.at))}
             resolveImporterName={resolveImporterName}
+            isExpanded={expandedIds.has(entry.id)}
+            isLast={index === entries.length - 1}
+            onToggleExpanded={handleToggleExpanded}
           />
         ))}
       </ul>
@@ -272,23 +333,218 @@ export function VaultActivitySettings({ focusTarget, focusRequestId }: VaultActi
   )
 }
 
-function VaultActivityRow({
-  entry,
-  time,
-  resolveImporterName
+interface VirtualizedVaultActivityListProps {
+  entries: readonly VaultActivityEntry[]
+  filter: VaultActivityFilter
+  dateFormatter: Intl.DateTimeFormat
+  resolveImporterName: (id: string) => string
+  expandedIds: ReadonlySet<string>
+  onToggleExpanded: (id: string, isOpen: boolean) => void
+}
+
+function VirtualizedVaultActivityList({
+  entries,
+  filter,
+  dateFormatter,
+  resolveImporterName,
+  expandedIds,
+  onToggleExpanded
+}: VirtualizedVaultActivityListProps): React.JSX.Element {
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
+
+  const getScrollElement = useCallback(() => scrollRef.current, [])
+  const rowHeightPx = useMemo(
+    () => Math.round(VAULT_ACTIVITY_ROW_HEIGHT_PX * getRootFontScale()),
+    []
+  )
+  const estimateSize = useCallback(() => rowHeightPx, [rowHeightPx])
+  const getItemKey = useCallback((index: number) => entries[index]?.id ?? index, [entries])
+  const measureElement = useCallback(
+    (
+      element: Element,
+      entry: ResizeObserverEntry | undefined,
+      instance: Virtualizer<HTMLDivElement, Element>
+    ) => measureVirtualElement(element, entry, instance, () => rowHeightPx),
+    [rowHeightPx]
+  )
+
+  // oxlint-disable-next-line react/incompatible-library -- @tanstack/react-virtual returns stateful virtualizer methods
+  const virtualizer = useVirtualizer({
+    count: entries.length,
+    getScrollElement,
+    estimateSize,
+    getItemKey,
+    measureElement,
+    overscan: VAULT_ACTIVITY_OVERSCAN,
+    initialRect: VAULT_ACTIVITY_INITIAL_RECT,
+    observeElementRect: observeActivityScrollRect
+  })
+
+  const prevFilterRef = useRef(filter)
+  useLayoutEffect(() => {
+    if (prevFilterRef.current === filter) return
+    prevFilterRef.current = filter
+    virtualizer.scrollToOffset(0)
+    if (scrollRef.current) scrollRef.current.scrollTop = 0
+  }, [filter, virtualizer])
+
+  // Re-measure visible rows immediately after any <details> expand/collapse so
+  // offsets recalculate without waiting for a ResizeObserver tick.
+  useLayoutEffect(() => {
+    const listEl = listRef.current
+    if (!listEl) return
+    for (const rowEl of listEl.children) {
+      if (rowEl instanceof HTMLElement && rowEl.hasAttribute('data-index')) {
+        virtualizer.measureElement(rowEl)
+      }
+    }
+  }, [expandedIds, virtualizer])
+
+  return (
+    <div ref={scrollRef} className="max-h-96 overflow-y-auto border-t border-border">
+      <ul
+        ref={listRef}
+        data-testid="vault-activity-list"
+        data-virtualized="true"
+        className="relative w-full"
+        style={{ height: `${virtualizer.getTotalSize()}px` }}
+      >
+        {virtualizer.getVirtualItems().map((virtualRow) => {
+          const entry = entries[virtualRow.index]
+          if (!entry) return null
+          return (
+            <VaultActivityRow
+              key={virtualRow.key}
+              entry={entry}
+              time={dateFormatter.format(new Date(entry.at))}
+              resolveImporterName={resolveImporterName}
+              isExpanded={expandedIds.has(entry.id)}
+              isLast={virtualRow.index === entries.length - 1}
+              onToggleExpanded={onToggleExpanded}
+              rowRef={virtualizer.measureElement}
+              dataIndex={virtualRow.index}
+              ariaSetSize={entries.length}
+              ariaPosInSet={virtualRow.index + 1}
+              className="absolute top-0 start-0 end-0"
+              style={{ transform: `translateY(${virtualRow.start}px)` }}
+            />
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+function VirtualizedNestedActivityItems({
+  items
 }: {
+  items: readonly string[]
+}): React.JSX.Element {
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const getScrollElement = useCallback(() => scrollRef.current, [])
+  const itemHeightPx = useMemo(
+    () => Math.round(VAULT_ACTIVITY_NESTED_ITEM_HEIGHT_PX * getRootFontScale()),
+    []
+  )
+  const estimateSize = useCallback(() => itemHeightPx, [itemHeightPx])
+  const measureElement = useCallback(
+    (
+      element: Element,
+      entry: ResizeObserverEntry | undefined,
+      instance: Virtualizer<HTMLDivElement, Element>
+    ) => measureVirtualElement(element, entry, instance, () => itemHeightPx),
+    [itemHeightPx]
+  )
+
+  // oxlint-disable-next-line react/incompatible-library -- @tanstack/react-virtual returns stateful virtualizer methods
+  const virtualizer = useVirtualizer({
+    count: items.length,
+    getScrollElement,
+    estimateSize,
+    measureElement,
+    overscan: VAULT_ACTIVITY_NESTED_OVERSCAN,
+    initialRect: VAULT_ACTIVITY_NESTED_INITIAL_RECT,
+    observeElementRect: observeNestedScrollRect
+  })
+
+  return (
+    <div
+      ref={scrollRef}
+      data-testid="vault-activity-nested-virtual"
+      className="mt-1 max-h-48 overflow-y-auto"
+    >
+      <ul
+        className="relative w-full ps-4 list-disc"
+        style={{ height: `${virtualizer.getTotalSize()}px` }}
+      >
+        {virtualizer.getVirtualItems().map((virtualItem) => (
+          <li
+            key={virtualItem.key}
+            data-index={virtualItem.index}
+            ref={virtualizer.measureElement}
+            aria-setsize={items.length}
+            aria-posinset={virtualItem.index + 1}
+            className="absolute top-0 start-4 end-0 pb-0.5 break-words"
+            style={{ transform: `translateY(${virtualItem.start}px)` }}
+          >
+            {items[virtualItem.index]}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+interface VaultActivityRowProps {
   entry: VaultActivityEntry
   time: string
   resolveImporterName: (id: string) => string
-}) {
+  isExpanded: boolean
+  isLast: boolean
+  onToggleExpanded: (id: string, isOpen: boolean) => void
+  rowRef?: (el: HTMLLIElement | null) => void
+  dataIndex?: number
+  ariaSetSize?: number
+  ariaPosInSet?: number
+  className?: string
+  style?: CSSProperties
+}
+
+const VaultActivityRow = memo(function VaultActivityRow({
+  entry,
+  time,
+  resolveImporterName,
+  isExpanded,
+  isLast,
+  onToggleExpanded,
+  rowRef,
+  dataIndex,
+  ariaSetSize,
+  ariaPosInSet,
+  className,
+  style
+}: VaultActivityRowProps) {
   const { t } = useT('settings')
   const description = describeVaultActivity(entry, t, resolveImporterName)
   const Icon =
     description.tone === 'warning' && entry.kind === 'scan' ? AlertTriangle : KIND_ICONS[entry.kind]
   const items = entry.items ?? []
+  const virtualizeItems = items.length > VAULT_ACTIVITY_ITEMS_VIRTUALIZE_THRESHOLD
 
   return (
-    <li className="flex items-start gap-2.5 py-2 border-b border-border last:border-b-0">
+    <li
+      ref={rowRef}
+      data-index={dataIndex}
+      aria-setsize={ariaSetSize}
+      aria-posinset={ariaPosInSet}
+      style={style}
+      className={cn(
+        'flex items-start gap-2.5 py-2',
+        !isLast && 'border-b border-border',
+        className
+      )}
+    >
       <Icon
         className={cn('w-4 h-4 mt-px shrink-0', TONE_ICON_CLASS[description.tone])}
         aria-hidden="true"
@@ -299,18 +555,28 @@ function VaultActivityRow({
           <span className="text-xs/4 text-muted-foreground break-words">{description.detail}</span>
         )}
         {items.length > 0 && (
-          <details className="text-xs/4 text-muted-foreground">
+          <details
+            open={isExpanded}
+            onToggle={(event) => onToggleExpanded(entry.id, event.currentTarget.open)}
+            className="text-xs/4 text-muted-foreground"
+          >
             <summary className="cursor-pointer select-none">
               {t('vault.activity.showItems', { count: items.length })}
             </summary>
-            <ul className="mt-1 flex flex-col gap-0.5 ps-4 list-disc">
-              {items.map((item, index) => (
-                // oxlint-disable-next-line react/no-array-index-key -- positional list without stable ids; items are never reordered
-                <li key={index} className="break-words">
-                  {item}
-                </li>
-              ))}
-            </ul>
+            {virtualizeItems ? (
+              isExpanded ? (
+                <VirtualizedNestedActivityItems items={items} />
+              ) : null
+            ) : (
+              <ul className="mt-1 flex flex-col gap-0.5 ps-4 list-disc">
+                {items.map((item, index) => (
+                  // oxlint-disable-next-line react/no-array-index-key -- positional list without stable ids; items are never reordered
+                  <li key={index} className="break-words">
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            )}
           </details>
         )}
       </div>
@@ -322,4 +588,4 @@ function VaultActivityRow({
       </time>
     </li>
   )
-}
+})

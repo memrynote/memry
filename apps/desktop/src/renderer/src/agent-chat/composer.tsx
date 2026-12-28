@@ -29,7 +29,7 @@ import {
   type AgentPromptEditorHandle,
   type AgentPromptValue
 } from './agent-prompt-editor'
-import { useAgentOptional } from './agent-context'
+import { useAgentActionsOptional, useAgentMetaOptional } from './agent-context'
 import { isConversationBusy } from './agent-context.reducer'
 import {
   type AgentComposerDraft,
@@ -67,8 +67,10 @@ export function Composer({
   ref
 }: ComposerProps): React.JSX.Element {
   const { t } = useT('common')
-  const agent = useAgentOptional()
-  const drafts = agent?.drafts
+  const actions = useAgentActionsOptional()
+  const meta = useAgentMetaOptional()
+  const hasAgent = Boolean(actions && meta)
+  const drafts = actions?.drafts
   const activeTab = useActiveTab()
   const { open: openSettings } = useSettingsModal()
   const model = useComposerModel(conversationId)
@@ -114,7 +116,7 @@ export function Composer({
     },
     [composerInstanceId, drafts]
   )
-  const promptFiles = useComposerFiles(submitting || !agent, {
+  const promptFiles = useComposerFiles(submitting || !hasAgent, {
     initialFiles: initialDraft?.files,
     onFilesChange: handleFilesChange
   })
@@ -157,15 +159,14 @@ export function Composer({
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- conversationId is an intentional trigger: refocus the prompt on conversation switch
   }, [conversationId])
 
-  const turnInFlight =
-    agent && conversationId ? isConversationBusy(agent.state, conversationId) : false
-  const queuedTurns = (conversationId && agent?.state.queuedTurns?.[conversationId]) || []
+  const turnInFlight = meta && conversationId ? isConversationBusy(meta, conversationId) : false
+  const queuedTurns = (conversationId && meta?.queuedTurns?.[conversationId]) || []
   // Anything still queued, even a message that was not sent, keeps new
   // messages behind it so the queue goes out in order.
   const queueing = turnInFlight || queuedTurns.length > 0
   const hasText = promptValue.text.trim().length > 0
   const canSend =
-    Boolean(agent) && Boolean(sourceWindowId) && hasText && !submitting && model.providerReady
+    hasAgent && Boolean(sourceWindowId) && hasText && !submitting && model.providerReady
   const pickerQuery = pickerOpen ? (mentionQuery ?? '') : ''
   const effective = effectiveTurnPermissions(model.provider, { accessMode, webSearchEnabled })
   const computerAccess = effective.accessMode === 'computer_access'
@@ -304,7 +305,7 @@ export function Composer({
   async function submit(): Promise<void> {
     const editorValue = promptEditorRef.current?.getValue() ?? promptValue
     const promptText = editorValue.text.trimEnd()
-    if (!agent || !sourceWindowId || !promptText.trim() || submitting) return
+    if (!actions || !meta || !sourceWindowId || !promptText.trim() || submitting) return
     const currentText = appendMemryFileBlocks(promptText, promptFiles.files)
     const currentAttachments = dedupeAttachments([
       ...editorValue.attachments,
@@ -312,7 +313,7 @@ export function Composer({
     ])
     const originConversationId = conversationId
     if (queueing && originConversationId) {
-      agent.dispatch({
+      actions.dispatch({
         type: 'queue_turn',
         turn: {
           id: crypto.randomUUID(),
@@ -339,7 +340,7 @@ export function Composer({
       const targetConversationId =
         originConversationId ??
         (
-          await agent.createConversation({
+          await actions.createConversation({
             backend: model.provider,
             ...(model.modelId ? { backendModel: model.modelId } : {})
           })
@@ -347,7 +348,7 @@ export function Composer({
       if (originConversationId === null) {
         drafts?.move(null, targetConversationId, composerInstanceId)
       }
-      await agent.sendTurn({
+      await actions.sendTurn({
         conversationId: targetConversationId,
         sourceWindowId,
         text: currentText,
@@ -376,9 +377,9 @@ export function Composer({
 
   useImperativeHandle(ref, () => ({
     send: async (text) => {
-      if (!agent || !conversationId || !sourceWindowId) return
+      if (!actions || !conversationId || !sourceWindowId) return
       try {
-        await agent.sendTurn({
+        await actions.sendTurn({
           conversationId,
           sourceWindowId,
           text,
@@ -393,10 +394,10 @@ export function Composer({
   }))
 
   function cancelTurn(): void {
-    if (!agent || !conversationId || !turnInFlight) return
+    if (!actions || !conversationId || !turnInFlight) return
 
     promptEditorRef.current?.focus()
-    void agent.cancelTurn(conversationId)
+    void actions.cancelTurn(conversationId)
   }
 
   const attachedNote = includeCurrentNote ? currentNoteAttachment : null
@@ -418,27 +419,27 @@ export function Composer({
           onClose={closePicker}
         />
       )}
-      {agent?.state.error && (
+      {meta?.error && (
         <div
           role="alert"
           className="mb-2 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-2 text-xs text-destructive"
         >
-          {isModelRejectedError(agent.state.error) && (
+          {isModelRejectedError(meta.error) && (
             <p className="mb-1 font-medium">{t('agentChat.errors.modelRejected')}</p>
           )}
-          <p>{agent.state.error}</p>
+          <p>{meta.error}</p>
         </div>
       )}
       {conversationId && (
         <QueuedTurns
           turns={queuedTurns}
           onEditingChange={(id, editing) =>
-            agent?.dispatch({ type: 'set_queued_turn_editing', conversationId, id, editing })
+            actions?.dispatch({ type: 'set_queued_turn_editing', conversationId, id, editing })
           }
           onEdit={(id, text) =>
-            agent?.dispatch({ type: 'edit_queued_turn', conversationId, id, text })
+            actions?.dispatch({ type: 'edit_queued_turn', conversationId, id, text })
           }
-          onRemove={(id) => agent?.dispatch({ type: 'remove_queued_turn', conversationId, id })}
+          onRemove={(id) => actions?.dispatch({ type: 'remove_queued_turn', conversationId, id })}
           onSettled={() => promptEditorRef.current?.focus()}
         />
       )}
@@ -476,7 +477,7 @@ export function Composer({
           >
             <AgentPromptEditor
               ref={promptEditorRef}
-              disabled={submitting || !agent}
+              disabled={submitting || !hasAgent}
               initialDoc={initialDraft?.doc ?? null}
               getRestoreDoc={getRestoreDoc}
               editorClassName="!min-h-9 max-h-[180px] p-1 text-[13px] leading-[18px] [&_.is-editor-empty:first-child::before]:text-[13px]"
@@ -498,7 +499,7 @@ export function Composer({
           <ComposerFileRefusal refusal={promptFiles.refusal} />
           <div className="flex w-full items-center justify-between gap-2">
             <ComposerAddMenu
-              disabled={submitting || !agent}
+              disabled={submitting || !hasAgent}
               boxRef={composerBoxRef}
               currentNoteIncluded={currentNoteAttachment ? includeCurrentNote : null}
               webSearch={effective.webSearchEnabled}
@@ -537,7 +538,7 @@ export function Composer({
                 </Button>
               ) : (
                 <VoiceDictationButton
-                  disabled={submitting || !agent}
+                  disabled={submitting || !hasAgent}
                   onTranscript={insertTranscript}
                   onBusyChange={setDictationBusy}
                 />
@@ -546,7 +547,7 @@ export function Composer({
                 <Button
                   type="button"
                   aria-label={t('agentChat.stop')}
-                  disabled={!agent}
+                  disabled={!hasAgent}
                   onClick={cancelTurn}
                   className="size-7 rounded-md bg-tint p-0 text-tint-foreground hover:bg-tint-hover"
                 >

@@ -132,10 +132,13 @@ pub fn between(
     to: &str,
 ) -> Result<Vec<IndexedHighlight>, StorageError> {
     let mut statement = conn
-        .prepare(
-            "SELECT highlight_id, book_id, at FROM (SELECT highlight_id, book_id, deleted, \
-             coalesce(highlighted_at, created_at) AS at FROM readwise_highlights) \
-             WHERE at >= ?1 AND at < ?2 AND deleted = 0 ORDER BY highlight_id",
+        .prepare_cached(
+            "SELECT highlight_id, book_id, coalesce(highlighted_at, created_at) AS at \
+             FROM readwise_highlights \
+             WHERE deleted = 0 \
+               AND coalesce(highlighted_at, created_at) >= ?1 \
+               AND coalesce(highlighted_at, created_at) < ?2 \
+             ORDER BY highlight_id",
         )
         .map_err(failed)?;
     let rows = statement

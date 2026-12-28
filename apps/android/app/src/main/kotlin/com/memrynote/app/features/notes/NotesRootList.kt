@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -22,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.memrynote.app.R
 import com.memrynote.app.app.rememberRestoredLazyListState
+import com.memrynote.app.core.text.NameOrder
 import com.memrynote.app.design.AccentColor
 import com.memrynote.app.design.ErrorNotice
 import com.memrynote.app.design.LocalAccentPalette
@@ -182,9 +184,17 @@ private fun NotesOutlineList(
     val listState = rememberRestoredLazyListState("notes.root")
     val isDark = LocalMemryDark.current
     val accent = LocalAccentPalette.current
+    val locale = LocalLocale.current.platformLocale
+    val nameComparator = remember(locale) { NameOrder.finderFor(locale) }
     val hasShortcuts = bookmarks.isNotEmpty() || tags.isNotEmpty()
-    val treeRows = remember(outline, expandedSet, sort) { outline.browseRows(expanded = expandedSet, sort = sort) }
-    val unplacedRows = remember(outline, sort) { outline.unplacedRows(sort = sort) }
+    val treeRows =
+        remember(outline, expandedSet, sort, nameComparator) {
+            outline.browseRows(expanded = expandedSet, sort = sort, nameComparator = nameComparator)
+        }
+    val unplacedRows =
+        remember(outline, sort, nameComparator) {
+            outline.unplacedRows(sort = sort, nameComparator = nameComparator)
+        }
 
     LazyColumn(
         state = listState,

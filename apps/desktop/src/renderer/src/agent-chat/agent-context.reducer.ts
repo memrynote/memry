@@ -67,7 +67,7 @@ export type AgentAction =
   | {
       type: 'set_active_conversation'
       conversation: Conversation | null
-      messages: Message[]
+      messages?: Message[]
     }
   | {
       type: 'set_conversation_messages'
@@ -176,7 +176,10 @@ function promoteConversationId(ids: string[], id: string): string[] {
  * of a turn, so the queued head can sit in `sending` with `inFlight` already
  * cleared; anything typed then must queue behind it, not race it.
  */
-export function isConversationBusy(state: AgentState, conversationId: string): boolean {
+export function isConversationBusy(
+  state: Pick<AgentState, 'inFlight' | 'queuedTurns'>,
+  conversationId: string
+): boolean {
   return (
     state.inFlight[conversationId] === true ||
     state.queuedTurns?.[conversationId]?.[0]?.status === 'sending'
@@ -539,6 +542,7 @@ function settleStreaming(
 }
 
 function withoutInFlight(state: AgentState, conversationId: string): Record<string, boolean> {
+  if (!(conversationId in state.inFlight)) return state.inFlight
   const { [conversationId]: _removed, ...rest } = state.inFlight
   return rest
 }
@@ -607,14 +611,16 @@ function reduceAgentState(state: AgentState, action: AgentAction): AgentState {
         conversationIds: isNew
           ? promoteConversationId(state.conversationIds, conversationId)
           : state.conversationIds,
-        ...retainHydratedTranscripts(state, {
-          hydratedConversationId: conversationId,
-          activeConversationId: conversationId,
-          messagesByConversation: {
-            ...state.messagesByConversation,
-            [conversationId]: action.messages
-          }
-        })
+        ...(action.messages !== undefined
+          ? retainHydratedTranscripts(state, {
+              hydratedConversationId: conversationId,
+              activeConversationId: conversationId,
+              messagesByConversation: {
+                ...state.messagesByConversation,
+                [conversationId]: action.messages
+              }
+            })
+          : {})
       }
     }
     case 'set_conversation_messages': {
@@ -735,9 +741,7 @@ function reduceAgentState(state: AgentState, action: AgentAction): AgentState {
     case 'clear_pending':
       return {
         ...state,
-        pendingApprovals: state.pendingApprovals.filter(
-          (pending) => pending.toolCallId !== action.toolCallId
-        ),
+        pendingApprovals: removePendingApproval(state.pendingApprovals, action.toolCallId),
         messagesByConversation: action.status
           ? updateToolCallStatusIn(
               state.messagesByConversation,
@@ -838,9 +842,7 @@ function reduceAgentState(state: AgentState, action: AgentAction): AgentState {
           event.kind === 'tool_call_failed' && event.error.code === 'PERMISSION_DENIED'
         return {
           ...state,
-          pendingApprovals: state.pendingApprovals.filter(
-            (pending) => pending.toolCallId !== event.toolCallId
-          ),
+          pendingApprovals: removePendingApproval(state.pendingApprovals, event.toolCallId),
           messagesByConversation: updateToolCallStatusIn(
             state.messagesByConversation,
             event.conversationId,
@@ -888,6 +890,16 @@ function reduceAgentState(state: AgentState, action: AgentAction): AgentState {
     default:
       return state
   }
+}
+
+function removePendingApproval(
+  pendingApprovals: PendingToolApproval[],
+  toolCallId: string
+): PendingToolApproval[] {
+  if (!pendingApprovals.some((pending) => pending.toolCallId === toolCallId)) {
+    return pendingApprovals
+  }
+  return pendingApprovals.filter((pending) => pending.toolCallId !== toolCallId)
 }
 
 function upsertPendingApproval(
