@@ -52,7 +52,7 @@ pub(crate) use marks::write as write_mark;
 pub use marks::{LogMark, StampMark, mark_unmarked, stamped_mark};
 pub use queries::{
     FolderNoteInfo, by_filename_lower, has_path_within, list_folder_move_info, list_within_folder,
-    rows_of_deleted_notes,
+    resolve_delete_targets, rows_of_deleted_notes,
 };
 pub use text_files::{FiledTextFile, filed_text_files, gone_notes, markdown_notes};
 #[cfg(feature = "markdown")]

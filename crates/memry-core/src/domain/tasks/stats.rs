@@ -7,7 +7,7 @@
 //! `completedAt`; archived tasks never count.
 
 use rusqlite::types::Value as SqlValue;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, params, params_from_iter};
 
 use super::list::{LIVE, TaskListItem, ids_where, items};
 use crate::api::errors::StorageError;
@@ -27,6 +27,119 @@ pub struct TaskStats {
     pub due_today: i64,
     /// Open, due from today through today plus 7 days.
     pub due_this_week: i64,
+}
+
+/// Counts over every live task — completed and archived included — against an
+/// arbitrary `YYYY-MM-DD` reference date (CLI `tasks stats`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AllTaskStats {
+    pub total: i64,
+    pub completed: i64,
+    pub archived: i64,
+    /// Uncompleted (including archived) with non-empty `due_date < date`.
+    pub overdue: i64,
+    /// Uncompleted (including archived) with non-empty `due_date = date`.
+    pub due_today: i64,
+}
+
+/// Single-query SQL aggregate for CLI `tasks stats`.
+pub fn all_stats(conn: &Connection, date: &str) -> Result<AllTaskStats, StorageError> {
+    conn.query_row(
+        &format!(
+            "SELECT COUNT(*),
+                    COALESCE(SUM(t.completed_at IS NOT NULL AND t.completed_at <> ''), 0),
+                    COALESCE(SUM(t.archived_at IS NOT NULL AND t.archived_at <> ''), 0),
+                    COALESCE(SUM(COALESCE(t.completed_at, '') = ''
+                                 AND t.due_date IS NOT NULL
+                                 AND t.due_date <> ''
+                                 AND t.due_date < ?1), 0),
+                    COALESCE(SUM(COALESCE(t.completed_at, '') = ''
+                                 AND t.due_date IS NOT NULL
+                                 AND t.due_date <> ''
+                                 AND t.due_date = ?1), 0)
+             {LIVE}"
+        ),
+        params![date],
+        |row| {
+            Ok(AllTaskStats {
+                total: row.get(0)?,
+                completed: row.get(1)?,
+                archived: row.get(2)?,
+                overdue: row.get(3)?,
+                due_today: row.get(4)?,
+            })
+        },
+    )
+    .map_err(failed)
+}
+
+/// Open, unarchived live tasks with `due_date = date`, in `(position, id)` order.
+/// Uses `idx_tasks_due_date` + `sync_items_live` and sorts the matched records in Rust
+/// so SQLite never scans `tasks_position`.
+pub fn open_due_on(conn: &Connection, date: &str) -> Result<Vec<TaskRecord>, StorageError> {
+    if date.is_empty() {
+        return Ok(Vec::new());
+    }
+    open_due_records(
+        conn,
+        "AND t.due_date = ?",
+        vec![SqlValue::from(date.to_owned())],
+    )
+}
+
+/// Open, unarchived live tasks with `from <= due_date <= until`, in `(position, id)` order.
+pub fn open_due_between(
+    conn: &Connection,
+    from: &str,
+    until: &str,
+) -> Result<Vec<TaskRecord>, StorageError> {
+    if from.is_empty() || until < from {
+        return Ok(Vec::new());
+    }
+    open_due_records(
+        conn,
+        "AND t.due_date >= ? AND t.due_date <= ?",
+        vec![
+            SqlValue::from(from.to_owned()),
+            SqlValue::from(until.to_owned()),
+        ],
+    )
+}
+
+/// Open, unarchived live tasks with non-empty `due_date < date`, in `(position, id)` order.
+pub fn open_overdue(conn: &Connection, date: &str) -> Result<Vec<TaskRecord>, StorageError> {
+    if date.is_empty() {
+        return Ok(Vec::new());
+    }
+    open_due_records(
+        conn,
+        "AND t.due_date > '' AND t.due_date < ?",
+        vec![SqlValue::from(date.to_owned())],
+    )
+}
+
+fn open_due_records(
+    conn: &Connection,
+    due_clause: &str,
+    args: Vec<SqlValue>,
+) -> Result<Vec<TaskRecord>, StorageError> {
+    let mut statement = conn
+        .prepare(&format!(
+            "SELECT t.id {LIVE}
+                AND t.archived_at IS NULL
+                AND t.completed_at IS NULL
+                AND t.due_date IS NOT NULL
+                {due_clause}"
+        ))
+        .map_err(failed)?;
+    let ids = statement
+        .query_map(params_from_iter(args), |row| row.get::<_, String>(0))
+        .map_err(failed)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(failed)?;
+    let mut records = task_records::by_ids(conn, &ids)?;
+    records.sort_by(|a, b| a.position.cmp(&b.position).then_with(|| a.id.cmp(&b.id)));
+    Ok(records)
 }
 
 /// `getTaskStats`.

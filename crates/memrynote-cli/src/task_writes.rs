@@ -5,6 +5,7 @@
 //! reaches carried into their files as for the other task writes ([`tasks::held`],
 //! [`tasks::follow`], [`tasks::carry`]).
 
+use std::collections::HashSet;
 use std::io::Write;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -199,9 +200,7 @@ fn move_task(
         Some(position) => position,
         None => {
             let target = project.as_deref().unwrap_or(&existing.task.project_id);
-            let all = tasks::every(tasks, true, true)?;
-            let held = all.iter().filter(|task| task.project_id == target);
-            held.map(|task| task.position).max().unwrap_or(-1) + 1
+            tasks.next_project_position(target).map_err(storage_error)?
         }
     };
     let input = TaskMoveInput {
@@ -224,12 +223,17 @@ fn bulk(
     project: Option<&str>,
     flags: &Flags,
 ) -> Result<usize, CliError> {
-    let mut held: Vec<String> = Vec::new();
-    for id in ids {
-        if !held.contains(id) && tasks.get(id).map_err(storage_error)?.is_some() {
-            held.push(id.clone());
-        }
-    }
+    let mut seen: HashSet<&str> = HashSet::with_capacity(ids.len());
+    let unique: Vec<String> = ids
+        .iter()
+        .filter(|id| seen.insert(id.as_str()))
+        .cloned()
+        .collect();
+    let existing = tasks.existing_ids(&unique).map_err(storage_error)?;
+    let held: Vec<String> = unique
+        .into_iter()
+        .filter(|id| existing.contains(id))
+        .collect();
     let count = held.len();
     if count == 0 {
         return Ok(0);
