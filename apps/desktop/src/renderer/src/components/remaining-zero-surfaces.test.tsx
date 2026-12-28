@@ -106,9 +106,10 @@ vi.mock('@dnd-kit/sortable', () => ({
 }))
 
 vi.mock('./sidebar/sortable-project-item', () => ({
+  ProjectContextMenuBody: () => null,
   SortableProjectItem: ({ project, isActive, onClick, onEdit, onArchive, onDelete }: any) => (
     <div>
-      <button type="button" onClick={onClick}>
+      <button type="button" onClick={(e) => onClick(project.id, e)}>
         project:{project.name}:{String(isActive)}
       </button>
       <button type="button" onClick={() => onEdit(project)}>
