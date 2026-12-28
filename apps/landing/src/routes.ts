@@ -139,6 +139,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/WriteEquationsInLatex'), 'WriteEquationsInLatexPage')
   },
   {
+    path: '/features/move-blocks-within-a-note',
+    Component: lazyPage(() => import('@/pages/MoveBlocksWithinANote'), 'MoveBlocksWithinANotePage')
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },
