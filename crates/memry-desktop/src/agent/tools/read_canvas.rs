@@ -1,6 +1,7 @@
 //! The canvas read tools: `canvas.list`, `canvas.read` and `canvas.readElements` of Electron's
 //! `tools/canvas-handles.ts`, each behind the `spatialCanvas` gate of `tools/canvas-flag.ts`.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use memry_core::api::calendar::VaultCalendar;
@@ -54,11 +55,7 @@ pub fn call(
         ("vault_read_canvas", Some(canvas)) => {
             let summary = scene_refs::summarize(&canvas.scene);
             let mut titles = Titles::new(open, identity);
-            let items = summary
-                .items
-                .iter()
-                .map(|item| titles.item(item))
-                .collect::<Result<Vec<_>, _>>()?;
+            let items = titles.items(&summary.items)?;
             Ok(json!({
                 "id": canvas.summary.id,
                 "title": canvas.summary.title,
@@ -214,16 +211,74 @@ impl<'a> Titles<'a> {
         }
     }
 
-    /// `resolveCanvasItem`: the card's entity with its title, `missing` when it no longer
-    /// exists, keyed in Electron's order.
-    fn item(&mut self, card: &CanvasEntityRef) -> Result<Value, ToolError> {
-        let title = self.title(&card.entity_type, &card.entity_id)?;
-        Ok(json!({
-            "entity_type": card.entity_type,
-            "entity_id": card.entity_id,
-            "title": title,
-            "missing": title.is_none(),
-        }))
+    /// Batch-resolves every card's entity title grouped by `entity_type` (1 query per present
+    /// kind), preserving exact `cards` order and `resolveCanvasItem` key order.
+    fn items(&mut self, cards: &[CanvasEntityRef]) -> Result<Vec<Value>, ToolError> {
+        if cards.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut note_ids = Vec::new();
+        let mut file_ids = Vec::new();
+        let mut task_ids = Vec::new();
+        let mut project_ids = Vec::new();
+        let mut event_ids = Vec::new();
+        let mut seen: HashSet<(&str, &str)> = HashSet::with_capacity(cards.len());
+        for card in cards {
+            let kind = card.entity_type.as_str();
+            let id = card.entity_id.as_str();
+            if !seen.insert((kind, id)) {
+                continue;
+            }
+            match kind {
+                "note" => note_ids.push(card.entity_id.clone()),
+                "file" => file_ids.push(card.entity_id.clone()),
+                "task" => task_ids.push(card.entity_id.clone()),
+                "project" => project_ids.push(card.entity_id.clone()),
+                "calendar_event" => event_ids.push(card.entity_id.clone()),
+                _ => unreachable!("{kind} is not a canvas entity type"),
+            }
+        }
+        let resolved_notes =
+            read::titles_and_file_titles(self.open, &note_ids, &file_ids).map_err(internal)?;
+        let (note_titles, file_titles) = (resolved_notes.notes, resolved_notes.files);
+        let task_titles: HashMap<String, String> = if task_ids.is_empty() {
+            HashMap::new()
+        } else {
+            self.tasks()?.task_titles(&task_ids).map_err(internal)?
+        };
+        let project_titles: HashMap<String, String> = if project_ids.is_empty() {
+            HashMap::new()
+        } else {
+            self.tasks()?
+                .project_names(&project_ids)
+                .map_err(internal)?
+        };
+        let event_titles: HashMap<String, String> = if event_ids.is_empty() {
+            HashMap::new()
+        } else {
+            self.calendar()?
+                .event_titles(&event_ids)
+                .map_err(internal)?
+        };
+        Ok(cards
+            .iter()
+            .map(|card| {
+                let title = match card.entity_type.as_str() {
+                    "note" => note_titles.get(&card.entity_id),
+                    "file" => file_titles.get(&card.entity_id),
+                    "task" => task_titles.get(&card.entity_id),
+                    "project" => project_titles.get(&card.entity_id),
+                    "calendar_event" => event_titles.get(&card.entity_id),
+                    other => unreachable!("{other} is not a canvas entity type"),
+                };
+                json!({
+                    "entity_type": card.entity_type,
+                    "entity_id": card.entity_id,
+                    "title": title,
+                    "missing": title.is_none(),
+                })
+            })
+            .collect())
     }
 
     /// `resolveCanvasItemTitle`.

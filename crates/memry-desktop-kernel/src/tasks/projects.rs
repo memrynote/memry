@@ -3,13 +3,14 @@
 //! bounds core does not, answers Electron's envelopes and lists the events
 //! `commands-projects.ts` publishes, in its order.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use memry_core::api::errors::StorageError;
 use memry_core::api::task_store::{NoteNames, ProjectRefusal};
 use memry_core::api::vault::Vault;
 use memry_core::domain::projects::{
-    LinkItemType, NewProject, ProjectEdit, StatusInput, StatusType,
+    LinkItemType, NewProject, ProjectContents, ProjectEdit, StatusInput, StatusType,
 };
 
 use super::project_contract::{
@@ -256,26 +257,30 @@ impl TasksService {
     pub fn project_contents(
         &self,
         id: &str,
-        vault: &Vault,
+        _vault: &Vault,
         root: &Path,
     ) -> Result<ProjectContentsView, StorageError> {
-        let mut contents = self.store.project_contents(id)?;
-        let files = vault.note_files();
-        let openable = |note_id: &str| -> Result<bool, StorageError> {
-            let Some(listed) = files.listed_by_id(note_id)? else {
-                return Ok(false);
-            };
-            match resolve_vault_file(root, &listed.path) {
-                Ok(Resolution::Inside(_)) => Ok(true),
-                Ok(Resolution::Missing | Resolution::Outside) => Ok(false),
-                Err(error) => Err(StorageError::Failed {
-                    what: format!("note {note_id} file: {error}"),
-                }),
-            }
-        };
-        contents.notes = keep(contents.notes, |note| openable(&note.id))?;
-        contents.files = keep(contents.files, |file| openable(&file.id))?;
-        Ok(contents.into())
+        let contents = self.store.project_contents(id)?;
+        filter_openable_contents(contents, root)
+    }
+
+    /// Batched [`Self::project_contents`] across multiple projects in one database read.
+    pub fn project_contents_many(
+        &self,
+        ids: &[String],
+        root: &Path,
+    ) -> Result<HashMap<String, ProjectContentsView>, StorageError> {
+        let by_id = self.store.project_contents_many(ids)?;
+        let mut views = HashMap::with_capacity(by_id.len());
+        for (project_id, contents) in by_id {
+            views.insert(project_id, filter_openable_contents(contents, root)?);
+        }
+        Ok(views)
+    }
+
+    /// Live project names for `ids` (archived included), in one batched read.
+    pub fn project_names(&self, ids: &[String]) -> Result<HashMap<String, String>, StorageError> {
+        self.store.project_names(ids)
     }
 
     /// `tasks:project-list-for-item`.
@@ -372,6 +377,31 @@ fn status_inputs(inputs: &[ProjectStatusInput]) -> Result<Vec<StatusInput<'_>>, 
             })
         })
         .collect()
+}
+
+fn filter_openable_contents(
+    mut contents: ProjectContents,
+    root: &Path,
+) -> Result<ProjectContentsView, StorageError> {
+    let openable = |note_id: &str, path: Option<&str>| -> Result<bool, StorageError> {
+        let Some(path) = path else {
+            return Ok(false);
+        };
+        match resolve_vault_file(root, path) {
+            Ok(Resolution::Inside(_)) => Ok(true),
+            Ok(Resolution::Missing | Resolution::Outside) => Ok(false),
+            Err(error) => Err(StorageError::Failed {
+                what: format!("note {note_id} file: {error}"),
+            }),
+        }
+    };
+    contents.notes = keep(contents.notes, |note| {
+        openable(&note.id, note.path.as_deref())
+    })?;
+    contents.files = keep(contents.files, |file| {
+        openable(&file.id, file.path.as_deref())
+    })?;
+    Ok(contents.into())
 }
 
 fn keep<T>(

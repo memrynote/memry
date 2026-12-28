@@ -3,6 +3,7 @@
 //! every rule; this layer checks the zod bounds the core does not, maps a refusal to the
 //! `withDb` envelope (`{ success: false, error }`) and says what the shell must announce.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use memry_core::api::auth::{LocalDevice, ensure_device_identity};
@@ -107,6 +108,11 @@ impl TasksService {
     /// `tasks:get`.
     pub fn get(&self, id: &str) -> Result<Option<TaskListItemView>, StorageError> {
         Ok(self.store.get(id)?.map(Into::into))
+    }
+
+    /// Live task titles for `ids`, in one batched read.
+    pub fn task_titles(&self, ids: &[String]) -> Result<HashMap<String, String>, StorageError> {
+        self.store.task_titles(ids)
     }
 
     /// `tasks:list`; a `TaskListSchema` bound it breaks is `Invalid`.

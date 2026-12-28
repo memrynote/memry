@@ -3,6 +3,7 @@
 //! file, opened under the vault and refusing links, its size classified before a byte is read
 //! (`classifyMarkdownStat`), then by its blocks (`classifyMarkdownContent`).
 
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::PathBuf;
 
@@ -89,6 +90,76 @@ pub fn title(open: &OpenVault, note_id: &str) -> Result<Option<String>, NotesErr
         return Ok(None);
     };
     Ok(open_vault_file(&open.path, &listed.path)?.map(|_| listed.title))
+}
+
+/// Resolved titles for batched note and attached-file lookups.
+pub struct ResolvedTitles {
+    pub notes: HashMap<String, String>,
+    pub files: HashMap<String, String>,
+}
+
+/// Batched title lookup for notes ([`title`]) and non-markdown attached files ([`get_file`]'s
+/// title), using one chunked database read instead of per-id `listed_by_id` / `own_file` calls.
+pub fn titles_and_file_titles(
+    open: &OpenVault,
+    note_ids: &[String],
+    file_ids: &[String],
+) -> Result<ResolvedTitles, NotesError> {
+    if note_ids.is_empty() && file_ids.is_empty() {
+        return Ok(ResolvedTitles {
+            notes: HashMap::new(),
+            files: HashMap::new(),
+        });
+    }
+    let mut seen = HashSet::with_capacity(note_ids.len() + file_ids.len());
+    let all_ids: Vec<String> = note_ids
+        .iter()
+        .chain(file_ids.iter())
+        .filter(|id| seen.insert(id.as_str()))
+        .cloned()
+        .collect();
+    let refs = open.vault.note_files().listed_file_refs_by_ids(&all_ids)?;
+    let mut note_titles = HashMap::with_capacity(note_ids.len());
+    let mut note_checked = HashSet::with_capacity(note_ids.len());
+    for id in note_ids {
+        if !note_checked.insert(id.as_str()) {
+            continue;
+        }
+        let Some(row) = refs.get(id) else {
+            continue;
+        };
+        if open_vault_file(&open.path, &row.path)?.is_some() {
+            note_titles.insert(id.clone(), row.title.clone());
+        }
+    }
+    let mut file_titles = HashMap::with_capacity(file_ids.len());
+    let mut file_checked = HashSet::with_capacity(file_ids.len());
+    for id in file_ids {
+        if !file_checked.insert(id.as_str()) {
+            continue;
+        }
+        let Some(row) = refs.get(id) else {
+            continue;
+        };
+        let attached = FileType::of_stored(&row.file_type).and_then(AttachedFileType::of);
+        if attached.is_none() {
+            continue;
+        }
+        match resolve_vault_file(&open.path, &row.path)? {
+            Resolution::Inside(_) => {
+                file_titles.insert(id.clone(), row.title.clone());
+            }
+            Resolution::Missing if row.attachment_id.is_some() => {
+                file_titles.insert(id.clone(), row.title.clone());
+            }
+            Resolution::Missing => {}
+            Resolution::Outside => return Err(NotesError::Outside),
+        }
+    }
+    Ok(ResolvedTitles {
+        notes: note_titles,
+        files: file_titles,
+    })
 }
 
 /// The note whose file is at the vault-relative `path`.

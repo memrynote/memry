@@ -281,6 +281,33 @@ pub fn get(conn: &Connection, id: &str) -> Result<Option<TaskListItem>, StorageE
     Ok(items(conn, &[id.to_owned()])?.into_iter().next())
 }
 
+/// Live task titles for `ids` (matching [`LIVE`]), in chunked `IN (...)` queries.
+pub fn titles_by_ids(
+    conn: &Connection,
+    ids: &[&str],
+) -> Result<HashMap<String, String>, StorageError> {
+    let mut out = HashMap::new();
+    if ids.is_empty() {
+        return Ok(out);
+    }
+    for chunk in ids.chunks(500) {
+        let ph = vec!["?"; chunk.len()].join(",");
+        let mut statement = conn
+            .prepare(&format!("SELECT t.id, t.title {LIVE} AND t.id IN ({ph})"))
+            .map_err(failed)?;
+        let rows = statement
+            .query_map(params_from_iter(chunk.iter()), |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(failed)?;
+        for row in rows {
+            let (id, title) = row.map_err(failed)?;
+            out.insert(id, title);
+        }
+    }
+    Ok(out)
+}
+
 /// `tasks:get-subtasks` (`getSubtasks`): every live direct subtask, completed
 /// and archived ones included, by position.
 pub fn subtasks(conn: &Connection, parent_id: &str) -> Result<Vec<TaskListItem>, StorageError> {

@@ -30,6 +30,7 @@ use crate::storage::repositories::instants;
 
 use super::notes::failed;
 
+pub mod archived;
 pub mod attachments;
 pub mod convert;
 pub mod enrich;

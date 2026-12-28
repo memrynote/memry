@@ -11,6 +11,7 @@
 //!
 //! A vector is a little-endian `f32` blob, as `Float32Array` writes it.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -223,6 +224,51 @@ pub fn vector(
         .optional()
         .map_err(failed)?;
     Ok(blob.as_deref().and_then(from_blob))
+}
+
+/// Maximum ids per batched vector lookup chunk.
+const VECTOR_BATCH_CHUNK: usize = 500;
+
+/// Stored vectors for `ids` in `table`, omitting any id that has no valid stored vector.
+///
+/// Joins `json_each(?1)` on equality rather than `WHERE <id> IN (...)` because `sqlite-vec`'s
+/// `vec0BestIndex` leaves `iRowidTerm` unset when `sqlite3_vtab_in` is true on a non-KNN query
+/// and falls back to `VEC0_QUERY_PLAN_FULLSCAN`; joining on `v.<id> = q.value` keeps every
+/// lookup on `VEC0_QUERY_PLAN_POINT` inside a single SQL statement per chunk.
+pub fn vectors_by_ids(
+    conn: &Connection,
+    table: VecTable,
+    ids: &[&str],
+) -> Result<HashMap<String, Vec<f32>>, StorageError> {
+    let mut seen = HashSet::with_capacity(ids.len());
+    let unique: Vec<&str> = ids.iter().copied().filter(|id| seen.insert(*id)).collect();
+    let mut out = HashMap::with_capacity(unique.len());
+    if unique.is_empty() {
+        return Ok(out);
+    }
+    let mut statement = conn
+        .prepare_cached(&format!(
+            "SELECT q.value, v.embedding
+               FROM json_each(?1) q
+               JOIN {} v ON v.{} = q.value",
+            table.name(),
+            table.id_column()
+        ))
+        .map_err(failed)?;
+    for chunk in unique.chunks(VECTOR_BATCH_CHUNK) {
+        let encoded = serde_json::to_string(chunk).map_err(|err| StorageError::Failed {
+            what: format!("vector ids will not encode: {err}"),
+        })?;
+        let mut rows = statement.query(params![encoded]).map_err(failed)?;
+        while let Some(row) = rows.next().map_err(failed)? {
+            let id: String = row.get(0).map_err(failed)?;
+            let blob: Vec<u8> = row.get(1).map_err(failed)?;
+            if let Some(vec) = from_blob(&blob) {
+                out.insert(id, vec);
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// The `k` stored vectors of `table` nearest `vector`, closest first, with their

@@ -130,6 +130,8 @@ mod attachment_sources;
 mod attachment_uploads;
 #[path = "attachments.rs"]
 mod attachments;
+#[path = "batch_hydration_desktop.rs"]
+mod batch_hydration_desktop;
 #[path = "billing_service.rs"]
 mod billing_service;
 #[path = "block_refs.rs"]
