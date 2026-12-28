@@ -343,6 +343,11 @@ pub const DATA_MIGRATIONS: &[Migration] = &[
         name: "aliases_inbox_tags_indexes",
         sql: include_str!("data/0065_aliases_inbox_tags_indexes.sql"),
     },
+    Migration {
+        version: 66,
+        name: "filed_voice_cal_ext_note_attachments_indexes",
+        sql: include_str!("data/0066_filed_voice_cal_ext_note_attachments_indexes.sql"),
+    },
 ];
 
 /// `index.db`: the rebuildable search and link index.

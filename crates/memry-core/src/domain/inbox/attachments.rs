@@ -244,7 +244,10 @@ pub fn referenced_by_live_note(
            SELECT 1 FROM notes n,
                 json_each(CASE WHEN json_valid(n.attachment_references)
                                THEN n.attachment_references ELSE '[]' END) j
-            WHERE n.deleted_at IS NULL AND j.value = ?1)",
+            WHERE n.deleted_at IS NULL
+              AND (n.attachment_id IS NOT NULL OR n.attachment_references IS NOT NULL)
+              AND n.attachment_references IS NOT NULL
+              AND j.value = ?1)",
         params![attachment_id],
         |row| row.get::<_, bool>(0),
     )

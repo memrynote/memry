@@ -521,10 +521,14 @@ pub struct FiledVoice {
 /// The live voice capture last filed to the vault file at `path`, when one was.
 pub fn filed_voice(conn: &Connection, path: &str) -> Result<Option<FiledVoice>, StorageError> {
     let mut statement = conn
-        .prepare(
-            "SELECT transcription, transcription_status FROM inbox_view
-              WHERE type = 'voice' AND filed_to = ?1 AND deleted_at IS NULL
-              ORDER BY filed_at DESC LIMIT 1",
+        .prepare_cached(
+            "SELECT json_extract(s.payload, '$.transcription'),
+                    json_extract(s.payload, '$.transcriptionStatus')
+               FROM inbox_items i
+               CROSS JOIN sync_items s ON s.item_type = 'inbox' AND s.item_id = i.id
+              WHERE i.deleted_at IS NULL AND i.type = 'voice' AND i.filed_to = ?1
+                AND json_valid(s.payload)
+              ORDER BY i.filed_at DESC LIMIT 1",
         )
         .map_err(failed)?;
     let mut rows = statement

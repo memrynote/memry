@@ -71,9 +71,11 @@ pub fn linked_notes(
                LEFT JOIN item_icon_colors ic ON ic.item_type = 'note' AND ic.item_id = n.id
               WHERE n.deleted_at IS NULL AND n.id IN (SELECT value FROM json_each(?1))
              UNION ALL
-             SELECT id, date, NULL, NULL FROM journal_entries
-              WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?1))
-                AND id NOT IN (SELECT id FROM notes WHERE deleted_at IS NULL)
+             SELECT j.id, j.date, NULL, NULL FROM journal_entries j
+              WHERE j.deleted_at IS NULL AND j.id IN (SELECT value FROM json_each(?1))
+                AND NOT EXISTS (
+                  SELECT 1 FROM notes n WHERE n.id = j.id AND n.deleted_at IS NULL
+                )
              ORDER BY 2",
         )
         .map_err(failed)?;
