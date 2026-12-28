@@ -111,15 +111,20 @@ impl ImportTaskWrites {
     }
 
     /// Flushes all buffered task writes in one SQLite transaction and announces the chunk.
+    /// Any committed operations in the chunk are announced even when a single operation in
+    /// the chunk was refused or faulted, and the first failure is returned as `Err`.
     pub fn flush(&self) -> Result<(), SinkError> {
-        let batch = {
+        let (batch, first_failure) = {
             let mut state = self.batch.lock().unwrap_or_else(PoisonError::into_inner);
             state.flush(&self.tasks)?
         };
         if let Some(batch) = batch {
             (self.announce)(ImportWriteEvent::TaskBatch(batch));
         }
-        Ok(())
+        match first_failure {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
     }
 
     /// Flushes any remaining buffered task writes at the end of an import run.
@@ -147,22 +152,25 @@ impl ImportTaskWrites {
 
     fn create(&self, task: NewDesktopTask) -> Result<String, SinkError> {
         let mut pending_task = Some(task);
-        let (batched, flushed) = {
+        let (batched, flushed, flush_error) = {
             let mut state = self.batch.lock().unwrap_or_else(PoisonError::into_inner);
             if state.enabled() {
                 let id = state.queue_create(&self.tasks, pending_task.take().expect("task"))?;
-                let flushed = if state.should_flush() {
+                let (flushed, flush_error) = if state.should_flush() {
                     state.flush(&self.tasks)?
                 } else {
-                    None
+                    (None, None)
                 };
-                (Some(id), flushed)
+                (Some(id), flushed, flush_error)
             } else {
-                (None, None)
+                (None, None, None)
             }
         };
         if let Some(batch) = flushed {
             (self.announce)(ImportWriteEvent::TaskBatch(batch));
+        }
+        if let Some(error) = flush_error {
+            return Err(error);
         }
         if let Some(id) = batched {
             return Ok(id);
@@ -302,22 +310,25 @@ impl ImportTaskWrites {
 
     /// `completeTask({ id, completedAt, recordOnly: true })`.
     pub fn complete_task(&self, id: &str, completed_at: Option<&str>) -> Result<(), SinkError> {
-        let (handled, flushed) = {
+        let (handled, flushed, flush_error) = {
             let mut state = self.batch.lock().unwrap_or_else(PoisonError::into_inner);
             if state.enabled() {
                 state.queue_complete(&self.tasks, id, completed_at)?;
-                let flushed = if state.should_flush() {
+                let (flushed, flush_error) = if state.should_flush() {
                     state.flush(&self.tasks)?
                 } else {
-                    None
+                    (None, None)
                 };
-                (true, flushed)
+                (true, flushed, flush_error)
             } else {
-                (false, None)
+                (false, None, None)
             }
         };
         if let Some(batch) = flushed {
             (self.announce)(ImportWriteEvent::TaskBatch(batch));
+        }
+        if let Some(error) = flush_error {
+            return Err(error);
         }
         if handled {
             return Ok(());
@@ -340,22 +351,25 @@ impl ImportTaskWrites {
 
     /// `archiveTask`.
     pub fn archive_task(&self, id: &str) -> Result<(), SinkError> {
-        let (handled, flushed) = {
+        let (handled, flushed, flush_error) = {
             let mut state = self.batch.lock().unwrap_or_else(PoisonError::into_inner);
             if state.enabled() {
                 state.queue_archive(&self.tasks, id)?;
-                let flushed = if state.should_flush() {
+                let (flushed, flush_error) = if state.should_flush() {
                     state.flush(&self.tasks)?
                 } else {
-                    None
+                    (None, None)
                 };
-                (true, flushed)
+                (true, flushed, flush_error)
             } else {
-                (false, None)
+                (false, None, None)
             }
         };
         if let Some(batch) = flushed {
             (self.announce)(ImportWriteEvent::TaskBatch(batch));
+        }
+        if let Some(error) = flush_error {
+            return Err(error);
         }
         if handled {
             return Ok(());

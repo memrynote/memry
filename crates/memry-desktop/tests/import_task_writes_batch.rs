@@ -236,7 +236,13 @@ fn error_isolation_keeps_valid_tasks_on_refusal_and_sqlite_fault() {
     writes
         .complete_task(&good_after, Some("2026-06-15T00:00:00Z"))
         .unwrap();
-    writes.finish().unwrap();
+    let err = writes
+        .finish()
+        .expect_err("mid-batch SQLite fault must surface from finish()");
+    assert!(
+        err.0.contains("injected boom"),
+        "expected injected fault error, got: {err}"
+    );
 
     // All three created tasks committed; only Boom's completion rolled back in its savepoint.
     assert!(env.fx.service.get(&good_before).unwrap().is_some());
@@ -661,5 +667,43 @@ fn cancellation_mid_import_commits_every_reported_task_on_finish() {
     assert_eq!(
         env.count_sql("SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL"),
         300
+    );
+}
+
+#[test]
+fn concurrent_project_deletion_evicts_cached_project_and_surfaces_refusal() {
+    let env = BatchEnv::new();
+    let writes = env.writes(Some(4));
+    let doomed_project = writes.create_project("Ephemeral").unwrap();
+
+    // Queue 2 tasks while the project is still live (caches `doomed_project` in `known_projects`).
+    let first = writes
+        .create_project_task(project_task(&doomed_project, None, 0))
+        .unwrap();
+    let _second = writes
+        .create_project_task(project_task(&doomed_project, Some(first), 1))
+        .unwrap();
+
+    // Concurrently delete the project before the chunk flushes.
+    env.fx
+        .tasks
+        .delete_project(doomed_project.clone(), false)
+        .unwrap();
+
+    // Flushing surfaces the mid-batch `ProjectMissing` refusal and evicts the stale project cache.
+    let err = writes
+        .flush()
+        .expect_err("mid-batch refusal on deleted project must surface");
+    assert_eq!(err.0, "errors:task.projectMissing");
+
+    // A subsequent write targeting the deleted project now fails synchronously instead of
+    // passing against a stale `known_projects` cache entry.
+    let refused = writes
+        .create_project_task(project_task(&doomed_project, None, 2))
+        .expect_err("stale project cache must be evicted after refusal");
+    assert_eq!(refused.0, "errors:task.projectMissing");
+    assert_eq!(
+        env.count_sql("SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL"),
+        0
     );
 }

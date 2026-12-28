@@ -42,6 +42,16 @@ struct TaskMeta {
     due_date: Option<String>,
 }
 
+enum OpTarget {
+    Create {
+        project_id: String,
+        parent_id: Option<String>,
+    },
+    Task {
+        id: String,
+    },
+}
+
 /// Mutable batching state guarded by a mutex inside [`super::ImportTaskWrites`].
 pub(super) struct BatchState {
     flush_after: usize,
@@ -150,17 +160,30 @@ impl BatchState {
     }
 
     /// Commits all buffered operations in one SQLite transaction and returns the
-    /// resulting [`TaskEventBatch`] (or `None` when nothing committed).
+    /// resulting [`TaskEventBatch`] (for any operations that committed) alongside
+    /// the first per-op refusal or SQLite fault, if any.
     pub(super) fn flush(
         &mut self,
         tasks: &TasksService,
-    ) -> Result<Option<TaskEventBatch>, SinkError> {
+    ) -> Result<(Option<TaskEventBatch>, Option<SinkError>), SinkError> {
         if self.ops.is_empty() {
-            return Ok(None);
+            return Ok((None, None));
         }
         let ops = std::mem::take(&mut self.ops);
         let mut pending = std::mem::take(&mut self.pending_tasks);
         let allow_nested = self.allow_nested.take().unwrap_or(false);
+        let op_targets: Vec<OpTarget> = ops
+            .iter()
+            .map(|op| match op {
+                ImportTaskOp::Create { task, .. } => OpTarget::Create {
+                    project_id: task.project_id.clone(),
+                    parent_id: task.parent_id.clone(),
+                },
+                ImportTaskOp::Complete { id, .. } | ImportTaskOp::Archive { id } => {
+                    OpTarget::Task { id: id.clone() }
+                }
+            })
+            .collect();
 
         let outcomes = tasks
             .apply_import_batch(ops, allow_nested)
@@ -170,8 +193,9 @@ impl BatchState {
         let mut earliest_created: Option<(String, String)> = None;
         let mut earliest_completed: Option<(String, String)> = None;
         let mut earliest_updated: Option<(String, String)> = None;
+        let mut first_failure: Option<SinkError> = None;
 
-        for outcome in outcomes {
+        for (outcome, target) in outcomes.into_iter().zip(op_targets) {
             match outcome {
                 ImportTaskOutcome::Created { id, has_tags } => {
                     if let Some(meta) = pending.remove(&id) {
@@ -205,19 +229,39 @@ impl BatchState {
                         %error,
                         "a batched imported task write did not land"
                     );
+                    match target {
+                        OpTarget::Create {
+                            project_id,
+                            parent_id,
+                        } => {
+                            if error == UpdateRefusal::ProjectMissing.error_key() {
+                                self.known_projects.remove(&project_id);
+                                self.committed_tasks
+                                    .retain(|_, meta| meta.project_id != project_id);
+                            } else if error == UpdateRefusal::InvalidParent.error_key()
+                                && let Some(parent_id) = parent_id
+                            {
+                                self.committed_tasks.remove(&parent_id);
+                            }
+                        }
+                        OpTarget::Task { id } => {
+                            if error == UpdateRefusal::NotFound.error_key() {
+                                self.committed_tasks.remove(&id);
+                            }
+                        }
+                    }
+                    first_failure.get_or_insert(SinkError(error));
                 }
             }
         }
 
-        if events.is_empty() {
-            return Ok(None);
-        }
-        Ok(Some(TaskEventBatch {
+        let batch = (!events.is_empty()).then(|| TaskEventBatch {
             events,
             earliest_created_due: earliest_created.map(|(_, id)| id),
             earliest_completed_due: earliest_completed.map(|(_, id)| id),
             earliest_updated_due: earliest_updated.map(|(_, id)| id),
-        }))
+        });
+        Ok((batch, first_failure))
     }
 
     fn allow_nested(&mut self, tasks: &TasksService) -> Result<bool, SinkError> {

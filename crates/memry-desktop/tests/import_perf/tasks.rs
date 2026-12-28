@@ -105,10 +105,12 @@ fn run_once(count: usize, batched: bool) -> RunResult {
             if task_mutations <= 8 {
                 ipc_c.fetch_add(batch.events.len() + task_mutations, Ordering::Relaxed);
             } else {
+                // Representative Created/Completed/Updated + TagsChanged + Reordered([]) + CalendarChanged.
                 let kind_count = usize::from(has_created)
                     + usize::from(has_completed)
                     + usize::from(has_updated)
                     + usize::from(has_tags)
+                    + 1
                     + usize::from(has_created || has_completed || has_updated);
                 ipc_c.fetch_add(kind_count, Ordering::Relaxed);
             }

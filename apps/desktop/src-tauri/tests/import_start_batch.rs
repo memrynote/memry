@@ -19,7 +19,7 @@ use memry_desktop::import::source_paths::ImportGrants;
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore, Store, StoreFactory};
 use memry_tauri::events::{
     CalendarChangedEvent, NoteTagsChangedEvent, ProjectCreatedEvent, TaskCompletedEvent,
-    TaskCreatedEvent, TaskUpdatedEvent,
+    TaskCreatedEvent, TaskReorderedEvent, TaskUpdatedEvent,
 };
 use serde_json::{Value, json};
 use tauri::test::MockRuntime;
@@ -164,6 +164,7 @@ fn bulk_todoist_import_coalesces_ipc_events_per_chunk_with_earliest_due_rep() {
     fs::write(&csv_path, csv).unwrap();
 
     let created = f.heard(TaskCreatedEvent::NAME);
+    let reordered = f.heard(TaskReorderedEvent::NAME);
     let calendar = f.heard(CalendarChangedEvent::NAME);
     let projects = f.heard(ProjectCreatedEvent::NAME);
     let passes = counted_passes(&f.mocked);
@@ -175,15 +176,24 @@ fn bulk_todoist_import_coalesces_ipc_events_per_chunk_with_earliest_due_rep() {
     assert_eq!(f.task_count(), 300);
     assert_eq!(projects.lock().unwrap().len(), 1);
 
-    // 300 tasks across 256-op chunks => 2 chunks => 2 TaskCreatedEvent + 2 CalendarChangedEvent
-    // instead of 300 + 300!
+    // 300 tasks across 256-op chunks => 2 chunks => 2 TaskCreatedEvent + 2 TaskReorderedEvent
+    // (full query invalidation in useTaskWorkspaceData) + 2 CalendarChangedEvent instead of 300+!
     let created = created.lock().unwrap();
+    let reordered = reordered.lock().unwrap();
     let calendar = calendar.lock().unwrap();
     assert_eq!(
         created.len(),
         2,
         "2 chunks => 2 coalesced TaskCreatedEvent: {created:?}"
     );
+    assert_eq!(
+        reordered.len(),
+        2,
+        "2 chunks => 2 TaskReorderedEvent for full useTaskWorkspaceData invalidation: {reordered:?}"
+    );
+    for event in reordered.iter() {
+        assert_eq!(event["taskIds"], json!([]));
+    }
     assert_eq!(
         calendar.len(),
         2,
@@ -231,6 +241,7 @@ fn bulk_ticktick_import_coalesces_created_completed_updated_tags_and_calendar() 
     let created = f.heard(TaskCreatedEvent::NAME);
     let completed = f.heard(TaskCompletedEvent::NAME);
     let updated = f.heard(TaskUpdatedEvent::NAME);
+    let reordered = f.heard(TaskReorderedEvent::NAME);
     let tags = f.heard(NoteTagsChangedEvent::NAME);
     let calendar = f.heard(CalendarChangedEvent::NAME);
 
@@ -244,6 +255,9 @@ fn bulk_ticktick_import_coalesces_created_completed_updated_tags_and_calendar() 
     assert_eq!(created.lock().unwrap().len(), 1);
     assert_eq!(completed.lock().unwrap().len(), 1);
     assert_eq!(updated.lock().unwrap().len(), 1);
+    let reordered = reordered.lock().unwrap();
+    assert_eq!(reordered.len(), 1);
+    assert_eq!(reordered[0]["taskIds"], json!([]));
     assert_eq!(tags.lock().unwrap().len(), 1);
     assert_eq!(calendar.lock().unwrap().len(), 1);
 }

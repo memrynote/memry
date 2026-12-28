@@ -213,7 +213,9 @@ pub(crate) fn announce_import_write<R: Runtime>(app: &AppHandle<R>, event: Impor
 /// Announces one committed import task batch. Small batches emit every task event verbatim;
 /// bulk chunks emit at most one representative event per task-event kind (preferring the
 /// earliest non-null `dueDate` so date-filtered views like `useDayContext` refresh for every
-/// affected day) plus one calendar projection refresh.
+/// affected day), one `TaskReorderedEvent` (empty `task_ids`) so `useTaskWorkspaceData`
+/// triggers a full workspace reload instead of incrementally patching only the representative
+/// id, plus one calendar projection refresh.
 fn announce_task_batch<R: Runtime>(app: &AppHandle<R>, batch: &TaskEventBatch) {
     if batch.events.is_empty() {
         return;
@@ -238,11 +240,12 @@ fn announce_task_batch<R: Runtime>(app: &AppHandle<R>, batch: &TaskEventBatch) {
         return;
     }
 
-    let mut coalesced = Vec::with_capacity(6);
+    let mut coalesced = Vec::with_capacity(7);
     let mut created_fallback: Option<&String> = None;
     let mut completed_fallback: Option<&String> = None;
     let mut updated_fallback: Option<&String> = None;
     let mut moved_fallback: Option<&String> = None;
+    let mut has_reordered = false;
     let mut tags_changed = false;
 
     for event in &batch.events {
@@ -259,9 +262,12 @@ fn announce_task_batch<R: Runtime>(app: &AppHandle<R>, batch: &TaskEventBatch) {
             TaskEvent::Moved(id) => {
                 moved_fallback.get_or_insert(id);
             }
+            TaskEvent::Reordered(_) => {
+                has_reordered = true;
+                coalesced.push(event.clone());
+            }
             TaskEvent::TagsChanged => tags_changed = true,
             TaskEvent::Deleted(_)
-            | TaskEvent::Reordered(_)
             | TaskEvent::ProjectCreated(_)
             | TaskEvent::ProjectUpdated(_)
             | TaskEvent::ProjectDeleted(_) => coalesced.push(event.clone()),
@@ -301,6 +307,12 @@ fn announce_task_batch<R: Runtime>(app: &AppHandle<R>, batch: &TaskEventBatch) {
     }
     if let Some(id) = moved_fallback {
         coalesced.push(TaskEvent::Moved(id.clone()));
+    }
+    // `useTaskWorkspaceData` incrementally patches `<= 10` individual task ids and falls back
+    // to a full workspace reload on `reordered`. Emitting `Reordered(Vec::new())` ensures all
+    // tasks in the coalesced bulk chunk appear without emitting 256 per-task events.
+    if !has_reordered {
+        coalesced.push(TaskEvent::Reordered(Vec::new()));
     }
     if tags_changed {
         coalesced.push(TaskEvent::TagsChanged);
