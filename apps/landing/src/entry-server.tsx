@@ -10,6 +10,7 @@ import { TestimonialsPage } from '@/pages/Testimonials'
 import { FeaturesPage } from '@/pages/Features'
 import { SlashCommandsPage } from '@/pages/SlashCommands'
 import { MarkdownShortcutsPage } from '@/pages/MarkdownShortcuts'
+import { CodeBlockPage } from '@/pages/CodeBlock'
 import { CreateNotePage } from '@/pages/CreateNote'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
@@ -92,6 +93,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features': () => <FeaturesPage />,
   '/features/insert-blocks-with-slash-commands': () => <SlashCommandsPage />,
   '/features/format-text-with-markdown-shortcuts': () => <MarkdownShortcutsPage />,
+  '/features/add-a-code-block': () => <CodeBlockPage />,
   '/features/create-a-note': () => <CreateNotePage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,

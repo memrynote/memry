@@ -65,6 +65,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Use two hash marks to start a heading and asterisks to make a word bold as you type in a desktop note.',
     path: '/features/format-text-with-markdown-shortcuts'
   },
+  codeBlock: {
+    title: 'Add a code block — memrynote desktop guide',
+    description:
+      'Insert a code block with /code, add a snippet and choose its language for syntax highlighting in a desktop note.',
+    path: '/features/add-a-code-block'
+  },
   createNote: {
     title: 'Create a note — memrynote desktop guide',
     description:

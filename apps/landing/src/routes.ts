@@ -89,6 +89,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/MarkdownShortcuts'), 'MarkdownShortcutsPage')
   },
   {
+    path: '/features/add-a-code-block',
+    Component: lazyPage(() => import('@/pages/CodeBlock'), 'CodeBlockPage')
+  },
+  {
     path: '/features/create-a-note',
     Component: lazyPage(() => import('@/pages/CreateNote'), 'CreateNotePage')
   },

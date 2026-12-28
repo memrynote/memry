@@ -99,6 +99,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'journal'
   },
   {
+    id: 'add-a-code-block',
+    title: 'Add a code block',
+    description:
+      'Insert a code block with /code, add a snippet and choose its language for syntax highlighting in a desktop note.',
+    pillar: 'notes',
+    guide: '/features/add-a-code-block'
+  },
+  {
     id: 'agent-chat',
     title: 'Agent Chat',
     description:
