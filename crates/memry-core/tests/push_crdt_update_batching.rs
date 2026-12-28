@@ -1004,7 +1004,7 @@ fn claim_crdt_update_docs_uses_indexed_plans() {
                             SELECT 1 FROM outbox held
                              WHERE held.op = 'crdt-update'
                                AND held.item_id = o.item_id
-                               AND held.id < o.id
+                               AND +held.id < o.id
                                AND held.next_attempt_at IS NOT NULL
                                AND held.next_attempt_at > 1000
                         )
@@ -1023,8 +1023,10 @@ fn claim_crdt_update_docs_uses_indexed_plans() {
                 "{phase}: Query 1 must not full-scan outbox: {plan1:?}"
             );
             assert!(
-                plan1.iter().any(|l| l.contains("outbox_item")),
-                "{phase}: Query 1 must use outbox_item: {plan1:?}"
+                plan1
+                    .iter()
+                    .any(|l| l.contains("idx_outbox_crdt_item") || l.contains("outbox_item")),
+                "{phase}: Query 1 must use idx_outbox_crdt_item or outbox_item: {plan1:?}"
             );
             assert!(
                 plan1.iter().any(|l| l.contains("idx_outbox_crdt_held")),
@@ -1045,7 +1047,7 @@ fn claim_crdt_update_docs_uses_indexed_plans() {
                             SELECT 1 FROM outbox held
                              WHERE held.op = 'crdt-update'
                                AND held.item_id = outbox.item_id
-                               AND held.id < outbox.id
+                               AND +held.id < outbox.id
                                AND held.next_attempt_at IS NOT NULL
                                AND held.next_attempt_at > 1000
                         )
@@ -1061,9 +1063,16 @@ fn claim_crdt_update_docs_uses_indexed_plans() {
                 "{phase}: Query 2 must not full-scan outbox: {plan2:?}"
             );
             assert!(
-                plan2.iter().any(|l| l.contains("outbox_item")),
-                "{phase}: Query 2 must use outbox_item index: {plan2:?}"
+                plan2.iter().any(|l| l.contains("SEARCH outbox USING INDEX idx_outbox_crdt_item")
+                    || l.contains("SEARCH outbox USING INDEX outbox_item")),
+                "{phase}: Query 2 must seek idx_outbox_crdt_item or outbox_item: {plan2:?}"
             );
+            if plan2.iter().any(|l| l.contains("idx_outbox_crdt_item")) {
+                assert!(
+                    !plan2.iter().any(|l| l.contains("USE TEMP B-TREE")),
+                    "{phase}: Query 2 with idx_outbox_crdt_item must not build a temp B-tree: {plan2:?}"
+                );
+            }
             assert!(
                 plan2.iter().any(|l| l.contains("idx_outbox_crdt_held")),
                 "{phase}: Query 2 must use idx_outbox_crdt_held: {plan2:?}"
