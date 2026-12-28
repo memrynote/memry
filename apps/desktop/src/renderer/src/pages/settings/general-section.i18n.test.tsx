@@ -355,4 +355,41 @@ describe('GeneralSettings i18n', () => {
     expect(autoSendSwitch).toHaveAttribute('data-state', 'unchecked')
     expect(screen.getByRole('button', { name: 'Send report…' })).toBeEnabled()
   })
+
+  it('persists default note folder selection through vault config', async () => {
+    const user = userEvent.setup()
+    vi.mocked(commands.vaultGetStatus).mockResolvedValue({
+      isOpen: true,
+      path: '/vaults/personal',
+      name: 'personal',
+      isIndexing: false,
+      indexProgress: 100,
+      error: null
+    })
+    vi.mocked(commands.vaultGetConfig).mockResolvedValue({
+      excludePatterns: [],
+      defaultNoteFolder: '',
+      journalFolder: 'journal',
+      attachmentsFolder: 'attachments'
+    })
+    vi.mocked(commands.vaultUpdateConfig).mockImplementation(async (patch) => ({
+      excludePatterns: [],
+      defaultNoteFolder: patch.defaultNoteFolder ?? '',
+      journalFolder: 'journal',
+      attachmentsFolder: 'attachments'
+    }))
+
+    renderGeneral(i18n)
+
+    const folderTrigger = await screen.findByRole('combobox', { name: 'Default location' })
+    await waitFor(() => expect(folderTrigger).toBeEnabled())
+    expect(folderTrigger).toHaveTextContent('/')
+
+    await user.click(folderTrigger)
+    await user.click(await screen.findByRole('option', { name: '/Inbox' }))
+
+    await waitFor(() =>
+      expect(commands.vaultUpdateConfig).toHaveBeenCalledWith({ defaultNoteFolder: 'Inbox' })
+    )
+  })
 })

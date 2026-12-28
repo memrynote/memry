@@ -1,94 +1,26 @@
-import { useState, useMemo } from 'react'
-import { Search, Folder, Check, ChevronRight, ChevronDown, Plus, Sparkles } from '@/lib/icons'
+import { useMemo, useRef, useState } from 'react'
+import { Search, Folder, Check, ChevronRight, ChevronDown, Plus } from '@/lib/icons'
 
 import { Input } from '@/components/ui/input'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { useSearchScrollReset } from '@/components/tasks/virtual-picker-utils'
 import { cn } from '@/lib/utils'
 import type { Folder as FolderType } from '@/types'
 import { useT } from '@memry/i18n/renderer'
+import {
+  FOLDER_SELECTOR_VIRTUALIZE_THRESHOLD,
+  FolderItem,
+  VirtualizedFolderRows,
+  handleStaticListboxKeyDown,
+  type AIFolderType
+} from './folder-selector-virtual-list'
 
-// Extended folder type with AI metadata
-interface AIFolderType extends FolderType {
-  aiConfidence?: number
-  aiReason?: string
-}
-
-interface FolderItemProps {
-  folder: AIFolderType
-  isSelected: boolean
-  onSelect: (folder: FolderType) => void
-}
-
-const FolderItem = ({ folder, isSelected, onSelect }: FolderItemProps): React.JSX.Element => {
-  const handleClick = (): void => {
-    onSelect(folder)
-  }
-
-  const handleKeyDown = (e: React.KeyboardEvent): void => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault()
-      onSelect(folder)
-    }
-  }
-
-  const hasAISuggestion = folder.aiConfidence !== undefined && folder.aiConfidence > 0
-
-  const content = (
-    <div
-      className={cn(
-        'flex items-center gap-2 px-3 py-2 rounded-md cursor-pointer',
-        'transition-all duration-[var(--duration-instant)] ease-[var(--ease-out)]',
-        isSelected ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'
-      )}
-      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- row of a custom rich-row listbox; native option cannot render the content
-      role="option"
-      aria-selected={isSelected}
-      tabIndex={0}
-      onClick={handleClick}
-      onKeyDown={handleKeyDown}
-    >
-      <Folder className="size-4 shrink-0" aria-hidden="true" />
-      <span className="flex-1 text-sm truncate">{folder.path || 'Notes'}</span>
-      {hasAISuggestion && (
-        <span className="flex items-center gap-1 text-xs text-muted-foreground">
-          <Sparkles className="size-3 text-yellow-500" aria-hidden="true" />
-          <span>{Math.round(folder.aiConfidence! * 100)}%</span>
-        </span>
-      )}
-      {isSelected && (
-        <Check
-          className={cn(
-            'size-4 shrink-0',
-            'animate-in zoom-in-75 duration-[var(--duration-fast)]',
-            'motion-reduce:animate-none'
-          )}
-          aria-hidden="true"
-        />
-      )}
-    </div>
-  )
-
-  // Wrap with tooltip if AI suggestion has a reason
-  if (hasAISuggestion && folder.aiReason) {
-    return (
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>{content}</TooltipTrigger>
-          <TooltipContent side="right" className="max-w-xs">
-            <p className="text-sm">{folder.aiReason}</p>
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    )
-  }
-
-  return content
-}
+export { FOLDER_SELECTOR_VIRTUALIZE_THRESHOLD }
 
 interface FolderSectionProps {
   title: string
   folders: AIFolderType[]
   selectedId: string | null
+  scrollRef: React.RefObject<HTMLDivElement | null>
   onSelect: (folder: FolderType) => void
 }
 
@@ -96,25 +28,45 @@ const FolderSection = ({
   title,
   folders,
   selectedId,
+  scrollRef,
   onSelect
 }: FolderSectionProps): React.JSX.Element | null => {
   if (folders.length === 0) return null
+
+  const isVirtualized = folders.length > FOLDER_SELECTOR_VIRTUALIZE_THRESHOLD
 
   return (
     <div className="space-y-1">
       <h4 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 px-1">
         {title}
       </h4>
-      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- custom rich-row popup list; native select/datalist cannot render these rows */}
-      <div className="space-y-0.5" role="listbox" aria-label={title}>
-        {folders.map((folder) => (
-          <FolderItem
-            key={folder.id}
-            folder={folder}
-            isSelected={selectedId === folder.id}
+      <div
+        className="space-y-0.5"
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- custom rich-row popup list; native select/datalist cannot render these rows
+        role="listbox"
+        tabIndex={-1}
+        aria-label={title}
+        onKeyDown={isVirtualized ? undefined : handleStaticListboxKeyDown}
+      >
+        {isVirtualized ? (
+          <VirtualizedFolderRows
+            folders={folders}
+            selectedId={selectedId}
+            searchQuery=""
+            scrollRef={scrollRef}
+            resetScrollOnMount={false}
             onSelect={onSelect}
           />
-        ))}
+        ) : (
+          folders.map((folder) => (
+            <FolderItem
+              key={folder.id}
+              folder={folder}
+              isSelected={selectedId === folder.id}
+              onSelect={onSelect}
+            />
+          ))
+        )}
       </div>
     </div>
   )
@@ -138,19 +90,27 @@ const FolderSelector = ({
   const { t: tPhaseF } = useT('inbox')
   const [searchQuery, setSearchQuery] = useState('')
   const [isAllExpanded, setIsAllExpanded] = useState(false)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const createOptionRef = useRef<HTMLDivElement>(null)
 
-  // Filter folders based on search query
+  const trimmedSearch = searchQuery.trim()
+
   const filteredFolders = useMemo(() => {
-    if (!searchQuery.trim()) return folders
-    const query = searchQuery.toLowerCase()
+    if (!trimmedSearch) return folders
+    const query = trimmedSearch.toLowerCase()
     return folders.filter(
       (folder) =>
         folder.name.toLowerCase().includes(query) || folder.path.toLowerCase().includes(query)
     )
-  }, [folders, searchQuery])
+  }, [folders, trimmedSearch])
 
-  // When searching, show filtered results; otherwise show sections
-  const isSearching = searchQuery.trim().length > 0
+  const isSearching = trimmedSearch.length > 0
+  const isSearchVirtualized =
+    isSearching && filteredFolders.length > FOLDER_SELECTOR_VIRTUALIZE_THRESHOLD
+  const isAllVirtualized =
+    !isSearching && isAllExpanded && folders.length > FOLDER_SELECTOR_VIRTUALIZE_THRESHOLD
+
+  const resetSearchScrollOnMount = useSearchScrollReset(scrollRef, searchQuery, isSearchVirtualized)
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
     setSearchQuery(e.target.value)
@@ -160,9 +120,17 @@ const FolderSelector = ({
     setIsAllExpanded((prev) => !prev)
   }
 
+  const handleSelectNewFolder = (): void => {
+    const newFolder: FolderType = {
+      id: trimmedSearch,
+      name: trimmedSearch.split('/').pop() || trimmedSearch,
+      path: trimmedSearch
+    }
+    onSelect(newFolder)
+  }
+
   return (
     <div className="space-y-4">
-      {/* Section Label */}
       <div className="flex items-center gap-1">
         <h3 className="text-sm font-medium text-foreground">
           {tPhaseF('phaseF.componentsFilingFolderSelector.chooseFolder')}
@@ -170,7 +138,6 @@ const FolderSelector = ({
         <span className="text-red-500">*</span>
       </div>
 
-      {/* Selected folder display */}
       {selectedFolder && (
         <div
           className={cn(
@@ -186,7 +153,6 @@ const FolderSelector = ({
         </div>
       )}
 
-      {/* Search Input */}
       <div className="relative">
         <Search
           className="absolute start-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground"
@@ -202,67 +168,68 @@ const FolderSelector = ({
         />
       </div>
 
-      {/* Folder Sections */}
-      <div className="space-y-4 max-h-[280px] overflow-y-auto">
+      <div ref={scrollRef} className="space-y-4 max-h-[280px] overflow-y-auto">
         {isSearching ? (
-          // Search Results
           <div
             className="space-y-0.5"
             // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- custom rich-row popup list; native select/datalist cannot render these rows
             role="listbox"
+            tabIndex={-1}
             aria-label={tPhaseF('phaseF.componentsFilingFolderSelector.searchResults')}
+            onKeyDown={isSearchVirtualized ? undefined : handleStaticListboxKeyDown}
           >
-            {filteredFolders.length > 0
-              ? filteredFolders.map((folder) => (
-                  <FolderItem
-                    key={folder.id}
-                    folder={folder}
-                    isSelected={selectedFolder?.id === folder.id}
-                    onSelect={onSelect}
-                  />
-                ))
-              : null}
+            {isSearchVirtualized ? (
+              <VirtualizedFolderRows
+                folders={filteredFolders}
+                selectedId={selectedFolder?.id ?? null}
+                searchQuery={searchQuery}
+                scrollRef={scrollRef}
+                resetScrollOnMount={resetSearchScrollOnMount}
+                onSelect={onSelect}
+                footerOptionRef={createOptionRef}
+                hasFooterOption={Boolean(trimmedSearch)}
+              />
+            ) : filteredFolders.length > 0 ? (
+              filteredFolders.map((folder) => (
+                <FolderItem
+                  key={folder.id}
+                  folder={folder}
+                  isSelected={selectedFolder?.id === folder.id}
+                  onSelect={onSelect}
+                />
+              ))
+            ) : null}
 
-            {/* Show "Create new folder" option when searching */}
-            {searchQuery.trim() && (
+            {trimmedSearch && (
               <div
+                ref={createOptionRef}
                 className={cn(
                   'flex items-center gap-2 px-3 py-2 rounded-md cursor-pointer',
                   'transition-all duration-[var(--duration-instant)] ease-[var(--ease-out)]',
-                  selectedFolder?.path === searchQuery.trim()
+                  selectedFolder?.path === trimmedSearch
                     ? 'bg-primary text-primary-foreground'
                     : 'hover:bg-muted border border-dashed border-muted-foreground/30'
                 )}
                 // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- row of a custom rich-row listbox; native option cannot render the content
                 role="option"
-                aria-selected={selectedFolder?.path === searchQuery.trim()}
+                aria-selected={selectedFolder?.path === trimmedSearch}
+                aria-setsize={isSearchVirtualized ? filteredFolders.length + 1 : undefined}
+                aria-posinset={isSearchVirtualized ? filteredFolders.length + 1 : undefined}
                 tabIndex={0}
-                onClick={() => {
-                  const newFolder: FolderType = {
-                    id: searchQuery.trim(),
-                    name: searchQuery.trim().split('/').pop() || searchQuery.trim(),
-                    path: searchQuery.trim()
-                  }
-                  onSelect(newFolder)
-                }}
+                onClick={handleSelectNewFolder}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault()
-                    const newFolder: FolderType = {
-                      id: searchQuery.trim(),
-                      name: searchQuery.trim().split('/').pop() || searchQuery.trim(),
-                      path: searchQuery.trim()
-                    }
-                    onSelect(newFolder)
+                    handleSelectNewFolder()
                   }
                 }}
               >
                 <Plus className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span className="flex-1 text-sm">
                   {tPhaseF('phaseF.componentsFilingFolderSelector.create')}
-                  <span className="font-medium">{searchQuery.trim()}</span>"
+                  <span className="font-medium">{trimmedSearch}</span>"
                 </span>
-                {selectedFolder?.path === searchQuery.trim() && (
+                {selectedFolder?.path === trimmedSearch && (
                   <Check className="size-4 shrink-0" aria-hidden="true" />
                 )}
               </div>
@@ -270,23 +237,22 @@ const FolderSelector = ({
           </div>
         ) : (
           <>
-            {/* Suggested Folders */}
             <FolderSection
               title={tPhaseF('phaseF.componentsFilingFolderSelector.suggested')}
               folders={suggestedFolders}
               selectedId={selectedFolder?.id || null}
+              scrollRef={scrollRef}
               onSelect={onSelect}
             />
 
-            {/* Recent Folders */}
             <FolderSection
               title={tPhaseF('phaseF.componentsFilingFolderSelector.recent')}
               folders={recentFolders}
               selectedId={selectedFolder?.id || null}
+              scrollRef={scrollRef}
               onSelect={onSelect}
             />
 
-            {/* All Folders (Collapsible) */}
             <div className="space-y-1">
               <button
                 type="button"
@@ -311,16 +277,29 @@ const FolderSelector = ({
                   className="space-y-0.5"
                   // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- custom rich-row popup list; native select/datalist cannot render these rows
                   role="listbox"
+                  tabIndex={-1}
                   aria-label={tPhaseF('phaseF.componentsFilingFolderSelector.allFolders2')}
+                  onKeyDown={isAllVirtualized ? undefined : handleStaticListboxKeyDown}
                 >
-                  {folders.map((folder) => (
-                    <FolderItem
-                      key={folder.id}
-                      folder={folder}
-                      isSelected={selectedFolder?.id === folder.id}
+                  {isAllVirtualized ? (
+                    <VirtualizedFolderRows
+                      folders={folders}
+                      selectedId={selectedFolder?.id ?? null}
+                      searchQuery=""
+                      scrollRef={scrollRef}
+                      resetScrollOnMount={false}
                       onSelect={onSelect}
                     />
-                  ))}
+                  ) : (
+                    folders.map((folder) => (
+                      <FolderItem
+                        key={folder.id}
+                        folder={folder}
+                        isSelected={selectedFolder?.id === folder.id}
+                        onSelect={onSelect}
+                      />
+                    ))
+                  )}
                 </div>
               )}
             </div>
