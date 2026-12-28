@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 71)
+    assert.equal(ALL_FEATURES.length, 72)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -71,11 +71,13 @@ describe('all-features A-Z catalog invariants', () => {
     assert.ok(notesOnly.length > 0)
     assert.ok(notesOnly.every((item) => item.pillar === 'notes'))
 
-    const guide = filterFeatures(ALL_FEATURES, { pillar: 'notes', query: 'create a note' })
-    assert.equal(
-      guide.find((item) => item.title === 'Create a note')?.guide,
-      '/features/create-a-note'
-    )
+    for (const [title, path] of [
+      ['Create a note', '/features/create-a-note'],
+      ['Arrange blocks in columns', '/features/arrange-blocks-in-columns']
+    ]) {
+      const matches = filterFeatures(ALL_FEATURES, { pillar: 'notes', query: title })
+      assert.equal(matches.find((item) => item.title === title)?.guide, path)
+    }
 
     const byShortcut = filterFeatures(ALL_FEATURES, { pillar: 'all', query: '⌘K' })
     assert.deepEqual(
