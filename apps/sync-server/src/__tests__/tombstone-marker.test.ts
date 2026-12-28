@@ -94,12 +94,20 @@ type App = ReturnType<typeof buildApp>
 interface PushSpec {
   id: string
   type?: RecordSyncItemType
+  bytes?: number
   operation?: 'create' | 'update'
   clock?: Record<string, number>
   deletedAt?: number
 }
 
-const signedItem = async ({ id, type = 'task', operation, clock, deletedAt }: PushSpec) => {
+const signedItem = async ({
+  id,
+  type = 'task',
+  operation,
+  clock,
+  deletedAt,
+  bytes = 64
+}: PushSpec) => {
   const base = {
     id,
     type,
@@ -107,7 +115,7 @@ const signedItem = async ({ id, type = 'task', operation, clock, deletedAt }: Pu
     cryptoVersion: 1,
     encryptedKey: b64(48, 0x11),
     keyNonce: b64(24, 0x22),
-    encryptedData: Buffer.from(crypto.getRandomValues(new Uint8Array(64))).toString('base64'),
+    encryptedData: Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString('base64'),
     dataNonce: b64(24, 0x44),
     ...(clock ? { metadata: { clock } } : {}),
     ...(deletedAt === undefined ? {} : { deletedAt })
@@ -451,6 +459,32 @@ describe('cleanupExpiredTombstones sheds the payload and keeps the row (#2302)',
 })
 
 describe('a marker keeps refusing resurrection (#2302)', () => {
+  // #2198: delete wins even when the edit read the live row before the delete committed.
+  it.each([32, 128])(
+    'keeps a note deleted when the delete commits during a %i-byte edit upload',
+    async (bytes) => {
+      const app = buildApp()
+      const note = { id: 'racing-note', type: 'note' } as const
+      await push(app, [{ ...note, operation: 'create', clock: { a: 1 } }])
+      const deletedAt = now()
+      const put = storage.put.bind(storage)
+      vi.spyOn(storage, 'put').mockImplementationOnce(async (key, value, options) => {
+        const deletion = await push(app, [{ ...note, clock: { a: 2 }, deletedAt }])
+        expect(deletion.body.accepted).toEqual([note.id])
+        return put(key, value, options)
+      })
+
+      const edit = await push(app, [
+        { ...note, bytes, clock: { a: 1, b: 1 } },
+        { id: 'neighbour', clock: { b: 1 } }
+      ])
+      expect((await pull(app, [note.id])).body.items).toMatchObject([{ id: note.id, deletedAt }])
+      expect(edit.body.rejected).toEqual([{ id: note.id, reason: 'SYNC_DELETE_WINS' }])
+      expect(edit.body.accepted).toEqual(['neighbour'])
+      expect(storageUsed()).toBe(row(note.id).size_bytes + row('neighbour').size_bytes)
+    }
+  )
+
   // #2302 acceptance: a device offline past retention pushes an update to a purged item.
   it('refuses a concurrent update with SYNC_DELETE_WINS per item, HTTP 200, neighbours accepted', async () => {
     const app = buildApp()

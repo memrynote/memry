@@ -39,6 +39,7 @@ import { deleteBlobs, generateItemBlobKey, getBlob, putBlob } from './blob'
 import { readChangePage, type FeedSourceBuilder } from './change-feed'
 import { noteBodyFeedSource } from './crdt'
 import { reserveCursors } from './cursor'
+import { recordUpsertSql } from './record-upsert'
 import { getDevice, type Device } from './device'
 import { DOCUMENT_ITEM_TYPES, purgeDeletedDocumentBodies } from './document-body-purge'
 import { markPackKindDirty } from './pack-dirty'
@@ -63,6 +64,7 @@ const placeholdersFor = (types: readonly RecordSyncItemType[]): string =>
   types.map(() => '?').join(', ')
 
 interface ExistingSyncItemRow {
+  server_cursor: number
   item_type: string
   item_id: string
   version: number
@@ -806,7 +808,7 @@ const processPushWave = async (
       statements.push(
         db
           .prepare(
-            `SELECT item_type, item_id, version, clock, blob_key, size_bytes, created_at, deleted_at
+            `SELECT item_type, item_id, server_cursor, version, clock, blob_key, size_bytes, created_at, deleted_at
              FROM sync_items
              WHERE user_id = ? AND vault_id = ? AND item_id IN (${chunk.map(() => '?').join(', ')})`
           )
@@ -942,6 +944,7 @@ const processPushWave = async (
     const cursors = reserveCursors(db, userId, stored.length)
     const statements: D1PreparedStatement[] = []
     const committedColumns: PullItemColumns[] = []
+    const upserts: number[] = []
     for (const [position, entry] of stored.entries()) {
       const { item, existing } = entry
       const deletedAt = item.operation === 'delete' ? (item.deletedAt ?? now) : null
@@ -960,42 +963,10 @@ const processPushWave = async (
           clock
         })
       }
+      upserts.push(statements.length)
       statements.push(
         db
-          .prepare(
-            `INSERT INTO sync_items (
-              id, user_id, vault_id, item_type, item_id, blob_key, size_bytes, content_hash,
-              version, crypto_version, operation, server_cursor, signer_device_id, signature,
-              state_vector, clock, created_at, updated_at, deleted_at,
-              client_platform, client_version, committed_at_ms, delete_attestation
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${cursors.cursorSql}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (user_id, vault_id, item_type, item_id) DO UPDATE SET
-              blob_key = excluded.blob_key,
-              size_bytes = excluded.size_bytes,
-              content_hash = excluded.content_hash,
-              version = excluded.version,
-              crypto_version = excluded.crypto_version,
-              operation = excluded.operation,
-              server_cursor = excluded.server_cursor,
-              signer_device_id = excluded.signer_device_id,
-              signature = excluded.signature,
-              state_vector = excluded.state_vector,
-              clock = excluded.clock,
-              updated_at = excluded.updated_at,
-              deleted_at = excluded.deleted_at,
-              -- Attribution tracks the LATEST writer, not the creator: an incident
-              -- query asks "what did iOS write", and a desktop rewrite of the same
-              -- row is no longer a mobile-originated value.
-              client_platform = excluded.client_platform,
-              client_version = excluded.client_version,
-              committed_at_ms = excluded.committed_at_ms,
-              -- #2408: describes this write only. A non-attested write clears it,
-              -- so a stale attestation never outlives the delete it signed.
-              delete_attestation = excluded.delete_attestation,
-              -- An accepted push is a new version with fresh bytes (#2302).
-              payload_purged_at = NULL,
-              blob_missing_at = NULL`
-          )
+          .prepare(recordUpsertSql(cursors))
           .bind(
             crypto.randomUUID(),
             userId,
@@ -1019,13 +990,17 @@ const processPushWave = async (
             client?.platform ?? null,
             client?.version ?? null,
             committedAtMs,
-            entry.deleteAttestation
+            entry.deleteAttestation,
+            Number(isSupportedRecordSyncItemType(item.type) && requiresRecordClock(item.type)),
+            existing?.server_cursor ?? null
           )
       )
       if (entry.sizeDelta < 0) {
         statements.push(
           db
-            .prepare('UPDATE users SET storage_used = MAX(0, storage_used + ?) WHERE id = ?')
+            .prepare(
+              'UPDATE users SET storage_used = MAX(0, storage_used + ?) WHERE id = ? AND changes() > 0'
+            )
             .bind(entry.sizeDelta, userId)
         )
       }
@@ -1034,7 +1009,13 @@ const processPushWave = async (
 
     try {
       const results = await db.batch(cursors.batch(statements))
+      const writes = results.slice(-statements.length)
       for (const [position, entry] of stored.entries()) {
+        if (writes[upserts[position]].meta.changes === 0) {
+          refundBytes += entry.reservedBytes
+          reject(entry.index, ErrorCodes.SYNC_DELETE_WINS)
+          continue
+        }
         outcomes[entry.index] = {
           accepted: true,
           serverCursor: cursors.cursorAt(results, position),
@@ -1049,6 +1030,7 @@ const processPushWave = async (
           committedAtMs
         }
       }
+      stored = stored.filter((entry) => outcomes[entry.index].accepted)
     } catch (error) {
       for (const entry of stored) {
         refundBytes += entry.reservedBytes
