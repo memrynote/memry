@@ -101,6 +101,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/NoteWhiteboard'), 'NoteWhiteboardPage')
   },
   {
+    path: '/features/embed-a-view-in-a-note',
+    Component: lazyPage(() => import('@/pages/EmbedViewInNote'), 'EmbedViewInNotePage')
+  },
+  {
     path: '/features/create-a-note',
     Component: lazyPage(() => import('@/pages/CreateNote'), 'CreateNotePage')
   },

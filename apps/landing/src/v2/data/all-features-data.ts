@@ -255,6 +255,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // E
   {
+    id: 'embed-a-view-in-a-note',
+    title: 'Embed a view in a note',
+    description:
+      'Use /view to put a live list from an existing folder inside a desktop note and open the original notes from its rows.',
+    pillar: 'notes',
+    guide: '/features/embed-a-view-in-a-note'
+  },
+  {
     id: 'end-to-end-encryption',
     title: 'End-to-end encryption',
     description:
