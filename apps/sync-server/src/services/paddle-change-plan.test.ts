@@ -16,7 +16,7 @@ function createEnv(options: {
   preview?: Record<string, unknown>
   paddleFetch?: ReturnType<typeof vi.fn>
 }) {
-  const run = vi.fn().mockResolvedValue({ success: true })
+  const run = vi.fn().mockResolvedValue({ success: true, meta: { changes: 1 } })
   const paddleFetch =
     options.paddleFetch ??
     vi.fn(async (url: string) => {
