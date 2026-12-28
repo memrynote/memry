@@ -199,25 +199,133 @@ function isLiveFrame(element: FrameSceneElement): boolean {
 /** Every live frame in the scene with its binding and card count. */
 export function getFrames(elements: readonly FrameSceneElement[]): FrameView[] {
   const counts = new Map<string, number>()
+  const frameElements: FrameSceneElement[] = []
   for (const element of elements) {
-    if (!element.frameId || !getCardRef(element)) continue
-    counts.set(element.frameId, (counts.get(element.frameId) ?? 0) + 1)
+    if (isLiveFrame(element)) {
+      frameElements.push(element)
+    } else if (element.frameId && getCardRef(element)) {
+      counts.set(element.frameId, (counts.get(element.frameId) ?? 0) + 1)
+    }
   }
-  const frames: FrameView[] = []
-  for (const element of elements) {
-    if (!isLiveFrame(element)) continue
-    frames.push({
-      id: element.id,
-      x: element.x,
-      y: element.y,
-      width: element.width,
-      height: element.height,
-      name: typeof element.name === 'string' ? element.name : null,
-      binding: readFrameBinding(element.customData),
-      cardCount: counts.get(element.id) ?? 0
-    })
+  return frameElements.map((element) => ({
+    id: element.id,
+    x: element.x,
+    y: element.y,
+    width: element.width,
+    height: element.height,
+    name: typeof element.name === 'string' ? element.name : null,
+    binding: readFrameBinding(element.customData),
+    cardCount: counts.get(element.id) ?? 0
+  }))
+}
+
+interface FrameViewEntry {
+  element: FrameSceneElement
+  customData: unknown
+  view: FrameView
+}
+
+export interface FrameViewsSnapshot {
+  frames: readonly FrameView[]
+  byId: ReadonlyMap<string, FrameView>
+  changed: boolean
+}
+
+export interface FrameViewsCache {
+  /**
+   * Returns live frames and an id lookup map keyed on `elements` reference
+   * identity. When the array reference is unchanged (pan/zoom/selection), only
+   * the cached frame elements are checked for in-place drag/resize/rename
+   * mutations, avoiding a full scene scan.
+   */
+  read(elements: readonly FrameSceneElement[]): FrameViewsSnapshot
+}
+
+export function createFrameViewsCache(): FrameViewsCache {
+  let lastElements: readonly FrameSceneElement[] | null = null
+  let entries: FrameViewEntry[] = []
+  let frames: FrameView[] = []
+  let byId = new Map<string, FrameView>()
+
+  return {
+    read(elements: readonly FrameSceneElement[]): FrameViewsSnapshot {
+      if (elements !== lastElements) {
+        lastElements = elements
+        const counts = new Map<string, number>()
+        const frameElements: FrameSceneElement[] = []
+        for (const element of elements) {
+          if (isLiveFrame(element)) {
+            frameElements.push(element)
+          } else if (element.frameId && getCardRef(element)) {
+            counts.set(element.frameId, (counts.get(element.frameId) ?? 0) + 1)
+          }
+        }
+        entries = []
+        frames = []
+        byId = new Map<string, FrameView>()
+        for (const element of frameElements) {
+          const view: FrameView = {
+            id: element.id,
+            x: element.x,
+            y: element.y,
+            width: element.width,
+            height: element.height,
+            name: typeof element.name === 'string' ? element.name : null,
+            binding: readFrameBinding(element.customData),
+            cardCount: counts.get(element.id) ?? 0
+          }
+          entries.push({ element, customData: element.customData, view })
+          frames.push(view)
+          byId.set(view.id, view)
+        }
+        return { frames, byId, changed: true }
+      }
+
+      let mutated = false
+      for (let i = 0; i < entries.length; i += 1) {
+        const { element, customData, view } = entries[i]
+        const name = typeof element.name === 'string' ? element.name : null
+        if (
+          element.isDeleted ||
+          element.x !== view.x ||
+          element.y !== view.y ||
+          element.width !== view.width ||
+          element.height !== view.height ||
+          name !== view.name ||
+          element.customData !== customData
+        ) {
+          mutated = true
+          break
+        }
+      }
+      if (!mutated) return { frames, byId, changed: false }
+
+      const nextEntries: FrameViewEntry[] = []
+      const nextFrames: FrameView[] = []
+      const nextById = new Map<string, FrameView>()
+      for (let i = 0; i < entries.length; i += 1) {
+        const { element, view: prev } = entries[i]
+        if (element.isDeleted) continue
+        const view: FrameView = {
+          id: element.id,
+          x: element.x,
+          y: element.y,
+          width: element.width,
+          height: element.height,
+          name: typeof element.name === 'string' ? element.name : null,
+          binding: readFrameBinding(element.customData),
+          cardCount: prev.cardCount
+        }
+        nextEntries.push({ element, customData: element.customData, view })
+        nextFrames.push(view)
+        nextById.set(view.id, view)
+      }
+      entries = nextEntries
+      frames = nextFrames
+      byId = nextById
+      return { frames, byId, changed: true }
+    }
   }
-  return frames
 }
 
 /** Bindings of the live bound frames, keyed by frame id. */
@@ -533,4 +641,110 @@ export function placeInFrame<T extends FrameSceneElement>(
   const frameIndex = rest.findIndex((element) => element.id === frameId)
   if (frameIndex === -1) return [...rest, ...children]
   return [...rest.slice(0, frameIndex), ...children, ...rest.slice(frameIndex)]
+}
+
+export interface FramePlacement {
+  frameId: string
+  childIds: Iterable<string>
+}
+
+/**
+ * Batch equivalent of applying `placeInFrame` sequentially for each entry in
+ * `placements`. When placements target distinct frames with disjoint children
+ * (and no target frame is itself placed as a child), runs in a single O(N + F)
+ * pass over `elements`; falls back to sequential `placeInFrame` on overlapping
+ * or nested plans to preserve exact order and version-bump parity.
+ */
+export function placeInFramesBatch<T extends FrameSceneElement>(
+  elements: readonly T[],
+  placements: readonly FramePlacement[]
+): T[] {
+  if (placements.length === 0) return [...elements]
+
+  const frameIds = new Set<string>()
+  const targetByChildId = new Map<string, string>()
+  let hasOverlap = false
+
+  for (const placement of placements) {
+    if (frameIds.has(placement.frameId)) {
+      hasOverlap = true
+      break
+    }
+    frameIds.add(placement.frameId)
+    for (const childId of placement.childIds) {
+      const existing = targetByChildId.get(childId)
+      if (existing !== undefined && existing !== placement.frameId) {
+        hasOverlap = true
+        break
+      }
+      targetByChildId.set(childId, placement.frameId)
+    }
+    if (hasOverlap) break
+  }
+
+  if (!hasOverlap) {
+    for (const frameId of frameIds) {
+      if (targetByChildId.has(frameId)) {
+        hasOverlap = true
+        break
+      }
+    }
+  }
+
+  if (hasOverlap) {
+    let next: T[] = [...elements]
+    for (const placement of placements) {
+      const childSet =
+        placement.childIds instanceof Set ? placement.childIds : new Set(placement.childIds)
+      next = placeInFrame(next, childSet, placement.frameId)
+    }
+    return next
+  }
+
+  if (targetByChildId.size === 0) return [...elements]
+
+  const childrenByFrame = new Map<string, T[]>()
+  const rest: T[] = []
+  for (const element of elements) {
+    const targetFrameId = targetByChildId.get(element.id)
+    if (targetFrameId !== undefined) {
+      const moved =
+        element.frameId === targetFrameId
+          ? element
+          : // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a frameId patch is valid for any FrameSceneElement subtype T, which TS cannot prove for a generic
+            bumpElement(element, { frameId: targetFrameId } as Partial<T>)
+      let bucket = childrenByFrame.get(targetFrameId)
+      if (!bucket) {
+        bucket = []
+        childrenByFrame.set(targetFrameId, bucket)
+      }
+      bucket.push(moved)
+    } else {
+      rest.push(element)
+    }
+  }
+
+  const placedFrames = new Set<string>()
+  const result: T[] = []
+  for (const element of rest) {
+    if (!placedFrames.has(element.id)) {
+      const children = childrenByFrame.get(element.id)
+      if (children !== undefined) {
+        placedFrames.add(element.id)
+        for (const child of children) result.push(child)
+      }
+    }
+    result.push(element)
+  }
+
+  for (const placement of placements) {
+    if (placedFrames.has(placement.frameId)) continue
+    const children = childrenByFrame.get(placement.frameId)
+    if (children !== undefined) {
+      placedFrames.add(placement.frameId)
+      for (const child of children) result.push(child)
+    }
+  }
+
+  return result
 }

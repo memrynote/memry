@@ -36,12 +36,12 @@ import {
   bumpElement,
   cardMembership,
   categorizeSkipReason,
+  createFrameViewsCache,
   diffMembership,
   getFrameBindings,
-  getFrames,
   hasPropertyValue,
   layoutOrigin,
-  placeInFrame,
+  placeInFramesBatch,
   planPropertyLayout,
   readFrameBinding,
   sameBinding,
@@ -51,6 +51,7 @@ import {
   type FrameBinding,
   type FrameSceneElement,
   type FrameView,
+  type FrameViewsCache,
   type MembershipChange
 } from './canvas-frame-binding'
 import {
@@ -99,6 +100,49 @@ function targetOf(change: CategorizeTarget): CategorizeTarget {
   return { entityType: change.entityType, entityId: change.entityId }
 }
 
+/** Scene → viewport, the same mapping the card overlay applies. */
+function frameChipTransform(frame: FrameView, appState: CanvasAppStateView): string {
+  const zoom = appState.zoom.value
+  // Physical coordinates: this is scene space, not layout.
+  const left = (frame.x + frame.width + appState.scrollX) * zoom
+  const top = (frame.y + appState.scrollY) * zoom
+  return `translate(${left}px, ${top}px) translate(-100%, calc(-100% - 6px))`
+}
+
+function applyChipTransforms(
+  chips: ReadonlyMap<string, HTMLElement>,
+  byId: ReadonlyMap<string, FrameView>,
+  appState: CanvasAppStateView
+): void {
+  for (const [frameId, chip] of chips) {
+    const frame = byId.get(frameId)
+    if (frame) chip.style.transform = frameChipTransform(frame, appState)
+  }
+}
+
+function findSelectedFrameId(
+  selectedElementIds: Readonly<Record<string, boolean>> | undefined,
+  framesById: ReadonlyMap<string, FrameView>
+): string | null {
+  if (!selectedElementIds) return null
+  let singleId: string | null = null
+  for (const id in selectedElementIds) {
+    if (!selectedElementIds[id]) continue
+    if (singleId !== null) return null
+    singleId = id
+  }
+  return singleId !== null && framesById.has(singleId) ? singleId : null
+}
+
+function framesSignature(frames: readonly FrameView[]): string {
+  return frames
+    .map(
+      (f) =>
+        `${f.id}:${Math.round(f.x)}:${Math.round(f.y)}:${Math.round(f.width)}:${Math.round(f.height)}:${f.cardCount}:${f.binding ? bindingLabel(f.binding) : ''}`
+    )
+    .join('|')
+}
+
 export const CanvasFrameLayer = ({
   excalidrawAPI,
   editable,
@@ -112,8 +156,12 @@ export const CanvasFrameLayer = ({
   const [bindingFrameId, setBindingFrameId] = useState<string | null>(null)
 
   const layerRef = useRef<HTMLDivElement>(null)
-  const framesRef = useRef<FrameView[]>([])
+  const frameCacheRef = useRef<FrameViewsCache | null>(null)
+  const framesByIdRef = useRef<ReadonlyMap<string, FrameView>>(new Map())
+  const chipNodesRef = useRef(new Map<string, HTMLElement>())
   const framesSignatureRef = useRef('')
+  const selectedFrameIdRef = useRef<string | null>(null)
+  const lastSelectedIdsRef = useRef<Readonly<Record<string, boolean>> | undefined>(undefined)
   const baselineRef = useRef<Map<string, CardPlacement> | null>(null)
   const lastElementsRef = useRef<unknown>(null)
   const historyAtRef = useRef(0)
@@ -127,6 +175,13 @@ export const CanvasFrameLayer = ({
     onSceneMutatedRef.current = onSceneMutated
     tRef.current = t
   }, [editable, onSceneMutated, t])
+
+  const readAppState = useCallback(
+    (): AppState =>
+      // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- Excalidraw's element/appState types are wider than the structural subset this module reads, narrowed at the library boundary
+      excalidrawAPI.getAppState() as unknown as AppState,
+    [excalidrawAPI]
+  )
 
   const sceneElements = useCallback(
     (): FrameSceneElement[] =>
@@ -171,48 +226,35 @@ export const CanvasFrameLayer = ({
   // of frames, their bindings, counts or geometry change.
   // ---------------------------------------------------------------------------
 
-  /** Scene → viewport, the same mapping the card overlay applies. */
-  const chipTransform = useCallback(
-    (frame: FrameView): string => {
-      // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- Excalidraw's element/appState types are wider than the structural subset this module reads, narrowed at the library boundary
-      const appState = excalidrawAPI.getAppState() as unknown as AppState
-      const zoom = appState.zoom.value
-      // Physical coordinates: this is scene space, not layout.
-      const left = (frame.x + frame.width + appState.scrollX) * zoom
-      const top = (frame.y + appState.scrollY) * zoom
-      return `translate(${left}px, ${top}px) translate(-100%, calc(-100% - 6px))`
-    },
-    [excalidrawAPI]
-  )
+  const setChipNode = useCallback((frameId: string, node: HTMLElement | null): void => {
+    if (node) chipNodesRef.current.set(frameId, node)
+    else chipNodesRef.current.delete(frameId)
+  }, [])
 
   const positionChips = useCallback((): void => {
-    const layer = layerRef.current
-    if (!layer) return
-    const byId = new Map(framesRef.current.map((frame) => [frame.id, frame]))
-    for (const chip of layer.querySelectorAll<HTMLElement>('[data-canvas-frame-chip]')) {
-      const frame = byId.get(chip.dataset.canvasFrameChip ?? '')
-      if (frame) chip.style.transform = chipTransform(frame)
-    }
-  }, [chipTransform])
+    const chips = chipNodesRef.current
+    if (chips.size === 0) return
+    applyChipTransforms(chips, framesByIdRef.current, readAppState())
+  }, [readAppState])
 
   const refreshFrames = useCallback(
-    (elements: readonly FrameSceneElement[], appState: AppState): void => {
-      const next = getFrames(elements)
-      const selected = Object.entries(appState.selectedElementIds ?? {})
-        .filter(([, on]) => on)
-        .map(([id]) => id)
-      const selectedFrame =
-        selected.length === 1 && next.some((frame) => frame.id === selected[0]) ? selected[0] : null
-      const signature = `${selectedFrame ?? ''}|${next
-        .map(
-          (f) =>
-            `${f.id}:${Math.round(f.x)}:${Math.round(f.y)}:${Math.round(f.width)}:${Math.round(f.height)}:${f.cardCount}:${f.binding ? bindingLabel(f.binding) : ''}`
-        )
-        .join('|')}`
-      framesRef.current = next
-      if (signature !== framesSignatureRef.current) {
-        framesSignatureRef.current = signature
-        setFrames(next)
+    (
+      next: readonly FrameView[],
+      byId: ReadonlyMap<string, FrameView>,
+      selectedElementIds: Readonly<Record<string, boolean>> | undefined,
+      framesChanged: boolean
+    ): void => {
+      framesByIdRef.current = byId
+      if (framesChanged) {
+        const signature = framesSignature(next)
+        if (signature !== framesSignatureRef.current) {
+          framesSignatureRef.current = signature
+          setFrames([...next])
+        }
+      }
+      const selectedFrame = findSelectedFrameId(selectedElementIds, byId)
+      if (selectedFrame !== selectedFrameIdRef.current) {
+        selectedFrameIdRef.current = selectedFrame
         setSelectedFrameId(selectedFrame)
       }
     },
@@ -437,7 +479,14 @@ export const CanvasFrameLayer = ({
     const raw = excalidrawAPI.getSceneElementsIncludingDeleted()
     // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- Excalidraw's element/appState types are wider than the structural subset this module reads, narrowed at the library boundary
     const elements = raw as unknown as FrameSceneElement[]
-    refreshFrames(elements, appState)
+    const cache = (frameCacheRef.current ??= createFrameViewsCache())
+    const snapshot = cache.read(elements)
+    const selectedIds = appState.selectedElementIds
+    if (snapshot.changed || selectedIds !== lastSelectedIdsRef.current) {
+      lastSelectedIdsRef.current = selectedIds
+      refreshFrames(snapshot.frames, snapshot.byId, selectedIds, snapshot.changed)
+      if (snapshot.changed) positionChips()
+    }
     // Excalidraw replaces the elements array on every committed scene change
     // (including the drag end that assigns frameId) and keeps it on pan, zoom
     // and hover, so an unchanged array has nothing to diff.
@@ -449,7 +498,7 @@ export const CanvasFrameLayer = ({
     if (!previous || !editableRef.current) return
     const changes = diffMembership(previous, next)
     if (changes.length > 0) handleChanges(changes, elements)
-  }, [excalidrawAPI, refreshFrames, handleChanges])
+  }, [excalidrawAPI, refreshFrames, positionChips, handleChanges])
 
   useEffect(() => {
     process()
@@ -616,16 +665,20 @@ export const CanvasFrameLayer = ({
           }
         })
 
-        let next: FrameSceneElement[] = [
+        const combined: FrameSceneElement[] = [
           ...elements.map((element) => {
             const move = plan.moves.get(element.id)
             return move ? bumpElement(element, { x: move.x, y: move.y }) : element
           }),
           ...created
         ]
-        plan.frames.forEach((frame, index) => {
-          next = placeInFrame(next, new Set(frame.childIds), created[index].id)
-        })
+        const next = placeInFramesBatch(
+          combined,
+          plan.frames.map((frame, index) => ({
+            frameId: created[index].id,
+            childIds: frame.childIds
+          }))
+        )
         replaceScene(next)
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Excalidraw wants its branded ordered-element type; the scene model is structurally identical but not nominally typed
         excalidrawAPI.scrollToContent(created as never, { fitToContent: true, animate: true })
@@ -648,6 +701,7 @@ export const CanvasFrameLayer = ({
   const chips = frames.filter(
     (frame) => frame.binding || (editable && frame.id === selectedFrameId)
   )
+  const renderAppState = chips.length > 0 ? readAppState() : null
 
   return (
     <>
@@ -684,13 +738,15 @@ export const CanvasFrameLayer = ({
           )
           const className =
             'absolute start-0 top-0 flex items-center gap-1 whitespace-nowrap rounded-full border border-border bg-card px-2 py-0.5 text-xs text-text-secondary shadow-sm'
+          const transform = renderAppState ? frameChipTransform(frame, renderAppState) : undefined
           return editable ? (
             <button
               key={frame.id}
+              ref={(node) => setChipNode(frame.id, node)}
               type="button"
               data-canvas-frame-chip={frame.id}
               data-testid={`canvas-frame-chip-${frame.id}`}
-              style={{ transform: chipTransform(frame) }}
+              style={{ transform }}
               title={t('canvas.frame.editBinding')}
               onClick={() => setBindingFrameId(frame.id)}
               className={`${className} pointer-events-auto transition-colors hover:bg-muted hover:text-foreground`}
@@ -700,9 +756,10 @@ export const CanvasFrameLayer = ({
           ) : (
             <span
               key={frame.id}
+              ref={(node) => setChipNode(frame.id, node)}
               data-canvas-frame-chip={frame.id}
               data-testid={`canvas-frame-chip-${frame.id}`}
-              style={{ transform: chipTransform(frame) }}
+              style={{ transform }}
               className={className}
             >
               {content}

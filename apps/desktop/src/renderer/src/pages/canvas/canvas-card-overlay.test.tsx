@@ -1210,4 +1210,44 @@ describe('CanvasCardLayer — recompute scoping', () => {
 
     expect(passes()).toBe(passesBefore)
   })
+
+  it('reuses cached card refs across pan/zoom while updating visibility culling and invalidating on new scene array', () => {
+    let elements: CardElement[] = [cardEl('e1', 'n1', 0, 0), cardEl('e2', 'n2', 1500, 0)]
+    let onChangeCb: (() => void) | null = null
+    const fire = (): void => {
+      onChangeCb?.()
+    }
+    const appState = { scrollX: 0, scrollY: 0, zoom: { value: 1 }, offsetLeft: 0, offsetTop: 0 }
+    const api = {
+      getSceneElements: () => elements,
+      getSceneElementsIncludingDeleted: () => elements,
+      getAppState: () => appState,
+      getFiles: () => ({}),
+      updateScene: vi.fn(),
+      refresh: vi.fn(),
+      onChange: (cb: () => void) => {
+        onChangeCb = cb
+        return () => {
+          onChangeCb = null
+        }
+      }
+    } as unknown as ExcalidrawImperativeAPI
+
+    render(<Harness api={api} />)
+    expect(screen.getByTestId('card-e1')).toBeInTheDocument()
+    expect(screen.queryByTestId('card-e2')).toBeNull()
+
+    // Pan right on the same elements array reference: e2 enters the viewport.
+    appState.scrollX = -1000
+    fire()
+    act(flushFrames)
+    expect(layer().style.transform).toBe('translate(-1000px, 0px) scale(1)')
+    expect(screen.getByTestId('card-e2')).toBeInTheDocument()
+
+    // Replace the elements array reference with a newly added visible card e3.
+    elements = [...elements, cardEl('e3', 'n3', 1200, 100)]
+    fire()
+    act(flushFrames)
+    expect(screen.getByTestId('card-e3')).toBeInTheDocument()
+  })
 })

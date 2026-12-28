@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   getCardRef,
   getCardRefs,
+  createCardRefsCache,
   extractEntityRefs,
   overlayTransform,
   viewportSceneRect,
@@ -404,5 +405,51 @@ describe('readCanvasDragItems / canvasDragPayload', () => {
     )
     expect(readCanvasDragItems(() => JSON.stringify({ entityType: 'note' }))).toEqual([])
     expect(readCanvasDragItems(() => 'null')).toEqual([])
+  })
+})
+
+describe('createCardRefsCache', () => {
+  it('reuses the cached card array when elements identity is unchanged and invalidates on new reference', () => {
+    const cache = createCardRefsCache()
+    const elements: CardElement[] = [
+      rect({ id: 'c1', customData: { entityType: 'note', entityId: 'n1' } }),
+      rect({ id: 'plain', customData: null })
+    ]
+
+    const first = cache.read(elements)
+    expect(first).toHaveLength(1)
+    expect(cache.read(elements)).toBe(first)
+
+    const nextElements: CardElement[] = [
+      ...elements,
+      rect({ id: 'c2', customData: { entityType: 'task', entityId: 't1' } })
+    ]
+    const second = cache.read(nextElements)
+    expect(second).not.toBe(first)
+    expect(second.map((c) => c.elementId)).toEqual(['c1', 'c2'])
+  })
+
+  it('reflects in-place geometry and deletion mutations on cached card elements', () => {
+    const cache = createCardRefsCache()
+    const card = rect({
+      id: 'c1',
+      x: 10,
+      y: 20,
+      customData: { entityType: 'note', entityId: 'n1' }
+    })
+    const elements = [card]
+
+    const first = cache.read(elements)
+    expect(first[0]).toMatchObject({ x: 10, y: 20 })
+
+    card.x = 140
+    card.angle = 0.5
+    const moved = cache.read(elements)
+    expect(moved).not.toBe(first)
+    expect(moved[0]).toMatchObject({ x: 140, y: 20, angle: 0.5 })
+    expect(cache.read(elements)).toBe(moved)
+
+    card.isDeleted = true
+    expect(cache.read(elements)).toEqual([])
   })
 })

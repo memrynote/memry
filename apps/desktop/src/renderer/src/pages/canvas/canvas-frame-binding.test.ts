@@ -10,6 +10,7 @@ import {
   bindingLabel,
   cardMembership,
   categorizeSkipReason,
+  createFrameViewsCache,
   definitionOptionValues,
   diffMembership,
   frameAtPoint,
@@ -17,6 +18,7 @@ import {
   getFrames,
   layoutOrigin,
   placeInFrame,
+  placeInFramesBatch,
   planPropertyLayout,
   readFrameBinding,
   removePropertyValue,
@@ -283,5 +285,129 @@ describe('frameAtPoint / placeInFrame', () => {
     expect(next.map((el) => el.id)).toEqual(['c1', 'f1', 'c2'])
     expect(next[0].frameId).toBe('f1')
     expect(next[0].version).toBe(4)
+  })
+})
+
+function stripNonDeterministic(elements: readonly FrameSceneElement[]) {
+  return elements.map(({ versionNonce: _nonce, updated: _updated, ...rest }) => rest)
+}
+
+describe('placeInFramesBatch', () => {
+  it('returns a copy unchanged for empty placements or plans with no children', () => {
+    const elements = [card('c1', 'n1'), frame('f1')]
+    expect(placeInFramesBatch(elements, [])).toEqual(elements)
+    expect(
+      placeInFramesBatch(elements, [
+        { frameId: 'f1', childIds: [] },
+        { frameId: 'f2', childIds: [] }
+      ])
+    ).toEqual(elements)
+  })
+
+  it('matches sequential placeInFrame exactly for multi-frame disjoint layouts with deleted and already-bound elements', () => {
+    const elements: FrameSceneElement[] = [
+      card('c1', 'n1', null, { version: 1 }),
+      card('c2', 'n2', 'f1', { version: 5 }),
+      card('c3', 'n3', null, { version: 2, isDeleted: true }),
+      card('c4', 'n4', 'f2', { version: 7 }),
+      card('c5', 'n5', null, { version: 1 }),
+      card('c6', 'n6', null, { version: 3 }),
+      frame('f1'),
+      frame('f2'),
+      frame('f3')
+    ]
+    const placements = [
+      { frameId: 'f1', childIds: ['c1', 'c2', 'c3'] },
+      { frameId: 'f2', childIds: ['c5'] },
+      { frameId: 'f3', childIds: [] },
+      { frameId: 'f-missing', childIds: ['c6'] }
+    ]
+
+    let sequential = [...elements]
+    for (const p of placements) {
+      sequential = placeInFrame(sequential, new Set(p.childIds), p.frameId)
+    }
+    const batched = placeInFramesBatch(elements, placements)
+
+    expect(stripNonDeterministic(batched)).toEqual(stripNonDeterministic(sequential))
+    // c2 was already in f1 so its reference and version stay untouched.
+    expect(batched.find((el) => el.id === 'c2')).toBe(elements[1])
+  })
+
+  it('matches sequential placeInFrame on overlapping childIds, duplicate frameIds, and frame-as-child plans', () => {
+    const elements: FrameSceneElement[] = [
+      card('c1', 'n1', null, { version: 1 }),
+      card('c2', 'n2', null, { version: 1 }),
+      frame('f1', null, { version: 1 }),
+      frame('f2', null, { version: 1 })
+    ]
+
+    const cases = [
+      // Overlapping childId across two frames
+      [
+        { frameId: 'f1', childIds: ['c1'] },
+        { frameId: 'f2', childIds: ['c1', 'c2'] }
+      ],
+      // Duplicate target frameId
+      [
+        { frameId: 'f1', childIds: ['c2'] },
+        { frameId: 'f1', childIds: ['c1'] }
+      ],
+      // Target frame itself placed as a child of another frame
+      [
+        { frameId: 'f1', childIds: ['c1'] },
+        { frameId: 'f2', childIds: ['f1'] }
+      ]
+    ]
+
+    for (const placements of cases) {
+      let sequential = [...elements]
+      for (const p of placements) {
+        sequential = placeInFrame(sequential, new Set(p.childIds), p.frameId)
+      }
+      const batched = placeInFramesBatch(elements, placements)
+      expect(stripNonDeterministic(batched)).toEqual(stripNonDeterministic(sequential))
+    }
+  })
+})
+
+describe('createFrameViewsCache', () => {
+  it('reuses cached frames while elements reference is unchanged and invalidates on new reference', () => {
+    const cache = createFrameViewsCache()
+    const elements = [card('c1', 'n1', 'f1'), frame('f1', tagBinding)]
+
+    const first = cache.read(elements)
+    expect(first.changed).toBe(true)
+    expect(first.frames).toHaveLength(1)
+    expect(first.byId.get('f1')?.cardCount).toBe(1)
+
+    const second = cache.read(elements)
+    expect(second.changed).toBe(false)
+    expect(second.frames).toBe(first.frames)
+    expect(second.byId).toBe(first.byId)
+
+    const updated = [card('c1', 'n1', 'f1'), card('c2', 'n2', 'f1'), frame('f1', tagBinding)]
+    const third = cache.read(updated)
+    expect(third.changed).toBe(true)
+    expect(third.byId.get('f1')?.cardCount).toBe(2)
+  })
+
+  it('detects in-place frame drag, rename, and deletion without replacing the elements array', () => {
+    const cache = createFrameViewsCache()
+    const f1 = frame('f1', tagBinding, { x: 10, y: 20 })
+    const elements = [card('c1', 'n1', 'f1'), f1]
+
+    cache.read(elements)
+
+    f1.x = 250
+    const moved = cache.read(elements)
+    expect(moved.changed).toBe(true)
+    expect(moved.byId.get('f1')?.x).toBe(250)
+    expect(moved.byId.get('f1')?.cardCount).toBe(1)
+
+    f1.isDeleted = true
+    const deleted = cache.read(elements)
+    expect(deleted.changed).toBe(true)
+    expect(deleted.frames).toEqual([])
   })
 })
