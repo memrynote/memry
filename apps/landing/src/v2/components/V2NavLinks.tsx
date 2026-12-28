@@ -1,94 +1,34 @@
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { Link, useLocation } from 'react-router'
-import { ArrowUpRight, ChevronDown } from 'lucide-react'
-import { LEARN_LINKS } from '../data/nav-links'
+import { ChevronDown } from 'lucide-react'
 import { isNavDestinationActive } from '../lib/nav-active'
 import { usePanelHover } from '../lib/nav-hover'
 import type { V2Theme } from '../types'
 import { V2ProductMenu } from './V2ProductMenu'
 
-const DROPDOWNS = ['Product', 'Learn'] as const
 const DIRECT_LINKS = [
+  { label: 'Features', to: '/features' },
   { label: 'Pricing', to: '/pricing' },
   { label: 'Roadmap', to: '/roadmap' }
 ] as const
-type Dropdown = (typeof DROPDOWNS)[number]
-type OpenMenu = { label: Dropdown; source: 'hover' | 'click' }
 type NavProps = { theme: V2Theme; mobile?: boolean; onNavigate: () => void }
 
 const triggerBaseClass =
   'flex h-10 w-full items-center gap-1.5 rounded-lg px-3 text-[15px] focus-visible:outline-2 focus-visible:outline-[var(--v2-green)] lg:h-[30px] lg:w-auto lg:px-2.5 lg:text-[13px]'
-const triggerClass = `${triggerBaseClass} font-normal text-[var(--v2-ink-soft)]`
-
-function LearnPanel({ onNavigate }: { onNavigate: () => void }) {
-  const { pathname, hash } = useLocation()
-
-  return (
-    <div className="grid p-2.5">
-      {LEARN_LINKS.map(({ label, icon: Icon, to }) => {
-        const external = to.startsWith('https://')
-        const current = !external && isNavDestinationActive(to, pathname, hash)
-        const className =
-          'v2-nav-item flex items-center gap-3 rounded-lg px-2.5 py-2.5 font-medium transition-none'
-        const content = (
-          <>
-            <Icon
-              size={17}
-              strokeWidth={1.75}
-              aria-hidden="true"
-              className="shrink-0 text-[var(--v2-ink-soft)]"
-            />
-            <span className="flex flex-1 items-center gap-1">
-              {label}
-              {external && (
-                <ArrowUpRight
-                  size={14}
-                  aria-hidden="true"
-                  className="ms-auto text-[var(--v2-ink-soft)] rtl:-scale-x-100"
-                />
-              )}
-            </span>
-          </>
-        )
-
-        return external ? (
-          <a
-            key={label}
-            href={to}
-            className={className}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={onNavigate}
-          >
-            {content}
-          </a>
-        ) : (
-          <Link
-            key={label}
-            to={to}
-            aria-current={current ? 'page' : undefined}
-            className={className}
-            onClick={onNavigate}
-          >
-            {content}
-          </Link>
-        )
-      })}
-    </div>
-  )
-}
 
 export function V2NavLinks({ theme, mobile, onNavigate }: NavProps) {
   const { pathname, hash } = useLocation()
-  const [menu, setMenu] = useState<OpenMenu | null>(null)
+  // How the product menu was opened. A click keeps one opened by hover, and closes its own.
+  const [menu, setMenu] = useState<'hover' | 'click' | null>(null)
+  const open = menu !== null
   const trigger = useRef<HTMLButtonElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const panelId = useId()
   const { panel, activate, cancel } = usePanelHover()
 
-  const hover = (event: ReactPointerEvent, label: Dropdown | null) => {
-    if (mobile || event.pointerType !== 'mouse' || (menu?.label ?? null) === label) return
-    activate(event, () => setMenu(label ? { label, source: 'hover' } : null))
+  const hover = (event: ReactPointerEvent, over: boolean) => {
+    if (mobile || event.pointerType !== 'mouse' || open === over) return
+    activate(event, () => setMenu(over ? 'hover' : null))
   }
 
   const navigate = () => {
@@ -98,7 +38,7 @@ export function V2NavLinks({ theme, mobile, onNavigate }: NavProps) {
   }
 
   useEffect(() => {
-    if (!menu || mobile) return undefined
+    if (!open || mobile) return undefined
     const dismiss = (event: PointerEvent) => {
       if (event.target instanceof Node && !root.current?.contains(event.target)) setMenu(null)
     }
@@ -114,7 +54,7 @@ export function V2NavLinks({ theme, mobile, onNavigate }: NavProps) {
       document.removeEventListener('pointerdown', dismiss)
       document.removeEventListener('keydown', escape)
     }
-  }, [mobile, menu, cancel])
+  }, [mobile, open, cancel])
 
   return (
     <div
@@ -129,60 +69,50 @@ export function V2NavLinks({ theme, mobile, onNavigate }: NavProps) {
         }
       }}
     >
-      {DROPDOWNS.map((label) => {
-        const open = menu?.label === label
-        return (
-          <div
-            key={label}
-            ref={open ? root : null}
-            className={`lg:flex lg:h-12 lg:items-center ${label === 'Learn' ? 'relative' : ''}`}
-            onPointerMove={(event) => hover(event, label)}
-            onPointerLeave={cancel}
-            onBlur={(event) => {
-              if (
-                open &&
-                !mobile &&
-                event.relatedTarget &&
-                !event.currentTarget.contains(event.relatedTarget)
-              ) {
-                setMenu(null)
-              }
-            }}
-          >
-            <button
-              ref={open ? trigger : null}
-              type="button"
-              aria-expanded={open}
-              aria-controls={open ? panelId : undefined}
-              onClick={() => {
-                cancel()
-                setMenu(open && menu.source === 'click' ? null : { label, source: 'click' })
-              }}
-              className={`${triggerClass} cursor-pointer justify-between aria-expanded:bg-[var(--v2-tile)]`}
+      <div
+        ref={root}
+        className="lg:flex lg:h-12 lg:items-center"
+        onPointerMove={(event) => hover(event, true)}
+        onPointerLeave={cancel}
+        onBlur={(event) => {
+          if (
+            open &&
+            !mobile &&
+            event.relatedTarget &&
+            !event.currentTarget.contains(event.relatedTarget)
+          ) {
+            setMenu(null)
+          }
+        }}
+      >
+        <button
+          ref={trigger}
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? panelId : undefined}
+          onClick={() => {
+            cancel()
+            setMenu(menu === 'click' ? null : 'click')
+          }}
+          className={`${triggerBaseClass} cursor-pointer justify-between font-normal text-[var(--v2-ink-soft)] aria-expanded:bg-[var(--v2-tile)]`}
+        >
+          Product
+          <ChevronDown
+            size={14}
+            aria-hidden="true"
+            className={`transition-transform duration-200 ease-out motion-reduce:transition-none ${open ? 'rotate-180 motion-safe:-translate-y-0.5' : ''}`}
+          />
+        </button>
+        {open && (
+          <div ref={panel} id={panelId} className="pt-2 lg:absolute lg:start-0 lg:top-full">
+            <div
+              className={`${mobile ? 'bg-[color-mix(in_srgb,var(--v2-sheet)_20%,transparent)]' : 'v2-nav-glass'} rounded-2xl text-sm tracking-[-0.015em] text-[var(--v2-ink)] shadow-[var(--v2-obj-shadow-lift)] [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-[var(--v2-green)] lg:max-h-[calc(100dvh-4rem)] lg:w-[632px] lg:overflow-y-auto lg:overscroll-contain`}
             >
-              {label}
-              <ChevronDown
-                size={14}
-                aria-hidden="true"
-                className={`transition-transform duration-200 ease-out motion-reduce:transition-none ${open ? 'rotate-180 motion-safe:-translate-y-0.5' : ''}`}
-              />
-            </button>
-            {open && (
-              <div ref={panel} id={panelId} className="pt-2 lg:absolute lg:start-0 lg:top-full">
-                <div
-                  className={`${mobile ? 'bg-[color-mix(in_srgb,var(--v2-sheet)_20%,transparent)]' : 'v2-nav-glass'} rounded-2xl text-sm tracking-[-0.015em] text-[var(--v2-ink)] shadow-[var(--v2-obj-shadow-lift)] [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-[var(--v2-green)] lg:max-h-[calc(100dvh-4rem)] ${label === 'Learn' ? 'lg:w-[232px]' : 'lg:w-[632px]'} lg:overflow-y-auto lg:overscroll-contain`}
-                >
-                  {label === 'Product' ? (
-                    <V2ProductMenu theme={theme} mobile={mobile} onNavigate={navigate} />
-                  ) : (
-                    <LearnPanel onNavigate={navigate} />
-                  )}
-                </div>
-              </div>
-            )}
+              <V2ProductMenu theme={theme} mobile={mobile} onNavigate={navigate} />
+            </div>
           </div>
-        )
-      })}
+        )}
+      </div>
       {DIRECT_LINKS.map(({ label, to }) => {
         const current = isNavDestinationActive(to, pathname, hash)
         return (
@@ -195,7 +125,7 @@ export function V2NavLinks({ theme, mobile, onNavigate }: NavProps) {
                 ? 'font-medium text-[var(--v2-ink)]'
                 : 'font-normal text-[var(--v2-ink-soft)] hover:text-[var(--v2-ink)]'
             }`}
-            onPointerMove={(event) => hover(event, null)}
+            onPointerMove={(event) => hover(event, false)}
             onPointerLeave={cancel}
             onClick={navigate}
           >

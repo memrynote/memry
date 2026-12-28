@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { LEARN_LINKS } from '../data/nav-links.ts'
+import { DOCS_URL } from '../../lib/constants.ts'
 import { PRODUCT_APPS, PRODUCT_FEATURES, PRODUCT_SHORTCUTS } from '../data/product-menu.ts'
 import { findActiveProductItem, isNavDestinationActive } from './nav-active.ts'
 
@@ -57,13 +57,7 @@ describe('v2 navigation active state matching', () => {
     assert.equal(isNavDestinationActive('/testimonials', '/blog'), false)
   })
 
-  it('never marks external links as active and matches every internal Learn link', () => {
-    for (const item of LEARN_LINKS) {
-      if (item.to.startsWith('https://')) {
-        assert.equal(isNavDestinationActive(item.to, '/features/notes'), false)
-      } else {
-        assert.equal(isNavDestinationActive(item.to, item.to), true)
-      }
-    }
+  it('never marks external links as active', () => {
+    assert.equal(isNavDestinationActive(DOCS_URL, '/features/notes'), false)
   })
 })
