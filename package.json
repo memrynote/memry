@@ -106,7 +106,7 @@
     "doctor": "npx react-doctor@latest"
   },
   "devDependencies": {
-    "@huggingface/transformers": "^4.3.1",
+    "@huggingface/transformers": "^4.3.2",
     "@oxlint/plugins": "1.89.0",
     "eslint-plugin-react-you-might-not-need-an-effect": "^0.8.3",
     "husky": "^9.1.7",
