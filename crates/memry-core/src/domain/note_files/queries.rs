@@ -1,9 +1,9 @@
 //! Read queries over `note_files` separated from the mutation surface to keep
 //! `note_files.rs` under the line ceiling.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, params, params_from_iter};
 
 use super::{COLUMNS, NoteFile, ROWS, failed, row_to_file};
 use crate::api::errors::StorageError;
@@ -105,6 +105,81 @@ pub fn has_path_within(conn: &Connection, folder: &str) -> Result<bool, StorageE
     statement
         .query_row(params![folder, low, high], |row| row.get(0))
         .map_err(failed)
+}
+
+/// Resolves `(note_id, path)` targets for `note_carried::carried_task_ids` in one connection pass:
+/// batched PK lookups (`<= 500` per chunk) for `note_ids` in input order, followed by `UNIQUE(path)`
+/// prefix range scans (`path >= '{trimmed}/' AND path < '{trimmed}0'`) for `folder_paths`,
+/// deduplicated by `note_id`.
+pub fn resolve_delete_targets(
+    conn: &Connection,
+    note_ids: &[&str],
+    folder_paths: &[&str],
+) -> Result<Vec<(String, String)>, StorageError> {
+    const CHUNK: usize = 500;
+    let mut notes: Vec<(String, String)> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+
+    if !note_ids.is_empty() {
+        let mut unique: Vec<&str> = Vec::with_capacity(note_ids.len());
+        let mut dedup: HashSet<&str> = HashSet::with_capacity(note_ids.len());
+        for &id in note_ids {
+            if dedup.insert(id) {
+                unique.push(id);
+            }
+        }
+        let mut by_id: HashMap<String, String> = HashMap::with_capacity(unique.len());
+        for chunk in unique.chunks(CHUNK) {
+            let ph = vec!["?"; chunk.len()].join(",");
+            let mut statement = conn
+                .prepare(&format!(
+                    "SELECT note_id, path FROM note_files WHERE note_id IN ({ph})"
+                ))
+                .map_err(failed)?;
+            let rows = statement
+                .query_map(params_from_iter(chunk.iter()), |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(failed)?;
+            for row in rows {
+                let (id, path) = row.map_err(failed)?;
+                by_id.insert(id, path);
+            }
+        }
+        for &id in note_ids {
+            if let Some(path) = by_id.get(id)
+                && seen.insert(id.to_owned())
+            {
+                notes.push((id.to_owned(), path.clone()));
+            }
+        }
+    }
+
+    if !folder_paths.is_empty() {
+        let mut statement = conn
+            .prepare_cached(
+                "SELECT note_id, path FROM note_files WHERE path >= ?1 AND path < ?2 ORDER BY path",
+            )
+            .map_err(failed)?;
+        for folder in folder_paths {
+            let trimmed = folder.trim_end_matches('/');
+            let low = format!("{trimmed}/");
+            let high = format!("{trimmed}0");
+            let rows = statement
+                .query_map(params![low, high], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(failed)?;
+            for row in rows {
+                let (id, path) = row.map_err(failed)?;
+                if seen.insert(id.clone()) {
+                    notes.push((id, path));
+                }
+            }
+        }
+    }
+
+    Ok(notes)
 }
 
 /// The markdown rows of tombstoned notes and journal days, by path, each with whether its note

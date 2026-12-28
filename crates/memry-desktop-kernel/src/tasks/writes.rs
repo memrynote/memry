@@ -444,9 +444,10 @@ impl TasksService {
     ) -> Result<TaskWritten<BulkMutation>, StorageError> {
         let changed = write.changed_ids();
         let count = ids.iter().filter(|id| changed.contains(id)).count();
+        let live = self.existing_ids(ids)?;
         let mut events = Vec::new();
         for id in ids {
-            if self.get(id)?.is_some() {
+            if live.contains(id) {
                 events.push(event(id.clone()));
             }
         }

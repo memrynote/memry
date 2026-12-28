@@ -1,7 +1,7 @@
 //! `tasks today|upcoming|overdue|stats` (`createTasksService`, `packages/app-core/src/tasks.ts:429-456`)
 //! and `tasks activity` (`runTaskActivity`, `apps/cli/src/commands/project-links.ts:170-191`).
-//! The day views are the TypeScript's filters over the app's task list ([`tasks::every`]), on
-//! the UTC date `todayIso` gave; the feed is the app's own (`TasksService::activity`).
+//! The day views and stats push their filters and aggregates directly into SQL on the UTC date
+//! `todayIso` gave; the feed is the app's own (`TasksService::activity`).
 
 use memry_core::api::auth::LocalDevice;
 use memry_desktop::tasks::contract::{TaskListInput, TaskSortBy, TaskSortOrder, TaskView};
@@ -13,7 +13,7 @@ use crate::context::{VaultContext, storage_error};
 use crate::journal::{date_of_number, day_number, today};
 use crate::output::print;
 use crate::parse::{Flags, ParsedCli};
-use crate::tasks::{self, nullable, record, whole};
+use crate::tasks::{nullable, record, whole};
 use crate::values::{parse_number, require_first};
 use crate::{CliError, CliIo, CliResult};
 
@@ -36,7 +36,8 @@ pub(crate) fn read(
         "activity" => activity(&tasks, parsed)?,
         "today" => {
             let date = date();
-            listed(&tasks, |due| due.is_some_and(|due| due == date))?
+            let found = tasks.open_due_on(&date).map_err(storage_error)?;
+            Value::Array(found.iter().map(record).collect())
         }
         "upcoming" => {
             let days = match flags.has("days") {
@@ -45,14 +46,15 @@ pub(crate) fn read(
             };
             let from = flags.get("from").map_or_else(today, str::to_owned);
             let until = add_days(&from, days)?;
-            listed(&tasks, |due| {
-                let due = due.unwrap_or_default();
-                due >= from.as_str() && due <= until.as_str()
-            })?
+            let found = tasks
+                .open_due_between(&from, &until)
+                .map_err(storage_error)?;
+            Value::Array(found.iter().map(record).collect())
         }
         "overdue" => {
             let date = date();
-            listed(&tasks, |due| due.is_some_and(|due| due < date.as_str()))?
+            let found = tasks.open_overdue(&date).map_err(storage_error)?;
+            Value::Array(found.iter().map(record).collect())
         }
         _ => stats(&tasks, &date())?,
     };
@@ -205,25 +207,15 @@ pub(crate) fn list(tasks: &TasksService, flags: &Flags) -> Result<Vec<Value>, Cl
     Ok(found.iter().skip(offset).take(limit).map(record).collect())
 }
 
-/// The open, unarchived tasks whose due date passes `keep`, in position order (`list`).
-fn listed(tasks: &TasksService, keep: impl Fn(Option<&str>) -> bool) -> Result<Value, CliError> {
-    let mut found: Vec<TaskView> = tasks::every(tasks, false, false)?;
-    found.retain(|task| keep(task.due_date.as_deref()));
-    found.sort_by_key(|task| task.position);
-    Ok(Value::Array(found.iter().map(record).collect()))
-}
-
-/// `stats`: every task, the completed and archived ones too, counted against `date`.
+/// `stats`: every live task, completed and archived included, counted against `date` in SQL.
 fn stats(tasks: &TasksService, date: &str) -> Result<Value, CliError> {
-    let all = tasks::every(tasks, true, true)?;
-    let count = |keep: &dyn Fn(&TaskView) -> bool| all.iter().filter(|task| keep(task)).count();
-    let open = |task: &TaskView| task.completed_at.is_none();
+    let counts = tasks.all_stats(date).map_err(storage_error)?;
     Ok(json!({
-        "total": all.len(),
-        "completed": count(&|task| task.completed_at.is_some()),
-        "archived": count(&|task| task.archived_at.is_some()),
-        "overdue": count(&|task| open(task) && task.due_date.as_deref().is_some_and(|due| due < date)),
-        "dueToday": count(&|task| open(task) && task.due_date.as_deref() == Some(date)),
+        "total": counts.total,
+        "completed": counts.completed,
+        "archived": counts.archived,
+        "overdue": counts.overdue,
+        "dueToday": counts.due_today,
     }))
 }
 

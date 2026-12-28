@@ -195,3 +195,219 @@ fn day_context_and_indexed_property_plans_hold_pre_and_post_analyze() {
     check_data("post-ANALYZE");
     check_index("post-ANALYZE");
 }
+
+#[test]
+fn cli_task_bookmark_and_carried_plans_hold_pre_and_post_analyze() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let data = open_data(&dir.path().join("data.db")).expect("open data.db");
+
+    data.call_blocking(|conn| {
+        let tx = crate::storage::nested_tx::begin(conn).map_err(crate::domain::notes::failed)?;
+        for i in 0..600_i64 {
+            let id = format!("t-{i:04}");
+            let proj = format!("proj-{:02}", i % 20);
+            let due = if i % 4 == 0 {
+                Some(format!("2026-{:02}-{:02}", (i % 12) + 1, (i % 28) + 1))
+            } else {
+                None
+            };
+            tx.execute(
+                "INSERT INTO tasks (id, title, project_id, position, due_date, linked_note_ids)
+                 VALUES (?1, 'task', ?2, ?3, ?4, ?5)",
+                rusqlite::params![id, proj, i, due, format!("[\"n-{:04}\"]", i % 600)],
+            )
+            .map_err(crate::domain::notes::failed)?;
+            tx.execute(
+                "INSERT INTO sync_items (item_type, item_id, payload, payload_state, updated_at)
+                 VALUES ('task', ?1, '{}', 'ok', 100)",
+                rusqlite::params![id],
+            )
+            .map_err(crate::domain::notes::failed)?;
+
+            let nid = format!("n-{i:04}");
+            let path = format!("dir{:02}/note-{i:04}.md", i % 20);
+            tx.execute(
+                "INSERT INTO note_files (note_id, path, file_type, indexed_at)
+                 VALUES (?1, ?2, 'markdown', 100)",
+                rusqlite::params![nid, path],
+            )
+            .map_err(crate::domain::notes::failed)?;
+
+            let bid = format!("bmk_note_{nid}");
+            tx.execute(
+                "INSERT INTO bookmarks (id, item_type, item_id, position, created_at)
+                 VALUES (?1, 'note', ?2, ?3, 100)",
+                rusqlite::params![bid, nid, i],
+            )
+            .map_err(crate::domain::notes::failed)?;
+        }
+        tx.commit().map_err(crate::domain::notes::failed)
+    })
+    .expect("seed data");
+
+    let check = |phase: &str| {
+        let due_on_sql = format!(
+            "SELECT t.id {LIVE}
+                AND t.archived_at IS NULL
+                AND t.completed_at IS NULL
+                AND t.due_date IS NOT NULL
+                AND t.due_date = '2026-06-15'"
+        );
+        let due_between_sql = format!(
+            "SELECT t.id {LIVE}
+                AND t.archived_at IS NULL
+                AND t.completed_at IS NULL
+                AND t.due_date IS NOT NULL
+                AND t.due_date >= '2026-06-15'
+                AND t.due_date <= '2026-06-22'"
+        );
+        let overdue_sql = format!(
+            "SELECT t.id {LIVE}
+                AND t.archived_at IS NULL
+                AND t.completed_at IS NULL
+                AND t.due_date IS NOT NULL
+                AND t.due_date > ''
+                AND t.due_date < '2026-03-01'"
+        );
+        let all_stats_sql = format!(
+            "SELECT COUNT(*),
+                    COALESCE(SUM(t.completed_at IS NOT NULL AND t.completed_at <> ''), 0),
+                    COALESCE(SUM(t.archived_at IS NOT NULL AND t.archived_at <> ''), 0),
+                    COALESCE(SUM(COALESCE(t.completed_at, '') = ''
+                                 AND t.due_date IS NOT NULL
+                                 AND t.due_date <> ''
+                                 AND t.due_date < '2026-06-15'), 0),
+                    COALESCE(SUM(COALESCE(t.completed_at, '') = ''
+                                 AND t.due_date IS NOT NULL
+                                 AND t.due_date <> ''
+                                 AND t.due_date = '2026-06-15'), 0)
+             {LIVE}"
+        );
+        let next_pos_sql =
+            format!("SELECT COALESCE(MAX(t.position) + 1, 0) {LIVE} AND t.project_id = 'proj-01'");
+        let existing_sql = format!("SELECT t.id {LIVE} AND t.id IN ('t-0001', 't-0002', 't-0003')");
+        let carried_tasks_sql =
+            format!("SELECT t.id, t.linked_note_ids {LIVE} AND t.id IN ('t-0001', 't-0002')");
+        let note_files_ids_sql =
+            "SELECT note_id, path FROM note_files WHERE note_id IN ('n-0001', 'n-0002')";
+        let note_files_exist_sql =
+            "SELECT note_id FROM note_files WHERE note_id IN ('n-0001', 'n-0002')";
+        let note_files_prefix_sql = "SELECT note_id, path FROM note_files WHERE path >= 'dir01/' AND path < 'dir010' ORDER BY path";
+        let bookmark_live_ids_sql = "SELECT id FROM bookmarks WHERE item_type = 'note' AND item_id = 'n-0001' AND deleted_at IS NULL ORDER BY id";
+
+        data.read_blocking(|conn| {
+            for (name, sql) in [
+                ("open_due_on", &due_on_sql),
+                ("open_due_between", &due_between_sql),
+                ("open_overdue", &overdue_sql),
+            ] {
+                let steps = plan_on(conn, sql);
+                assert!(
+                    steps.iter().any(|s| s.contains("idx_tasks_due_date")),
+                    "{phase} {name} must drive from idx_tasks_due_date: {steps:?}"
+                );
+                assert!(
+                    steps.iter().any(|s| s.contains("sync_items_live")),
+                    "{phase} {name} must probe sync_items_live: {steps:?}"
+                );
+                assert!(
+                    !steps.iter().any(|s| s.starts_with("SCAN t")),
+                    "{phase} {name} must not scan tasks: {steps:?}"
+                );
+            }
+
+            let stats_steps = plan_on(conn, &all_stats_sql);
+            assert!(
+                stats_steps.iter().any(|s| s.contains("sync_items_live")),
+                "{phase} all_stats must probe sync_items_live: {stats_steps:?}"
+            );
+
+            let pos_steps = plan_on(conn, &next_pos_sql);
+            assert!(
+                pos_steps.iter().any(|s| s.contains("SEARCH t USING")
+                    && (s.contains("idx_tasks_live_project")
+                        || s.contains("tasks_project_parent"))),
+                "{phase} next_project_position must index-seek project_id: {pos_steps:?}"
+            );
+            assert!(
+                pos_steps.iter().any(|s| s.contains("sync_items_live")),
+                "{phase} next_project_position must probe sync_items_live: {pos_steps:?}"
+            );
+            assert!(
+                !pos_steps.iter().any(|s| s.starts_with("SCAN t")),
+                "{phase} next_project_position must not scan tasks: {pos_steps:?}"
+            );
+
+            for (name, sql) in [
+                ("existing_ids", &existing_sql),
+                ("filter_carried_tasks", &carried_tasks_sql),
+            ] {
+                let steps = plan_on(conn, sql);
+                assert!(
+                    steps
+                        .iter()
+                        .any(|s| s.contains("SEARCH t USING INDEX sqlite_autoindex_tasks_1")),
+                    "{phase} {name} must PK-seek tasks: {steps:?}"
+                );
+                assert!(
+                    steps.iter().any(|s| s.contains("sync_items_live")),
+                    "{phase} {name} must probe sync_items_live: {steps:?}"
+                );
+            }
+
+            let nf_ids_steps = plan_on(conn, note_files_ids_sql);
+            assert!(
+                nf_ids_steps
+                    .iter()
+                    .any(|s| s
+                        .contains("SEARCH note_files USING INDEX sqlite_autoindex_note_files_1")),
+                "{phase} resolve_delete_targets(ids) must PK-seek note_files: {nf_ids_steps:?}"
+            );
+
+            let nf_exist_steps = plan_on(conn, note_files_exist_sql);
+            assert!(
+                nf_exist_steps
+                    .iter()
+                    .any(|s| s.contains("sqlite_autoindex_note_files_1")),
+                "{phase} surviving note_files check must PK-seek note_files: {nf_exist_steps:?}"
+            );
+
+            let nf_prefix_steps = plan_on(conn, note_files_prefix_sql);
+            assert!(
+                nf_prefix_steps
+                    .iter()
+                    .any(|s| s
+                        .contains("SEARCH note_files USING INDEX sqlite_autoindex_note_files_2")),
+                "{phase} resolve_delete_targets(folders) must use UNIQUE(path): {nf_prefix_steps:?}"
+            );
+            assert!(
+                !nf_prefix_steps.iter().any(|s| s.contains("TEMP B-TREE")),
+                "{phase} resolve_delete_targets(folders) must not temp-sort: {nf_prefix_steps:?}"
+            );
+
+            let bmk_steps = plan_on(conn, bookmark_live_ids_sql);
+            assert!(
+                bmk_steps
+                    .iter()
+                    .any(|s| s.contains("SEARCH bookmarks USING")
+                        && s.contains("idx_bookmarks_item")),
+                "{phase} bookmarks::live_ids must seek idx_bookmarks_item: {bmk_steps:?}"
+            );
+            assert!(
+                !bmk_steps.iter().any(|s| s.contains("TEMP B-TREE")),
+                "{phase} bookmarks::live_ids must not temp-sort: {bmk_steps:?}"
+            );
+
+            Ok(())
+        })
+        .expect("check data plans");
+    };
+
+    check("pre-ANALYZE");
+    data.call_blocking(|conn| {
+        conn.execute_batch("ANALYZE")
+            .map_err(crate::domain::notes::failed)
+    })
+    .expect("analyze data");
+    check("post-ANALYZE");
+}

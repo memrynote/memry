@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use memry_core::api::auth::LocalDevice;
 use memry_core::domain::task_filter::locale_compare;
 use memry_desktop::session::{HeadlessWriter, OpenVault};
-use memry_desktop::tasks::contract::{TaskListInput, TaskUpdateInput, TaskView};
+use memry_desktop::tasks::contract::{TaskUpdateInput, TaskView};
 use memry_desktop::tasks::service::TasksService;
 use memry_desktop::tasks::write_contract::{
     ConvertToSubtaskInput, TaskCompleteInput, TaskCreateInput, TaskSubtasks,
@@ -206,35 +206,19 @@ pub(crate) fn held(
     if subcommand == "create" {
         notes.extend(nullable(flags, "source-note").flatten());
     } else {
-        let mut tasks_of = Vec::new();
-        for id in ids {
-            if let Some(item) = tasks.get(id).map_err(storage_error)? {
-                tasks_of.push(item.task);
-            }
+        let mut root_ids: Vec<String> = ids.to_vec();
+        if subcommand == "convert-to-subtask"
+            && let Some(parent) = parsed.positionals.get(1)
+        {
+            root_ids.push(parent.clone());
         }
         let subtasks_go = matches!(subcommand, "delete" | "bulk-delete" | "bulk-move")
             && !flags.has("keep-subtasks");
-        if subcommand == "convert-to-subtask"
-            && let Some(parent) = parsed.positionals.get(1)
-            && let Some(item) = tasks.get(parent).map_err(storage_error)?
-        {
-            tasks_of.push(item.task);
-        }
-        let mut at = 0;
-        while at < tasks_of.len() {
-            let task = &tasks_of[at];
-            notes.extend(task.source_note_id.iter().cloned());
-            notes.extend(task.linked_note_ids.iter().cloned());
-            if subtasks_go {
-                let subtasks = tasks.subtasks(&task.id).map_err(storage_error)?;
-                for sub in subtasks {
-                    if !tasks_of.iter().any(|known| known.id == sub.task.id) {
-                        tasks_of.push(sub.task);
-                    }
-                }
-            }
-            at += 1;
-        }
+        notes.extend(
+            tasks
+                .note_refs_for_tasks(&root_ids, subtasks_go)
+                .map_err(storage_error)?,
+        );
     }
     let mut vouched = HashMap::new();
     for note in notes {
@@ -403,29 +387,6 @@ fn update(tasks: &TasksService, id: &str, flags: &Flags) -> Result<Value, CliErr
     }
     let updated = tasks.update(input).map_err(storage_error)?.mutation;
     landed(id, updated.task.map(|item| item.task), updated.error)
-}
-
-/// The app's pages of every task, the completed and the archived ones only when asked.
-pub(crate) fn every(
-    tasks: &TasksService,
-    completed: bool,
-    archived: bool,
-) -> Result<Vec<TaskView>, CliError> {
-    let mut found: Vec<TaskView> = Vec::new();
-    loop {
-        let input = TaskListInput {
-            include_completed: Some(completed),
-            include_archived: Some(archived),
-            limit: Some(1000),
-            offset: Some(found.len() as i64),
-            ..TaskListInput::default()
-        };
-        let page = tasks.list(input).map_err(storage_error)?;
-        found.extend(page.tasks.into_iter().map(|item| item.task));
-        if !page.has_more {
-            return Ok(found);
-        }
-    }
 }
 
 /// The `TaskRecord` of `createTasksService`, in its key order.

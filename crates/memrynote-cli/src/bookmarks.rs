@@ -108,12 +108,10 @@ fn write(
         }
         "remove" => {
             let (item_type, item_id) = item(args)?;
-            let ids = all(&reads, Some(&item_type))?
-                .into_iter()
-                .filter(|row| row.item_id == item_id)
-                .map(|row| row.id)
-                .collect();
-            writes.bulk_delete(ids).map_err(storage_error)?;
+            let ids = reads.live_ids(item_type, item_id).map_err(storage_error)?;
+            if !ids.is_empty() {
+                writes.bulk_delete(ids).map_err(storage_error)?;
+            }
             success
         }
         "delete" => {

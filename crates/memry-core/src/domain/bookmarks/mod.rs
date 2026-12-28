@@ -509,7 +509,7 @@ pub fn is_bookmarked(
     Ok(!live_ids(conn, item_type, item_id)?.is_empty())
 }
 
-fn live_ids(
+pub fn live_ids(
     conn: &Connection,
     item_type: &str,
     item_id: &str,
