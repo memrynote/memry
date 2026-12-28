@@ -59,6 +59,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Type / in a desktop note to find a block or turn an existing line into a checklist item without retyping it.',
     path: '/features/insert-blocks-with-slash-commands'
   },
+  markdownShortcuts: {
+    title: 'Format text with Markdown shortcuts — memrynote desktop guide',
+    description:
+      'Use two hash marks to start a heading and asterisks to make a word bold as you type in a desktop note.',
+    path: '/features/format-text-with-markdown-shortcuts'
+  },
   createNote: {
     title: 'Create a note — memrynote desktop guide',
     description:

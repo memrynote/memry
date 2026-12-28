@@ -262,6 +262,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes'
   },
   {
+    id: 'format-text-with-markdown-shortcuts',
+    title: 'Format text with Markdown shortcuts',
+    description:
+      'Use two hash marks to start a heading and asterisks to make a word bold as you type in a desktop note.',
+    pillar: 'notes',
+    guide: '/features/format-text-with-markdown-shortcuts'
+  },
+  {
     id: 'formula-columns',
     title: 'Formula columns',
     description: 'Compute live values from note properties right inside folder and tag views.',
