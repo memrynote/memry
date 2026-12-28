@@ -7,6 +7,7 @@ import com.memrynote.app.core.UserFacingError
 import com.memrynote.app.core.text.NameOrder
 import com.memrynote.app.design.AccentColor
 import com.memrynote.app.features.folders.VaultOutline
+import com.memrynote.app.features.notes.page.VaultLinkIndexStore
 import com.memrynote.app.features.sync.VaultFilling
 import com.memrynote.core.BookmarkEntry
 import com.memrynote.core.FolderSummary
@@ -49,7 +50,8 @@ class NotesBrowseStore(
     val prefs: NotesBrowsePreferences = InMemoryNotesBrowsePreferences(),
     val scope: CoroutineScope,
     private val nameComparator: Comparator<String> = NameOrder.finder,
-    internal val storageLog: Log = Log.storage
+    internal val storageLog: Log = Log.storage,
+    val linkIndexStore: VaultLinkIndexStore = VaultLinkIndexStore(scope = scope, storageLog = storageLog)
 ) {
     private val _phase = MutableStateFlow<BrowsePhase>(BrowsePhase.Loading)
     val phase: StateFlow<BrowsePhase> = _phase.asStateFlow()
@@ -150,7 +152,9 @@ class NotesBrowseStore(
         if (_phase.value != nextPhase) {
             _phase.value = nextPhase
         }
-        loadShortcuts()
+        if (loadShortcuts()) {
+            linkIndexStore.publish(notes = notes, tags = _tags.value)
+        }
         if (prefs.rowStyle.value == NoteRowStyle.DETAILED) {
             loadDetails()
         }
@@ -175,6 +179,7 @@ class NotesBrowseStore(
     }
 
     fun notifyVaultChanged() {
+        linkIndexStore.invalidate()
         scope.launch {
             refresh()
         }
@@ -204,25 +209,28 @@ class NotesBrowseStore(
             _phase.value = BrowsePhase.Empty
             _bookmarks.value = emptyList()
             _tags.value = emptyList()
+            linkIndexStore.publish(notes = emptyList(), tags = emptyList())
             return
         }
         _phase.value = BrowsePhase.Ready(VaultOutline.build(folders, notes, nameComparator))
-        loadShortcuts()
+        if (loadShortcuts()) {
+            linkIndexStore.publish(notes = notes, tags = _tags.value)
+        }
         if (prefs.rowStyle.value == NoteRowStyle.DETAILED) {
             loadDetails()
         }
     }
 
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun loadShortcuts() {
-        try {
-            _bookmarks.value = reader.bookmarks()
-            _tags.value = reader.tags()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Throwable) {
-            val mapped = mapping().userFacing(error)
-            storageLog.error("this vault's bookmarks or tags could not be read", LogDetail.Code(mapped.code))
-        }
+    private suspend fun loadShortcuts(): Boolean = try {
+        _bookmarks.value = reader.bookmarks()
+        _tags.value = reader.tags()
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Throwable) {
+        val mapped = mapping().userFacing(error)
+        storageLog.error("this vault's bookmarks or tags could not be read", LogDetail.Code(mapped.code))
+        false
     }
 }

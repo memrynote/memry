@@ -225,6 +225,7 @@ suspend fun NotesBrowseStore.deleteFolder(path: String) {
 }
 
 private suspend fun NotesBrowseStore.finishWrite() {
+    linkIndexStore.invalidate()
     requestSyncProvider()
     reload()
 }

@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import com.memrynote.app.features.notes.DateMentionStrings
 import com.memrynote.app.features.notes.NotesReading
 import com.memrynote.app.features.sync.AttachmentFetchState
 import com.memrynote.app.features.sync.VaultFilling
@@ -94,7 +95,7 @@ data class BlockContext(
     val vaultImagesDir: File? = null,
     val integrityCache: AttachmentIntegrityCache = AttachmentIntegrityCache.shared,
     val taskCards: Map<String, TaskCard> = emptyMap(),
-    val inlineTransform: (NoteBlockRow, AnnotatedString) -> AnnotatedString = { _, text -> text },
+    val inlineTransform: (NoteBlockRow, AnnotatedString) -> AnnotatedString = IdentityInlineTransform,
     val linkSource: NotesReading? = null,
     val linkFiller: VaultFilling? = null,
     val linkReachability: (() -> Reachable)? = null,
@@ -104,5 +105,10 @@ data class BlockContext(
     val inheritsInk: Boolean = false,
     val highlightedBlockIndex: Int? = null,
     val onToggleBlock: ((NoteBlockRow) -> Unit)? = null,
-    val onToggleCheckbox: ((Int) -> Unit)? = null
-)
+    val onToggleCheckbox: ((Int) -> Unit)? = null,
+    val dateStrings: DateMentionStrings? = null
+) {
+    companion object {
+        val IdentityInlineTransform: (NoteBlockRow, AnnotatedString) -> AnnotatedString = { _, text -> text }
+    }
+}

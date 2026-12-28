@@ -2,6 +2,7 @@ package com.memrynote.app.features.notes.page
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.AnnotatedString
+import com.memrynote.app.features.notes.blocks.BlockContext
 import com.memrynote.app.features.notes.blocks.BlockRenderers
 import com.memrynote.app.features.notes.blocks.BlockTextSlot
 import com.memrynote.app.features.notes.blocks.DefaultNoteBodyLayout
@@ -35,7 +36,7 @@ class NotePageSlots {
     var belowBody: (@Composable (store: NotePageStore, detail: NoteDetail) -> Unit)? = null
     var rowDecorator: RowDecorator = RowDecorator.Default
     var layout: NoteBodyLayout = DefaultNoteBodyLayout
-    var inlineTransform: (NoteBlockRow, AnnotatedString) -> AnnotatedString = { _, text -> text }
+    var inlineTransform: (NoteBlockRow, AnnotatedString) -> AnnotatedString = BlockContext.IdentityInlineTransform
     val afterBody: MutableList<PageSection> = ArrayList()
     val menuEditing: MutableList<NoteMenuEntry> = ArrayList()
     val menuBacklinks: MutableList<NoteMenuEntry> = ArrayList()

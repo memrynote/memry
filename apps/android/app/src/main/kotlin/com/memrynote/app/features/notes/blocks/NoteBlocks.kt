@@ -13,11 +13,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import com.memrynote.app.R
-import com.memrynote.app.design.LocalAccentPalette
-import com.memrynote.app.design.LocalMemryDark
 import com.memrynote.app.design.Tokens
 import com.memrynote.app.design.readingColumn
 import com.memrynote.core.Block
@@ -81,31 +78,6 @@ private fun NoteBodyItemView(item: NoteBodyItem, ctx: BlockContext) {
             }
         }
     }
-}
-
-@Composable
-internal fun buildRowAnnotated(row: NoteBlockRow, ctx: BlockContext): AnnotatedString {
-    val dark = LocalMemryDark.current
-    val accent = LocalAccentPalette.current
-    val dateStrings = rememberDateMentionStrings()
-    val raw =
-        NoteInline.annotated(
-            runs = row.block.inline,
-            dark = dark,
-            accent = accent,
-            callbacks =
-                InlineStyleCallbacks(
-                    openWikiTarget = ctx.openWikiTarget,
-                    openTag = ctx.openTag,
-                    openUrl = ctx.openUrl,
-                    toggleCheckbox = ctx.onToggleCheckbox,
-                    titleExists = ctx.titleExists,
-                    tagColors = ctx.tagColors
-                ),
-            checkboxBase = ctx.checkboxBase,
-            dateStrings = dateStrings
-        )
-    return ctx.inlineTransform(row, raw)
 }
 
 @Composable

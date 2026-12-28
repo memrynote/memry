@@ -1,0 +1,126 @@
+package com.memrynote.app.features.notes.page
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import com.memrynote.app.features.notes.NoteRoute
+import com.memrynote.app.features.notes.blocks.BlockContext
+import com.memrynote.app.features.notes.blocks.NoteBlockRow
+import com.memrynote.app.features.notes.blocks.rememberDateMentionStrings
+import com.memrynote.app.features.sync.AttachmentFetchState
+import com.memrynote.core.BlockAttachment
+import com.memrynote.core.TableContent
+import com.memrynote.core.TaskCard
+
+@Suppress("LongParameterList", "LongMethod")
+@Composable
+internal fun rememberNoteBlockContext(
+    store: NotePageStore,
+    slots: NotePageSlots,
+    linkIndex: VaultLinkIndex,
+    tables: Map<String, TableContent>,
+    attachments: Map<String, BlockAttachment>,
+    attachmentFetches: Map<String, AttachmentFetchState>,
+    attachmentReloadGeneration: Int,
+    taskCards: Map<String, TaskCard>,
+    syncPasses: Int,
+    highlightedBlockIndex: Int?,
+    openUrl: (String) -> Unit,
+    onOpenNote: (NoteRoute) -> Unit,
+    onOpenTag: ((String) -> Unit)?,
+    onOpenJournalDay: ((String) -> Unit)?,
+    onBrokenLink: (String) -> Unit,
+    onToggleBlock: (NoteBlockRow) -> Unit
+): BlockContext {
+    val dateStrings = rememberDateMentionStrings()
+    val currentOnOpenNote by rememberUpdatedState(onOpenNote)
+    val currentOnOpenJournalDay by rememberUpdatedState(onOpenJournalDay)
+    val currentOnOpenTag by rememberUpdatedState(onOpenTag)
+    val currentOnBrokenLink by rememberUpdatedState(onBrokenLink)
+    val hasOpenTag = onOpenTag != null
+    val openTagCallback =
+        remember(hasOpenTag) {
+            if (hasOpenTag) {
+                { tag: String -> currentOnOpenTag?.invoke(tag) ?: Unit }
+            } else {
+                null
+            }
+        }
+    val openWikiTarget =
+        remember(store) {
+            { target: String ->
+                store.launchAction {
+                    when (val dest = wikiDestination(target)) {
+                        is WikiDestination.Note -> currentOnOpenNote(dest.route)
+                        is WikiDestination.JournalDay -> currentOnOpenJournalDay?.invoke(dest.date)
+                        null -> currentOnBrokenLink(target)
+                    }
+                }
+                Unit
+            }
+        }
+    val retryAttachments =
+        remember(store) {
+            {
+                store.launchAction { fetchWaitingAttachments(tryAgain = true) }
+                Unit
+            }
+        }
+    val renderers = slots.renderers
+    val layout = slots.layout
+    val textSlot = slots.textSlot
+    val rowDecorator = slots.rowDecorator
+    val inlineTransform = slots.inlineTransform
+    return remember(
+        store,
+        renderers,
+        layout,
+        textSlot,
+        rowDecorator,
+        inlineTransform,
+        openWikiTarget,
+        openTagCallback,
+        openUrl,
+        linkIndex,
+        tables,
+        attachments,
+        attachmentFetches,
+        attachmentReloadGeneration,
+        retryAttachments,
+        taskCards,
+        syncPasses,
+        highlightedBlockIndex,
+        onToggleBlock,
+        dateStrings
+    ) {
+        BlockContext(
+            noteId = store.route.id,
+            renderers = renderers,
+            layout = layout,
+            textSlot = textSlot,
+            rowDecorator = rowDecorator,
+            openWikiTarget = openWikiTarget,
+            openTag = openTagCallback,
+            openUrl = openUrl,
+            titleExists = linkIndex.titleExists,
+            tagColors = linkIndex.tagColors,
+            tables = tables,
+            attachments = attachments,
+            attachmentFetches = attachmentFetches,
+            attachmentReloadGeneration = attachmentReloadGeneration,
+            retryAttachments = retryAttachments,
+            vaultImagesDir = store.imagesDir,
+            integrityCache = store.integrityCache,
+            taskCards = taskCards,
+            inlineTransform = inlineTransform,
+            linkSource = store.reader,
+            linkFiller = store.filler,
+            linkReachability = store.reachability,
+            syncPasses = syncPasses,
+            highlightedBlockIndex = highlightedBlockIndex,
+            onToggleBlock = onToggleBlock,
+            dateStrings = dateStrings
+        )
+    }
+}

@@ -1,5 +1,8 @@
 package com.memrynote.app.features.notes.blocks
 
+import java.util.Arrays
+import java.util.TreeMap
+
 data class ColumnOf(val weight: Float, val items: List<NoteBodyItem>)
 
 sealed interface NoteBodyItem {
@@ -66,49 +69,89 @@ object DefaultNoteBodyLayout : NoteBodyLayout {
     }
 }
 
-class NoteBodyIndex(private val items: List<NoteBodyItem>) {
-    private val itemByBlockIndex: Map<Int, Int>
-    private val sortedBlockIndices: List<Pair<Int, Int>>
+class NoteBodyIndex(items: List<NoteBodyItem>) {
+    private val blockIndices: IntArray
+    private val itemIndices: IntArray
+    private val size: Int
 
     init {
-        val exact = HashMap<Int, Int>(items.size)
-        for ((itemIdx, item) in items.withIndex()) {
-            collectBlockIndices(item, itemIdx, exact)
-        }
-        itemByBlockIndex = exact
-        sortedBlockIndices = exact.entries.sortedBy { it.key }.map { it.key to it.value }
-    }
+        var capacity = items.size
+        var blocks = if (capacity == 0) EMPTY_INTS else IntArray(capacity)
+        var mapped = if (capacity == 0) EMPTY_INTS else IntArray(capacity)
+        var count = 0
+        var strictlyAscending = true
 
-    fun itemIndexForBlock(blockIndex: Int): Int? {
-        val exact = itemByBlockIndex[blockIndex]
-        return when {
-            exact != null -> exact
-
-            sortedBlockIndices.isEmpty() -> null
-
-            else -> {
-                // A block hidden inside a closed toggle or inside a table maps to the containing item above it.
-                var preceding: Int? = null
-                for ((knownBlock, itemIdx) in sortedBlockIndices) {
-                    if (knownBlock <= blockIndex) preceding = itemIdx else break
-                }
-                preceding ?: sortedBlockIndices.first().second
+        fun append(blockIndex: Int, itemIdx: Int) {
+            if (count > 0 && blockIndex <= blocks[count - 1]) {
+                strictlyAscending = false
             }
+            if (count == capacity) {
+                capacity = (capacity * 2).coerceAtLeast(INITIAL_CAPACITY)
+                blocks = blocks.copyOf(capacity)
+                mapped = mapped.copyOf(capacity)
+            }
+            blocks[count] = blockIndex
+            mapped[count] = itemIdx
+            count += 1
         }
-    }
 
-    private fun collectBlockIndices(item: NoteBodyItem, itemIdx: Int, out: MutableMap<Int, Int>) {
-        when (item) {
-            is NoteBodyItem.Row -> out[item.row.index] = itemIdx
+        fun collect(item: NoteBodyItem, itemIdx: Int) {
+            when (item) {
+                is NoteBodyItem.Row -> append(item.row.index, itemIdx)
 
-            is NoteBodyItem.Columns -> {
-                out[item.listIndex] = itemIdx
-                for (col in item.columns) {
-                    for (child in col.items) {
-                        collectBlockIndices(child, itemIdx, out)
+                is NoteBodyItem.Columns -> {
+                    append(item.listIndex, itemIdx)
+                    for (col in item.columns) {
+                        for (child in col.items) {
+                            collect(child, itemIdx)
+                        }
                     }
                 }
             }
         }
+
+        for ((itemIdx, item) in items.withIndex()) {
+            collect(item, itemIdx)
+        }
+
+        if (strictlyAscending) {
+            blockIndices = blocks
+            itemIndices = mapped
+            size = count
+        } else {
+            val sorted = TreeMap<Int, Int>()
+            for (i in 0 until count) {
+                sorted[blocks[i]] = mapped[i]
+            }
+            val dedupedBlocks = IntArray(sorted.size)
+            val dedupedItems = IntArray(sorted.size)
+            var idx = 0
+            for ((blockIndex, itemIdx) in sorted) {
+                dedupedBlocks[idx] = blockIndex
+                dedupedItems[idx] = itemIdx
+                idx += 1
+            }
+            blockIndices = dedupedBlocks
+            itemIndices = dedupedItems
+            size = idx
+        }
+    }
+
+    fun itemIndexForBlock(blockIndex: Int): Int? {
+        if (size == 0) return null
+        val pos = Arrays.binarySearch(blockIndices, 0, size, blockIndex)
+        return if (pos >= 0) {
+            itemIndices[pos]
+        } else {
+            // A block hidden inside a closed toggle or inside a table maps to the containing item above it.
+            val insertionPoint = -pos - 1
+            val precedingIndex = if (insertionPoint > 0) insertionPoint - 1 else 0
+            itemIndices[precedingIndex]
+        }
+    }
+
+    private companion object {
+        const val INITIAL_CAPACITY = 8
+        val EMPTY_INTS = IntArray(0)
     }
 }

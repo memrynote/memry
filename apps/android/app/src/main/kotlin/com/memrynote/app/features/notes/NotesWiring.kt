@@ -58,8 +58,7 @@ private fun registerNotesEntries(graph: VaultGraph) {
                         integrityCache = graph.attachmentIntegrityCache,
                         mapping = { graph.app.errorMapping },
                         scope = graph.scope,
-                        initialNotes = browseStore.outline?.allNotes.orEmpty(),
-                        initialTags = browseStore.tags.value
+                        linkIndexStore = graph.vaultLinkIndex
                     )
                 }
             val pageActions =
@@ -177,11 +176,13 @@ fun registerNotesNavigatorDestinations(navigator: ShellNavigator) {
 fun observeNotesSyncSignals(graph: VaultGraph, store: NotesBrowseStore) {
     graph.scope.launch {
         graph.firstSyncLanded.drop(1).collect {
+            graph.vaultLinkIndex.invalidate()
             store.refresh()
         }
     }
     graph.scope.launch {
         graph.bodyLanded.collect {
+            graph.vaultLinkIndex.invalidate()
             store.refresh()
         }
     }
