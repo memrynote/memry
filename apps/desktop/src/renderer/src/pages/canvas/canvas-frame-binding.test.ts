@@ -369,6 +369,27 @@ describe('placeInFramesBatch', () => {
       expect(stripNonDeterministic(batched)).toEqual(stripNonDeterministic(sequential))
     }
   })
+
+  it('materializes single-pass generator iterables before falling back on overlapping plans', () => {
+    const elements: FrameSceneElement[] = [
+      card('c1', 'n1', null, { version: 1 }),
+      card('c2', 'n2', null, { version: 1 }),
+      frame('f1', null, { version: 1 }),
+      frame('f2', null, { version: 1 })
+    ]
+    function* ids(list: string[]): Generator<string> {
+      for (const id of list) yield id
+    }
+
+    const batched = placeInFramesBatch(elements, [
+      { frameId: 'f1', childIds: ids(['c1']) },
+      { frameId: 'f2', childIds: ids(['c1', 'c2']) }
+    ])
+    let sequential = placeInFrame(elements, new Set(['c1']), 'f1')
+    sequential = placeInFrame(sequential, new Set(['c1', 'c2']), 'f2')
+
+    expect(stripNonDeterministic(batched)).toEqual(stripNonDeterministic(sequential))
+  })
 })
 
 describe('createFrameViewsCache', () => {
@@ -409,5 +430,43 @@ describe('createFrameViewsCache', () => {
     const deleted = cache.read(elements)
     expect(deleted.changed).toBe(true)
     expect(deleted.frames).toEqual([])
+  })
+
+  it('recomputes cardCount and flags cardsMutated on in-place card frameId, delete, and customData mutations', () => {
+    const cache = createFrameViewsCache()
+    const c1 = card('c1', 'n1', 'f1')
+    const c2 = card('c2', 'n2', null)
+    const f1 = frame('f1', tagBinding)
+    const elements = [c1, c2, f1]
+
+    const initial = cache.read(elements)
+    expect(initial.byId.get('f1')?.cardCount).toBe(1)
+    expect(initial.cardsMutated).toBe(false)
+
+    // In-place removal from frame (Excalidraw's remove-from-frame / resize-out path)
+    c1.frameId = null
+    const removed = cache.read(elements)
+    expect(removed.changed).toBe(true)
+    expect(removed.cardsMutated).toBe(true)
+    expect(removed.byId.get('f1')?.cardCount).toBe(0)
+
+    // Steady state on the same array stays cached
+    const steady = cache.read(elements)
+    expect(steady.changed).toBe(false)
+    expect(steady.cardsMutated).toBe(false)
+
+    // In-place move into frame
+    c2.frameId = 'f1'
+    const added = cache.read(elements)
+    expect(added.changed).toBe(true)
+    expect(added.cardsMutated).toBe(true)
+    expect(added.byId.get('f1')?.cardCount).toBe(1)
+
+    // In-place delete of card inside frame
+    c2.isDeleted = true
+    const cardDeleted = cache.read(elements)
+    expect(cardDeleted.changed).toBe(true)
+    expect(cardDeleted.cardsMutated).toBe(true)
+    expect(cardDeleted.byId.get('f1')?.cardCount).toBe(0)
   })
 })

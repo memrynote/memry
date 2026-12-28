@@ -190,11 +190,21 @@ export const CanvasFrameLayer = ({
     [excalidrawAPI]
   )
 
+  const liveSceneElements = useCallback((): readonly FrameSceneElement[] => {
+    // Excalidraw's `getSceneElements()` returns `nonDeletedElements`, which
+    // `replaceAllElements` always replaces with a fresh Array (even when an
+    // action mutates `frameId` in place on `elements`), while keeping the same
+    // reference on pan, zoom, and hover.
+    return typeof excalidrawAPI.getSceneElements === 'function'
+      ? excalidrawAPI.getSceneElements()
+      : excalidrawAPI.getSceneElementsIncludingDeleted()
+  }, [excalidrawAPI])
+
   const rebaseline = useCallback((): void => {
-    const elements = excalidrawAPI.getSceneElementsIncludingDeleted()
+    const elements = liveSceneElements()
     lastElementsRef.current = elements
     baselineRef.current = cardMembership(elements)
-  }, [excalidrawAPI])
+  }, [liveSceneElements])
 
   const replaceScene = useCallback(
     (elements: readonly FrameSceneElement[]): void => {
@@ -471,14 +481,11 @@ export const CanvasFrameLayer = ({
   )
 
   const process = useCallback((): void => {
-    // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- Excalidraw's element/appState types are wider than the structural subset this module reads, narrowed at the library boundary
-    const appState = excalidrawAPI.getAppState() as unknown as AppState
+    const appState = readAppState()
     // Excalidraw reports its empty pre-load scene first; a baseline taken from
     // it would read every card of the stored board as "just dropped in".
     if (appState.isLoading) return
-    const raw = excalidrawAPI.getSceneElementsIncludingDeleted()
-    // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- Excalidraw's element/appState types are wider than the structural subset this module reads, narrowed at the library boundary
-    const elements = raw as unknown as FrameSceneElement[]
+    const elements = liveSceneElements()
     const cache = (frameCacheRef.current ??= createFrameViewsCache())
     const snapshot = cache.read(elements)
     const selectedIds = appState.selectedElementIds
@@ -487,18 +494,17 @@ export const CanvasFrameLayer = ({
       refreshFrames(snapshot.frames, snapshot.byId, selectedIds, snapshot.changed)
       if (snapshot.changed) positionChips()
     }
-    // Excalidraw replaces the elements array on every committed scene change
-    // (including the drag end that assigns frameId) and keeps it on pan, zoom
-    // and hover, so an unchanged array has nothing to diff.
-    if (raw === lastElementsRef.current) return
-    lastElementsRef.current = raw
+    // Skip membership diffing when neither the live elements array nor any
+    // tracked card's membership mutated (pure pan, zoom, hover, or frame drag).
+    if (elements === lastElementsRef.current && !snapshot.cardsMutated) return
+    lastElementsRef.current = elements
     const next = cardMembership(elements)
     const previous = baselineRef.current
     baselineRef.current = next
     if (!previous || !editableRef.current) return
     const changes = diffMembership(previous, next)
     if (changes.length > 0) handleChanges(changes, elements)
-  }, [excalidrawAPI, refreshFrames, positionChips, handleChanges])
+  }, [readAppState, liveSceneElements, refreshFrames, positionChips, handleChanges])
 
   useEffect(() => {
     process()
@@ -621,8 +627,7 @@ export const CanvasFrameLayer = ({
             values: entry.values
           }))
 
-        // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- Excalidraw's element/appState types are wider than the structural subset this module reads, narrowed at the library boundary
-        const appState = excalidrawAPI.getAppState() as unknown as AppState
+        const appState = readAppState()
         const rect = viewportSceneRect(appState, {
           width: window.innerWidth,
           height: window.innerHeight
@@ -694,7 +699,7 @@ export const CanvasFrameLayer = ({
         toast.error(extractErrorMessage(err, tr('canvas.frame.layoutFailed')))
       }
     },
-    [excalidrawAPI, sceneElements, replaceScene]
+    [excalidrawAPI, readAppState, sceneElements, replaceScene]
   )
 
   const bindingFrame = frames.find((frame) => frame.id === bindingFrameId) ?? null

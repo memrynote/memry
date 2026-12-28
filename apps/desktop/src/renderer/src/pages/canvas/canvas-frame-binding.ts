@@ -225,25 +225,38 @@ interface FrameViewEntry {
   view: FrameView
 }
 
+interface TrackedCardEntry {
+  element: FrameSceneElement
+  frameId: string | null
+  customData: unknown
+}
+
 export interface FrameViewsSnapshot {
   frames: readonly FrameView[]
   byId: ReadonlyMap<string, FrameView>
   changed: boolean
+  /**
+   * True when a cached card element mutated in place (frameId, isDeleted, or
+   * customData) without replacing the `elements` array reference.
+   */
+  cardsMutated: boolean
 }
 
 export interface FrameViewsCache {
   /**
    * Returns live frames and an id lookup map keyed on `elements` reference
    * identity. When the array reference is unchanged (pan/zoom/selection), only
-   * the cached frame elements are checked for in-place drag/resize/rename
-   * mutations, avoiding a full scene scan.
+   * cached frame and card elements are checked for in-place drag/resize/rename
+   * or frame-membership mutations, avoiding a full scene scan.
    */
   read(elements: readonly FrameSceneElement[]): FrameViewsSnapshot
 }
 
 export function createFrameViewsCache(): FrameViewsCache {
   let lastElements: readonly FrameSceneElement[] | null = null
-  let entries: FrameViewEntry[] = []
+  let frameEntries: FrameViewEntry[] = []
+  let cardEntries: TrackedCardEntry[] = []
+  let cardCounts = new Map<string, number>()
   let frames: FrameView[] = []
   let byId = new Map<string, FrameView>()
 
@@ -253,14 +266,19 @@ export function createFrameViewsCache(): FrameViewsCache {
         lastElements = elements
         const counts = new Map<string, number>()
         const frameElements: FrameSceneElement[] = []
+        const nextCards: TrackedCardEntry[] = []
         for (const element of elements) {
           if (isLiveFrame(element)) {
             frameElements.push(element)
-          } else if (element.frameId && getCardRef(element)) {
-            counts.set(element.frameId, (counts.get(element.frameId) ?? 0) + 1)
+          } else if (getCardRef(element)) {
+            const frameId = element.frameId ?? null
+            nextCards.push({ element, frameId, customData: element.customData })
+            if (frameId) counts.set(frameId, (counts.get(frameId) ?? 0) + 1)
           }
         }
-        entries = []
+        cardEntries = nextCards
+        cardCounts = counts
+        frameEntries = []
         frames = []
         byId = new Map<string, FrameView>()
         for (const element of frameElements) {
@@ -274,16 +292,30 @@ export function createFrameViewsCache(): FrameViewsCache {
             binding: readFrameBinding(element.customData),
             cardCount: counts.get(element.id) ?? 0
           }
-          entries.push({ element, customData: element.customData, view })
+          frameEntries.push({ element, customData: element.customData, view })
           frames.push(view)
           byId.set(view.id, view)
         }
-        return { frames, byId, changed: true }
+        return { frames, byId, changed: true, cardsMutated: false }
       }
 
-      let mutated = false
-      for (let i = 0; i < entries.length; i += 1) {
-        const { element, customData, view } = entries[i]
+      let cardsMutated = false
+      for (let i = 0; i < cardEntries.length; i += 1) {
+        const entry = cardEntries[i]
+        const el = entry.element
+        if (
+          el.isDeleted ||
+          (el.frameId ?? null) !== entry.frameId ||
+          el.customData !== entry.customData
+        ) {
+          cardsMutated = true
+          break
+        }
+      }
+
+      let framesMutated = false
+      for (let i = 0; i < frameEntries.length; i += 1) {
+        const { element, customData, view } = frameEntries[i]
         const name = typeof element.name === 'string' ? element.name : null
         if (
           element.isDeleted ||
@@ -294,17 +326,34 @@ export function createFrameViewsCache(): FrameViewsCache {
           name !== view.name ||
           element.customData !== customData
         ) {
-          mutated = true
+          framesMutated = true
           break
         }
       }
-      if (!mutated) return { frames, byId, changed: false }
 
-      const nextEntries: FrameViewEntry[] = []
+      if (!cardsMutated && !framesMutated) {
+        return { frames, byId, changed: false, cardsMutated: false }
+      }
+
+      if (cardsMutated) {
+        const nextCounts = new Map<string, number>()
+        const nextCards: TrackedCardEntry[] = []
+        for (let i = 0; i < cardEntries.length; i += 1) {
+          const el = cardEntries[i].element
+          if (!getCardRef(el)) continue
+          const frameId = el.frameId ?? null
+          nextCards.push({ element: el, frameId, customData: el.customData })
+          if (frameId) nextCounts.set(frameId, (nextCounts.get(frameId) ?? 0) + 1)
+        }
+        cardEntries = nextCards
+        cardCounts = nextCounts
+      }
+
+      const nextFrameEntries: FrameViewEntry[] = []
       const nextFrames: FrameView[] = []
       const nextById = new Map<string, FrameView>()
-      for (let i = 0; i < entries.length; i += 1) {
-        const { element, view: prev } = entries[i]
+      for (let i = 0; i < frameEntries.length; i += 1) {
+        const { element } = frameEntries[i]
         if (element.isDeleted) continue
         const view: FrameView = {
           id: element.id,
@@ -314,16 +363,16 @@ export function createFrameViewsCache(): FrameViewsCache {
           height: element.height,
           name: typeof element.name === 'string' ? element.name : null,
           binding: readFrameBinding(element.customData),
-          cardCount: prev.cardCount
+          cardCount: cardCounts.get(element.id) ?? 0
         }
-        nextEntries.push({ element, customData: element.customData, view })
+        nextFrameEntries.push({ element, customData: element.customData, view })
         nextFrames.push(view)
         nextById.set(view.id, view)
       }
-      entries = nextEntries
+      frameEntries = nextFrameEntries
       frames = nextFrames
       byId = nextById
-      return { frames, byId, changed: true }
+      return { frames, byId, changed: true, cardsMutated }
     }
   }
 }
@@ -661,11 +710,22 @@ export function placeInFramesBatch<T extends FrameSceneElement>(
 ): T[] {
   if (placements.length === 0) return [...elements]
 
+  // Materialize single-pass iterables (e.g. generators) once so an overlap
+  // fallback can safely re-read every placement's children.
+  const normalized: Array<{ frameId: string; childIds: readonly string[] | ReadonlySet<string> }> =
+    placements.map((placement) => ({
+      frameId: placement.frameId,
+      childIds:
+        Array.isArray(placement.childIds) || placement.childIds instanceof Set
+          ? placement.childIds
+          : [...placement.childIds]
+    }))
+
   const frameIds = new Set<string>()
   const targetByChildId = new Map<string, string>()
   let hasOverlap = false
 
-  for (const placement of placements) {
+  for (const placement of normalized) {
     if (frameIds.has(placement.frameId)) {
       hasOverlap = true
       break
@@ -693,7 +753,7 @@ export function placeInFramesBatch<T extends FrameSceneElement>(
 
   if (hasOverlap) {
     let next: T[] = [...elements]
-    for (const placement of placements) {
+    for (const placement of normalized) {
       const childSet =
         placement.childIds instanceof Set ? placement.childIds : new Set(placement.childIds)
       next = placeInFrame(next, childSet, placement.frameId)

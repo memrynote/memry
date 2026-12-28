@@ -400,4 +400,34 @@ describe('CanvasFrameLayer', () => {
       'translate(550px, 90px) translate(-100%, calc(-100% - 6px))'
     )
   })
+
+  it('updates cardCount and handles membership on in-place card frameId and delete mutations on the same elements array', async () => {
+    const c1 = card('c1', 'f1')
+    const c2 = card('c2', null)
+    const { fireChange } = mount([c1, c2, boundFrame])
+    await flush()
+    expect(screen.getByTestId('canvas-frame-chip-f1').textContent).toContain('"count":1')
+
+    // In-place removal from frame on the same array reference
+    c1.frameId = null
+    fireChange()
+    await flush()
+    expect(screen.getByTestId('canvas-frame-chip-f1').textContent).toContain('"count":0')
+    expect(mocks.toast).toHaveBeenCalledTimes(1)
+
+    // In-place assignment into frame on the same array reference
+    c2.frameId = 'f1'
+    fireChange()
+    await flush()
+    expect(screen.getByTestId('canvas-frame-chip-f1').textContent).toContain('"count":1')
+    expect(mocks.apply).toHaveBeenCalledWith({ entityType: 'note', entityId: 'n-c2' }, tag)
+
+    // In-place deletion of card inside frame updates chip count without offering removal
+    mocks.toast.mockClear()
+    c2.isDeleted = true
+    fireChange()
+    await flush()
+    expect(screen.getByTestId('canvas-frame-chip-f1').textContent).toContain('"count":0')
+    expect(mocks.toast).not.toHaveBeenCalled()
+  })
 })

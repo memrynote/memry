@@ -449,6 +449,11 @@ describe('createCardRefsCache', () => {
     expect(moved[0]).toMatchObject({ x: 140, y: 20, angle: 0.5 })
     expect(cache.read(elements)).toBe(moved)
 
+    card.customData = { entityType: 'task', entityId: 't2' }
+    const rebound = cache.read(elements)
+    expect(rebound).not.toBe(moved)
+    expect(rebound[0]).toMatchObject({ entityType: 'task', entityId: 't2' })
+
     card.isDeleted = true
     expect(cache.read(elements)).toEqual([])
   })

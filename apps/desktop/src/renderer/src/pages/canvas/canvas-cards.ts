@@ -200,6 +200,7 @@ export function getCardRefs(elements: readonly CardElement[]): CanvasCardRef[] {
 
 interface CardRefEntry {
   element: CardElement
+  customData: unknown
   ref: CanvasCardRef
 }
 
@@ -207,8 +208,8 @@ export interface CardRefsCache {
   /**
    * Returns live card refs for `elements`, reusing the cached array while the
    * scene array identity is unchanged and no cached card element mutated in
-   * place (Excalidraw mutates x/y/width/height/angle/isDeleted on elements
-   * during drag/resize without replacing the array).
+   * place (Excalidraw mutates x/y/width/height/angle/isDeleted/customData on
+   * elements without replacing the array).
    */
   read(elements: readonly CardElement[]): readonly CanvasCardRef[]
 }
@@ -227,7 +228,7 @@ export function createCardRefsCache(): CardRefsCache {
         for (const element of elements) {
           const ref = getCardRef(element)
           if (!ref) continue
-          entries.push({ element, ref })
+          entries.push({ element, customData: element.customData, ref })
           cards.push(ref)
         }
         return cards
@@ -235,14 +236,15 @@ export function createCardRefsCache(): CardRefsCache {
 
       let mutated = false
       for (let i = 0; i < entries.length; i += 1) {
-        const { element, ref } = entries[i]
+        const { element, customData, ref } = entries[i]
         if (
           element.isDeleted ||
           element.x !== ref.x ||
           element.y !== ref.y ||
           element.width !== ref.width ||
           element.height !== ref.height ||
-          (element.angle ?? 0) !== ref.angle
+          (element.angle ?? 0) !== ref.angle ||
+          element.customData !== customData
         ) {
           mutated = true
           break
@@ -256,7 +258,7 @@ export function createCardRefsCache(): CardRefsCache {
         const element = entries[i].element
         const ref = getCardRef(element)
         if (!ref) continue
-        nextEntries.push({ element, ref })
+        nextEntries.push({ element, customData: element.customData, ref })
         nextCards.push(ref)
       }
       entries = nextEntries
