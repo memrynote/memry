@@ -49,14 +49,22 @@ pub fn stored_object(conn: &Connection, binding: &Binding) -> Result<Option<Stri
         return Ok(Some(raw.to_owned()));
     }
     let (href, _) = caldav_parts(&binding.remote_event_id);
+    // `':'` is ASCII 0x3A and `';'` is 0x3B, so `[href::, href:;)` matches
+    // `substr(remote_event_id, 1, length(href) + 2) = href || '::'` exactly
+    // under BINARY collation and is disjoint from `remote_event_id = href`.
+    let occurrence_lo = format!("{href}::");
+    let occurrence_hi = format!("{href}:;");
     let mut stmt = conn
         .prepare(
             "SELECT remote_event_id, raw_payload FROM calendar_external_events
-              WHERE remote_event_id = ?1 OR substr(remote_event_id, 1, length(?1) + 2) = ?1 || '::'",
+              WHERE remote_event_id = ?1
+             UNION ALL
+             SELECT remote_event_id, raw_payload FROM calendar_external_events
+              WHERE remote_event_id >= ?2 AND remote_event_id < ?3",
         )
         .map_err(failed)?;
     let rows = stmt
-        .query_map([href], |row| {
+        .query_map(params![href, occurrence_lo, occurrence_hi], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
         })
         .map_err(failed)?
@@ -137,30 +145,45 @@ pub fn for_object(
     calendar_id: &str,
     href: &str,
 ) -> Result<Vec<(Target, Binding)>, StorageError> {
+    let occurrence_lo = format!("{href}::");
+    let occurrence_hi = format!("{href}:;");
     let mut stmt = conn
         .prepare(
-            "SELECT source_type, source_id, id, remote_event_id, remote_version FROM calendar_bindings
-              WHERE provider = 'caldav' AND remote_calendar_id = ?1
-                AND (remote_event_id = ?2 OR substr(remote_event_id, 1, length(?2) + 2) = ?2 || '::')
-                AND archived_at IS NULL AND deleted_at IS NULL
+            "SELECT source_type, source_id, id, remote_event_id, remote_version
+               FROM (
+                 SELECT source_type, source_id, id, remote_event_id, remote_version, created_at_raw
+                   FROM calendar_bindings
+                  WHERE provider = 'caldav' AND remote_calendar_id = ?1
+                    AND remote_event_id = ?2
+                    AND archived_at IS NULL AND deleted_at IS NULL
+                 UNION ALL
+                 SELECT source_type, source_id, id, remote_event_id, remote_version, created_at_raw
+                   FROM calendar_bindings
+                  WHERE provider = 'caldav' AND remote_calendar_id = ?1
+                    AND remote_event_id >= ?3 AND remote_event_id < ?4
+                    AND archived_at IS NULL AND deleted_at IS NULL
+               )
               ORDER BY created_at_raw, id",
         )
         .map_err(failed)?;
-    stmt.query_map(params![calendar_id, href], |row| {
-        Ok((
-            Target {
-                source_type: row.get(0)?,
-                source_id: row.get(1)?,
-            },
-            Binding {
-                id: row.get(2)?,
-                remote_calendar_id: calendar_id.to_owned(),
-                remote_event_id: row.get(3)?,
-                remote_version: row.get(4)?,
-                snapshot: None,
-            },
-        ))
-    })
+    stmt.query_map(
+        params![calendar_id, href, occurrence_lo, occurrence_hi],
+        |row| {
+            Ok((
+                Target {
+                    source_type: row.get(0)?,
+                    source_id: row.get(1)?,
+                },
+                Binding {
+                    id: row.get(2)?,
+                    remote_calendar_id: calendar_id.to_owned(),
+                    remote_event_id: row.get(3)?,
+                    remote_version: row.get(4)?,
+                    snapshot: None,
+                },
+            ))
+        },
+    )
     .map_err(failed)?
     .collect::<Result<_, _>>()
     .map_err(failed)

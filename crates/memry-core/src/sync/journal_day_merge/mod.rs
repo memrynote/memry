@@ -457,10 +457,17 @@ fn tasks_linking(
     conn: &Connection,
     foreign_id: &str,
 ) -> Result<Vec<(String, Vec<String>)>, StorageError> {
+    if foreign_id.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut statement = conn
         .prepare(
-            "SELECT id, linked_note_ids FROM tasks
-             WHERE deleted_at IS NULL AND instr(linked_note_ids, ?1) > 0",
+            "SELECT t.id, t.linked_note_ids
+               FROM task_links l
+               CROSS JOIN tasks t ON t.id = l.task_id
+              WHERE l.target_type = 'note' AND l.target_id = ?1
+                AND t.deleted_at IS NULL
+                AND t.linked_note_ids IS NOT NULL",
         )
         .map_err(failed)?;
     let rows = statement
