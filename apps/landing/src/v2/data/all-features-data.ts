@@ -359,8 +359,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   {
     id: 'find-unlinked-mentions',
     title: 'Find unlinked mentions',
-    description:
-      'Find plain-text references to a note and turn a selected mention into a wiki link.',
+    description: 'Find plain-text mentions of a note and turn them into wiki links.',
     pillar: 'notes',
     guide: '/features/find-unlinked-mentions'
   },
