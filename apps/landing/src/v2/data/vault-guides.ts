@@ -8,6 +8,14 @@ export const BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE = {
   guide: '/features/bookmark-frequently-used-items'
 } satisfies AllFeatureItem
 
+export const IMPORT_FROM_MARKDOWN_GUIDE = {
+  id: 'import-from-markdown',
+  title: 'Import from Markdown',
+  description: 'Copy Markdown notes, nested folders and referenced media into your current vault.',
+  pillar: 'privacy',
+  guide: '/features/import-from-markdown'
+} satisfies AllFeatureItem
+
 export const OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE = {
   id: 'open-an-existing-folder-as-a-vault',
   title: 'Open an existing folder as a vault',
