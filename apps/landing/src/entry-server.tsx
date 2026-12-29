@@ -28,6 +28,7 @@ import { AddCommentsToNotePage } from '@/pages/AddCommentsToNote'
 import { AttachFilesToNotePage } from '@/pages/AttachFilesToNote'
 import { ReadPdfInsideNotePage } from '@/pages/ReadPdfInsideNote'
 import { AddAndPlayAudioInANotePage } from '@/pages/AddAndPlayAudioInANote'
+import { AddACoverImagePage } from '@/pages/AddACoverImage'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { JournalFeaturePage } from '@/pages/Journal'
@@ -129,6 +130,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/attach-files-to-a-note': () => <AttachFilesToNotePage />,
   '/features/read-a-pdf-inside-a-note': () => <ReadPdfInsideNotePage />,
   '/features/add-and-play-audio-in-a-note': () => <AddAndPlayAudioInANotePage />,
+  '/features/add-a-cover-image': () => <AddACoverImagePage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/journal': () => <JournalFeaturePage />,

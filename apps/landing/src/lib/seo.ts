@@ -173,6 +173,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Embed an audio file from your vault beside your notes, then play and pause it without leaving the editor.',
     path: '/features/add-and-play-audio-in-a-note'
   },
+  addACoverImage: {
+    title: 'Add a cover image — memrynote desktop guide',
+    description:
+      'Upload a picture above a desktop note’s title, adjust the crop, and save the part you want to keep in view.',
+    path: '/features/add-a-cover-image'
+  },
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',
     description:

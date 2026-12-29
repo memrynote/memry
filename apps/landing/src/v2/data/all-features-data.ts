@@ -107,6 +107,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/add-a-code-block'
   },
   {
+    id: 'add-a-cover-image',
+    title: 'Add a cover image',
+    description: 'Put a picture above a desktop note’s title and choose which part stays in view.',
+    pillar: 'notes',
+    guide: '/features/add-a-cover-image'
+  },
+  {
     id: 'add-comments-to-a-note',
     title: 'Add comments to a note',
     description:

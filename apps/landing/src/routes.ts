@@ -173,6 +173,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/add-a-cover-image',
+    Component: lazyPage(() => import('@/pages/AddACoverImage'), 'AddACoverImagePage')
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },
