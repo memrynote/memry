@@ -134,7 +134,7 @@ export class Directory {
   }
 
   // The host holds its instance lock before recovery. Only staging files are disposable.
-  async recover() {
+  async recover(requireIndex: boolean) {
     await this.checkRoot()
     let populated = false
     for await (const entry of await fs.opendir(this.path)) {
@@ -153,7 +153,7 @@ export class Directory {
       }
       return key
     }
-    if (populated) throw new Error('Missing object index key')
+    if (requireIndex || populated) throw new Error('Missing object index key')
     const key = randomBytes(32)
     await this.stage(
       INDEX,
@@ -170,11 +170,11 @@ export class Directory {
   }
 }
 
-export async function openDirectory(root: string) {
+export async function openDirectory(root: string, requireIndex: boolean) {
   if (resolve(root) !== root) throw new TypeError('Expected an absolute canonical directory')
   const directory = new Directory(root, await fs.open(root, READ | constants.O_DIRECTORY))
   try {
-    return { directory, secret: await directory.recover() }
+    return { directory, secret: await directory.recover(requireIndex) }
   } catch (error) {
     await directory[Symbol.asyncDispose]()
     throw error

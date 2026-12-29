@@ -212,6 +212,13 @@ it('publishes only the configured identity and shared HTTP routes on a ready ins
   await expect(
     createStandaloneServer(origin, { ...runtime, identity: { ...identity, generation: '' } })
   ).rejects.toThrow(z.ZodError)
+  // #8575: an untyped host cannot fall through to a missing Worker limiter.
+  for (const value of [undefined, 1]) {
+    const incomplete = { ...runtime }
+    if (value === undefined) Reflect.deleteProperty(incomplete, 'consumeRateLimit')
+    else Reflect.set(incomplete, 'consumeRateLimit', value)
+    await expect(createStandaloneServer(origin, incomplete)).rejects.toThrow(/rate limiter/i)
+  }
   vi.spyOn(storage.STORAGE, 'head').mockRejectedValueOnce(new Error('storage offline'))
   await expect(createStandaloneServer(origin, runtime)).rejects.toThrow('storage offline')
   const base = await listen(await createStandaloneServer(origin, runtime))

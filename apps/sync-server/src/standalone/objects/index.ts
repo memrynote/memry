@@ -220,7 +220,10 @@ class ObjectStore implements R2Bucket, AsyncDisposable {
   }
 }
 
-export async function openObjectStore(root: string): Promise<R2Bucket & AsyncDisposable> {
-  const { directory, secret } = await openDirectory(root)
+export async function openObjectStore(
+  root: string,
+  mode?: 'create' | 'open'
+): Promise<R2Bucket & AsyncDisposable> {
+  const { directory, secret } = await openDirectory(root, mode === 'open')
   return new ObjectStore(directory, secret)
 }
