@@ -1,7 +1,11 @@
 import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
-import { NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE } from './search-guides'
+import {
+  DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
+  NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
+  SEARCH_BY_MEANING_GUIDE
+} from './search-guides'
 import {
   BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
   OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE
@@ -319,6 +323,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'workspace'
   },
 
+  DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
   {
     id: 'draw-on-a-whiteboard-inside-a-note',
     title: 'Draw on a whiteboard inside a note',
@@ -690,13 +695,15 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
   calendarGuides.SCHEDULE_A_TASK_ON_THE_CALENDAR_GUIDE,
   inboxFeatures.SCHEDULE_INBOX_REVIEW_REMINDER_GUIDE,
+  SEARCH_BY_MEANING_GUIDE,
   {
     id: 'semantic-connections',
     title: 'Semantic connections',
     description:
-      'Local embeddings surface past notes and journal entries related to what you’re writing now.',
+      'Discover related notes on desktop from the local similarity index, even when no link connects them.',
     pillar: 'agent',
-    tag: 'On-device'
+    tag: 'On-device',
+    guide: '/features/discover-related-notes'
   },
   SET_A_DEFAULT_TEMPLATE_FOR_A_FOLDER_GUIDE,
   taskGuides.SET_A_REMINDER_ON_A_NOTE_GUIDE,
