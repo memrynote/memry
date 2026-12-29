@@ -37,5 +37,12 @@ export const searchGuideRoutes = [
   {
     path: searchGuideMeta.discoverRelatedNotes.path,
     Component: lazyPage(() => import('@/pages/DiscoverRelatedNotes'), 'DiscoverRelatedNotesPage')
+  },
+  {
+    path: '/features/use-an-agent-from-your-terminal',
+    Component: lazyPage(
+      () => import('@/pages/UseAnAgentFromYourTerminal'),
+      'UseAnAgentFromYourTerminalPage'
+    )
   }
 ]
