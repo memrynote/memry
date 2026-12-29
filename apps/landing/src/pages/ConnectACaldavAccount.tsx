@@ -67,10 +67,11 @@ const sections = [
         </ol>
         <CaldavAccountIllustration frame="event" />
         <p>
-          To show events without sending MemryNote changes to CalDAV, turn off{' '}
-          <strong>Write memrynote events to this calendar</strong> in the <strong>CalDAV</strong>{' '}
-          settings. With it on, you can send changes to an existing calendar that gives your account
-          write access. A shared calendar that only grants read access stays read-only.
+          In the <strong>CalDAV</strong> settings, turn off{' '}
+          <strong>Write memrynote events to this calendar</strong> to stop writes to all connected
+          CalDAV calendars. MemryNote still reads events from your selected calendars. With the
+          switch on, you can send changes to an existing calendar that gives your account write
+          access. A shared calendar that only grants read access stays read-only.
         </p>
       </>
     )
@@ -82,9 +83,9 @@ const sections = [
       <>
         <p className="mb-4">
           MemryNote checks about every 15 minutes. To check now, open{' '}
-          <strong>Settings → Calendar → CalDAV</strong> and click <strong>Sync Now</strong>. A
-          failed refresh leaves the events already shown in place. If a calendar shows a sync error,
-          use <strong>Retry now</strong> beside that calendar.
+          <strong>Settings → Calendar → CalDAV</strong> and click <strong>Sync Now</strong>. If a
+          calendar fails to refresh, its existing events stay visible. Other calendars may still
+          update. To retry the failed calendar, click <strong>Retry now</strong> beside it.
         </p>
         <ul className="list-disc space-y-2 ps-5">
           <li>
