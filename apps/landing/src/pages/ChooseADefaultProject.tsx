@@ -1,8 +1,9 @@
 import '@/v2/v2.css'
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
 import { PageHead } from '@/components/shared/PageHead'
 import { DOCS_URL } from '@/lib/constants'
+import { scrollToLandingTarget } from '@/lib/smooth-scroll'
 import { V2Footer } from '@/v2/components/V2Footer'
 import { V2Nav } from '@/v2/components/V2Nav'
 import { useV2Theme } from '@/v2/lib/use-v2-theme'
@@ -39,6 +40,13 @@ function currentSection() {
 export function ChooseADefaultProjectPage() {
   const { theme, toggleTheme } = useV2Theme()
   const activeId = useSyncExternalStore(subscribeToViewport, currentSection, () => sections[0].id)
+
+  useEffect(() => {
+    const section = sections.find(({ id }) => window.location.hash === `#${id}`)
+    const target = section && document.getElementById(section.id)
+    if (target) scrollToLandingTarget(target, { immediate: true })
+  }, [])
+
   const contents = sections.map(({ id, title }) => (
     <a key={id} href={`#${id}`} aria-current={id === activeId ? 'location' : undefined}>
       {title}
