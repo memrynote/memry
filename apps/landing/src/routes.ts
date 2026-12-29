@@ -134,6 +134,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/turn-an-existing-note-into-a-template',
+    Component: lazyPage(
+      () => import('@/pages/TurnAnExistingNoteIntoATemplate'),
+      'TurnAnExistingNoteIntoATemplatePage'
+    )
+  },
+  {
     path: '/features/create-and-edit-a-table',
     Component: lazyPage(() => import('@/pages/CreateAndEditTable'), 'CreateAndEditTablePage')
   },

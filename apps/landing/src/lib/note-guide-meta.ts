@@ -127,6 +127,12 @@ export const noteGuideMeta = {
       'Choose a starting template for new notes in a MemryNote desktop folder without changing notes already there.',
     path: '/features/set-a-default-template-for-a-folder'
   },
+  turnAnExistingNoteIntoATemplate: {
+    title: 'Turn an existing note into a template — memrynote desktop guide',
+    description:
+      'Save a desktop note as a reusable template, check what gets copied, and edit the template without changing the original.',
+    path: '/features/turn-an-existing-note-into-a-template'
+  },
   defineFieldsForATag: {
     title: 'Define fields for a tag — memrynote desktop guide',
     description:

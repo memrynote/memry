@@ -7,6 +7,7 @@ import {
   NESTED_FOLDERS_GUIDE,
   ORGANIZE_WITH_TAGS_GUIDE,
   SET_A_DEFAULT_TEMPLATE_FOR_A_FOLDER_GUIDE,
+  TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE,
   USE_A_CUSTOM_ICON_GUIDE,
   USE_VARIABLES_IN_TEMPLATES_GUIDE,
   VISUALIZE_A_FOLDER_AS_A_CHART_GUIDE
@@ -732,6 +733,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
       'Connect tasks directly to notes so commitments appear both in your task list and inside the folder table.',
     pillar: 'tasks'
   },
+
+  TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE,
 
   // U
   USE_A_CUSTOM_ICON_GUIDE,
