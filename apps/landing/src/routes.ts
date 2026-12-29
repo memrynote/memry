@@ -181,6 +181,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/UseACustomIcon'), 'UseACustomIconPage')
   },
   {
+    path: '/features/find-text-in-the-current-note',
+    Component: lazyPage(
+      () => import('@/pages/FindTextInTheCurrentNote'),
+      'FindTextInTheCurrentNotePage'
+    )
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },

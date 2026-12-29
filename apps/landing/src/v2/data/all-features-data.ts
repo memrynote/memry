@@ -341,6 +341,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'workspace'
   },
   {
+    id: 'find-text-in-the-current-note',
+    title: 'Find text in the current note',
+    description: 'Highlight a word or phrase and jump between matches in the open desktop note.',
+    pillar: 'notes',
+    guide: '/features/find-text-in-the-current-note'
+  },
+  {
     id: 'folder-views',
     title: 'Folder views',
     description:
