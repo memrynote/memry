@@ -1,5 +1,13 @@
 import type { AllFeatureItem } from './all-features-data'
 
+export const ARCHIVE_A_CAPTURE_GUIDE: AllFeatureItem = {
+  id: 'archive-a-capture',
+  title: 'Archive a capture',
+  description: 'Remove a finished capture from the active Inbox without deleting it.',
+  pillar: 'inbox',
+  guide: '/features/archive-a-capture'
+}
+
 export const CAPTURE_IDEA_GUIDE: AllFeatureItem = {
   id: 'capture-an-idea-in-the-inbox',
   title: 'Capture an idea in the inbox',

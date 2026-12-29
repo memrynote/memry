@@ -153,6 +153,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/give-a-note-an-alias'
   },
+  inboxFeatures.ARCHIVE_A_CAPTURE_GUIDE,
   {
     id: 'arrange-blocks-in-columns',
     title: 'Arrange blocks in columns',
