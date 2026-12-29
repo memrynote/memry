@@ -19,6 +19,12 @@ export const noteGuideMeta = {
       'Create a note on Mac, Windows or Linux, choose its folder and find the Markdown file that memrynote saves on your computer.',
     path: '/features/create-a-note'
   },
+  turnCsvRowsIntoNotes: {
+    title: 'Turn CSV rows into notes — memrynote desktop guide',
+    description:
+      'Import a spreadsheet CSV on desktop, check which column names the notes, and find the other values as text properties.',
+    path: '/features/turn-csv-rows-into-notes'
+  },
   addACoverImage: {
     title: 'Add a cover image — memrynote desktop guide',
     description:

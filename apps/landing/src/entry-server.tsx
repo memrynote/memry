@@ -16,6 +16,7 @@ import { NoteWhiteboardPage } from '@/pages/NoteWhiteboard'
 import { EmbedViewInNotePage } from '@/pages/EmbedViewInNote'
 import { ChartAPropertyOverTimePage } from '@/pages/ChartAPropertyOverTime'
 import { CreateNotePage } from '@/pages/CreateNote'
+import { TurnCsvRowsIntoNotesPage } from '@/pages/TurnCsvRowsIntoNotes'
 import { SearchTheFullTextOfYourVaultPage } from '@/pages/SearchTheFullTextOfYourVault'
 import { NarrowSearchResultsWithFiltersPage } from '@/pages/NarrowSearchResultsWithFilters'
 import { CreateANoteTemplatePage } from '@/pages/CreateANoteTemplate'
@@ -215,6 +216,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/embed-a-view-in-a-note': () => <EmbedViewInNotePage />,
   '/features/chart-a-property-over-time': () => <ChartAPropertyOverTimePage />,
   '/features/create-a-note': () => <CreateNotePage />,
+  '/features/turn-csv-rows-into-notes': () => <TurnCsvRowsIntoNotesPage />,
   '/features/create-a-note-template': () => <CreateANoteTemplatePage />,
   '/features/use-variables-in-templates': () => <UseVariablesInTemplatesPage />,
   '/features/set-a-default-template-for-a-folder': () => <SetADefaultTemplateForAFolderPage />,

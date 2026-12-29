@@ -723,6 +723,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   canvasGuides.TURN_A_MIND_MAP_INTO_A_CANVAS_GUIDE,
   TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE,
+  {
+    id: 'turn-csv-rows-into-notes',
+    title: 'Turn CSV rows into notes',
+    description:
+      'Import a spreadsheet CSV on desktop and keep the other columns as note properties.',
+    pillar: 'notes',
+    guide: '/features/turn-csv-rows-into-notes'
+  },
 
   // U
   taskGuides.UPDATE_MULTIPLE_TASKS_AT_ONCE_GUIDE,
