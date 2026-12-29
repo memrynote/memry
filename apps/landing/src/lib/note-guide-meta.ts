@@ -74,6 +74,12 @@ export const noteGuideMeta = {
       'Add a typed field such as a copy count to a MemryNote desktop note, or reuse a property and its choices from your vault.',
     path: '/features/add-properties-to-a-note'
   },
+  createFolderView: {
+    title: 'Create a folder view — memrynote desktop guide',
+    description:
+      'Open a folder in its own desktop tab, create a saved view, and choose which note properties to show as columns.',
+    path: '/features/create-a-folder-view'
+  },
   defineFieldsForATag: {
     title: 'Define fields for a tag — memrynote desktop guide',
     description:

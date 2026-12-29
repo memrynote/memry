@@ -358,7 +358,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     title: 'Folder views',
     description:
       'Turn any folder or tag into a sortable, filterable table, list, gallery or chart over note properties.',
-    pillar: 'notes'
+    pillar: 'notes',
+    guide: '/features/create-a-folder-view'
   },
   {
     id: 'format-text-with-markdown-shortcuts',
