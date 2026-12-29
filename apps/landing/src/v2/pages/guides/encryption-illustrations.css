@@ -1,0 +1,124 @@
+.encryption-figure {
+  margin-block: 24px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--v2-paper-sunk);
+  color: var(--v2-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.encryption-figure figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 12px 16px 0;
+}
+
+.encryption-figure figcaption strong {
+  color: var(--v2-badge-warm-fg);
+}
+
+.encryption-scene {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.encryption-panel {
+  min-inline-size: 0;
+  border-radius: 8px;
+  background: var(--v2-sheet);
+}
+
+.encryption-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+  background: var(--v2-paper);
+  font-weight: 600;
+}
+
+.encryption-label svg,
+.encryption-arrow {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+  color: var(--v2-badge-warm-accent);
+}
+
+.encryption-panel-body {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+}
+
+.encryption-panel-title {
+  font-size: 23px;
+  line-height: 1.2;
+}
+
+.encryption-trail {
+  color: var(--v2-ink-soft);
+}
+
+.encryption-note-line {
+  padding: 4px 8px;
+  border-inline-start: 2px solid var(--v2-badge-warm-accent);
+  background: var(--v2-badge-warm-bg);
+}
+
+.encryption-panel pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.v2-guide .encryption-flow {
+  gap: 24px;
+  padding: 16px;
+  list-style: none;
+}
+
+.v2-guide .encryption-flow li {
+  position: relative;
+  margin: 0;
+  padding: 0;
+}
+
+.encryption-server .encryption-label {
+  background: var(--v2-badge-warm-bg);
+  color: var(--v2-badge-warm-fg);
+}
+
+.encryption-arrow {
+  position: absolute;
+  inset-block-start: -20px;
+  inset-inline-start: calc(50% - 8px);
+  transform: rotate(90deg);
+}
+
+@media (min-width: 680px) {
+  .encryption-local {
+    grid-template-columns: minmax(0, 6fr) minmax(0, 4fr);
+    align-items: center;
+  }
+
+  .v2-guide .encryption-flow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+
+  .encryption-arrow {
+    inset-block-start: calc(50% - 8px);
+    inset-inline-start: -20px;
+    transform: none;
+  }
+
+  .encryption-arrow:dir(rtl) {
+    transform: scaleX(-1);
+  }
+}
