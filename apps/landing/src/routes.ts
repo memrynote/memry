@@ -405,10 +405,24 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/Journal'), 'JournalFeaturePage')
   },
   {
+    path: '/features/choose-journal-templates-by-weekday',
+    Component: lazyPage(
+      () => import('@/pages/ChooseJournalTemplatesByWeekday'),
+      'ChooseJournalTemplatesByWeekdayPage'
+    )
+  },
+  {
     path: '/features/write-a-daily-journal-entry',
     Component: lazyPage(
       () => import('@/pages/WriteADailyJournalEntry'),
       'WriteADailyJournalEntryPage'
+    )
+  },
+  {
+    path: '/features/track-habits-with-journal-properties',
+    Component: lazyPage(
+      () => import('@/pages/TrackHabitsWithJournalProperties'),
+      'TrackHabitsWithJournalPropertiesPage'
     )
   },
   {

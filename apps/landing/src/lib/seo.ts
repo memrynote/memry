@@ -10,8 +10,8 @@ import {
 import { V2_FAQ_ITEMS } from '../v2/data/landing-v2-data'
 import { noteGuideMeta } from './note-guide-meta'
 import { inboxGuideMeta } from './inbox-guide-meta'
-import { taskGuideMeta } from './task-guide-meta'
 import { journalGuideMeta } from './journal-guide-meta'
+import { taskGuideMeta } from './task-guide-meta'
 
 export const BASE_URL = 'https://memrynote.com'
 export const SITE_NAME = 'memrynote'

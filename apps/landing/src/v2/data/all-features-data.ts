@@ -1,6 +1,10 @@
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import * as inboxFeatures from './inbox-features'
 import {
+  JOURNAL_TEMPLATES_GUIDE,
+  TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE
+} from './journal-guides'
+import {
   BROWSE_NOTES_IN_A_GALLERY_GUIDE,
   CREATE_A_NOTE_TEMPLATE_GUIDE,
   EDIT_MULTIPLE_NOTES_AT_ONCE_GUIDE,
@@ -472,13 +476,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // J
-  {
-    id: 'journal-templates',
-    title: 'Journal templates',
-    description:
-      'Start every morning page with your own reusable prompts and structured Markdown blocks.',
-    pillar: 'journal'
-  },
+  JOURNAL_TEMPLATES_GUIDE,
 
   // K
   {
@@ -730,6 +728,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/define-fields-for-a-tag'
   },
   taskGuides.TASK_NOTE_LINKING_GUIDE,
+  TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE,
 
   TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE,
 

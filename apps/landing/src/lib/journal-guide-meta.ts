@@ -1,4 +1,16 @@
 export const journalGuideMeta = {
+  chooseJournalTemplatesByWeekday: {
+    title: 'Choose journal templates by weekday — memrynote desktop guide',
+    description:
+      'Set a weekday template for new journal entries in memrynote, use a shared default on other days, and keep existing entries unchanged.',
+    path: '/features/choose-journal-templates-by-weekday'
+  },
+  trackHabitsWithJournalProperties: {
+    title: 'Track habits with journal properties — memrynote desktop guide',
+    description:
+      'Log a daily habit with a Journal checkbox, view its last 13 weeks, and reopen a recorded day in MemryNote for desktop.',
+    path: '/features/track-habits-with-journal-properties'
+  },
   revisitEntriesFromPreviousYears: {
     title: 'Revisit entries from previous years — memrynote desktop guide',
     description:
