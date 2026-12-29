@@ -1,4 +1,10 @@
 export const searchGuideMeta = {
+  downloadAdditionalOcrLanguages: {
+    title: 'Download additional OCR languages — memrynote desktop guide',
+    description:
+      'Add a text recognition language in desktop Settings, check the download, and search words in scanned PDFs and images.',
+    path: '/features/download-additional-ocr-languages'
+  },
   searchInsidePdfsAndImages: {
     title: 'Search inside PDFs and images — memrynote desktop guide',
     description:
