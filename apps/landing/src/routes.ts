@@ -416,6 +416,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/review-changes-to-a-task',
+    Component: lazyPage(() => import('@/pages/ReviewChangesToATask'), 'ReviewChangesToATaskPage')
+  },
+  {
     path: '/features/set-a-start-date-for-a-task',
     Component: lazyPage(() => import('@/pages/SetAStartDateForATask'), 'SetAStartDateForATaskPage')
   },
@@ -480,6 +484,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   {
     path: '/features/calendar',
     Component: lazyPage(() => import('@/pages/Calendar'), 'CalendarFeaturePage')
+  },
+  {
+    path: '/features/create-a-project',
+    Component: lazyPage(() => import('@/pages/CreateAProject'), 'CreateAProjectPage')
   },
   {
     path: '/features/ai-agent',

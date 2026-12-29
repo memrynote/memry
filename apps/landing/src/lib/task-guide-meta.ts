@@ -41,6 +41,12 @@ export const taskGuideMeta = {
       'Attach a note to an existing task in MemryNote on desktop and reopen the same task from the note. Use a task block to create new work in the note instead.',
     path: '/features/link-a-task-to-a-note'
   },
+  reviewChangesToATask: {
+    title: 'Review changes to a task — memrynote desktop guide',
+    description:
+      'Open Activity in desktop Tasks, compare previous and new values, and filter a task’s timeline by change type.',
+    path: '/features/review-changes-to-a-task'
+  },
   switchBetweenListAndKanbanViews: {
     title: 'Switch between list and Kanban views — memrynote desktop guide',
     description:
@@ -52,6 +58,12 @@ export const taskGuideMeta = {
     description:
       'Choose when to start a task in MemryNote on desktop and see it in Today without moving its deadline.',
     path: '/features/set-a-start-date-for-a-task'
+  },
+  createAProject: {
+    title: 'Create a project — memrynote desktop guide',
+    description:
+      'Create a project in the MemryNote desktop sidebar, set its statuses, and add the first task in the project hub.',
+    path: '/features/create-a-project'
   },
   setTaskDatesWithNaturalLanguage: {
     title: 'Set task dates with natural language — memrynote desktop guide',

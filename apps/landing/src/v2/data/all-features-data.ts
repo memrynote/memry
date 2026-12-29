@@ -618,8 +618,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'projects-hub',
     title: 'Projects hub',
     description:
-      'Keep one project’s tasks, notes, files, events and progress bar together under a single tab.',
-    pillar: 'tasks'
+      'Create a project and keep its tasks, notes, files, events and progress together in one tab.',
+    pillar: 'tasks',
+    guide: '/features/create-a-project'
   },
   {
     id: 'properties',
@@ -676,6 +677,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'privacy'
   },
   inboxFeatures.REMINDERS_SNOOZE,
+  taskGuides.REVIEW_CHANGES_TO_A_TASK_GUIDE,
 
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,

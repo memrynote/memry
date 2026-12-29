@@ -72,6 +72,7 @@ import { ScheduleInboxReviewReminderPage } from '@/pages/ScheduleInboxReviewRemi
 import { JournalFeaturePage } from '@/pages/Journal'
 import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAndKanbanViews'
 import { TasksFeaturePage } from '@/pages/Tasks'
+import { ReviewChangesToATaskPage } from '@/pages/ReviewChangesToATask'
 import { SetAStartDateForATaskPage } from '@/pages/SetAStartDateForATask'
 import { SetTaskDatesWithNaturalLanguagePage } from '@/pages/SetTaskDatesWithNaturalLanguage'
 import { LinkATaskToACanvasPage } from '@/pages/LinkATaskToACanvas'
@@ -84,6 +85,7 @@ import { SetUpARecurringTaskPage } from '@/pages/SetUpARecurringTask'
 import { UpdateMultipleTasksAtOncePage } from '@/pages/UpdateMultipleTasksAtOnce'
 import { CustomizeProjectStatusesPage } from '@/pages/CustomizeProjectStatuses'
 import { CalendarFeaturePage } from '@/pages/Calendar'
+import { CreateAProjectPage } from '@/pages/CreateAProject'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
 import { WebClipperFeaturePage } from '@/pages/WebClipper'
 import { DownloadPage } from '@/pages/Download'
@@ -226,6 +228,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/journal': () => <JournalFeaturePage />,
   '/features/switch-between-list-and-kanban-views': () => <SwitchBetweenListAndKanbanViewsPage />,
   '/features/tasks': () => <TasksFeaturePage />,
+  '/features/review-changes-to-a-task': () => <ReviewChangesToATaskPage />,
   '/features/set-a-start-date-for-a-task': () => <SetAStartDateForATaskPage />,
   '/features/set-task-dates-with-natural-language': () => <SetTaskDatesWithNaturalLanguagePage />,
   '/features/link-a-task-to-a-canvas': () => <LinkATaskToACanvasPage />,
@@ -238,6 +241,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/update-multiple-tasks-at-once': () => <UpdateMultipleTasksAtOncePage />,
   '/features/customize-project-statuses': () => <CustomizeProjectStatusesPage />,
   '/features/calendar': () => <CalendarFeaturePage />,
+  '/features/create-a-project': () => <CreateAProjectPage />,
   '/features/ai-agent': () => <AIAgentFeaturePage />,
   '/features/web-clipper': () => <WebClipperFeaturePage />,
   '/download': () => <DownloadPage />,
