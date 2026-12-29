@@ -1,7 +1,7 @@
 import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
-import { NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE } from './search-guides'
+import { NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE, SEARCH_BY_MEANING_GUIDE } from './search-guides'
 import {
   BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
   OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE
@@ -556,6 +556,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // N
   NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
+  SEARCH_BY_MEANING_GUIDE,
   NESTED_FOLDERS_GUIDE,
 
   // O

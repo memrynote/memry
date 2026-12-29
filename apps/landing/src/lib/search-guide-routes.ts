@@ -1,0 +1,22 @@
+import { lazyPage } from '@/lib/lazy-page'
+
+export const searchGuideRoutes = [
+  {
+    path: '/features/search-the-full-text-of-your-vault',
+    Component: lazyPage(
+      () => import('@/pages/SearchTheFullTextOfYourVault'),
+      'SearchTheFullTextOfYourVaultPage'
+    )
+  },
+  {
+    path: '/features/narrow-search-results-with-filters',
+    Component: lazyPage(
+      () => import('@/pages/NarrowSearchResultsWithFilters'),
+      'NarrowSearchResultsWithFiltersPage'
+    )
+  },
+  {
+    path: '/features/search-by-meaning',
+    Component: lazyPage(() => import('@/pages/SearchByMeaning'), 'SearchByMeaningPage')
+  }
+]

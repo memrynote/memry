@@ -7,3 +7,11 @@ export const NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE = {
   pillar: 'workspace',
   guide: '/features/narrow-search-results-with-filters'
 } satisfies AllFeatureItem
+
+export const SEARCH_BY_MEANING_GUIDE = {
+  id: 'search-by-meaning',
+  title: 'Search by meaning',
+  description: 'Find notes by meaning, even when you don’t remember the exact words.',
+  pillar: 'workspace',
+  guide: '/features/search-by-meaning'
+} satisfies AllFeatureItem
