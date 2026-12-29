@@ -69,23 +69,31 @@ const sections = [
           lines, even if you don’t edit it. MemryNote keeps a supported due date on the task, but
           Obsidian no longer finds that date on the rewritten line.
         </p>
+        <p>
+          <strong>Already opened this vault in MemryNote?</strong> Check the original folder before
+          selecting it. If it contains <code>.memry</code>, MemryNote skips the copy prompt. Copy
+          only the Markdown notes and their attachments into a new, disposable folder, keeping their
+          relative paths.{' '}
+          <strong>
+            Do not copy <code>.memry</code>.
+          </strong>{' '}
+          It can carry the original vault’s identity into the duplicate. Choose{' '}
+          <strong>Open folder as vault</strong> and select only the new folder.
+        </p>
         <ol>
           <li>
-            In the vault picker or the current vault’s sidebar menu, choose{' '}
-            <strong>Open folder as vault</strong> and select the Obsidian vault folder.
+            If the original has no <code>.memry</code> folder, choose{' '}
+            <strong>Open folder as vault</strong> from the vault picker or the current vault’s
+            sidebar menu and select the Obsidian vault folder.
           </li>
           <li>
             At <strong>Open a copy of this Obsidian vault?</strong>, choose{' '}
             <strong>Create copy</strong>, or <strong>Open copy</strong> if one already exists.
             MemryNote opens a separate vault, typically named <code>&lt;vault&gt;-memrynote</code>{' '}
-            beside the original. Changes in one folder don’t carry over to the other.
-          </li>
-          <li>
-            Confirm you’re in the copy before opening a note. If you’re unsure at the prompt, choose{' '}
-            <strong>Cancel</strong>. If the original already has a <code>.memry</code> folder,
-            MemryNote skips the prompt. Leave its notes unopened and make a separate copy first.
+            beside the original. If you’re unsure at the prompt, choose <strong>Cancel</strong>.
           </li>
         </ol>
+        <p>Confirm you’re in the copy before opening any notes.</p>
       </div>
     )
   },
