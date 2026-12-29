@@ -3,6 +3,7 @@ import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
+import { workspaceGuideRoutes } from '@/lib/workspace-guide-routes'
 import { Home } from '@/pages/Home'
 // Prerender links boot styles before the browser positions deep links to guide sections.
 import '@/v2/pages/guides/guide.css'
@@ -309,45 +310,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/create-a-folder-view',
     Component: lazyPage(() => import('@/pages/CreateFolderView'), 'CreateFolderViewPage')
   },
-  {
-    path: '/features/create-a-local-markdown-vault',
-    Component: lazyPage(
-      () => import('@/pages/CreateLocalMarkdownVault'),
-      'CreateLocalMarkdownVaultPage'
-    )
-  },
-  {
-    path: '/features/open-an-existing-folder-as-a-vault',
-    Component: lazyPage(
-      () => import('@/pages/OpenAnExistingFolderAsAVault'),
-      'OpenAnExistingFolderAsAVaultPage'
-    )
-  },
-  {
-    path: '/features/customize-your-home-dashboard',
-    Component: lazyPage(
-      () => import('@/pages/CustomizeYourHomeDashboard'),
-      'CustomizeYourHomeDashboardPage'
-    )
-  },
-  {
-    path: '/features/bookmark-frequently-used-items',
-    Component: lazyPage(
-      () => import('@/pages/BookmarkFrequentlyUsedItems'),
-      'BookmarkFrequentlyUsedItemsPage'
-    )
-  },
-  {
-    path: '/features/manage-and-pin-tabs',
-    Component: lazyPage(() => import('@/pages/ManageAndPinTabs'), 'ManageAndPinTabsPage')
-  },
-  {
-    path: '/features/run-a-command-from-the-palette',
-    Component: lazyPage(
-      () => import('@/pages/RunACommandFromThePalette'),
-      'RunACommandFromThePalettePage'
-    )
-  },
+  ...workspaceGuideRoutes,
   {
     path: '/features/group-notes-by-property',
     Component: lazyPage(() => import('@/pages/GroupNotesByProperty'), 'GroupNotesByPropertyPage')

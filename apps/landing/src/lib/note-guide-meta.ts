@@ -98,6 +98,12 @@ export const noteGuideMeta = {
       'Open a folder in its own desktop tab, create a saved view, and choose which note properties to show as columns.',
     path: '/features/create-a-folder-view'
   },
+  turnOptionalFeaturesOnOrOff: {
+    title: 'Turn optional features on or off — memrynote desktop guide',
+    description:
+      'Use Settings → Modules to hide Tasks from the desktop rail and bring it back without deleting tasks from your vault.',
+    path: '/features/turn-optional-features-on-or-off'
+  },
   customizeYourHomeDashboard: {
     title: 'Customize your home dashboard — memrynote desktop guide',
     description:
