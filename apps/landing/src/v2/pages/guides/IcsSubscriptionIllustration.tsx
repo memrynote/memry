@@ -55,7 +55,9 @@ export function IcsSubscriptionIllustration({ frame }: { frame: keyof typeof fra
                   </p>
                   <div className="ics-subscription-field-row">
                     <code className="ics-subscription-url">
-                      https://sessions.example.invalid/night-bus.ics
+                      https://example.invalid
+                      <wbr />
+                      /night-bus.ics
                     </code>
                     <span className="ics-subscription-control">Subscribe</span>
                   </div>
