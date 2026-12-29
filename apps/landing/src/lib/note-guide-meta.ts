@@ -43,5 +43,11 @@ export const noteGuideMeta = {
     description:
       'Preview an earlier note version in MemryNote on desktop, restore its text, and find out what to do if local history is missing.',
     path: '/features/restore-an-earlier-version-of-a-note'
+  },
+  exportANoteToPdf: {
+    title: 'Export a note to PDF — memrynote desktop guide',
+    description:
+      'Save one desktop note as a PDF, choose the paper size and what to include, and check the file before sharing.',
+    path: '/features/export-a-note-to-pdf'
   }
 }
