@@ -401,6 +401,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/read-your-monthly-journal-heatmap',
+    Component: lazyPage(
+      () => import('@/pages/ReadYourMonthlyJournalHeatmap'),
+      'ReadYourMonthlyJournalHeatmapPage'
+    )
+  },
+  {
     path: '/features/journal',
     Component: lazyPage(() => import('@/pages/Journal'), 'JournalFeaturePage')
   },
@@ -423,6 +430,20 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(
       () => import('@/pages/TrackHabitsWithJournalProperties'),
       'TrackHabitsWithJournalPropertiesPage'
+    )
+  },
+  {
+    path: '/features/revisit-entries-from-previous-years',
+    Component: lazyPage(
+      () => import('@/pages/RevisitEntriesFromPreviousYears'),
+      'RevisitEntriesFromPreviousYearsPage'
+    )
+  },
+  {
+    path: '/features/move-a-block-to-another-journal-day',
+    Component: lazyPage(
+      () => import('@/pages/MoveABlockToAnotherJournalDay'),
+      'MoveABlockToAnotherJournalDayPage'
     )
   },
   {
@@ -520,6 +541,42 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   {
     path: '/features/calendar',
     Component: lazyPage(() => import('@/pages/Calendar'), 'CalendarFeaturePage')
+  },
+  {
+    path: '/features/plan-your-day-in-the-day-panel',
+    Component: lazyPage(
+      () => import('@/pages/PlanYourDayInTheDayPanel'),
+      'PlanYourDayInTheDayPanelPage'
+    )
+  },
+  {
+    path: '/features/switch-calendar-views',
+    Component: lazyPage(() => import('@/pages/SwitchCalendarViews'), 'SwitchCalendarViewsPage')
+  },
+  {
+    path: '/features/create-a-calendar-event',
+    Component: lazyPage(() => import('@/pages/CreateACalendarEvent'), 'CreateACalendarEventPage')
+  },
+  {
+    path: '/features/reschedule-a-calendar-event',
+    Component: lazyPage(
+      () => import('@/pages/RescheduleACalendarEvent'),
+      'RescheduleACalendarEventPage'
+    )
+  },
+  {
+    path: '/features/schedule-a-task-on-the-calendar',
+    Component: lazyPage(
+      () => import('@/pages/ScheduleATaskOnTheCalendar'),
+      'ScheduleATaskOnTheCalendarPage'
+    )
+  },
+  {
+    path: '/features/show-dated-notes-on-the-calendar',
+    Component: lazyPage(
+      () => import('@/pages/ShowDatedNotesOnTheCalendar'),
+      'ShowDatedNotesOnTheCalendarPage'
+    )
   },
   {
     path: '/features/create-a-project',
