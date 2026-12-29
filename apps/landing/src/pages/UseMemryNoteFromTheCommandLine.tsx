@@ -31,8 +31,9 @@ const sections = [
         </p>
         <ol>
           <li>
-            Open your vault in MemryNote and go to{' '}
-            <strong>Settings → AI &amp; Agents → Connect</strong>.
+            Open your vault in MemryNote and go to <strong>Settings → AI &amp; Agents</strong>. The{' '}
+            <strong>Connect</strong> tab only appears when <strong>Enable AI Features</strong> is
+            on. Turn it on if needed, then open <strong>Connect</strong>.
           </li>
           <li>
             Under <strong>Command Line</strong>, turn on <strong>memrynote command</strong>.
@@ -45,7 +46,8 @@ const sections = [
         </ol>
         <p>
           If the terminal can’t find <code>memrynote</code>, check that{' '}
-          <strong>memrynote command</strong> is still on and reopen the terminal.
+          <strong>memrynote command</strong> is on. If the setting shows a <code>PATH</code>{' '}
+          warning, add the directory it lists to your <code>PATH</code>. Then reopen the terminal.
         </p>
       </>
     )
