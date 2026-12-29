@@ -55,6 +55,7 @@ import { FindAndRepairBrokenLinksPage } from '@/pages/FindAndRepairBrokenLinks'
 import { AddPropertiesToANotePage } from '@/pages/AddPropertiesToANote'
 import { CreateFolderViewPage } from '@/pages/CreateFolderView'
 import { CreateLocalMarkdownVaultPage } from '@/pages/CreateLocalMarkdownVault'
+import { OpenAnExistingFolderAsAVaultPage } from '@/pages/OpenAnExistingFolderAsAVault'
 import { GroupNotesByPropertyPage } from '@/pages/GroupNotesByProperty'
 import { FilterNotesAndSaveAViewPage } from '@/pages/FilterNotesAndSaveAView'
 import { BrowseNotesInAGalleryPage } from '@/pages/BrowseNotesInAGallery'
@@ -237,6 +238,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/add-properties-to-a-note': () => <AddPropertiesToANotePage />,
   '/features/create-a-folder-view': () => <CreateFolderViewPage />,
   '/features/create-a-local-markdown-vault': () => <CreateLocalMarkdownVaultPage />,
+  '/features/open-an-existing-folder-as-a-vault': () => <OpenAnExistingFolderAsAVaultPage />,
   '/features/group-notes-by-property': () => <GroupNotesByPropertyPage />,
   '/features/filter-notes-and-save-a-view': () => <FilterNotesAndSaveAViewPage />,
   '/features/browse-notes-in-a-gallery': () => <BrowseNotesInAGalleryPage />,

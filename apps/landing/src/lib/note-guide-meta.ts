@@ -7,6 +7,12 @@ export const noteGuideMeta = {
       'Set up MemryNote without an account, choose where your new vault lives, and find your first Markdown note on disk.',
     path: '/features/create-a-local-markdown-vault'
   },
+  openAnExistingFolderAsAVault: {
+    title: 'Open an existing folder as a vault — memrynote desktop guide',
+    description:
+      'Open a folder you already use for Markdown notes and find those files in MemryNote without starting a blank vault.',
+    path: '/features/open-an-existing-folder-as-a-vault'
+  },
   createNote: {
     title: 'Create a note — memrynote desktop guide',
     description:

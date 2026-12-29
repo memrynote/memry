@@ -326,6 +326,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/open-an-existing-folder-as-a-vault',
+    Component: lazyPage(
+      () => import('@/pages/OpenAnExistingFolderAsAVault'),
+      'OpenAnExistingFolderAsAVaultPage'
+    )
+  },
+  {
     path: '/features/group-notes-by-property',
     Component: lazyPage(() => import('@/pages/GroupNotesByProperty'), 'GroupNotesByPropertyPage')
   },
