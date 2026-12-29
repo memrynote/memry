@@ -34,5 +34,11 @@ export const taskGuideMeta = {
     description:
       'Type @tomorrow or add a due time in desktop Tasks. Check the date before saving and see it in the saved task.',
     path: '/features/set-task-dates-with-natural-language'
+  },
+  switchBetweenListAndKanbanViews: {
+    title: 'Switch between list and Kanban views — memrynote desktop guide',
+    description:
+      'Switch Tasks between list rows and Kanban cards on desktop. Choose how to group each view and know what changes when you move a card.',
+    path: '/features/switch-between-list-and-kanban-views'
   }
 }

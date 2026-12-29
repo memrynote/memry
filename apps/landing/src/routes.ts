@@ -442,6 +442,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/switch-between-list-and-kanban-views',
+    Component: lazyPage(
+      () => import('@/pages/SwitchBetweenListAndKanbanViews'),
+      'SwitchBetweenListAndKanbanViewsPage'
+    )
+  },
+  {
     path: '/features/calendar',
     Component: lazyPage(() => import('@/pages/Calendar'), 'CalendarFeaturePage')
   },
