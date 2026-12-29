@@ -19,6 +19,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use memry_core::api::auth::{AuthSession, DeviceDescriptor};
 use memry_core::api::vault::Vault;
+use memry_core::crdt::body_edit::BlockEdit;
 use memry_core::domain::notes;
 use memry_core::protocol::auth::DevicePlatform;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
@@ -309,6 +310,56 @@ fn attachment_of(conn: &rusqlite::Connection) -> String {
         |row| row.get(0),
     )
     .unwrap()
+}
+
+async fn push_pair(server: &Server, body: &str, bytes: &[u8]) -> (String, String) {
+    let a = Device::new(server, 0);
+    a.core.bind_server_vault(VAULT_ID).unwrap();
+    let writer = a.core.notes_writer(a.store.clone()).unwrap();
+    let id = writer
+        .create_with("Letter", Some(FOLDER), &[], None, None)
+        .unwrap();
+    let paragraph = BlockEdit::InsertParagraph {
+        after_block_id: None,
+        new_block_id: "letter".into(),
+        text: body.into(),
+    };
+    assert!(writer.edit_block(id.clone(), paragraph).unwrap());
+    let attachment = a_creates_a_pdf_note(&a, bytes).await;
+    (id, attachment)
+}
+
+async fn verify_fresh_pull(server: &Server, id: &str, body: &str, bytes: &[u8]) {
+    let b = Fresh::new(server, &[]).await;
+    assert!(b.core().note_files().by_id(id).unwrap().is_none());
+    assert!(!b.env.vault.join(FILE).exists());
+    let report = b.pass().await;
+    assert!(
+        report.error().is_none() && !report.pull.refused && report.pull.applied >= 2,
+        "B: {report:?}"
+    );
+    assert_eq!(b.env.body(id), body);
+    b.until_holds(FILE, bytes).await;
+    assert!(b.env.tier.flush(super::vault_env::WAIT));
+    assert_eq!(b.env.read("Scans/Letter.md"), body);
+    eprintln!(
+        "Fresh receiver matched note body and {} file bytes",
+        bytes.len()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires Docker and the portable sync fixture"]
+async fn portable_sync_survives_container_recreation() {
+    let mut server = Server::launch("scripts/portable/serve.ts");
+    let body = "A paragraph from the sender";
+    let bytes = content(MIB, 97);
+    let (id, _) = push_pair(&server, body, &bytes).await;
+    verify_fresh_pull(&server, &id, body, &bytes).await;
+
+    let reply = server.command("recreate");
+    server.url = reply["harnessUrl"].as_str().expect("new container").into();
+    verify_fresh_pull(&server, &id, body, &bytes).await;
 }
 
 /// A PDF note A created reaches a fresh B: B names its file `Scans/Scan.pdf`, records the row,

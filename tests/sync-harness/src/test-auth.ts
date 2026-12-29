@@ -1,14 +1,25 @@
 import { base64_variants, to_base64 } from 'libsodium-wrappers-sumo'
-import type { SimulatedServer } from './simulated-server.js'
 import type { DeviceIdentity } from './types.js'
 import { generateSigningKeypair, generateVaultKey, initCrypto } from './crypto.js'
 
+interface FixtureServer {
+  getD1(): Promise<{
+    prepare(sql: string): {
+      bind(...values: (string | number)[]): {
+        first(): Promise<unknown>
+        run(): Promise<unknown>
+      }
+    }
+  }>
+  createAccessToken(userId: string, deviceId: string): Promise<string>
+}
+
 /**
- * Creates a user + device directly in D1, bypassing OTP/email flow.
+ * Creates a user + device directly in the fixture database, bypassing OTP/email flow.
  * Returns a DeviceIdentity ready for push/pull operations.
  */
 export async function createTestDevice(
-  server: SimulatedServer,
+  server: FixtureServer,
   opts: {
     userId?: string
     deviceName?: string
