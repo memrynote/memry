@@ -23,6 +23,12 @@ export const taskGuideMeta = {
       'Use /task in a desktop note, find the new task in Tasks, and return to the source note from its details.',
     path: '/features/create-a-task-inside-a-note'
   },
+  createATaskWithQuickAdd: {
+    title: 'Create a task with Quick Add — memrynote desktop guide',
+    description:
+      'Use the Quick Add field in desktop Tasks to set a task’s title, due date, priority, and tag on one line.',
+    path: '/features/create-a-task-with-quick-add'
+  },
   customizeProjectStatuses: {
     title: 'Customize project statuses — memrynote desktop guide',
     description:

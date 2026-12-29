@@ -508,6 +508,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/Tasks'), 'TasksFeaturePage')
   },
   {
+    path: '/features/create-a-task-with-quick-add',
+    Component: lazyPage(
+      () => import('@/pages/CreateTaskWithQuickAdd'),
+      'CreateTaskWithQuickAddPage'
+    )
+  },
+  {
     path: '/features/switch-between-list-and-kanban-views',
     Component: lazyPage(
       () => import('@/pages/SwitchBetweenListAndKanbanViews'),

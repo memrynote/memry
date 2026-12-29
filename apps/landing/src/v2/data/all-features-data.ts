@@ -625,13 +625,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // Q
-  {
-    id: 'quick-add-task-parser',
-    title: 'Quick-add task parser',
-    description:
-      'Type @tomorrow !high +Lisbon every week and watch dates, priority, project and recurrence parse inline.',
-    pillar: 'tasks'
-  },
+  taskGuides.QUICK_ADD_TASK_GUIDE,
 
   // R
   {

@@ -92,6 +92,7 @@ import { RevisitEntriesFromPreviousYearsPage } from '@/pages/RevisitEntriesFromP
 import { MoveABlockToAnotherJournalDayPage } from '@/pages/MoveABlockToAnotherJournalDay'
 import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAndKanbanViews'
 import { TasksFeaturePage } from '@/pages/Tasks'
+import { CreateTaskWithQuickAddPage } from '@/pages/CreateTaskWithQuickAdd'
 import { ReviewChangesToATaskPage } from '@/pages/ReviewChangesToATask'
 import { SetAStartDateForATaskPage } from '@/pages/SetAStartDateForATask'
 import { SetTaskDatesWithNaturalLanguagePage } from '@/pages/SetTaskDatesWithNaturalLanguage'
@@ -286,6 +287,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/move-a-block-to-another-journal-day': () => <MoveABlockToAnotherJournalDayPage />,
   '/features/switch-between-list-and-kanban-views': () => <SwitchBetweenListAndKanbanViewsPage />,
   '/features/tasks': () => <TasksFeaturePage />,
+  '/features/create-a-task-with-quick-add': () => <CreateTaskWithQuickAddPage />,
   '/features/review-changes-to-a-task': () => <ReviewChangesToATaskPage />,
   '/features/set-a-start-date-for-a-task': () => <SetAStartDateForATaskPage />,
   '/features/set-task-dates-with-natural-language': () => <SetTaskDatesWithNaturalLanguagePage />,
