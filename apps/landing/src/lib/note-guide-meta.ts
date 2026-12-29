@@ -1,6 +1,12 @@
 import { findTextInTheCurrentNoteMeta } from './find-text-in-the-current-note-meta'
 
 export const noteGuideMeta = {
+  createLocalMarkdownVault: {
+    title: 'Create a local Markdown vault — memrynote desktop guide',
+    description:
+      'Set up MemryNote without an account, choose where your new vault lives, and find your first Markdown note on disk.',
+    path: '/features/create-a-local-markdown-vault'
+  },
   createNote: {
     title: 'Create a note — memrynote desktop guide',
     description:
