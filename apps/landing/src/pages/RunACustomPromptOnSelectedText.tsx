@@ -14,13 +14,19 @@ const sections = [
     id: 'before-you-start',
     title: 'Before you start',
     content: (
-      <p>
-        In MemryNote on desktop, open <strong>Settings → AI &amp; Agents</strong> and turn on{' '}
-        <strong>Enable AI Features</strong>. Under <strong>Models → Inline editing</strong>, turn on{' '}
-        <strong>Enabled</strong> and configure a working provider and model. Inline AI sends the
-        request to the provider you choose. Use a model running on your computer if you want the
-        request to stay there.
-      </p>
+      <>
+        <p>
+          In MemryNote on desktop, open <strong>Settings → AI &amp; Agents</strong> and turn on{' '}
+          <strong>Enable AI Features</strong>. Under <strong>Models → Inline editing</strong>, turn
+          on <strong>Enabled</strong> and configure a working provider and model.
+        </p>
+        <p className="mt-4">
+          Your selection is the text you want to edit. When you submit, the request includes your
+          instruction and the full note as context, not just the selection. A remote provider
+          receives both. To keep the request on your device, choose a provider and model that run
+          entirely on your computer.
+        </p>
+      </>
     )
   },
   {
@@ -34,7 +40,7 @@ const sections = [
             <strong>Checkout review</strong>, that’s the sentence about retrying a failed payment.
           </li>
           <li>
-            Choose <strong>AI</strong> in the selection toolbar, or press <kbd>Cmd</kbd> +{' '}
+            Choose <strong>Edit with AI</strong> in the selection toolbar, or press <kbd>Cmd</kbd> +{' '}
             <kbd>J</kbd> on Mac or <kbd>Ctrl</kbd> + <kbd>J</kbd> on Windows and Linux.
           </li>
           <li>
