@@ -1,5 +1,4 @@
 import { Copy, Download, KeyRound } from 'lucide-react'
-import './recovery-phrase-illustration.css'
 
 const wordPositions = Array.from({ length: 24 }, (_, index) => index + 1)
 const requestedPositions = [4, 12, 21]

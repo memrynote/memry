@@ -4,6 +4,10 @@
 @import './google-calendar-illustration.css';
 @import './ics-subscription-illustration.css';
 @import './caldav-account-illustration.css';
+@import './arrange-cards-illustration.css';
+@import './file-search-illustration.css';
+@import './search-by-meaning-illustration.css';
+@import './recovery-phrase-illustration.css';
 
 .v2-guide {
   display: grid;
