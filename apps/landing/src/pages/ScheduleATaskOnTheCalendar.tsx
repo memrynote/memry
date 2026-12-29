@@ -28,7 +28,7 @@ const sections = [
           <li>
             Right-click <strong>Calendar</strong> in the left rail, choose{' '}
             <strong>Open to the Side</strong>, then select <strong>Week</strong> in Calendar. Go to
-            the week when the task is due.
+            the week where you want to place the task.
           </li>
         </ol>
         <p>You don’t need to connect another calendar to schedule a MemryNote task.</p>
