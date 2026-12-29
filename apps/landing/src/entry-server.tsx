@@ -23,6 +23,7 @@ import { ArrangeBlocksInColumnsPage } from '@/pages/ArrangeBlocksInColumns'
 import { WriteEquationsInLatexPage } from '@/pages/WriteEquationsInLatex'
 import { MoveBlocksWithinANotePage } from '@/pages/MoveBlocksWithinANote'
 import { CheckSpellingAndManageDictionaryEntriesPage } from '@/pages/CheckSpellingAndManageDictionaryEntries'
+import { PreviewWebLinkPage } from '@/pages/PreviewWebLink'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { JournalFeaturePage } from '@/pages/Journal'
@@ -119,6 +120,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/check-spelling-and-manage-dictionary-entries': () => (
     <CheckSpellingAndManageDictionaryEntriesPage />
   ),
+  '/features/preview-a-web-link': () => <PreviewWebLinkPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/journal': () => <JournalFeaturePage />,

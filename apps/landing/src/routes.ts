@@ -150,6 +150,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/preview-a-web-link',
+    Component: lazyPage(() => import('@/pages/PreviewWebLink'), 'PreviewWebLinkPage')
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },
