@@ -88,6 +88,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/narrow-search-results-with-filters',
+    Component: lazyPage(
+      () => import('@/pages/NarrowSearchResultsWithFilters'),
+      'NarrowSearchResultsWithFiltersPage'
+    )
+  },
+  {
     path: '/features/insert-blocks-with-slash-commands',
     Component: lazyPage(() => import('@/pages/SlashCommands'), 'SlashCommandsPage')
   },

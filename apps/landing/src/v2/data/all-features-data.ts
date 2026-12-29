@@ -1,6 +1,7 @@
 import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
+import { NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE } from './search-guides'
 import * as inboxFeatures from './inbox-features'
 import {
   JOURNAL_TEMPLATES_GUIDE,
@@ -552,6 +553,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // N
+  NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
   NESTED_FOLDERS_GUIDE,
 
   // O
