@@ -48,6 +48,7 @@ import { ExploreYourNotesInGraphViewPage } from '@/pages/ExploreYourNotesInGraph
 import { FindAndRepairBrokenLinksPage } from '@/pages/FindAndRepairBrokenLinks'
 import { AddPropertiesToANotePage } from '@/pages/AddPropertiesToANote'
 import { CreateFolderViewPage } from '@/pages/CreateFolderView'
+import { GroupNotesByPropertyPage } from '@/pages/GroupNotesByProperty'
 import { DefineFieldsForATagPage } from '@/pages/DefineFieldsForATag'
 import { OrganizeNotesWithTagsPage } from '@/pages/OrganizeNotesWithTags'
 import { NotesFeaturePage } from '@/pages/Notes'
@@ -174,6 +175,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/organize-notes-with-tags': () => <OrganizeNotesWithTagsPage />,
   '/features/add-properties-to-a-note': () => <AddPropertiesToANotePage />,
   '/features/create-a-folder-view': () => <CreateFolderViewPage />,
+  '/features/group-notes-by-property': () => <GroupNotesByPropertyPage />,
   '/features/define-fields-for-a-tag': () => <DefineFieldsForATagPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
