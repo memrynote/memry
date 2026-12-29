@@ -33,6 +33,14 @@ export const CREATE_A_TASK_INSIDE_A_NOTE_GUIDE: AllFeatureItem = {
   guide: '/features/create-a-task-inside-a-note'
 }
 
+export const QUICK_ADD_TASK_GUIDE: AllFeatureItem = {
+  id: 'quick-add-task-parser',
+  title: 'Quick-add task parser',
+  description: 'Create a task with Quick Add. Set its date, priority, and tag in one line.',
+  pillar: 'tasks',
+  guide: '/features/create-a-task-with-quick-add'
+}
+
 export const CUSTOMIZE_PROJECT_STATUSES_GUIDE: AllFeatureItem = {
   id: 'customize-project-statuses',
   title: 'Customize project statuses',

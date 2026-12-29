@@ -164,6 +164,11 @@ describe('all-features A-Z catalog invariants', () => {
       assert.equal(matches[0]?.guide, path)
     }
 
+    for (const query of ['quick-add task parser', 'create a task with quick add']) {
+      const matches = filterFeatures(ALL_FEATURES, { pillar: 'tasks', query })
+      assert.equal(matches[0]?.guide, '/features/create-a-task-with-quick-add')
+    }
+
     const taskGuideMatches = filterFeatures(ALL_FEATURES, {
       pillar: 'tasks',
       query: 'create a task inside a note'
