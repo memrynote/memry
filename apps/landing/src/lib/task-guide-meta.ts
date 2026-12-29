@@ -47,6 +47,12 @@ export const taskGuideMeta = {
       'Attach a note to an existing task in MemryNote on desktop and reopen the same task from the note. Use a task block to create new work in the note instead.',
     path: '/features/link-a-task-to-a-note'
   },
+  reviewAProjectInTheProjectHub: {
+    title: 'Review a project in the project hub — memrynote desktop guide',
+    description:
+      'Review linked notes, open tasks and deadlines in a desktop project, then use Show done to check completed work.',
+    path: '/features/review-a-project-in-the-project-hub'
+  },
   reviewChangesToATask: {
     title: 'Review changes to a task — memrynote desktop guide',
     description:
