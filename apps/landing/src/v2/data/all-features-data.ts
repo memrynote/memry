@@ -318,7 +318,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'display-density-themes',
     title: 'Display density & themes',
     description:
-      'Change the theme and color mode on desktop: try Warm in Light mode or follow your system appearance.',
+      'Change the theme and color mode on desktop. This guide does not cover accent tint, font family, or row density.',
     pillar: 'workspace',
     guide: '/features/change-the-theme-and-color-mode'
   },
