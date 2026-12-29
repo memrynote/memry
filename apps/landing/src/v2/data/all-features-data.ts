@@ -1,5 +1,5 @@
 import { FIND_NOTE_GUIDES } from './find-note-guides'
-import { CAPTURE_IDEA_GUIDE, INBOX_TRIAGE, SAVE_READABLE_ARTICLE_GUIDE } from './inbox-features'
+import * as inboxFeatures from './inbox-features'
 import {
   BROWSE_NOTES_IN_A_GALLERY_GUIDE,
   CREATE_A_NOTE_TEMPLATE_GUIDE,
@@ -231,7 +231,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'canvas',
     tag: 'Opt-in'
   },
-  CAPTURE_IDEA_GUIDE,
+  inboxFeatures.CAPTURE_IDEA_GUIDE,
   {
     id: 'chart-blocks',
     title: 'Chart blocks',
@@ -443,7 +443,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'privacy',
     tag: '17 formats'
   },
-  INBOX_TRIAGE,
+  inboxFeatures.INBOX_TRIAGE,
   {
     id: 'inline-ai-menu',
     title: 'Inline AI menu',
@@ -611,6 +611,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/preview-a-web-link'
   },
+  inboxFeatures.PROCESS_MULTIPLE_CAPTURES_GUIDE,
   {
     id: 'projects-hub',
     title: 'Projects hub',
@@ -681,7 +682,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // S
-  SAVE_READABLE_ARTICLE_GUIDE,
+  inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,
   {
     id: 'saved-filter-presets',
     title: 'Saved filter presets',

@@ -16,6 +16,14 @@ export const SAVE_READABLE_ARTICLE_GUIDE: AllFeatureItem = {
   guide: '/features/save-a-readable-copy-of-an-article'
 }
 
+export const PROCESS_MULTIPLE_CAPTURES_GUIDE: AllFeatureItem = {
+  id: 'process-multiple-captures-together',
+  title: 'Process multiple captures together',
+  description: 'Select several inbox captures and tag, snooze, archive, or file them together.',
+  pillar: 'inbox',
+  guide: '/features/process-multiple-captures-together'
+}
+
 export const INBOX_TRIAGE: AllFeatureItem = {
   id: 'inbox-triage',
   title: 'Inbox triage',

@@ -372,6 +372,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/ProcessInboxItem'), 'ProcessInboxItemPage')
   },
   {
+    path: '/features/process-multiple-captures-together',
+    Component: lazyPage(
+      () => import('@/pages/ProcessMultipleCapturesTogether'),
+      'ProcessMultipleCapturesTogetherPage'
+    )
+  },
+  {
     path: '/features/journal',
     Component: lazyPage(() => import('@/pages/Journal'), 'JournalFeaturePage')
   },

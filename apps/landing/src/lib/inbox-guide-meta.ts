@@ -16,5 +16,11 @@ export const inboxGuideMeta = {
     description:
       'Open an inbox capture on desktop, file it in a folder, and find it again from a related note. Learn when to convert, archive, or snooze instead.',
     path: '/features/process-an-inbox-item'
+  },
+  processMultipleCapturesTogether: {
+    title: 'Process multiple captures together — memrynote desktop guide',
+    description:
+      'Select the right captures in the desktop Inbox, then tag, snooze, archive, or file them together.',
+    path: '/features/process-multiple-captures-together'
   }
 }
