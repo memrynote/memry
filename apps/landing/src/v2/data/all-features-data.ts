@@ -689,6 +689,15 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'tasks'
   },
 
+  // U
+  {
+    id: 'use-a-custom-icon',
+    title: 'Use a custom icon',
+    description: 'Turn your own image into a note or folder icon and reuse it from your library.',
+    pillar: 'notes',
+    guide: '/features/use-a-custom-icon'
+  },
+
   // V
   {
     id: 'version-history',

@@ -179,6 +179,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Upload a picture above a desktop note’s title, adjust the crop, and save the part you want to keep in view.',
     path: '/features/add-a-cover-image'
   },
+  useACustomIcon: {
+    title: 'Use a custom icon — memrynote desktop guide',
+    description:
+      'Upload an image, apply it to a desktop note or folder, and reuse it from your custom icon library.',
+    path: '/features/use-a-custom-icon'
+  },
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',
     description:
