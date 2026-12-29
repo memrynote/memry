@@ -613,6 +613,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // R
   {
+    id: 'read-a-note-at-different-levels-of-detail',
+    title: 'Read a note at different levels of detail',
+    description: 'Skim a long desktop note in Brief, then open just the paragraph you need.',
+    pillar: 'notes',
+    guide: '/features/read-a-note-at-different-levels-of-detail'
+  },
+  {
     id: 'read-a-pdf-inside-a-note',
     title: 'Read a PDF inside a note',
     description: 'Show the pages of a PDF attachment inline, or switch back to a file link.',
