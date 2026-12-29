@@ -6,7 +6,6 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 
-use memry_core::crdt::body_edit::BlockEdit;
 use memry_core::sync::attachments::store::{files as attachments, upload_queue};
 use memry_core::sync::driver::{ApplyObserver, AttachmentDownload};
 use memry_core::sync::state::SyncState;
@@ -21,11 +20,11 @@ use rusqlite::trace::{TraceEvent, TraceEventCodes};
 use tokio::sync::{Notify, Semaphore};
 use tokio::time::timeout;
 
-use super::{FILE, FOLDER, Fresh, PassTrigger, a_creates_a_pdf_note, files_under};
+use super::{FILE, Fresh, PassTrigger, files_under, push_pair};
+use crate::Server;
 use crate::device_key::without_device_key;
 use crate::replace::NOTE;
 use crate::vault_env::{WAIT, env, indexed};
-use crate::{Device, Server, VAULT_ID};
 
 const LOCAL: &str = "Local.md";
 const MARKDOWN: &str = "Scans/Letter.md";
@@ -136,19 +135,7 @@ async fn a_clean_walk_files_both_notes_on_the_only_pull() {
 
 async fn pull_pair(retry: bool) {
     let server = Server::start();
-    let a = Device::new(&server, 0);
-    a.core.bind_server_vault(VAULT_ID).unwrap();
-    let writer = a.core.notes_writer(a.store.clone()).unwrap();
-    let id = writer
-        .create_with("Letter", Some(FOLDER), &[], None, None)
-        .unwrap();
-    let paragraph = BlockEdit::InsertParagraph {
-        after_block_id: None,
-        new_block_id: "letter".into(),
-        text: BODY.into(),
-    };
-    assert!(writer.edit_block(id.clone(), paragraph).unwrap());
-    let attachment = a_creates_a_pdf_note(&a, PDF).await;
+    let (id, attachment) = push_pair(&server, BODY, PDF).await;
 
     let idle = Arc::new(Notify::new());
     let (release, resume) = mpsc::sync_channel(0);

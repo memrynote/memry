@@ -1,5 +1,4 @@
-//! The real sync Worker on miniflare (`tests/sync-harness/scripts/serve.ts`, which needs
-//! `pnpm install`), shared by the harness test binaries.
+//! The sync harness subprocess, shared by the Rust test binaries.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -11,7 +10,7 @@ use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reacha
 use memry_desktop::seams::tls::{PinFailure, PinFailureSink};
 use serde_json::Value;
 
-/// The Worker, serving until dropped.
+/// The server runs until its stdin closes.
 pub struct Server {
     child: Child,
     pub url: String,
@@ -24,9 +23,13 @@ pub struct Server {
 
 impl Server {
     pub fn start() -> Self {
+        Self::launch("scripts/serve.ts")
+    }
+
+    pub(super) fn launch(script: &str) -> Self {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/sync-harness");
-        let mut child = Command::new(dir.join("node_modules/.bin/tsx"))
-            .arg("scripts/serve.ts")
+        let mut child = Command::new("node")
+            .args(["--import", "tsx", script])
             .current_dir(&dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -165,7 +168,7 @@ impl Server {
 
 impl Drop for Server {
     fn drop(&mut self) {
-        let _ = self.child.kill();
+        drop(self.child.stdin.take());
         let _ = self.child.wait();
     }
 }
