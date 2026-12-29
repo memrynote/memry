@@ -1,5 +1,6 @@
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
+import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
 import { Home } from '@/pages/Home'
 // Prerender links boot styles before the browser positions deep links to guide sections.
 import '@/v2/pages/guides/guide.css'
@@ -525,6 +526,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/review-changes-to-a-task',
     Component: lazyPage(() => import('@/pages/ReviewChangesToATask'), 'ReviewChangesToATaskPage')
   },
+  noteReminderGuideRoute,
   {
     path: '/features/set-a-start-date-for-a-task',
     Component: lazyPage(() => import('@/pages/SetAStartDateForATask'), 'SetAStartDateForATaskPage')
