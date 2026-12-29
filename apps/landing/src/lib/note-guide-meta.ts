@@ -62,6 +62,12 @@ export const noteGuideMeta = {
       'Preview an earlier note version in MemryNote on desktop, restore its text, and find out what to do if local history is missing.',
     path: '/features/restore-an-earlier-version-of-a-note'
   },
+  importFromEvernote: {
+    title: 'Import from Evernote — memrynote desktop guide',
+    description:
+      'Bring Evernote ENEX exports into MemryNote on desktop, check imported tags and attachments, and rebuild the note links you need.',
+    path: '/features/import-from-evernote'
+  },
   exportANoteAsMarkdownWithTheCli: {
     title: 'Export a note as Markdown with the CLI — memrynote guide',
     description:

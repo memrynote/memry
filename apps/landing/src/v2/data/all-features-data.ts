@@ -441,6 +441,15 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // I
   {
+    id: 'import-from-evernote',
+    title: 'Import from Evernote',
+    description:
+      'Bring ENEX exports into notebook folders and check imported tags and attachments.',
+    pillar: 'privacy',
+    tag: '.enex',
+    guide: '/features/import-from-evernote'
+  },
+  {
     id: 'importers',
     title: 'Importers',
     description:

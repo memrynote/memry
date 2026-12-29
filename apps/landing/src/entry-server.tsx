@@ -32,6 +32,7 @@ import { CheckSpellingAndManageDictionaryEntriesPage } from '@/pages/CheckSpelli
 import { PreviewWebLinkPage } from '@/pages/PreviewWebLink'
 import { AddCommentsToNotePage } from '@/pages/AddCommentsToNote'
 import { AttachFilesToNotePage } from '@/pages/AttachFilesToNote'
+import { ImportFromEvernotePage } from '@/pages/ImportFromEvernote'
 import { ReadPdfInsideNotePage } from '@/pages/ReadPdfInsideNote'
 import { AddAndPlayAudioInANotePage } from '@/pages/AddAndPlayAudioInANote'
 import { AddACoverImagePage } from '@/pages/AddACoverImage'
@@ -230,6 +231,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/preview-a-web-link': () => <PreviewWebLinkPage />,
   '/features/add-comments-to-a-note': () => <AddCommentsToNotePage />,
   '/features/attach-files-to-a-note': () => <AttachFilesToNotePage />,
+  '/features/import-from-evernote': () => <ImportFromEvernotePage />,
   '/features/read-a-pdf-inside-a-note': () => <ReadPdfInsideNotePage />,
   '/features/add-and-play-audio-in-a-note': () => <AddAndPlayAudioInANotePage />,
   '/features/add-a-cover-image': () => <AddACoverImagePage />,
