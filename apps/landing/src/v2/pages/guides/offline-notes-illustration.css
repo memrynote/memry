@@ -1,0 +1,109 @@
+.offline-scene {
+  margin-block-start: 24px;
+  overflow: hidden;
+  border: 1px solid var(--v2-paper-sunk);
+  border-radius: 12px;
+  background: var(--v2-tile);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.offline-scene figcaption {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+  background: var(--v2-surface);
+  color: var(--v2-ink-soft);
+}
+
+.offline-scene figcaption span {
+  color: var(--v2-badge-warm-accent);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.offline-scene figcaption strong {
+  color: var(--v2-ink);
+  font-size: 16px;
+}
+
+.offline-scene-devices {
+  display: grid;
+  gap: 12px;
+  align-items: center;
+  padding: clamp(10px, 2vw, 20px);
+}
+
+.offline-scene-window {
+  min-inline-size: 0;
+  overflow: hidden;
+  border: 1px solid var(--v2-paper-sunk);
+  border-radius: 8px;
+  background: var(--v2-surface);
+}
+
+.offline-scene-device,
+.offline-scene-status,
+.offline-scene-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.offline-scene svg {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.offline-scene-device,
+.offline-scene-status {
+  padding: 8px 12px;
+  background: var(--v2-surface-subtle);
+  font-size: 12px;
+}
+
+.offline-scene-device {
+  border-block-end: 1px solid var(--v2-paper-sunk);
+  font-weight: 650;
+}
+
+.offline-scene-status {
+  align-items: start;
+  border-block-start: 1px solid var(--v2-paper-sunk);
+}
+
+.offline-scene-status p,
+.offline-scene-context {
+  color: var(--v2-ink-soft);
+  font-size: 12px;
+}
+
+.offline-scene-note {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+}
+
+.offline-scene-title {
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+.offline-scene-title svg {
+  color: var(--v2-badge-warm-accent);
+}
+
+.offline-scene-edit {
+  border-inline-start: 2px solid var(--v2-badge-warm-accent);
+  background: var(--v2-badge-warm-bg);
+  padding: 6px 8px;
+  font-weight: 600;
+}
+
+@media (min-width: 720px) {
+  .offline-scene-devices {
+    grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  }
+}

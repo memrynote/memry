@@ -3,6 +3,7 @@ import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
+import { taskProjectGuideRoutes } from '@/lib/task-project-guide-routes'
 import { Home } from '@/pages/Home'
 // Prerender links boot styles before the browser positions deep links to guide sections.
 import '@/v2/pages/guides/guide.css'
@@ -71,6 +72,13 @@ const BlogPages = {
 export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] = [
   { path: '/', Component: HomePage },
   { path: '/features', Component: lazyPage(() => import('@/pages/Features'), 'FeaturesPage') },
+  {
+    path: '/features/edit-notes-offline-and-sync-later',
+    Component: lazyPage(
+      () => import('@/pages/EditNotesOfflineAndSyncLater'),
+      'EditNotesOfflineAndSyncLaterPage'
+    )
+  },
   {
     path: '/features/search-the-full-text-of-your-vault',
     Component: lazyPage(
@@ -585,64 +593,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/link-a-task-to-a-canvas',
     Component: lazyPage(() => import('@/pages/LinkATaskToACanvas'), 'LinkATaskToACanvasPage')
   },
-  {
-    path: '/features/link-a-task-to-a-note',
-    Component: lazyPage(() => import('@/pages/LinkTaskToNote'), 'LinkTaskToNotePage')
-  },
-  {
-    path: '/features/create-a-task-inside-a-note',
-    Component: lazyPage(
-      () => import('@/pages/CreateATaskInsideANote'),
-      'CreateATaskInsideANotePage'
-    )
-  },
-  {
-    path: '/features/break-a-task-into-subtasks',
-    Component: lazyPage(
-      () => import('@/pages/BreakATaskIntoSubtasks'),
-      'BreakATaskIntoSubtasksPage'
-    )
-  },
-  {
-    path: '/features/build-and-save-a-task-filter',
-    Component: lazyPage(
-      () => import('@/pages/BuildAndSaveATaskFilter'),
-      'BuildAndSaveATaskFilterPage'
-    )
-  },
-  {
-    path: '/features/choose-a-default-project',
-    Component: lazyPage(() => import('@/pages/ChooseADefaultProject'), 'ChooseADefaultProjectPage')
-  },
-  {
-    path: '/features/group-and-sort-tasks',
-    Component: lazyPage(() => import('@/pages/GroupAndSortTasks'), 'GroupAndSortTasksPage')
-  },
-  {
-    path: '/features/set-up-a-recurring-task',
-    Component: lazyPage(() => import('@/pages/SetUpARecurringTask'), 'SetUpARecurringTaskPage')
-  },
-  {
-    path: '/features/update-multiple-tasks-at-once',
-    Component: lazyPage(
-      () => import('@/pages/UpdateMultipleTasksAtOnce'),
-      'UpdateMultipleTasksAtOncePage'
-    )
-  },
-  {
-    path: '/features/customize-project-statuses',
-    Component: lazyPage(
-      () => import('@/pages/CustomizeProjectStatuses'),
-      'CustomizeProjectStatusesPage'
-    )
-  },
-  {
-    path: '/features/review-a-project-in-the-project-hub',
-    Component: lazyPage(
-      () => import('@/pages/ReviewAProjectInTheProjectHub'),
-      'ReviewAProjectInTheProjectHubPage'
-    )
-  },
+  ...taskProjectGuideRoutes,
   {
     path: '/features/calendar',
     Component: lazyPage(() => import('@/pages/Calendar'), 'CalendarFeaturePage')

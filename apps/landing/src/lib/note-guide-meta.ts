@@ -13,6 +13,12 @@ export const noteGuideMeta = {
       'Open a folder you already use for Markdown notes and find those files in MemryNote without starting a blank vault.',
     path: '/features/open-an-existing-folder-as-a-vault'
   },
+  editNotesOfflineAndSyncLater: {
+    title: 'Edit notes offline and sync later — memrynote desktop guide',
+    description:
+      'Save edits to a local note without a connection, then reconnect and check for the new wording on a second computer in the same synced vault.',
+    path: '/features/edit-notes-offline-and-sync-later'
+  },
   createNote: {
     title: 'Create a note — memrynote desktop guide',
     description:
