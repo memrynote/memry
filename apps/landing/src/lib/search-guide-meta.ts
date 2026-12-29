@@ -10,5 +10,11 @@ export const searchGuideMeta = {
     description:
       'Use type, modified date, and tag filters in desktop vault search. Combine filters or clear them without retyping your query.',
     path: '/features/narrow-search-results-with-filters'
+  },
+  useAnAgentFromYourTerminal: {
+    title: 'Use an agent from your terminal — memrynote desktop guide',
+    description:
+      'Read a named note from a terminal agent through MemryNote’s local MCP connection, then make an optional edit with the separate desktop command line.',
+    path: '/features/use-an-agent-from-your-terminal'
   }
 }
