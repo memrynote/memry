@@ -677,9 +677,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   {
     id: 'reminders-snooze',
     title: 'Reminders & snooze',
-    description:
-      'Set reminders on notes, highlights or inbox items and snooze anything until you’re ready to act.',
-    pillar: 'inbox'
+    description: 'Snooze a capture in the desktop Inbox and find its return time under Upcoming.',
+    pillar: 'inbox',
+    guide: '/features/snooze-a-capture'
   },
 
   // S
