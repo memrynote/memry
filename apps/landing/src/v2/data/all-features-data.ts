@@ -147,10 +147,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   {
     id: 'audio-voice-blocks',
     title: 'Audio & voice blocks',
-    description:
-      'Record or drop audio directly into notes with inline playback and local transcription.',
+    description: 'Add and play audio in a note by embedding a recording from your vault.',
     pillar: 'notes',
-    tag: 'On-device'
+    tag: 'On-device',
+    guide: '/features/add-and-play-audio-in-a-note'
   },
 
   // B

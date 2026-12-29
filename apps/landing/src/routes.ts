@@ -166,6 +166,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/ReadPdfInsideNote'), 'ReadPdfInsideNotePage')
   },
   {
+    path: '/features/add-and-play-audio-in-a-note',
+    Component: lazyPage(
+      () => import('@/pages/AddAndPlayAudioInANote'),
+      'AddAndPlayAudioInANotePage'
+    )
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },

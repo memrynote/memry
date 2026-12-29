@@ -167,6 +167,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Show a PDF attachment inside a memrynote desktop note, read it beside your notes, and switch it back to a file link when you need less space.',
     path: '/features/read-a-pdf-inside-a-note'
   },
+  addAndPlayAudioInANote: {
+    title: 'Add and play audio in a note — memrynote desktop guide',
+    description:
+      'Embed an audio file from your vault beside your notes, then play and pause it without leaving the editor.',
+    path: '/features/add-and-play-audio-in-a-note'
+  },
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',
     description:

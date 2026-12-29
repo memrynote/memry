@@ -83,6 +83,7 @@ describe('all-features A-Z catalog invariants', () => {
       ['Add comments to a note', '/features/add-comments-to-a-note'],
       ['Attach files to a note', '/features/attach-files-to-a-note'],
       ['Read a PDF inside a note', '/features/read-a-pdf-inside-a-note'],
+      ['Audio & voice blocks', '/features/add-and-play-audio-in-a-note'],
       ['Write equations in LaTeX', '/features/write-equations-in-latex']
     ]) {
       const matches = filterFeatures(ALL_FEATURES, { pillar: 'notes', query: title })
