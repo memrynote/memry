@@ -78,6 +78,7 @@ describe('all-features A-Z catalog invariants', () => {
       ['Find text in the current note', '/features/find-text-in-the-current-note'],
       ['Mind map view', '/features/view-a-note-as-a-mind-map'],
       ['Portals', '/features/reuse-a-live-block-with-a-portal'],
+      ['Read-only note locks', '/features/lock-a-note-against-edits'],
       [
         'Read a note at different levels of detail',
         '/features/read-a-note-at-different-levels-of-detail'

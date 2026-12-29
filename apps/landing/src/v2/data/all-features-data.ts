@@ -631,9 +631,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   {
     id: 'read-only-note-locks',
     title: 'Read-only note locks',
-    description:
-      'Lock reference notes against accidental edits while keeping them searchable and visible in portals.',
-    pillar: 'notes'
+    description: 'Make a reference note read-only on desktop without hiding it from view.',
+    pillar: 'notes',
+    guide: '/features/lock-a-note-against-edits'
   },
   {
     id: 'readwise-reader-sync',

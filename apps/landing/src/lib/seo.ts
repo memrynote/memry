@@ -8,14 +8,7 @@ import {
   TWITTER_DEV_URL
 } from './constants'
 import { V2_FAQ_ITEMS } from '../v2/data/landing-v2-data'
-import { findTextInTheCurrentNoteMeta } from './find-text-in-the-current-note-meta'
-import {
-  addACoverImageMeta,
-  readANoteAtDifferentLevelsOfDetailMeta,
-  reuseALiveBlockWithAPortalMeta,
-  useACustomIconMeta,
-  viewANoteAsAMindMapMeta
-} from './note-guide-meta'
+import { noteGuideMeta } from './note-guide-meta'
 
 export const BASE_URL = 'https://memrynote.com'
 export const SITE_NAME = 'memrynote'
@@ -181,12 +174,7 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Embed an audio file from your vault beside your notes, then play and pause it without leaving the editor.',
     path: '/features/add-and-play-audio-in-a-note'
   },
-  addACoverImage: addACoverImageMeta,
-  useACustomIcon: useACustomIconMeta,
-  findTextInTheCurrentNote: findTextInTheCurrentNoteMeta,
-  readANoteAtDifferentLevelsOfDetail: readANoteAtDifferentLevelsOfDetailMeta,
-  viewANoteAsAMindMap: viewANoteAsAMindMapMeta,
-  reuseALiveBlockWithAPortal: reuseALiveBlockWithAPortalMeta,
+  ...noteGuideMeta,
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',
     description:

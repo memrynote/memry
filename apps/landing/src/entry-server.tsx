@@ -34,6 +34,7 @@ import { FindTextInTheCurrentNotePage } from '@/pages/FindTextInTheCurrentNote'
 import { ReadANoteAtDifferentLevelsOfDetailPage } from '@/pages/ReadANoteAtDifferentLevelsOfDetail'
 import { ViewANoteAsAMindMapPage } from '@/pages/ViewANoteAsAMindMap'
 import { ReuseALiveBlockWithAPortalPage } from '@/pages/ReuseALiveBlockWithAPortal'
+import { LockANoteAgainstEditsPage } from '@/pages/LockANoteAgainstEdits'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { JournalFeaturePage } from '@/pages/Journal'
@@ -143,6 +144,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   ),
   '/features/view-a-note-as-a-mind-map': () => <ViewANoteAsAMindMapPage />,
   '/features/reuse-a-live-block-with-a-portal': () => <ReuseALiveBlockWithAPortalPage />,
+  '/features/lock-a-note-against-edits': () => <LockANoteAgainstEditsPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/journal': () => <JournalFeaturePage />,
