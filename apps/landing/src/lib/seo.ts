@@ -187,6 +187,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'A contemplative space for processing what comes in. Quick capture, voice memos, web clips, PDF extraction, and optional AI-powered filing — all on your device.',
     path: '/features/inbox'
   },
+  captureIdeaInInbox: {
+    title: 'Capture an idea in the inbox — memrynote desktop guide',
+    description:
+      'Save a quick thought in the MemryNote desktop inbox, then open the saved item under Today without filing it in a folder.',
+    path: '/features/capture-an-idea-in-the-inbox'
+  },
   journal: {
     title: 'Journaling App for a Private Daily Journal — memrynote',
     description:

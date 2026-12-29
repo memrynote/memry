@@ -1,4 +1,5 @@
 import { FIND_NOTE_GUIDES } from './find-note-guides'
+import { CAPTURE_IDEA_GUIDE, INBOX_TRIAGE } from './inbox-features'
 import {
   BROWSE_NOTES_IN_A_GALLERY_GUIDE,
   CREATE_A_NOTE_TEMPLATE_GUIDE,
@@ -230,6 +231,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'canvas',
     tag: 'Opt-in'
   },
+  CAPTURE_IDEA_GUIDE,
   {
     id: 'chart-blocks',
     title: 'Chart blocks',
@@ -441,13 +443,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'privacy',
     tag: '17 formats'
   },
-  {
-    id: 'inbox-triage',
-    title: 'Inbox triage',
-    description:
-      'Catch links, voice memos, clips, images, social posts and PDFs, then file each into a note, task or event in one keystroke.',
-    pillar: 'inbox'
-  },
+  INBOX_TRIAGE,
   {
     id: 'inline-ai-menu',
     title: 'Inline AI menu',
