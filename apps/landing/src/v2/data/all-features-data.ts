@@ -678,13 +678,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,
-  {
-    id: 'sync-articles-from-readwise-reader',
-    title: 'Sync articles from Readwise Reader',
-    description: 'Bring saved Reader articles into your vault as notes, even without highlights.',
-    pillar: 'inbox',
-    guide: '/features/sync-articles-from-readwise-reader'
-  },
   inboxFeatures.SAVE_A_SOCIAL_POST_GUIDE,
   {
     id: 'saved-filter-presets',
@@ -722,6 +715,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   inboxFeatures.STICKY_QUICK_NOTE_GUIDE,
   calendarGuides.SUBSCRIBE_TO_AN_ICS_CALENDAR_GUIDE,
   SUGGEST_TAG_FIELD_VALUES_WITH_AI_GUIDE,
+  {
+    id: 'sync-articles-from-readwise-reader',
+    title: 'Sync articles from Readwise Reader',
+    description: 'Bring saved Reader articles into your vault as notes, even without highlights.',
+    pillar: 'inbox',
+    guide: '/features/sync-articles-from-readwise-reader'
+  },
 
   // T
   TAGS_WITH_FIELDS_GUIDE,
