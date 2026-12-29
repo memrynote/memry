@@ -19,7 +19,7 @@ const sections = [
       <>
         <ol>
           <li>
-            Open the destination note in your vault on desktop. In Studio North’s redesign, that’s{' '}
+            Open the regular note that other notes point to. In Studio North’s redesign, that’s{' '}
             <strong>Homepage Ideas</strong>.
           </li>
           <li>
@@ -110,8 +110,12 @@ const sections = [
         <p>
           If the backlinks filter is narrowed, switch it to <strong>All</strong>. Still missing?
           Open the source and check that its link opens this exact note. If it only spells out the
-          title, check <strong>Unlinked mentions</strong> instead. If nothing links here, the
-          backlinks section may not appear.
+          title, check <strong>Unlinked mentions</strong> instead. If nothing links here, a regular
+          note may not show a backlinks section.
+        </p>
+        <p>
+          If the note represents a person, company, or another type of object, look for{' '}
+          <a href={`${DOCS_URL}/user-guide/notes/wiki-links#linked-here`}>Linked here</a> instead.
         </p>
       </div>
     )
