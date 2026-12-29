@@ -137,7 +137,7 @@ export function reserveSimulator({ model = 'iPhone 17', runtime } = {}) {
     simctl(['create', name, type, ...(runtime ? [runtime] : [])], slot.fd)
     const device = ownedDevice(slot)
     if (device?.state !== 'Shutdown') throw new Error('Expected a fresh, shut-down simulator')
-    return { name, udid: device.udid, release }
+    return { name, udid: device.udid, fd: slot.fd, release }
   } catch (error) {
     closeSync(slot.fd)
     throw error

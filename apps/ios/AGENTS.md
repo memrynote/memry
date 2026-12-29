@@ -15,16 +15,42 @@ This directory owns the native iOS app, a SwiftUI shell over the Rust core in [c
 ## Build and simulators
 
 - After a core change, run `crates/memry-core/build-xcframework.sh` before building, or Swift links against a stale core. With no argument (and with `--release`, as CI and TestFlight run it) it builds all three slices. `build-xcframework.sh aarch64-apple-ios-sim` builds only the simulator slice of an Apple Silicon Mac, `x86_64-apple-ios` that of an Intel Mac, and `aarch64-apple-ios` only the device slice. `pnpm dev:mobile` builds its simulator slice first, and `pnpm dev:mobile:device` the device slice. A build for a destination whose slice is missing fails at `import memry_coreFFI` with an error naming the command that builds it.
-- Use an iPhone 17 by default. A model name or a build slot does not reserve a simulator. Use only a simulator you created or reserved exclusively through the last UI check. For parallel work, create a uniquely tagged simulator per agent, such as `iPhone 17 <tag>`. Use its `UDID` from `xcrun simctl create` for builds, tests, installs and inspection. For tools that take names, pass the unique tag in the full name instead of using the defaults. Delete only simulators you created.
-- For iPad, agents use `iPad Air 13-inch (M4)` (large) and `iPad mini (A17 Pro)` (small).
-- There is no pnpm entry point for tests. Use `xcodebuild` with the `Memry` scheme. Replace `VaultContentRemovalTests` with the suite you need:
+
+### Agent verification
+
+Use one worktree per agent. Run these commands from its root. Before the first build, seed the simulator and host Rust caches if the Worktrunk helper is installed:
 
 ```bash
-xcodebuild test -project apps/ios/Memry.xcodeproj -scheme Memry -configuration Debug -testPlan Unit \
-  -destination "platform=iOS Simulator,id=${UDID:?Set the simulator UDID}" \
-  -derivedDataPath apps/ios/build/dd -only-testing:MemryTests/VaultContentRemovalTests \
-  -parallel-testing-enabled NO
+if test -f ~/.config/worktrunk/memry-cow.py; then
+  python3 ~/.config/worktrunk/memry-cow.py rust aarch64-apple-ios-sim/debug
+  python3 ~/.config/worktrunk/memry-cow.py rust
+fi
+node apps/ios/scripts/verify.mjs test MemryTests/VaultContentRemovalTests
 ```
+
+For a signed-out UI check, run this on a Mac with AXe. After a Swift edit, repeat it with the expected label:
+
+```bash
+node apps/ios/scripts/verify.mjs ui -- bash -c '
+  for i in {1..30}; do
+    if axe describe-ui --udid "$UDID" > "$OUT/ui.json" && grep -Fq "Get started" "$OUT/ui.json"; then
+      exit 0
+    fi
+    sleep 1
+  done
+  exit 1
+'
+```
+
+- Open `screen.png` in the printed results directory. Each pass gets its own log and result bundles under `apps/ios/build/verify-*`. Keep `apps/ios/build/dd` between runs. Cargo and Xcode check freshness on every pass.
+- Each invocation reserves a fresh stock iPhone 17. For iPad, add `--model 'iPad Air 13-inch (M4)'` or `--model 'iPad mini (A17 Pro)'`. Use `--runtime` with an available iOS runtime identifier to pin the OS.
+- `test` takes one suite or method in `MemryTests`, `MemryUITests` or `MemryConformanceTests`. A skip or zero passes fails the command. Use the matrix below for signed-in layouts and widget fixtures.
+- `ui` installs and launches Debug, runs your foreground command, then captures the screen. Use `$UDID` for every interaction and `$OUT` for evidence. For a tool that needs the tagged name, use `$SIMULATOR_NAME`. Finish inspection before the command exits. Keep signed-in checks separate from Unit and widget runs.
+- To verify twice on the same simulator, add `--edit /absolute/path/to/executable` before `ui` or `test`. The executable edits the worktree after the first pass. The second pass rebuilds and runs the same check with a new `$OUT`.
+- Keep the machine gate on PATH. If set, `MEMRY_IOS_BUILD_RUNNER` wraps only packaging and Xcode. Never run another build, matrix or launcher in this tree during verification.
+- To stop, send Ctrl-C once. Wait for any gated build to finish. The command deletes its own simulator on success, failure or interruption. After a crash, let the next invocation reclaim the abandoned receipt. If ownership is ambiguous, compare the named receipt with `xcrun simctl list devices`. Never erase a device or remove a lock to free a slot.
+
+For manual runs, use only simulators you created or reserved exclusively through the last UI check. Pass the exact UDID or unique tagged name. A model name or build slot does not reserve a simulator. Delete only simulators you created.
 
 ## TestFlight
 
