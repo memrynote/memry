@@ -35,6 +35,12 @@ export const taskGuideMeta = {
       'Attach a note to an existing task in MemryNote on desktop and reopen the same task from the note. Use a task block to create new work in the note instead.',
     path: '/features/link-a-task-to-a-note'
   },
+  reviewChangesToATask: {
+    title: 'Review changes to a task — memrynote desktop guide',
+    description:
+      'Open Activity in desktop Tasks, compare previous and new values, and filter a task’s timeline by change type.',
+    path: '/features/review-changes-to-a-task'
+  },
   switchBetweenListAndKanbanViews: {
     title: 'Switch between list and Kanban views — memrynote desktop guide',
     description:
