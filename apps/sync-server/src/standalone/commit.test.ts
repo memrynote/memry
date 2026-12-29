@@ -36,8 +36,7 @@ async function fixture() {
   sql.raw.exec(`
     INSERT INTO users (id, email, email_verified, auth_method, storage_used, storage_limit, created_at, updated_at)
       VALUES ('owner', 'owner@example.test', 1, 'otp', 0, 0, 1, 1);
-    INSERT INTO sync_entitlements (user_id, plan, status, source, storage_limit, max_file_size, max_vaults, version_history_days, updated_at)
-      VALUES ('owner', 'plus', 'active', 'paddle', 10000000, 1000000, NULL, 30, 1);
+    UPDATE users SET kdf_salt = 'salt', key_verifier = 'verifier', key_confirmed_at = 1;
   `)
   sql.raw
     .prepare(`INSERT INTO devices (id, user_id, name, platform, app_version, auth_public_key, created_at, updated_at)
@@ -72,6 +71,10 @@ async function setup(host: string) {
     )
     return { send: (path: string, init: RequestInit) => fetch(base + path, init), token, device }
   }
+  sql.raw.exec(`
+    INSERT INTO sync_entitlements (user_id, plan, status, source, storage_limit, max_file_size, max_vaults, version_history_days, updated_at)
+      VALUES ('owner', 'plus', 'active', 'paddle', 10000000, 1000000, NULL, 30, 1);
+  `)
   const tasks: Promise<unknown>[] = []
   const env = {
     ...storage,
@@ -247,9 +250,12 @@ it('publishes only the configured identity and shared HTTP routes on a ready ins
 it('keeps development Workers on Cloud authorization even with standalone input', async () => {
   const { sql, storage, token } = await fixture()
   onTestFinished(() => sql.close())
-  sql.raw.exec("DELETE FROM sync_entitlements WHERE user_id = 'owner'")
-  const env = { ...storage, ENVIRONMENT: 'development', MEMRY_SYNC_ORIGIN: origin }
+  const base = await listen(
+    await createStandaloneServer(origin, { ...storage, identity, consumeRateLimit: count })
+  )
   const headers = { Authorization: 'Bearer ' + token, 'x-memry-self-hosted': 'true' }
+  expect((await fetch(base + '/sync/status', { headers })).status).toBe(200)
+  const env = { ...storage, ENVIRONMENT: 'development', MEMRY_SYNC_ORIGIN: origin }
   const status = await worker.fetch(
     new Request('http://localhost/sync/status?selfHosted=true', { headers }),
     env

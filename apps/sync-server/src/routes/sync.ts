@@ -35,8 +35,7 @@ import {
 import {
   ensureLocalAdminPaidSyncAccessForUser,
   ensureSyncVaultAllowed,
-  getSyncEntitlement,
-  isPaidSyncEntitlementActive
+  getSyncAccess
 } from '../services/entitlements'
 import { deleteVaultData, vaultExistsForUser } from '../services/vault-deletion'
 import {
@@ -51,6 +50,7 @@ import { enqueuePackCompaction, shouldEnqueuePackNudge } from '../services/pack-
 import { PACK_PURGE_RETRY_DELAY_SECONDS } from '../services/pack-replaced-objects'
 import { listPacks } from '../services/pack-list'
 import { resolveR2PresignConfig } from '../services/r2-presign'
+import { isStandalone, requireReadyOwner } from '../standalone/access'
 import type { AppContext } from '../types'
 import { crdtSync } from './crdt'
 import { broadcast } from './notifications'
@@ -73,6 +73,7 @@ const vaultsRateLimit = createRateLimiter({
 
 const handleListVaults = async (c: Context<AppContext>): Promise<Response> => {
   const userId = c.get('userId')!
+  if (isStandalone(c.env.DB)) await requireReadyOwner(c.env.DB, userId)
   const vaults = await listUserVaults(c.env.DB, userId)
   return c.json({ vaults })
 }
@@ -95,12 +96,12 @@ const handleRegisterVault = async (c: Context<AppContext>): Promise<Response> =>
     return c.json({ error: 'Invalid vault registration payload' }, 400)
   }
 
-  const entitlement = await getSyncEntitlement(c.env.DB, userId)
-  if (!isPaidSyncEntitlementActive(entitlement)) {
+  const access = await getSyncAccess(c.env.DB, userId)
+  if (!access) {
     return c.json({ error: 'Active sync subscription required' }, 402)
   }
 
-  await ensureSyncVaultAllowed(c.env.DB, userId, parsed.data.vaultUuid, entitlement)
+  await ensureSyncVaultAllowed(c.env.DB, userId, parsed.data.vaultUuid, access)
   await setVaultName(
     c.env.DB,
     userId,
@@ -122,6 +123,7 @@ sync.post('/vaults', vaultsRateLimit, handleRegisterVault)
 // Below it, this route would have its own target re-created mid-request.
 const handleDeleteVault = async (c: Context<AppContext>): Promise<Response> => {
   const userId = c.get('userId')!
+  if (isStandalone(c.env.DB)) await requireReadyOwner(c.env.DB, userId)
   const vaultId = c.req.param('vaultId')
 
   if (!vaultId || !/^[a-zA-Z0-9_-]{1,128}$/.test(vaultId)) {
@@ -169,8 +171,7 @@ const handleSetVaultIcon = async (c: Context<AppContext>): Promise<Response> => 
     return c.json({ error: 'Invalid vault icon payload' }, 400)
   }
 
-  const entitlement = await getSyncEntitlement(c.env.DB, userId)
-  if (!isPaidSyncEntitlementActive(entitlement)) {
+  if (!(await getSyncAccess(c.env.DB, userId))) {
     return c.json({ error: 'Active sync subscription required' }, 402)
   }
 

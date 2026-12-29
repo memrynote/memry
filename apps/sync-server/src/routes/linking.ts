@@ -12,10 +12,8 @@ import {
   transitionToCompleted
 } from '../services/linking'
 import { mirrorSession, notifyApproval, notifyScan } from './notifications'
-import {
-  assertPaidSyncAccess,
-  ensureLocalAdminPaidSyncAccessForUser
-} from '../services/entitlements'
+import { assertSyncAccess, ensureLocalAdminPaidSyncAccessForUser } from '../services/entitlements'
+import { isStandalone, requireReadyOwner } from '../standalone/access'
 import type { AppContext } from '../types'
 
 // Key linking buckets by the request's sessionId so concurrent devices and
@@ -87,6 +85,13 @@ const CompleteLinkingSchema = z.object({
 
 const linking = new Hono<AppContext>()
 
+async function requirePrivateLinkAccess(c: Context<AppContext>) {
+  if (!isStandalone(c.env.DB)) return
+  if (!c.get('deviceId'))
+    throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Device session required', 401)
+  await requireReadyOwner(c.env.DB, c.get('userId')!)
+}
+
 linking.post('/initiate', authMiddleware, linkingRateLimit, async (c) => {
   const body: unknown = await c.req.json()
   const parsed = InitiateLinkingSchema.safeParse(body)
@@ -97,15 +102,14 @@ linking.post('/initiate', authMiddleware, linkingRateLimit, async (c) => {
   const userId = c.get('userId')!
   const deviceId = c.get('deviceId')!
 
-  // A linked device only sees the account's vaults through sync, so linking
-  // needs the plan sync needs. Without one the new device opens an empty vault.
+  // Linking without sync access would open an empty vault on the new device.
   await ensureLocalAdminPaidSyncAccessForUser(
     c.env.DB,
     c.env.ENVIRONMENT,
     userId,
     c.env.LOCAL_ADMIN_SYNC_EMAILS
   )
-  await assertPaidSyncAccess(c.env.DB, userId)
+  await assertSyncAccess(c.env.DB, userId)
 
   const { sessionId, expiresAt, linkingSecret } = await createLinkingSession(
     c.env.DB,
@@ -134,6 +138,7 @@ linking.post('/scan', optionalAuthMiddleware, linkingRateLimit, async (c) => {
 
   const { sessionId, newDevicePublicKey, newDeviceConfirm, linkingSecret, scanConfirm, scanProof } =
     parsed.data
+  await requirePrivateLinkAccess(c)
   const scannerIp = c.req.header('cf-connecting-ip') || null
 
   const { userId, initiatorDeviceId } = await transitionToScanned(
@@ -164,6 +169,7 @@ linking.get('/session/:sessionId', authMiddleware, async (c) => {
   const sessionId = c.req.param('sessionId')
   const userId = c.get('userId')!
 
+  await requirePrivateLinkAccess(c)
   const session = await getSession(c.env.DB, sessionId)
   if (!session || session.user_id !== userId) {
     throw new AppError(ErrorCodes.LINKING_SESSION_NOT_FOUND, 'Linking session not found', 404)
@@ -203,6 +209,7 @@ linking.post('/approve', authMiddleware, linkingRateLimit, async (c) => {
     vaultTransferVersion
   } = parsed.data
 
+  await requirePrivateLinkAccess(c)
   await transitionToApproved(
     c.env.DB,
     sessionId,
@@ -240,33 +247,39 @@ linking.post('/approve', authMiddleware, linkingRateLimit, async (c) => {
   return c.json({ success: true, status: 'approved' })
 })
 
-linking.post('/complete', linkingCompleteRateLimit, async (c) => {
-  const body: unknown = await c.req.json()
-  const parsed = CompleteLinkingSchema.safeParse(body)
-  if (!parsed.success) {
-    throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid request body', 400)
+linking.post(
+  '/complete',
+  linkingCompleteRateLimit,
+  (c, next) => (isStandalone(c.env.DB) ? optionalAuthMiddleware(c, next) : next()),
+  async (c) => {
+    const body: unknown = await c.req.json()
+    const parsed = CompleteLinkingSchema.safeParse(body)
+    if (!parsed.success) {
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid request body', 400)
+    }
+
+    const { sessionId } = parsed.data
+
+    await requirePrivateLinkAccess(c)
+    const keyData = await transitionToCompleted(c.env.DB, sessionId)
+
+    await mirrorSession(c, { status: 'complete', sessionId })
+
+    return c.json({
+      success: true,
+      encryptedMasterKey: keyData.encryptedMasterKey,
+      encryptedKeyNonce: keyData.encryptedKeyNonce,
+      keyConfirm: keyData.keyConfirm,
+      encryptedProviderAuth: keyData.encryptedProviderAuth,
+      encryptedProviderAuthNonce: keyData.encryptedProviderAuthNonce,
+      providerAuthConfirm: keyData.providerAuthConfirm,
+      providerAuthVersion: keyData.providerAuthVersion,
+      encryptedVaultTransfer: keyData.encryptedVaultTransfer,
+      encryptedVaultTransferNonce: keyData.encryptedVaultTransferNonce,
+      vaultTransferConfirm: keyData.vaultTransferConfirm,
+      vaultTransferVersion: keyData.vaultTransferVersion
+    })
   }
-
-  const { sessionId } = parsed.data
-
-  const keyData = await transitionToCompleted(c.env.DB, sessionId)
-
-  await mirrorSession(c, { status: 'complete', sessionId })
-
-  return c.json({
-    success: true,
-    encryptedMasterKey: keyData.encryptedMasterKey,
-    encryptedKeyNonce: keyData.encryptedKeyNonce,
-    keyConfirm: keyData.keyConfirm,
-    encryptedProviderAuth: keyData.encryptedProviderAuth,
-    encryptedProviderAuthNonce: keyData.encryptedProviderAuthNonce,
-    providerAuthConfirm: keyData.providerAuthConfirm,
-    providerAuthVersion: keyData.providerAuthVersion,
-    encryptedVaultTransfer: keyData.encryptedVaultTransfer,
-    encryptedVaultTransferNonce: keyData.encryptedVaultTransferNonce,
-    vaultTransferConfirm: keyData.vaultTransferConfirm,
-    vaultTransferVersion: keyData.vaultTransferVersion
-  })
-})
+)
 
 export { linking }
