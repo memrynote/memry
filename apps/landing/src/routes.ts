@@ -737,6 +737,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   { path: '/terms', Component: lazyPage(() => import('@/pages/Terms'), 'TermsPage') },
   { path: '/privacy', Component: lazyPage(() => import('@/pages/Privacy'), 'PrivacyPage') },
   { path: '/refund', Component: lazyPage(() => import('@/pages/Refund'), 'RefundPage') },
+  {
+    path: '/features/add-a-widget-on-iphone-or-ipad',
+    Component: lazyPage(() => import('@/pages/AddAWidget'), 'AddAWidgetPage')
+  },
   { path: '/ios-beta', Component: lazyPage(() => import('@/pages/IosBeta'), 'IosBetaPage') },
   { path: '/tablet', Component: lazyPage(() => import('@/pages/Tablet'), 'TabletPage') },
   { path: '/blog', Component: BlogPages.index },
