@@ -674,6 +674,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'journal',
     guide: '/features/revisit-entries-from-previous-years'
   },
+  {
+    id: 'run-a-local-ai-model-with-ollama',
+    title: 'Run a local AI model with Ollama',
+    description: 'Use Ollama on your computer as the inline editing provider in MemryNote desktop.',
+    pillar: 'agent',
+    guide: '/features/run-a-local-ai-model-with-ollama'
+  },
 
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,

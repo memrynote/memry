@@ -1,3 +1,4 @@
+import { aiGuideRoutes } from '@/lib/ai-guide-routes'
 import { calendarConnectionGuideRoutes } from '@/lib/calendar-connection-guide-routes'
 import { canvasGuideRoutes } from '@/lib/canvas-guide-routes'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
@@ -643,10 +644,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/create-a-project',
     Component: lazyPage(() => import('@/pages/CreateAProject'), 'CreateAProjectPage')
   },
-  {
-    path: '/features/ai-agent',
-    Component: lazyPage(() => import('@/pages/AIAgent'), 'AIAgentFeaturePage')
-  },
+  ...aiGuideRoutes,
   {
     path: '/features/web-clipper',
     Component: lazyPage(() => import('@/pages/WebClipper'), 'WebClipperFeaturePage')
