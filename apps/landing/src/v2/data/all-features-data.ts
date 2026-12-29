@@ -156,7 +156,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description:
       'Run Claude Code, Codex, Antigravity or a local model against your vault with approval-gated edits.',
     pillar: 'agent',
-    tag: 'Approval-gated'
+    tag: 'Approval-gated',
+    guide: '/features/start-an-agent-chat'
   },
   {
     id: 'aliases',

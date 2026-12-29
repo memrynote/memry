@@ -10,5 +10,11 @@ export const searchGuideMeta = {
     description:
       'Use type, modified date, and tag filters in desktop vault search. Combine filters or clear them without retyping your query.',
     path: '/features/narrow-search-results-with-filters'
+  },
+  startAnAgentChat: {
+    title: 'Start an agent chat — memrynote desktop guide',
+    description:
+      'Create a new Agent conversation in MemryNote on desktop and reopen it from Conversation history without sending a message.',
+    path: '/features/start-an-agent-chat'
   }
 }
