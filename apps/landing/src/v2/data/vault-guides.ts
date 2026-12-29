@@ -8,6 +8,14 @@ export const BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE = {
   guide: '/features/bookmark-frequently-used-items'
 } satisfies AllFeatureItem
 
+export const IMPORT_FROM_ONENOTE_GUIDE = {
+  id: 'import-from-onenote',
+  title: 'Import from OneNote',
+  description: 'Sign in with Microsoft and copy selected OneNote sections into your vault.',
+  pillar: 'privacy',
+  guide: '/features/import-from-onenote'
+} satisfies AllFeatureItem
+
 export const OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE = {
   id: 'open-an-existing-folder-as-a-vault',
   title: 'Open an existing folder as a vault',

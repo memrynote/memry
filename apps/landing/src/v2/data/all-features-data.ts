@@ -4,11 +4,13 @@ import { FIND_NOTE_GUIDES } from './find-note-guides'
 import {
   DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
   NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
+  RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE,
   SEARCH_BY_MEANING_GUIDE,
   USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE
 } from './search-guides'
 import {
   BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
+  IMPORT_FROM_ONENOTE_GUIDE,
   OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE
 } from './vault-guides'
 import * as inboxFeatures from './inbox-features'
@@ -448,13 +450,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // I
-  {
-    id: 'import-from-onenote',
-    title: 'Import from OneNote',
-    description: 'Sign in with Microsoft and copy selected OneNote sections into your vault.',
-    pillar: 'privacy',
-    guide: '/features/import-from-onenote'
-  },
+  IMPORT_FROM_ONENOTE_GUIDE,
   {
     id: 'importers',
     title: 'Importers',
@@ -545,9 +541,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'localhost-mcp-server',
     title: 'Localhost MCP server',
     description:
-      'Let Cursor, Claude Desktop or Zed read your vault over Model Context Protocol while edits stay gated.',
+      'Connect an external client over MCP for read-only access to notes in your desktop vault.',
     pillar: 'agent',
-    tag: 'Read-only'
+    tag: 'Read-only',
+    guide: '/features/connect-an-external-client-over-mcp'
   },
 
   // M
@@ -689,6 +686,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'journal',
     guide: '/features/revisit-entries-from-previous-years'
   },
+  RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE,
 
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,
