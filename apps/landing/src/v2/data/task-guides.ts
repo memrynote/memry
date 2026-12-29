@@ -58,6 +58,15 @@ export const GROUP_AND_SORT_TASKS_GUIDE: AllFeatureItem = {
   guide: '/features/group-and-sort-tasks'
 }
 
+export const IMPORT_TASKS_FROM_TICKTICK_GUIDE: AllFeatureItem = {
+  id: 'import-tasks-from-ticktick',
+  title: 'Import tasks from TickTick',
+  description:
+    'Preview a TickTick CSV backup and bring its tasks, lists and subtasks into MemryNote on desktop.',
+  pillar: 'tasks',
+  guide: '/features/import-tasks-from-ticktick'
+}
+
 export const LINK_A_TASK_TO_A_CANVAS_GUIDE: AllFeatureItem = {
   id: 'link-a-task-to-a-canvas',
   title: 'Link a task to a canvas',

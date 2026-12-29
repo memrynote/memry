@@ -4,7 +4,8 @@ import { FIND_NOTE_GUIDES } from './find-note-guides'
 import {
   DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
   NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
-  SEARCH_BY_MEANING_GUIDE
+  SEARCH_BY_MEANING_GUIDE,
+  USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE
 } from './search-guides'
 import {
   BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
@@ -160,7 +161,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description:
       'Run Claude Code, Codex, Antigravity or a local model against your vault with approval-gated edits.',
     pillar: 'agent',
-    tag: 'Approval-gated'
+    tag: 'Approval-gated',
+    guide: '/features/start-an-agent-chat'
   },
   {
     id: 'aliases',
@@ -446,14 +448,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // I
-  {
-    id: 'import-tasks-from-ticktick',
-    title: 'Import tasks from TickTick',
-    description:
-      'Preview a TickTick CSV backup and bring its tasks, lists and subtasks into MemryNote on desktop.',
-    pillar: 'tasks',
-    guide: '/features/import-tasks-from-ticktick'
-  },
+  taskGuides.IMPORT_TASKS_FROM_TICKTICK_GUIDE,
   {
     id: 'importers',
     title: 'Importers',
@@ -742,6 +737,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   // U
   taskGuides.UPDATE_MULTIPLE_TASKS_AT_ONCE_GUIDE,
   USE_A_CUSTOM_ICON_GUIDE,
+  USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE,
   canvasGuides.USE_THE_SHAPE_LIBRARY_GUIDE,
   USE_VARIABLES_IN_TEMPLATES_GUIDE,
 
