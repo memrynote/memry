@@ -62,7 +62,12 @@ function GuideCapture({
           </button>
           <PhotoCredit />
         </form>
-        <div className="max-h-[calc(100dvh-9rem)] overflow-auto focus-visible:outline-2 focus-visible:outline-offset-2">
+        <section
+          aria-label="Screenshot at original size"
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Safari needs an explicit tab stop for keyboard scrolling.
+          tabIndex={0}
+          className="mt-0! max-h-[calc(100dvh-9rem)] overflow-auto focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
           <img
             src={src}
             width={width}
@@ -71,7 +76,7 @@ function GuideCapture({
             className="m-0! max-w-none p-0!"
             style={{ inlineSize: width }}
           />
-        </div>
+        </section>
       </dialog>
     </figure>
   )
