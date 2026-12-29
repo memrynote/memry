@@ -8,7 +8,6 @@ import {
   Plus,
   Receipt
 } from 'lucide-react'
-import './agent-chat-illustration.css'
 
 const scenes = {
   create: 'The plus icon in the Agent sidebar has the tooltip New conversation.',
