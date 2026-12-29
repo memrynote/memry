@@ -74,7 +74,7 @@ export function InboxWidget({ config, size }: WidgetComponentProps): React.JSX.E
             data-testid="inbox-item"
             data-inbox-id={item.id}
             data-inbox-type={item.type}
-            className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-start hover:bg-muted/60 active:bg-muted focus-visible:ring-1 focus-visible:ring-[var(--tint-ring)]"
+            className="flex min-h-6 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-0.5 text-start hover:bg-muted/60 active:bg-muted focus-visible:ring-1 focus-visible:ring-[var(--tint-ring)]"
             onClick={() =>
               openTab({
                 type: 'inbox',

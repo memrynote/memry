@@ -150,10 +150,10 @@ export const GroupHeader = ({
       type="button"
       onClick={onToggle}
       className={cn(
-        'flex items-center w-full py-2 px-6 gap-2',
+        'flex items-center w-full rounded-md py-2 px-3 gap-2',
         'cursor-pointer select-none transition-colors',
-        'focus-visible:outline-none',
-        !bgColor && 'bg-foreground/[0.02] hover:bg-foreground/[0.04]'
+        'focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-foreground',
+        !bgColor && 'bg-muted hover:bg-surface-active'
       )}
       style={
         bgColor
@@ -188,7 +188,7 @@ export const GroupHeader = ({
 
       <div
         className={cn(
-          'text-[12px] tracking-[0.02em] font-semibold leading-4',
+          'text-[12px] tracking-[0.02em] font-semibold leading-4 truncate',
           !labelColor && 'text-text-secondary'
         )}
         style={labelColor ? { color: labelColor } : undefined}
@@ -197,8 +197,8 @@ export const GroupHeader = ({
       </div>
 
       <div
-        className="text-[12px] font-medium text-text-tertiary tabular-nums leading-4"
-        style={labelColor && !isPriorityGroup ? { color: labelColor, opacity: 0.7 } : undefined}
+        className="rounded-sm bg-background/80 px-1.5 text-[12px] font-medium text-muted-foreground tabular-nums leading-4"
+        style={labelColor && !isPriorityGroup ? { color: labelColor } : undefined}
       >
         {count}
       </div>

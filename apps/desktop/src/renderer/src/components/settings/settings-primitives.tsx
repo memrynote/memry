@@ -1,4 +1,5 @@
 import { Children, useId, type ReactNode } from 'react'
+import { SEGMENT_TOGGLE, SEGMENT_TRACK } from '@/components/ui/segmented-control'
 import { cn } from '@/lib/utils'
 
 export const ACCENT_SWITCH = 'data-[state=checked]:bg-[var(--tint)]'
@@ -19,12 +20,11 @@ export const SETTINGS_CARD =
   'flex flex-col rounded-xl border border-border bg-card px-4 [--muted:var(--surface-active)] [&>*+*]:border-t [&>*+*]:border-border'
 
 /** Group heading that sits above a settings card. */
-export const SETTINGS_GROUP_LABEL = 'pb-2.5 font-medium text-[13px]/4 text-foreground'
+export const SETTINGS_GROUP_LABEL = 'pb-2 font-medium text-[13px]/4 text-foreground'
 
 /** Segmented control track and item, tuned to read on the card surface. */
-export const SEGMENTED = 'gap-0 rounded-[7px] bg-surface-active p-0.5'
-export const SEGMENT_ITEM =
-  'h-auto min-w-0 rounded-[5px] border-none py-0.75 px-2.5 text-xs/4 text-muted-foreground shadow-none hover:bg-transparent data-[state=on]:bg-card data-[state=on]:font-medium data-[state=on]:text-foreground data-[state=on]:shadow-[0_1px_2px_rgb(0_0_0/0.08)]'
+export const SEGMENTED = SEGMENT_TRACK
+export const SEGMENT_ITEM = cn(SEGMENT_TOGGLE, 'h-auto py-1 data-[state=on]:font-medium')
 
 /**
  * Settings search marks the matched row with `data-search-hit`: accent bar on
@@ -44,7 +44,7 @@ interface SettingsHeaderProps {
 
 export function SettingsHeader({ title, subtitle, action }: SettingsHeaderProps) {
   return (
-    <div className="flex items-start justify-between pb-8 gap-4">
+    <div className="flex items-start justify-between pb-6 gap-4">
       <div className="flex flex-col gap-1">
         <h3 className="font-semibold text-[22px]/7 tracking-[-0.01em] text-foreground">{title}</h3>
         <p className="text-[13px]/5 text-muted-foreground">{subtitle}</p>
@@ -64,7 +64,7 @@ interface SettingsGroupHeadingProps {
 /** Label (and optional line of context) above a settings card. */
 export function SettingsGroupHeading({ label, description, action }: SettingsGroupHeadingProps) {
   return (
-    <div className="flex items-end justify-between gap-4 pb-2.5">
+    <div className="flex items-end justify-between gap-4 pb-2">
       <div className="flex min-w-0 flex-col gap-0.5">
         <h4
           data-settings-label={label}
@@ -91,7 +91,7 @@ export function SettingsGroup({ label, description, action, children }: Settings
   const items = Children.toArray(children).filter(Boolean)
 
   return (
-    <section className="flex flex-col pb-9">
+    <section className="flex flex-col pb-6">
       {label && <SettingsGroupHeading label={label} description={description} action={action} />}
       {/* Clips a search hit, which bleeds to the card edge, at the rounded corners. */}
       <div className={cn(SETTINGS_CARD, 'overflow-hidden')}>
@@ -125,7 +125,7 @@ export function SettingRow({
       data-testid={testId}
       data-settings-label={label}
       className={cn(
-        'flex items-center justify-between min-h-11 py-2.5 shrink-0',
+        'flex items-center justify-between min-h-11 py-3 shrink-0',
         SEARCH_HIT_ROW,
         className
       )}

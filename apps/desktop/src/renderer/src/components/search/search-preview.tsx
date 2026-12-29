@@ -89,10 +89,10 @@ const Dot = (): React.JSX.Element => <span aria-hidden="true">{'·'}</span>
 function MetaLine({ parts }: { parts: React.ReactNode[] }): React.JSX.Element {
   const shown = parts.filter(Boolean)
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-0.5 text-xs leading-4 text-text-tertiary">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5 text-xs leading-4 text-text-secondary">
       {shown.map((part, i) => (
         // oxlint-disable-next-line react/no-array-index-key -- positional rows built from filtered parts; no ids
-        <span key={i} className="flex items-center gap-2">
+        <span key={i} className="flex min-w-0 items-center gap-2">
           {i > 0 && <Dot />}
           {part}
         </span>
@@ -418,6 +418,8 @@ export function SearchPreview({
   }
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-7">{content}</div>
+    <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-4 [overflow-wrap:anywhere]">
+      {content}
+    </div>
   )
 }

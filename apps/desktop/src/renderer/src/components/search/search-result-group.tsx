@@ -76,6 +76,7 @@ export function SearchResultGroup({
   const hidden = group.results.length - GROUP_PREVIEW_LIMIT
   return (
     <Command.Group
+      className="not-first:mt-2 not-first:border-t not-first:border-border not-first:pt-1"
       heading={
         <SearchGroupHeading
           label={t(TYPE_LABEL_KEYS[group.type])}

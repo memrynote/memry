@@ -212,14 +212,14 @@ function CategoryBlockHeader({
             {name}
           </h3>
         )}
-        <span className="ms-1.5 text-xs text-muted-foreground/70 tabular-nums">{tagCount}</span>
+        <span className="ms-1 text-xs text-muted-foreground tabular-nums">{tagCount}</span>
         {id !== null && !isRenaming && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
                 size="icon"
-                className="ms-1 h-6 w-6 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 data-[state=open]:opacity-100"
+                className="ms-1 h-6 w-6 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-foreground data-[state=open]:opacity-100"
                 aria-label={t('tagsHub.category.more')}
               >
                 <MoreHorizontal className="h-3.5 w-3.5" />
@@ -279,9 +279,7 @@ function StaticCategoryBlock({
   const isVirtualized = tags.length > TAG_CHIP_VIRTUALIZE_THRESHOLD && Boolean(getScrollElement)
 
   return (
-    <section
-      className={cn('flex flex-col gap-[11px] py-[22px]', !isFirst && 'border-t border-border')}
-    >
+    <section className={cn('flex flex-col gap-3 py-5', !isFirst && 'border-t border-border')}>
       <CategoryBlockHeader
         id={id}
         name={name}
@@ -362,7 +360,7 @@ function SortableCategoryBlock({
       ref={setSortableNodeRef}
       style={sectionStyle}
       className={cn(
-        'flex flex-col gap-[11px] py-[22px]',
+        'flex flex-col gap-3 py-5',
         !isFirst && 'border-t border-border',
         isDragging && 'opacity-50'
       )}

@@ -35,6 +35,7 @@ import {
   verticalListSortingStrategy
 } from '@dnd-kit/sortable'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { SEGMENT_TOGGLE, SEGMENT_TRACK } from '@/components/ui/segmented-control'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTabScrollRestore } from '@/hooks/use-tab-scroll-restore'
 import { useTabViewState } from '@/hooks/use-tab-view-state'
@@ -127,8 +128,7 @@ const hubMeasuring: MeasuringConfiguration = {
   droppable: { strategy: MeasuringStrategy.BeforeDragging }
 }
 
-const VIEW_TOGGLE_ITEM_CLASS =
-  'h-6 rounded-[5px] border-none px-2.5 text-xs/4 font-medium text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-sm'
+const VIEW_TOGGLE_ITEM_CLASS = `${SEGMENT_TOGGLE} h-6 font-medium`
 
 /** Debounce tab-state writes while typing so keystrokes do not re-render TabsContext. */
 const SEARCH_PERSIST_DEBOUNCE_MS = 200
@@ -565,7 +565,7 @@ export function TagsHubPage(): React.JSX.Element {
           `border-t py-[22px]`, so this column deliberately has no `gap`. The
           leading section drops its rule (`isFirst`) so the list starts
           directly under the action bar instead of behind a stray divider. */}
-      <div className="flex w-full flex-col px-10 pt-6 pb-10">
+      <div className="flex w-full flex-col px-8 pt-6 pb-8">
         {isLoading ? (
           <div className="text-sm text-muted-foreground">{t('tagsHub.loading')}</div>
         ) : (
@@ -585,7 +585,7 @@ export function TagsHubPage(): React.JSX.Element {
                   scrolling past every category. `items-start` keeps the search
                   field pinned to the top row when the create affordance
                   expands into a name input plus colour palette. */}
-              <div className="flex flex-wrap items-start gap-2 pb-[22px]">
+              <div className="flex flex-wrap items-start gap-2 pb-5">
                 <InlineCreateRow onCreateCategory={createCategory} onCreateTag={createTag} />
                 <div className="relative shrink-0">
                   <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -617,7 +617,7 @@ export function TagsHubPage(): React.JSX.Element {
                     const parsed = parseTagsHubView(next)
                     if (parsed) setView(parsed)
                   }}
-                  className="ms-auto mt-0.5 shrink-0 gap-0.5 rounded-md bg-muted p-0.5"
+                  className={`${SEGMENT_TRACK} ms-auto mt-0.5`}
                 >
                   <ToggleGroupItem value="categories" className={VIEW_TOGGLE_ITEM_CLASS}>
                     {t('tagsHub.view.categories')}
@@ -629,7 +629,7 @@ export function TagsHubPage(): React.JSX.Element {
               </div>
               {!isSearching && <PresetOfferStrip />}
               {isSearching && !hasResults ? (
-                <div className="border-t border-border py-[22px] text-sm text-muted-foreground">
+                <div className="border-t border-border py-5 text-sm text-muted-foreground">
                   {t('tagsHub.search.empty')}
                 </div>
               ) : isAz ? (

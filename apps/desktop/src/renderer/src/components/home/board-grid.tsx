@@ -90,6 +90,7 @@ export function BoardGrid({ board, onChange }: BoardGridProps): React.JSX.Elemen
       cols={GRID_COLS}
       rowHeight={GRID_ROW_HEIGHT}
       margin={GRID_MARGIN}
+      containerPadding={[0, 0]}
       compactType="vertical"
       draggableHandle=".widget-drag-handle"
       draggableCancel=".widget-no-drag"

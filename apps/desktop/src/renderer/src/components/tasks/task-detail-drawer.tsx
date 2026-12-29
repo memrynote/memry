@@ -358,7 +358,7 @@ export const TaskDetailDrawer = memo(function TaskDetailDrawer({
             <div
               className={cn(
                 'flex items-center gap-2 shrink-0 px-5 border-b border-border',
-                ancestors.length > 0 ? 'pt-1 pb-3.5' : 'py-3.5'
+                ancestors.length > 0 ? 'pt-1 pb-3' : 'py-3'
               )}
             >
               {!isEditingTitle && findNoteLinks(task.title).length > 0 ? (
@@ -394,7 +394,7 @@ export const TaskDetailDrawer = memo(function TaskDetailDrawer({
                 <button
                   type="button"
                   onClick={onOpenInTasks}
-                  className="shrink-0 rounded-sm p-0.5 text-text-tertiary hover:text-text-secondary hover:bg-surface-active/60 transition-[color,background-color,scale] duration-150 ease-out active:scale-90 focus-visible:outline-none"
+                  className="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-foreground hover:bg-surface-active/60 transition-[color,background-color,scale] duration-150 ease-out active:scale-90 focus-visible:outline-none"
                   aria-label={t('drawer.openInTasks')}
                   title={t('drawer.openInTasks')}
                 >
@@ -404,7 +404,7 @@ export const TaskDetailDrawer = memo(function TaskDetailDrawer({
               <button
                 type="button"
                 onClick={onClose}
-                className="shrink-0 rounded-sm p-0.5 text-text-tertiary hover:text-text-secondary hover:bg-surface-active/60 transition-all duration-150 ease-out active:scale-90 focus-visible:outline-none"
+                className="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-foreground hover:bg-surface-active/60 transition-all duration-150 ease-out active:scale-90 focus-visible:outline-none"
                 aria-label={t('drawer.close')}
               >
                 <X size={16} />
@@ -413,7 +413,7 @@ export const TaskDetailDrawer = memo(function TaskDetailDrawer({
 
             {/* ── Properties Grid ── */}
             {/* px-3 + the trigger's px-2 = 20px icon lane, in line with the title. */}
-            <div className="flex flex-col gap-0.5 py-2.5 border-b border-border px-3">
+            <div className="flex flex-col gap-1 py-2 border-b border-border px-3">
               <PropertyRow label={t('task.status')}>
                 <InteractiveStatusBadge
                   statusId={task.statusId}
@@ -686,7 +686,7 @@ export const TaskDetailDrawer = memo(function TaskDetailDrawer({
                   {t('task.delete')}
                 </button>
               )}
-              <span className="text-[11px] text-text-tertiary/60 leading-3.5">
+              <span className="text-[11px] text-muted-foreground leading-3.5">
                 {t('task.created', { date: formatCreatedDate(task.createdAt, i18n.language) })}
               </span>
             </div>

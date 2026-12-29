@@ -44,11 +44,7 @@ function SectionChevron({ expanded }: { expanded: boolean }): React.JSX.Element 
     <ChevronRight
       size={10}
       className={cn(
-        // Decorative to assistive tech, but it is the header's only visible
-        // focus state: the header sets `focus-visible:outline-none` and the app
-        // paints no global focus ring, so a chevron that stayed at `opacity-0`
-        // would leave a keyboard user with nothing on screen at all.
-        'shrink-0 text-sidebar-muted transition-transform duration-200 ease-in-out opacity-0 group-hover/section:opacity-100 group-focus-within/section:opacity-100',
+        'shrink-0 text-sidebar-section-heading motion-safe:transition-transform duration-200 ease-in-out opacity-0 group-hover/section:opacity-100 group-focus-within/section:opacity-100',
         // Closed, it points toward the inline end, which is left in RTL.
         expanded ? 'rotate-90' : 'rtl:rotate-180'
       )}
@@ -160,7 +156,7 @@ export const SidebarSection = ({
               // floor for 11px text — so the heading lost its guarantee exactly
               // while being pointed at. The chevron fading in carries the affordance.
               'text-sidebar-section-heading',
-              'focus-visible:outline-none'
+              'rounded-[5px] hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sidebar-primary'
             )}
             aria-expanded={isExpanded}
             aria-controls={contentId}
@@ -210,7 +206,7 @@ export const SidebarSection = ({
           )}
         >
           <div className="overflow-hidden">
-            <SidebarMenu className="gap-0">{children}</SidebarMenu>
+            <SidebarMenu className="gap-0 pt-1">{children}</SidebarMenu>
           </div>
         </section>
       </SidebarGroup>

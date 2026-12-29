@@ -107,6 +107,7 @@ import { SortableColumnHeader } from './sortable-column-header'
 import { RowContextMenu } from './row-context-menu'
 import { FolderViewEmptyState } from './folder-view-empty-state'
 import { SummaryRow } from './summary-row'
+import { useTableLayout } from './use-table-layout'
 import { SelectionCheckbox, SELECT_COLUMN_WIDTH, type SelectionState } from './selection-checkbox'
 import { isMetadataEditableRow } from './row-metadata-editability'
 
@@ -606,6 +607,10 @@ export function GroupedTable({
     return []
   }, [columnConfig, sortOnlyColumns, groupBy?.property])
 
+  const { widths, totalColumnsWidth, measureTable } = useTableLayout(
+    columnConfig,
+    SELECT_COLUMN_WIDTH
+  )
   const columns = useMemo<ColumnDef<NoteWithProperties>[]>(() => {
     const getBuiltInAccessor = (id: string) => {
       switch (id) {
@@ -626,11 +631,11 @@ export function GroupedTable({
       }
     }
 
-    const visibleColumns = columnConfig.map((col) => {
+    const visibleColumns = columnConfig.map((col, index) => {
       const baseColumn = {
         id: col.id,
         header: col.displayName ?? getColumnLabel(col.id),
-        size: col.width ?? 150,
+        size: widths[index],
         minSize: 50,
         maxSize: 800
       }
@@ -640,48 +645,42 @@ export function GroupedTable({
           return {
             ...baseColumn,
             accessorFn: (row: NoteWithProperties) => row.title,
-            cell: renderTitleCell,
-            size: col.width ?? 250
+            cell: renderTitleCell
           }
 
         case 'folder':
           return {
             ...baseColumn,
             accessorFn: (row: NoteWithProperties) => row.folder,
-            cell: renderFolderCell,
-            size: col.width ?? 120
+            cell: renderFolderCell
           }
 
         case 'tags':
           return {
             ...baseColumn,
             accessorFn: (row: NoteWithProperties) => row.tags.join(', '),
-            cell: renderTagsCell,
-            size: col.width ?? 150
+            cell: renderTagsCell
           }
 
         case 'created':
           return {
             ...baseColumn,
             accessorFn: (row: NoteWithProperties) => row.created,
-            cell: renderDateCell,
-            size: col.width ?? 130
+            cell: renderDateCell
           }
 
         case 'modified':
           return {
             ...baseColumn,
             accessorFn: (row: NoteWithProperties) => row.modified,
-            cell: renderDateCell,
-            size: col.width ?? 130
+            cell: renderDateCell
           }
 
         case 'wordCount':
           return {
             ...baseColumn,
             accessorFn: (row: NoteWithProperties) => row.wordCount,
-            cell: renderWordCountCell,
-            size: col.width ?? 80
+            cell: renderWordCountCell
           }
 
         default:
@@ -731,6 +730,7 @@ export function GroupedTable({
     return [...visibleColumns, ...hiddenSortColumns, ...hiddenGroupColumns]
   }, [
     columnConfig,
+    widths,
     formulas,
     sortOnlyColumns,
     groupOnlyColumns,
@@ -1156,10 +1156,6 @@ export function GroupedTable({
   // Rendering
   // ============================================================================
 
-  const totalColumnsWidth = useMemo(() => {
-    return columnConfig.reduce((sum, col) => sum + (col.width ?? 150), 0)
-  }, [columnConfig])
-
   const leafRows = useMemo(() => rows.filter((r) => !r.getIsGrouped()), [rows])
   const selectedVisibleCount = useMemo(
     () => leafRows.reduce((n, r) => n + (selectedRowIds.has(r.original.id) ? 1 : 0), 0),
@@ -1249,6 +1245,7 @@ export function GroupedTable({
           onContextMenuCapture={handleGridContextMenuCapture}
         >
           <table
+            ref={measureTable}
             style={{
               display: 'grid',
               width: '100%',
@@ -1264,7 +1261,7 @@ export function GroupedTable({
                 top: 0,
                 zIndex: 10
               }}
-              className="bg-background border-b"
+              className="bg-muted border-b border-border/60"
             >
               {table.getHeaderGroups().map((headerGroup) => (
                 <tr key={headerGroup.id} style={{ display: 'flex', width: '100%' }}>
@@ -1369,7 +1366,8 @@ export function GroupedTable({
                       'items-center',
                       'cursor-pointer',
                       !isSelected && 'hover:bg-muted/50',
-                      isSelected && 'bg-[var(--tint)]/[0.06] border-s-2 border-s-[var(--tint)]',
+                      isSelected &&
+                        'bg-[var(--tint)]/[0.06] before:absolute before:inset-y-0 before:start-0 before:w-0.5 before:bg-[var(--tint)]',
                       isFocused && 'ring-2 ring-[var(--tint)]/40 ring-inset',
                       // T121: Exit animation - simple opacity fade
                       isExiting && 'opacity-0 transition-opacity duration-200'
@@ -1439,7 +1437,7 @@ export function GroupedTable({
                 formulas={formulas}
                 density={density}
                 showColumnBorders={showColumnBorders}
-                hasLeadingColumn
+                leadingWidth={SELECT_COLUMN_WIDTH}
                 columnWidths={Object.fromEntries(
                   table.getAllColumns().map((col) => [col.id, col.getSize()])
                 )}

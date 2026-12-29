@@ -41,7 +41,7 @@ const TagChipVisual = memo(function TagChipVisual({
     <span
       style={{ backgroundColor: `${colors.text}1F`, color: tagLabelColor(colors.text) }}
       className={cn(
-        'flex h-7 min-w-0 items-center gap-1.5 rounded-[7px] ps-[9px] pe-2.5 text-[13px] font-medium leading-4',
+        'flex h-7 min-w-0 items-center gap-1.5 rounded-[7px] px-2.5 text-[13px] font-medium leading-4',
         className
       )}
     >
@@ -61,7 +61,7 @@ const TagChipVisual = memo(function TagChipVisual({
           className="size-3 shrink-0 opacity-70"
         />
       ) : null}
-      <span className="text-[11px] tabular-nums opacity-55">{tag.count}</span>
+      <span className="text-[11px] tabular-nums text-foreground/80">{tag.count}</span>
     </span>
   )
 })
@@ -144,7 +144,7 @@ export const TagChipButton = memo(function TagChipButton({
       type="button"
       onClick={handleClick}
       title={`${tag.tag} (${tag.count})`}
-      className="flex min-w-0 rounded-[7px]"
+      className="flex min-w-0 rounded-[7px] focus-visible:ring-2 focus-visible:ring-foreground"
     >
       <TagChipContent tag={tag} hasFields={hasFields} hasFieldsLabel={hasFieldsLabel} />
     </button>

@@ -4,7 +4,9 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { useNextTaskReminders } from '@/hooks/use-reminders'
 import { ArrowRight, BellRing } from '@/lib/icons'
-import { formatDateShort } from '@/lib/task-utils'
+import { formatDateShort, formatDueDate, formatTime } from '@/lib/task-utils'
+import type { Task } from '@/data/task-model'
+import type { Project } from '@/data/tasks-data'
 
 export const TaskRowReminder = ({ taskId }: { taskId: string }): React.JSX.Element | null => {
   const { t } = useT('tasks')
@@ -44,5 +46,48 @@ export const TaskRowStartDate = ({
       <span>{formatDateShort(startDate)}</span>
       {hasDueDisplay && <ArrowRight className="size-3 rtl:rotate-180" aria-hidden />}
     </div>
+  )
+}
+
+export function TaskListMetadata({
+  task,
+  project,
+  completedColor,
+  startDate
+}: {
+  task: Task
+  project?: Project
+  completedColor?: string
+  startDate?: Date | null
+}): React.JSX.Element {
+  const { t } = useT('tasks')
+  const {
+    settings: { clockFormat }
+  } = useGeneralSettings()
+  const overdue = !completedColor && formatDueDate(task.dueDate, task.dueTime)?.status === 'overdue'
+  let due = task.dueDate ? formatDateShort(task.dueDate) : ''
+  if (due && task.dueTime) due += `, ${formatTime(task.dueTime, clockFormat)}`
+
+  return (
+    <>
+      {project && (
+        <div className="flex shrink-0 items-center gap-1.5 @3xl/task-list:w-32">
+          <div className="size-2 shrink-0 rounded-xs" style={{ backgroundColor: project.color }} />
+          <span className="max-w-[100px] truncate text-[11px] leading-3.5 text-muted-foreground">
+            {project.name}
+          </span>
+        </div>
+      )}
+      <div className="flex shrink-0 items-center justify-end gap-3 text-[11px] leading-3.5 whitespace-nowrap tabular-nums text-muted-foreground empty:hidden @3xl/task-list:min-w-28 @3xl/task-list:empty:flex">
+        {startDate && !completedColor && (
+          <TaskRowStartDate startDate={startDate} hasDueDisplay={!!due} />
+        )}
+        {completedColor ? (
+          <span style={{ color: completedColor }}>{t('statusLabels.done')}</span>
+        ) : due ? (
+          <span className={overdue ? 'text-destructive' : undefined}>{due}</span>
+        ) : null}
+      </div>
+    </>
   )
 }

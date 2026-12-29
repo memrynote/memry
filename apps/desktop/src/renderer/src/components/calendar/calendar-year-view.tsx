@@ -150,16 +150,18 @@ export function CalendarYearView({
       <section
         ref={scrollRef}
         data-calendar-scroll
-        className="h-full overflow-y-auto px-3 pb-3 pt-14 @lg:px-6 @lg:pb-4 @3xl:px-8 @3xl:pb-6"
+        className="h-full overflow-y-auto px-3 pb-4 pt-14 @lg:px-6 @lg:pb-6"
         data-testid="calendar-view"
         data-view="year"
       >
-        <div className="grid grid-cols-2 gap-4 @lg:grid-cols-3 @lg:gap-x-6 @lg:gap-y-6 @3xl:grid-cols-4 @3xl:gap-x-10 @3xl:gap-y-8">
+        <div className="grid grid-cols-1 gap-5 @sm:grid-cols-2 @2xl:grid-cols-3 @4xl:grid-cols-4 @4xl:gap-x-8">
           {months.map((month) => (
             <div key={month.monthAnchor}>
-              <h3 className="mb-2 text-sm font-semibold tracking-tight text-tint">{month.label}</h3>
+              <h3 className="mb-1 text-sm font-semibold tracking-tight text-foreground">
+                {month.label}
+              </h3>
 
-              <div className="mb-1 grid grid-cols-7">
+              <div className="mb-1 grid grid-cols-7 rounded-sm bg-muted">
                 {dayHeaders.map((header, i) => (
                   <span
                     // oxlint-disable-next-line react/no-array-index-key -- static positional list without a stable id; items are never reordered
@@ -173,7 +175,9 @@ export function CalendarYearView({
 
               <div className="grid grid-cols-7">
                 {month.gridDays.map((day) => {
-                  const inMonth = isSameMonth(day, month.monthAnchor)
+                  if (!isSameMonth(day, month.monthAnchor)) {
+                    return <span key={day} aria-hidden="true" />
+                  }
                   const today = day === todayKey
                   const dayNum = parseInt(day.slice(-2), 10)
                   const hasEvents = itemsByDay.has(day)
@@ -183,7 +187,7 @@ export function CalendarYearView({
                     <button
                       key={day}
                       type="button"
-                      className="relative flex flex-col items-center py-0.5"
+                      className="relative flex flex-col items-center rounded-sm py-0.5 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-foreground"
                       onClick={() => handleDayClick(day)}
                       onDoubleClick={() => handleDayDoubleClick(day)}
                       aria-label={formatPopoverDate(day, i18n.language)}
@@ -192,8 +196,8 @@ export function CalendarYearView({
                         className={cn(
                           'flex size-5 items-center justify-center rounded-full text-[10px] @lg:size-7 @lg:text-xs',
                           today && 'bg-tint font-semibold text-tint-foreground',
-                          !today && inMonth && 'text-foreground hover:bg-surface-active',
-                          !today && !inMonth && 'text-muted-foreground'
+                          !today && 'text-foreground hover:bg-surface-active',
+                          isActive && 'ring-1 ring-foreground'
                         )}
                       >
                         {dayNum}

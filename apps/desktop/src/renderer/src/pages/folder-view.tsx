@@ -1066,9 +1066,9 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
   const page = (
     <div className="relative flex flex-col h-full w-full min-w-0 max-w-full overflow-hidden">
       {/* Header - min-w-0 breaks minimum content size chain to prevent table from pushing it */}
-      <header className="flex h-14 items-center gap-3 px-4 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 flex-shrink-0 min-w-0 overflow-hidden text-xs antialiased">
+      <header className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 flex-shrink-0 min-w-0 overflow-hidden text-xs antialiased">
         {scope.kind === 'folder' ? (
-          <>
+          <div className="flex min-w-0 items-center gap-3">
             {/* Folder icon box — shows the folder's custom icon, click to change */}
             <FolderEmojiChip
               icon={folderIcon}
@@ -1119,9 +1119,9 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
                 )}
               </span>
             </div>
-          </>
+          </div>
         ) : (
-          <>
+          <div className="flex min-w-0 items-center gap-3">
             {/* Tag icon box — shows the tag's custom icon, click to change */}
             <TagIconChip
               icon={tagIcon}
@@ -1162,14 +1162,11 @@ export function FolderViewPage({ scope }: FolderViewPageProps): React.JSX.Elemen
               </span>
               <TagFieldsCount tag={fieldTag} />
             </div>
-          </>
+          </div>
         )}
 
-        {/* Spacer */}
-        <div className="flex-1" />
-
         {/* Actions cluster — order: search · sort · filter · properties · group | saved views | new note */}
-        <div className="flex flex-shrink-0 items-center gap-1.5">
+        <div className="ms-auto flex max-w-full flex-wrap items-center gap-1.5">
           {/* Search — icon expands to an inline input, stays open while a query is active */}
           {showSearch ? (
             <div className="relative w-48">

@@ -1,11 +1,10 @@
 import { useEffect, useRef } from 'react'
 
 import { ChevronDown } from '@/lib/icons'
-import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { cn } from '@/lib/utils'
 import { scrollBehavior } from '@/lib/scroll-behavior'
 import { hasSubtasks, type SubtaskProgress } from '@/lib/subtask-utils'
-import { formatDateShort, formatDueDate, formatTime } from '@/lib/task-utils'
+import { TaskListMetadata } from '@/components/tasks/task-row-schedule'
 import { SelectionCheckbox } from '@/components/folder-view/selection-checkbox'
 import { ExpandChevron } from '@/components/tasks/expand-chevron'
 import { InsertionIndicator } from '@/components/tasks/drag-drop/insertion-indicator'
@@ -131,12 +130,7 @@ export const ParentTaskRow = ({
   const path = isOverlay ? null : taskPath
   const isContext = tree?.contextIds.has(task.id) ?? false
   const rowRef = useRef<HTMLDivElement>(null)
-  const {
-    settings: { clockFormat }
-  } = useGeneralSettings()
   const taskHasSubtasks = hasSubtasks(task)
-  const formattedDate = formatDueDate(task.dueDate, task.dueTime)
-  const isOverdue = formattedDate?.status === 'overdue' && !isCompleted
   const { type: statusType, color: statusColor } = resolveStatus(task, project.statuses)
 
   useEffect(() => {
@@ -199,19 +193,6 @@ export const ParentTaskRow = ({
     if (taskHasSubtasks) onToggleExpand(task.id)
   }
 
-  const compactDateLabel = (() => {
-    if (!task.dueDate) return null
-    const date = formatDateShort(task.dueDate)
-    return task.dueTime ? `${date}, ${formatTime(task.dueTime, clockFormat)}` : date
-  })()
-
-  const dueDateDisplay = (() => {
-    if (isCompleted) return { text: 'Done', colorStyle: statusColor }
-    if (!compactDateLabel) return null
-    if (isOverdue) return { text: compactDateLabel, colorClass: 'text-destructive' }
-    return { text: compactDateLabel, colorClass: 'text-text-tertiary' }
-  })()
-
   return (
     <div className={cn('group group/row relative', className)}>
       <TaskRowMenu task={task} enabled={!isOverlay}>
@@ -235,7 +216,8 @@ export const ParentTaskRow = ({
               : [
                   'group/addable relative flex items-center py-[7px] px-3 gap-3 transition-colors',
                   'rounded-md hover:bg-muted',
-                  onClick && 'focus-visible:outline-none',
+                  onClick &&
+                    'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground',
 
                   isDragging &&
                     'cursor-grabbing opacity-[0.35] border-dashed border-primary/30 bg-primary/[0.03]',
@@ -359,42 +341,13 @@ export const ParentTaskRow = ({
             <RepeatIndicator config={task.repeatConfig} size="sm" showTooltip={!isOverlay} />
           )}
 
-          {showProjectBadge && !path && (
-            <div className="flex items-center shrink-0 gap-[5px]">
-              <div
-                className="rounded-xs shrink-0 size-2"
-                style={{ backgroundColor: project.color }}
-              />
-              <div
-                className={cn(
-                  'text-[11px] leading-3.5 truncate max-w-[100px]',
-                  'text-text-tertiary'
-                )}
-              >
-                {project.name}
-              </div>
-            </div>
-          )}
-
-          {dueDateDisplay && (
-            <div
-              className={cn(
-                'text-[11px] shrink-0 text-end leading-3.5 whitespace-nowrap',
-                'colorClass' in dueDateDisplay
-                  ? dueDateDisplay.colorClass
-                  : isOverlay
-                    ? 'text-text-tertiary'
-                    : null
-              )}
-              style={
-                'colorStyle' in dueDateDisplay ? { color: dueDateDisplay.colorStyle } : undefined
-              }
-            >
-              {dueDateDisplay.text}
-            </div>
-          )}
-
           {!isOverlay && <TaskLinkedNoteIndicator task={task} onNoteClick={onNoteClick} />}
+
+          <TaskListMetadata
+            task={task}
+            project={showProjectBadge && !path ? project : undefined}
+            completedColor={isCompleted ? statusColor : undefined}
+          />
 
           {!isOverlay && <AddSubtaskButton taskId={task.id} />}
 

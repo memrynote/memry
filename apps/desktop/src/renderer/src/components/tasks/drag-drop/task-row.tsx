@@ -2,8 +2,6 @@ import { useRef, useEffect, useState, memo } from 'react'
 import { TaskRelationChip } from '@/features/tag-fields/tasks/TaskRelationChip'
 import { cn } from '@/lib/utils'
 import { scrollBehavior } from '@/lib/scroll-behavior'
-import { formatDueDate, formatDateShort, formatTime } from '@/lib/task-utils'
-import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { PriorityBars } from '@/components/tasks/task-icons'
 import { StatusIcon } from '@/components/tasks/status-icon'
 import { InlineStatusPopover } from '@/components/tasks/inline-status-popover'
@@ -11,7 +9,7 @@ import { InlinePriorityPopover } from '@/components/tasks/inline-priority-popove
 import { SelectionCheckbox } from '@/components/folder-view/selection-checkbox'
 import { RepeatIndicator } from '@/components/tasks/repeat-indicator'
 import { TaskLinkedNoteIndicator } from '@/components/tasks/task-linked-note-indicator'
-import { TaskRowReminder, TaskRowStartDate } from '@/components/tasks/task-row-schedule'
+import { TaskListMetadata, TaskRowReminder } from '@/components/tasks/task-row-schedule'
 import { InsertionIndicator } from './insertion-indicator'
 import type { SectionDragState } from './list-section-drag-state'
 
@@ -148,9 +146,6 @@ const TaskRowComponent = ({
   const path = isOverlay ? null : taskPath
   const rowRef = useRef<HTMLDivElement>(null)
   const [isExiting, setIsExiting] = useState(false)
-  const {
-    settings: { clockFormat }
-  } = useGeneralSettings()
 
   useEffect(() => {
     if (isSelected && rowRef.current) {
@@ -171,8 +166,6 @@ const TaskRowComponent = ({
         }
       : undefined
 
-  const formattedDate = formatDueDate(task.dueDate, task.dueTime)
-  const isOverdue = formattedDate?.status === 'overdue' && !isCompleted
   const { type: statusType, color: statusColor } = resolveStatus(task, project.statuses)
   // Screen readers read the title as shown: `[[Note|alias]]` as `alias`.
   const titleLabel = replaceWikiLinks(task.title)
@@ -210,19 +203,6 @@ const TaskRowComponent = ({
 
   const showSelection = !!onToggleSelect
 
-  const compactDateLabel = (() => {
-    if (!task.dueDate) return null
-    const date = formatDateShort(task.dueDate)
-    return task.dueTime ? `${date}, ${formatTime(task.dueTime, clockFormat)}` : date
-  })()
-
-  const dueDateDisplay = (() => {
-    if (isCompleted) return { text: 'Done', colorStyle: statusColor }
-    if (!compactDateLabel) return null
-    if (isOverdue) return { text: compactDateLabel, colorClass: 'text-destructive' }
-    return { text: compactDateLabel, colorClass: 'text-text-tertiary' }
-  })()
-
   return (
     <TaskRowMenu task={task} enabled={!isOverlay}>
       {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- pointer-only wrapper; keyboard access is provided by the focusable children */}
@@ -245,7 +225,8 @@ const TaskRowComponent = ({
             : [
                 'group group/row group/addable relative flex items-center py-[7px] px-3 gap-3 transition-colors',
                 'rounded-md hover:bg-accent/60',
-                onClick && 'focus-visible:outline-none',
+                onClick &&
+                  'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground',
 
                 isDragging &&
                   'cursor-grabbing opacity-[0.35] border-dashed border-primary/30 bg-primary/[0.03]',
@@ -290,6 +271,9 @@ const TaskRowComponent = ({
           </div>
         )}
 
+        {!isOverlay && (
+          <span aria-hidden="true" className="hidden w-2.5 shrink-0 @xs/task-list:block" />
+        )}
         {isOverlay ? (
           <StatusIcon type={isCompleted ? 'done' : statusType} color={statusColor} size="lg" />
         ) : (
@@ -346,45 +330,14 @@ const TaskRowComponent = ({
           <TaskRelationChip tags={task.tags} fields={task.fields} />
         )}
 
-        {showProjectBadge && !path && (
-          <div className="flex items-center shrink-0 gap-[5px]">
-            <div
-              className="rounded-xs shrink-0 size-2"
-              style={{ backgroundColor: project.color }}
-            />
-            <div
-              className={cn('text-[11px] leading-3.5 truncate max-w-[100px]', 'text-text-tertiary')}
-            >
-              {project.name}
-            </div>
-          </div>
-        )}
-
-        {!isOverlay && <TaskRowReminder taskId={task.id} />}
-
-        {!isOverlay && !isCompleted && (
-          <TaskRowStartDate startDate={task.startDate} hasDueDisplay={!!dueDateDisplay} />
-        )}
-
-        {dueDateDisplay && (
-          <div
-            className={cn(
-              'text-[11px] shrink-0 text-end leading-3.5 whitespace-nowrap',
-              'colorClass' in dueDateDisplay
-                ? dueDateDisplay.colorClass
-                : isOverlay
-                  ? 'text-text-tertiary'
-                  : null
-            )}
-            style={
-              'colorStyle' in dueDateDisplay ? { color: dueDateDisplay.colorStyle } : undefined
-            }
-          >
-            {dueDateDisplay.text}
-          </div>
-        )}
-
         {!isOverlay && <TaskLinkedNoteIndicator task={task} onNoteClick={onNoteClick} />}
+        {!isOverlay && <TaskRowReminder taskId={task.id} />}
+        <TaskListMetadata
+          task={task}
+          project={showProjectBadge && !path ? project : undefined}
+          completedColor={isCompleted ? statusColor : undefined}
+          startDate={isOverlay ? undefined : task.startDate}
+        />
 
         {!isOverlay && <AddSubtaskButton taskId={task.id} />}
 

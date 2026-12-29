@@ -39,7 +39,7 @@ export function matchValues(
 }
 
 const ROW_CLASS =
-  'flex h-7 cursor-pointer items-center gap-2 rounded-md ps-9 pe-2.5 data-[selected=true]:bg-surface-active'
+  'relative flex h-7 cursor-pointer items-center gap-2 rounded-md ps-9 pe-2.5 before:absolute before:inset-y-0 before:start-[18px] before:w-px before:bg-border data-[selected=true]:bg-surface-active data-[selected=true]:before:bg-[var(--tint)]'
 
 interface SearchMatchRowsProps {
   item: SearchResultItem
@@ -62,7 +62,7 @@ export function SearchMatchRows({
   const { t } = useT('common')
   const hidden = occurrences.hits.length - MATCH_PREVIEW_LIMIT
   return (
-    <>
+    <div className="pb-1">
       {occurrences.hits.slice(0, visibleHitCount(occurrences, expanded)).map((hit, i) => {
         const { before, match, after } = occurrenceSnippet(occurrences.lines, hit, query)
         return (
@@ -97,6 +97,6 @@ export function SearchMatchRows({
             : t('searchPalette.matchesMore', { count: hidden })}
         </Command.Item>
       )}
-    </>
+    </div>
   )
 }

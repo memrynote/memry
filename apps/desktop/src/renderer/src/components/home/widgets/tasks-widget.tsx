@@ -78,7 +78,7 @@ export function TasksWidget({ config, size }: WidgetComponentProps): React.JSX.E
 
   return (
     <DateViewContext.Provider value={dateView}>
-      <ul className="flex flex-col gap-0.5">
+      <ul className="flex flex-col">
         {rows.map((task) => {
           const project =
             projects.find((p) => p.id === task.projectId) ??

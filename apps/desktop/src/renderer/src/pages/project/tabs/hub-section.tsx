@@ -25,9 +25,9 @@ export const HubSectionHeader = ({
   const { t } = useT('tasks')
 
   return (
-    <div className="mb-1 flex items-center gap-1.5 px-2 py-2">
-      <h2 className="text-xs font-semibold tracking-[0.02em] text-muted-foreground">{title}</h2>
-      <span className="text-[11px] leading-[14px] tabular-nums text-muted-foreground/50">
+    <div className="mb-1 flex items-center gap-2 rounded-md bg-muted px-2 py-1.5">
+      <h2 className="text-xs font-semibold tracking-[0.02em] text-text-secondary">{title}</h2>
+      <span className="rounded-sm bg-background/80 px-1.5 py-0.5 text-[11px] leading-[14px] tabular-nums text-muted-foreground">
         {count}
       </span>
 
@@ -36,7 +36,7 @@ export const HubSectionHeader = ({
           <button
             type="button"
             onClick={onViewAll}
-            className="rounded-sm px-1.5 py-0.5 text-[11px] text-muted-foreground/60 transition-colors hover:text-foreground"
+            className="rounded-sm px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-foreground"
           >
             {t('projectHub.sections.viewAll')}
           </button>
@@ -45,7 +45,7 @@ export const HubSectionHeader = ({
           type="button"
           onClick={onAdd}
           aria-label={t('projectHub.sections.add', { title })}
-          className="rounded-sm p-1 text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground"
+          className="rounded-sm p-1 text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-foreground"
         >
           <Plus className="size-3.5" aria-hidden="true" />
         </button>

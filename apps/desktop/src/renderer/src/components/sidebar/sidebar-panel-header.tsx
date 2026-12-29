@@ -35,7 +35,7 @@ export function SidebarPanelHeader({
   const newNoteBinding = useShortcutBinding('nav.newNote')
 
   return (
-    <div className="flex shrink-0 flex-col gap-2 px-3 pt-1 pb-4 group-data-[collapsible=icon]:hidden">
+    <div className="flex shrink-0 flex-col gap-2 px-4 pt-2 pb-3 group-data-[collapsible=icon]:hidden">
       <div className="flex items-center justify-between gap-1">
         <SidebarVaultHeader pages={pages} />
         <button
@@ -52,14 +52,14 @@ export function SidebarPanelHeader({
           <Search className="size-[15px]" aria-hidden="true" />
         </button>
       </div>
-      <div className="flex h-8 items-center rounded-[7px] bg-sidebar-accent">
+      <div className="flex h-8 items-center rounded-md border border-sidebar-border bg-background">
         <button
           type="button"
           data-tour="new-note"
           onClick={() => void runCommand('nav.newNote', 'ui')}
           title={t('phaseF.componentsAppSidebar.newNoteN')}
           className={cn(
-            'flex h-full min-w-0 flex-1 items-center gap-2 rounded-s-[7px] ps-2.5 pe-1.5 text-start text-[13px] text-sidebar-primary transition-colors hover:bg-sidebar-accent-foreground/5',
+            'flex h-full min-w-0 flex-1 items-center gap-2 rounded-s-[7px] ps-2 pe-1.5 text-start text-[13px] text-sidebar-primary transition-colors hover:bg-sidebar-accent-foreground/5',
             FOCUS_RING
           )}
         >
@@ -67,7 +67,7 @@ export function SidebarPanelHeader({
           <span className="min-w-0 flex-1 truncate">
             {t('phaseF.componentsAppSidebar.newNote')}
           </span>
-          <Kbd className="h-[18px] bg-background text-[10px] text-sidebar-foreground shadow-[0_0_0_1px_var(--sidebar-border)]">
+          <Kbd className="h-[18px] bg-sidebar-accent text-[10px] text-sidebar-section-heading">
             {formatBinding(newNoteBinding)}
           </Kbd>
         </button>

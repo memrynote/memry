@@ -33,7 +33,7 @@ export function SearchInputBar({
   const { t } = useT('common')
   const Icon = loading ? Loader2 : Search
   return (
-    <div className="flex h-14 shrink-0 items-center gap-3 border-b border-border pe-4 ps-[18px]">
+    <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-border pe-4 ps-4">
       <Icon
         className={`size-4 shrink-0 text-text-tertiary ${loading ? 'animate-spin' : ''}`}
         aria-hidden="true"

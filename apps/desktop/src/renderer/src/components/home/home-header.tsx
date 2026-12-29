@@ -89,13 +89,13 @@ export function HomeHeader({
   const metrics = buildHeaderMetrics({ tasksDue, events: events.length })
 
   return (
-    <div className="flex items-end justify-between px-6 pt-7 pb-5.5 [font-synthesis:none] antialiased">
+    <div className="flex flex-wrap items-end justify-between gap-3 px-6 pt-6 pb-3 [font-synthesis:none] antialiased">
       <div className="flex flex-col gap-2">
         <h1 className="font-serif font-semibold tracking-[-0.022em] text-foreground text-[34px]/10">
           {greeting}
         </h1>
-        <div className="flex items-center gap-2.5">
-          <span className="text-text-tertiary text-[13px]/4">{date}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-text-secondary text-[13px]/4">{date}</span>
           {metrics.map((m) => (
             <Fragment key={m.key}>
               <span
@@ -117,7 +117,7 @@ export function HomeHeader({
             aria-label={t('home.cover.add')}
             title={t('home.cover.add')}
             onClick={(event) => onAddCover(coverPickerAnchorFrom(event))}
-            className="flex size-7.5 items-center justify-center rounded-full border border-border bg-card text-text-secondary transition-[background-color,transform] duration-100 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--tint-ring)] motion-safe:active:scale-[0.96]"
+            className="flex size-7.5 items-center justify-center rounded-full border border-border bg-card text-text-secondary transition-[background-color,transform] duration-100 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground motion-safe:active:scale-[0.96]"
           >
             <Image className="size-4" aria-hidden="true" />
           </button>
@@ -126,7 +126,7 @@ export function HomeHeader({
           <DropdownMenuTrigger
             data-testid="home-layout-switcher"
             aria-label={t('home.board.label')}
-            className="flex h-7.5 items-center gap-1.5 rounded-full border border-border bg-card px-2.75 text-text-secondary text-[12px]/4 transition-[background-color,transform] duration-100 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--tint-ring)] motion-safe:active:scale-[0.96]"
+            className="flex h-7.5 items-center gap-1.5 rounded-full border border-border bg-card px-2.75 text-text-secondary text-[12px]/4 transition-[background-color,transform] duration-100 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground motion-safe:active:scale-[0.96]"
           >
             <span className="max-w-40 truncate font-medium">{activeName}</span>
             <ChevronDown className="size-3.5 shrink-0 opacity-70" aria-hidden="true" />
@@ -190,7 +190,7 @@ export function HomeHeader({
               data-testid="add-widget-trigger"
               aria-label={t('home.addWidget')}
               title={t('home.addWidget')}
-              className="flex size-7.5 items-center justify-center rounded-full border border-border bg-card text-text-secondary transition-[background-color,transform] duration-100 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--tint-ring)] motion-safe:active:scale-[0.96]"
+              className="flex size-7.5 items-center justify-center rounded-full border border-border bg-card text-text-secondary transition-[background-color,transform] duration-100 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground motion-safe:active:scale-[0.96]"
             >
               <Plus className="size-4" aria-hidden="true" />
             </DropdownMenuTrigger>

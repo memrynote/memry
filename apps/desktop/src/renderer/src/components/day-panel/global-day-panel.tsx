@@ -368,8 +368,8 @@ function GlobalDayPanelContent(): React.JSX.Element {
       <SidebarTabs dayLabel={dayPanelLabel} endAccessory={endAccessory}>
         {{
           day: (
-            <div className="h-full overflow-y-auto pt-3">
-              <div className="px-4 pb-3">
+            <div className="h-full overflow-y-auto pt-4">
+              <div className="px-4 pb-4">
                 <DatePickerCalendar
                   selected={selectedDateObj}
                   onSelect={handleDateSelect}
@@ -383,7 +383,7 @@ function GlobalDayPanelContent(): React.JSX.Element {
                   onTodayClick={handleTodayClick}
                 />
               </div>
-              <div className="h-px mx-4 bg-border/30" />
+              <div className="mx-4 h-px bg-border" />
               <div className="p-4">
                 {!isCalendarTabActive && isEnabled('calendar') && <CalendarInvitation compact />}
                 <JournalDayPanel date={selectedDate} onHoverColor={handleHoverColor} />

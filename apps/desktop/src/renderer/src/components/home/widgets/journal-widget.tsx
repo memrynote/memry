@@ -118,24 +118,24 @@ export function JournalWidget({ size }: WidgetComponentProps): React.JSX.Element
   return (
     <div className="flex flex-col gap-1">
       {/* Week strip: 7 days ending today */}
-      <div className="flex items-end gap-1.5 pb-1.5">
+      <div className="-mx-3 grid min-h-16 grid-cols-7 items-center gap-px pb-2">
         {weekDays.map((day) => (
           <button
             key={day.iso}
             type="button"
             onClick={() => openJournal(day.iso)}
             aria-label={day.iso}
-            className="group/day flex flex-1 flex-col items-center gap-1.5 rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--tint-ring)]"
+            className="group/day flex min-w-0 flex-col items-center gap-1 rounded focus-visible:ring-2 focus-visible:ring-foreground"
           >
-            <span className="text-[10px] text-[var(--text-tertiary)]">{day.weekdayNarrow}</span>
+            <span className="text-[10px] text-muted-foreground">{day.weekdayNarrow}</span>
             {/* Press feedback on pointer-down (apple-design §1): the day circle dips, instantly. */}
             <span
-              className={`transition-transform duration-100 motion-safe:group-active/day:scale-90 ${
+              className={`flex aspect-square w-full max-w-8 items-center justify-center rounded-full text-[12px] motion-safe:transition-transform duration-100 motion-safe:group-active/day:scale-90 ${
                 day.isToday
-                  ? 'flex size-8 items-center justify-center rounded-full bg-[var(--tint)] text-[12px] font-bold text-white'
+                  ? 'bg-tint font-bold text-tint-foreground'
                   : day.hasEntry
-                    ? 'flex size-8 items-center justify-center rounded-full bg-[var(--tint-light)] text-[12px] font-semibold text-[var(--tint)] group-hover/day:bg-[var(--tint)]/20'
-                    : 'flex size-8 items-center justify-center rounded-full border border-dashed text-[12px] text-[var(--text-tertiary)] group-hover/day:border-solid group-hover/day:text-foreground/70'
+                    ? 'bg-[var(--tint-light)] font-semibold text-foreground group-hover/day:bg-[var(--tint)]/20'
+                    : 'border border-dashed text-muted-foreground group-hover/day:border-solid group-hover/day:text-foreground'
               }`}
             >
               {day.dayNum}

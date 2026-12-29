@@ -368,7 +368,7 @@ export function FolderGalleryView({
     <div
       ref={scrollRef}
       onScroll={handleScroll}
-      className={cn('h-full overflow-auto p-[18px]', className)}
+      className={cn('h-full overflow-auto p-4', className)}
     >
       <div
         // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized spacer; native <ul>/<li> would nest around TagChip's <li>
@@ -388,9 +388,10 @@ export function FolderGalleryView({
               aria-posinset={virtualRow.index + 1}
               data-index={virtualRow.index}
               ref={rowVirtualizer.measureElement}
-              className="absolute start-0 top-0 flex w-full"
+              className="absolute start-0 top-0 grid w-full"
               style={{
                 gap: `${GALLERY_CARD_GAP}px`,
+                gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
                 transform: `translateY(${virtualRow.start}px)`
               }}
             >
@@ -419,7 +420,7 @@ export function FolderGalleryView({
                       handleMiddleClick(e, () => onOpenInBackgroundTab?.(note.id))
                     }
                     onKeyDown={(e) => handleCardKeyDown(e, note.id, noteIndex)}
-                    className="flex w-[272px] shrink-0 cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm outline-none transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring/40"
+                    className="flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-lg border border-border bg-card transition-shadow hover:shadow-sm focus-visible:ring-2 focus-visible:ring-foreground"
                   >
                     {cover ? (
                       <GalleryCardCover cover={cover} note={note} vaultPath={vaultPath} />
@@ -442,7 +443,7 @@ export function FolderGalleryView({
                         )}
                       </div>
                     )}
-                    <div className="flex flex-col gap-2 p-3">
+                    <div className="flex flex-1 flex-col gap-2 p-3">
                       {note.kind === 'task' || note.kind === 'inbox' ? (
                         <div className="flex items-center gap-1.5">
                           <NoteCardKindIcon kind={note.kind} />
@@ -466,7 +467,7 @@ export function FolderGalleryView({
                           ))}
                         </div>
                       )}
-                      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground/70">
+                      <div className="mt-auto flex items-center gap-1.5 pt-1 text-[11px] text-muted-foreground">
                         <Folder className="size-3 shrink-0" />
                         <span className="truncate">
                           {folderLabel(note.folder, note.path)?.replace(/^\//, '') ?? '—'}

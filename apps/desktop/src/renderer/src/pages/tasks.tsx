@@ -26,6 +26,7 @@ import {
 } from '@/components/tasks/filters'
 import { cn } from '@/lib/utils'
 import { PageToolbar } from '@/components/ui/page-toolbar'
+import { SEGMENT_BUTTON, SEGMENT_INDICATOR, SEGMENT_TRACK } from '@/components/ui/segmented-control'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   getFilteredTasks,
@@ -1209,7 +1210,7 @@ export const TasksPage = ({
 
   return (
     <SubtaskTreeContext.Provider value={subtaskTree.value}>
-      <div className={cn('relative h-full flex overflow-hidden', className)}>
+      <div className={cn('@container/tasks-pane relative h-full flex overflow-hidden', className)}>
         {/* Main Content Area */}
         <main
           className="relative flex-1 min-w-0 flex flex-col overflow-hidden"
@@ -1331,7 +1332,7 @@ export const TasksPage = ({
             {availableViews.length > 1 && !isArchivedScope && (
               <LayoutGroup id={viewModeGroupId}>
                 <div
-                  className="flex items-center shrink-0 rounded-[5px] overflow-clip border border-border"
+                  className={SEGMENT_TRACK}
                   role="radiogroup"
                   aria-label={t('page.viewMode.label')}
                 >
@@ -1343,11 +1344,9 @@ export const TasksPage = ({
                     aria-label={t('page.viewMode.list')}
                     onClick={() => setActiveView('list')}
                     className={cn(
-                      'relative flex items-center justify-center w-[26px] h-6 shrink-0',
-                      'transition-colors duration-150 active:scale-[0.97]',
-                      activeView === 'list'
-                        ? 'text-foreground'
-                        : 'text-text-tertiary hover:text-text-secondary'
+                      SEGMENT_BUTTON,
+                      'flex size-6 shrink-0 items-center justify-center duration-150 active:scale-[0.97]',
+                      activeView === 'list' && 'text-foreground'
                     )}
                   >
                     {activeView === 'list' && (
@@ -1359,7 +1358,7 @@ export const TasksPage = ({
                             ? { duration: 0 }
                             : { type: 'spring', bounce: 0, duration: 0.3 }
                         }
-                        className="absolute inset-0 bg-foreground/10"
+                        className={SEGMENT_INDICATOR}
                       />
                     )}
                     <svg
@@ -1386,11 +1385,9 @@ export const TasksPage = ({
                       aria-label={t('page.viewMode.kanban')}
                       onClick={() => setActiveView('kanban')}
                       className={cn(
-                        'relative flex items-center justify-center w-[26px] h-6 shrink-0',
-                        'transition-colors duration-150 active:scale-[0.97]',
-                        activeView === 'kanban'
-                          ? 'text-foreground'
-                          : 'text-text-tertiary hover:text-text-secondary'
+                        SEGMENT_BUTTON,
+                        'flex size-6 shrink-0 items-center justify-center duration-150 active:scale-[0.97]',
+                        activeView === 'kanban' && 'text-foreground'
                       )}
                     >
                       {activeView === 'kanban' && (
@@ -1402,7 +1399,7 @@ export const TasksPage = ({
                               ? { duration: 0 }
                               : { type: 'spring', bounce: 0, duration: 0.3 }
                           }
-                          className="absolute inset-0 bg-foreground/10"
+                          className={SEGMENT_INDICATOR}
                         />
                       )}
                       <svg
@@ -1611,6 +1608,7 @@ export const TasksPage = ({
 
         {/* Task Detail Drawer */}
         <TaskDetailDrawer
+          className="@5xl/tasks-pane:relative @5xl/tasks-pane:top-auto @5xl/tasks-pane:shrink-0"
           key={detailTask?.id ?? 'none'}
           task={detailTask}
           // Opened off the RESOLVED task, not the id. `detailTask` is found

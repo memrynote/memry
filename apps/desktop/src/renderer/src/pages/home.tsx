@@ -200,7 +200,7 @@ export default function HomePage(): React.JSX.Element {
           data-testid="home-board-loading"
           aria-busy="true"
           aria-label={t('state.loading')}
-          className="block px-6 pt-6 pb-8"
+          className="block px-6 pt-3 pb-8"
         >
           <div
             className="grid auto-rows-[7rem] gap-3"
@@ -214,7 +214,7 @@ export default function HomePage(): React.JSX.Element {
         </output>
       )}
       {!showSkeleton && localActive && (
-        <div className="px-6 pt-6 pb-8">
+        <div className="px-6 pt-3 pb-8">
           <BoardGrid board={localActive} onChange={handleChange} />
           {localActive.widgets.length === 0 && (
             <BoardEmptyState onAddFirstWidget={handleAddFirstWidget} />
