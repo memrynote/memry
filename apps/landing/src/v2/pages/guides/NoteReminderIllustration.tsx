@@ -1,6 +1,6 @@
 import {
+  AlarmClock,
   Bell,
-  BellRing,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -12,11 +12,10 @@ import {
 
 const time = 'Jan 5, 2027 at 10:30 AM'
 const message = 'Ask Nina to check the two-pass order.'
-const days = Array.from({ length: 42 }, (_, index) => {
-  if (index < 5) return { day: 27 + index, month: 'previous' }
-  if (index > 35) return { day: index - 35, month: 'next' }
-  return { day: index - 4, month: 'current' }
-})
+const days = [
+  ...[28, 29, 30, 31].map((day) => ({ day, month: 'december' })),
+  ...Array.from({ length: 31 }, (_, index) => ({ day: index + 1, month: 'january' }))
+]
 const presets = [
   ['Later Today', 'In 4 hours'],
   ['Tomorrow', 'Tomorrow at 9:00 AM'],
@@ -38,7 +37,7 @@ function CustomPicker() {
             <ChevronRight />
           </div>
           <div className="note-reminder-days">
-            {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((day) => (
+            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => (
               <span className="note-reminder-muted" key={day}>
                 {day}
               </span>
@@ -46,8 +45,8 @@ function CustomPicker() {
             {days.map(({ day, month }) => (
               <span
                 key={`${month}-${day}`}
-                className={month !== 'current' ? 'note-reminder-muted' : undefined}
-                data-selected={month === 'current' && day === 5 ? '' : undefined}
+                className={month === 'december' ? 'note-reminder-muted' : undefined}
+                data-selected={day === 5 ? '' : undefined}
               >
                 {day}
               </span>
@@ -104,8 +103,8 @@ function SavedPicker() {
 export function NoteReminderIllustration({ frame }: { frame: 'custom' | 'saved' }) {
   const saved = frame === 'saved'
   const alt = saved
-    ? `In Checkout review, the amber bell is active. The reopened picker lists ${time} under SET (1), with the message “${message}” and Edit reminder and Delete reminder controls.`
-    : `In Checkout review, the custom reminder picker has January 5, 2027 selected and Time set to 10:30 AM. Note (optional) contains “${message}” The footer shows Set reminder.`
+    ? `In Checkout review, the toolbar alarm clock is amber. The reopened picker lists ${time} under SET (1), with Edit reminder and Delete reminder controls. The message is “${message}”`
+    : `The alarm clock opens the custom reminder picker on Checkout review. January 5, 2027 is selected and Time is 10:30 AM. The footer shows Set reminder. Note (optional) contains “${message}”`
 
   return (
     <figure className="note-reminder-illustration">
@@ -121,8 +120,8 @@ export function NoteReminderIllustration({ frame }: { frame: 'custom' | 'saved' 
             <ChevronRight />
             <b>Checkout review</b>
           </div>
-          <span className="note-reminder-bell" data-saved={saved ? '' : undefined}>
-            {saved ? <BellRing /> : <Bell />}
+          <span className="note-reminder-clock" data-saved={saved ? '' : undefined}>
+            <AlarmClock />
           </span>
         </div>
         <div className="note-reminder-workspace">

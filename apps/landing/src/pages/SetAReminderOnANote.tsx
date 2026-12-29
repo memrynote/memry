@@ -21,8 +21,8 @@ const sections = [
         <ol>
           <li>Open the note in MemryNote on desktop.</li>
           <li>
-            Click the bell in the note toolbar. It’s labeled <strong>Set reminder</strong> when no
-            reminder is set.
+            Click the alarm clock in the note toolbar. Its tooltip says{' '}
+            <strong>Set reminder</strong> when no reminder is active.
           </li>
           <li>
             Choose <strong>Pick date &amp; time</strong>. Select a future day and set the{' '}
@@ -46,8 +46,9 @@ const sections = [
     content: (
       <>
         <p>
-          The bell turns amber. Click it again and check <strong>SET (1)</strong> for the saved time
-          and your message. In Maya’s example, the time is <strong>Jan 5, 2027 at 10:30 AM</strong>.
+          The alarm clock turns amber. Click it again and look under <strong>SET</strong> for the
+          saved time and your message. Maya’s picker shows <strong>SET (1)</strong> with{' '}
+          <strong>Jan 5, 2027 at 10:30 AM</strong>.
         </p>
         <NoteReminderIllustration frame="saved" />
         <p className="mb-4">
@@ -72,8 +73,8 @@ const sections = [
           <strong>In 1 Month</strong> to save immediately.
         </p>
         <p>
-          If the note already has one reminder, choosing a new time moves it instead of creating a
-          second one. The reminder applies to the whole note, not to selected text.
+          If the whole note already has a pending or snoozed reminder, choosing a new time
+          reschedules it. It leaves any reminders attached to highlights unchanged.
         </p>
       </>
     )

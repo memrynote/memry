@@ -77,16 +77,14 @@
   background: var(--nr-side);
 }
 
-.note-reminder-bell {
+.note-reminder-clock {
   display: grid;
   place-items: center;
-  border-radius: 0.3rem;
   padding: 0.25rem;
 }
 
-.note-reminder-bell[data-saved] {
+.note-reminder-clock[data-saved] {
   color: var(--nr-accent);
-  background: var(--nr-wash);
 }
 
 .note-reminder-muted,
