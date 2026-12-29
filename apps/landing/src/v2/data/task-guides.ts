@@ -1,5 +1,14 @@
 import type { AllFeatureItem } from './all-features-data'
 
+export const CREATE_A_TASK_INSIDE_A_NOTE_GUIDE: AllFeatureItem = {
+  id: 'create-a-task-inside-a-note',
+  title: 'Create a task inside a note',
+  description:
+    'Use /task in a desktop note to create a task you can track in Tasks and open back to its source note.',
+  pillar: 'tasks',
+  guide: '/features/create-a-task-inside-a-note'
+}
+
 export const SET_A_START_DATE_FOR_A_TASK_GUIDE: AllFeatureItem = {
   id: 'set-a-start-date-for-a-task',
   title: 'Set a start date for a task',

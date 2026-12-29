@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 104)
+    assert.equal(ALL_FEATURES.length, 105)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -149,6 +149,12 @@ describe('all-features A-Z catalog invariants', () => {
       const matches = filterFeatures(ALL_FEATURES, { pillar: 'inbox', query })
       assert.equal(matches[0]?.guide, path)
     }
+
+    const taskGuideMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'tasks',
+      query: 'create a task inside a note'
+    })
+    assert.equal(taskGuideMatches[0]?.guide, '/features/create-a-task-inside-a-note')
 
     const taskDateMatches = filterFeatures(ALL_FEATURES, { pillar: 'tasks', query: 'task dates' })
     assert.equal(taskDateMatches[0]?.guide, '/features/set-task-dates-with-natural-language')

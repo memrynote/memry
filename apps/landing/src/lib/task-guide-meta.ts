@@ -1,4 +1,10 @@
 export const taskGuideMeta = {
+  createATaskInsideANote: {
+    title: 'Create a task inside a note — memrynote desktop guide',
+    description:
+      'Use /task in a desktop note, find the new task in Tasks, and return to the source note from its details.',
+    path: '/features/create-a-task-inside-a-note'
+  },
   linkTaskToNote: {
     title: 'Link a task to a note — memrynote desktop guide',
     description:

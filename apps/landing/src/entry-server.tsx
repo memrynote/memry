@@ -74,6 +74,7 @@ import { TasksFeaturePage } from '@/pages/Tasks'
 import { SetAStartDateForATaskPage } from '@/pages/SetAStartDateForATask'
 import { SetTaskDatesWithNaturalLanguagePage } from '@/pages/SetTaskDatesWithNaturalLanguage'
 import { LinkTaskToNotePage } from '@/pages/LinkTaskToNote'
+import { CreateATaskInsideANotePage } from '@/pages/CreateATaskInsideANote'
 import { CalendarFeaturePage } from '@/pages/Calendar'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
 import { WebClipperFeaturePage } from '@/pages/WebClipper'
@@ -219,6 +220,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/set-a-start-date-for-a-task': () => <SetAStartDateForATaskPage />,
   '/features/set-task-dates-with-natural-language': () => <SetTaskDatesWithNaturalLanguagePage />,
   '/features/link-a-task-to-a-note': () => <LinkTaskToNotePage />,
+  '/features/create-a-task-inside-a-note': () => <CreateATaskInsideANotePage />,
   '/features/calendar': () => <CalendarFeaturePage />,
   '/features/ai-agent': () => <AIAgentFeaturePage />,
   '/features/web-clipper': () => <WebClipperFeaturePage />,
