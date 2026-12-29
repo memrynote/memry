@@ -116,6 +116,12 @@ export const noteGuideMeta = {
       'Pin a reference note in the desktop tab bar, close tabs you no longer need, and restore your open tabs when you relaunch.',
     path: '/features/manage-and-pin-tabs'
   },
+  runACommandFromThePalette: {
+    title: 'Run a command from the palette — memrynote desktop guide',
+    description:
+      'Open the command palette on Mac, run Full width on the current note, and restore its original reading width.',
+    path: '/features/run-a-command-from-the-palette'
+  },
   groupNotesByProperty: {
     title: 'Group notes by property — memrynote desktop guide',
     description:

@@ -253,10 +253,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   {
     id: 'command-palette',
     title: 'Command palette',
-    description:
-      'Press ⌘P to run any action by name, with commands for your active tab listed first.',
+    description: 'Find an action by name and run it without leaving your note.',
     pillar: 'workspace',
-    tag: '⌘P'
+    tag: '⌘P',
+    guide: '/features/run-a-command-from-the-palette'
   },
 
   canvasGuides.CONNECT_CARDS_ON_A_CANVAS_GUIDE,
