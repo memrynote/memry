@@ -29,6 +29,12 @@ export const inboxGuideMeta = {
       'Paste an article link into the desktop Inbox, check the extracted text, and file it as a note with its source address.',
     path: '/features/save-a-readable-copy-of-an-article'
   },
+  syncArticlesFromReadwiseReader: {
+    title: 'Sync articles from Readwise Reader — memrynote desktop guide',
+    description:
+      'Bring saved Reader articles into your MemryNote vault without highlighting them, and optionally keep the article text.',
+    path: '/features/sync-articles-from-readwise-reader'
+  },
   saveASocialPost: {
     title: 'Save a social post — memrynote desktop guide',
     description:

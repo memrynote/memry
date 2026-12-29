@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 138)
+    assert.equal(ALL_FEATURES.length, 139)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -144,6 +144,7 @@ describe('all-features A-Z catalog invariants', () => {
 
     for (const [query, path] of [
       ['archive a capture', '/features/archive-a-capture'],
+      ['sync articles from readwise reader', '/features/sync-articles-from-readwise-reader'],
       ['clip a web page from your browser', '/features/clip-a-web-page-from-your-browser'],
       ['web clipper', '/features/clip-a-web-page-from-your-browser'],
       ['inbox triage', '/features/process-an-inbox-item'],

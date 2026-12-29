@@ -678,6 +678,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,
+  {
+    id: 'sync-articles-from-readwise-reader',
+    title: 'Sync articles from Readwise Reader',
+    description: 'Bring saved Reader articles into your vault as notes, even without highlights.',
+    pillar: 'inbox',
+    guide: '/features/sync-articles-from-readwise-reader'
+  },
   inboxFeatures.SAVE_A_SOCIAL_POST_GUIDE,
   {
     id: 'saved-filter-presets',
