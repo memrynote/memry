@@ -409,6 +409,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/Tasks'), 'TasksFeaturePage')
   },
   {
+    path: '/features/switch-between-list-and-kanban-views',
+    Component: lazyPage(
+      () => import('@/pages/SwitchBetweenListAndKanbanViews'),
+      'SwitchBetweenListAndKanbanViewsPage'
+    )
+  },
+  {
     path: '/features/set-a-start-date-for-a-task',
     Component: lazyPage(() => import('@/pages/SetAStartDateForATask'), 'SetAStartDateForATaskPage')
   },
@@ -442,11 +449,8 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
-    path: '/features/switch-between-list-and-kanban-views',
-    Component: lazyPage(
-      () => import('@/pages/SwitchBetweenListAndKanbanViews'),
-      'SwitchBetweenListAndKanbanViewsPage'
-    )
+    path: '/features/set-up-a-recurring-task',
+    Component: lazyPage(() => import('@/pages/SetUpARecurringTask'), 'SetUpARecurringTaskPage')
   },
   {
     path: '/features/calendar',

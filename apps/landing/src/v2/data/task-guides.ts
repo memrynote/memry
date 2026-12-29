@@ -49,3 +49,11 @@ export const SET_TASK_DATES_GUIDE: AllFeatureItem = {
   pillar: 'tasks',
   guide: '/features/set-task-dates-with-natural-language'
 }
+
+export const SET_UP_A_RECURRING_TASK_GUIDE: AllFeatureItem = {
+  id: 'set-up-a-recurring-task',
+  title: 'Set up a recurring task',
+  description: 'Set a repeat rule, keep the local due time, and see what happens when you finish.',
+  pillar: 'tasks',
+  guide: '/features/set-up-a-recurring-task'
+}

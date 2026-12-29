@@ -70,6 +70,7 @@ import { FilterAndSearchTheInboxPage } from '@/pages/FilterAndSearchTheInbox'
 import { SnoozeACapturePage } from '@/pages/SnoozeACapture'
 import { ScheduleInboxReviewReminderPage } from '@/pages/ScheduleInboxReviewReminder'
 import { JournalFeaturePage } from '@/pages/Journal'
+import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAndKanbanViews'
 import { TasksFeaturePage } from '@/pages/Tasks'
 import { SetAStartDateForATaskPage } from '@/pages/SetAStartDateForATask'
 import { SetTaskDatesWithNaturalLanguagePage } from '@/pages/SetTaskDatesWithNaturalLanguage'
@@ -77,7 +78,7 @@ import { LinkATaskToACanvasPage } from '@/pages/LinkATaskToACanvas'
 import { LinkTaskToNotePage } from '@/pages/LinkTaskToNote'
 import { CreateATaskInsideANotePage } from '@/pages/CreateATaskInsideANote'
 import { BreakATaskIntoSubtasksPage } from '@/pages/BreakATaskIntoSubtasks'
-import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAndKanbanViews'
+import { SetUpARecurringTaskPage } from '@/pages/SetUpARecurringTask'
 import { CalendarFeaturePage } from '@/pages/Calendar'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
 import { WebClipperFeaturePage } from '@/pages/WebClipper'
@@ -219,6 +220,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/snooze-a-capture': () => <SnoozeACapturePage />,
   '/features/schedule-an-inbox-review-reminder': () => <ScheduleInboxReviewReminderPage />,
   '/features/journal': () => <JournalFeaturePage />,
+  '/features/switch-between-list-and-kanban-views': () => <SwitchBetweenListAndKanbanViewsPage />,
   '/features/tasks': () => <TasksFeaturePage />,
   '/features/set-a-start-date-for-a-task': () => <SetAStartDateForATaskPage />,
   '/features/set-task-dates-with-natural-language': () => <SetTaskDatesWithNaturalLanguagePage />,
@@ -226,7 +228,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/link-a-task-to-a-note': () => <LinkTaskToNotePage />,
   '/features/create-a-task-inside-a-note': () => <CreateATaskInsideANotePage />,
   '/features/break-a-task-into-subtasks': () => <BreakATaskIntoSubtasksPage />,
-  '/features/switch-between-list-and-kanban-views': () => <SwitchBetweenListAndKanbanViewsPage />,
+  '/features/set-up-a-recurring-task': () => <SetUpARecurringTaskPage />,
   '/features/calendar': () => <CalendarFeaturePage />,
   '/features/ai-agent': () => <AIAgentFeaturePage />,
   '/features/web-clipper': () => <WebClipperFeaturePage />,
