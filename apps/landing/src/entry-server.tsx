@@ -61,6 +61,7 @@ import { DefineFieldsForATagPage } from '@/pages/DefineFieldsForATag'
 import { OrganizeNotesWithTagsPage } from '@/pages/OrganizeNotesWithTags'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
+import { CaptureIdeaInInboxPage } from '@/pages/CaptureIdeaInInbox'
 import { JournalFeaturePage } from '@/pages/Journal'
 import { TasksFeaturePage } from '@/pages/Tasks'
 import { CalendarFeaturePage } from '@/pages/Calendar'
@@ -195,6 +196,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/define-fields-for-a-tag': () => <DefineFieldsForATagPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
+  '/features/capture-an-idea-in-the-inbox': () => <CaptureIdeaInInboxPage />,
   '/features/journal': () => <JournalFeaturePage />,
   '/features/tasks': () => <TasksFeaturePage />,
   '/features/calendar': () => <CalendarFeaturePage />,
