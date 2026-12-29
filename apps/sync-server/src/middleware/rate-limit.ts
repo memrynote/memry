@@ -62,6 +62,25 @@ export const deviceIdentifier = (c: Context<AppContext>): string | null => {
   return deviceId ? `device:${deviceId}` : null
 }
 
+async function consumeWorkerLimit(
+  c: Context<AppContext>,
+  key: string,
+  windowSeconds: number,
+  cost: number
+): Promise<ConsumeResponse> {
+  const namespace = c.env.RATE_LIMITER
+  const stub = namespace.get(namespace.idFromName(key))
+  const response = await stub.fetch(
+    new Request(new URL('/consume', c.req.url), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ windowSeconds, cost })
+    })
+  )
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- untyped JSON body from the request or upstream response; a runtime parser would change which inputs are accepted
+  return (await response.json()) as ConsumeResponse
+}
+
 // Fixed-window limiter backed by the RateLimiter Durable Object (one instance
 // per key), replacing the old D1 `rate_limits` upsert — same window semantics,
 // same 429 shape, no D1 write contention on the hot path.
@@ -93,17 +112,11 @@ export const createRateLimiter = (options: RateLimitOptions): MiddlewareHandler<
     const effectiveMax =
       safeMultiplier === null ? maxRequests : Math.ceil(maxRequests * safeMultiplier)
 
-    const namespace = c.env.RATE_LIMITER
-    const stub = namespace.get(namespace.idFromName(key))
-    const response = await stub.fetch(
-      new Request(new URL('/consume', c.req.url), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ windowSeconds, cost: (await options.cost?.(c)) ?? 1 })
-      })
-    )
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- untyped JSON body from the request or upstream response; a runtime parser would change which inputs are accepted
-    const { count, windowStart } = (await response.json()) as ConsumeResponse
+    const cost = (await options.cost?.(c)) ?? 1
+    const consume = c.get('consumeRateLimit')
+    const { count, windowStart } = consume
+      ? await consume(key, windowSeconds, cost)
+      : await consumeWorkerLimit(c, key, windowSeconds, cost)
 
     if (count > effectiveMax) {
       // Retry-After spans two clocks: `windowStart` is stamped inside the DO

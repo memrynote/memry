@@ -5,6 +5,8 @@
   "license": "AGPL-3.0-only",
   "scripts": {
     "dev": "wrangler dev",
+    "build:standalone": "esbuild src/standalone/index.ts --bundle --platform=node --target=node24 --format=esm --outfile=dist/standalone.mjs",
+    "start:standalone": "node dist/standalone.mjs",
     "deploy": "wrangler deploy",
     "deploy:staging": "wrangler deploy --env staging",
     "deploy:production": "wrangler deploy --env production",
@@ -15,6 +17,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@hono/node-server": "^2.0.12",
     "@memry/contracts": "workspace:*",
     "cborg": "^4.5.8",
     "hono": "^4.13.26",
@@ -26,6 +29,7 @@
     "@cloudflare/workers-types": "^4.20250204.0",
     "@types/better-sqlite3": "^7.6.13",
     "better-sqlite3": "^12.11.1",
+    "esbuild": "^0.28.1",
     "typescript": "^7.0.2",
     "vitest": "^4.1.11",
     "wrangler": "^4.0.0"

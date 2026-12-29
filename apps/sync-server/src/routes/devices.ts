@@ -7,6 +7,7 @@ import { AppError, ErrorCodes } from '../lib/errors'
 import { authMiddleware } from '../middleware/auth'
 import { createRateLimiter } from '../middleware/rate-limit'
 import { getDevice, listDevices, revokeDevice, updateDevice } from '../services/device'
+import { notifyRevocation } from './notifications'
 import type { AppContext } from '../types'
 
 const RenameDeviceSchema = z.object({
@@ -70,14 +71,7 @@ devices.delete('/:id', deviceMutateRateLimit, async (c) => {
 
   await revokeDevice(c.env.DB, deviceId, userId)
 
-  const doId = c.env.USER_SYNC_STATE.idFromName(userId)
-  const stub = c.env.USER_SYNC_STATE.get(doId)
-  await stub.fetch(
-    new Request('https://do/revoke-device', {
-      method: 'POST',
-      body: JSON.stringify({ deviceId })
-    })
-  )
+  await notifyRevocation(c, userId, deviceId)
 
   return c.json({ success: true })
 })

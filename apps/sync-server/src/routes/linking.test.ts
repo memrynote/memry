@@ -235,6 +235,7 @@ describe('linking routes', () => {
       'scan-proof',
       '1.2.3.4',
       { name: 'iPhone', platform: 'ios' },
+      undefined,
       undefined
     )
     expect(executionCtx.waitUntil).toHaveBeenCalledWith(expect.any(Promise))
