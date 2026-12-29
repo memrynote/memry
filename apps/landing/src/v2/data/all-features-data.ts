@@ -572,13 +572,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'privacy'
   },
   {
-    id: 'on-this-day',
-    title: 'On this day',
-    description:
-      'Revisit journal entries written on the same date one, two or five years ago right beside today’s page.',
-    pillar: 'journal'
-  },
-  {
     id: 'on-device-transcription',
     title: 'On-device transcription',
     description:
@@ -679,6 +672,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   inboxFeatures.REMINDERS_SNOOZE,
   taskGuides.REVIEW_A_PROJECT_IN_THE_PROJECT_HUB_GUIDE,
   taskGuides.REVIEW_CHANGES_TO_A_TASK_GUIDE,
+  {
+    id: 'on-this-day',
+    title: 'Revisit entries from previous years',
+    description: 'Use On this day to read journal entries from the same date in other years.',
+    pillar: 'journal',
+    guide: '/features/revisit-entries-from-previous-years'
+  },
 
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,
