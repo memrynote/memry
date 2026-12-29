@@ -1,0 +1,115 @@
+.lens-text-illustration {
+  --lens-panel: #fff;
+  --lens-surface: #f7f6f3;
+  --lens-ink: #37352f;
+  --lens-quiet: #5c564d;
+  --lens-rule: #cec8bd;
+  --lens-paper: #fff8e8;
+  --lens-paper-ink: #352719;
+  --lens-paper-rule: #ab9170;
+  --lens-mark: #ffe1af;
+  margin-block: 20px 24px;
+  font:
+    400 0.9375rem/1.5 system-ui,
+    sans-serif;
+}
+
+[data-v2-theme='dark'] .lens-text-illustration {
+  --lens-panel: #202020;
+  --lens-surface: #292826;
+  --lens-ink: #f5f1e9;
+  --lens-quiet: #c2bbb0;
+  --lens-rule: #625c52;
+}
+
+.lens-text-illustration figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-block-end: 8px;
+  font-size: 0.8125rem;
+}
+
+.lens-text-window {
+  overflow: hidden;
+  border: 1px solid var(--lens-rule);
+  border-radius: 12px;
+  background: var(--lens-panel);
+  color: var(--lens-ink);
+}
+
+.lens-text-toolbar {
+  padding: 10px 16px;
+  border-block-end: 1px solid var(--lens-rule);
+  font-weight: 650;
+}
+
+.lens-text-note {
+  padding: 16px 20px 20px;
+}
+
+.lens-text-folder,
+.lens-text-camera p:first-child {
+  color: var(--lens-quiet);
+  font-size: 0.8125rem;
+}
+
+.lens-text-title {
+  font-size: 1.375rem;
+  font-weight: 650;
+}
+
+.lens-text-plan {
+  margin-block: 12px 4px;
+  font-weight: 600;
+}
+
+.lens-text-preview {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.22em;
+}
+
+.lens-text-preview::after {
+  display: inline-block;
+  block-size: 0.95em;
+  margin-inline-start: 3px;
+  border-inline-end: 1px solid currentColor;
+  vertical-align: -0.08em;
+  content: '';
+}
+
+.lens-text-camera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px 16px;
+  border-block-start: 1px solid var(--lens-rule);
+  background: var(--lens-surface);
+}
+
+.lens-text-paper {
+  margin-block-start: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--lens-paper-rule);
+  border-block-end-style: dashed;
+  background: var(--lens-paper);
+  color: var(--lens-paper-ink);
+  font-family: Georgia, serif;
+}
+
+.lens-text-action {
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: #f97316;
+  color: #25160d;
+  font-weight: 700;
+}
+
+.lens-text-note mark {
+  border-radius: 3px;
+  padding-inline: 2px;
+  background: var(--lens-mark);
+  color: var(--lens-paper-ink);
+}

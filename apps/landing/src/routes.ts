@@ -1,5 +1,6 @@
 import { calendarConnectionGuideRoutes } from '@/lib/calendar-connection-guide-routes'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
+import { iosRoutes } from '@/lib/ios-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
@@ -737,8 +738,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   { path: '/terms', Component: lazyPage(() => import('@/pages/Terms'), 'TermsPage') },
   { path: '/privacy', Component: lazyPage(() => import('@/pages/Privacy'), 'PrivacyPage') },
   { path: '/refund', Component: lazyPage(() => import('@/pages/Refund'), 'RefundPage') },
-  { path: '/ios-beta', Component: lazyPage(() => import('@/pages/IosBeta'), 'IosBetaPage') },
-  { path: '/tablet', Component: lazyPage(() => import('@/pages/Tablet'), 'TabletPage') },
+  ...iosRoutes,
   { path: '/blog', Component: BlogPages.index },
   {
     path: '/blog/how-to-keep-a-plain-text-daily-journal-that-outlives-any-app',

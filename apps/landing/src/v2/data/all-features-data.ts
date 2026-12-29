@@ -224,6 +224,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   canvasGuides.CANVAS_BOARDS_GUIDE,
   inboxFeatures.CAPTURE_IDEA_GUIDE,
   {
+    id: 'capture-editable-text-with-lens',
+    title: 'Capture editable text with Lens',
+    description:
+      'Use Scan text on iPhone and iPad to insert words from paper as editable text in a note.',
+    pillar: 'ios',
+    guide: '/features/capture-editable-text-with-lens'
+  },
+  {
     id: 'chart-blocks',
     title: 'Chart blocks',
     description:
