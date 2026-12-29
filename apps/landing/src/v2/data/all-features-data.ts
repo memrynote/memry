@@ -13,7 +13,7 @@ import {
   USE_VARIABLES_IN_TEMPLATES_GUIDE,
   VISUALIZE_A_FOLDER_AS_A_CHART_GUIDE
 } from './organize-note-guides'
-import { BUILD_AND_SAVE_A_TASK_FILTER_GUIDE } from './task-features'
+import * as taskGuides from './task-guides'
 
 export type FeaturePillarId =
   | 'notes'
@@ -193,6 +193,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description: 'Pin frequent notes, folders, tags and tasks to the sidebar and Home dashboard.',
     pillar: 'workspace'
   },
+  taskGuides.BREAK_A_TASK_INTO_SUBTASKS_GUIDE,
   BROWSE_NOTES_IN_A_GALLERY_GUIDE,
   {
     id: 'build-a-diagram',
@@ -202,7 +203,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/build-a-diagram'
   },
-  BUILD_AND_SAVE_A_TASK_FILTER_GUIDE,
+  taskGuides.BUILD_AND_SAVE_A_TASK_FILTER_GUIDE,
   {
     id: 'bulk-actions',
     title: 'Bulk actions',
@@ -275,6 +276,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/create-a-note'
   },
   CREATE_A_NOTE_TEMPLATE_GUIDE,
+  taskGuides.CREATE_A_TASK_INSIDE_A_NOTE_GUIDE,
   {
     id: 'create-a-toggle-list',
     title: 'Create a toggle list',
@@ -505,6 +507,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'ios',
     tag: 'OCR'
   },
+  taskGuides.LINK_A_TASK_TO_A_CANVAS_GUIDE,
   {
     id: 'link-to-a-specific-heading',
     title: 'Link to a specific heading',
@@ -699,6 +702,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     tag: 'On-device'
   },
   SET_A_DEFAULT_TEMPLATE_FOR_A_FOLDER_GUIDE,
+  taskGuides.SET_A_START_DATE_FOR_A_TASK_GUIDE,
+  taskGuides.SET_TASK_DATES_GUIDE,
+  taskGuides.SET_UP_A_RECURRING_TASK_GUIDE,
   {
     id: 'split-panes-tabs',
     title: 'Split panes & tabs',
@@ -723,13 +729,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/define-fields-for-a-tag'
   },
-  {
-    id: 'task-note-linking',
-    title: 'Task–note linking',
-    description:
-      'Connect tasks directly to notes so commitments appear both in your task list and inside the folder table.',
-    pillar: 'tasks'
-  },
+  taskGuides.TASK_NOTE_LINKING_GUIDE,
 
   TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE,
 

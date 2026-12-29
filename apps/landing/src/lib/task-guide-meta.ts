@@ -1,0 +1,50 @@
+export const taskGuideMeta = {
+  breakATaskIntoSubtasks: {
+    title: 'Break a task into subtasks — memrynote desktop guide',
+    description:
+      'Add subtasks under an existing task in the desktop list view and track their completion on the parent task.',
+    path: '/features/break-a-task-into-subtasks'
+  },
+  buildAndSaveATaskFilter: {
+    title: 'Build and save a task filter — memrynote desktop guide',
+    description:
+      'Combine rules in Tasks on desktop, save them under a name, and reapply the task filter from the toolbar.',
+    path: '/features/build-and-save-a-task-filter'
+  },
+  createATaskInsideANote: {
+    title: 'Create a task inside a note — memrynote desktop guide',
+    description:
+      'Use /task in a desktop note, find the new task in Tasks, and return to the source note from its details.',
+    path: '/features/create-a-task-inside-a-note'
+  },
+  linkATaskToACanvas: {
+    title: 'Link a task to a canvas — memrynote desktop guide',
+    description:
+      'Add a canvas to an existing task’s Related section in MemryNote for desktop, then open the canvas from the task.',
+    path: '/features/link-a-task-to-a-canvas'
+  },
+  linkTaskToNote: {
+    title: 'Link a task to a note — memrynote desktop guide',
+    description:
+      'Attach a note to an existing task in MemryNote on desktop and reopen the same task from the note. Use a task block to create new work in the note instead.',
+    path: '/features/link-a-task-to-a-note'
+  },
+  setAStartDateForATask: {
+    title: 'Set a start date for a task — memrynote desktop guide',
+    description:
+      'Choose when to start a task in MemryNote on desktop and see it in Today without moving its deadline.',
+    path: '/features/set-a-start-date-for-a-task'
+  },
+  setTaskDatesWithNaturalLanguage: {
+    title: 'Set task dates with natural language — memrynote desktop guide',
+    description:
+      'Type @tomorrow or add a due time in desktop Tasks. Check the date before saving and see it in the saved task.',
+    path: '/features/set-task-dates-with-natural-language'
+  },
+  setUpARecurringTask: {
+    title: 'Set up a recurring task — memrynote desktop guide',
+    description:
+      'Set a repeat schedule and local due time in MemryNote, then see how completing one task creates the next occurrence.',
+    path: '/features/set-up-a-recurring-task'
+  }
+}

@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 103)
+    assert.equal(ALL_FEATURES.length, 109)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -130,12 +130,6 @@ describe('all-features A-Z catalog invariants', () => {
       '/features/filter-notes-and-save-a-view'
     )
 
-    const taskFilterMatches = filterFeatures(ALL_FEATURES, {
-      pillar: 'tasks',
-      query: 'save a task filter'
-    })
-    assert.equal(taskFilterMatches[0]?.guide, '/features/build-and-save-a-task-filter')
-
     const inboxMatches = filterFeatures(ALL_FEATURES, { pillar: 'inbox', query: 'capture an idea' })
     assert.equal(inboxMatches[0]?.guide, '/features/capture-an-idea-in-the-inbox')
 
@@ -155,6 +149,33 @@ describe('all-features A-Z catalog invariants', () => {
       const matches = filterFeatures(ALL_FEATURES, { pillar: 'inbox', query })
       assert.equal(matches[0]?.guide, path)
     }
+
+    const taskGuideMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'tasks',
+      query: 'create a task inside a note'
+    })
+    assert.equal(taskGuideMatches[0]?.guide, '/features/create-a-task-inside-a-note')
+
+    const subtaskMatches = filterFeatures(ALL_FEATURES, { pillar: 'tasks', query: 'subtasks' })
+    assert.equal(subtaskMatches[0]?.guide, '/features/break-a-task-into-subtasks')
+
+    const taskDateMatches = filterFeatures(ALL_FEATURES, { pillar: 'tasks', query: 'task dates' })
+    assert.equal(taskDateMatches[0]?.guide, '/features/set-task-dates-with-natural-language')
+
+    const startDateMatches = filterFeatures(ALL_FEATURES, { pillar: 'tasks', query: 'start date' })
+    assert.equal(startDateMatches[0]?.guide, '/features/set-a-start-date-for-a-task')
+
+    const taskFilterMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'tasks',
+      query: 'save a task filter'
+    })
+    assert.equal(taskFilterMatches[0]?.guide, '/features/build-and-save-a-task-filter')
+
+    const recurringTaskMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'tasks',
+      query: 'recurring task'
+    })
+    assert.equal(recurringTaskMatches[0]?.guide, '/features/set-up-a-recurring-task')
 
     const byShortcut = filterFeatures(ALL_FEATURES, { pillar: 'all', query: '⌘K' })
     assert.deepEqual(

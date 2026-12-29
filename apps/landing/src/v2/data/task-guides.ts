@@ -1,0 +1,67 @@
+import type { AllFeatureItem } from './all-features-data'
+
+export const BREAK_A_TASK_INTO_SUBTASKS_GUIDE: AllFeatureItem = {
+  id: 'break-a-task-into-subtasks',
+  title: 'Break a task into subtasks',
+  description: 'Add steps under a task in the desktop list and track which steps are complete.',
+  pillar: 'tasks',
+  guide: '/features/break-a-task-into-subtasks'
+}
+
+export const BUILD_AND_SAVE_A_TASK_FILTER_GUIDE: AllFeatureItem = {
+  id: 'build-and-save-a-task-filter',
+  title: 'Build and save a task filter',
+  description: 'Combine advanced rules in Tasks and save them to reapply later.',
+  pillar: 'tasks',
+  guide: '/features/build-and-save-a-task-filter'
+}
+
+export const CREATE_A_TASK_INSIDE_A_NOTE_GUIDE: AllFeatureItem = {
+  id: 'create-a-task-inside-a-note',
+  title: 'Create a task inside a note',
+  description:
+    'Use /task in a desktop note to create a task you can track in Tasks and open back to its source note.',
+  pillar: 'tasks',
+  guide: '/features/create-a-task-inside-a-note'
+}
+
+export const LINK_A_TASK_TO_A_CANVAS_GUIDE: AllFeatureItem = {
+  id: 'link-a-task-to-a-canvas',
+  title: 'Link a task to a canvas',
+  description: 'Add a canvas to an existing desktop task and open it from the Related section.',
+  pillar: 'tasks',
+  guide: '/features/link-a-task-to-a-canvas'
+}
+
+export const TASK_NOTE_LINKING_GUIDE: AllFeatureItem = {
+  id: 'task-note-linking',
+  title: 'Task–note linking',
+  description: 'Link a task to a note, then reopen the same task from the note’s Linked Tasks.',
+  pillar: 'tasks',
+  guide: '/features/link-a-task-to-a-note'
+}
+
+export const SET_A_START_DATE_FOR_A_TASK_GUIDE: AllFeatureItem = {
+  id: 'set-a-start-date-for-a-task',
+  title: 'Set a start date for a task',
+  description:
+    'Bring a desktop task into Today when you plan to start, without moving its deadline.',
+  pillar: 'tasks',
+  guide: '/features/set-a-start-date-for-a-task'
+}
+
+export const SET_TASK_DATES_GUIDE: AllFeatureItem = {
+  id: 'set-task-dates-with-natural-language',
+  title: 'Set task dates with natural language',
+  description: 'Type @tomorrow in desktop Tasks and check the due date and time before saving.',
+  pillar: 'tasks',
+  guide: '/features/set-task-dates-with-natural-language'
+}
+
+export const SET_UP_A_RECURRING_TASK_GUIDE: AllFeatureItem = {
+  id: 'set-up-a-recurring-task',
+  title: 'Set up a recurring task',
+  description: 'Set a repeat rule, keep the local due time, and see what happens when you finish.',
+  pillar: 'tasks',
+  guide: '/features/set-up-a-recurring-task'
+}

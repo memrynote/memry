@@ -10,6 +10,7 @@ import {
 import { V2_FAQ_ITEMS } from '../v2/data/landing-v2-data'
 import { noteGuideMeta } from './note-guide-meta'
 import { inboxGuideMeta } from './inbox-guide-meta'
+import { taskGuideMeta } from './task-guide-meta'
 
 export const BASE_URL = 'https://memrynote.com'
 export const SITE_NAME = 'memrynote'
@@ -201,12 +202,7 @@ export const PAGE_META: Record<string, PageMeta> = {
       'A multi-dimensional task system. Projects, custom statuses, subtasks, recurring schedules, Kanban / Calendar / List views, smart filters. From thought to done.',
     path: '/features/tasks'
   },
-  buildAndSaveATaskFilter: {
-    title: 'Build and save a task filter in MemryNote',
-    description:
-      'Combine rules in Tasks on desktop, save them under a name, and reapply the task filter from the toolbar.',
-    path: '/features/build-and-save-a-task-filter'
-  },
+  ...taskGuideMeta,
   calendar: {
     title: 'Calendar That Knows Your Tasks & Journal — memrynote',
     description:

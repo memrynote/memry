@@ -409,11 +409,48 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/Tasks'), 'TasksFeaturePage')
   },
   {
+    path: '/features/set-a-start-date-for-a-task',
+    Component: lazyPage(() => import('@/pages/SetAStartDateForATask'), 'SetAStartDateForATaskPage')
+  },
+  {
+    path: '/features/set-task-dates-with-natural-language',
+    Component: lazyPage(
+      () => import('@/pages/SetTaskDatesWithNaturalLanguage'),
+      'SetTaskDatesWithNaturalLanguagePage'
+    )
+  },
+  {
+    path: '/features/link-a-task-to-a-canvas',
+    Component: lazyPage(() => import('@/pages/LinkATaskToACanvas'), 'LinkATaskToACanvasPage')
+  },
+  {
+    path: '/features/link-a-task-to-a-note',
+    Component: lazyPage(() => import('@/pages/LinkTaskToNote'), 'LinkTaskToNotePage')
+  },
+  {
+    path: '/features/create-a-task-inside-a-note',
+    Component: lazyPage(
+      () => import('@/pages/CreateATaskInsideANote'),
+      'CreateATaskInsideANotePage'
+    )
+  },
+  {
+    path: '/features/break-a-task-into-subtasks',
+    Component: lazyPage(
+      () => import('@/pages/BreakATaskIntoSubtasks'),
+      'BreakATaskIntoSubtasksPage'
+    )
+  },
+  {
     path: '/features/build-and-save-a-task-filter',
     Component: lazyPage(
       () => import('@/pages/BuildAndSaveATaskFilter'),
       'BuildAndSaveATaskFilterPage'
     )
+  },
+  {
+    path: '/features/set-up-a-recurring-task',
+    Component: lazyPage(() => import('@/pages/SetUpARecurringTask'), 'SetUpARecurringTaskPage')
   },
   {
     path: '/features/calendar',
