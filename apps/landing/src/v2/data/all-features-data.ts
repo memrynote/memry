@@ -706,8 +706,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'split-panes-tabs',
     title: 'Split panes & tabs',
     description:
-      'Work across pinned tabs and vertical or horizontal split panes with session restore on relaunch.',
-    pillar: 'workspace'
+      'Manage and pin tabs, restore them on relaunch, or arrange your work in split panes.',
+    pillar: 'workspace',
+    guide: '/features/manage-and-pin-tabs'
   },
   {
     id: 'sticky-quick-note',

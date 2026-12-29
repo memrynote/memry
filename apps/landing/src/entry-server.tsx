@@ -56,6 +56,7 @@ import { AddPropertiesToANotePage } from '@/pages/AddPropertiesToANote'
 import { CreateFolderViewPage } from '@/pages/CreateFolderView'
 import { CreateLocalMarkdownVaultPage } from '@/pages/CreateLocalMarkdownVault'
 import { BookmarkFrequentlyUsedItemsPage } from '@/pages/BookmarkFrequentlyUsedItems'
+import { ManageAndPinTabsPage } from '@/pages/ManageAndPinTabs'
 import { CustomizeYourHomeDashboardPage } from '@/pages/CustomizeYourHomeDashboard'
 import { OpenAnExistingFolderAsAVaultPage } from '@/pages/OpenAnExistingFolderAsAVault'
 import { GroupNotesByPropertyPage } from '@/pages/GroupNotesByProperty'
@@ -242,6 +243,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/create-a-local-markdown-vault': () => <CreateLocalMarkdownVaultPage />,
   '/features/customize-your-home-dashboard': () => <CustomizeYourHomeDashboardPage />,
   '/features/bookmark-frequently-used-items': () => <BookmarkFrequentlyUsedItemsPage />,
+  '/features/manage-and-pin-tabs': () => <ManageAndPinTabsPage />,
   '/features/open-an-existing-folder-as-a-vault': () => <OpenAnExistingFolderAsAVaultPage />,
   '/features/group-notes-by-property': () => <GroupNotesByPropertyPage />,
   '/features/filter-notes-and-save-a-view': () => <FilterNotesAndSaveAViewPage />,

@@ -110,6 +110,12 @@ export const noteGuideMeta = {
       'Bookmark a note from Collections, reopen it from the desktop sidebar, and remove the shortcut without deleting the note.',
     path: '/features/bookmark-frequently-used-items'
   },
+  manageAndPinTabs: {
+    title: 'Manage and pin tabs — memrynote desktop guide',
+    description:
+      'Pin a reference note in the desktop tab bar, close tabs you no longer need, and restore your open tabs when you relaunch.',
+    path: '/features/manage-and-pin-tabs'
+  },
   groupNotesByProperty: {
     title: 'Group notes by property — memrynote desktop guide',
     description:
