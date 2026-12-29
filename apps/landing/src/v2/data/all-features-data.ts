@@ -535,6 +535,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // M
+  {
+    id: 'split-panes-tabs',
+    title: 'Manage and pin tabs',
+    description: 'Pin reference tabs in the desktop tab bar and restore them on relaunch.',
+    pillar: 'workspace',
+    guide: '/features/manage-and-pin-tabs'
+  },
   canvasGuides.MIND_MAP_VIEW_GUIDE,
   MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
   {
@@ -701,14 +708,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   taskGuides.SET_TASK_DATES_GUIDE,
   taskGuides.SET_UP_A_RECURRING_TASK_GUIDE,
   calendarGuides.SHOW_DATED_NOTES_ON_THE_CALENDAR_GUIDE,
-  {
-    id: 'split-panes-tabs',
-    title: 'Split panes & tabs',
-    description:
-      'Manage and pin tabs, restore them on relaunch, or arrange your work in split panes.',
-    pillar: 'workspace',
-    guide: '/features/manage-and-pin-tabs'
-  },
   inboxFeatures.STICKY_QUICK_NOTE_GUIDE,
   calendarGuides.SUBSCRIBE_TO_AN_ICS_CALENDAR_GUIDE,
   SUGGEST_TAG_FIELD_VALUES_WITH_AI_GUIDE,
@@ -747,6 +746,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     tag: '[[',
     guide: '/features/link-two-notes'
+  },
+  {
+    id: 'work-in-split-panes',
+    title: 'Work in split panes',
+    description:
+      'Keep a reference in view while you edit another note in a resizable desktop pane.',
+    pillar: 'workspace',
+    guide: '/features/work-in-split-panes'
   },
   {
     id: 'write-equations-in-latex',

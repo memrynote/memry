@@ -57,6 +57,7 @@ import { CreateFolderViewPage } from '@/pages/CreateFolderView'
 import { CreateLocalMarkdownVaultPage } from '@/pages/CreateLocalMarkdownVault'
 import { BookmarkFrequentlyUsedItemsPage } from '@/pages/BookmarkFrequentlyUsedItems'
 import { ManageAndPinTabsPage } from '@/pages/ManageAndPinTabs'
+import { WorkInSplitPanesPage } from '@/pages/WorkInSplitPanes'
 import { RunACommandFromThePalettePage } from '@/pages/RunACommandFromThePalette'
 import { CustomizeYourHomeDashboardPage } from '@/pages/CustomizeYourHomeDashboard'
 import { OpenAnExistingFolderAsAVaultPage } from '@/pages/OpenAnExistingFolderAsAVault'
@@ -257,6 +258,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/customize-your-home-dashboard': () => <CustomizeYourHomeDashboardPage />,
   '/features/bookmark-frequently-used-items': () => <BookmarkFrequentlyUsedItemsPage />,
   '/features/manage-and-pin-tabs': () => <ManageAndPinTabsPage />,
+  '/features/work-in-split-panes': () => <WorkInSplitPanesPage />,
   '/features/run-a-command-from-the-palette': () => <RunACommandFromThePalettePage />,
   '/features/open-an-existing-folder-as-a-vault': () => <OpenAnExistingFolderAsAVaultPage />,
   '/features/group-notes-by-property': () => <GroupNotesByPropertyPage />,
