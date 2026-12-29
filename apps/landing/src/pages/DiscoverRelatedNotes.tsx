@@ -139,8 +139,8 @@ export function DiscoverRelatedNotesPage() {
             <h2>Get notes ready for suggestions</h2>
             <ol>
               <li>
-                Open a vault in the desktop app. In <strong>Settings → AI Assistant</strong>, turn
-                on <strong>Enable AI Features</strong>.
+                Open a vault in the desktop app. In <strong>Settings → AI &amp; Agents</strong>,
+                turn on <strong>Enable AI Features</strong>.
               </li>
               <li>
                 Open <strong>Models</strong> and find <strong>Search embeddings</strong>. If the
@@ -184,7 +184,7 @@ export function DiscoverRelatedNotesPage() {
               short or hasn’t been indexed, or no indexed candidate is similar enough.
             </p>
             <p>
-              To keep a connection, hover over the suggestion in an editable note and choose{' '}
+              To keep a connection, hover over or focus the suggestion in an editable note. Choose{' '}
               <strong>Link from this note</strong>. MemryNote adds a wiki-link at the end of the
               current note. Once the link is saved, the other note no longer qualifies as a
               suggestion.
