@@ -80,8 +80,8 @@ const sections = [
         <a href={`${media}/habit-history.webp`} className="block cursor-zoom-in">
           <img
             src={`${media}/habit-history.webp`}
-            width="410"
-            height="315"
+            width="360"
+            height="264"
             alt="Screen-free walk history shows a 13-week heatmap with two highlighted days and a Done tooltip on December 11."
             loading="lazy"
           />
