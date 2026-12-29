@@ -13,6 +13,7 @@ import { inboxGuideMeta } from './inbox-guide-meta'
 import { journalGuideMeta } from './journal-guide-meta'
 import { taskGuideMeta } from './task-guide-meta'
 import { calendarGuideMeta } from './calendar-guide-meta'
+import { canvasGuideMeta } from './canvas-guide-meta'
 
 export const BASE_URL = 'https://memrynote.com'
 export const SITE_NAME = 'memrynote'
@@ -112,6 +113,7 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Create and name a MemryNote canvas on desktop, find its saved file in your vault, and reopen the board from the sidebar.',
     path: '/features/create-a-canvas'
   },
+  ...canvasGuideMeta,
   createAndEditTable: {
     title: 'Create and edit a table — memrynote desktop guide',
     description:
