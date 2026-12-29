@@ -442,6 +442,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // I
   {
+    id: 'import-from-apple-journal',
+    title: 'Import from Apple Journal',
+    description: 'Bring text from an Apple Journal HTML export into MemryNote as dated notes.',
+    pillar: 'privacy',
+    guide: '/features/import-from-apple-journal'
+  },
+  {
     id: 'importers',
     title: 'Importers',
     description:
