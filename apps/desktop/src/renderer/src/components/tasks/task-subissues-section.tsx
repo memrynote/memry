@@ -4,6 +4,7 @@ import {
   DndContext,
   KeyboardSensor,
   PointerSensor,
+  pointerWithin,
   useSensor,
   useSensors,
   type DragEndEvent
@@ -152,7 +153,9 @@ export const TaskSubissuesSection = ({
 
       <DndContext
         sensors={sensors}
-        collisionDetection={closestCenter}
+        collisionDetection={(args) =>
+          args.pointerCoordinates ? pointerWithin(args) : closestCenter(args)
+        }
         modifiers={[restrictToVerticalAxis]}
         onDragStart={() => onDraggingChange?.(true)}
         onDragCancel={() => onDraggingChange?.(false)}

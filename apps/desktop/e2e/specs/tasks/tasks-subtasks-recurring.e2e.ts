@@ -118,47 +118,52 @@ test.describe('Tasks Management', () => {
         .scrollIntoViewIfNeeded()
 
       // WebKit's WebDriver mouse actions don't emit the pointer events the sensor needs.
-      await page.evaluate(async () => {
-        const elements = document.querySelectorAll('[data-testid="drawer-subtask-row"]')
-        const handle = elements[2].querySelector('button[aria-label^="Drag to reorder"]')
-        if (!handle) throw new Error('Missing reorder handle')
-        const start = handle.getBoundingClientRect()
-        const end = elements[0].getBoundingClientRect()
-        const send = (type: string, clientY: number): void => {
-          handle.dispatchEvent(
-            new PointerEvent(type, {
-              bubbles: true,
-              cancelable: true,
-              pointerId: 1,
-              isPrimary: true,
-              pointerType: 'mouse',
-              buttons: type === 'pointerup' ? 0 : 1,
-              clientX: start.x + start.width / 2,
-              clientY
-            })
-          )
-        }
-        const frame = (): Promise<void> =>
-          new Promise((resolve) => requestAnimationFrame(() => resolve()))
-        send('pointerdown', start.y + start.height / 2)
-        send('pointermove', start.y + start.height / 2 - 10)
-        await frame()
-        await frame()
-        send('pointermove', end.y + end.height / 2)
-        await frame()
-        await frame()
-        send('pointerup', end.y + end.height / 2)
-      })
+      const dragLastToFirst = (outside: boolean): Promise<void> =>
+        page.evaluate(async (dropOutside: boolean) => {
+          const elements = document.querySelectorAll('[data-testid="drawer-subtask-row"]')
+          const handle = elements[2].querySelector('button[aria-label^="Drag to reorder"]')
+          if (!handle) throw new Error('Missing reorder handle')
+          const start = handle.getBoundingClientRect()
+          const end = elements[0].getBoundingClientRect()
+          const send = (type: string, clientY: number): void => {
+            handle.dispatchEvent(
+              new PointerEvent(type, {
+                bubbles: true,
+                cancelable: true,
+                pointerId: 1,
+                isPrimary: true,
+                pointerType: 'mouse',
+                buttons: type === 'pointerup' ? 0 : 1,
+                clientX:
+                  dropOutside && type !== 'pointerdown' ? end.left - 40 : start.x + start.width / 2,
+                clientY
+              })
+            )
+          }
+          const frame = (): Promise<void> =>
+            new Promise((resolve) => requestAnimationFrame(() => resolve()))
+          send('pointerdown', start.y + start.height / 2)
+          send('pointermove', start.y + start.height / 2 - 10)
+          await frame()
+          await frame()
+          send('pointermove', end.y + end.height / 2)
+          await frame()
+          await frame()
+          send('pointerup', end.y + end.height / 2)
+        }, outside)
 
+      const storedOrder = async (): Promise<[string, number][]> =>
+        (await storedTasks(page))
+          .filter((task) => task.parentId === parent.id)
+          .toSorted((a, b) => a.position - b.position)
+          .map((task) => [task.title, task.position])
+      const before = await storedOrder()
+      await dragLastToFirst(true)
+      expect(await storedOrder()).toEqual(before)
+
+      await dragLastToFirst(false)
       const expected = [last, first, second]
-      await expect
-        .poll(async () =>
-          (await storedTasks(page))
-            .filter((task) => task.parentId === parent.id)
-            .toSorted((a, b) => a.position - b.position)
-            .map((task) => task.title)
-        )
-        .toEqual(expected)
+      await expect.poll(storedOrder).toEqual(expected.map((title, index) => [title, index]))
       await expect.poll(() => rows.allTextContents()).toEqual(expected)
     })
 

@@ -9,11 +9,11 @@ import {
   type Task,
   type TaskChange
 } from '@/services/tasks-service'
+import { orderedSubtaskIds } from '@/contexts/tasks/apply-task-update'
 import { createLogger } from '@/lib/logger'
 import { onSyncedRecords, onSyncStatusChanged } from '@/services/sync-service'
 import {
   bumpTaskInvalidations,
-  compareSubtasks,
   consumeSuppressedTaskEvent,
   dbProjectToUiProject,
   dbStatusToUiStatus,
@@ -111,11 +111,9 @@ function attachSubtaskIds(tasks: UiTask[]): UiTask[] {
     const subtasks = subtasksByParent.get(task.id)
     if (!subtasks || subtasks.length === 0) return task
 
-    const sortedSubtaskIds = subtasks.toSorted(compareSubtasks).map((subtask) => subtask.id)
-
     return {
       ...task,
-      subtaskIds: sortedSubtaskIds
+      subtaskIds: orderedSubtaskIds(subtasks)
     }
   })
 }
