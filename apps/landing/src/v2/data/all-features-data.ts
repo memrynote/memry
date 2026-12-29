@@ -285,6 +285,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/create-and-edit-a-table'
   },
+  taskGuides.CUSTOMIZE_PROJECT_STATUSES_GUIDE,
 
   // D
   {
