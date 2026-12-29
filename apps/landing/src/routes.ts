@@ -1,5 +1,6 @@
+import { calendarConnectionGuideRoutes } from '@/lib/calendar-connection-guide-routes'
+import { canvasGuideRoutes } from '@/lib/canvas-guide-routes'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
-import { icsSubscriptionGuideRoute } from '@/lib/ics-subscription-guide-route'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
@@ -522,53 +523,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
       'SetTaskDatesWithNaturalLanguagePage'
     )
   },
-  {
-    path: '/features/create-a-canvas',
-    Component: lazyPage(() => import('@/pages/CreateACanvas'), 'CreateACanvasPage')
-  },
-  {
-    path: '/features/add-vault-items-to-a-canvas',
-    Component: lazyPage(
-      () => import('@/pages/AddVaultItemsToACanvas'),
-      'AddVaultItemsToACanvasPage'
-    )
-  },
-  {
-    path: '/features/connect-cards-on-a-canvas',
-    Component: lazyPage(() => import('@/pages/ConnectCardsOnACanvas'), 'ConnectCardsOnACanvasPage')
-  },
-  {
-    path: '/features/organize-cards-into-sections',
-    Component: lazyPage(
-      () => import('@/pages/OrganizeCardsIntoSections'),
-      'OrganizeCardsIntoSectionsPage'
-    )
-  },
-  {
-    path: '/features/turn-a-mind-map-into-a-canvas',
-    Component: lazyPage(
-      () => import('@/pages/TurnAMindMapIntoACanvas'),
-      'TurnAMindMapIntoACanvasPage'
-    )
-  },
-  {
-    path: '/features/organize-canvases-in-folders',
-    Component: lazyPage(
-      () => import('@/pages/OrganizeCanvasesInFolders'),
-      'OrganizeCanvasesInFoldersPage'
-    )
-  },
-  {
-    path: '/features/link-a-shape-to-a-vault-item',
-    Component: lazyPage(
-      () => import('@/pages/LinkAShapeToAVaultItem'),
-      'LinkAShapeToAVaultItemPage'
-    )
-  },
-  {
-    path: '/features/use-the-shape-library',
-    Component: lazyPage(() => import('@/pages/UseTheShapeLibrary'), 'UseTheShapeLibraryPage')
-  },
+  ...canvasGuideRoutes,
   {
     path: '/features/link-a-task-to-a-canvas',
     Component: lazyPage(() => import('@/pages/LinkATaskToACanvas'), 'LinkATaskToACanvasPage')
@@ -635,11 +590,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/calendar',
     Component: lazyPage(() => import('@/pages/Calendar'), 'CalendarFeaturePage')
   },
-  {
-    path: '/features/connect-google-calendar',
-    Component: lazyPage(() => import('@/pages/ConnectGoogleCalendar'), 'ConnectGoogleCalendarPage')
-  },
-  icsSubscriptionGuideRoute,
+  ...calendarConnectionGuideRoutes,
   {
     path: '/features/plan-your-day-in-the-day-panel',
     Component: lazyPage(

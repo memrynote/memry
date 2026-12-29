@@ -3,6 +3,13 @@ import { searchGuideMeta } from './search-guide-meta'
 
 export const searchGuideRoutes = [
   {
+    path: '/features/search-inside-pdfs-and-images',
+    Component: lazyPage(
+      () => import('@/pages/SearchInsidePdfsAndImages'),
+      'SearchInsidePdfsAndImagesPage'
+    )
+  },
+  {
     path: '/features/search-the-full-text-of-your-vault',
     Component: lazyPage(
       () => import('@/pages/SearchTheFullTextOfYourVault'),
