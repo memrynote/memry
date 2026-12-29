@@ -73,5 +73,11 @@ export const noteGuideMeta = {
     description:
       'Link directly to a heading in a MemryNote desktop note, choose a readable label, and fix links after headings change.',
     path: '/features/link-to-a-specific-heading'
+  },
+  giveANoteAnAlias: {
+    title: 'Give a note an alias — memrynote desktop guide',
+    description:
+      'Save another name for a desktop note and use it in wiki-link suggestions without changing the note’s title.',
+    path: '/features/give-a-note-an-alias'
   }
 }

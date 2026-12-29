@@ -134,7 +134,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     title: 'Aliases',
     description:
       'Give any note alternative names so search and wiki-links find it however you remember it.',
-    pillar: 'notes'
+    pillar: 'notes',
+    guide: '/features/give-a-note-an-alias'
   },
   {
     id: 'arrange-blocks-in-columns',
