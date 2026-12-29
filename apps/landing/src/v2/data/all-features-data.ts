@@ -137,6 +137,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/arrange-blocks-in-columns'
   },
   {
+    id: 'attach-files-to-a-note',
+    title: 'Attach files to a note',
+    description:
+      'Put a source file beside your notes. Read a PDF inline or reuse a file already in your vault.',
+    pillar: 'notes',
+    guide: '/features/attach-files-to-a-note'
+  },
+  {
     id: 'audio-voice-blocks',
     title: 'Audio & voice blocks',
     description:

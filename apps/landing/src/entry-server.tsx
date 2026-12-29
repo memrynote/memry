@@ -25,6 +25,7 @@ import { MoveBlocksWithinANotePage } from '@/pages/MoveBlocksWithinANote'
 import { CheckSpellingAndManageDictionaryEntriesPage } from '@/pages/CheckSpellingAndManageDictionaryEntries'
 import { PreviewWebLinkPage } from '@/pages/PreviewWebLink'
 import { AddCommentsToNotePage } from '@/pages/AddCommentsToNote'
+import { AttachFilesToNotePage } from '@/pages/AttachFilesToNote'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { JournalFeaturePage } from '@/pages/Journal'
@@ -123,6 +124,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   ),
   '/features/preview-a-web-link': () => <PreviewWebLinkPage />,
   '/features/add-comments-to-a-note': () => <AddCommentsToNotePage />,
+  '/features/attach-files-to-a-note': () => <AttachFilesToNotePage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/journal': () => <JournalFeaturePage />,
