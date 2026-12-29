@@ -5,6 +5,12 @@ export const canvasGuideMeta = {
       'Add existing notes and tasks to a canvas in memrynote on desktop, then reopen the original from its card.',
     path: '/features/add-vault-items-to-a-canvas'
   },
+  connectCardsOnACanvas: {
+    title: 'Connect cards on a canvas — memrynote desktop guide',
+    description:
+      'Draw an arrow between cards on a memrynote desktop canvas and keep the connection when you move a card.',
+    path: '/features/connect-cards-on-a-canvas'
+  },
   useTheShapeLibrary: {
     title: 'Use the shape library — memrynote desktop guide',
     description:

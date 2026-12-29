@@ -1,9 +1,5 @@
 import * as calendarGuides from './calendar-guides'
-import {
-  ADD_VAULT_ITEMS_TO_A_CANVAS_GUIDE,
-  CANVAS_BOARDS_GUIDE,
-  USE_THE_SHAPE_LIBRARY_GUIDE
-} from './canvas-guides'
+import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import * as inboxFeatures from './inbox-features'
 import {
@@ -144,7 +140,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/add-comments-to-a-note'
   },
-  ADD_VAULT_ITEMS_TO_A_CANVAS_GUIDE,
+  canvasGuides.ADD_VAULT_ITEMS_TO_A_CANVAS_GUIDE,
   {
     id: 'agent-chat',
     title: 'Agent Chat',
@@ -228,7 +224,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'calendar',
     guide: '/features/switch-calendar-views'
   },
-  CANVAS_BOARDS_GUIDE,
+  canvasGuides.CANVAS_BOARDS_GUIDE,
   inboxFeatures.CAPTURE_IDEA_GUIDE,
   {
     id: 'chart-blocks',
@@ -263,6 +259,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     tag: '⌘P'
   },
 
+  canvasGuides.CONNECT_CARDS_ON_A_CANVAS_GUIDE,
   calendarGuides.CREATE_A_CALENDAR_EVENT_GUIDE,
   {
     id: 'create-a-note',
@@ -737,7 +734,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   // U
   taskGuides.UPDATE_MULTIPLE_TASKS_AT_ONCE_GUIDE,
   USE_A_CUSTOM_ICON_GUIDE,
-  USE_THE_SHAPE_LIBRARY_GUIDE,
+  canvasGuides.USE_THE_SHAPE_LIBRARY_GUIDE,
   USE_VARIABLES_IN_TEMPLATES_GUIDE,
 
   // V
