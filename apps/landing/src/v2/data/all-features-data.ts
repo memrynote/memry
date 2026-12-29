@@ -1,8 +1,10 @@
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import {
   BROWSE_NOTES_IN_A_GALLERY_GUIDE,
+  FOLDER_VIEWS_GUIDE,
   NESTED_FOLDERS_GUIDE,
-  ORGANIZE_WITH_TAGS_GUIDE
+  ORGANIZE_WITH_TAGS_GUIDE,
+  VISUALIZE_A_FOLDER_AS_A_CHART_GUIDE
 } from './organize-note-guides'
 
 export type FeaturePillarId =
@@ -358,14 +360,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'workspace'
   },
   ...FIND_NOTE_GUIDES,
-  {
-    id: 'folder-views',
-    title: 'Folder views',
-    description:
-      'Turn any folder or tag into a sortable, filterable table, list, gallery or chart over note properties.',
-    pillar: 'notes',
-    guide: '/features/create-a-folder-view'
-  },
+  FOLDER_VIEWS_GUIDE,
   {
     id: 'format-text-with-markdown-shortcuts',
     title: 'Format text with Markdown shortcuts',
@@ -748,6 +743,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/restore-an-earlier-version-of-a-note'
   },
+  VISUALIZE_A_FOLDER_AS_A_CHART_GUIDE,
 
   // W
   {

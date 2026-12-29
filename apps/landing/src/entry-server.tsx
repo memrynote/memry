@@ -51,6 +51,7 @@ import { CreateFolderViewPage } from '@/pages/CreateFolderView'
 import { GroupNotesByPropertyPage } from '@/pages/GroupNotesByProperty'
 import { FilterNotesAndSaveAViewPage } from '@/pages/FilterNotesAndSaveAView'
 import { BrowseNotesInAGalleryPage } from '@/pages/BrowseNotesInAGallery'
+import { VisualizeAFolderAsAChartPage } from '@/pages/VisualizeAFolderAsAChart'
 import { DefineFieldsForATagPage } from '@/pages/DefineFieldsForATag'
 import { OrganizeNotesWithTagsPage } from '@/pages/OrganizeNotesWithTags'
 import { NotesFeaturePage } from '@/pages/Notes'
@@ -180,6 +181,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/group-notes-by-property': () => <GroupNotesByPropertyPage />,
   '/features/filter-notes-and-save-a-view': () => <FilterNotesAndSaveAViewPage />,
   '/features/browse-notes-in-a-gallery': () => <BrowseNotesInAGalleryPage />,
+  '/features/visualize-a-folder-as-a-chart': () => <VisualizeAFolderAsAChartPage />,
   '/features/define-fields-for-a-tag': () => <DefineFieldsForATagPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
