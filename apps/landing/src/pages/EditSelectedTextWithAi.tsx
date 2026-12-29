@@ -22,8 +22,8 @@ const sections = [
         <p className="mb-4">
           Before you send a request, check the whole note. The selection limits what AI can edit,
           not what it receives. If you use a remote provider, MemryNote sends the selected text and
-          the rest of the note as context. If MemryNote connects to Ollama running on this device,
-          the request stays on this device.
+          the rest of the note as context. If MemryNote connects to Ollama on this device and Ollama
+          runs the chosen model entirely here, the request stays on this device.
         </p>
         <ol>
           <li>
