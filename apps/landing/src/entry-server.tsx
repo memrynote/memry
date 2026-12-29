@@ -72,6 +72,7 @@ import { ScheduleInboxReviewReminderPage } from '@/pages/ScheduleInboxReviewRemi
 import { JournalFeaturePage } from '@/pages/Journal'
 import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAndKanbanViews'
 import { TasksFeaturePage } from '@/pages/Tasks'
+import { ReviewChangesToATaskPage } from '@/pages/ReviewChangesToATask'
 import { SetAStartDateForATaskPage } from '@/pages/SetAStartDateForATask'
 import { SetTaskDatesWithNaturalLanguagePage } from '@/pages/SetTaskDatesWithNaturalLanguage'
 import { LinkATaskToACanvasPage } from '@/pages/LinkATaskToACanvas'
@@ -81,6 +82,7 @@ import { BreakATaskIntoSubtasksPage } from '@/pages/BreakATaskIntoSubtasks'
 import { BuildAndSaveATaskFilterPage } from '@/pages/BuildAndSaveATaskFilter'
 import { GroupAndSortTasksPage } from '@/pages/GroupAndSortTasks'
 import { SetUpARecurringTaskPage } from '@/pages/SetUpARecurringTask'
+import { UpdateMultipleTasksAtOncePage } from '@/pages/UpdateMultipleTasksAtOnce'
 import { CalendarFeaturePage } from '@/pages/Calendar'
 import { CreateAProjectPage } from '@/pages/CreateAProject'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
@@ -225,6 +227,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/journal': () => <JournalFeaturePage />,
   '/features/switch-between-list-and-kanban-views': () => <SwitchBetweenListAndKanbanViewsPage />,
   '/features/tasks': () => <TasksFeaturePage />,
+  '/features/review-changes-to-a-task': () => <ReviewChangesToATaskPage />,
   '/features/set-a-start-date-for-a-task': () => <SetAStartDateForATaskPage />,
   '/features/set-task-dates-with-natural-language': () => <SetTaskDatesWithNaturalLanguagePage />,
   '/features/link-a-task-to-a-canvas': () => <LinkATaskToACanvasPage />,
@@ -234,6 +237,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/build-and-save-a-task-filter': () => <BuildAndSaveATaskFilterPage />,
   '/features/group-and-sort-tasks': () => <GroupAndSortTasksPage />,
   '/features/set-up-a-recurring-task': () => <SetUpARecurringTaskPage />,
+  '/features/update-multiple-tasks-at-once': () => <UpdateMultipleTasksAtOncePage />,
   '/features/calendar': () => <CalendarFeaturePage />,
   '/features/create-a-project': () => <CreateAProjectPage />,
   '/features/ai-agent': () => <AIAgentFeaturePage />,

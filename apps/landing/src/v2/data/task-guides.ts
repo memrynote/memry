@@ -50,6 +50,14 @@ export const TASK_NOTE_LINKING_GUIDE: AllFeatureItem = {
   guide: '/features/link-a-task-to-a-note'
 }
 
+export const REVIEW_CHANGES_TO_A_TASK_GUIDE: AllFeatureItem = {
+  id: 'review-changes-to-a-task',
+  title: 'Review changes to a task',
+  description: 'Check past due dates and other edits in the desktop task activity timeline.',
+  pillar: 'tasks',
+  guide: '/features/review-changes-to-a-task'
+}
+
 export const SET_A_START_DATE_FOR_A_TASK_GUIDE: AllFeatureItem = {
   id: 'set-a-start-date-for-a-task',
   title: 'Set a start date for a task',
@@ -73,4 +81,12 @@ export const SET_UP_A_RECURRING_TASK_GUIDE: AllFeatureItem = {
   description: 'Set a repeat rule, keep the local due time, and see what happens when you finish.',
   pillar: 'tasks',
   guide: '/features/set-up-a-recurring-task'
+}
+
+export const UPDATE_MULTIPLE_TASKS_AT_ONCE_GUIDE: AllFeatureItem = {
+  id: 'bulk-actions',
+  title: 'Update multiple tasks at once',
+  description: 'Use bulk actions in desktop Tasks to set one due date for several tasks.',
+  pillar: 'tasks',
+  guide: '/features/update-multiple-tasks-at-once'
 }

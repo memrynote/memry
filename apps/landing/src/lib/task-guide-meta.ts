@@ -35,6 +35,12 @@ export const taskGuideMeta = {
       'Attach a note to an existing task in MemryNote on desktop and reopen the same task from the note. Use a task block to create new work in the note instead.',
     path: '/features/link-a-task-to-a-note'
   },
+  reviewChangesToATask: {
+    title: 'Review changes to a task — memrynote desktop guide',
+    description:
+      'Open Activity in desktop Tasks, compare previous and new values, and filter a task’s timeline by change type.',
+    path: '/features/review-changes-to-a-task'
+  },
   switchBetweenListAndKanbanViews: {
     title: 'Switch between list and Kanban views — memrynote desktop guide',
     description:
@@ -64,5 +70,11 @@ export const taskGuideMeta = {
     description:
       'Set a repeat schedule and local due time in MemryNote, then see how completing one task creates the next occurrence.',
     path: '/features/set-up-a-recurring-task'
+  },
+  updateMultipleTasksAtOnce: {
+    title: 'Update multiple tasks at once — memrynote desktop guide',
+    description:
+      'Select several tasks in memrynote on desktop, change their due date together, and check which tasks were updated.',
+    path: '/features/update-multiple-tasks-at-once'
   }
 }

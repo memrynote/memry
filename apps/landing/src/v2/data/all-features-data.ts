@@ -204,13 +204,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/build-a-diagram'
   },
   taskGuides.BUILD_AND_SAVE_A_TASK_FILTER_GUIDE,
-  {
-    id: 'bulk-actions',
-    title: 'Bulk actions',
-    description:
-      'Multi-select notes or tasks to move, tag, update properties or archive in one step.',
-    pillar: 'tasks'
-  },
 
   // C
   {
@@ -683,6 +676,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'privacy'
   },
   inboxFeatures.REMINDERS_SNOOZE,
+  taskGuides.REVIEW_CHANGES_TO_A_TASK_GUIDE,
 
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,
@@ -736,6 +730,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE,
 
   // U
+  taskGuides.UPDATE_MULTIPLE_TASKS_AT_ONCE_GUIDE,
   USE_A_CUSTOM_ICON_GUIDE,
   USE_VARIABLES_IN_TEMPLATES_GUIDE,
 
