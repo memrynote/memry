@@ -441,6 +441,15 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // I
   {
+    id: 'import-from-apple-notes',
+    title: 'Import from Apple Notes',
+    description:
+      'Bring selected folders from a local Apple Notes library (NoteStore.sqlite) into MemryNote on macOS.',
+    pillar: 'privacy',
+    tag: 'macOS',
+    guide: '/features/import-from-apple-notes'
+  },
+  {
     id: 'importers',
     title: 'Importers',
     description:

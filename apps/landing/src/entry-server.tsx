@@ -31,6 +31,7 @@ import { MoveBlocksWithinANotePage } from '@/pages/MoveBlocksWithinANote'
 import { CheckSpellingAndManageDictionaryEntriesPage } from '@/pages/CheckSpellingAndManageDictionaryEntries'
 import { PreviewWebLinkPage } from '@/pages/PreviewWebLink'
 import { AddCommentsToNotePage } from '@/pages/AddCommentsToNote'
+import { ImportFromAppleNotesPage } from '@/pages/ImportFromAppleNotes'
 import { AttachFilesToNotePage } from '@/pages/AttachFilesToNote'
 import { ReadPdfInsideNotePage } from '@/pages/ReadPdfInsideNote'
 import { AddAndPlayAudioInANotePage } from '@/pages/AddAndPlayAudioInANote'
@@ -229,6 +230,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   ),
   '/features/preview-a-web-link': () => <PreviewWebLinkPage />,
   '/features/add-comments-to-a-note': () => <AddCommentsToNotePage />,
+  '/features/import-from-apple-notes': () => <ImportFromAppleNotesPage />,
   '/features/attach-files-to-a-note': () => <AttachFilesToNotePage />,
   '/features/read-a-pdf-inside-a-note': () => <ReadPdfInsideNotePage />,
   '/features/add-and-play-audio-in-a-note': () => <AddAndPlayAudioInANotePage />,
