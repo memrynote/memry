@@ -1,4 +1,5 @@
 import { calendarConnectionGuideRoutes } from '@/lib/calendar-connection-guide-routes'
+import { iphoneActionButtonGuideRoute } from '@/lib/iphone-action-button-guide-route'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
@@ -648,6 +649,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/Calendar'), 'CalendarFeaturePage')
   },
   ...calendarConnectionGuideRoutes,
+  iphoneActionButtonGuideRoute,
   {
     path: '/features/plan-your-day-in-the-day-panel',
     Component: lazyPage(

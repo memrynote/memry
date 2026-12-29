@@ -1,6 +1,12 @@
 import { findTextInTheCurrentNoteMeta } from './find-text-in-the-current-note-meta'
 
 export const noteGuideMeta = {
+  addAndPlayAudioInANote: {
+    title: 'Add and play audio in a note — memrynote desktop guide',
+    description:
+      'Embed an audio file from your vault beside your notes, then play and pause it without leaving the editor.',
+    path: '/features/add-and-play-audio-in-a-note'
+  },
   createLocalMarkdownVault: {
     title: 'Create a local Markdown vault — memrynote desktop guide',
     description:

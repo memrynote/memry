@@ -700,6 +700,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   taskGuides.SET_A_START_DATE_FOR_A_TASK_GUIDE,
   taskGuides.SET_TASK_DATES_GUIDE,
   taskGuides.SET_UP_A_RECURRING_TASK_GUIDE,
+  {
+    id: 'set-up-an-iphone-action-button-shortcut',
+    title: 'Set up an iPhone Action button shortcut',
+    description:
+      'Assign the Quick Capture control to your iPhone’s Action button and save to Inbox.',
+    pillar: 'ios',
+    guide: '/features/set-up-an-iphone-action-button-shortcut'
+  },
   calendarGuides.SHOW_CALENDARS_FROM_YOUR_MAC_GUIDE,
   calendarGuides.SHOW_DATED_NOTES_ON_THE_CALENDAR_GUIDE,
   {
