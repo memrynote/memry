@@ -165,9 +165,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   {
     id: 'backlinks',
     title: 'Backlinks',
-    description:
-      'See every note, journal entry and task that points to the current page, with surrounding context.',
-    pillar: 'notes'
+    description: 'Find notes and journal entries that link to the current note, with excerpts.',
+    pillar: 'notes',
+    guide: '/features/find-notes-that-link-to-this-note'
   },
   {
     id: 'bookmarks',

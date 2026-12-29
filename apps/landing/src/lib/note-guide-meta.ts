@@ -79,5 +79,11 @@ export const noteGuideMeta = {
     description:
       'Save another name for a desktop note and use it in wiki-link suggestions without changing the note’s title.',
     path: '/features/give-a-note-an-alias'
+  },
+  findNotesThatLinkToThisNote: {
+    title: 'Find notes that link to this note — memrynote desktop guide',
+    description:
+      'Find backlinks to a desktop note, open the notes that link to it, and tell incoming links from outgoing links and plain-text mentions.',
+    path: '/features/find-notes-that-link-to-this-note'
   }
 }
