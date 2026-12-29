@@ -140,6 +140,7 @@ import { CreateAProjectPage } from '@/pages/CreateAProject'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
 import { StartAnAgentChatPage } from '@/pages/StartAnAgentChat'
 import { ConnectAnExternalClientOverMcpPage } from '@/pages/ConnectAnExternalClientOverMcp'
+import { RunALocalAiModelWithOllamaPage } from '@/pages/RunALocalAiModelWithOllama'
 import { WebClipperFeaturePage } from '@/pages/WebClipper'
 import { DownloadPage } from '@/pages/Download'
 import { DownloadStartedPage } from '@/pages/DownloadStarted'
@@ -353,6 +354,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/ai-agent': () => <AIAgentFeaturePage />,
   '/features/start-an-agent-chat': () => <StartAnAgentChatPage />,
   '/features/connect-an-external-client-over-mcp': () => <ConnectAnExternalClientOverMcpPage />,
+  '/features/run-a-local-ai-model-with-ollama': () => <RunALocalAiModelWithOllamaPage />,
   '/features/web-clipper': () => <WebClipperFeaturePage />,
   '/download': () => <DownloadPage />,
   '/download/thanks': () => <DownloadStartedPage />,
