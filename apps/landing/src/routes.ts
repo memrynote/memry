@@ -495,6 +495,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/turn-a-mind-map-into-a-canvas',
+    Component: lazyPage(
+      () => import('@/pages/TurnAMindMapIntoACanvas'),
+      'TurnAMindMapIntoACanvasPage'
+    )
+  },
+  {
     path: '/features/organize-canvases-in-folders',
     Component: lazyPage(
       () => import('@/pages/OrganizeCanvasesInFolders'),

@@ -29,6 +29,12 @@ export const canvasGuideMeta = {
       'Create a folder in the memrynote desktop sidebar and move an existing canvas into it.',
     path: '/features/organize-canvases-in-folders'
   },
+  turnAMindMapIntoACanvas: {
+    title: 'Turn a mind map into a canvas — memrynote desktop guide',
+    description:
+      'Save a note’s mind map as a separate, editable canvas in memrynote on desktop, without changing the note.',
+    path: '/features/turn-a-mind-map-into-a-canvas'
+  },
   useTheShapeLibrary: {
     title: 'Use the shape library — memrynote desktop guide',
     description:

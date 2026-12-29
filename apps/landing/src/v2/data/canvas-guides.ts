@@ -48,6 +48,23 @@ export const ORGANIZE_CANVASES_IN_FOLDERS_GUIDE: AllFeatureItem = {
   guide: '/features/organize-canvases-in-folders'
 }
 
+export const MIND_MAP_VIEW_GUIDE: AllFeatureItem = {
+  id: 'mind-map-view',
+  title: 'Mind map view',
+  description:
+    'View a note as a mind map on desktop, jump to a section, or save an editable canvas snapshot.',
+  pillar: 'notes',
+  guide: '/features/view-a-note-as-a-mind-map'
+}
+
+export const TURN_A_MIND_MAP_INTO_A_CANVAS_GUIDE: AllFeatureItem = {
+  id: 'turn-a-mind-map-into-a-canvas',
+  title: 'Turn a mind map into a canvas',
+  description: 'Save a desktop mind map as a separate canvas without changing the original note.',
+  pillar: 'canvas',
+  guide: '/features/turn-a-mind-map-into-a-canvas'
+}
+
 export const USE_THE_SHAPE_LIBRARY_GUIDE: AllFeatureItem = {
   id: 'use-the-shape-library',
   title: 'Use the shape library',

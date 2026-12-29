@@ -260,7 +260,8 @@ describe('all-features A-Z catalog invariants', () => {
       ['connect cards', '/features/connect-cards-on-a-canvas'],
       ['link a shape', '/features/link-a-shape-to-a-vault-item'],
       ['organize cards', '/features/organize-cards-into-sections'],
-      ['organize canvases', '/features/organize-canvases-in-folders']
+      ['organize canvases', '/features/organize-canvases-in-folders'],
+      ['turn a mind map', '/features/turn-a-mind-map-into-a-canvas']
     ]) {
       const matches = filterFeatures(ALL_FEATURES, { pillar: 'canvas', query })
       assert.equal(matches[0]?.guide, path)
