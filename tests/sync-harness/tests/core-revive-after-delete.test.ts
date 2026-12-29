@@ -53,9 +53,9 @@ if (!coreRuns) {
       })
       const writer = new CoreDevice(server, writerIdentity, masterKey)
       const fresh = new CoreDevice(server, freshIdentity, masterKey)
-      await writer.start()
-      await fresh.start()
       try {
+        await writer.start()
+        await fresh.start()
         await writer.bootstrap()
         const vault = ['--vault', writer.vaultId]
         await writer.cli(['journal', 'append', DAY, 'deleted words', ...vault])
@@ -79,8 +79,7 @@ if (!coreRuns) {
         expect(text).not.toContain('deleted words')
         expect(await writer.cli(['notes', 'text', DAY_ID, ...vault])).toBe(text)
       } finally {
-        await writer.stop()
-        await fresh.stop()
+        await Promise.all([writer.stop(), fresh.stop()])
       }
     })
   }
