@@ -471,6 +471,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/review-a-project-in-the-project-hub',
+    Component: lazyPage(
+      () => import('@/pages/ReviewAProjectInTheProjectHub'),
+      'ReviewAProjectInTheProjectHubPage'
+    )
+  },
+  {
     path: '/features/calendar',
     Component: lazyPage(() => import('@/pages/Calendar'), 'CalendarFeaturePage')
   },

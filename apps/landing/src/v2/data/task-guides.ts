@@ -42,6 +42,14 @@ export const LINK_A_TASK_TO_A_CANVAS_GUIDE: AllFeatureItem = {
   guide: '/features/link-a-task-to-a-canvas'
 }
 
+export const REVIEW_A_PROJECT_IN_THE_PROJECT_HUB_GUIDE: AllFeatureItem = {
+  id: 'review-a-project-in-the-project-hub',
+  title: 'Review a project in the project hub',
+  description: 'See what’s still open in a desktop project and check what’s already done.',
+  pillar: 'tasks',
+  guide: '/features/review-a-project-in-the-project-hub'
+}
+
 export const TASK_NOTE_LINKING_GUIDE: AllFeatureItem = {
   id: 'task-note-linking',
   title: 'Task–note linking',

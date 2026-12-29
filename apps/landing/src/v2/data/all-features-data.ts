@@ -675,6 +675,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'privacy'
   },
   inboxFeatures.REMINDERS_SNOOZE,
+  taskGuides.REVIEW_A_PROJECT_IN_THE_PROJECT_HUB_GUIDE,
 
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,
