@@ -134,7 +134,7 @@ export function pasteWithNoteMarkdown(
         const adopted = await adoptPastedAttachments(html, source, noteId)
         return adopted === null ? null : (target) => pasteHTMLAt(editor, adopted, target)
       })
-    } else {
+    } else if (!pasteCalloutText(editor, editor.prosemirrorState.selection, html)) {
       editor.pasteHTML(html, raw)
     }
   }
@@ -282,6 +282,42 @@ function resolveTarget(state: EditorState, target: PasteTarget): Selection {
   return TextSelection.between(doc.resolve(anchor), doc.resolve(head))
 }
 
+/** A paragraph boundary inside a callout is a line break, not the end of the callout. */
+function pasteCalloutText(
+  editor: Editor,
+  target: Selection,
+  source: Editor['document'] | string
+): boolean {
+  const { $from, $to } = target
+  if ($from.parent.type.name !== 'callout' || !$from.sameParent($to)) return false
+
+  const html = typeof source === 'string'
+  const blocks = html ? editor.tryParseHTMLToBlocks(source) : source
+  if (blocks.length < 2) return false
+
+  const view = editor.prosemirrorView
+  const { schema } = view.state
+  const lineBreak = schema.nodes.hardBreak.create()
+  const nodes: ProseMirrorNode[] = []
+  for (const [index, block] of blocks.entries()) {
+    if (block.type !== 'paragraph' || block.children?.length) return false
+    const paragraph = blockToNode(block, schema).firstChild
+    if (!paragraph) return false
+    if (index > 0) nodes.push(lineBreak)
+    // Markdown consumes one blank line between paragraphs. HTML represents it
+    // explicitly as an empty paragraph, sometimes with a placeholder <br>.
+    if (!html && index > 0 && paragraph.content.size) nodes.push(lineBreak)
+    if (html && paragraph.childCount === 1 && paragraph.firstChild?.type === lineBreak.type)
+      continue
+    paragraph.forEach((node) => nodes.push(node))
+  }
+  const tr = view.state.tr
+    .setSelection(target)
+    .replaceSelection(new Slice(Fragment.from(nodes), 0, 0))
+  view.dispatch(tr.scrollIntoView().setMeta('paste', true).setMeta('uiEvent', 'paste'))
+  return true
+}
+
 /**
  * Pastes `blocks` at `target` as one paste transaction, so one undo step
  * takes it back.
@@ -299,6 +335,7 @@ function resolveTarget(state: EditorState, target: PasteTarget): Selection {
  * do when BlockNote's own paste ends in text.
  */
 function pasteBlocks(editor: Editor, blocks: Block<any, any, any>[], target: Selection): void {
+  if (pasteCalloutText(editor, target, blocks)) return
   const view = editor.prosemirrorView
   const { schema } = view.state
   const tr = view.state.tr.setSelection(target)

@@ -533,6 +533,40 @@ describe('pasting markdown as plain text', () => {
   })
 })
 
+describe('pasting into a callout', () => {
+  it.each(['plain text', 'HTML', 'copied blocks'])(
+    'keeps the blank line and surrounding text inside the callout for %s',
+    async (source) => {
+      const editor = mountEditor([
+        { type: 'callout', props: { type: 'tip' }, content: 'before  after' },
+        { type: 'paragraph', content: 'outside' }
+      ])
+      placeCaretIn(editor, 'before  after', 'before '.length)
+      const before = JSON.stringify(editor.document)
+      const clipboard: Record<string, string> = { 'text/plain': 'one\r\n\r\ntwo' }
+      if (source === 'HTML') clipboard['text/html'] = '<p>one</p><p><br></p><p>two</p>'
+      if (source === 'copied blocks') {
+        clipboard['blocknote/html'] = editor.blocksToFullHTML([
+          { type: 'paragraph', content: 'one' },
+          { type: 'paragraph' },
+          { type: 'paragraph', content: 'two' }
+        ])
+      }
+
+      paste(editor, clipboard)
+      await settled(editor, before)
+
+      const expected = [
+        ['callout', 'tip: before one\n\ntwo after'],
+        ['paragraph', 'outside']
+      ]
+      expect(outline(editor.document)).toEqual(expected)
+      const markdown = await serializeBlocksPreservingBlanks(editor, schemaBlocks(editor.document))
+      expect(outline(await parseMarkdownPreservingBlanks(editor, markdown))).toEqual(expected)
+    }
+  )
+})
+
 describe('pasting markdown around existing blocks', () => {
   it('keeps the children of the block holding the caret when a callout ends the paste', async () => {
     const editor = mountEditor([
