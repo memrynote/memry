@@ -110,7 +110,7 @@ const DEFAULT_VIEW: ViewConfig = {
   name: 'Default',
   type: 'table',
   default: true,
-  columns: DEFAULT_COLUMNS,
+  columns: DEFAULT_COLUMNS.map(({ id }) => ({ id })),
   order: [{ property: 'title', direction: 'asc' }]
 }
 
@@ -398,7 +398,13 @@ export function useFolderView({
         scope.kind === 'folder' ? folderViewService.getConfig(scope.path) : null
       ])
       return {
-        views: viewsResult.views,
+        // Only the service's unsaved default uses the shared array. A stored width is
+        // explicit, even when it equals the default number of pixels.
+        views: viewsResult.views.map((view) =>
+          view.columns === DEFAULT_COLUMNS || !view.columns
+            ? { ...view, columns: DEFAULT_VIEW.columns }
+            : view
+        ),
         defaultIndex: viewsResult.defaultIndex,
         summaries: configResult?.config.summaries ?? {}
       }

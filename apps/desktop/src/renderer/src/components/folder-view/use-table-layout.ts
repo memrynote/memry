@@ -16,9 +16,8 @@ export function useTableLayout(columns: ColumnConfig[], leadingWidth: number) {
   const [tableWidth, measureTable] = useContainerWidth()
   const layout = useMemo(() => {
     const sizes = columns.map(({ id, width }) => {
-      const base = defaults.get(id) ?? 150
-      const size = width ?? base
-      return { size, weight: size === base ? (weights.get(id) ?? 0) : 0 }
+      const size = width ?? defaults.get(id) ?? 150
+      return { size, weight: width === undefined ? (weights.get(id) ?? 0) : 0 }
     })
     const totalColumnsWidth = sizes.reduce((sum, col) => sum + col.size, 0)
     const extra = tableWidth - leadingWidth - totalColumnsWidth
