@@ -116,6 +116,12 @@ export const noteGuideMeta = {
       'Pin a reference note in the desktop tab bar, close tabs you no longer need, and restore your open tabs when you relaunch.',
     path: '/features/manage-and-pin-tabs'
   },
+  customizeKeyboardShortcuts: {
+    title: 'Customize keyboard shortcuts — memrynote desktop guide',
+    description:
+      'Rebind a desktop shortcut for your vault, check for conflicts, and tell in-app shortcuts apart from system-wide hotkeys.',
+    path: '/features/customize-keyboard-shortcuts'
+  },
   runACommandFromThePalette: {
     title: 'Run a command from the palette — memrynote desktop guide',
     description:

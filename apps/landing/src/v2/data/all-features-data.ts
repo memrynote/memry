@@ -486,8 +486,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   {
     id: 'keyboard-shortcuts',
     title: 'Keyboard shortcuts',
-    description: '30+ customizable shortcuts across navigation, capture, triage and formatting.',
-    pillar: 'workspace'
+    description:
+      'Customize keyboard shortcuts for in-app commands like Toggle Sidebar, separate from system-wide hotkeys.',
+    pillar: 'workspace',
+    guide: '/features/customize-keyboard-shortcuts'
   },
 
   // L
