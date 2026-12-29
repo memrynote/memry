@@ -2,7 +2,10 @@ import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import { NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE } from './search-guides'
-import { OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE } from './vault-guides'
+import {
+  BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
+  OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE
+} from './vault-guides'
 import * as inboxFeatures from './inbox-features'
 import {
   JOURNAL_TEMPLATES_GUIDE,
@@ -192,12 +195,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/find-notes-that-link-to-this-note'
   },
-  {
-    id: 'bookmarks',
-    title: 'Bookmarks',
-    description: 'Pin frequent notes, folders, tags and tasks to the sidebar and Home dashboard.',
-    pillar: 'workspace'
-  },
+  BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
   taskGuides.BREAK_A_TASK_INTO_SUBTASKS_GUIDE,
   BROWSE_NOTES_IN_A_GALLERY_GUIDE,
   {
