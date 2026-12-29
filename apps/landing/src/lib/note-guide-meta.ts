@@ -37,5 +37,11 @@ export const noteGuideMeta = {
     description:
       'Make a note read-only on desktop, confirm the lock, and unlock the note when you need to edit it.',
     path: '/features/lock-a-note-against-edits'
+  },
+  restoreAnEarlierVersionOfANote: {
+    title: 'Restore an earlier version of a note — memrynote desktop guide',
+    description:
+      'Preview an earlier note version in MemryNote on desktop, restore its text, and find out what to do if local history is missing.',
+    path: '/features/restore-an-earlier-version-of-a-note'
   }
 }

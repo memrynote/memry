@@ -210,6 +210,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/LockANoteAgainstEdits'), 'LockANoteAgainstEditsPage')
   },
   {
+    path: '/features/restore-an-earlier-version-of-a-note',
+    Component: lazyPage(
+      () => import('@/pages/RestoreAnEarlierVersionOfANote'),
+      'RestoreAnEarlierVersionOfANotePage'
+    )
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },
