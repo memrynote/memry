@@ -46,5 +46,11 @@ export const searchGuideMeta = {
     description:
       'Create a new Agent conversation in MemryNote on desktop and reopen it from Conversation history without sending a message.',
     path: '/features/start-an-agent-chat'
+  },
+  useAnAgentFromYourTerminal: {
+    title: 'Use an agent from your terminal — memrynote desktop guide',
+    description:
+      'Read a named note from a terminal agent through MemryNote’s local MCP connection, then make an optional edit with the separate desktop command line.',
+    path: '/features/use-an-agent-from-your-terminal'
   }
 }
