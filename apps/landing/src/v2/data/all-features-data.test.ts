@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 119)
+    assert.equal(ALL_FEATURES.length, 120)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -242,6 +242,12 @@ describe('all-features A-Z catalog invariants', () => {
       query: 'schedule a task'
     })
     assert.equal(taskScheduleMatches[0]?.guide, '/features/schedule-a-task-on-the-calendar')
+
+    const rescheduleMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'calendar',
+      query: 'reschedule a calendar event'
+    })
+    assert.equal(rescheduleMatches[0]?.guide, '/features/reschedule-a-calendar-event')
 
     const datedNoteMatches = filterFeatures(ALL_FEATURES, {
       pillar: 'calendar',

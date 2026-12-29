@@ -8,6 +8,14 @@ export const CREATE_A_CALENDAR_EVENT_GUIDE: AllFeatureItem = {
   guide: '/features/create-a-calendar-event'
 }
 
+export const RESCHEDULE_A_CALENDAR_EVENT_GUIDE: AllFeatureItem = {
+  id: 'reschedule-a-calendar-event',
+  title: 'Reschedule a calendar event',
+  description: 'Move a calendar event to a new time or day, or edit its start and end times.',
+  pillar: 'calendar',
+  guide: '/features/reschedule-a-calendar-event'
+}
+
 export const SCHEDULE_A_TASK_ON_THE_CALENDAR_GUIDE: AllFeatureItem = {
   id: 'schedule-a-task-on-the-calendar',
   title: 'Schedule a task on the calendar',

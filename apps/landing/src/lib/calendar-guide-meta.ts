@@ -17,6 +17,12 @@ export const calendarGuideMeta = {
       'Block out a time on the memrynote desktop calendar and see where new events are saved.',
     path: '/features/create-a-calendar-event'
   },
+  rescheduleACalendarEvent: {
+    title: 'Reschedule a calendar event — memrynote desktop guide',
+    description:
+      'Move an existing event to a new time or date in MemryNote on desktop, then check the updated start and end times.',
+    path: '/features/reschedule-a-calendar-event'
+  },
   scheduleATaskOnTheCalendar: {
     title: 'Schedule a task on the calendar — memrynote desktop guide',
     description:
