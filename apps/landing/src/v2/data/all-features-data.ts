@@ -1,6 +1,7 @@
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import {
   BROWSE_NOTES_IN_A_GALLERY_GUIDE,
+  EDIT_MULTIPLE_NOTES_AT_ONCE_GUIDE,
   FOLDER_VIEWS_GUIDE,
   NESTED_FOLDERS_GUIDE,
   ORGANIZE_WITH_TAGS_GUIDE,
@@ -319,6 +320,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // E
+  EDIT_MULTIPLE_NOTES_AT_ONCE_GUIDE,
   {
     id: 'embed-a-view-in-a-note',
     title: 'Embed a view in a note',
