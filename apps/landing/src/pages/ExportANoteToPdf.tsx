@@ -15,13 +15,12 @@ const sections = [
       <>
         <ol>
           <li>
-            Open the note you want to export in MemryNote on desktop. Maya opens{' '}
+            Open the note you want to export in MemryNote on Mac. Maya opens{' '}
             <strong>Winter issue</strong> to give Lea a copy of the print notes she can mark up on
             paper.
           </li>
           <li>
             From the app menu, choose <strong>File</strong>, then <strong>Export to PDF…</strong>.
-            On Windows and Linux, press and release <kbd>Alt</kbd> on its own to show the menu.
           </li>
         </ol>
         <p>
@@ -29,8 +28,7 @@ const sections = [
           exports the open note, not the other notes in its folder.
         </p>
         <p className="mt-3">
-          You can also open the command palette with <kbd>⌘</kbd> + <kbd>P</kbd> on Mac or{' '}
-          <kbd>Ctrl</kbd> + <kbd>P</kbd> on Windows and Linux. Search for{' '}
+          You can also open the command palette with <kbd>⌘</kbd> + <kbd>P</kbd>. Search for{' '}
           <strong>Export to PDF…</strong> and select it.
         </p>
       </>
@@ -49,9 +47,9 @@ const sections = [
           </li>
           <li>
             Under <strong>Options</strong>, choose which details to add. MemryNote includes tags and
-            dates by default. To send just the title and body, clear{' '}
-            <strong>Include metadata (tags, dates)</strong> and leave{' '}
-            <strong>Include properties</strong> and <strong>Include comments</strong> off.
+            dates by default. To omit them, clear <strong>Include metadata (tags, dates)</strong>.
+            Leave <strong>Include properties</strong> and <strong>Include comments</strong> off if
+            you don’t want those details in the PDF. These options don’t control the note icon.
           </li>
         </ol>
         <a href="/guides/export-a-note-to-pdf/options.webp" className="block cursor-zoom-in">
@@ -93,7 +91,7 @@ const sections = [
         </a>
         <p>
           The PDF is a separate file. If you change the note after exporting, export it again before
-          sharing the updated copy. The built-in PDF export is a desktop feature.
+          sharing the updated copy.
         </p>
       </>
     )
@@ -163,8 +161,8 @@ export function ExportANoteToPdfPage() {
           </nav>
           <h1>Export a note to PDF</h1>
           <p>
-            Save a copy of one MemryNote note as a PDF to share or print. Your note stays in the
-            vault.
+            On Mac, save a copy of one MemryNote note as a PDF to share or print. Your note stays in
+            the vault.
           </p>
         </header>
         <nav className="guide-contents" aria-label="On this page">

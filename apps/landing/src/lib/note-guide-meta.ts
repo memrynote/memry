@@ -47,7 +47,7 @@ export const noteGuideMeta = {
   exportANoteToPdf: {
     title: 'Export a note to PDF — memrynote desktop guide',
     description:
-      'Save one desktop note as a PDF, choose the paper size and what to include, and check the file before sharing.',
+      'Save one MemryNote note as a PDF on Mac, choose the paper size and what to include, and check the file before sharing.',
     path: '/features/export-a-note-to-pdf'
   }
 }

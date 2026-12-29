@@ -328,7 +328,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'export-pdf-markdown',
     title: 'Export to PDF & Markdown',
     description:
-      'Save a desktop note as a PDF for sharing or printing, or use the original Markdown file from your vault.',
+      'Save a note as a PDF on Mac for sharing or printing, or use the original Markdown file from your vault.',
     pillar: 'notes',
     guide: '/features/export-a-note-to-pdf'
   },
