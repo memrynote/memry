@@ -70,6 +70,15 @@ export const SET_A_DEFAULT_TEMPLATE_FOR_A_FOLDER_GUIDE = {
   guide: '/features/set-a-default-template-for-a-folder'
 } satisfies AllFeatureItem
 
+export const TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE = {
+  id: 'turn-an-existing-note-into-a-template',
+  title: 'Turn an existing note into a template',
+  description:
+    'Save a desktop note as a reusable template without changing the original, then check what was copied.',
+  pillar: 'notes',
+  guide: '/features/turn-an-existing-note-into-a-template'
+} satisfies AllFeatureItem
+
 export const USE_VARIABLES_IN_TEMPLATES_GUIDE = {
   id: 'use-variables-in-templates',
   title: 'Use variables in templates',
