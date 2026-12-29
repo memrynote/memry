@@ -104,6 +104,12 @@ export const noteGuideMeta = {
       'Switch a desktop folder to Chart, plot a note property across the filtered view, and read the result by date.',
     path: '/features/visualize-a-folder-as-a-chart'
   },
+  editMultipleNotesAtOnce: {
+    title: 'Edit multiple notes at once — memrynote desktop guide',
+    description:
+      'Select notes in a desktop folder table, check which rows are selected, and add the same tag to those notes at once.',
+    path: '/features/edit-multiple-notes-at-once'
+  },
   defineFieldsForATag: {
     title: 'Define fields for a tag — memrynote desktop guide',
     description:

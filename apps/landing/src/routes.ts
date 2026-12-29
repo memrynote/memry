@@ -302,6 +302,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/edit-multiple-notes-at-once',
+    Component: lazyPage(
+      () => import('@/pages/EditMultipleNotesAtOnce'),
+      'EditMultipleNotesAtOncePage'
+    )
+  },
+  {
     path: '/features/define-fields-for-a-tag',
     Component: lazyPage(() => import('@/pages/DefineFieldsForATag'), 'DefineFieldsForATagPage')
   },

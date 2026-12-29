@@ -9,6 +9,15 @@ export const BROWSE_NOTES_IN_A_GALLERY_GUIDE = {
   guide: '/features/browse-notes-in-a-gallery'
 } satisfies AllFeatureItem
 
+export const EDIT_MULTIPLE_NOTES_AT_ONCE_GUIDE = {
+  id: 'edit-multiple-notes-at-once',
+  title: 'Edit multiple notes at once',
+  description:
+    'Select several notes in a desktop folder table and add a tag, move notes, or set an icon across the selection.',
+  pillar: 'notes',
+  guide: '/features/edit-multiple-notes-at-once'
+} satisfies AllFeatureItem
+
 export const FOLDER_VIEWS_GUIDE = {
   id: 'folder-views',
   title: 'Folder views',
