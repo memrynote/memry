@@ -1,6 +1,7 @@
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import * as inboxFeatures from './inbox-features'
 import {
+  JOURNAL_TEMPLATES_GUIDE,
   MONTHLY_JOURNAL_HEATMAP_GUIDE,
   TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE
 } from './journal-guides'
@@ -470,13 +471,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // J
-  {
-    id: 'journal-templates',
-    title: 'Journal templates',
-    description:
-      'Start every morning page with your own reusable prompts and structured Markdown blocks.',
-    pillar: 'journal'
-  },
+  JOURNAL_TEMPLATES_GUIDE,
 
   // K
   {

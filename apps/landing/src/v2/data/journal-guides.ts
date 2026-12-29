@@ -1,5 +1,14 @@
 import type { AllFeatureItem } from './all-features-data'
 
+export const JOURNAL_TEMPLATES_GUIDE: AllFeatureItem = {
+  id: 'journal-templates',
+  title: 'Journal templates',
+  description:
+    'Choose a journal template by weekday and use a shared default for your other new entries.',
+  pillar: 'journal',
+  guide: '/features/choose-journal-templates-by-weekday'
+}
+
 export const MONTHLY_JOURNAL_HEATMAP_GUIDE: AllFeatureItem = {
   id: 'activity-heatmap',
   title: 'Activity heatmap',

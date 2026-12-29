@@ -1,4 +1,10 @@
 export const journalGuideMeta = {
+  chooseJournalTemplatesByWeekday: {
+    title: 'Choose journal templates by weekday — memrynote desktop guide',
+    description:
+      'Set a weekday template for new journal entries in memrynote, use a shared default on other days, and keep existing entries unchanged.',
+    path: '/features/choose-journal-templates-by-weekday'
+  },
   readYourMonthlyJournalHeatmap: {
     title: 'Read your monthly journal heatmap — memrynote desktop guide',
     description:

@@ -71,6 +71,7 @@ import { SnoozeACapturePage } from '@/pages/SnoozeACapture'
 import { ScheduleInboxReviewReminderPage } from '@/pages/ScheduleInboxReviewReminder'
 import { ReadYourMonthlyJournalHeatmapPage } from '@/pages/ReadYourMonthlyJournalHeatmap'
 import { JournalFeaturePage } from '@/pages/Journal'
+import { ChooseJournalTemplatesByWeekdayPage } from '@/pages/ChooseJournalTemplatesByWeekday'
 import { WriteADailyJournalEntryPage } from '@/pages/WriteADailyJournalEntry'
 import { TrackHabitsWithJournalPropertiesPage } from '@/pages/TrackHabitsWithJournalProperties'
 import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAndKanbanViews'
@@ -232,6 +233,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/schedule-an-inbox-review-reminder': () => <ScheduleInboxReviewReminderPage />,
   '/features/read-your-monthly-journal-heatmap': () => <ReadYourMonthlyJournalHeatmapPage />,
   '/features/journal': () => <JournalFeaturePage />,
+  '/features/choose-journal-templates-by-weekday': () => <ChooseJournalTemplatesByWeekdayPage />,
   '/features/write-a-daily-journal-entry': () => <WriteADailyJournalEntryPage />,
   '/features/track-habits-with-journal-properties': () => <TrackHabitsWithJournalPropertiesPage />,
   '/features/switch-between-list-and-kanban-views': () => <SwitchBetweenListAndKanbanViewsPage />,
