@@ -1,5 +1,3 @@
-import './csv-import-illustration.css'
-
 export function CsvImportIllustration({ frame }: { frame: 'preview' | 'note' }) {
   const preview = frame === 'preview'
 
@@ -24,9 +22,9 @@ export function CsvImportIllustration({ frame }: { frame: 'preview' | 'note' }) 
             <div className="csv-import-warnings">
               <strong>Warnings (3)</strong>
               <ul>
-                <li>Skipped row with empty title (column “Title”)</li>
+                <li>Skipped row with empty title (column &quot;Title&quot;)</li>
                 <li>Columns: Title, Vendor, Status, Swatch note</li>
-                <li>Title from “Title”; other columns saved as properties</li>
+                <li>Title from &quot;Title&quot;; other columns saved as properties</li>
               </ul>
             </div>
           </div>
