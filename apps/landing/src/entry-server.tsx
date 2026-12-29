@@ -39,6 +39,7 @@ import { RestoreAnEarlierVersionOfANotePage } from '@/pages/RestoreAnEarlierVers
 import { ExportANoteAsMarkdownWithTheCliPage } from '@/pages/ExportANoteAsMarkdownWithTheCli'
 import { ExportANoteToPdfPage } from '@/pages/ExportANoteToPdf'
 import { OrganizeNotesInNestedFoldersPage } from '@/pages/OrganizeNotesInNestedFolders'
+import { LinkTwoNotesPage } from '@/pages/LinkTwoNotes'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { JournalFeaturePage } from '@/pages/Journal'
@@ -153,6 +154,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/export-a-note-as-markdown-with-the-cli': () => <ExportANoteAsMarkdownWithTheCliPage />,
   '/features/export-a-note-to-pdf': () => <ExportANoteToPdfPage />,
   '/features/organize-notes-in-nested-folders': () => <OrganizeNotesInNestedFoldersPage />,
+  '/features/link-two-notes': () => <LinkTwoNotesPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/journal': () => <JournalFeaturePage />,
