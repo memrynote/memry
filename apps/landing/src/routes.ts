@@ -1,4 +1,5 @@
 import { calendarConnectionGuideRoutes } from '@/lib/calendar-connection-guide-routes'
+import { changeThemeAndColorModeGuideRoute } from '@/lib/change-theme-and-color-mode-guide-route'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
@@ -341,6 +342,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/manage-and-pin-tabs',
     Component: lazyPage(() => import('@/pages/ManageAndPinTabs'), 'ManageAndPinTabsPage')
   },
+  changeThemeAndColorModeGuideRoute,
   {
     path: '/features/run-a-command-from-the-palette',
     Component: lazyPage(

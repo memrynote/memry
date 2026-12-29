@@ -314,8 +314,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'display-density-themes',
     title: 'Display density & themes',
     description:
-      'Choose White, Paper, Dark or System themes, custom accent tint, font family and row density.',
-    pillar: 'workspace'
+      'Change the theme and color mode on desktop: try Warm in Light mode or follow your system appearance.',
+    pillar: 'workspace',
+    guide: '/features/change-the-theme-and-color-mode'
   },
 
   {

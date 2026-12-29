@@ -279,6 +279,9 @@ describe('all-features A-Z catalog invariants', () => {
       assert.equal(matches[0]?.guide, path)
     }
 
+    const themeMatches = filterFeatures(ALL_FEATURES, { pillar: 'workspace', query: 'color mode' })
+    assert.equal(themeMatches[0]?.guide, '/features/change-the-theme-and-color-mode')
+
     const taskScheduleMatches = filterFeatures(ALL_FEATURES, {
       pillar: 'calendar',
       query: 'schedule a task'
