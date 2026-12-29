@@ -1,6 +1,12 @@
 import { findTextInTheCurrentNoteMeta } from './find-text-in-the-current-note-meta'
 
 export const noteGuideMeta = {
+  createNote: {
+    title: 'Create a note — memrynote desktop guide',
+    description:
+      'Create a note on Mac, Windows or Linux, choose its folder and find the Markdown file that memrynote saves on your computer.',
+    path: '/features/create-a-note'
+  },
   addACoverImage: {
     title: 'Add a cover image — memrynote desktop guide',
     description:
