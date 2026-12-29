@@ -1,0 +1,196 @@
+.vault-download-illustration {
+  --vault-paper: #fff;
+  --vault-rail: #f4f2ed;
+  --vault-ink: #37352f;
+  --vault-muted: #615b52;
+  --vault-line: #dcd8ce;
+  --vault-selected: #fff0e4;
+  --vault-accent: #87401d;
+  margin-block: 24px;
+  overflow: hidden;
+  border: 1px solid var(--v2-line);
+  border-radius: 12px;
+  background: var(--v2-tile);
+
+  figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    padding: 12px 16px;
+    color: var(--v2-ink);
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  figcaption strong {
+    font-weight: 650;
+  }
+
+  .vault-download-window {
+    margin-inline: clamp(8px, 4vw, 36px);
+    border: 1px solid var(--vault-line);
+    border-block-end: 0;
+    border-start-start-radius: 10px;
+    border-start-end-radius: 10px;
+    background: var(--vault-paper);
+    color: var(--vault-ink);
+    font:
+      14px / 1.4 system-ui,
+      sans-serif;
+  }
+
+  .vault-download-picker {
+    display: grid;
+    gap: 12px;
+    max-inline-size: 488px;
+    margin-inline: auto;
+    padding: clamp(14px, 3vw, 24px);
+  }
+
+  .vault-download-title {
+    font-family: Georgia, serif;
+    font-size: 22px;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+
+  .vault-download-folder {
+    display: grid;
+    gap: 6px;
+    color: var(--vault-muted);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .vault-download-control,
+  .vault-download-rows li,
+  .vault-download-trigger,
+  .vault-download-menu > div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .vault-download-control,
+  .vault-download-rows li {
+    padding: 8px 12px;
+    border: 1px solid var(--vault-line);
+    border-radius: 7px;
+  }
+
+  .vault-download-control {
+    color: var(--vault-ink);
+    font-weight: 600;
+  }
+
+  .vault-download-disabled {
+    justify-content: center;
+    background: var(--vault-rail);
+    color: var(--vault-muted);
+  }
+
+  .vault-download-rows {
+    display: grid;
+    gap: 6px;
+    list-style: none;
+    padding: 0;
+  }
+
+  .vault-download-rows [data-chosen] {
+    background: var(--vault-selected);
+  }
+
+  .vault-download-rows small {
+    display: block;
+    margin-block-start: 2px;
+    color: var(--vault-accent);
+    font-size: 12px;
+  }
+
+  svg,
+  .vault-download-check {
+    inline-size: 16px;
+    block-size: 16px;
+    flex: none;
+  }
+
+  .vault-download-check {
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--vault-muted);
+    border-radius: 4px;
+    color: var(--vault-accent);
+  }
+
+  .vault-download-check svg {
+    inline-size: 12px;
+    block-size: 12px;
+  }
+
+  .vault-download-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  }
+
+  .vault-download-sidebar,
+  .vault-download-note {
+    padding: clamp(12px, 2vw, 22px);
+  }
+
+  .vault-download-sidebar {
+    background: var(--vault-rail);
+    border-inline-end: 1px solid var(--vault-line);
+  }
+
+  .vault-download-trigger {
+    margin-block-end: 8px;
+    font-weight: 650;
+  }
+
+  .vault-download-menu {
+    display: grid;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--vault-line);
+    border-radius: 7px;
+    background: var(--vault-paper);
+  }
+
+  .vault-download-menu strong,
+  .vault-download-note > :first-child {
+    color: var(--vault-muted);
+    font-size: 12px;
+  }
+
+  .vault-download-note {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+  }
+
+  .vault-download-note .vault-download-title {
+    margin-block-end: 6px;
+  }
+
+  @media (max-width: 560px) {
+    .vault-download-workspace {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .vault-download-sidebar {
+      border-inline-end: 0;
+      border-block-end: 1px solid var(--vault-line);
+    }
+  }
+}
+
+[data-v2-theme='dark'] .vault-download-illustration {
+  --vault-paper: #24221f;
+  --vault-rail: #2d2a25;
+  --vault-ink: #f1eee7;
+  --vault-muted: #c8c1b4;
+  --vault-line: #504942;
+  --vault-selected: #422d22;
+  --vault-accent: #ffc69e;
+}

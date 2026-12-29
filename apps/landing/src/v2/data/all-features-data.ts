@@ -240,6 +240,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/check-spelling-and-manage-dictionary-entries'
   },
   taskGuides.CHOOSE_A_DEFAULT_PROJECT_GUIDE,
+  {
+    id: 'choose-which-vaults-to-download-on-a-new-device',
+    title: 'Choose which vaults to download on a new device',
+    description: 'Open one synced vault first and download the others on demand.',
+    pillar: 'privacy',
+    guide: '/features/choose-which-vaults-to-download-on-a-new-device'
+  },
   inboxFeatures.WEB_CLIPPER_GUIDE,
   {
     id: 'command-line-cli',
