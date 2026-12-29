@@ -1,5 +1,3 @@
-import './terminal-agent-illustration.css'
-
 type IllustrationProps = { scene: 'settings' | 'read' } | { scene: 'edit'; followUp: string }
 
 const sceneDetails = {
