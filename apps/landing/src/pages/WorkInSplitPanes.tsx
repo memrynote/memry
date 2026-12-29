@@ -48,10 +48,6 @@ const sections = [
           Maya can edit <strong>Homepage Ideas</strong> without losing sight of the test.
         </p>
         <SplitPanesIllustration frame="resized" />
-        <p>
-          To put an open tab below your work instead, right-click its tab and choose{' '}
-          <strong>Split Down</strong>.
-        </p>
       </>
     )
   },

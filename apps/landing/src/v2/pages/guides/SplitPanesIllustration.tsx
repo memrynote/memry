@@ -1,4 +1,3 @@
-import './split-panes-illustration.css'
 import { Columns2, FileText, Folder, Lightbulb, MoveDiagonal } from 'lucide-react'
 
 function DesignPrinciples() {
