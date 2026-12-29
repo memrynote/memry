@@ -32,6 +32,7 @@ import { AddACoverImagePage } from '@/pages/AddACoverImage'
 import { UseACustomIconPage } from '@/pages/UseACustomIcon'
 import { FindTextInTheCurrentNotePage } from '@/pages/FindTextInTheCurrentNote'
 import { ReadANoteAtDifferentLevelsOfDetailPage } from '@/pages/ReadANoteAtDifferentLevelsOfDetail'
+import { ViewANoteAsAMindMapPage } from '@/pages/ViewANoteAsAMindMap'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { JournalFeaturePage } from '@/pages/Journal'
@@ -139,6 +140,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/read-a-note-at-different-levels-of-detail': () => (
     <ReadANoteAtDifferentLevelsOfDetailPage />
   ),
+  '/features/view-a-note-as-a-mind-map': () => <ViewANoteAsAMindMapPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/journal': () => <JournalFeaturePage />,
