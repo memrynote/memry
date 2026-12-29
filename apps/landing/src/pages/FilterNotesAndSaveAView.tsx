@@ -30,8 +30,15 @@ const sections = [
             filters already in place.
           </li>
           <li>
-            Type <strong>Trip essentials</strong> in the <strong>Name</strong> field and click
-            outside the menu. There’s no separate Save button.
+            Click outside the editor, then open the dropdown again. If there’s only one entry, keep
+            it as the starting view and choose <strong>New view</strong> again to make a separate
+            copy, then close its editor. Maya’s unfiltered starting view is called{' '}
+            <strong>All trip notes</strong>.
+          </li>
+          <li>
+            In the dropdown, use the arrow beside the new view to open its editor. Type{' '}
+            <strong>Trip essentials</strong> in the <strong>Name</strong> field, then click outside
+            the menu. There’s no separate Save button.
           </li>
         </ol>
         <a
@@ -49,12 +56,6 @@ const sections = [
           Start with <strong>New view</strong> if you want to keep an existing view unchanged.
           Adding a filter first changes whichever view is open; it doesn’t create a second view.
         </p>
-        <p>
-          If <strong>Trip essentials</strong> is the only entry in the dropdown, it replaced the
-          folder’s unsaved <strong>Default</strong> view. Before filtering, use the arrow next to
-          its name to rename it <strong>All trip notes</strong>. Then choose{' '}
-          <strong>New view</strong> again and name the second view <strong>Trip essentials</strong>.
-        </p>
       </>
     )
   },
@@ -63,11 +64,11 @@ const sections = [
     title: 'Apply a filter to the view',
     content: (
       <>
-        <ol start={4}>
+        <ol start={5}>
           <li>
             With <strong>Trip essentials</strong> open, select <strong>Table</strong> if needed.
-            Click the funnel icon labeled <strong>Filter</strong>. If you copied a filtered view,
-            remove any rules you don’t want on this copy, then choose <strong>Add filter</strong>.
+            Click the funnel icon labeled <strong>Filter</strong>. To follow this example, remove
+            any inherited rules from this copy before choosing <strong>Add filter</strong>.
           </li>
           <li>
             Choose <strong>Tags</strong> as the property and <strong>contains</strong> as the
@@ -101,10 +102,10 @@ const sections = [
     title: 'Switch back without rebuilding the filter',
     content: (
       <>
-        <ol start={6}>
+        <ol start={7}>
           <li>
-            Switch to the unfiltered view to see all the notes again. Maya’s is named{' '}
-            <strong>All trip notes</strong>.
+            If you kept an unfiltered view, switch to it to see all the notes again. In Lisbon,{' '}
+            <strong>All trip notes</strong> shows all five.
           </li>
           <li>
             Open the Lisbon folder again later and select <strong>Trip essentials</strong> from the
