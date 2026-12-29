@@ -2,6 +2,7 @@ import { FIND_NOTE_GUIDES } from './find-note-guides'
 import * as inboxFeatures from './inbox-features'
 import {
   JOURNAL_TEMPLATES_GUIDE,
+  MONTHLY_JOURNAL_HEATMAP_GUIDE,
   TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE
 } from './journal-guides'
 import {
@@ -112,13 +113,7 @@ export const FEATURE_PILLAR_BY_ID: Readonly<Record<FeaturePillarId, FeaturePilla
 
 export const ALL_FEATURES: readonly AllFeatureItem[] = [
   // A
-  {
-    id: 'activity-heatmap',
-    title: 'Activity heatmap',
-    description:
-      'Visualize your daily journal habit across the year with a calm contribution grid.',
-    pillar: 'journal'
-  },
+  MONTHLY_JOURNAL_HEATMAP_GUIDE,
   {
     id: 'add-a-code-block',
     title: 'Add a code block',
