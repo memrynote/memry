@@ -246,6 +246,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/check-spelling-and-manage-dictionary-entries'
   },
+  taskGuides.CHOOSE_A_DEFAULT_PROJECT_GUIDE,
   {
     id: 'command-line-cli',
     title: 'Command line (CLI)',
