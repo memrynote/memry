@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync } from 'node:fs'
 import { constants } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
@@ -124,7 +124,7 @@ async function verify() {
         checkTests(out, udid)
         continue
       }
-      const app = join(build, 'dd/Build/Products/Debug-iphonesimulator/Memry.app')
+      const app = readFileSync(join(out, 'app-path'), 'utf8')
       const bundle = 'com.memrynote.app'
       await run(['xcrun', 'simctl', 'bootstatus', udid, '-b'])
       await run(['xcrun', 'simctl', 'install', udid, app])
