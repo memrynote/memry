@@ -30,8 +30,9 @@ const sections = [
           <li>
             If asked <strong>Which calendar should new memrynote events go to?</strong>, choose a
             writable calendar and click <strong>Use this calendar</strong> to set the default
-            destination. Click <strong>Skip</strong> to continue without choosing a destination.
-            Skipping does not change the sync direction.
+            destination. <strong>Skip</strong> leaves that choice unset. If outbound sync is on, new
+            events routed to Google without a specific destination can still go to the
+            <strong>memrynote</strong> calendar managed by MemryNote in Google.
           </li>
         </ol>
         <GoogleCalendarIllustration frame="disconnected" />
@@ -60,8 +61,9 @@ const sections = [
         <p>
           Use <strong>Add account</strong> to link another Google account. Unticking a calendar in{' '}
           <strong>Settings</strong> stops fetching it and removes its imported events from
-          MemryNote, not Google. Unticking it on the <strong>Calendar</strong> page only hides it
-          from view.
+          MemryNote, not Google. Using it later as a destination for a new event can select it again
+          and resume imports. Unticking it on the <strong>Calendar</strong> page only hides it from
+          view.
         </p>
       </>
     )
@@ -94,13 +96,15 @@ const sections = [
           <strong>Connect</strong> to try again when you’re ready.
         </li>
         <li>
-          If the connection shows <strong>Reconnect Required</strong>, click{' '}
-          <strong>Reconnect Google</strong> and choose the same account in your browser.
+          Check the individual account row even if Google Calendar still says{' '}
+          <strong>Connected</strong>. If a row says <strong>Reconnect Google</strong> or the section
+          says <strong>Reconnect Required</strong>, click <strong>Reconnect Google</strong> below
+          the calendar list and choose the affected account in your browser.
         </li>
         <li>
           If a calendar row shows <strong>Error</strong>, use <strong>Retry now</strong> beside it.
-          If a calendar is missing, check that you connected the right account and click{' '}
-          <strong>Sync Now</strong> in the Google Calendar settings to refresh the list.
+          If a calendar is missing, check that you connected the right account and use{' '}
+          <strong>Sync Now</strong> to refresh the list once no account needs reconnecting.
         </li>
       </ul>
     )
