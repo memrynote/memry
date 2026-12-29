@@ -21,6 +21,7 @@ import { SearchTheFullTextOfYourVaultPage } from '@/pages/SearchTheFullTextOfYou
 import { NarrowSearchResultsWithFiltersPage } from '@/pages/NarrowSearchResultsWithFilters'
 import { DownloadAdditionalOcrLanguagesPage } from '@/pages/DownloadAdditionalOcrLanguages'
 import { SearchByMeaningPage } from '@/pages/SearchByMeaning'
+import { DiscoverRelatedNotesPage } from '@/pages/DiscoverRelatedNotes'
 import { CreateANoteTemplatePage } from '@/pages/CreateANoteTemplate'
 import { UseVariablesInTemplatesPage } from '@/pages/UseVariablesInTemplates'
 import { SetADefaultTemplateForAFolderPage } from '@/pages/SetADefaultTemplateForAFolder'
@@ -135,6 +136,7 @@ import { ShowCalendarsFromYourMacPage } from '@/pages/ShowCalendarsFromYourMac'
 import { ShowDatedNotesOnTheCalendarPage } from '@/pages/ShowDatedNotesOnTheCalendar'
 import { CreateAProjectPage } from '@/pages/CreateAProject'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
+import { StartAnAgentChatPage } from '@/pages/StartAnAgentChat'
 import { ConnectAnExternalClientOverMcpPage } from '@/pages/ConnectAnExternalClientOverMcp'
 import { WebClipperFeaturePage } from '@/pages/WebClipper'
 import { DownloadPage } from '@/pages/Download'
@@ -214,6 +216,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/narrow-search-results-with-filters': () => <NarrowSearchResultsWithFiltersPage />,
   '/features/download-additional-ocr-languages': () => <DownloadAdditionalOcrLanguagesPage />,
   '/features/search-by-meaning': () => <SearchByMeaningPage />,
+  '/features/discover-related-notes': () => <DiscoverRelatedNotesPage />,
   '/features/insert-blocks-with-slash-commands': () => <SlashCommandsPage />,
   '/features/format-text-with-markdown-shortcuts': () => <MarkdownShortcutsPage />,
   '/features/add-a-code-block': () => <CodeBlockPage />,
@@ -344,6 +347,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/show-dated-notes-on-the-calendar': () => <ShowDatedNotesOnTheCalendarPage />,
   '/features/create-a-project': () => <CreateAProjectPage />,
   '/features/ai-agent': () => <AIAgentFeaturePage />,
+  '/features/start-an-agent-chat': () => <StartAnAgentChatPage />,
   '/features/connect-an-external-client-over-mcp': () => <ConnectAnExternalClientOverMcpPage />,
   '/features/web-clipper': () => <WebClipperFeaturePage />,
   '/download': () => <DownloadPage />,
