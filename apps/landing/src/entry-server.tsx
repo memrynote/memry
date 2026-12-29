@@ -79,6 +79,7 @@ import { LinkTaskToNotePage } from '@/pages/LinkTaskToNote'
 import { CreateATaskInsideANotePage } from '@/pages/CreateATaskInsideANote'
 import { BreakATaskIntoSubtasksPage } from '@/pages/BreakATaskIntoSubtasks'
 import { BuildAndSaveATaskFilterPage } from '@/pages/BuildAndSaveATaskFilter'
+import { GroupAndSortTasksPage } from '@/pages/GroupAndSortTasks'
 import { SetUpARecurringTaskPage } from '@/pages/SetUpARecurringTask'
 import { CalendarFeaturePage } from '@/pages/Calendar'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
@@ -230,6 +231,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/create-a-task-inside-a-note': () => <CreateATaskInsideANotePage />,
   '/features/break-a-task-into-subtasks': () => <BreakATaskIntoSubtasksPage />,
   '/features/build-and-save-a-task-filter': () => <BuildAndSaveATaskFilterPage />,
+  '/features/group-and-sort-tasks': () => <GroupAndSortTasksPage />,
   '/features/set-up-a-recurring-task': () => <SetUpARecurringTaskPage />,
   '/features/calendar': () => <CalendarFeaturePage />,
   '/features/ai-agent': () => <AIAgentFeaturePage />,

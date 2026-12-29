@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 109)
+    assert.equal(ALL_FEATURES.length, 110)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -170,6 +170,12 @@ describe('all-features A-Z catalog invariants', () => {
       query: 'save a task filter'
     })
     assert.equal(taskFilterMatches[0]?.guide, '/features/build-and-save-a-task-filter')
+
+    const groupAndSortMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'tasks',
+      query: 'group and sort tasks'
+    })
+    assert.equal(groupAndSortMatches[0]?.guide, '/features/group-and-sort-tasks')
 
     const recurringTaskMatches = filterFeatures(ALL_FEATURES, {
       pillar: 'tasks',

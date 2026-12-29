@@ -17,6 +17,12 @@ export const taskGuideMeta = {
       'Use /task in a desktop note, find the new task in Tasks, and return to the source note from its details.',
     path: '/features/create-a-task-inside-a-note'
   },
+  groupAndSortTasks: {
+    title: 'Group and sort tasks — memrynote desktop guide',
+    description:
+      'Group tasks by project, sort them by title, or filter the list without changing its order in MemryNote on desktop.',
+    path: '/features/group-and-sort-tasks'
+  },
   linkATaskToACanvas: {
     title: 'Link a task to a canvas — memrynote desktop guide',
     description:
