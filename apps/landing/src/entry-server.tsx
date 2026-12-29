@@ -78,6 +78,7 @@ import { TasksFeaturePage } from '@/pages/Tasks'
 import { ReviewChangesToATaskPage } from '@/pages/ReviewChangesToATask'
 import { SetAStartDateForATaskPage } from '@/pages/SetAStartDateForATask'
 import { SetTaskDatesWithNaturalLanguagePage } from '@/pages/SetTaskDatesWithNaturalLanguage'
+import { CreateACanvasPage } from '@/pages/CreateACanvas'
 import { LinkATaskToACanvasPage } from '@/pages/LinkATaskToACanvas'
 import { LinkTaskToNotePage } from '@/pages/LinkTaskToNote'
 import { CreateATaskInsideANotePage } from '@/pages/CreateATaskInsideANote'
@@ -239,6 +240,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/review-changes-to-a-task': () => <ReviewChangesToATaskPage />,
   '/features/set-a-start-date-for-a-task': () => <SetAStartDateForATaskPage />,
   '/features/set-task-dates-with-natural-language': () => <SetTaskDatesWithNaturalLanguagePage />,
+  '/features/create-a-canvas': () => <CreateACanvasPage />,
   '/features/link-a-task-to-a-canvas': () => <LinkATaskToACanvasPage />,
   '/features/link-a-task-to-a-note': () => <LinkTaskToNotePage />,
   '/features/create-a-task-inside-a-note': () => <CreateATaskInsideANotePage />,

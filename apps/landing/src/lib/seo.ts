@@ -105,11 +105,11 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Plot a Journal Number property in a desktop note, leave gaps for missing days, and open the Journal entry behind a point.',
     path: '/features/chart-a-property-over-time'
   },
-  createNote: {
-    title: 'Create a note — memrynote desktop guide',
+  createACanvas: {
+    title: 'Create a canvas — memrynote desktop guide',
     description:
-      'Create a note on Mac, Windows or Linux, choose its folder and find the Markdown file that memrynote saves on your computer.',
-    path: '/features/create-a-note'
+      'Create and name a MemryNote canvas on desktop, find its saved file in your vault, and reopen the board from the sidebar.',
+    path: '/features/create-a-canvas'
   },
   createAndEditTable: {
     title: 'Create and edit a table — memrynote desktop guide',

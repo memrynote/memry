@@ -227,10 +227,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   {
     id: 'canvas-boards',
     title: 'Canvas boards',
-    description:
-      'Infinite spatial boards with ink drawings, shapes, connectors and live note, task and event cards.',
+    description: 'Create a canvas to sketch ideas and reopen the board from your sidebar.',
     pillar: 'canvas',
-    tag: 'Opt-in'
+    guide: '/features/create-a-canvas'
   },
   inboxFeatures.CAPTURE_IDEA_GUIDE,
   {
