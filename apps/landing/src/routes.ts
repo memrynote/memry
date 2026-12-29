@@ -4,6 +4,7 @@ import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
+import { searchGuideRoutes } from '@/lib/search-guide-routes'
 import { Home } from '@/pages/Home'
 // Prerender links boot styles before the browser positions deep links to guide sections.
 import '@/v2/pages/guides/guide.css'
@@ -72,25 +73,12 @@ const BlogPages = {
 export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] = [
   { path: '/', Component: HomePage },
   { path: '/features', Component: lazyPage(() => import('@/pages/Features'), 'FeaturesPage') },
+  ...searchGuideRoutes,
   {
     path: '/features/import-from-roam-research',
     Component: lazyPage(
       () => import('@/pages/ImportFromRoamResearch'),
       'ImportFromRoamResearchPage'
-    )
-  },
-  {
-    path: '/features/search-the-full-text-of-your-vault',
-    Component: lazyPage(
-      () => import('@/pages/SearchTheFullTextOfYourVault'),
-      'SearchTheFullTextOfYourVaultPage'
-    )
-  },
-  {
-    path: '/features/narrow-search-results-with-filters',
-    Component: lazyPage(
-      () => import('@/pages/NarrowSearchResultsWithFilters'),
-      'NarrowSearchResultsWithFiltersPage'
     )
   },
   {
