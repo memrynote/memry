@@ -199,9 +199,12 @@ export function ImportFromBearPage() {
   useEffect(() => {
     const section = sections.find(({ id }) => window.location.hash === `#${id}`)
     const target = section && document.getElementById(section.id)
-    if (!target) return
-    const frame = requestAnimationFrame(() => scrollToLandingTarget(target, { immediate: true }))
-    return () => cancelAnimationFrame(frame)
+    const frame = target
+      ? requestAnimationFrame(() => scrollToLandingTarget(target, { immediate: true }))
+      : undefined
+    return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame)
+    }
   }, [])
 
   const contents = sections.map(({ id, title }) => (
