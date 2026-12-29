@@ -16,6 +16,7 @@ import { NoteWhiteboardPage } from '@/pages/NoteWhiteboard'
 import { EmbedViewInNotePage } from '@/pages/EmbedViewInNote'
 import { ChartAPropertyOverTimePage } from '@/pages/ChartAPropertyOverTime'
 import { CreateNotePage } from '@/pages/CreateNote'
+import { SearchInsidePdfsAndImagesPage } from '@/pages/SearchInsidePdfsAndImages'
 import { SearchTheFullTextOfYourVaultPage } from '@/pages/SearchTheFullTextOfYourVault'
 import { NarrowSearchResultsWithFiltersPage } from '@/pages/NarrowSearchResultsWithFilters'
 import { CreateANoteTemplatePage } from '@/pages/CreateANoteTemplate'
@@ -104,6 +105,7 @@ import { ConnectCardsOnACanvasPage } from '@/pages/ConnectCardsOnACanvas'
 import { GroupCardsBySimilarityPage } from '@/pages/GroupCardsBySimilarity'
 import { LinkAShapeToAVaultItemPage } from '@/pages/LinkAShapeToAVaultItem'
 import { OrganizeCardsIntoSectionsPage } from '@/pages/OrganizeCardsIntoSections'
+import { ArrangeCardsByPropertyPage } from '@/pages/ArrangeCardsByProperty'
 import { OrganizeCanvasesInFoldersPage } from '@/pages/OrganizeCanvasesInFolders'
 import { TurnAMindMapIntoACanvasPage } from '@/pages/TurnAMindMapIntoACanvas'
 import { UseTheShapeLibraryPage } from '@/pages/UseTheShapeLibrary'
@@ -205,6 +207,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/': () => <Home />,
   '/testimonials': () => <TestimonialsPage />,
   '/features': () => <FeaturesPage />,
+  '/features/search-inside-pdfs-and-images': () => <SearchInsidePdfsAndImagesPage />,
   '/features/search-the-full-text-of-your-vault': () => <SearchTheFullTextOfYourVaultPage />,
   '/features/narrow-search-results-with-filters': () => <NarrowSearchResultsWithFiltersPage />,
   '/features/insert-blocks-with-slash-commands': () => <SlashCommandsPage />,
@@ -309,6 +312,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/group-cards-by-similarity': () => <GroupCardsBySimilarityPage />,
   '/features/link-a-shape-to-a-vault-item': () => <LinkAShapeToAVaultItemPage />,
   '/features/organize-cards-into-sections': () => <OrganizeCardsIntoSectionsPage />,
+  '/features/arrange-cards-by-property': () => <ArrangeCardsByPropertyPage />,
   '/features/organize-canvases-in-folders': () => <OrganizeCanvasesInFoldersPage />,
   '/features/turn-a-mind-map-into-a-canvas': () => <TurnAMindMapIntoACanvasPage />,
   '/features/use-the-shape-library': () => <UseTheShapeLibraryPage />,
