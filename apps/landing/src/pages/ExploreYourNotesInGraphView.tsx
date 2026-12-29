@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
 import { PageHead } from '@/components/shared/PageHead'
 import { DOCS_URL } from '@/lib/constants'
+import { LANDING_ANCHOR_SCROLL_OPTIONS } from '@/lib/smooth-scroll'
 import { V2Footer } from '@/v2/components/V2Footer'
 import { V2Nav } from '@/v2/components/V2Nav'
 import { useV2Theme } from '@/v2/lib/use-v2-theme'
@@ -164,11 +165,15 @@ function subscribeToViewport(update: () => void) {
 }
 
 function currentSection() {
-  const readingLine = Math.max(96, window.innerHeight * 0.25)
+  const readingLine = window.innerHeight * 0.25
   let current = sections[0].id
   for (const { id } of sections) {
     const section = document.getElementById(id)
-    if (!section || section.getBoundingClientRect().top > readingLine) break
+    if (!section) break
+    const scrollMargin = Number.parseFloat(getComputedStyle(section).scrollMarginTop) || 0
+    // Lenis adds the section's scroll margin to the landing offset and rounds to a pixel.
+    const anchorLine = scrollMargin - LANDING_ANCHOR_SCROLL_OPTIONS.offset + 1
+    if (section.getBoundingClientRect().top > Math.max(readingLine, anchorLine)) break
     current = id
   }
   return current
