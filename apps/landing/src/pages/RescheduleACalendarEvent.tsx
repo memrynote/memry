@@ -64,8 +64,9 @@ const sections = [
         </a>
         <p>
           Dragging the middle moves the whole event. Dragging the top or bottom edge changes when it
-          starts or ends without moving the other edge. Right after a move, press <kbd>⌘</kbd> +{' '}
-          <kbd>Z</kbd> on Mac or <kbd>Ctrl</kbd> + <kbd>Z</kbd> on Windows and Linux.
+          starts or ends without moving the other edge. To undo a drag of a non-repeating event,
+          immediately press <kbd>⌘</kbd> + <kbd>Z</kbd> on Mac or <kbd>Ctrl</kbd> + <kbd>Z</kbd> on
+          Windows and Linux. Don’t use this shortcut to undo a move of a repeating event.
         </p>
       </>
     )
@@ -75,10 +76,9 @@ const sections = [
     title: 'Move it to another day',
     content: (
       <p>
-        Switch to <strong>Month</strong> and drag the event onto a different date. It lands on that
-        date at the same time and keeps its duration. To change both the day and the time of a timed
-        event within the same week, drag it to the new day and time in <strong>Week</strong>{' '}
-        instead.
+        Switch to <strong>Month</strong> and drag the event onto a different date. Open the moved
+        event to check its start and end times, especially if the move crosses a daylight saving
+        time change. To pick a new day and time together, drag the event in <strong>Week</strong>.
       </p>
     )
   },
@@ -168,8 +168,8 @@ export function RescheduleACalendarEventPage() {
           </nav>
           <h1>Reschedule a calendar event</h1>
           <p>
-            Move an existing event to a new time or date in MemryNote on desktop without changing
-            how long it lasts.
+            Move an existing event to a new time or date in MemryNote on desktop. Use the time grid
+            to move the whole event instead of resizing it.
           </p>
         </header>
         <nav className="guide-contents" aria-label="On this page">

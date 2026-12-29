@@ -20,7 +20,7 @@ export const calendarGuideMeta = {
   rescheduleACalendarEvent: {
     title: 'Reschedule a calendar event — memrynote desktop guide',
     description:
-      'Move an existing event to a new time or date in MemryNote on desktop without changing how long it lasts.',
+      'Move an existing event to a new time or date in MemryNote on desktop, then check the updated start and end times.',
     path: '/features/reschedule-a-calendar-event'
   },
   scheduleATaskOnTheCalendar: {

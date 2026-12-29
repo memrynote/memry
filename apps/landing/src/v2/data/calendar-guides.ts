@@ -11,7 +11,7 @@ export const CREATE_A_CALENDAR_EVENT_GUIDE: AllFeatureItem = {
 export const RESCHEDULE_A_CALENDAR_EVENT_GUIDE: AllFeatureItem = {
   id: 'reschedule-a-calendar-event',
   title: 'Reschedule a calendar event',
-  description: 'Move a calendar event to a new time or day without changing its duration.',
+  description: 'Move a calendar event to a new time or day, or edit its start and end times.',
   pillar: 'calendar',
   guide: '/features/reschedule-a-calendar-event'
 }
