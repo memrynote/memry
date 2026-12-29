@@ -32,6 +32,14 @@ export const LINK_A_SHAPE_TO_A_VAULT_ITEM_GUIDE: AllFeatureItem = {
   guide: '/features/link-a-shape-to-a-vault-item'
 }
 
+export const ORGANIZE_CARDS_INTO_SECTIONS_GUIDE: AllFeatureItem = {
+  id: 'organize-cards-into-sections',
+  title: 'Organize cards into sections',
+  description: 'Group related cards in named frames and move them together on a desktop canvas.',
+  pillar: 'canvas',
+  guide: '/features/organize-cards-into-sections'
+}
+
 export const USE_THE_SHAPE_LIBRARY_GUIDE: AllFeatureItem = {
   id: 'use-the-shape-library',
   title: 'Use the shape library',
