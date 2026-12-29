@@ -17,6 +17,7 @@ import { EmbedViewInNotePage } from '@/pages/EmbedViewInNote'
 import { ChartAPropertyOverTimePage } from '@/pages/ChartAPropertyOverTime'
 import { CreateNotePage } from '@/pages/CreateNote'
 import { SearchTheFullTextOfYourVaultPage } from '@/pages/SearchTheFullTextOfYourVault'
+import { ConnectACloudAiProviderPage } from '@/pages/ConnectACloudAiProvider'
 import { NarrowSearchResultsWithFiltersPage } from '@/pages/NarrowSearchResultsWithFilters'
 import { CreateANoteTemplatePage } from '@/pages/CreateANoteTemplate'
 import { UseVariablesInTemplatesPage } from '@/pages/UseVariablesInTemplates'
@@ -206,6 +207,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features': () => <FeaturesPage />,
   '/features/search-the-full-text-of-your-vault': () => <SearchTheFullTextOfYourVaultPage />,
   '/features/narrow-search-results-with-filters': () => <NarrowSearchResultsWithFiltersPage />,
+  '/features/connect-a-cloud-ai-provider': () => <ConnectACloudAiProviderPage />,
   '/features/insert-blocks-with-slash-commands': () => <SlashCommandsPage />,
   '/features/format-text-with-markdown-shortcuts': () => <MarkdownShortcutsPage />,
   '/features/add-a-code-block': () => <CodeBlockPage />,

@@ -258,6 +258,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   calendarGuides.CONNECT_A_CALDAV_ACCOUNT_GUIDE,
+  {
+    id: 'connect-a-cloud-ai-provider',
+    title: 'Connect a cloud AI provider',
+    description: 'Use OpenAI, Anthropic, or Google Gemini for inline editing on desktop.',
+    pillar: 'agent',
+    guide: '/features/connect-a-cloud-ai-provider'
+  },
   canvasGuides.CONNECT_CARDS_ON_A_CANVAS_GUIDE,
   calendarGuides.CREATE_A_CALENDAR_EVENT_GUIDE,
   {
