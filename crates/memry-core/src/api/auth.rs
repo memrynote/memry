@@ -524,19 +524,20 @@ impl AuthSession {
 
         match self.tokens.refresh(None).await {
             Ok(_) => self.apply(AuthEvent::RefreshSucceeded, "finish a refresh"),
-            Err(error) => {
-                // Only a refusal moves the machine. A transport failure leaves
-                // a `Refreshing` session refreshing: the token is still good
-                // and the next attempt is the ordinary one.
-                let refused = matches!(
-                    error,
-                    AuthError::SessionExpired | AuthError::RefreshBlocked { .. }
-                );
+            Err(error @ (AuthError::SessionExpired | AuthError::RefreshBlocked { .. })) => {
                 // A session already in `SessionExpired` stays there: §C.1 draws
                 // no self-edge, and reporting the absent edge would mask the
                 // refusal the caller actually needs to see.
-                if refused && self.state_now() != AuthState::SessionExpired {
+                if self.state_now() != AuthState::SessionExpired {
                     self.apply(AuthEvent::RefreshRefused, "refuse a refresh")?;
+                }
+                Err(error)
+            }
+            Err(error) => {
+                // Undo only this attempt's RefreshStarted, never a concurrent revocation.
+                let mut state = self.locked_state();
+                if entering == AuthState::Registered && *state == AuthState::Refreshing {
+                    *state = entering;
                 }
                 Err(error)
             }
