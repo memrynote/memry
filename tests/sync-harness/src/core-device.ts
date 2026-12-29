@@ -11,8 +11,8 @@ import type { LocalVaultState } from './zero-loss-oracle/index.js'
 
 /**
  * A fresh Rust core device: the `memry` CLI (`crates/memry-cli`) running
- * `Vault::first_sync` over its native transport against the harness Worker
- * (#5232). The CLI reaches the Worker through a local proxy, which does three
+ * `Vault::first_sync` over its native transport. Standalone targets use their
+ * loopback listener directly. The Worker (#5232) uses a local proxy that does three
  * things the Worker cannot:
  *
  * - serves presigned pack downloads. The Worker signs them for `R2_ORIGIN`,
@@ -90,7 +90,7 @@ export class CoreDevice {
   private run: { requests: string[]; killAt: KillPoint | null; kill: () => void } | null = null
 
   constructor(
-    private readonly server: SimulatedServer,
+    private readonly target: SimulatedServer | URL,
     private readonly identity: DeviceIdentity,
     private readonly masterKey: Uint8Array,
     readonly vaultId = 'default'
@@ -105,30 +105,18 @@ export class CoreDevice {
     if (!coreBinaryExists()) {
       throw new Error(`${BINARY} is missing: run ${BUILD_CORE_COMMAND}`)
     }
-    const bucket = await this.server.getR2Bucket()
     this.tempHome = fs.mkdtempSync(path.join(os.tmpdir(), 'memry-core-device-'))
     try {
-      const proxy = http.createServer((req, res) => {
-        this.handle(bucket, req, res).catch((error: unknown) => {
-          res.statusCode = 502
-          res.setHeader('content-type', 'text/plain')
-          res.end(String(error))
-        })
-      })
-      this.proxy = proxy
-      await new Promise<void>((resolve, reject) => {
-        proxy.once('error', reject)
-        proxy.listen(0, '127.0.0.1', () => {
-          proxy.off('error', reject)
-          resolve()
-        })
-      })
-      const { port } = proxy.address() as AddressInfo
-      this.origin = `http://127.0.0.1:${port}`
+      const url =
+        this.target instanceof URL ? this.target : await this.startWorkerProxy(this.target)
+      if (!/^http:\/\/127\.0\.0\.1:[1-9]\d*\/$/.test(url.href)) {
+        throw new Error('CoreDevice requires a loopback HTTP listener with an ephemeral port')
+      }
+      this.origin = url.origin
 
       // The CLI's file-backed secure store (`crates/memry-cli/src/session.rs`),
       // under the profile the CLI derives from the server URL.
-      const secrets = path.join(this.home, '.memry-cli', `127-0-0-1-${port}`, 'secrets')
+      const secrets = path.join(this.home, '.memry-cli', `127-0-0-1-${url.port}`, 'secrets')
       fs.mkdirSync(secrets, { recursive: true, mode: 0o700 })
       const write = (name: string, value: Uint8Array | string) =>
         fs.writeFileSync(path.join(secrets, name), value, { mode: 0o600 })
@@ -139,6 +127,27 @@ export class CoreDevice {
       await this.stop()
       throw error
     }
+  }
+
+  private async startWorkerProxy(worker: SimulatedServer): Promise<URL> {
+    const bucket = await worker.getR2Bucket()
+    const proxy = http.createServer((req, res) => {
+      this.handleWorkerRequest(worker, bucket, req, res).catch((error: unknown) => {
+        res.statusCode = 502
+        res.setHeader('content-type', 'text/plain')
+        res.end(String(error))
+      })
+    })
+    this.proxy = proxy
+    await new Promise<void>((resolve, reject) => {
+      proxy.once('error', reject)
+      proxy.listen(0, '127.0.0.1', () => {
+        proxy.off('error', reject)
+        resolve()
+      })
+    })
+    const { port } = proxy.address() as AddressInfo
+    return new URL(`http://127.0.0.1:${port}`)
   }
 
   async stop(): Promise<void> {
@@ -155,6 +164,9 @@ export class CoreDevice {
 
   /** A first sync and its body passes; `resume` keeps what a killed run left. */
   async bootstrap(options: { resume?: boolean; killAt?: KillPoint } = {}): Promise<CoreRun> {
+    if (options.killAt && this.target instanceof URL) {
+      throw new Error('Bootstrap kill points require the Worker proxy')
+    }
     const args = ['bench', 'bootstrap', '--vault', this.vaultId]
     if (options.resume) args.push('--resume')
     const requests: string[] = []
@@ -210,7 +222,13 @@ export class CoreDevice {
     stderr: string
   }> {
     const child = spawn(BINARY, ['--server', this.origin, ...args], {
-      env: { ...process.env, HOME: this.home, RUST_LOG: process.env.RUST_LOG ?? 'warn' },
+      env: {
+        ...process.env,
+        HOME: this.home,
+        NO_PROXY: '127.0.0.1',
+        no_proxy: '127.0.0.1',
+        RUST_LOG: process.env.RUST_LOG ?? 'warn'
+      },
       stdio: ['ignore', 'pipe', 'pipe']
     })
     onSpawn?.(() => child.kill('SIGKILL'))
@@ -234,7 +252,8 @@ export class CoreDevice {
     })
   }
 
-  private async handle(
+  private async handleWorkerRequest(
+    worker: SimulatedServer,
     bucket: Awaited<ReturnType<SimulatedServer['getR2Bucket']>>,
     req: http.IncomingMessage,
     res: http.ServerResponse
@@ -288,7 +307,7 @@ export class CoreDevice {
     for (const [name, value] of Object.entries(req.headers)) {
       if (typeof value === 'string') headers.set(name, value)
     }
-    const response = await this.server.fetch(`http://localhost${url.pathname}${url.search}`, {
+    const response = await worker.fetch(`http://localhost${url.pathname}${url.search}`, {
       method: req.method,
       headers,
       body: chunks.length > 0 ? Buffer.concat(chunks) : undefined
