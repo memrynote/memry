@@ -11,6 +11,12 @@ export const inboxGuideMeta = {
       'Save a quick thought in the MemryNote desktop inbox, then open the saved item under Today without filing it in a folder.',
     path: '/features/capture-an-idea-in-the-inbox'
   },
+  recordAVoiceMemo: {
+    title: 'Record a voice memo — memrynote desktop guide',
+    description:
+      'Record a voice memo in the MemryNote desktop Inbox, then open the saved recording and play it back.',
+    path: '/features/record-a-voice-memo'
+  },
   saveAReadableCopyOfAnArticle: {
     title: 'Save a readable copy of an article — memrynote desktop guide',
     description:

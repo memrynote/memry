@@ -660,6 +660,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
       'Pull Kindle, book, article and podcast highlights automatically into your vault as plain Markdown notes.',
     pillar: 'inbox'
   },
+  inboxFeatures.RECORD_A_VOICE_MEMO_GUIDE,
   {
     id: 'recovery-phrase-key-rotation',
     title: 'Recovery phrase & key rotation',
