@@ -304,10 +304,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   {
     id: 'day-panel',
     title: 'Day panel',
-    description:
-      'Slide open today’s schedule, due tasks, mini calendar and past entries beside any note.',
+    description: 'Pick a date and plan your day by giving due tasks a time beside calendar events.',
     pillar: 'workspace',
-    tag: '⇧⌘B'
+    tag: '⇧⌘B',
+    guide: '/features/plan-your-day-in-the-day-panel'
   },
   {
     id: 'device-linking-qr',
