@@ -44,3 +44,14 @@ pub trait SecureStore: Send + Sync {
     /// account key verifier mismatch.
     fn clear(&self) -> Result<(), SecureStoreError>;
 }
+
+/// Device-only storage for private sync. It must not share a namespace with
+/// `SecureStore` or be included in backups. A successful write replaces one
+/// entry durably and atomically. Only one connection owner may use this store
+/// per installation; the app must not edit its records or cache reads.
+#[uniffi::export(with_foreign)]
+pub trait PrivateSessionStore: Send + Sync {
+    fn read(&self, entry: String) -> Result<Option<Vec<u8>>, SecureStoreError>;
+    fn write(&self, entry: String, value: Vec<u8>) -> Result<(), SecureStoreError>;
+    fn remove(&self, entry: String) -> Result<(), SecureStoreError>;
+}

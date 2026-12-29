@@ -189,6 +189,7 @@ pub struct HttpClient {
     tokens: Option<Arc<dyn TokenProvider>>,
     sleeper: Arc<dyn Sleeper>,
     observer: Option<Arc<dyn RequestObserver>>,
+    redact_parse_errors: bool,
 }
 
 impl HttpClient {
@@ -200,11 +201,17 @@ impl HttpClient {
             tokens: None,
             sleeper: Arc::new(TokioSleeper),
             observer: None,
+            redact_parse_errors: false,
         }
     }
 
     pub fn with_tokens(mut self, tokens: Arc<dyn TokenProvider>) -> Self {
         self.tokens = Some(tokens);
+        self
+    }
+
+    pub(crate) fn with_redacted_parse_errors(mut self) -> Self {
+        self.redact_parse_errors = true;
         self
     }
 
@@ -224,6 +231,7 @@ impl HttpClient {
             tokens: self.tokens.clone(),
             sleeper: Arc::clone(&self.sleeper),
             observer: Some(observer),
+            redact_parse_errors: self.redact_parse_errors,
         }
     }
 
@@ -367,7 +375,11 @@ impl HttpClient {
         let response = self.send(request).await?;
         serde_json::from_slice(&response.body).map_err(|e| ApiError::MalformedResponse {
             path,
-            what: e.to_string(),
+            what: if self.redact_parse_errors {
+                "private server returned an invalid response".into()
+            } else {
+                e.to_string()
+            },
         })
     }
 

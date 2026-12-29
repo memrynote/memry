@@ -260,16 +260,17 @@ impl AuthSession {
             _ => AuthEvent::SignedOutByUser,
         };
         self.sign_out_marker.set();
-        let kept: Vec<_> = [
-            SecureStoreKey::AccessToken,
-            SecureStoreKey::RefreshToken,
-            SecureStoreKey::SetupToken,
-            SecureStoreKey::DeviceSigningKey,
-        ]
-        .into_iter()
-        .filter_map(|key| self.store.delete(key).err().map(|error| (key, error)))
-        .collect();
-        self.tokens.invalidate_access_token_cache();
+        let kept: Vec<_> = self.tokens.end_session(|| {
+            [
+                SecureStoreKey::AccessToken,
+                SecureStoreKey::RefreshToken,
+                SecureStoreKey::SetupToken,
+                SecureStoreKey::DeviceSigningKey,
+            ]
+            .into_iter()
+            .filter_map(|key| self.store.delete(key).err().map(|error| (key, error)))
+            .collect()
+        });
         if kept.is_empty() {
             self.sign_out_marker.store_cleared();
         } else {

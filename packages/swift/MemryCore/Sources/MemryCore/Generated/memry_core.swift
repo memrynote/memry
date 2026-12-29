@@ -1009,7 +1009,8 @@ open class AuthSession: AuthSessionProtocol, @unchecked Sendable {
         return try! rustCall { uniffi_memry_core_fn_clone_authsession(self.handle, $0) }
     }
     /**
-     * Builds a session over the shell's seams.
+     * Builds a Cloud session over the shell's seams. `base_url` is trusted
+     * app configuration, not a user-entered server address.
      *
      * `client_platform` is `ios | android | desktop` (chapter 11 §11.2) and is
      * validated here: chapter 11 §11.3 says a malformed header opts the client
@@ -2775,6 +2776,123 @@ public func FfiConverterTypeCodeCapture_lift(_ handle: UInt64) throws -> CodeCap
 #endif
 public func FfiConverterTypeCodeCapture_lower(_ value: CodeCapture) -> UInt64 {
     return FfiConverterTypeCodeCapture.lower(value)
+}
+
+
+
+
+
+
+public protocol ConnectionProposalProtocol: AnyObject, Sendable {
+    
+    func origin()  -> String
+    
+}
+open class ConnectionProposal: ConnectionProposalProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_memry_core_fn_clone_connectionproposal(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_memry_core_fn_free_connectionproposal(handle, $0) }
+    }
+
+    
+
+    
+open func origin() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_connectionproposal_origin(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeConnectionProposal: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = ConnectionProposal
+
+    public static func lift(_ handle: UInt64) throws -> ConnectionProposal {
+        return ConnectionProposal(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: ConnectionProposal) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ConnectionProposal {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: ConnectionProposal, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeConnectionProposal_lift(_ handle: UInt64) throws -> ConnectionProposal {
+    return try FfiConverterTypeConnectionProposal.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeConnectionProposal_lower(_ value: ConnectionProposal) -> UInt64 {
+    return FfiConverterTypeConnectionProposal.lower(value)
 }
 
 
@@ -8497,6 +8615,689 @@ public func FfiConverterTypeNotifications_lift(_ handle: UInt64) throws -> Notif
 #endif
 public func FfiConverterTypeNotifications_lower(_ value: Notifications) -> UInt64 {
     return FfiConverterTypeNotifications.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Device-only storage for private sync. It must not share a namespace with
+ * `SecureStore` or be included in backups. A successful write replaces one
+ * entry durably and atomically. Only one connection owner may use this store
+ * per installation; the app must not edit its records or cache reads.
+ */
+public protocol PrivateSessionStore: AnyObject, Sendable {
+    
+    func read(entry: String) throws  -> Data?
+    
+    func write(entry: String, value: Data) throws 
+    
+    func remove(entry: String) throws 
+    
+}
+/**
+ * Device-only storage for private sync. It must not share a namespace with
+ * `SecureStore` or be included in backups. A successful write replaces one
+ * entry durably and atomically. Only one connection owner may use this store
+ * per installation; the app must not edit its records or cache reads.
+ */
+open class PrivateSessionStoreImpl: PrivateSessionStore, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_memry_core_fn_clone_privatesessionstore(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_memry_core_fn_free_privatesessionstore(handle, $0) }
+    }
+
+    
+
+    
+open func read(entry: String)throws  -> Data?  {
+    return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeSecureStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_privatesessionstore_read(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(entry),uniffiCallStatus
+    )
+})
+}
+    
+open func write(entry: String, value: Data)throws   {try rustCallWithError(FfiConverterTypeSecureStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_privatesessionstore_write(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(entry),
+        FfiConverterData.lower(value),uniffiCallStatus
+    )
+}
+}
+    
+open func remove(entry: String)throws   {try rustCallWithError(FfiConverterTypeSecureStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_privatesessionstore_remove(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(entry),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfacePrivateSessionStore {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfacePrivateSessionStore = UniffiVTableCallbackInterfacePrivateSessionStore(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypePrivateSessionStore.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface PrivateSessionStore: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypePrivateSessionStore.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface PrivateSessionStore: handle missing in uniffiClone")
+            }
+        },
+        read: { (
+            uniffiHandle: UInt64,
+            entry: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> Data? in
+                guard let uniffiObj = try? FfiConverterTypePrivateSessionStore.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.read(
+                     entry: try FfiConverterString.lift(entry)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionData.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeSecureStoreError_lower
+            )
+        },
+        write: { (
+            uniffiHandle: UInt64,
+            entry: RustBuffer,
+            value: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypePrivateSessionStore.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.write(
+                     entry: try FfiConverterString.lift(entry),
+                     value: try FfiConverterData.lift(value)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeSecureStoreError_lower
+            )
+        },
+        remove: { (
+            uniffiHandle: UInt64,
+            entry: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypePrivateSessionStore.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.remove(
+                     entry: try FfiConverterString.lift(entry)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeSecureStoreError_lower
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfacePrivateSessionStore> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfacePrivateSessionStore>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitPrivateSessionStore() {
+    uniffi_memry_core_fn_init_callback_vtable_privatesessionstore(UniffiCallbackInterfacePrivateSessionStore.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePrivateSessionStore: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<PrivateSessionStore>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = PrivateSessionStore
+
+    public static func lift(_ handle: UInt64) throws -> PrivateSessionStore {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return PrivateSessionStoreImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: PrivateSessionStore) -> UInt64 {
+         if let rustImpl = value as? PrivateSessionStoreImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PrivateSessionStore {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PrivateSessionStore, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrivateSessionStore_lift(_ handle: UInt64) throws -> PrivateSessionStore {
+    return try FfiConverterTypePrivateSessionStore.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrivateSessionStore_lower(_ value: PrivateSessionStore) -> UInt64 {
+    return FfiConverterTypePrivateSessionStore.lower(value)
+}
+
+
+
+
+
+
+/**
+ * The explicit private startup path. The legacy Cloud constructor never
+ * reads this store. Shells that select private mode must surface restore
+ * failures rather than constructing a Cloud session in response.
+ */
+public protocol PrivateSyncConnectionProtocol: AnyObject, Sendable {
+    
+    func cancelProposal() 
+    
+    /**
+     * Commits a new selection only after the console comparison and another
+     * anonymous identity check. A pin cannot be overwritten while selected.
+     */
+    func confirm(server: ProbedServer, consoleInstanceId: String) async throws  -> AuthSession
+    
+    /**
+     * Retires the local session before doing any network I/O. Even a failed
+     * delete cannot restore the abandoned slot on the next launch.
+     */
+    func disconnect() async throws  -> DisconnectOutcome
+    
+    /**
+     * The user has consented to probe this exact address. No secrets are read.
+     */
+    func probe(proposal: ConnectionProposal) async throws  -> ProbedServer
+    
+    /**
+     * Local parsing only. Render the returned origin before calling `probe`.
+     */
+    func propose(input: String) throws  -> ConnectionProposal
+    
+    /**
+     * Revalidates the protected pin before restoring grants or returning a
+     * session to a scheduler. No missing or unknown record selects Cloud.
+     */
+    func restore() async throws  -> AuthSession
+    
+    /**
+     * Local display and lifecycle state only. Call `restore` before resuming work.
+     */
+    func selectedServer() throws  -> ServerIdentity
+    
+}
+/**
+ * The explicit private startup path. The legacy Cloud constructor never
+ * reads this store. Shells that select private mode must surface restore
+ * failures rather than constructing a Cloud session in response.
+ */
+open class PrivateSyncConnection: PrivateSyncConnectionProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_memry_core_fn_clone_privatesyncconnection(self.handle, $0) }
+    }
+    /**
+     * Requires a single-request transport with trusted TLS and no redirects,
+     * cookies, shared HTTP cache, or automatic credentials.
+     */
+public convenience init(transport: Transport, store: PrivateSessionStore, clientPlatform: String, device: DeviceDescriptor)throws  {
+    let handle =
+        try rustCallWithError(FfiConverterTypeApiError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_constructor_privatesyncconnection_new(
+        FfiConverterTypeTransport_lower(transport),
+        FfiConverterTypePrivateSessionStore_lower(store),
+        FfiConverterString.lower(clientPlatform),
+        FfiConverterTypeDeviceDescriptor_lower(device),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_memry_core_fn_free_privatesyncconnection(handle, $0) }
+    }
+
+    
+
+    
+open func cancelProposal()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_privatesyncconnection_cancel_proposal(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Commits a new selection only after the console comparison and another
+     * anonymous identity check. A pin cannot be overwritten while selected.
+     */
+open func confirm(server: ProbedServer, consoleInstanceId: String)async throws  -> AuthSession  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_privatesyncconnection_confirm(
+                        self.uniffiCloneHandle(),FfiConverterTypeProbedServer_lower(server),FfiConverterString.lower(consoleInstanceId)
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_u64,
+            completeFunc: ffi_memry_core_rust_future_complete_u64,
+            freeFunc: ffi_memry_core_rust_future_free_u64,
+            liftFunc: FfiConverterTypeAuthSession_lift,
+            errorHandler: FfiConverterTypeConnectionError_lift
+        )
+}
+    
+    /**
+     * Retires the local session before doing any network I/O. Even a failed
+     * delete cannot restore the abandoned slot on the next launch.
+     */
+open func disconnect()async throws  -> DisconnectOutcome  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_privatesyncconnection_disconnect(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeDisconnectOutcome_lift,
+            errorHandler: FfiConverterTypeConnectionError_lift
+        )
+}
+    
+    /**
+     * The user has consented to probe this exact address. No secrets are read.
+     */
+open func probe(proposal: ConnectionProposal)async throws  -> ProbedServer  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_privatesyncconnection_probe(
+                        self.uniffiCloneHandle(),FfiConverterTypeConnectionProposal_lower(proposal)
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_u64,
+            completeFunc: ffi_memry_core_rust_future_complete_u64,
+            freeFunc: ffi_memry_core_rust_future_free_u64,
+            liftFunc: FfiConverterTypeProbedServer_lift,
+            errorHandler: FfiConverterTypeConnectionError_lift
+        )
+}
+    
+    /**
+     * Local parsing only. Render the returned origin before calling `probe`.
+     */
+open func propose(input: String)throws  -> ConnectionProposal  {
+    return try  FfiConverterTypeConnectionProposal_lift(try rustCallWithError(FfiConverterTypeConnectionError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_privatesyncconnection_propose(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(input),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Revalidates the protected pin before restoring grants or returning a
+     * session to a scheduler. No missing or unknown record selects Cloud.
+     */
+open func restore()async throws  -> AuthSession  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_privatesyncconnection_restore(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_u64,
+            completeFunc: ffi_memry_core_rust_future_complete_u64,
+            freeFunc: ffi_memry_core_rust_future_free_u64,
+            liftFunc: FfiConverterTypeAuthSession_lift,
+            errorHandler: FfiConverterTypeConnectionError_lift
+        )
+}
+    
+    /**
+     * Local display and lifecycle state only. Call `restore` before resuming work.
+     */
+open func selectedServer()throws  -> ServerIdentity  {
+    return try  FfiConverterTypeServerIdentity_lift(try rustCallWithError(FfiConverterTypeConnectionError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_privatesyncconnection_selected_server(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePrivateSyncConnection: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = PrivateSyncConnection
+
+    public static func lift(_ handle: UInt64) throws -> PrivateSyncConnection {
+        return PrivateSyncConnection(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: PrivateSyncConnection) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PrivateSyncConnection {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PrivateSyncConnection, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrivateSyncConnection_lift(_ handle: UInt64) throws -> PrivateSyncConnection {
+    return try FfiConverterTypePrivateSyncConnection.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrivateSyncConnection_lower(_ value: PrivateSyncConnection) -> UInt64 {
+    return FfiConverterTypePrivateSyncConnection.lower(value)
+}
+
+
+
+
+
+
+public protocol ProbedServerProtocol: AnyObject, Sendable {
+    
+    func identity()  -> ServerIdentity
+    
+}
+open class ProbedServer: ProbedServerProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_memry_core_fn_clone_probedserver(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_memry_core_fn_free_probedserver(handle, $0) }
+    }
+
+    
+
+    
+open func identity() -> ServerIdentity  {
+    return try!  FfiConverterTypeServerIdentity_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_probedserver_identity(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeProbedServer: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = ProbedServer
+
+    public static func lift(_ handle: UInt64) throws -> ProbedServer {
+        return ProbedServer(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: ProbedServer) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ProbedServer {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: ProbedServer, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeProbedServer_lift(_ handle: UInt64) throws -> ProbedServer {
+    return try FfiConverterTypeProbedServer.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeProbedServer_lower(_ value: ProbedServer) -> UInt64 {
+    return FfiConverterTypeProbedServer.lower(value)
 }
 
 
@@ -28387,6 +29188,64 @@ public func FfiConverterTypeSeriesZoneTables_lower(_ value: SeriesZoneTables) ->
 }
 
 
+public struct ServerIdentity: Equatable, Hashable {
+    public var origin: String
+    public var instanceId: String
+    public var generation: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(origin: String, instanceId: String, generation: String) {
+        self.origin = origin
+        self.instanceId = instanceId
+        self.generation = generation
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ServerIdentity: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeServerIdentity: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ServerIdentity {
+        return
+            try ServerIdentity(
+                origin: FfiConverterString.read(from: &buf), 
+                instanceId: FfiConverterString.read(from: &buf), 
+                generation: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ServerIdentity, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.origin, into: &buf)
+        FfiConverterString.write(value.instanceId, into: &buf)
+        FfiConverterString.write(value.generation, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeServerIdentity_lift(_ buf: RustBuffer) throws -> ServerIdentity {
+    return try FfiConverterTypeServerIdentity.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeServerIdentity_lower(_ value: ServerIdentity) -> RustBuffer {
+    return FfiConverterTypeServerIdentity.lower(value)
+}
+
+
 /**
  * One run of snippet text. `highlighted` runs are the query's matches.
  */
@@ -34608,6 +35467,173 @@ public func FfiConverterTypeCompressError_lower(_ value: CompressError) -> RustB
 }
 
 
+public 
+enum ConnectionError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case InvalidProposal
+    case Cancelled
+    case ConfirmationMismatch
+    case AlreadyConnected
+    case MissingSelection
+    case Disconnected
+    case UnknownSelection
+    case Locked
+    case StorageUnavailable
+    case Unavailable
+    case UntrustedTls
+    case Redirect
+    case InvalidIdentity
+    case WrongOrigin
+    case Replaced
+    case Restored
+    case InvalidSession
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension ConnectionError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeConnectionError: FfiConverterRustBuffer {
+    typealias SwiftType = ConnectionError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ConnectionError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .InvalidProposal
+        case 2: return .Cancelled
+        case 3: return .ConfirmationMismatch
+        case 4: return .AlreadyConnected
+        case 5: return .MissingSelection
+        case 6: return .Disconnected
+        case 7: return .UnknownSelection
+        case 8: return .Locked
+        case 9: return .StorageUnavailable
+        case 10: return .Unavailable
+        case 11: return .UntrustedTls
+        case 12: return .Redirect
+        case 13: return .InvalidIdentity
+        case 14: return .WrongOrigin
+        case 15: return .Replaced
+        case 16: return .Restored
+        case 17: return .InvalidSession
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ConnectionError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .InvalidProposal:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .Cancelled:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .ConfirmationMismatch:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .AlreadyConnected:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .MissingSelection:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .Disconnected:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .UnknownSelection:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .Locked:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .StorageUnavailable:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .Unavailable:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .UntrustedTls:
+            writeInt(&buf, Int32(11))
+        
+        
+        case .Redirect:
+            writeInt(&buf, Int32(12))
+        
+        
+        case .InvalidIdentity:
+            writeInt(&buf, Int32(13))
+        
+        
+        case .WrongOrigin:
+            writeInt(&buf, Int32(14))
+        
+        
+        case .Replaced:
+            writeInt(&buf, Int32(15))
+        
+        
+        case .Restored:
+            writeInt(&buf, Int32(16))
+        
+        
+        case .InvalidSession:
+            writeInt(&buf, Int32(17))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeConnectionError_lift(_ buf: RustBuffer) throws -> ConnectionError {
+    return try FfiConverterTypeConnectionError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeConnectionError_lower(_ value: ConnectionError) -> RustBuffer {
+    return FfiConverterTypeConnectionError.lower(value)
+}
+
+
 /**
  * One fact about a sync run. See the module doc for what it may carry.
  */
@@ -35577,6 +36603,79 @@ public func FfiConverterTypeDiagnosticPhase_lift(_ buf: RustBuffer) throws -> Di
 #endif
 public func FfiConverterTypeDiagnosticPhase_lower(_ value: DiagnosticPhase) -> RustBuffer {
     return FfiConverterTypeDiagnosticPhase.lower(value)
+}
+
+
+
+
+public enum DisconnectOutcome: Equatable, Hashable {
+    
+    case noActiveSelection
+    case remoteLogoutConfirmed
+    case remoteLogoutUnconfirmed
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension DisconnectOutcome: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDisconnectOutcome: FfiConverterRustBuffer {
+    typealias SwiftType = DisconnectOutcome
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DisconnectOutcome {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .noActiveSelection
+        
+        case 2: return .remoteLogoutConfirmed
+        
+        case 3: return .remoteLogoutUnconfirmed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: DisconnectOutcome, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .noActiveSelection:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .remoteLogoutConfirmed:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .remoteLogoutUnconfirmed:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDisconnectOutcome_lift(_ buf: RustBuffer) throws -> DisconnectOutcome {
+    return try FfiConverterTypeDisconnectOutcome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDisconnectOutcome_lower(_ value: DisconnectOutcome) -> RustBuffer {
+    return FfiConverterTypeDisconnectOutcome.lower(value)
 }
 
 
@@ -44180,6 +45279,33 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_authsession_send_telemetry() != 21711) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_connectionproposal_origin() != 21344) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privatesyncconnection_cancel_proposal() != 16751) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privatesyncconnection_confirm() != 12136) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privatesyncconnection_disconnect() != 6087) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privatesyncconnection_probe() != 35155) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privatesyncconnection_propose() != 31114) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privatesyncconnection_restore() != 26701) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privatesyncconnection_selected_server() != 18383) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_probedserver_identity() != 40413) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_vaultcalendar_active_alerts() != 3472) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -45422,6 +46548,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_reachabilityobserver_on_change() != 20074) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_privatesessionstore_read() != 41580) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privatesessionstore_write() != 62282) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privatesessionstore_remove() != 47753) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_securestore_get() != 7097) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -45470,7 +46605,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_transport_open_socket() != 58000) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_constructor_authsession_new() != 14451) {
+    if (uniffi_memry_core_checksum_constructor_authsession_new() != 15090) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_constructor_privatesyncconnection_new() != 37189) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_constructor_devicelink_new() != 54366) {
@@ -45492,6 +46630,7 @@ private let initializationResult: InitializationResult = {
     uniffiCallbackInitFileProtection()
     uniffiCallbackInitLifecycleObserver()
     uniffiCallbackInitNotifications()
+    uniffiCallbackInitPrivateSessionStore()
     uniffiCallbackInitReachability()
     uniffiCallbackInitReachabilityObserver()
     uniffiCallbackInitRealtimeListener()
