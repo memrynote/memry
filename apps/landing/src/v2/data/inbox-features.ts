@@ -40,6 +40,15 @@ export const SAVE_READABLE_ARTICLE_GUIDE: AllFeatureItem = {
   guide: '/features/save-a-readable-copy-of-an-article'
 }
 
+export const SAVE_A_SOCIAL_POST_GUIDE: AllFeatureItem = {
+  id: 'save-a-social-post',
+  title: 'Save a social post',
+  description:
+    'Save an individual X or Twitter post URL in the desktop Inbox and find it under Social.',
+  pillar: 'inbox',
+  guide: '/features/save-a-social-post'
+}
+
 export const PROCESS_MULTIPLE_CAPTURES_GUIDE: AllFeatureItem = {
   id: 'process-multiple-captures-together',
   title: 'Process multiple captures together',

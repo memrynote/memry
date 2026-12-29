@@ -683,6 +683,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,
+  inboxFeatures.SAVE_A_SOCIAL_POST_GUIDE,
   {
     id: 'saved-filter-presets',
     title: 'Saved filter presets',
