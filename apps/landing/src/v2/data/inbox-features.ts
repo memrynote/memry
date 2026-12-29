@@ -24,6 +24,15 @@ export const WEB_CLIPPER_GUIDE: AllFeatureItem = {
   guide: '/features/clip-a-web-page-from-your-browser'
 }
 
+export const ON_DEVICE_TRANSCRIPTION_GUIDE: AllFeatureItem = {
+  id: 'on-device-transcription',
+  title: 'On-device transcription',
+  description: 'Use local Whisper to turn speech from an existing WAV into text in your Inbox.',
+  pillar: 'inbox',
+  tag: 'Whisper',
+  guide: '/features/transcribe-voice-memos-on-your-device'
+}
+
 export const RECORD_A_VOICE_MEMO_GUIDE: AllFeatureItem = {
   id: 'record-a-voice-memo',
   title: 'Record a voice memo',

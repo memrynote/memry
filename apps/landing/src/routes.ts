@@ -2,6 +2,7 @@ import { calendarConnectionGuideRoutes } from '@/lib/calendar-connection-guide-r
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
+import { voiceMemoGuideRoutes } from '@/lib/voice-memo-guide-routes'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
 import { Home } from '@/pages/Home'
 // Prerender links boot styles before the browser positions deep links to guide sections.
@@ -415,10 +416,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/capture-an-idea-in-the-inbox',
     Component: lazyPage(() => import('@/pages/CaptureIdeaInInbox'), 'CaptureIdeaInInboxPage')
   },
-  {
-    path: '/features/record-a-voice-memo',
-    Component: lazyPage(() => import('@/pages/RecordAVoiceMemo'), 'RecordAVoiceMemoPage')
-  },
+  ...voiceMemoGuideRoutes,
   {
     path: '/features/clip-a-web-page-from-your-browser',
     Component: lazyPage(() => import('@/pages/ClipWebPage'), 'ClipWebPageGuide')
