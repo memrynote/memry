@@ -61,6 +61,7 @@ import { DefineFieldsForATagPage } from '@/pages/DefineFieldsForATag'
 import { OrganizeNotesWithTagsPage } from '@/pages/OrganizeNotesWithTags'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
+import { ArchiveACapturePage } from '@/pages/ArchiveACapture'
 import { CaptureIdeaInInboxPage } from '@/pages/CaptureIdeaInInbox'
 import { SaveAReadableCopyOfAnArticlePage } from '@/pages/SaveAReadableCopyOfAnArticle'
 import { ProcessInboxItemPage } from '@/pages/ProcessInboxItem'
@@ -201,6 +202,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/define-fields-for-a-tag': () => <DefineFieldsForATagPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
+  '/features/archive-a-capture': () => <ArchiveACapturePage />,
   '/features/capture-an-idea-in-the-inbox': () => <CaptureIdeaInInboxPage />,
   '/features/save-a-readable-copy-of-an-article': () => <SaveAReadableCopyOfAnArticlePage />,
   '/features/process-an-inbox-item': () => <ProcessInboxItemPage />,

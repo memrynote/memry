@@ -1,4 +1,10 @@
 export const inboxGuideMeta = {
+  archiveACapture: {
+    title: 'Archive a capture — memrynote desktop guide',
+    description:
+      'Clear a finished capture from your desktop Inbox without deleting it, and find it again in Archived.',
+    path: '/features/archive-a-capture'
+  },
   captureIdeaInInbox: {
     title: 'Capture an idea in the inbox — memrynote desktop guide',
     description:
