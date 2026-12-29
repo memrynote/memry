@@ -1,5 +1,3 @@
-import './apple-notes-import-illustration.css'
-
 const frames = {
   selection: {
     caption: 'Only Receipts is selected',
