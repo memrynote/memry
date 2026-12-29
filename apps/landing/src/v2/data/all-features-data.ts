@@ -1,5 +1,5 @@
 import { FIND_NOTE_GUIDES } from './find-note-guides'
-import { CAPTURE_IDEA_GUIDE, INBOX_TRIAGE } from './inbox-features'
+import { CAPTURE_IDEA_GUIDE, INBOX_TRIAGE, SAVE_READABLE_ARTICLE_GUIDE } from './inbox-features'
 import {
   BROWSE_NOTES_IN_A_GALLERY_GUIDE,
   CREATE_A_NOTE_TEMPLATE_GUIDE,
@@ -681,6 +681,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // S
+  SAVE_READABLE_ARTICLE_GUIDE,
   {
     id: 'saved-filter-presets',
     title: 'Saved filter presets',

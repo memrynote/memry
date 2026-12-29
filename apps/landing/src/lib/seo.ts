@@ -193,6 +193,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Save a quick thought in the MemryNote desktop inbox, then open the saved item under Today without filing it in a folder.',
     path: '/features/capture-an-idea-in-the-inbox'
   },
+  saveAReadableCopyOfAnArticle: {
+    title: 'Save a readable copy of an article — memrynote desktop guide',
+    description:
+      'Paste an article link into the desktop Inbox, check the extracted text, and file it as a note with its source address.',
+    path: '/features/save-a-readable-copy-of-an-article'
+  },
   journal: {
     title: 'Journaling App for a Private Daily Journal — memrynote',
     description:
