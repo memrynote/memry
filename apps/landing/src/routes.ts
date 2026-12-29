@@ -449,6 +449,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/build-and-save-a-task-filter',
+    Component: lazyPage(
+      () => import('@/pages/BuildAndSaveATaskFilter'),
+      'BuildAndSaveATaskFilterPage'
+    )
+  },
+  {
     path: '/features/set-up-a-recurring-task',
     Component: lazyPage(() => import('@/pages/SetUpARecurringTask'), 'SetUpARecurringTaskPage')
   },

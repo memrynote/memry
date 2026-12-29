@@ -8,6 +8,14 @@ export const BREAK_A_TASK_INTO_SUBTASKS_GUIDE: AllFeatureItem = {
   guide: '/features/break-a-task-into-subtasks'
 }
 
+export const BUILD_AND_SAVE_A_TASK_FILTER_GUIDE: AllFeatureItem = {
+  id: 'build-and-save-a-task-filter',
+  title: 'Build and save a task filter',
+  description: 'Combine advanced rules in Tasks and save them to reapply later.',
+  pillar: 'tasks',
+  guide: '/features/build-and-save-a-task-filter'
+}
+
 export const CREATE_A_TASK_INSIDE_A_NOTE_GUIDE: AllFeatureItem = {
   id: 'create-a-task-inside-a-note',
   title: 'Create a task inside a note',

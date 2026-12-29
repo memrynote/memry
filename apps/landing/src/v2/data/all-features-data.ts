@@ -203,6 +203,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/build-a-diagram'
   },
+  taskGuides.BUILD_AND_SAVE_A_TASK_FILTER_GUIDE,
   {
     id: 'bulk-actions',
     title: 'Bulk actions',

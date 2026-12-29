@@ -5,6 +5,12 @@ export const taskGuideMeta = {
       'Add subtasks under an existing task in the desktop list view and track their completion on the parent task.',
     path: '/features/break-a-task-into-subtasks'
   },
+  buildAndSaveATaskFilter: {
+    title: 'Build and save a task filter — memrynote desktop guide',
+    description:
+      'Combine rules in Tasks on desktop, save them under a name, and reapply the task filter from the toolbar.',
+    path: '/features/build-and-save-a-task-filter'
+  },
   createATaskInsideANote: {
     title: 'Create a task inside a note — memrynote desktop guide',
     description:
