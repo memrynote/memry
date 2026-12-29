@@ -444,7 +444,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     tag: '17 formats'
   },
   inboxFeatures.INBOX_TRIAGE,
-  inboxFeatures.PROCESS_MULTIPLE_CAPTURES_GUIDE,
   {
     id: 'inline-ai-menu',
     title: 'Inline AI menu',
@@ -612,6 +611,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/preview-a-web-link'
   },
+  inboxFeatures.PROCESS_MULTIPLE_CAPTURES_GUIDE,
   {
     id: 'projects-hub',
     title: 'Projects hub',

@@ -55,7 +55,9 @@ const sections = [
         <p>
           Before changing filters or collapsing a date group, click <strong>Deselect all</strong> or
           press <kbd>Esc</kbd> with no menu or panel open. Hiding a checked row is not the same as
-          unchecking it. Select again and recheck the count before acting.
+          unchecking it. Select again and recheck the count before acting. For <strong>File</strong>
+          , <strong>Tag</strong>, or <strong>Archive</strong>, select no more than 100 items at a
+          time.
         </p>
       </>
     )
