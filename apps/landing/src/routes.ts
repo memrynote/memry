@@ -431,6 +431,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/break-a-task-into-subtasks',
+    Component: lazyPage(
+      () => import('@/pages/BreakATaskIntoSubtasks'),
+      'BreakATaskIntoSubtasksPage'
+    )
+  },
+  {
     path: '/features/calendar',
     Component: lazyPage(() => import('@/pages/Calendar'), 'CalendarFeaturePage')
   },

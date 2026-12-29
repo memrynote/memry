@@ -1,5 +1,13 @@
 import type { AllFeatureItem } from './all-features-data'
 
+export const BREAK_A_TASK_INTO_SUBTASKS_GUIDE: AllFeatureItem = {
+  id: 'break-a-task-into-subtasks',
+  title: 'Break a task into subtasks',
+  description: 'Add steps under a task in the desktop list and track which steps are complete.',
+  pillar: 'tasks',
+  guide: '/features/break-a-task-into-subtasks'
+}
+
 export const CREATE_A_TASK_INSIDE_A_NOTE_GUIDE: AllFeatureItem = {
   id: 'create-a-task-inside-a-note',
   title: 'Create a task inside a note',

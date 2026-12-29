@@ -193,6 +193,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description: 'Pin frequent notes, folders, tags and tasks to the sidebar and Home dashboard.',
     pillar: 'workspace'
   },
+  taskGuides.BREAK_A_TASK_INTO_SUBTASKS_GUIDE,
   BROWSE_NOTES_IN_A_GALLERY_GUIDE,
   {
     id: 'build-a-diagram',
