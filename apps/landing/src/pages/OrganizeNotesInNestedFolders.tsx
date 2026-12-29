@@ -62,10 +62,18 @@ function GuideCapture({
           </button>
           <PhotoCredit />
         </form>
+        {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- This region pans the oversized image with arrow keys. */}
         <section
           aria-label="Screenshot at original size"
           // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Safari needs an explicit tab stop for keyboard scrolling.
           tabIndex={0}
+          onKeyDown={(event) => {
+            const left = event.key === 'ArrowRight' ? 40 : event.key === 'ArrowLeft' ? -40 : 0
+            const top = event.key === 'ArrowDown' ? 40 : event.key === 'ArrowUp' ? -40 : 0
+            if (!left && !top) return
+            event.preventDefault()
+            event.currentTarget.scrollBy({ left, top })
+          }}
           className="mt-0! max-h-[calc(100dvh-9rem)] overflow-auto focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           <img
