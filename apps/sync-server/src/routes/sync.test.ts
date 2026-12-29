@@ -80,10 +80,7 @@ vi.mock('../services/sync', () => ({
 }))
 
 vi.mock('../services/entitlements', () => ({
-  getSyncEntitlement: vi
-    .fn()
-    .mockResolvedValue({ plan: 'pro', status: 'active', expires_at: null }),
-  isPaidSyncEntitlementActive: vi.fn().mockReturnValue(true),
+  getSyncAccess: vi.fn().mockResolvedValue({ plan: 'pro', status: 'active', expires_at: null }),
   ensureSyncVaultAllowed: vi.fn().mockResolvedValue(undefined),
   ensureLocalAdminPaidSyncAccessForUser: vi.fn().mockResolvedValue(undefined)
 }))
@@ -182,7 +179,7 @@ import {
   setVaultIcon,
   setVaultName
 } from '../services/sync'
-import { ensureSyncVaultAllowed, isPaidSyncEntitlementActive } from '../services/entitlements'
+import { ensureSyncVaultAllowed, getSyncAccess } from '../services/entitlements'
 import { paidSyncMiddleware } from '../middleware/paid-sync'
 import { deleteVaultData, vaultExistsForUser } from '../services/vault-deletion'
 import {
@@ -467,7 +464,7 @@ describe('sync routes', () => {
     })
 
     it('returns 402 when the user has no active paid sync entitlement', async () => {
-      vi.mocked(isPaidSyncEntitlementActive).mockReturnValueOnce(false)
+      vi.mocked(getSyncAccess).mockResolvedValueOnce(null)
 
       const res = await postVault({
         vaultUuid: 'vault-new',
@@ -642,7 +639,7 @@ describe('sync routes', () => {
     })
 
     it('returns 402 without an active paid sync entitlement', async () => {
-      vi.mocked(isPaidSyncEntitlementActive).mockReturnValueOnce(false)
+      vi.mocked(getSyncAccess).mockResolvedValueOnce(null)
 
       const res = await putIcon({ encryptedIcon: 'e', iconNonce: 'n', iconUpdatedAt: 5 })
 

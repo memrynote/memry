@@ -1,5 +1,5 @@
 import { chunkHeldSql } from './chunk-holds'
-import { assertPaidSyncAccess } from './entitlements'
+import { assertSyncAccess } from './entitlements'
 
 export interface StorageBreakdown {
   used: number
@@ -17,7 +17,7 @@ export async function getStorageBreakdown(
   userId: string
 ): Promise<StorageBreakdown> {
   const [entitlement, categories, crdtResult, attachmentResult] = await Promise.all([
-    assertPaidSyncAccess(db, userId),
+    assertSyncAccess(db, userId),
     db
       .prepare(
         'SELECT item_type, SUM(size_bytes) as total_bytes FROM sync_items WHERE user_id = ? AND deleted_at IS NULL GROUP BY item_type'

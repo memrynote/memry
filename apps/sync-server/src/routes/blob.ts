@@ -46,6 +46,7 @@ import {
   UploadInitRequestSchema,
   type DirectChunkEntry
 } from '@memry/contracts/blob-api'
+import { isStandalone, MAX_FILE_BYTES } from '../standalone/access'
 import type { AppContext } from '../types'
 
 const logger = createLogger('BlobRoutes')
@@ -82,7 +83,6 @@ blob.use('*', authMiddleware)
 blob.use('*', clientGateMiddleware)
 blob.use('*', paidSyncMiddleware)
 
-const MAX_FILE_SIZE = 500 * 1024 * 1024
 const UPLOAD_SESSION_TTL = 24 * 60 * 60
 // D1 caps bound parameters per statement at 100; 90 leaves headroom for
 // fixed WHERE/scope binds across batched IN(...) statements.
@@ -94,28 +94,13 @@ const D1_JSON_INSERT_BATCH = 40
 // Bounded parallel R2 head window during direct-upload reconciliation.
 const DIRECT_CHUNK_HEAD_CONCURRENCY = 25
 
-/**
- * Reuses the active entitlement already verified by `paidSyncMiddleware` on
- * this request instead of issuing a redundant `users LEFT JOIN sync_entitlements`
- * D1 round trip. Falls back to `assertFileSizeAllowed` when middleware did not
- * populate the variable (for instance in isolated route tests).
- */
 const checkFileSizeAllowed = async (
   c: Context<AppContext>,
   userId: string,
   fileSizeBytes: number
 ): Promise<void> => {
-  const entitlement = c.get('syncEntitlement')
-  if (entitlement) {
-    if (fileSizeBytes > entitlement.max_file_size) {
-      throw new AppError(
-        ErrorCodes.STORAGE_FILE_TOO_LARGE,
-        `File exceeds the ${entitlement.plan} plan file size limit`,
-        413
-      )
-    }
-    return
-  }
+  const access = c.get('syncEntitlement')
+  if (access) return assertFileSizeAllowed(c.env.DB, userId, fileSizeBytes, access)
   await assertFileSizeAllowed(c.env.DB, userId, fileSizeBytes)
 }
 
@@ -299,10 +284,10 @@ blob.post('/attachments/upload/initiate', uploadSessionLimit, async (c) => {
 
   const { attachmentId, filename, totalSize, chunkCount, encryptedSize, chunkHashes } = parsed.data
 
-  if (totalSize > MAX_FILE_SIZE) {
+  if (totalSize > MAX_FILE_BYTES && !isStandalone(c.env.DB)) {
     throw new AppError(
       ErrorCodes.VALIDATION_BODY_TOO_LARGE,
-      `File exceeds ${MAX_FILE_SIZE} byte limit`,
+      `File exceeds ${MAX_FILE_BYTES} byte limit`,
       413
     )
   }

@@ -2,7 +2,7 @@ import type { ConsumeResponse } from './durable-objects/rate-limiter'
 import type { SyncSubscription } from './lib/sync-types'
 import type { SyncMiddlewareState } from './middleware/sync-middleware-state'
 import type { PackCompactionMessageBody } from './services/pack-queue'
-import type { SyncEntitlement } from './services/entitlements'
+import type { SyncAccess } from './services/entitlements'
 import type { ClientIdentity } from './lib/client-identity'
 
 export type Bindings = {
@@ -115,7 +115,7 @@ export type AppContext = {
     tokenJti?: string
     sessionNonce?: string
     vaultId?: string
-    syncEntitlement?: SyncEntitlement
+    syncEntitlement?: SyncAccess
     syncSubscription?: SyncSubscription
     client?: ClientIdentity
     syncMiddlewareState?: SyncMiddlewareState

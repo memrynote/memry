@@ -109,7 +109,8 @@ it.each(['Worker', 'SQLite'])(
       if (!store) await worker.start()
       const db = store?.db ?? (await worker.getD1())
       const identity = await createTestDevice(
-        store ? { getD1: async () => store.db, ...keys } : worker
+        store ? { getD1: async () => store.db, ...keys } : worker,
+        store ? { account: 'self-hosted' } : {}
       )
       const host = store && (await listen(store, keys.JWT_PUBLIC_KEY))
       try {
@@ -183,7 +184,10 @@ async function interleave(mode: 'split control' | 'transaction') {
   onTestFinished(store.close)
   const { db } = store
   const keys = await signer()
-  const { userId, deviceId } = await createTestDevice({ getD1: async () => db, ...keys })
+  const { userId, deviceId } = await createTestDevice(
+    { getD1: async () => db, ...keys },
+    { account: 'self-hosted' }
+  )
   await db.prepare('UPDATE server_cursor_sequence SET current_cursor = 98').run()
   const read = (cursor: number) =>
     getChanges(db, userId, cursor, 1, 'default', { recordTypes: ['task'], noteBodies: true })
@@ -252,7 +256,7 @@ async function seedVersion35(databaseFile: string, keys: Awaited<ReturnType<type
     legacy.exec('PRAGMA application_id = 0x4d525359; PRAGMA user_version = 35')
     const device = await createTestDevice(
       { getD1: async () => sqlite(legacy), ...keys },
-      { deviceName: 'sender' }
+      { deviceName: 'sender', account: 'self-hosted' }
     )
     legacy
       .prepare(`INSERT INTO sync_vaults (id, user_id, vault_id, created_at, updated_at)

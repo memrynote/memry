@@ -23,6 +23,7 @@ export async function createTestDevice(
   opts: {
     userId?: string
     deviceName?: string
+    account?: 'self-hosted' | 'free'
     vaultKey?: Uint8Array
   } = {}
 ): Promise<DeviceIdentity> {
@@ -55,15 +56,22 @@ export async function createTestDevice(
       .bind(userId)
       .run()
 
-    // Sync routes are gated behind an active paid entitlement (paidSyncMiddleware →
-    // assertPaidSyncAccess). Seed a 'pro' entitlement so the harness can push/pull.
-    await db
-      .prepare(
-        `INSERT INTO sync_entitlements (user_id, plan, status, source, storage_limit, max_file_size, max_vaults, version_history_days, expires_at, updated_at)
+    if (opts.account === 'self-hosted') {
+      await db
+        .prepare(
+          `UPDATE users SET kdf_salt = 'salt', key_verifier = 'verifier', key_confirmed_at = ? WHERE id = ?`
+        )
+        .bind(now, userId)
+        .run()
+    } else if (opts.account !== 'free') {
+      await db
+        .prepare(
+          `INSERT INTO sync_entitlements (user_id, plan, status, source, storage_limit, max_file_size, max_vaults, version_history_days, expires_at, updated_at)
          VALUES (?, 'pro', 'active', 'dev_seed', ?, ?, ?, ?, NULL, ?)`
-      )
-      .bind(userId, 10 * 1024 * 1024 * 1024, 200 * 1024 * 1024, 10, 365, now)
-      .run()
+        )
+        .bind(userId, 10 * 1024 * 1024 * 1024, 200 * 1024 * 1024, 10, 365, now)
+        .run()
+    }
   }
 
   await db

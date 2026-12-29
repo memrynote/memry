@@ -5,15 +5,18 @@ import { matchedRoutes } from 'hono/route'
 import { z } from 'zod'
 
 import {
+  SelfHostedAccessResponseSchema,
   SelfHostedIdentitySchema,
   SelfHostedOriginSchema,
   type SelfHostedIdentity
 } from '@memry/contracts/self-hosted'
 import { getPublicKey } from '../lib/jwt-keys'
 import { redactStandaloneLogs } from '../lib/logger'
+import { authMiddleware } from '../middleware/auth'
 import { createRateLimiter } from '../middleware/rate-limit'
 import { createRouter } from '../routes/router'
 import type { AppContext, Bindings } from '../types'
+import { ownerAccess, standaloneDatabase } from './access'
 import { address, httpServer } from './http'
 import { localRateLimits } from './limits'
 import { openVolume } from './volume'
@@ -28,6 +31,7 @@ type Runtime = Pick<Bindings, 'DB' | 'STORAGE' | 'JWT_PUBLIC_KEY'> & {
 // Enrollment, attachment uploads and sockets stay closed until their hosts land.
 const allowed = new Set([
   'GET /auth/instance',
+  'GET /auth/access',
   'POST /auth/linking/initiate',
   'POST /auth/linking/scan',
   'GET /auth/linking/session/:sessionId',
@@ -111,11 +115,19 @@ export async function createStandaloneServer(origin: string, runtime?: Runtime) 
       c.set('compareSecrets', compareSecrets)
       return next()
     })
+    router.use('/devices/*', authMiddleware, async (c, next) => {
+      await ownerAccess(c.env.DB, c.get('userId')!)
+      await next()
+    })
     router.get('/auth/instance', discovery, (c) => c.json(identity))
+    router.get('/auth/access', authMiddleware, async (c) => {
+      const state = await ownerAccess(c.env.DB, c.get('userId')!)
+      return c.json(SelfHostedAccessResponseSchema.parse(state))
+    })
   })
 
   const env = runtime && {
-    DB: runtime.DB,
+    DB: standaloneDatabase(runtime.DB),
     STORAGE: runtime.STORAGE,
     JWT_PUBLIC_KEY: runtime.JWT_PUBLIC_KEY,
     ENVIRONMENT: 'standalone',

@@ -229,12 +229,15 @@ it('rolls back a failed migration before listening and retries forward on the sa
 async function seed(volume: Installation) {
   await using resources = new AsyncDisposableStack()
   const { DB, JWT_PRIVATE_KEY } = await openVolume(volume.dir, origin, volume.migrations, resources)
-  return await createTestDevice({
-    getD1: async () => DB,
-    async createAccessToken(userId, deviceId) {
-      return (await issueTokens(DB, userId, deviceId, JWT_PRIVATE_KEY)).accessToken
-    }
-  })
+  return await createTestDevice(
+    {
+      getD1: async () => DB,
+      async createAccessToken(userId, deviceId) {
+        return (await issueTokens(DB, userId, deviceId, JWT_PRIVATE_KEY)).accessToken
+      }
+    },
+    { account: 'self-hosted' }
+  )
 }
 
 it.each(['delete', 'wal'])(

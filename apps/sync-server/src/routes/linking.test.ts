@@ -28,7 +28,7 @@ vi.mock('../middleware/auth', () => ({
 }))
 
 vi.mock('../services/entitlements', () => ({
-  assertPaidSyncAccess: vi.fn(),
+  assertSyncAccess: vi.fn(),
   ensureLocalAdminPaidSyncAccessForUser: vi.fn()
 }))
 
@@ -41,7 +41,7 @@ vi.mock('../middleware/rate-limit', () => ({
 }))
 
 import { linking } from './linking'
-import { assertPaidSyncAccess } from '../services/entitlements'
+import { assertSyncAccess } from '../services/entitlements'
 import {
   createLinkingSession,
   getSession,
@@ -174,7 +174,7 @@ describe('linking routes', () => {
 
   it('refuses to initiate linking for an account without a paid sync plan', async () => {
     // A free account's linked device saw only an empty vault of its own (TestFlight feedback, 2026-11-13).
-    vi.mocked(assertPaidSyncAccess).mockRejectedValueOnce(
+    vi.mocked(assertSyncAccess).mockRejectedValueOnce(
       new AppError(ErrorCodes.SYNC_PAYMENT_REQUIRED, 'An active paid sync plan is required', 402)
     )
 

@@ -1,4 +1,5 @@
 import { AppError, ErrorCodes } from '../lib/errors'
+import { isStandalone, requireReadyOwner } from '../standalone/access'
 
 const MIB = 1024 * 1024
 const GIB = 1024 * 1024 * 1024
@@ -161,13 +162,26 @@ export async function getSyncEntitlement(db: D1Database, userId: string): Promis
   return row
 }
 
-export async function assertPaidSyncAccess(
-  db: D1Database,
-  userId: string
-): Promise<SyncEntitlement> {
-  const entitlement = await getSyncEntitlement(db, userId)
+export type SyncAccess = SyncEntitlement | Awaited<ReturnType<typeof requireReadyOwner>>
 
-  if (!isPaidSyncEntitlementActive(entitlement)) {
+export async function getSyncAccess(
+  db: D1Database,
+  userId: string,
+  prefetched?: SyncEntitlement | null
+): Promise<SyncAccess | null> {
+  if (isStandalone(db)) return requireReadyOwner(db, userId)
+  if (prefetched === null) throw new AppError(ErrorCodes.NOT_FOUND, 'User not found', 404)
+  const entitlement = prefetched ?? (await getSyncEntitlement(db, userId))
+  return isPaidSyncEntitlementActive(entitlement) ? entitlement : null
+}
+
+export async function assertSyncAccess(
+  db: D1Database,
+  userId: string,
+  prefetched?: SyncEntitlement | null
+): Promise<SyncAccess> {
+  const access = await getSyncAccess(db, userId, prefetched)
+  if (!access) {
     throw new AppError(
       ErrorCodes.SYNC_PAYMENT_REQUIRED,
       'An active paid sync plan is required to use encrypted sync.',
@@ -175,20 +189,23 @@ export async function assertPaidSyncAccess(
     )
   }
 
-  return entitlement
+  return access
 }
 
 export async function assertFileSizeAllowed(
   db: D1Database,
   userId: string,
-  fileSizeBytes: number
+  fileSizeBytes: number,
+  checked?: SyncAccess
 ): Promise<void> {
-  const entitlement = await assertPaidSyncAccess(db, userId)
+  const access = checked ?? (await assertSyncAccess(db, userId))
 
-  if (fileSizeBytes > entitlement.max_file_size) {
+  if (fileSizeBytes > access.max_file_size) {
     throw new AppError(
       ErrorCodes.STORAGE_FILE_TOO_LARGE,
-      `File exceeds the ${entitlement.plan} plan file size limit`,
+      'plan' in access
+        ? `File exceeds the ${access.plan} plan file size limit`
+        : 'File exceeds the server file size limit',
       413
     )
   }
@@ -209,7 +226,7 @@ export async function assertSyncVaultAllowed(
   db: D1Database,
   userId: string,
   vaultId: string,
-  entitlement: SyncEntitlement
+  entitlement: SyncAccess
 ): Promise<boolean> {
   if (await findExistingVault(db, userId, vaultId)) return true
 
@@ -237,7 +254,7 @@ export async function ensureSyncVaultAllowed(
   db: D1Database,
   userId: string,
   vaultId: string,
-  entitlement: SyncEntitlement
+  entitlement: SyncAccess
 ): Promise<void> {
   if (await assertSyncVaultAllowed(db, userId, vaultId, entitlement)) return
 
@@ -270,6 +287,8 @@ export async function ensureSyncVaultAllowed(
   const insertedByRace = await findExistingVault(db, userId, vaultId)
 
   if (insertedByRace) return
+  if (!('plan' in entitlement))
+    throw new AppError(ErrorCodes.INTERNAL_ERROR, 'Vault registration failed', 500)
 
   throw new AppError(
     ErrorCodes.SYNC_VAULT_LIMIT_EXCEEDED,

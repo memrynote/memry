@@ -17,6 +17,7 @@ import {
   putBlob
 } from '../../../apps/sync-server/src/services/blob'
 import { processPushItem, pullItems } from '../../../apps/sync-server/src/services/sync'
+import { standaloneDatabase } from '../../../apps/sync-server/src/standalone/access'
 import { openObjectStore } from '../../../apps/sync-server/src/standalone/objects'
 import {
   encryptCrdtPacked,
@@ -97,10 +98,11 @@ it('preserves distinct property IDs through signed creates and a pull after reop
   await using dir = await volume()
   const sql = createSqliteD1()
   onTestFinished(() => sql.close())
-  const { userId, deviceId, vaultKey, signingSecretKey } = await createTestDevice({
-    getD1: async () => sql.db,
-    createAccessToken: async () => ''
-  })
+  const db = standaloneDatabase(sql.db)
+  const { userId, deviceId, vaultKey, signingSecretKey } = await createTestDevice(
+    { getD1: async () => db, createAccessToken: async () => '' },
+    { account: 'self-hosted' }
+  )
   const ids = ['domain/user', 'domain\\user', 'domain/./user']
   const records = ids.map((id) => {
     const property = CreatePropertyDefinitionSchema.parse({ name: id, type: 'text' })
@@ -120,14 +122,12 @@ it('preserves distinct property IDs through signed creates and a pull after reop
   {
     await using store = await openObjectStore(dir.path)
     for (const record of records) {
-      const result = await processPushItem(sql.db, store, userId, deviceId, record)
+      const result = await processPushItem(db, store, userId, deviceId, record)
       expect.soft(result, record.id).toMatchObject({ accepted: true })
     }
   }
   await using reopened = await openObjectStore(dir.path)
-  const { items } = await pullItems(sql.db, reopened, userId, ids, 'default', [
-    'property_definition'
-  ])
+  const { items } = await pullItems(db, reopened, userId, ids, 'default', ['property_definition'])
   expect(items.map((item) => item.id)).toEqual(ids)
   const names = (await reopened.list()).objects.map((object) => object.key)
   for (const record of records) {

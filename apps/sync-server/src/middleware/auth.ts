@@ -10,6 +10,7 @@ import {
   VAULT_EXISTS_SQL,
   type SyncEntitlement
 } from '../services/entitlements'
+import { isStandalone } from '../standalone/access'
 import type { AppContext } from '../types'
 import { isReadRequest } from './client-gate'
 import {
@@ -76,7 +77,8 @@ const loadDeviceAndSyncPrefetch = async (
 
   const hasDevAdminAutoSeed =
     c.env.ENVIRONMENT === 'development' && Boolean(c.env.LOCAL_ADMIN_SYNC_EMAILS?.trim())
-  const needsPaidSync = !isAccountVaultsOrStoragePath(path) && !hasDevAdminAutoSeed
+  const needsPaidSync =
+    !isStandalone(c.env.DB) && !isAccountVaultsOrStoragePath(path) && !hasDevAdminAutoSeed
 
   let entitlementIndex = -1
   let vaultIndex = -1

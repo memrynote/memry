@@ -2,11 +2,10 @@ import type { MiddlewareHandler } from 'hono'
 
 import { AppError, ErrorCodes } from '../lib/errors'
 import {
-  assertPaidSyncAccess,
+  assertSyncAccess,
   assertSyncVaultAllowed,
   ensureLocalAdminPaidSyncAccessForUser,
-  ensureSyncVaultAllowed,
-  isPaidSyncEntitlementActive
+  ensureSyncVaultAllowed
 } from '../services/entitlements'
 import type { AppContext } from '../types'
 import { isReadRequest } from './client-gate'
@@ -121,28 +120,19 @@ const paidSync =
       throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid vault id', 400)
     }
 
-    let entitlement
-    if (prefetched?.entitlementLoaded) {
-      if (!prefetched.entitlement) {
-        throw new AppError(ErrorCodes.NOT_FOUND, 'User not found', 404)
-      }
-      if (!isPaidSyncEntitlementActive(prefetched.entitlement)) {
-        throw new AppError(
-          ErrorCodes.SYNC_PAYMENT_REQUIRED,
-          'An active paid sync plan is required to use encrypted sync.',
-          402
-        )
-      }
-      entitlement = prefetched.entitlement
-    } else {
+    if (!prefetched?.entitlementLoaded) {
       await ensureLocalAdminPaidSyncAccessForUser(
         c.env.DB,
         c.env.ENVIRONMENT,
         userId,
         c.env.LOCAL_ADMIN_SYNC_EMAILS
       )
-      entitlement = await assertPaidSyncAccess(c.env.DB, userId)
     }
+    const access = await assertSyncAccess(
+      c.env.DB,
+      userId,
+      prefetched?.entitlementLoaded ? prefetched.entitlement : undefined
+    )
 
     if (vaultAlreadyExists !== true) {
       // A header-less request on an empty account resolves to `default`. Only a
@@ -152,14 +142,14 @@ const paidSync =
       const createsVault =
         upsertVault && (headerVaultId !== undefined || !isReadRequest(c.req.method, c.req.path))
       if (createsVault) {
-        await ensureSyncVaultAllowed(c.env.DB, userId, vaultId, entitlement)
+        await ensureSyncVaultAllowed(c.env.DB, userId, vaultId, access)
       } else {
-        await assertSyncVaultAllowed(c.env.DB, userId, vaultId, entitlement)
+        await assertSyncVaultAllowed(c.env.DB, userId, vaultId, access)
       }
     }
 
     c.set('vaultId', vaultId)
-    c.set('syncEntitlement', entitlement)
+    c.set('syncEntitlement', access)
     if (state) state.paidSyncDone = upsertVault ? 'write' : 'read'
 
     await next()

@@ -4,7 +4,7 @@ import { ErrorCodes } from '../lib/errors'
 import {
   SYNC_PLAN_LIMITS,
   assertFileSizeAllowed,
-  assertPaidSyncAccess,
+  assertSyncAccess,
   ensureLocalAdminPaidSyncAccess,
   ensureLocalAdminPaidSyncAccessForUser,
   ensureSyncVaultAllowed,
@@ -121,7 +121,7 @@ describe('sync plan entitlements', () => {
   it('rejects users without an active paid sync entitlement', async () => {
     const db = entitlementDb(entitlementRow({ status: 'inactive' }))
 
-    await expect(assertPaidSyncAccess(db, 'user-1')).rejects.toMatchObject({
+    await expect(assertSyncAccess(db, 'user-1')).rejects.toMatchObject({
       code: ErrorCodes.SYNC_PAYMENT_REQUIRED,
       statusCode: 402
     })
@@ -130,9 +130,9 @@ describe('sync plan entitlements', () => {
   it('allows active paid users and exposes their limits', async () => {
     const db = entitlementDb(entitlementRow({ plan: 'pro', storage_limit: 10 * GIB }))
 
-    const entitlement = await assertPaidSyncAccess(db, 'user-1')
+    const entitlement = await assertSyncAccess(db, 'user-1')
 
-    expect(entitlement.plan).toBe('pro')
+    expect(entitlement).toMatchObject({ plan: 'pro' })
     expect(entitlement.storage_limit).toBe(10 * GIB)
   })
 
