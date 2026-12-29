@@ -15,10 +15,15 @@ const sections = [
     content: (
       <>
         <p className="mb-4">
-          On desktop, open <strong>Settings → AI</strong> and turn on{' '}
+          On desktop, open <strong>Settings → AI &amp; Agents</strong> and turn on{' '}
           <strong>Enable AI Features</strong>. In <strong>Models → Inline editing</strong>, turn on{' '}
-          <strong>Enabled</strong> and choose a working provider and model. If you use a cloud
-          provider, only select text you’re comfortable sending to it.
+          <strong>Enabled</strong> and choose a working provider and model.
+        </p>
+        <p className="mb-4">
+          Before you send a request, check the whole note. The selection limits what AI can edit,
+          not what it receives. If you use a remote provider, MemryNote sends the selected text and
+          the rest of the note as context. If MemryNote connects to Ollama running on this device,
+          the request stays on this device.
         </p>
         <ol>
           <li>
@@ -27,8 +32,8 @@ const sections = [
             the print instruction out.
           </li>
           <li>
-            Click <strong>AI</strong> in the formatting toolbar or press <kbd>Cmd+J</kbd> on macOS
-            or <kbd>Ctrl+J</kbd> on Windows or Linux.
+            Click the sparkle button labeled <strong>Edit with AI</strong> in the formatting
+            toolbar, or press <kbd>Cmd+J</kbd> on macOS or <kbd>Ctrl+J</kbd> on Windows or Linux.
           </li>
           <li>
             Choose <strong>Fix Grammar</strong> for a correction, or{' '}

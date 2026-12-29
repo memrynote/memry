@@ -3,7 +3,7 @@ import './selected-text-ai-illustration.css'
 const frames = {
   selection: {
     caption: 'Select the sentence and find Fix Grammar',
-    alt: 'The sentence “The shelf names changes every time a shipment arrives.” is selected. The AI menu excerpt shows Improve Writing and Fix Grammar. The print instruction is outside the selection.'
+    alt: 'The sentence “The shelf names changes every time a shipment arrives.” is selected. The excerpt shows Edit with AI, Improve Writing, and Fix Grammar. The print instruction is outside the selection.'
   },
   suggestion: {
     caption: 'Suggested edit · authored example',
@@ -31,7 +31,7 @@ export function SelectedTextAiIllustration({ frame }: { frame: keyof typeof fram
           <strong>Bookshop brief</strong>
           {frame === 'selection' && (
             <div className="selected-text-ai-controls">
-              <strong>AI</strong>
+              <strong>Edit with AI</strong>
               <span>Improve Writing</span>
               <mark>Fix Grammar</mark>
             </div>
