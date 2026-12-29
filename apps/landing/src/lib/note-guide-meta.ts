@@ -80,6 +80,12 @@ export const noteGuideMeta = {
       'Create a subfolder in MemryNote on desktop, move an existing note into it, and file new notes there from the start.',
     path: '/features/organize-notes-in-nested-folders'
   },
+  importFromGoogleKeep: {
+    title: 'Import from Google Keep — memrynote desktop guide',
+    description:
+      'Import a local Google Takeout ZIP or Keep JSON files on desktop, then check the note’s labels, checklist, and attachments.',
+    path: '/features/import-from-google-keep'
+  },
   organizeNotesWithTags: {
     title: 'Organize notes with tags — memrynote desktop guide',
     description:

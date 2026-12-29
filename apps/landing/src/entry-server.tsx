@@ -44,6 +44,7 @@ import { LockANoteAgainstEditsPage } from '@/pages/LockANoteAgainstEdits'
 import { RestoreAnEarlierVersionOfANotePage } from '@/pages/RestoreAnEarlierVersionOfANote'
 import { ExportANoteAsMarkdownWithTheCliPage } from '@/pages/ExportANoteAsMarkdownWithTheCli'
 import { ExportANoteToPdfPage } from '@/pages/ExportANoteToPdf'
+import { ImportFromGoogleKeepPage } from '@/pages/ImportFromGoogleKeep'
 import { OrganizeNotesInNestedFoldersPage } from '@/pages/OrganizeNotesInNestedFolders'
 import { LinkTwoNotesPage } from '@/pages/LinkTwoNotes'
 import { LinkToASpecificHeadingPage } from '@/pages/LinkToASpecificHeading'
@@ -245,6 +246,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/restore-an-earlier-version-of-a-note': () => <RestoreAnEarlierVersionOfANotePage />,
   '/features/export-a-note-as-markdown-with-the-cli': () => <ExportANoteAsMarkdownWithTheCliPage />,
   '/features/export-a-note-to-pdf': () => <ExportANoteToPdfPage />,
+  '/features/import-from-google-keep': () => <ImportFromGoogleKeepPage />,
   '/features/organize-notes-in-nested-folders': () => <OrganizeNotesInNestedFoldersPage />,
   '/features/link-two-notes': () => <LinkTwoNotesPage />,
   '/features/link-to-a-specific-heading': () => <LinkToASpecificHeadingPage />,
