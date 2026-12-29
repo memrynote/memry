@@ -5,6 +5,12 @@ export const calendarGuideMeta = {
       'The calendar view that knows your tasks, deadlines, and journal entries. Drag-drop rescheduling, due and start dates, day overviews — all local.',
     path: '/features/calendar'
   },
+  connectACaldavAccount: {
+    title: 'Connect a CalDAV account — memrynote desktop guide',
+    description:
+      'Connect a CalDAV account on desktop, choose which calendars to show, and decide whether to write changes back.',
+    path: '/features/connect-a-caldav-account'
+  },
   connectGoogleCalendar: {
     title: 'Connect Google Calendar — memrynote desktop guide',
     description:
