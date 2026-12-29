@@ -41,6 +41,12 @@ export const taskGuideMeta = {
       'Review linked notes, open tasks and deadlines in a desktop project, then use Show done to check completed work.',
     path: '/features/review-a-project-in-the-project-hub'
   },
+  reviewChangesToATask: {
+    title: 'Review changes to a task — memrynote desktop guide',
+    description:
+      'Open Activity in desktop Tasks, compare previous and new values, and filter a task’s timeline by change type.',
+    path: '/features/review-changes-to-a-task'
+  },
   switchBetweenListAndKanbanViews: {
     title: 'Switch between list and Kanban views — memrynote desktop guide',
     description:
