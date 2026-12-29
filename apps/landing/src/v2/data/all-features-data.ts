@@ -719,8 +719,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'version-history',
     title: 'Version history',
     description:
-      'Automatic and manual note snapshots with side-by-side diffs so you can always step back.',
-    pillar: 'notes'
+      'Preview and restore an earlier version of a note from its local history on desktop.',
+    pillar: 'notes',
+    guide: '/features/restore-an-earlier-version-of-a-note'
   },
 
   // W
