@@ -10,7 +10,9 @@ import {
 import { V2_FAQ_ITEMS } from '../v2/data/landing-v2-data'
 import { noteGuideMeta } from './note-guide-meta'
 import { inboxGuideMeta } from './inbox-guide-meta'
+import { journalGuideMeta } from './journal-guide-meta'
 import { taskGuideMeta } from './task-guide-meta'
+import { calendarGuideMeta } from './calendar-guide-meta'
 
 export const BASE_URL = 'https://memrynote.com'
 export const SITE_NAME = 'memrynote'
@@ -91,6 +93,12 @@ export const PAGE_META: Record<string, PageMeta> = {
     description:
       'Use /view in a desktop note to show a live list from an existing folder and open the original notes from its rows.',
     path: '/features/embed-a-view-in-a-note'
+  },
+  writeADailyJournalEntry: {
+    title: 'Write a daily journal entry — memrynote desktop guide',
+    description:
+      'Open today’s Journal on desktop, write under the date, link a source note, and find the saved entry again.',
+    path: '/features/write-a-daily-journal-entry'
   },
   chartAPropertyOverTime: {
     title: 'Chart a property over time — memrynote desktop guide',
@@ -196,6 +204,7 @@ export const PAGE_META: Record<string, PageMeta> = {
       'memrynote is a private journal app: one Markdown file per day, templates per weekday, On this day, and your tasks beside each entry. Encrypted sync, free locally.',
     path: '/features/journal'
   },
+  ...journalGuideMeta,
   tasks: {
     title: 'Task Manager Built Into Your Notes, Kanban & Due Dates',
     description:
@@ -203,18 +212,7 @@ export const PAGE_META: Record<string, PageMeta> = {
     path: '/features/tasks'
   },
   ...taskGuideMeta,
-  calendar: {
-    title: 'Calendar That Knows Your Tasks & Journal — memrynote',
-    description:
-      'The calendar view that knows your tasks, deadlines, and journal entries. Drag-drop rescheduling, due and start dates, day overviews — all local.',
-    path: '/features/calendar'
-  },
-  scheduleATaskOnTheCalendar: {
-    title: 'Schedule a task on the calendar — memrynote desktop guide',
-    description:
-      'Drag an existing task from Tasks onto the desktop calendar to set its due date and time without creating an event.',
-    path: '/features/schedule-a-task-on-the-calendar'
-  },
+  ...calendarGuideMeta,
   aiAgent: {
     title: 'AI Agent — memrynote (Coming soon)',
     description:

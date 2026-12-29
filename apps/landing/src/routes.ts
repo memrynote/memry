@@ -401,8 +401,50 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/read-your-monthly-journal-heatmap',
+    Component: lazyPage(
+      () => import('@/pages/ReadYourMonthlyJournalHeatmap'),
+      'ReadYourMonthlyJournalHeatmapPage'
+    )
+  },
+  {
     path: '/features/journal',
     Component: lazyPage(() => import('@/pages/Journal'), 'JournalFeaturePage')
+  },
+  {
+    path: '/features/choose-journal-templates-by-weekday',
+    Component: lazyPage(
+      () => import('@/pages/ChooseJournalTemplatesByWeekday'),
+      'ChooseJournalTemplatesByWeekdayPage'
+    )
+  },
+  {
+    path: '/features/write-a-daily-journal-entry',
+    Component: lazyPage(
+      () => import('@/pages/WriteADailyJournalEntry'),
+      'WriteADailyJournalEntryPage'
+    )
+  },
+  {
+    path: '/features/track-habits-with-journal-properties',
+    Component: lazyPage(
+      () => import('@/pages/TrackHabitsWithJournalProperties'),
+      'TrackHabitsWithJournalPropertiesPage'
+    )
+  },
+  {
+    path: '/features/revisit-entries-from-previous-years',
+    Component: lazyPage(
+      () => import('@/pages/RevisitEntriesFromPreviousYears'),
+      'RevisitEntriesFromPreviousYearsPage'
+    )
+  },
+  {
+    path: '/features/move-a-block-to-another-journal-day',
+    Component: lazyPage(
+      () => import('@/pages/MoveABlockToAnotherJournalDay'),
+      'MoveABlockToAnotherJournalDayPage'
+    )
   },
   {
     path: '/features/tasks',
@@ -495,6 +537,14 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   {
     path: '/features/calendar',
     Component: lazyPage(() => import('@/pages/Calendar'), 'CalendarFeaturePage')
+  },
+  {
+    path: '/features/switch-calendar-views',
+    Component: lazyPage(() => import('@/pages/SwitchCalendarViews'), 'SwitchCalendarViewsPage')
+  },
+  {
+    path: '/features/create-a-calendar-event',
+    Component: lazyPage(() => import('@/pages/CreateACalendarEvent'), 'CreateACalendarEventPage')
   },
   {
     path: '/features/schedule-a-task-on-the-calendar',
