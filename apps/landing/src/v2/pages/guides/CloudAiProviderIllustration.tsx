@@ -21,7 +21,7 @@ export function CloudAiProviderIllustration({ frame }: { frame: keyof typeof fra
         <span className="sr-only">{alt}</span>
       </figcaption>
       <div className="cloud-ai-window" aria-hidden="true">
-        <div className="cloud-ai-toolbar">Settings › AI Assistant</div>
+        <div className="cloud-ai-toolbar">Settings › AI &amp; Agents</div>
         <div className="cloud-ai-content">
           <div className="cloud-ai-controls">
             <strong className="cloud-ai-chip">Models</strong>

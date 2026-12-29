@@ -22,7 +22,7 @@ const sections = [
         </p>
         <ol>
           <li>
-            Open <strong>Settings → AI Assistant</strong>. Turn on{' '}
+            Open <strong>Settings → AI &amp; Agents</strong>. Turn on{' '}
             <strong>Enable AI Features</strong> if the tabs are hidden.
           </li>
           <li>
@@ -86,10 +86,10 @@ const sections = [
           note with no private material.
         </p>
         <p>
-          For example, type “Put opening hours at the top of the East Quay Library page” in a sample
-          note. Select the sentence, open <strong>AI</strong> in the formatting toolbar, and choose{' '}
-          <strong>Condense</strong>. A proposed edit confirms the selected model answered that
-          request. Click <strong>Discard</strong> to keep the original.
+          In a sample note, type “East Quay Library is open until 6 on weekdays. On Saturdays, it
+          closes at 2.” Select both sentences and open <strong>AI</strong> in the formatting
+          toolbar. Choose <strong>Summarize</strong>. If a proposed edit appears, the selected model
+          answered the request. Click <strong>Revert</strong> to restore the original text.
         </p>
       </>
     )
