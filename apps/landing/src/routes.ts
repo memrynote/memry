@@ -333,6 +333,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/customize-your-home-dashboard',
+    Component: lazyPage(
+      () => import('@/pages/CustomizeYourHomeDashboard'),
+      'CustomizeYourHomeDashboardPage'
+    )
+  },
+  {
     path: '/features/group-notes-by-property',
     Component: lazyPage(() => import('@/pages/GroupNotesByProperty'), 'GroupNotesByPropertyPage')
   },

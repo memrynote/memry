@@ -434,9 +434,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   {
     id: 'home-dashboard',
     title: 'Home dashboard',
-    description:
-      'Build custom 8-column boards with resizable widgets for tasks, calendar, inbox, journal, projects and charts.',
-    pillar: 'workspace'
+    description: 'Arrange and resize widgets for folders, tasks, and more on your Home board.',
+    pillar: 'workspace',
+    guide: '/features/customize-your-home-dashboard'
   },
 
   // I
