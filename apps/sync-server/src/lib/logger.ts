@@ -5,6 +5,12 @@ interface Logger {
   debug(message: string, context?: Record<string, unknown>): void
 }
 
+let redact = false
+
+export function redactStandaloneLogs() {
+  redact = true
+}
+
 export function createLogger(scope: string): Logger {
   const log = (
     level: string,
@@ -12,7 +18,7 @@ export function createLogger(scope: string): Logger {
     message: string,
     context?: Record<string, unknown>
   ): void => {
-    consoleFn(JSON.stringify({ level, scope, message, ...context }))
+    consoleFn(JSON.stringify(redact ? { level, scope } : { level, scope, message, ...context }))
   }
 
   return {

@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
-import { createAdaptorServer } from '@hono/node-server'
+import { once } from 'node:events'
+import { resolve } from 'node:path'
 import { matchedRoutes } from 'hono/route'
 import { z } from 'zod'
 
@@ -9,10 +10,16 @@ import {
   type SelfHostedIdentity
 } from '@memry/contracts/self-hosted'
 import { getPublicKey } from '../lib/jwt-keys'
+import { redactStandaloneLogs } from '../lib/logger'
+import { createRateLimiter } from '../middleware/rate-limit'
 import { createRouter } from '../routes/router'
 import type { AppContext, Bindings } from '../types'
+import { address, httpServer } from './http'
+import { localRateLimits } from './limits'
+import { openVolume } from './volume'
 
 type Runtime = Pick<Bindings, 'DB' | 'STORAGE' | 'JWT_PUBLIC_KEY'> & {
+  trustedProxy?: string
   identity: SelfHostedIdentity
   consumeRateLimit: NonNullable<AppContext['Variables']['consumeRateLimit']>
 }
@@ -66,7 +73,9 @@ async function compareSecrets(left: string, right: string) {
 export async function createStandaloneServer(origin: string, runtime?: Runtime) {
   const configuredOrigin = SelfHostedOriginSchema.parse(origin)
   const identity = runtime && SelfHostedIdentitySchema.parse(runtime.identity)
+  const consumeRateLimit = runtime?.consumeRateLimit
   if (runtime) {
+    if (typeof consumeRateLimit !== 'function') throw new Error('Missing standalone rate limiter')
     if (identity?.origin !== configuredOrigin) {
       throw new Error('Configured origin does not match instance')
     }
@@ -77,7 +86,18 @@ export async function createStandaloneServer(origin: string, runtime?: Runtime) 
     ])
   }
 
+  const upgrades = createRateLimiter({ keyPrefix: 'upgrade', maxRequests: 15, windowSeconds: 60 })
+  const discovery = createRateLimiter({ keyPrefix: 'instance', maxRequests: 60, windowSeconds: 60 })
   const app = createRouter((router) => {
+    router.use('*', async (c, next) => {
+      c.set('consumeRateLimit', consumeRateLimit)
+      if (runtime && c.req.header('upgrade')) {
+        return upgrades(c, async () => {
+          c.res = await c.notFound()
+        })
+      }
+      return next()
+    })
     router.get('/ready', (c) =>
       runtime ? c.json({ status: 'ready' }) : c.json({ status: 'unavailable' }, 503)
     )
@@ -89,10 +109,9 @@ export async function createStandaloneServer(origin: string, runtime?: Runtime) 
         return c.json({ error: { code: 'INTERNAL_ERROR', message: 'Server not ready' } }, 503)
       }
       c.set('compareSecrets', compareSecrets)
-      c.set('consumeRateLimit', runtime.consumeRateLimit)
       return next()
     })
-    router.get('/auth/instance', (c) => c.json(identity))
+    router.get('/auth/instance', discovery, (c) => c.json(identity))
   })
 
   const env = runtime && {
@@ -102,19 +121,58 @@ export async function createStandaloneServer(origin: string, runtime?: Runtime) 
     ENVIRONMENT: 'standalone',
     SYNC_SOCKET_ITEMS_MAX_BYTES: '0'
   }
-  return createAdaptorServer({
-    overrideGlobalObjects: false,
-    fetch: (request) => app.fetch(request, env)
-  })
+  return httpServer((request) => app.fetch(request, env), runtime?.trustedProxy)
 }
 
-if (import.meta.main) {
-  const port = z
+const config = z.object({
+  MEMRY_SYNC_ORIGIN: SelfHostedOriginSchema,
+  MEMRY_SYNC_DATA_DIR: z.string().min(1),
+  MEMRY_SYNC_TRUSTED_PROXY: z.string().transform(address).optional(),
+  PORT: z
     .string()
     .regex(/^[1-9]\d{0,4}$/)
+    .default('8080')
     .transform(Number)
     .pipe(z.number().max(65535))
-    .parse(process.env.PORT ?? '8080')
-  const server = await createStandaloneServer(process.env.MEMRY_SYNC_ORIGIN ?? '')
-  server.listen(port, '127.0.0.1')
+})
+
+if (import.meta.main) {
+  redactStandaloneLogs()
+  let stage = 'configuration'
+  try {
+    const {
+      MEMRY_SYNC_ORIGIN: origin,
+      MEMRY_SYNC_DATA_DIR: root,
+      MEMRY_SYNC_TRUSTED_PROXY: trustedProxy,
+      PORT: port
+    } = config.parse(process.env)
+    if (trustedProxy === '0.0.0.0' || trustedProxy === '::') throw new Error('Invalid proxy')
+    stage = 'private volume, instance origin or migrations'
+    await using resources = new AsyncDisposableStack()
+    const volume = await openVolume(
+      root,
+      origin,
+      resolve(import.meta.dirname, '../migrations'),
+      resources
+    )
+    stage = 'startup checks'
+    const server = await createStandaloneServer(origin, {
+      ...volume,
+      trustedProxy,
+      consumeRateLimit: localRateLimits(volume.DB)
+    })
+    stage = 'listening port'
+    server.listen(port, '127.0.0.1')
+    await once(server, 'listening')
+    stage = 'shutdown'
+    console.info('Standalone sync ready')
+    await new Promise<void>((stop) => {
+      process.once('SIGTERM', stop)
+      process.once('SIGINT', stop)
+    })
+    await server.shutdown()
+  } catch {
+    console.error('Standalone sync failed. Check ' + stage + '.')
+    process.exitCode = 1
+  }
 }
