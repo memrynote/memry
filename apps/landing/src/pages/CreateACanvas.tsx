@@ -17,7 +17,8 @@ const sections = [
         <ol>
           <li>
             Open your vault in the desktop app. If <strong>Canvases</strong> is missing from the
-            sidebar, turn on <strong>Canvas</strong> in <strong>Settings → Features</strong>.
+            sidebar, open <strong>Settings</strong>. Under <strong>Features</strong>, select{' '}
+            <strong>Modules</strong> and turn on <strong>Canvas</strong>.
           </li>
           <li>
             Expand <strong>Canvases</strong> and hover over its heading. Click the{' '}
