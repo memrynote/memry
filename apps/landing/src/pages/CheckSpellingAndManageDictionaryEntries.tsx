@@ -113,7 +113,7 @@ const sections = [
         <GuideShot
           file="dictionary"
           width={665}
-          height={336}
+          height={329}
           alt="The menu for galão offers replacements and the Add to dictionary action."
         />
         <p>
