@@ -260,6 +260,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   calendarGuides.CONNECT_A_CALDAV_ACCOUNT_GUIDE,
   canvasGuides.CONNECT_CARDS_ON_A_CANVAS_GUIDE,
+  {
+    id: 'convert-obsidian-checkboxes-to-tasks',
+    title: 'Convert Obsidian checkboxes to tasks',
+    description: 'Turn checkboxes in a copy of your Obsidian vault into MemryNote tasks.',
+    pillar: 'privacy',
+    guide: '/features/convert-obsidian-checkboxes-to-tasks'
+  },
   calendarGuides.CREATE_A_CALENDAR_EVENT_GUIDE,
   {
     id: 'create-a-note',

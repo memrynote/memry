@@ -118,6 +118,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/convert-obsidian-checkboxes-to-tasks',
+    Component: lazyPage(
+      () => import('@/pages/ConvertObsidianCheckboxesToTasks'),
+      'ConvertObsidianCheckboxesToTasksPage'
+    )
+  },
+  {
     path: '/features/create-a-note',
     Component: lazyPage(() => import('@/pages/CreateNote'), 'CreateNotePage')
   },
