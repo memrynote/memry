@@ -290,27 +290,29 @@ function resolveTarget(state: EditorState, target: PasteTarget): Selection {
   return TextSelection.between(doc.resolve(anchor), doc.resolve(head))
 }
 
-/** Use the plain clipboard's spacing only when its text matches the rich paragraphs. */
-function paragraphGaps(paragraphs: ProseMirrorNode[], plain: string): number[] {
-  const gaps: number[] = []
+/** HTML can express a gap with paragraphs, <br> tags, or both. Fill missing
+ * breaks from text/plain only if the visible text agrees with the HTML. */
+function restoreBlankLines(nodes: ProseMirrorNode[], plain: string): ProseMirrorNode[] {
+  const result: ProseMirrorNode[] = []
   let offset = 0
-  for (const paragraph of paragraphs) {
-    const text = paragraph.textBetween(0, paragraph.content.size, '', '\n')
-    // An explicit empty paragraph accounts for one break. Leave the rest of
-    // the gap for the next paragraph, which may have no HTML spacer at all.
-    if (!text || text === '\n') {
+  for (const node of nodes) {
+    if (node.type.name === 'hardBreak') {
       if (plain[offset] === '\n') offset++
-      gaps.push(1)
-      continue
+    } else {
+      const previous = result.at(-1)
+      if (previous?.type.name === 'hardBreak') {
+        while (plain[offset] === '\n') {
+          result.push(previous)
+          offset++
+        }
+      }
+      if (!node.isText || !plain.startsWith(node.textContent, offset)) return nodes
+      offset += node.textContent.length
     }
-    const start = offset
-    while (plain[offset] === '\n') offset++
-    if (!plain.startsWith(text, offset)) return []
-    gaps.push(offset - start)
-    offset += text.length
+    result.push(node)
   }
   while (plain[offset] === '\n') offset++
-  return offset === plain.length ? gaps : []
+  return offset === plain.length ? result : nodes
 }
 
 /** A paragraph boundary inside a callout is a line break, not the end of the callout. */
@@ -345,20 +347,15 @@ function pasteCalloutText(
     plain = clipboard?.getData('text/plain') ?? ''
   }
   if (containers.length < 2) return false
-  const paragraphs: ProseMirrorNode[] = []
-  for (const container of containers) {
-    if (container.childCount !== 1 || container.firstChild?.type.name !== 'paragraph') return false
-    paragraphs.push(container.firstChild)
-  }
-
-  const gaps = plain ? paragraphGaps(paragraphs, plain) : []
   const lineBreak = schema.nodes.hardBreak.create()
   const nodes: ProseMirrorNode[] = []
-  for (const [index, paragraph] of paragraphs.entries()) {
+  for (const [index, container] of containers.entries()) {
+    const paragraph = container.firstChild
+    if (container.childCount !== 1 || paragraph?.type.name !== 'paragraph') return false
     if (index > 0) {
+      nodes.push(lineBreak)
       // Markdown consumes one blank line between non-empty paragraphs.
-      const count = gaps[index] || (markdown && paragraph.content.size ? 2 : 1)
-      for (let i = 0; i < count; i++) nodes.push(lineBreak)
+      if (markdown && paragraph.content.size) nodes.push(lineBreak)
     }
     // An empty HTML paragraph can contain a placeholder <br>.
     if (
@@ -381,9 +378,10 @@ function pasteCalloutText(
       nodes.push(node.mark(marks))
     })
   }
+  const content = plain.includes('\n\n') ? restoreBlankLines(nodes, plain) : nodes
   const tr = view.state.tr
     .setSelection(target)
-    .replaceSelection(new Slice(Fragment.from(nodes), 0, 0))
+    .replaceSelection(new Slice(Fragment.from(content), 0, 0))
   view.dispatch(tr.scrollIntoView().setMeta('paste', true).setMeta('uiEvent', 'paste'))
   return true
 }
