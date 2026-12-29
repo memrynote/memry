@@ -340,6 +340,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/bookmark-frequently-used-items',
+    Component: lazyPage(
+      () => import('@/pages/BookmarkFrequentlyUsedItems'),
+      'BookmarkFrequentlyUsedItemsPage'
+    )
+  },
+  {
     path: '/features/group-notes-by-property',
     Component: lazyPage(() => import('@/pages/GroupNotesByProperty'), 'GroupNotesByPropertyPage')
   },

@@ -104,6 +104,12 @@ export const noteGuideMeta = {
       'Add a Folder widget to Home on desktop, move and resize it, and remove widgets without deleting notes.',
     path: '/features/customize-your-home-dashboard'
   },
+  bookmarkFrequentlyUsedItems: {
+    title: 'Bookmark frequently used items — memrynote desktop guide',
+    description:
+      'Bookmark a note from Collections, reopen it from the desktop sidebar, and remove the shortcut without deleting the note.',
+    path: '/features/bookmark-frequently-used-items'
+  },
   groupNotesByProperty: {
     title: 'Group notes by property — memrynote desktop guide',
     description:
