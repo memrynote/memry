@@ -554,6 +554,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/show-dated-notes-on-the-calendar',
+    Component: lazyPage(
+      () => import('@/pages/ShowDatedNotesOnTheCalendar'),
+      'ShowDatedNotesOnTheCalendarPage'
+    )
+  },
+  {
     path: '/features/create-a-project',
     Component: lazyPage(() => import('@/pages/CreateAProject'), 'CreateAProjectPage')
   },
