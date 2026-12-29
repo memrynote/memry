@@ -1,7 +1,13 @@
 /* oxlint-disable typescript/no-explicit-any */
 
 import { blockToNode, type Block, type BlockNoteEditor } from '@blocknote/core'
-import { Fragment, Slice, type Node as ProseMirrorNode, type ResolvedPos } from '@tiptap/pm/model'
+import {
+  DOMParser,
+  Fragment,
+  Slice,
+  type Node as ProseMirrorNode,
+  type ResolvedPos
+} from '@tiptap/pm/model'
 import {
   AllSelection,
   NodeSelection,
@@ -134,7 +140,9 @@ export function pasteWithNoteMarkdown(
         const adopted = await adoptPastedAttachments(html, source, noteId)
         return adopted === null ? null : (target) => pasteHTMLAt(editor, adopted, target)
       })
-    } else if (!pasteCalloutText(editor, editor.prosemirrorState.selection, html)) {
+    } else if (
+      !pasteCalloutText(editor, editor.prosemirrorState.selection, pasted.html, clipboard)
+    ) {
       editor.pasteHTML(html, raw)
     }
   }
@@ -286,28 +294,62 @@ function resolveTarget(state: EditorState, target: PasteTarget): Selection {
 function pasteCalloutText(
   editor: Editor,
   target: Selection,
-  source: Editor['document'] | string
+  source: ProseMirrorNode[] | { html: string; raw: boolean },
+  clipboard?: DataTransfer | null
 ): boolean {
   const { $from, $to } = target
   if ($from.parent.type.name !== 'callout' || !$from.sameParent($to)) return false
 
-  const html = typeof source === 'string'
-  const blocks = html ? editor.tryParseHTMLToBlocks(source) : source
-  if (blocks.length < 2) return false
-
   const view = editor.prosemirrorView
   const { schema } = view.state
+  const markdown = Array.isArray(source)
+  let containers: readonly ProseMirrorNode[]
+  let plain: string[] | undefined
+  if (markdown) {
+    containers = source
+  } else if (source.raw) {
+    // Native slices preserve repeated spaces. The external HTML parser collapses them.
+    const template = document.createElement('template')
+    template.innerHTML = source.html
+    const slice = DOMParser.fromSchema(schema).parseSlice(template.content, {
+      preserveWhitespace: true
+    })
+    const group = slice.content.firstChild
+    if (slice.content.childCount !== 1 || group?.type.name !== 'blockGroup') return false
+    containers = group.content.content
+  } else {
+    containers = editor.tryParseHTMLToBlocks(source.html).map((block) => blockToNode(block, schema))
+    plain = clipboard?.getData('text/plain').replace(/\n$/, '').split(/(\n+)/)
+  }
+  if (containers.length < 2) return false
+  const paragraphs: ProseMirrorNode[] = []
+  for (const container of containers) {
+    if (container.childCount !== 1 || container.firstChild?.type.name !== 'paragraph') return false
+    paragraphs.push(container.firstChild)
+  }
+
+  // Some sources put the blank line only in text/plain. Use its spacing only
+  // when the paragraphs match, and keep the marks from HTML.
+  const gaps =
+    plain?.length === 2 * paragraphs.length - 1 &&
+    paragraphs.every((p, i) => p.textContent === plain[i * 2])
+      ? plain
+      : undefined
   const lineBreak = schema.nodes.hardBreak.create()
   const nodes: ProseMirrorNode[] = []
-  for (const [index, block] of blocks.entries()) {
-    if (block.type !== 'paragraph' || block.children?.length) return false
-    const paragraph = blockToNode(block, schema).firstChild
-    if (!paragraph) return false
-    if (index > 0) nodes.push(lineBreak)
-    // Markdown consumes one blank line between paragraphs. HTML represents it
-    // explicitly as an empty paragraph, sometimes with a placeholder <br>.
-    if (!html && index > 0 && paragraph.content.size) nodes.push(lineBreak)
-    if (html && paragraph.childCount === 1 && paragraph.firstChild?.type === lineBreak.type)
+  for (const [index, paragraph] of paragraphs.entries()) {
+    if (index > 0) {
+      // Markdown consumes one blank line between non-empty paragraphs.
+      const count = gaps?.[index * 2 - 1].length ?? (markdown && paragraph.content.size ? 2 : 1)
+      for (let i = 0; i < count; i++) nodes.push(lineBreak)
+    }
+    // An empty HTML paragraph can contain a placeholder <br>.
+    if (
+      !markdown &&
+      !source.raw &&
+      paragraph.childCount === 1 &&
+      paragraph.firstChild?.type === lineBreak.type
+    )
       continue
     paragraph.forEach((node) => nodes.push(node))
   }
@@ -335,13 +377,13 @@ function pasteCalloutText(
  * do when BlockNote's own paste ends in text.
  */
 function pasteBlocks(editor: Editor, blocks: Block<any, any, any>[], target: Selection): void {
-  if (pasteCalloutText(editor, target, blocks)) return
   const view = editor.prosemirrorView
   const { schema } = view.state
   const tr = view.state.tr.setSelection(target)
   const containers = blocksFor(tr.selection.$from, blocks).map((block) =>
     blockToNode(block, schema)
   )
+  if (pasteCalloutText(editor, target, containers)) return
   const selected = selectedBlock(tr.selection)
   if (selected) {
     const content = Fragment.from(withChildren(containers, childGroup(selected.node)))

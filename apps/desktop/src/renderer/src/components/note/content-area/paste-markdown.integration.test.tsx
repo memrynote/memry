@@ -534,9 +534,13 @@ describe('pasting markdown as plain text', () => {
 })
 
 describe('pasting into a callout', () => {
-  it.each(['plain text', 'HTML', 'copied blocks'])(
+  it.each([
+    ['plain text', '', 'one'],
+    ['HTML', '<p>one</p><p><br></p><p>two</p>', 'one'],
+    ['HTML with implicit spacing', '<p><strong>one</strong></p><p>two</p>', '**one**']
+  ])(
     'keeps the blank line and surrounding text inside the callout for %s',
-    async (source) => {
+    async (_source, html, first) => {
       const editor = mountEditor([
         { type: 'callout', props: { type: 'tip' }, content: 'before  after' },
         { type: 'paragraph', content: 'outside' }
@@ -544,14 +548,7 @@ describe('pasting into a callout', () => {
       placeCaretIn(editor, 'before  after', 'before '.length)
       const before = JSON.stringify(editor.document)
       const clipboard: Record<string, string> = { 'text/plain': 'one\r\n\r\ntwo' }
-      if (source === 'HTML') clipboard['text/html'] = '<p>one</p><p><br></p><p>two</p>'
-      if (source === 'copied blocks') {
-        clipboard['blocknote/html'] = editor.blocksToFullHTML([
-          { type: 'paragraph', content: 'one' },
-          { type: 'paragraph' },
-          { type: 'paragraph', content: 'two' }
-        ])
-      }
+      if (html) clipboard['text/html'] = html
 
       paste(editor, clipboard)
       await settled(editor, before)
@@ -562,9 +559,34 @@ describe('pasting into a callout', () => {
       ]
       expect(outline(editor.document)).toEqual(expected)
       const markdown = await serializeBlocksPreservingBlanks(editor, schemaBlocks(editor.document))
+      expect(markdown).toContain(`before ${first}`)
       expect(outline(await parseMarkdownPreservingBlanks(editor, markdown))).toEqual(expected)
     }
   )
+
+  it('preserves repeated spaces and the empty paragraph in a copied selection', async () => {
+    const editor = mountEditor([
+      { type: 'callout', props: { type: 'tip' } },
+      { type: 'paragraph', content: 'one  two' },
+      { type: 'paragraph' },
+      { type: 'paragraph', content: 'three' }
+    ])
+    editor.setSelection(editor.document[1], editor.document[3])
+    const { prosemirrorView } = editor
+    const { dom } = prosemirrorView.serializeForClipboard(prosemirrorView.state.selection.content())
+    editor.setTextCursorPosition(editor.document[0], 'start')
+    const before = JSON.stringify(editor.document)
+
+    paste(editor, { 'blocknote/html': dom.innerHTML })
+    await settled(editor, before)
+
+    expect(outline(editor.document)).toEqual([
+      ['callout', 'tip: one  two\n\nthree'],
+      ['paragraph', 'one  two'],
+      ['paragraph', ''],
+      ['paragraph', 'three']
+    ])
+  })
 })
 
 describe('pasting markdown around existing blocks', () => {
