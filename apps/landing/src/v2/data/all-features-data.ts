@@ -1,4 +1,5 @@
 import { FIND_NOTE_GUIDES } from './find-note-guides'
+import { NESTED_FOLDERS_GUIDE, ORGANIZE_WITH_TAGS_GUIDE } from './organize-note-guides'
 
 export type FeaturePillarId =
   | 'notes'
@@ -545,14 +546,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // N
-  {
-    id: 'nested-folders-tags',
-    title: 'Nested folders & tags',
-    description:
-      'Organize notes in real folders on disk alongside hierarchical #parent/child tags and custom icons.',
-    pillar: 'notes',
-    guide: '/features/organize-notes-in-nested-folders'
-  },
+  NESTED_FOLDERS_GUIDE,
 
   // O
   {
@@ -577,6 +571,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'inbox',
     tag: 'Whisper'
   },
+
+  ORGANIZE_WITH_TAGS_GUIDE,
 
   // P
   {
