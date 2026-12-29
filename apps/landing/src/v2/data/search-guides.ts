@@ -16,6 +16,14 @@ export const NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE = {
   guide: '/features/narrow-search-results-with-filters'
 } satisfies AllFeatureItem
 
+export const RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE = {
+  id: 'run-a-local-ai-model-with-ollama',
+  title: 'Run a local AI model with Ollama',
+  description: 'Use Ollama on your computer as the inline editing provider in MemryNote desktop.',
+  pillar: 'agent',
+  guide: '/features/run-a-local-ai-model-with-ollama'
+} satisfies AllFeatureItem
+
 export const SEARCH_BY_MEANING_GUIDE = {
   id: 'search-by-meaning',
   title: 'Search by meaning',
