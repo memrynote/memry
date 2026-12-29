@@ -703,6 +703,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   SET_A_DEFAULT_TEMPLATE_FOR_A_FOLDER_GUIDE,
   taskGuides.SET_A_START_DATE_FOR_A_TASK_GUIDE,
   taskGuides.SET_TASK_DATES_GUIDE,
+  taskGuides.SET_UP_A_RECURRING_TASK_GUIDE,
   {
     id: 'split-panes-tabs',
     title: 'Split panes & tabs',
