@@ -84,7 +84,7 @@ export interface CoreRun {
 }
 
 export class CoreDevice {
-  private readonly home = fs.mkdtempSync(path.join(os.tmpdir(), 'memry-core-device-'))
+  private tempHome: string | null = null
   private proxy: http.Server | null = null
   private origin = ''
   private run: { requests: string[]; killAt: KillPoint | null; kill: () => void } | null = null
@@ -96,38 +96,61 @@ export class CoreDevice {
     readonly vaultId = 'default'
   ) {}
 
+  private get home(): string {
+    if (!this.tempHome) throw new Error('CoreDevice is not started')
+    return this.tempHome
+  }
+
   async start(): Promise<void> {
     if (!coreBinaryExists()) {
       throw new Error(`${BINARY} is missing: run ${BUILD_CORE_COMMAND}`)
     }
     const bucket = await this.server.getR2Bucket()
-    this.proxy = http.createServer((req, res) => {
-      this.handle(bucket, req, res).catch((error: unknown) => {
-        res.statusCode = 502
-        res.setHeader('content-type', 'text/plain')
-        res.end(String(error))
+    this.tempHome = fs.mkdtempSync(path.join(os.tmpdir(), 'memry-core-device-'))
+    try {
+      const proxy = http.createServer((req, res) => {
+        this.handle(bucket, req, res).catch((error: unknown) => {
+          res.statusCode = 502
+          res.setHeader('content-type', 'text/plain')
+          res.end(String(error))
+        })
       })
-    })
-    await new Promise<void>((resolve) => this.proxy!.listen(0, '127.0.0.1', resolve))
-    const { port } = this.proxy.address() as AddressInfo
-    this.origin = `http://127.0.0.1:${port}`
+      this.proxy = proxy
+      await new Promise<void>((resolve, reject) => {
+        proxy.once('error', reject)
+        proxy.listen(0, '127.0.0.1', () => {
+          proxy.off('error', reject)
+          resolve()
+        })
+      })
+      const { port } = proxy.address() as AddressInfo
+      this.origin = `http://127.0.0.1:${port}`
 
-    // The CLI's file-backed secure store (`crates/memry-cli/src/session.rs`),
-    // under the profile the CLI derives from the server URL.
-    const secrets = path.join(this.home, '.memry-cli', `127-0-0-1-${port}`, 'secrets')
-    fs.mkdirSync(secrets, { recursive: true, mode: 0o700 })
-    const write = (name: string, value: Uint8Array | string) =>
-      fs.writeFileSync(path.join(secrets, name), value, { mode: 0o600 })
-    write('master-key', this.masterKey)
-    write('device-signing-key', this.identity.signingSecretKey)
-    write('access-token', this.identity.accessToken)
+      // The CLI's file-backed secure store (`crates/memry-cli/src/session.rs`),
+      // under the profile the CLI derives from the server URL.
+      const secrets = path.join(this.home, '.memry-cli', `127-0-0-1-${port}`, 'secrets')
+      fs.mkdirSync(secrets, { recursive: true, mode: 0o700 })
+      const write = (name: string, value: Uint8Array | string) =>
+        fs.writeFileSync(path.join(secrets, name), value, { mode: 0o600 })
+      write('master-key', this.masterKey)
+      write('device-signing-key', this.identity.signingSecretKey)
+      write('access-token', this.identity.accessToken)
+    } catch (error) {
+      await this.stop()
+      throw error
+    }
   }
 
   async stop(): Promise<void> {
-    await new Promise<void>((resolve) =>
-      this.proxy ? this.proxy.close(() => resolve()) : resolve()
-    )
-    fs.rmSync(this.home, { recursive: true, force: true })
+    const proxy = this.proxy
+    if (proxy) {
+      await new Promise<void>((resolve) => proxy.close(() => resolve()))
+      this.proxy = null
+    }
+    if (this.tempHome) {
+      fs.rmSync(this.tempHome, { recursive: true, force: true })
+      this.tempHome = null
+    }
   }
 
   /** A first sync and its body passes; `resume` keeps what a killed run left. */
