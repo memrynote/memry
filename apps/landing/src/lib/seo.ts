@@ -149,6 +149,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Paste a web address as a mention in a memrynote desktop note and hover to check the page title without leaving the note.',
     path: '/features/preview-a-web-link'
   },
+  addCommentsToNote: {
+    title: 'Add comments to a note — memrynote desktop guide',
+    description:
+      'Attach a comment to selected text in a memrynote desktop note, find it again later, and resolve it without changing the note text.',
+    path: '/features/add-comments-to-a-note'
+  },
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',
     description:

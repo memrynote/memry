@@ -107,6 +107,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/add-a-code-block'
   },
   {
+    id: 'add-comments-to-a-note',
+    title: 'Add comments to a note',
+    description:
+      'Leave a question beside specific words in a desktop note, then resolve it when you’re done.',
+    pillar: 'notes',
+    guide: '/features/add-comments-to-a-note'
+  },
+  {
     id: 'agent-chat',
     title: 'Agent Chat',
     description:

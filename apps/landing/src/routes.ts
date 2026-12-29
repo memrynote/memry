@@ -154,6 +154,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/PreviewWebLink'), 'PreviewWebLinkPage')
   },
   {
+    path: '/features/add-comments-to-a-note',
+    Component: lazyPage(() => import('@/pages/AddCommentsToNote'), 'AddCommentsToNotePage')
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },
