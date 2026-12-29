@@ -245,6 +245,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/check-spelling-and-manage-dictionary-entries'
   },
+  taskGuides.CHOOSE_A_DEFAULT_PROJECT_GUIDE,
   {
     id: 'command-line-cli',
     title: 'Command line (CLI)',
@@ -285,6 +286,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/create-and-edit-a-table'
   },
+  taskGuides.CUSTOMIZE_PROJECT_STATUSES_GUIDE,
 
   // D
   {
@@ -617,8 +619,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'projects-hub',
     title: 'Projects hub',
     description:
-      'Keep one project’s tasks, notes, files, events and progress bar together under a single tab.',
-    pillar: 'tasks'
+      'Create a project and keep its tasks, notes, files, events and progress together in one tab.',
+    pillar: 'tasks',
+    guide: '/features/create-a-project'
   },
   {
     id: 'properties',

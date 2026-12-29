@@ -460,6 +460,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/choose-a-default-project',
+    Component: lazyPage(() => import('@/pages/ChooseADefaultProject'), 'ChooseADefaultProjectPage')
+  },
+  {
     path: '/features/group-and-sort-tasks',
     Component: lazyPage(() => import('@/pages/GroupAndSortTasks'), 'GroupAndSortTasksPage')
   },
@@ -475,6 +479,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/customize-project-statuses',
+    Component: lazyPage(
+      () => import('@/pages/CustomizeProjectStatuses'),
+      'CustomizeProjectStatusesPage'
+    )
+  },
+  {
     path: '/features/review-a-project-in-the-project-hub',
     Component: lazyPage(
       () => import('@/pages/ReviewAProjectInTheProjectHub'),
@@ -484,6 +495,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   {
     path: '/features/calendar',
     Component: lazyPage(() => import('@/pages/Calendar'), 'CalendarFeaturePage')
+  },
+  {
+    path: '/features/create-a-project',
+    Component: lazyPage(() => import('@/pages/CreateAProject'), 'CreateAProjectPage')
   },
   {
     path: '/features/ai-agent',

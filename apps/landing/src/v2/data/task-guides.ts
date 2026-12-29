@@ -16,6 +16,14 @@ export const BUILD_AND_SAVE_A_TASK_FILTER_GUIDE: AllFeatureItem = {
   guide: '/features/build-and-save-a-task-filter'
 }
 
+export const CHOOSE_A_DEFAULT_PROJECT_GUIDE: AllFeatureItem = {
+  id: 'choose-a-default-project',
+  title: 'Choose a default project',
+  description: 'Set where new desktop tasks go and pick a different project for a single task.',
+  pillar: 'tasks',
+  guide: '/features/choose-a-default-project'
+}
+
 export const CREATE_A_TASK_INSIDE_A_NOTE_GUIDE: AllFeatureItem = {
   id: 'create-a-task-inside-a-note',
   title: 'Create a task inside a note',
@@ -23,6 +31,14 @@ export const CREATE_A_TASK_INSIDE_A_NOTE_GUIDE: AllFeatureItem = {
     'Use /task in a desktop note to create a task you can track in Tasks and open back to its source note.',
   pillar: 'tasks',
   guide: '/features/create-a-task-inside-a-note'
+}
+
+export const CUSTOMIZE_PROJECT_STATUSES_GUIDE: AllFeatureItem = {
+  id: 'customize-project-statuses',
+  title: 'Customize project statuses',
+  description: 'Add, rename, and reorder the task statuses for one project on desktop.',
+  pillar: 'tasks',
+  guide: '/features/customize-project-statuses'
 }
 
 export const GROUP_AND_SORT_TASKS_GUIDE: AllFeatureItem = {

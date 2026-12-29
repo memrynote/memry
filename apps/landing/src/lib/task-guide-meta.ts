@@ -11,11 +11,23 @@ export const taskGuideMeta = {
       'Combine rules in Tasks on desktop, save them under a name, and reapply the task filter from the toolbar.',
     path: '/features/build-and-save-a-task-filter'
   },
+  chooseADefaultProject: {
+    title: 'Choose a default project — memrynote desktop guide',
+    description:
+      'Choose where new desktop tasks go when no project is selected, and override that choice for a single task.',
+    path: '/features/choose-a-default-project'
+  },
   createATaskInsideANote: {
     title: 'Create a task inside a note — memrynote desktop guide',
     description:
       'Use /task in a desktop note, find the new task in Tasks, and return to the source note from its details.',
     path: '/features/create-a-task-inside-a-note'
+  },
+  customizeProjectStatuses: {
+    title: 'Customize project statuses — memrynote desktop guide',
+    description:
+      'Add a custom task status to a desktop project, choose how it counts toward progress, and assign it to a task.',
+    path: '/features/customize-project-statuses'
   },
   groupAndSortTasks: {
     title: 'Group and sort tasks — memrynote desktop guide',
@@ -58,6 +70,12 @@ export const taskGuideMeta = {
     description:
       'Choose when to start a task in MemryNote on desktop and see it in Today without moving its deadline.',
     path: '/features/set-a-start-date-for-a-task'
+  },
+  createAProject: {
+    title: 'Create a project — memrynote desktop guide',
+    description:
+      'Create a project in the MemryNote desktop sidebar, set its statuses, and add the first task in the project hub.',
+    path: '/features/create-a-project'
   },
   setTaskDatesWithNaturalLanguage: {
     title: 'Set task dates with natural language — memrynote desktop guide',
