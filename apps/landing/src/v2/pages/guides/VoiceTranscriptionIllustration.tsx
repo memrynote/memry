@@ -1,4 +1,3 @@
-import './voice-transcription-illustration.css'
 import { Mic, Play } from 'lucide-react'
 
 const scenes = {
