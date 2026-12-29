@@ -442,10 +442,18 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // I
   {
+    id: 'import-tasks-from-ticktick',
+    title: 'Import tasks from TickTick',
+    description:
+      'Preview a TickTick CSV backup and bring its tasks, lists and subtasks into MemryNote on desktop.',
+    pillar: 'tasks',
+    guide: '/features/import-tasks-from-ticktick'
+  },
+  {
     id: 'importers',
     title: 'Importers',
     description:
-      'Bring vaults from Notion, Obsidian, Apple Notes, Evernote, Bear, Roam, Todoist and TickTick with folders and dates intact.',
+      'Bring notes or tasks from Notion, Obsidian, Apple Notes, Evernote, Bear, Roam, Todoist and TickTick.',
     pillar: 'privacy',
     tag: '17 formats'
   },

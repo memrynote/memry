@@ -574,6 +574,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/GroupAndSortTasks'), 'GroupAndSortTasksPage')
   },
   {
+    path: '/features/import-tasks-from-ticktick',
+    Component: lazyPage(
+      () => import('@/pages/ImportTasksFromTickTick'),
+      'ImportTasksFromTickTickPage'
+    )
+  },
+  {
     path: '/features/set-up-a-recurring-task',
     Component: lazyPage(() => import('@/pages/SetUpARecurringTask'), 'SetUpARecurringTaskPage')
   },
