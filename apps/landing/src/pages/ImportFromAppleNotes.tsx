@@ -50,8 +50,8 @@ const sections = [
       <>
         <ol>
           <li>
-            Open the vault you want to import into. Go to <strong>Settings → Import</strong> and
-            click <strong>Import</strong> next to <strong>Apple Notes</strong>.
+            Open the vault you want to import into. Go to <strong>Settings → Import</strong>. Under{' '}
+            <strong>Note apps</strong>, select <strong>Apple Notes</strong>.
           </li>
           <li>
             Click <strong>Select Apple Notes folder…</strong> and choose the local library folder or
