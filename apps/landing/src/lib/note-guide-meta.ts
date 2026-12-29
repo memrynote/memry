@@ -98,6 +98,12 @@ export const noteGuideMeta = {
       'Open a folder in its own desktop tab, create a saved view, and choose which note properties to show as columns.',
     path: '/features/create-a-folder-view'
   },
+  customizeYourHomeDashboard: {
+    title: 'Customize your home dashboard — memrynote desktop guide',
+    description:
+      'Add a Folder widget to Home on desktop, move and resize it, and remove widgets without deleting notes.',
+    path: '/features/customize-your-home-dashboard'
+  },
   groupNotesByProperty: {
     title: 'Group notes by property — memrynote desktop guide',
     description:
