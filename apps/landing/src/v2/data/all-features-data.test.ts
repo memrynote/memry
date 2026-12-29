@@ -152,6 +152,8 @@ describe('all-features A-Z catalog invariants', () => {
       ['process multiple captures together', '/features/process-multiple-captures-together'],
       ['record a voice memo', '/features/record-a-voice-memo'],
       ['save a social post', '/features/save-a-social-post'],
+      ['sticky quick note', '/features/take-a-quick-note-over-another-app'],
+      ['take a quick note over another app', '/features/take-a-quick-note-over-another-app'],
       ['filter and search the inbox', '/features/filter-and-search-the-inbox'],
       ['reminders & snooze', '/features/snooze-a-capture'],
       ['snooze a capture', '/features/snooze-a-capture']

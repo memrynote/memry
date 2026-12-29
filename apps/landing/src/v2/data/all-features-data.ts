@@ -715,14 +715,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'workspace',
     guide: '/features/manage-and-pin-tabs'
   },
-  {
-    id: 'sticky-quick-note',
-    title: 'Sticky quick note',
-    description:
-      'Summon a floating Sticky over any app to jot a thought and send it to notes, tasks or today’s journal.',
-    pillar: 'inbox',
-    tag: '⇧⌘M'
-  },
+  inboxFeatures.STICKY_QUICK_NOTE_GUIDE,
 
   SUGGEST_TAG_FIELD_VALUES_WITH_AI_GUIDE,
 

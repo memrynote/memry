@@ -35,6 +35,12 @@ export const inboxGuideMeta = {
       'Paste an individual X or Twitter post URL into the MemryNote desktop Inbox and find the saved link under Social.',
     path: '/features/save-a-social-post'
   },
+  takeAQuickNoteOverAnotherApp: {
+    title: 'Take a quick note over another app — memrynote desktop guide',
+    description:
+      'Open Sticky over another app with a desktop shortcut, write a draft, then send it as a note to your vault.',
+    path: '/features/take-a-quick-note-over-another-app'
+  },
   processInboxItem: {
     title: 'Process an inbox item — memrynote desktop guide',
     description:
