@@ -25,8 +25,12 @@ const sections = [
             regular list.
           </li>
           <li>
-            Open <strong>Filter by type</strong> in the toolbar. Select <strong>PDFs</strong> and{' '}
-            <strong>Video</strong>.
+            Open the type filter in the toolbar. Its tooltip reads <strong>Filter by type</strong>{' '}
+            if no types are selected. If any types are already checked, click{' '}
+            <strong>Clear all</strong>.
+          </li>
+          <li>
+            Select <strong>PDFs</strong> and <strong>Video</strong>.
           </li>
         </ol>
         <p>
@@ -42,8 +46,8 @@ const sections = [
           />
         </a>
         <p>
-          To remove one type, select it again. To remove every type filter, open the menu and choose{' '}
-          <strong>Clear all</strong>.
+          To remove a checked type, select it again. If the type is disabled, click{' '}
+          <strong>Clear all</strong> and select the types you still want.
         </p>
       </>
     )
