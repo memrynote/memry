@@ -551,6 +551,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     tag: '(('
   },
   {
+    id: 'preview-a-web-link',
+    title: 'Preview a web link',
+    description: 'Preview a website from a desktop note without opening another browser tab.',
+    pillar: 'notes',
+    guide: '/features/preview-a-web-link'
+  },
+  {
     id: 'projects-hub',
     title: 'Projects hub',
     description:

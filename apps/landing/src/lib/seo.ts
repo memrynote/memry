@@ -143,6 +143,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Turn on spell check in memrynote, correct typos in desktop notes, and learn where your personal dictionary keeps words.',
     path: '/features/check-spelling-and-manage-dictionary-entries'
   },
+  previewWebLink: {
+    title: 'Preview a web link — memrynote desktop guide',
+    description:
+      'Paste a web address as a mention in a memrynote desktop note and hover to check the page title without leaving the note.',
+    path: '/features/preview-a-web-link'
+  },
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',
     description:
