@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 112)
+    assert.equal(ALL_FEATURES.length, 115)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -165,6 +165,12 @@ describe('all-features A-Z catalog invariants', () => {
     })
     assert.equal(projectStatusMatches[0]?.guide, '/features/customize-project-statuses')
 
+    const projectReviewMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'tasks',
+      query: 'review a project'
+    })
+    assert.equal(projectReviewMatches[0]?.guide, '/features/review-a-project-in-the-project-hub')
+
     const taskDateMatches = filterFeatures(ALL_FEATURES, { pillar: 'tasks', query: 'task dates' })
     assert.equal(taskDateMatches[0]?.guide, '/features/set-task-dates-with-natural-language')
 
@@ -189,11 +195,23 @@ describe('all-features A-Z catalog invariants', () => {
     })
     assert.equal(groupAndSortMatches[0]?.guide, '/features/group-and-sort-tasks')
 
+    const defaultProjectMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'tasks',
+      query: 'choose a default project'
+    })
+    assert.equal(defaultProjectMatches[0]?.guide, '/features/choose-a-default-project')
+
     const recurringTaskMatches = filterFeatures(ALL_FEATURES, {
       pillar: 'tasks',
       query: 'recurring task'
     })
     assert.equal(recurringTaskMatches[0]?.guide, '/features/set-up-a-recurring-task')
+
+    const habitGuideMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'journal',
+      query: 'track habits'
+    })
+    assert.equal(habitGuideMatches[0]?.guide, '/features/track-habits-with-journal-properties')
 
     const byShortcut = filterFeatures(ALL_FEATURES, { pillar: 'all', query: '⌘K' })
     assert.deepEqual(

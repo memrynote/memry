@@ -70,6 +70,9 @@ import { FilterAndSearchTheInboxPage } from '@/pages/FilterAndSearchTheInbox'
 import { SnoozeACapturePage } from '@/pages/SnoozeACapture'
 import { ScheduleInboxReviewReminderPage } from '@/pages/ScheduleInboxReviewReminder'
 import { JournalFeaturePage } from '@/pages/Journal'
+import { ChooseJournalTemplatesByWeekdayPage } from '@/pages/ChooseJournalTemplatesByWeekday'
+import { WriteADailyJournalEntryPage } from '@/pages/WriteADailyJournalEntry'
+import { TrackHabitsWithJournalPropertiesPage } from '@/pages/TrackHabitsWithJournalProperties'
 import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAndKanbanViews'
 import { TasksFeaturePage } from '@/pages/Tasks'
 import { ReviewChangesToATaskPage } from '@/pages/ReviewChangesToATask'
@@ -81,9 +84,11 @@ import { CreateATaskInsideANotePage } from '@/pages/CreateATaskInsideANote'
 import { BreakATaskIntoSubtasksPage } from '@/pages/BreakATaskIntoSubtasks'
 import { BuildAndSaveATaskFilterPage } from '@/pages/BuildAndSaveATaskFilter'
 import { GroupAndSortTasksPage } from '@/pages/GroupAndSortTasks'
+import { ChooseADefaultProjectPage } from '@/pages/ChooseADefaultProject'
 import { SetUpARecurringTaskPage } from '@/pages/SetUpARecurringTask'
 import { UpdateMultipleTasksAtOncePage } from '@/pages/UpdateMultipleTasksAtOnce'
 import { CustomizeProjectStatusesPage } from '@/pages/CustomizeProjectStatuses'
+import { ReviewAProjectInTheProjectHubPage } from '@/pages/ReviewAProjectInTheProjectHub'
 import { CalendarFeaturePage } from '@/pages/Calendar'
 import { SwitchCalendarViewsPage } from '@/pages/SwitchCalendarViews'
 import { CreateAProjectPage } from '@/pages/CreateAProject'
@@ -227,6 +232,9 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/snooze-a-capture': () => <SnoozeACapturePage />,
   '/features/schedule-an-inbox-review-reminder': () => <ScheduleInboxReviewReminderPage />,
   '/features/journal': () => <JournalFeaturePage />,
+  '/features/choose-journal-templates-by-weekday': () => <ChooseJournalTemplatesByWeekdayPage />,
+  '/features/write-a-daily-journal-entry': () => <WriteADailyJournalEntryPage />,
+  '/features/track-habits-with-journal-properties': () => <TrackHabitsWithJournalPropertiesPage />,
   '/features/switch-between-list-and-kanban-views': () => <SwitchBetweenListAndKanbanViewsPage />,
   '/features/tasks': () => <TasksFeaturePage />,
   '/features/review-changes-to-a-task': () => <ReviewChangesToATaskPage />,
@@ -238,9 +246,11 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/break-a-task-into-subtasks': () => <BreakATaskIntoSubtasksPage />,
   '/features/build-and-save-a-task-filter': () => <BuildAndSaveATaskFilterPage />,
   '/features/group-and-sort-tasks': () => <GroupAndSortTasksPage />,
+  '/features/choose-a-default-project': () => <ChooseADefaultProjectPage />,
   '/features/set-up-a-recurring-task': () => <SetUpARecurringTaskPage />,
   '/features/update-multiple-tasks-at-once': () => <UpdateMultipleTasksAtOncePage />,
   '/features/customize-project-statuses': () => <CustomizeProjectStatusesPage />,
+  '/features/review-a-project-in-the-project-hub': () => <ReviewAProjectInTheProjectHubPage />,
   '/features/calendar': () => <CalendarFeaturePage />,
   '/features/switch-calendar-views': () => <SwitchCalendarViewsPage />,
   '/features/create-a-project': () => <CreateAProjectPage />,
