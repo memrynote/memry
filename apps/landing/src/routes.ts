@@ -228,6 +228,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/ExportANoteToPdf'), 'ExportANoteToPdfPage')
   },
   {
+    path: '/features/organize-notes-in-nested-folders',
+    Component: lazyPage(
+      () => import('@/pages/OrganizeNotesInNestedFolders'),
+      'OrganizeNotesInNestedFoldersPage'
+    )
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },

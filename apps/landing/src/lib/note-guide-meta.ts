@@ -55,5 +55,11 @@ export const noteGuideMeta = {
     description:
       'Save one MemryNote note as a PDF on Mac, choose the paper size and what to include, and check the file before sharing.',
     path: '/features/export-a-note-to-pdf'
+  },
+  organizeNotesInNestedFolders: {
+    title: 'Organize notes in nested folders — memrynote desktop guide',
+    description:
+      'Create a subfolder in MemryNote on desktop, move an existing note into it, and file new notes there from the start.',
+    path: '/features/organize-notes-in-nested-folders'
   }
 }

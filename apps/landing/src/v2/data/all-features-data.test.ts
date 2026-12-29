@@ -85,6 +85,7 @@ describe('all-features A-Z catalog invariants', () => {
         '/features/export-a-note-as-markdown-with-the-cli'
       ],
       ['Export to PDF & Markdown', '/features/export-a-note-to-pdf'],
+      ['Nested folders & tags', '/features/organize-notes-in-nested-folders'],
       [
         'Read a note at different levels of detail',
         '/features/read-a-note-at-different-levels-of-detail'
