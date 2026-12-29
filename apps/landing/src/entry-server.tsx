@@ -139,6 +139,7 @@ import { ShowDatedNotesOnTheCalendarPage } from '@/pages/ShowDatedNotesOnTheCale
 import { CreateAProjectPage } from '@/pages/CreateAProject'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
 import { StartAnAgentChatPage } from '@/pages/StartAnAgentChat'
+import { ConnectAnExternalClientOverMcpPage } from '@/pages/ConnectAnExternalClientOverMcp'
 import { WebClipperFeaturePage } from '@/pages/WebClipper'
 import { DownloadPage } from '@/pages/Download'
 import { DownloadStartedPage } from '@/pages/DownloadStarted'
@@ -353,6 +354,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/create-a-project': () => <CreateAProjectPage />,
   '/features/ai-agent': () => <AIAgentFeaturePage />,
   '/features/start-an-agent-chat': () => <StartAnAgentChatPage />,
+  '/features/connect-an-external-client-over-mcp': () => <ConnectAnExternalClientOverMcpPage />,
   '/features/web-clipper': () => <WebClipperFeaturePage />,
   '/download': () => <DownloadPage />,
   '/download/thanks': () => <DownloadStartedPage />,
