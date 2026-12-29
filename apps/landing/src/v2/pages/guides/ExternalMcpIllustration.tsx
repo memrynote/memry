@@ -15,7 +15,7 @@ export function ExternalMcpIllustration({ frame }: { frame: 'settings' | 'mappin
       </figcaption>
       <div className="external-mcp-window">
         <div className="external-mcp-toolbar">
-          {settings ? 'Settings → AI Assistant' : 'Harbor Beta · Read-only note check'}
+          {settings ? 'Settings → AI & Agents' : 'Harbor Beta · Read-only note check'}
         </div>
         <div className="external-mcp-content">
           {settings ? (

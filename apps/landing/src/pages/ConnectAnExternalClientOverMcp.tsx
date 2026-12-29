@@ -20,7 +20,7 @@ const sections = [
         </p>
         <ol>
           <li>
-            Open <strong>Settings → AI Assistant</strong>. Turn on{' '}
+            Open <strong>Settings → AI &amp; Agents</strong>. Turn on{' '}
             <strong>Enable AI Features</strong> if the tabs are hidden.
           </li>
           <li>
