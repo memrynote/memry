@@ -157,11 +157,12 @@ function subscribeToViewport(update: () => void) {
 }
 
 function currentSection() {
-  const readingLine = Math.max(96, window.innerHeight * 0.25)
   let current = sections[0].id
   for (const { id } of sections) {
     const section = document.getElementById(id)
-    if (!section || section.getBoundingClientRect().top > readingLine) break
+    if (!section) break
+    const anchorOffset = Number.parseFloat(getComputedStyle(section).scrollMarginBlockStart)
+    if (section.getBoundingClientRect().top > anchorOffset + 1) break
     current = id
   }
   return current
