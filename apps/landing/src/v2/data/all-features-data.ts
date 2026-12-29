@@ -144,6 +144,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/add-comments-to-a-note'
   },
+  ADD_VAULT_ITEMS_TO_A_CANVAS_GUIDE,
   {
     id: 'agent-chat',
     title: 'Agent Chat',
@@ -736,7 +737,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   // U
   taskGuides.UPDATE_MULTIPLE_TASKS_AT_ONCE_GUIDE,
   USE_A_CUSTOM_ICON_GUIDE,
-  ADD_VAULT_ITEMS_TO_A_CANVAS_GUIDE,
   USE_THE_SHAPE_LIBRARY_GUIDE,
   USE_VARIABLES_IN_TEMPLATES_GUIDE,
 
