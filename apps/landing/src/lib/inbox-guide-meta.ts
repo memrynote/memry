@@ -17,6 +17,12 @@ export const inboxGuideMeta = {
       'Record a voice memo in the MemryNote desktop Inbox, then open the saved recording and play it back.',
     path: '/features/record-a-voice-memo'
   },
+  clipAWebPageFromYourBrowser: {
+    title: 'Clip a web page from your browser — memrynote desktop guide',
+    description:
+      'Use the MemryNote Web Clipper to save the readable text of a web page, then find it under Links in your desktop Inbox.',
+    path: '/features/clip-a-web-page-from-your-browser'
+  },
   saveAReadableCopyOfAnArticle: {
     title: 'Save a readable copy of an article — memrynote desktop guide',
     description:

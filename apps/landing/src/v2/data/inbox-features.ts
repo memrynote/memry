@@ -16,6 +16,14 @@ export const CAPTURE_IDEA_GUIDE: AllFeatureItem = {
   guide: '/features/capture-an-idea-in-the-inbox'
 }
 
+export const WEB_CLIPPER_GUIDE: AllFeatureItem = {
+  id: 'web-clipper',
+  title: 'Clip a web page from your browser',
+  description: 'Send readable article text to the desktop Inbox with the Web Clipper extension.',
+  pillar: 'inbox',
+  guide: '/features/clip-a-web-page-from-your-browser'
+}
+
 export const RECORD_A_VOICE_MEMO_GUIDE: AllFeatureItem = {
   id: 'record-a-voice-memo',
   title: 'Record a voice memo',
