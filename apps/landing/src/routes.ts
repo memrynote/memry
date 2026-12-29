@@ -1,4 +1,3 @@
-import { aiGuideRoutes } from '@/lib/ai-guide-routes'
 import { calendarConnectionGuideRoutes } from '@/lib/calendar-connection-guide-routes'
 import { canvasGuideRoutes } from '@/lib/canvas-guide-routes'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
@@ -6,6 +5,7 @@ import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
 import { searchGuideRoutes } from '@/lib/search-guide-routes'
+import { agentFeatureRoutes } from '@/lib/agent-feature-routes'
 import { Home } from '@/pages/Home'
 // Prerender links boot styles before the browser positions deep links to guide sections.
 import '@/v2/pages/guides/guide.css'
@@ -632,7 +632,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/create-a-project',
     Component: lazyPage(() => import('@/pages/CreateAProject'), 'CreateAProjectPage')
   },
-  ...aiGuideRoutes,
+  ...agentFeatureRoutes,
   {
     path: '/features/web-clipper',
     Component: lazyPage(() => import('@/pages/WebClipper'), 'WebClipperFeaturePage')
