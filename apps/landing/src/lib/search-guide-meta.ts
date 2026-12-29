@@ -52,5 +52,11 @@ export const searchGuideMeta = {
     description:
       'Read a named note from a terminal agent through MemryNote’s local MCP connection, then make an optional edit with the separate desktop command line.',
     path: '/features/use-an-agent-from-your-terminal'
+  },
+  connectAnExternalClientOverMcp: {
+    title: 'Connect an external client over MCP — memrynote desktop guide',
+    description:
+      'Connect a trusted client on the same computer to read notes from your open MemryNote desktop vault over MCP.',
+    path: '/features/connect-an-external-client-over-mcp'
   }
 }

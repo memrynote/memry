@@ -1,5 +1,13 @@
 import type { AllFeatureItem } from './all-features-data'
 
+export const CONNECT_A_CLOUD_AI_PROVIDER_GUIDE = {
+  id: 'connect-a-cloud-ai-provider',
+  title: 'Connect a cloud AI provider',
+  description: 'Use OpenAI, Anthropic, or Google Gemini for inline editing on desktop.',
+  pillar: 'agent',
+  guide: '/features/connect-a-cloud-ai-provider'
+} satisfies AllFeatureItem
+
 export const DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE = {
   id: 'download-additional-ocr-languages',
   title: 'Download additional OCR languages',

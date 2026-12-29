@@ -2,6 +2,7 @@ import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import {
+  CONNECT_A_CLOUD_AI_PROVIDER_GUIDE,
   DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
   NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
   SEARCH_BY_MEANING_GUIDE,
@@ -265,13 +266,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   calendarGuides.CONNECT_A_CALDAV_ACCOUNT_GUIDE,
-  {
-    id: 'connect-a-cloud-ai-provider',
-    title: 'Connect a cloud AI provider',
-    description: 'Use OpenAI, Anthropic, or Google Gemini for inline editing on desktop.',
-    pillar: 'agent',
-    guide: '/features/connect-a-cloud-ai-provider'
-  },
+  CONNECT_A_CLOUD_AI_PROVIDER_GUIDE,
   canvasGuides.CONNECT_CARDS_ON_A_CANVAS_GUIDE,
   calendarGuides.CREATE_A_CALENDAR_EVENT_GUIDE,
   {
@@ -545,9 +540,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'localhost-mcp-server',
     title: 'Localhost MCP server',
     description:
-      'Let Cursor, Claude Desktop or Zed read your vault over Model Context Protocol while edits stay gated.',
+      'Connect an external client over MCP for read-only access to notes in your desktop vault.',
     pillar: 'agent',
-    tag: 'Read-only'
+    tag: 'Read-only',
+    guide: '/features/connect-an-external-client-over-mcp'
   },
 
   // M
