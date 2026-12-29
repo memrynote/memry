@@ -58,13 +58,21 @@ const sections = [
     id: 'from-the-vault-picker',
     title: 'If you already have a vault',
     content: (
-      <p>
-        In the vault picker, select <strong>Open folder as vault</strong>. You can also click the
-        current vault name at the top of the sidebar and choose{' '}
-        <strong>Open folder as vault</strong> from that menu. <strong>Create new vault</strong> in
-        the picker (or <strong>Create vault</strong> in the sidebar menu) is for starting a separate
-        folder instead.
-      </p>
+      <>
+        <p>
+          <strong>Opening an Obsidian vault?</strong> To preserve the original, choose{' '}
+          <strong>Create copy</strong> or <strong>Open copy</strong> when offered, not{' '}
+          <strong>Open original</strong>. A vault you’ve opened before may not prompt you. Leave
+          notes in the original vault unopened: opening a note can rewrite Tasks plugin lines.
+        </p>
+        <p>
+          In the vault picker, select <strong>Open folder as vault</strong>. You can also click the
+          current vault name at the top of the sidebar and choose{' '}
+          <strong>Open folder as vault</strong> from that menu. <strong>Create new vault</strong> in
+          the picker (or <strong>Create vault</strong> in the sidebar menu) is for starting a
+          separate folder instead.
+        </p>
+      </>
     )
   },
   {
@@ -72,6 +80,11 @@ const sections = [
     title: 'Find an existing note',
     content: (
       <>
+        <p>
+          <strong>Using Obsidian?</strong> Before opening a note, confirm you’re in the copy if you
+          need to preserve the original. Opening a note in the original can rewrite Tasks plugin
+          lines without an edit, even if MemryNote didn’t show a copy prompt this time.
+        </p>
         <ol>
           <li>
             Check the vault name in the sidebar. Then click its search icon and type the title of a
