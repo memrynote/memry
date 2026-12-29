@@ -26,6 +26,7 @@ import { CheckSpellingAndManageDictionaryEntriesPage } from '@/pages/CheckSpelli
 import { PreviewWebLinkPage } from '@/pages/PreviewWebLink'
 import { AddCommentsToNotePage } from '@/pages/AddCommentsToNote'
 import { AttachFilesToNotePage } from '@/pages/AttachFilesToNote'
+import { ReadPdfInsideNotePage } from '@/pages/ReadPdfInsideNote'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { JournalFeaturePage } from '@/pages/Journal'
@@ -125,6 +126,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/preview-a-web-link': () => <PreviewWebLinkPage />,
   '/features/add-comments-to-a-note': () => <AddCommentsToNotePage />,
   '/features/attach-files-to-a-note': () => <AttachFilesToNotePage />,
+  '/features/read-a-pdf-inside-a-note': () => <ReadPdfInsideNotePage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/journal': () => <JournalFeaturePage />,

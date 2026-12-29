@@ -162,6 +162,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/AttachFilesToNote'), 'AttachFilesToNotePage')
   },
   {
+    path: '/features/read-a-pdf-inside-a-note',
+    Component: lazyPage(() => import('@/pages/ReadPdfInsideNote'), 'ReadPdfInsideNotePage')
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },

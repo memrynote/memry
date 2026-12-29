@@ -161,6 +161,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Attach a PDF to a memrynote desktop note, read it inline, or reuse a file already in your vault without making another copy.',
     path: '/features/attach-files-to-a-note'
   },
+  readPdfInsideNote: {
+    title: 'Read a PDF inside a note — memrynote desktop guide',
+    description:
+      'Show a PDF attachment inside a memrynote desktop note, read it beside your notes, and switch it back to a file link when you need less space.',
+    path: '/features/read-a-pdf-inside-a-note'
+  },
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',
     description:

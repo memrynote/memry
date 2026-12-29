@@ -599,6 +599,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // R
   {
+    id: 'read-a-pdf-inside-a-note',
+    title: 'Read a PDF inside a note',
+    description: 'Show the pages of a PDF attachment inline, or switch back to a file link.',
+    pillar: 'notes',
+    guide: '/features/read-a-pdf-inside-a-note'
+  },
+  {
     id: 'read-only-note-locks',
     title: 'Read-only note locks',
     description:
