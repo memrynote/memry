@@ -1,4 +1,10 @@
 export const searchGuideMeta = {
+  downloadAdditionalOcrLanguages: {
+    title: 'Download additional OCR languages — memrynote desktop guide',
+    description:
+      'Add a text recognition language in desktop Settings, check the download, and search words in scanned PDFs and images.',
+    path: '/features/download-additional-ocr-languages'
+  },
   searchInsidePdfsAndImages: {
     title: 'Search inside PDFs and images — memrynote desktop guide',
     description:
@@ -16,6 +22,12 @@ export const searchGuideMeta = {
     description:
       'Use type, modified date, and tag filters in desktop vault search. Combine filters or clear them without retyping your query.',
     path: '/features/narrow-search-results-with-filters'
+  },
+  searchByMeaning: {
+    title: 'Search by meaning — memrynote desktop guide',
+    description:
+      'Set up local search embeddings in MemryNote and find an indexed note by describing what you remember.',
+    path: '/features/search-by-meaning'
   },
   useAnAgentFromYourTerminal: {
     title: 'Use an agent from your terminal — memrynote desktop guide',

@@ -23,6 +23,17 @@ export const searchGuideRoutes = [
     )
   },
   {
+    path: '/features/download-additional-ocr-languages',
+    Component: lazyPage(
+      () => import('@/pages/DownloadAdditionalOcrLanguages'),
+      'DownloadAdditionalOcrLanguagesPage'
+    )
+  },
+  {
+    path: '/features/search-by-meaning',
+    Component: lazyPage(() => import('@/pages/SearchByMeaning'), 'SearchByMeaningPage')
+  },
+  {
     path: '/features/use-an-agent-from-your-terminal',
     Component: lazyPage(
       () => import('@/pages/UseAnAgentFromYourTerminal'),
