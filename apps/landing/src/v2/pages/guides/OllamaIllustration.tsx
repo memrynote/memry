@@ -3,7 +3,7 @@ import { Check, ChevronDown } from 'lucide-react'
 const frames = {
   provider: {
     description:
-      'In AI Assistant settings, Models is selected. The Inline editing provider menu is open with Ollama (Local) selected.',
+      'In AI & Agents settings, Models is selected. The Inline editing provider menu is open with Ollama (Local) selected.',
     caption: 'Choose Ollama (Local) in Inline editing, not in the Agents tab.'
   },
   connection: {
@@ -25,7 +25,7 @@ export function OllamaIllustration({ frame }: { frame: keyof typeof frames }) {
       </figcaption>
       <div className="ollama-window">
         <div aria-hidden="true">
-          <div className="ollama-chrome">Settings / AI Assistant</div>
+          <div className="ollama-chrome">Settings / AI &amp; Agents</div>
           <div className="ollama-settings">
             <div className="ollama-controls ollama-tabs">
               <strong>Models</strong>
