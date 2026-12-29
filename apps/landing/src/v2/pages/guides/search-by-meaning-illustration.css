@@ -1,0 +1,121 @@
+.meaning-illustration {
+  container-type: inline-size;
+  margin-block: 20px 28px;
+
+  & figcaption {
+    display: grid;
+    gap: 4px;
+    margin-block-end: 10px;
+    color: var(--v2-ink-soft);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  & figcaption strong {
+    color: var(--v2-ink);
+  }
+
+  & .meaning-window {
+    overflow: hidden;
+    border: 1px solid var(--v2-rule-strong);
+    border-radius: 12px;
+    background: var(--v2-paper);
+    font:
+      14px/1.5 system-ui,
+      sans-serif;
+  }
+
+  & svg {
+    flex: none;
+    inline-size: 16px;
+    block-size: 16px;
+    color: var(--v2-badge-warm-accent);
+    stroke-width: 1.75;
+  }
+
+  & :is(.meaning-query, .meaning-bar, .meaning-result, .meaning-note-title) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  & :is(.meaning-query, .meaning-bar) {
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    background: var(--v2-paper-sunk);
+  }
+
+  & .meaning-query {
+    border-block-end: 1px solid var(--v2-rule-strong);
+    font-weight: 600;
+  }
+
+  & .meaning-bar {
+    font-size: 12px;
+  }
+
+  & .meaning-columns + .meaning-bar {
+    border-block-start: 1px solid var(--v2-rule-strong);
+  }
+
+  & .meaning-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  & :is(.meaning-list, .meaning-preview, .meaning-document) {
+    padding: 14px;
+  }
+
+  & .meaning-preview {
+    border-inline-start: 1px solid var(--v2-rule-strong);
+  }
+
+  & :is(.meaning-meta, .meaning-preview p) {
+    color: var(--v2-ink-soft);
+    font-size: 12px;
+  }
+
+  & .meaning-preview p {
+    margin-block-start: 4px;
+  }
+
+  & .meaning-result {
+    padding: 8px 10px;
+    margin-block-start: 4px;
+    border-radius: 6px;
+    background: var(--v2-paper-sunk);
+  }
+
+  & .meaning-result .meaning-meta {
+    margin-inline-start: auto;
+  }
+
+  & .meaning-document {
+    display: grid;
+    gap: 8px;
+    padding: clamp(14px, 4cqi, 28px);
+    border-block-start: 1px solid var(--v2-rule-strong);
+  }
+
+  & .meaning-note-title {
+    margin-block-end: 4px;
+    font-size: 20px;
+    font-weight: 650;
+  }
+
+  & .meaning-fallback {
+    padding-inline-start: 10px;
+    border-inline-start: 2px solid var(--v2-badge-warm-accent);
+  }
+}
+
+@container (max-width: 470px) {
+  .meaning-illustration .meaning-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .meaning-illustration .meaning-preview {
+    display: none;
+  }
+}
