@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 101)
+    assert.equal(ALL_FEATURES.length, 102)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -139,6 +139,7 @@ describe('all-features A-Z catalog invariants', () => {
     for (const [query, path] of [
       ['archive a capture', '/features/archive-a-capture'],
       ['inbox triage', '/features/process-an-inbox-item'],
+      ['inbox review reminder', '/features/schedule-an-inbox-review-reminder'],
       ['process an inbox item', '/features/process-an-inbox-item'],
       ['process multiple captures together', '/features/process-multiple-captures-together'],
       ['filter and search the inbox', '/features/filter-and-search-the-inbox'],

@@ -40,5 +40,11 @@ export const inboxGuideMeta = {
     description:
       'Snooze a desktop Inbox capture until a future time and find it under Upcoming while you wait.',
     path: '/features/snooze-a-capture'
+  },
+  scheduleInboxReviewReminder: {
+    title: 'Schedule an inbox review reminder — memrynote desktop guide',
+    description:
+      'Set a daily time to review pending inbox captures in MemryNote on desktop, and check when the reminder appears.',
+    path: '/features/schedule-an-inbox-review-reminder'
   }
 }

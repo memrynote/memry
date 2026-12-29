@@ -675,13 +675,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
       'Back up a 24-word recovery phrase and rotate encryption keys at any time with zero server access.',
     pillar: 'privacy'
   },
-  {
-    id: 'reminders-snooze',
-    title: 'Reminders & snooze',
-    description: 'Snooze a capture in the desktop Inbox and find its return time under Upcoming.',
-    pillar: 'inbox',
-    guide: '/features/snooze-a-capture'
-  },
+  inboxFeatures.REMINDERS_SNOOZE,
 
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,
@@ -693,6 +687,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'tasks',
     guide: '/features/filter-notes-and-save-a-view'
   },
+  inboxFeatures.SCHEDULE_INBOX_REVIEW_REMINDER_GUIDE,
   {
     id: 'semantic-connections',
     title: 'Semantic connections',
