@@ -17,6 +17,12 @@ export const canvasGuideMeta = {
       'Link a drawn shape on a memrynote desktop canvas to a vault item and open the original from the board.',
     path: '/features/link-a-shape-to-a-vault-item'
   },
+  organizeCardsIntoSections: {
+    title: 'Organize cards into sections — memrynote desktop guide',
+    description:
+      'Draw and name frames on a memrynote desktop canvas, group related cards, and move a section with its cards inside.',
+    path: '/features/organize-cards-into-sections'
+  },
   useTheShapeLibrary: {
     title: 'Use the shape library — memrynote desktop guide',
     description:
