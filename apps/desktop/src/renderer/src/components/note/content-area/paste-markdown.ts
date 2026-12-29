@@ -296,12 +296,20 @@ function paragraphGaps(paragraphs: ProseMirrorNode[], plain: string): number[] {
   let offset = 0
   for (const paragraph of paragraphs) {
     const text = paragraph.textBetween(0, paragraph.content.size, '', '\n')
-    if (!text || !plain.startsWith(text, offset)) return []
-    offset += text.length
-    const end = offset
+    // An explicit empty paragraph accounts for one break. Leave the rest of
+    // the gap for the next paragraph, which may have no HTML spacer at all.
+    if (!text || text === '\n') {
+      if (plain[offset] === '\n') offset++
+      gaps.push(1)
+      continue
+    }
+    const start = offset
     while (plain[offset] === '\n') offset++
-    gaps.push(offset - end)
+    if (!plain.startsWith(text, offset)) return []
+    gaps.push(offset - start)
+    offset += text.length
   }
+  while (plain[offset] === '\n') offset++
   return offset === plain.length ? gaps : []
 }
 
@@ -349,7 +357,7 @@ function pasteCalloutText(
   for (const [index, paragraph] of paragraphs.entries()) {
     if (index > 0) {
       // Markdown consumes one blank line between non-empty paragraphs.
-      const count = gaps[index - 1] || (markdown && paragraph.content.size ? 2 : 1)
+      const count = gaps[index] || (markdown && paragraph.content.size ? 2 : 1)
       for (let i = 0; i < count; i++) nodes.push(lineBreak)
     }
     // An empty HTML paragraph can contain a placeholder <br>.

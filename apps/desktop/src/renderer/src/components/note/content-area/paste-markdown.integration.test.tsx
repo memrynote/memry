@@ -568,13 +568,14 @@ describe('pasting into a callout', () => {
     const editor = mountEditor([{ type: 'callout' }])
     const before = JSON.stringify(editor.document)
     paste(editor, {
-      'text/plain': 'one\ncontinued\n\ntwo',
-      'text/html': '<p>one<br>continued</p><p style="color:red;background-color:yellow">two</p>'
+      'text/plain': 'first\n\none\ncontinued\n\ntwo',
+      'text/html':
+        '<p>first</p><p><br></p><p>one<br>continued</p><p style="color:red;background-color:yellow">two</p>'
     })
     await settled(editor, before)
 
     expect(editor.document[0].content).toEqual([
-      { type: 'text', text: 'one\ncontinued\n\n', styles: {} },
+      { type: 'text', text: 'first\n\none\ncontinued\n\n', styles: {} },
       { type: 'text', text: 'two', styles: { textColor: 'red', backgroundColor: 'yellow' } }
     ])
   })
