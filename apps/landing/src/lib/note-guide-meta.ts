@@ -13,6 +13,12 @@ export const noteGuideMeta = {
       'Open a folder you already use for Markdown notes and find those files in MemryNote without starting a blank vault.',
     path: '/features/open-an-existing-folder-as-a-vault'
   },
+  importFromNotion: {
+    title: 'Import from Notion — memrynote desktop guide',
+    description:
+      'Import a Notion HTML export ZIP on desktop, then find the pages, links, and attachments in your MemryNote vault.',
+    path: '/features/import-from-notion'
+  },
   createNote: {
     title: 'Create a note — memrynote desktop guide',
     description:
