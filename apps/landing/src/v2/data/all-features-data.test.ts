@@ -80,6 +80,7 @@ describe('all-features A-Z catalog invariants', () => {
       ['Portals', '/features/reuse-a-live-block-with-a-portal'],
       ['Read-only note locks', '/features/lock-a-note-against-edits'],
       ['Version history', '/features/restore-an-earlier-version-of-a-note'],
+      ['Export to PDF & Markdown', '/features/export-a-note-to-pdf'],
       [
         'Read a note at different levels of detail',
         '/features/read-a-note-at-different-levels-of-detail'

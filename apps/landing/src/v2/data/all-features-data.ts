@@ -328,8 +328,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'export-pdf-markdown',
     title: 'Export to PDF & Markdown',
     description:
-      'Export any note cleanly to PDF or standard Markdown with zero proprietary lock-in.',
-    pillar: 'notes'
+      'Save a note as a PDF on Mac for sharing or printing, or use the original Markdown file from your vault.',
+    pillar: 'notes',
+    guide: '/features/export-a-note-to-pdf'
   },
 
   // F

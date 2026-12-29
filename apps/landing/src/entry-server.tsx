@@ -36,6 +36,7 @@ import { ViewANoteAsAMindMapPage } from '@/pages/ViewANoteAsAMindMap'
 import { ReuseALiveBlockWithAPortalPage } from '@/pages/ReuseALiveBlockWithAPortal'
 import { LockANoteAgainstEditsPage } from '@/pages/LockANoteAgainstEdits'
 import { RestoreAnEarlierVersionOfANotePage } from '@/pages/RestoreAnEarlierVersionOfANote'
+import { ExportANoteToPdfPage } from '@/pages/ExportANoteToPdf'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { JournalFeaturePage } from '@/pages/Journal'
@@ -147,6 +148,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/reuse-a-live-block-with-a-portal': () => <ReuseALiveBlockWithAPortalPage />,
   '/features/lock-a-note-against-edits': () => <LockANoteAgainstEditsPage />,
   '/features/restore-an-earlier-version-of-a-note': () => <RestoreAnEarlierVersionOfANotePage />,
+  '/features/export-a-note-to-pdf': () => <ExportANoteToPdfPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/journal': () => <JournalFeaturePage />,
