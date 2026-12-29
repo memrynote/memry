@@ -14,9 +14,9 @@ const sections = [
     content: (
       <>
         <p>
-          Maya is reviewing what Harbor riders see after paying. She keeps the North Pier Ferry test
-          in <strong>Checkout review</strong> open beside the confirmed wording in{' '}
-          <strong>Receipt copy</strong> and the other outcomes in <strong>Payment states</strong>.
+          Maya is reviewing what North Pier Ferry riders see after paying. She keeps the test in{' '}
+          <strong>Checkout review</strong> open beside <strong>Payment states</strong> and uses the
+          Oak Bakery example in <strong>Receipt copy</strong> as a wording reference.
         </p>
         <ol>
           <li>Open your vault and a note in the desktop app.</li>
@@ -61,9 +61,12 @@ const sections = [
       <>
         <ol>
           <li>
-            With <strong>Receipt copy</strong> pinned, right-click <strong>Checkout review</strong>{' '}
-            and choose <strong>Close to the Right</strong>. This closes the{' '}
-            <strong>Payment states</strong> tab on its right, leaving the review and receipt open.
+            Right-click <strong>Receipt copy</strong> and choose <strong>Pin Tab</strong> again.
+          </li>
+          <li>
+            Right-click <strong>Checkout review</strong> and choose{' '}
+            <strong>Close to the Right</strong>. This closes the <strong>Payment states</strong> tab
+            on its right, leaving the review and receipt open.
           </li>
           <li>
             In <strong>Settings → General</strong>, leave <strong>Restore tabs on start</strong> on
