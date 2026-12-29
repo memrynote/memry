@@ -1,11 +1,81 @@
 import '@/v2/v2.css'
-import { useSyncExternalStore } from 'react'
+import { useRef, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
 import { PageHead } from '@/components/shared/PageHead'
 import { DOCS_URL } from '@/lib/constants'
 import { V2Footer } from '@/v2/components/V2Footer'
 import { V2Nav } from '@/v2/components/V2Nav'
 import { useV2Theme } from '@/v2/lib/use-v2-theme'
+
+function PhotoCredit() {
+  return (
+    <span className="text-sm">
+      Rossio station cover:{' '}
+      <a href="https://commons.wikimedia.org/wiki/File:Estaci%C3%B3n_de_Rossio%2C_Lisboa%2C_Portugal%2C_2022-07-24%2C_DD_02.jpg">
+        Diego Delso
+      </a>
+      , <a href="https://delso.photo/">delso.photo</a>,{' '}
+      <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> (cropped).
+    </span>
+  )
+}
+
+function GuideCapture({
+  file,
+  width,
+  height,
+  alt
+}: {
+  file: string
+  width: number
+  height: number
+  alt: string
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const src = `/guides/organize-notes-in-nested-folders/${file}.webp`
+
+  return (
+    <figure className="my-6" style={{ maxInlineSize: width }}>
+      <button
+        type="button"
+        aria-label={`View full-size screenshot: ${alt}`}
+        aria-haspopup="dialog"
+        onClick={() => dialog.current?.showModal()}
+        className="block w-full cursor-zoom-in rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4"
+      >
+        <img src={src} width={width} height={height} alt={alt} className="my-0!" />
+      </button>
+      <figcaption className="mt-2">
+        <PhotoCredit />
+      </figcaption>
+      <dialog
+        ref={dialog}
+        aria-label="Full-size screenshot"
+        className="m-auto max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] rounded-xl bg-[var(--v2-sheet)] p-4 text-[var(--v2-ink)] backdrop:bg-black/60"
+      >
+        <form method="dialog" className="mb-3 flex flex-wrap items-center gap-2">
+          <button
+            type="submit"
+            className="rounded-md px-2 py-1 underline focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            Close screenshot
+          </button>
+          <PhotoCredit />
+        </form>
+        <div className="max-h-[calc(100dvh-9rem)] overflow-auto focus-visible:outline-2 focus-visible:outline-offset-2">
+          <img
+            src={src}
+            width={width}
+            height={height}
+            alt={alt}
+            className="m-0! max-w-none p-0!"
+            style={{ inlineSize: width }}
+          />
+        </div>
+      </dialog>
+    </figure>
+  )
+}
 
 const sections = [
   {
@@ -23,17 +93,12 @@ const sections = [
             name in the new row with <strong>Field notes</strong> and press <kbd>Enter</kbd>.
           </li>
         </ol>
-        <a
-          href="/guides/organize-notes-in-nested-folders/new-folder.webp"
-          className="block cursor-zoom-in"
-        >
-          <img
-            src="/guides/organize-notes-in-nested-folders/new-folder.webp"
-            width="1290"
-            height="830"
-            alt="The Lisbon folder’s context menu in Collections shows New Folder below New Note."
-          />
-        </a>
+        <GuideCapture
+          file="new-folder"
+          width={1290}
+          height={830}
+          alt="The Lisbon folder’s context menu in Collections shows New Folder below New Note."
+        />
         <p>
           Look for <strong>Field notes</strong> indented under <strong>Lisbon</strong>. Use the
           parent folder’s menu, not the Collections header, to choose exactly where the subfolder
@@ -57,17 +122,12 @@ const sections = [
             the matching folder row to move the note.
           </li>
         </ol>
-        <a
-          href="/guides/organize-notes-in-nested-folders/move-picker.webp"
-          className="block max-w-[526px] cursor-zoom-in"
-        >
-          <img
-            src="/guides/organize-notes-in-nested-folders/move-picker.webp"
-            width="526"
-            height="555"
-            alt="The move picker for Sintra in the rain shows Lisbon/Field notes as the destination."
-          />
-        </a>
+        <GuideCapture
+          file="move-picker"
+          width={526}
+          height={555}
+          alt="The move picker for Sintra in the rain shows Lisbon/Field notes as the destination."
+        />
         <p>
           Use the full path when several folders share a name. Check <strong>Field notes</strong> in
           the sidebar, expanding it if needed. <strong>Sintra in the rain</strong> is now inside it.{' '}
@@ -91,17 +151,12 @@ const sections = [
             Link to <strong>Sintra in the rain</strong> for the longer plan.
           </li>
         </ol>
-        <a
-          href="/guides/organize-notes-in-nested-folders/new-note.webp"
-          className="block cursor-zoom-in"
-        >
-          <img
-            src="/guides/organize-notes-in-nested-folders/new-note.webp"
-            width="1290"
-            height="850"
-            alt="The Field notes folder’s context menu shows New Note under the Lisbon branch."
-          />
-        </a>
+        <GuideCapture
+          file="new-note"
+          width={1290}
+          height={850}
+          alt="The Field notes folder’s context menu shows New Note under the Lisbon branch."
+        />
         <p>
           Starting from the folder’s menu files the note there from the start. There’s no separate
           move.
@@ -119,27 +174,15 @@ const sections = [
           <strong>More actions (⋯)</strong>, then <strong>Reveal in navigation</strong>. The sidebar
           opens the folder path and highlights the note.
         </p>
-        <a
-          href="/guides/organize-notes-in-nested-folders/folder-tree.webp"
-          className="block cursor-zoom-in"
-        >
-          <img
-            src="/guides/organize-notes-in-nested-folders/folder-tree.webp"
-            width="1280"
-            height="640"
-            alt="The Lisbon branch shows Lisbon Itinerary at the parent level and both Sintra notes inside Field notes. The open route card links to Sintra in the rain."
-          />
-        </a>
+        <GuideCapture
+          file="folder-tree"
+          width={1280}
+          height={640}
+          alt="The Lisbon branch shows Lisbon Itinerary at the parent level and both Sintra notes inside Field notes. The open route card links to Sintra in the rain."
+        />
         <p>
           Collapse <strong>Field notes</strong> when you only need the itinerary. The trip overview
           stays visible under <strong>Lisbon</strong> without the two route notes in the way.
-        </p>
-        <p className="mt-3 text-sm">
-          Cover photo in the screenshots:{' '}
-          <a href="https://commons.wikimedia.org/wiki/File:Estaci%C3%B3n_de_Rossio%2C_Lisboa%2C_Portugal%2C_2022-07-24%2C_DD_02.jpg">
-            Rossio station by Diego Delso
-          </a>
-          , <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> (cropped).
         </p>
       </>
     )
