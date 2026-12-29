@@ -11,6 +11,7 @@ import {
   BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
   OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE
 } from './vault-guides'
+import { NAVIGATE_WITH_KEYBOARD_HINTS_GUIDE } from './workspace-guides'
 import * as inboxFeatures from './inbox-features'
 import {
   ADD_DAILY_READWISE_HIGHLIGHTS_TO_YOUR_JOURNAL_GUIDE,
@@ -538,9 +539,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'localhost-mcp-server',
     title: 'Localhost MCP server',
     description:
-      'Let Cursor, Claude Desktop or Zed read your vault over Model Context Protocol while edits stay gated.',
+      'Connect an external client over MCP for read-only access to notes in your desktop vault.',
     pillar: 'agent',
-    tag: 'Read-only'
+    tag: 'Read-only',
+    guide: '/features/connect-an-external-client-over-mcp'
   },
 
   // M
@@ -565,13 +567,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // N
   NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
-  {
-    id: 'navigate-with-keyboard-hints',
-    title: 'Navigate with keyboard hints',
-    description: 'Show letter badges on desktop controls and type a code to switch tabs.',
-    pillar: 'workspace',
-    guide: '/features/navigate-with-keyboard-hints'
-  },
+  NAVIGATE_WITH_KEYBOARD_HINTS_GUIDE,
   NESTED_FOLDERS_GUIDE,
 
   // O
