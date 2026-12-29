@@ -80,6 +80,7 @@ import { CreateATaskInsideANotePage } from '@/pages/CreateATaskInsideANote'
 import { BreakATaskIntoSubtasksPage } from '@/pages/BreakATaskIntoSubtasks'
 import { BuildAndSaveATaskFilterPage } from '@/pages/BuildAndSaveATaskFilter'
 import { SetUpARecurringTaskPage } from '@/pages/SetUpARecurringTask'
+import { UpdateMultipleTasksAtOncePage } from '@/pages/UpdateMultipleTasksAtOnce'
 import { CalendarFeaturePage } from '@/pages/Calendar'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
 import { WebClipperFeaturePage } from '@/pages/WebClipper'
@@ -231,6 +232,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/break-a-task-into-subtasks': () => <BreakATaskIntoSubtasksPage />,
   '/features/build-and-save-a-task-filter': () => <BuildAndSaveATaskFilterPage />,
   '/features/set-up-a-recurring-task': () => <SetUpARecurringTaskPage />,
+  '/features/update-multiple-tasks-at-once': () => <UpdateMultipleTasksAtOncePage />,
   '/features/calendar': () => <CalendarFeaturePage />,
   '/features/ai-agent': () => <AIAgentFeaturePage />,
   '/features/web-clipper': () => <WebClipperFeaturePage />,

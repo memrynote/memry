@@ -65,3 +65,11 @@ export const SET_UP_A_RECURRING_TASK_GUIDE: AllFeatureItem = {
   pillar: 'tasks',
   guide: '/features/set-up-a-recurring-task'
 }
+
+export const UPDATE_MULTIPLE_TASKS_AT_ONCE_GUIDE: AllFeatureItem = {
+  id: 'bulk-actions',
+  title: 'Update multiple tasks at once',
+  description: 'Use bulk actions in desktop Tasks to set one due date for several tasks.',
+  pillar: 'tasks',
+  guide: '/features/update-multiple-tasks-at-once'
+}
