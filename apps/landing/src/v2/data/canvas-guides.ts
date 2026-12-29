@@ -40,6 +40,14 @@ export const ORGANIZE_CARDS_INTO_SECTIONS_GUIDE: AllFeatureItem = {
   guide: '/features/organize-cards-into-sections'
 }
 
+export const ORGANIZE_CANVASES_IN_FOLDERS_GUIDE: AllFeatureItem = {
+  id: 'organize-canvases-in-folders',
+  title: 'Organize canvases in folders',
+  description: 'Create a sidebar folder and move an existing desktop canvas into it.',
+  pillar: 'canvas',
+  guide: '/features/organize-canvases-in-folders'
+}
+
 export const USE_THE_SHAPE_LIBRARY_GUIDE: AllFeatureItem = {
   id: 'use-the-shape-library',
   title: 'Use the shape library',

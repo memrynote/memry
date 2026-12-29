@@ -578,6 +578,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   canvasGuides.ORGANIZE_CARDS_INTO_SECTIONS_GUIDE,
+  canvasGuides.ORGANIZE_CANVASES_IN_FOLDERS_GUIDE,
   ORGANIZE_WITH_TAGS_GUIDE,
 
   // P

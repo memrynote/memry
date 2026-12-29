@@ -495,6 +495,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/organize-canvases-in-folders',
+    Component: lazyPage(
+      () => import('@/pages/OrganizeCanvasesInFolders'),
+      'OrganizeCanvasesInFoldersPage'
+    )
+  },
+  {
     path: '/features/link-a-shape-to-a-vault-item',
     Component: lazyPage(
       () => import('@/pages/LinkAShapeToAVaultItem'),

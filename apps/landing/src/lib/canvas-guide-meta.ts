@@ -23,6 +23,12 @@ export const canvasGuideMeta = {
       'Draw and name frames on a memrynote desktop canvas, group related cards, and move a section with its cards inside.',
     path: '/features/organize-cards-into-sections'
   },
+  organizeCanvasesInFolders: {
+    title: 'Organize canvases in folders — memrynote desktop guide',
+    description:
+      'Create a folder in the memrynote desktop sidebar and move an existing canvas into it.',
+    path: '/features/organize-canvases-in-folders'
+  },
   useTheShapeLibrary: {
     title: 'Use the shape library — memrynote desktop guide',
     description:
