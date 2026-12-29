@@ -1,10 +1,12 @@
 import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
+import { IMPORT_FROM_APPLE_NOTES_GUIDE } from './import-guides'
 import {
   DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
   NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
-  SEARCH_BY_MEANING_GUIDE
+  SEARCH_BY_MEANING_GUIDE,
+  USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE
 } from './search-guides'
 import {
   BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
@@ -447,15 +449,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // I
-  {
-    id: 'import-from-apple-notes',
-    title: 'Import from Apple Notes',
-    description:
-      'Bring selected folders from a local Apple Notes library (NoteStore.sqlite) into MemryNote on macOS.',
-    pillar: 'privacy',
-    tag: 'macOS',
-    guide: '/features/import-from-apple-notes'
-  },
+  IMPORT_FROM_APPLE_NOTES_GUIDE,
   {
     id: 'importers',
     title: 'Importers',
@@ -744,6 +738,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   // U
   taskGuides.UPDATE_MULTIPLE_TASKS_AT_ONCE_GUIDE,
   USE_A_CUSTOM_ICON_GUIDE,
+  USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE,
   canvasGuides.USE_THE_SHAPE_LIBRARY_GUIDE,
   USE_VARIABLES_IN_TEMPLATES_GUIDE,
 
