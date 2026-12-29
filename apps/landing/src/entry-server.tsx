@@ -87,6 +87,7 @@ import { ConnectCardsOnACanvasPage } from '@/pages/ConnectCardsOnACanvas'
 import { LinkAShapeToAVaultItemPage } from '@/pages/LinkAShapeToAVaultItem'
 import { OrganizeCardsIntoSectionsPage } from '@/pages/OrganizeCardsIntoSections'
 import { OrganizeCanvasesInFoldersPage } from '@/pages/OrganizeCanvasesInFolders'
+import { TurnAMindMapIntoACanvasPage } from '@/pages/TurnAMindMapIntoACanvas'
 import { UseTheShapeLibraryPage } from '@/pages/UseTheShapeLibrary'
 import { LinkATaskToACanvasPage } from '@/pages/LinkATaskToACanvas'
 import { LinkTaskToNotePage } from '@/pages/LinkTaskToNote'
@@ -264,6 +265,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/link-a-shape-to-a-vault-item': () => <LinkAShapeToAVaultItemPage />,
   '/features/organize-cards-into-sections': () => <OrganizeCardsIntoSectionsPage />,
   '/features/organize-canvases-in-folders': () => <OrganizeCanvasesInFoldersPage />,
+  '/features/turn-a-mind-map-into-a-canvas': () => <TurnAMindMapIntoACanvasPage />,
   '/features/use-the-shape-library': () => <UseTheShapeLibraryPage />,
   '/features/link-a-task-to-a-canvas': () => <LinkATaskToACanvasPage />,
   '/features/link-a-task-to-a-note': () => <LinkTaskToNotePage />,

@@ -531,14 +531,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // M
-  {
-    id: 'mind-map-view',
-    title: 'Mind map view',
-    description:
-      'View a note as a mind map on desktop, jump to a section, or save an editable canvas snapshot.',
-    pillar: 'notes',
-    guide: '/features/view-a-note-as-a-mind-map'
-  },
+  canvasGuides.MIND_MAP_VIEW_GUIDE,
   MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
   {
     id: 'move-blocks-within-a-note',
@@ -732,6 +725,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   taskGuides.TASK_NOTE_LINKING_GUIDE,
   TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE,
 
+  canvasGuides.TURN_A_MIND_MAP_INTO_A_CANVAS_GUIDE,
   TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE,
 
   // U

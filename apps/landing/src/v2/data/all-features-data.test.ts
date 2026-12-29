@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 126)
+    assert.equal(ALL_FEATURES.length, 127)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -260,7 +260,8 @@ describe('all-features A-Z catalog invariants', () => {
       ['connect cards', '/features/connect-cards-on-a-canvas'],
       ['link a shape', '/features/link-a-shape-to-a-vault-item'],
       ['organize cards', '/features/organize-cards-into-sections'],
-      ['organize canvases', '/features/organize-canvases-in-folders']
+      ['organize canvases', '/features/organize-canvases-in-folders'],
+      ['turn a mind map', '/features/turn-a-mind-map-into-a-canvas']
     ]) {
       const matches = filterFeatures(ALL_FEATURES, { pillar: 'canvas', query })
       assert.equal(matches[0]?.guide, path)
