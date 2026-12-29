@@ -174,6 +174,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/arrange-blocks-in-columns'
   },
+  canvasGuides.ARRANGE_CARDS_BY_PROPERTY_GUIDE,
   {
     id: 'attach-files-to-a-note',
     title: 'Attach files to a note',
