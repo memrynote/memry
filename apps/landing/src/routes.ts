@@ -543,6 +543,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/SwitchCalendarViews'), 'SwitchCalendarViewsPage')
   },
   {
+    path: '/features/create-a-calendar-event',
+    Component: lazyPage(() => import('@/pages/CreateACalendarEvent'), 'CreateACalendarEventPage')
+  },
+  {
     path: '/features/create-a-project',
     Component: lazyPage(() => import('@/pages/CreateAProject'), 'CreateAProjectPage')
   },

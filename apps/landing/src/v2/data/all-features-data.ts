@@ -1,3 +1,4 @@
+import { CREATE_A_CALENDAR_EVENT_GUIDE } from './calendar-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import * as inboxFeatures from './inbox-features'
 import {
@@ -263,6 +264,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     tag: '⌘P'
   },
 
+  CREATE_A_CALENDAR_EVENT_GUIDE,
   {
     id: 'create-a-note',
     title: 'Create a note',
