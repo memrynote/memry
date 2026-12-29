@@ -110,6 +110,11 @@ export const noteGuideMeta = {
       'Select notes in a desktop folder table, check which rows are selected, and add the same tag to those notes at once.',
     path: '/features/edit-multiple-notes-at-once'
   },
+  createANoteTemplate: {
+    title: 'Create a note template — memrynote desktop guide',
+    description: 'Save a reusable layout for desktop notes, then try it in a blank note.',
+    path: '/features/create-a-note-template'
+  },
   defineFieldsForATag: {
     title: 'Define fields for a tag — memrynote desktop guide',
     description:

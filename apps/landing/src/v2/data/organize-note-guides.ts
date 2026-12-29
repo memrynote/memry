@@ -9,6 +9,14 @@ export const BROWSE_NOTES_IN_A_GALLERY_GUIDE = {
   guide: '/features/browse-notes-in-a-gallery'
 } satisfies AllFeatureItem
 
+export const CREATE_A_NOTE_TEMPLATE_GUIDE = {
+  id: 'create-a-note-template',
+  title: 'Create a note template',
+  description: 'Save a reusable layout for desktop notes, then try it in a blank note.',
+  pillar: 'notes',
+  guide: '/features/create-a-note-template'
+} satisfies AllFeatureItem
+
 export const EDIT_MULTIPLE_NOTES_AT_ONCE_GUIDE = {
   id: 'edit-multiple-notes-at-once',
   title: 'Edit multiple notes at once',
