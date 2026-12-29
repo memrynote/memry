@@ -1,6 +1,12 @@
 import { findTextInTheCurrentNoteMeta } from './find-text-in-the-current-note-meta'
 
 export const noteGuideMeta = {
+  importFromRaindrop: {
+    title: 'Import from Raindrop — memrynote desktop guide',
+    description:
+      'Preview a Raindrop CSV export and find your bookmarks as tagged links in the MemryNote Inbox.',
+    path: '/features/import-from-raindrop'
+  },
   createLocalMarkdownVault: {
     title: 'Create a local Markdown vault — memrynote desktop guide',
     description:

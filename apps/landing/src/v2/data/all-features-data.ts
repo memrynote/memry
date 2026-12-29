@@ -442,6 +442,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // I
   {
+    id: 'import-from-raindrop',
+    title: 'Import from Raindrop',
+    description: 'Preview a Raindrop CSV export and bring its bookmarks into the Inbox as links.',
+    pillar: 'inbox',
+    guide: '/features/import-from-raindrop'
+  },
+  {
     id: 'importers',
     title: 'Importers',
     description:

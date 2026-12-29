@@ -444,6 +444,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   },
   ...inboxFilingGuideRoutes,
   {
+    path: '/features/import-from-raindrop',
+    Component: lazyPage(() => import('@/pages/ImportFromRaindrop'), 'ImportFromRaindropPage')
+  },
+  {
     path: '/features/filter-and-search-the-inbox',
     Component: lazyPage(
       () => import('@/pages/FilterAndSearchTheInbox'),
