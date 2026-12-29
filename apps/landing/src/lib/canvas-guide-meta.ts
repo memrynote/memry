@@ -11,11 +11,23 @@ export const canvasGuideMeta = {
       'Draw an arrow between cards on a memrynote desktop canvas and keep the connection when you move a card.',
     path: '/features/connect-cards-on-a-canvas'
   },
+  groupCardsBySimilarity: {
+    title: 'Group cards by similarity — memrynote desktop guide',
+    description:
+      'Suggest groups for note cards on a desktop canvas using local embeddings, then create frames for the groups you choose.',
+    path: '/features/group-cards-by-similarity'
+  },
   linkAShapeToAVaultItem: {
     title: 'Link a shape to a vault item — memrynote desktop guide',
     description:
       'Link a drawn shape on a memrynote desktop canvas to a vault item and open the original from the board.',
     path: '/features/link-a-shape-to-a-vault-item'
+  },
+  arrangeCardsByProperty: {
+    title: 'Arrange cards by property — memrynote desktop guide',
+    description:
+      'Use Lay out by property to sort note cards into sections by their existing property values on a desktop canvas.',
+    path: '/features/arrange-cards-by-property'
   },
   organizeCardsIntoSections: {
     title: 'Organize cards into sections — memrynote desktop guide',
