@@ -441,6 +441,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // I
   {
+    id: 'import-from-html',
+    title: 'Import from HTML',
+    description:
+      'Turn local HTML pages into notes with copied images and links between imported pages.',
+    pillar: 'privacy',
+    guide: '/features/import-from-html'
+  },
+  {
     id: 'importers',
     title: 'Importers',
     description:

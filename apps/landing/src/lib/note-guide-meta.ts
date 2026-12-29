@@ -74,6 +74,12 @@ export const noteGuideMeta = {
       'Save one MemryNote note as a PDF on Mac, choose the paper size and what to include, and check the file before sharing.',
     path: '/features/export-a-note-to-pdf'
   },
+  importFromHtml: {
+    title: 'Import from HTML — memrynote desktop guide',
+    description:
+      'Turn local HTML files into editable desktop notes and find their copied images and converted note links.',
+    path: '/features/import-from-html'
+  },
   organizeNotesInNestedFolders: {
     title: 'Organize notes in nested folders — memrynote desktop guide',
     description:
