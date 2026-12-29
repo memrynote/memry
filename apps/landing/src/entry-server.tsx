@@ -47,6 +47,7 @@ import { FindUnlinkedMentionsPage } from '@/pages/FindUnlinkedMentions'
 import { ExploreYourNotesInGraphViewPage } from '@/pages/ExploreYourNotesInGraphView'
 import { FindAndRepairBrokenLinksPage } from '@/pages/FindAndRepairBrokenLinks'
 import { AddPropertiesToANotePage } from '@/pages/AddPropertiesToANote'
+import { DefineFieldsForATagPage } from '@/pages/DefineFieldsForATag'
 import { OrganizeNotesWithTagsPage } from '@/pages/OrganizeNotesWithTags'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
@@ -171,6 +172,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/find-and-repair-broken-links': () => <FindAndRepairBrokenLinksPage />,
   '/features/organize-notes-with-tags': () => <OrganizeNotesWithTagsPage />,
   '/features/add-properties-to-a-note': () => <AddPropertiesToANotePage />,
+  '/features/define-fields-for-a-tag': () => <DefineFieldsForATagPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/journal': () => <JournalFeaturePage />,

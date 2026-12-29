@@ -74,6 +74,12 @@ export const noteGuideMeta = {
       'Add a typed field such as a copy count to a MemryNote desktop note, or reuse a property and its choices from your vault.',
     path: '/features/add-properties-to-a-note'
   },
+  defineFieldsForATag: {
+    title: 'Define fields for a tag — memrynote desktop guide',
+    description:
+      'Define a typed field once for a tag in MemryNote on desktop, then enter a separate value on each tagged note.',
+    path: '/features/define-fields-for-a-tag'
+  },
   linkTwoNotes: {
     title: 'Link two notes — memrynote desktop guide',
     description:
