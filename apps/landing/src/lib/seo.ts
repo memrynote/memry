@@ -155,6 +155,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Attach a comment to selected text in a memrynote desktop note, find it again later, and resolve it without changing the note text.',
     path: '/features/add-comments-to-a-note'
   },
+  attachFilesToNote: {
+    title: 'Attach files to a note — memrynote desktop guide',
+    description:
+      'Attach a PDF to a memrynote desktop note, read it inline, or reuse a file already in your vault without making another copy.',
+    path: '/features/attach-files-to-a-note'
+  },
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',
     description:
