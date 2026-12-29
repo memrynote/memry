@@ -9,6 +9,15 @@ export const BROWSE_NOTES_IN_A_GALLERY_GUIDE = {
   guide: '/features/browse-notes-in-a-gallery'
 } satisfies AllFeatureItem
 
+export const FOLDER_VIEWS_GUIDE = {
+  id: 'folder-views',
+  title: 'Folder views',
+  description:
+    'Turn any folder or tag into a sortable, filterable table, list, gallery or chart over note properties.',
+  pillar: 'notes',
+  guide: '/features/create-a-folder-view'
+} satisfies AllFeatureItem
+
 export const NESTED_FOLDERS_GUIDE = {
   id: 'nested-folders-tags',
   title: 'Nested folders & tags',
@@ -25,4 +34,13 @@ export const ORGANIZE_WITH_TAGS_GUIDE = {
     'Find desktop notes that share a tag across folders, then narrow the results with a second tag.',
   pillar: 'notes',
   guide: '/features/organize-notes-with-tags'
+} satisfies AllFeatureItem
+
+export const VISUALIZE_A_FOLDER_AS_A_CHART_GUIDE = {
+  id: 'visualize-a-folder-as-a-chart',
+  title: 'Visualize a folder as a chart',
+  description:
+    'Switch a desktop folder to Chart and plot a note property across the current filtered view.',
+  pillar: 'notes',
+  guide: '/features/visualize-a-folder-as-a-chart'
 } satisfies AllFeatureItem

@@ -98,6 +98,12 @@ export const noteGuideMeta = {
       'Switch a desktop folder to Gallery, find notes by cover, title, or tag, and open a note from its card.',
     path: '/features/browse-notes-in-a-gallery'
   },
+  visualizeAFolderAsAChart: {
+    title: 'Visualize a folder as a chart — memrynote desktop guide',
+    description:
+      'Switch a desktop folder to Chart, plot a note property across the filtered view, and read the result by date.',
+    path: '/features/visualize-a-folder-as-a-chart'
+  },
   defineFieldsForATag: {
     title: 'Define fields for a tag — memrynote desktop guide',
     description:
