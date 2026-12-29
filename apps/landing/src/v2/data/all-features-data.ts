@@ -1,7 +1,10 @@
+import * as calendarGuides from './calendar-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import * as inboxFeatures from './inbox-features'
 import {
   JOURNAL_TEMPLATES_GUIDE,
+  MONTHLY_JOURNAL_HEATMAP_GUIDE,
+  MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
   TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE
 } from './journal-guides'
 import {
@@ -112,13 +115,7 @@ export const FEATURE_PILLAR_BY_ID: Readonly<Record<FeaturePillarId, FeaturePilla
 
 export const ALL_FEATURES: readonly AllFeatureItem[] = [
   // A
-  {
-    id: 'activity-heatmap',
-    title: 'Activity heatmap',
-    description:
-      'Visualize your daily journal habit across the year with a calm contribution grid.',
-    pillar: 'journal'
-  },
+  MONTHLY_JOURNAL_HEATMAP_GUIDE,
   {
     id: 'add-a-code-block',
     title: 'Add a code block',
@@ -221,8 +218,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'calendar-views',
     title: 'Calendar views',
     description:
-      'Switch between day, week, month and year views with scheduled tasks right beside events.',
-    pillar: 'calendar'
+      'Switch between Day, Week, Month, Year, and Timeline to see appointments, deadlines, and scheduled work.',
+    pillar: 'calendar',
+    guide: '/features/switch-calendar-views'
   },
   {
     id: 'canvas-boards',
@@ -266,6 +264,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     tag: '⌘P'
   },
 
+  calendarGuides.CREATE_A_CALENDAR_EVENT_GUIDE,
   {
     id: 'create-a-note',
     title: 'Create a note',
@@ -543,6 +542,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/view-a-note-as-a-mind-map'
   },
+  MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
   {
     id: 'move-blocks-within-a-note',
     title: 'Move blocks within a note',
@@ -570,13 +570,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description:
       'Read, write, search and organize with zero internet connection; changes sync quietly when you’re back.',
     pillar: 'privacy'
-  },
-  {
-    id: 'on-this-day',
-    title: 'On this day',
-    description:
-      'Revisit journal entries written on the same date one, two or five years ago right beside today’s page.',
-    pillar: 'journal'
   },
   {
     id: 'on-device-transcription',
@@ -677,8 +670,16 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'privacy'
   },
   inboxFeatures.REMINDERS_SNOOZE,
+  calendarGuides.RESCHEDULE_A_CALENDAR_EVENT_GUIDE,
   taskGuides.REVIEW_A_PROJECT_IN_THE_PROJECT_HUB_GUIDE,
   taskGuides.REVIEW_CHANGES_TO_A_TASK_GUIDE,
+  {
+    id: 'on-this-day',
+    title: 'Revisit entries from previous years',
+    description: 'Use On this day to read journal entries from the same date in other years.',
+    pillar: 'journal',
+    guide: '/features/revisit-entries-from-previous-years'
+  },
 
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,
@@ -690,6 +691,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'tasks',
     guide: '/features/filter-notes-and-save-a-view'
   },
+  calendarGuides.SCHEDULE_A_TASK_ON_THE_CALENDAR_GUIDE,
   inboxFeatures.SCHEDULE_INBOX_REVIEW_REMINDER_GUIDE,
   {
     id: 'semantic-connections',
@@ -703,6 +705,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   taskGuides.SET_A_START_DATE_FOR_A_TASK_GUIDE,
   taskGuides.SET_TASK_DATES_GUIDE,
   taskGuides.SET_UP_A_RECURRING_TASK_GUIDE,
+  calendarGuides.SHOW_DATED_NOTES_ON_THE_CALENDAR_GUIDE,
   {
     id: 'split-panes-tabs',
     title: 'Split panes & tabs',

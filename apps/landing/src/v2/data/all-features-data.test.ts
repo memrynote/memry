@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 115)
+    assert.equal(ALL_FEATURES.length, 120)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -213,6 +213,12 @@ describe('all-features A-Z catalog invariants', () => {
     })
     assert.equal(habitGuideMatches[0]?.guide, '/features/track-habits-with-journal-properties')
 
+    const journalMoveMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'journal',
+      query: 'move a block'
+    })
+    assert.equal(journalMoveMatches[0]?.guide, '/features/move-a-block-to-another-journal-day')
+
     const byShortcut = filterFeatures(ALL_FEATURES, { pillar: 'all', query: '⌘K' })
     assert.deepEqual(
       byShortcut.map((item) => item.id),
@@ -230,6 +236,24 @@ describe('all-features A-Z catalog invariants', () => {
       byCombined.map((item) => item.id),
       ['end-to-end-encryption']
     )
+
+    const taskScheduleMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'calendar',
+      query: 'schedule a task'
+    })
+    assert.equal(taskScheduleMatches[0]?.guide, '/features/schedule-a-task-on-the-calendar')
+
+    const rescheduleMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'calendar',
+      query: 'reschedule a calendar event'
+    })
+    assert.equal(rescheduleMatches[0]?.guide, '/features/reschedule-a-calendar-event')
+
+    const datedNoteMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'calendar',
+      query: 'dated notes'
+    })
+    assert.equal(datedNoteMatches[0]?.guide, '/features/show-dated-notes-on-the-calendar')
 
     const empty = filterFeatures(ALL_FEATURES, { pillar: 'calendar', query: 'whisper' })
     assert.equal(empty.length, 0)

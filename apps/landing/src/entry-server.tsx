@@ -69,10 +69,13 @@ import { ProcessMultipleCapturesTogetherPage } from '@/pages/ProcessMultipleCapt
 import { FilterAndSearchTheInboxPage } from '@/pages/FilterAndSearchTheInbox'
 import { SnoozeACapturePage } from '@/pages/SnoozeACapture'
 import { ScheduleInboxReviewReminderPage } from '@/pages/ScheduleInboxReviewReminder'
+import { ReadYourMonthlyJournalHeatmapPage } from '@/pages/ReadYourMonthlyJournalHeatmap'
 import { JournalFeaturePage } from '@/pages/Journal'
 import { ChooseJournalTemplatesByWeekdayPage } from '@/pages/ChooseJournalTemplatesByWeekday'
 import { WriteADailyJournalEntryPage } from '@/pages/WriteADailyJournalEntry'
 import { TrackHabitsWithJournalPropertiesPage } from '@/pages/TrackHabitsWithJournalProperties'
+import { RevisitEntriesFromPreviousYearsPage } from '@/pages/RevisitEntriesFromPreviousYears'
+import { MoveABlockToAnotherJournalDayPage } from '@/pages/MoveABlockToAnotherJournalDay'
 import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAndKanbanViews'
 import { TasksFeaturePage } from '@/pages/Tasks'
 import { ReviewChangesToATaskPage } from '@/pages/ReviewChangesToATask'
@@ -91,6 +94,11 @@ import { CustomizeProjectStatusesPage } from '@/pages/CustomizeProjectStatuses'
 import { ReviewAProjectInTheProjectHubPage } from '@/pages/ReviewAProjectInTheProjectHub'
 import { CalendarFeaturePage } from '@/pages/Calendar'
 import { PlanYourDayInTheDayPanelPage } from '@/pages/PlanYourDayInTheDayPanel'
+import { SwitchCalendarViewsPage } from '@/pages/SwitchCalendarViews'
+import { CreateACalendarEventPage } from '@/pages/CreateACalendarEvent'
+import { RescheduleACalendarEventPage } from '@/pages/RescheduleACalendarEvent'
+import { ScheduleATaskOnTheCalendarPage } from '@/pages/ScheduleATaskOnTheCalendar'
+import { ShowDatedNotesOnTheCalendarPage } from '@/pages/ShowDatedNotesOnTheCalendar'
 import { CreateAProjectPage } from '@/pages/CreateAProject'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
 import { WebClipperFeaturePage } from '@/pages/WebClipper'
@@ -231,10 +239,13 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/filter-and-search-the-inbox': () => <FilterAndSearchTheInboxPage />,
   '/features/snooze-a-capture': () => <SnoozeACapturePage />,
   '/features/schedule-an-inbox-review-reminder': () => <ScheduleInboxReviewReminderPage />,
+  '/features/read-your-monthly-journal-heatmap': () => <ReadYourMonthlyJournalHeatmapPage />,
   '/features/journal': () => <JournalFeaturePage />,
   '/features/choose-journal-templates-by-weekday': () => <ChooseJournalTemplatesByWeekdayPage />,
   '/features/write-a-daily-journal-entry': () => <WriteADailyJournalEntryPage />,
   '/features/track-habits-with-journal-properties': () => <TrackHabitsWithJournalPropertiesPage />,
+  '/features/revisit-entries-from-previous-years': () => <RevisitEntriesFromPreviousYearsPage />,
+  '/features/move-a-block-to-another-journal-day': () => <MoveABlockToAnotherJournalDayPage />,
   '/features/switch-between-list-and-kanban-views': () => <SwitchBetweenListAndKanbanViewsPage />,
   '/features/tasks': () => <TasksFeaturePage />,
   '/features/review-changes-to-a-task': () => <ReviewChangesToATaskPage />,
@@ -253,6 +264,11 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/review-a-project-in-the-project-hub': () => <ReviewAProjectInTheProjectHubPage />,
   '/features/calendar': () => <CalendarFeaturePage />,
   '/features/plan-your-day-in-the-day-panel': () => <PlanYourDayInTheDayPanelPage />,
+  '/features/switch-calendar-views': () => <SwitchCalendarViewsPage />,
+  '/features/create-a-calendar-event': () => <CreateACalendarEventPage />,
+  '/features/reschedule-a-calendar-event': () => <RescheduleACalendarEventPage />,
+  '/features/schedule-a-task-on-the-calendar': () => <ScheduleATaskOnTheCalendarPage />,
+  '/features/show-dated-notes-on-the-calendar': () => <ShowDatedNotesOnTheCalendarPage />,
   '/features/create-a-project': () => <CreateAProjectPage />,
   '/features/ai-agent': () => <AIAgentFeaturePage />,
   '/features/web-clipper': () => <WebClipperFeaturePage />,
