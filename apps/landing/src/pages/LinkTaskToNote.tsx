@@ -34,14 +34,13 @@ const sections = [
             note. Search looks beyond the recent items shown when the picker first opens.
           </li>
         </ol>
-        <a href="/guides/link-a-task-to-a-note/pick-note.webp" className="block cursor-zoom-in">
-          <img
-            src="/guides/link-a-task-to-a-note/pick-note.webp"
-            width="266"
-            height="194"
-            alt="The task already links to East Quay Library. Searching Related finds the Winter issue note."
-          />
-        </a>
+        <img
+          src="/guides/link-a-task-to-a-note/pick-note.webp"
+          width="266"
+          height="194"
+          className="[max-inline-size:278px]"
+          alt="The task already links to East Quay Library. Searching Related finds the Winter issue note."
+        />
         <p>
           Both notes now appear under <strong>Related</strong>. Adding the brief keeps the library
           note linked and leaves the original task in its project.
@@ -63,14 +62,13 @@ const sections = [
             <strong>Clear the bench photograph for print</strong> to reopen the same task.
           </li>
         </ol>
-        <a href="/guides/link-a-task-to-a-note/linked-task.webp" className="block cursor-zoom-in">
-          <img
-            src="/guides/link-a-task-to-a-note/linked-task.webp"
-            width="380"
-            height="293"
-            alt="The Winter issue note lists Clear the bench photograph for print under Linked Tasks."
-          />
-        </a>
+        <img
+          src="/guides/link-a-task-to-a-note/linked-task.webp"
+          width="380"
+          height="293"
+          className="[max-inline-size:392px]"
+          alt="The Winter issue note lists Clear the bench photograph for print under Linked Tasks."
+        />
         <p>
           The task shows up in the note’s linked list, not as a new checkbox in the brief. Maya can
           start with the brief during a proof review or open it later from the task. Either way,
@@ -103,14 +101,13 @@ const sections = [
             is linked back to the brief from Tasks.
           </li>
         </ol>
-        <a href="/guides/link-a-task-to-a-note/new-task-row.webp" className="block cursor-zoom-in">
-          <img
-            src="/guides/link-a-task-to-a-note/new-task-row.webp"
-            width="665"
-            height="249"
-            alt="A new gutter-credit task appears as a row in the Winter issue brief, below the layout instructions."
-          />
-        </a>
+        <img
+          src="/guides/link-a-task-to-a-note/new-task-row.webp"
+          width="665"
+          height="249"
+          className="[max-inline-size:677px]"
+          alt="A new gutter-credit task appears as a row in the Winter issue brief, below the layout instructions."
+        />
         <p>
           If you already have a task for the work, use <strong>Related</strong> instead. Typing the
           same title into a new task block creates another task rather than linking the one you
