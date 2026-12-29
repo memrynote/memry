@@ -62,6 +62,12 @@ export const noteGuideMeta = {
       'Create a subfolder in MemryNote on desktop, move an existing note into it, and file new notes there from the start.',
     path: '/features/organize-notes-in-nested-folders'
   },
+  organizeNotesWithTags: {
+    title: 'Organize notes with tags — memrynote desktop guide',
+    description:
+      'Open a tag to find related notes across folders, then add a second tag to narrow the results in MemryNote on desktop.',
+    path: '/features/organize-notes-with-tags'
+  },
   linkTwoNotes: {
     title: 'Link two notes — memrynote desktop guide',
     description:

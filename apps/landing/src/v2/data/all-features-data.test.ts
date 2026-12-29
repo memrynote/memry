@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 87)
+    assert.equal(ALL_FEATURES.length, 88)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -88,6 +88,7 @@ describe('all-features A-Z catalog invariants', () => {
       ],
       ['Export to PDF & Markdown', '/features/export-a-note-to-pdf'],
       ['Nested folders & tags', '/features/organize-notes-in-nested-folders'],
+      ['Organize notes with tags', '/features/organize-notes-with-tags'],
       ['Wiki-links', '/features/link-two-notes'],
       ['Link to a specific heading', '/features/link-to-a-specific-heading'],
       [
