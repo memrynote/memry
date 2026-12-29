@@ -1,5 +1,4 @@
 import { CheckSquare, FileText, Folder, Square } from 'lucide-react'
-import './onenote-illustration.css'
 
 export function OneNoteSectionSelection() {
   return (
