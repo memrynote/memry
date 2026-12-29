@@ -511,8 +511,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'mind-map-view',
     title: 'Mind map view',
     description:
-      'Turn any note’s headings, lists, tasks and wiki-links into an interactive visual tree and save it as a canvas.',
-    pillar: 'notes'
+      'View a note as a mind map on desktop, jump to a section, or save an editable canvas snapshot.',
+    pillar: 'notes',
+    guide: '/features/view-a-note-as-a-mind-map'
   },
   {
     id: 'move-blocks-within-a-note',
