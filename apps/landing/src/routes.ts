@@ -268,6 +268,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/find-and-repair-broken-links',
+    Component: lazyPage(
+      () => import('@/pages/FindAndRepairBrokenLinks'),
+      'FindAndRepairBrokenLinksPage'
+    )
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },

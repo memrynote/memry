@@ -45,6 +45,7 @@ import { GiveANoteAnAliasPage } from '@/pages/GiveANoteAnAlias'
 import { FindNotesThatLinkToThisNotePage } from '@/pages/FindNotesThatLinkToThisNote'
 import { FindUnlinkedMentionsPage } from '@/pages/FindUnlinkedMentions'
 import { ExploreYourNotesInGraphViewPage } from '@/pages/ExploreYourNotesInGraphView'
+import { FindAndRepairBrokenLinksPage } from '@/pages/FindAndRepairBrokenLinks'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { JournalFeaturePage } from '@/pages/Journal'
@@ -165,6 +166,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/find-notes-that-link-to-this-note': () => <FindNotesThatLinkToThisNotePage />,
   '/features/find-unlinked-mentions': () => <FindUnlinkedMentionsPage />,
   '/features/explore-your-notes-in-graph-view': () => <ExploreYourNotesInGraphViewPage />,
+  '/features/find-and-repair-broken-links': () => <FindAndRepairBrokenLinksPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/journal': () => <JournalFeaturePage />,

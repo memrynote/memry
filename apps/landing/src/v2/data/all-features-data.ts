@@ -1,3 +1,5 @@
+import { FIND_NOTE_GUIDES } from './find-note-guides'
+
 export type FeaturePillarId =
   | 'notes'
   | 'inbox'
@@ -349,20 +351,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
       'Turn off Calendar, Journal, Inbox, Tasks, Graph, Canvas or AI cleanly — disabled modules leave no gap.',
     pillar: 'workspace'
   },
-  {
-    id: 'find-text-in-the-current-note',
-    title: 'Find text in the current note',
-    description: 'Highlight a word or phrase and jump between matches in the open desktop note.',
-    pillar: 'notes',
-    guide: '/features/find-text-in-the-current-note'
-  },
-  {
-    id: 'find-unlinked-mentions',
-    title: 'Find unlinked mentions',
-    description: 'Find plain-text mentions of a note and turn them into wiki links.',
-    pillar: 'notes',
-    guide: '/features/find-unlinked-mentions'
-  },
+  ...FIND_NOTE_GUIDES,
   {
     id: 'folder-views',
     title: 'Folder views',
