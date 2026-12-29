@@ -747,7 +747,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description:
       'Link notes as you think, with instant autocomplete, aliases and automatic rename tracking.',
     pillar: 'notes',
-    tag: '[['
+    tag: '[[',
+    guide: '/features/link-two-notes'
   },
   {
     id: 'write-equations-in-latex',
