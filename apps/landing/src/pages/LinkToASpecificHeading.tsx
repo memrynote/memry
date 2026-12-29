@@ -131,9 +131,9 @@ const sections = [
           still exists, the link opens the note without jumping to that section.
         </p>
         <p>
-          To fix the link, place the cursor just after it and press <kbd>Backspace</kbd> once. With
-          the link open for editing, replace the old heading after <code>#</code> by choosing the
-          current heading from the dropdown. Click the link again to check where it lands.
+          To fix the link, place the cursor just after it and press <kbd>Backspace</kbd> once.
+          Delete the old heading text after <code>#</code>, but keep the <code>#</code>. Choose the
+          current heading from the dropdown, then click the link to check where it lands.
         </p>
       </>
     )
