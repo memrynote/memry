@@ -8,6 +8,7 @@ import {
 } from './vault-guides'
 import * as inboxFeatures from './inbox-features'
 import {
+  ADD_DAILY_READWISE_HIGHLIGHTS_TO_YOUR_JOURNAL_GUIDE,
   JOURNAL_TEMPLATES_GUIDE,
   MONTHLY_JOURNAL_HEATMAP_GUIDE,
   MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
@@ -147,6 +148,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/add-comments-to-a-note'
   },
+  ADD_DAILY_READWISE_HIGHLIGHTS_TO_YOUR_JOURNAL_GUIDE,
   canvasGuides.ADD_VAULT_ITEMS_TO_A_CANVAS_GUIDE,
   {
     id: 'agent-chat',

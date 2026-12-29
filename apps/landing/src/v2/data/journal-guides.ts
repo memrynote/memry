@@ -1,5 +1,13 @@
 import type { AllFeatureItem } from './all-features-data'
 
+export const ADD_DAILY_READWISE_HIGHLIGHTS_TO_YOUR_JOURNAL_GUIDE: AllFeatureItem = {
+  id: 'add-daily-readwise-highlights-to-your-journal',
+  title: 'Add daily Readwise highlights to your journal',
+  description: 'See new Readwise highlight counts and links under the day you read.',
+  pillar: 'journal',
+  guide: '/features/add-daily-readwise-highlights-to-your-journal'
+}
+
 export const JOURNAL_TEMPLATES_GUIDE: AllFeatureItem = {
   id: 'journal-templates',
   title: 'Journal templates',

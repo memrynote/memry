@@ -1,4 +1,10 @@
 export const journalGuideMeta = {
+  addDailyReadwiseHighlightsToYourJournal: {
+    title: 'Add daily Readwise highlights to your journal — memrynote desktop guide',
+    description:
+      'Turn on the Readwise journal option in MemryNote on desktop and find linked highlight counts under the date you read.',
+    path: '/features/add-daily-readwise-highlights-to-your-journal'
+  },
   chooseJournalTemplatesByWeekday: {
     title: 'Choose journal templates by weekday — memrynote desktop guide',
     description:

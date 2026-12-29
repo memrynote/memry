@@ -90,6 +90,7 @@ import { WriteADailyJournalEntryPage } from '@/pages/WriteADailyJournalEntry'
 import { TrackHabitsWithJournalPropertiesPage } from '@/pages/TrackHabitsWithJournalProperties'
 import { RevisitEntriesFromPreviousYearsPage } from '@/pages/RevisitEntriesFromPreviousYears'
 import { MoveABlockToAnotherJournalDayPage } from '@/pages/MoveABlockToAnotherJournalDay'
+import { AddDailyReadwiseHighlightsToYourJournalPage } from '@/pages/AddDailyReadwiseHighlightsToYourJournal'
 import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAndKanbanViews'
 import { TasksFeaturePage } from '@/pages/Tasks'
 import { CreateTaskWithQuickAddPage } from '@/pages/CreateTaskWithQuickAdd'
@@ -286,6 +287,9 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/track-habits-with-journal-properties': () => <TrackHabitsWithJournalPropertiesPage />,
   '/features/revisit-entries-from-previous-years': () => <RevisitEntriesFromPreviousYearsPage />,
   '/features/move-a-block-to-another-journal-day': () => <MoveABlockToAnotherJournalDayPage />,
+  '/features/add-daily-readwise-highlights-to-your-journal': () => (
+    <AddDailyReadwiseHighlightsToYourJournalPage />
+  ),
   '/features/switch-between-list-and-kanban-views': () => <SwitchBetweenListAndKanbanViewsPage />,
   '/features/tasks': () => <TasksFeaturePage />,
   '/features/create-a-task-with-quick-add': () => <CreateTaskWithQuickAddPage />,
