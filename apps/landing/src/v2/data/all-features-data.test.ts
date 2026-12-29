@@ -136,6 +136,11 @@ describe('all-features A-Z catalog invariants', () => {
     const articleMatches = filterFeatures(ALL_FEATURES, { pillar: 'inbox', query: 'readable copy' })
     assert.equal(articleMatches[0]?.guide, '/features/save-a-readable-copy-of-an-article')
 
+    for (const query of ['inbox triage', 'process an inbox item']) {
+      const triageMatches = filterFeatures(ALL_FEATURES, { pillar: 'inbox', query })
+      assert.equal(triageMatches[0]?.guide, '/features/process-an-inbox-item')
+    }
+
     const byShortcut = filterFeatures(ALL_FEATURES, { pillar: 'all', query: '⌘K' })
     assert.deepEqual(
       byShortcut.map((item) => item.id),

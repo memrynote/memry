@@ -19,7 +19,7 @@ export const SAVE_READABLE_ARTICLE_GUIDE: AllFeatureItem = {
 export const INBOX_TRIAGE: AllFeatureItem = {
   id: 'inbox-triage',
   title: 'Inbox triage',
-  description:
-    'Catch links, voice memos, clips, images, social posts and PDFs, then file each into a note, task or event in one keystroke.',
-  pillar: 'inbox'
+  description: 'Process an inbox item: file, convert, archive, or snooze the capture.',
+  pillar: 'inbox',
+  guide: '/features/process-an-inbox-item'
 }

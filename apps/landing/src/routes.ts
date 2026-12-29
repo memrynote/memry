@@ -368,6 +368,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/process-an-inbox-item',
+    Component: lazyPage(() => import('@/pages/ProcessInboxItem'), 'ProcessInboxItemPage')
+  },
+  {
     path: '/features/journal',
     Component: lazyPage(() => import('@/pages/Journal'), 'JournalFeaturePage')
   },
