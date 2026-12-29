@@ -20,6 +20,7 @@ import { SearchInsidePdfsAndImagesPage } from '@/pages/SearchInsidePdfsAndImages
 import { SearchTheFullTextOfYourVaultPage } from '@/pages/SearchTheFullTextOfYourVault'
 import { NarrowSearchResultsWithFiltersPage } from '@/pages/NarrowSearchResultsWithFilters'
 import { DownloadAdditionalOcrLanguagesPage } from '@/pages/DownloadAdditionalOcrLanguages'
+import { SearchByMeaningPage } from '@/pages/SearchByMeaning'
 import { CreateANoteTemplatePage } from '@/pages/CreateANoteTemplate'
 import { UseVariablesInTemplatesPage } from '@/pages/UseVariablesInTemplates'
 import { SetADefaultTemplateForAFolderPage } from '@/pages/SetADefaultTemplateForAFolder'
@@ -211,6 +212,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/search-the-full-text-of-your-vault': () => <SearchTheFullTextOfYourVaultPage />,
   '/features/narrow-search-results-with-filters': () => <NarrowSearchResultsWithFiltersPage />,
   '/features/download-additional-ocr-languages': () => <DownloadAdditionalOcrLanguagesPage />,
+  '/features/search-by-meaning': () => <SearchByMeaningPage />,
   '/features/insert-blocks-with-slash-commands': () => <SlashCommandsPage />,
   '/features/format-text-with-markdown-shortcuts': () => <MarkdownShortcutsPage />,
   '/features/add-a-code-block': () => <CodeBlockPage />,

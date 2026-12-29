@@ -28,5 +28,9 @@ export const searchGuideRoutes = [
       () => import('@/pages/DownloadAdditionalOcrLanguages'),
       'DownloadAdditionalOcrLanguagesPage'
     )
+  },
+  {
+    path: '/features/search-by-meaning',
+    Component: lazyPage(() => import('@/pages/SearchByMeaning'), 'SearchByMeaningPage')
   }
 ]
