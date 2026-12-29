@@ -53,6 +53,22 @@ export const ORGANIZE_WITH_TAGS_GUIDE = {
   guide: '/features/organize-notes-with-tags'
 } satisfies AllFeatureItem
 
+export const SUGGEST_TAG_FIELD_VALUES_WITH_AI_GUIDE = {
+  id: 'suggest-tag-field-values-with-ai',
+  title: 'Suggest tag field values with AI',
+  description: 'Use Fill from note to check and accept proposed values for empty tag fields.',
+  pillar: 'notes',
+  guide: '/features/suggest-tag-field-values-with-ai'
+} satisfies AllFeatureItem
+
+export const TAGS_WITH_FIELDS_GUIDE = {
+  id: 'tags-with-fields',
+  title: 'Tags with fields',
+  description: 'Define fields for a tag, then fill in a separate value on each tagged note.',
+  pillar: 'notes',
+  guide: '/features/define-fields-for-a-tag'
+} satisfies AllFeatureItem
+
 export const USE_A_CUSTOM_ICON_GUIDE = {
   id: 'use-a-custom-icon',
   title: 'Use a custom icon',

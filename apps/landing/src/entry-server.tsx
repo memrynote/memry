@@ -66,6 +66,7 @@ import { BrowseNotesInAGalleryPage } from '@/pages/BrowseNotesInAGallery'
 import { VisualizeAFolderAsAChartPage } from '@/pages/VisualizeAFolderAsAChart'
 import { EditMultipleNotesAtOncePage } from '@/pages/EditMultipleNotesAtOnce'
 import { DefineFieldsForATagPage } from '@/pages/DefineFieldsForATag'
+import { SuggestTagFieldValuesWithAiPage } from '@/pages/SuggestTagFieldValuesWithAi'
 import { OrganizeNotesWithTagsPage } from '@/pages/OrganizeNotesWithTags'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
@@ -253,6 +254,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/visualize-a-folder-as-a-chart': () => <VisualizeAFolderAsAChartPage />,
   '/features/edit-multiple-notes-at-once': () => <EditMultipleNotesAtOncePage />,
   '/features/define-fields-for-a-tag': () => <DefineFieldsForATagPage />,
+  '/features/suggest-tag-field-values-with-ai': () => <SuggestTagFieldValuesWithAiPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/archive-a-capture': () => <ArchiveACapturePage />,

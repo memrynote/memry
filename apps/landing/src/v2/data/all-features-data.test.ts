@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 129)
+    assert.equal(ALL_FEATURES.length, 130)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -120,6 +120,12 @@ describe('all-features A-Z catalog invariants', () => {
       const matches = filterFeatures(ALL_FEATURES, { pillar: 'notes', query: title })
       assert.equal(matches.find((item) => item.title === title)?.guide, path)
     }
+
+    const fieldFillMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'notes',
+      query: 'Fill from note'
+    })
+    assert.equal(fieldFillMatches[0]?.guide, '/features/suggest-tag-field-values-with-ai')
 
     const savedFilterMatches = filterFeatures(ALL_FEATURES, {
       pillar: 'all',
