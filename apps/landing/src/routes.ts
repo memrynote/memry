@@ -351,6 +351,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/ManageAndPinTabs'), 'ManageAndPinTabsPage')
   },
   {
+    path: '/features/run-a-command-from-the-palette',
+    Component: lazyPage(
+      () => import('@/pages/RunACommandFromThePalette'),
+      'RunACommandFromThePalettePage'
+    )
+  },
+  {
     path: '/features/group-notes-by-property',
     Component: lazyPage(() => import('@/pages/GroupNotesByProperty'), 'GroupNotesByPropertyPage')
   },
