@@ -440,6 +440,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/move-a-block-to-another-journal-day',
+    Component: lazyPage(
+      () => import('@/pages/MoveABlockToAnotherJournalDay'),
+      'MoveABlockToAnotherJournalDayPage'
+    )
+  },
+  {
     path: '/features/tasks',
     Component: lazyPage(() => import('@/pages/Tasks'), 'TasksFeaturePage')
   },
@@ -530,6 +537,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   {
     path: '/features/calendar',
     Component: lazyPage(() => import('@/pages/Calendar'), 'CalendarFeaturePage')
+  },
+  {
+    path: '/features/switch-calendar-views',
+    Component: lazyPage(() => import('@/pages/SwitchCalendarViews'), 'SwitchCalendarViewsPage')
   },
   {
     path: '/features/create-a-calendar-event',

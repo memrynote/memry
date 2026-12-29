@@ -1,8 +1,10 @@
+import { CREATE_A_CALENDAR_EVENT_GUIDE } from './calendar-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import * as inboxFeatures from './inbox-features'
 import {
   JOURNAL_TEMPLATES_GUIDE,
   MONTHLY_JOURNAL_HEATMAP_GUIDE,
+  MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
   TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE
 } from './journal-guides'
 import {
@@ -216,8 +218,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'calendar-views',
     title: 'Calendar views',
     description:
-      'Switch between day, week, month and year views with scheduled tasks right beside events.',
-    pillar: 'calendar'
+      'Switch between Day, Week, Month, Year, and Timeline to see appointments, deadlines, and scheduled work.',
+    pillar: 'calendar',
+    guide: '/features/switch-calendar-views'
   },
   {
     id: 'canvas-boards',
@@ -261,13 +264,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     tag: '⌘P'
   },
 
-  {
-    id: 'create-a-calendar-event',
-    title: 'Create a calendar event',
-    description: 'Block out a time on the desktop calendar without connecting an account.',
-    pillar: 'calendar',
-    guide: '/features/create-a-calendar-event'
-  },
+  CREATE_A_CALENDAR_EVENT_GUIDE,
   {
     id: 'create-a-note',
     title: 'Create a note',
@@ -545,6 +542,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/view-a-note-as-a-mind-map'
   },
+  MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
   {
     id: 'move-blocks-within-a-note',
     title: 'Move blocks within a note',

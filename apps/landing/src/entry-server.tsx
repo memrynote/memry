@@ -75,6 +75,7 @@ import { ChooseJournalTemplatesByWeekdayPage } from '@/pages/ChooseJournalTempla
 import { WriteADailyJournalEntryPage } from '@/pages/WriteADailyJournalEntry'
 import { TrackHabitsWithJournalPropertiesPage } from '@/pages/TrackHabitsWithJournalProperties'
 import { RevisitEntriesFromPreviousYearsPage } from '@/pages/RevisitEntriesFromPreviousYears'
+import { MoveABlockToAnotherJournalDayPage } from '@/pages/MoveABlockToAnotherJournalDay'
 import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAndKanbanViews'
 import { TasksFeaturePage } from '@/pages/Tasks'
 import { ReviewChangesToATaskPage } from '@/pages/ReviewChangesToATask'
@@ -92,6 +93,7 @@ import { UpdateMultipleTasksAtOncePage } from '@/pages/UpdateMultipleTasksAtOnce
 import { CustomizeProjectStatusesPage } from '@/pages/CustomizeProjectStatuses'
 import { ReviewAProjectInTheProjectHubPage } from '@/pages/ReviewAProjectInTheProjectHub'
 import { CalendarFeaturePage } from '@/pages/Calendar'
+import { SwitchCalendarViewsPage } from '@/pages/SwitchCalendarViews'
 import { CreateACalendarEventPage } from '@/pages/CreateACalendarEvent'
 import { CreateAProjectPage } from '@/pages/CreateAProject'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
@@ -239,6 +241,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/write-a-daily-journal-entry': () => <WriteADailyJournalEntryPage />,
   '/features/track-habits-with-journal-properties': () => <TrackHabitsWithJournalPropertiesPage />,
   '/features/revisit-entries-from-previous-years': () => <RevisitEntriesFromPreviousYearsPage />,
+  '/features/move-a-block-to-another-journal-day': () => <MoveABlockToAnotherJournalDayPage />,
   '/features/switch-between-list-and-kanban-views': () => <SwitchBetweenListAndKanbanViewsPage />,
   '/features/tasks': () => <TasksFeaturePage />,
   '/features/review-changes-to-a-task': () => <ReviewChangesToATaskPage />,
@@ -256,6 +259,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/customize-project-statuses': () => <CustomizeProjectStatusesPage />,
   '/features/review-a-project-in-the-project-hub': () => <ReviewAProjectInTheProjectHubPage />,
   '/features/calendar': () => <CalendarFeaturePage />,
+  '/features/switch-calendar-views': () => <SwitchCalendarViewsPage />,
   '/features/create-a-calendar-event': () => <CreateACalendarEventPage />,
   '/features/create-a-project': () => <CreateAProjectPage />,
   '/features/ai-agent': () => <AIAgentFeaturePage />,
