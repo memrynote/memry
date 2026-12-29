@@ -262,6 +262,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   {
+    id: 'create-a-calendar-event',
+    title: 'Create a calendar event',
+    description: 'Block out a time on the desktop calendar without connecting an account.',
+    pillar: 'calendar',
+    guide: '/features/create-a-calendar-event'
+  },
+  {
     id: 'create-a-note',
     title: 'Create a note',
     description: 'Start a new note, give it a title and find the Markdown file in your vault.',

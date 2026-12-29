@@ -12,6 +12,7 @@ import { noteGuideMeta } from './note-guide-meta'
 import { inboxGuideMeta } from './inbox-guide-meta'
 import { journalGuideMeta } from './journal-guide-meta'
 import { taskGuideMeta } from './task-guide-meta'
+import { calendarMeta } from './calendar-meta'
 
 export const BASE_URL = 'https://memrynote.com'
 export const SITE_NAME = 'memrynote'
@@ -211,12 +212,7 @@ export const PAGE_META: Record<string, PageMeta> = {
     path: '/features/tasks'
   },
   ...taskGuideMeta,
-  calendar: {
-    title: 'Calendar That Knows Your Tasks & Journal — memrynote',
-    description:
-      'The calendar view that knows your tasks, deadlines, and journal entries. Drag-drop rescheduling, due and start dates, day overviews — all local.',
-    path: '/features/calendar'
-  },
+  ...calendarMeta,
   aiAgent: {
     title: 'AI Agent — memrynote (Coming soon)',
     description:
