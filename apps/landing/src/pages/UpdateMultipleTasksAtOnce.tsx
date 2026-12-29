@@ -25,16 +25,13 @@ const sections = [
             additional task.
           </li>
           <li>
-            Check the count in the <strong>Bulk actions</strong> bar at the bottom. If it says{' '}
-            <strong>2 selected</strong>, the action you choose will apply to those two tasks.
+            Check which rows are marked and confirm the count in the <strong>Bulk actions</strong>{' '}
+            bar at the bottom. If you meant to change two tasks, look for{' '}
+            <strong>2 selected</strong>.
           </li>
         </ol>
         <p>
-          For a range, select the first task, then hold <kbd>Shift</kbd> and click the last task’s
-          row. To toggle one row without changing the others, hold <kbd>⌘</kbd> on Mac or{' '}
-          <kbd>Ctrl</kbd> on Windows and Linux as you click the row. To select all tasks in the
-          current list, press <kbd>⌘</kbd> + <kbd>A</kbd> or <kbd>Ctrl</kbd> + <kbd>A</kbd> while
-          you’re outside a text field. Press <kbd>Esc</kbd> or click{' '}
+          Click a checked box to remove that task from the selection, or click{' '}
           <strong>Cancel selection</strong> (×) to start over.
         </p>
       </>
