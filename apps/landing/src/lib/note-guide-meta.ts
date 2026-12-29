@@ -1,6 +1,12 @@
 import { findTextInTheCurrentNoteMeta } from './find-text-in-the-current-note-meta'
 
 export const noteGuideMeta = {
+  importFromNotePlan: {
+    title: 'Import from NotePlan — memrynote desktop guide',
+    description:
+      'Choose a NotePlan folder on desktop, then find imported notes, dated Journal entries, and tasks in MemryNote.',
+    path: '/features/import-from-noteplan'
+  },
   createLocalMarkdownVault: {
     title: 'Create a local Markdown vault — memrynote desktop guide',
     description:

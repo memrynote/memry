@@ -441,6 +441,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // I
   {
+    id: 'import-from-noteplan',
+    title: 'Import from NotePlan',
+    description:
+      'Bring a NotePlan folder into MemryNote and find its notes, dated Journal entries, and tasks.',
+    pillar: 'privacy',
+    guide: '/features/import-from-noteplan'
+  },
+  {
     id: 'importers',
     title: 'Importers',
     description:
