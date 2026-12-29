@@ -1,3 +1,4 @@
+import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
 import { Home } from '@/pages/Home'
 // Prerender links boot styles before the browser positions deep links to guide sections.
@@ -437,17 +438,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
       'SaveAReadableCopyOfAnArticlePage'
     )
   },
-  {
-    path: '/features/process-an-inbox-item',
-    Component: lazyPage(() => import('@/pages/ProcessInboxItem'), 'ProcessInboxItemPage')
-  },
-  {
-    path: '/features/process-multiple-captures-together',
-    Component: lazyPage(
-      () => import('@/pages/ProcessMultipleCapturesTogether'),
-      'ProcessMultipleCapturesTogetherPage'
-    )
-  },
+  ...inboxFilingGuideRoutes,
   {
     path: '/features/filter-and-search-the-inbox',
     Component: lazyPage(

@@ -514,8 +514,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'local-ai-filing',
     title: 'Local AI filing',
     description:
-      'An on-device model suggests the right folder and tags for incoming inbox captures as it learns how you file.',
-    pillar: 'inbox'
+      'Choose a folder from local suggestions in the desktop Inbox, or search for another destination before filing.',
+    pillar: 'inbox',
+    guide: '/features/choose-a-folder-with-local-ai-suggestions'
   },
   {
     id: 'local-markdown-vault',

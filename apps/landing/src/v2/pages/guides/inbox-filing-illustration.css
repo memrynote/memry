@@ -1,0 +1,161 @@
+.inbox-filing-illustration {
+  --filing-ink: #37352f;
+  --filing-muted: #625d53;
+  --filing-line: #d8d1c6;
+  --filing-paper: #fff;
+  --filing-side: #f7f6f3;
+  --filing-warm: #fff0e4;
+  --filing-accent: #8f4019;
+  margin-block: 1.5rem;
+  color: var(--filing-ink);
+  font:
+    0.875rem/1.4 system-ui,
+    sans-serif;
+}
+
+.inbox-filing-illustration figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 0.65rem;
+  margin-block-end: 0.45rem;
+  color: var(--v2-ink);
+}
+
+.inbox-filing-illustration figcaption strong {
+  border: 1px solid #bc876b;
+  border-radius: 0.25rem;
+  padding: 0.15rem 0.45rem;
+  background: var(--filing-warm);
+  color: var(--filing-accent);
+  font-size: 0.75rem;
+}
+
+.inbox-filing-illustration .filing-window {
+  overflow: hidden;
+  border: 1px solid #aaa095;
+  border-radius: 0.65rem;
+  background: var(--filing-paper);
+}
+
+.inbox-filing-illustration .filing-bar,
+.inbox-filing-illustration .filing-secondary {
+  background: var(--filing-side);
+}
+
+.inbox-filing-illustration .filing-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.45rem 0.8rem;
+  border-block-end: 1px solid var(--filing-line);
+}
+
+.inbox-filing-illustration .filing-bar b {
+  border-block-end: 2px solid #be5b27;
+}
+
+.inbox-filing-illustration .filing-context {
+  display: none;
+  padding: 1rem 0.55rem;
+  border-inline-end: 1px solid var(--filing-line);
+  background: var(--filing-side);
+}
+
+.inbox-filing-illustration .filing-context p,
+.inbox-filing-illustration .filing-choice {
+  padding: 0.28rem 0.45rem;
+}
+
+.inbox-filing-illustration .filing-detail {
+  padding: clamp(0.7rem, 2vw, 1.25rem);
+  min-inline-size: 0;
+}
+
+.inbox-filing-illustration .filing-title {
+  font-size: clamp(1.12rem, 3vw, 1.65rem);
+  font-weight: 660;
+  letter-spacing: -0.028em;
+  line-height: 1.15;
+  margin-block: 0.22rem 0.5rem;
+}
+
+.inbox-filing-illustration .filing-muted {
+  color: var(--filing-muted);
+  font-size: 0.775rem;
+}
+
+.inbox-filing-illustration .filing-copy {
+  padding: 0.45rem 0.65rem;
+  border-inline-start: 2px solid #ad9979;
+  background: var(--filing-side);
+}
+
+.inbox-filing-illustration .filing-convert {
+  margin-block: 0.75rem 0.45rem;
+}
+
+.inbox-filing-illustration .filing-destination,
+.inbox-filing-illustration .filing-action {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.inbox-filing-illustration .filing-destination,
+.inbox-filing-illustration .filing-menu {
+  max-inline-size: 25rem;
+  border: 1px solid var(--filing-line);
+  border-radius: 0.3rem;
+  padding: 0.35rem 0.5rem;
+}
+
+.inbox-filing-illustration .filing-menu {
+  margin-block-start: 0.28rem;
+  border-color: #b8ad9e;
+}
+
+.inbox-filing-illustration .filing-search {
+  padding-block-end: 0.35rem;
+  margin-block-end: 0.35rem;
+  border-block-end: 1px solid var(--filing-line);
+}
+
+.inbox-filing-illustration .filing-highlight {
+  border-inline-start: 2px solid #a14d23;
+  background: var(--filing-warm);
+}
+
+.inbox-filing-illustration .filing-action {
+  flex-wrap: wrap;
+  margin-block-start: 0.75rem;
+  padding-block-start: 0.65rem;
+  border-block-start: 1px solid var(--filing-line);
+}
+
+.inbox-filing-illustration .filing-label,
+.inbox-filing-illustration .filing-submit {
+  display: inline-block;
+  padding: 0.22rem 0.45rem;
+  border: 1px solid #b8ad9e;
+  border-radius: 0.28rem;
+}
+
+.inbox-filing-illustration .filing-submit {
+  background: #3a352e;
+  border-color: #3a352e;
+  color: #fff;
+  font-weight: 650;
+}
+
+@media (min-width: 680px) {
+  .inbox-filing-illustration .filing-split {
+    display: grid;
+    grid-template-columns: minmax(8rem, 28%) minmax(0, 1fr);
+  }
+
+  .inbox-filing-illustration .filing-context {
+    display: block;
+  }
+}
