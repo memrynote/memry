@@ -442,6 +442,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // I
   {
+    id: 'import-from-roam-research',
+    title: 'Import from Roam Research',
+    description: 'Bring a Roam graph JSON export into your vault as notes with nested outlines.',
+    pillar: 'privacy',
+    guide: '/features/import-from-roam-research'
+  },
+  {
     id: 'importers',
     title: 'Importers',
     description:

@@ -8,6 +8,7 @@ import { SiteShell } from '@/components/layout/SiteShell'
 import { Home } from '@/pages/Home'
 import { TestimonialsPage } from '@/pages/Testimonials'
 import { FeaturesPage } from '@/pages/Features'
+import { ImportFromRoamResearchPage } from '@/pages/ImportFromRoamResearch'
 import { SlashCommandsPage } from '@/pages/SlashCommands'
 import { MarkdownShortcutsPage } from '@/pages/MarkdownShortcuts'
 import { CodeBlockPage } from '@/pages/CodeBlock'
@@ -205,6 +206,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/': () => <Home />,
   '/testimonials': () => <TestimonialsPage />,
   '/features': () => <FeaturesPage />,
+  '/features/import-from-roam-research': () => <ImportFromRoamResearchPage />,
   '/features/search-the-full-text-of-your-vault': () => <SearchTheFullTextOfYourVaultPage />,
   '/features/narrow-search-results-with-filters': () => <NarrowSearchResultsWithFiltersPage />,
   '/features/insert-blocks-with-slash-commands': () => <SlashCommandsPage />,

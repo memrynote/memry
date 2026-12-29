@@ -1,6 +1,12 @@
 import { findTextInTheCurrentNoteMeta } from './find-text-in-the-current-note-meta'
 
 export const noteGuideMeta = {
+  importFromRoamResearch: {
+    title: 'Import from Roam Research — memrynote desktop guide',
+    description:
+      'Import a Roam graph JSON export into your desktop vault and check the imported notes, nested outlines and linked checklist tasks.',
+    path: '/features/import-from-roam-research'
+  },
   createLocalMarkdownVault: {
     title: 'Create a local Markdown vault — memrynote desktop guide',
     description:

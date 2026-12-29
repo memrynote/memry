@@ -73,6 +73,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   { path: '/', Component: HomePage },
   { path: '/features', Component: lazyPage(() => import('@/pages/Features'), 'FeaturesPage') },
   {
+    path: '/features/import-from-roam-research',
+    Component: lazyPage(
+      () => import('@/pages/ImportFromRoamResearch'),
+      'ImportFromRoamResearchPage'
+    )
+  },
+  {
     path: '/features/search-the-full-text-of-your-vault',
     Component: lazyPage(
       () => import('@/pages/SearchTheFullTextOfYourVault'),
