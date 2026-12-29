@@ -142,9 +142,13 @@ jobs:
         if: steps.paths.outputs.changed == 'true'
         run: pnpm --filter @memry/sync-harness build:core
 
-      - name: Run sync protocol harness
+      - name: Run Worker and standalone sync scenarios
         if: steps.paths.outputs.changed == 'true'
-        run: pnpm --filter @memry/sync-harness test
+        env:
+          MEMRY_CLI_BIN: ${{ github.workspace }}/crates/target/debug/memry
+        run: |
+          test -x "$MEMRY_CLI_BIN"
+          pnpm --filter @memry/sync-harness test
 
       - name: Validate Worker bundle
         if: steps.paths.outputs.changed == 'true'

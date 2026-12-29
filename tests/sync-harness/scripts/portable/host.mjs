@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { Hono } from 'hono'
 import { errorHandler } from '../../../../apps/sync-server/src/lib/errors'
@@ -9,8 +10,9 @@ import { blob } from '../../../../apps/sync-server/src/routes/blob'
 import { sync } from '../../../../apps/sync-server/src/routes/sync'
 import { sqlite } from './sqlite.ts'
 
-const db = new DatabaseSync('/data/sync.sqlite')
-const objects = '/data/objects'
+const volume = process.argv[2] ?? '/data'
+const db = new DatabaseSync(join(volume, 'sync.sqlite'))
+const objects = join(volume, 'objects')
 const file = (key) => `${objects}/${createHash('sha256').update(key).digest('hex')}`
 
 const storage = {
@@ -42,7 +44,7 @@ const consume = db.prepare(`
 const env = {
   DB: sqlite(db),
   STORAGE: storage,
-  JWT_PUBLIC_KEY: readFileSync('/data/verify.pem', 'utf8'),
+  JWT_PUBLIC_KEY: readFileSync(join(volume, 'verify.pem'), 'utf8'),
   RATE_LIMITER: {
     idFromName: (key) => key,
     get: (key) => ({
@@ -99,9 +101,18 @@ async function handle(req, res) {
   res.end(body)
 }
 
-createServer((req, res) => {
+const server = createServer((req, res) => {
   handle(req, res).catch(() => {
     console.error('Portable HTTP adapter failed', req.method)
     res.writeHead(500).end()
   })
-}).listen(8080)
+})
+
+// The local fixture owns the IPC channel. Docker publishes its container port
+// on a random host loopback port instead.
+if (process.send) {
+  process.once('disconnect', () => server.close(() => db.close()))
+  server.listen(0, '127.0.0.1', () => process.send(server.address().port))
+} else {
+  server.listen(8080)
+}

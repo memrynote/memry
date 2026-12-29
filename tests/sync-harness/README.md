@@ -1,0 +1,38 @@
+# Sync protocol tests
+
+Run from the repository root with Node 24, pnpm, and the pinned Rust toolchain.
+
+```sh
+pnpm install --frozen-lockfile
+CI=true pnpm test:sync-harness
+```
+
+The required CI job checks that the Rust `memry` binary is executable before running Vitest. The Worker cases still use Miniflare and their existing pack and fault controls. `withStandalone` starts the [#8569 portable host](scripts/portable/README.md) on `127.0.0.1` with an ephemeral port and a fresh SQLite database and object directory. `CoreDevice` connects directly to that listener. R2 response rewriting and Worker database controls do not run on this path.
+
+To rerun just the overlapping standalone runs, build the Rust binary once. The test uses the same owner, vault, and record ID on both targets. Both own tokens work, both crossed tokens are rejected, and each Rust reader decrypts its own content. The test withholds a real body update on one target, checks that the semantic comparison fails, then publishes the update and checks that a fresh bootstrap recovers the body.
+
+```sh
+CI=true pnpm --filter @memry/sync-harness build:core
+CI=true pnpm --filter @memry/sync-harness test tests/standalone.test.ts --reporter=verbose
+```
+
+Run the [Docker reproduction](scripts/portable/README.md) separately to check decrypted note text and attachment bytes before and after container replacement. It uses the same bundled host as the local test.
+
+## Scenario status
+
+**Prototype** means the portable test host ran the shared routes with synthetic Cloud-style grants. It is not proof of the private protocol. **Pending** means no passing standalone scenario yet. The [frozen protocol](../../self-hosted/protocol.md) defines the required behavior and error codes.
+
+| Scenario                                                             | Standalone status                                                                                                                                                                 | Delivery gate            |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| Shared HTTP handlers, SQLite batches, and filesystem objects         | Prototype. Durable boot, crash recovery, and storage contracts pending.                                                                                                           | #8572–#8575              |
+| `GET /auth/instance`, `POST /auth/operator`, and `GET /auth/access`  | Pending. `PrivateProtocolDriver` makes real requests to a trusted HTTPS loopback origin. The prototype does not serve these routes. Supply an operator credential out of band.    | #8575–#8577              |
+| `POST /auth/devices`, `/auth/setup`, and `/auth/recovery-info`       | Pending private enrollment and key confirmation. Do not infer authorization or a verified key from a setup grant.                                                                 | #8577, #8578, #8586      |
+| Device linking, setup renewal, refresh, and revocation               | Pending. Private linking requires a live setup grant. Cloud linking remains under its existing tests.                                                                             | #8578                    |
+| Vaults, record changes, item pulls, and deletions                    | Prototype record push, manifest, and pull only. Private vault admission and deletion pending.                                                                                     | #8579                    |
+| CRDT changes, snapshots, and offline convergence                     | Prototype encrypted body update and native bootstrap. Private snapshots and offline convergence pending.                                                                          | #8580                    |
+| Attachment manifests and proxied chunks                              | Prototype Docker round trip. Private filenames, resume, and range behavior pending. Presign is optional. A private 501 `STORAGE_PRESIGN_UNAVAILABLE` must use same-origin chunks. | #8581                    |
+| `/sync/ws` and revocation of live connections                        | Pending. The portable host polls; it does not implement sockets. Live delivery is required for the finished product.                                                              | #8582                    |
+| Optional packs and elevated bootstrap                                | The Worker cases cover packs. The portable core case must complete without a pack or an elevated session. An unavailable optimization does not excuse an omitted record or body.  | #8580, #8583             |
+| Retention, packaged Compose, restore, upgrades, and official clients | Pending. The prototype is not an operator image.                                                                                                                                  | #8583–#8584, #8586–#8597 |
+
+Keep fixture credentials and data local. A missing required private route fails the operation; do not mark it successful based on a prototype run or retry it against Cloud.
