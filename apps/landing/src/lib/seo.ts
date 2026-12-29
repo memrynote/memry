@@ -137,6 +137,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Drag a block to a new position inside a memrynote desktop note, then reopen the note to check the saved order.',
     path: '/features/move-blocks-within-a-note'
   },
+  checkSpellingAndManageDictionaryEntries: {
+    title: 'Check spelling and manage dictionary entries — memrynote desktop guide',
+    description:
+      'Turn on spell check in memrynote, correct typos in desktop notes, and learn where your personal dictionary keeps words.',
+    path: '/features/check-spelling-and-manage-dictionary-entries'
+  },
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',
     description:

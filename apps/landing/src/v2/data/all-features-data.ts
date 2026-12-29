@@ -199,6 +199,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/chart-a-property-over-time'
   },
   {
+    id: 'check-spelling-and-manage-dictionary-entries',
+    title: 'Check spelling and manage dictionary entries',
+    description:
+      'Correct typos in desktop notes or keep an intentional spelling with your personal dictionary.',
+    pillar: 'notes',
+    guide: '/features/check-spelling-and-manage-dictionary-entries'
+  },
+  {
     id: 'command-line-cli',
     title: 'Command line (CLI)',
     description:

@@ -143,6 +143,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/MoveBlocksWithinANote'), 'MoveBlocksWithinANotePage')
   },
   {
+    path: '/features/check-spelling-and-manage-dictionary-entries',
+    Component: lazyPage(
+      () => import('@/pages/CheckSpellingAndManageDictionaryEntries'),
+      'CheckSpellingAndManageDictionaryEntriesPage'
+    )
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },
