@@ -1,4 +1,10 @@
 export const taskGuideMeta = {
+  breakATaskIntoSubtasks: {
+    title: 'Break a task into subtasks — memrynote desktop guide',
+    description:
+      'Add subtasks under an existing task in the desktop list view and track their completion on the parent task.',
+    path: '/features/break-a-task-into-subtasks'
+  },
   createATaskInsideANote: {
     title: 'Create a task inside a note — memrynote desktop guide',
     description:

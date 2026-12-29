@@ -193,6 +193,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description: 'Pin frequent notes, folders, tags and tasks to the sidebar and Home dashboard.',
     pillar: 'workspace'
   },
+  taskGuides.BREAK_A_TASK_INTO_SUBTASKS_GUIDE,
   BROWSE_NOTES_IN_A_GALLERY_GUIDE,
   {
     id: 'build-a-diagram',
@@ -726,13 +727,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/define-fields-for-a-tag'
   },
-  {
-    id: 'task-note-linking',
-    title: 'Task–note linking',
-    description: 'Link a task to a note, then reopen the same task from the note’s Linked Tasks.',
-    pillar: 'tasks',
-    guide: '/features/link-a-task-to-a-note'
-  },
+  taskGuides.TASK_NOTE_LINKING_GUIDE,
 
   TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE,
 

@@ -1,5 +1,13 @@
 import type { AllFeatureItem } from './all-features-data'
 
+export const BREAK_A_TASK_INTO_SUBTASKS_GUIDE: AllFeatureItem = {
+  id: 'break-a-task-into-subtasks',
+  title: 'Break a task into subtasks',
+  description: 'Add steps under a task in the desktop list and track which steps are complete.',
+  pillar: 'tasks',
+  guide: '/features/break-a-task-into-subtasks'
+}
+
 export const CREATE_A_TASK_INSIDE_A_NOTE_GUIDE: AllFeatureItem = {
   id: 'create-a-task-inside-a-note',
   title: 'Create a task inside a note',
@@ -15,6 +23,14 @@ export const LINK_A_TASK_TO_A_CANVAS_GUIDE: AllFeatureItem = {
   description: 'Add a canvas to an existing desktop task and open it from the Related section.',
   pillar: 'tasks',
   guide: '/features/link-a-task-to-a-canvas'
+}
+
+export const TASK_NOTE_LINKING_GUIDE: AllFeatureItem = {
+  id: 'task-note-linking',
+  title: 'Task–note linking',
+  description: 'Link a task to a note, then reopen the same task from the note’s Linked Tasks.',
+  pillar: 'tasks',
+  guide: '/features/link-a-task-to-a-note'
 }
 
 export const SET_A_START_DATE_FOR_A_TASK_GUIDE: AllFeatureItem = {
