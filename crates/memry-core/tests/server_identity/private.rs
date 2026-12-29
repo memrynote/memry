@@ -293,6 +293,18 @@ async fn a_warm_bearer_is_not_authority_when_the_selection_is_locked_or_lost() {
 }
 
 #[tokio::test]
+async fn private_refresh_retries_after_unlock() {
+    let server = Server::start().await;
+    let store = Arc::new(DeviceStore::default());
+    let client = connection(store.clone(), &[&server]);
+    let session = confirm(&client, &server).await;
+    let selected = client.selected_server().unwrap();
+    store.seed_grants("old-access");
+    retry_after_unlock(&server, &store, session).await;
+    assert_eq!(client.selected_server().unwrap(), selected);
+}
+
+#[tokio::test]
 async fn a_legacy_reader_sees_only_cloud_on_the_same_device_after_private_refresh() {
     let a = Server::start().await;
     let store = Arc::new(DeviceStore::default());
