@@ -25,6 +25,15 @@ export const CREATE_A_TASK_INSIDE_A_NOTE_GUIDE: AllFeatureItem = {
   guide: '/features/create-a-task-inside-a-note'
 }
 
+export const GROUP_AND_SORT_TASKS_GUIDE: AllFeatureItem = {
+  id: 'group-and-sort-tasks',
+  title: 'Group and sort tasks',
+  description:
+    'Group desktop tasks by project, sort them by title, or narrow the list with filters.',
+  pillar: 'tasks',
+  guide: '/features/group-and-sort-tasks'
+}
+
 export const LINK_A_TASK_TO_A_CANVAS_GUIDE: AllFeatureItem = {
   id: 'link-a-task-to-a-canvas',
   title: 'Link a task to a canvas',
