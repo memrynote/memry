@@ -95,6 +95,14 @@ export const TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE = {
   guide: '/features/turn-an-existing-note-into-a-template'
 } satisfies AllFeatureItem
 
+export const TURN_CSV_ROWS_INTO_NOTES_GUIDE = {
+  id: 'turn-csv-rows-into-notes',
+  title: 'Turn CSV rows into notes',
+  description: 'Import a spreadsheet CSV on desktop and keep the other columns as note properties.',
+  pillar: 'notes',
+  guide: '/features/turn-csv-rows-into-notes'
+} satisfies AllFeatureItem
+
 export const USE_VARIABLES_IN_TEMPLATES_GUIDE = {
   id: 'use-variables-in-templates',
   title: 'Use variables in templates',
