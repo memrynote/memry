@@ -1,8 +1,11 @@
 import { calendarConnectionGuideRoutes } from '@/lib/calendar-connection-guide-routes'
+import { canvasGuideRoutes } from '@/lib/canvas-guide-routes'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
+import { searchGuideRoutes } from '@/lib/search-guide-routes'
+import { agentFeatureRoutes } from '@/lib/agent-feature-routes'
 import { vaultDownloadGuideRoute } from '@/lib/vault-download-guide-route'
 import { Home } from '@/pages/Home'
 // Prerender links boot styles before the browser positions deep links to guide sections.
@@ -72,20 +75,7 @@ const BlogPages = {
 export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] = [
   { path: '/', Component: HomePage },
   { path: '/features', Component: lazyPage(() => import('@/pages/Features'), 'FeaturesPage') },
-  {
-    path: '/features/search-the-full-text-of-your-vault',
-    Component: lazyPage(
-      () => import('@/pages/SearchTheFullTextOfYourVault'),
-      'SearchTheFullTextOfYourVaultPage'
-    )
-  },
-  {
-    path: '/features/narrow-search-results-with-filters',
-    Component: lazyPage(
-      () => import('@/pages/NarrowSearchResultsWithFilters'),
-      'NarrowSearchResultsWithFiltersPage'
-    )
-  },
+  ...searchGuideRoutes,
   {
     path: '/features/insert-blocks-with-slash-commands',
     Component: lazyPage(() => import('@/pages/SlashCommands'), 'SlashCommandsPage')
@@ -535,53 +525,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
       'SetTaskDatesWithNaturalLanguagePage'
     )
   },
-  {
-    path: '/features/create-a-canvas',
-    Component: lazyPage(() => import('@/pages/CreateACanvas'), 'CreateACanvasPage')
-  },
-  {
-    path: '/features/add-vault-items-to-a-canvas',
-    Component: lazyPage(
-      () => import('@/pages/AddVaultItemsToACanvas'),
-      'AddVaultItemsToACanvasPage'
-    )
-  },
-  {
-    path: '/features/connect-cards-on-a-canvas',
-    Component: lazyPage(() => import('@/pages/ConnectCardsOnACanvas'), 'ConnectCardsOnACanvasPage')
-  },
-  {
-    path: '/features/organize-cards-into-sections',
-    Component: lazyPage(
-      () => import('@/pages/OrganizeCardsIntoSections'),
-      'OrganizeCardsIntoSectionsPage'
-    )
-  },
-  {
-    path: '/features/turn-a-mind-map-into-a-canvas',
-    Component: lazyPage(
-      () => import('@/pages/TurnAMindMapIntoACanvas'),
-      'TurnAMindMapIntoACanvasPage'
-    )
-  },
-  {
-    path: '/features/organize-canvases-in-folders',
-    Component: lazyPage(
-      () => import('@/pages/OrganizeCanvasesInFolders'),
-      'OrganizeCanvasesInFoldersPage'
-    )
-  },
-  {
-    path: '/features/link-a-shape-to-a-vault-item',
-    Component: lazyPage(
-      () => import('@/pages/LinkAShapeToAVaultItem'),
-      'LinkAShapeToAVaultItemPage'
-    )
-  },
-  {
-    path: '/features/use-the-shape-library',
-    Component: lazyPage(() => import('@/pages/UseTheShapeLibrary'), 'UseTheShapeLibraryPage')
-  },
+  ...canvasGuideRoutes,
   {
     path: '/features/link-a-task-to-a-canvas',
     Component: lazyPage(() => import('@/pages/LinkATaskToACanvas'), 'LinkATaskToACanvasPage')
@@ -689,10 +633,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/create-a-project',
     Component: lazyPage(() => import('@/pages/CreateAProject'), 'CreateAProjectPage')
   },
-  {
-    path: '/features/ai-agent',
-    Component: lazyPage(() => import('@/pages/AIAgent'), 'AIAgentFeaturePage')
-  },
+  ...agentFeatureRoutes,
   {
     path: '/features/web-clipper',
     Component: lazyPage(() => import('@/pages/WebClipper'), 'WebClipperFeaturePage')

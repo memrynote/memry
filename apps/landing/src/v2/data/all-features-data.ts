@@ -1,7 +1,11 @@
 import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
-import { NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE } from './search-guides'
+import {
+  DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
+  NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
+  SEARCH_BY_MEANING_GUIDE
+} from './search-guides'
 import {
   BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
   OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE
@@ -156,7 +160,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description:
       'Run Claude Code, Codex, Antigravity or a local model against your vault with approval-gated edits.',
     pillar: 'agent',
-    tag: 'Approval-gated'
+    tag: 'Approval-gated',
+    guide: '/features/start-an-agent-chat'
   },
   {
     id: 'aliases',
@@ -174,6 +179,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/arrange-blocks-in-columns'
   },
+  canvasGuides.ARRANGE_CARDS_BY_PROPERTY_GUIDE,
   {
     id: 'attach-files-to-a-note',
     title: 'Attach files to a note',
@@ -325,6 +331,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'workspace'
   },
 
+  DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
   {
     id: 'draw-on-a-whiteboard-inside-a-note',
     title: 'Draw on a whiteboard inside a note',
@@ -419,6 +426,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/explore-your-notes-in-graph-view'
   },
   taskGuides.GROUP_AND_SORT_TASKS_GUIDE,
+  canvasGuides.GROUP_CARDS_BY_SIMILARITY_GUIDE,
   {
     id: 'group-notes-by-property',
     title: 'Group notes by property',
@@ -591,9 +599,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   {
     id: 'pdf-image-ocr-search',
     title: 'PDF & image OCR search',
-    description:
-      'On-device text extraction indexes PDFs and scanned photos so search finds words inside attachments.',
-    pillar: 'workspace'
+    description: 'Search inside PDFs and images using on-device text extraction and OCR.',
+    pillar: 'workspace',
+    guide: '/features/search-inside-pdfs-and-images'
   },
   {
     id: 'portals',
@@ -694,19 +702,22 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
   calendarGuides.SCHEDULE_A_TASK_ON_THE_CALENDAR_GUIDE,
   inboxFeatures.SCHEDULE_INBOX_REVIEW_REMINDER_GUIDE,
+  SEARCH_BY_MEANING_GUIDE,
   {
     id: 'semantic-connections',
     title: 'Semantic connections',
     description:
-      'Local embeddings surface past notes and journal entries related to what you’re writing now.',
+      'Discover related notes on desktop from the local similarity index, even when no link connects them.',
     pillar: 'agent',
-    tag: 'On-device'
+    tag: 'On-device',
+    guide: '/features/discover-related-notes'
   },
   SET_A_DEFAULT_TEMPLATE_FOR_A_FOLDER_GUIDE,
   taskGuides.SET_A_REMINDER_ON_A_NOTE_GUIDE,
   taskGuides.SET_A_START_DATE_FOR_A_TASK_GUIDE,
   taskGuides.SET_TASK_DATES_GUIDE,
   taskGuides.SET_UP_A_RECURRING_TASK_GUIDE,
+  calendarGuides.SHOW_CALENDARS_FROM_YOUR_MAC_GUIDE,
   calendarGuides.SHOW_DATED_NOTES_ON_THE_CALENDAR_GUIDE,
   {
     id: 'split-panes-tabs',
