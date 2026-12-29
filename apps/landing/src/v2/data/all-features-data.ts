@@ -586,9 +586,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   {
     id: 'pdf-image-ocr-search',
     title: 'PDF & image OCR search',
-    description:
-      'On-device text extraction indexes PDFs and scanned photos so search finds words inside attachments.',
-    pillar: 'workspace'
+    description: 'Search inside PDFs and images using on-device text extraction and OCR.',
+    pillar: 'workspace',
+    guide: '/features/search-inside-pdfs-and-images'
   },
   {
     id: 'portals',
