@@ -10,5 +10,11 @@ export const journalGuideMeta = {
     description:
       'Log a daily habit with a Journal checkbox, view its last 13 weeks, and reopen a recorded day in MemryNote for desktop.',
     path: '/features/track-habits-with-journal-properties'
+  },
+  revisitEntriesFromPreviousYears: {
+    title: 'Revisit entries from previous years — memrynote desktop guide',
+    description:
+      'Use On this day in memrynote on desktop to read journal entries from the same date in other years and open the original day.',
+    path: '/features/revisit-entries-from-previous-years'
   }
 }

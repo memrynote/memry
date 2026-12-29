@@ -426,6 +426,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/revisit-entries-from-previous-years',
+    Component: lazyPage(
+      () => import('@/pages/RevisitEntriesFromPreviousYears'),
+      'RevisitEntriesFromPreviousYearsPage'
+    )
+  },
+  {
     path: '/features/tasks',
     Component: lazyPage(() => import('@/pages/Tasks'), 'TasksFeaturePage')
   },

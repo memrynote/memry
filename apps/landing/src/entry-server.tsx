@@ -73,6 +73,7 @@ import { JournalFeaturePage } from '@/pages/Journal'
 import { ChooseJournalTemplatesByWeekdayPage } from '@/pages/ChooseJournalTemplatesByWeekday'
 import { WriteADailyJournalEntryPage } from '@/pages/WriteADailyJournalEntry'
 import { TrackHabitsWithJournalPropertiesPage } from '@/pages/TrackHabitsWithJournalProperties'
+import { RevisitEntriesFromPreviousYearsPage } from '@/pages/RevisitEntriesFromPreviousYears'
 import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAndKanbanViews'
 import { TasksFeaturePage } from '@/pages/Tasks'
 import { ReviewChangesToATaskPage } from '@/pages/ReviewChangesToATask'
@@ -235,6 +236,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/choose-journal-templates-by-weekday': () => <ChooseJournalTemplatesByWeekdayPage />,
   '/features/write-a-daily-journal-entry': () => <WriteADailyJournalEntryPage />,
   '/features/track-habits-with-journal-properties': () => <TrackHabitsWithJournalPropertiesPage />,
+  '/features/revisit-entries-from-previous-years': () => <RevisitEntriesFromPreviousYearsPage />,
   '/features/switch-between-list-and-kanban-views': () => <SwitchBetweenListAndKanbanViewsPage />,
   '/features/tasks': () => <TasksFeaturePage />,
   '/features/review-changes-to-a-task': () => <ReviewChangesToATaskPage />,
