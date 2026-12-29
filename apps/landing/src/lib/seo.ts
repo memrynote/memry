@@ -15,6 +15,7 @@ import { taskGuideMeta } from './task-guide-meta'
 import { calendarGuideMeta } from './calendar-guide-meta'
 import { canvasGuideMeta } from './canvas-guide-meta'
 import { searchGuideMeta } from './search-guide-meta'
+import { encryptedSyncPageMeta } from './encrypted-sync-page-meta'
 
 export const BASE_URL = 'https://memrynote.com'
 export const SITE_NAME = 'memrynote'
@@ -369,12 +370,7 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Joplin, Logseq, Standard Notes, Notesnook, Trilium, SiYuan, and memrynote compared: license, platforms, where notes live, encryption, and what sync costs.',
     path: '/blog/open-source-note-taking-apps'
   },
-  encryptedNotesApp: {
-    title: 'Encrypted notes app for private, secure notes — memrynote',
-    description:
-      'memrynote is an end-to-end encrypted notes app. Notes stay on your device as Markdown files, and sync uploads only ciphertext the server cannot read. Free locally.',
-    path: '/encrypted-notes-app'
-  },
+  ...encryptedSyncPageMeta,
   compare: {
     title: 'Compare memrynote — how it stacks up',
     description:

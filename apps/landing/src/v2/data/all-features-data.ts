@@ -656,11 +656,12 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
   inboxFeatures.RECORD_A_VOICE_MEMO_GUIDE,
   {
-    id: 'recovery-phrase-key-rotation',
-    title: 'Recovery phrase & key rotation',
+    id: 'recover-access-with-your-recovery-phrase',
+    title: 'Recover access with your recovery phrase',
     description:
-      'Back up a 24-word recovery phrase and rotate encryption keys at any time with zero server access.',
-    pillar: 'privacy'
+      'Use your saved 24-word recovery phrase to open your synced vault on a replacement computer.',
+    pillar: 'privacy',
+    guide: '/features/recover-access-with-your-recovery-phrase'
   },
   inboxFeatures.REMINDERS_SNOOZE,
   calendarGuides.RESCHEDULE_A_CALENDAR_EVENT_GUIDE,
