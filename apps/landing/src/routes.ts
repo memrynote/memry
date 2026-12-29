@@ -276,6 +276,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/AddPropertiesToANote'), 'AddPropertiesToANotePage')
   },
   {
+    path: '/features/create-a-folder-view',
+    Component: lazyPage(() => import('@/pages/CreateFolderView'), 'CreateFolderViewPage')
+  },
+  {
     path: '/features/define-fields-for-a-tag',
     Component: lazyPage(() => import('@/pages/DefineFieldsForATag'), 'DefineFieldsForATagPage')
   },
