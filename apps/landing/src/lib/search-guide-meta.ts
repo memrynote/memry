@@ -35,6 +35,12 @@ export const searchGuideMeta = {
       'Find and open similar notes in the desktop note footer using your device’s local index, without creating a link.',
     path: '/features/discover-related-notes'
   },
+  startAnAgentChat: {
+    title: 'Start an agent chat — memrynote desktop guide',
+    description:
+      'Create a new Agent conversation in MemryNote on desktop and reopen it from Conversation history without sending a message.',
+    path: '/features/start-an-agent-chat'
+  },
   editSelectedTextWithAi: {
     title: 'Edit selected text with AI — memrynote desktop guide',
     description:
