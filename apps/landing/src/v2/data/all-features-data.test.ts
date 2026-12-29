@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 142)
+    assert.equal(ALL_FEATURES.length, 143)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -259,6 +259,12 @@ describe('all-features A-Z catalog invariants', () => {
       assert.equal(matches[0]?.guide, path)
     }
 
+    const mcpGuideMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'agent',
+      query: 'localhost mcp'
+    })
+    assert.equal(mcpGuideMatches[0]?.guide, '/features/connect-an-external-client-over-mcp')
+
     const byPortalSyntax = filterFeatures(ALL_FEATURES, { pillar: 'all', query: '((' })
     assert.deepEqual(
       byPortalSyntax.map((item) => item.id),
@@ -281,6 +287,11 @@ describe('all-features A-Z catalog invariants', () => {
       const matches = filterFeatures(ALL_FEATURES, { pillar: 'calendar', query })
       assert.equal(matches[0]?.guide, path)
     }
+
+    const ollamaMatches = filterFeatures(ALL_FEATURES, { pillar: 'agent', query: 'ollama' })
+    assert.ok(
+      ollamaMatches.some(({ guide }) => guide === '/features/run-a-local-ai-model-with-ollama')
+    )
 
     const taskScheduleMatches = filterFeatures(ALL_FEATURES, {
       pillar: 'calendar',

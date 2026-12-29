@@ -90,6 +90,14 @@ export const SCHEDULE_INBOX_REVIEW_REMINDER_GUIDE: AllFeatureItem = {
   guide: '/features/schedule-an-inbox-review-reminder'
 }
 
+export const SYNC_ARTICLES_FROM_READWISE_READER_GUIDE: AllFeatureItem = {
+  id: 'sync-articles-from-readwise-reader',
+  title: 'Sync articles from Readwise Reader',
+  description: 'Bring saved Reader articles into your vault as notes, even without highlights.',
+  pillar: 'inbox',
+  guide: '/features/sync-articles-from-readwise-reader'
+}
+
 export const INBOX_TRIAGE: AllFeatureItem = {
   id: 'inbox-triage',
   title: 'Inbox triage',
