@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 78)
+    assert.equal(ALL_FEATURES.length, 79)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -82,6 +82,7 @@ describe('all-features A-Z catalog invariants', () => {
       ['Preview a web link', '/features/preview-a-web-link'],
       ['Add comments to a note', '/features/add-comments-to-a-note'],
       ['Attach files to a note', '/features/attach-files-to-a-note'],
+      ['Read a PDF inside a note', '/features/read-a-pdf-inside-a-note'],
       ['Write equations in LaTeX', '/features/write-equations-in-latex']
     ]) {
       const matches = filterFeatures(ALL_FEATURES, { pillar: 'notes', query: title })
