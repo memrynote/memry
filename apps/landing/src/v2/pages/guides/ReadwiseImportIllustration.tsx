@@ -4,7 +4,7 @@ const scenes = {
   preview: {
     title: 'First-import preview',
     description:
-      'The preview shows three highlights across two sources. Books and Articles are on with one source each. The folder is /Readwise, the layout is By category, and the action says Import 2 books.'
+      'The preview shows three highlights across two sources. Books and Articles are on with one source each. Saved Reader documents is off. The folder is /Readwise, the layout is By category, and the action says Import 2 books.'
   },
   notes: {
     title: 'Expected notes after import',
@@ -48,6 +48,10 @@ export function ReadwiseImportIllustration({ scene }: { scene: keyof typeof scen
                       </p>
                     </div>
                   ))}
+                </div>
+                <div className="rw-import-row rw-import-setting mt-2">
+                  <strong>Saved Reader documents</strong>
+                  <span className="rw-import-control">Off</span>
                 </div>
               </div>
               <div>

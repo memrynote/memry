@@ -16,9 +16,9 @@ const sections = [
       <>
         <p className="mb-4">
           Open the destination vault in MemryNote on desktop with an internet connection. You need a
-          Readwise account and its personal access token so MemryNote can read your library through
-          the Readwise API. This is not a file upload. You cannot connect or run the import from
-          iPhone.
+          Readwise account with working API access and a personal access token for that account.
+          MemryNote reads your library through the Readwise API, not from a file upload. You cannot
+          connect or run the import from iPhone.
         </p>
         <ol>
           <li>
@@ -50,11 +50,12 @@ const sections = [
             article. No notes are written during preview.
           </li>
           <li>
-            Leave <strong>Books</strong> and <strong>Articles</strong> on. Under{' '}
-            <strong>Where notes go</strong>, choose <strong>/Readwise</strong> for{' '}
-            <strong>Folder</strong> and <strong>By category</strong> for{' '}
-            <strong>Folder layout</strong>. Choose <strong>One folder</strong> instead to put new
-            notes directly in <strong>Readwise</strong>.
+            For this example, leave <strong>Books</strong> and <strong>Articles</strong> on and{' '}
+            <strong>Saved Reader documents</strong> off. Under <strong>Where notes go</strong>,
+            choose <strong>/Readwise</strong> for <strong>Folder</strong> and{' '}
+            <strong>By category</strong> for <strong>Folder layout</strong>. Choose{' '}
+            <strong>One folder</strong> instead to put new notes directly in{' '}
+            <strong>Readwise</strong>.
           </li>
         </ol>
         <ReadwiseImportIllustration scene="preview" />
@@ -68,10 +69,10 @@ const sections = [
       <>
         <ol start={6}>
           <li>
-            Click <strong>Import 2 books</strong>. At <strong>Import complete</strong>, check the
-            imported, skipped and failed counts. In this example, expect{' '}
-            <strong>2 items imported</strong> if both notes are new and the import succeeds. Click{' '}
-            <strong>Done</strong>.
+            In Maya’s example, click <strong>Import 2 books</strong>. At{' '}
+            <strong>Import complete</strong>, expect <strong>2 items imported</strong> if both notes
+            are new and the import succeeds. Review any skipped or failed entries if shown, then
+            click <strong>Done</strong>.
           </li>
           <li>
             In the sidebar, open <strong>Queues at the Counter</strong> in{' '}
