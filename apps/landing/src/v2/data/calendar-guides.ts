@@ -7,3 +7,11 @@ export const CREATE_A_CALENDAR_EVENT_GUIDE: AllFeatureItem = {
   pillar: 'calendar',
   guide: '/features/create-a-calendar-event'
 }
+
+export const SCHEDULE_A_TASK_ON_THE_CALENDAR_GUIDE: AllFeatureItem = {
+  id: 'schedule-a-task-on-the-calendar',
+  title: 'Schedule a task on the calendar',
+  description: 'Drag an existing desktop task onto the calendar to set its due date and time.',
+  pillar: 'calendar',
+  guide: '/features/schedule-a-task-on-the-calendar'
+}

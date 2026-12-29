@@ -95,6 +95,7 @@ import { ReviewAProjectInTheProjectHubPage } from '@/pages/ReviewAProjectInThePr
 import { CalendarFeaturePage } from '@/pages/Calendar'
 import { SwitchCalendarViewsPage } from '@/pages/SwitchCalendarViews'
 import { CreateACalendarEventPage } from '@/pages/CreateACalendarEvent'
+import { ScheduleATaskOnTheCalendarPage } from '@/pages/ScheduleATaskOnTheCalendar'
 import { CreateAProjectPage } from '@/pages/CreateAProject'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
 import { WebClipperFeaturePage } from '@/pages/WebClipper'
@@ -261,6 +262,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/calendar': () => <CalendarFeaturePage />,
   '/features/switch-calendar-views': () => <SwitchCalendarViewsPage />,
   '/features/create-a-calendar-event': () => <CreateACalendarEventPage />,
+  '/features/schedule-a-task-on-the-calendar': () => <ScheduleATaskOnTheCalendarPage />,
   '/features/create-a-project': () => <CreateAProjectPage />,
   '/features/ai-agent': () => <AIAgentFeaturePage />,
   '/features/web-clipper': () => <WebClipperFeaturePage />,

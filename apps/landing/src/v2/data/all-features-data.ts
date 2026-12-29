@@ -1,4 +1,4 @@
-import { CREATE_A_CALENDAR_EVENT_GUIDE } from './calendar-guides'
+import * as calendarGuides from './calendar-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import * as inboxFeatures from './inbox-features'
 import {
@@ -264,7 +264,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     tag: '⌘P'
   },
 
-  CREATE_A_CALENDAR_EVENT_GUIDE,
+  calendarGuides.CREATE_A_CALENDAR_EVENT_GUIDE,
   {
     id: 'create-a-note',
     title: 'Create a note',
@@ -690,6 +690,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'tasks',
     guide: '/features/filter-notes-and-save-a-view'
   },
+  calendarGuides.SCHEDULE_A_TASK_ON_THE_CALENDAR_GUIDE,
   inboxFeatures.SCHEDULE_INBOX_REVIEW_REMINDER_GUIDE,
   {
     id: 'semantic-connections',
