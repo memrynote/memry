@@ -409,6 +409,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/Tasks'), 'TasksFeaturePage')
   },
   {
+    path: '/features/set-a-start-date-for-a-task',
+    Component: lazyPage(() => import('@/pages/SetAStartDateForATask'), 'SetAStartDateForATaskPage')
+  },
+  {
     path: '/features/set-task-dates-with-natural-language',
     Component: lazyPage(
       () => import('@/pages/SetTaskDatesWithNaturalLanguage'),
