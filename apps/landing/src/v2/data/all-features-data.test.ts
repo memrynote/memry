@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 81)
+    assert.equal(ALL_FEATURES.length, 82)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -75,6 +75,7 @@ describe('all-features A-Z catalog invariants', () => {
       ['Create a note', '/features/create-a-note'],
       ['Add a cover image', '/features/add-a-cover-image'],
       ['Use a custom icon', '/features/use-a-custom-icon'],
+      ['Find text in the current note', '/features/find-text-in-the-current-note'],
       [
         'Check spelling and manage dictionary entries',
         '/features/check-spelling-and-manage-dictionary-entries'
