@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 122)
+    assert.equal(ALL_FEATURES.length, 123)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -255,11 +255,13 @@ describe('all-features A-Z catalog invariants', () => {
     })
     assert.equal(datedNoteMatches[0]?.guide, '/features/show-dated-notes-on-the-calendar')
 
-    const canvasCardMatches = filterFeatures(ALL_FEATURES, {
-      pillar: 'canvas',
-      query: 'add vault items'
-    })
-    assert.equal(canvasCardMatches[0]?.guide, '/features/add-vault-items-to-a-canvas')
+    for (const [query, path] of [
+      ['add vault items', '/features/add-vault-items-to-a-canvas'],
+      ['connect cards', '/features/connect-cards-on-a-canvas']
+    ]) {
+      const matches = filterFeatures(ALL_FEATURES, { pillar: 'canvas', query })
+      assert.equal(matches[0]?.guide, path)
+    }
 
     const empty = filterFeatures(ALL_FEATURES, { pillar: 'calendar', query: 'whisper' })
     assert.equal(empty.length, 0)

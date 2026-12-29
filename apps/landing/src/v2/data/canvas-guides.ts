@@ -16,6 +16,14 @@ export const ADD_VAULT_ITEMS_TO_A_CANVAS_GUIDE: AllFeatureItem = {
   guide: '/features/add-vault-items-to-a-canvas'
 }
 
+export const CONNECT_CARDS_ON_A_CANVAS_GUIDE: AllFeatureItem = {
+  id: 'connect-cards-on-a-canvas',
+  title: 'Connect cards on a canvas',
+  description: 'Draw arrows that stay attached to cards when you move them on a desktop canvas.',
+  pillar: 'canvas',
+  guide: '/features/connect-cards-on-a-canvas'
+}
+
 export const USE_THE_SHAPE_LIBRARY_GUIDE: AllFeatureItem = {
   id: 'use-the-shape-library',
   title: 'Use the shape library',
