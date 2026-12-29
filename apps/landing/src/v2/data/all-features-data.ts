@@ -4,13 +4,15 @@ import { FIND_NOTE_GUIDES } from './find-note-guides'
 import {
   DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
   NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
-  SEARCH_BY_MEANING_GUIDE
+  SEARCH_BY_MEANING_GUIDE,
+  USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE
 } from './search-guides'
 import {
   BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
   OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE
 } from './vault-guides'
 import * as inboxFeatures from './inbox-features'
+import { SET_UP_AN_IPHONE_ACTION_BUTTON_SHORTCUT_GUIDE } from './ios-guides'
 import {
   ADD_DAILY_READWISE_HIGHLIGHTS_TO_YOUR_JOURNAL_GUIDE,
   JOURNAL_TEMPLATES_GUIDE,
@@ -710,14 +712,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   taskGuides.SET_A_START_DATE_FOR_A_TASK_GUIDE,
   taskGuides.SET_TASK_DATES_GUIDE,
   taskGuides.SET_UP_A_RECURRING_TASK_GUIDE,
-  {
-    id: 'set-up-an-iphone-action-button-shortcut',
-    title: 'Set up an iPhone Action button shortcut',
-    description:
-      'Assign the Quick Capture control to your iPhone’s Action button and save to Inbox.',
-    pillar: 'ios',
-    guide: '/features/set-up-an-iphone-action-button-shortcut'
-  },
+  SET_UP_AN_IPHONE_ACTION_BUTTON_SHORTCUT_GUIDE,
   calendarGuides.SHOW_CALENDARS_FROM_YOUR_MAC_GUIDE,
   calendarGuides.SHOW_DATED_NOTES_ON_THE_CALENDAR_GUIDE,
   {
@@ -743,6 +738,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   // U
   taskGuides.UPDATE_MULTIPLE_TASKS_AT_ONCE_GUIDE,
   USE_A_CUSTOM_ICON_GUIDE,
+  USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE,
   canvasGuides.USE_THE_SHAPE_LIBRARY_GUIDE,
   USE_VARIABLES_IN_TEMPLATES_GUIDE,
 
