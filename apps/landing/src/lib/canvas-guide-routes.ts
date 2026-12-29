@@ -31,6 +31,13 @@ export const canvasGuideRoutes = [
     )
   },
   {
+    path: '/features/arrange-cards-by-property',
+    Component: lazyPage(
+      () => import('@/pages/ArrangeCardsByProperty'),
+      'ArrangeCardsByPropertyPage'
+    )
+  },
+  {
     path: '/features/turn-a-mind-map-into-a-canvas',
     Component: lazyPage(
       () => import('@/pages/TurnAMindMapIntoACanvas'),
