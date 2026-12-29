@@ -16,8 +16,8 @@ const sections = [
       <>
         <ol>
           <li>
-            Open your vault in the desktop app. In <strong>Settings → AI Assistant</strong>, turn on{' '}
-            <strong>Enable AI Features</strong>.
+            Open your vault in the desktop app. In <strong>Settings → AI &amp; Agents</strong>, turn
+            on <strong>Enable AI Features</strong>.
           </li>
           <li>
             Open <strong>Models</strong> in desktop v2026-12-17. If your build uses the{' '}
