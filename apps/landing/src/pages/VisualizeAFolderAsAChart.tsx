@@ -39,6 +39,7 @@ const sections = [
             height="610"
             alt="In the Studio North folder table, East Quay Library and Homepage Ideas are Draft, and Website Redesign Brief is In review."
           />
+          <span className="mt-2 block text-sm underline">Open full-size table screenshot</span>
         </a>
       </>
     )
@@ -57,9 +58,9 @@ const sections = [
         </li>
         <li>
           Set <strong>Date from</strong> to <strong>Modified</strong> and <strong>Range</strong> to{' '}
-          <strong>Last 30 days</strong> to look at recently edited notes. Use{' '}
-          <strong>Created</strong> if you want to count newly added notes instead. A recent edit can
-          bring an older note into the range.
+          <strong>Last 30 days</strong> to look at recently edited notes. Choose{' '}
+          <strong>Created</strong> to plot each note by its creation date instead. A recent edit can
+          bring an older note into the range when you use <strong>Modified</strong>.
         </li>
       </ol>
     )
@@ -85,6 +86,7 @@ const sections = [
             height="316"
             alt="The Studio North chart for the last 30 days shows one day for Draft and one day for In review."
           />
+          <span className="mt-2 block text-sm underline">Open full-size chart screenshot</span>
         </a>
         <p>
           Missing a note? Check the filters, property value, and date range. If{' '}
