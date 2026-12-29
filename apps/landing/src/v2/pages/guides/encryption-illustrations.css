@@ -81,7 +81,10 @@
 .v2-guide .encryption-flow {
   gap: 24px;
   padding: 16px;
-  list-style: none;
+}
+
+.v2-guide .encryption-flow li::marker {
+  color: transparent;
 }
 
 .v2-guide .encryption-flow li {

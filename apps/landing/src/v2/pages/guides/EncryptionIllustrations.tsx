@@ -1,4 +1,3 @@
-import './encryption-illustrations.css'
 import { ArrowRight, FileText, Laptop, LockKeyhole, Monitor } from 'lucide-react'
 
 const noteLine = 'Bring two paper bags and a phone on Monday.'
