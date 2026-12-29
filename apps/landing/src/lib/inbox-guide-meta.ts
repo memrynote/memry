@@ -28,5 +28,11 @@ export const inboxGuideMeta = {
     description:
       'Filter active inbox captures by type, or search archived captures by title or content in MemryNote on desktop.',
     path: '/features/filter-and-search-the-inbox'
+  },
+  snoozeACapture: {
+    title: 'Snooze a capture — memrynote desktop guide',
+    description:
+      'Snooze a desktop Inbox capture until a future time and find it under Upcoming while you wait.',
+    path: '/features/snooze-a-capture'
   }
 }

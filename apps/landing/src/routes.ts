@@ -386,6 +386,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/snooze-a-capture',
+    Component: lazyPage(() => import('@/pages/SnoozeACapture'), 'SnoozeACapturePage')
+  },
+  {
     path: '/features/journal',
     Component: lazyPage(() => import('@/pages/Journal'), 'JournalFeaturePage')
   },

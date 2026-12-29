@@ -140,7 +140,9 @@ describe('all-features A-Z catalog invariants', () => {
       ['inbox triage', '/features/process-an-inbox-item'],
       ['process an inbox item', '/features/process-an-inbox-item'],
       ['process multiple captures together', '/features/process-multiple-captures-together'],
-      ['filter and search the inbox', '/features/filter-and-search-the-inbox']
+      ['filter and search the inbox', '/features/filter-and-search-the-inbox'],
+      ['reminders & snooze', '/features/snooze-a-capture'],
+      ['snooze a capture', '/features/snooze-a-capture']
     ]) {
       const matches = filterFeatures(ALL_FEATURES, { pillar: 'inbox', query })
       assert.equal(matches[0]?.guide, path)
