@@ -85,6 +85,7 @@ import { SetUpARecurringTaskPage } from '@/pages/SetUpARecurringTask'
 import { UpdateMultipleTasksAtOncePage } from '@/pages/UpdateMultipleTasksAtOnce'
 import { CustomizeProjectStatusesPage } from '@/pages/CustomizeProjectStatuses'
 import { CalendarFeaturePage } from '@/pages/Calendar'
+import { SwitchCalendarViewsPage } from '@/pages/SwitchCalendarViews'
 import { CreateAProjectPage } from '@/pages/CreateAProject'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
 import { WebClipperFeaturePage } from '@/pages/WebClipper'
@@ -241,6 +242,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/update-multiple-tasks-at-once': () => <UpdateMultipleTasksAtOncePage />,
   '/features/customize-project-statuses': () => <CustomizeProjectStatusesPage />,
   '/features/calendar': () => <CalendarFeaturePage />,
+  '/features/switch-calendar-views': () => <SwitchCalendarViewsPage />,
   '/features/create-a-project': () => <CreateAProjectPage />,
   '/features/ai-agent': () => <AIAgentFeaturePage />,
   '/features/web-clipper': () => <WebClipperFeaturePage />,
