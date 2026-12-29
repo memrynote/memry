@@ -654,7 +654,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     title: 'Readwise & Reader sync',
     description:
       'Pull Kindle, book, article and podcast highlights automatically into your vault as plain Markdown notes.',
-    pillar: 'inbox'
+    pillar: 'inbox',
+    guide: '/features/import-highlights-from-readwise'
   },
   inboxFeatures.RECORD_A_VOICE_MEMO_GUIDE,
   {

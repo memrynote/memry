@@ -23,6 +23,12 @@ export const inboxGuideMeta = {
       'Use the MemryNote Web Clipper to save the readable text of a web page, then find it under Links in your desktop Inbox.',
     path: '/features/clip-a-web-page-from-your-browser'
   },
+  importHighlightsFromReadwise: {
+    title: 'Import highlights from Readwise — memrynote desktop guide',
+    description:
+      'Connect Readwise in MemryNote on desktop, preview your highlights, and import one note per book or article into your vault.',
+    path: '/features/import-highlights-from-readwise'
+  },
   saveAReadableCopyOfAnArticle: {
     title: 'Save a readable copy of an article — memrynote desktop guide',
     description:
