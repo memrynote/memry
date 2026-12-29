@@ -61,6 +61,15 @@ export const USE_A_CUSTOM_ICON_GUIDE = {
   guide: '/features/use-a-custom-icon'
 } satisfies AllFeatureItem
 
+export const SET_A_DEFAULT_TEMPLATE_FOR_A_FOLDER_GUIDE = {
+  id: 'set-a-default-template-for-a-folder',
+  title: 'Set a default template for a folder',
+  description:
+    'Start new notes in a desktop folder with the same layout without rewriting existing notes.',
+  pillar: 'notes',
+  guide: '/features/set-a-default-template-for-a-folder'
+} satisfies AllFeatureItem
+
 export const USE_VARIABLES_IN_TEMPLATES_GUIDE = {
   id: 'use-variables-in-templates',
   title: 'Use variables in templates',

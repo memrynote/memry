@@ -6,6 +6,7 @@ import {
   FOLDER_VIEWS_GUIDE,
   NESTED_FOLDERS_GUIDE,
   ORGANIZE_WITH_TAGS_GUIDE,
+  SET_A_DEFAULT_TEMPLATE_FOR_A_FOLDER_GUIDE,
   USE_A_CUSTOM_ICON_GUIDE,
   USE_VARIABLES_IN_TEMPLATES_GUIDE,
   VISUALIZE_A_FOLDER_AS_A_CHART_GUIDE
@@ -699,6 +700,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'agent',
     tag: 'On-device'
   },
+  SET_A_DEFAULT_TEMPLATE_FOR_A_FOLDER_GUIDE,
   {
     id: 'split-panes-tabs',
     title: 'Split panes & tabs',
