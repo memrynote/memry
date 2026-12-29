@@ -69,6 +69,7 @@ import { ProcessMultipleCapturesTogetherPage } from '@/pages/ProcessMultipleCapt
 import { FilterAndSearchTheInboxPage } from '@/pages/FilterAndSearchTheInbox'
 import { SnoozeACapturePage } from '@/pages/SnoozeACapture'
 import { ScheduleInboxReviewReminderPage } from '@/pages/ScheduleInboxReviewReminder'
+import { ReadYourMonthlyJournalHeatmapPage } from '@/pages/ReadYourMonthlyJournalHeatmap'
 import { JournalFeaturePage } from '@/pages/Journal'
 import { WriteADailyJournalEntryPage } from '@/pages/WriteADailyJournalEntry'
 import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAndKanbanViews'
@@ -228,6 +229,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/filter-and-search-the-inbox': () => <FilterAndSearchTheInboxPage />,
   '/features/snooze-a-capture': () => <SnoozeACapturePage />,
   '/features/schedule-an-inbox-review-reminder': () => <ScheduleInboxReviewReminderPage />,
+  '/features/read-your-monthly-journal-heatmap': () => <ReadYourMonthlyJournalHeatmapPage />,
   '/features/journal': () => <JournalFeaturePage />,
   '/features/write-a-daily-journal-entry': () => <WriteADailyJournalEntryPage />,
   '/features/switch-between-list-and-kanban-views': () => <SwitchBetweenListAndKanbanViewsPage />,

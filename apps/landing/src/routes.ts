@@ -401,6 +401,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/read-your-monthly-journal-heatmap',
+    Component: lazyPage(
+      () => import('@/pages/ReadYourMonthlyJournalHeatmap'),
+      'ReadYourMonthlyJournalHeatmapPage'
+    )
+  },
+  {
     path: '/features/journal',
     Component: lazyPage(() => import('@/pages/Journal'), 'JournalFeaturePage')
   },

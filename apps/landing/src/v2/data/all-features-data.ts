@@ -112,8 +112,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'activity-heatmap',
     title: 'Activity heatmap',
     description:
-      'Visualize your daily journal habit across the year with a calm contribution grid.',
-    pillar: 'journal'
+      'Read your monthly journal heatmap on desktop: see how long each entry is and open it by date.',
+    pillar: 'journal',
+    guide: '/features/read-your-monthly-journal-heatmap'
   },
   {
     id: 'add-a-code-block',
