@@ -502,6 +502,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   },
   ...journalGuideRoutes,
   {
+    path: '/features/import-tasks-from-todoist',
+    Component: lazyPage(
+      () => import('@/pages/ImportTasksFromTodoist'),
+      'ImportTasksFromTodoistPage'
+    )
+  },
+  {
     path: '/features/tasks',
     Component: lazyPage(() => import('@/pages/Tasks'), 'TasksFeaturePage')
   },

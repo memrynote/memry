@@ -92,6 +92,7 @@ import { RevisitEntriesFromPreviousYearsPage } from '@/pages/RevisitEntriesFromP
 import { MoveABlockToAnotherJournalDayPage } from '@/pages/MoveABlockToAnotherJournalDay'
 import { AddDailyReadwiseHighlightsToYourJournalPage } from '@/pages/AddDailyReadwiseHighlightsToYourJournal'
 import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAndKanbanViews'
+import { ImportTasksFromTodoistPage } from '@/pages/ImportTasksFromTodoist'
 import { TasksFeaturePage } from '@/pages/Tasks'
 import { CreateTaskWithQuickAddPage } from '@/pages/CreateTaskWithQuickAdd'
 import { ReviewChangesToATaskPage } from '@/pages/ReviewChangesToATask'
@@ -297,6 +298,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
     <AddDailyReadwiseHighlightsToYourJournalPage />
   ),
   '/features/switch-between-list-and-kanban-views': () => <SwitchBetweenListAndKanbanViewsPage />,
+  '/features/import-tasks-from-todoist': () => <ImportTasksFromTodoistPage />,
   '/features/tasks': () => <TasksFeaturePage />,
   '/features/create-a-task-with-quick-add': () => <CreateTaskWithQuickAddPage />,
   '/features/review-changes-to-a-task': () => <ReviewChangesToATaskPage />,

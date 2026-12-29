@@ -41,6 +41,12 @@ export const taskGuideMeta = {
       'Group tasks by project, sort them by title, or filter the list without changing its order in MemryNote on desktop.',
     path: '/features/group-and-sort-tasks'
   },
+  importTasksFromTodoist: {
+    title: 'Import tasks from Todoist — memrynote desktop guide',
+    description:
+      'Export Todoist project CSVs, review the import preview, and find each new project in MemryNote on desktop.',
+    path: '/features/import-tasks-from-todoist'
+  },
   linkATaskToACanvas: {
     title: 'Link a task to a canvas — memrynote desktop guide',
     description:

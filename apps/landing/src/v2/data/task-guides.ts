@@ -58,6 +58,14 @@ export const GROUP_AND_SORT_TASKS_GUIDE: AllFeatureItem = {
   guide: '/features/group-and-sort-tasks'
 }
 
+export const IMPORT_TASKS_FROM_TODOIST_GUIDE: AllFeatureItem = {
+  id: 'import-tasks-from-todoist',
+  title: 'Import tasks from Todoist',
+  description: 'Bring Todoist project CSVs into MemryNote as separate desktop projects.',
+  pillar: 'tasks',
+  guide: '/features/import-tasks-from-todoist'
+}
+
 export const LINK_A_TASK_TO_A_CANVAS_GUIDE: AllFeatureItem = {
   id: 'link-a-task-to-a-canvas',
   title: 'Link a task to a canvas',

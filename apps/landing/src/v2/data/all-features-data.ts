@@ -441,6 +441,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // I
+  taskGuides.IMPORT_TASKS_FROM_TODOIST_GUIDE,
   {
     id: 'importers',
     title: 'Importers',
