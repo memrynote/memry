@@ -217,8 +217,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'caldav-ics-calendars',
     title: 'CalDAV & ICS calendars',
     description:
-      'Two-way sync with iCloud, Fastmail and Nextcloud, plus read-only ICS feeds beside local events.',
-    pillar: 'calendar'
+      'Subscribe to a read-only ICS feed by link. Use CalDAV for two-way sync with compatible services.',
+    pillar: 'calendar',
+    guide: '/features/subscribe-to-an-ics-calendar'
   },
   {
     id: 'calendar-views',
