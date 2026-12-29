@@ -1,0 +1,185 @@
+.readwise-journal-illustration {
+  --rw-paper: #fff;
+  --rw-side: #f7f6f3;
+  --rw-ink: #37352f;
+  --rw-soft: #5a574e;
+  --rw-line: #d9d5ca;
+  --rw-accent: #873d16;
+  --rw-wash: #fae9db;
+  margin-block: 1.5rem;
+  color: var(--rw-ink);
+  font:
+    0.875rem/1.45 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+
+[data-v2-theme='dark'] .readwise-journal-illustration {
+  --rw-paper: #20201e;
+  --rw-side: #282624;
+  --rw-ink: #f1ede6;
+  --rw-soft: #cbc4b8;
+  --rw-line: #514b43;
+  --rw-accent: #ffc396;
+  --rw-wash: #493225;
+}
+
+.readwise-journal-illustration figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.7rem;
+  margin-block-end: 0.5rem;
+  color: var(--v2-ink);
+}
+
+.readwise-journal-illustration figcaption strong {
+  background: var(--rw-wash);
+  color: var(--rw-accent);
+  border: 1px solid var(--rw-line);
+  border-radius: 0.3rem;
+  padding: 0.18rem 0.48rem;
+  font-size: 0.75rem;
+}
+
+.readwise-journal-window {
+  overflow: hidden;
+  border: 1px solid var(--rw-line);
+  border-radius: 0.75rem;
+  background: var(--rw-paper);
+}
+
+.readwise-journal-toolbar,
+.readwise-journal-band,
+.readwise-journal-control {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.readwise-journal-window svg {
+  flex: none;
+  inline-size: 0.9rem;
+  block-size: 0.9rem;
+}
+
+.readwise-journal-toolbar {
+  padding: 0.5rem 0.75rem;
+  border-block-end: 1px solid var(--rw-line);
+  background: var(--rw-side);
+  color: var(--rw-soft);
+  font-size: 0.775rem;
+}
+
+.readwise-journal-content {
+  display: grid;
+  gap: 0.85rem;
+  padding: clamp(0.75rem, 2.6vw, 1.35rem);
+  max-inline-size: 36rem;
+  margin-inline: auto;
+}
+
+.readwise-journal-title {
+  font-size: clamp(1.15rem, 3vw, 1.55rem);
+  line-height: 1.15;
+  font-weight: 650;
+}
+
+.readwise-journal-day,
+.readwise-journal-group,
+.readwise-journal-row p,
+.readwise-journal-band {
+  font-size: 0.775rem;
+  color: var(--rw-soft);
+}
+
+.readwise-journal-group,
+.readwise-journal-day {
+  margin-block-end: 0.3rem;
+}
+
+.readwise-journal-group {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.readwise-journal-card {
+  border: 1px solid var(--rw-line);
+  border-radius: 0.5rem;
+}
+
+.readwise-journal-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.6rem 0.7rem;
+}
+
+.readwise-journal-row + .readwise-journal-row {
+  border-block-start: 1px solid var(--rw-line);
+}
+
+.readwise-journal-row p {
+  margin-block-start: 0.2rem;
+}
+
+.readwise-journal-switch {
+  display: flex;
+  justify-content: end;
+  align-items: center;
+  inline-size: 2rem;
+  block-size: 1.1rem;
+  border-radius: 2rem;
+  padding-inline: 0.16rem;
+  background: var(--rw-accent);
+}
+
+.readwise-journal-switch::after {
+  content: '';
+  inline-size: 0.8rem;
+  block-size: 0.8rem;
+  border-radius: 50%;
+  background: var(--rw-paper);
+}
+
+.readwise-journal-control {
+  padding: 0.25rem 0.45rem;
+  border: 1px solid var(--rw-line);
+  border-radius: 0.3rem;
+  background: var(--rw-side);
+  font-size: 0.775rem;
+  white-space: nowrap;
+}
+
+.readwise-journal-prose {
+  max-inline-size: 42ch;
+}
+
+.readwise-journal-link {
+  color: var(--rw-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.readwise-journal-band {
+  padding: 0.35rem 0.6rem;
+  border-block: 1px solid var(--rw-line);
+  background: var(--rw-side);
+}
+
+.readwise-journal-log {
+  padding: 0.65rem 0.6rem;
+}
+
+.readwise-journal-log p {
+  font-size: 1rem;
+  font-weight: 650;
+  margin-block-end: 0.3rem;
+}
+
+.readwise-journal-log ul {
+  list-style: disc;
+  padding-inline-start: 1.3rem;
+}

@@ -1,4 +1,5 @@
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
+import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
 import { Home } from '@/pages/Home'
@@ -497,13 +498,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
       'RevisitEntriesFromPreviousYearsPage'
     )
   },
-  {
-    path: '/features/move-a-block-to-another-journal-day',
-    Component: lazyPage(
-      () => import('@/pages/MoveABlockToAnotherJournalDay'),
-      'MoveABlockToAnotherJournalDayPage'
-    )
-  },
+  ...journalGuideRoutes,
   {
     path: '/features/tasks',
     Component: lazyPage(() => import('@/pages/Tasks'), 'TasksFeaturePage')
