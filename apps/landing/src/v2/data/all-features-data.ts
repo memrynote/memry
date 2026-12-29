@@ -670,6 +670,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'privacy'
   },
   inboxFeatures.REMINDERS_SNOOZE,
+  calendarGuides.RESCHEDULE_A_CALENDAR_EVENT_GUIDE,
   taskGuides.REVIEW_A_PROJECT_IN_THE_PROJECT_HUB_GUIDE,
   taskGuides.REVIEW_CHANGES_TO_A_TASK_GUIDE,
   {

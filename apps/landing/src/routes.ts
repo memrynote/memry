@@ -547,6 +547,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/CreateACalendarEvent'), 'CreateACalendarEventPage')
   },
   {
+    path: '/features/reschedule-a-calendar-event',
+    Component: lazyPage(
+      () => import('@/pages/RescheduleACalendarEvent'),
+      'RescheduleACalendarEventPage'
+    )
+  },
+  {
     path: '/features/schedule-a-task-on-the-calendar',
     Component: lazyPage(
       () => import('@/pages/ScheduleATaskOnTheCalendar'),

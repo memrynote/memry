@@ -95,6 +95,7 @@ import { ReviewAProjectInTheProjectHubPage } from '@/pages/ReviewAProjectInThePr
 import { CalendarFeaturePage } from '@/pages/Calendar'
 import { SwitchCalendarViewsPage } from '@/pages/SwitchCalendarViews'
 import { CreateACalendarEventPage } from '@/pages/CreateACalendarEvent'
+import { RescheduleACalendarEventPage } from '@/pages/RescheduleACalendarEvent'
 import { ScheduleATaskOnTheCalendarPage } from '@/pages/ScheduleATaskOnTheCalendar'
 import { ShowDatedNotesOnTheCalendarPage } from '@/pages/ShowDatedNotesOnTheCalendar'
 import { CreateAProjectPage } from '@/pages/CreateAProject'
@@ -263,6 +264,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/calendar': () => <CalendarFeaturePage />,
   '/features/switch-calendar-views': () => <SwitchCalendarViewsPage />,
   '/features/create-a-calendar-event': () => <CreateACalendarEventPage />,
+  '/features/reschedule-a-calendar-event': () => <RescheduleACalendarEventPage />,
   '/features/schedule-a-task-on-the-calendar': () => <ScheduleATaskOnTheCalendarPage />,
   '/features/show-dated-notes-on-the-calendar': () => <ShowDatedNotesOnTheCalendarPage />,
   '/features/create-a-project': () => <CreateAProjectPage />,
