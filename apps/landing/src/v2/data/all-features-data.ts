@@ -412,6 +412,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/explore-your-notes-in-graph-view'
   },
   taskGuides.GROUP_AND_SORT_TASKS_GUIDE,
+  canvasGuides.GROUP_CARDS_BY_SIMILARITY_GUIDE,
   {
     id: 'group-notes-by-property',
     title: 'Group notes by property',

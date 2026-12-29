@@ -101,6 +101,7 @@ import { SetTaskDatesWithNaturalLanguagePage } from '@/pages/SetTaskDatesWithNat
 import { CreateACanvasPage } from '@/pages/CreateACanvas'
 import { AddVaultItemsToACanvasPage } from '@/pages/AddVaultItemsToACanvas'
 import { ConnectCardsOnACanvasPage } from '@/pages/ConnectCardsOnACanvas'
+import { GroupCardsBySimilarityPage } from '@/pages/GroupCardsBySimilarity'
 import { LinkAShapeToAVaultItemPage } from '@/pages/LinkAShapeToAVaultItem'
 import { OrganizeCardsIntoSectionsPage } from '@/pages/OrganizeCardsIntoSections'
 import { OrganizeCanvasesInFoldersPage } from '@/pages/OrganizeCanvasesInFolders'
@@ -304,6 +305,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/create-a-canvas': () => <CreateACanvasPage />,
   '/features/add-vault-items-to-a-canvas': () => <AddVaultItemsToACanvasPage />,
   '/features/connect-cards-on-a-canvas': () => <ConnectCardsOnACanvasPage />,
+  '/features/group-cards-by-similarity': () => <GroupCardsBySimilarityPage />,
   '/features/link-a-shape-to-a-vault-item': () => <LinkAShapeToAVaultItemPage />,
   '/features/organize-cards-into-sections': () => <OrganizeCardsIntoSectionsPage />,
   '/features/organize-canvases-in-folders': () => <OrganizeCanvasesInFoldersPage />,

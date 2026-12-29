@@ -11,6 +11,12 @@ export const canvasGuideMeta = {
       'Draw an arrow between cards on a memrynote desktop canvas and keep the connection when you move a card.',
     path: '/features/connect-cards-on-a-canvas'
   },
+  groupCardsBySimilarity: {
+    title: 'Group cards by similarity — memrynote desktop guide',
+    description:
+      'Suggest groups for note cards on a desktop canvas using local embeddings, then create frames for the groups you choose.',
+    path: '/features/group-cards-by-similarity'
+  },
   linkAShapeToAVaultItem: {
     title: 'Link a shape to a vault item — memrynote desktop guide',
     description:
