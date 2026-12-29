@@ -262,6 +262,12 @@ describe('all-features A-Z catalog invariants', () => {
       ['portals']
     )
 
+    const phraseBackup = filterFeatures(ALL_FEATURES, {
+      pillar: 'privacy',
+      query: 'back up your recovery phrase'
+    })
+    assert.equal(phraseBackup[0]?.guide, '/features/back-up-your-recovery-phrase')
+
     const byCombined = filterFeatures(ALL_FEATURES, { pillar: 'privacy', query: 'xchacha' })
     assert.deepEqual(
       byCombined.map((item) => item.id),

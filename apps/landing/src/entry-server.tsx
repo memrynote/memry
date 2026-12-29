@@ -136,6 +136,7 @@ import { DownloadStartedPage } from '@/pages/DownloadStarted'
 import { CliPage } from '@/pages/Cli'
 import { UseCasesPage } from '@/pages/UseCases'
 import { AboutPage } from '@/pages/About'
+import { BackUpYourRecoveryPhrasePage } from '@/pages/BackUpYourRecoveryPhrase'
 import { SecurityPage } from '@/pages/Security'
 import { EncryptedNotesAppPage } from '@/pages/EncryptedNotesApp'
 import { PricingPage } from '@/pages/Pricing'
@@ -339,6 +340,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/cli': () => <CliPage />,
   '/use-cases': () => <UseCasesPage />,
   '/about': () => <AboutPage />,
+  '/features/back-up-your-recovery-phrase': () => <BackUpYourRecoveryPhrasePage />,
   '/security': () => <SecurityPage />,
   '/encrypted-notes-app': () => <EncryptedNotesAppPage />,
   '/compare': () => <ComparePage />,

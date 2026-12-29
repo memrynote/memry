@@ -15,6 +15,7 @@ import { taskGuideMeta } from './task-guide-meta'
 import { calendarGuideMeta } from './calendar-guide-meta'
 import { canvasGuideMeta } from './canvas-guide-meta'
 import { searchGuideMeta } from './search-guide-meta'
+import { privacyPageMeta } from './privacy-page-meta'
 
 export const BASE_URL = 'https://memrynote.com'
 export const SITE_NAME = 'memrynote'
@@ -290,12 +291,7 @@ export const PAGE_META: Record<string, PageMeta> = {
       'The agreement between you and memrynote for the local app and Sync service. Plain-English terms on accounts, billing, lapse policy, and acceptable use.',
     path: '/terms'
   },
-  privacy: {
-    title: 'Privacy Policy — memrynote',
-    description:
-      'How memrynote handles your data. The local app collects nothing. Sync uploads only ciphertext encrypted on your device. Keys never touch our servers.',
-    path: '/privacy'
-  },
+  ...privacyPageMeta,
   refund: {
     title: 'Refund Policy — memrynote',
     description:
