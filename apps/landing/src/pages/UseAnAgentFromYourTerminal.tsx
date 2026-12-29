@@ -25,8 +25,9 @@ const sections = [
         <ol>
           <li>Open the vault in MemryNote and leave it open.</li>
           <li>
-            In <strong>Settings → AI Assistant</strong>, turn on <strong>Enable AI Features</strong>
-            . Open <strong>Connect</strong> and look for <strong>Agent MCP</strong>.
+            Open <strong>Settings → AI &amp; Agents</strong>. On the <strong>AI Assistant</strong>{' '}
+            screen, turn on <strong>Enable AI Features</strong>, then open <strong>Connect</strong>{' '}
+            and look for <strong>Agent MCP</strong>.
           </li>
           <li>
             Under <strong>Client config</strong>, click <strong>Claude Code</strong> to copy its
@@ -83,7 +84,7 @@ const sections = [
         </p>
         <ol>
           <li>
-            In <strong>Settings → AI Assistant → Connect</strong>, find{' '}
+            In <strong>Settings → AI &amp; Agents → Connect</strong>, find{' '}
             <strong>Command Line</strong> below <strong>Agent MCP</strong>. Turn on{' '}
             <strong>memrynote command</strong> and choose the <strong>Default vault</strong>. The
             command uses it unless you pass <code>--vault</code>.
