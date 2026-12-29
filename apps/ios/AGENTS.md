@@ -15,13 +15,15 @@ This directory owns the native iOS app, a SwiftUI shell over the Rust core in [c
 ## Build and simulators
 
 - After a core change, run `crates/memry-core/build-xcframework.sh` before building, or Swift links against a stale core. With no argument (and with `--release`, as CI and TestFlight run it) it builds all three slices. `build-xcframework.sh aarch64-apple-ios-sim` builds only the simulator slice of an Apple Silicon Mac, `x86_64-apple-ios` that of an Intel Mac, and `aarch64-apple-ios` only the device slice. `pnpm dev:mobile` builds its simulator slice first, and `pnpm dev:mobile:device` the device slice. A build for a destination whose slice is missing fails at `import memry_coreFFI` with an error naming the command that builds it.
-- Agents build, test, and install only on `-destination 'platform=iOS Simulator,name=iPhone 17'`. `iPhone 17 Pro` runs Kaan's `pnpm dev:mobile` session, and any `xcodebuild test` or `simctl install` there kills his running app. Never touch it.
+- Use an iPhone 17 by default. A model name or a build slot does not reserve a simulator. Use only a simulator you created or reserved exclusively through the last UI check. For parallel work, create a uniquely tagged simulator per agent, such as `iPhone 17 <tag>`. Use its `UDID` from `xcrun simctl create` for builds, tests, installs and inspection. For tools that take names, pass the unique tag in the full name instead of using the defaults. Delete only simulators you created.
 - For iPad, agents use `iPad Air 13-inch (M4)` (large) and `iPad mini (A17 Pro)` (small).
-- There is no pnpm entry point for tests. Use `xcodebuild` with the `Memry` scheme:
+- There is no pnpm entry point for tests. Use `xcodebuild` with the `Memry` scheme. Replace `VaultContentRemovalTests` with the suite you need:
 
 ```bash
-xcodebuild test -project apps/ios/Memry.xcodeproj -scheme Memry -testPlan Unit \
-  -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:MemryTests/<TestClass>
+xcodebuild test -project apps/ios/Memry.xcodeproj -scheme Memry -configuration Debug -testPlan Unit \
+  -destination "platform=iOS Simulator,id=${UDID:?Set the simulator UDID}" \
+  -derivedDataPath apps/ios/build/dd -only-testing:MemryTests/VaultContentRemovalTests \
+  -parallel-testing-enabled NO
 ```
 
 ## TestFlight
@@ -43,12 +45,12 @@ Run the narrowest of the three plans that covers the change:
 - `TestPlans/Conformance.xctestplan` runs `MemryConformanceTests`, which hold iOS to the same protocol and domain behavior as desktop through the shared vectors. A failure here means iOS diverged, not that the test is wrong.
 - `TestPlans/UI.xctestplan` runs `MemryUITests`.
 
-The plans run on iPad as well: pass `name=iPad Air 13-inch (M4)` or `name=iPad mini (A17 Pro)` as the destination. On iPad the tab bar sits at the top and XCUITest finds no `tabBars` element, so a UI test finds a tab as `app.buttons["<title>"]`.
+The plans run on iPad as well: set `UDID` to your iPad simulator's ID. On iPad the tab bar sits at the top and XCUITest finds no `tabBars` element, so a UI test finds a tab as `app.buttons["<title>"]`.
 
 The layout verification matrix comes from one script. It runs `TabletLayoutUITests`, which opens each main screen (Notes, a note, Inbox, an Inbox item, Tasks, a task, the Journal day, Calendar, Settings) and attaches a screenshot in portrait and in landscape:
 
 ```bash
-node apps/ios/scripts/screenshot-matrix.mjs                       # iPad Air 13-inch (M4), iPad mini (A17 Pro), iPhone 17
+node apps/ios/scripts/screenshot-matrix.mjs 'iPad Air 13-inch (M4) <tag>' 'iPad mini (A17 Pro) <tag>' 'iPhone 17 <tag>'
 node apps/ios/scripts/screenshot-matrix.mjs --boot --test testNote 'iPad Air 13-inch (M4) <tag>' 'iPhone 17 <tag>'
 ```
 
@@ -78,7 +80,7 @@ node apps/ios/scripts/screenshot-matrix.mjs --plan UI --class WidgetPlacementUIT
 
 Test gotchas:
 
-- The Unit plan runs inside the app on the shared simulator, and its sign-out tests wipe the app's keychain. Anything that needs a signed-in app, such as the UI plan or a manual check, comes after a fresh sign-in, never straight after a Unit run.
+- The Unit plan runs inside the app and its sign-out tests wipe the app's keychain. Use separate simulators for Unit tests, signed-in checks and local widget fixtures.
 - Before signing in to the staging test account, whether for iOS sign-in, an OTP, a recovery phrase, or a desktop launched on staging to pair or sync, read `.pi/skills/staging-test-account/SKILL.md`.
 - `RecoveryPhraseUITests` needs a simulator that is signed in but not unlocked. On an unlocked simulator, which the rest of the UI plan needs, it skips, so a green UI plan has not covered the recovery-phrase screen. Run it on its own, on a simulator that stopped at that screen.
 - `TasksUITests` needs the simulator signed in to the staging test account. It and the other UI tests skip, rather than fail, when they land on sign-in, so a UI run with skips has not exercised the flows.
