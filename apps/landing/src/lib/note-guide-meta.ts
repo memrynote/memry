@@ -80,6 +80,12 @@ export const noteGuideMeta = {
       'Open a folder in its own desktop tab, create a saved view, and choose which note properties to show as columns.',
     path: '/features/create-a-folder-view'
   },
+  groupNotesByProperty: {
+    title: 'Group notes by property — memrynote desktop guide',
+    description:
+      'Group a desktop folder table by a property, count notes with the same value, and spot notes with no value set.',
+    path: '/features/group-notes-by-property'
+  },
   defineFieldsForATag: {
     title: 'Define fields for a tag — memrynote desktop guide',
     description:

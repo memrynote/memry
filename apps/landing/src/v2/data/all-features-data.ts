@@ -398,6 +398,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/explore-your-notes-in-graph-view'
   },
+  {
+    id: 'group-notes-by-property',
+    title: 'Group notes by property',
+    description:
+      'Split a desktop folder table by a property such as Stage, with counts and a group for notes without a value.',
+    pillar: 'notes',
+    guide: '/features/group-notes-by-property'
+  },
 
   // H
   {
