@@ -505,6 +505,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'ios',
     tag: 'OCR'
   },
+  taskGuides.LINK_A_TASK_TO_A_CANVAS_GUIDE,
   {
     id: 'link-to-a-specific-heading',
     title: 'Link to a specific heading',
