@@ -727,9 +727,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   {
     id: 'task-note-linking',
     title: 'Task–note linking',
-    description:
-      'Connect tasks directly to notes so commitments appear both in your task list and inside the folder table.',
-    pillar: 'tasks'
+    description: 'Link a task to a note, then reopen the same task from the note’s Linked Tasks.',
+    pillar: 'tasks',
+    guide: '/features/link-a-task-to-a-note'
   },
 
   TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE,

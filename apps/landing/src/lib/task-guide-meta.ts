@@ -1,4 +1,10 @@
 export const taskGuideMeta = {
+  linkTaskToNote: {
+    title: 'Link a task to a note — memrynote desktop guide',
+    description:
+      'Attach a note to an existing task in MemryNote on desktop and reopen the same task from the note. Use a task block to create new work in the note instead.',
+    path: '/features/link-a-task-to-a-note'
+  },
   setAStartDateForATask: {
     title: 'Set a start date for a task — memrynote desktop guide',
     description:
