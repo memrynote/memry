@@ -474,8 +474,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'journal-templates',
     title: 'Journal templates',
     description:
-      'Start every morning page with your own reusable prompts and structured Markdown blocks.',
-    pillar: 'journal'
+      'Choose a journal template by weekday and use a shared default for your other new entries.',
+    pillar: 'journal',
+    guide: '/features/choose-journal-templates-by-weekday'
   },
 
   // K
