@@ -224,6 +224,7 @@ describe('all-features A-Z catalog invariants', () => {
       byShortcut.map((item) => item.id),
       ['full-text-search']
     )
+    assert.equal(byShortcut[0]?.guide, '/features/search-the-full-text-of-your-vault')
 
     const byPortalSyntax = filterFeatures(ALL_FEATURES, { pillar: 'all', query: '((' })
     assert.deepEqual(

@@ -392,7 +392,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description:
       'Instant local SQLite FTS5 search across notes, journals, tasks, inbox items and PDF text.',
     pillar: 'workspace',
-    tag: '⌘K'
+    tag: '⌘K',
+    guide: '/features/search-the-full-text-of-your-vault'
   },
 
   // G

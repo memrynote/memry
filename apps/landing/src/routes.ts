@@ -81,6 +81,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   { path: '/', Component: HomePage },
   { path: '/features', Component: lazyPage(() => import('@/pages/Features'), 'FeaturesPage') },
   {
+    path: '/features/search-the-full-text-of-your-vault',
+    Component: lazyPage(
+      () => import('@/pages/SearchTheFullTextOfYourVault'),
+      'SearchTheFullTextOfYourVaultPage'
+    )
+  },
+  {
     path: '/features/insert-blocks-with-slash-commands',
     Component: lazyPage(() => import('@/pages/SlashCommands'), 'SlashCommandsPage')
   },

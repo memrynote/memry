@@ -14,6 +14,7 @@ import { journalGuideMeta } from './journal-guide-meta'
 import { taskGuideMeta } from './task-guide-meta'
 import { calendarGuideMeta } from './calendar-guide-meta'
 import { canvasGuideMeta } from './canvas-guide-meta'
+import { searchGuideMeta } from './search-guide-meta'
 
 export const BASE_URL = 'https://memrynote.com'
 export const SITE_NAME = 'memrynote'
@@ -59,6 +60,7 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Browse memrynote features and step-by-step guides for notes, inbox, tasks, journal, calendar, canvas and optional AI.',
     path: '/features'
   },
+  ...searchGuideMeta,
   slashCommands: {
     title: 'Insert blocks with slash commands — memrynote desktop guide',
     description:
