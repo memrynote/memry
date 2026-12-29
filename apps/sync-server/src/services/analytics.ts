@@ -398,7 +398,8 @@ export const waitUntilCaptured = (
   promise: Promise<unknown>,
   metadata: { source: string; action: string }
 ): void => {
-  c.executionCtx.waitUntil(
+  safeWaitUntil(
+    c,
     promise.catch((error: unknown) =>
       captureServerError(c.env, {
         error,

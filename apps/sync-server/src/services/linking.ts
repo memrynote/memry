@@ -167,13 +167,14 @@ const transitionToScanned = async (
   scanProof: string,
   scannerIp: string | null,
   newDevice: { name: string; platform: string },
-  scannerUserId?: string
+  scannerUserId?: string,
+  compareSecrets = constantTimeCompare
 ): Promise<{ userId: string; initiatorDeviceId: string }> => {
   const session = await requireSession(db, sessionId)
   assertNotExpired(session)
 
   const providedHash = await hashLinkingSecret(linkingSecret)
-  const secretValid = await constantTimeCompare(providedHash, session.linking_secret_hash)
+  const secretValid = await compareSecrets(providedHash, session.linking_secret_hash)
   if (!secretValid) {
     throw new AppError(
       ErrorCodes.LINKING_SECRET_INVALID,
@@ -183,7 +184,7 @@ const transitionToScanned = async (
   }
 
   const expectedScanProof = await computeScanProof(linkingSecret, sessionId, newDevicePublicKey)
-  const scanProofValid = await constantTimeCompare(expectedScanProof, scanProof)
+  const scanProofValid = await compareSecrets(expectedScanProof, scanProof)
   if (!scanProofValid) {
     throw new AppError(
       ErrorCodes.LINKING_SECRET_INVALID,
@@ -198,7 +199,7 @@ const transitionToScanned = async (
     session.ephemeral_public_key,
     newDevicePublicKey
   )
-  const scanConfirmValid = await constantTimeCompare(expectedScanConfirm, scanConfirm)
+  const scanConfirmValid = await compareSecrets(expectedScanConfirm, scanConfirm)
   if (!scanConfirmValid) {
     throw new AppError(
       ErrorCodes.LINKING_SECRET_INVALID,

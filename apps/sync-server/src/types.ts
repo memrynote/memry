@@ -1,3 +1,4 @@
+import type { ConsumeResponse } from './durable-objects/rate-limiter'
 import type { SyncSubscription } from './lib/sync-types'
 import type { SyncMiddlewareState } from './middleware/sync-middleware-state'
 import type { PackCompactionMessageBody } from './services/pack-queue'
@@ -103,6 +104,12 @@ export type Bindings = {
 export type AppContext = {
   Bindings: Bindings
   Variables: {
+    consumeRateLimit?: (
+      key: string,
+      windowSeconds: number,
+      cost: number
+    ) => Promise<ConsumeResponse>
+    compareSecrets?: (left: string, right: string) => Promise<boolean>
     userId?: string
     deviceId?: string
     tokenJti?: string

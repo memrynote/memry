@@ -5,13 +5,9 @@ import { createLogger } from '../lib/logger'
 import { applyPaddleWebhook, verifyPaddleWebhookSignature } from '../services/paddle-webhooks'
 import { applyAppStoreNotification } from '../services/app-store-billing'
 import { lookupChannel, verifyChannelToken } from '../services/google-webhooks'
-import {
-  captureBusinessEvent,
-  captureServerLog,
-  safeWaitUntil,
-  waitUntilCaptured
-} from '../services/analytics'
+import { captureBusinessEvent, captureServerLog, safeWaitUntil } from '../services/analytics'
 import { hashTelemetryId } from '../services/telemetry'
+import { broadcast } from './notifications'
 import type { AppContext } from '../types'
 
 const log = createLogger('Webhooks')
@@ -192,23 +188,16 @@ webhooks.post('/google-calendar', async (c) => {
     return c.body(null, 200)
   }
 
-  const doId = c.env.USER_SYNC_STATE.idFromName(channel.user_id)
-  const stub = c.env.USER_SYNC_STATE.get(doId)
-  waitUntilCaptured(
+  broadcast(
     c,
-    stub.fetch(
-      new Request(new URL('/broadcast', c.req.url), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          excludeDeviceId: '',
-          targetDeviceId: channel.device_id,
-          type: 'calendar_changes_available',
-          sourceId: channel.source_id
-        })
-      })
-    ),
-    { source: 'UserSyncState', action: 'calendar_webhook_broadcast_failed' }
+    channel.user_id,
+    {
+      excludeDeviceId: '',
+      targetDeviceId: channel.device_id,
+      type: 'calendar_changes_available',
+      sourceId: channel.source_id
+    },
+    'calendar_webhook_broadcast_failed'
   )
 
   return c.body(null, 200)

@@ -11,7 +11,7 @@ import {
   transitionToApproved,
   transitionToCompleted
 } from '../services/linking'
-import { waitUntilCaptured } from '../services/analytics'
+import { mirrorSession, notifyApproval, notifyScan } from './notifications'
 import {
   assertPaidSyncAccess,
   ensureLocalAdminPaidSyncAccessForUser
@@ -114,20 +114,13 @@ linking.post('/initiate', authMiddleware, linkingRateLimit, async (c) => {
     parsed.data.ephemeralPublicKey
   )
 
-  const doId = c.env.LINKING_SESSION.idFromName(sessionId)
-  const stub = c.env.LINKING_SESSION.get(doId)
-  await stub.fetch(
-    new Request(new URL('/create', c.req.url), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId,
-        userId,
-        initiatorDeviceId: deviceId,
-        expiresAt
-      })
-    })
-  )
+  await mirrorSession(c, {
+    status: 'create',
+    sessionId,
+    userId,
+    initiatorDeviceId: deviceId,
+    expiresAt
+  })
 
   return c.json({ sessionId, expiresAt, linkingSecret })
 })
@@ -153,38 +146,16 @@ linking.post('/scan', optionalAuthMiddleware, linkingRateLimit, async (c) => {
     scanProof,
     scannerIp,
     { name: parsed.data.deviceName, platform: parsed.data.devicePlatform },
-    c.get('userId')
+    c.get('userId'),
+    c.get('compareSecrets')
   )
 
-  const doId = c.env.LINKING_SESSION.idFromName(sessionId)
-  const stub = c.env.LINKING_SESSION.get(doId)
-  await stub.fetch(
-    new Request(new URL('/scan', c.req.url), {
-      method: 'POST'
-    })
-  )
-
-  const syncDoId = c.env.USER_SYNC_STATE.idFromName(userId)
-  const syncStub = c.env.USER_SYNC_STATE.get(syncDoId)
-  waitUntilCaptured(
-    c,
-    syncStub.fetch(
-      new Request(new URL('/notify-linking', c.req.url), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'linking_request',
-          targetDeviceId: initiatorDeviceId,
-          payload: {
-            sessionId,
-            newDeviceName: parsed.data.deviceName,
-            newDevicePlatform: parsed.data.devicePlatform
-          }
-        })
-      })
-    ),
-    { source: 'UserSyncState', action: 'linking_request_notify_failed' }
-  )
+  await mirrorSession(c, { status: 'scan', sessionId })
+  notifyScan(c, userId, initiatorDeviceId, {
+    sessionId,
+    newDeviceName: parsed.data.deviceName,
+    newDevicePlatform: parsed.data.devicePlatform
+  })
 
   return c.json({ success: true, status: 'scanned' })
 })
@@ -263,34 +234,8 @@ linking.post('/approve', authMiddleware, linkingRateLimit, async (c) => {
       : undefined
   )
 
-  const doId = c.env.LINKING_SESSION.idFromName(sessionId)
-  const stub = c.env.LINKING_SESSION.get(doId)
-  await stub.fetch(
-    new Request(new URL('/approve', c.req.url), {
-      method: 'POST'
-    })
-  )
-
-  const session = await getSession(c.env.DB, sessionId)
-  if (session) {
-    const syncDoId = c.env.USER_SYNC_STATE.idFromName(userId)
-    const syncStub = c.env.USER_SYNC_STATE.get(syncDoId)
-    waitUntilCaptured(
-      c,
-      syncStub.fetch(
-        new Request(new URL('/notify-linking', c.req.url), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            type: 'linking_approved',
-            targetDeviceId: session.initiator_device_id,
-            payload: { sessionId }
-          })
-        })
-      ),
-      { source: 'UserSyncState', action: 'linking_approved_notify_failed' }
-    )
-  }
+  await mirrorSession(c, { status: 'approve', sessionId })
+  await notifyApproval(c, userId, sessionId)
 
   return c.json({ success: true, status: 'approved' })
 })
@@ -306,13 +251,7 @@ linking.post('/complete', linkingCompleteRateLimit, async (c) => {
 
   const keyData = await transitionToCompleted(c.env.DB, sessionId)
 
-  const doId = c.env.LINKING_SESSION.idFromName(sessionId)
-  const stub = c.env.LINKING_SESSION.get(doId)
-  await stub.fetch(
-    new Request(new URL('/complete', c.req.url), {
-      method: 'POST'
-    })
-  )
+  await mirrorSession(c, { status: 'complete', sessionId })
 
   return c.json({
     success: true,

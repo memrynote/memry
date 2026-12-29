@@ -1,0 +1,253 @@
+import { createHmac } from 'node:crypto'
+import { once } from 'node:events'
+import { exportJWK, exportSPKI, generateKeyPair, SignJWT } from 'jose'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { z } from 'zod'
+
+import { createMemoryR2, createSqliteD1 } from '../__tests__/d1-sqlite'
+import worker from '../index'
+import { encodeSignaturePayload } from '../lib/cbor'
+import { createStandaloneServer } from './index'
+
+const origin = 'https://sync.example.test'
+const identity = { origin, instanceId: crypto.randomUUID(), generation: crypto.randomUUID() }
+
+async function listen(server: Awaited<ReturnType<typeof createStandaloneServer>>) {
+  onTestFinished(async () => {
+    const closed = once(server, 'close')
+    server.close()
+    await closed
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  if (!address || typeof address === 'string') throw new Error('Expected a loopback port')
+  return 'http://127.0.0.1:' + address.port
+}
+
+const count = async () => ({ count: 1, windowStart: Math.floor(Date.now() / 1000) })
+const b64 = (size: number) => Buffer.alloc(size, 1).toString('base64')
+
+async function fixture() {
+  const sql = createSqliteD1()
+  const signing = await generateKeyPair('EdDSA', { crv: 'Ed25519' })
+  const device = await generateKeyPair('EdDSA', { crv: 'Ed25519' })
+  const key = await exportJWK(device.publicKey)
+  sql.raw.exec(`
+    INSERT INTO users (id, email, email_verified, auth_method, storage_used, storage_limit, created_at, updated_at)
+      VALUES ('owner', 'owner@example.test', 1, 'otp', 0, 0, 1, 1);
+    INSERT INTO sync_entitlements (user_id, plan, status, source, storage_limit, max_file_size, max_vaults, version_history_days, updated_at)
+      VALUES ('owner', 'plus', 'active', 'paddle', 10000000, 1000000, NULL, 30, 1);
+  `)
+  sql.raw
+    .prepare(`INSERT INTO devices (id, user_id, name, platform, app_version, auth_public_key, created_at, updated_at)
+    VALUES ('sender', 'owner', 'Sender', 'desktop', '1.0.0', ?, 1, 1)`)
+    .run(Buffer.from(z.string().parse(key.x), 'base64url').toString('base64'))
+  const token = await new SignJWT({ type: 'access', device_id: 'sender' })
+    .setProtectedHeader({ alg: 'EdDSA' })
+    .setSubject('owner')
+    .setIssuer('memry-sync')
+    .setAudience('memry-client')
+    .setExpirationTime('5m')
+    .sign(signing.privateKey)
+  return {
+    sql,
+    token,
+    device,
+    storage: {
+      DB: sql.db,
+      STORAGE: createMemoryR2(),
+      JWT_PUBLIC_KEY: await exportSPKI(signing.publicKey)
+    }
+  }
+}
+
+// #8572: lose the notification after committing, not the one-use HTTP response.
+async function setup(host: string) {
+  const { sql, storage, token, device } = await fixture()
+  onTestFinished(() => sql.close())
+  if (host === 'standalone') {
+    const base = await listen(
+      await createStandaloneServer(origin, { ...storage, identity, consumeRateLimit: count })
+    )
+    return { send: (path: string, init: RequestInit) => fetch(base + path, init), token, device }
+  }
+  const tasks: Promise<unknown>[] = []
+  const env = {
+    ...storage,
+    ENVIRONMENT: 'development',
+    RATE_LIMITER: {
+      idFromName: String,
+      get: () => ({ fetch: async () => Response.json(await count()) })
+    },
+    USER_SYNC_STATE: {
+      idFromName: () => {
+        throw new Error('listener unavailable')
+      }
+    },
+    LINKING_SESSION: {
+      idFromName: String,
+      get: () => ({
+        fetch: async () => {
+          throw new Error('mirror unavailable')
+        }
+      })
+    }
+  }
+  onTestFinished(async () => {
+    await Promise.all(tasks)
+  })
+  const send = (path: string, init: RequestInit) =>
+    worker.fetch(new Request('http://localhost' + path, init), env, {
+      waitUntil: (task) => {
+        tasks.push(task)
+      },
+      passThroughOnException: () => undefined,
+      props: {}
+    })
+  return { send, token, device }
+}
+
+describe.each(['standalone', 'worker with failed notifications'])('%s', (host) => {
+  it('returns linked material exactly once', async () => {
+    const { send, token } = await setup(host)
+    const post = (path: string, body: unknown) =>
+      send('/auth/linking/' + path, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token },
+        body: JSON.stringify(body)
+      })
+    const ephemeralPublicKey = b64(32)
+    const started = await post('initiate', { ephemeralPublicKey })
+    expect(started.status).toBe(200)
+    const { sessionId, linkingSecret } = z
+      .object({ sessionId: z.string(), linkingSecret: z.string() })
+      .parse(await started.json())
+    const devicePublicKey = b64(32)
+    const mac = (data: Uint8Array) =>
+      createHmac('sha256', Buffer.from(linkingSecret, 'base64')).update(data).digest('base64')
+    const scan = await post('scan', {
+      sessionId,
+      linkingSecret,
+      newDevicePublicKey: devicePublicKey,
+      newDeviceConfirm: 'confirm',
+      deviceName: 'Receiver',
+      devicePlatform: 'ios',
+      scanProof: mac(encodeSignaturePayload({ sessionId, devicePublicKey }, 'LINKING_PROOF')),
+      scanConfirm: mac(
+        encodeSignaturePayload(
+          { sessionId, initiatorPublicKey: ephemeralPublicKey, devicePublicKey },
+          'SCAN_CONFIRM'
+        )
+      )
+    })
+    expect(scan.status).toBe(200)
+    const transfer = {
+      encryptedMasterKey: 'ciphertext',
+      encryptedKeyNonce: 'nonce',
+      keyConfirm: 'confirm'
+    }
+    expect((await post('approve', { sessionId, ...transfer })).status).toBe(200)
+    const result = await post('complete', { sessionId })
+    expect(result.status).toBe(200)
+    expect(await result.json()).toEqual({ success: true, ...transfer })
+    expect((await post('complete', { sessionId })).status).toBe(409)
+  })
+
+  it('acknowledges committed records and bodies', async () => {
+    const { send, token, device } = await setup(host)
+    const request = (path: string, body?: unknown) =>
+      send('/sync/' + path, {
+        method: body ? 'POST' : 'GET',
+        headers: { Authorization: 'Bearer ' + token },
+        body: JSON.stringify(body)
+      })
+    const item = {
+      id: crypto.randomUUID(),
+      type: 'task',
+      operation: 'update',
+      encryptedKey: b64(48),
+      keyNonce: b64(24),
+      encryptedData: b64(64),
+      dataNonce: b64(24)
+    }
+    const clock = { sender: 1 }
+    const payload = encodeSignaturePayload({ ...item, cryptoVersion: 1, metadata: { clock } })
+    const signature = Buffer.from(
+      await crypto.subtle.sign('Ed25519', device.privateKey, payload)
+    ).toString('base64')
+    const push = await request('push', {
+      items: [{ ...item, clock, signature, signerDeviceId: 'sender' }]
+    })
+    expect(push.status).toBe(200)
+    expect(await push.json()).toMatchObject({ accepted: [item.id] })
+    const pull = await request('pull', { itemIds: [item.id] })
+    expect(await pull.json()).toMatchObject({
+      items: [{ id: item.id, blob: { encryptedData: item.encryptedData } }]
+    })
+    const body = await request('crdt/updates', { noteId: 'note', updates: [b64(24)] })
+    expect(body.status).toBe(200)
+    expect(await (await request('crdt/updates?note_id=note')).json()).toMatchObject({
+      updates: [{ data: b64(24) }]
+    })
+  })
+})
+
+it('keeps the process live but blocks application traffic before boot', async () => {
+  const base = await listen(await createStandaloneServer(origin))
+  expect((await fetch(base + '/health')).status).toBe(200)
+  expect((await fetch(base + '/ready')).status).toBe(503)
+  expect((await fetch(base + '/auth/instance')).status).toBe(503)
+  expect((await fetch(base + '/sync/status')).status).toBe(503)
+})
+
+it('publishes only the configured identity and shared HTTP routes on a ready instance', async () => {
+  const { sql, storage } = await fixture()
+  onTestFinished(() => sql.close())
+  const runtime = { ...storage, identity, consumeRateLimit: count }
+  await expect(createStandaloneServer('http://localhost', runtime)).rejects.toThrow(z.ZodError)
+  await expect(createStandaloneServer('https://other.example.test', runtime)).rejects.toThrow(
+    /origin/
+  )
+  await expect(
+    createStandaloneServer(origin, { ...runtime, identity: { ...identity, generation: '' } })
+  ).rejects.toThrow(z.ZodError)
+  vi.spyOn(storage.STORAGE, 'head').mockRejectedValueOnce(new Error('storage offline'))
+  await expect(createStandaloneServer(origin, runtime)).rejects.toThrow('storage offline')
+  const base = await listen(await createStandaloneServer(origin, runtime))
+  expect((await fetch(base + '/ready')).status).toBe(200)
+  const info = await fetch(base + '/auth/instance', {
+    headers: { 'x-forwarded-host': 'other.example.test' }
+  })
+  expect(info.headers.get('Cache-Control')).toBe('no-store')
+  expect(await info.json()).toEqual(identity)
+  expect((await fetch(base + '/sync/status')).status).toBe(401)
+  for (const [method, path] of [
+    ['GET', '/auth/billing'],
+    ['POST', '/auth/checkout-token'],
+    ['POST', '/auth/otp/request'],
+    ['POST', '/auth/oauth/google/callback'],
+    ['POST', '/webhooks/paddle'],
+    ['POST', '/telemetry/batch'],
+    ['GET', '/sync/ws'],
+    ['POST', '/sync/unknown'],
+    ['POST', '/auth/instance']
+  ]) {
+    expect((await fetch(base + path, { method })).status, path).toBe(404)
+  }
+})
+
+it('keeps development Workers on Cloud authorization even with standalone input', async () => {
+  const { sql, storage, token } = await fixture()
+  onTestFinished(() => sql.close())
+  sql.raw.exec("DELETE FROM sync_entitlements WHERE user_id = 'owner'")
+  const env = { ...storage, ENVIRONMENT: 'development', MEMRY_SYNC_ORIGIN: origin }
+  const headers = { Authorization: 'Bearer ' + token, 'x-memry-self-hosted': 'true' }
+  const status = await worker.fetch(
+    new Request('http://localhost/sync/status?selfHosted=true', { headers }),
+    env
+  )
+  expect(status.status).toBe(402)
+  expect(await status.json()).toMatchObject({ error: { code: 'SYNC_PAYMENT_REQUIRED' } })
+  expect((await worker.fetch(new Request('http://localhost/auth/instance'), env)).status).toBe(404)
+})
