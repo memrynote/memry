@@ -31,7 +31,7 @@ const sections = [
             If asked <strong>Which calendar should new memrynote events go to?</strong>, choose a
             writable calendar and click <strong>Use this calendar</strong> to set the default
             destination. <strong>Skip</strong> leaves that choice unset. If outbound sync is on, new
-            events routed to Google without a specific destination can still go to the
+            events routed to Google without a specific destination can still go to the{' '}
             <strong>memrynote</strong> calendar managed by MemryNote in Google.
           </li>
         </ol>
