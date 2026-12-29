@@ -1,0 +1,169 @@
+{
+  "meta": {
+    "spec": "self-hosted/protocol.md",
+    "now": 1800000000
+  },
+  "cloud": {
+    "legacy": {
+      "success": true,
+      "setupToken": "example-cloud"
+    },
+    "paid": {
+      "success": true,
+      "userId": "owner-1",
+      "isPaid": true,
+      "encryptionKeyState": "configured"
+    },
+    "invitation": "{\"sessionId\":\"33333333-3333-4333-8333-333333333333\",\"ephemeralPublicKey\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\",\"linkingSecret\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\",\"expiresAt\":1800000300}",
+    "upload": {
+      "attachmentId": "file-1",
+      "filename": "example.pdf",
+      "totalSize": 128,
+      "chunkCount": 1
+    }
+  },
+  "private": {
+    "connection": "memry://connect?origin=https%3A%2F%2Fa.example%3A8443",
+    "proposedOrigin": "https://a.example:8443",
+    "server": {
+      "origin": "https://a.example:8443",
+      "instanceId": "11111111-1111-4111-8111-111111111111",
+      "generation": "22222222-2222-4222-8222-222222222222"
+    },
+    "missingGeneration": {
+      "origin": "https://a.example:8443",
+      "instanceId": "11111111-1111-4111-8111-111111111111"
+    },
+    "extendedIdentity": {
+      "origin": "https://a.example:8443",
+      "instanceId": "11111111-1111-4111-8111-111111111111",
+      "generation": "22222222-2222-4222-8222-222222222222",
+      "futureField": true
+    },
+    "login": {
+      "credential": "0000000000000000000000000000000000000000000000000000000000000000",
+      "sessionNonce": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "devicePublicKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+    },
+    "claimed": {
+      "userId": "owner-1",
+      "encryptionKeyState": "unconfigured",
+      "setupToken": "example-new"
+    },
+    "returning": {
+      "userId": "owner-1",
+      "encryptionKeyState": "configured",
+      "setupToken": "example-return"
+    },
+    "access": {
+      "userId": "owner-1",
+      "encryptionKeyState": "configured",
+      "access": "self-hosted"
+    },
+    "expired": {
+      "error": {
+        "code": "AUTH_CREDENTIAL_EXPIRED",
+        "message": "Request a new credential."
+      }
+    },
+    "invitation": "MEMRY-PRIVATE-LINK/1 {\"server\":{\"origin\":\"https://a.example:8443\",\"instanceId\":\"11111111-1111-4111-8111-111111111111\",\"generation\":\"22222222-2222-4222-8222-222222222222\"},\"userId\":\"owner-1\",\"expiresAt\":1800000300,\"link\":{\"sessionId\":\"33333333-3333-4333-8333-333333333333\",\"ephemeralPublicKey\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\",\"linkingSecret\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\"}}",
+    "expiresAt": 1800000300,
+    "upload": {
+      "attachmentId": "file-1",
+      "filename": "attachment",
+      "totalSize": 128,
+      "chunkCount": 1
+    }
+  },
+  "binding": {
+    "userId": "owner-1",
+    "vaultId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    "server": {
+      "origin": "https://a.example:8443",
+      "instanceId": "11111111-1111-4111-8111-111111111111",
+      "generation": "22222222-2222-4222-8222-222222222222"
+    },
+    "cursor": 90
+  },
+  "peers": [
+    {
+      "server": {
+        "origin": "https://a.example:8443",
+        "instanceId": "11111111-1111-4111-8111-111111111111",
+        "generation": "22222222-2222-4222-8222-222222222222"
+      },
+      "userId": "owner-1",
+      "vaultId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+      "expected": "current"
+    },
+    {
+      "server": {
+        "origin": "https://b.example:8443",
+        "instanceId": "11111111-1111-4111-8111-111111111111",
+        "generation": "22222222-2222-4222-8222-222222222222"
+      },
+      "userId": "owner-1",
+      "vaultId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+      "expected": "wrong-origin"
+    },
+    {
+      "server": {
+        "origin": "https://a.example:8443",
+        "instanceId": "44444444-4444-4444-8444-444444444444",
+        "generation": "22222222-2222-4222-8222-222222222222"
+      },
+      "userId": "owner-1",
+      "vaultId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+      "expected": "replaced"
+    },
+    {
+      "server": {
+        "origin": "https://a.example:8443",
+        "instanceId": "11111111-1111-4111-8111-111111111111",
+        "generation": "55555555-5555-4555-8555-555555555555"
+      },
+      "userId": "owner-1",
+      "vaultId": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+      "expected": "restored"
+    }
+  ],
+  "restore": {
+    "snapshotCursor": 40,
+    "changes": {
+      "items": [
+        {
+          "id": "new-task",
+          "version": 1,
+          "modifiedAt": 1800000000,
+          "size": 128,
+          "type": "task",
+          "serverCursor": 41
+        }
+      ],
+      "deleted": [],
+      "hasMore": false,
+      "nextCursor": 41
+    }
+  },
+  "olderApp": {
+    "client": "ios/1.0.0+7",
+    "status": {
+      "connected": true,
+      "pendingItems": 1,
+      "serverTime": 1800000000,
+      "clientPolicy": {
+        "platform": "ios",
+        "writesEnabled": true,
+        "minWriteVersion": "1.1.0"
+      }
+    },
+    "write": {
+      "status": 426,
+      "error": {
+        "code": "CLIENT_UPGRADE_REQUIRED",
+        "message": "Update to 1.1.0.",
+        "minVersion": "1.1.0"
+      }
+    }
+  }
+}
