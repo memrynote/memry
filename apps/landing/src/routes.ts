@@ -391,6 +391,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/DefineFieldsForATag'), 'DefineFieldsForATagPage')
   },
   {
+    path: '/features/suggest-tag-field-values-with-ai',
+    Component: lazyPage(
+      () => import('@/pages/SuggestTagFieldValuesWithAi'),
+      'SuggestTagFieldValuesWithAiPage'
+    )
+  },
+  {
     path: '/features/find-and-repair-broken-links',
     Component: lazyPage(
       () => import('@/pages/FindAndRepairBrokenLinks'),

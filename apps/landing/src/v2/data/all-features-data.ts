@@ -21,6 +21,8 @@ import {
   NESTED_FOLDERS_GUIDE,
   ORGANIZE_WITH_TAGS_GUIDE,
   SET_A_DEFAULT_TEMPLATE_FOR_A_FOLDER_GUIDE,
+  SUGGEST_TAG_FIELD_VALUES_WITH_AI_GUIDE,
+  TAGS_WITH_FIELDS_GUIDE,
   TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE,
   USE_A_CUSTOM_ICON_GUIDE,
   USE_VARIABLES_IN_TEMPLATES_GUIDE,
@@ -719,14 +721,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     tag: '⇧⌘M'
   },
 
+  SUGGEST_TAG_FIELD_VALUES_WITH_AI_GUIDE,
+
   // T
-  {
-    id: 'tags-with-fields',
-    title: 'Tags with fields',
-    description: 'Define fields for a tag, then fill in a separate value on each tagged note.',
-    pillar: 'notes',
-    guide: '/features/define-fields-for-a-tag'
-  },
+  TAGS_WITH_FIELDS_GUIDE,
   taskGuides.TASK_NOTE_LINKING_GUIDE,
   TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE,
 

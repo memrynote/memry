@@ -181,6 +181,12 @@ export const noteGuideMeta = {
       'Define a typed field once for a tag in MemryNote on desktop, then enter a separate value on each tagged note.',
     path: '/features/define-fields-for-a-tag'
   },
+  suggestTagFieldValuesWithAi: {
+    title: 'Suggest tag field values with AI — memrynote desktop guide',
+    description:
+      'Use Fill from note in MemryNote on desktop, check each suggestion against the source text, and save only the tag field values you accept.',
+    path: '/features/suggest-tag-field-values-with-ai'
+  },
   linkTwoNotes: {
     title: 'Link two notes — memrynote desktop guide',
     description:
