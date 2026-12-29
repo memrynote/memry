@@ -1,6 +1,10 @@
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import * as inboxFeatures from './inbox-features'
-import { TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE } from './journal-guides'
+import {
+  DAILY_JOURNAL_GUIDE,
+  MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
+  TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE
+} from './journal-guides'
 import {
   BROWSE_NOTES_IN_A_GALLERY_GUIDE,
   CREATE_A_NOTE_TEMPLATE_GUIDE,
@@ -290,14 +294,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   taskGuides.CUSTOMIZE_PROJECT_STATUSES_GUIDE,
 
   // D
-  {
-    id: 'daily-journal',
-    title: 'Daily journal',
-    description:
-      'Write a daily journal entry in your vault and return to the saved Markdown page by date.',
-    pillar: 'journal',
-    guide: '/features/write-a-daily-journal-entry'
-  },
+  DAILY_JOURNAL_GUIDE,
   {
     id: 'day-panel',
     title: 'Day panel',
@@ -546,6 +543,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/view-a-note-as-a-mind-map'
   },
+  MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
   {
     id: 'move-blocks-within-a-note',
     title: 'Move blocks within a note',

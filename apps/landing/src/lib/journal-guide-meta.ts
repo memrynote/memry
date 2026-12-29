@@ -1,4 +1,10 @@
 export const journalGuideMeta = {
+  moveABlockToAnotherJournalDay: {
+    title: 'Move a block to another journal day — memrynote desktop guide',
+    description:
+      'Move a checklist item or another block to a different Journal date in MemryNote on desktop, then check both entries.',
+    path: '/features/move-a-block-to-another-journal-day'
+  },
   trackHabitsWithJournalProperties: {
     title: 'Track habits with journal properties — memrynote desktop guide',
     description:
