@@ -125,7 +125,7 @@ export function SettingsNav() {
       data-testid="settings-nav"
       className="flex min-h-0 flex-1 flex-col text-xs/4"
     >
-      <div className="flex shrink-0 flex-col gap-2.5 px-3 pt-1 pb-3">
+      <div className="flex shrink-0 flex-col gap-2 px-4 pt-2 pb-3">
         <div className="flex h-[30px] items-center gap-1">
           <button
             type="button"
@@ -143,7 +143,7 @@ export function SettingsNav() {
             {t('page.title')}
           </h2>
         </div>
-        <label className="flex h-8 items-center gap-2 rounded-[7px] bg-sidebar-accent px-2.5 ring-sidebar-primary transition-shadow focus-within:ring-1">
+        <label className="flex h-8 items-center gap-2 rounded-md border border-sidebar-border bg-background px-2 ring-sidebar-primary transition-shadow focus-within:ring-1">
           <Search className="size-3.5 shrink-0 text-sidebar-foreground" aria-hidden="true" />
           <input
             type="search"
@@ -222,7 +222,7 @@ export function SettingsContent() {
   return (
     <div className="min-h-0 flex-1 overflow-hidden">
       <ScrollArea className="h-full">
-        <div ref={contentRef} className="mx-auto max-w-[46rem] px-8 pt-12 pb-16">
+        <div ref={contentRef} className="mx-auto max-w-3xl px-6 pt-8 pb-12 lg:px-8">
           {parent && (
             <DrillInBar
               parentLabel={t(PARENT_LABEL_KEY[activePage])}
@@ -521,9 +521,9 @@ function SettingsNavItem({ icon, label, isActive, onClick }: SettingsNavItemProp
       onClick={onClick}
       aria-current={isActive ? 'page' : undefined}
       className={cn(
-        'flex h-8 shrink-0 items-center gap-2.5 rounded-[7px] px-2.5 text-[13px]/4 transition-colors',
+        'flex h-8 shrink-0 items-center gap-2 rounded-md px-3 text-[13px]/4 transition-colors',
         isActive
-          ? 'bg-sidebar-accent font-medium text-sidebar-primary'
+          ? 'bg-sidebar-accent font-medium text-sidebar-primary ring-1 ring-inset ring-sidebar-border'
           : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-primary',
         FOCUS_RING
       )}

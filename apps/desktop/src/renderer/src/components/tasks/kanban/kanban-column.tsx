@@ -179,11 +179,11 @@ const VirtualizedKanbanCardList = ({
               key={virtualRow.key}
               data-index={virtualRow.index}
               ref={virtualizer.measureElement}
-              className="absolute top-0 start-0 end-0 pb-1.5"
+              className="absolute top-0 start-0 end-0 pb-2"
               style={{ transform: `translateY(${virtualRow.start}px)` }}
             >
               {virtualRow.index === crossColumnOverIndex && (
-                <div className="mb-1.5">
+                <div className="mb-2">
                   <KanbanGhostCard title={draggedGhostTitle} />
                 </div>
               )}
@@ -329,11 +329,10 @@ export const KanbanColumn = ({
 
   return (
     <section
-      className="flex flex-col w-[272px] shrink-0 gap-1.5 max-h-full min-h-0"
+      className="flex flex-col min-w-[248px] max-w-md flex-1 gap-2 max-h-full min-h-0"
       aria-label={tPhaseF('kanban.columnRegion', { title: column.title, count: tasks.length })}
     >
-      {/* Column header — outside the bordered card area */}
-      <div className="flex items-center gap-2.5 py-1.5 px-2">
+      <div className="flex items-center min-h-7 gap-2 px-2">
         {column.id.startsWith('priority-') ? (
           column.id === 'priority-urgent' ? (
             <PriorityStar color={priorityConfig.urgent.color!} />
@@ -352,12 +351,12 @@ export const KanbanColumn = ({
         <span
           className={cn(
             'text-[13px] font-medium truncate',
-            shouldHighlight ? 'text-foreground/90' : 'text-foreground/60'
+            shouldHighlight ? 'text-foreground' : 'text-text-secondary'
           )}
         >
           {column.title}
         </span>
-        <span className="text-[13px]/4 font-medium text-text-tertiary tabular-nums">
+        <span className="text-[13px]/4 font-medium text-muted-foreground tabular-nums">
           {tasks.length}
         </span>
         <div className="flex-1" />
@@ -365,7 +364,7 @@ export const KanbanColumn = ({
           <button
             type="button"
             onClick={() => setIsAddingTask(true)}
-            className="p-0.5 rounded text-text-tertiary hover:text-foreground hover:bg-accent/50 transition-colors"
+            className="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground focus-visible:ring-2 focus-visible:ring-foreground hover:text-foreground hover:bg-accent/50 transition-colors"
             aria-label={`Add task to ${column.title}`}
           >
             <Plus className="w-3.5 h-3.5" />
@@ -373,14 +372,11 @@ export const KanbanColumn = ({
         )}
       </div>
 
-      {/* Card list — bordered container for tasks only */}
       <div
         ref={setNodeRef}
         className={cn(
-          'flex flex-col min-h-0 rounded-md border p-2 gap-1.5 transition-all duration-150',
-          shouldHighlight
-            ? 'bg-primary/[0.03] border-[1.5px] border-primary/20'
-            : 'bg-sidebar border-border'
+          'flex flex-col min-h-0 rounded-lg p-2 gap-2 transition-colors duration-150',
+          shouldHighlight ? 'bg-primary/5 ring-2 ring-inset ring-foreground/50' : 'bg-sidebar'
         )}
       >
         <SortableContext items={taskIds} strategy={verticalListSortingStrategy}>
@@ -409,7 +405,7 @@ export const KanbanColumn = ({
               onOpenContextMenu={onOpenContextMenu}
             />
           ) : (
-            <div className="flex flex-col gap-1.5 min-h-[40px] overflow-y-auto overscroll-contain">
+            <div className="flex flex-col gap-2 min-h-[40px] overflow-y-auto overscroll-contain">
               {visibleTasks.length === 0 && !isAddingTask && !isOver && (
                 <KanbanEmptyColumn
                   variant={isDoneColumn ? 'done' : 'default'}
@@ -465,7 +461,7 @@ export const KanbanColumn = ({
           <button
             type="button"
             onClick={() => setShowAllDone(true)}
-            className="mt-1 py-1.5 text-[11px] text-text-tertiary hover:text-foreground transition-colors text-center"
+            className="py-1.5 text-[11px] text-muted-foreground hover:text-foreground transition-colors text-center"
           >
             {hiddenCount} {tPhaseF('phaseF.componentsTasksKanbanKanbanColumn.moreCompleted')}
           </button>
@@ -475,7 +471,7 @@ export const KanbanColumn = ({
           <button
             type="button"
             onClick={() => setShowAllDone(false)}
-            className="mt-0.5 py-1 text-[11px] text-text-tertiary hover:text-foreground transition-colors text-center"
+            className="py-1.5 text-[11px] text-muted-foreground hover:text-foreground transition-colors text-center"
           >
             {tPhaseF('phaseF.componentsTasksKanbanKanbanColumn.showFewer')}
           </button>

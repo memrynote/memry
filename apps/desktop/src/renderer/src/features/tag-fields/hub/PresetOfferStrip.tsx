@@ -38,10 +38,7 @@ export function PresetOfferStrip(): React.JSX.Element | null {
     })
 
   return (
-    <section
-      aria-labelledby="preset-offer-title"
-      className="mb-[22px] rounded-[12px] bg-surface p-5"
-    >
+    <section aria-labelledby="preset-offer-title" className="border-y border-border py-5">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 id="preset-offer-title" className="text-sm font-semibold text-foreground">
@@ -67,7 +64,7 @@ export function PresetOfferStrip(): React.JSX.Element | null {
         {snapshot.presets.map((offer) => (
           <div
             key={offer.key}
-            className="flex min-w-0 flex-col items-start gap-2 rounded-[10px] border border-border bg-background p-3.5"
+            className="flex min-w-0 flex-col items-start gap-2 rounded-lg border border-border bg-card p-4"
           >
             <PresetTagChip tag={offer.existingTag?.key ?? offer.name} preset={offer} />
             <p className="text-[13px] text-foreground">

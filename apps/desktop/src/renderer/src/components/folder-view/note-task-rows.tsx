@@ -56,7 +56,7 @@ export const NoteTasksBadge = ({ summary }: { summary: NoteTasks }): React.JSX.E
       ? t('folderView.noteTasks.progressDone', { total: summary.total })
       : t('folderView.noteTasks.progressOpen', { open: summary.open, total: summary.total })
   return (
-    <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+    <span className="ms-auto flex min-w-0 flex-wrap items-center gap-x-1.5 rounded bg-muted/70 px-1.5 py-0.5 text-xs text-text-secondary tabular-nums">
       <span>{progress}</span>
       {summary.nextDue && (
         <span title={t('folderView.noteTasks.nextDue')}>· {formatDateShort(summary.nextDue)}</span>

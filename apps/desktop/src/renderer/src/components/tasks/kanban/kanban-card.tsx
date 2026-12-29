@@ -163,7 +163,7 @@ export const KanbanCardContent = forwardRef<HTMLDivElement, KanbanCardContentPro
             !isDragging &&
             !isSelected &&
             'ring-1 ring-inset ring-primary/40 border-primary/40',
-          'focus-visible:outline-none',
+          'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground',
           isJustDropped && 'animate-drop-flash'
         )}
         {...attributes}
@@ -171,27 +171,38 @@ export const KanbanCardContent = forwardRef<HTMLDivElement, KanbanCardContentPro
         onKeyDown={handleKeyDown}
       >
         {/* Content area */}
-        <div
-          className={cn(
-            'flex flex-1 flex-col gap-1.5 py-2.5 px-3 min-w-0',
-            isDragging && 'invisible'
-          )}
-        >
+        <div className={cn('flex flex-1 flex-col gap-1 p-3 min-w-0', isDragging && 'invisible')}>
           {/* Title row */}
-          <div className="flex items-start gap-1.5">
+          <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
             <span
               className={cn(
-                'text-[13px] font-medium line-clamp-2',
-                isDone ? 'text-muted-foreground/60 line-through' : 'text-foreground/90'
+                'min-w-0 grow basis-36 text-[13px] font-medium line-clamp-2',
+                isDone ? 'text-muted-foreground line-through' : 'text-foreground/90'
               )}
             >
               {task.title}
             </span>
+            <div className="flex shrink-0 items-center gap-2 pt-0.5 empty:hidden">
+              {hasSubtasks && (
+                <SubtaskProgressIndicator
+                  completed={completedSubtasks.length}
+                  total={subtasks.length}
+                />
+              )}
+
+              {/* Linked notes */}
+              {hasLinkedNotes && (
+                <span className="inline-flex items-center gap-0.5 text-muted-foreground text-[11px]">
+                  <Link2 className="w-3 h-3" />
+                  {task.linkedNoteIds.length}
+                </span>
+              )}
+            </div>
           </div>
 
           {nextSubtask && (
             <div
-              className="flex min-w-0 items-center gap-1 text-[11px] text-text-secondary"
+              className="flex min-w-0 items-center gap-1 ps-1 text-[11px] text-text-secondary"
               data-testid="kanban-next-subtask"
             >
               <CornerDownRight className="size-3 shrink-0 text-text-tertiary" aria-hidden="true" />
@@ -200,7 +211,7 @@ export const KanbanCardContent = forwardRef<HTMLDivElement, KanbanCardContentPro
           )}
 
           {/* Metadata row */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 empty:hidden">
             {/* Priority badge (skip for 'none' and done tasks) */}
             {task.priority !== 'none' && !isDone && <PriorityPill priority={task.priority} />}
 
@@ -213,7 +224,7 @@ export const KanbanCardContent = forwardRef<HTMLDivElement, KanbanCardContentPro
 
             {/* Due date */}
             {dueDateInfo && !isOverdue && !isDone && (
-              <span className="text-text-tertiary text-[11px]">{dueDateInfo.label}</span>
+              <span className="text-muted-foreground text-[11px]">{dueDateInfo.label}</span>
             )}
 
             {/* Repeat indicator */}
@@ -223,33 +234,18 @@ export const KanbanCardContent = forwardRef<HTMLDivElement, KanbanCardContentPro
 
             {/* Project badge */}
             {project && showProjectBadge && (
-              <span className="inline-flex items-center gap-1 text-text-tertiary text-[11px]">
+              <span className="inline-flex items-center gap-1 text-muted-foreground text-[11px]">
                 <span
                   className="w-[6px] h-[6px] rounded-full shrink-0"
                   style={{ backgroundColor: project.color }}
                 />
-                <span className="truncate max-w-[80px]">{project.name}</span>
-              </span>
-            )}
-
-            {hasSubtasks && (
-              <SubtaskProgressIndicator
-                completed={completedSubtasks.length}
-                total={subtasks.length}
-              />
-            )}
-
-            {/* Linked notes */}
-            {hasLinkedNotes && (
-              <span className="inline-flex items-center gap-0.5 text-text-tertiary text-[11px]">
-                <Link2 className="w-3 h-3" />
-                {task.linkedNoteIds.length}
+                <span className="truncate max-w-32">{project.name}</span>
               </span>
             )}
 
             {/* Completion time for done cards */}
             {isDone && task.completedAt && (
-              <span className="text-text-tertiary text-[11px]">
+              <span className="ms-auto text-muted-foreground text-[11px]">
                 {formatCompletionTime(task.completedAt, t)}
               </span>
             )}

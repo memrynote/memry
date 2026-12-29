@@ -61,7 +61,7 @@ export function SearchGroupHeading({
   trailing?: React.ReactNode
 }): React.JSX.Element {
   return (
-    <div className="flex h-7 items-end justify-between px-2.5 pb-1 text-[11px] font-medium leading-[14px] text-text-tertiary">
+    <div className="flex h-7 items-center justify-between px-2.5 text-[11px] font-medium leading-[14px] text-text-secondary">
       <span>{label}</span>
       {trailing}
     </div>
@@ -118,7 +118,9 @@ export function SearchRow({
         {children}
       </span>
       {trailing !== undefined && (
-        <span className="shrink-0 truncate text-xs leading-4 text-text-tertiary">{trailing}</span>
+        <span className="max-w-[40%] shrink-0 truncate text-xs leading-4 text-text-secondary">
+          {trailing}
+        </span>
       )}
       {endLane !== undefined && (
         <span className="flex w-3.5 shrink-0 items-center justify-center">{endLane}</span>

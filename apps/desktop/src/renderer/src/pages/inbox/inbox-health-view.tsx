@@ -131,7 +131,7 @@ function StatCard({
   label,
   value,
   subValue,
-  subColor = 'text-text-tertiary',
+  subColor = 'text-muted-foreground',
   borderColor = 'border-border/50'
 }: {
   label: string
@@ -141,13 +141,11 @@ function StatCard({
   borderColor?: string
 }): React.JSX.Element {
   return (
-    <div
-      className={cn('flex flex-col grow basis-0 rounded-[10px] gap-1.5 border p-4', borderColor)}
-    >
-      <div className="uppercase tracking-[0.04em] text-text-tertiary font-sans text-[11px]/3.5">
+    <div className={cn('flex min-w-0 flex-col rounded-lg gap-1.5 border p-4', borderColor)}>
+      <div className="uppercase tracking-[0.04em] text-muted-foreground font-sans text-[11px]/3.5">
         {label}
       </div>
-      <div className="flex items-baseline gap-1.5">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span className="text-foreground font-sans font-semibold text-[28px]/8 tabular-nums">
           {value}
         </span>
@@ -213,27 +211,27 @@ function CaptureHeatmap({
   }, [heatmap, hasData, i18n.language, t])
 
   return (
-    <div className="flex flex-col grow basis-0 rounded-[10px] gap-3.5 border border-border/50 p-4">
-      <div className="text-muted-foreground font-sans font-medium text-xs/4">
+    <div className="flex min-w-0 flex-col rounded-lg gap-3 border border-border p-4">
+      <div className="text-foreground font-sans font-medium text-xs/4">
         {t('insights.captureActivity')}
       </div>
-      <div className="[font-synthesis:none] flex gap-1.5 text-xs/4">
-        <div className="flex flex-col pt-4 gap-0.75">
+      <div className="[font-synthesis:none] flex gap-2 text-xs/4">
+        <div className="flex flex-col gap-1 pt-4">
           {dayNames.map((day) => (
             <div
               key={day}
-              className="h-3 inline-block text-[#50505A] font-sans shrink-0 text-[9px]/3"
+              className="flex h-5 items-center text-muted-foreground font-sans shrink-0 text-[9px]/3"
             >
               {day}
             </div>
           ))}
         </div>
-        <div className="flex flex-col gap-0.75">
-          <div className="flex h-3 gap-0.75 shrink-0">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="grid h-3 grid-cols-9 gap-1">
             {HEATMAP_HOURS.map((hour) => (
               <div
                 key={hour}
-                className="w-3 text-center inline-block text-[#50505A] font-sans shrink-0 text-[9px]/3"
+                className="text-center text-muted-foreground font-sans shrink-0 text-[9px]/3"
               >
                 {hour}
               </div>
@@ -241,14 +239,14 @@ function CaptureHeatmap({
           </div>
           {dayNames.map((_, dayIdx) => (
             // oxlint-disable-next-line react/no-array-index-key -- static positional list; items have no identity beyond position
-            <div key={dayIdx} className="flex gap-0.75">
+            <div key={dayIdx} className="grid grid-cols-9 gap-1">
               {HEATMAP_HOURS.map((hour) => {
                 const val = (heatmap?.[hour]?.[dayIdx] ?? 0) + (heatmap?.[hour + 1]?.[dayIdx] ?? 0)
                 const intensity = maxCount > 0 ? val / maxCount : 0
                 return (
                   <div
                     key={hour}
-                    className="rounded-xs shrink-0 size-3"
+                    className="h-5 rounded-xs"
                     style={{ backgroundColor: `#E8A44A${intensityToAlpha(intensity)}` }}
                     title={t('insights.captures', { count: val })}
                   />
@@ -258,7 +256,7 @@ function CaptureHeatmap({
           ))}
         </div>
       </div>
-      <div className="text-text-tertiary font-sans text-[10px]/3.5">{peakText}</div>
+      <div className="text-muted-foreground font-sans text-[10px]/3.5">{peakText}</div>
     </div>
   )
 }
@@ -285,7 +283,7 @@ function TypeDistribution({
 
   if (sortedTypes.length === 0) {
     return (
-      <div className="flex flex-col grow basis-0 rounded-[10px] border border-border/50 p-4 items-center justify-center min-h-[180px]">
+      <div className="flex min-w-0 flex-col rounded-lg border border-border/50 p-4 items-center justify-center min-h-[180px]">
         <span className="text-muted-foreground font-serif text-sm italic">
           {t('empty.noItemsYet')}
         </span>
@@ -306,10 +304,8 @@ function TypeDistribution({
   }
 
   return (
-    <div className="flex flex-col grow basis-0 rounded-[10px] gap-3.5 border border-border/50 p-4">
-      <div className="text-muted-foreground font-sans font-medium text-xs/4">
-        {t('insights.byType')}
-      </div>
+    <div className="flex min-w-0 flex-col rounded-lg gap-3 border border-border p-4">
+      <div className="text-foreground font-sans font-medium text-xs/4">{t('insights.byType')}</div>
       <div className="flex flex-col gap-2.5">
         {sortedTypes.map(([type, count]) => {
           const pct = maxCount > 0 ? (count / maxCount) * 100 : 0
@@ -318,16 +314,19 @@ function TypeDistribution({
 
           return (
             <div key={type} className="flex items-center gap-2.5">
-              <div className="w-[50px] shrink-0 text-muted-foreground font-sans text-[11px]/3.5">
+              <div className="w-16 shrink-0 text-muted-foreground font-sans text-[11px]/3.5">
                 {label}
               </div>
               <div className="flex grow h-2 rounded-sm overflow-clip bg-muted/30">
                 <div
-                  className={cn('h-2 rounded-sm transition-all duration-500 ease-out', barColor)}
+                  className={cn(
+                    'h-2 rounded-sm motion-safe:transition-[width] duration-500 ease-out',
+                    barColor
+                  )}
                   style={{ width: `${Math.max(pct, 4)}%` }}
                 />
               </div>
-              <div className="w-5 shrink-0 text-end text-text-tertiary font-sans text-[11px]/3.5 tabular-nums">
+              <div className="w-5 shrink-0 text-end text-muted-foreground font-sans text-[11px]/3.5 tabular-nums">
                 {count}
               </div>
             </div>
@@ -368,10 +367,10 @@ function FilingRow({ item }: { item: InboxFilingHistoryEntry }): React.JSX.Eleme
         </span>
       </div>
       <ArrowRight className="size-2.5 shrink-0 text-text-tertiary" />
-      <span className="shrink-0 text-text-tertiary font-sans text-[11px]/3.5 truncate max-w-[160px]">
+      <span className="shrink-0 text-muted-foreground font-sans text-[11px]/3.5 truncate max-w-[160px]">
         {isLinked ? t('insights.convertedToTask') : item.filedTo}
       </span>
-      <span className="shrink-0 text-text-tertiary font-sans text-[11px]/3.5 tabular-nums">
+      <span className="shrink-0 text-muted-foreground font-sans text-[11px]/3.5 tabular-nums">
         {relativeText}
       </span>
     </div>
@@ -416,9 +415,9 @@ export function InboxHealthView({ className }: InboxHealthViewProps): React.JSX.
     <div
       ref={scrollRef}
       data-inbox-scroll
-      className={cn('flex flex-col grow overflow-y-auto pt-[38px]', className)}
+      className={cn('@container flex grow flex-col overflow-y-auto pt-[38px]', className)}
     >
-      <div className="flex shrink-0 pt-6 gap-3 px-6">
+      <div className="grid shrink-0 grid-cols-2 gap-3 px-4 pt-4 @2xl:px-6 @3xl:grid-cols-4">
         <StatCard
           label={t('insights.captured')}
           value={stats.totalItems}
@@ -444,13 +443,13 @@ export function InboxHealthView({ className }: InboxHealthViewProps): React.JSX.
         />
       </div>
 
-      <div className="flex shrink-0 pt-4 gap-3 px-6">
+      <div className="grid shrink-0 gap-3 px-4 pt-3 @2xl:grid-cols-2 @2xl:px-6">
         <CaptureHeatmap patterns={patterns} />
         <TypeDistribution itemsByType={stats.itemsByType} />
       </div>
 
-      <div className="flex flex-col shrink-0 pt-4 gap-3 px-6 pb-6">
-        <div className="text-muted-foreground font-sans font-medium text-xs/4">
+      <div className="mx-4 mt-6 flex shrink-0 flex-col gap-3 border-t border-border pt-4 pb-6 @2xl:mx-6">
+        <div className="text-foreground font-sans font-medium text-xs/4">
           {t('insights.recentFilings')}
         </div>
         {filingHistory.length > 0 ? (

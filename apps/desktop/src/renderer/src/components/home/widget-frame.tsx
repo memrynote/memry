@@ -1,5 +1,4 @@
 import type { FC, ReactNode } from 'react'
-import { cn } from '@/lib/utils'
 import type { WidgetComponentProps, WidgetConfigEditorProps } from '@/lib/home/widget-registry'
 import type { WidgetInstance, WidgetSize } from '@/lib/home/types'
 import { useT } from '@memry/i18n/renderer'
@@ -55,19 +54,16 @@ export function WidgetFrame({
       data-widget-type={widget.type}
       data-widget-size={size}
       data-widget-id={widget.id}
-      className={cn(
-        'group/widget relative flex h-full w-full flex-col overflow-hidden rounded-2xl border bg-card',
-        'shadow-[0_1px_2px_rgba(0,0,0,0.03),0_12px_32px_-24px_rgba(0,0,0,0.16)]'
-      )}
+      className="group/widget relative flex h-full w-full flex-col overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)]"
     >
       {/* Header is the drag handle (react-grid-layout draggableHandle=".widget-drag-handle").
           Interactive controls carry .widget-no-drag so a click on them doesn't start a drag. */}
       <div
-        className="widget-drag-handle flex cursor-grab items-center gap-2 px-3.5 py-2.5"
+        className="widget-drag-handle flex cursor-grab items-center gap-2 px-4 py-2"
         aria-label={t('home.widget.dragAria')}
       >
         {Icon && <Icon className="size-4 shrink-0 text-[var(--tint)]" aria-hidden="true" />}
-        <span className="truncate text-[11px] font-semibold uppercase tracking-[0.07em] text-[var(--text-tertiary)]">
+        <span className="truncate text-[11px] font-semibold uppercase tracking-[0.07em] text-text-secondary">
           {title}
         </span>
         {HeaderFilter && (
@@ -87,7 +83,7 @@ export function WidgetFrame({
               type="button"
               data-testid="widget-menu"
               aria-label={t('home.widget.menuAria')}
-              className="widget-no-drag inline-flex size-7 shrink-0 items-center justify-center rounded text-[var(--text-tertiary)] transition-[background-color,transform] duration-100 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--tint-ring)] motion-safe:active:scale-90"
+              className="widget-no-drag inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground transition-[background-color,transform] duration-100 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground motion-safe:active:scale-90"
             >
               <MoreVertical className="size-4" aria-hidden="true" />
             </button>
@@ -102,7 +98,7 @@ export function WidgetFrame({
         </DropdownMenu>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto px-3.5 py-3">{content}</div>
+      <div className="min-h-0 flex-1 overflow-auto px-4 pt-1 pb-3">{content}</div>
       {Footer && <Footer config={widget.config} size={size} />}
     </div>
   )

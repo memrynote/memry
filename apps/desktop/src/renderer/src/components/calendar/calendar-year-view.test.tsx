@@ -60,7 +60,7 @@ const allDayItem: CalendarProjectionItem = {
   source: { ...eventItem.source, color: null }
 }
 
-const dayButton = (name: RegExp) => screen.getAllByRole('button', { name })[0]
+const dayButton = (name: RegExp) => screen.getByRole('button', { name })
 
 describe('CalendarYearView', () => {
   beforeEach(() => {
@@ -71,6 +71,21 @@ describe('CalendarYearView', () => {
   afterEach(() => {
     vi.useRealTimers()
   })
+
+  it.each([
+    ['2026-01-01', 365],
+    ['2024-01-01', 366]
+  ] as const)(
+    'shows each date only in its own month for the year starting %s',
+    (anchorDate, count) => {
+      render(<CalendarYearView anchorDate={anchorDate} items={[]} />)
+
+      const days = screen.getAllByRole('button')
+      expect(days).toHaveLength(count)
+      expect(new Set(days.map((day) => day.getAttribute('aria-label'))).size).toBe(count)
+      expect(dayButton(/March 1$/)).toBeInTheDocument()
+    }
+  )
 
   it('opens day popovers, selects items, and routes double-clicks to month view', () => {
     const onSelectItem = vi.fn()
@@ -132,7 +147,7 @@ describe('CalendarYearView', () => {
     expect(onViewChange).toHaveBeenCalledWith('month')
   })
 
-  it('reuses cached Intl.DateTimeFormat instances across all 504 day cells and re-renders', () => {
+  it('reuses cached Intl.DateTimeFormat instances across the year and re-renders', () => {
     const OriginalDateTimeFormat = Intl.DateTimeFormat
     const spy = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (
       ...args: ConstructorParameters<typeof Intl.DateTimeFormat>
@@ -144,7 +159,7 @@ describe('CalendarYearView', () => {
         <CalendarYearView anchorDate="2026-05-10" items={[eventItem, allDayItem]} />
       )
       const afterFirstRender = spy.mock.calls.length
-      // Before caching, 504 day aria-labels + 12 month labels + 1 weekday header constructed 517 formatters.
+      // Day labels, months and weekday headers reuse their formatters.
       expect(afterFirstRender).toBeLessThanOrEqual(4)
 
       rerender(<CalendarYearView anchorDate="2026-05-11" items={[eventItem, allDayItem]} />)

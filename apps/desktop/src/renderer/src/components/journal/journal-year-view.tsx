@@ -31,7 +31,7 @@ export interface JournalYearViewProps {
 // =============================================================================
 
 const HEATMAP_COLORS = {
-  0: 'bg-border/30',
+  0: 'bg-border',
   1: 'bg-[#9be9a8]',
   2: 'bg-[#40c463]',
   3: 'bg-[#30a14e]',
@@ -57,17 +57,10 @@ function MonthCard({ stat, isCurrent, onClick, monthShort, dayLabel }: MonthCard
       onClick={onClick}
       className={cn(
         // Base styling
-        'flex flex-col items-center gap-2 p-4 rounded-xl',
-        'border border-border/40 bg-card',
-        'transition-all duration-150',
-        // Hover state
-        'hover:border-accent-purple/40 hover:bg-accent-purple/5 hover:shadow-sm',
-        // Focus state
-        'focus-visible:outline-none',
-        // Active state
-        'active:scale-[0.98]',
-        // Current month highlight
-        isCurrent && 'ring-1 ring-accent-purple/30 bg-accent-purple/5'
+        'flex min-w-0 flex-col items-start gap-1 rounded-lg p-4 text-start transition-colors duration-150',
+        'hover:bg-surface-active focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground',
+        'motion-safe:active:scale-[0.98]',
+        isCurrent ? 'bg-accent-purple/5 ring-1 ring-inset ring-accent-purple/30' : 'bg-muted/50'
       )}
     >
       {/* Month Name */}
@@ -86,7 +79,7 @@ function MonthCard({ stat, isCurrent, onClick, monthShort, dayLabel }: MonthCard
       </span>
 
       {/* Activity Dots */}
-      <div className="flex items-center gap-1">
+      <div className="mt-2 flex items-center gap-1">
         {stat.activityDots.map((level, index) => (
           // oxlint-disable-next-line react/no-array-index-key -- fixed-size dot strip, positional
           <span key={index} className={cn('size-2 rounded-full', HEATMAP_COLORS[level])} />
@@ -94,7 +87,7 @@ function MonthCard({ stat, isCurrent, onClick, monthShort, dayLabel }: MonthCard
         {/* Fill remaining dots if less than 5 */}
         {Array.from({ length: Math.max(0, 5 - stat.activityDots.length) }).map((_, index) => (
           // oxlint-disable-next-line react/no-array-index-key -- fixed-size dot strip, positional
-          <span key={`empty-${index}`} className="size-2 rounded-full bg-border/30" />
+          <span key={`empty-${index}`} className="size-2 rounded-full bg-border" />
         ))}
       </div>
     </button>
@@ -122,9 +115,9 @@ export function JournalYearView({
   const isCurrentYear = year === currentYear
 
   return (
-    <div className={cn('flex flex-col gap-6', className)}>
+    <div className={cn('@container flex flex-col gap-6', className)}>
       {/* Month Grid - 3x4 */}
-      <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-3 @sm:grid-cols-3 @2xl:grid-cols-4">
         {monthStats.map((stat) => (
           <MonthCard
             key={stat.month}
@@ -138,14 +131,14 @@ export function JournalYearView({
       </div>
 
       {/* Year Summary */}
-      <div className="flex items-center justify-center gap-6 pt-4 border-t border-border/40">
+      <div className="flex items-center justify-center gap-6 border-t border-border pt-5">
         <div className="text-center">
           <p className="text-2xl font-medium text-foreground">
             {monthStats.reduce((sum, s) => sum + s.entryCount, 0)}
           </p>
           <p className="text-xs text-muted-foreground">{t('count.daysWithEntries')}</p>
         </div>
-        <div className="w-px h-8 bg-border/40" />
+        <div className="w-px h-8 bg-border" />
         <div className="text-center">
           <p className="text-2xl font-medium text-foreground">
             {Math.round(monthStats.reduce((sum, s) => sum + s.totalChars, 0) / 1000)}

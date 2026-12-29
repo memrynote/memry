@@ -28,9 +28,10 @@ function ActionButton({
       onMouseDown={(e) => e.preventDefault()}
       onClick={action.onRun}
       className={cn(
-        'flex h-7 items-center gap-1.5 rounded-md px-1.5 text-xs leading-4 transition-colors',
-        'hover:bg-surface-active',
-        strong ? 'font-medium text-foreground' : 'text-text-tertiary hover:text-foreground'
+        'flex h-8 shrink-0 items-center gap-2 rounded-md px-2 text-xs leading-4 transition-colors',
+        strong
+          ? 'bg-surface-active font-medium text-foreground hover:bg-border'
+          : 'text-text-secondary hover:bg-surface-active hover:text-foreground'
       )}
     >
       {action.label}
@@ -47,14 +48,13 @@ export function SearchActionBar({
   primary
 }: SearchActionBarProps): React.JSX.Element {
   return (
-    <div className="flex h-[42px] shrink-0 items-center justify-between gap-3 border-t border-border bg-surface pe-2.5 ps-2.5">
-      <div className="flex min-w-0 items-center gap-3">
+    <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-2.5 py-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         <ActionButton action={leading} />
         <div className="min-w-0 truncate text-xs leading-4 text-text-tertiary">{status}</div>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="ms-auto flex flex-wrap items-center gap-1">
         {secondary && <ActionButton action={secondary} />}
-        {secondary && primary && <span className="h-4 w-px bg-border" aria-hidden="true" />}
         {primary && <ActionButton action={primary} strong />}
       </div>
     </div>

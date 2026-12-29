@@ -562,7 +562,7 @@ export const InboxDetailPanel = ({
                         item.type !== 'link' &&
                         item.type !== 'reminder' &&
                         item.type !== 'social' && (
-                          <h3 className="text-[15px] leading-5 font-medium text-foreground mb-3.5">
+                          <h3 className="text-[15px] leading-5 font-medium text-foreground mb-3">
                             {item.title}
                           </h3>
                         )

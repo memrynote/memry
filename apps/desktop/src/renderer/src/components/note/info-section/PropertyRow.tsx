@@ -545,9 +545,9 @@ export function PropertyRow({
             onClick={canRenameName ? handleStartNameEdit : undefined}
             className={cn(
               compact ? 'w-[72px] shrink-0' : 'w-28 shrink-0',
-              'text-[13px] text-text-tertiary font-sans leading-4',
+              'text-[13px] text-muted-foreground font-sans leading-4',
               'truncate',
-              canRenameName && !disabled && 'cursor-pointer hover:text-text-secondary'
+              canRenameName && !disabled && 'cursor-pointer hover:text-foreground'
             )}
             title={label}
             role={canRenameName ? 'button' : undefined}

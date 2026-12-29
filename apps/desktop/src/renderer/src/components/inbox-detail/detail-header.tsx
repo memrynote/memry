@@ -30,18 +30,18 @@ export const DetailHeader = ({
   }
 
   return (
-    <div className="flex items-center justify-between px-5 h-11 border-b border-border shrink-0">
+    <div className="flex items-center justify-between px-5 h-12 border-b border-border shrink-0">
       <div className="flex items-center gap-1.5">
         <TypeIcon type={type} className="size-3.5" />
         <span className="text-[12px] leading-4 text-text-secondary">{typeLabels[type]}</span>
-        <span className="text-[12px] leading-4 text-text-tertiary">
+        <span className="text-[12px] leading-4 text-muted-foreground">
           · {formatCompactDate(createdAt)}
         </span>
       </div>
       <button
         type="button"
         onClick={onClose}
-        className="p-1 rounded-md text-muted-foreground/50 hover:text-foreground hover:bg-surface-active/60 transition-all duration-150 ease-out active:scale-90"
+        className="flex size-7 items-center justify-center rounded-sm text-muted-foreground focus-visible:ring-2 focus-visible:ring-foreground hover:text-foreground hover:bg-surface-active/60 transition-all duration-150 ease-out active:scale-90"
         aria-label={t('detail.closePanel')}
       >
         <X className="size-3.5" />

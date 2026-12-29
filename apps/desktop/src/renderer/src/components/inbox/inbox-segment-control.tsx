@@ -1,5 +1,6 @@
 import { useId, useRef } from 'react'
 import { LayoutGroup, motion, useReducedMotion } from 'motion/react'
+import { SEGMENT_BUTTON, SEGMENT_INDICATOR, SEGMENT_TRACK } from '@/components/ui/segmented-control'
 import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
 
@@ -46,10 +47,7 @@ export function InboxSegmentControl({
         role="tablist"
         aria-label={t('view.tabs.ariaLabel')}
         onKeyDown={handleKeyDown}
-        className={cn(
-          'flex items-center shrink-0 rounded-[5px] overflow-clip border border-border',
-          className
-        )}
+        className={cn(SEGMENT_TRACK, className)}
       >
         {tabs.map((tab, index) => {
           const isActive = value === tab.id
@@ -65,11 +63,9 @@ export function InboxSegmentControl({
               tabIndex={isActive ? 0 : -1}
               onClick={() => onChange(tab.id)}
               className={cn(
-                'relative flex items-center py-1 px-2.5 transition-colors duration-150',
-                'focus-visible:outline-none active:scale-[0.97]',
-                isActive
-                  ? 'text-background font-medium'
-                  : 'text-text-secondary hover:text-text-primary hover:bg-surface-active/50'
+                SEGMENT_BUTTON,
+                'flex items-center py-1 px-2.5 duration-150 active:scale-[0.97]',
+                isActive && 'text-foreground font-medium'
               )}
             >
               {isActive && (
@@ -81,7 +77,7 @@ export function InboxSegmentControl({
                       ? { duration: 0 }
                       : { type: 'spring', bounce: 0, duration: 0.35 }
                   }
-                  className="absolute inset-0 bg-foreground"
+                  className={SEGMENT_INDICATOR}
                 />
               )}
               <span className="relative z-10 text-[12px] leading-4">{tab.label}</span>

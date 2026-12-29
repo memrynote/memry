@@ -109,14 +109,14 @@ export function FieldListEditor({ tagKey, tag }: FieldListEditorProps): React.JS
   return (
     <>
       {empty ? (
-        <p className="rounded-lg border border-dashed px-3 py-4 text-center text-xs text-text-tertiary">
+        <p className="rounded-lg border border-dashed px-3 py-4 text-center text-xs text-muted-foreground">
           {t('tagFields.settings.fields.empty')}
         </p>
       ) : (
         <div className="overflow-hidden rounded-lg border">
           {inheritedGroups.map((group) => (
             <div key={group.from} className="border-b last:border-b-0">
-              <div className="flex items-center gap-1.5 bg-muted/60 px-3 py-1.5 text-xs text-text-tertiary">
+              <div className="flex items-center gap-1.5 bg-muted/60 px-3 py-1.5 text-xs text-muted-foreground">
                 <Tag className="size-3" />
                 {t('tagFields.settings.fields.fromParent', { tag: group.from })}
               </div>
@@ -239,7 +239,7 @@ function FieldRow({ field, locked, dragHandle, menu }: FieldRowProps): React.JSX
   return (
     <div
       className={cn(
-        'group flex min-h-10 items-center gap-2.5 border-b px-3 py-2 last:border-b-0',
+        'group flex min-h-10 items-center gap-2 border-b border-border px-3 py-2 last:border-b-0',
         locked && 'text-text-tertiary'
       )}
     >
@@ -250,7 +250,7 @@ function FieldRow({ field, locked, dragHandle, menu }: FieldRowProps): React.JSX
           {field.name}
         </span>
         {field.relation && !locked && (
-          <span className="truncate text-xs text-text-tertiary">
+          <span className="truncate text-xs text-muted-foreground">
             {target
               ? t('tagFields.settings.fields.inverseSub', {
                   target,
@@ -268,7 +268,7 @@ function FieldRow({ field, locked, dragHandle, menu }: FieldRowProps): React.JSX
           className="max-w-[120px] shrink-0"
         />
       )}
-      <span className="shrink-0 text-xs text-text-tertiary">
+      <span className="shrink-0 text-xs text-muted-foreground">
         {t(fieldTypeLabelKey(field.type))}
       </span>
       {menu}

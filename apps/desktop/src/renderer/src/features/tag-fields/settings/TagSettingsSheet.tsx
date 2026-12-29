@@ -35,7 +35,7 @@ interface TagSettingsSheetProps {
 }
 
 const sectionLabel = (text: string): React.JSX.Element => (
-  <h3 className="text-[11px] font-medium uppercase tracking-wider text-text-tertiary">{text}</h3>
+  <h3 className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{text}</h3>
 )
 
 export function TagSettingsSheet({ tag, onClose }: TagSettingsSheetProps): React.JSX.Element {
@@ -70,9 +70,9 @@ export function TagSettingsSheet({ tag, onClose }: TagSettingsSheetProps): React
   return (
     <aside
       aria-label={t('tagFields.settings.title', { tag })}
-      className="absolute inset-y-0 end-0 z-30 flex w-[440px] max-w-full flex-col border-s bg-background shadow-xl motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-150"
+      className="absolute inset-y-0 end-0 z-30 flex w-[440px] max-w-full flex-col border-s border-border bg-background shadow-dropdown motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-150"
     >
-      <header className="flex items-start gap-3 px-5 pb-4 pt-5">
+      <header className="flex items-center gap-3 border-b border-border px-5 py-4">
         <div
           className="flex size-8 shrink-0 items-center justify-center rounded-lg"
           style={{ backgroundColor: withAlpha(tint, 0.12), color: tagLabelColor(tint) }}
@@ -85,7 +85,7 @@ export function TagSettingsSheet({ tag, onClose }: TagSettingsSheetProps): React
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-[15px] font-semibold">#{tag}</span>
-          <span className="text-xs text-text-tertiary">
+          <span className="text-xs text-muted-foreground">
             {objectCounts && resolved?.hasFields
               ? t('tagFields.settings.onCounts', {
                   notes: objectCounts.notes,
@@ -105,24 +105,24 @@ export function TagSettingsSheet({ tag, onClose }: TagSettingsSheetProps): React
         </Button>
       </header>
 
-      <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-5 pb-6">
+      <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-5">
         {!editable && (
           <p className="rounded-md bg-muted/60 px-3 py-2 text-xs text-text-secondary">
             {t('tagFields.settings.newerVersion')}
           </p>
         )}
 
-        <section className="flex flex-col gap-2.5">
+        <section className="flex flex-col gap-2">
           {sectionLabel(t('tagFields.settings.sections.appearance'))}
           <AppearanceRow tag={tag} tagKey={tagKey} color={color} icon={icon} />
         </section>
 
-        <section className="flex flex-col gap-2.5">
+        <section className="flex flex-col gap-2">
           {sectionLabel(t('tagFields.settings.sections.extends'))}
           <ExtendsSelect tagKey={tagKey} tag={resolved} snapshot={snapshot} disabled={!editable} />
         </section>
 
-        <section className="flex flex-col gap-2.5">
+        <section className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
             {sectionLabel(t('tagFields.settings.sections.fields', { count: fieldCount }))}
             <AddFieldPopover
@@ -143,8 +143,8 @@ export function TagSettingsSheet({ tag, onClose }: TagSettingsSheetProps): React
         />
       </div>
 
-      <footer className="flex items-center justify-between border-t px-5 py-3">
-        <span className="text-xs text-text-tertiary">{t('tagFields.settings.syncNote')}</span>
+      <footer className="flex items-center justify-between border-t border-border px-5 py-3">
+        <span className="text-xs text-muted-foreground">{t('tagFields.settings.syncNote')}</span>
         <Button
           variant="ghost"
           size="sm"
@@ -205,8 +205,8 @@ function AppearanceRow({ tag, tagKey, color, icon }: AppearanceRowProps): React.
   )
 
   return (
-    <div className="grid grid-cols-3 gap-2">
-      <div className="flex h-8 items-center gap-1.5 rounded-md border px-1.5 text-sm">
+    <div className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,1.3fr)] gap-2">
+      <div className="flex h-8 items-center gap-1.5 rounded-md border border-border px-2 text-sm">
         <TagIconChip
           icon={icon}
           color={getTagColors(color, tagKey).text}
@@ -229,7 +229,10 @@ function AppearanceRow({ tag, tagKey, color, icon }: AppearanceRowProps): React.
           )
         }
       >
-        <SelectTrigger className="h-8" aria-label={t('tagFields.settings.appearance.color')}>
+        <SelectTrigger
+          className="h-8 min-w-0 px-2"
+          aria-label={t('tagFields.settings.appearance.color')}
+        >
           <span className="flex min-w-0 items-center gap-1.5">
             {swatch(color)}
             <span className="truncate">
@@ -252,9 +255,12 @@ function AppearanceRow({ tag, tagKey, color, icon }: AppearanceRowProps): React.
       </Select>
 
       <Select value={category?.id ?? NO_CATEGORY} onValueChange={(v) => void changeCategory(v)}>
-        <SelectTrigger className="h-8" aria-label={t('tagFields.settings.appearance.category')}>
+        <SelectTrigger
+          className="h-8 min-w-0 px-2"
+          aria-label={t('tagFields.settings.appearance.category')}
+        >
           <div className="flex min-w-0 items-center gap-1.5">
-            <Hash className="size-3.5 shrink-0 text-text-tertiary" />
+            <Hash className="size-3.5 shrink-0 text-muted-foreground" />
             <span className="truncate">
               {category?.name ?? t('tagFields.settings.appearance.noCategory')}
             </span>

@@ -4,6 +4,7 @@ import { useT } from '@memry/i18n/renderer'
 import { Button } from '@/components/ui/button'
 import { ChevronLeft, ChevronRight, Plus } from '@/lib/icons'
 import { getCachedDateTimeFormat } from '@/lib/time-format'
+import { SEGMENT_BUTTON, SEGMENT_INDICATOR, SEGMENT_TRACK } from '@/components/ui/segmented-control'
 import { cn } from '@/lib/utils'
 import type { CalendarProjectionItem } from '@/services/calendar-service'
 import { parseLocalDate } from './date-utils'
@@ -75,7 +76,7 @@ export function CalendarToolbar({
 
       {/* View switcher — the active pill springs between options instead of teleporting */}
       <LayoutGroup id={layoutGroupId}>
-        <div className="flex shrink-0 items-center rounded-full bg-surface-active/80 p-0.5">
+        <div className={SEGMENT_TRACK}>
           {VIEW_OPTIONS.map((option) => {
             const isActive = view === option
             return (
@@ -85,9 +86,10 @@ export function CalendarToolbar({
                 aria-pressed={isActive}
                 onClick={() => onViewChange(option)}
                 className={cn(
-                  'relative rounded-full px-2.5 py-1 text-xs font-medium',
+                  SEGMENT_BUTTON,
+                  'px-2.5 py-1 text-xs font-medium',
                   'transition-colors duration-150 ease-out active:scale-[0.97] @xl:px-3',
-                  isActive ? 'text-tint-foreground' : 'text-muted-foreground hover:text-foreground'
+                  isActive && 'text-foreground'
                 )}
               >
                 {isActive && (
@@ -99,7 +101,7 @@ export function CalendarToolbar({
                         ? { duration: 0 }
                         : { type: 'spring', bounce: 0, duration: 0.35 }
                     }
-                    className="absolute inset-0 rounded-full bg-tint"
+                    className={SEGMENT_INDICATOR}
                   />
                 )}
                 <span className="relative z-10">{t(VIEW_LABEL_KEYS[option])}</span>
@@ -109,12 +111,12 @@ export function CalendarToolbar({
         </div>
       </LayoutGroup>
 
-      <div className="flex shrink-0 items-center rounded-full bg-surface-active/80">
+      <div className="flex shrink-0 items-center rounded-md border border-border bg-background">
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
-          className="rounded-full text-muted-foreground transition-all duration-150 ease-out hover:bg-surface-active hover:text-foreground active:scale-95"
+          className="rounded-sm text-muted-foreground transition-all duration-150 ease-out hover:bg-surface-active hover:text-foreground active:scale-95"
           onClick={onPrevious}
           aria-label={t('toolbar.previous-period')}
         >
@@ -131,7 +133,7 @@ export function CalendarToolbar({
           type="button"
           variant="ghost"
           size="icon-sm"
-          className="rounded-full text-muted-foreground transition-all duration-150 ease-out hover:bg-surface-active hover:text-foreground active:scale-95"
+          className="rounded-sm text-muted-foreground transition-all duration-150 ease-out hover:bg-surface-active hover:text-foreground active:scale-95"
           onClick={onNext}
           aria-label={t('toolbar.next-period')}
         >

@@ -237,9 +237,9 @@ export function SortableColumnHeader({
       style={style}
       className={cn(
         // T099: Density-aware padding
-        density === 'compact' ? 'px-2 py-1' : 'px-3 py-2',
+        density === 'compact' ? 'px-2 py-2' : 'px-3 py-2.5',
         'text-start text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground/80',
-        'select-none relative group',
+        'select-none relative group shrink-0 min-w-0',
         canSort && !isEditing && 'cursor-pointer hover:bg-muted/50',
         header.column.getIsResizing() && 'bg-muted/30',
         isHighlighted && 'bg-primary/10 text-primary',
@@ -252,7 +252,7 @@ export function SortableColumnHeader({
       )}
       onClick={handleSortClick}
     >
-      <div className="flex items-center gap-1 min-w-0">
+      <div className="flex min-w-0 items-center gap-1 pe-4">
         {/* Drag handle - visible on hover */}
         {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- drag handle spreads dnd-kit listeners and attributes (role/tabIndex) at runtime */}
         <div
@@ -268,10 +268,9 @@ export function SortableColumnHeader({
             }
           }}
           className={cn(
-            'flex-shrink-0 cursor-grab active:cursor-grabbing',
-            'opacity-0 group-hover:opacity-100 transition-opacity',
-            'text-muted-foreground/50 hover:text-muted-foreground',
-            '-ms-1 me-0.5'
+            'absolute end-1.5 cursor-grab rounded bg-muted active:cursor-grabbing',
+            'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity',
+            'text-muted-foreground hover:text-foreground'
           )}
           aria-label={tPhaseF('folderView.columnHeader.dragToReorder', { name: displayName })}
           title={tPhaseF('phaseF.componentsFolderViewSortableColumnHeader.dragToReorderColumn')}
@@ -336,7 +335,7 @@ export function SortableColumnHeader({
         aria-label={tPhaseF('phaseF.componentsFolderViewSortableColumnHeader.resizeColumn')}
         className={cn(
           'absolute end-0 top-0 h-full w-1 cursor-col-resize select-none touch-none',
-          'opacity-0 group-hover:opacity-100 hover:bg-primary/50',
+          'opacity-0 group-hover:opacity-100 hover:bg-primary/50 focus-visible:opacity-100 focus-visible:bg-primary',
           header.column.getIsResizing() && 'opacity-100 bg-primary'
         )}
       />

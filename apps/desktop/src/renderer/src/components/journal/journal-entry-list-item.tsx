@@ -70,19 +70,9 @@ export function JournalEntryListItem({
       type="button"
       onClick={onClick}
       className={cn(
-        // Base styling
-        'w-full flex items-center gap-3 px-3 py-2.5 text-start',
-        'rounded-md transition-all duration-150',
-        // Hover state
-        'hover:bg-muted/60',
-        // Focus state
-        'focus-visible:outline-none',
-        // Today highlight
-        isToday && 'bg-accent-purple/5 ring-1 ring-accent-purple/20',
-        // Future styling
-        isFuture && !isToday && 'opacity-60',
-        // No entry muted
-        !hasEntry && !isFuture && 'opacity-50',
+        'flex w-full items-center gap-3 rounded-md px-3 py-2 text-start transition-colors hover:bg-muted',
+        'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground',
+        isToday && 'bg-accent-purple/5 ring-1 ring-inset ring-accent-purple/30',
         className
       )}
     >
@@ -94,16 +84,16 @@ export function JournalEntryListItem({
             style={{ backgroundColor: HEATMAP_COLORS[heatmapLevel] }}
           />
         ) : (
-          <span className="size-2 rounded-full border border-border/50" />
+          <span className="size-2 rounded-full border border-border" />
         )}
       </div>
 
       {/* Day Number + Name */}
-      <div className="flex-shrink-0 w-24 flex items-baseline gap-2">
+      <div className="flex w-20 shrink-0 items-baseline gap-2">
         <span
           className={cn(
-            'text-lg font-medium tabular-nums',
-            isToday ? 'text-accent-purple' : 'text-foreground'
+            'w-6 shrink-0 text-end text-lg font-medium tabular-nums',
+            isToday ? 'text-accent-purple' : hasEntry ? 'text-foreground' : 'text-muted-foreground'
           )}
         >
           {day}
@@ -114,11 +104,11 @@ export function JournalEntryListItem({
       {/* Preview Text */}
       <div className="flex-1 min-w-0">
         {hasEntry ? (
-          preview && <p className="text-sm text-muted-foreground truncate">{preview}</p>
-        ) : isFuture ? (
-          <p className="text-sm text-muted-foreground/60 italic">{t('date.relative.future')}</p>
+          preview && <p className="text-sm text-foreground/90 truncate">{preview}</p>
         ) : (
-          <p className="text-sm text-muted-foreground/60 italic">{t('empty.noEntry')}</p>
+          <p className="text-sm text-muted-foreground italic">
+            {isFuture ? t('date.relative.future') : t('empty.noEntry')}
+          </p>
         )}
       </div>
 

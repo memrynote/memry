@@ -32,12 +32,12 @@ export function AzList({
   const isVirtualized = tags.length > TAG_CHIP_VIRTUALIZE_THRESHOLD && Boolean(getScrollElement)
 
   return (
-    <section className="flex flex-col gap-[11px] py-[22px]">
+    <section className="flex flex-col gap-3 py-5">
       <div className="flex items-center gap-1">
         <h3 className="text-[13px] font-medium leading-[18px] tracking-[-0.005em] text-foreground">
           {t('tagsHub.azList.heading')}
         </h3>
-        <span className="ms-1.5 text-xs text-muted-foreground/70 tabular-nums">{tags.length}</span>
+        <span className="ms-1 text-xs text-muted-foreground tabular-nums">{tags.length}</span>
       </div>
       {tags.length === 0 ? (
         <div className="text-xs text-muted-foreground/80">{t('tagsHub.azList.empty')}</div>

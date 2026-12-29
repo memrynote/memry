@@ -176,7 +176,7 @@ export const InfoSection = memo(function InfoSection({
       {effectiveExpanded && (
         <div
           id="properties-content"
-          className={cn(variant === 'embedded' && 'mt-1.5 border-t border-border/60 pt-2.5')}
+          className={cn(variant === 'embedded' && 'mt-1 border-t border-border pt-1')}
         >
           {fieldGroups}
           {fieldGroups && properties.length > 0 && (
@@ -221,7 +221,7 @@ export const InfoSection = memo(function InfoSection({
           </DndContext>
 
           {showAddBtn && (
-            <div className="pt-2 pb-2.5">
+            <div className="py-1">
               <AddPropertyPopup
                 onAdd={handleAddProperty}
                 disabled={disabled}
@@ -232,10 +232,10 @@ export const InfoSection = memo(function InfoSection({
                   type="button"
                   disabled={disabled}
                   className={cn(
-                    'flex items-center gap-1.5',
-                    'text-[12px] text-text-tertiary font-sans',
+                    'flex min-h-6 items-center gap-1.5 rounded-sm focus-visible:ring-2 focus-visible:ring-foreground',
+                    'text-[12px] text-muted-foreground font-sans',
                     'transition-colors duration-150',
-                    'hover:text-muted-foreground',
+                    'hover:text-foreground',
                     'disabled:opacity-50 disabled:cursor-not-allowed'
                   )}
                   aria-label={t('properties.addDescription')}

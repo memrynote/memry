@@ -259,7 +259,7 @@ export function FolderListView({
     <menu
       ref={scrollRef}
       onScroll={handleScroll}
-      className={cn('h-full overflow-auto py-1', className)}
+      className={cn('@container h-full overflow-auto px-2 py-2', className)}
     >
       <div
         // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized spacer inside <menu>; native <ul>/<li> would nest around TagChip's <li>
@@ -303,19 +303,23 @@ export function FolderListView({
                 onMouseDown={(e) => handleMiddleClick(e, () => onOpenInBackgroundTab?.(note.id))}
                 onKeyDown={(e) => handleRowKeyDown(e, note.id, virtualRow.index)}
                 className={cn(
-                  'group flex w-full cursor-pointer items-center gap-2.5 px-5 outline-none transition-colors hover:bg-muted/60 focus-visible:bg-muted/60',
+                  'group flex w-full cursor-pointer items-center gap-2 rounded-md px-2 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground',
                   rowH
                 )}
               >
-                {note.emoji ? (
-                  <NoteIconDisplay value={note.emoji} badge iconColor={note.iconColor} />
-                ) : (
-                  <FileText className="size-[15px] shrink-0 text-muted-foreground/70" />
-                )}
-                <span className="shrink-0 truncate text-[13px] font-medium text-foreground/90">
-                  {note.title || t('editor.title.untitled')}
+                <span className="flex w-6 shrink-0 items-center justify-center">
+                  {note.emoji ? (
+                    <NoteIconDisplay value={note.emoji} badge iconColor={note.iconColor} />
+                  ) : (
+                    <FileText className="size-[15px] shrink-0 text-muted-foreground" />
+                  )}
                 </span>
-                <NoteCardKindIcon kind={note.kind} />
+                <span className="flex min-w-16 items-center gap-1 @2xl:w-2/5">
+                  <span className="min-w-0 truncate text-[13px] font-medium text-foreground/90">
+                    {note.title || t('editor.title.untitled')}
+                  </span>
+                  <NoteCardKindIcon kind={note.kind} />
+                </span>
                 <div className="flex shrink-0 items-center gap-1.5">
                   {note.tags.slice(0, 3).map((tag) => (
                     <TagChip
@@ -326,10 +330,10 @@ export function FolderListView({
                   ))}
                 </div>
                 <div className="flex-1" />
-                <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground/70">
+                <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
                   {formatWordCount(note.wordCount)}
                 </span>
-                <span className="w-16 shrink-0 text-end text-[11px] tabular-nums text-muted-foreground/60">
+                <span className="w-16 shrink-0 text-end text-[11px] tabular-nums text-muted-foreground">
                   {formatRelative(note.modified)}
                 </span>
               </div>

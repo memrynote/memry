@@ -101,8 +101,8 @@ export function SearchResultItem({
       trailing={
         matchCount ? (
           <span className="flex items-center gap-2">
-            {hint}
-            <span className="flex h-[18px] min-w-5 items-center justify-center rounded-full bg-surface px-[5px] font-mono text-[11px] leading-none tabular-nums text-text-secondary">
+            <span className="truncate">{hint}</span>
+            <span className="flex h-[18px] min-w-5 shrink-0 items-center justify-center rounded-full bg-surface px-[5px] font-mono text-[11px] leading-none tabular-nums text-text-secondary">
               {matchCount}
             </span>
           </span>

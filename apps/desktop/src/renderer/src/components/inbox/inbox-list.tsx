@@ -209,7 +209,7 @@ export function InboxListSection({
             {title}
           </span>
           {count !== undefined && (
-            <span className="text-[11px] leading-[14px] text-muted-foreground/50 tabular-nums">
+            <span className="text-[11px] leading-[14px] text-muted-foreground tabular-nums">
               {count}
             </span>
           )}
@@ -481,7 +481,7 @@ const InboxListItemRow = memo(function InboxListItemRow({
       'group relative w-full',
       isFreshCapture && 'fresh-capture-wash',
       'flex items-center',
-      'gap-2.5',
+      densityConfig.itemGap,
       densityConfig.itemPadding,
       densityConfig.itemRadius,
       'transition-[background-color,opacity] duration-150 ease-out',
@@ -491,11 +491,9 @@ const InboxListItemRow = memo(function InboxListItemRow({
       isSelected && [
         'bg-[var(--user-accent-color)]/[0.04]',
         'hover:bg-[var(--user-accent-color)]/[0.06]',
-        'ring-1 ring-inset ring-[var(--user-accent-color)]/25'
+        'ring-1 ring-inset ring-foreground/60'
       ],
-      !isSelected &&
-        isFocused && ['bg-muted', 'ring-1 ring-inset ring-[var(--user-accent-color)]/40'],
-      item.isStale && 'opacity-60',
+      !isSelected && isFocused && ['bg-muted', 'ring-1 ring-inset ring-foreground/60'],
       className
     ),
     role: 'listitem' as const,
@@ -594,11 +592,9 @@ const InboxListItemRow = memo(function InboxListItemRow({
                 className={cn(
                   'grow shrink min-w-0 truncate font-medium',
                   densityConfig.titleSize,
-                  isReminderViewed
-                    ? 'text-muted-foreground/60'
-                    : item.snoozedUntil
-                      ? 'text-muted-foreground'
-                      : 'text-foreground/90'
+                  isReminderViewed || item.snoozedUntil
+                    ? 'text-muted-foreground'
+                    : 'text-foreground'
                 )}
               >
                 {displayTitle}
@@ -650,7 +646,7 @@ const InboxListItemRow = memo(function InboxListItemRow({
                 {item.sourceUrl &&
                   (item.type === 'link' || item.type === 'social' || item.type === 'clip') && (
                     <span
-                      className={cn('shrink-0', densityConfig.metaSize, 'text-muted-foreground/60')}
+                      className={cn('shrink-0', densityConfig.metaSize, 'text-muted-foreground')}
                     >
                       {extractDomain(item.sourceUrl)}
                     </span>
@@ -659,7 +655,7 @@ const InboxListItemRow = memo(function InboxListItemRow({
                   className={cn(
                     'shrink-0 w-9 text-end tabular-nums',
                     densityConfig.metaSize,
-                    item.isStale ? 'text-amber-600 dark:text-amber-500' : 'text-muted-foreground/60'
+                    item.isStale ? 'text-amber-800 dark:text-amber-400' : 'text-muted-foreground'
                   )}
                 >
                   {formatCompactRelativeTime(

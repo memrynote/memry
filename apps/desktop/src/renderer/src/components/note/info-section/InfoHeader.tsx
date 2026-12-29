@@ -19,7 +19,7 @@ export function InfoHeader({ isExpanded, onToggle, propertyCount = 0 }: InfoHead
       aria-expanded={isExpanded}
       className={cn(
         'group/info-header flex w-fit items-center gap-1.5 rounded-md py-1 pe-2',
-        'cursor-pointer select-none',
+        'cursor-pointer select-none focus-visible:ring-2 focus-visible:ring-foreground',
         'transition-opacity duration-150'
       )}
     >
@@ -30,17 +30,11 @@ export function InfoHeader({ isExpanded, onToggle, propertyCount = 0 }: InfoHead
           'group-hover/info-header:text-sidebar-terracotta'
         )}
       />
-      <span
-        className={cn(
-          'text-[11px] tracking-[0.09em] leading-4 transition-colors duration-150',
-          isExpanded ? 'text-text-secondary' : 'text-text-tertiary',
-          'group-hover/info-header:text-text-secondary'
-        )}
-      >
+      <span className="text-[11px] tracking-[0.09em] leading-4 text-muted-foreground transition-colors duration-150 group-hover/info-header:text-foreground">
         {t('properties.title')}
       </span>
       {propertyCount > 0 && (
-        <span className="text-[11px] font-medium leading-4 text-text-tertiary tabular-nums">
+        <span className="text-[11px] font-medium leading-4 text-muted-foreground tabular-nums">
           · {propertyCount}
         </span>
       )}

@@ -461,8 +461,9 @@ export const VirtualizedAllTasksView = ({
 
   return (
     <div className={cn('flex flex-1 flex-col overflow-hidden', className)}>
-      <div ref={parentRef} className="flex-1 overflow-auto pt-4" style={{ contain: 'strict' }}>
+      <div ref={parentRef} className="flex-1 overflow-auto px-3 pt-3" style={{ contain: 'strict' }}>
         <div
+          className="@container/task-list mx-auto max-w-5xl"
           style={{
             height: `${virtualizer.getTotalSize()}px`,
             width: '100%',

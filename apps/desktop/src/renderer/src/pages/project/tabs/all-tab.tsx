@@ -129,7 +129,12 @@ const AllRowItem = memo(function AllRowItem({
       className="flex items-center rounded-md transition-colors duration-150 hover:bg-muted"
     >
       {!isSorted ? (
-        <span className={cn('flex w-4 shrink-0 justify-center', nested && 'ms-4')}>
+        <span
+          className={cn(
+            'flex w-4 shrink-0 justify-center self-stretch items-center',
+            nested && 'ms-8 border-s border-border'
+          )}
+        >
           {hasChildren ? (
             <button
               type="button"
@@ -138,7 +143,7 @@ const AllRowItem = memo(function AllRowItem({
                 title: row.title
               })}
               onClick={() => onToggleCollapsed(row.id)}
-              className="text-muted-foreground/60 hover:text-foreground"
+              className="text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-foreground"
             >
               {isCollapsed ? (
                 <ChevronRight className="size-3 rtl:rotate-180" aria-hidden="true" />
@@ -180,7 +185,7 @@ const AllRowItem = memo(function AllRowItem({
           />
         ) : null}
       </div>
-      <span className="flex w-24 shrink-0 justify-end pe-2 text-[11px]">
+      <span className="flex w-24 shrink-0 justify-end pe-2 text-[11px] tabular-nums">
         <DaysLeft row={row} now={now} />
       </span>
     </div>
@@ -261,8 +266,8 @@ export const AllTab = ({ source, showDone, handlers }: AllTabProps): React.JSX.E
 
   return (
     <div className="px-4 py-3 pb-6">
-      <div className="mb-1 flex items-center border-b border-border/60 px-2 py-2">
-        <div className="flex-1">
+      <div className="mb-1 flex items-center rounded-md bg-muted px-2 py-2">
+        <div className={cn('flex-1', !isSorted && 'ps-4')}>
           <SortButton
             label={t('projectHub.all.columns.title')}
             sortKey="title"

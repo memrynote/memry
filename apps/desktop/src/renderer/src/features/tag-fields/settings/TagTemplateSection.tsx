@@ -102,7 +102,7 @@ export function TagTemplateSection({
   const inheritedFrom = reference?.inheritedFrom ?? null
 
   return (
-    <section className="flex flex-col gap-2.5">
+    <section className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
         {label}
         {!missing && template && (
@@ -118,7 +118,7 @@ export function TagTemplateSection({
       </div>
 
       {missing ? (
-        <div className="flex flex-col items-start gap-2 rounded-lg bg-muted/60 p-4">
+        <div className="flex flex-col items-start gap-2 rounded-lg bg-muted/60 p-3">
           <p className="text-xs text-text-secondary">{t('tagFields.settings.template.none')}</p>
           <Button
             variant="outline"
@@ -131,22 +131,24 @@ export function TagTemplateSection({
           </Button>
         </div>
       ) : (
-        <div className="flex flex-col gap-1.5 rounded-lg bg-muted/60 p-4">
+        <div className="flex flex-col gap-1.5 rounded-lg bg-muted/60 p-3">
           {inheritedFrom && (
-            <span className="text-xs text-text-tertiary">
+            <span className="text-xs text-muted-foreground">
               {t('tagFields.settings.template.inherited', { tag: inheritedFrom })}
             </span>
           )}
           {!template ? (
             <Skeleton className="h-12 w-full" />
           ) : sections.length === 0 ? (
-            <span className="text-xs text-text-tertiary">{template.name}</span>
+            <span className="text-xs text-muted-foreground">{template.name}</span>
           ) : (
             sections.map((section, index) => (
               // oxlint-disable-next-line react/no-array-index-key -- sections have no id and heading can repeat; list is static per template
               <div key={index} className="flex flex-col gap-0.5">
                 <span className="text-sm font-semibold">{section.heading}</span>
-                <span className="truncate text-xs text-text-tertiary">{section.hint ?? '-'}</span>
+                <span className="truncate text-xs text-muted-foreground">
+                  {section.hint ?? '-'}
+                </span>
               </div>
             ))
           )}
@@ -154,7 +156,7 @@ export function TagTemplateSection({
       )}
 
       {reference && !inheritedFrom && !missing && (
-        <label className="flex items-center gap-2.5 text-sm">
+        <label className="flex items-center gap-2 text-sm">
           <Switch
             checked={reference.autofill}
             disabled={disabled}

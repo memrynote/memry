@@ -61,7 +61,7 @@ export const HubRow = ({
       className
     )}
   >
-    <span className="flex shrink-0 items-center">{leading}</span>
+    <span className="flex min-w-5 shrink-0 items-center justify-center">{leading}</span>
 
     <button
       type="button"
@@ -74,7 +74,7 @@ export const HubRow = ({
     </button>
 
     {trailing ? (
-      <span className="flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground/60">
+      <span className="flex shrink-0 items-center gap-2 text-[11px] tabular-nums text-muted-foreground">
         {trailing}
       </span>
     ) : null}

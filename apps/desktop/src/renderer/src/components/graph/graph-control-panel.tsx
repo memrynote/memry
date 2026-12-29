@@ -145,11 +145,11 @@ export function GraphControlPanel({
         onClick={() => setIsOpen((v) => !v)}
         aria-expanded={isOpen}
         aria-controls={drawerId}
-        className="absolute end-3 top-3 z-50 flex size-8 items-center justify-center rounded-md border border-border bg-popover/95 backdrop-blur-sm shadow-card transition-colors hover:bg-accent"
+        className="absolute end-4 top-4 z-50 flex size-8 items-center justify-center rounded-md border border-border bg-popover shadow-sm transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-foreground"
         title={isOpen ? t('control.hide-settings') : t('control.show-settings')}
       >
         <Settings
-          className={`size-4 text-muted-foreground transition-transform duration-300 ${isOpen ? 'rotate-90' : ''}`}
+          className={`size-4 text-muted-foreground motion-safe:transition-transform duration-300 ${isOpen ? 'rotate-90' : ''}`}
         />
       </button>
 
@@ -157,10 +157,10 @@ export function GraphControlPanel({
       <div
         id={drawerId}
         inert={!isOpen}
-        className={`absolute end-0 top-0 z-40 w-[260px] max-h-full border-s border-border bg-popover/95 backdrop-blur-sm rounded-es-lg overflow-y-auto transition-transform duration-250 ease-out ${isOpen ? 'translate-x-0' : 'ltr:translate-x-full rtl:-translate-x-full'}`}
+        className={`absolute end-0 top-0 z-40 w-[260px] max-h-full border-s border-border bg-background border-b rounded-es-lg overflow-y-auto motion-safe:transition-transform duration-200 ease-out ${isOpen ? 'translate-x-0' : 'ltr:translate-x-full rtl:-translate-x-full'}`}
       >
-        <div className="p-3 space-y-0.5">
-          {viewsMenu && <div className="pe-10 pb-2">{viewsMenu}</div>}
+        <div className="p-4">
+          {viewsMenu && <div className="pe-10 pb-3">{viewsMenu}</div>}
 
           {isFiltered && (
             <div className="flex justify-end mb-2">
@@ -397,15 +397,15 @@ function PanelSection({
   const [open, setOpen] = useState(defaultOpen)
 
   return (
-    <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger className="flex items-center gap-1.5 w-full py-2 group">
+    <Collapsible open={open} onOpenChange={setOpen} className="border-t border-border">
+      <CollapsibleTrigger className="flex items-center gap-2 w-full py-3 group focus-visible:ring-2 focus-visible:ring-foreground">
         <ChevronRight
-          className={`size-3 text-muted-foreground transition-transform duration-150 ${open ? 'rotate-90' : ''}`}
+          className={`size-3 text-muted-foreground motion-safe:transition-transform duration-150 ${open ? 'rotate-90' : ''}`}
         />
         <span className="text-[11px] font-medium text-foreground">{title}</span>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className="pb-2 ps-1">{children}</div>
+        <div className="pb-4">{children}</div>
       </CollapsibleContent>
     </Collapsible>
   )

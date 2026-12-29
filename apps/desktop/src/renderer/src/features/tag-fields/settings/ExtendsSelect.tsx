@@ -44,7 +44,7 @@ export function ExtendsSelect({
   }
 
   return (
-    <div className="flex items-start gap-3">
+    <div className="flex flex-wrap items-start gap-2">
       <Select
         value={parentKey ?? NOTHING}
         disabled={disabled}
@@ -82,7 +82,7 @@ export function ExtendsSelect({
           ))}
         </SelectContent>
       </Select>
-      <p className="pt-0.5 text-xs text-text-tertiary">
+      <p className="min-w-40 flex-1 text-xs text-muted-foreground">
         {parentKey
           ? t('tagFields.settings.extends.hintSet', {
               tag: tagDisplayName(tag?.name ?? tagKey),

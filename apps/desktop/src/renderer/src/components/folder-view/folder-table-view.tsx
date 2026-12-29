@@ -88,6 +88,7 @@ import { SortableColumnHeader } from './sortable-column-header'
 import { RowContextMenu } from './row-context-menu'
 import { FolderViewEmptyState } from './folder-view-empty-state'
 import { SummaryRow } from './summary-row'
+import { useTableLayout } from './use-table-layout'
 import { SelectionCheckbox, SELECT_COLUMN_WIDTH, type SelectionState } from './selection-checkbox'
 import { isMetadataEditableRow } from './row-metadata-editability'
 import {
@@ -613,6 +614,8 @@ export function FolderTableView({
   }, [columnConfig, initialSorting])
 
   // Build TanStack column definitions from config
+  const leadingWidth = SELECT_COLUMN_WIDTH + (noteTasks ? NOTE_TASK_CHEVRON_WIDTH : 0)
+  const { widths, totalColumnsWidth, measureTable } = useTableLayout(columnConfig, leadingWidth)
   const columns = useMemo<ColumnDef<NoteWithProperties>[]>(() => {
     // Helper to create accessor for built-in properties
     const getBuiltInAccessor = (id: string) => {
@@ -635,11 +638,11 @@ export function FolderTableView({
     }
 
     // Build visible columns
-    const visibleColumns = columnConfig.map((col) => {
+    const visibleColumns = columnConfig.map((col, index) => {
       const baseColumn = {
         id: col.id,
         header: col.displayName ?? getColumnLabel(col.id),
-        size: col.width ?? 150,
+        size: widths[index],
         minSize: 50,
         maxSize: 800
       }
@@ -650,56 +653,49 @@ export function FolderTableView({
           return {
             ...baseColumn,
             accessorFn: (row: NoteWithProperties) => row.title,
-            cell: renderTitleCell,
-            size: col.width ?? 250
+            cell: renderTitleCell
           }
 
         case 'folder':
           return {
             ...baseColumn,
             accessorFn: (row: NoteWithProperties) => row.folder,
-            cell: renderFolderCell,
-            size: col.width ?? 120
+            cell: renderFolderCell
           }
 
         case 'tags':
           return {
             ...baseColumn,
             accessorFn: (row: NoteWithProperties) => row.tags.join(', '),
-            cell: renderTagsCell,
-            size: col.width ?? 150
+            cell: renderTagsCell
           }
 
         case 'created':
           return {
             ...baseColumn,
             accessorFn: (row: NoteWithProperties) => row.created,
-            cell: renderDateCell,
-            size: col.width ?? 130
+            cell: renderDateCell
           }
 
         case 'modified':
           return {
             ...baseColumn,
             accessorFn: (row: NoteWithProperties) => row.modified,
-            cell: renderDateCell,
-            size: col.width ?? 130
+            cell: renderDateCell
           }
 
         case 'wordCount':
           return {
             ...baseColumn,
             accessorFn: (row: NoteWithProperties) => row.wordCount,
-            cell: renderWordCountCell,
-            size: col.width ?? 80
+            cell: renderWordCountCell
           }
 
         case 'kind':
           return {
             ...baseColumn,
             accessorFn: (row: NoteWithProperties) => row.kind ?? 'note',
-            cell: renderKindCell,
-            size: col.width ?? 100
+            cell: renderKindCell
           }
 
         default:
@@ -747,6 +743,7 @@ export function FolderTableView({
     return [...visibleColumns, ...hiddenSortColumns]
   }, [
     columnConfig,
+    widths,
     formulas,
     sortOnlyColumns,
     renderTitleCell,
@@ -1261,13 +1258,6 @@ export function FolderTableView({
     ]
   )
 
-  // Calculate total width of all columns for table min-width
-  // (Must be before early returns to satisfy React hook rules)
-  const totalColumnsWidth = useMemo(() => {
-    return columnConfig.reduce((sum, col) => sum + (col.width ?? 150), 0)
-  }, [columnConfig])
-  const leadingWidth = SELECT_COLUMN_WIDTH + (noteTasks ? NOTE_TASK_CHEVRON_WIDTH : 0)
-
   const selectedVisibleCount = useMemo(
     () => rows.reduce((n, r) => n + (selectedRowIds.has(r.original.id) ? 1 : 0), 0),
     [rows, selectedRowIds]
@@ -1376,6 +1366,7 @@ export function FolderTableView({
           {/* Use minWidth to allow horizontal scroll when columns exceed viewport */}
           {/* width: 100% ensures table fills container when columns are narrower than viewport */}
           <table
+            ref={measureTable}
             style={{
               display: 'grid',
               width: '100%',
@@ -1506,7 +1497,8 @@ export function FolderTableView({
                       // Hover styling (only when not selected)
                       !isSelected && 'hover:bg-muted/50',
                       // Selected row styling - terracotta accent (tint)
-                      isSelected && 'bg-[var(--tint)]/[0.06] border-s-2 border-s-[var(--tint)]',
+                      isSelected &&
+                        'bg-[var(--tint)]/[0.06] before:absolute before:inset-y-0 before:start-0 before:w-0.5 before:bg-[var(--tint)]',
                       // Focused row styling (keyboard navigation cursor)
                       isFocused && 'ring-2x ring-inset',
                       // T121: Exit animation - simple opacity fade
@@ -1574,8 +1566,8 @@ export function FolderTableView({
                           }
                         >
                           {rowNoteTasks && cell.column.id === 'title' ? (
-                            <div className="flex items-center gap-2">
-                              <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                              <div className="min-w-0 grow basis-36">
                                 {flexRender(cell.column.columnDef.cell, cell.getContext())}
                               </div>
                               <NoteTasksBadge summary={rowNoteTasks} />
@@ -1600,7 +1592,7 @@ export function FolderTableView({
                 formulas={formulas}
                 density={density}
                 showColumnBorders={showColumnBorders}
-                hasLeadingColumn
+                leadingWidth={leadingWidth}
                 columnWidths={Object.fromEntries(
                   table.getAllColumns().map((col) => [col.id, col.getSize()])
                 )}
