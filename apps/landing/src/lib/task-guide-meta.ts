@@ -64,5 +64,11 @@ export const taskGuideMeta = {
     description:
       'Set a repeat schedule and local due time in MemryNote, then see how completing one task creates the next occurrence.',
     path: '/features/set-up-a-recurring-task'
+  },
+  updateMultipleTasksAtOnce: {
+    title: 'Update multiple tasks at once — memrynote desktop guide',
+    description:
+      'Select several tasks in memrynote on desktop, change their due date together, and check which tasks were updated.',
+    path: '/features/update-multiple-tasks-at-once'
   }
 }

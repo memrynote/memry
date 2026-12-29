@@ -468,6 +468,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/SetUpARecurringTask'), 'SetUpARecurringTaskPage')
   },
   {
+    path: '/features/update-multiple-tasks-at-once',
+    Component: lazyPage(
+      () => import('@/pages/UpdateMultipleTasksAtOnce'),
+      'UpdateMultipleTasksAtOncePage'
+    )
+  },
+  {
     path: '/features/calendar',
     Component: lazyPage(() => import('@/pages/Calendar'), 'CalendarFeaturePage')
   },
