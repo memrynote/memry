@@ -59,6 +59,7 @@ import { BookmarkFrequentlyUsedItemsPage } from '@/pages/BookmarkFrequentlyUsedI
 import { ManageAndPinTabsPage } from '@/pages/ManageAndPinTabs'
 import { RunACommandFromThePalettePage } from '@/pages/RunACommandFromThePalette'
 import { CustomizeYourHomeDashboardPage } from '@/pages/CustomizeYourHomeDashboard'
+import { ImportFromMarkdownPage } from '@/pages/ImportFromMarkdown'
 import { OpenAnExistingFolderAsAVaultPage } from '@/pages/OpenAnExistingFolderAsAVault'
 import { GroupNotesByPropertyPage } from '@/pages/GroupNotesByProperty'
 import { FilterNotesAndSaveAViewPage } from '@/pages/FilterNotesAndSaveAView'
@@ -260,6 +261,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/bookmark-frequently-used-items': () => <BookmarkFrequentlyUsedItemsPage />,
   '/features/manage-and-pin-tabs': () => <ManageAndPinTabsPage />,
   '/features/run-a-command-from-the-palette': () => <RunACommandFromThePalettePage />,
+  '/features/import-from-markdown': () => <ImportFromMarkdownPage />,
   '/features/open-an-existing-folder-as-a-vault': () => <OpenAnExistingFolderAsAVaultPage />,
   '/features/group-notes-by-property': () => <GroupNotesByPropertyPage />,
   '/features/filter-notes-and-save-a-view': () => <FilterNotesAndSaveAViewPage />,

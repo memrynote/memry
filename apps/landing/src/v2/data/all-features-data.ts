@@ -441,6 +441,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // I
   {
+    id: 'import-from-markdown',
+    title: 'Import from Markdown',
+    description:
+      'Copy Markdown notes, nested folders and referenced media into your current vault.',
+    pillar: 'privacy',
+    guide: '/features/import-from-markdown'
+  },
+  {
     id: 'importers',
     title: 'Importers',
     description:

@@ -4,6 +4,7 @@
 @import './google-calendar-illustration.css';
 @import './ics-subscription-illustration.css';
 @import './caldav-account-illustration.css';
+@import './markdown-import-illustration.css';
 
 .v2-guide {
   display: grid;
