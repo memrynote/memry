@@ -25,7 +25,7 @@ const sections = [
             project name in MemryNote. A Todoist backup ZIP is not a supported input.
           </li>
         </ol>
-        <p className="guide-example">
+        <p>
           To follow the example, download the synthetic{' '}
           <a href="/guides/import-tasks-from-todoist/Lisbon%20route%20proof.csv" download>
             Lisbon route proof CSV
