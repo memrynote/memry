@@ -1,5 +1,4 @@
 import '@/v2/v2.css'
-import '@/v2/pages/guides/inbox-filing-illustration.css'
 import { useEffect, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
 import { PageHead } from '@/components/shared/PageHead'
@@ -83,13 +82,15 @@ const sections = [
         <p>
           On desktop, open <strong>Settings → AI &amp; Agents</strong> and turn on{' '}
           <strong>Enable AI Features</strong>. On the <strong>Models</strong> tab, find{' '}
-          <strong>Search embeddings</strong>. If the model isn’t on your device yet, choose{' '}
-          <strong>Download &amp; Load Model</strong>.
+          <strong>Search embeddings</strong>. Choose <strong>Download &amp; Load Model</strong> if
+          the model isn’t on your device yet, or <strong>Load Model</strong> if it’s downloaded but
+          not loaded.
         </p>
         <p className="my-4">
           Give MemryNote time to index your notes. To match by meaning, MemryNote uses the local
           model to compare the capture with notes it has already indexed. You don’t need an inline
-          AI provider for this.
+          AI provider for this. If your existing notes remain unindexed after the model loads, use{' '}
+          <strong>Rebuild Index</strong> under <strong>Search embeddings</strong>.
         </p>
         <ol>
           <li>
