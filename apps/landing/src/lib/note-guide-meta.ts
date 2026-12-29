@@ -85,5 +85,11 @@ export const noteGuideMeta = {
     description:
       'Find backlinks to a desktop note, open the notes that link to it, and tell incoming links from outgoing links and plain-text mentions.',
     path: '/features/find-notes-that-link-to-this-note'
+  },
+  findUnlinkedMentions: {
+    title: 'Find unlinked mentions — memrynote desktop guide',
+    description:
+      'Find notes that mention a desktop note by title or alias, then turn a selected mention into a wiki link.',
+    path: '/features/find-unlinked-mentions'
   }
 }

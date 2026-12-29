@@ -357,6 +357,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/find-text-in-the-current-note'
   },
   {
+    id: 'find-unlinked-mentions',
+    title: 'Find unlinked mentions',
+    description:
+      'Find plain-text references to a note and turn a selected mention into a wiki link.',
+    pillar: 'notes',
+    guide: '/features/find-unlinked-mentions'
+  },
+  {
     id: 'folder-views',
     title: 'Folder views',
     description:
