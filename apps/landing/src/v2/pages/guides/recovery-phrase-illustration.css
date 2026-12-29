@@ -13,7 +13,7 @@
     sans-serif;
 }
 
-[data-v2-theme='dark'] .recovery-phrase-illustration {
+html[data-v2-theme='dark'] .recovery-phrase-illustration {
   --phrase-paper: #20201e;
   --phrase-surface: #2f2a24;
   --phrase-ink: #f1ede6;
