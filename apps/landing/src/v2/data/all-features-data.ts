@@ -2,6 +2,7 @@ import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import { NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE } from './search-guides'
+import { OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE } from './vault-guides'
 import * as inboxFeatures from './inbox-features'
 import {
   JOURNAL_TEMPLATES_GUIDE,
@@ -574,6 +575,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     tag: 'Whisper'
   },
 
+  OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE,
   canvasGuides.ORGANIZE_CANVASES_IN_FOLDERS_GUIDE,
   canvasGuides.ORGANIZE_CARDS_INTO_SECTIONS_GUIDE,
   ORGANIZE_WITH_TAGS_GUIDE,
