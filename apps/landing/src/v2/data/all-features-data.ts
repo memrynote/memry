@@ -617,8 +617,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'projects-hub',
     title: 'Projects hub',
     description:
-      'Keep one project’s tasks, notes, files, events and progress bar together under a single tab.',
-    pillar: 'tasks'
+      'Create a project and keep its tasks, notes, files, events and progress together in one tab.',
+    pillar: 'tasks',
+    guide: '/features/create-a-project'
   },
   {
     id: 'properties',

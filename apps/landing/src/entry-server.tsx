@@ -84,6 +84,7 @@ import { GroupAndSortTasksPage } from '@/pages/GroupAndSortTasks'
 import { SetUpARecurringTaskPage } from '@/pages/SetUpARecurringTask'
 import { UpdateMultipleTasksAtOncePage } from '@/pages/UpdateMultipleTasksAtOnce'
 import { CalendarFeaturePage } from '@/pages/Calendar'
+import { CreateAProjectPage } from '@/pages/CreateAProject'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
 import { WebClipperFeaturePage } from '@/pages/WebClipper'
 import { DownloadPage } from '@/pages/Download'
@@ -238,6 +239,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/set-up-a-recurring-task': () => <SetUpARecurringTaskPage />,
   '/features/update-multiple-tasks-at-once': () => <UpdateMultipleTasksAtOncePage />,
   '/features/calendar': () => <CalendarFeaturePage />,
+  '/features/create-a-project': () => <CreateAProjectPage />,
   '/features/ai-agent': () => <AIAgentFeaturePage />,
   '/features/web-clipper': () => <WebClipperFeaturePage />,
   '/download': () => <DownloadPage />,
