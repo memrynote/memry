@@ -44,8 +44,10 @@ const sections = [
           </li>
           <li>
             Read <strong>Sync</strong> below <strong>Created</strong> and <strong>Modified</strong>.{' '}
-            <strong>On the server</strong> followed by a time means this desktop recorded when the
-            server stored a push of the note’s text and no changes are waiting for the note.
+            <strong>On the server</strong> means no changes are waiting for this note and this
+            desktop has a recorded acknowledgement for a push of its text. The time shows when this
+            desktop recorded the acknowledgement, not when the server first stored the text. A
+            successful resend can update the time even if the server already had the text.
           </li>
         </ol>
         <p>
@@ -71,8 +73,8 @@ const sections = [
           ))}
         </dl>
         <p className="mt-4">
-          Note details sync separately from text. A details sync timestamp or a reply that the
-          server already saw a push does not count as a new text confirmation.
+          Note details, such as the title and tags, sync separately. A sync timestamp for those
+          details doesn’t confirm a text push.
         </p>
       </>
     )

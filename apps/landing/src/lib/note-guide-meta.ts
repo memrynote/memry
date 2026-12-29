@@ -59,7 +59,7 @@ export const noteGuideMeta = {
   checkWhetherANoteHasSynced: {
     title: 'Check whether a note has synced — memrynote desktop guide',
     description:
-      'Read the Sync line on a desktop note, tell when the server stored its text, and check whether the exact edit reached another device.',
+      'Read the Sync line on a desktop note, check for a server acknowledgement, and verify the exact edit on another device.',
     path: '/features/check-whether-a-note-has-synced'
   },
   restoreAnEarlierVersionOfANote: {

@@ -8,7 +8,7 @@ const frames = {
   },
   confirmed: {
     label: 'On the server less than a minute ago',
-    description: 'The server stored the text. No receiving device is shown.'
+    description: 'This desktop recorded the acknowledgement. No receiving device is shown.'
   }
 }
 
