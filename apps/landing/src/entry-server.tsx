@@ -70,6 +70,7 @@ import { FilterAndSearchTheInboxPage } from '@/pages/FilterAndSearchTheInbox'
 import { SnoozeACapturePage } from '@/pages/SnoozeACapture'
 import { ScheduleInboxReviewReminderPage } from '@/pages/ScheduleInboxReviewReminder'
 import { JournalFeaturePage } from '@/pages/Journal'
+import { WriteADailyJournalEntryPage } from '@/pages/WriteADailyJournalEntry'
 import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAndKanbanViews'
 import { TasksFeaturePage } from '@/pages/Tasks'
 import { ReviewChangesToATaskPage } from '@/pages/ReviewChangesToATask'
@@ -228,6 +229,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/snooze-a-capture': () => <SnoozeACapturePage />,
   '/features/schedule-an-inbox-review-reminder': () => <ScheduleInboxReviewReminderPage />,
   '/features/journal': () => <JournalFeaturePage />,
+  '/features/write-a-daily-journal-entry': () => <WriteADailyJournalEntryPage />,
   '/features/switch-between-list-and-kanban-views': () => <SwitchBetweenListAndKanbanViewsPage />,
   '/features/tasks': () => <TasksFeaturePage />,
   '/features/review-changes-to-a-task': () => <ReviewChangesToATaskPage />,

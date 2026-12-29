@@ -92,6 +92,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Use /view in a desktop note to show a live list from an existing folder and open the original notes from its rows.',
     path: '/features/embed-a-view-in-a-note'
   },
+  writeADailyJournalEntry: {
+    title: 'Write a daily journal entry — memrynote desktop guide',
+    description:
+      'Open today’s Journal on desktop, write under the date, link a source note, and find the saved entry again.',
+    path: '/features/write-a-daily-journal-entry'
+  },
   chartAPropertyOverTime: {
     title: 'Chart a property over time — memrynote desktop guide',
     description:
