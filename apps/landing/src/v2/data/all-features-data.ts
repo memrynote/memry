@@ -491,6 +491,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     tag: 'OCR'
   },
   {
+    id: 'link-to-a-specific-heading',
+    title: 'Link to a specific heading',
+    description: 'Use a wiki link to open the exact section you need inside a desktop note.',
+    pillar: 'notes',
+    guide: '/features/link-to-a-specific-heading'
+  },
+  {
     id: 'local-ai-filing',
     title: 'Local AI filing',
     description:
