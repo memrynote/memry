@@ -1,4 +1,16 @@
 export const searchGuideMeta = {
+  downloadAdditionalOcrLanguages: {
+    title: 'Download additional OCR languages — memrynote desktop guide',
+    description:
+      'Add a text recognition language in desktop Settings, check the download, and search words in scanned PDFs and images.',
+    path: '/features/download-additional-ocr-languages'
+  },
+  searchInsidePdfsAndImages: {
+    title: 'Search inside PDFs and images — memrynote desktop guide',
+    description:
+      'Find PDFs and images by words inside the file using text extraction and on-device OCR in MemryNote on desktop.',
+    path: '/features/search-inside-pdfs-and-images'
+  },
   searchTheFullTextOfYourVault: {
     title: 'Search the full text of your vault — memrynote desktop guide',
     description:
@@ -10,5 +22,29 @@ export const searchGuideMeta = {
     description:
       'Use type, modified date, and tag filters in desktop vault search. Combine filters or clear them without retyping your query.',
     path: '/features/narrow-search-results-with-filters'
+  },
+  searchByMeaning: {
+    title: 'Search by meaning — memrynote desktop guide',
+    description:
+      'Set up local search embeddings in MemryNote and find an indexed note by describing what you remember.',
+    path: '/features/search-by-meaning'
+  },
+  discoverRelatedNotes: {
+    title: 'Discover related notes — memrynote desktop guide',
+    description:
+      'Find and open similar notes in the desktop note footer using your device’s local index, without creating a link.',
+    path: '/features/discover-related-notes'
+  },
+  startAnAgentChat: {
+    title: 'Start an agent chat — memrynote desktop guide',
+    description:
+      'Create a new Agent conversation in MemryNote on desktop and reopen it from Conversation history without sending a message.',
+    path: '/features/start-an-agent-chat'
+  },
+  useAnAgentFromYourTerminal: {
+    title: 'Use an agent from your terminal — memrynote desktop guide',
+    description:
+      'Read a named note from a terminal agent through MemryNote’s local MCP connection, then make an optional edit with the separate desktop command line.',
+    path: '/features/use-an-agent-from-your-terminal'
   }
 }

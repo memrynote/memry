@@ -1,0 +1,83 @@
+.terminal-agent-illustration {
+  display: grid;
+  gap: 0.6rem;
+  margin-block: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.terminal-agent-illustration figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+.terminal-agent-window {
+  padding: clamp(0.875rem, 3vw, 1.25rem);
+  border: 1px solid var(--v2-rule);
+  border-radius: 0.75rem;
+  background: var(--v2-sheet);
+  color: var(--v2-ink);
+}
+
+.terminal-agent-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.terminal-agent-heading span,
+.terminal-agent-note-path {
+  font-size: 0.875rem;
+}
+
+.terminal-agent-settings {
+  margin-block-start: 0.75rem;
+}
+
+.terminal-agent-settings > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding-block: 0.5rem;
+  border-block-start: 1px solid var(--v2-rule);
+}
+
+.terminal-agent-client {
+  display: inline-block;
+  border: 1px solid var(--v2-rule);
+  border-radius: 0.375rem;
+  padding: 0.125rem 0.5rem;
+}
+
+.terminal-agent-transcript {
+  color: #fff6ec;
+  background: #25201e;
+}
+
+.terminal-agent-transcript dt {
+  color: #e1c6b6;
+  font-size: 0.875rem;
+}
+
+.terminal-agent-transcript dd + dt {
+  margin-block-start: 0.875rem;
+}
+
+.terminal-agent-note {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.terminal-agent-note > strong {
+  font-size: 1.25rem;
+}
+
+.terminal-agent-append {
+  border-inline-start: 2px solid currentColor;
+  padding-inline-start: 0.75rem;
+}

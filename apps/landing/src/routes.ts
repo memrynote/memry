@@ -4,6 +4,8 @@ import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
+import { searchGuideRoutes } from '@/lib/search-guide-routes'
+import { agentFeatureRoutes } from '@/lib/agent-feature-routes'
 import { Home } from '@/pages/Home'
 // Prerender links boot styles before the browser positions deep links to guide sections.
 import '@/v2/pages/guides/guide.css'
@@ -72,20 +74,7 @@ const BlogPages = {
 export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] = [
   { path: '/', Component: HomePage },
   { path: '/features', Component: lazyPage(() => import('@/pages/Features'), 'FeaturesPage') },
-  {
-    path: '/features/search-the-full-text-of-your-vault',
-    Component: lazyPage(
-      () => import('@/pages/SearchTheFullTextOfYourVault'),
-      'SearchTheFullTextOfYourVaultPage'
-    )
-  },
-  {
-    path: '/features/narrow-search-results-with-filters',
-    Component: lazyPage(
-      () => import('@/pages/NarrowSearchResultsWithFilters'),
-      'NarrowSearchResultsWithFiltersPage'
-    )
-  },
+  ...searchGuideRoutes,
   {
     path: '/features/insert-blocks-with-slash-commands',
     Component: lazyPage(() => import('@/pages/SlashCommands'), 'SlashCommandsPage')
@@ -650,10 +639,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/create-a-project',
     Component: lazyPage(() => import('@/pages/CreateAProject'), 'CreateAProjectPage')
   },
-  {
-    path: '/features/ai-agent',
-    Component: lazyPage(() => import('@/pages/AIAgent'), 'AIAgentFeaturePage')
-  },
+  ...agentFeatureRoutes,
   {
     path: '/features/web-clipper',
     Component: lazyPage(() => import('@/pages/WebClipper'), 'WebClipperFeaturePage')
