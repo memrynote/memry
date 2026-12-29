@@ -26,6 +26,20 @@
   padding: 14px;
 }
 
+.ticktick-source {
+  grid-column: 1 / -1;
+}
+
+.ticktick-source-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: var(--v2-tile);
+}
+
 .ticktick-title {
   font-size: 17px;
 }

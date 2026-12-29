@@ -29,19 +29,38 @@ const sections = [
       <>
         <ol>
           <li>
-            In MemryNote, open <strong>Settings → Import</strong>. Click <strong>Import</strong>{' '}
-            next to <strong>TickTick</strong> to open <strong>Import from TickTick</strong>.
+            In MemryNote, open <strong>Settings → Import</strong>. Select the{' '}
+            <strong>TickTick</strong> row to open <strong>Import from TickTick</strong>.
           </li>
           <li>
             Click <strong>Choose file…</strong> and select one or more CSV backups. Check the counts
             and sample task titles for each file. Expand <strong>Warnings</strong> if it appears.
           </li>
           <li>
-            Click <strong>Import</strong>. Read the counts and skip reasons under{' '}
-            <strong>Import complete</strong>, then click <strong>Done</strong>.
+            In the dialog, click <strong>Import</strong>. Review the counts and any skip reasons
+            under <strong>Import complete</strong>, then click <strong>Done</strong>.
           </li>
         </ol>
         <div className="ticktick-illustrations">
+          <figure className="ticktick-source">
+            <div className="ticktick-window" data-ui>
+              <div className="ticktick-bar">Settings › Import</div>
+              <div className="ticktick-pane">
+                <div className="ticktick-source-row">
+                  <div>
+                    <strong>TickTick</strong>
+                    <p>Import a TickTick backup (.csv) as projects, tasks and reminders</p>
+                  </div>
+                  <span>.csv</span>
+                  <span aria-hidden="true">›</span>
+                </div>
+              </div>
+            </div>
+            <figcaption>
+              <strong>Illustration · synthetic data</strong>
+              <span>Select the TickTick row itself to open the import dialog.</span>
+            </figcaption>
+          </figure>
           <figure>
             <div className="ticktick-window" data-ui>
               <div className="ticktick-bar">Settings › Import</div>
