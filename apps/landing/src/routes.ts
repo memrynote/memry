@@ -127,6 +127,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/set-a-default-template-for-a-folder',
+    Component: lazyPage(
+      () => import('@/pages/SetADefaultTemplateForAFolder'),
+      'SetADefaultTemplateForAFolderPage'
+    )
+  },
+  {
     path: '/features/create-and-edit-a-table',
     Component: lazyPage(() => import('@/pages/CreateAndEditTable'), 'CreateAndEditTablePage')
   },

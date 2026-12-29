@@ -121,6 +121,12 @@ export const noteGuideMeta = {
       'Fill in a desktop note title from a template, or add dates and prompts to new journal entries.',
     path: '/features/use-variables-in-templates'
   },
+  setADefaultTemplateForAFolder: {
+    title: 'Set a default template for a folder — memrynote desktop guide',
+    description:
+      'Choose a starting template for new notes in a MemryNote desktop folder without changing notes already there.',
+    path: '/features/set-a-default-template-for-a-folder'
+  },
   defineFieldsForATag: {
     title: 'Define fields for a tag — memrynote desktop guide',
     description:
