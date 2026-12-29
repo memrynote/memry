@@ -1,6 +1,6 @@
 # Sync protocol tests
 
-Run from the repository root with Node 24, pnpm, and the pinned Rust toolchain.
+Run from the repository root with Node 24.4 or later, pnpm, `openssl`, and the pinned Rust toolchain.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -17,6 +17,8 @@ CI=true pnpm --filter @memry/sync-harness test tests/standalone.test.ts --report
 ```
 
 Run the [Docker reproduction](scripts/portable/README.md) separately to check decrypted note text and attachment bytes before and after container replacement. It uses the same bundled host as the local test.
+
+`CI=true pnpm --filter @memry/sync-harness test tests/private-protocol.test.ts` runs the driver under Node with `tsx`. A loopback HTTPS listener returns the frozen synthetic setup grant and rejects registration with HTTP 501. The test verifies the signed registration request, not private server enrollment. Only the child process trusts the temporary certificate.
 
 ## Scenario status
 

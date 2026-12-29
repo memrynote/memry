@@ -15,7 +15,7 @@ import {
   type SelfHostedIdentity
 } from '@memry/contracts/self-hosted'
 import { decodeJwt } from 'jose'
-import { crypto_sign_detached } from 'libsodium-wrappers-sumo'
+import sodium from 'libsodium-wrappers-sumo'
 import { generateSigningKeypair, initCrypto } from './crypto.js'
 
 export class PrivateProtocolError extends Error {
@@ -125,8 +125,12 @@ export class PrivateProtocolDriver {
     const { setupToken } = login.grant
     const { jti } = decodeJwt(setupToken)
     if (!jti) throw new Error('Setup grant has no challenge ID')
+    await initCrypto()
     const challengeNonce = crypto.randomUUID()
-    const signature = crypto_sign_detached(`${challengeNonce}:${jti}`, login.signingSecretKey)
+    const signature = sodium.crypto_sign_detached(
+      `${challengeNonce}:${jti}`,
+      login.signingSecretKey
+    )
     const body = DeviceRegisterRequestSchema.parse({
       name: 'Private sync harness',
       platform: 'linux',
