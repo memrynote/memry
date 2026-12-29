@@ -4,7 +4,8 @@ import { FIND_NOTE_GUIDES } from './find-note-guides'
 import {
   DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
   NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
-  SEARCH_BY_MEANING_GUIDE
+  SEARCH_BY_MEANING_GUIDE,
+  USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE
 } from './search-guides'
 import {
   BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
@@ -538,9 +539,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'localhost-mcp-server',
     title: 'Localhost MCP server',
     description:
-      'Let Cursor, Claude Desktop or Zed read your vault over Model Context Protocol while edits stay gated.',
+      'Connect an external client over MCP for read-only access to notes in your desktop vault.',
     pillar: 'agent',
-    tag: 'Read-only'
+    tag: 'Read-only',
+    guide: '/features/connect-an-external-client-over-mcp'
   },
 
   // M
@@ -736,6 +738,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   // U
   taskGuides.UPDATE_MULTIPLE_TASKS_AT_ONCE_GUIDE,
   USE_A_CUSTOM_ICON_GUIDE,
+  USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE,
   canvasGuides.USE_THE_SHAPE_LIBRARY_GUIDE,
   USE_VARIABLES_IN_TEMPLATES_GUIDE,
 
