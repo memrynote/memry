@@ -420,6 +420,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/link-a-task-to-a-canvas',
+    Component: lazyPage(() => import('@/pages/LinkATaskToACanvas'), 'LinkATaskToACanvasPage')
+  },
+  {
     path: '/features/link-a-task-to-a-note',
     Component: lazyPage(() => import('@/pages/LinkTaskToNote'), 'LinkTaskToNotePage')
   },

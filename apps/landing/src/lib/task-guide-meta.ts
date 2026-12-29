@@ -11,6 +11,12 @@ export const taskGuideMeta = {
       'Use /task in a desktop note, find the new task in Tasks, and return to the source note from its details.',
     path: '/features/create-a-task-inside-a-note'
   },
+  linkATaskToACanvas: {
+    title: 'Link a task to a canvas — memrynote desktop guide',
+    description:
+      'Add a canvas to an existing task’s Related section in MemryNote for desktop, then open the canvas from the task.',
+    path: '/features/link-a-task-to-a-canvas'
+  },
   linkTaskToNote: {
     title: 'Link a task to a note — memrynote desktop guide',
     description:

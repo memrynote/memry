@@ -17,6 +17,22 @@ export const CREATE_A_TASK_INSIDE_A_NOTE_GUIDE: AllFeatureItem = {
   guide: '/features/create-a-task-inside-a-note'
 }
 
+export const LINK_A_TASK_TO_A_CANVAS_GUIDE: AllFeatureItem = {
+  id: 'link-a-task-to-a-canvas',
+  title: 'Link a task to a canvas',
+  description: 'Add a canvas to an existing desktop task and open it from the Related section.',
+  pillar: 'tasks',
+  guide: '/features/link-a-task-to-a-canvas'
+}
+
+export const TASK_NOTE_LINKING_GUIDE: AllFeatureItem = {
+  id: 'task-note-linking',
+  title: 'Task–note linking',
+  description: 'Link a task to a note, then reopen the same task from the note’s Linked Tasks.',
+  pillar: 'tasks',
+  guide: '/features/link-a-task-to-a-note'
+}
+
 export const SET_A_START_DATE_FOR_A_TASK_GUIDE: AllFeatureItem = {
   id: 'set-a-start-date-for-a-task',
   title: 'Set a start date for a task',

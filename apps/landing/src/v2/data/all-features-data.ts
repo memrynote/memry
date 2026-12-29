@@ -506,6 +506,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'ios',
     tag: 'OCR'
   },
+  taskGuides.LINK_A_TASK_TO_A_CANVAS_GUIDE,
   {
     id: 'link-to-a-specific-heading',
     title: 'Link to a specific heading',
@@ -726,13 +727,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/define-fields-for-a-tag'
   },
-  {
-    id: 'task-note-linking',
-    title: 'Task–note linking',
-    description: 'Link a task to a note, then reopen the same task from the note’s Linked Tasks.',
-    pillar: 'tasks',
-    guide: '/features/link-a-task-to-a-note'
-  },
+  taskGuides.TASK_NOTE_LINKING_GUIDE,
 
   TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE,
 
