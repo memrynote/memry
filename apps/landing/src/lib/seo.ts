@@ -10,6 +10,7 @@ import {
 import { V2_FAQ_ITEMS } from '../v2/data/landing-v2-data'
 import { noteGuideMeta } from './note-guide-meta'
 import { inboxGuideMeta } from './inbox-guide-meta'
+import { journalGuideMeta } from './journal-guide-meta'
 import { taskGuideMeta } from './task-guide-meta'
 
 export const BASE_URL = 'https://memrynote.com'
@@ -202,6 +203,7 @@ export const PAGE_META: Record<string, PageMeta> = {
       'memrynote is a private journal app: one Markdown file per day, templates per weekday, On this day, and your tasks beside each entry. Encrypted sync, free locally.',
     path: '/features/journal'
   },
+  ...journalGuideMeta,
   tasks: {
     title: 'Task Manager Built Into Your Notes, Kanban & Due Dates',
     description:

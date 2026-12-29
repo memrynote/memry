@@ -412,6 +412,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/track-habits-with-journal-properties',
+    Component: lazyPage(
+      () => import('@/pages/TrackHabitsWithJournalProperties'),
+      'TrackHabitsWithJournalPropertiesPage'
+    )
+  },
+  {
     path: '/features/tasks',
     Component: lazyPage(() => import('@/pages/Tasks'), 'TasksFeaturePage')
   },
