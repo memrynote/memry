@@ -64,9 +64,7 @@ const sections = [
         </a>
         <p>
           Dragging the middle moves the whole event. Dragging the top or bottom edge changes when it
-          starts or ends without moving the other edge. To undo a drag of a non-repeating event,
-          immediately press <kbd>⌘</kbd> + <kbd>Z</kbd> on Mac or <kbd>Ctrl</kbd> + <kbd>Z</kbd> on
-          Windows and Linux. Don’t use this shortcut to undo a move of a repeating event.
+          starts or ends without moving the other edge.
         </p>
       </>
     )
