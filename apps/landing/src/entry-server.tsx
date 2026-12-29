@@ -76,6 +76,7 @@ import { SetTaskDatesWithNaturalLanguagePage } from '@/pages/SetTaskDatesWithNat
 import { LinkATaskToACanvasPage } from '@/pages/LinkATaskToACanvas'
 import { LinkTaskToNotePage } from '@/pages/LinkTaskToNote'
 import { CreateATaskInsideANotePage } from '@/pages/CreateATaskInsideANote'
+import { SetUpARecurringTaskPage } from '@/pages/SetUpARecurringTask'
 import { CalendarFeaturePage } from '@/pages/Calendar'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
 import { WebClipperFeaturePage } from '@/pages/WebClipper'
@@ -223,6 +224,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/link-a-task-to-a-canvas': () => <LinkATaskToACanvasPage />,
   '/features/link-a-task-to-a-note': () => <LinkTaskToNotePage />,
   '/features/create-a-task-inside-a-note': () => <CreateATaskInsideANotePage />,
+  '/features/set-up-a-recurring-task': () => <SetUpARecurringTaskPage />,
   '/features/calendar': () => <CalendarFeaturePage />,
   '/features/ai-agent': () => <AIAgentFeaturePage />,
   '/features/web-clipper': () => <WebClipperFeaturePage />,

@@ -28,5 +28,11 @@ export const taskGuideMeta = {
     description:
       'Type @tomorrow or add a due time in desktop Tasks. Check the date before saving and see it in the saved task.',
     path: '/features/set-task-dates-with-natural-language'
+  },
+  setUpARecurringTask: {
+    title: 'Set up a recurring task — memrynote desktop guide',
+    description:
+      'Set a repeat schedule and local due time in MemryNote, then see how completing one task creates the next occurrence.',
+    path: '/features/set-up-a-recurring-task'
   }
 }
