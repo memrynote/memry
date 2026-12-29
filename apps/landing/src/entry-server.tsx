@@ -105,6 +105,7 @@ import { ConnectCardsOnACanvasPage } from '@/pages/ConnectCardsOnACanvas'
 import { GroupCardsBySimilarityPage } from '@/pages/GroupCardsBySimilarity'
 import { LinkAShapeToAVaultItemPage } from '@/pages/LinkAShapeToAVaultItem'
 import { OrganizeCardsIntoSectionsPage } from '@/pages/OrganizeCardsIntoSections'
+import { ArrangeCardsByPropertyPage } from '@/pages/ArrangeCardsByProperty'
 import { OrganizeCanvasesInFoldersPage } from '@/pages/OrganizeCanvasesInFolders'
 import { TurnAMindMapIntoACanvasPage } from '@/pages/TurnAMindMapIntoACanvas'
 import { UseTheShapeLibraryPage } from '@/pages/UseTheShapeLibrary'
@@ -310,6 +311,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/group-cards-by-similarity': () => <GroupCardsBySimilarityPage />,
   '/features/link-a-shape-to-a-vault-item': () => <LinkAShapeToAVaultItemPage />,
   '/features/organize-cards-into-sections': () => <OrganizeCardsIntoSectionsPage />,
+  '/features/arrange-cards-by-property': () => <ArrangeCardsByPropertyPage />,
   '/features/organize-canvases-in-folders': () => <OrganizeCanvasesInFoldersPage />,
   '/features/turn-a-mind-map-into-a-canvas': () => <TurnAMindMapIntoACanvasPage />,
   '/features/use-the-shape-library': () => <UseTheShapeLibraryPage />,
