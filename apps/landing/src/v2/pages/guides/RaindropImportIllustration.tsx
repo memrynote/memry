@@ -1,5 +1,4 @@
 import { ChevronDown, Link2, Tag } from 'lucide-react'
-import './raindrop-import-illustration.css'
 
 const primaryTitle = 'Pickup label examples'
 const secondaryTitle = 'Counter signage checklist'

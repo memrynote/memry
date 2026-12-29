@@ -21,9 +21,8 @@ const sections = [
           </li>
           <li>
             Open the destination vault in MemryNote on desktop. Go to{' '}
-            <strong>Settings → Import</strong> and click <strong>Import</strong> next to{' '}
-            <strong>Raindrop</strong>. The generic <strong>CSV</strong> importer creates notes, not
-            Inbox links.
+            <strong>Settings → Import</strong> and select <strong>Raindrop</strong>. The generic{' '}
+            <strong>CSV</strong> importer creates notes, not Inbox links.
           </li>
           <li>
             Click <strong>Choose file…</strong> and select one or more Raindrop CSV files. Check the
