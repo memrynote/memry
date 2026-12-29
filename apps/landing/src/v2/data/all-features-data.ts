@@ -13,6 +13,7 @@ import {
   USE_VARIABLES_IN_TEMPLATES_GUIDE,
   VISUALIZE_A_FOLDER_AS_A_CHART_GUIDE
 } from './organize-note-guides'
+import { SET_TASK_DATES_GUIDE } from './task-guides'
 
 export type FeaturePillarId =
   | 'notes'
@@ -697,6 +698,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     tag: 'On-device'
   },
   SET_A_DEFAULT_TEMPLATE_FOR_A_FOLDER_GUIDE,
+  SET_TASK_DATES_GUIDE,
   {
     id: 'split-panes-tabs',
     title: 'Split panes & tabs',

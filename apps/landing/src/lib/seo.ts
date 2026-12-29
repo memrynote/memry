@@ -201,6 +201,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'A multi-dimensional task system. Projects, custom statuses, subtasks, recurring schedules, Kanban / Calendar / List views, smart filters. From thought to done.',
     path: '/features/tasks'
   },
+  setTaskDatesWithNaturalLanguage: {
+    title: 'Set task dates with natural language — memrynote desktop guide',
+    description:
+      'Type @tomorrow or add a due time in desktop Tasks. Check the date before saving and see it in the saved task.',
+    path: '/features/set-task-dates-with-natural-language'
+  },
   calendar: {
     title: 'Calendar That Knows Your Tasks & Journal — memrynote',
     description:
