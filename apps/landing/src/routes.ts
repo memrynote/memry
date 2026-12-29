@@ -424,6 +424,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/LinkTaskToNote'), 'LinkTaskToNotePage')
   },
   {
+    path: '/features/create-a-task-inside-a-note',
+    Component: lazyPage(
+      () => import('@/pages/CreateATaskInsideANote'),
+      'CreateATaskInsideANotePage'
+    )
+  },
+  {
     path: '/features/calendar',
     Component: lazyPage(() => import('@/pages/Calendar'), 'CalendarFeaturePage')
   },
