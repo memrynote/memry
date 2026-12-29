@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use memry_core::api::auth::{AuthSession, AuthState, DeviceDescriptor};
-use memry_core::api::errors::{SecureStoreError, TransportError};
+use memry_core::api::errors::{AuthError, SecureStoreError, TransportError};
 use memry_core::protocol::auth::DevicePlatform;
 use memry_core::protocol::http::{ApiRequest, Auth, RetryPolicy};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
@@ -44,6 +44,9 @@ fn legacy_name(key: SecureStoreKey) -> &'static str {
 
 impl SecureStore for DeviceStore {
     fn get(&self, key: SecureStoreKey) -> Result<Option<Vec<u8>>, SecureStoreError> {
+        if self.locked.load(SeqCst) {
+            return Err(SecureStoreError::Locked);
+        }
         Ok(self.entries.lock().unwrap().get(legacy_name(key)).cloned())
     }
     fn set(&self, key: SecureStoreKey, value: Vec<u8>) -> Result<(), SecureStoreError> {
@@ -385,6 +388,56 @@ async fn reached(signal: &Notify) {
     tokio::time::timeout(Duration::from_secs(5), signal.notified())
         .await
         .unwrap();
+}
+
+async fn retry_after_unlock(server: &Server, store: &DeviceStore, session: Arc<AuthSession>) {
+    assert_eq!(session.restore().unwrap(), AuthState::Registered);
+    let device = session.local_device_id().unwrap();
+    let probes = server.state.received.lock().unwrap().anonymous_probes;
+
+    store.locked.store(true, SeqCst);
+    assert_eq!(
+        session.refresh().await.unwrap_err(),
+        AuthError::SecureStore {
+            source: SecureStoreError::Locked
+        }
+    );
+    {
+        let received = server.state.received.lock().unwrap();
+        assert_eq!((received.anonymous_probes, received.refreshes), (probes, 0));
+    }
+    store.locked.store(false, SeqCst);
+    assert_eq!(session.restore().unwrap(), AuthState::Registered);
+
+    let retry = session.clone();
+    let request = tokio::spawn(async move { retry.refresh().await });
+    reached(&server.state.refresh_arrived).await;
+    assert_eq!(session.restore().unwrap(), AuthState::Refreshing);
+    assert!(matches!(
+        session.refresh().await,
+        Err(AuthError::InvalidState { .. })
+    ));
+    server.state.release_refresh.notify_one();
+    assert_eq!(request.await.unwrap().unwrap(), AuthState::Registered);
+    assert_eq!(session.local_device_id().unwrap(), device);
+    let status: Value = session.http().send_json(status()).await.unwrap();
+    assert_eq!(status["vaultId"], server.state.binding["vaultId"]);
+    let received = server.state.received.lock().unwrap();
+    assert_eq!(
+        (received.refreshes, received.new_bearers, received.unhandled),
+        (1, 1, 0)
+    );
+}
+
+#[tokio::test]
+async fn cloud_refresh_retries_after_unlock() {
+    let server = Server::start().await;
+    let store = Arc::new(DeviceStore::default());
+    store
+        .set(SecureStoreKey::RefreshToken, b"old-refresh".to_vec())
+        .unwrap();
+    let session = Arc::new(cloud(&server, store.clone()));
+    retry_after_unlock(&server, &store, session).await;
 }
 
 #[tokio::test]
