@@ -440,6 +440,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/move-a-block-to-another-journal-day',
+    Component: lazyPage(
+      () => import('@/pages/MoveABlockToAnotherJournalDay'),
+      'MoveABlockToAnotherJournalDayPage'
+    )
+  },
+  {
     path: '/features/tasks',
     Component: lazyPage(() => import('@/pages/Tasks'), 'TasksFeaturePage')
   },

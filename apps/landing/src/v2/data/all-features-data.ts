@@ -3,6 +3,7 @@ import * as inboxFeatures from './inbox-features'
 import {
   JOURNAL_TEMPLATES_GUIDE,
   MONTHLY_JOURNAL_HEATMAP_GUIDE,
+  MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
   TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE
 } from './journal-guides'
 import {
@@ -538,6 +539,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/view-a-note-as-a-mind-map'
   },
+  MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
   {
     id: 'move-blocks-within-a-note',
     title: 'Move blocks within a note',
