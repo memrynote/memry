@@ -41,6 +41,7 @@ beforeAll(() => {
 
 import { withCollaborationIfLive } from './collaboration-options'
 import { schemaBlocks } from './block-casts'
+import { buildBlockClipboard } from './block-clipboard'
 import { editorSchema } from './editor-schema'
 import { parseMarkdownPreservingBlanks, serializeBlocksPreservingBlanks } from './markdown-utils'
 import { registerEditorPlugin } from './register-editor-plugin'
@@ -568,7 +569,7 @@ describe('pasting into a callout', () => {
     const editor = mountEditor([{ type: 'callout' }])
     const before = JSON.stringify(editor.document)
     paste(editor, {
-      'text/plain': 'first\n\nsecond\n\none\ncontinued\n\ntwo',
+      'text/plain': '\nfirst\n\nsecond\n\none\ncontinued\n\ntwo\n',
       'text/html':
         '<p>first</p><p><br></p><p>second</p><p><br>one<br>continued</p>' +
         '<p style="color:red;background-color:yellow">two</p>'
@@ -581,29 +582,43 @@ describe('pasting into a callout', () => {
     ])
   })
 
-  it('preserves repeated spaces and the empty paragraph in a copied selection', async () => {
-    const editor = mountEditor([
-      { type: 'callout', props: { type: 'tip' } },
-      { type: 'paragraph', content: 'one  two' },
-      { type: 'paragraph' },
-      { type: 'paragraph', content: 'three' }
-    ])
-    editor.setSelection(editor.document[1], editor.document[3])
-    const { prosemirrorView } = editor
-    const { dom } = prosemirrorView.serializeForClipboard(prosemirrorView.state.selection.content())
-    editor.setTextCursorPosition(editor.document[0], 'start')
-    const before = JSON.stringify(editor.document)
+  it.each(['selection', 'block menu'])(
+    'preserves spaces and the empty paragraph copied via %s',
+    async (source) => {
+      const editor = mountEditor([
+        { type: 'callout', props: { type: 'tip' } },
+        { type: 'paragraph', content: 'one  two' },
+        { type: 'paragraph' },
+        { type: 'paragraph', content: 'three' }
+      ])
+      let html: string
+      if (source === 'block menu') {
+        const data = await buildBlockClipboard(
+          editor,
+          editor.document.slice(1).map((block) => block.id)
+        )
+        if (!data) throw new Error('Expected copied blocks')
+        html = data.blocknoteHTML
+      } else {
+        editor.setSelection(editor.document[1], editor.document[3])
+        const { prosemirrorView } = editor
+        html = prosemirrorView.serializeForClipboard(prosemirrorView.state.selection.content()).dom
+          .innerHTML
+      }
+      editor.setTextCursorPosition(editor.document[0], 'start')
+      const before = JSON.stringify(editor.document)
 
-    paste(editor, { 'blocknote/html': dom.innerHTML })
-    await settled(editor, before)
+      paste(editor, { 'blocknote/html': html })
+      await settled(editor, before)
 
-    expect(outline(editor.document)).toEqual([
-      ['callout', 'tip: one  two\n\nthree'],
-      ['paragraph', 'one  two'],
-      ['paragraph', ''],
-      ['paragraph', 'three']
-    ])
-  })
+      expect(outline(editor.document)).toEqual([
+        ['callout', 'tip: one  two\n\nthree'],
+        ['paragraph', 'one  two'],
+        ['paragraph', ''],
+        ['paragraph', 'three']
+      ])
+    }
+  )
 })
 
 describe('pasting markdown around existing blocks', () => {

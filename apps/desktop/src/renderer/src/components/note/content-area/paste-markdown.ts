@@ -294,25 +294,28 @@ function resolveTarget(state: EditorState, target: PasteTarget): Selection {
  * breaks from text/plain only if the visible text agrees with the HTML. */
 function restoreBlankLines(nodes: ProseMirrorNode[], plain: string): ProseMirrorNode[] {
   const result: ProseMirrorNode[] = []
+  const text = plain.replaceAll('\u00a0', ' ')
   let offset = 0
+  while (text[offset] === '\n') offset++
   for (const node of nodes) {
     if (node.type.name === 'hardBreak') {
-      if (plain[offset] === '\n') offset++
+      if (text[offset] === '\n') offset++
     } else {
       const previous = result.at(-1)
       if (previous?.type.name === 'hardBreak') {
-        while (plain[offset] === '\n') {
+        while (text[offset] === '\n') {
           result.push(previous)
           offset++
         }
       }
-      if (!node.isText || !plain.startsWith(node.textContent, offset)) return nodes
+      if (!node.isText || !text.startsWith(node.textContent.replaceAll('\u00a0', ' '), offset))
+        return nodes
       offset += node.textContent.length
     }
     result.push(node)
   }
-  while (plain[offset] === '\n') offset++
-  return offset === plain.length ? result : nodes
+  while (text[offset] === '\n') offset++
+  return offset === text.length ? result : nodes
 }
 
 /** A paragraph boundary inside a callout is a line break, not the end of the callout. */
@@ -339,9 +342,12 @@ function pasteCalloutText(
     const slice = DOMParser.fromSchema(schema).parseSlice(template.content, {
       preserveWhitespace: true
     })
+    // Text selections include the group. The block menu copies its children directly.
     const group = slice.content.firstChild
-    if (slice.content.childCount !== 1 || group?.type.name !== 'blockGroup') return false
-    containers = group.content.content
+    containers =
+      slice.content.childCount === 1 && group?.type.name === 'blockGroup'
+        ? group.content.content
+        : slice.content.content
   } else {
     containers = editor.tryParseHTMLToBlocks(source.html).map((block) => blockToNode(block, schema))
     plain = clipboard?.getData('text/plain') ?? ''
