@@ -2,6 +2,7 @@ import { FIND_NOTE_GUIDES } from './find-note-guides'
 import * as inboxFeatures from './inbox-features'
 import {
   JOURNAL_TEMPLATES_GUIDE,
+  MONTHLY_JOURNAL_HEATMAP_GUIDE,
   MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
   TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE
 } from './journal-guides'
@@ -113,13 +114,7 @@ export const FEATURE_PILLAR_BY_ID: Readonly<Record<FeaturePillarId, FeaturePilla
 
 export const ALL_FEATURES: readonly AllFeatureItem[] = [
   // A
-  {
-    id: 'activity-heatmap',
-    title: 'Activity heatmap',
-    description:
-      'Visualize your daily journal habit across the year with a calm contribution grid.',
-    pillar: 'journal'
-  },
+  MONTHLY_JOURNAL_HEATMAP_GUIDE,
   {
     id: 'add-a-code-block',
     title: 'Add a code block',
@@ -574,13 +569,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'privacy'
   },
   {
-    id: 'on-this-day',
-    title: 'On this day',
-    description:
-      'Revisit journal entries written on the same date one, two or five years ago right beside today’s page.',
-    pillar: 'journal'
-  },
-  {
     id: 'on-device-transcription',
     title: 'On-device transcription',
     description:
@@ -681,6 +669,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   inboxFeatures.REMINDERS_SNOOZE,
   taskGuides.REVIEW_A_PROJECT_IN_THE_PROJECT_HUB_GUIDE,
   taskGuides.REVIEW_CHANGES_TO_A_TASK_GUIDE,
+  {
+    id: 'on-this-day',
+    title: 'Revisit entries from previous years',
+    description: 'Use On this day to read journal entries from the same date in other years.',
+    pillar: 'journal',
+    guide: '/features/revisit-entries-from-previous-years'
+  },
 
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,

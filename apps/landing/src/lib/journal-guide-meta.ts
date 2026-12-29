@@ -11,10 +11,22 @@ export const journalGuideMeta = {
       'Move a checklist item or another block to a different Journal date in MemryNote on desktop, then check both entries.',
     path: '/features/move-a-block-to-another-journal-day'
   },
+  readYourMonthlyJournalHeatmap: {
+    title: 'Read your monthly journal heatmap — memrynote desktop guide',
+    description:
+      'Open a journal month on desktop, read the dots by character count, and jump to a dated entry.',
+    path: '/features/read-your-monthly-journal-heatmap'
+  },
   trackHabitsWithJournalProperties: {
     title: 'Track habits with journal properties — memrynote desktop guide',
     description:
       'Log a daily habit with a Journal checkbox, view its last 13 weeks, and reopen a recorded day in MemryNote for desktop.',
     path: '/features/track-habits-with-journal-properties'
+  },
+  revisitEntriesFromPreviousYears: {
+    title: 'Revisit entries from previous years — memrynote desktop guide',
+    description:
+      'Use On this day in memrynote on desktop to read journal entries from the same date in other years and open the original day.',
+    path: '/features/revisit-entries-from-previous-years'
   }
 }

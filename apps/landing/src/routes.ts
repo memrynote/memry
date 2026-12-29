@@ -401,6 +401,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/read-your-monthly-journal-heatmap',
+    Component: lazyPage(
+      () => import('@/pages/ReadYourMonthlyJournalHeatmap'),
+      'ReadYourMonthlyJournalHeatmapPage'
+    )
+  },
+  {
     path: '/features/journal',
     Component: lazyPage(() => import('@/pages/Journal'), 'JournalFeaturePage')
   },
@@ -423,6 +430,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(
       () => import('@/pages/TrackHabitsWithJournalProperties'),
       'TrackHabitsWithJournalPropertiesPage'
+    )
+  },
+  {
+    path: '/features/revisit-entries-from-previous-years',
+    Component: lazyPage(
+      () => import('@/pages/RevisitEntriesFromPreviousYears'),
+      'RevisitEntriesFromPreviousYearsPage'
     )
   },
   {

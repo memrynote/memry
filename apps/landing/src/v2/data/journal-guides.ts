@@ -9,6 +9,15 @@ export const JOURNAL_TEMPLATES_GUIDE: AllFeatureItem = {
   guide: '/features/choose-journal-templates-by-weekday'
 }
 
+export const MONTHLY_JOURNAL_HEATMAP_GUIDE: AllFeatureItem = {
+  id: 'activity-heatmap',
+  title: 'Activity heatmap',
+  description:
+    'Read your monthly journal heatmap on desktop: see how long each entry is and open it by date.',
+  pillar: 'journal',
+  guide: '/features/read-your-monthly-journal-heatmap'
+}
+
 export const MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE: AllFeatureItem = {
   id: 'move-a-block-to-another-journal-day',
   title: 'Move a block to another journal day',
