@@ -369,6 +369,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
       'Turn off Calendar, Journal, Inbox, Tasks, Graph, Canvas or AI cleanly — disabled modules leave no gap.',
     pillar: 'workspace'
   },
+  inboxFeatures.FILTER_AND_SEARCH_INBOX_GUIDE,
   ...FIND_NOTE_GUIDES,
   FOLDER_VIEWS_GUIDE,
   {

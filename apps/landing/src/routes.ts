@@ -379,6 +379,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/filter-and-search-the-inbox',
+    Component: lazyPage(
+      () => import('@/pages/FilterAndSearchTheInbox'),
+      'FilterAndSearchTheInboxPage'
+    )
+  },
+  {
     path: '/features/journal',
     Component: lazyPage(() => import('@/pages/Journal'), 'JournalFeaturePage')
   },

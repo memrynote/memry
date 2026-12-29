@@ -65,6 +65,7 @@ import { CaptureIdeaInInboxPage } from '@/pages/CaptureIdeaInInbox'
 import { SaveAReadableCopyOfAnArticlePage } from '@/pages/SaveAReadableCopyOfAnArticle'
 import { ProcessInboxItemPage } from '@/pages/ProcessInboxItem'
 import { ProcessMultipleCapturesTogetherPage } from '@/pages/ProcessMultipleCapturesTogether'
+import { FilterAndSearchTheInboxPage } from '@/pages/FilterAndSearchTheInbox'
 import { JournalFeaturePage } from '@/pages/Journal'
 import { TasksFeaturePage } from '@/pages/Tasks'
 import { CalendarFeaturePage } from '@/pages/Calendar'
@@ -203,6 +204,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/save-a-readable-copy-of-an-article': () => <SaveAReadableCopyOfAnArticlePage />,
   '/features/process-an-inbox-item': () => <ProcessInboxItemPage />,
   '/features/process-multiple-captures-together': () => <ProcessMultipleCapturesTogetherPage />,
+  '/features/filter-and-search-the-inbox': () => <FilterAndSearchTheInboxPage />,
   '/features/journal': () => <JournalFeaturePage />,
   '/features/tasks': () => <TasksFeaturePage />,
   '/features/calendar': () => <CalendarFeaturePage />,
