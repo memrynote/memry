@@ -50,6 +50,14 @@ export const TASK_NOTE_LINKING_GUIDE: AllFeatureItem = {
   guide: '/features/link-a-task-to-a-note'
 }
 
+export const REVIEW_CHANGES_TO_A_TASK_GUIDE: AllFeatureItem = {
+  id: 'review-changes-to-a-task',
+  title: 'Review changes to a task',
+  description: 'Check past due dates and other edits in the desktop task activity timeline.',
+  pillar: 'tasks',
+  guide: '/features/review-changes-to-a-task'
+}
+
 export const SET_A_START_DATE_FOR_A_TASK_GUIDE: AllFeatureItem = {
   id: 'set-a-start-date-for-a-task',
   title: 'Set a start date for a task',

@@ -72,6 +72,7 @@ import { ScheduleInboxReviewReminderPage } from '@/pages/ScheduleInboxReviewRemi
 import { JournalFeaturePage } from '@/pages/Journal'
 import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAndKanbanViews'
 import { TasksFeaturePage } from '@/pages/Tasks'
+import { ReviewChangesToATaskPage } from '@/pages/ReviewChangesToATask'
 import { SetAStartDateForATaskPage } from '@/pages/SetAStartDateForATask'
 import { SetTaskDatesWithNaturalLanguagePage } from '@/pages/SetTaskDatesWithNaturalLanguage'
 import { LinkATaskToACanvasPage } from '@/pages/LinkATaskToACanvas'
@@ -224,6 +225,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/journal': () => <JournalFeaturePage />,
   '/features/switch-between-list-and-kanban-views': () => <SwitchBetweenListAndKanbanViewsPage />,
   '/features/tasks': () => <TasksFeaturePage />,
+  '/features/review-changes-to-a-task': () => <ReviewChangesToATaskPage />,
   '/features/set-a-start-date-for-a-task': () => <SetAStartDateForATaskPage />,
   '/features/set-task-dates-with-natural-language': () => <SetTaskDatesWithNaturalLanguagePage />,
   '/features/link-a-task-to-a-canvas': () => <LinkATaskToACanvasPage />,
