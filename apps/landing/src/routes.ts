@@ -647,6 +647,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/Calendar'), 'CalendarFeaturePage')
   },
   {
+    path: '/features/connect-google-calendar',
+    Component: lazyPage(() => import('@/pages/ConnectGoogleCalendar'), 'ConnectGoogleCalendarPage')
+  },
+  {
     path: '/features/plan-your-day-in-the-day-panel',
     Component: lazyPage(
       () => import('@/pages/PlanYourDayInTheDayPanel'),

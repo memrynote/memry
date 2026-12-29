@@ -405,8 +405,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   {
     id: 'google-calendar-sync',
     title: 'Google Calendar sync',
-    description: 'Two-way Google Calendar sync with native calendar colors and drag-to-reschedule.',
-    pillar: 'calendar'
+    description:
+      'Connect Google Calendar, choose which calendars to show, and decide whether to send events back.',
+    pillar: 'calendar',
+    guide: '/features/connect-google-calendar'
   },
   {
     id: 'graph-view',
