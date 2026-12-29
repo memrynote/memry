@@ -1,3 +1,5 @@
+@import './inbox-filing-illustration.css';
+
 .v2-guide {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

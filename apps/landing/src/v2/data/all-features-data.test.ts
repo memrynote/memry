@@ -147,6 +147,8 @@ describe('all-features A-Z catalog invariants', () => {
       ['clip a web page from your browser', '/features/clip-a-web-page-from-your-browser'],
       ['web clipper', '/features/clip-a-web-page-from-your-browser'],
       ['inbox triage', '/features/process-an-inbox-item'],
+      ['local ai filing', '/features/choose-a-folder-with-local-ai-suggestions'],
+      ['choose a folder', '/features/choose-a-folder-with-local-ai-suggestions'],
       ['inbox review reminder', '/features/schedule-an-inbox-review-reminder'],
       ['process an inbox item', '/features/process-an-inbox-item'],
       ['process multiple captures together', '/features/process-multiple-captures-together'],

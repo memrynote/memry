@@ -78,6 +78,7 @@ import { SaveASocialPostPage } from '@/pages/SaveASocialPost'
 import { TakeAQuickNoteOverAnotherAppPage } from '@/pages/TakeAQuickNoteOverAnotherApp'
 import { SaveAReadableCopyOfAnArticlePage } from '@/pages/SaveAReadableCopyOfAnArticle'
 import { ProcessInboxItemPage } from '@/pages/ProcessInboxItem'
+import { ChooseAFolderWithLocalAiSuggestionsPage } from '@/pages/ChooseAFolderWithLocalAiSuggestions'
 import { ProcessMultipleCapturesTogetherPage } from '@/pages/ProcessMultipleCapturesTogether'
 import { FilterAndSearchTheInboxPage } from '@/pages/FilterAndSearchTheInbox'
 import { SnoozeACapturePage } from '@/pages/SnoozeACapture'
@@ -269,6 +270,9 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/take-a-quick-note-over-another-app': () => <TakeAQuickNoteOverAnotherAppPage />,
   '/features/save-a-readable-copy-of-an-article': () => <SaveAReadableCopyOfAnArticlePage />,
   '/features/process-an-inbox-item': () => <ProcessInboxItemPage />,
+  '/features/choose-a-folder-with-local-ai-suggestions': () => (
+    <ChooseAFolderWithLocalAiSuggestionsPage />
+  ),
   '/features/process-multiple-captures-together': () => <ProcessMultipleCapturesTogetherPage />,
   '/features/filter-and-search-the-inbox': () => <FilterAndSearchTheInboxPage />,
   '/features/snooze-a-capture': () => <SnoozeACapturePage />,

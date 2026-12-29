@@ -47,6 +47,12 @@ export const inboxGuideMeta = {
       'Open an inbox capture on desktop, file it in a folder, and find it again from a related note. Learn when to convert, archive, or snooze instead.',
     path: '/features/process-an-inbox-item'
   },
+  chooseAFolderWithLocalAiSuggestions: {
+    title: 'Choose a folder with local AI suggestions — memrynote desktop guide',
+    description:
+      'Review suggested folders in the desktop Inbox, understand where suggestions come from, and choose a destination before filing.',
+    path: '/features/choose-a-folder-with-local-ai-suggestions'
+  },
   processMultipleCapturesTogether: {
     title: 'Process multiple captures together — memrynote desktop guide',
     description:
