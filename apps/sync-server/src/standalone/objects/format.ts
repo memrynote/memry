@@ -17,16 +17,18 @@ export interface Metadata {
 }
 
 export function objectName(key: string) {
-  if (
-    !key ||
-    Buffer.byteLength(key) > MAX_KEY_BYTES ||
-    key.startsWith('/') ||
-    key.includes('\\') ||
-    key.includes('\0') ||
-    key.split('/').some((part) => part === '..' || part === '.') ||
-    !key.isWellFormed()
-  )
+  if (!key || Buffer.byteLength(key) > MAX_KEY_BYTES || key.includes('\0') || !key.isWellFormed()) {
     throw new TypeError('Invalid object key')
+  }
+  // Only the vault prefix is routing syntax. The suffix can contain a literal property or folder name.
+  const scope = key.match(/^[^/]+\/vaults\/[^/]+\//)?.[0] ?? key
+  if (
+    scope.startsWith('/') ||
+    scope.includes('\\') ||
+    scope.split('/').some((part) => part === '..' || part === '.')
+  ) {
+    throw new TypeError('Invalid object key')
+  }
   return 'v1-' + createHash('sha256').update(key).digest('hex')
 }
 

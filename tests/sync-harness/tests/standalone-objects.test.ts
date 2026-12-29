@@ -3,7 +3,10 @@ import { createHash, randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { CreatePropertyDefinitionSchema } from '@memry/contracts/notes-api'
+import { PushItemSchema } from '@memry/contracts/sync-api'
+import { createSqliteD1 } from '../../../apps/sync-server/src/__tests__/d1-sqlite'
 import {
   deleteByPrefix,
   generateAttachmentChunkKey,
@@ -13,6 +16,7 @@ import {
   getBlob,
   putBlob
 } from '../../../apps/sync-server/src/services/blob'
+import { processPushItem, pullItems } from '../../../apps/sync-server/src/services/sync'
 import { openObjectStore } from '../../../apps/sync-server/src/standalone/objects'
 import {
   encryptCrdtPacked,
@@ -21,6 +25,7 @@ import {
   generateVaultKey,
   initCrypto
 } from '../src/crypto.js'
+import { createTestDevice } from '../src/test-auth.js'
 
 async function volume() {
   return fs.mkdtempDisposable(join(await fs.realpath(tmpdir()), 'memry-objects-'))
@@ -84,6 +89,52 @@ it('round trips encrypted records, snapshots, manifests and chunks without expos
     expect(markers.some((marker) => logs.join('').includes(marker))).toBe(false)
   } finally {
     vi.restoreAllMocks()
+  }
+})
+
+// #8574: A property name is a record ID, not a path relative to the object root.
+it('preserves distinct property IDs through signed creates and a pull after reopen', async () => {
+  await using dir = await volume()
+  const sql = createSqliteD1()
+  onTestFinished(() => sql.close())
+  const { userId, deviceId, vaultKey, signingSecretKey } = await createTestDevice({
+    getD1: async () => sql.db,
+    createAccessToken: async () => ''
+  })
+  const ids = ['domain/user', 'domain\\user', 'domain/./user']
+  const records = ids.map((id) => {
+    const property = CreatePropertyDefinitionSchema.parse({ name: id, type: 'text' })
+    return PushItemSchema.parse(
+      encryptItemForPush({
+        id,
+        type: 'property_definition',
+        operation: 'create',
+        content: Buffer.from(JSON.stringify(property)),
+        vaultKey,
+        signingSecretKey,
+        signerDeviceId: deviceId,
+        clock: { [deviceId]: 1 }
+      }).pushItem
+    )
+  })
+  {
+    await using store = await openObjectStore(dir.path)
+    for (const record of records) {
+      const result = await processPushItem(sql.db, store, userId, deviceId, record)
+      expect.soft(result, record.id).toMatchObject({ accepted: true })
+    }
+  }
+  await using reopened = await openObjectStore(dir.path)
+  const { items } = await pullItems(sql.db, reopened, userId, ids, 'default', [
+    'property_definition'
+  ])
+  expect(items.map((item) => item.id)).toEqual(ids)
+  const names = (await reopened.list()).objects.map((object) => object.key)
+  for (const record of records) {
+    expect(names).toContainEqual(expect.stringContaining('/' + record.id + '/'))
+    expect(
+      items.find((item) => item.id === record.id)?.blob.encryptedData === record.encryptedData
+    ).toBe(true)
   }
 })
 
