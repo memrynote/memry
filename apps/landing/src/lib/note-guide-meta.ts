@@ -91,5 +91,11 @@ export const noteGuideMeta = {
     description:
       'Find notes that mention a desktop note by title or alias, then turn a selected mention into a wiki link.',
     path: '/features/find-unlinked-mentions'
+  },
+  exploreYourNotesInGraphView: {
+    title: 'Explore your notes in graph view — memrynote desktop guide',
+    description:
+      'Follow linked desktop notes across your vault, keep a local graph open while you read, or find a heading in one note with a mind map.',
+    path: '/features/explore-your-notes-in-graph-view'
   }
 }
