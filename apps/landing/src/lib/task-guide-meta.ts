@@ -71,6 +71,12 @@ export const taskGuideMeta = {
       'Switch Tasks between list rows and Kanban cards on desktop. Choose how to group each view and know what changes when you move a card.',
     path: '/features/switch-between-list-and-kanban-views'
   },
+  setAReminderOnANote: {
+    title: 'Set a reminder on a note — memrynote desktop guide',
+    description:
+      'Choose a date and time for a note reminder in MemryNote on desktop, then reopen the picker to check the saved schedule.',
+    path: '/features/set-a-reminder-on-a-note'
+  },
   setAStartDateForATask: {
     title: 'Set a start date for a task — memrynote desktop guide',
     description:

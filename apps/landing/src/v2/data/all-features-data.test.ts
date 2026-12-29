@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 132)
+    assert.equal(ALL_FEATURES.length, 133)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -164,9 +164,13 @@ describe('all-features A-Z catalog invariants', () => {
       assert.equal(matches[0]?.guide, path)
     }
 
-    for (const query of ['quick-add task parser', 'create a task with quick add']) {
+    for (const [query, path] of [
+      ['quick-add task parser', '/features/create-a-task-with-quick-add'],
+      ['create a task with quick add', '/features/create-a-task-with-quick-add'],
+      ['set a reminder on a note', '/features/set-a-reminder-on-a-note']
+    ]) {
       const matches = filterFeatures(ALL_FEATURES, { pillar: 'tasks', query })
-      assert.equal(matches[0]?.guide, '/features/create-a-task-with-quick-add')
+      assert.equal(matches[0]?.guide, path)
     }
 
     const taskGuideMatches = filterFeatures(ALL_FEATURES, {

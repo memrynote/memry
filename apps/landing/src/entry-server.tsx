@@ -94,6 +94,7 @@ import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAn
 import { TasksFeaturePage } from '@/pages/Tasks'
 import { CreateTaskWithQuickAddPage } from '@/pages/CreateTaskWithQuickAdd'
 import { ReviewChangesToATaskPage } from '@/pages/ReviewChangesToATask'
+import { SetAReminderOnANotePage } from '@/pages/SetAReminderOnANote'
 import { SetAStartDateForATaskPage } from '@/pages/SetAStartDateForATask'
 import { SetTaskDatesWithNaturalLanguagePage } from '@/pages/SetTaskDatesWithNaturalLanguage'
 import { CreateACanvasPage } from '@/pages/CreateACanvas'
@@ -289,6 +290,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/tasks': () => <TasksFeaturePage />,
   '/features/create-a-task-with-quick-add': () => <CreateTaskWithQuickAddPage />,
   '/features/review-changes-to-a-task': () => <ReviewChangesToATaskPage />,
+  '/features/set-a-reminder-on-a-note': () => <SetAReminderOnANotePage />,
   '/features/set-a-start-date-for-a-task': () => <SetAStartDateForATaskPage />,
   '/features/set-task-dates-with-natural-language': () => <SetTaskDatesWithNaturalLanguagePage />,
   '/features/create-a-canvas': () => <CreateACanvasPage />,

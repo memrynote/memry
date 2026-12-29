@@ -90,6 +90,14 @@ export const REVIEW_CHANGES_TO_A_TASK_GUIDE: AllFeatureItem = {
   guide: '/features/review-changes-to-a-task'
 }
 
+export const SET_A_REMINDER_ON_A_NOTE_GUIDE: AllFeatureItem = {
+  id: 'set-a-reminder-on-a-note',
+  title: 'Set a reminder on a note',
+  description: 'Schedule a note reminder on desktop and reopen the picker to check the saved time.',
+  pillar: 'tasks',
+  guide: '/features/set-a-reminder-on-a-note'
+}
+
 export const SET_A_START_DATE_FOR_A_TASK_GUIDE: AllFeatureItem = {
   id: 'set-a-start-date-for-a-task',
   title: 'Set a start date for a task',
