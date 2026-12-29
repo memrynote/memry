@@ -1,4 +1,10 @@
 export const canvasGuideMeta = {
+  addVaultItemsToACanvas: {
+    title: 'Add vault items to a canvas — memrynote desktop guide',
+    description:
+      'Add existing notes and tasks to a canvas in memrynote on desktop, then reopen the original from its card.',
+    path: '/features/add-vault-items-to-a-canvas'
+  },
   useTheShapeLibrary: {
     title: 'Use the shape library — memrynote desktop guide',
     description:

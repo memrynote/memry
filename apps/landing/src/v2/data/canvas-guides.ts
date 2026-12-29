@@ -8,6 +8,14 @@ export const CANVAS_BOARDS_GUIDE: AllFeatureItem = {
   guide: '/features/create-a-canvas'
 }
 
+export const ADD_VAULT_ITEMS_TO_A_CANVAS_GUIDE: AllFeatureItem = {
+  id: 'add-vault-items-to-a-canvas',
+  title: 'Add vault items to a canvas',
+  description: 'Place existing notes and tasks on a desktop canvas without copying their contents.',
+  pillar: 'canvas',
+  guide: '/features/add-vault-items-to-a-canvas'
+}
+
 export const USE_THE_SHAPE_LIBRARY_GUIDE: AllFeatureItem = {
   id: 'use-the-shape-library',
   title: 'Use the shape library',
