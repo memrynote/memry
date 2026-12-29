@@ -77,7 +77,8 @@ const sections = [
         <p>
           To return without jumping, choose <strong>Hide mind map</strong> in the same spot. Opening
           the map doesn’t change the note. To navigate by keyboard, press <kbd>Tab</kbd> to enter
-          the map, use the arrow keys to move between boxes, and press <kbd>Enter</kbd> to open one.
+          the map, use <kbd>Up</kbd> and <kbd>Down</kbd> to move between boxes, and press{' '}
+          <kbd>Enter</kbd> to open one.
         </p>
       </>
     )
