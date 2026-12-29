@@ -120,9 +120,7 @@ const sections = [
     content: (
       <ul className="space-y-2">
         <li>
-          <a href={`${DOCS_URL}/user-guide/inbox/triage#filing-as-a-note`}>
-            File Inbox items as notes
-          </a>
+          <a href={`${DOCS_URL}/user-guide/inbox/triage#actions`}>See Inbox filing options</a>
         </li>
         <li>
           <Link to="/features/web-clipper">Save from your browser with the Web Clipper</Link>
