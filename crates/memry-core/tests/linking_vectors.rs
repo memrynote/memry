@@ -10,10 +10,13 @@
 //! a transcript with one byte changed).
 
 #[allow(unused_imports)]
-use crate::support;
+use crate::{http_fakes, support};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use http_fakes::{FakeSecureStore, FakeTransport};
+use memry_core::api::linking::DeviceLink;
+use memry_core::protocol::auth::DevicePlatform;
 use memry_core::protocol::linking::{
     self, LINKING_ENC_CONTEXT, LINKING_ENC_SUBKEY_ID, LINKING_MAC_CONTEXT, LINKING_MAC_SUBKEY_ID,
     LINKING_SAS_CONTEXT, LINKING_SAS_SUBKEY_ID, LINKING_SECRET_BYTES, LINKING_SESSION_TTL_SECONDS,
@@ -21,6 +24,43 @@ use memry_core::protocol::linking::{
 };
 use serde_json::Value as Json;
 use support::{hex_field, str_field, vector_file};
+
+#[tokio::test]
+async fn cloud_scanner_refuses_private_codes_before_reading_link_fields() {
+    let vectors = vector_file("self-hosted");
+    let transport = FakeTransport::new(vec![]);
+    let scanner = DeviceLink::new(
+        transport.clone(),
+        FakeSecureStore::new(),
+        "https://cloud.example".into(),
+        "ios".into(),
+        "1.0.0".into(),
+        "Example phone".into(),
+        DevicePlatform::Ios,
+        None,
+    )
+    .unwrap();
+    for field in ["connection", "invitation"] {
+        let payload = str_field(&vectors["private"], field);
+        assert_eq!(
+            scanner.scan(payload.to_owned()).await,
+            Err(LinkingError::InvalidQrPayload {
+                what: "not JSON".into()
+            }),
+            "{field}"
+        );
+    }
+    assert_eq!(transport.call_count(), 0);
+    assert!(!scanner.is_pending());
+
+    let cloud = str_field(&vectors["cloud"], "invitation");
+    let parsed = linking::parse_invitation(cloud).unwrap();
+    let now = vectors["meta"]["now"].as_u64().unwrap();
+    linking::assert_not_expired(parsed.expires_at_s, now).unwrap();
+    let mut extended: Json = serde_json::from_str(cloud).unwrap();
+    extended["future"] = Json::Bool(true);
+    assert_eq!(linking::parse_invitation(&extended.to_string()), Ok(parsed));
+}
 
 /// `meta` is the chapter's fact table in machine-readable form. Asserting the
 /// crate constants against it is what makes a constant that moves under the

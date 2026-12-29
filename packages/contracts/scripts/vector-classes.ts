@@ -17,6 +17,7 @@ import { buildPortalResolve } from './vectors/portal-resolve'
 import { buildPayloadSchemas } from './vectors/payload-schemas'
 import { buildRedact, buildSafeDimension } from './vectors/redact'
 import { buildTelemetryEvents } from './vectors/telemetry-events'
+import { buildSelfHosted } from './vectors/self-hosted'
 import { buildSettingsGroups } from './vectors/settings-groups'
 import { buildTagFold } from './vectors/tag-fold'
 import { buildTagSchemaRefs } from './vectors/tag-schema-refs'
@@ -60,6 +61,7 @@ export const LIVE_CLASSES: readonly VectorClass[] = [
     name: 'versioned-values',
     files: [{ path: 'versioned-values.json', build: buildVersionedValues }]
   },
+  { name: 'self-hosted', files: [{ path: 'self-hosted.json', build: buildSelfHosted }] },
   { name: 'tag-fold', files: [{ path: 'tag-fold.json', build: buildTagFold }] },
   {
     name: 'wiki-target-resolution',

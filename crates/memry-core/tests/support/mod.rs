@@ -116,6 +116,9 @@ pub fn vector_file(name: &str) -> Json {
         "payload-schemas" => {
             include_str!("../../../../packages/contracts/test-vectors/payload-schemas.json")
         }
+        "self-hosted" => {
+            include_str!("../../../../packages/contracts/test-vectors/self-hosted.json")
+        }
         "device-linking" => {
             include_str!("../../../../packages/contracts/test-vectors/device-linking.json")
         }
