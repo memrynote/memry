@@ -53,6 +53,12 @@ export const calendarGuideMeta = {
       'Drag an existing task from Tasks onto the desktop calendar to set its due date and time without creating an event.',
     path: '/features/schedule-a-task-on-the-calendar'
   },
+  showCalendarsFromYourMac: {
+    title: 'Show calendars from your Mac — memrynote desktop guide',
+    description:
+      'Allow full Calendar access on macOS and choose which read-only calendars from Apple’s Calendar app to show in MemryNote.',
+    path: '/features/show-calendars-from-your-mac'
+  },
   showDatedNotesOnTheCalendar: {
     title: 'Show dated notes on the calendar — memrynote desktop guide',
     description:
