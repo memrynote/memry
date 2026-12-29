@@ -94,9 +94,9 @@ const sections = [
           available tag to narrow the list when there are many matches.
         </li>
         <li>
-          Check that the source uses the full title or an alias of at least three characters.
-          Capitalization doesn’t matter, but part of a word doesn’t count: <code>plan</code> can
-          match <strong>Plan</strong>, while <code>planning</code> won’t.
+          Check that the source uses the full title or an alias. MemryNote only matches names of
+          three or more characters. Capitalization doesn’t matter, but part of a word doesn’t count:{' '}
+          <code>plan</code> can match <strong>Plan</strong>, while <code>planning</code> won’t.
         </li>
         <li>
           Text in a code span or block, a comment, an existing link, or a URL doesn’t count. If the
