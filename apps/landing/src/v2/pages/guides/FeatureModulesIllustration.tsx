@@ -1,4 +1,3 @@
-import './feature-modules-illustration.css'
 import {
   BookOpen,
   CalendarDays,
