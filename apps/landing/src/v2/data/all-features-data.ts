@@ -1,7 +1,11 @@
 import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
-import { NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE } from './search-guides'
+import {
+  DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
+  NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
+  SEARCH_BY_MEANING_GUIDE
+} from './search-guides'
 import {
   BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
   OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE
@@ -319,6 +323,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'workspace'
   },
 
+  DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
   {
     id: 'draw-on-a-whiteboard-inside-a-note',
     title: 'Draw on a whiteboard inside a note',
@@ -689,6 +694,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
   calendarGuides.SCHEDULE_A_TASK_ON_THE_CALENDAR_GUIDE,
   inboxFeatures.SCHEDULE_INBOX_REVIEW_REMINDER_GUIDE,
+  SEARCH_BY_MEANING_GUIDE,
   {
     id: 'semantic-connections',
     title: 'Semantic connections',
