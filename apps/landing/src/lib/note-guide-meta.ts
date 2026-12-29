@@ -67,5 +67,11 @@ export const noteGuideMeta = {
     description:
       'Add a wiki link to another note on desktop, follow it, and use the backlink to return.',
     path: '/features/link-two-notes'
+  },
+  linkToASpecificHeading: {
+    title: 'Link to a specific heading — memrynote desktop guide',
+    description:
+      'Link directly to a heading in a MemryNote desktop note, choose a readable label, and fix links after headings change.',
+    path: '/features/link-to-a-specific-heading'
   }
 }

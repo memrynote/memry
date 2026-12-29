@@ -40,6 +40,7 @@ import { ExportANoteAsMarkdownWithTheCliPage } from '@/pages/ExportANoteAsMarkdo
 import { ExportANoteToPdfPage } from '@/pages/ExportANoteToPdf'
 import { OrganizeNotesInNestedFoldersPage } from '@/pages/OrganizeNotesInNestedFolders'
 import { LinkTwoNotesPage } from '@/pages/LinkTwoNotes'
+import { LinkToASpecificHeadingPage } from '@/pages/LinkToASpecificHeading'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { JournalFeaturePage } from '@/pages/Journal'
@@ -155,6 +156,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/export-a-note-to-pdf': () => <ExportANoteToPdfPage />,
   '/features/organize-notes-in-nested-folders': () => <OrganizeNotesInNestedFoldersPage />,
   '/features/link-two-notes': () => <LinkTwoNotesPage />,
+  '/features/link-to-a-specific-heading': () => <LinkToASpecificHeadingPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/journal': () => <JournalFeaturePage />,
