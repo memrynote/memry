@@ -1,8 +1,9 @@
 import '@/v2/v2.css'
-import { useSyncExternalStore } from 'react'
+import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
 import { PageHead } from '@/components/shared/PageHead'
 import { DOCS_URL } from '@/lib/constants'
+import { scrollToLandingTarget } from '@/lib/smooth-scroll'
 import { V2Footer } from '@/v2/components/V2Footer'
 import { V2Nav } from '@/v2/components/V2Nav'
 import { useV2Theme } from '@/v2/lib/use-v2-theme'
@@ -70,10 +71,10 @@ const sections = [
           Obsidian no longer finds that date on the rewritten line.
         </p>
         <p>
-          <strong>Already opened this vault in MemryNote?</strong> Check the original folder before
-          selecting it. If it contains <code>.memry</code>, MemryNote skips the copy prompt. Copy
-          only the Markdown notes and their attachments into a new, disposable folder, keeping their
-          relative paths.{' '}
+          <strong>Check the original folder before selecting it.</strong> MemryNote offers the copy
+          prompt only if the folder contains a <code>.obsidian</code> folder and no{' '}
+          <code>.memry</code> folder. Otherwise, copy only the Markdown notes and their attachments
+          into a new, disposable folder, keeping their relative paths.{' '}
           <strong>
             Do not copy <code>.memry</code>.
           </strong>{' '}
@@ -82,7 +83,7 @@ const sections = [
         </p>
         <ol>
           <li>
-            If the original has no <code>.memry</code> folder, choose{' '}
+            If the original meets both conditions for the copy prompt, choose{' '}
             <strong>Open folder as vault</strong> from the vault picker or the current vault’s
             sidebar menu and select the Obsidian vault folder.
           </li>
@@ -202,6 +203,13 @@ function currentSection() {
 export function ConvertObsidianCheckboxesToTasksPage() {
   const { theme, toggleTheme } = useV2Theme()
   const activeId = useSyncExternalStore(subscribeToViewport, currentSection, () => sections[0].id)
+
+  useLayoutEffect(() => {
+    // The lazy guide can reveal after the router's initial hash scroll.
+    const target = document.getElementById(window.location.hash.slice(1))
+    if (target?.closest('#guide')) scrollToLandingTarget(target, { immediate: true })
+  }, [])
+
   const contents = sections.map(({ id, title }) => (
     <a key={id} href={`#${id}`} aria-current={id === activeId ? 'location' : undefined}>
       {title}
