@@ -10,5 +10,11 @@ export const searchGuideMeta = {
     description:
       'Use type, modified date, and tag filters in desktop vault search. Combine filters or clear them without retyping your query.',
     path: '/features/narrow-search-results-with-filters'
+  },
+  connectAnExternalClientOverMcp: {
+    title: 'Connect an external client over MCP — memrynote desktop guide',
+    description:
+      'Connect a trusted client on the same computer to read notes from your open MemryNote desktop vault over MCP.',
+    path: '/features/connect-an-external-client-over-mcp'
   }
 }

@@ -1,4 +1,5 @@
 import { calendarConnectionGuideRoutes } from '@/lib/calendar-connection-guide-routes'
+import { externalMcpGuideRoute } from '@/lib/external-mcp-guide-route'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
@@ -692,6 +693,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/ai-agent',
     Component: lazyPage(() => import('@/pages/AIAgent'), 'AIAgentFeaturePage')
   },
+  externalMcpGuideRoute,
   {
     path: '/features/web-clipper',
     Component: lazyPage(() => import('@/pages/WebClipper'), 'WebClipperFeaturePage')
