@@ -68,6 +68,7 @@ import { ProcessInboxItemPage } from '@/pages/ProcessInboxItem'
 import { ProcessMultipleCapturesTogetherPage } from '@/pages/ProcessMultipleCapturesTogether'
 import { FilterAndSearchTheInboxPage } from '@/pages/FilterAndSearchTheInbox'
 import { SnoozeACapturePage } from '@/pages/SnoozeACapture'
+import { ScheduleInboxReviewReminderPage } from '@/pages/ScheduleInboxReviewReminder'
 import { JournalFeaturePage } from '@/pages/Journal'
 import { TasksFeaturePage } from '@/pages/Tasks'
 import { CalendarFeaturePage } from '@/pages/Calendar'
@@ -209,6 +210,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/process-multiple-captures-together': () => <ProcessMultipleCapturesTogetherPage />,
   '/features/filter-and-search-the-inbox': () => <FilterAndSearchTheInboxPage />,
   '/features/snooze-a-capture': () => <SnoozeACapturePage />,
+  '/features/schedule-an-inbox-review-reminder': () => <ScheduleInboxReviewReminderPage />,
   '/features/journal': () => <JournalFeaturePage />,
   '/features/tasks': () => <TasksFeaturePage />,
   '/features/calendar': () => <CalendarFeaturePage />,

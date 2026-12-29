@@ -40,6 +40,22 @@ export const FILTER_AND_SEARCH_INBOX_GUIDE: AllFeatureItem = {
   guide: '/features/filter-and-search-the-inbox'
 }
 
+export const REMINDERS_SNOOZE: AllFeatureItem = {
+  id: 'reminders-snooze',
+  title: 'Reminders & snooze',
+  description: 'Snooze a capture in the desktop Inbox and find its return time under Upcoming.',
+  pillar: 'inbox',
+  guide: '/features/snooze-a-capture'
+}
+
+export const SCHEDULE_INBOX_REVIEW_REMINDER_GUIDE: AllFeatureItem = {
+  id: 'schedule-an-inbox-review-reminder',
+  title: 'Schedule an inbox review reminder',
+  description: 'Set a daily time to review pending inbox captures on desktop.',
+  pillar: 'inbox',
+  guide: '/features/schedule-an-inbox-review-reminder'
+}
+
 export const INBOX_TRIAGE: AllFeatureItem = {
   id: 'inbox-triage',
   title: 'Inbox triage',
