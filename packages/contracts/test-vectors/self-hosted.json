@@ -6,10 +6,11 @@
   "cloud": {
     "legacy": {
       "success": true,
-      "setupToken": "example-cloud"
+      "setupToken": "<example>.eyJzdWIiOiJvd25lci0xIiwidHlwZSI6InNldHVwIiwianRpIjoibGVnYWN5IiwiZXhwIjoxODAwMDAwMzAwfQ."
     },
     "paid": {
       "success": true,
+      "setupToken": "<example>.eyJzdWIiOiJvd25lci0xIiwidHlwZSI6InNldHVwIiwianRpIjoicGFpZCIsImV4cCI6MTgwMDAwMDMwMH0.",
       "userId": "owner-1",
       "isPaid": true,
       "encryptionKeyState": "configured"
@@ -48,12 +49,12 @@
     "claimed": {
       "userId": "owner-1",
       "encryptionKeyState": "unconfigured",
-      "setupToken": "example-new"
+      "setupToken": "<example>.eyJzdWIiOiJvd25lci0xIiwidHlwZSI6InNldHVwIiwianRpIjoiY2xhaW0iLCJleHAiOjE4MDAwMDAzMDB9."
     },
     "returning": {
       "userId": "owner-1",
       "encryptionKeyState": "configured",
-      "setupToken": "example-return"
+      "setupToken": "<example>.eyJzdWIiOiJvd25lci0xIiwidHlwZSI6InNldHVwIiwianRpIjoicmV0dXJuIiwiZXhwIjoxODAwMDAwMzAwfQ."
     },
     "access": {
       "userId": "owner-1",

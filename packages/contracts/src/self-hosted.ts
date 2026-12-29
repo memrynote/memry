@@ -98,7 +98,7 @@ const invitation = z.object({
 })
 
 const linkFields = z.object({
-  sessionId: z.guid(),
+  sessionId: z.uuid(),
   ephemeralPublicKey: keyBytes,
   linkingSecret: keyBytes
 })

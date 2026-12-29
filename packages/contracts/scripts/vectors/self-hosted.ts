@@ -24,6 +24,11 @@ export function buildSelfHosted() {
   const vaultId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
   const connection = 'memry://connect?origin=https%3A%2F%2Fa.example%3A8443'
   const now = 1_800_000_000
+  function unsignedSetupToken(jti: string) {
+    const claims = { sub: userId, type: 'setup', jti, exp: now + 300 }
+    return `<example>.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.`
+  }
+
   const login = SelfHostedLoginRequestSchema.parse({
     credential: '0'.repeat(64),
     sessionNonce: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
@@ -54,8 +59,16 @@ export function buildSelfHosted() {
   return {
     meta: { spec: 'self-hosted/protocol.md', now },
     cloud: {
-      legacy: VerifyOtpResponseSchema.parse({ success: true, setupToken: 'example-cloud' }),
-      paid: VerifyOtpResponseSchema.parse({ ...configured, success: true, isPaid: true }),
+      legacy: VerifyOtpResponseSchema.parse({
+        success: true,
+        setupToken: unsignedSetupToken('legacy')
+      }),
+      paid: VerifyOtpResponseSchema.parse({
+        ...configured,
+        success: true,
+        isPaid: true,
+        setupToken: unsignedSetupToken('paid')
+      }),
       invitation: JSON.stringify({
         sessionId,
         ephemeralPublicKey: link.ephemeralPublicKey,
@@ -73,12 +86,12 @@ export function buildSelfHosted() {
       login,
       claimed: SelfHostedLoginResponseSchema.parse({
         userId,
-        setupToken: 'example-new',
+        setupToken: unsignedSetupToken('claim'),
         encryptionKeyState: 'unconfigured'
       }),
       returning: SelfHostedLoginResponseSchema.parse({
         ...configured,
-        setupToken: 'example-return'
+        setupToken: unsignedSetupToken('return')
       }),
       access: SelfHostedAccessResponseSchema.parse({ ...configured, access: 'self-hosted' }),
       expired: SelfHostedEnrollmentErrorSchema.parse({
