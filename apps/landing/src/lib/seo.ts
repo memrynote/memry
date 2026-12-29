@@ -9,6 +9,7 @@ import {
 } from './constants'
 import { V2_FAQ_ITEMS } from '../v2/data/landing-v2-data'
 import { noteGuideMeta } from './note-guide-meta'
+import { inboxGuideMeta } from './inbox-guide-meta'
 
 export const BASE_URL = 'https://memrynote.com'
 export const SITE_NAME = 'memrynote'
@@ -187,17 +188,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'A contemplative space for processing what comes in. Quick capture, voice memos, web clips, PDF extraction, and optional AI-powered filing — all on your device.',
     path: '/features/inbox'
   },
-  captureIdeaInInbox: {
-    title: 'Capture an idea in the inbox — memrynote desktop guide',
+  ...inboxGuideMeta,
+  processInboxItem: {
+    title: 'Process an inbox item — memrynote desktop guide',
     description:
-      'Save a quick thought in the MemryNote desktop inbox, then open the saved item under Today without filing it in a folder.',
-    path: '/features/capture-an-idea-in-the-inbox'
-  },
-  saveAReadableCopyOfAnArticle: {
-    title: 'Save a readable copy of an article — memrynote desktop guide',
-    description:
-      'Paste an article link into the desktop Inbox, check the extracted text, and file it as a note with its source address.',
-    path: '/features/save-a-readable-copy-of-an-article'
+      'Open an inbox capture on desktop, file it in a folder, and find it again from a related note. Learn when to convert, archive, or snooze instead.',
+    path: '/features/process-an-inbox-item'
   },
   journal: {
     title: 'Journaling App for a Private Daily Journal — memrynote',

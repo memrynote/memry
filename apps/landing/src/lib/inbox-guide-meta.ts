@@ -1,0 +1,20 @@
+export const inboxGuideMeta = {
+  captureIdeaInInbox: {
+    title: 'Capture an idea in the inbox — memrynote desktop guide',
+    description:
+      'Save a quick thought in the MemryNote desktop inbox, then open the saved item under Today without filing it in a folder.',
+    path: '/features/capture-an-idea-in-the-inbox'
+  },
+  saveAReadableCopyOfAnArticle: {
+    title: 'Save a readable copy of an article — memrynote desktop guide',
+    description:
+      'Paste an article link into the desktop Inbox, check the extracted text, and file it as a note with its source address.',
+    path: '/features/save-a-readable-copy-of-an-article'
+  },
+  processInboxItem: {
+    title: 'Process an inbox item — memrynote desktop guide',
+    description:
+      'Open an inbox capture on desktop, file it in a folder, and find it again from a related note. Learn when to convert, archive, or snooze instead.',
+    path: '/features/process-an-inbox-item'
+  }
+}
