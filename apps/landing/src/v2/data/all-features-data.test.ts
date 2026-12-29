@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 83)
+    assert.equal(ALL_FEATURES.length, 84)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -80,6 +80,10 @@ describe('all-features A-Z catalog invariants', () => {
       ['Portals', '/features/reuse-a-live-block-with-a-portal'],
       ['Read-only note locks', '/features/lock-a-note-against-edits'],
       ['Version history', '/features/restore-an-earlier-version-of-a-note'],
+      [
+        'Export a note as Markdown with the CLI',
+        '/features/export-a-note-as-markdown-with-the-cli'
+      ],
       ['Export to PDF & Markdown', '/features/export-a-note-to-pdf'],
       [
         'Read a note at different levels of detail',
