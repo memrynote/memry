@@ -1,7 +1,10 @@
 import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
-import { NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE } from './search-guides'
+import {
+  DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
+  NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE
+} from './search-guides'
 import {
   BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
   OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE
@@ -319,6 +322,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'workspace'
   },
 
+  DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
   {
     id: 'draw-on-a-whiteboard-inside-a-note',
     title: 'Draw on a whiteboard inside a note',
@@ -594,9 +598,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   {
     id: 'pdf-image-ocr-search',
     title: 'PDF & image OCR search',
-    description:
-      'On-device text extraction indexes PDFs and scanned photos so search finds words inside attachments.',
-    pillar: 'workspace'
+    description: 'Search inside PDFs and images using on-device text extraction and OCR.',
+    pillar: 'workspace',
+    guide: '/features/search-inside-pdfs-and-images'
   },
   {
     id: 'portals',
