@@ -115,6 +115,12 @@ export const noteGuideMeta = {
     description: 'Save a reusable layout for desktop notes, then try it in a blank note.',
     path: '/features/create-a-note-template'
   },
+  useVariablesInTemplates: {
+    title: 'Use variables in templates — memrynote desktop guide',
+    description:
+      'Fill in a desktop note title from a template, or add dates and prompts to new journal entries.',
+    path: '/features/use-variables-in-templates'
+  },
   defineFieldsForATag: {
     title: 'Define fields for a tag — memrynote desktop guide',
     description:
