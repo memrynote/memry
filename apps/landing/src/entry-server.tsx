@@ -126,6 +126,7 @@ import { SwitchCalendarViewsPage } from '@/pages/SwitchCalendarViews'
 import { CreateACalendarEventPage } from '@/pages/CreateACalendarEvent'
 import { RescheduleACalendarEventPage } from '@/pages/RescheduleACalendarEvent'
 import { ScheduleATaskOnTheCalendarPage } from '@/pages/ScheduleATaskOnTheCalendar'
+import { ShowCalendarsFromYourMacPage } from '@/pages/ShowCalendarsFromYourMac'
 import { ShowDatedNotesOnTheCalendarPage } from '@/pages/ShowDatedNotesOnTheCalendar'
 import { CreateAProjectPage } from '@/pages/CreateAProject'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
@@ -328,6 +329,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/create-a-calendar-event': () => <CreateACalendarEventPage />,
   '/features/reschedule-a-calendar-event': () => <RescheduleACalendarEventPage />,
   '/features/schedule-a-task-on-the-calendar': () => <ScheduleATaskOnTheCalendarPage />,
+  '/features/show-calendars-from-your-mac': () => <ShowCalendarsFromYourMacPage />,
   '/features/show-dated-notes-on-the-calendar': () => <ShowDatedNotesOnTheCalendarPage />,
   '/features/create-a-project': () => <CreateAProjectPage />,
   '/features/ai-agent': () => <AIAgentFeaturePage />,
