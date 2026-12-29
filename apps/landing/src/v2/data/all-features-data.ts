@@ -667,7 +667,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'recover-access-with-your-recovery-phrase',
     title: 'Recover access with your recovery phrase',
     description:
-      'Use your saved 24-word recovery phrase to open your synced vault on a replacement computer.',
+      'Use your saved 24-word recovery phrase to reopen a synced vault. Vault key rotation is not supported.',
     pillar: 'privacy',
     guide: '/features/recover-access-with-your-recovery-phrase'
   },

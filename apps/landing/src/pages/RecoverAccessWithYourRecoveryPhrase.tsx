@@ -19,7 +19,11 @@ const sections = [
       <p>
         On MemryNote desktop, you’ll need access to the email address for your existing account and
         all 24 saved words in order. You can recover data that already synced, not changes that
-        existed only on the missing device.
+        existed only on the missing device. Recovery restores access without changing the vault key.{' '}
+        <a href={`${recoveryDocs}#known-limitation-the-vault-key-cannot-be-replaced`}>
+          Vault key rotation is not supported
+        </a>
+        .
       </p>
     )
   },
