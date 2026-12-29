@@ -6,6 +6,8 @@ import {
   FOLDER_VIEWS_GUIDE,
   NESTED_FOLDERS_GUIDE,
   ORGANIZE_WITH_TAGS_GUIDE,
+  USE_A_CUSTOM_ICON_GUIDE,
+  USE_VARIABLES_IN_TEMPLATES_GUIDE,
   VISUALIZE_A_FOLDER_AS_A_CHART_GUIDE
 } from './organize-note-guides'
 
@@ -730,13 +732,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // U
-  {
-    id: 'use-a-custom-icon',
-    title: 'Use a custom icon',
-    description: 'Turn your own image into a note or folder icon and reuse it from your library.',
-    pillar: 'notes',
-    guide: '/features/use-a-custom-icon'
-  },
+  USE_A_CUSTOM_ICON_GUIDE,
+  USE_VARIABLES_IN_TEMPLATES_GUIDE,
 
   // V
   {

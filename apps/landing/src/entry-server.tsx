@@ -17,6 +17,7 @@ import { EmbedViewInNotePage } from '@/pages/EmbedViewInNote'
 import { ChartAPropertyOverTimePage } from '@/pages/ChartAPropertyOverTime'
 import { CreateNotePage } from '@/pages/CreateNote'
 import { CreateANoteTemplatePage } from '@/pages/CreateANoteTemplate'
+import { UseVariablesInTemplatesPage } from '@/pages/UseVariablesInTemplates'
 import { CreateAndEditTablePage } from '@/pages/CreateAndEditTable'
 import { CalloutsPage } from '@/pages/Callouts'
 import { CreateToggleListPage } from '@/pages/CreateToggleList'
@@ -144,6 +145,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/chart-a-property-over-time': () => <ChartAPropertyOverTimePage />,
   '/features/create-a-note': () => <CreateNotePage />,
   '/features/create-a-note-template': () => <CreateANoteTemplatePage />,
+  '/features/use-variables-in-templates': () => <UseVariablesInTemplatesPage />,
   '/features/create-and-edit-a-table': () => <CreateAndEditTablePage />,
   '/features/highlight-important-text-with-callouts': () => <CalloutsPage />,
   '/features/create-a-toggle-list': () => <CreateToggleListPage />,

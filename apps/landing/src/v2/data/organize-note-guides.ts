@@ -53,6 +53,23 @@ export const ORGANIZE_WITH_TAGS_GUIDE = {
   guide: '/features/organize-notes-with-tags'
 } satisfies AllFeatureItem
 
+export const USE_A_CUSTOM_ICON_GUIDE = {
+  id: 'use-a-custom-icon',
+  title: 'Use a custom icon',
+  description: 'Turn your own image into a note or folder icon and reuse it from your library.',
+  pillar: 'notes',
+  guide: '/features/use-a-custom-icon'
+} satisfies AllFeatureItem
+
+export const USE_VARIABLES_IN_TEMPLATES_GUIDE = {
+  id: 'use-variables-in-templates',
+  title: 'Use variables in templates',
+  description:
+    'Fill in note titles automatically, or add dates and prompts to a desktop journal entry.',
+  pillar: 'notes',
+  guide: '/features/use-variables-in-templates'
+} satisfies AllFeatureItem
+
 export const VISUALIZE_A_FOLDER_AS_A_CHART_GUIDE = {
   id: 'visualize-a-folder-as-a-chart',
   title: 'Visualize a folder as a chart',
