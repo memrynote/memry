@@ -52,8 +52,16 @@ const sections = [
           In the desktop app, open <strong>Settings → AI &amp; Agents</strong> and turn on{' '}
           <strong>Enable AI Features</strong>. On the <strong>Models</strong> tab, find{' '}
           <strong>Inline editing</strong>, turn on <strong>Enabled</strong>, and set a{' '}
-          <strong>Provider</strong> and <strong>Model</strong>. The local search model does not fill
-          these fields.
+          <strong>Provider</strong> and <strong>Model</strong>. OpenAI, Anthropic, and Google Gemini
+          require an <strong>API Key</strong>. A custom provider requires a{' '}
+          <strong>Base URL</strong> and an API key if its endpoint asks for one. See the{' '}
+          <a href={`${DOCS_URL}/user-guide/ai/provider-setup`}>inline AI setup guide</a> for other
+          options. The local search model does not fill these fields.
+        </p>
+        <p className="mt-4">
+          Before using <strong>Fill from note</strong>, check which provider you selected. The
+          request sends the note’s title, an excerpt, and the fields to fill to that provider. Use a
+          model that runs on your computer if you want the request to stay there.
         </p>
         <ol className="mt-4">
           <li>
@@ -72,10 +80,6 @@ const sections = [
           </li>
         </ol>
         <FieldFillIllustration frame="fill-from-note" />
-        <p>
-          The request sends the note’s title, an excerpt, and the fields to fill to your chosen
-          provider. Use a model that runs on your computer if you want the request to stay there.
-        </p>
       </>
     )
   },
@@ -124,7 +128,9 @@ const sections = [
           <Link to="/features/define-fields-for-a-tag">Define fields for a tag</Link>
         </li>
         <li>
-          <a href={`${DOCS_URL}/user-guide/ai/provider-setup`}>Set up an inline AI provider</a>
+          <a href={`${DOCS_URL}/user-guide/notes/tags-with-fields#relations`}>
+            Use relation fields to link notes
+          </a>
         </li>
       </ul>
     )
