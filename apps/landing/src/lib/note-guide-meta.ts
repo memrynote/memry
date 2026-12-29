@@ -86,6 +86,12 @@ export const noteGuideMeta = {
       'Group a desktop folder table by a property, count notes with the same value, and spot notes with no value set.',
     path: '/features/group-notes-by-property'
   },
+  filterNotesAndSaveAView: {
+    title: 'Filter notes and save a view — memrynote desktop guide',
+    description:
+      'Filter notes by tag in a desktop folder, keep the rule in a named view, and reopen the matching notes without setting up the filter again.',
+    path: '/features/filter-notes-and-save-a-view'
+  },
   defineFieldsForATag: {
     title: 'Define fields for a tag — memrynote desktop guide',
     description:

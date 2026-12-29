@@ -114,6 +114,15 @@ describe('all-features A-Z catalog invariants', () => {
       assert.equal(matches.find((item) => item.title === title)?.guide, path)
     }
 
+    const savedFilterMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'all',
+      query: 'Filter notes and save a view'
+    })
+    assert.equal(
+      savedFilterMatches.find((item) => item.title === 'Saved filter presets')?.guide,
+      '/features/filter-notes-and-save-a-view'
+    )
+
     const byShortcut = filterFeatures(ALL_FEATURES, { pillar: 'all', query: '⌘K' })
     assert.deepEqual(
       byShortcut.map((item) => item.id),

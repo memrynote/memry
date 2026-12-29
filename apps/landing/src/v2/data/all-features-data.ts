@@ -681,8 +681,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'saved-filter-presets',
     title: 'Saved filter presets',
     description:
-      'Save custom task and folder filters once and pin them to your sidebar or Home widgets.',
-    pillar: 'tasks'
+      'Filter notes and save a view in a folder. Tasks uses a separate saved filter system.',
+    pillar: 'tasks',
+    guide: '/features/filter-notes-and-save-a-view'
   },
   {
     id: 'semantic-connections',
