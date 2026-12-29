@@ -24,12 +24,28 @@ export const CONNECT_CARDS_ON_A_CANVAS_GUIDE: AllFeatureItem = {
   guide: '/features/connect-cards-on-a-canvas'
 }
 
+export const GROUP_CARDS_BY_SIMILARITY_GUIDE: AllFeatureItem = {
+  id: 'group-cards-by-similarity',
+  title: 'Group cards by similarity',
+  description: 'Suggest groups of related note cards and turn the groups you keep into frames.',
+  pillar: 'canvas',
+  guide: '/features/group-cards-by-similarity'
+}
+
 export const LINK_A_SHAPE_TO_A_VAULT_ITEM_GUIDE: AllFeatureItem = {
   id: 'link-a-shape-to-a-vault-item',
   title: 'Link a shape to a vault item',
   description: 'Open an existing vault item from a drawn shape on a desktop canvas.',
   pillar: 'canvas',
   guide: '/features/link-a-shape-to-a-vault-item'
+}
+
+export const ARRANGE_CARDS_BY_PROPERTY_GUIDE: AllFeatureItem = {
+  id: 'arrange-cards-by-property',
+  title: 'Arrange cards by property',
+  description: 'Use Lay out by property to sort desktop canvas note cards into sections.',
+  pillar: 'canvas',
+  guide: '/features/arrange-cards-by-property'
 }
 
 export const ORGANIZE_CARDS_INTO_SECTIONS_GUIDE: AllFeatureItem = {
