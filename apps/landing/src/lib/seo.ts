@@ -196,6 +196,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'memrynote is a private journal app: one Markdown file per day, templates per weekday, On this day, and your tasks beside each entry. Encrypted sync, free locally.',
     path: '/features/journal'
   },
+  trackHabitsWithJournalProperties: {
+    title: 'Track habits with journal properties — memrynote desktop guide',
+    description:
+      'Log a daily habit with a Journal checkbox, view its last 13 weeks, and reopen a recorded day in MemryNote for desktop.',
+    path: '/features/track-habits-with-journal-properties'
+  },
   tasks: {
     title: 'Task Manager Built Into Your Notes, Kanban & Due Dates',
     description:

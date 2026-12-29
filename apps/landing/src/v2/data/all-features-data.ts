@@ -1,5 +1,6 @@
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import * as inboxFeatures from './inbox-features'
+import { TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE } from './journal-guides'
 import {
   BROWSE_NOTES_IN_A_GALLERY_GUIDE,
   CREATE_A_NOTE_TEMPLATE_GUIDE,
@@ -726,6 +727,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/define-fields-for-a-tag'
   },
   taskGuides.TASK_NOTE_LINKING_GUIDE,
+  TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE,
 
   TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE,
 
