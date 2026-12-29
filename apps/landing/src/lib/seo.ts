@@ -201,6 +201,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'A multi-dimensional task system. Projects, custom statuses, subtasks, recurring schedules, Kanban / Calendar / List views, smart filters. From thought to done.',
     path: '/features/tasks'
   },
+  buildAndSaveATaskFilter: {
+    title: 'Build and save a task filter in MemryNote',
+    description:
+      'Combine rules in Tasks on desktop, save them under a name, and reapply the task filter from the toolbar.',
+    path: '/features/build-and-save-a-task-filter'
+  },
   calendar: {
     title: 'Calendar That Knows Your Tasks & Journal — memrynote',
     description:

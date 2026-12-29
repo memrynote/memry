@@ -409,6 +409,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/Tasks'), 'TasksFeaturePage')
   },
   {
+    path: '/features/build-and-save-a-task-filter',
+    Component: lazyPage(
+      () => import('@/pages/BuildAndSaveATaskFilter'),
+      'BuildAndSaveATaskFilterPage'
+    )
+  },
+  {
     path: '/features/calendar',
     Component: lazyPage(() => import('@/pages/Calendar'), 'CalendarFeaturePage')
   },

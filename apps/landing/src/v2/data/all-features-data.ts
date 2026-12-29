@@ -13,6 +13,7 @@ import {
   USE_VARIABLES_IN_TEMPLATES_GUIDE,
   VISUALIZE_A_FOLDER_AS_A_CHART_GUIDE
 } from './organize-note-guides'
+import { BUILD_AND_SAVE_A_TASK_FILTER_GUIDE } from './task-features'
 
 export type FeaturePillarId =
   | 'notes'
@@ -201,6 +202,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/build-a-diagram'
   },
+  BUILD_AND_SAVE_A_TASK_FILTER_GUIDE,
   {
     id: 'bulk-actions',
     title: 'Bulk actions',
