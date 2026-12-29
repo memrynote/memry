@@ -2,6 +2,7 @@ import { calendarConnectionGuideRoutes } from '@/lib/calendar-connection-guide-r
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
+import { lensDocumentGuideRoute } from '@/lib/lens-document-guide-route'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
 import { Home } from '@/pages/Home'
 // Prerender links boot styles before the browser positions deep links to guide sections.
@@ -523,6 +524,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/ReviewChangesToATask'), 'ReviewChangesToATaskPage')
   },
   noteReminderGuideRoute,
+  lensDocumentGuideRoute,
   {
     path: '/features/set-a-start-date-for-a-task',
     Component: lazyPage(() => import('@/pages/SetAStartDateForATask'), 'SetAStartDateForATaskPage')

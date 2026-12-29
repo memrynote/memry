@@ -497,7 +497,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description:
       'Scan paper pages, receipts and whiteboards on iPhone and iPad into searchable PDFs with on-device OCR.',
     pillar: 'ios',
-    tag: 'OCR'
+    tag: 'OCR',
+    guide: '/features/scan-a-paper-document-with-lens'
   },
   canvasGuides.LINK_A_SHAPE_TO_A_VAULT_ITEM_GUIDE,
   taskGuides.LINK_A_TASK_TO_A_CANVAS_GUIDE,

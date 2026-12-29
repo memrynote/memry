@@ -116,6 +116,12 @@ export const noteGuideMeta = {
       'Pin a reference note in the desktop tab bar, close tabs you no longer need, and restore your open tabs when you relaunch.',
     path: '/features/manage-and-pin-tabs'
   },
+  scanAPaperDocumentWithLens: {
+    title: 'Scan a paper document with Lens — memrynote guide',
+    description:
+      'Scan paper on iPhone or iPad, check the pages in Review scan, and save a searchable PDF attachment to a new note.',
+    path: '/features/scan-a-paper-document-with-lens'
+  },
   runACommandFromThePalette: {
     title: 'Run a command from the palette — memrynote desktop guide',
     description:
