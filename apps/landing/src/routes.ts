@@ -477,6 +477,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/CreateACanvas'), 'CreateACanvasPage')
   },
   {
+    path: '/features/add-vault-items-to-a-canvas',
+    Component: lazyPage(
+      () => import('@/pages/AddVaultItemsToACanvas'),
+      'AddVaultItemsToACanvasPage'
+    )
+  },
+  {
     path: '/features/use-the-shape-library',
     Component: lazyPage(() => import('@/pages/UseTheShapeLibrary'), 'UseTheShapeLibraryPage')
   },

@@ -1,5 +1,9 @@
 import * as calendarGuides from './calendar-guides'
-import { CANVAS_BOARDS_GUIDE, USE_THE_SHAPE_LIBRARY_GUIDE } from './canvas-guides'
+import {
+  ADD_VAULT_ITEMS_TO_A_CANVAS_GUIDE,
+  CANVAS_BOARDS_GUIDE,
+  USE_THE_SHAPE_LIBRARY_GUIDE
+} from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import * as inboxFeatures from './inbox-features'
 import {
@@ -140,6 +144,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/add-comments-to-a-note'
   },
+  ADD_VAULT_ITEMS_TO_A_CANVAS_GUIDE,
   {
     id: 'agent-chat',
     title: 'Agent Chat',
