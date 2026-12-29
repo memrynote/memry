@@ -61,10 +61,12 @@ const sections = [
             <strong>Reject</strong>.
           </li>
           <li>
-            After the iPhone shows <strong>This iPhone is linked</strong>, let the vault sync. Open
-            a note you already know to check it arrived. For example, Maya opens{' '}
-            <strong>Receipt copy</strong> in <strong>Harbor</strong> before visiting Oak Bakery. You
-            can also check that the iPhone appears under <strong>Devices</strong> on the computer.
+            After approval, the iPhone looks up your vaults. If you see{' '}
+            <strong>Choose a vault</strong>, tap the synced vault you want. If there’s only one
+            vault, it opens automatically. Let it sync, then open a note you already know. For
+            example, Maya opens <strong>Receipt copy</strong> in <strong>Harbor</strong> before
+            visiting Oak Bakery. You can also check that the iPhone appears under{' '}
+            <strong>Devices</strong> on the computer.
           </li>
         </ol>
         <DeviceLinkIllustration frame="approve" />
@@ -85,9 +87,11 @@ const sections = [
           <strong>Enter linking code</strong>, not a camera view. Paste the linking code there.
         </li>
         <li>
-          <strong>Code expired:</strong> Choose <strong>Generate new code</strong> on the unlocked
-          computer and scan the new QR code. Keep the QR code, linking code, and verification digits
-          out of screenshots and messages.
+          <strong>Code expired:</strong> On <strong>That code has expired</strong> on the iPhone,
+          tap <strong>Start again</strong>. On the unlocked computer, choose{' '}
+          <strong>Generate new code</strong>, then tap <strong>Scan the code</strong> on the iPhone
+          and scan the new QR code. Keep the QR code, linking code, and verification digits out of
+          screenshots and messages.
         </li>
       </ul>
     )
