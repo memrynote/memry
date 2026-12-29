@@ -467,6 +467,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/choose-a-default-project',
+    Component: lazyPage(() => import('@/pages/ChooseADefaultProject'), 'ChooseADefaultProjectPage')
+  },
+  {
     path: '/features/group-and-sort-tasks',
     Component: lazyPage(() => import('@/pages/GroupAndSortTasks'), 'GroupAndSortTasksPage')
   },
@@ -479,6 +483,20 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(
       () => import('@/pages/UpdateMultipleTasksAtOnce'),
       'UpdateMultipleTasksAtOncePage'
+    )
+  },
+  {
+    path: '/features/customize-project-statuses',
+    Component: lazyPage(
+      () => import('@/pages/CustomizeProjectStatuses'),
+      'CustomizeProjectStatusesPage'
+    )
+  },
+  {
+    path: '/features/review-a-project-in-the-project-hub',
+    Component: lazyPage(
+      () => import('@/pages/ReviewAProjectInTheProjectHub'),
+      'ReviewAProjectInTheProjectHubPage'
     )
   },
   {

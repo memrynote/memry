@@ -16,6 +16,14 @@ export const BUILD_AND_SAVE_A_TASK_FILTER_GUIDE: AllFeatureItem = {
   guide: '/features/build-and-save-a-task-filter'
 }
 
+export const CHOOSE_A_DEFAULT_PROJECT_GUIDE: AllFeatureItem = {
+  id: 'choose-a-default-project',
+  title: 'Choose a default project',
+  description: 'Set where new desktop tasks go and pick a different project for a single task.',
+  pillar: 'tasks',
+  guide: '/features/choose-a-default-project'
+}
+
 export const CREATE_A_TASK_INSIDE_A_NOTE_GUIDE: AllFeatureItem = {
   id: 'create-a-task-inside-a-note',
   title: 'Create a task inside a note',
@@ -23,6 +31,14 @@ export const CREATE_A_TASK_INSIDE_A_NOTE_GUIDE: AllFeatureItem = {
     'Use /task in a desktop note to create a task you can track in Tasks and open back to its source note.',
   pillar: 'tasks',
   guide: '/features/create-a-task-inside-a-note'
+}
+
+export const CUSTOMIZE_PROJECT_STATUSES_GUIDE: AllFeatureItem = {
+  id: 'customize-project-statuses',
+  title: 'Customize project statuses',
+  description: 'Add, rename, and reorder the task statuses for one project on desktop.',
+  pillar: 'tasks',
+  guide: '/features/customize-project-statuses'
 }
 
 export const GROUP_AND_SORT_TASKS_GUIDE: AllFeatureItem = {
@@ -40,6 +56,14 @@ export const LINK_A_TASK_TO_A_CANVAS_GUIDE: AllFeatureItem = {
   description: 'Add a canvas to an existing desktop task and open it from the Related section.',
   pillar: 'tasks',
   guide: '/features/link-a-task-to-a-canvas'
+}
+
+export const REVIEW_A_PROJECT_IN_THE_PROJECT_HUB_GUIDE: AllFeatureItem = {
+  id: 'review-a-project-in-the-project-hub',
+  title: 'Review a project in the project hub',
+  description: 'See what’s still open in a desktop project and check what’s already done.',
+  pillar: 'tasks',
+  guide: '/features/review-a-project-in-the-project-hub'
 }
 
 export const TASK_NOTE_LINKING_GUIDE: AllFeatureItem = {

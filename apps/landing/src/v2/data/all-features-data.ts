@@ -245,6 +245,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/check-spelling-and-manage-dictionary-entries'
   },
+  taskGuides.CHOOSE_A_DEFAULT_PROJECT_GUIDE,
   {
     id: 'command-line-cli',
     title: 'Command line (CLI)',
@@ -285,6 +286,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/create-and-edit-a-table'
   },
+  taskGuides.CUSTOMIZE_PROJECT_STATUSES_GUIDE,
 
   // D
   {
@@ -677,6 +679,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'privacy'
   },
   inboxFeatures.REMINDERS_SNOOZE,
+  taskGuides.REVIEW_A_PROJECT_IN_THE_PROJECT_HUB_GUIDE,
   taskGuides.REVIEW_CHANGES_TO_A_TASK_GUIDE,
 
   // S
