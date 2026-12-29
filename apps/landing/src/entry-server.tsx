@@ -93,6 +93,7 @@ import { UpdateMultipleTasksAtOncePage } from '@/pages/UpdateMultipleTasksAtOnce
 import { CustomizeProjectStatusesPage } from '@/pages/CustomizeProjectStatuses'
 import { ReviewAProjectInTheProjectHubPage } from '@/pages/ReviewAProjectInTheProjectHub'
 import { CalendarFeaturePage } from '@/pages/Calendar'
+import { SwitchCalendarViewsPage } from '@/pages/SwitchCalendarViews'
 import { CreateAProjectPage } from '@/pages/CreateAProject'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
 import { WebClipperFeaturePage } from '@/pages/WebClipper'
@@ -257,6 +258,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/customize-project-statuses': () => <CustomizeProjectStatusesPage />,
   '/features/review-a-project-in-the-project-hub': () => <ReviewAProjectInTheProjectHubPage />,
   '/features/calendar': () => <CalendarFeaturePage />,
+  '/features/switch-calendar-views': () => <SwitchCalendarViewsPage />,
   '/features/create-a-project': () => <CreateAProjectPage />,
   '/features/ai-agent': () => <AIAgentFeaturePage />,
   '/features/web-clipper': () => <WebClipperFeaturePage />,

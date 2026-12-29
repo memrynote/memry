@@ -217,8 +217,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'calendar-views',
     title: 'Calendar views',
     description:
-      'Switch between day, week, month and year views with scheduled tasks right beside events.',
-    pillar: 'calendar'
+      'Switch between Day, Week, Month, Year, and Timeline to see appointments, deadlines, and scheduled work.',
+    pillar: 'calendar',
+    guide: '/features/switch-calendar-views'
   },
   {
     id: 'canvas-boards',
