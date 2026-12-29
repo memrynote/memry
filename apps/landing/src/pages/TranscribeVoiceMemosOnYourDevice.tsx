@@ -22,7 +22,9 @@ const sections = [
           <li>
             Open <strong>Settings → AI &amp; Agents</strong> and turn on{' '}
             <strong>Enable AI Features</strong>. In <strong>Models</strong>, go to{' '}
-            <strong>Voice memos → Transcribe with</strong> and select <strong>Local</strong>.
+            <strong>Voice memos → Transcribe with</strong> and select <strong>Local</strong>. Set{' '}
+            <strong>Spoken language</strong> to the language in the recording. Local Whisper uses
+            English if you leave it at <strong>Default</strong>.
           </li>
           <li>
             Under <strong>On-device models → Voice transcription</strong>, click{' '}
@@ -54,7 +56,8 @@ const sections = [
           <li>
             With the input focused, press <kbd>Cmd+Enter</kbd> on macOS or <kbd>Ctrl+Enter</kbd> on
             Windows or Linux. Submitting queues transcription; dropping the file alone doesn’t. If
-            MemryNote opens settings instead, finish local setup and submit again.
+            MemryNote opens settings instead, finish local setup, reopen{' '}
+            <strong>Quick Capture</strong>, drop the WAV again, and submit.
           </li>
         </ol>
         <VoiceTranscriptionIllustration frame="capture" />
