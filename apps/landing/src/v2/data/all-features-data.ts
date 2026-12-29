@@ -442,6 +442,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // I
   {
+    id: 'import-from-onenote',
+    title: 'Import from OneNote',
+    description: 'Sign in with Microsoft and copy selected OneNote sections into your vault.',
+    pillar: 'privacy',
+    guide: '/features/import-from-onenote'
+  },
+  {
     id: 'importers',
     title: 'Importers',
     description:

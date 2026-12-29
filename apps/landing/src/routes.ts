@@ -318,6 +318,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/import-from-onenote',
+    Component: lazyPage(() => import('@/pages/ImportFromOneNote'), 'ImportFromOneNotePage')
+  },
+  {
     path: '/features/open-an-existing-folder-as-a-vault',
     Component: lazyPage(
       () => import('@/pages/OpenAnExistingFolderAsAVault'),

@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 138)
+    assert.equal(ALL_FEATURES.length, 139)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -261,6 +261,9 @@ describe('all-features A-Z catalog invariants', () => {
       byPortalSyntax.map((item) => item.id),
       ['portals']
     )
+
+    const oneNoteMatches = filterFeatures(ALL_FEATURES, { pillar: 'privacy', query: 'onenote' })
+    assert.equal(oneNoteMatches[0]?.guide, '/features/import-from-onenote')
 
     const byCombined = filterFeatures(ALL_FEATURES, { pillar: 'privacy', query: 'xchacha' })
     assert.deepEqual(

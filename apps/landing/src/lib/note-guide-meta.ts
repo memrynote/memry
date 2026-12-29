@@ -7,6 +7,12 @@ export const noteGuideMeta = {
       'Set up MemryNote without an account, choose where your new vault lives, and find your first Markdown note on disk.',
     path: '/features/create-a-local-markdown-vault'
   },
+  importFromOneNote: {
+    title: 'Import from OneNote — memrynote desktop guide',
+    description:
+      'Sign in with Microsoft, choose OneNote sections, and open the imported Markdown notes and subpages in your MemryNote vault.',
+    path: '/features/import-from-onenote'
+  },
   openAnExistingFolderAsAVault: {
     title: 'Open an existing folder as a vault — memrynote desktop guide',
     description:
