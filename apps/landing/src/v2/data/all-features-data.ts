@@ -4,6 +4,7 @@ import { FIND_NOTE_GUIDES } from './find-note-guides'
 import {
   DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
   NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
+  RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE,
   SEARCH_BY_MEANING_GUIDE,
   USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE
 } from './search-guides'
@@ -684,6 +685,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'journal',
     guide: '/features/revisit-entries-from-previous-years'
   },
+  RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE,
 
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,
