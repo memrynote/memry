@@ -1,5 +1,3 @@
-import './roam-import-illustration.css'
-
 export function RoamImportIllustration({ frame }: { frame: 'source' | 'outline' }) {
   const source = frame === 'source'
 

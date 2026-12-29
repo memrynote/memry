@@ -10,7 +10,7 @@
   margin-block: 1.5rem;
 }
 
-[data-v2-theme='dark'] .roam-import-art {
+html[data-v2-theme='dark'] .roam-import-art {
   --roam-canvas: #171717;
   --roam-surface: #202020;
   --roam-ink: #eeeae4;

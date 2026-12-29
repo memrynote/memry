@@ -5,6 +5,7 @@
 @import './ics-subscription-illustration.css';
 @import './caldav-account-illustration.css';
 @import './arrange-cards-illustration.css';
+@import './roam-import-illustration.css';
 
 .v2-guide {
   display: grid;
