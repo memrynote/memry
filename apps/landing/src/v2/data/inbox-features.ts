@@ -16,6 +16,14 @@ export const CAPTURE_IDEA_GUIDE: AllFeatureItem = {
   guide: '/features/capture-an-idea-in-the-inbox'
 }
 
+export const RECORD_A_VOICE_MEMO_GUIDE: AllFeatureItem = {
+  id: 'record-a-voice-memo',
+  title: 'Record a voice memo',
+  description: 'Record audio in the desktop Inbox and open the saved memo to play it back.',
+  pillar: 'inbox',
+  guide: '/features/record-a-voice-memo'
+}
+
 export const SAVE_READABLE_ARTICLE_GUIDE: AllFeatureItem = {
   id: 'save-a-readable-copy-of-an-article',
   title: 'Save a readable copy of an article',
