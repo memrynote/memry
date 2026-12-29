@@ -294,8 +294,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'daily-journal',
     title: 'Daily journal',
     description:
-      'One plain Markdown page for every day, with calendar navigation across days, months and years.',
-    pillar: 'journal'
+      'Write a daily journal entry in your vault and return to the saved Markdown page by date.',
+    pillar: 'journal',
+    guide: '/features/write-a-daily-journal-entry'
   },
   {
     id: 'day-panel',
@@ -679,6 +680,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'privacy'
   },
   inboxFeatures.REMINDERS_SNOOZE,
+  taskGuides.REVIEW_A_PROJECT_IN_THE_PROJECT_HUB_GUIDE,
   taskGuides.REVIEW_CHANGES_TO_A_TASK_GUIDE,
 
   // S
