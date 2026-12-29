@@ -68,6 +68,12 @@ export const noteGuideMeta = {
       'Open a tag to find related notes across folders, then add a second tag to narrow the results in MemryNote on desktop.',
     path: '/features/organize-notes-with-tags'
   },
+  addPropertiesToANote: {
+    title: 'Add properties to a note — memrynote desktop guide',
+    description:
+      'Add a typed field such as a copy count to a MemryNote desktop note, or reuse a property and its choices from your vault.',
+    path: '/features/add-properties-to-a-note'
+  },
   linkTwoNotes: {
     title: 'Link two notes — memrynote desktop guide',
     description:

@@ -610,7 +610,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     title: 'Properties',
     description:
       'Attach typed YAML frontmatter fields — text, number, date, checkbox, rating, select and relations.',
-    pillar: 'notes'
+    pillar: 'notes',
+    guide: '/features/add-properties-to-a-note'
   },
 
   // Q

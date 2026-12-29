@@ -272,6 +272,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/OrganizeNotesWithTags'), 'OrganizeNotesWithTagsPage')
   },
   {
+    path: '/features/add-properties-to-a-note',
+    Component: lazyPage(() => import('@/pages/AddPropertiesToANote'), 'AddPropertiesToANotePage')
+  },
+  {
     path: '/features/find-and-repair-broken-links',
     Component: lazyPage(
       () => import('@/pages/FindAndRepairBrokenLinks'),
