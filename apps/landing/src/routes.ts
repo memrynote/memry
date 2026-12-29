@@ -482,6 +482,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/customize-project-statuses',
+    Component: lazyPage(
+      () => import('@/pages/CustomizeProjectStatuses'),
+      'CustomizeProjectStatusesPage'
+    )
+  },
+  {
     path: '/features/calendar',
     Component: lazyPage(() => import('@/pages/Calendar'), 'CalendarFeaturePage')
   },
