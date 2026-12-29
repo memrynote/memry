@@ -141,6 +141,17 @@ describe('operator sign-in and encrypted transfer', () => {
     expect(readSelfHostedInvitation(damaged, wrongOwner, meta.now)).toBe('wrong-owner')
   })
 
+  it.each([
+    ['variant', '33333333-3333-4333-1333-333333333333'],
+    ['version', '33333333-3333-a333-8333-333333333333']
+  ])('refuses an invalid session UUID %s before releasing link material', (_, sessionId) => {
+    const invitation = local.invitation.replace(
+      /"sessionId":\s*"[^"]+"/,
+      `"sessionId":"${sessionId}"`
+    )
+    expect(readSelfHostedInvitation(invitation, binding, meta.now)).toBe('malformed')
+  })
+
   it('accepts the original filename only on the Cloud upload path', () => {
     expect(UploadInitRequestSchema.parse(cloud.upload).filename).toBe('example.pdf')
     expect(SelfHostedUploadInitRequestSchema.safeParse(cloud.upload).success).toBe(false)

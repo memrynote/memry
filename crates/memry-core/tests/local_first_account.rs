@@ -15,7 +15,7 @@
 //! | a plan change is sent once                           | Electron `http-client.ts:197-210`      |
 
 #[allow(unused_imports)]
-use crate::http_fakes;
+use crate::{http_fakes, support};
 
 use std::sync::Arc;
 
@@ -28,7 +28,7 @@ use memry_core::api::errors::{
     ApiError, AuthError, SecureStoreError, StorageError, TransportError,
 };
 use memry_core::api::vault::Vault;
-use memry_core::protocol::auth::DevicePlatform;
+use memry_core::protocol::auth::{DevicePlatform, TokenClaims};
 use memry_core::protocol::billing::{
     PlanChangeCadence, PlanChangeEffective, PlanChangeTarget, PlanChangeTier,
 };
@@ -63,12 +63,13 @@ fn session(transport: Arc<FakeTransport>, store: Arc<FakeSecureStore>) -> AuthSe
 
 fn sign_in_script() -> Script {
     let setup = jwt(json!({ "sub": "u", "jti": "jti-1", "exp": 4_102_444_800u64 }));
+    sign_in_script_with_verification(&format!(r#"{{"success":true,"setupToken":"{setup}"}}"#))
+}
+
+fn sign_in_script_with_verification(verification: &str) -> Script {
     vec![
         response(200, r#"{"success":true,"expiresIn":600}"#),
-        response(
-            200,
-            &format!(r#"{{"success":true,"setupToken":"{setup}"}}"#),
-        ),
+        response(200, verification),
         response(
             200,
             r#"{"success":true,"deviceId":"d","accessToken":"access-1","refreshToken":"refresh-1"}"#,
@@ -174,6 +175,27 @@ fn an_offline_write_is_queued_and_seeding_adds_nothing() {
 
     assert_eq!(vault.seed_unsynced().unwrap(), 0);
     assert_eq!(count("SELECT COUNT(*) FROM outbox"), queued);
+}
+
+#[tokio::test]
+async fn self_hosted_vectors_cloud_examples_reach_device_registration() {
+    let examples = support::vector_file("self-hosted");
+    for case in ["legacy", "paid"] {
+        let verification = examples["cloud"][case].to_string();
+        let transport = FakeTransport::new(sign_in_script_with_verification(&verification));
+        sign_in(&session(transport.clone(), FakeSecureStore::new())).await;
+        assert_eq!(transport.calls_to("/auth/devices").len(), 1, "{case}");
+    }
+}
+
+#[test]
+fn self_hosted_vectors_private_grants_supply_a_device_challenge_id() {
+    let examples = support::vector_file("self-hosted");
+    for case in ["claimed", "returning"] {
+        let token = support::str_field(&examples["private"][case], "setupToken");
+        let claims = TokenClaims::parse(token).unwrap();
+        assert!(!claims.require_jti().unwrap().is_empty(), "{case}");
+    }
 }
 
 #[tokio::test]
