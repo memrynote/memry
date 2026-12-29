@@ -118,6 +118,7 @@ import { UpdateMultipleTasksAtOncePage } from '@/pages/UpdateMultipleTasksAtOnce
 import { CustomizeProjectStatusesPage } from '@/pages/CustomizeProjectStatuses'
 import { ReviewAProjectInTheProjectHubPage } from '@/pages/ReviewAProjectInTheProjectHub'
 import { CalendarFeaturePage } from '@/pages/Calendar'
+import { ConnectGoogleCalendarPage } from '@/pages/ConnectGoogleCalendar'
 import { PlanYourDayInTheDayPanelPage } from '@/pages/PlanYourDayInTheDayPanel'
 import { SwitchCalendarViewsPage } from '@/pages/SwitchCalendarViews'
 import { CreateACalendarEventPage } from '@/pages/CreateACalendarEvent'
@@ -317,6 +318,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/customize-project-statuses': () => <CustomizeProjectStatusesPage />,
   '/features/review-a-project-in-the-project-hub': () => <ReviewAProjectInTheProjectHubPage />,
   '/features/calendar': () => <CalendarFeaturePage />,
+  '/features/connect-google-calendar': () => <ConnectGoogleCalendarPage />,
   '/features/plan-your-day-in-the-day-panel': () => <PlanYourDayInTheDayPanelPage />,
   '/features/switch-calendar-views': () => <SwitchCalendarViewsPage />,
   '/features/create-a-calendar-event': () => <CreateACalendarEventPage />,

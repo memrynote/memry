@@ -268,6 +268,12 @@ describe('all-features A-Z catalog invariants', () => {
       ['end-to-end-encryption']
     )
 
+    const googleCalendarMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'calendar',
+      query: 'google calendar sync'
+    })
+    assert.equal(googleCalendarMatches[0]?.guide, '/features/connect-google-calendar')
+
     const taskScheduleMatches = filterFeatures(ALL_FEATURES, {
       pillar: 'calendar',
       query: 'schedule a task'

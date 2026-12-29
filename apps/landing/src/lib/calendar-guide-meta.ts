@@ -5,6 +5,12 @@ export const calendarGuideMeta = {
       'The calendar view that knows your tasks, deadlines, and journal entries. Drag-drop rescheduling, due and start dates, day overviews — all local.',
     path: '/features/calendar'
   },
+  connectGoogleCalendar: {
+    title: 'Connect Google Calendar — memrynote desktop guide',
+    description:
+      'Connect Google Calendar to MemryNote on desktop, choose the calendars to show, and decide whether to send events back to Google.',
+    path: '/features/connect-google-calendar'
+  },
   planYourDayInTheDayPanel: {
     title: 'Plan your day in the day panel — memrynote desktop guide',
     description:
