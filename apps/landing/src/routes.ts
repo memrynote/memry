@@ -261,6 +261,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/FindUnlinkedMentions'), 'FindUnlinkedMentionsPage')
   },
   {
+    path: '/features/explore-your-notes-in-graph-view',
+    Component: lazyPage(
+      () => import('@/pages/ExploreYourNotesInGraphView'),
+      'ExploreYourNotesInGraphViewPage'
+    )
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },

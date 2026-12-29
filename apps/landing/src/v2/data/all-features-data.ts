@@ -403,9 +403,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   {
     id: 'graph-view',
     title: 'Graph view',
-    description:
-      'Explore how notes, journal days, tasks and tags connect in an interactive local and global graph.',
-    pillar: 'notes'
+    description: 'See how notes, journal days, tasks and tags link in a vault or local graph.',
+    pillar: 'notes',
+    guide: '/features/explore-your-notes-in-graph-view'
   },
 
   // H

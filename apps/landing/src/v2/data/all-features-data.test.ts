@@ -77,6 +77,7 @@ describe('all-features A-Z catalog invariants', () => {
       ['Use a custom icon', '/features/use-a-custom-icon'],
       ['Find text in the current note', '/features/find-text-in-the-current-note'],
       ['Mind map view', '/features/view-a-note-as-a-mind-map'],
+      ['Graph view', '/features/explore-your-notes-in-graph-view'],
       ['Portals', '/features/reuse-a-live-block-with-a-portal'],
       ['Read-only note locks', '/features/lock-a-note-against-edits'],
       ['Version history', '/features/restore-an-earlier-version-of-a-note'],
