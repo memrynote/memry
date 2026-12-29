@@ -49,6 +49,15 @@ export const SAVE_A_SOCIAL_POST_GUIDE: AllFeatureItem = {
   guide: '/features/save-a-social-post'
 }
 
+export const STICKY_QUICK_NOTE_GUIDE: AllFeatureItem = {
+  id: 'sticky-quick-note',
+  title: 'Sticky quick note',
+  description: 'Take a quick note over another app and send it to your desktop vault.',
+  pillar: 'inbox',
+  tag: '⇧⌘M',
+  guide: '/features/take-a-quick-note-over-another-app'
+}
+
 export const PROCESS_MULTIPLE_CAPTURES_GUIDE: AllFeatureItem = {
   id: 'process-multiple-captures-together',
   title: 'Process multiple captures together',

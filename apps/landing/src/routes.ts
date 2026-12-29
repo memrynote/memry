@@ -424,6 +424,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/SaveASocialPost'), 'SaveASocialPostPage')
   },
   {
+    path: '/features/take-a-quick-note-over-another-app',
+    Component: lazyPage(
+      () => import('@/pages/TakeAQuickNoteOverAnotherApp'),
+      'TakeAQuickNoteOverAnotherAppPage'
+    )
+  },
+  {
     path: '/features/save-a-readable-copy-of-an-article',
     Component: lazyPage(
       () => import('@/pages/SaveAReadableCopyOfAnArticle'),
