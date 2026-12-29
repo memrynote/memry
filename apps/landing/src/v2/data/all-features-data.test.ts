@@ -268,11 +268,14 @@ describe('all-features A-Z catalog invariants', () => {
       ['end-to-end-encryption']
     )
 
-    const googleCalendarMatches = filterFeatures(ALL_FEATURES, {
-      pillar: 'calendar',
-      query: 'google calendar sync'
-    })
-    assert.equal(googleCalendarMatches[0]?.guide, '/features/connect-google-calendar')
+    for (const [query, path] of [
+      ['google calendar sync', '/features/connect-google-calendar'],
+      ['caldav & ics calendars', '/features/subscribe-to-an-ics-calendar'],
+      ['read-only ics feed', '/features/subscribe-to-an-ics-calendar']
+    ]) {
+      const matches = filterFeatures(ALL_FEATURES, { pillar: 'calendar', query })
+      assert.equal(matches[0]?.guide, path)
+    }
 
     const taskScheduleMatches = filterFeatures(ALL_FEATURES, {
       pillar: 'calendar',

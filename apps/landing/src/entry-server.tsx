@@ -119,6 +119,7 @@ import { CustomizeProjectStatusesPage } from '@/pages/CustomizeProjectStatuses'
 import { ReviewAProjectInTheProjectHubPage } from '@/pages/ReviewAProjectInTheProjectHub'
 import { CalendarFeaturePage } from '@/pages/Calendar'
 import { ConnectGoogleCalendarPage } from '@/pages/ConnectGoogleCalendar'
+import { SubscribeToAnIcsCalendarPage } from '@/pages/SubscribeToAnIcsCalendar'
 import { PlanYourDayInTheDayPanelPage } from '@/pages/PlanYourDayInTheDayPanel'
 import { SwitchCalendarViewsPage } from '@/pages/SwitchCalendarViews'
 import { CreateACalendarEventPage } from '@/pages/CreateACalendarEvent'
@@ -319,6 +320,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/review-a-project-in-the-project-hub': () => <ReviewAProjectInTheProjectHubPage />,
   '/features/calendar': () => <CalendarFeaturePage />,
   '/features/connect-google-calendar': () => <ConnectGoogleCalendarPage />,
+  '/features/subscribe-to-an-ics-calendar': () => <SubscribeToAnIcsCalendarPage />,
   '/features/plan-your-day-in-the-day-panel': () => <PlanYourDayInTheDayPanelPage />,
   '/features/switch-calendar-views': () => <SwitchCalendarViewsPage />,
   '/features/create-a-calendar-event': () => <CreateACalendarEventPage />,

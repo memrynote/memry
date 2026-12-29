@@ -2,6 +2,7 @@
 @import './note-reminder-illustration.css';
 @import './readwise-journal-illustration.css';
 @import './google-calendar-illustration.css';
+@import './ics-subscription-illustration.css';
 
 .v2-guide {
   display: grid;

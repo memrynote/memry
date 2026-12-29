@@ -11,6 +11,12 @@ export const calendarGuideMeta = {
       'Connect Google Calendar to MemryNote on desktop, choose the calendars to show, and decide whether to send events back to Google.',
     path: '/features/connect-google-calendar'
   },
+  subscribeToAnIcsCalendar: {
+    title: 'Subscribe to an ICS calendar — memrynote desktop guide',
+    description:
+      'Add a shared iCalendar link in MemryNote on desktop, see read-only events, and refresh the subscription.',
+    path: '/features/subscribe-to-an-ics-calendar'
+  },
   planYourDayInTheDayPanel: {
     title: 'Plan your day in the day panel — memrynote desktop guide',
     description:
