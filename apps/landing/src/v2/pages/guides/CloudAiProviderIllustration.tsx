@@ -1,5 +1,3 @@
-import './cloud-ai-provider-illustration.css'
-
 const frames = {
   provider: {
     caption: 'The provider picker in the Models tab',
