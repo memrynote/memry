@@ -196,6 +196,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'memrynote is a private journal app: one Markdown file per day, templates per weekday, On this day, and your tasks beside each entry. Encrypted sync, free locally.',
     path: '/features/journal'
   },
+  revisitEntriesFromPreviousYears: {
+    title: 'Revisit entries from previous years — memrynote desktop guide',
+    description:
+      'Use On this day in memrynote on desktop to read journal entries from the same date in other years and open the original day.',
+    path: '/features/revisit-entries-from-previous-years'
+  },
   tasks: {
     title: 'Task Manager Built Into Your Notes, Kanban & Due Dates',
     description:
