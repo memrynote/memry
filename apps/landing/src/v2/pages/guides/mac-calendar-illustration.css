@@ -1,0 +1,181 @@
+.mac-calendar-illustration {
+  --mac-paper: #fff;
+  --mac-pane: #f7f6f3;
+  --mac-ink: #37352f;
+  --mac-soft: #5a574e;
+  --mac-line: #d9d5ca;
+  --mac-accent: #873d16;
+  --mac-wash: #fae9db;
+  --mac-event: #edf0fe;
+  --mac-event-ink: #33396c;
+  margin-block: 1.5rem;
+  color: var(--mac-ink);
+  font:
+    0.875rem/1.45 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+
+[data-v2-theme='dark'] .mac-calendar-illustration {
+  --mac-paper: #20201e;
+  --mac-pane: #282624;
+  --mac-ink: #f1ede6;
+  --mac-soft: #cbc4b8;
+  --mac-line: #514b43;
+  --mac-accent: #ffc396;
+  --mac-wash: #493225;
+  --mac-event: #303555;
+  --mac-event-ink: #e3e6ff;
+}
+
+.mac-calendar-illustration figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.7rem;
+  margin-block-end: 0.5rem;
+  color: var(--v2-ink);
+}
+
+.mac-calendar-illustration figcaption strong {
+  background: var(--mac-wash);
+  color: var(--mac-accent);
+  border: 1px solid var(--mac-line);
+  border-radius: 0.3rem;
+  padding: 0.18rem 0.48rem;
+  font-size: 0.75rem;
+}
+
+.mac-calendar-window {
+  overflow: hidden;
+  border: 1px solid var(--mac-line);
+  border-radius: 0.75rem;
+  background: var(--mac-paper);
+}
+
+.mac-calendar-window svg {
+  flex: none;
+  inline-size: 0.9rem;
+  block-size: 0.9rem;
+}
+
+.mac-calendar-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.75rem;
+  border-block-end: 1px solid var(--mac-line);
+  background: var(--mac-pane);
+  color: var(--mac-soft);
+  font-size: 0.775rem;
+}
+
+.mac-calendar-settings {
+  max-inline-size: 37rem;
+  padding: clamp(0.75rem, 2.6vw, 1.35rem);
+  margin-inline: auto;
+}
+
+.mac-calendar-settings-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  margin-block-end: 0.55rem;
+}
+
+.mac-calendar-provider {
+  border: 1px solid var(--mac-line);
+  border-radius: 0.55rem;
+}
+
+.mac-calendar-provider-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.65rem;
+}
+
+.mac-calendar-provider-body {
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+  padding: 0.65rem;
+  border-block-start: 1px solid var(--mac-line);
+}
+
+.mac-calendar-soft,
+.mac-calendar-hour time {
+  color: var(--mac-soft);
+  font-size: 0.775rem;
+}
+
+.mac-calendar-control {
+  padding: 0.32rem 0.52rem;
+  border: 1px solid var(--mac-line);
+  border-radius: 0.3rem;
+  font-size: 0.775rem;
+  font-weight: 650;
+}
+
+.mac-calendar-access {
+  background: var(--mac-wash);
+  color: var(--mac-accent);
+}
+
+.mac-calendar-day {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.mac-calendar-date,
+.mac-calendar-filter {
+  padding: 0.65rem 0.8rem;
+  font-weight: 650;
+}
+
+.mac-calendar-hour {
+  display: grid;
+  grid-template-columns: 4.4rem minmax(0, 1fr);
+  align-items: center;
+  min-block-size: 2.8rem;
+  gap: 0.35rem;
+  padding: 0.3rem 0.8rem;
+  border-block-start: 1px solid var(--mac-line);
+}
+
+.mac-calendar-event {
+  padding: 0.36rem 0.48rem;
+  border-inline-start: 3px solid var(--mac-event-ink);
+  border-radius: 0.28rem;
+  background: var(--mac-event);
+  color: var(--mac-event-ink);
+}
+
+.mac-calendar-filter {
+  display: grid;
+  align-content: start;
+  gap: 0.45rem;
+  border-inline-start: 1px solid var(--mac-line);
+  background: var(--mac-pane);
+}
+
+.mac-calendar-selected {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--mac-event-ink);
+}
+
+@media (max-width: 600px) {
+  .mac-calendar-day {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mac-calendar-filter {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--mac-line);
+  }
+}

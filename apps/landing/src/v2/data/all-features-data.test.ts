@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 135)
+    assert.equal(ALL_FEATURES.length, 138)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -272,7 +272,8 @@ describe('all-features A-Z catalog invariants', () => {
       ['google calendar sync', '/features/connect-google-calendar'],
       ['caldav', '/features/connect-a-caldav-account'],
       ['subscribe to an ics calendar', '/features/subscribe-to-an-ics-calendar'],
-      ['read-only ics feed', '/features/subscribe-to-an-ics-calendar']
+      ['read-only ics feed', '/features/subscribe-to-an-ics-calendar'],
+      ['apple calendar on macos', '/features/show-calendars-from-your-mac']
     ]) {
       const matches = filterFeatures(ALL_FEATURES, { pillar: 'calendar', query })
       assert.equal(matches[0]?.guide, path)
@@ -298,7 +299,9 @@ describe('all-features A-Z catalog invariants', () => {
 
     for (const [query, path] of [
       ['add vault items', '/features/add-vault-items-to-a-canvas'],
+      ['lay out by property', '/features/arrange-cards-by-property'],
       ['connect cards', '/features/connect-cards-on-a-canvas'],
+      ['group cards by similarity', '/features/group-cards-by-similarity'],
       ['link a shape', '/features/link-a-shape-to-a-vault-item'],
       ['organize cards', '/features/organize-cards-into-sections'],
       ['organize canvases', '/features/organize-canvases-in-folders'],
