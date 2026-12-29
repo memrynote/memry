@@ -77,21 +77,24 @@ describe('applyTaskUpdate', () => {
     expect(result.find((t) => t.id === 's1')!.parentId).toBeNull()
   })
 
-  it('should update parent subtaskIds on demote (parentId added)', () => {
+  it.each([
+    { position: undefined, expected: ['s1', 't2'] },
+    { position: 1, expected: ['t2', 's1'] }
+  ])('places a demoted task at its saved position ($position)', ({ position, expected }) => {
     // #given
     const parent = makeTask({ id: 'p1', subtaskIds: ['s1'] })
-    const sub1 = makeTask({ id: 's1', parentId: 'p1' })
-    const standalone = makeTask({ id: 't2' })
+    const sub1 = makeTask({ id: 's1', parentId: 'p1', position: 2 })
+    const standalone = makeTask({ id: 't2', position })
     const prev = [parent, sub1, standalone]
 
-    const demoted = makeTask({ id: 't2', parentId: 'p1', subtaskIds: [] })
+    const demoted = { ...standalone, parentId: 'p1' }
 
     // #when — t2 demoted to subtask of p1
     const result = applyTaskUpdate(prev, demoted, 't2')
 
     // #then
     const resultParent = result.find((t) => t.id === 'p1')!
-    expect(resultParent.subtaskIds).toEqual(['s1', 't2'])
+    expect(resultParent.subtaskIds).toEqual(expected)
   })
 
   it('should preserve subtaskIds when parent is completed', () => {

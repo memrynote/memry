@@ -4,7 +4,11 @@ import { parseDueDate } from '@/lib/task-utils'
 import type { Task as UiTask, RepeatConfig as UiRepeatConfig } from '@/data/task-model'
 import type { Project as UiProject, Status as UiStatus, StatusType } from '@/data/tasks-data'
 import type { Project, ProjectWithStats, Status, Task, TaskChange } from '@/services/tasks-service'
-import { applyTaskUpdate } from '@/contexts/tasks/apply-task-update'
+import {
+  applyTaskUpdate,
+  orderedSubtaskIds,
+  refreshSubtaskOrder
+} from '@/contexts/tasks/apply-task-update'
 
 export const taskKeys = {
   all: ['task-workspace'] as const,
@@ -109,6 +113,7 @@ export function dbTaskToUiTask(dbTask: Task): UiTask {
     tags: dbTask.tags ?? [],
     fields: dbTask.fields ?? {},
     parentId: dbTask.parentId,
+    position: dbTask.position,
     subtaskIds: [],
     createdAt: new Date(dbTask.createdAt),
     completedAt: dbTask.completedAt ? new Date(dbTask.completedAt) : null,
@@ -386,22 +391,15 @@ export function upsertTaskInCache(prev: UiTask[], incoming: UiTask): UiTask[] {
     return applyTaskUpdate(prev, incoming, incoming.id)
   }
 
-  const existingChildren = prev
-    .filter((candidate) => candidate.parentId === incoming.id)
-    .toSorted((left, right) => left.createdAt.getTime() - right.createdAt.getTime())
-    .map((child) => child.id)
+  const existingChildren = orderedSubtaskIds(
+    prev.filter((candidate) => candidate.parentId === incoming.id)
+  )
 
   const inserted: UiTask =
     existingChildren.length > 0 ? { ...incoming, subtaskIds: existingChildren } : incoming
 
   const next = [...prev, inserted]
-  if (!inserted.parentId) return next
-
-  return next.map((candidate) => {
-    if (candidate.id !== inserted.parentId) return candidate
-    if (candidate.subtaskIds.includes(inserted.id)) return candidate
-    return { ...candidate, subtaskIds: [...candidate.subtaskIds, inserted.id] }
-  })
+  return inserted.parentId ? refreshSubtaskOrder(next, inserted.parentId) : next
 }
 
 /**
@@ -447,13 +445,7 @@ export function replaceOptimisticTaskInCache(
     return candidate
   })
 
-  if (!persisted.parentId) return replaced
-
-  return replaced.map((candidate) => {
-    if (candidate.id !== persisted.parentId) return candidate
-    if (candidate.subtaskIds.includes(persisted.id)) return candidate
-    return { ...candidate, subtaskIds: [...candidate.subtaskIds, persisted.id] }
-  })
+  return persisted.parentId ? refreshSubtaskOrder(replaced, persisted.parentId) : replaced
 }
 
 /** Removes `taskId` from the cache, promoting direct subtasks or pruning its id from its parent. */

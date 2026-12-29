@@ -19,6 +19,7 @@ interface StoredTask {
   parentId: string | null
   title: string
   completedAt: string | null
+  position: number
 }
 
 /** A top-level row; `parent-task-row.tsx` appends `, N subtasks` while the task has some. */
@@ -103,6 +104,67 @@ test.describe('Tasks Management', () => {
         drawer.locator('[data-testid="drawer-subtask-row"]').filter({ hasText: subtaskTitle })
       ).toBeVisible()
       await expect(taskRow(page, parentTitle, 1)).toHaveCount(1)
+    })
+
+    test('dragging a sub-issue above its sibling persists the drawer order', async ({ page }) => {
+      const { parent } = await seedParent(page, 'Reorder Parent', ['Draft', 'Review', 'Publish'])
+      await taskRow(page, parent.title, 3).click()
+      const rows = page.locator(DRAWER).locator('[data-testid="drawer-subtask-row"]')
+      await expect(rows).toHaveCount(3)
+      const [first, second, last] = await rows.allTextContents()
+      await rows
+        .last()
+        .getByRole('button', { name: /Drag to reorder/ })
+        .scrollIntoViewIfNeeded()
+
+      // WebKit's WebDriver mouse actions don't emit the pointer events the sensor needs.
+      const dragLastToFirst = (outside: boolean): Promise<void> =>
+        page.evaluate(async (dropOutside: boolean) => {
+          const elements = document.querySelectorAll('[data-testid="drawer-subtask-row"]')
+          const handle = elements[2].querySelector('button[aria-label^="Drag to reorder"]')
+          if (!handle) throw new Error('Missing reorder handle')
+          const start = handle.getBoundingClientRect()
+          const end = elements[0].getBoundingClientRect()
+          const send = (type: string, clientY: number): void => {
+            handle.dispatchEvent(
+              new PointerEvent(type, {
+                bubbles: true,
+                cancelable: true,
+                pointerId: 1,
+                isPrimary: true,
+                pointerType: 'mouse',
+                buttons: type === 'pointerup' ? 0 : 1,
+                clientX:
+                  dropOutside && type !== 'pointerdown' ? end.left - 40 : start.x + start.width / 2,
+                clientY
+              })
+            )
+          }
+          const frame = (): Promise<void> =>
+            new Promise((resolve) => requestAnimationFrame(() => resolve()))
+          send('pointerdown', start.y + start.height / 2)
+          send('pointermove', start.y + start.height / 2 - 10)
+          await frame()
+          await frame()
+          send('pointermove', end.y + end.height / 2)
+          await frame()
+          await frame()
+          send('pointerup', end.y + end.height / 2)
+        }, outside)
+
+      const storedOrder = async (): Promise<[string, number][]> =>
+        (await storedTasks(page))
+          .filter((task) => task.parentId === parent.id)
+          .toSorted((a, b) => a.position - b.position)
+          .map((task) => [task.title, task.position])
+      const before = await storedOrder()
+      await dragLastToFirst(true)
+      expect(await storedOrder()).toEqual(before)
+
+      await dragLastToFirst(false)
+      const expected = [last, first, second]
+      await expect.poll(storedOrder).toEqual(expected.map((title, index) => [title, index]))
+      await expect.poll(() => rows.allTextContents()).toEqual(expected)
     })
 
     test('T542: should display subtask progress indicator', async ({ page }) => {

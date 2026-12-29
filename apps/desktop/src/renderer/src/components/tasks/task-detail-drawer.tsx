@@ -62,6 +62,7 @@ export interface TaskDetailDrawerProps {
   onToggleComplete?: (taskId: string) => void
   onUpdateTask?: (taskId: string, updates: Partial<Task>) => void
   onAddSubtask?: (parentId: string, title: string) => void
+  onReorderSubtasks?: (parentId: string, order: string[]) => void
   onNoteClick?: (noteId: string) => void
   onCanvasClick?: (canvasId: string, title: string | null) => void
   onDeleteTask?: (taskId: string) => void
@@ -102,6 +103,7 @@ export const TaskDetailDrawer = memo(function TaskDetailDrawer({
   onToggleComplete,
   onUpdateTask,
   onAddSubtask,
+  onReorderSubtasks,
   onNoteClick,
   onCanvasClick,
   onDeleteTask,
@@ -131,6 +133,7 @@ export const TaskDetailDrawer = memo(function TaskDetailDrawer({
     forget: forgetRelatedItem
   } = useRelatedItemInfo(task?.linkedNoteIds, task?.linkedCanvasIds, untitledCanvasLabel, isOpen)
 
+  const reorderingSubtasks = useRef(false)
   const [isLinkingNote, setIsLinkingNote] = useState(false)
   const [noteSearchQuery, setNoteSearchQuery] = useState('')
   const noteSearchInputRef = useRef<HTMLInputElement>(null)
@@ -138,7 +141,7 @@ export const TaskDetailDrawer = memo(function TaskDetailDrawer({
   useEffect(() => {
     if (!isOpen) return undefined
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !reorderingSubtasks.current) {
         if (isLinkingNote) {
           setIsLinkingNote(false)
           setNoteSearchQuery('')
@@ -515,6 +518,10 @@ export const TaskDetailDrawer = memo(function TaskDetailDrawer({
               }
               progressById={subtaskProgress}
               onOpenSubtask={onOpenTask}
+              onReorder={onReorderSubtasks && ((ids) => onReorderSubtasks(task.id, ids))}
+              onDraggingChange={(dragging) => {
+                reorderingSubtasks.current = dragging
+              }}
             />
 
             {/* ── Related ── */}
