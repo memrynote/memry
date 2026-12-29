@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 138)
+    assert.equal(ALL_FEATURES.length, 140)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -251,11 +251,13 @@ describe('all-features A-Z catalog invariants', () => {
       ['full-text-search']
     )
     assert.equal(byShortcut[0]?.guide, '/features/search-the-full-text-of-your-vault')
-    const bySearchFilters = filterFeatures(ALL_FEATURES, {
-      pillar: 'workspace',
-      query: 'narrow search results with filters'
-    })
-    assert.equal(bySearchFilters[0]?.guide, '/features/narrow-search-results-with-filters')
+    for (const [query, path] of [
+      ['narrow search results with filters', '/features/narrow-search-results-with-filters'],
+      ['search by meaning', '/features/search-by-meaning']
+    ]) {
+      const matches = filterFeatures(ALL_FEATURES, { pillar: 'workspace', query })
+      assert.equal(matches[0]?.guide, path)
+    }
 
     const byPortalSyntax = filterFeatures(ALL_FEATURES, { pillar: 'all', query: '((' })
     assert.deepEqual(
