@@ -193,6 +193,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description: 'Pin frequent notes, folders, tags and tasks to the sidebar and Home dashboard.',
     pillar: 'workspace'
   },
+  taskGuides.BREAK_A_TASK_INTO_SUBTASKS_GUIDE,
   BROWSE_NOTES_IN_A_GALLERY_GUIDE,
   {
     id: 'build-a-diagram',
@@ -700,7 +701,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     tag: 'On-device'
   },
   SET_A_DEFAULT_TEMPLATE_FOR_A_FOLDER_GUIDE,
-  ...taskGuides.TASK_SCHEDULE_GUIDES,
+  taskGuides.SET_A_START_DATE_FOR_A_TASK_GUIDE,
+  taskGuides.SET_TASK_DATES_GUIDE,
+  taskGuides.SET_UP_A_RECURRING_TASK_GUIDE,
   {
     id: 'split-panes-tabs',
     title: 'Split panes & tabs',
@@ -725,13 +728,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/define-fields-for-a-tag'
   },
-  {
-    id: 'task-note-linking',
-    title: 'Task–note linking',
-    description: 'Link a task to a note, then reopen the same task from the note’s Linked Tasks.',
-    pillar: 'tasks',
-    guide: '/features/link-a-task-to-a-note'
-  },
+  taskGuides.TASK_NOTE_LINKING_GUIDE,
 
   TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE,
 
