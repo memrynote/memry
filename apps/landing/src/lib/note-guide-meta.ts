@@ -13,6 +13,12 @@ export const noteGuideMeta = {
       'Open a folder you already use for Markdown notes and find those files in MemryNote without starting a blank vault.',
     path: '/features/open-an-existing-folder-as-a-vault'
   },
+  importFromBear: {
+    title: 'Import from Bear — memrynote desktop guide',
+    description:
+      'Import a Bear notes archive on desktop and check the imported notes, tags, attachments, and links.',
+    path: '/features/import-from-bear'
+  },
   createNote: {
     title: 'Create a note — memrynote desktop guide',
     description:

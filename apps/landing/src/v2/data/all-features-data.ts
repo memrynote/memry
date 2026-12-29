@@ -441,6 +441,15 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // I
   {
+    id: 'import-from-bear',
+    title: 'Import from Bear',
+    description:
+      'Move Bear notes into your desktop vault and check the imported tags, attachments, and links.',
+    pillar: 'privacy',
+    tag: '.bear2bk',
+    guide: '/features/import-from-bear'
+  },
+  {
     id: 'importers',
     title: 'Importers',
     description:
