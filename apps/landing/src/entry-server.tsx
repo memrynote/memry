@@ -31,6 +31,7 @@ import { AddAndPlayAudioInANotePage } from '@/pages/AddAndPlayAudioInANote'
 import { AddACoverImagePage } from '@/pages/AddACoverImage'
 import { UseACustomIconPage } from '@/pages/UseACustomIcon'
 import { FindTextInTheCurrentNotePage } from '@/pages/FindTextInTheCurrentNote'
+import { ReadANoteAtDifferentLevelsOfDetailPage } from '@/pages/ReadANoteAtDifferentLevelsOfDetail'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { JournalFeaturePage } from '@/pages/Journal'
@@ -135,6 +136,9 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/add-a-cover-image': () => <AddACoverImagePage />,
   '/features/use-a-custom-icon': () => <UseACustomIconPage />,
   '/features/find-text-in-the-current-note': () => <FindTextInTheCurrentNotePage />,
+  '/features/read-a-note-at-different-levels-of-detail': () => (
+    <ReadANoteAtDifferentLevelsOfDetailPage />
+  ),
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/journal': () => <JournalFeaturePage />,

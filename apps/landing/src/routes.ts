@@ -188,6 +188,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/read-a-note-at-different-levels-of-detail',
+    Component: lazyPage(
+      () => import('@/pages/ReadANoteAtDifferentLevelsOfDetail'),
+      'ReadANoteAtDifferentLevelsOfDetailPage'
+    )
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },

@@ -9,6 +9,7 @@ import {
 } from './constants'
 import { V2_FAQ_ITEMS } from '../v2/data/landing-v2-data'
 import { findTextInTheCurrentNoteMeta } from './find-text-in-the-current-note-meta'
+import { readANoteAtDifferentLevelsOfDetailMeta, useACustomIconMeta } from './note-guide-meta'
 
 export const BASE_URL = 'https://memrynote.com'
 export const SITE_NAME = 'memrynote'
@@ -180,13 +181,9 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Upload a picture above a desktop note’s title, adjust the crop, and save the part you want to keep in view.',
     path: '/features/add-a-cover-image'
   },
-  useACustomIcon: {
-    title: 'Use a custom icon — memrynote desktop guide',
-    description:
-      'Upload an image, apply it to a desktop note or folder, and reuse it from your custom icon library.',
-    path: '/features/use-a-custom-icon'
-  },
+  useACustomIcon: useACustomIconMeta,
   findTextInTheCurrentNote: findTextInTheCurrentNoteMeta,
+  readANoteAtDifferentLevelsOfDetail: readANoteAtDifferentLevelsOfDetailMeta,
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',
     description:
