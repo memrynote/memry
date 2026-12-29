@@ -144,6 +144,8 @@ describe('all-features A-Z catalog invariants', () => {
 
     for (const [query, path] of [
       ['archive a capture', '/features/archive-a-capture'],
+      ['clip a web page from your browser', '/features/clip-a-web-page-from-your-browser'],
+      ['web clipper', '/features/clip-a-web-page-from-your-browser'],
       ['inbox triage', '/features/process-an-inbox-item'],
       ['inbox review reminder', '/features/schedule-an-inbox-review-reminder'],
       ['process an inbox item', '/features/process-an-inbox-item'],

@@ -429,6 +429,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/RecordAVoiceMemo'), 'RecordAVoiceMemoPage')
   },
   {
+    path: '/features/clip-a-web-page-from-your-browser',
+    Component: lazyPage(() => import('@/pages/ClipWebPage'), 'ClipWebPageGuide')
+  },
+  {
     path: '/features/save-a-readable-copy-of-an-article',
     Component: lazyPage(
       () => import('@/pages/SaveAReadableCopyOfAnArticle'),

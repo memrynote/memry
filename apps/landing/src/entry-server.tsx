@@ -73,6 +73,7 @@ import { InboxFeaturePage } from '@/pages/Inbox'
 import { ArchiveACapturePage } from '@/pages/ArchiveACapture'
 import { CaptureIdeaInInboxPage } from '@/pages/CaptureIdeaInInbox'
 import { RecordAVoiceMemoPage } from '@/pages/RecordAVoiceMemo'
+import { ClipWebPageGuide } from '@/pages/ClipWebPage'
 import { SaveAReadableCopyOfAnArticlePage } from '@/pages/SaveAReadableCopyOfAnArticle'
 import { ProcessInboxItemPage } from '@/pages/ProcessInboxItem'
 import { ProcessMultipleCapturesTogetherPage } from '@/pages/ProcessMultipleCapturesTogether'
@@ -261,6 +262,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/archive-a-capture': () => <ArchiveACapturePage />,
   '/features/capture-an-idea-in-the-inbox': () => <CaptureIdeaInInboxPage />,
   '/features/record-a-voice-memo': () => <RecordAVoiceMemoPage />,
+  '/features/clip-a-web-page-from-your-browser': () => <ClipWebPageGuide />,
   '/features/save-a-readable-copy-of-an-article': () => <SaveAReadableCopyOfAnArticlePage />,
   '/features/process-an-inbox-item': () => <ProcessInboxItemPage />,
   '/features/process-multiple-captures-together': () => <ProcessMultipleCapturesTogetherPage />,

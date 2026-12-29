@@ -245,6 +245,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/check-spelling-and-manage-dictionary-entries'
   },
   taskGuides.CHOOSE_A_DEFAULT_PROJECT_GUIDE,
+  inboxFeatures.WEB_CLIPPER_GUIDE,
   {
     id: 'command-line-cli',
     title: 'Command line (CLI)',
@@ -750,13 +751,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   VISUALIZE_A_FOLDER_AS_A_CHART_GUIDE,
 
   // W
-  {
-    id: 'web-clipper',
-    title: 'Web Clipper',
-    description:
-      'Save full articles, selected quotes, social posts and PDFs from Chrome or Firefox straight to your Inbox.',
-    pillar: 'inbox'
-  },
   {
     id: 'wiki-links',
     title: 'Wiki-links',
