@@ -10,6 +10,8 @@
 @import './agent-chat-illustration.css';
 @import './terminal-agent-illustration.css';
 @import './external-mcp-illustration.css';
+@import './ollama-illustration.css';
+@import './cloud-ai-provider-illustration.css';
 @import './vault-download-illustration.css';
 
 .v2-guide {
