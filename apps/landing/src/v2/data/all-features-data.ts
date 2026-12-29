@@ -1,6 +1,7 @@
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import {
   BROWSE_NOTES_IN_A_GALLERY_GUIDE,
+  CREATE_A_NOTE_TEMPLATE_GUIDE,
   EDIT_MULTIPLE_NOTES_AT_ONCE_GUIDE,
   FOLDER_VIEWS_GUIDE,
   NESTED_FOLDERS_GUIDE,
@@ -264,6 +265,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/create-a-note'
   },
+  CREATE_A_NOTE_TEMPLATE_GUIDE,
   {
     id: 'create-a-toggle-list',
     title: 'Create a toggle list',
