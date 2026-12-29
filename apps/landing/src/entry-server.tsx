@@ -33,6 +33,7 @@ import { UseACustomIconPage } from '@/pages/UseACustomIcon'
 import { FindTextInTheCurrentNotePage } from '@/pages/FindTextInTheCurrentNote'
 import { ReadANoteAtDifferentLevelsOfDetailPage } from '@/pages/ReadANoteAtDifferentLevelsOfDetail'
 import { ViewANoteAsAMindMapPage } from '@/pages/ViewANoteAsAMindMap'
+import { ReuseALiveBlockWithAPortalPage } from '@/pages/ReuseALiveBlockWithAPortal'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { JournalFeaturePage } from '@/pages/Journal'
@@ -141,6 +142,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
     <ReadANoteAtDifferentLevelsOfDetailPage />
   ),
   '/features/view-a-note-as-a-mind-map': () => <ViewANoteAsAMindMapPage />,
+  '/features/reuse-a-live-block-with-a-portal': () => <ReuseALiveBlockWithAPortalPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/journal': () => <JournalFeaturePage />,

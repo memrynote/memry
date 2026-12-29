@@ -577,9 +577,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'portals',
     title: 'Portals',
     description:
-      'Embed live blocks or whole notes inside another note — edit once and both stay in sync.',
+      'Show a live block inside another desktop note and edit the original text from either place.',
     pillar: 'notes',
-    tag: '(('
+    tag: '((',
+    guide: '/features/reuse-a-live-block-with-a-portal'
   },
   {
     id: 'preview-a-web-link',
