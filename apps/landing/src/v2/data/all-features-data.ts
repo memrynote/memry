@@ -214,14 +214,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // C
   {
-    id: 'caldav-ics-calendars',
-    title: 'CalDAV & ICS calendars',
-    description:
-      'Subscribe to a read-only ICS feed by link. Use CalDAV for two-way sync with compatible services.',
-    pillar: 'calendar',
-    guide: '/features/subscribe-to-an-ics-calendar'
-  },
-  {
     id: 'calendar-views',
     title: 'Calendar views',
     description:
@@ -265,6 +257,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/run-a-command-from-the-palette'
   },
 
+  calendarGuides.CONNECT_A_CALDAV_ACCOUNT_GUIDE,
   canvasGuides.CONNECT_CARDS_ON_A_CANVAS_GUIDE,
   calendarGuides.CREATE_A_CALENDAR_EVENT_GUIDE,
   {
@@ -717,7 +710,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/manage-and-pin-tabs'
   },
   inboxFeatures.STICKY_QUICK_NOTE_GUIDE,
-
+  calendarGuides.SUBSCRIBE_TO_AN_ICS_CALENDAR_GUIDE,
   SUGGEST_TAG_FIELD_VALUES_WITH_AI_GUIDE,
 
   // T
