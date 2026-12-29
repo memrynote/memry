@@ -10,6 +10,7 @@ import {
 import { V2_FAQ_ITEMS } from '../v2/data/landing-v2-data'
 import { noteGuideMeta } from './note-guide-meta'
 import { inboxGuideMeta } from './inbox-guide-meta'
+import { journalGuideMeta } from './journal-guide-meta'
 import { taskGuideMeta } from './task-guide-meta'
 
 export const BASE_URL = 'https://memrynote.com'
@@ -91,6 +92,12 @@ export const PAGE_META: Record<string, PageMeta> = {
     description:
       'Use /view in a desktop note to show a live list from an existing folder and open the original notes from its rows.',
     path: '/features/embed-a-view-in-a-note'
+  },
+  writeADailyJournalEntry: {
+    title: 'Write a daily journal entry — memrynote desktop guide',
+    description:
+      'Open today’s Journal on desktop, write under the date, link a source note, and find the saved entry again.',
+    path: '/features/write-a-daily-journal-entry'
   },
   chartAPropertyOverTime: {
     title: 'Chart a property over time — memrynote desktop guide',
@@ -196,12 +203,7 @@ export const PAGE_META: Record<string, PageMeta> = {
       'memrynote is a private journal app: one Markdown file per day, templates per weekday, On this day, and your tasks beside each entry. Encrypted sync, free locally.',
     path: '/features/journal'
   },
-  chooseJournalTemplatesByWeekday: {
-    title: 'Choose journal templates by weekday — memrynote desktop guide',
-    description:
-      'Set a weekday template for new journal entries in memrynote, use a shared default on other days, and keep existing entries unchanged.',
-    path: '/features/choose-journal-templates-by-weekday'
-  },
+  ...journalGuideMeta,
   tasks: {
     title: 'Task Manager Built Into Your Notes, Kanban & Due Dates',
     description:

@@ -11,6 +11,12 @@ export const taskGuideMeta = {
       'Combine rules in Tasks on desktop, save them under a name, and reapply the task filter from the toolbar.',
     path: '/features/build-and-save-a-task-filter'
   },
+  chooseADefaultProject: {
+    title: 'Choose a default project — memrynote desktop guide',
+    description:
+      'Choose where new desktop tasks go when no project is selected, and override that choice for a single task.',
+    path: '/features/choose-a-default-project'
+  },
   createATaskInsideANote: {
     title: 'Create a task inside a note — memrynote desktop guide',
     description:
@@ -40,6 +46,12 @@ export const taskGuideMeta = {
     description:
       'Attach a note to an existing task in MemryNote on desktop and reopen the same task from the note. Use a task block to create new work in the note instead.',
     path: '/features/link-a-task-to-a-note'
+  },
+  reviewAProjectInTheProjectHub: {
+    title: 'Review a project in the project hub — memrynote desktop guide',
+    description:
+      'Review linked notes, open tasks and deadlines in a desktop project, then use Show done to check completed work.',
+    path: '/features/review-a-project-in-the-project-hub'
   },
   reviewChangesToATask: {
     title: 'Review changes to a task — memrynote desktop guide',
