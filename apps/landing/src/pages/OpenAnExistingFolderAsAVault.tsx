@@ -16,10 +16,22 @@ const sections = [
     content: (
       <>
         <p>
-          Maya already has a <strong>Studio North</strong> folder of Markdown notes. She wants to
-          find the website brief and check which case study goes first, without copying the folder
-          into a new vault. You can do this in the desktop app on Mac, Windows or Linux without an
+          Maya keeps her notes in <strong>Studio North</strong>, an ordinary folder of Markdown
+          files, not an Obsidian vault. She wants to find the website brief and check which case
+          study goes first. You can do this in the desktop app on Mac, Windows or Linux without an
           account. Choose a folder you can read and write.
+        </p>
+        <p>
+          <strong>Using Obsidian? Protect the original before opening it.</strong> If you choose{' '}
+          <strong>Open original</strong>, opening a note in MemryNote can rewrite Obsidian Tasks
+          plugin lines even if you don’t edit the note. MemryNote keeps the due date, but Obsidian
+          may no longer show it. To leave the original untouched, choose{' '}
+          <strong>Create copy</strong> or <strong>Open copy</strong> if offered. If there’s no
+          prompt, leave the notes in the original vault unopened and see{' '}
+          <a href={`${DOCS_URL}/user-guide/tasks/import-obsidian#opening-an-obsidian-vault`}>
+            Opening an Obsidian vault
+          </a>{' '}
+          for your options.
         </p>
         <ol>
           <li>
@@ -95,21 +107,11 @@ const sections = [
     id: 'what-stays-on-disk',
     title: 'What stays on disk',
     content: (
-      <>
-        <p>
-          MemryNote indexes the Markdown files where they are and adds a hidden <code>.memry</code>{' '}
-          folder for its local data, including the search index. You don’t need to import a second
-          copy of the notes. This is a working vault, not a read-only preview: later edits save in
-          the folder you opened.
-        </p>
-        <p>
-          Opening an Obsidian vault for the first time can offer to open a copy instead. See{' '}
-          <a href={`${DOCS_URL}/user-guide/tasks/import-obsidian#opening-an-obsidian-vault`}>
-            Opening an Obsidian vault
-          </a>{' '}
-          for those choices.
-        </p>
-      </>
+      <p>
+        MemryNote indexes the Markdown files in the folder you open and adds a hidden{' '}
+        <code>.memry</code> folder for local data, including the search index. It’s a working vault,
+        not a read-only preview: edits save in the folder you opened.
+      </p>
     )
   },
   {
