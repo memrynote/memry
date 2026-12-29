@@ -40,6 +40,14 @@ export const LINK_A_SHAPE_TO_A_VAULT_ITEM_GUIDE: AllFeatureItem = {
   guide: '/features/link-a-shape-to-a-vault-item'
 }
 
+export const ARRANGE_CARDS_BY_PROPERTY_GUIDE: AllFeatureItem = {
+  id: 'arrange-cards-by-property',
+  title: 'Arrange cards by property',
+  description: 'Use Lay out by property to sort desktop canvas note cards into sections.',
+  pillar: 'canvas',
+  guide: '/features/arrange-cards-by-property'
+}
+
 export const ORGANIZE_CARDS_INTO_SECTIONS_GUIDE: AllFeatureItem = {
   id: 'organize-cards-into-sections',
   title: 'Organize cards into sections',
