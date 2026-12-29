@@ -487,9 +487,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   {
     id: 'kanban-list-views',
     title: 'Kanban & list views',
-    description:
-      'Switch projects between drag-and-drop status columns, grouped lists and calendar timelines.',
-    pillar: 'tasks'
+    description: 'Switch between grouped task rows and a Kanban board in desktop Tasks.',
+    pillar: 'tasks',
+    guide: '/features/switch-between-list-and-kanban-views'
   },
   {
     id: 'keyboard-shortcuts',

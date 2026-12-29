@@ -70,6 +70,7 @@ import { FilterAndSearchTheInboxPage } from '@/pages/FilterAndSearchTheInbox'
 import { SnoozeACapturePage } from '@/pages/SnoozeACapture'
 import { ScheduleInboxReviewReminderPage } from '@/pages/ScheduleInboxReviewReminder'
 import { JournalFeaturePage } from '@/pages/Journal'
+import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAndKanbanViews'
 import { TasksFeaturePage } from '@/pages/Tasks'
 import { SetAStartDateForATaskPage } from '@/pages/SetAStartDateForATask'
 import { SetTaskDatesWithNaturalLanguagePage } from '@/pages/SetTaskDatesWithNaturalLanguage'
@@ -220,6 +221,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/snooze-a-capture': () => <SnoozeACapturePage />,
   '/features/schedule-an-inbox-review-reminder': () => <ScheduleInboxReviewReminderPage />,
   '/features/journal': () => <JournalFeaturePage />,
+  '/features/switch-between-list-and-kanban-views': () => <SwitchBetweenListAndKanbanViewsPage />,
   '/features/tasks': () => <TasksFeaturePage />,
   '/features/set-a-start-date-for-a-task': () => <SetAStartDateForATaskPage />,
   '/features/set-task-dates-with-natural-language': () => <SetTaskDatesWithNaturalLanguagePage />,

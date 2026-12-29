@@ -29,6 +29,12 @@ export const taskGuideMeta = {
       'Attach a note to an existing task in MemryNote on desktop and reopen the same task from the note. Use a task block to create new work in the note instead.',
     path: '/features/link-a-task-to-a-note'
   },
+  switchBetweenListAndKanbanViews: {
+    title: 'Switch between list and Kanban views — memrynote desktop guide',
+    description:
+      'Switch Tasks between list rows and Kanban cards on desktop. Choose how to group each view and know what changes when you move a card.',
+    path: '/features/switch-between-list-and-kanban-views'
+  },
   setAStartDateForATask: {
     title: 'Set a start date for a task — memrynote desktop guide',
     description:
