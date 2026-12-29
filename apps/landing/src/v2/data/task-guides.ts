@@ -82,6 +82,14 @@ export const REVIEW_CHANGES_TO_A_TASK_GUIDE: AllFeatureItem = {
   guide: '/features/review-changes-to-a-task'
 }
 
+export const SCHEDULE_A_TASK_ON_THE_CALENDAR_GUIDE: AllFeatureItem = {
+  id: 'schedule-a-task-on-the-calendar',
+  title: 'Schedule a task on the calendar',
+  description: 'Drag an existing desktop task onto the calendar to set its due date and time.',
+  pillar: 'calendar',
+  guide: '/features/schedule-a-task-on-the-calendar'
+}
+
 export const SET_A_START_DATE_FOR_A_TASK_GUIDE: AllFeatureItem = {
   id: 'set-a-start-date-for-a-task',
   title: 'Set a start date for a task',

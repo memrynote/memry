@@ -691,6 +691,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'tasks',
     guide: '/features/filter-notes-and-save-a-view'
   },
+  taskGuides.SCHEDULE_A_TASK_ON_THE_CALENDAR_GUIDE,
   inboxFeatures.SCHEDULE_INBOX_REVIEW_REMINDER_GUIDE,
   {
     id: 'semantic-connections',

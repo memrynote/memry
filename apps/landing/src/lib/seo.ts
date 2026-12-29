@@ -209,6 +209,12 @@ export const PAGE_META: Record<string, PageMeta> = {
       'The calendar view that knows your tasks, deadlines, and journal entries. Drag-drop rescheduling, due and start dates, day overviews — all local.',
     path: '/features/calendar'
   },
+  scheduleATaskOnTheCalendar: {
+    title: 'Schedule a task on the calendar — memrynote desktop guide',
+    description:
+      'Drag an existing task from Tasks onto the desktop calendar to set its due date and time without creating an event.',
+    path: '/features/schedule-a-task-on-the-calendar'
+  },
   aiAgent: {
     title: 'AI Agent — memrynote (Coming soon)',
     description:
