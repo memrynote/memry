@@ -468,6 +468,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/Calendar'), 'CalendarFeaturePage')
   },
   {
+    path: '/features/create-a-project',
+    Component: lazyPage(() => import('@/pages/CreateAProject'), 'CreateAProjectPage')
+  },
+  {
     path: '/features/ai-agent',
     Component: lazyPage(() => import('@/pages/AIAgent'), 'AIAgentFeaturePage')
   },

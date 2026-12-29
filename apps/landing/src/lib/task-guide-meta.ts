@@ -47,6 +47,12 @@ export const taskGuideMeta = {
       'Choose when to start a task in MemryNote on desktop and see it in Today without moving its deadline.',
     path: '/features/set-a-start-date-for-a-task'
   },
+  createAProject: {
+    title: 'Create a project — memrynote desktop guide',
+    description:
+      'Create a project in the MemryNote desktop sidebar, set its statuses, and add the first task in the project hub.',
+    path: '/features/create-a-project'
+  },
   setTaskDatesWithNaturalLanguage: {
     title: 'Set task dates with natural language — memrynote desktop guide',
     description:
