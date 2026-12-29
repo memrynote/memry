@@ -41,23 +41,23 @@ const sections = [
       <>
         <ol start={3}>
           <li>
-            Leave <strong>PDF</strong> selected. Match <strong>Page Size</strong> to the paper
-            you’ll print on: <strong>A4</strong>, <strong>Letter</strong>, or <strong>Legal</strong>
-            . This sets the size of the review sheet, not the trim size written in the note.
+            Leave <strong>PDF</strong> selected. Choose a <strong>Page Size</strong> that matches
+            your paper. The choices are <strong>A4</strong>, <strong>Letter</strong>, and{' '}
+            <strong>Legal</strong>. This sets the size of the review sheet, not the trim size in the
+            note.
           </li>
           <li>
-            Under <strong>Options</strong>, choose which details to add. MemryNote includes tags and
-            dates by default. To omit them, clear <strong>Include metadata (tags, dates)</strong>.
-            Leave <strong>Include properties</strong> and <strong>Include comments</strong> off if
-            you don’t want those details in the PDF. These options don’t control the note icon.
+            Under <strong>Options</strong>, clear <strong>Include metadata (tags, dates)</strong> if
+            you don’t want the PDF to show the note’s tags or dates. This setting doesn’t remove the
+            note icon.
           </li>
         </ol>
         <a href="/guides/export-a-note-to-pdf/options.webp" className="block cursor-zoom-in">
           <img
             src="/guides/export-a-note-to-pdf/options.webp"
             width="445"
-            height="534"
-            alt="Export Note dialog for Winter issue, with PDF and A4 selected and the three detail options unchecked."
+            height="470"
+            alt="Export Note dialog for Winter issue, with PDF and A4 selected and Include metadata unchecked."
           />
         </a>
       </>
@@ -84,7 +84,7 @@ const sections = [
           <img
             src="/guides/export-a-note-to-pdf/result.webp"
             width="1010"
-            height="620"
+            height="650"
             loading="lazy"
             alt="Detail from the exported Winter issue PDF showing the trim size, bleed, and checks for the paper proof."
           />
