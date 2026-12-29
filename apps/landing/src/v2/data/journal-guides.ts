@@ -8,6 +8,14 @@ export const ADD_DAILY_READWISE_HIGHLIGHTS_TO_YOUR_JOURNAL_GUIDE: AllFeatureItem
   guide: '/features/add-daily-readwise-highlights-to-your-journal'
 }
 
+export const IMPORT_FROM_APPLE_JOURNAL_GUIDE: AllFeatureItem = {
+  id: 'import-from-apple-journal',
+  title: 'Import from Apple Journal',
+  description: 'Bring text from an Apple Journal HTML export into MemryNote as dated notes.',
+  pillar: 'privacy',
+  guide: '/features/import-from-apple-journal'
+}
+
 export const JOURNAL_TEMPLATES_GUIDE: AllFeatureItem = {
   id: 'journal-templates',
   title: 'Journal templates',
