@@ -44,7 +44,6 @@ const sections = [
         <p>
           Maya’s Tide Books proof is due December 22. Before she hands over the bookmark map, she
           needs to print it at 2 × 6 inches, then walk from the till to poetry to check the arrows.
-          In <strong>Month</strong>, select December 21, then switch views from the toolbar.
         </p>
         <ul className="space-y-2">
           <li>
