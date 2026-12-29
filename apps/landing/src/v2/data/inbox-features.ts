@@ -19,7 +19,7 @@ export const SAVE_READABLE_ARTICLE_GUIDE: AllFeatureItem = {
 export const INBOX_TRIAGE: AllFeatureItem = {
   id: 'inbox-triage',
   title: 'Inbox triage',
-  description: 'Open an inbox capture and decide whether to file, convert, archive, or snooze it.',
+  description: 'Process an inbox item: file, convert, archive, or snooze the capture.',
   pillar: 'inbox',
   guide: '/features/process-an-inbox-item'
 }

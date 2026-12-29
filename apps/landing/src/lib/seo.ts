@@ -189,12 +189,6 @@ export const PAGE_META: Record<string, PageMeta> = {
     path: '/features/inbox'
   },
   ...inboxGuideMeta,
-  processInboxItem: {
-    title: 'Process an inbox item — memrynote desktop guide',
-    description:
-      'Open an inbox capture on desktop, file it in a folder, and find it again from a related note. Learn when to convert, archive, or snooze instead.',
-    path: '/features/process-an-inbox-item'
-  },
   journal: {
     title: 'Journaling App for a Private Daily Journal — memrynote',
     description:
