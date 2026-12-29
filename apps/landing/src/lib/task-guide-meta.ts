@@ -11,6 +11,12 @@ export const taskGuideMeta = {
       'Combine rules in Tasks on desktop, save them under a name, and reapply the task filter from the toolbar.',
     path: '/features/build-and-save-a-task-filter'
   },
+  chooseADefaultProject: {
+    title: 'Choose a default project — memrynote desktop guide',
+    description:
+      'Choose where new desktop tasks go when no project is selected, and override that choice for a single task.',
+    path: '/features/choose-a-default-project'
+  },
   createATaskInsideANote: {
     title: 'Create a task inside a note — memrynote desktop guide',
     description:

@@ -16,6 +16,14 @@ export const BUILD_AND_SAVE_A_TASK_FILTER_GUIDE: AllFeatureItem = {
   guide: '/features/build-and-save-a-task-filter'
 }
 
+export const CHOOSE_A_DEFAULT_PROJECT_GUIDE: AllFeatureItem = {
+  id: 'choose-a-default-project',
+  title: 'Choose a default project',
+  description: 'Set where new desktop tasks go and pick a different project for a single task.',
+  pillar: 'tasks',
+  guide: '/features/choose-a-default-project'
+}
+
 export const CREATE_A_TASK_INSIDE_A_NOTE_GUIDE: AllFeatureItem = {
   id: 'create-a-task-inside-a-note',
   title: 'Create a task inside a note',
