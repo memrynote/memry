@@ -11,6 +11,12 @@ export const canvasGuideMeta = {
       'Draw an arrow between cards on a memrynote desktop canvas and keep the connection when you move a card.',
     path: '/features/connect-cards-on-a-canvas'
   },
+  linkAShapeToAVaultItem: {
+    title: 'Link a shape to a vault item — memrynote desktop guide',
+    description:
+      'Link a drawn shape on a memrynote desktop canvas to a vault item and open the original from the board.',
+    path: '/features/link-a-shape-to-a-vault-item'
+  },
   useTheShapeLibrary: {
     title: 'Use the shape library — memrynote desktop guide',
     description:

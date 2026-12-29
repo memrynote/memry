@@ -24,6 +24,14 @@ export const CONNECT_CARDS_ON_A_CANVAS_GUIDE: AllFeatureItem = {
   guide: '/features/connect-cards-on-a-canvas'
 }
 
+export const LINK_A_SHAPE_TO_A_VAULT_ITEM_GUIDE: AllFeatureItem = {
+  id: 'link-a-shape-to-a-vault-item',
+  title: 'Link a shape to a vault item',
+  description: 'Open an existing vault item from a drawn shape on a desktop canvas.',
+  pillar: 'canvas',
+  guide: '/features/link-a-shape-to-a-vault-item'
+}
+
 export const USE_THE_SHAPE_LIBRARY_GUIDE: AllFeatureItem = {
   id: 'use-the-shape-library',
   title: 'Use the shape library',
