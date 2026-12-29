@@ -1,0 +1,203 @@
+.arrange-cards-figure {
+  --board-surface: #fbfaf7;
+  --board-panel: #fff;
+  --board-ink: #292621;
+  --board-soft: #5c554d;
+  --board-line: #d6cec3;
+  --board-accent: #88391e;
+  --board-wash: #f8e7dc;
+  margin-block: 1.25rem;
+  color: var(--board-ink);
+  font:
+    0.8125rem/1.4 system-ui,
+    sans-serif;
+}
+
+[data-v2-theme='dark'] .arrange-cards-figure {
+  --board-surface: #252321;
+  --board-panel: #2e2b28;
+  --board-ink: #f3ede5;
+  --board-soft: #ccc0b2;
+  --board-line: #594e45;
+  --board-accent: #ffd0b7;
+  --board-wash: #4b3127;
+}
+
+.arrange-cards-figure figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.6rem;
+  margin-block-end: 0.5rem;
+  color: var(--v2-ink);
+}
+
+.arrange-cards-figure figcaption strong,
+.arrange-cards-toast {
+  padding: 0.22rem 0.48rem;
+  border-radius: 0.3rem;
+  background: var(--board-wash);
+  color: var(--board-accent);
+}
+
+.arrange-cards-board {
+  container-type: inline-size;
+  border: 1px solid var(--board-line);
+  border-radius: 0.75rem;
+  background: var(--board-surface);
+}
+
+.arrange-cards-titlebar {
+  padding: 0.55rem 0.75rem;
+  border-block-end: 1px solid var(--board-line);
+  color: var(--board-soft);
+  font-weight: 600;
+}
+
+.arrange-cards-before,
+.arrange-cards-after {
+  display: grid;
+  gap: 0.75rem;
+  padding: clamp(0.65rem, 2cqi, 1rem);
+}
+
+.arrange-cards-before {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: center;
+}
+
+.arrange-cards-notes,
+.arrange-cards-origin,
+.arrange-cards-sorted {
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+}
+
+.arrange-cards-note,
+.arrange-cards-notes > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  padding: 0.45rem;
+  border: 1px solid var(--board-line);
+  border-radius: 0.35rem;
+  background: var(--board-panel);
+}
+
+.arrange-cards-board svg {
+  flex: none;
+  inline-size: 0.85rem;
+  block-size: 0.85rem;
+  align-self: center;
+}
+
+.arrange-cards-picker {
+  border: 1px solid var(--board-line);
+  border-radius: 0.5rem;
+  background: var(--board-panel);
+}
+
+.arrange-cards-picker > div {
+  padding: 0.55rem 0.65rem;
+}
+
+.arrange-cards-picker > div + div {
+  border-block-start: 1px solid var(--board-line);
+}
+
+.arrange-cards-picker > div:first-child {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.arrange-cards-picker > div:last-child,
+.arrange-cards-picker > div:last-child strong,
+.arrange-cards-actions span {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.arrange-cards-picker > div:last-child {
+  justify-content: space-between;
+  border-radius: 0 0 0.5rem 0.5rem;
+  background: var(--board-wash);
+  color: var(--board-accent);
+}
+
+.arrange-cards-picker > div:nth-child(2),
+.arrange-cards-picker > div:first-child span,
+.arrange-cards-frame > span {
+  color: var(--board-soft);
+}
+
+.arrange-cards-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.arrange-cards-actions span {
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--board-line);
+  border-radius: 1rem;
+  background: var(--board-panel);
+  font-weight: 600;
+}
+
+.arrange-cards-after {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 5fr);
+}
+
+.arrange-cards-frames {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.arrange-cards-frame {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  min-block-size: 5rem;
+  padding: 0.4rem;
+  border: 1px solid var(--board-line);
+  border-radius: 0.4rem;
+  overflow-wrap: anywhere;
+}
+
+.arrange-cards-toast {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
+@container (width < 620px) {
+  .arrange-cards-after {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .arrange-cards-frames {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .arrange-cards-origin .arrange-cards-note {
+    justify-self: start;
+  }
+}
+
+@container (width < 410px) {
+  .arrange-cards-before {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .arrange-cards-notes {
+    display: none;
+  }
+
+  .arrange-cards-frames {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
