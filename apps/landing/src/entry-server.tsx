@@ -72,6 +72,7 @@ import { ScheduleInboxReviewReminderPage } from '@/pages/ScheduleInboxReviewRemi
 import { ReadYourMonthlyJournalHeatmapPage } from '@/pages/ReadYourMonthlyJournalHeatmap'
 import { JournalFeaturePage } from '@/pages/Journal'
 import { WriteADailyJournalEntryPage } from '@/pages/WriteADailyJournalEntry'
+import { TrackHabitsWithJournalPropertiesPage } from '@/pages/TrackHabitsWithJournalProperties'
 import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAndKanbanViews'
 import { TasksFeaturePage } from '@/pages/Tasks'
 import { ReviewChangesToATaskPage } from '@/pages/ReviewChangesToATask'
@@ -232,6 +233,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/read-your-monthly-journal-heatmap': () => <ReadYourMonthlyJournalHeatmapPage />,
   '/features/journal': () => <JournalFeaturePage />,
   '/features/write-a-daily-journal-entry': () => <WriteADailyJournalEntryPage />,
+  '/features/track-habits-with-journal-properties': () => <TrackHabitsWithJournalPropertiesPage />,
   '/features/switch-between-list-and-kanban-views': () => <SwitchBetweenListAndKanbanViewsPage />,
   '/features/tasks': () => <TasksFeaturePage />,
   '/features/review-changes-to-a-task': () => <ReviewChangesToATaskPage />,

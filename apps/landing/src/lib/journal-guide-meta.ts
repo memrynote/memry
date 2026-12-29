@@ -4,5 +4,11 @@ export const journalGuideMeta = {
     description:
       'Open a journal month on desktop, read the dots by character count, and jump to a dated entry.',
     path: '/features/read-your-monthly-journal-heatmap'
+  },
+  trackHabitsWithJournalProperties: {
+    title: 'Track habits with journal properties — memrynote desktop guide',
+    description:
+      'Log a daily habit with a Journal checkbox, view its last 13 weeks, and reopen a recorded day in MemryNote for desktop.',
+    path: '/features/track-habits-with-journal-properties'
   }
 }

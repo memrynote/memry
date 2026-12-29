@@ -1,6 +1,10 @@
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import * as inboxFeatures from './inbox-features'
 import {
+  MONTHLY_JOURNAL_HEATMAP_GUIDE,
+  TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE
+} from './journal-guides'
+import {
   BROWSE_NOTES_IN_A_GALLERY_GUIDE,
   CREATE_A_NOTE_TEMPLATE_GUIDE,
   EDIT_MULTIPLE_NOTES_AT_ONCE_GUIDE,
@@ -108,14 +112,7 @@ export const FEATURE_PILLAR_BY_ID: Readonly<Record<FeaturePillarId, FeaturePilla
 
 export const ALL_FEATURES: readonly AllFeatureItem[] = [
   // A
-  {
-    id: 'activity-heatmap',
-    title: 'Activity heatmap',
-    description:
-      'Read your monthly journal heatmap on desktop: see how long each entry is and open it by date.',
-    pillar: 'journal',
-    guide: '/features/read-your-monthly-journal-heatmap'
-  },
+  MONTHLY_JOURNAL_HEATMAP_GUIDE,
   {
     id: 'add-a-code-block',
     title: 'Add a code block',
@@ -731,6 +728,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/define-fields-for-a-tag'
   },
   taskGuides.TASK_NOTE_LINKING_GUIDE,
+  TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE,
 
   TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE,
 
