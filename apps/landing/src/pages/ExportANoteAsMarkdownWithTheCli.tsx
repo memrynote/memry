@@ -28,9 +28,9 @@ const sections = [
             </pre>
           </li>
           <li>
-            Check that the returned <code>path</code> names the note you want, then copy its{' '}
-            <code>id</code>. If the result is <code>null</code>, check the title and vault before
-            continuing.
+            Check that the returned <code>path</code> names the note you want and that{' '}
+            <code>fileType</code> is <code>"markdown"</code>. Then copy its <code>id</code>. If the
+            result is <code>null</code>, check the title and vault before continuing.
           </li>
         </ol>
         <p>
@@ -186,8 +186,8 @@ export function ExportANoteAsMarkdownWithTheCliPage() {
             </nav>
             <h1>Export a note as Markdown with the CLI</h1>
             <p>
-              Save a separate Markdown copy of one MemryNote note to read or share outside your
-              vault.
+              Save a separate copy of an existing Markdown note to read or share outside your
+              MemryNote vault.
             </p>
           </header>
           <nav className="guide-contents" aria-label="On this page">
