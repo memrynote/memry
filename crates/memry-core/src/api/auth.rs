@@ -37,8 +37,13 @@ mod identity;
 mod machine;
 mod oauth;
 mod otp;
+mod private_connection;
+mod private_store;
+mod private_transport;
 mod recovery;
 mod restore;
+mod server_identity;
+mod session;
 mod sign_out_marker;
 mod token;
 
@@ -49,6 +54,10 @@ pub use crate::protocol::account_admin::EncryptionKeyState;
 pub use identity::{LocalDevice, ensure_device_identity};
 pub use machine::{AuthEvent, AuthState, transition};
 pub use oauth::{AuthProvider, ProviderSignInOutcome, WebSignInOutcome};
+pub use private_connection::{
+    ConnectionError, ConnectionProposal, DisconnectOutcome, PrivateSyncConnection, ProbedServer,
+};
+pub use server_identity::ServerIdentity;
 
 /// What `POST /auth/devices` needs that only the shell knows.
 #[derive(Debug, Clone, uniffi::Record)]
@@ -91,6 +100,7 @@ pub struct AuthSession {
     /// refresh token a refused keychain delete left behind never restores the session the user
     /// ended ([`Self::restore`]).
     sign_out_marker: SignOutMarker,
+    private_scope: Option<Arc<private_store::PrivateScope>>,
     /// The manifests a note open was answered 404 for (#5247).
     pub(crate) manifest_not_found: NotFoundMemory,
 }
@@ -155,6 +165,13 @@ impl AuthSession {
     }
 
     fn state_now(&self) -> AuthState {
+        if self
+            .private_scope
+            .as_ref()
+            .is_some_and(|scope| scope.stopped())
+        {
+            return AuthState::SignedOut;
+        }
         self.locked_state().clone()
     }
 
@@ -210,6 +227,18 @@ impl AuthSession {
     /// a refused sign-out left ([`Self::forget_last_account`]).
     fn apply(&self, event: AuthEvent, action: &str) -> Result<AuthState, AuthError> {
         let mut state = self.locked_state();
+        if let Some(scope) = &self.private_scope
+            && (scope.stopped()
+                || matches!(
+                    event,
+                    AuthEvent::OtpRequested { .. } | AuthEvent::ProviderSheetOpened { .. }
+                ))
+        {
+            return Err(AuthError::InvalidState {
+                action: action.to_owned(),
+                state: "private sync session".into(),
+            });
+        }
         match self.next_state(&state, &event) {
             Some(next) => {
                 if *state == AuthState::SignedOut
@@ -318,7 +347,8 @@ impl AuthSession {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl AuthSession {
-    /// Builds a session over the shell's seams.
+    /// Builds a Cloud session over the shell's seams. `base_url` is trusted
+    /// app configuration, not a user-entered server address.
     ///
     /// `client_platform` is `ios | android | desktop` (chapter 11 §11.2) and is
     /// validated here: chapter 11 §11.3 says a malformed header opts the client
@@ -336,26 +366,15 @@ impl AuthSession {
         sign_out_marker: Option<String>,
     ) -> Result<Self, ApiError> {
         let identity = ClientIdentity::new(&client_platform, &device.app_version)?;
-        // The refresh client carries no token provider, so a 401 on
-        // `/auth/refresh` cannot re-enter refresh (chapter 02 §2.10).
-        let refresh_http = Arc::new(HttpClient::new(
-            transport.clone(),
+        Ok(Self::over_transport(
+            transport,
+            secure_store,
             &base_url,
-            identity.clone(),
-        ));
-        let tokens = Arc::new(TokenManager::new(secure_store.clone(), refresh_http));
-        let http =
-            Arc::new(HttpClient::new(transport, &base_url, identity).with_tokens(tokens.clone()));
-        Ok(Self {
-            http,
-            tokens,
-            store: secure_store,
+            identity,
             device,
-            state: Mutex::new(AuthState::SignedOut),
-            pending: Mutex::new(PendingSignIn::default()),
-            sign_out_marker: SignOutMarker::new(sign_out_marker),
-            manifest_not_found: NotFoundMemory::default(),
-        })
+            sign_out_marker,
+            None,
+        ))
     }
 
     pub fn state(&self) -> AuthState {
@@ -534,6 +553,12 @@ impl AuthSession {
     /// FR-025. Every secure store entry goes; the databases and `images/` are
     /// the caller's to remove, because this type does not own them.
     pub async fn sign_out(&self) -> Result<AuthState, AuthError> {
+        if self.private_scope.is_some() {
+            return Err(AuthError::InvalidState {
+                action: "sign out".into(),
+                state: "private sync; disconnect its selected server".into(),
+            });
+        }
         if self.state_now() == AuthState::Registered {
             // Best effort: a server that cannot be reached does not get to
             // keep the user signed in on this device.

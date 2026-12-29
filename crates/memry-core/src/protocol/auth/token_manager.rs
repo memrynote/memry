@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use zeroize::Zeroizing;
 
-use crate::api::errors::{ApiError, AuthError};
+use crate::api::errors::{ApiError, AuthError, TransportError};
 use crate::protocol::http::{ApiRequest, HttpClient, RetryPolicy, TokenProvider};
 use crate::seams::secure_store::{SecureStore, SecureStoreKey};
 
@@ -109,6 +109,8 @@ pub struct TokenManager {
     cold_read: tokio::sync::Mutex<()>,
     latch: Mutex<RejectionLatch>,
     access_cache: Mutex<AccessTokenCache>,
+    // Orders refresh persistence with local teardown, without holding a lock over HTTP.
+    session_epoch: Mutex<u64>,
 }
 
 impl TokenManager {
@@ -120,6 +122,7 @@ impl TokenManager {
             cold_read: tokio::sync::Mutex::new(()),
             latch: Mutex::new(RejectionLatch::default()),
             access_cache: Mutex::new(AccessTokenCache::default()),
+            session_epoch: Mutex::new(0),
         }
     }
 
@@ -159,10 +162,8 @@ impl TokenManager {
         cache.populate_if_unchanged(token, expected_generation);
     }
 
-    /// Drops any cached bearer access token (zeroizing its buffer) and advances
-    /// the cache generation. Called on sign-out paths that mutate `SecureStore`
-    /// directly without going through [`Self::clear`].
-    pub(crate) fn invalidate_access_token_cache(&self) -> u64 {
+    /// Drops any cached bearer access token and advances the cache generation.
+    fn invalidate_access_token_cache(&self) -> u64 {
         let mut cache = self.access_cache.lock().unwrap_or_else(|e| e.into_inner());
         cache.invalidate()
     }
@@ -190,6 +191,12 @@ impl TokenManager {
     /// makes a setup token single-use, so keeping it is keeping a spent
     /// secret.
     pub fn store_session(&self, access: &str, refresh: &str) -> Result<(), AuthError> {
+        let mut epoch = self.session_epoch.lock().unwrap_or_else(|e| e.into_inner());
+        *epoch = epoch.wrapping_add(1);
+        self.write_pair(access, refresh)
+    }
+
+    fn write_pair(&self, access: &str, refresh: &str) -> Result<(), AuthError> {
         if let Err(error) = self.write(SecureStoreKey::AccessToken, access) {
             self.invalidate_access_token_cache();
             return Err(error);
@@ -207,10 +214,19 @@ impl TokenManager {
     /// Sign-out and revocation, data-model §B: every entry goes; the latch and
     /// bearer cache reset even on failure.
     pub fn clear(&self) -> Result<(), AuthError> {
-        let cleared = self.store.clear();
+        self.end_session(|| {
+            let cleared = self.store.clear();
+            self.reset_latch();
+            Ok(cleared?)
+        })
+    }
+
+    pub(crate) fn end_session<T>(&self, clear: impl FnOnce() -> T) -> T {
+        let mut epoch = self.session_epoch.lock().unwrap_or_else(|e| e.into_inner());
+        *epoch = epoch.wrapping_add(1);
+        let cleared = clear();
         self.invalidate_access_token_cache();
-        self.reset_latch();
-        Ok(cleared?)
+        cleared
     }
 
     fn reset_latch(&self) {
@@ -258,7 +274,11 @@ impl TokenManager {
     /// another has already replaced it gets the current token for free, which
     /// is the whole point of the single flight.
     pub async fn refresh(&self, stale: Option<&str>) -> Result<String, AuthError> {
+        let entered = *self.session_epoch.lock().unwrap_or_else(|e| e.into_inner());
         let _flight = self.flight.lock().await;
+        if entered != *self.session_epoch.lock().unwrap_or_else(|e| e.into_inner()) {
+            return Err(AuthError::SessionExpired);
+        }
 
         if let Some(stale) = stale {
             if let Some(cached) = self.cached_access_token()
@@ -294,6 +314,9 @@ impl TokenManager {
 
         let mut attempt = 0u32;
         loop {
+            if entered != *self.session_epoch.lock().unwrap_or_else(|e| e.into_inner()) {
+                return Err(AuthError::SessionExpired);
+            }
             let request = ApiRequest::post("/auth/refresh")
                 .json(&RefreshTokenRequest {
                     refresh_token: refresh_token.clone(),
@@ -302,36 +325,45 @@ impl TokenManager {
                 // out of the way: two ladders on the same call would multiply.
                 .retry(RetryPolicy::never());
 
-            match self.http.send_json::<RefreshTokenResponse>(request).await {
-                Ok(response) => {
-                    self.store_session(&response.access_token, &response.refresh_token)?;
-                    return Ok(response.access_token);
+            let response = self.http.send_json::<RefreshTokenResponse>(request).await;
+            let retry_failure = {
+                let epoch = self.session_epoch.lock().unwrap_or_else(|e| e.into_inner());
+                if entered != *epoch {
+                    return Err(AuthError::SessionExpired);
                 }
-                // Never retried inline (chapter 02 §2.9): apart from a retry
-                // after a lost answer, a reused refresh token revokes every
-                // token this device holds.
-                Err(ApiError::Unauthorized { code, .. }) => {
-                    let error = self.reject(&code);
-                    if matches!(error, AuthError::SessionExpired) {
-                        self.invalidate_access_token_cache();
+                match response {
+                    Ok(response) => {
+                        self.write_pair(&response.access_token, &response.refresh_token)?;
+                        return Ok(response.access_token);
                     }
-                    return Err(error);
-                }
-                // #8038: revocation is terminal — return it immediately without
-                // retrying or latching SessionExpired.
-                Err(error @ ApiError::DeviceRevoked { .. }) => {
-                    self.invalidate_access_token_cache();
-                    return Err(AuthError::Api { source: error });
-                }
-                Err(error) => {
-                    if attempt >= REFRESH_MAX_RETRIES {
+                    // Chapter 02 §2.9: never retry a refused refresh token inline.
+                    Err(ApiError::Unauthorized { code, .. }) => {
+                        let error = self.reject(&code);
+                        if matches!(error, AuthError::SessionExpired) {
+                            self.invalidate_access_token_cache();
+                        }
+                        return Err(error);
+                    }
+                    Err(
+                        error @ (ApiError::DeviceRevoked { .. }
+                        | ApiError::Transport {
+                            source: TransportError::Cancelled,
+                        }),
+                    ) => {
+                        self.invalidate_access_token_cache();
                         return Err(AuthError::Api { source: error });
                     }
-                    let delay = REFRESH_BACKOFF_BASE_MS.saturating_mul(1u64 << attempt);
-                    attempt += 1;
-                    tokio::time::sleep(Duration::from_millis(delay)).await;
+                    Err(error) => error,
                 }
+            };
+            if attempt >= REFRESH_MAX_RETRIES {
+                return Err(AuthError::Api {
+                    source: retry_failure,
+                });
             }
+            let delay = REFRESH_BACKOFF_BASE_MS.saturating_mul(1u64 << attempt);
+            attempt += 1;
+            tokio::time::sleep(Duration::from_millis(delay)).await;
         }
     }
 }

@@ -1,0 +1,203 @@
+use std::sync::Arc;
+
+use crate::api::errors::TransportError;
+use crate::protocol::http::AUTHORIZATION_HEADER;
+use crate::seams::transport::{
+    HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
+};
+
+use super::private_connection::ConnectionError;
+use super::private_store::PrivateScope;
+use super::server_identity::{IdentityChange, ServerIdentity};
+
+const IDENTITY_PATH: &str = "/auth/instance";
+const TIMEOUT_MS: u64 = 10_000;
+
+pub(super) async fn read_identity(
+    transport: &dyn Transport,
+    origin: &str,
+) -> Result<ServerIdentity, ConnectionError> {
+    let request = HttpRequest {
+        method: "GET".into(),
+        url: format!("{origin}{IDENTITY_PATH}"),
+        headers: [
+            ("accept".into(), "application/json".into()),
+            ("cache-control".into(), "no-store, no-cache".into()),
+        ]
+        .into(),
+        body: None,
+        timeout_ms: TIMEOUT_MS,
+    };
+    let response = transport.send(request).await.map_err(|error| match error {
+        TransportError::Tls { .. } => ConnectionError::UntrustedTls,
+        TransportError::Cancelled => ConnectionError::Cancelled,
+        _ => ConnectionError::Unavailable,
+    })?;
+    if (300..400).contains(&response.status) {
+        return Err(ConnectionError::Redirect);
+    }
+    if response.status != 200 || response.body.len() > 4096 {
+        return Err(ConnectionError::InvalidIdentity);
+    }
+    let identity: ServerIdentity =
+        serde_json::from_slice(&response.body).map_err(|_| ConnectionError::InvalidIdentity)?;
+    if !identity.validate() {
+        return Err(ConnectionError::InvalidIdentity);
+    }
+    Ok(identity)
+}
+
+pub(super) async fn logout(
+    transport: &dyn Transport,
+    origin: &str,
+    access: &str,
+    client: String,
+) -> bool {
+    let request = HttpRequest {
+        method: "POST".into(),
+        url: format!("{origin}/auth/logout"),
+        headers: [
+            (AUTHORIZATION_HEADER.into(), format!("Bearer {access}")),
+            ("x-memry-client".into(), client),
+        ]
+        .into(),
+        body: None,
+        timeout_ms: TIMEOUT_MS,
+    };
+    transport
+        .send(request)
+        .await
+        .is_ok_and(|response| (200..300).contains(&response.status))
+}
+
+pub(super) struct PrivateTransport {
+    pub transport: Arc<dyn Transport>,
+    pub scope: Arc<PrivateScope>,
+}
+
+impl PrivateTransport {
+    async fn verify(&self) -> Result<(), ConnectionError> {
+        self.scope.check_current()?;
+        let pinned = &self.scope.pin.identity;
+        let observed = read_identity(self.transport.as_ref(), &pinned.origin).await?;
+        if let Err(change) = pinned.check(&observed) {
+            self.scope.hold(change)?;
+            return Err(change.into());
+        }
+        Ok(())
+    }
+
+    async fn send_current(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+        let origin = &self.scope.pin.identity.origin;
+        let path = request
+            .url
+            .strip_prefix(origin)
+            .and_then(|rest| rest.strip_prefix('/'));
+        // Enrollment, linking, vault writes and sockets are not enabled here.
+        // In particular none of the Cloud provider/billing routes are private routes.
+        let allowed = match (request.method.as_str(), path) {
+            ("POST", Some("auth/refresh")) => true,
+            ("GET", Some("auth/access" | "sync/status")) => {
+                request.headers.contains_key(AUTHORIZATION_HEADER)
+            }
+            _ => false,
+        };
+        if !allowed || request.headers.contains_key("cookie") {
+            return Err(TransportError::Tls {
+                what: "request outside the private sync boundary".into(),
+            });
+        }
+        self.verify()
+            .await
+            .map_err(|error| map_failed_identity(&error))?;
+        self.scope
+            .check_current()
+            .map_err(|_| TransportError::Cancelled)?;
+        let mut response = self.transport.send(request).await.map_err(redact)?;
+        self.scope
+            .check_current()
+            .map_err(|_| TransportError::Cancelled)?;
+        if (300..400).contains(&response.status) {
+            return Err(TransportError::Tls {
+                what: "private server redirect refused".into(),
+            });
+        }
+        if !(200..300).contains(&response.status) {
+            let code =
+                crate::protocol::http::parse_error_body(response.status, &response.body).code;
+            let retained = code.as_deref().filter(|code| {
+                matches!(
+                    *code,
+                    "AUTH_TOKEN_EXPIRED"
+                        | "AUTH_INVALID_TOKEN"
+                        | "AUTH_DEVICE_REVOKED"
+                        | "INSTANCE_MISMATCH"
+                        | "INSTANCE_RESTORED"
+                )
+            });
+            let change = match retained {
+                Some("INSTANCE_MISMATCH") => Some(IdentityChange::Replaced),
+                Some("INSTANCE_RESTORED") => Some(IdentityChange::Restored),
+                _ => None,
+            };
+            if let Some(change) = change {
+                self.scope
+                    .hold(change)
+                    .map_err(|error| map_failed_identity(&error))?;
+            }
+            response.body = serde_json::to_vec(&serde_json::json!({
+                "error": {"code": retained, "message": "Private server refused the request"}
+            }))
+            .expect("error envelope serializes");
+        }
+        Ok(response)
+    }
+}
+
+fn map_failed_identity(error: &ConnectionError) -> TransportError {
+    match error {
+        ConnectionError::Unavailable => TransportError::Offline,
+        ConnectionError::Cancelled
+        | ConnectionError::Locked
+        | ConnectionError::StorageUnavailable
+        | ConnectionError::MissingSelection
+        | ConnectionError::UnknownSelection
+        | ConnectionError::Disconnected => TransportError::Cancelled,
+        _ => TransportError::Tls {
+            what: error.to_string(),
+        },
+    }
+}
+
+fn redact(error: TransportError) -> TransportError {
+    match error {
+        TransportError::Offline | TransportError::Cancelled | TransportError::Timeout { .. } => {
+            error
+        }
+        TransportError::Tls { .. } => TransportError::Tls {
+            what: "private connection TLS refused".into(),
+        },
+        _ => TransportError::Failed {
+            what: "private connection request failed".into(),
+        },
+    }
+}
+
+#[async_trait::async_trait]
+impl Transport for PrivateTransport {
+    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+        tokio::select! {
+            biased;
+            () = self.scope.cancelled() => Err(TransportError::Cancelled),
+            response = self.send_current(request) => response,
+        }
+    }
+
+    fn open_socket(
+        &self,
+        _request: SocketRequest,
+        _listener: Arc<dyn SocketListener>,
+    ) -> Result<Arc<dyn SocketHandle>, TransportError> {
+        Err(TransportError::Cancelled)
+    }
+}
