@@ -405,6 +405,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/Journal'), 'JournalFeaturePage')
   },
   {
+    path: '/features/write-a-daily-journal-entry',
+    Component: lazyPage(
+      () => import('@/pages/WriteADailyJournalEntry'),
+      'WriteADailyJournalEntryPage'
+    )
+  },
+  {
     path: '/features/revisit-entries-from-previous-years',
     Component: lazyPage(
       () => import('@/pages/RevisitEntriesFromPreviousYears'),
