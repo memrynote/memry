@@ -1,6 +1,7 @@
 import { calendarConnectionGuideRoutes } from '@/lib/calendar-connection-guide-routes'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
+import { keyboardHintsGuideRoute } from '@/lib/keyboard-hints-guide-route'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
 import { Home } from '@/pages/Home'
@@ -341,6 +342,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/manage-and-pin-tabs',
     Component: lazyPage(() => import('@/pages/ManageAndPinTabs'), 'ManageAndPinTabsPage')
   },
+  keyboardHintsGuideRoute,
   {
     path: '/features/run-a-command-from-the-palette',
     Component: lazyPage(

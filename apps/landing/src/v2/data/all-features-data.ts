@@ -556,6 +556,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // N
   NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
+  {
+    id: 'navigate-with-keyboard-hints',
+    title: 'Navigate with keyboard hints',
+    description: 'Show letter badges on desktop controls and type a code to switch tabs.',
+    pillar: 'workspace',
+    guide: '/features/navigate-with-keyboard-hints'
+  },
   NESTED_FOLDERS_GUIDE,
 
   // O
