@@ -258,6 +258,12 @@ describe('all-features A-Z catalog invariants', () => {
       assert.equal(matches[0]?.guide, path)
     }
 
+    const mcpGuideMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'agent',
+      query: 'localhost mcp'
+    })
+    assert.equal(mcpGuideMatches[0]?.guide, '/features/connect-an-external-client-over-mcp')
+
     const byPortalSyntax = filterFeatures(ALL_FEATURES, { pillar: 'all', query: '((' })
     assert.deepEqual(
       byPortalSyntax.map((item) => item.id),

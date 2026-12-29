@@ -266,13 +266,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   calendarGuides.CONNECT_A_CALDAV_ACCOUNT_GUIDE,
   canvasGuides.CONNECT_CARDS_ON_A_CANVAS_GUIDE,
-  {
-    id: 'convert-obsidian-checkboxes-to-tasks',
-    title: 'Convert Obsidian checkboxes to tasks',
-    description: 'Turn checkboxes in a copy of your Obsidian vault into MemryNote tasks.',
-    pillar: 'privacy',
-    guide: '/features/convert-obsidian-checkboxes-to-tasks'
-  },
+  taskGuides.CONVERT_OBSIDIAN_CHECKBOXES_TO_TASKS_GUIDE,
   calendarGuides.CREATE_A_CALENDAR_EVENT_GUIDE,
   {
     id: 'create-a-note',
@@ -545,9 +539,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'localhost-mcp-server',
     title: 'Localhost MCP server',
     description:
-      'Let Cursor, Claude Desktop or Zed read your vault over Model Context Protocol while edits stay gated.',
+      'Connect an external client over MCP for read-only access to notes in your desktop vault.',
     pillar: 'agent',
-    tag: 'Read-only'
+    tag: 'Read-only',
+    guide: '/features/connect-an-external-client-over-mcp'
   },
 
   // M
