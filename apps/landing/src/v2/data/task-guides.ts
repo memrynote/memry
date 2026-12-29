@@ -25,6 +25,14 @@ export const CREATE_A_TASK_INSIDE_A_NOTE_GUIDE: AllFeatureItem = {
   guide: '/features/create-a-task-inside-a-note'
 }
 
+export const CUSTOMIZE_PROJECT_STATUSES_GUIDE: AllFeatureItem = {
+  id: 'customize-project-statuses',
+  title: 'Customize project statuses',
+  description: 'Add, rename, and reorder the task statuses for one project on desktop.',
+  pillar: 'tasks',
+  guide: '/features/customize-project-statuses'
+}
+
 export const GROUP_AND_SORT_TASKS_GUIDE: AllFeatureItem = {
   id: 'group-and-sort-tasks',
   title: 'Group and sort tasks',

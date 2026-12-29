@@ -82,6 +82,7 @@ import { BuildAndSaveATaskFilterPage } from '@/pages/BuildAndSaveATaskFilter'
 import { GroupAndSortTasksPage } from '@/pages/GroupAndSortTasks'
 import { SetUpARecurringTaskPage } from '@/pages/SetUpARecurringTask'
 import { UpdateMultipleTasksAtOncePage } from '@/pages/UpdateMultipleTasksAtOnce'
+import { CustomizeProjectStatusesPage } from '@/pages/CustomizeProjectStatuses'
 import { CalendarFeaturePage } from '@/pages/Calendar'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
 import { WebClipperFeaturePage } from '@/pages/WebClipper'
@@ -235,6 +236,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/group-and-sort-tasks': () => <GroupAndSortTasksPage />,
   '/features/set-up-a-recurring-task': () => <SetUpARecurringTaskPage />,
   '/features/update-multiple-tasks-at-once': () => <UpdateMultipleTasksAtOncePage />,
+  '/features/customize-project-statuses': () => <CustomizeProjectStatusesPage />,
   '/features/calendar': () => <CalendarFeaturePage />,
   '/features/ai-agent': () => <AIAgentFeaturePage />,
   '/features/web-clipper': () => <WebClipperFeaturePage />,
