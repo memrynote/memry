@@ -10,5 +10,11 @@ export const searchGuideMeta = {
     description:
       'Use type, modified date, and tag filters in desktop vault search. Combine filters or clear them without retyping your query.',
     path: '/features/narrow-search-results-with-filters'
+  },
+  discoverRelatedNotes: {
+    title: 'Discover related notes — memrynote desktop guide',
+    description:
+      'Find and open similar notes in the desktop note footer using your device’s local index, without creating a link.',
+    path: '/features/discover-related-notes'
   }
 }
