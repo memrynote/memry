@@ -10,5 +10,12 @@ export const calendarConnectionGuideRoutes = [
     path: '/features/connect-google-calendar',
     Component: lazyPage(() => import('@/pages/ConnectGoogleCalendar'), 'ConnectGoogleCalendarPage')
   },
-  icsSubscriptionGuideRoute
+  icsSubscriptionGuideRoute,
+  {
+    path: '/features/show-calendars-from-your-mac',
+    Component: lazyPage(
+      () => import('@/pages/ShowCalendarsFromYourMac'),
+      'ShowCalendarsFromYourMacPage'
+    )
+  }
 ]
