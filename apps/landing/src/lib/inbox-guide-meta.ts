@@ -22,5 +22,11 @@ export const inboxGuideMeta = {
     description:
       'Select the right captures in the desktop Inbox, then tag, snooze, archive, or file them together.',
     path: '/features/process-multiple-captures-together'
+  },
+  filterAndSearchTheInbox: {
+    title: 'Filter and search the inbox — memrynote desktop guide',
+    description:
+      'Filter active inbox captures by type, or search archived captures by title or content in MemryNote on desktop.',
+    path: '/features/filter-and-search-the-inbox'
   }
 }

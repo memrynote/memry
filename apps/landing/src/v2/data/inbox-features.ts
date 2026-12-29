@@ -24,6 +24,14 @@ export const PROCESS_MULTIPLE_CAPTURES_GUIDE: AllFeatureItem = {
   guide: '/features/process-multiple-captures-together'
 }
 
+export const FILTER_AND_SEARCH_INBOX_GUIDE: AllFeatureItem = {
+  id: 'filter-and-search-the-inbox',
+  title: 'Filter and search the inbox',
+  description: 'Show active captures by type or search archived captures by text on desktop.',
+  pillar: 'inbox',
+  guide: '/features/filter-and-search-the-inbox'
+}
+
 export const INBOX_TRIAGE: AllFeatureItem = {
   id: 'inbox-triage',
   title: 'Inbox triage',
