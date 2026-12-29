@@ -40,6 +40,14 @@ export const SCHEDULE_A_TASK_ON_THE_CALENDAR_GUIDE: AllFeatureItem = {
   guide: '/features/schedule-a-task-on-the-calendar'
 }
 
+export const SHOW_CALENDARS_FROM_YOUR_MAC_GUIDE: AllFeatureItem = {
+  id: 'show-calendars-from-your-mac',
+  title: 'Show calendars from your Mac',
+  description: 'See read-only events from Apple Calendar on macOS without signing in again.',
+  pillar: 'calendar',
+  guide: '/features/show-calendars-from-your-mac'
+}
+
 export const SHOW_DATED_NOTES_ON_THE_CALENDAR_GUIDE: AllFeatureItem = {
   id: 'show-dated-notes-on-the-calendar',
   title: 'Show dated notes on the calendar',
