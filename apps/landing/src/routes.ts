@@ -488,6 +488,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/ConnectCardsOnACanvas'), 'ConnectCardsOnACanvasPage')
   },
   {
+    path: '/features/link-a-shape-to-a-vault-item',
+    Component: lazyPage(
+      () => import('@/pages/LinkAShapeToAVaultItem'),
+      'LinkAShapeToAVaultItemPage'
+    )
+  },
+  {
     path: '/features/use-the-shape-library',
     Component: lazyPage(() => import('@/pages/UseTheShapeLibrary'), 'UseTheShapeLibraryPage')
   },

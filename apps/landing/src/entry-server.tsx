@@ -84,6 +84,7 @@ import { SetTaskDatesWithNaturalLanguagePage } from '@/pages/SetTaskDatesWithNat
 import { CreateACanvasPage } from '@/pages/CreateACanvas'
 import { AddVaultItemsToACanvasPage } from '@/pages/AddVaultItemsToACanvas'
 import { ConnectCardsOnACanvasPage } from '@/pages/ConnectCardsOnACanvas'
+import { LinkAShapeToAVaultItemPage } from '@/pages/LinkAShapeToAVaultItem'
 import { UseTheShapeLibraryPage } from '@/pages/UseTheShapeLibrary'
 import { LinkATaskToACanvasPage } from '@/pages/LinkATaskToACanvas'
 import { LinkTaskToNotePage } from '@/pages/LinkTaskToNote'
@@ -258,6 +259,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/create-a-canvas': () => <CreateACanvasPage />,
   '/features/add-vault-items-to-a-canvas': () => <AddVaultItemsToACanvasPage />,
   '/features/connect-cards-on-a-canvas': () => <ConnectCardsOnACanvasPage />,
+  '/features/link-a-shape-to-a-vault-item': () => <LinkAShapeToAVaultItemPage />,
   '/features/use-the-shape-library': () => <UseTheShapeLibraryPage />,
   '/features/link-a-task-to-a-canvas': () => <LinkATaskToACanvasPage />,
   '/features/link-a-task-to-a-note': () => <LinkTaskToNotePage />,
