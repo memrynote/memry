@@ -1,0 +1,164 @@
+.ocr-language-illustration {
+  --ocr-paper: #fff;
+  --ocr-side: #f7f6f3;
+  --ocr-ink: #37352f;
+  --ocr-muted: #5a574e;
+  --ocr-line: #d9d5ca;
+  --ocr-accent: #873d16;
+  --ocr-wash: #fae9db;
+  --ocr-error: #892f26;
+  margin-block: 1.5rem;
+  color: var(--ocr-ink);
+  font:
+    0.875rem/1.45 system-ui,
+    sans-serif;
+}
+
+[data-v2-theme='dark'] .ocr-language-illustration {
+  --ocr-paper: #20201e;
+  --ocr-side: #282624;
+  --ocr-ink: #f1ede6;
+  --ocr-muted: #cbc4b8;
+  --ocr-line: #514b43;
+  --ocr-accent: #ffc396;
+  --ocr-wash: #493225;
+  --ocr-error: #ffb4aa;
+}
+
+.ocr-language-illustration figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.7rem;
+  margin-block-end: 0.5rem;
+  color: var(--v2-ink);
+}
+
+.ocr-language-illustration figcaption strong {
+  padding: 0.18rem 0.48rem;
+  border-radius: 0.3rem;
+  background: var(--ocr-wash);
+  color: var(--ocr-accent);
+  font-size: 0.75rem;
+}
+
+.ocr-language-window {
+  overflow: hidden;
+  border: 1px solid var(--ocr-line);
+  border-radius: 0.75rem;
+  background: var(--ocr-paper);
+}
+
+.ocr-language-toolbar,
+.ocr-language-control {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.ocr-language-toolbar {
+  padding: 0.5rem 0.75rem;
+  border-block-end: 1px solid var(--ocr-line);
+  background: var(--ocr-side);
+  color: var(--ocr-muted);
+}
+
+.ocr-language-content {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: center;
+}
+
+.ocr-language-settings {
+  min-inline-size: 0;
+  padding: clamp(0.75rem, 2.5vw, 1.25rem);
+}
+
+.ocr-language-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  margin-block-start: 0.55rem;
+  padding-block-start: 0.55rem;
+  border-block-start: 1px solid var(--ocr-line);
+}
+
+.ocr-language-control {
+  inline-size: fit-content;
+  padding: 0.22rem 0.45rem;
+  border: 1px solid var(--ocr-line);
+  border-radius: 0.35rem;
+  background: var(--ocr-paper);
+  color: var(--ocr-ink);
+}
+
+.ocr-language-window :is(.ocr-language-toolbar, .ocr-language-control, .ocr-language-menu) svg {
+  flex: none;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
+.ocr-language-helper {
+  margin-block-start: 0.35rem;
+  color: var(--ocr-muted);
+}
+
+.ocr-language-menu {
+  inline-size: min(100%, 10rem);
+  margin-block-start: 0.55rem;
+  margin-inline-start: auto;
+  padding: 0.2rem;
+  border: 1px solid var(--ocr-line);
+  border-radius: 0.45rem;
+}
+
+.ocr-language-menu div {
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.22rem 0.38rem;
+}
+
+.ocr-language-menu div:first-child {
+  color: var(--ocr-muted);
+}
+
+.ocr-language-menu div:last-child {
+  padding-inline-start: 1.64rem;
+  border-radius: 0.25rem;
+  background: var(--ocr-wash);
+  color: var(--ocr-accent);
+}
+
+.ocr-language-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  margin-block-start: 0.65rem;
+  padding: 0.65rem;
+  border-inline-start: 2px solid currentColor;
+  background: var(--ocr-side);
+  color: var(--ocr-error);
+}
+
+.ocr-language-error > span:first-child {
+  flex: 1 1 15rem;
+}
+
+.ocr-language-plan {
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+  margin: 0.75rem;
+  padding: 0.6rem;
+  border: 1px solid var(--ocr-line);
+  background: var(--ocr-side);
+}
+
+.ocr-language-plan svg {
+  inline-size: min(100%, 10rem);
+}
