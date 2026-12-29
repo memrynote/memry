@@ -62,6 +62,7 @@ import { OrganizeNotesWithTagsPage } from '@/pages/OrganizeNotesWithTags'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { CaptureIdeaInInboxPage } from '@/pages/CaptureIdeaInInbox'
+import { SaveAReadableCopyOfAnArticlePage } from '@/pages/SaveAReadableCopyOfAnArticle'
 import { JournalFeaturePage } from '@/pages/Journal'
 import { TasksFeaturePage } from '@/pages/Tasks'
 import { CalendarFeaturePage } from '@/pages/Calendar'
@@ -197,6 +198,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/capture-an-idea-in-the-inbox': () => <CaptureIdeaInInboxPage />,
+  '/features/save-a-readable-copy-of-an-article': () => <SaveAReadableCopyOfAnArticlePage />,
   '/features/journal': () => <JournalFeaturePage />,
   '/features/tasks': () => <TasksFeaturePage />,
   '/features/calendar': () => <CalendarFeaturePage />,
