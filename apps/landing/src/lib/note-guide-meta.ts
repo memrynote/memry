@@ -97,5 +97,11 @@ export const noteGuideMeta = {
     description:
       'Follow linked desktop notes across your vault, keep a local graph open while you read, or find a heading in one note with a mind map.',
     path: '/features/explore-your-notes-in-graph-view'
+  },
+  findAndRepairBrokenLinks: {
+    title: 'Find and repair broken links — memrynote desktop guide',
+    description:
+      'Spot unresolved wiki links, point them at the intended note, and check web addresses separately in MemryNote on desktop.',
+    path: '/features/find-and-repair-broken-links'
   }
 }
