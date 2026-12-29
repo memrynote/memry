@@ -1,5 +1,4 @@
 import { ChevronDown, Circle, FileSpreadsheet, Folder, TriangleAlert } from 'lucide-react'
-import './todoist-import-illustration.css'
 
 const frames = {
   preview: {

@@ -10,6 +10,8 @@
 @import './agent-chat-illustration.css';
 @import './terminal-agent-illustration.css';
 @import './external-mcp-illustration.css';
+@import './ollama-illustration.css';
+@import './todoist-import-illustration.css';
 
 .v2-guide {
   display: grid;
