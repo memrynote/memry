@@ -1,5 +1,9 @@
 import { FIND_NOTE_GUIDES } from './find-note-guides'
-import { NESTED_FOLDERS_GUIDE, ORGANIZE_WITH_TAGS_GUIDE } from './organize-note-guides'
+import {
+  BROWSE_NOTES_IN_A_GALLERY_GUIDE,
+  NESTED_FOLDERS_GUIDE,
+  ORGANIZE_WITH_TAGS_GUIDE
+} from './organize-note-guides'
 
 export type FeaturePillarId =
   | 'notes'
@@ -178,6 +182,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description: 'Pin frequent notes, folders, tags and tasks to the sidebar and Home dashboard.',
     pillar: 'workspace'
   },
+  BROWSE_NOTES_IN_A_GALLERY_GUIDE,
   {
     id: 'build-a-diagram',
     title: 'Build a diagram',

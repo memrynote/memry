@@ -1,5 +1,14 @@
 import type { AllFeatureItem } from './all-features-data'
 
+export const BROWSE_NOTES_IN_A_GALLERY_GUIDE = {
+  id: 'browse-notes-in-a-gallery',
+  title: 'Browse notes in a gallery',
+  description:
+    'Switch a desktop folder to Gallery and recognize notes by their cover images, icons, and tags.',
+  pillar: 'notes',
+  guide: '/features/browse-notes-in-a-gallery'
+} satisfies AllFeatureItem
+
 export const NESTED_FOLDERS_GUIDE = {
   id: 'nested-folders-tags',
   title: 'Nested folders & tags',

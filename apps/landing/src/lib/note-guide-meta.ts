@@ -92,6 +92,12 @@ export const noteGuideMeta = {
       'Filter notes by tag in a desktop folder, keep the rule in a named view, and reopen the matching notes without setting up the filter again.',
     path: '/features/filter-notes-and-save-a-view'
   },
+  browseNotesInAGallery: {
+    title: 'Browse notes in a gallery — memrynote desktop guide',
+    description:
+      'Switch a desktop folder to Gallery, find notes by cover, title, or tag, and open a note from its card.',
+    path: '/features/browse-notes-in-a-gallery'
+  },
   defineFieldsForATag: {
     title: 'Define fields for a tag — memrynote desktop guide',
     description:

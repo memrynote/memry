@@ -291,6 +291,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/browse-notes-in-a-gallery',
+    Component: lazyPage(() => import('@/pages/BrowseNotesInAGallery'), 'BrowseNotesInAGalleryPage')
+  },
+  {
     path: '/features/define-fields-for-a-tag',
     Component: lazyPage(() => import('@/pages/DefineFieldsForATag'), 'DefineFieldsForATagPage')
   },
