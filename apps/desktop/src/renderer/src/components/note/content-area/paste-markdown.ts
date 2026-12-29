@@ -290,6 +290,21 @@ function resolveTarget(state: EditorState, target: PasteTarget): Selection {
   return TextSelection.between(doc.resolve(anchor), doc.resolve(head))
 }
 
+/** Use the plain clipboard's spacing only when its text matches the rich paragraphs. */
+function paragraphGaps(paragraphs: ProseMirrorNode[], plain: string): number[] {
+  const gaps: number[] = []
+  let offset = 0
+  for (const paragraph of paragraphs) {
+    const text = paragraph.textBetween(0, paragraph.content.size, '', '\n')
+    if (!text || !plain.startsWith(text, offset)) return []
+    offset += text.length
+    const end = offset
+    while (plain[offset] === '\n') offset++
+    gaps.push(offset - end)
+  }
+  return offset === plain.length ? gaps : []
+}
+
 /** A paragraph boundary inside a callout is a line break, not the end of the callout. */
 function pasteCalloutText(
   editor: Editor,
@@ -304,7 +319,7 @@ function pasteCalloutText(
   const { schema } = view.state
   const markdown = Array.isArray(source)
   let containers: readonly ProseMirrorNode[]
-  let plain: string[] | undefined
+  let plain = ''
   if (markdown) {
     containers = source
   } else if (source.raw) {
@@ -319,7 +334,7 @@ function pasteCalloutText(
     containers = group.content.content
   } else {
     containers = editor.tryParseHTMLToBlocks(source.html).map((block) => blockToNode(block, schema))
-    plain = clipboard?.getData('text/plain').replace(/\n$/, '').split(/(\n+)/)
+    plain = clipboard?.getData('text/plain') ?? ''
   }
   if (containers.length < 2) return false
   const paragraphs: ProseMirrorNode[] = []
@@ -328,19 +343,13 @@ function pasteCalloutText(
     paragraphs.push(container.firstChild)
   }
 
-  // Some sources put the blank line only in text/plain. Use its spacing only
-  // when the paragraphs match, and keep the marks from HTML.
-  const gaps =
-    plain?.length === 2 * paragraphs.length - 1 &&
-    paragraphs.every((p, i) => p.textContent === plain[i * 2])
-      ? plain
-      : undefined
+  const gaps = plain ? paragraphGaps(paragraphs, plain) : []
   const lineBreak = schema.nodes.hardBreak.create()
   const nodes: ProseMirrorNode[] = []
   for (const [index, paragraph] of paragraphs.entries()) {
     if (index > 0) {
       // Markdown consumes one blank line between non-empty paragraphs.
-      const count = gaps?.[index * 2 - 1].length ?? (markdown && paragraph.content.size ? 2 : 1)
+      const count = gaps[index - 1] || (markdown && paragraph.content.size ? 2 : 1)
       for (let i = 0; i < count; i++) nodes.push(lineBreak)
     }
     // An empty HTML paragraph can contain a placeholder <br>.
@@ -351,7 +360,18 @@ function pasteCalloutText(
       paragraph.firstChild?.type === lineBreak.type
     )
       continue
-    paragraph.forEach((node) => nodes.push(node))
+    // The paragraph wrapper goes away, so its colors become inline marks.
+    const colors = ['textColor', 'backgroundColor'].flatMap((name) => {
+      const value = paragraph.attrs[name]
+      return value && value !== 'default' ? [schema.mark(name, { stringValue: value })] : []
+    })
+    paragraph.forEach((node) => {
+      let marks = node.marks
+      for (const color of colors) {
+        if (node.isText && !color.type.isInSet(marks)) marks = color.addToSet(marks)
+      }
+      nodes.push(node.mark(marks))
+    })
   }
   const tr = view.state.tr
     .setSelection(target)
