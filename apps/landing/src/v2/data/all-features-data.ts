@@ -660,6 +660,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
       'Pull Kindle, book, article and podcast highlights automatically into your vault as plain Markdown notes.',
     pillar: 'inbox'
   },
+  inboxFeatures.RECORD_A_VOICE_MEMO_GUIDE,
   {
     id: 'recovery-phrase-key-rotation',
     title: 'Recovery phrase & key rotation',
@@ -667,7 +668,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
       'Back up a 24-word recovery phrase and rotate encryption keys at any time with zero server access.',
     pillar: 'privacy'
   },
-  inboxFeatures.RECORD_A_VOICE_MEMO_GUIDE,
   inboxFeatures.REMINDERS_SNOOZE,
   calendarGuides.RESCHEDULE_A_CALENDAR_EVENT_GUIDE,
   taskGuides.REVIEW_A_PROJECT_IN_THE_PROJECT_HUB_GUIDE,
