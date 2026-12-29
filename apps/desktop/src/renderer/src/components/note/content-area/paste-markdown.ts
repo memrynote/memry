@@ -1,7 +1,13 @@
 /* oxlint-disable typescript/no-explicit-any */
 
 import { blockToNode, type Block, type BlockNoteEditor } from '@blocknote/core'
-import { Fragment, Slice, type Node as ProseMirrorNode, type ResolvedPos } from '@tiptap/pm/model'
+import {
+  DOMParser,
+  Fragment,
+  Slice,
+  type Node as ProseMirrorNode,
+  type ResolvedPos
+} from '@tiptap/pm/model'
 import {
   AllSelection,
   NodeSelection,
@@ -134,7 +140,9 @@ export function pasteWithNoteMarkdown(
         const adopted = await adoptPastedAttachments(html, source, noteId)
         return adopted === null ? null : (target) => pasteHTMLAt(editor, adopted, target)
       })
-    } else {
+    } else if (
+      !pasteCalloutText(editor, editor.prosemirrorState.selection, pasted.html, clipboard)
+    ) {
       editor.pasteHTML(html, raw)
     }
   }
@@ -282,6 +290,108 @@ function resolveTarget(state: EditorState, target: PasteTarget): Selection {
   return TextSelection.between(doc.resolve(anchor), doc.resolve(head))
 }
 
+/** HTML can express a gap with paragraphs, <br> tags, or both. Fill missing
+ * breaks from text/plain only if the visible text agrees with the HTML. */
+function restoreBlankLines(nodes: ProseMirrorNode[], plain: string): ProseMirrorNode[] {
+  const result: ProseMirrorNode[] = []
+  const text = plain.replaceAll('\u00a0', ' ')
+  let offset = 0
+  while (text[offset] === '\n') offset++
+  for (const node of nodes) {
+    if (node.type.name === 'hardBreak') {
+      if (text[offset] === '\n') offset++
+    } else {
+      const previous = result.at(-1)
+      if (previous?.type.name === 'hardBreak') {
+        while (text[offset] === '\n') {
+          result.push(previous)
+          offset++
+        }
+      }
+      if (!node.isText || !text.startsWith(node.textContent.replaceAll('\u00a0', ' '), offset))
+        return nodes
+      offset += node.textContent.length
+    }
+    result.push(node)
+  }
+  while (text[offset] === '\n') offset++
+  return offset === text.length ? result : nodes
+}
+
+/** A paragraph boundary inside a callout is a line break, not the end of the callout. */
+function pasteCalloutText(
+  editor: Editor,
+  target: Selection,
+  source: ProseMirrorNode[] | { html: string; raw: boolean },
+  clipboard?: DataTransfer | null
+): boolean {
+  const { $from, $to } = target
+  if ($from.parent.type.name !== 'callout' || !$from.sameParent($to)) return false
+
+  const view = editor.prosemirrorView
+  const { schema } = view.state
+  const markdown = Array.isArray(source)
+  let containers: readonly ProseMirrorNode[]
+  let plain = ''
+  if (markdown) {
+    containers = source
+  } else if (source.raw) {
+    // Native slices preserve repeated spaces. The external HTML parser collapses them.
+    const template = document.createElement('template')
+    template.innerHTML = source.html
+    const slice = DOMParser.fromSchema(schema).parseSlice(template.content, {
+      preserveWhitespace: true
+    })
+    // Text selections include the group. The block menu copies its children directly.
+    const group = slice.content.firstChild
+    containers =
+      slice.content.childCount === 1 && group?.type.name === 'blockGroup'
+        ? group.content.content
+        : slice.content.content
+  } else {
+    containers = editor.tryParseHTMLToBlocks(source.html).map((block) => blockToNode(block, schema))
+    plain = clipboard?.getData('text/plain') ?? ''
+  }
+  if (containers.length < 2) return false
+  const lineBreak = schema.nodes.hardBreak.create()
+  const nodes: ProseMirrorNode[] = []
+  for (const [index, container] of containers.entries()) {
+    const paragraph = container.firstChild
+    if (container.childCount !== 1 || paragraph?.type.name !== 'paragraph') return false
+    if (index > 0) {
+      nodes.push(lineBreak)
+      // Markdown consumes one blank line between non-empty paragraphs.
+      if (markdown && paragraph.content.size) nodes.push(lineBreak)
+    }
+    // An empty HTML paragraph can contain a placeholder <br>.
+    if (
+      !markdown &&
+      !source.raw &&
+      paragraph.childCount === 1 &&
+      paragraph.firstChild?.type === lineBreak.type
+    )
+      continue
+    // The paragraph wrapper goes away, so its colors become inline marks.
+    const colors = ['textColor', 'backgroundColor'].flatMap((name) => {
+      const value = paragraph.attrs[name]
+      return value && value !== 'default' ? [schema.mark(name, { stringValue: value })] : []
+    })
+    paragraph.forEach((node) => {
+      let marks = node.marks
+      for (const color of colors) {
+        if (node.isText && !color.type.isInSet(marks)) marks = color.addToSet(marks)
+      }
+      nodes.push(node.mark(marks))
+    })
+  }
+  const content = plain.includes('\n\n') ? restoreBlankLines(nodes, plain) : nodes
+  const tr = view.state.tr
+    .setSelection(target)
+    .replaceSelection(new Slice(Fragment.from(content), 0, 0))
+  view.dispatch(tr.scrollIntoView().setMeta('paste', true).setMeta('uiEvent', 'paste'))
+  return true
+}
+
 /**
  * Pastes `blocks` at `target` as one paste transaction, so one undo step
  * takes it back.
@@ -305,6 +415,7 @@ function pasteBlocks(editor: Editor, blocks: Block<any, any, any>[], target: Sel
   const containers = blocksFor(tr.selection.$from, blocks).map((block) =>
     blockToNode(block, schema)
   )
+  if (pasteCalloutText(editor, target, containers)) return
   const selected = selectedBlock(tr.selection)
   if (selected) {
     const content = Fragment.from(withChildren(containers, childGroup(selected.node)))

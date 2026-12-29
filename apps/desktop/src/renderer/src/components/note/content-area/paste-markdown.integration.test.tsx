@@ -41,6 +41,7 @@ beforeAll(() => {
 
 import { withCollaborationIfLive } from './collaboration-options'
 import { schemaBlocks } from './block-casts'
+import { buildBlockClipboard } from './block-clipboard'
 import { editorSchema } from './editor-schema'
 import { parseMarkdownPreservingBlanks, serializeBlocksPreservingBlanks } from './markdown-utils'
 import { registerEditorPlugin } from './register-editor-plugin'
@@ -531,6 +532,93 @@ describe('pasting markdown as plain text', () => {
       ['paragraph', 'Shipped today']
     ])
   })
+})
+
+describe('pasting into a callout', () => {
+  it.each([
+    ['plain text', '', 'one'],
+    ['HTML', '<p>one</p><p><br></p><p>two</p>', 'one'],
+    ['HTML with implicit spacing', '<p><strong>one</strong></p><p>two</p>', '**one**']
+  ])(
+    'keeps the blank line and surrounding text inside the callout for %s',
+    async (_source, html, first) => {
+      const editor = mountEditor([
+        { type: 'callout', props: { type: 'tip' }, content: 'before  after' },
+        { type: 'paragraph', content: 'outside' }
+      ])
+      placeCaretIn(editor, 'before  after', 'before '.length)
+      const before = JSON.stringify(editor.document)
+      const clipboard: Record<string, string> = { 'text/plain': 'one\r\n\r\ntwo' }
+      if (html) clipboard['text/html'] = html
+
+      paste(editor, clipboard)
+      await settled(editor, before)
+
+      const expected = [
+        ['callout', 'tip: before one\n\ntwo after'],
+        ['paragraph', 'outside']
+      ]
+      expect(outline(editor.document)).toEqual(expected)
+      const markdown = await serializeBlocksPreservingBlanks(editor, schemaBlocks(editor.document))
+      expect(markdown).toContain(`before ${first}`)
+      expect(outline(await parseMarkdownPreservingBlanks(editor, markdown))).toEqual(expected)
+    }
+  )
+
+  it('keeps line breaks within rich paragraphs and carries their colors into the callout', async () => {
+    const editor = mountEditor([{ type: 'callout' }])
+    const before = JSON.stringify(editor.document)
+    paste(editor, {
+      'text/plain': '\nfirst\n\nsecond\n\none\ncontinued\n\ntwo\n',
+      'text/html':
+        '<p>first</p><p><br></p><p>second</p><p><br>one<br>continued</p>' +
+        '<p style="color:red;background-color:yellow">two</p>'
+    })
+    await settled(editor, before)
+
+    expect(editor.document[0].content).toEqual([
+      { type: 'text', text: 'first\n\nsecond\n\none\ncontinued\n\n', styles: {} },
+      { type: 'text', text: 'two', styles: { textColor: 'red', backgroundColor: 'yellow' } }
+    ])
+  })
+
+  it.each(['selection', 'block menu'])(
+    'preserves spaces and the empty paragraph copied via %s',
+    async (source) => {
+      const editor = mountEditor([
+        { type: 'callout', props: { type: 'tip' } },
+        { type: 'paragraph', content: 'one  two' },
+        { type: 'paragraph' },
+        { type: 'paragraph', content: 'three' }
+      ])
+      let html: string
+      if (source === 'block menu') {
+        const data = await buildBlockClipboard(
+          editor,
+          editor.document.slice(1).map((block) => block.id)
+        )
+        if (!data) throw new Error('Expected copied blocks')
+        html = data.blocknoteHTML
+      } else {
+        editor.setSelection(editor.document[1], editor.document[3])
+        const { prosemirrorView } = editor
+        html = prosemirrorView.serializeForClipboard(prosemirrorView.state.selection.content()).dom
+          .innerHTML
+      }
+      editor.setTextCursorPosition(editor.document[0], 'start')
+      const before = JSON.stringify(editor.document)
+
+      paste(editor, { 'blocknote/html': html })
+      await settled(editor, before)
+
+      expect(outline(editor.document)).toEqual([
+        ['callout', 'tip: one  two\n\nthree'],
+        ['paragraph', 'one  two'],
+        ['paragraph', ''],
+        ['paragraph', 'three']
+      ])
+    }
+  )
 })
 
 describe('pasting markdown around existing blocks', () => {
