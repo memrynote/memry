@@ -44,6 +44,12 @@ export const noteGuideMeta = {
       'Preview an earlier note version in MemryNote on desktop, restore its text, and find out what to do if local history is missing.',
     path: '/features/restore-an-earlier-version-of-a-note'
   },
+  exportANoteAsMarkdownWithTheCli: {
+    title: 'Export a note as Markdown with the CLI — memrynote guide',
+    description:
+      'Find a MemryNote note ID and use the memrynote CLI to save a separate Markdown copy outside your vault.',
+    path: '/features/export-a-note-as-markdown-with-the-cli'
+  },
   exportANoteToPdf: {
     title: 'Export a note to PDF — memrynote desktop guide',
     description:

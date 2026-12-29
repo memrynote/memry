@@ -325,6 +325,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     tag: 'XChaCha20'
   },
   {
+    id: 'export-a-note-as-markdown-with-the-cli',
+    title: 'Export a note as Markdown with the CLI',
+    description: 'Find a note ID and save a separate Markdown copy from your terminal.',
+    pillar: 'notes',
+    guide: '/features/export-a-note-as-markdown-with-the-cli'
+  },
+  {
     id: 'export-pdf-markdown',
     title: 'Export to PDF & Markdown',
     description:

@@ -217,6 +217,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/export-a-note-as-markdown-with-the-cli',
+    Component: lazyPage(
+      () => import('@/pages/ExportANoteAsMarkdownWithTheCli'),
+      'ExportANoteAsMarkdownWithTheCliPage'
+    )
+  },
+  {
     path: '/features/export-a-note-to-pdf',
     Component: lazyPage(() => import('@/pages/ExportANoteToPdf'), 'ExportANoteToPdfPage')
   },
