@@ -1,5 +1,3 @@
-import './device-link-illustration.css'
-
 const captions = {
   scan: {
     title: 'Show the code on the computer, scan it on the iPhone',
