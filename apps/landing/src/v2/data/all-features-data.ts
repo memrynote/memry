@@ -239,6 +239,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/check-spelling-and-manage-dictionary-entries'
   },
+  {
+    id: 'check-whether-a-note-has-synced',
+    title: 'Check whether a note has synced',
+    description:
+      'Read the Sync line on a desktop note and check whether the exact edit arrived on another device.',
+    pillar: 'privacy',
+    guide: '/features/check-whether-a-note-has-synced'
+  },
   taskGuides.CHOOSE_A_DEFAULT_PROJECT_GUIDE,
   inboxFeatures.WEB_CLIPPER_GUIDE,
   {
