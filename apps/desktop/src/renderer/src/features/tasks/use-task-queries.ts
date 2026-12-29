@@ -13,6 +13,7 @@ import { createLogger } from '@/lib/logger'
 import { onSyncedRecords, onSyncStatusChanged } from '@/services/sync-service'
 import {
   bumpTaskInvalidations,
+  compareSubtasks,
   consumeSuppressedTaskEvent,
   dbProjectToUiProject,
   dbStatusToUiStatus,
@@ -110,9 +111,7 @@ function attachSubtaskIds(tasks: UiTask[]): UiTask[] {
     const subtasks = subtasksByParent.get(task.id)
     if (!subtasks || subtasks.length === 0) return task
 
-    const sortedSubtaskIds = subtasks
-      .toSorted((left, right) => left.createdAt.getTime() - right.createdAt.getTime())
-      .map((subtask) => subtask.id)
+    const sortedSubtaskIds = subtasks.toSorted(compareSubtasks).map((subtask) => subtask.id)
 
     return {
       ...task,

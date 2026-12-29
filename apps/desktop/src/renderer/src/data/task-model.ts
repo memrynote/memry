@@ -58,6 +58,7 @@ export interface Task {
   // Subtasks
   parentId: string | null // ID of parent task (null if top-level)
   subtaskIds: string[] // Ordered list of subtask IDs
+  position?: number // Assigned on persistence
 
   // Metadata
   createdAt: Date

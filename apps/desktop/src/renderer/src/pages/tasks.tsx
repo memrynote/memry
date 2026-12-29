@@ -1626,6 +1626,7 @@ export const TasksPage = ({
           onToggleComplete={handleToggleComplete}
           onUpdateTask={handleUpdateTask}
           onAddSubtask={subtaskTree.value.addSubtask}
+          onReorderSubtasks={subtaskManagement.handleReorderSubtasks}
           onNoteClick={(...args) => void handleNoteClick(...args)}
           onCanvasClick={handleCanvasClick}
           onDeleteTask={handleDeleteTaskFromDrawer}

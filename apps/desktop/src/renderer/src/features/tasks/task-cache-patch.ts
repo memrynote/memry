@@ -109,6 +109,7 @@ export function dbTaskToUiTask(dbTask: Task): UiTask {
     tags: dbTask.tags ?? [],
     fields: dbTask.fields ?? {},
     parentId: dbTask.parentId,
+    position: dbTask.position,
     subtaskIds: [],
     createdAt: new Date(dbTask.createdAt),
     completedAt: dbTask.completedAt ? new Date(dbTask.completedAt) : null,
@@ -379,6 +380,13 @@ function dedupeIds(ids: readonly string[]): string[] {
   return [...new Set(ids)]
 }
 
+export function compareSubtasks(left: UiTask, right: UiTask): number {
+  return (
+    (left.position ?? Infinity) - (right.position ?? Infinity) ||
+    left.createdAt.getTime() - right.createdAt.getTime()
+  )
+}
+
 /** Inserts or updates one task in the workspace cache while keeping parent `subtaskIds` consistent. */
 export function upsertTaskInCache(prev: UiTask[], incoming: UiTask): UiTask[] {
   const existing = prev.find((candidate) => candidate.id === incoming.id)
@@ -388,7 +396,7 @@ export function upsertTaskInCache(prev: UiTask[], incoming: UiTask): UiTask[] {
 
   const existingChildren = prev
     .filter((candidate) => candidate.parentId === incoming.id)
-    .toSorted((left, right) => left.createdAt.getTime() - right.createdAt.getTime())
+    .toSorted(compareSubtasks)
     .map((child) => child.id)
 
   const inserted: UiTask =
