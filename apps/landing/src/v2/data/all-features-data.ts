@@ -704,6 +704,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   taskGuides.SET_A_START_DATE_FOR_A_TASK_GUIDE,
   taskGuides.SET_TASK_DATES_GUIDE,
   taskGuides.SET_UP_A_RECURRING_TASK_GUIDE,
+  calendarGuides.SHOW_DATED_NOTES_ON_THE_CALENDAR_GUIDE,
   {
     id: 'split-panes-tabs',
     title: 'Split panes & tabs',

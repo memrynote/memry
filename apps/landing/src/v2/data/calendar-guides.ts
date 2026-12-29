@@ -15,3 +15,11 @@ export const SCHEDULE_A_TASK_ON_THE_CALENDAR_GUIDE: AllFeatureItem = {
   pillar: 'calendar',
   guide: '/features/schedule-a-task-on-the-calendar'
 }
+
+export const SHOW_DATED_NOTES_ON_THE_CALENDAR_GUIDE: AllFeatureItem = {
+  id: 'show-dated-notes-on-the-calendar',
+  title: 'Show dated notes on the calendar',
+  description: 'Show a note on the date set in a property, then open it from the all-day row.',
+  pillar: 'calendar',
+  guide: '/features/show-dated-notes-on-the-calendar'
+}

@@ -22,5 +22,11 @@ export const calendarGuideMeta = {
     description:
       'Drag an existing task from Tasks onto the desktop calendar to set its due date and time without creating an event.',
     path: '/features/schedule-a-task-on-the-calendar'
+  },
+  showDatedNotesOnTheCalendar: {
+    title: 'Show dated notes on the calendar — memrynote desktop guide',
+    description:
+      'Show a note in Calendar on the date set in a property, then open the original from its all-day chip.',
+    path: '/features/show-dated-notes-on-the-calendar'
   }
 }
