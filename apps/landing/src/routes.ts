@@ -1,6 +1,7 @@
 import { calendarConnectionGuideRoutes } from '@/lib/calendar-connection-guide-routes'
 import { canvasGuideRoutes } from '@/lib/canvas-guide-routes'
 import { editSelectedTextWithAiRoute } from '@/lib/edit-selected-text-with-ai-route'
+import { externalMcpGuideRoute } from '@/lib/external-mcp-guide-route'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
@@ -634,6 +635,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/CreateAProject'), 'CreateAProjectPage')
   },
   ...agentFeatureRoutes,
+  externalMcpGuideRoute,
   editSelectedTextWithAiRoute,
   {
     path: '/features/web-clipper',
