@@ -10,5 +10,11 @@ export const searchGuideMeta = {
     description:
       'Use type, modified date, and tag filters in desktop vault search. Combine filters or clear them without retyping your query.',
     path: '/features/narrow-search-results-with-filters'
+  },
+  editSelectedTextWithAi: {
+    title: 'Edit selected text with AI — memrynote desktop guide',
+    description:
+      'Select a passage in a desktop note, use Fix Grammar or Improve Writing, and review the proposed edit before keeping it.',
+    path: '/features/edit-selected-text-with-ai'
   }
 }
