@@ -609,7 +609,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'properties',
     title: 'Properties',
     description:
-      'Add typed fields to a desktop note, or reuse fields already defined in your vault.',
+      'Attach typed YAML frontmatter fields — text, number, date, checkbox, rating, select and relations.',
     pillar: 'notes',
     guide: '/features/add-properties-to-a-note'
   },
