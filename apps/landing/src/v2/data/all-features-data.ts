@@ -4,6 +4,7 @@ import { FIND_NOTE_GUIDES } from './find-note-guides'
 import {
   DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
   NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
+  RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE,
   SEARCH_BY_MEANING_GUIDE,
   USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE
 } from './search-guides'
@@ -538,9 +539,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'localhost-mcp-server',
     title: 'Localhost MCP server',
     description:
-      'Let Cursor, Claude Desktop or Zed read your vault over Model Context Protocol while edits stay gated.',
+      'Connect an external client over MCP for read-only access to notes in your desktop vault.',
     pillar: 'agent',
-    tag: 'Read-only'
+    tag: 'Read-only',
+    guide: '/features/connect-an-external-client-over-mcp'
   },
 
   // M
@@ -682,13 +684,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'journal',
     guide: '/features/revisit-entries-from-previous-years'
   },
-  {
-    id: 'run-a-local-ai-model-with-ollama',
-    title: 'Run a local AI model with Ollama',
-    description: 'Use Ollama on your computer as the inline editing provider in MemryNote desktop.',
-    pillar: 'agent',
-    guide: '/features/run-a-local-ai-model-with-ollama'
-  },
+  RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE,
 
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,
