@@ -5,6 +5,18 @@ export const journalGuideMeta = {
       'Set a weekday template for new journal entries in memrynote, use a shared default on other days, and keep existing entries unchanged.',
     path: '/features/choose-journal-templates-by-weekday'
   },
+  moveABlockToAnotherJournalDay: {
+    title: 'Move a block to another journal day — memrynote desktop guide',
+    description:
+      'Move a checklist item or another block to a different Journal date in MemryNote on desktop, then check both entries.',
+    path: '/features/move-a-block-to-another-journal-day'
+  },
+  readYourMonthlyJournalHeatmap: {
+    title: 'Read your monthly journal heatmap — memrynote desktop guide',
+    description:
+      'Open a journal month on desktop, read the dots by character count, and jump to a dated entry.',
+    path: '/features/read-your-monthly-journal-heatmap'
+  },
   trackHabitsWithJournalProperties: {
     title: 'Track habits with journal properties — memrynote desktop guide',
     description:
