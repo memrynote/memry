@@ -703,9 +703,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   {
     id: 'tags-with-fields',
     title: 'Tags with fields',
-    description:
-      'Turn any tag like #person, #book or #meeting into a structured object with typed fields, relations and a table view.',
-    pillar: 'notes'
+    description: 'Define fields for a tag, then fill in a separate value on each tagged note.',
+    pillar: 'notes',
+    guide: '/features/define-fields-for-a-tag'
   },
   {
     id: 'task-note-linking',
