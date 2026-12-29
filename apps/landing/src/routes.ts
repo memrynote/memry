@@ -1,4 +1,4 @@
-import { lazy, type ComponentType } from 'react'
+import { lazyPage, type PageComponent } from '@/lib/lazy-page'
 import { Home } from '@/pages/Home'
 // Prerender links boot styles before the browser positions deep links to guide sections.
 import '@/v2/pages/guides/guide.css'
@@ -18,19 +18,6 @@ import '@/v2/pages/guides/guide.css'
  * current path's chunk first, and only then hydrates. So the table has to be
  * introspectable, which is why routes are values here and JSX in App.
  */
-export type PageComponent = ComponentType & { preload: () => Promise<unknown> }
-
-function lazyPage<K extends string>(
-  load: () => Promise<Record<K, ComponentType>>,
-  exportName: K
-): PageComponent {
-  const loader = () => load().then((module) => ({ default: module[exportName] }))
-  // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- lazy() returns a LazyExoticComponent; preload is attached on the next line
-  const Component = lazy(loader) as unknown as PageComponent
-  Component.preload = loader
-  return Component
-}
-
 /** Home is the entry point for most visits and stays in the entry chunk. */
 const HomePage = Object.assign(Home, { preload: () => Promise.resolve() }) as PageComponent
 
@@ -431,6 +418,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   {
     path: '/features/clip-a-web-page-from-your-browser',
     Component: lazyPage(() => import('@/pages/ClipWebPage'), 'ClipWebPageGuide')
+  },
+  {
+    path: '/features/save-a-social-post',
+    Component: lazyPage(() => import('@/pages/SaveASocialPost'), 'SaveASocialPostPage')
   },
   {
     path: '/features/save-a-readable-copy-of-an-article',

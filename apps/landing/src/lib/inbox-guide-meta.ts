@@ -29,6 +29,12 @@ export const inboxGuideMeta = {
       'Paste an article link into the desktop Inbox, check the extracted text, and file it as a note with its source address.',
     path: '/features/save-a-readable-copy-of-an-article'
   },
+  saveASocialPost: {
+    title: 'Save a social post — memrynote desktop guide',
+    description:
+      'Paste an individual X or Twitter post URL into the MemryNote desktop Inbox and find the saved link under Social.',
+    path: '/features/save-a-social-post'
+  },
   processInboxItem: {
     title: 'Process an inbox item — memrynote desktop guide',
     description:
