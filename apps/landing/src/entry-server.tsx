@@ -21,6 +21,7 @@ import { SearchTheFullTextOfYourVaultPage } from '@/pages/SearchTheFullTextOfYou
 import { NarrowSearchResultsWithFiltersPage } from '@/pages/NarrowSearchResultsWithFilters'
 import { DownloadAdditionalOcrLanguagesPage } from '@/pages/DownloadAdditionalOcrLanguages'
 import { SearchByMeaningPage } from '@/pages/SearchByMeaning'
+import { DiscoverRelatedNotesPage } from '@/pages/DiscoverRelatedNotes'
 import { UseAnAgentFromYourTerminalPage } from '@/pages/UseAnAgentFromYourTerminal'
 import { CreateANoteTemplatePage } from '@/pages/CreateANoteTemplate'
 import { UseVariablesInTemplatesPage } from '@/pages/UseVariablesInTemplates'
@@ -214,6 +215,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/narrow-search-results-with-filters': () => <NarrowSearchResultsWithFiltersPage />,
   '/features/download-additional-ocr-languages': () => <DownloadAdditionalOcrLanguagesPage />,
   '/features/search-by-meaning': () => <SearchByMeaningPage />,
+  '/features/discover-related-notes': () => <DiscoverRelatedNotesPage />,
   '/features/use-an-agent-from-your-terminal': () => <UseAnAgentFromYourTerminalPage />,
   '/features/insert-blocks-with-slash-commands': () => <SlashCommandsPage />,
   '/features/format-text-with-markdown-shortcuts': () => <MarkdownShortcutsPage />,

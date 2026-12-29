@@ -29,6 +29,12 @@ export const searchGuideMeta = {
       'Set up local search embeddings in MemryNote and find an indexed note by describing what you remember.',
     path: '/features/search-by-meaning'
   },
+  discoverRelatedNotes: {
+    title: 'Discover related notes — memrynote desktop guide',
+    description:
+      'Find and open similar notes in the desktop note footer using your device’s local index, without creating a link.',
+    path: '/features/discover-related-notes'
+  },
   useAnAgentFromYourTerminal: {
     title: 'Use an agent from your terminal — memrynote desktop guide',
     description:
