@@ -23,7 +23,6 @@ const sections = [
           <li>
             In the desktop app, hover over <strong>Lisbon</strong> under{' '}
             <strong>Collections</strong> and click <strong>Open folder view</strong>, the grid icon.
-            Use the <strong>Table</strong> layout to follow the example.
           </li>
           <li>
             Open the dropdown labeled with the current view’s name and choose{' '}
@@ -32,7 +31,8 @@ const sections = [
           </li>
           <li>
             Type <strong>Trip essentials</strong> in the <strong>Name</strong> field and click
-            outside the menu. There’s no separate Save button.
+            outside the menu. There’s no separate Save button. With the new view active, select{' '}
+            <strong>Table</strong> if it isn’t already selected.
           </li>
         </ol>
         <a
