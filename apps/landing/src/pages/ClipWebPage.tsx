@@ -67,15 +67,19 @@ const sections = [
             Harbor Beta checkout review.
           </li>
           <li>
-            Check the title and expand <strong>Content</strong> to review the extracted text. Edit
-            the title or choose <strong>Add tag…</strong> if you want. If you see the{' '}
-            <strong>Save to</strong> picker, leave it on <strong>Inbox</strong>.
+            Check the title. If <strong>Content</strong> appears, expand it to review the extracted
+            text. If the popup says{' '}
+            <strong>Couldn&apos;t read the article — saving the link and title.</strong>, expect the
+            title and source link, not the article body. Edit the title or choose{' '}
+            <strong>Add tag…</strong> if you want. If you see the <strong>Save to</strong> picker,
+            leave it on <strong>Inbox</strong>.
           </li>
           <li>
             Click <strong>Send to memrynote</strong>. If Firefox asks to let the extension connect
             to the desktop app on your computer, allow it to continue. If MemryNote shows{' '}
             <strong>Pair browser extension</strong>, choose <strong>Allow</strong> to pair. If you
-            choose <strong>Deny</strong>, send again to get a new prompt.
+            choose <strong>Deny</strong> and the popup stays open, click <strong>Try again</strong>,
+            then <strong>Send to memrynote</strong> to ask again.
           </li>
         </ol>
         <WebClipIllustration frame="clip-preview" />
@@ -101,10 +105,8 @@ const sections = [
         </ol>
         <WebClipIllustration frame="saved-clip" />
         <p>
-          If the popup says{' '}
-          <strong>Couldn&apos;t read the article — saving the link and title.</strong>, expect the
-          title and source link, not the article body. <strong>Saved offline</strong> means the page
-          is queued rather than delivered. Open MemryNote and a vault, then check the Inbox.
+          <strong>Saved offline</strong> means the page is queued rather than delivered. Open
+          MemryNote and a vault, then check the Inbox.
         </p>
       </>
     )
