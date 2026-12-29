@@ -1,4 +1,5 @@
 import { calendarConnectionGuideRoutes } from '@/lib/calendar-connection-guide-routes'
+import { customPromptGuideRoute } from '@/lib/custom-prompt-guide-route'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
@@ -388,6 +389,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
       'SuggestTagFieldValuesWithAiPage'
     )
   },
+  customPromptGuideRoute,
   {
     path: '/features/find-and-repair-broken-links',
     Component: lazyPage(

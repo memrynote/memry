@@ -674,6 +674,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/revisit-entries-from-previous-years'
   },
 
+  {
+    id: 'run-a-custom-prompt-on-selected-text',
+    title: 'Run a custom prompt on selected text',
+    description: 'Give Inline AI a one-off instruction for a passage and review the proposed edit.',
+    pillar: 'agent',
+    guide: '/features/run-a-custom-prompt-on-selected-text'
+  },
+
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,
   inboxFeatures.SAVE_A_SOCIAL_POST_GUIDE,
