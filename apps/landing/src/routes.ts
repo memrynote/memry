@@ -319,6 +319,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/CreateFolderView'), 'CreateFolderViewPage')
   },
   {
+    path: '/features/create-a-local-markdown-vault',
+    Component: lazyPage(
+      () => import('@/pages/CreateLocalMarkdownVault'),
+      'CreateLocalMarkdownVaultPage'
+    )
+  },
+  {
     path: '/features/group-notes-by-property',
     Component: lazyPage(() => import('@/pages/GroupNotesByProperty'), 'GroupNotesByPropertyPage')
   },

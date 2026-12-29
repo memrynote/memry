@@ -521,7 +521,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description:
       'Every note lives as a plain .md file in a folder you choose. Open, back up or move it anytime.',
     pillar: 'privacy',
-    tag: '.md files'
+    tag: '.md files',
+    guide: '/features/create-a-local-markdown-vault'
   },
   {
     id: 'localhost-mcp-server',
