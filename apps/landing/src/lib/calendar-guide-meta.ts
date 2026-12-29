@@ -5,6 +5,12 @@ export const calendarGuideMeta = {
       'The calendar view that knows your tasks, deadlines, and journal entries. Drag-drop rescheduling, due and start dates, day overviews — all local.',
     path: '/features/calendar'
   },
+  connectACaldavAccount: {
+    title: 'Connect a CalDAV account — memrynote desktop guide',
+    description:
+      'Connect a CalDAV account on desktop, choose which calendars to show, and decide whether to write changes back.',
+    path: '/features/connect-a-caldav-account'
+  },
   connectGoogleCalendar: {
     title: 'Connect Google Calendar — memrynote desktop guide',
     description:
@@ -46,6 +52,12 @@ export const calendarGuideMeta = {
     description:
       'Drag an existing task from Tasks onto the desktop calendar to set its due date and time without creating an event.',
     path: '/features/schedule-a-task-on-the-calendar'
+  },
+  showCalendarsFromYourMac: {
+    title: 'Show calendars from your Mac — memrynote desktop guide',
+    description:
+      'Allow full Calendar access on macOS and choose which read-only calendars from Apple’s Calendar app to show in MemryNote.',
+    path: '/features/show-calendars-from-your-mac'
   },
   showDatedNotesOnTheCalendar: {
     title: 'Show dated notes on the calendar — memrynote desktop guide',

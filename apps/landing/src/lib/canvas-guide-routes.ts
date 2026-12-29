@@ -1,4 +1,4 @@
-import { lazyPage } from '@/lib/lazy-page'
+import { lazyPage } from './lazy-page'
 
 export const canvasGuideRoutes = [
   {
@@ -15,6 +15,13 @@ export const canvasGuideRoutes = [
   {
     path: '/features/connect-cards-on-a-canvas',
     Component: lazyPage(() => import('@/pages/ConnectCardsOnACanvas'), 'ConnectCardsOnACanvasPage')
+  },
+  {
+    path: '/features/group-cards-by-similarity',
+    Component: lazyPage(
+      () => import('@/pages/GroupCardsBySimilarity'),
+      'GroupCardsBySimilarityPage'
+    )
   },
   {
     path: '/features/organize-cards-into-sections',
@@ -54,9 +61,5 @@ export const canvasGuideRoutes = [
   {
     path: '/features/use-the-shape-library',
     Component: lazyPage(() => import('@/pages/UseTheShapeLibrary'), 'UseTheShapeLibraryPage')
-  },
-  {
-    path: '/features/link-a-task-to-a-canvas',
-    Component: lazyPage(() => import('@/pages/LinkATaskToACanvas'), 'LinkATaskToACanvasPage')
   }
 ]

@@ -24,6 +24,14 @@ export const CONNECT_CARDS_ON_A_CANVAS_GUIDE: AllFeatureItem = {
   guide: '/features/connect-cards-on-a-canvas'
 }
 
+export const GROUP_CARDS_BY_SIMILARITY_GUIDE: AllFeatureItem = {
+  id: 'group-cards-by-similarity',
+  title: 'Group cards by similarity',
+  description: 'Suggest groups of related note cards and turn the groups you keep into frames.',
+  pillar: 'canvas',
+  guide: '/features/group-cards-by-similarity'
+}
+
 export const LINK_A_SHAPE_TO_A_VAULT_ITEM_GUIDE: AllFeatureItem = {
   id: 'link-a-shape-to-a-vault-item',
   title: 'Link a shape to a vault item',
