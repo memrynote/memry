@@ -29,10 +29,11 @@ const sections = [
             <strong>Readwise</strong>.
           </li>
           <li>
-            Under <strong>Readwise Reader</strong>, turn on{' '}
-            <strong>Also import saved Reader documents</strong>. This includes unhighlighted
-            documents in <strong>New</strong>, <strong>Later</strong>, <strong>Shortlist</strong>,
-            and <strong>Archive</strong>. Unsaved <strong>Feed</strong> items are excluded.
+            A large Reader library can add thousands of notes. To bring in your saved documents,
+            turn on <strong>Also import saved Reader documents</strong> under{' '}
+            <strong>Readwise Reader</strong>. This includes unhighlighted documents in{' '}
+            <strong>New</strong>, <strong>Later</strong>, <strong>Shortlist</strong>, and{' '}
+            <strong>Archive</strong>. Unsaved <strong>Feed</strong> items are excluded.
           </li>
           <li>
             To keep the article body, turn on <strong>Include full article text</strong> before the
@@ -61,16 +62,18 @@ const sections = [
             <strong>Frequency</strong> set to <strong>Manual</strong>, start each sync yourself.
           </li>
           <li>
-            After the sync finishes, open <strong>A Field Guide to Fold Tests</strong> in{' '}
-            <code>Readwise/Reader</code>. Look for the Reader link and, when one is available, the
-            source link in the note properties. If Reader supplied the text and you enabled it
-            before creation, the article starts below <strong>End of Readwise section</strong>.
+            After the sync finishes, open the note for the article you saved. With the example
+            settings, look in <code>Readwise/Reader</code>. Look for the Reader link and, when one
+            is available, the source link in the note properties. If Reader supplied the text and
+            you enabled it before creation, the article starts below{' '}
+            <strong>End of Readwise section</strong>.
           </li>
         </ol>
         <p>
-          Maya saved the fold-test article in <strong>Later</strong> for a Studio North print proof
-          without highlighting it. <strong>Paper Stock Dispatch</strong> stayed in{' '}
-          <strong>Feed</strong>, so it does not get a note.
+          In this example, Maya saved <strong>A Field Guide to Fold Tests</strong> in{' '}
+          <strong>Later</strong> for a Studio North print proof without highlighting it.{' '}
+          <strong>Paper Stock Dispatch</strong> stayed in <strong>Feed</strong>, so it does not get
+          a note.
         </p>
         <ReadwiseReaderIllustration frame="note" />
       </>
@@ -88,10 +91,11 @@ const sections = [
           already have. The integration does not write back to Reader.
         </p>
         <p>
-          The first Readwise highlights import creates source notes for your highlights, including
-          highlights made in Reader. The optional daily journal log counts new highlights that
-          arrive on later syncs. Saving an unhighlighted Reader article does not add a journal
-          entry.
+          The first Readwise highlights import creates source notes, not journal entries. If the
+          optional daily journal log is on, new highlights arriving on a later sync update the
+          journal for the day you made them. An unedited Readwise section counts all highlights from
+          that day, including older ones. Saving an unhighlighted Reader article does not add a
+          journal entry.
         </p>
       </>
     )
