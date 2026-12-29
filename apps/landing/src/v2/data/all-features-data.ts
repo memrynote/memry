@@ -546,7 +546,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     title: 'Nested folders & tags',
     description:
       'Organize notes in real folders on disk alongside hierarchical #parent/child tags and custom icons.',
-    pillar: 'notes'
+    pillar: 'notes',
+    guide: '/features/organize-notes-in-nested-folders'
   },
 
   // O

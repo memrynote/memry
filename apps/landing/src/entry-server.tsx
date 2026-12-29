@@ -38,6 +38,7 @@ import { LockANoteAgainstEditsPage } from '@/pages/LockANoteAgainstEdits'
 import { RestoreAnEarlierVersionOfANotePage } from '@/pages/RestoreAnEarlierVersionOfANote'
 import { ExportANoteAsMarkdownWithTheCliPage } from '@/pages/ExportANoteAsMarkdownWithTheCli'
 import { ExportANoteToPdfPage } from '@/pages/ExportANoteToPdf'
+import { OrganizeNotesInNestedFoldersPage } from '@/pages/OrganizeNotesInNestedFolders'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { JournalFeaturePage } from '@/pages/Journal'
@@ -151,6 +152,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/restore-an-earlier-version-of-a-note': () => <RestoreAnEarlierVersionOfANotePage />,
   '/features/export-a-note-as-markdown-with-the-cli': () => <ExportANoteAsMarkdownWithTheCliPage />,
   '/features/export-a-note-to-pdf': () => <ExportANoteToPdfPage />,
+  '/features/organize-notes-in-nested-folders': () => <OrganizeNotesInNestedFoldersPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/journal': () => <JournalFeaturePage />,
