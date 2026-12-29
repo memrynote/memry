@@ -1,4 +1,10 @@
 export const searchGuideMeta = {
+  searchInsidePdfsAndImages: {
+    title: 'Search inside PDFs and images — memrynote desktop guide',
+    description:
+      'Find PDFs and images by words inside the file using text extraction and on-device OCR in MemryNote on desktop.',
+    path: '/features/search-inside-pdfs-and-images'
+  },
   searchTheFullTextOfYourVault: {
     title: 'Search the full text of your vault — memrynote desktop guide',
     description:
