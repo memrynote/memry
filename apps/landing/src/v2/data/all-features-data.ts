@@ -174,6 +174,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/arrange-blocks-in-columns'
   },
+  canvasGuides.ARRANGE_CARDS_BY_PROPERTY_GUIDE,
   {
     id: 'attach-files-to-a-note',
     title: 'Attach files to a note',
@@ -213,14 +214,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   taskGuides.BUILD_AND_SAVE_A_TASK_FILTER_GUIDE,
 
   // C
-  {
-    id: 'caldav-ics-calendars',
-    title: 'CalDAV & ICS calendars',
-    description:
-      'Subscribe to a read-only ICS feed by link. Use CalDAV for two-way sync with compatible services.',
-    pillar: 'calendar',
-    guide: '/features/subscribe-to-an-ics-calendar'
-  },
   {
     id: 'calendar-views',
     title: 'Calendar views',
@@ -265,6 +258,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/run-a-command-from-the-palette'
   },
 
+  calendarGuides.CONNECT_A_CALDAV_ACCOUNT_GUIDE,
   canvasGuides.CONNECT_CARDS_ON_A_CANVAS_GUIDE,
   calendarGuides.CREATE_A_CALENDAR_EVENT_GUIDE,
   {
@@ -419,6 +413,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/explore-your-notes-in-graph-view'
   },
   taskGuides.GROUP_AND_SORT_TASKS_GUIDE,
+  canvasGuides.GROUP_CARDS_BY_SIMILARITY_GUIDE,
   {
     id: 'group-notes-by-property',
     title: 'Group notes by property',
@@ -707,6 +702,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   taskGuides.SET_A_START_DATE_FOR_A_TASK_GUIDE,
   taskGuides.SET_TASK_DATES_GUIDE,
   taskGuides.SET_UP_A_RECURRING_TASK_GUIDE,
+  calendarGuides.SHOW_CALENDARS_FROM_YOUR_MAC_GUIDE,
   calendarGuides.SHOW_DATED_NOTES_ON_THE_CALENDAR_GUIDE,
   {
     id: 'split-panes-tabs',
@@ -717,7 +713,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/manage-and-pin-tabs'
   },
   inboxFeatures.STICKY_QUICK_NOTE_GUIDE,
-
+  calendarGuides.SUBSCRIBE_TO_AN_ICS_CALENDAR_GUIDE,
   SUGGEST_TAG_FIELD_VALUES_WITH_AI_GUIDE,
 
   // T
