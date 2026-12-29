@@ -199,6 +199,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/ViewANoteAsAMindMap'), 'ViewANoteAsAMindMapPage')
   },
   {
+    path: '/features/reuse-a-live-block-with-a-portal',
+    Component: lazyPage(
+      () => import('@/pages/ReuseALiveBlockWithAPortal'),
+      'ReuseALiveBlockWithAPortalPage'
+    )
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },

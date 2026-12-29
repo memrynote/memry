@@ -12,6 +12,7 @@ import { findTextInTheCurrentNoteMeta } from './find-text-in-the-current-note-me
 import {
   addACoverImageMeta,
   readANoteAtDifferentLevelsOfDetailMeta,
+  reuseALiveBlockWithAPortalMeta,
   useACustomIconMeta,
   viewANoteAsAMindMapMeta
 } from './note-guide-meta'
@@ -185,6 +186,7 @@ export const PAGE_META: Record<string, PageMeta> = {
   findTextInTheCurrentNote: findTextInTheCurrentNoteMeta,
   readANoteAtDifferentLevelsOfDetail: readANoteAtDifferentLevelsOfDetailMeta,
   viewANoteAsAMindMap: viewANoteAsAMindMapMeta,
+  reuseALiveBlockWithAPortal: reuseALiveBlockWithAPortalMeta,
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',
     description:

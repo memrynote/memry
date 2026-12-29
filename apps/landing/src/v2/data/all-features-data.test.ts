@@ -77,6 +77,7 @@ describe('all-features A-Z catalog invariants', () => {
       ['Use a custom icon', '/features/use-a-custom-icon'],
       ['Find text in the current note', '/features/find-text-in-the-current-note'],
       ['Mind map view', '/features/view-a-note-as-a-mind-map'],
+      ['Portals', '/features/reuse-a-live-block-with-a-portal'],
       [
         'Read a note at different levels of detail',
         '/features/read-a-note-at-different-levels-of-detail'

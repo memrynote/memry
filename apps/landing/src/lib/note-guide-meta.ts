@@ -25,3 +25,10 @@ export const viewANoteAsAMindMapMeta = {
     'See a desktop note’s headings and links as branches, jump back to a section, or keep the map as an editable canvas snapshot.',
   path: '/features/view-a-note-as-a-mind-map'
 }
+
+export const reuseALiveBlockWithAPortalMeta = {
+  title: 'Reuse a live block with a portal — memrynote desktop guide',
+  description:
+    'Insert a live block from another desktop note with a portal, then edit the same text in either place.',
+  path: '/features/reuse-a-live-block-with-a-portal'
+}
