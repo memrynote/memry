@@ -1,12 +1,12 @@
 import type { AllFeatureItem } from './all-features-data'
 
-export const DAILY_JOURNAL_GUIDE: AllFeatureItem = {
-  id: 'daily-journal',
-  title: 'Daily journal',
+export const JOURNAL_TEMPLATES_GUIDE: AllFeatureItem = {
+  id: 'journal-templates',
+  title: 'Journal templates',
   description:
-    'Write a daily journal entry in your vault and return to the saved Markdown page by date.',
+    'Choose a journal template by weekday and use a shared default for your other new entries.',
   pillar: 'journal',
-  guide: '/features/write-a-daily-journal-entry'
+  guide: '/features/choose-journal-templates-by-weekday'
 }
 
 export const MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE: AllFeatureItem = {

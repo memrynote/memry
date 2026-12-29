@@ -1,7 +1,7 @@
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import * as inboxFeatures from './inbox-features'
 import {
-  DAILY_JOURNAL_GUIDE,
+  JOURNAL_TEMPLATES_GUIDE,
   MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
   TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE
 } from './journal-guides'
@@ -294,7 +294,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   taskGuides.CUSTOMIZE_PROJECT_STATUSES_GUIDE,
 
   // D
-  DAILY_JOURNAL_GUIDE,
+  {
+    id: 'daily-journal',
+    title: 'Daily journal',
+    description:
+      'Write a daily journal entry in your vault and return to the saved Markdown page by date.',
+    pillar: 'journal',
+    guide: '/features/write-a-daily-journal-entry'
+  },
   {
     id: 'day-panel',
     title: 'Day panel',
@@ -470,13 +477,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // J
-  {
-    id: 'journal-templates',
-    title: 'Journal templates',
-    description:
-      'Start every morning page with your own reusable prompts and structured Markdown blocks.',
-    pillar: 'journal'
-  },
+  JOURNAL_TEMPLATES_GUIDE,
 
   // K
   {
