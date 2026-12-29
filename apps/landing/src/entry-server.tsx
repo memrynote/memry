@@ -42,6 +42,7 @@ import { OrganizeNotesInNestedFoldersPage } from '@/pages/OrganizeNotesInNestedF
 import { LinkTwoNotesPage } from '@/pages/LinkTwoNotes'
 import { LinkToASpecificHeadingPage } from '@/pages/LinkToASpecificHeading'
 import { GiveANoteAnAliasPage } from '@/pages/GiveANoteAnAlias'
+import { FindNotesThatLinkToThisNotePage } from '@/pages/FindNotesThatLinkToThisNote'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { JournalFeaturePage } from '@/pages/Journal'
@@ -159,6 +160,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/link-two-notes': () => <LinkTwoNotesPage />,
   '/features/link-to-a-specific-heading': () => <LinkToASpecificHeadingPage />,
   '/features/give-a-note-an-alias': () => <GiveANoteAnAliasPage />,
+  '/features/find-notes-that-link-to-this-note': () => <FindNotesThatLinkToThisNotePage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/journal': () => <JournalFeaturePage />,

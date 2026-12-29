@@ -250,6 +250,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/GiveANoteAnAlias'), 'GiveANoteAnAliasPage')
   },
   {
+    path: '/features/find-notes-that-link-to-this-note',
+    Component: lazyPage(
+      () => import('@/pages/FindNotesThatLinkToThisNote'),
+      'FindNotesThatLinkToThisNotePage'
+    )
+  },
+  {
     path: '/testimonials',
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },
