@@ -1,4 +1,5 @@
 import { lazyPage } from './lazy-page'
+import { searchGuideMeta } from './search-guide-meta'
 
 export const searchGuideRoutes = [
   {
@@ -32,5 +33,9 @@ export const searchGuideRoutes = [
   {
     path: '/features/search-by-meaning',
     Component: lazyPage(() => import('@/pages/SearchByMeaning'), 'SearchByMeaningPage')
+  },
+  {
+    path: searchGuideMeta.discoverRelatedNotes.path,
+    Component: lazyPage(() => import('@/pages/DiscoverRelatedNotes'), 'DiscoverRelatedNotesPage')
   }
 ]

@@ -706,9 +706,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'semantic-connections',
     title: 'Semantic connections',
     description:
-      'Local embeddings surface past notes and journal entries related to what you’re writing now.',
+      'Discover related notes on desktop from the local similarity index, even when no link connects them.',
     pillar: 'agent',
-    tag: 'On-device'
+    tag: 'On-device',
+    guide: '/features/discover-related-notes'
   },
   SET_A_DEFAULT_TEMPLATE_FOR_A_FOLDER_GUIDE,
   taskGuides.SET_A_REMINDER_ON_A_NOTE_GUIDE,
