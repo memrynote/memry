@@ -1,5 +1,13 @@
 import type { AllFeatureItem } from './all-features-data'
 
+export const DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE = {
+  id: 'download-additional-ocr-languages',
+  title: 'Download additional OCR languages',
+  description: 'Add a text recognition language to search scanned PDFs and images on desktop.',
+  pillar: 'workspace',
+  guide: '/features/download-additional-ocr-languages'
+} satisfies AllFeatureItem
+
 export const NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE = {
   id: 'narrow-search-results-with-filters',
   title: 'Narrow search results with filters',

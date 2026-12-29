@@ -1,5 +1,4 @@
 import { Archive, FileText, Image } from 'lucide-react'
-import './notion-import-illustration.css'
 
 const archiveFiles = [
   { name: 'Maya-Harbor-HTML-fixture.zip', icon: Archive },
