@@ -1,0 +1,110 @@
+.selected-text-ai-illustration {
+  --edit-paper: #fff;
+  --edit-side: #f7f6f3;
+  --edit-ink: #37352f;
+  --edit-soft: #5a574e;
+  --edit-line: #d9d5ca;
+  --edit-accent: #873d16;
+  --edit-wash: #fae9db;
+  --edit-add: #e5f2e2;
+  --edit-add-ink: #254e26;
+  --edit-remove: #fbe4de;
+  --edit-remove-ink: #7e2923;
+  margin-block: 1.5rem;
+  color: var(--edit-ink);
+  font:
+    0.9rem/1.5 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+
+[data-v2-theme='dark'] .selected-text-ai-illustration {
+  --edit-paper: #20201e;
+  --edit-side: #282624;
+  --edit-ink: #f1ede6;
+  --edit-soft: #cbc4b8;
+  --edit-line: #514b43;
+  --edit-accent: #ffc396;
+  --edit-wash: #493225;
+  --edit-add: #293f2b;
+  --edit-add-ink: #c6e9c3;
+  --edit-remove: #542d2b;
+  --edit-remove-ink: #ffcec6;
+}
+
+.selected-text-ai-illustration figcaption,
+.selected-text-ai-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.7rem;
+}
+
+.selected-text-ai-illustration figcaption {
+  margin-block-end: 0.5rem;
+  color: var(--v2-ink);
+}
+
+.selected-text-ai-illustration figcaption strong,
+.selected-text-ai-illustration mark {
+  background: var(--edit-wash);
+  color: var(--edit-accent);
+}
+
+.selected-text-ai-illustration figcaption strong {
+  border-radius: 0.3rem;
+  padding: 0.18rem 0.48rem;
+  font-size: 0.75rem;
+}
+
+.selected-text-ai-window {
+  overflow: hidden;
+  border: 1px solid var(--edit-line);
+  border-radius: 0.75rem;
+  background: var(--edit-paper);
+}
+
+.selected-text-ai-bar {
+  padding: 0.5rem 0.75rem;
+  border-block-end: 1px solid var(--edit-line);
+  background: var(--edit-side);
+  color: var(--edit-soft);
+  font-size: 0.775rem;
+}
+
+.selected-text-ai-note {
+  display: grid;
+  justify-items: start;
+  gap: 0.65rem;
+  max-inline-size: 34rem;
+  margin-inline: auto;
+  padding: clamp(0.8rem, 3vw, 1.5rem);
+}
+
+.selected-text-ai-note > strong {
+  font-size: 1.15rem;
+}
+
+.selected-text-ai-controls {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--edit-line);
+  border-radius: 0.35rem;
+  background: var(--edit-side);
+  font-size: 0.8rem;
+}
+
+.selected-text-ai-controls mark {
+  padding-inline: 0.28rem;
+  border-radius: 0.2rem;
+  font-weight: 650;
+}
+
+.selected-text-ai-note del {
+  background: var(--edit-remove);
+  color: var(--edit-remove-ink);
+}
+
+.selected-text-ai-note ins {
+  background: var(--edit-add);
+  color: var(--edit-add-ink);
+}
