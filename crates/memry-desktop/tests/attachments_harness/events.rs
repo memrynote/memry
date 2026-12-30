@@ -188,7 +188,7 @@ async fn a_file_over_the_size_cap_tells_its_note_and_file() {
 /// says `sync.fileTooLarge` (`sync-context.tsx:409`), and the row stays queued.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_file_over_the_plan_is_told_on_its_first_failure() {
-    let mut server = Server::start();
+    let mut server = Server::launch("scripts/serve.ts");
     server.file_limit(MIB as u64);
     let a = Device::new(&server, 0);
     a.write(REL, &content(2 * MIB, 5));

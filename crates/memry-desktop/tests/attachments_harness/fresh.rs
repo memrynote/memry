@@ -17,11 +17,10 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use memry_core::api::auth::{AuthSession, DeviceDescriptor};
+use memry_core::api::auth::AuthSession;
 use memry_core::api::vault::Vault;
 use memry_core::crdt::body_edit::BlockEdit;
 use memry_core::domain::notes;
-use memry_core::protocol::auth::DevicePlatform;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::sync::attachments::store::files;
 use memry_core::sync::engine::PassReport;
@@ -212,24 +211,8 @@ fn session(server: &Server, at: usize, store: &Arc<dyn SecureStore>) -> Arc<Auth
     store
         .set(SecureStoreKey::MasterKey, MASTER_KEY.to_vec())
         .unwrap();
-    let descriptor = DeviceDescriptor {
-        name: format!("harness-{at}"),
-        platform: DevicePlatform::Macos,
-        form_factor: None,
-        os_version: None,
-        app_version: "1.0.0".into(),
-        vault_id: None,
-    };
     let transport = app_transport(&["127.0.0.1".to_owned()], Arc::new(NoPins));
-    let session = AuthSession::new(
-        transport,
-        store.clone(),
-        server.url.clone(),
-        "desktop".into(),
-        descriptor,
-        None,
-    );
-    Arc::new(session.unwrap())
+    super::protocol_session(server, at, transport, store)
 }
 
 /// A makes `NOTE` a PDF note in `FOLDER` whose file holds `bytes`, as Electron pushes one, and

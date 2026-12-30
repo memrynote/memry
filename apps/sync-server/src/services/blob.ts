@@ -73,6 +73,9 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 const classifyPutError = (err: unknown): AppError => {
   if (err instanceof AppError) return err
+  if (err instanceof Error && 'code' in err && (err.code === 'ENOSPC' || err.code === 'EDQUOT')) {
+    return new AppError(ErrorCodes.STORAGE_UPLOAD_FAILED, 'Free space on the server and retry', 507)
+  }
   const msg = err instanceof Error ? err.message : String(err)
   if (/quota|limit|exceeded/i.test(msg)) {
     return new AppError(ErrorCodes.STORAGE_QUOTA_EXCEEDED, `Storage quota exceeded: ${msg}`, 413)
@@ -121,7 +124,8 @@ export const putBlob = async (
       const delayMs = PUT_RETRY_DELAYS_MS[attempt]
       // Only transient failures are worth retrying; quota and permission
       // rejections are terminal and would just burn budget.
-      const isTransient = appError.code === ErrorCodes.STORAGE_UPLOAD_FAILED
+      const isTransient =
+        appError.code === ErrorCodes.STORAGE_UPLOAD_FAILED && appError.statusCode === 500
       if (!canRetry || !isTransient || delayMs === undefined) {
         throw appError
       }

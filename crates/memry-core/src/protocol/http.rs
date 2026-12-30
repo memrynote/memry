@@ -182,6 +182,7 @@ pub trait TokenProvider: Send + Sync {
 }
 
 /// The client. One per server, shared by every caller.
+#[derive(Clone)]
 pub struct HttpClient {
     transport: Arc<dyn Transport>,
     base_url: String,
@@ -189,7 +190,7 @@ pub struct HttpClient {
     tokens: Option<Arc<dyn TokenProvider>>,
     sleeper: Arc<dyn Sleeper>,
     observer: Option<Arc<dyn RequestObserver>>,
-    redact_parse_errors: bool,
+    pub(crate) private_wire: bool,
 }
 
 impl HttpClient {
@@ -201,7 +202,7 @@ impl HttpClient {
             tokens: None,
             sleeper: Arc::new(TokioSleeper),
             observer: None,
-            redact_parse_errors: false,
+            private_wire: false,
         }
     }
 
@@ -210,8 +211,9 @@ impl HttpClient {
         self
     }
 
-    pub(crate) fn with_redacted_parse_errors(mut self) -> Self {
-        self.redact_parse_errors = true;
+    /// Private wire rules are independent of the hostname. The session owns origin verification.
+    pub fn with_private_wire(mut self) -> Self {
+        self.private_wire = true;
         self
     }
 
@@ -225,13 +227,8 @@ impl HttpClient {
     /// holds the derived client is counted, not the whole session.
     pub fn observed(&self, observer: Arc<dyn RequestObserver>) -> HttpClient {
         HttpClient {
-            transport: Arc::clone(&self.transport),
-            base_url: self.base_url.clone(),
-            identity: self.identity.clone(),
-            tokens: self.tokens.clone(),
-            sleeper: Arc::clone(&self.sleeper),
             observer: Some(observer),
-            redact_parse_errors: self.redact_parse_errors,
+            ..self.clone()
         }
     }
 
@@ -375,7 +372,7 @@ impl HttpClient {
         let response = self.send(request).await?;
         serde_json::from_slice(&response.body).map_err(|e| ApiError::MalformedResponse {
             path,
-            what: if self.redact_parse_errors {
+            what: if self.private_wire {
                 "private server returned an invalid response".into()
             } else {
                 e.to_string()
@@ -390,6 +387,13 @@ impl HttpClient {
         request: &ApiRequest,
         body: Option<&dyn RequestBody>,
     ) -> Result<(HttpRequest, Option<String>), ApiError> {
+        if self.private_wire && !request.path.starts_with('/') {
+            return Err(ApiError::Transport {
+                source: TransportError::Tls {
+                    what: "private sync requires a relative path".into(),
+                },
+            });
+        }
         let mut headers = HashMap::new();
         // Chapter 00 §0.6: JSON both ways on every request.
         headers.insert("content-type".to_string(), "application/json".to_string());
@@ -419,8 +423,7 @@ impl HttpClient {
 
         let wire = HttpRequest {
             method: request.method.clone(),
-            // A presigned R2 url (§14.6) is already absolute; prefixing it with
-            // the Worker's base would send it nowhere.
+            // Only Cloud accepts absolute, presigned R2 URLs (§14.6).
             url: if request.path.starts_with("https://") || request.path.starts_with("http://") {
                 request.path.clone()
             } else {

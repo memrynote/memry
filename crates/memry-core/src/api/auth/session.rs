@@ -14,17 +14,25 @@ impl AuthSession {
         sign_out_marker: Option<String>,
         private_scope: Option<Arc<PrivateScope>>,
     ) -> Self {
-        let client = || {
-            let http = HttpClient::new(transport.clone(), base_url, identity.clone());
-            if private_scope.is_some() {
-                http.with_redacted_parse_errors()
-            } else {
-                http
-            }
-        };
+        let mut client = HttpClient::new(transport, base_url, identity);
+        if private_scope.is_some() {
+            client = client.with_private_wire();
+        }
+        let mut session = Self::from_client(client, store, device, sign_out_marker);
+        session.private_scope = private_scope;
+        session
+    }
+
+    /// Wrap an unauthenticated protocol client with the device's token manager.
+    pub fn from_client(
+        client: HttpClient,
+        store: Arc<dyn SecureStore>,
+        device: DeviceDescriptor,
+        sign_out_marker: Option<String>,
+    ) -> Self {
         // A refresh client's 401 cannot re-enter refresh.
-        let tokens = Arc::new(TokenManager::new(store.clone(), Arc::new(client())));
-        let http = Arc::new(client().with_tokens(tokens.clone()));
+        let tokens = Arc::new(TokenManager::new(store.clone(), Arc::new(client.clone())));
+        let http = Arc::new(client.with_tokens(tokens.clone()));
         Self {
             http,
             tokens,
@@ -33,7 +41,7 @@ impl AuthSession {
             state: Mutex::new(AuthState::SignedOut),
             pending: Mutex::new(PendingSignIn::default()),
             sign_out_marker: SignOutMarker::new(sign_out_marker),
-            private_scope,
+            private_scope: None,
             manifest_not_found: NotFoundMemory::default(),
         }
     }

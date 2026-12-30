@@ -33,7 +33,6 @@ type Runtime = Pick<Bindings, 'DB' | 'STORAGE' | 'JWT_PUBLIC_KEY'> & {
 }
 
 // Match Hono's registered method and pattern, never a raw URL prefix.
-// Attachment uploads and sockets stay closed until their hosts land.
 const allowed = new Set([
   'GET /auth/instance',
   'GET /auth/access',
@@ -80,7 +79,21 @@ const allowed = new Set([
   'POST /sync/crdt/snapshot',
   'POST /sync/crdt/snapshot/batch',
   'POST /sync/crdt/snapshots/batch',
-  'GET /sync/crdt/snapshot/:noteId'
+  'GET /sync/crdt/snapshot/:noteId',
+  'POST /sync/attachments/upload/initiate',
+  'PUT /sync/attachments/upload/:session_id/chunk/:chunk_index',
+  'POST /sync/attachments/upload/:session_id/complete',
+  'GET /sync/attachments/upload/:session_id',
+  'DELETE /sync/attachments/upload/:session_id',
+  'POST /sync/attachments/dereference',
+  'POST /sync/attachments/holds',
+  'POST /sync/attachments/holds/release',
+  'POST /sync/attachments/presign-batch',
+  'HEAD /sync/attachments/chunks/:chunk_hash',
+  'GET /sync/attachments/chunks/:chunk_hash',
+  'GET /sync/attachments/:attachment_id/manifest',
+  'POST /sync/attachments/manifests/batch',
+  'PUT /sync/attachments/:attachment_id/manifest'
 ])
 
 async function compareSecrets(left: string, right: string) {

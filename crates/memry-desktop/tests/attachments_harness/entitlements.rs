@@ -38,7 +38,7 @@ fn plan(server: &mut Server, name: &str) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn plus_counts_plaintext_and_the_worker_decides_without_a_cached_limit() {
-    let mut server = Server::start();
+    let mut server = Server::launch("scripts/serve.ts");
     let (a, b) = (Device::new(&server, 0), Device::new(&server, 1));
     plan(&mut server, "plus");
     let plain = content(6 * MIB, 81);
@@ -84,7 +84,7 @@ async fn plus_counts_plaintext_and_the_worker_decides_without_a_cached_limit() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn inactive_free_plan_refuses_initiate_without_charging() {
-    let mut server = Server::start();
+    let mut server = Server::launch("scripts/serve.ts");
     let a = Device::new(&server, 0);
     let transfer = a.transfer().await;
     plan(&mut server, "free");
@@ -109,7 +109,7 @@ async fn inactive_free_plan_refuses_initiate_without_charging() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn only_the_sync_mount_accepts_a_legacy_initiate_without_encrypted_size() {
-    let server = Server::start();
+    let server = Server::launch("scripts/serve.ts");
     let a = Device::new(&server, 0);
     let http = a.session.http();
     let request = |path: &str| {

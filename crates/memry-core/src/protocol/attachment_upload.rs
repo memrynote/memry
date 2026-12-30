@@ -175,21 +175,23 @@ pub struct UploadStatus {
     pub expires_at: i64,
 }
 
-/// Opens an upload session (§14.5).
-///
-/// The chunk hashes go up front because the client finishes encrypting
-/// **before** initiating, so it knows them; a deployment that presigns answers
-/// with one PUT url per chunk and the bytes go direct to R2. It takes the
-/// manifest entries rather than the frames, so a streamed upload can initiate
-/// without holding every frame (#3535).
-///
-/// `retry` is the caller's: a note attach tries once and leaves the rest to
-/// the sync pass, so an offline phone inserts the picture at once (#5510).
-pub async fn initiate(
+pub enum UploadSource<'a> {
+    Resumable(&'a str),
+    Queued(&'a str),
+}
+
+impl<'a> From<&'a str> for UploadSource<'a> {
+    fn from(filename: &'a str) -> Self {
+        Self::Resumable(filename)
+    }
+}
+
+/// Queued retries start with fresh ciphertext. Streamed uploads resume their session instead.
+pub async fn initiate<'a>(
     client: &HttpClient,
     vault_id: &str,
     attachment_id: &str,
-    filename: &str,
+    source: impl Into<UploadSource<'a>>,
     plaintext_len: u64,
     chunks: &[AttachmentChunkRef],
     retry: RetryPolicy,
@@ -201,9 +203,8 @@ pub async fn initiate(
         filename: &'a str,
         total_size: u64,
         chunk_count: usize,
-        /// Sent explicitly rather than left to the server's derivation, so the
-        /// figure quota is reserved against is the one this client computed
-        /// (§14.8).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        replace_pending: Option<bool>,
         encrypted_size: u64,
         chunk_hashes: Vec<String>,
     }
@@ -215,6 +216,10 @@ pub async fn initiate(
         chunk_urls: Option<std::collections::HashMap<String, String>>,
     }
 
+    let (name, queued) = match source.into() {
+        UploadSource::Resumable(name) => (name, false),
+        UploadSource::Queued(name) => (name, true),
+    };
     let wire: Wire = client
         .send_json(
             ApiRequest::post("/sync/attachments/upload/initiate")
@@ -222,7 +227,12 @@ pub async fn initiate(
                 .header(VAULT_ID_HEADER, vault_id)
                 .json(&Body {
                     attachment_id,
-                    filename,
+                    filename: if client.private_wire {
+                        "attachment"
+                    } else {
+                        name
+                    },
+                    replace_pending: (client.private_wire && queued).then_some(true),
                     total_size: plaintext_len.max(1),
                     chunk_count: chunks.len(),
                     encrypted_size: chunks

@@ -4,6 +4,8 @@
 
 use std::io::Write as _;
 
+use crate::api::errors::ApiError;
+
 #[allow(unused_imports)]
 use super::*;
 
@@ -47,6 +49,11 @@ impl VaultSync {
             .upload_queued(&attachment_id, RetryPolicy::never())
             .await
         {
+            // A private inline commit closes its session. Retrying a lost 200
+            // then returns 404, not proof that the server refused the file.
+            Err(SyncError::Api {
+                source: ApiError::Status { status: 404, .. },
+            }) if self.session.http().private_wire => Ok(attachment_id),
             Err(error) if is_refused(&error) => {
                 self.discard_queued(&attachment_id).await?;
                 Err(error)
@@ -127,6 +134,25 @@ pub(super) struct UploadedBlob {
 }
 
 impl UploadedBlob {
+    pub(super) fn from_manifest(
+        manifest: protocol::attachment_manifest::AttachmentManifest,
+        remote_size: u64,
+    ) -> Result<Self, SyncError> {
+        let json = protocol::attachment_manifest::manifest_json(&manifest).map_err(|error| {
+            SyncError::AttachmentCorrupt {
+                what: error.to_string(),
+            }
+        })?;
+        Ok(Self {
+            local_path: manifest.id.clone(),
+            attachment_id: manifest.id,
+            filename: manifest.filename,
+            mime_type: manifest.mime_type,
+            manifest_text: String::from_utf8_lossy(&json).into_owned(),
+            remote_size: remote_size as i64,
+        })
+    }
+
     /// The manifest and the bytes' place under `images/`, so a placeholder
     /// reads the row and the bytes need no download.
     pub(super) fn cache(&self, conn: &rusqlite::Connection, now: i64) -> Result<(), StorageError> {
@@ -179,11 +205,12 @@ impl VaultSync {
         )
         .map_err(attachment_error)?;
 
+        let http = self.session.http();
         let session = attachment_upload::initiate(
-            &self.session.http(),
+            &http,
             &self.vault_id,
             &attachment_id,
-            filename,
+            attachment_upload::UploadSource::Queued(filename),
             bytes.len() as u64,
             &chunks
                 .iter()
@@ -216,15 +243,6 @@ impl VaultSync {
             }
         };
 
-        attachment_upload::complete(
-            &self.session.http(),
-            &self.vault_id,
-            &session.session_id,
-            &direct,
-        )
-        .await
-        .map_err(attachment_error)?;
-
         let manifest = attachment_upload::build_manifest(
             &attachment_id,
             filename,
@@ -248,33 +266,26 @@ impl VaultSync {
         .map_err(|error| SyncError::AttachmentCorrupt {
             what: error.to_string(),
         })?;
-        attachment_upload::put_manifest(
-            &self.session.http(),
-            &self.vault_id,
-            &attachment_id,
-            &envelope,
-        )
-        .await
-        .map_err(attachment_error)?;
+        if http.private_wire {
+            protocol::attachment_stream::complete_with_manifest(
+                &http,
+                &self.vault_id,
+                &session.session_id,
+                &envelope,
+                &direct,
+            )
+            .await
+            .map_err(attachment_error)?;
+        } else {
+            attachment_upload::complete(&http, &self.vault_id, &session.session_id, &direct)
+                .await
+                .map_err(attachment_error)?;
+            attachment_upload::put_manifest(&http, &self.vault_id, &attachment_id, &envelope)
+                .await
+                .map_err(attachment_error)?;
+        }
 
-        let manifest_json =
-            protocol::attachment_manifest::manifest_json(&manifest).map_err(|error| {
-                SyncError::AttachmentCorrupt {
-                    what: error.to_string(),
-                }
-            })?;
-        let manifest_text = String::from_utf8_lossy(&manifest_json).into_owned();
-        let remote_size = attachment_upload::encrypted_size(&chunks) as i64;
-
-        Ok(UploadedBlob {
-            // `write_bytes`'s name for the file, which the caller owns.
-            local_path: attachment_id.clone(),
-            attachment_id,
-            filename: filename.to_owned(),
-            mime_type: mime_type.to_owned(),
-            manifest_text,
-            remote_size,
-        })
+        UploadedBlob::from_manifest(manifest, attachment_upload::encrypted_size(&chunks))
     }
 
     /// Every chunk up, by whichever transfer path the session offered.

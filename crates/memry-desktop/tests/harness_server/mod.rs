@@ -23,13 +23,22 @@ pub struct Server {
 
 impl Server {
     pub fn start() -> Self {
-        Self::launch("scripts/serve.ts")
+        match std::env::var("MEMRY_ATTACHMENT_TARGET").as_deref() {
+            Ok("standalone") => Self::launch("scripts/serve-attachments.ts"),
+            Ok("worker") | Err(std::env::VarError::NotPresent) => Self::launch("scripts/serve.ts"),
+            _ => panic!("expected MEMRY_ATTACHMENT_TARGET=worker or standalone"),
+        }
     }
 
     pub(super) fn launch(script: &str) -> Self {
+        Self::launch_with(script, &[])
+    }
+
+    pub(super) fn launch_with(script: &str, args: &[&str]) -> Self {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/sync-harness");
         let mut child = Command::new("node")
             .args(["--import", "tsx", script])
+            .args(args)
             .current_dir(&dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -63,6 +72,12 @@ impl Server {
             boot,
             replies,
         }
+    }
+
+    #[allow(dead_code)] // Only attachment recovery interrupts a running server.
+    pub(super) fn crash(&mut self) {
+        self.child.kill().expect("interrupt the server");
+        self.child.wait().expect("server exited");
     }
 
     /// Runs the Worker's cron, which sheds every tombstone to a marker (§5.12.3, retention 0 days
