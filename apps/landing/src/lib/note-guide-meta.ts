@@ -85,6 +85,12 @@ export const noteGuideMeta = {
       'Use Scan text on iPhone or iPad to insert words from paper as editable text, without attaching a PDF.',
     path: '/features/capture-editable-text-with-lens'
   },
+  turnCsvRowsIntoNotes: {
+    title: 'Turn CSV rows into notes — memrynote desktop guide',
+    description:
+      'Import a spreadsheet CSV on desktop, check which column names the notes, and find the other values as note properties.',
+    path: '/features/turn-csv-rows-into-notes'
+  },
   addACoverImage: {
     title: 'Add a cover image — memrynote desktop guide',
     description:
