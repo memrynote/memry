@@ -27,6 +27,13 @@ export const workspaceGuideRoutes = [
     Component: lazyPage(() => import('@/pages/ManageAndPinTabs'), 'ManageAndPinTabsPage')
   },
   {
+    path: '/features/navigate-with-keyboard-hints',
+    Component: lazyPage(
+      () => import('@/pages/NavigateWithKeyboardHints'),
+      'NavigateWithKeyboardHintsPage'
+    )
+  },
+  {
     path: '/features/work-in-split-panes',
     Component: lazyPage(() => import('@/pages/WorkInSplitPanes'), 'WorkInSplitPanesPage')
   },
