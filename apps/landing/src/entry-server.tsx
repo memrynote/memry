@@ -19,6 +19,7 @@ import { CreateNotePage } from '@/pages/CreateNote'
 import { TurnCsvRowsIntoNotesPage } from '@/pages/TurnCsvRowsIntoNotes'
 import { SearchInsidePdfsAndImagesPage } from '@/pages/SearchInsidePdfsAndImages'
 import { SearchTheFullTextOfYourVaultPage } from '@/pages/SearchTheFullTextOfYourVault'
+import { ConnectACloudAiProviderPage } from '@/pages/ConnectACloudAiProvider'
 import { NarrowSearchResultsWithFiltersPage } from '@/pages/NarrowSearchResultsWithFilters'
 import { DownloadAdditionalOcrLanguagesPage } from '@/pages/DownloadAdditionalOcrLanguages'
 import { SearchByMeaningPage } from '@/pages/SearchByMeaning'
@@ -221,6 +222,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/search-by-meaning': () => <SearchByMeaningPage />,
   '/features/discover-related-notes': () => <DiscoverRelatedNotesPage />,
   '/features/use-an-agent-from-your-terminal': () => <UseAnAgentFromYourTerminalPage />,
+  '/features/connect-a-cloud-ai-provider': () => <ConnectACloudAiProviderPage />,
   '/features/insert-blocks-with-slash-commands': () => <SlashCommandsPage />,
   '/features/format-text-with-markdown-shortcuts': () => <MarkdownShortcutsPage />,
   '/features/add-a-code-block': () => <CodeBlockPage />,
