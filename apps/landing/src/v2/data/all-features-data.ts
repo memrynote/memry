@@ -455,7 +455,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   IMPORT_FROM_RAINDROP_GUIDE,
   IMPORT_FROM_ROAM_RESEARCH_GUIDE,
   taskGuides.IMPORT_TASKS_FROM_TICKTICK_GUIDE,
-  importGuides.IMPORTERS_FEATURE,
+  ...importGuides.IMPORTER_FEATURES,
   inboxFeatures.INBOX_TRIAGE,
   {
     id: 'inline-ai-menu',

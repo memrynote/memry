@@ -125,6 +125,7 @@ import { ImportFromRaindropPage } from '@/pages/ImportFromRaindrop'
 import { AddDailyReadwiseHighlightsToYourJournalPage } from '@/pages/AddDailyReadwiseHighlightsToYourJournal'
 import { ImportFromAppleJournalPage } from '@/pages/ImportFromAppleJournal'
 import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAndKanbanViews'
+import { ImportTasksFromTodoistPage } from '@/pages/ImportTasksFromTodoist'
 import { TasksFeaturePage } from '@/pages/Tasks'
 import { CreateTaskWithQuickAddPage } from '@/pages/CreateTaskWithQuickAdd'
 import { ReviewChangesToATaskPage } from '@/pages/ReviewChangesToATask'
@@ -379,6 +380,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   ),
   '/features/import-from-apple-journal': () => <ImportFromAppleJournalPage />,
   '/features/switch-between-list-and-kanban-views': () => <SwitchBetweenListAndKanbanViewsPage />,
+  '/features/import-tasks-from-todoist': () => <ImportTasksFromTodoistPage />,
   '/features/tasks': () => <TasksFeaturePage />,
   '/features/create-a-task-with-quick-add': () => <CreateTaskWithQuickAddPage />,
   '/features/review-changes-to-a-task': () => <ReviewChangesToATaskPage />,
