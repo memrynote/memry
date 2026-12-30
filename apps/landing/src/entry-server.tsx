@@ -65,7 +65,9 @@ import { CreateFolderViewPage } from '@/pages/CreateFolderView'
 import { CreateLocalMarkdownVaultPage } from '@/pages/CreateLocalMarkdownVault'
 import { BookmarkFrequentlyUsedItemsPage } from '@/pages/BookmarkFrequentlyUsedItems'
 import { ManageAndPinTabsPage } from '@/pages/ManageAndPinTabs'
+import { WorkInSplitPanesPage } from '@/pages/WorkInSplitPanes'
 import { RunACommandFromThePalettePage } from '@/pages/RunACommandFromThePalette'
+import { CustomizeKeyboardShortcutsPage } from '@/pages/CustomizeKeyboardShortcuts'
 import { CustomizeYourHomeDashboardPage } from '@/pages/CustomizeYourHomeDashboard'
 import { OpenAnExistingFolderAsAVaultPage } from '@/pages/OpenAnExistingFolderAsAVault'
 import { GroupNotesByPropertyPage } from '@/pages/GroupNotesByProperty'
@@ -82,6 +84,7 @@ import { InboxFeaturePage } from '@/pages/Inbox'
 import { ArchiveACapturePage } from '@/pages/ArchiveACapture'
 import { CaptureIdeaInInboxPage } from '@/pages/CaptureIdeaInInbox'
 import { RecordAVoiceMemoPage } from '@/pages/RecordAVoiceMemo'
+import { TranscribeVoiceMemosOnYourDevicePage } from '@/pages/TranscribeVoiceMemosOnYourDevice'
 import { ClipWebPageGuide } from '@/pages/ClipWebPage'
 import { SaveASocialPostPage } from '@/pages/SaveASocialPost'
 import { TakeAQuickNoteOverAnotherAppPage } from '@/pages/TakeAQuickNoteOverAnotherApp'
@@ -280,7 +283,9 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/customize-your-home-dashboard': () => <CustomizeYourHomeDashboardPage />,
   '/features/bookmark-frequently-used-items': () => <BookmarkFrequentlyUsedItemsPage />,
   '/features/manage-and-pin-tabs': () => <ManageAndPinTabsPage />,
+  '/features/work-in-split-panes': () => <WorkInSplitPanesPage />,
   '/features/run-a-command-from-the-palette': () => <RunACommandFromThePalettePage />,
+  '/features/customize-keyboard-shortcuts': () => <CustomizeKeyboardShortcutsPage />,
   '/features/open-an-existing-folder-as-a-vault': () => <OpenAnExistingFolderAsAVaultPage />,
   '/features/group-notes-by-property': () => <GroupNotesByPropertyPage />,
   '/features/filter-notes-and-save-a-view': () => <FilterNotesAndSaveAViewPage />,
@@ -295,6 +300,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/archive-a-capture': () => <ArchiveACapturePage />,
   '/features/capture-an-idea-in-the-inbox': () => <CaptureIdeaInInboxPage />,
   '/features/record-a-voice-memo': () => <RecordAVoiceMemoPage />,
+  '/features/transcribe-voice-memos-on-your-device': () => <TranscribeVoiceMemosOnYourDevicePage />,
   '/features/clip-a-web-page-from-your-browser': () => <ClipWebPageGuide />,
   '/features/save-a-social-post': () => <SaveASocialPostPage />,
   '/features/take-a-quick-note-over-another-app': () => <TakeAQuickNoteOverAnotherAppPage />,
