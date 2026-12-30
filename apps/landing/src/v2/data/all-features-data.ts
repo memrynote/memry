@@ -272,7 +272,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   calendarGuides.CONNECT_A_CALDAV_ACCOUNT_GUIDE,
   searchGuides.CONNECT_A_CLOUD_AI_PROVIDER_GUIDE,
-  canvasGuides.CONNECT_CARDS_ON_A_CANVAS_GUIDE,
+  ...taskGuides.withObsidianCheckboxGuide(canvasGuides.CONNECT_CARDS_ON_A_CANVAS_GUIDE),
   calendarGuides.CREATE_A_CALENDAR_EVENT_GUIDE,
   {
     id: 'create-a-note',

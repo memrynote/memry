@@ -142,6 +142,7 @@ import { TurnAMindMapIntoACanvasPage } from '@/pages/TurnAMindMapIntoACanvas'
 import { UseTheShapeLibraryPage } from '@/pages/UseTheShapeLibrary'
 import { LinkATaskToACanvasPage } from '@/pages/LinkATaskToACanvas'
 import { LinkTaskToNotePage } from '@/pages/LinkTaskToNote'
+import { ConvertObsidianCheckboxesToTasksPage } from '@/pages/ConvertObsidianCheckboxesToTasks'
 import { CreateATaskInsideANotePage } from '@/pages/CreateATaskInsideANote'
 import { BreakATaskIntoSubtasksPage } from '@/pages/BreakATaskIntoSubtasks'
 import { BuildAndSaveATaskFilterPage } from '@/pages/BuildAndSaveATaskFilter'
@@ -265,6 +266,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/draw-on-a-whiteboard-inside-a-note': () => <NoteWhiteboardPage />,
   '/features/embed-a-view-in-a-note': () => <EmbedViewInNotePage />,
   '/features/chart-a-property-over-time': () => <ChartAPropertyOverTimePage />,
+  '/features/convert-obsidian-checkboxes-to-tasks': () => <ConvertObsidianCheckboxesToTasksPage />,
   '/features/create-a-note': () => <CreateNotePage />,
   '/features/import-from-notion': () => <ImportFromNotionPage />,
   '/features/import-from-bear': () => <ImportFromBearPage />,
