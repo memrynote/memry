@@ -119,6 +119,7 @@ import { TrackHabitsWithJournalPropertiesPage } from '@/pages/TrackHabitsWithJou
 import { RevisitEntriesFromPreviousYearsPage } from '@/pages/RevisitEntriesFromPreviousYears'
 import { MoveABlockToAnotherJournalDayPage } from '@/pages/MoveABlockToAnotherJournalDay'
 import { AddDailyReadwiseHighlightsToYourJournalPage } from '@/pages/AddDailyReadwiseHighlightsToYourJournal'
+import { ImportFromAppleJournalPage } from '@/pages/ImportFromAppleJournal'
 import { SwitchBetweenListAndKanbanViewsPage } from '@/pages/SwitchBetweenListAndKanbanViews'
 import { ImportTasksFromTodoistPage } from '@/pages/ImportTasksFromTodoist'
 import { TasksFeaturePage } from '@/pages/Tasks'
@@ -366,6 +367,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/add-daily-readwise-highlights-to-your-journal': () => (
     <AddDailyReadwiseHighlightsToYourJournalPage />
   ),
+  '/features/import-from-apple-journal': () => <ImportFromAppleJournalPage />,
   '/features/switch-between-list-and-kanban-views': () => <SwitchBetweenListAndKanbanViewsPage />,
   '/features/import-tasks-from-todoist': () => <ImportTasksFromTodoistPage />,
   '/features/tasks': () => <TasksFeaturePage />,

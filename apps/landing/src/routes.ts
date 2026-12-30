@@ -9,6 +9,7 @@ import { externalMcpGuideRoute } from '@/lib/external-mcp-guide-route'
 import { linkNewDeviceGuideRoute } from '@/lib/link-new-device-guide-route'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { iphoneActionButtonGuideRoute } from '@/lib/iphone-action-button-guide-route'
+import { todoistImportGuideRoute } from '@/lib/todoist-import-guide-route'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { keyboardShortcutsGuideRoute } from '@/lib/keyboard-shortcuts-guide-route'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
@@ -496,12 +497,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   },
   ...journalGuideRoutes,
   {
-    path: '/features/import-tasks-from-todoist',
+    path: '/features/import-from-apple-journal',
     Component: lazyPage(
-      () => import('@/pages/ImportTasksFromTodoist'),
-      'ImportTasksFromTodoistPage'
+      () => import('@/pages/ImportFromAppleJournal'),
+      'ImportFromAppleJournalPage'
     )
   },
+  todoistImportGuideRoute,
   {
     path: '/features/tasks',
     Component: lazyPage(() => import('@/pages/Tasks'), 'TasksFeaturePage')

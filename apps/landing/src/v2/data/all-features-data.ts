@@ -1,8 +1,4 @@
-import {
-  IMPORT_FROM_APPLE_NOTES_GUIDE,
-  IMPORT_FROM_BEAR_GUIDE,
-  IMPORTER_FEATURES
-} from './import-guides'
+import * as importGuides from './import-guides'
 import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { IMPORT_FROM_EVERNOTE_GUIDE } from './evernote-import-guide'
@@ -452,15 +448,16 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // I
-  IMPORT_FROM_APPLE_NOTES_GUIDE,
-  IMPORT_FROM_BEAR_GUIDE,
+  importGuides.IMPORT_FROM_APPLE_JOURNAL_GUIDE,
+  importGuides.IMPORT_FROM_APPLE_NOTES_GUIDE,
+  importGuides.IMPORT_FROM_BEAR_GUIDE,
   IMPORT_FROM_EVERNOTE_GUIDE,
   GOOGLE_KEEP_IMPORT_GUIDE,
   vaultGuides.IMPORT_FROM_HTML_GUIDE,
   vaultGuides.IMPORT_FROM_MARKDOWN_GUIDE,
   IMPORT_FROM_NOTEPLAN_GUIDE,
   IMPORT_FROM_ROAM_RESEARCH_GUIDE,
-  ...IMPORTER_FEATURES,
+  ...importGuides.IMPORTER_FEATURES,
   inboxFeatures.INBOX_TRIAGE,
   {
     id: 'inline-ai-menu',
