@@ -1,5 +1,3 @@
-import './apple-journal-illustration.css'
-
 type Frame = 'selection' | 'note'
 
 export function AppleJournalIllustration({ frame }: { frame: Frame }) {

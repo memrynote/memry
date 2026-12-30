@@ -6,6 +6,7 @@ import { customPromptGuideRoute } from '@/lib/custom-prompt-guide-route'
 import { editSelectedTextWithAiRoute } from '@/lib/edit-selected-text-with-ai-route'
 import { encryptionGuideRoute } from '@/lib/encryption-guide-route'
 import { externalMcpGuideRoute } from '@/lib/external-mcp-guide-route'
+import { linkNewDeviceGuideRoute } from '@/lib/link-new-device-guide-route'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { keyboardShortcutsGuideRoute } from '@/lib/keyboard-shortcuts-guide-route'
@@ -17,6 +18,7 @@ import { searchGuideRoutes } from '@/lib/search-guide-routes'
 import { agentFeatureRoutes } from '@/lib/agent-feature-routes'
 import { workspaceGuideRoutes } from '@/lib/workspace-guide-routes'
 import { syncVaultGuideRoute } from '@/lib/sync-vault-guide-route'
+import { vaultDownloadGuideRoute } from '@/lib/vault-download-guide-route'
 import { Home } from '@/pages/Home'
 // Prerender links boot styles before the browser positions deep links to guide sections.
 import '@/v2/pages/guides/guide.css'
@@ -560,6 +562,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   },
   ...calendarConnectionGuideRoutes,
   syncVaultGuideRoute,
+  linkNewDeviceGuideRoute,
   {
     path: '/features/plan-your-day-in-the-day-panel',
     Component: lazyPage(
@@ -647,6 +650,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   { path: '/changelog', Component: lazyPage(() => import('@/pages/Changelog'), 'ChangelogPage') },
   { path: '/roadmap', Component: lazyPage(() => import('@/pages/Roadmap'), 'RoadmapPage') },
   { path: '/terms', Component: lazyPage(() => import('@/pages/Terms'), 'TermsPage') },
+  vaultDownloadGuideRoute,
   { path: '/privacy', Component: lazyPage(() => import('@/pages/Privacy'), 'PrivacyPage') },
   { path: '/refund', Component: lazyPage(() => import('@/pages/Refund'), 'RefundPage') },
   { path: '/ios-beta', Component: lazyPage(() => import('@/pages/IosBeta'), 'IosBetaPage') },

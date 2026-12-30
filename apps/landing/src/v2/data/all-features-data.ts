@@ -2,10 +2,7 @@ import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import * as searchGuides from './search-guides'
-import {
-  BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
-  OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE
-} from './vault-guides'
+import * as vaultGuides from './vault-guides'
 import * as workspaceGuides from './workspace-guides'
 import * as inboxFeatures from './inbox-features'
 import {
@@ -203,7 +200,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/find-notes-that-link-to-this-note'
   },
-  BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
+  vaultGuides.BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
   taskGuides.BREAK_A_TASK_INTO_SUBTASKS_GUIDE,
   BROWSE_NOTES_IN_A_GALLERY_GUIDE,
   {
@@ -244,6 +241,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/check-spelling-and-manage-dictionary-entries'
   },
   taskGuides.CHOOSE_A_DEFAULT_PROJECT_GUIDE,
+  vaultGuides.CHOOSE_VAULTS_TO_DOWNLOAD_GUIDE,
   inboxFeatures.WEB_CLIPPER_GUIDE,
   {
     id: 'command-line-cli',
@@ -308,13 +306,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'workspace',
     tag: '⇧⌘B',
     guide: '/features/plan-your-day-in-the-day-panel'
-  },
-  {
-    id: 'device-linking-qr',
-    title: 'Device linking via QR',
-    description:
-      'Pair a new Mac, Windows, Linux or iOS device with a QR code — keys never touch the server.',
-    pillar: 'privacy'
   },
   {
     id: 'display-density-themes',
@@ -499,6 +490,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'ios',
     tag: 'OCR'
   },
+  {
+    id: 'device-linking-qr',
+    title: 'Link a new device with a QR code',
+    description:
+      'Device linking via QR: Scan a code from your unlocked computer to open your synced vault on an iPhone.',
+    pillar: 'privacy',
+    guide: '/features/link-a-new-device-with-a-qr-code'
+  },
   canvasGuides.LINK_A_SHAPE_TO_A_VAULT_ITEM_GUIDE,
   taskGuides.LINK_A_TASK_TO_A_CANVAS_GUIDE,
   {
@@ -573,7 +572,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
   inboxFeatures.ON_DEVICE_TRANSCRIPTION_GUIDE,
 
-  OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE,
+  vaultGuides.OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE,
   canvasGuides.ORGANIZE_CANVASES_IN_FOLDERS_GUIDE,
   canvasGuides.ORGANIZE_CARDS_INTO_SECTIONS_GUIDE,
   ORGANIZE_WITH_TAGS_GUIDE,
