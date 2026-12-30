@@ -20,6 +20,7 @@
 @import './keyboard-shortcuts-illustration.css';
 @import './theme-color-mode-illustration.css';
 @import './cli-terminal-illustration.css';
+@import './sync-vault-illustration.css';
 @import '../../../pages/import-tasks-from-ticktick.css';
 
 .v2-guide {
