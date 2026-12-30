@@ -2,13 +2,19 @@ import { deepStrictEqual } from 'node:assert'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { createHash, randomBytes } from 'node:crypto'
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import sodium from 'libsodium-wrappers-sumo'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { UploadInitResponseSchema } from '@memry/contracts/blob-api'
 import { encodeSignaturePayload } from '../../../apps/sync-server/src/lib/cbor'
+import {
+  generateAttachmentChunkKey,
+  generateCrdtSnapshotKey,
+  generateItemBlobKey
+} from '../../../apps/sync-server/src/services/blob'
+import { openObjectStore } from '../../../apps/sync-server/src/standalone/objects'
 import { decryptCrdtPacked, encryptCrdtPacked } from '../src/crypto'
 import { readPrivateIdentity } from '../src/private-protocol'
 import { createRecoveryKey, recoverVaultKey } from '../src/private-recovery'
@@ -392,16 +398,175 @@ it('protects in-flight publication, reaps a crashed record past the reader grace
   await restarted.stop()
 })
 
-it('repairs a missed body purge, preserves the delete clock, exact retry receipt and live journal', async () => {
+function sealBody(owner: DeviceIdentity, id: string, text: string) {
+  return Buffer.from(
+    encryptCrdtPacked(Buffer.from(text), owner.vaultKey, id, owner.signingSecretKey)
+  ).toString('base64')
+}
+
+it('checks only the aged page against indexed v39 rows and drains the remaining orphans', async () => {
   await using resources = new AsyncDisposableStack()
-  const { owner, peer, client, stop, volume, proxy, origin } = await setup(resources)
+  const { owner, peer, client, stop, volume, proxy, origin, driver } = await setup(resources)
+  const writer = client(owner)
+  const file = await publish(writer)
+  const ids = Array.from({ length: 40 }, (_, i) => `note-${i}`)
+  const records = await Promise.all(
+    ids.map((id) => writer.device.createItem('note', id, { title: id }))
+  )
+  records.push(await writer.device.createItem('folder_config', 'nested/folder', { title: 'kept' }))
+  expect((await writer.device.push(records)).accepted).toHaveLength(records.length)
+  const snapshots = ids.map((noteId) => ({ noteId, snapshot: sealBody(owner, noteId, 'kept') }))
+  await writer.json('/sync/crdt/snapshot/batch', { snapshots })
   await stop()
-  const failPurge = `import { StatementSync } from 'node:sqlite'
+  const live = new Set(objects(volume))
+  expect(live.size).toBe(records.length + ids.length + 2)
+  vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(epoch * 1000)
+  try {
+    using db = new DatabaseSync(volume.file, { readOnly: true })
+    expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(39)
+    await using store = await openObjectStore(join(volume.dir, 'objects'), 'open')
+    for (let i = 0; i < 306; i++) {
+      const hash = randomBytes(32).toString('hex')
+      const keys = [
+        generateItemBlobKey(owner.userId, 'note', ids[0], 'left', hash),
+        generateCrdtSnapshotKey(owner.userId, ids[0], 'left', crypto.randomUUID()),
+        generateAttachmentChunkKey(owner.userId, 'left', hash)
+      ]
+      await store.put(keys[i % 3], Uint8Array.from(randomBytes(16)))
+    }
+  } finally {
+    vi.useRealTimers()
+  }
+  const plan = join(volume.root, 'plan')
+  const explain = preload(`import { DatabaseSync } from 'node:sqlite'
+    import { appendFileSync } from 'node:fs'
+    const prepare = DatabaseSync.prototype.prepare
+    DatabaseSync.prototype.prepare = function (sql) {
+      if (/json_each/i.test(sql) && /blob_key|r2_key/i.test(sql)) {
+        for (const row of prepare.call(this, 'EXPLAIN QUERY PLAN ' + sql).all())
+          appendFileSync(${JSON.stringify(plan)}, row.detail + '\\n')
+      }
+      return prepare.call(this, sql)
+    }`)
+  const options = { MEMRY_SYNC_ORIGIN: origin, NODE_OPTIONS: clock(3601) }
+  const first = await start(volume, { ...options, NODE_OPTIONS: options.NODE_OPTIONS + explain })
+  await first.stop()
+  const remaining = objects(volume).length - live.size
+  expect(remaining).toBeGreaterThanOrEqual(6)
+  expect(remaining).toBeLessThanOrEqual(6 + live.size)
+  const details = readFileSync(plan, 'utf8')
+  expect(details).not.toMatch(/SCAN (sync_items|crdt_snapshots|blob_chunks)|TEMP B-TREE/)
+  for (const [table, key] of [
+    ['sync_items', 'item_id'],
+    ['crdt_snapshots', 'note_id'],
+    ['blob_chunks', 'r2_key']
+  ])
+    expect(details).toMatch(new RegExp(`SEARCH ${table} .*${key}=`))
+  const second = await start(volume, options)
+  proxy.forwardTo(second.port)
+  expect(new Set(objects(volume))).toEqual(live)
+  Object.assign(peer, await driver.refresh(peer.refreshToken))
+  const reader = client(peer)
+  await file.read(reader)
+  await reader.device.pull()
+  expect(reader.device.getItem('nested/folder')?.content.title).toBe('kept')
+  const batch = await reader.json('/sync/crdt/snapshots/batch', { noteIds: ids })
+  expect(batch).toMatchObject({
+    snapshots: Object.fromEntries(snapshots.map(({ noteId, snapshot }) => [noteId, { snapshot }]))
+  })
+  await second.stop()
+})
+
+const failPurge = `import { StatementSync } from 'node:sqlite'
     const run = StatementSync.prototype.run
     StatementSync.prototype.run = function (...args) {
       if (/INSERT INTO crdt_sequence_floors/i.test(this.sourceSQL)) throw new Error('interrupted purge')
       return run.apply(this, args)
     }`
+
+it('never restores deleted journal text when recreation outruns the five-vault purge pass', async () => {
+  await using resources = new AsyncDisposableStack()
+  const { owner, peer, client, stop, volume, proxy, origin } = await setup(resources)
+  await stop()
+  const launch = async (offset: number, injection = '') => {
+    const server = await start(volume, {
+      MEMRY_SYNC_ORIGIN: origin,
+      NODE_OPTIONS: clock(offset) + injection
+    })
+    proxy.forwardTo(server.port)
+    return server
+  }
+  const noteId = 'j2026-08-03'
+  const date = noteId.slice(1)
+  const old = sealBody(owner, noteId, 'deleted')
+  const next = sealBody(owner, noteId, 'replacement')
+  const send = (writer: Client, data: string) =>
+    writer.json('/sync/crdt/updates', { noteId, updates: [data] })
+  const broken = await launch(0, preload(failPurge))
+  for (let i = 1; i <= 6; i++) {
+    const writer = client(owner, `vault${i}`)
+    expect(
+      (await writer.device.push([await writer.device.createItem('journal', noteId, { date })]))
+        .accepted
+    ).toEqual([noteId])
+    expect(await send(writer, old)).toEqual({ sequences: [1] })
+    const deletion = await writer.device.deleteItem(noteId)
+    deletion.deletedAt = epoch * 1000
+    expect((await writer.device.push([deletion])).accepted).toEqual([noteId])
+  }
+  await broken.stop()
+  const first = await launch(1)
+  const fresh = client(owner, 'vault6')
+  const create = await fresh.device.createItem('journal', noteId, { date })
+  const attempt = await fresh.device.push([create])
+  await first.stop()
+  const second = await launch(2)
+  const created = attempt.accepted.length ? attempt : await fresh.device.push([create])
+  expect(created.accepted).toEqual([noteId])
+  const usage = await fresh.usage()
+  expect(await send(fresh, old)).toEqual({ sequences: [1] })
+  expect(await fresh.usage()).toBe(usage)
+  expect(await send(fresh, next)).toEqual({ sequences: [2] })
+  await second.stop()
+  const third = await launch(3)
+  const reader = client(peer, 'vault6')
+  await reader.device.pullBodies([noteId])
+  expect(
+    reader.device
+      .getBodyParts(noteId)
+      .map((part) =>
+        Buffer.from(
+          decryptCrdtPacked(
+            Buffer.from(part, 'base64'),
+            peer.vaultKey,
+            noteId,
+            owner.signingPublicKey
+          )
+        ).toString()
+      )
+  ).toEqual(['replacement'])
+  expect(await reader.json(`/sync/crdt/updates?note_id=${noteId}&since=0`)).toMatchObject({
+    floor: 1,
+    updates: [{ sequenceNum: 2, data: next }]
+  })
+  await third.stop()
+  using db = new DatabaseSync(volume.file, { readOnly: true })
+  expect(
+    db
+      .prepare(
+        'SELECT COUNT(*) AS n FROM crdt_sequence_floors WHERE floor = 1 AND purge_cursor > 0'
+      )
+      .get()?.n
+  ).toBe(6)
+  expect(
+    db.prepare('SELECT COUNT(*) AS n FROM crdt_update_receipts WHERE sequence_num = 1').get()?.n
+  ).toBe(6)
+})
+
+it('repairs a missed body purge, preserves the delete clock, exact retry receipt and live journal', async () => {
+  await using resources = new AsyncDisposableStack()
+  const { owner, peer, client, stop, volume, proxy, origin } = await setup(resources)
+  await stop()
   async function launch(offset: number, injection = '') {
     const server = await start(volume, {
       MEMRY_SYNC_ORIGIN: origin,
@@ -415,14 +580,10 @@ it('repairs a missed body purge, preserves the delete clock, exact retry receipt
   const offline = client(peer)
   const note = 'retired'
   const journal = 'j2026-08-03'
-  const sealBody = (id: string, text: string) =>
-    Buffer.from(
-      encryptCrdtPacked(Buffer.from(text), owner.vaultKey, id, owner.signingSecretKey)
-    ).toString('base64')
   const update = (noteId: string, data: string) =>
     writer.json('/sync/crdt/updates', { noteId, updates: [data] })
-  const old = sealBody(note, 'gone')
-  const kept = sealBody(journal, 'live')
+  const old = sealBody(owner, note, 'gone')
+  const kept = sealBody(owner, journal, 'live')
   const first = await writer.device.createItem('note', note, { title: 'before' })
   const other = await writer.device.createItem('journal', journal, { date: journal.slice(1) })
   expect((await writer.device.push([first, other])).accepted).toEqual([note, journal])
@@ -470,7 +631,7 @@ it('repairs a missed body purge, preserves the delete clock, exact retry receipt
   const usage = await writer.usage()
   expect(await update(note, old)).toEqual({ sequences: [1] })
   expect(await writer.usage()).toBe(usage)
-  const next = sealBody(note, 'replacement')
+  const next = sealBody(owner, note, 'replacement')
   expect(await update(note, next)).toEqual({ sequences: [2] })
   await reader.device.pullBodies([note])
   expect(reader.device.getBodyParts(note)).toEqual([next])
