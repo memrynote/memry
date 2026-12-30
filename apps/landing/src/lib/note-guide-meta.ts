@@ -43,6 +43,12 @@ export const noteGuideMeta = {
       'Copy Markdown files or a folder into your current vault, bring along referenced attachments, and check which links stay unchanged.',
     path: '/features/import-from-markdown'
   },
+  importFromOneNote: {
+    title: 'Import from OneNote — memrynote desktop guide',
+    description:
+      'Sign in with Microsoft, choose OneNote sections, and open the imported Markdown notes and subpages in your MemryNote vault.',
+    path: '/features/import-from-onenote'
+  },
   openAnExistingFolderAsAVault: {
     title: 'Open an existing folder as a vault — memrynote desktop guide',
     description:
