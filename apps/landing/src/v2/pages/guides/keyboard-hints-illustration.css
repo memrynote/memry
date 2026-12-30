@@ -1,0 +1,110 @@
+.v2-guide figure.keyboard-hints-illustration {
+  margin-block: 1.25rem;
+  overflow: hidden;
+  border: 1px solid var(--v2-rule);
+  border-radius: 0.625rem;
+  background: var(--v2-paper);
+  color: var(--v2-ink);
+}
+
+.v2-guide .keyboard-hints-illustration figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  padding: 0.625rem 0.875rem;
+  border-block-end: 1px solid var(--v2-rule);
+  font-size: 0.8125rem;
+}
+
+.keyboard-hints-window {
+  color: #302e2a;
+  background: #fff;
+  border: 1px solid #d9d5ce;
+  border-radius: 0.375rem;
+  margin: clamp(0.625rem, 3vw, 1.25rem);
+  overflow: hidden;
+  font:
+    0.875rem/1.5 system-ui,
+    sans-serif;
+}
+
+[data-v2-theme='dark'] .keyboard-hints-window {
+  color: #f1ede6;
+  background: #242322;
+  border-color: #534e46;
+}
+
+.keyboard-hints-tabs {
+  display: flex;
+  gap: 0.125rem;
+  padding-inline: 0.375rem;
+  padding-block-start: 0.7rem;
+  background: #efede8;
+}
+
+[data-v2-theme='dark'] .keyboard-hints-tabs {
+  background: #343230;
+}
+
+.keyboard-hints-tab {
+  position: relative;
+  flex: 0 1 10.5rem;
+  min-inline-size: 0;
+  padding: 0.65rem 0.5rem 0.45rem;
+  border-block-end: 2px solid transparent;
+  font-size: 0.8125rem;
+  line-height: 1.25;
+}
+
+.keyboard-hints-tab[data-active='true'] {
+  border-block-end-color: #bd541e;
+  border-start-start-radius: 0.25rem;
+  border-start-end-radius: 0.25rem;
+  background: #fff;
+  font-weight: 700;
+}
+
+[data-v2-theme='dark'] .keyboard-hints-tab[data-active='true'] {
+  background: #242322;
+  border-block-end-color: #fa9d67;
+}
+
+.v2-guide .keyboard-hints-window kbd {
+  border: 0;
+  border-radius: 0.1875rem;
+  padding: 0.0625rem 0.3rem;
+  background: #f59e0b;
+  color: #17110a;
+  font:
+    700 0.75rem/1.25 ui-monospace,
+    monospace;
+}
+
+.keyboard-hints-tab kbd {
+  position: absolute;
+  inset-inline-start: 0.25rem;
+  inset-block-start: -0.44rem;
+}
+
+.keyboard-hints-note {
+  padding: clamp(0.75rem, 3vw, 1.5rem);
+}
+
+.keyboard-hints-crumb {
+  font-size: 0.75rem;
+}
+
+.keyboard-hints-title {
+  margin-block: 0.125rem 0.625rem;
+  padding-block-end: 0.5rem;
+  border-block-end: 1px solid #aea79b;
+  font-size: clamp(1.125rem, 3vw, 1.45rem);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.keyboard-hints-status {
+  min-block-size: 2rem;
+  text-align: center;
+}
