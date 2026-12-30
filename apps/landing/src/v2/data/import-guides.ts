@@ -1,6 +1,6 @@
 import type { AllFeatureItem } from './all-features-data'
 import { IMPORT_FROM_NOTEPLAN_GUIDE } from './import-from-noteplan-guide'
-import { IMPORT_FROM_MARKDOWN_GUIDE } from './vault-guides'
+import { IMPORT_FROM_HTML_GUIDE, IMPORT_FROM_MARKDOWN_GUIDE } from './vault-guides'
 
 export const IMPORT_FEATURES = [
   {
@@ -12,6 +12,7 @@ export const IMPORT_FEATURES = [
     tag: 'macOS',
     guide: '/features/import-from-apple-notes'
   },
+  IMPORT_FROM_HTML_GUIDE,
   IMPORT_FROM_MARKDOWN_GUIDE,
   IMPORT_FROM_NOTEPLAN_GUIDE,
   {

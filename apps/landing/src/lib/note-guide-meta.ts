@@ -134,6 +134,12 @@ export const noteGuideMeta = {
       'Find the local Apple Notes library on your Mac, import selected folders into MemryNote, and check the new copies without changing the originals.',
     path: '/features/import-from-apple-notes'
   },
+  importFromHtml: {
+    title: 'Import from HTML — memrynote desktop guide',
+    description:
+      'Turn local HTML files into editable desktop notes and find their copied images and converted note links.',
+    path: '/features/import-from-html'
+  },
   organizeNotesInNestedFolders: {
     title: 'Organize notes in nested folders — memrynote desktop guide',
     description:
