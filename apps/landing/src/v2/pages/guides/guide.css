@@ -31,6 +31,7 @@
 @import './action-button-illustration.css';
 @import './lens-text-illustration.css';
 @import './notion-import-illustration.css';
+@import './markdown-import-illustration.css';
 
 .v2-guide {
   display: grid;

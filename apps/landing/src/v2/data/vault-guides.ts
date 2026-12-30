@@ -34,6 +34,14 @@ export const IMPORT_FROM_HTML_GUIDE = {
   guide: '/features/import-from-html'
 } satisfies AllFeatureItem
 
+export const IMPORT_FROM_MARKDOWN_GUIDE = {
+  id: 'import-from-markdown',
+  title: 'Import from Markdown',
+  description: 'Copy Markdown notes, nested folders and referenced media into your current vault.',
+  pillar: 'privacy',
+  guide: '/features/import-from-markdown'
+} satisfies AllFeatureItem
+
 export const OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE = {
   id: 'open-an-existing-folder-as-a-vault',
   title: 'Open an existing folder as a vault',
