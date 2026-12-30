@@ -7,6 +7,12 @@ export const noteGuideMeta = {
       'Choose a NotePlan folder on desktop, then find imported notes, dated Journal entries, and tasks in MemryNote.',
     path: '/features/import-from-noteplan'
   },
+  importFromRoamResearch: {
+    title: 'Import from Roam Research — memrynote desktop guide',
+    description:
+      'Import a Roam graph JSON export into your desktop vault and check the imported notes, nested outlines and linked checklist tasks.',
+    path: '/features/import-from-roam-research'
+  },
   createAndEditTable: {
     title: 'Create and edit a table — memrynote desktop guide',
     description:
