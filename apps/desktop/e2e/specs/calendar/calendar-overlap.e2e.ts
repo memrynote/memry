@@ -11,6 +11,7 @@ import { waitForRoomInDay } from '../../harness/day-room'
 import { invokeTest } from '../../harness/invoke-test'
 import { vaultOpen } from '../../harness/notes'
 import { expect, test as base } from '../../harness/test'
+import { invoke } from '../../harness/vault-commands'
 import { pollUntil } from '../../harness/wait'
 
 const SEED = {
@@ -48,7 +49,7 @@ const test = base.extend<{ page: Page }>({
  * the view switcher: a click aimed at a view before that can land on its neighbour (run
  * 47537630564 stayed on week), so the click repeats until the view holds.
  */
-async function openCalendarView(page: Page, name: 'Day' | 'Week'): Promise<void> {
+async function openCalendarView(page: Page, name: 'Day' | 'Week' | 'Timeline'): Promise<void> {
   await page.getByRole('button', { name: 'Calendar', exact: true }).click()
   await expect(page.getByTestId('calendar-page')).toBeVisible()
   const view = page.getByTestId('calendar-view')
@@ -117,6 +118,20 @@ async function expectOwnLanes(memryChip: Locator, externalChip: Locator): Promis
   expect(await hitsItself(externalChip)).toBe(true)
 }
 
+async function createAllDayEvent(page: Page): Promise<string> {
+  const title = 'All-day planning'
+  const start = new Date(SEED.day + 'T00:00:00Z')
+  await invoke(page, 'calendar_create_event', {
+    input: {
+      title,
+      isAllDay: true,
+      startAt: start.toISOString(),
+      endAt: new Date(start.getTime() + 86_400_000).toISOString()
+    }
+  })
+  return title
+}
+
 test.describe('Calendar overlapping events layout', () => {
   test.beforeEach(async function (this: Mocha.Context) {
     await waitForRoomInDay(DAY_ROOM_MS, (ms) => this.timeout(ms))
@@ -137,6 +152,43 @@ test.describe('Calendar overlapping events layout', () => {
     // A real click on the external chip opens its own promote dialog, not the Memry event.
     await externalChip.click()
     await expect(page.getByTestId('promote-external-dialog')).toBeVisible()
+  })
+
+  test('hides an all-day editor when its chip scrolls behind the week gutter', async ({ page }) => {
+    const title = await createAllDayEvent(page)
+    await openCalendarView(page, 'Week')
+    await settleWeekScroll(page)
+    const chip = page
+      .getByTestId('week-all-day-strip')
+      .getByRole('button', { name: new RegExp(title) })
+      .first()
+    await chip.click()
+    const editor = page.getByTestId('event-edit-popover')
+    await expect(editor).toBeVisible()
+    const bounds = await chip.boundingBox()
+    if (!bounds) throw new Error('missing all-day chip')
+    await page.getByTestId('calendar-week-scroll').evaluate((grid: HTMLElement, right: number) => {
+      grid.scrollBy(right - grid.getBoundingClientRect().left + 10, 0)
+    }, bounds.x + bounds.width)
+    await expect(editor).toBeHidden()
+  })
+
+  test('opens a timeline row from its sticky label when the bar is offscreen', async ({ page }) => {
+    const title = await createAllDayEvent(page)
+    await openCalendarView(page, 'Timeline')
+    const row = page.getByRole('row', { name: new RegExp(title) }).first()
+    const bar = row.getByTestId('timeline-event-bar')
+    await expect(bar).toBeVisible()
+    await bar.evaluate((el: HTMLElement) => {
+      const scroller = el.closest('[data-calendar-scroll]')
+      if (!scroller) throw new Error('missing timeline scroller')
+      scroller.scrollBy(
+        el.getBoundingClientRect().left - scroller.getBoundingClientRect().right - 50,
+        0
+      )
+    })
+    await row.getByRole('gridcell').first().dblclick()
+    await expect(page.getByTestId('event-edit-popover')).toBeVisible()
   })
 
   test('week editor follows its chip and returns with it after scrolling away', async ({

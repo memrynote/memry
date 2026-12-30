@@ -166,16 +166,19 @@ export function resolveTimelineRowRect(
   listWidth: number,
   axisHeight: number
 ): AnchorRect {
-  const getElement = () => {
-    const el = document.getElementById(rowDomId(rowKey))
-    return (
-      el?.querySelector(
-        '[data-testid="timeline-task-bar"], [data-testid="timeline-task-milestone"], [data-testid="timeline-event-bar"]'
-      ) ??
-      el?.querySelector('[role="gridcell"]') ??
-      el
-    )
-  }
+  const id = rowDomId(rowKey)
+  const barSelector =
+    '[data-testid="timeline-task-bar"], [data-testid="timeline-task-milestone"], [data-testid="timeline-event-bar"]'
+  const bar = document.getElementById(id)?.querySelector(barSelector)?.getBoundingClientRect()
+  const viewport = scroller?.getBoundingClientRect()
+  // Opening from the sticky label must work even when its bar is behind the label or outside the track.
+  const barVisible =
+    bar &&
+    viewport &&
+    bar.right > viewport.left + (rtl ? 0 : listWidth) &&
+    bar.left < viewport.right - (rtl ? listWidth : 0)
+  const selector = barVisible ? barSelector : '[role="gridcell"]'
+  const getElement = () => document.getElementById(id)?.querySelector(selector) ?? null
   const target = getElement()
   if (target) {
     const rect = target.getBoundingClientRect()
