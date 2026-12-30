@@ -15,7 +15,7 @@
   overflow-wrap: anywhere;
 }
 
-[data-v2-theme='dark'] .apple-notes-illustration {
+html[data-v2-theme='dark'] .apple-notes-illustration {
   --apple-paper: #20201e;
   --apple-panel: #292724;
   --apple-ink: #f1ede6;
