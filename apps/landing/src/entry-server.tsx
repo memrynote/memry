@@ -161,6 +161,7 @@ import { UseMemryNoteFromTheCommandLinePage } from '@/pages/UseMemryNoteFromTheC
 import { UseCasesPage } from '@/pages/UseCases'
 import { AboutPage } from '@/pages/About'
 import { BackUpYourRecoveryPhrasePage } from '@/pages/BackUpYourRecoveryPhrase'
+import { RecoverAccessWithYourRecoveryPhrasePage } from '@/pages/RecoverAccessWithYourRecoveryPhrase'
 import { SecurityPage } from '@/pages/Security'
 import { UnderstandWhatEncryptionProtectsPage } from '@/pages/UnderstandWhatEncryptionProtects'
 import { EncryptedNotesAppPage } from '@/pages/EncryptedNotesApp'
@@ -391,6 +392,9 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/about': () => <AboutPage />,
   '/features/understand-what-encryption-protects': () => <UnderstandWhatEncryptionProtectsPage />,
   '/features/back-up-your-recovery-phrase': () => <BackUpYourRecoveryPhrasePage />,
+  '/features/recover-access-with-your-recovery-phrase': () => (
+    <RecoverAccessWithYourRecoveryPhrasePage />
+  ),
   '/security': () => <SecurityPage />,
   '/encrypted-notes-app': () => <EncryptedNotesAppPage />,
   '/compare': () => <ComparePage />,
