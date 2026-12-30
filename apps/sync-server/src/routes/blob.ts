@@ -34,7 +34,7 @@ import {
   parsePresignedChunkHashes,
   reclaimUnusedPresignedChunks
 } from '../services/presigned-chunk-reclaim'
-import { adjustStorageUsed, reserveStorage } from '../services/quota'
+import { adjustStorageUsed, checkQuota, reserveStorage } from '../services/quota'
 import {
   collectReleasableSessionChunkKeys,
   deleteReleasableSessionChunkObjects
@@ -344,7 +344,10 @@ blob.post('/attachments/upload/initiate', uploadSessionLimit, async (c) => {
     standalone && 'replacePending' in parsed.data && parsed.data.replacePending === true
       ? await replaceQueuedUpload(c.env, userId, vaultId, attachmentId, c.get('deviceId')!)
       : null
-  await reserveStorage(c.env.DB, userId, expectedEncrypted)
+  // The private writer queue holds the budget until the session and charge commit together.
+  if (standalone) await checkQuota(c.env.DB, userId, expectedEncrypted)
+  else await reserveStorage(c.env.DB, userId, expectedEncrypted)
+  const reservedBytes = standalone ? 0 : expectedEncrypted
 
   // Direct-to-R2 opt-in (#1836): the client finished encrypting BEFORE
   // initiating, so it already knows every ciphertext hash and can be handed
@@ -358,7 +361,7 @@ blob.post('/attachments/upload/initiate', uploadSessionLimit, async (c) => {
   let presignedChunks: string | null = null
   if (chunkHashes && chunkHashes.length > 0) {
     if (chunkHashes.length !== chunkCount || new Set(chunkHashes).size !== chunkHashes.length) {
-      await refundReservation(c.env.DB, userId, expectedEncrypted, {
+      await refundReservation(c.env.DB, userId, reservedBytes, {
         operation: 'uploadInitiate',
         userId
       })
@@ -422,14 +425,22 @@ blob.post('/attachments/upload/initiate', uploadSessionLimit, async (c) => {
       expiresAt,
       now
     )
-    if (queued) {
-      await c.env.DB.batch([
+    if (standalone) {
+      const statements = [
         insert,
-        c.env.DB.prepare('UPDATE upload_sessions SET r2_upload_id = ? WHERE id = ?').bind(
-          queued,
-          sessionId
+        c.env.DB.prepare(
+          'UPDATE users SET storage_used = storage_used + ?, updated_at = ? WHERE id = ? AND changes() > 0'
+        ).bind(expectedEncrypted, now, userId)
+      ]
+      if (queued) {
+        statements.push(
+          c.env.DB.prepare('UPDATE upload_sessions SET r2_upload_id = ? WHERE id = ?').bind(
+            queued,
+            sessionId
+          )
         )
-      ])
+      }
+      await c.env.DB.batch(statements)
     } else {
       await insert.run()
     }
@@ -437,7 +448,7 @@ blob.post('/attachments/upload/initiate', uploadSessionLimit, async (c) => {
     // main's refundReservation (swallows a failed refund so it never masks the
     // real error) with #740's corrected amount: refund exactly what initiate
     // reserved — the encrypted total, not the plaintext totalSize.
-    await refundReservation(c.env.DB, userId, expectedEncrypted, {
+    await refundReservation(c.env.DB, userId, reservedBytes, {
       operation: 'uploadInitiate',
       userId,
       sessionId
