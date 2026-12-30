@@ -1298,7 +1298,8 @@
     "body": "Razvija se javno. Zvjezdica pomaže drugima da ga pronađu.",
     "star": "Dodaj zvjezdicu",
     "later": "Ne sada",
-    "thanks": "Hvala. To nam puno znači."
+    "already": "Dao sam zvjezdicu",
+    "never": "Ne pitaj ponovno"
   },
   "sidebar": {
     "railLabel": "Odjeljci",

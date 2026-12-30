@@ -1298,7 +1298,8 @@
     "body": "Açık kaynak olarak geliştiriliyor. Bir yıldız, başkalarının onu bulmasına yardımcı olur.",
     "star": "Yıldız ver",
     "later": "Şimdi değil",
-    "thanks": "Teşekkürler, çok şey ifade ediyor."
+    "already": "Yıldız verdim",
+    "never": "Bir daha sorma"
   },
   "sidebar": {
     "railLabel": "Bölümler",

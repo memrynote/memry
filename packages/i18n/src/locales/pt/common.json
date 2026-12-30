@@ -1298,7 +1298,8 @@
     "body": "Desenvolvido de forma aberta. Uma estrela ajuda outras pessoas a encontrá-lo.",
     "star": "Dar uma estrela",
     "later": "Agora não",
-    "thanks": "Obrigado. Isso significa muito."
+    "already": "Já dei uma estrela",
+    "never": "Não perguntar novamente"
   },
   "sidebar": {
     "railLabel": "Seções",

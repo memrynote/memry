@@ -1298,7 +1298,8 @@
     "body": "Offen entwickelt. Ein Stern hilft anderen, es zu finden.",
     "star": "Stern geben",
     "later": "Nicht jetzt",
-    "thanks": "Danke. Das bedeutet uns viel."
+    "already": "Stern vergeben",
+    "never": "Nicht mehr fragen"
   },
   "sidebar": {
     "railLabel": "Bereiche",

@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { Link } from 'react-router'
 import { ArrowUpRight, Heart } from 'lucide-react'
+import { StarAppeal } from '@/components/StarAppeal'
 import { BrandGlyph } from '@/components/layout/SocialLinks'
 import { NewsletterSignup } from '@/components/site/NewsletterSignup'
 import { Mascot } from '@/components/ui/mascot'
@@ -55,7 +56,7 @@ export function DownloadStartedPage() {
               }
               line1="Your download"
               line2="has started."
-              subtitle="While memrynote downloads, here are a few ways to get started."
+              subtitle="While you wait, can I ask a small favor?"
               microcopy={
                 platform ? (
                   <>
@@ -84,6 +85,7 @@ export function DownloadStartedPage() {
               }
             />
 
+            <StarAppeal placement="download" />
             <RailChapter bodyClassName="px-5 sm:px-8 lg:px-12 py-14 sm:py-20">
               <div className="grid w-full max-w-[1030px] grid-cols-1 gap-4 md:grid-cols-3">
                 <LinkCard

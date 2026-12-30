@@ -1298,7 +1298,8 @@
     "body": "Utviklet helt åpent. En stjerne hjelper andre med å finne det.",
     "star": "Gi stjerne",
     "later": "Ikke nå",
-    "thanks": "Takk. Det betyr mye."
+    "already": "Jeg har gitt en stjerne",
+    "never": "Ikke spør igjen"
   },
   "sidebar": {
     "railLabel": "Seksjoner",

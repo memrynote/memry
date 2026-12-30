@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { createLogger } from '@/lib/logger'
+import { followStarLink } from '@/components/onboarding/star-campaign'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
 import { openLink } from '@/lib/external-link-guard'
 import { commands } from '../../../../generated/bindings'
@@ -190,7 +191,12 @@ export function SidebarFeedbackButton() {
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => openLink(REPO_URL)}>
+          <DropdownMenuItem
+            onSelect={() => {
+              followStarLink('help')
+              openLink(REPO_URL)
+            }}
+          >
             <Star aria-hidden="true" className="text-[var(--tint)]" />
             <span className="flex-1">{t('sidebarHelp.starOnGithub')}</span>
             <ArrowUpRight aria-hidden="true" className="text-text-tertiary" />

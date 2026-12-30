@@ -272,6 +272,16 @@ export function trackLandingPageView(pathname: string, search = ''): void {
   send((posthog) => posthog.capture('$pageview', data))
 }
 
+export function trackStar(source: string, action: 'shown' | 'clicked' | 'reported' | 'already') {
+  if (typeof window === 'undefined') return
+  const data = createLandingEventData(source, window.location.pathname, window.location.search)
+  send((client) => client.capture('github_star', { ...data, source, action }))
+}
+
+export function recordStarTotal(stars: number) {
+  send((client) => client.capture('github_star_snapshot', { stars }))
+}
+
 export function trackLandingEvent(name: LandingEventName, target: string): void {
   if (typeof window === 'undefined') return
   const data = createLandingEventData(target, window.location.pathname, window.location.search)

@@ -1298,7 +1298,8 @@
     "body": "Développé en toute transparence. Une étoile aide d'autres personnes à le découvrir.",
     "star": "Donner une étoile",
     "later": "Plus tard",
-    "thanks": "Merci, cela compte beaucoup pour nous."
+    "already": "J’ai mis une étoile",
+    "never": "Ne plus demander"
   },
   "sidebar": {
     "railLabel": "Sections",

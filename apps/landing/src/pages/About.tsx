@@ -1,3 +1,4 @@
+import { StarAppeal } from '@/components/StarAppeal'
 import { PageHead } from '@/components/shared/PageHead'
 import { V2FinalCta, V2FounderSignoff } from '@/v2/components/V2ClosingSections'
 import { V2EyebrowBadge, V2PageHero } from '@/v2/components/V2InnerPrimitives'
@@ -84,6 +85,7 @@ export function AboutPage() {
       </RailChapter>
 
       <AboutTeamSection />
+      <StarAppeal placement="about" />
       <AboutWhatItDoesSection />
       <AboutDifferentSection />
       <AboutContactSection />
