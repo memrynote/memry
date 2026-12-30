@@ -17,6 +17,14 @@ export const CHECK_WHETHER_A_NOTE_HAS_SYNCED_GUIDE = {
   guide: '/features/check-whether-a-note-has-synced'
 } satisfies AllFeatureItem
 
+export const CHOOSE_VAULTS_TO_DOWNLOAD_GUIDE = {
+  id: 'choose-which-vaults-to-download-on-a-new-device',
+  title: 'Choose which vaults to download on a new device',
+  description: 'Open one synced vault first and download the others on demand.',
+  pillar: 'privacy',
+  guide: '/features/choose-which-vaults-to-download-on-a-new-device'
+} satisfies AllFeatureItem
+
 export const OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE = {
   id: 'open-an-existing-folder-as-a-vault',
   title: 'Open an existing folder as a vault',

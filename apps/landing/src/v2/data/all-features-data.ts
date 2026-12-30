@@ -241,6 +241,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
   vaultGuides.CHECK_WHETHER_A_NOTE_HAS_SYNCED_GUIDE,
   taskGuides.CHOOSE_A_DEFAULT_PROJECT_GUIDE,
+  vaultGuides.CHOOSE_VAULTS_TO_DOWNLOAD_GUIDE,
   inboxFeatures.WEB_CLIPPER_GUIDE,
   {
     id: 'command-line-cli',
