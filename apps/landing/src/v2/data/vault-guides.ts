@@ -8,6 +8,14 @@ export const BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE = {
   guide: '/features/bookmark-frequently-used-items'
 } satisfies AllFeatureItem
 
+export const CHOOSE_VAULTS_TO_DOWNLOAD_GUIDE = {
+  id: 'choose-which-vaults-to-download-on-a-new-device',
+  title: 'Choose which vaults to download on a new device',
+  description: 'Open one synced vault first and download the others on demand.',
+  pillar: 'privacy',
+  guide: '/features/choose-which-vaults-to-download-on-a-new-device'
+} satisfies AllFeatureItem
+
 export const IMPORT_FROM_HTML_GUIDE = {
   id: 'import-from-html',
   title: 'Import from HTML',
