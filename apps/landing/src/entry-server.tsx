@@ -35,6 +35,7 @@ import { ArrangeBlocksInColumnsPage } from '@/pages/ArrangeBlocksInColumns'
 import { WriteEquationsInLatexPage } from '@/pages/WriteEquationsInLatex'
 import { MoveBlocksWithinANotePage } from '@/pages/MoveBlocksWithinANote'
 import { CheckSpellingAndManageDictionaryEntriesPage } from '@/pages/CheckSpellingAndManageDictionaryEntries'
+import { EditSelectedTextWithAiPage } from '@/pages/EditSelectedTextWithAi'
 import { PreviewWebLinkPage } from '@/pages/PreviewWebLink'
 import { AddCommentsToNotePage } from '@/pages/AddCommentsToNote'
 import { AttachFilesToNotePage } from '@/pages/AttachFilesToNote'
@@ -64,6 +65,7 @@ import { CreateFolderViewPage } from '@/pages/CreateFolderView'
 import { CreateLocalMarkdownVaultPage } from '@/pages/CreateLocalMarkdownVault'
 import { BookmarkFrequentlyUsedItemsPage } from '@/pages/BookmarkFrequentlyUsedItems'
 import { ManageAndPinTabsPage } from '@/pages/ManageAndPinTabs'
+import { WorkInSplitPanesPage } from '@/pages/WorkInSplitPanes'
 import { RunACommandFromThePalettePage } from '@/pages/RunACommandFromThePalette'
 import { CustomizeYourHomeDashboardPage } from '@/pages/CustomizeYourHomeDashboard'
 import { OpenAnExistingFolderAsAVaultPage } from '@/pages/OpenAnExistingFolderAsAVault'
@@ -74,12 +76,14 @@ import { VisualizeAFolderAsAChartPage } from '@/pages/VisualizeAFolderAsAChart'
 import { EditMultipleNotesAtOncePage } from '@/pages/EditMultipleNotesAtOnce'
 import { DefineFieldsForATagPage } from '@/pages/DefineFieldsForATag'
 import { SuggestTagFieldValuesWithAiPage } from '@/pages/SuggestTagFieldValuesWithAi'
+import { RunACustomPromptOnSelectedTextPage } from '@/pages/RunACustomPromptOnSelectedText'
 import { OrganizeNotesWithTagsPage } from '@/pages/OrganizeNotesWithTags'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { ArchiveACapturePage } from '@/pages/ArchiveACapture'
 import { CaptureIdeaInInboxPage } from '@/pages/CaptureIdeaInInbox'
 import { RecordAVoiceMemoPage } from '@/pages/RecordAVoiceMemo'
+import { TranscribeVoiceMemosOnYourDevicePage } from '@/pages/TranscribeVoiceMemosOnYourDevice'
 import { ClipWebPageGuide } from '@/pages/ClipWebPage'
 import { SaveASocialPostPage } from '@/pages/SaveASocialPost'
 import { TakeAQuickNoteOverAnotherAppPage } from '@/pages/TakeAQuickNoteOverAnotherApp'
@@ -244,6 +248,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/check-spelling-and-manage-dictionary-entries': () => (
     <CheckSpellingAndManageDictionaryEntriesPage />
   ),
+  '/features/edit-selected-text-with-ai': () => <EditSelectedTextWithAiPage />,
   '/features/preview-a-web-link': () => <PreviewWebLinkPage />,
   '/features/add-comments-to-a-note': () => <AddCommentsToNotePage />,
   '/features/attach-files-to-a-note': () => <AttachFilesToNotePage />,
@@ -277,6 +282,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/customize-your-home-dashboard': () => <CustomizeYourHomeDashboardPage />,
   '/features/bookmark-frequently-used-items': () => <BookmarkFrequentlyUsedItemsPage />,
   '/features/manage-and-pin-tabs': () => <ManageAndPinTabsPage />,
+  '/features/work-in-split-panes': () => <WorkInSplitPanesPage />,
   '/features/run-a-command-from-the-palette': () => <RunACommandFromThePalettePage />,
   '/features/open-an-existing-folder-as-a-vault': () => <OpenAnExistingFolderAsAVaultPage />,
   '/features/group-notes-by-property': () => <GroupNotesByPropertyPage />,
@@ -286,11 +292,13 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/edit-multiple-notes-at-once': () => <EditMultipleNotesAtOncePage />,
   '/features/define-fields-for-a-tag': () => <DefineFieldsForATagPage />,
   '/features/suggest-tag-field-values-with-ai': () => <SuggestTagFieldValuesWithAiPage />,
+  '/features/run-a-custom-prompt-on-selected-text': () => <RunACustomPromptOnSelectedTextPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
   '/features/archive-a-capture': () => <ArchiveACapturePage />,
   '/features/capture-an-idea-in-the-inbox': () => <CaptureIdeaInInboxPage />,
   '/features/record-a-voice-memo': () => <RecordAVoiceMemoPage />,
+  '/features/transcribe-voice-memos-on-your-device': () => <TranscribeVoiceMemosOnYourDevicePage />,
   '/features/clip-a-web-page-from-your-browser': () => <ClipWebPageGuide />,
   '/features/save-a-social-post': () => <SaveASocialPostPage />,
   '/features/take-a-quick-note-over-another-app': () => <TakeAQuickNoteOverAnotherAppPage />,

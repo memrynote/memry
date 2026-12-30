@@ -122,6 +122,12 @@ export const noteGuideMeta = {
       'Pin a reference note in the desktop tab bar, close tabs you no longer need, and restore your open tabs when you relaunch.',
     path: '/features/manage-and-pin-tabs'
   },
+  workInSplitPanes: {
+    title: 'Work in split panes — memrynote desktop guide',
+    description:
+      'Open two notes side by side on desktop, resize the panes, and restore the layout when you relaunch.',
+    path: '/features/work-in-split-panes'
+  },
   runACommandFromThePalette: {
     title: 'Run a command from the palette — memrynote desktop guide',
     description:
@@ -192,6 +198,12 @@ export const noteGuideMeta = {
     description:
       'Use Fill from note in MemryNote on desktop, check each suggestion against the source text, and save only the tag field values you accept.',
     path: '/features/suggest-tag-field-values-with-ai'
+  },
+  runACustomPromptOnSelectedText: {
+    title: 'Run a custom prompt on selected text — memrynote desktop guide',
+    description:
+      'Give Inline AI a one-off instruction for selected text in a desktop note, then review the proposed edit and choose Accept or Revert.',
+    path: '/features/run-a-custom-prompt-on-selected-text'
   },
   linkTwoNotes: {
     title: 'Link two notes — memrynote desktop guide',

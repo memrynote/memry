@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 144)
+    assert.equal(ALL_FEATURES.length, 146)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -126,6 +126,12 @@ describe('all-features A-Z catalog invariants', () => {
       query: 'Fill from note'
     })
     assert.equal(fieldFillMatches[0]?.guide, '/features/suggest-tag-field-values-with-ai')
+
+    const customPromptMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'agent',
+      query: 'custom prompt'
+    })
+    assert.equal(customPromptMatches[0]?.guide, '/features/run-a-custom-prompt-on-selected-text')
 
     const savedFilterMatches = filterFeatures(ALL_FEATURES, {
       pillar: 'all',
