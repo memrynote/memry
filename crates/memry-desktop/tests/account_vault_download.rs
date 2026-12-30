@@ -9,6 +9,9 @@ use std::sync::Arc;
 use memry_core::storage::repositories::sync_items::InboundRecord;
 use memry_core::sync::apply::apply_inbound;
 use memry_desktop::account::AccountError;
+use memry_desktop::account::binding::{
+    Applied, BindingMode, BindingState, StoredBinding, read_binding,
+};
 use memry_desktop::account::vault_directory::{DownloadTarget, suggest_vault_folder};
 use memry_desktop::locale;
 use memry_desktop::registry::config::ConfigError;
@@ -94,13 +97,21 @@ async fn a_downloaded_vault_keeps_its_account_name_when_its_folder_name_differs(
     assert_eq!(target, DownloadTarget::Provisioned(folder.clone()));
     session.switch(&folder).unwrap();
     let path = folder.to_string_lossy();
-    let binding = AccountBinding {
-        user_id: "u".into(),
-        mode: "sync".into(),
-    };
-    f.registry
-        .set_account_binding(&path, &binding, Some("uuid-phone"))
-        .unwrap();
+    let open = session.current().unwrap();
+    assert_eq!(
+        f.account
+            .apply_open_vault_binding(&open, &f.registry)
+            .await
+            .unwrap(),
+        Applied::Start
+    );
+    assert_eq!(
+        read_binding(&open.vault).unwrap(),
+        Some(StoredBinding {
+            user_id: "u".into(),
+            mode: BindingMode::Sync,
+        })
+    );
     f.script.answer(200, listed);
     // No registration is answered: a POST fails the test.
     f.account.refresh_vault_directory(&f.registry, true).await;
@@ -125,6 +136,47 @@ async fn a_downloaded_vault_keeps_its_account_name_when_its_folder_name_differs(
         f.registry.get(&path).unwrap().account_name.as_deref(),
         Some("Phone")
     );
+}
+
+#[tokio::test]
+async fn a_registry_only_binding_cannot_start_sync_or_rename_a_download() {
+    let f = fixture();
+    cache(&f, json!([{ "vaultUuid": "uuid-phone", "name": "iPhone" }]));
+    let session = with_session(&f);
+    let DownloadTarget::Provisioned(folder) = f
+        .account
+        .prepare_vault_download(&session, "uuid-phone", f.dir.path())
+        .unwrap()
+    else {
+        panic!("expected a new download");
+    };
+    session.switch(&folder).unwrap();
+    let path = folder.to_string_lossy();
+    let binding = AccountBinding {
+        user_id: "u".into(),
+        mode: "sync".into(),
+    };
+    f.registry
+        .set_account_binding(&path, &binding, Some("uuid-phone"))
+        .unwrap();
+    let open = session.current().unwrap();
+    assert_eq!(
+        f.account
+            .apply_open_vault_binding(&open, &f.registry)
+            .await
+            .unwrap(),
+        Applied::Held(BindingState::Foreign)
+    );
+
+    f.script.answer(
+        200,
+        json!({ "vaults": [server_vault("uuid-phone", Some("Phone"), 1)] }),
+    );
+    f.account.refresh_vault_directory(&f.registry, true).await;
+    let remote = f.account.list_account_vaults(&f.registry, f.dir.path());
+    assert_eq!(remote[0].name.as_deref(), Some("Phone"));
+    assert_eq!(f.registry.get(&path).unwrap().name, "iPhone");
+    assert_eq!(read_binding(&open.vault).unwrap(), None);
 }
 
 /// The settings items this device has queued for the server.
