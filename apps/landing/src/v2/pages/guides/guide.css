@@ -29,6 +29,7 @@
 @import './note-sync-illustration.css';
 @import './tasks-widget-illustration.css';
 @import './action-button-illustration.css';
+@import './lens-text-illustration.css';
 @import '../../../pages/import-tasks-from-ticktick.css';
 
 .v2-guide {
