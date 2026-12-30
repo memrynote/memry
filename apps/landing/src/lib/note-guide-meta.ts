@@ -7,6 +7,12 @@ export const noteGuideMeta = {
       'Preview a Raindrop CSV export and find your bookmarks as tagged links in the MemryNote Inbox.',
     path: '/features/import-from-raindrop'
   },
+  createAndEditTable: {
+    title: 'Create and edit a table — memrynote desktop guide',
+    description:
+      'Insert a table with /table in a desktop note, label the first row, then add rows and columns from the cell border menu.',
+    path: '/features/create-and-edit-a-table'
+  },
   createLocalMarkdownVault: {
     title: 'Create a local Markdown vault — memrynote desktop guide',
     description:
