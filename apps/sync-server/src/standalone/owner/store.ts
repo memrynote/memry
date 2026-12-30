@@ -146,6 +146,7 @@ export function register(
     retireGrant(db, userId, jti, state)
     const device = db.prepare(sql).get(...args)
     if (!device || typeof device.id !== 'string') return deviceLimitReached()
+    db.prepare('INSERT INTO temp.signing_registrations (jti) VALUES (?)').run(jti)
     db.prepare('UPDATE devices SET registration_id = ? WHERE id = ?').run(jti, device.id)
     db.prepare('UPDATE refresh_tokens SET revoked = 1 WHERE device_id = ?').run(device.id)
     return device.id

@@ -64,6 +64,10 @@ export function ownerRoutes(
     })
     return c.json({ success: true, setupToken: renewed })
   })
+  // The exclusive SQLite connection lives as long as this signer. A crash drops
+  // its reservations, not the durable record that a setup grant was consumed.
+  db.exec('CREATE TEMP TABLE signing_registrations (jti TEXT PRIMARY KEY NOT NULL)')
+  const release = db.prepare('DELETE FROM temp.signing_registrations WHERE jti = ?')
   router.post('/auth/devices', limit('register'), setupAuthMiddleware, async (c) => {
     const registration = await prepareRegistration(
       c,
@@ -72,15 +76,19 @@ export function ownerRoutes(
     )
     const jti = c.get('tokenJti')!
     const deviceId = register(db, jti, c.get('setupKeyState')!, registration)
-    const tokens = await issueTokens(
-      c.env.DB,
-      registration.userId,
-      deviceId,
-      c.env.JWT_PRIVATE_KEY,
-      identity,
-      jti
-    )
-    return c.json({ success: true, deviceId, ...tokens })
+    try {
+      const tokens = await issueTokens(
+        c.env.DB,
+        registration.userId,
+        deviceId,
+        c.env.JWT_PRIVATE_KEY,
+        identity,
+        jti
+      )
+      return c.json({ success: true, deviceId, ...tokens })
+    } finally {
+      release.run(jti)
+    }
   })
   router.post('/auth/setup', authMiddleware, async (c) => {
     const input = setup.safeParse(await c.req.json().catch(() => null))

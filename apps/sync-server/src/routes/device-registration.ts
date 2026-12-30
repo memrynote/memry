@@ -140,22 +140,16 @@ export async function prepareRegistration(
   return { sql, args, userId, sanitizedPlatform, appVersion }
 }
 
-// At capacity only a stranded owner may add a new key. Keep expired devices for
-// signature verification and explicit revocation, but cap returning sessions too.
+// Historical signers stay available for verification. A returning key replaces
+// its own session, so only other devices compete for the remaining slots.
 function privateRecoveryCapacity(userId: string, publicKey: string, now: number) {
   return {
-    sql: `(WITH registered AS (
-      SELECT auth_public_key,
-        -- The consumed grant reserves the slot while issueTokens awaits signing.
-        EXISTS (SELECT 1 FROM consumed_setup_tokens WHERE jti = d.registration_id AND expires_at > ?)
-        OR EXISTS (SELECT 1 FROM refresh_tokens WHERE device_id = d.id AND revoked = 0 AND expires_at > ?) AS live
-      FROM devices d WHERE user_id = ? AND revoked_at IS NULL
-    )
-    SELECT COUNT(*) < ? OR COUNT(*) FILTER (WHERE live) = 0 OR (
-      COUNT(*) FILTER (WHERE auth_public_key = ?) > 0 AND
-      COUNT(*) FILTER (WHERE live AND auth_public_key <> ?) < ?
-    ) FROM registered)`,
-    args: [now, now, userId, MAX_DEVICES_PER_USER, publicKey, publicKey, MAX_DEVICES_PER_USER]
+    sql: `(SELECT COUNT(*) FROM devices d
+      WHERE d.user_id = ? AND d.revoked_at IS NULL AND d.auth_public_key <> ?
+        AND (d.registration_id IN (SELECT jti FROM temp.signing_registrations)
+          OR EXISTS (SELECT 1 FROM refresh_tokens
+            WHERE device_id = d.id AND revoked = 0 AND expires_at > ?))) < ?`,
+    args: [userId, publicKey, now, MAX_DEVICES_PER_USER]
   }
 }
 

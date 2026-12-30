@@ -64,8 +64,12 @@ async function fixture(resources: AsyncDisposableStack) {
     volume,
     proxy,
     origin,
-    async restart(offset = 0) {
+    async restart(offset = 0, restore?: (db: DatabaseSync) => void) {
       await server.stop(true)
+      if (restore) {
+        using db = new DatabaseSync(volume.file)
+        restore(db)
+      }
       server = await launch(offset)
     },
     async stop() {
@@ -331,10 +335,11 @@ it('recovers a signed encrypted record on a clean device without help from prior
   expect(db.prepare('SELECT 1 FROM sync_entitlements').get()).toBeUndefined()
 })
 
-// #8577: an owner who lost every device needs a session before revoking any of them.
-it('recovers at capacity after all sessions expire without evicting devices', async () => {
-  await using resources = new AsyncDisposableStack()
-  const { driver, credential, restart, volume, stop, origin } = await fixture(resources)
+const full = '409 AUTH_DEVICE_LIMIT_REACHED'
+
+async function fullOwner(resources: AsyncDisposableStack) {
+  const host = await fixture(resources)
+  const { driver, credential, restart } = host
   const { phrase, key } = createRecoveryKey()
   await initCrypto()
   const prior = Array.from({ length: 50 }, () => generateSigningKeypair())
@@ -342,27 +347,31 @@ it('recovers at capacity after all sessions expire without evicting devices', as
   const original = await driver.registerDevice(first)
   await driver.configureKey(original.accessToken, key)
   const ids = new Set([original.deviceId])
-  const full = '409 AUTH_DEVICE_LIMIT_REACHED'
-  for (let i = 1; i < 50; i++) {
+  for (let i = 1; i < 49; i++) {
     if (i % 10 === 0) await restart((i / 10) * 61)
-    if (i === 49) await restart(305)
     const login = await driver.exchangeOperatorCredential(credential(), prior[i])
     const session = await driver.recoverDevice(login, phrase)
     ids.add(session.deviceId)
     session.vaultKey.fill(0)
   }
+  await restart(305)
+  const lastLogin = await driver.exchangeOperatorCredential(credential(), prior[49])
+  const last = await driver.recoverDevice(lastLogin, phrase)
+  last.vaultKey.fill(0)
+  ids.add(last.deviceId)
   expect(ids.size).toBe(50)
-  const extra = await driver.exchangeOperatorCredential(credential())
-  expect(await result(driver.recoverDevice(extra, phrase))).toBe(full)
-  expect(await result(driver.access(original.accessToken))).toBe('success')
+  return { ...host, prior, ids, first, original, lastLogin, lastId: last.deviceId, phrase, key }
+}
 
-  // Only the last refresh is still valid. No access token survives this restart.
-  await restart(7 * 86400 + 300)
-  const early = await driver.exchangeOperatorCredential(credential())
-  expect(await result(driver.recoverDevice(early, phrase))).toBe(full)
-
-  const dayEight = 8 * 86400
-  await restart(dayEight)
+// #8577: v37 could commit the registration and consume its grant before issuing a session.
+it('releases an interrupted registration on restart without reusing its grant or overbooking', async () => {
+  await using resources = new AsyncDisposableStack()
+  const { driver, credential, restart, origin, original, lastLogin, lastId, phrase } =
+    await fullOwner(resources)
+  await restart(306, (db) => {
+    expect(db.prepare('DELETE FROM refresh_tokens WHERE device_id = ?').run(lastId).changes).toBe(1)
+  })
+  expect(await result(driver.renew(lastLogin))).toBe('401 AUTH_INVALID_TOKEN')
   const clean = new PrivateProtocolDriver(await readPrivateIdentity(origin))
   const attempts = await Promise.all([
     clean.exchangeOperatorCredential(credential()),
@@ -370,13 +379,52 @@ it('recovers at capacity after all sessions expire without evicting devices', as
   ])
   const race = await Promise.allSettled(attempts.map((login) => clean.recoverDevice(login, phrase)))
   const winner = race.find((entry) => entry.status === 'fulfilled')
-  if (!winner) throw new Error('No recovery succeeded at capacity')
+  if (!winner) throw new Error('No recovery succeeded after interrupted registration')
   const loser = race.find((entry) => entry.status === 'rejected')
   expect(
     loser?.reason instanceof PrivateProtocolError &&
       loser.reason.code === 'AUTH_DEVICE_LIMIT_REACHED'
   ).toBe(true)
-  const recovered = winner.value
+  winner.value.vaultKey.fill(0)
+  expect(await result(clean.access(winner.value.accessToken))).toBe('success')
+  expect(await result(driver.access(original.accessToken))).toBe('success')
+}, 120_000)
+
+// #8577: a lost device may still have a renewable session. The owner cannot revoke it until login.
+it('recovers with one or no renewable devices without evicting historical signers', async () => {
+  await using resources = new AsyncDisposableStack()
+  const {
+    driver,
+    credential,
+    restart,
+    volume,
+    stop,
+    origin,
+    prior,
+    ids,
+    first,
+    original,
+    phrase,
+    key
+  } = await fullOwner(resources)
+  const extra = await driver.exchangeOperatorCredential(credential())
+  expect(await result(driver.recoverDevice(extra, phrase))).toBe(full)
+  expect(await result(driver.access(original.accessToken))).toBe('success')
+
+  // Only the last refresh is still valid. No access token survives this restart.
+  await restart(7 * 86400 + 300)
+  const early = await driver.exchangeOperatorCredential(credential())
+  const replacement = await driver.recoverDevice(early, phrase)
+  replacement.vaultKey.fill(0)
+  expect(await result(driver.access(replacement.accessToken))).toBe('success')
+  ids.add(replacement.deviceId)
+  expect(ids.size).toBe(51)
+
+  const allExpired = 15 * 86400
+  await restart(allExpired)
+  const clean = new PrivateProtocolDriver(await readPrivateIdentity(origin))
+  const fresh = await clean.exchangeOperatorCredential(credential())
+  const recovered = await clean.recoverDevice(fresh, phrase)
   recovered.vaultKey.fill(0)
   const stored = await clean.keyVerifier(recovered.accessToken)
   expect(stored.kdfSalt === key.kdfSalt && stored.keyVerifier === key.keyVerifier).toBe(true)
@@ -392,7 +440,7 @@ it('recovers at capacity after all sessions expire without evicting devices', as
 
   // Even if the old devices turn up again, only 49 can join the recovered one.
   for (const [i, pair] of prior.slice(0, 49).entries()) {
-    if (i % 10 === 0) await restart(dayEight + (i / 10 + 1) * 61)
+    if (i % 10 === 0) await restart(allExpired + (i / 10 + 1) * 61)
     const login = await driver.exchangeOperatorCredential(credential(), pair)
     const session = await driver.recoverDevice(login, phrase)
     expect(ids.has(session.deviceId)).toBe(true)
@@ -408,7 +456,7 @@ it('recovers at capacity after all sessions expire without evicting devices', as
   expect(
     db
       .prepare('SELECT count(*) AS n FROM refresh_tokens WHERE revoked = 0 AND expires_at > ?')
-      .get(epoch + dayEight)?.n
+      .get(epoch + allExpired)?.n
   ).toBe(50)
   expect(
     db.prepare('SELECT auth_public_key FROM devices WHERE id = ?').get(original.deviceId)
