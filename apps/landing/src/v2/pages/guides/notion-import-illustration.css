@@ -1,0 +1,125 @@
+.notion-import-figure {
+  margin-block: 24px;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  border: 1px solid var(--v2-rule);
+  border-radius: 12px;
+  background: var(--v2-tile);
+  color: var(--v2-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.notion-import-figure figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 10px 16px;
+  border-block-end: 1px solid var(--v2-rule);
+  font-size: 12px;
+}
+
+.notion-import-archive {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.notion-import-files,
+.notion-import-settings {
+  padding: 16px;
+}
+
+.notion-import-files {
+  background: var(--v2-paper-sunk);
+  border-inline-end: 1px solid var(--v2-rule);
+}
+
+.notion-import-files ul {
+  margin-block-start: 8px;
+}
+
+.notion-import-files li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 4px;
+}
+
+.notion-import-files li + li {
+  padding-inline-start: 12px;
+}
+
+.notion-import-files svg {
+  flex: none;
+}
+
+.notion-import-dialog {
+  margin-block-start: 8px;
+  padding: 12px;
+  border: 1px solid var(--v2-rule);
+  border-radius: 8px;
+  background: var(--v2-sheet);
+}
+
+.notion-import-selection {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-block-start: 12px;
+  font-size: 13px;
+}
+
+.notion-import-control {
+  display: inline-block;
+  padding: 4px 8px;
+  border: 1px solid var(--v2-rule);
+  border-radius: 5px;
+  font-weight: 600;
+}
+
+.notion-import-footer {
+  margin-block-start: 12px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--v2-rule);
+  text-align: end;
+}
+
+.notion-import-footer .notion-import-control {
+  background: var(--v2-ink);
+  color: var(--v2-sheet);
+}
+
+.notion-import-folder {
+  padding: 10px 16px;
+  background: var(--v2-paper-sunk);
+  font-weight: 600;
+}
+
+.notion-import-map {
+  padding-inline: 16px;
+}
+
+.notion-import-map > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 4px 12px;
+  padding-block: 9px;
+}
+
+.notion-import-map > div + div {
+  border-block-start: 1px solid var(--v2-rule);
+}
+
+@media (max-width: 599px) {
+  .notion-import-archive,
+  .notion-import-map > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .notion-import-files {
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--v2-rule);
+  }
+}
