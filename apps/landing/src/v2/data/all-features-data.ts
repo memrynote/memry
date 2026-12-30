@@ -466,7 +466,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     title: 'iPhone & iPad widgets',
     description:
       'Glance at today’s agenda, tasks and quick capture straight from the iOS home screen.',
-    pillar: 'ios'
+    pillar: 'ios',
+    guide: '/features/add-a-widget-on-iphone-or-ipad'
   },
 
   // J
