@@ -62,6 +62,7 @@ export function buildLlmsTxt(): string {
     page('/', PAGE_META.home.description),
     page('/about', PAGE_META.about.description),
     page('/features', PAGE_META.features.description),
+    page('/testimonials', PAGE_META.testimonials.description),
     page('/security', PAGE_META.security.description),
     page('/encrypted-notes-app', PAGE_META.encryptedNotesApp.description),
     page('/pricing', PAGE_META.pricing.description),

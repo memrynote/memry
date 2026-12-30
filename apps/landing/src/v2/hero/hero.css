@@ -1,0 +1,450 @@
+/* The v2 hero. All of the layout is here, so the prerendered page paints in place before React.
+   The room is a render of a fixed shape that covers the section from its lower edge up. Its
+   numbers arrive as --duo-*, --portrait-* and --pocket-* from the scene's geometry files. */
+.hero-room {
+  --aspect: var(--duo-aspect);
+  --ledge: var(--duo-ledge);
+  --below-ledge: 14px;
+
+  /* The render's size inside the section. cqw and cqh measure the section itself. */
+  --plate-w: max(100cqw, calc(100cqh * var(--aspect)));
+  --plate-h: calc(var(--plate-w) / var(--aspect));
+  --plate-x: calc((100cqw - var(--plate-w)) / 2);
+
+  position: relative;
+  container-type: size;
+  width: 100%;
+  height: calc(100svh - 3rem);
+  min-height: 38rem;
+  overflow: hidden;
+  color: #1b1b19;
+  background: #d8d3c8;
+  transition: color 700ms ease;
+}
+
+.hero-room .v2-btn-primary {
+  background: #1b1b19;
+  color: #f5f4f1;
+}
+
+/* Ink on a lit wall, chalk on a dark one. Until React knows the hour, the theme decides. */
+.hero-room[data-night='true'],
+html[data-v2-theme='dark'] .hero-room:not([data-night]) {
+  color: #f6f1e8;
+  background: #1d1b1b;
+}
+
+.hero-room[data-night='true'] .v2-btn-primary,
+html[data-v2-theme='dark'] .hero-room:not([data-night]) .v2-btn-primary {
+  background: #f6f1e8;
+  color: #1b1b19;
+}
+
+.hero-plate {
+  position: absolute;
+  bottom: 0;
+  left: var(--plate-x);
+  width: var(--plate-w);
+  height: var(--plate-h);
+}
+
+/* No WebGL: the same room, held at early afternoon or after dark. */
+.hero-still {
+  background: url('/hero-v2/room/duo-day.webp') center / 100% 100% no-repeat;
+}
+
+.hero-room[data-night='true'] .hero-still {
+  background-image: url('/hero-v2/room/duo-night.webp');
+}
+
+/* --- copy --- */
+.hero-copy {
+  /* The headline runs up to the big screen, everything under it stops at the iPhone. */
+  --column: calc(var(--plate-x) + var(--plate-w) * var(--duo-screen) - var(--edge) - 1.25rem);
+  --under: calc(var(--plate-x) + var(--plate-w) * var(--duo-phone) - var(--edge) - 1.25rem);
+
+  position: absolute;
+  top: 0;
+  left: var(--edge);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: var(--column);
+  height: calc(100cqh - var(--plate-h) * 0.33);
+}
+
+.hero-title {
+  font-size: clamp(2.4rem, calc(var(--column) * 0.127), 7rem);
+  font-weight: 400;
+  line-height: 1.2;
+  /* Inter needs the tight tracking to keep the second line inside the column. */
+  letter-spacing: -0.04em;
+}
+
+.hero-line {
+  display: block;
+  overflow: hidden;
+  padding-block: 0.06em 0.16em;
+  margin-block: -0.06em -0.16em;
+}
+
+.hero-line > span {
+  display: block;
+}
+
+.hero-text {
+  max-width: var(--under);
+  margin-top: 1.25rem;
+  font-size: clamp(1.0625rem, min(1.5vw, 2.4svh), 1.75rem);
+  line-height: 1.5;
+  letter-spacing: -0.016em;
+  text-wrap: pretty;
+}
+
+.hero-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  max-width: var(--under);
+  margin-top: 1.75rem;
+}
+
+.hero-action .v2-btn {
+  height: 3.25rem;
+  padding-inline: 1.5rem;
+  border-radius: 0.8rem;
+  font-size: 1.0625rem;
+}
+
+.hero-note {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  opacity: 0.75;
+}
+
+/* --- the day --- */
+.hero-day {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100cqh - var(--plate-h) * (1 - var(--ledge)) + var(--below-ledge));
+  width: min(110rem, calc(100% - 6.8vw));
+  margin-inline: auto;
+}
+
+.hero-day-bar {
+  position: relative;
+  height: 1.75rem;
+}
+
+.hero-day-bar input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  opacity: 0;
+}
+
+.hero-day-bar input:active {
+  cursor: grabbing;
+}
+
+.hero-day-track {
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.16;
+}
+
+.hero-day-knob {
+  position: absolute;
+  top: 50%;
+  inset-inline-start: var(--at);
+  width: 20px;
+  height: 20px;
+  margin: -10px;
+  border-radius: 999px;
+  background: var(--v2-accent);
+  transition: scale 180ms var(--v2-ease-spring);
+}
+
+.hero-day-bar:hover .hero-day-knob {
+  scale: 1.18;
+}
+
+.hero-day-bar:has(input:focus-visible) .hero-day-knob {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.hero-day-clock {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  translate: -50% -4px;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.hero-day-stop {
+  position: absolute;
+  top: 0;
+  translate: -50%;
+  padding: 0.25rem 0.375rem;
+  border-radius: 0.25rem;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.75;
+  transition: opacity 300ms;
+}
+
+.hero-day-stop:is(:hover, [aria-pressed='true']) {
+  opacity: 1;
+}
+
+.hero-day-stop:focus-visible {
+  outline: 2px solid currentColor;
+}
+
+/* Leave the quote in the first viewport. Crop the space below the day controls
+   before shortening the room, so the monitor and its zoom target stay aligned. */
+@media (min-width: 640px) and (orientation: landscape) {
+  .home-root {
+    --quote-gap: clamp(1rem, 25svh - 9rem, 2.5rem);
+    --quote-size: clamp(1rem, 2vw, 1.75rem);
+  }
+
+  .hero-room {
+    --quote-space: calc(var(--quote-gap) + 1.4 * var(--quote-size) + 1.25rem);
+    --trim: clamp(0px, 100vw / var(--duo-aspect) * (1 - var(--duo-ledge)) - 5.5rem, 6rem);
+    height: calc(100svh - 3rem - var(--quote-space) + var(--trim));
+    min-height: max(31.5rem, 46vw);
+    margin-block-end: calc(-1 * var(--trim));
+  }
+
+  .hero-copy {
+    height: calc(100cqh - var(--plate-h) * 0.28);
+  }
+
+  .hero-title {
+    font-size: min(calc(var(--column) * 0.127), 7.8svh, 7rem);
+  }
+
+  .hero-quote {
+    max-width: 67.5rem;
+    padding-block-start: var(--quote-gap);
+  }
+
+  .hero-quote blockquote {
+    font-size: var(--quote-size);
+  }
+
+  @media (max-width: 62rem) {
+    .hero-text,
+    .hero-action {
+      margin-block-start: 1rem;
+    }
+
+    .hero-text {
+      font-size: clamp(0.875rem, 2vw, 1.0625rem);
+    }
+
+    .hero-desk-only {
+      display: none;
+    }
+
+    .hero-action .v2-btn {
+      height: 2.75rem;
+      padding-inline: 1.5vw;
+      font-size: clamp(0.75rem, 1.8vw, 0.9375rem);
+    }
+
+    .hero-note {
+      font-size: 0.8125rem;
+      line-height: 1.4;
+    }
+  }
+}
+
+/* --- tablets held upright: the big screen under the copy, no iPhone --- */
+@media (max-aspect-ratio: 19/20) {
+  .hero-room {
+    --aspect: var(--portrait-aspect);
+    --ledge: var(--portrait-ledge);
+    --below-ledge: 10px;
+  }
+
+  .hero-still {
+    background-image: url('/hero-v2/room/portrait-day.webp');
+  }
+
+  .hero-room[data-night='true'] .hero-still {
+    background-image: url('/hero-v2/room/portrait-night.webp');
+  }
+
+  .hero-copy {
+    --under: 27rem;
+
+    left: 0;
+    justify-content: flex-start;
+    width: 100%;
+    height: auto;
+    padding: 3.5rem 3rem 0;
+  }
+
+  .hero-title {
+    font-size: 7.4vw;
+  }
+
+  .hero-text {
+    font-size: 1.3rem;
+    letter-spacing: -0.012em;
+  }
+
+  .hero-action {
+    max-width: none;
+  }
+
+  .hero-action .v2-btn {
+    height: 2.75rem;
+    padding-inline: 1.25rem;
+    border-radius: 0.7rem;
+    font-size: 0.9375rem;
+  }
+
+  .hero-note {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    opacity: 0.65;
+  }
+
+  .hero-day {
+    width: min(56rem, calc(100% - 2.5rem));
+  }
+
+  .hero-day-clock {
+    font-size: 0.8125rem;
+  }
+
+  .hero-day-stop {
+    font-size: 0.875rem;
+  }
+}
+
+/* --- phones: the iPhone alone, as tall as it needs --- */
+@media (max-width: 639px) {
+  .hero-room {
+    --aspect: var(--pocket-aspect);
+    --ledge: var(--pocket-ledge);
+    --below-ledge: 10px;
+
+    height: calc(100vw / var(--pocket-aspect));
+    min-height: 0;
+  }
+
+  .hero-still {
+    background-image: url('/hero-v2/room/pocket-day.webp');
+  }
+
+  .hero-room[data-night='true'] .hero-still {
+    background-image: url('/hero-v2/room/pocket-night.webp');
+  }
+
+  .hero-copy {
+    --under: none;
+
+    left: 0;
+    justify-content: flex-start;
+    width: 100%;
+    height: auto;
+    padding: 1.75rem 1.25rem 0;
+  }
+
+  .hero-title {
+    font-size: 10.6vw;
+  }
+
+  .hero-text {
+    margin-top: 1rem;
+    font-size: 1.0625rem;
+    letter-spacing: -0.012em;
+  }
+
+  .hero-desk-only {
+    display: none;
+  }
+
+  .hero-action {
+    flex-wrap: nowrap;
+    max-width: none;
+    margin-top: 1.25rem;
+  }
+
+  .hero-action .v2-btn {
+    height: 2.75rem;
+    padding-inline: 1.25rem;
+    border-radius: 0.7rem;
+    font-size: 0.9375rem;
+  }
+
+  .hero-note {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    opacity: 0.65;
+  }
+
+  .hero-day {
+    width: calc(100% - 2.5rem);
+  }
+
+  .hero-day-clock {
+    font-size: 0.8125rem;
+  }
+
+  .hero-day-stop {
+    padding-inline: 0.125rem;
+    font-size: 0.875rem;
+  }
+}
+
+/* --- arrival; everything is in place without it --- */
+@media (prefers-reduced-motion: no-preference) {
+  .hero-line > span {
+    animation: hero-line-up 1100ms var(--v2-ease-spring) 120ms backwards;
+  }
+
+  .hero-line + .hero-line > span {
+    animation-delay: 220ms;
+  }
+
+  .hero-rise {
+    animation: hero-rise 900ms var(--v2-ease-spring) 420ms backwards;
+  }
+
+  .hero-rise + .hero-rise {
+    animation-delay: 520ms;
+  }
+}
+
+@keyframes hero-line-up {
+  from {
+    transform: translateY(112%);
+  }
+}
+
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}

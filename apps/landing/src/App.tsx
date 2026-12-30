@@ -108,8 +108,6 @@ function LegacyAuthRedirect() {
 }
 
 function AppContent() {
-  // /login is a standalone surface: full-screen card, no site chrome.
-  const standalone = useLocation().pathname === '/login'
   return (
     <>
       {/* All four render null — they only install effects — so they contribute no
@@ -118,7 +116,7 @@ function AppContent() {
       <ScrollToHash />
       <PageViewAnalytics />
       <ScrollDepthAnalytics />
-      <SiteShell standalone={standalone}>
+      <SiteShell>
         <Routes>
           {PAGE_ROUTES.map(({ path, Component }) => (
             <Route key={path} path={path} element={<Component />} />

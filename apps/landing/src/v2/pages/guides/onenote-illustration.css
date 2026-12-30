@@ -1,0 +1,138 @@
+.onenote-scene {
+  --v2-line: var(--v2-rule-strong);
+  margin-block: 24px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--v2-ink);
+}
+
+.onenote-scene-label,
+.onenote-scene figcaption,
+.onenote-scene-path {
+  color: var(--v2-ink-soft);
+  font-size: 13px;
+}
+
+.onenote-scene-label {
+  font-weight: 600;
+  margin-block-end: 8px;
+}
+
+.onenote-scene figcaption {
+  margin-block-start: 8px;
+}
+
+.onenote-scene-window {
+  overflow: hidden;
+  border: 1px solid var(--v2-line);
+  border-radius: 12px;
+  background: var(--v2-tile);
+}
+
+.onenote-scene-bar,
+.onenote-scene-folder,
+.onenote-scene-tree {
+  background: var(--v2-paper-sunk);
+}
+
+.onenote-scene-bar {
+  padding: 10px 16px;
+  border-block-end: 1px solid var(--v2-line);
+  font-weight: 600;
+}
+
+.onenote-scene-body,
+.onenote-scene-folder {
+  padding: clamp(12px, 2.5vw, 24px);
+}
+
+.onenote-scene-title {
+  margin-block-end: 12px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.onenote-scene-split,
+.onenote-scene-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.onenote-scene-split {
+  justify-content: space-between;
+  margin-block-end: 8px;
+}
+
+.onenote-scene-actions {
+  justify-content: flex-end;
+  margin-block-start: 16px;
+}
+
+.onenote-scene-control {
+  border: 1px solid var(--v2-line);
+  border-radius: 6px;
+  padding: 4px 9px;
+}
+
+.onenote-scene-tree {
+  border: 1px solid var(--v2-line);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+
+.onenote-scene-tree ul,
+.onenote-scene-folder ul {
+  margin-inline-start: 6px;
+  padding-inline-start: 10px;
+  border-inline-start: 1px solid var(--v2-line);
+}
+
+.onenote-scene :is(li, .onenote-scene-row) {
+  padding-block: 3px;
+}
+
+.onenote-scene svg {
+  display: inline-block;
+  inline-size: 15px;
+  block-size: 15px;
+  margin-inline-end: 3px;
+  vertical-align: -2px;
+}
+
+.onenote-scene-selected {
+  background: var(--v2-sheet);
+  font-weight: 600;
+}
+
+li.onenote-scene-selected {
+  border-radius: 4px;
+  padding-inline: 4px;
+}
+
+.onenote-scene-options,
+.onenote-scene table {
+  margin-block-start: 12px;
+}
+
+.onenote-scene-path {
+  margin-block-end: 8px;
+}
+
+.onenote-scene :is(td, th) {
+  padding: 5px 8px;
+  border: 1px solid var(--v2-line);
+  text-align: start;
+}
+
+@media (min-width: 680px) {
+  .onenote-scene-result {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .onenote-scene-folder {
+    border-inline-end: 1px solid var(--v2-line);
+  }
+}

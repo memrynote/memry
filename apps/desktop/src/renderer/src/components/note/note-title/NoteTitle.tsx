@@ -29,7 +29,7 @@ export interface NoteTitleProps {
    * show nothing — the note page never offers a default placeholder glyph.
    */
   onIconChange?: (icon: string | null) => void
-  /** Persist a new pastel badge color ID, or `null` for default gray. */
+  /** Persist a new pastel badge color ID, or `null` for no background. */
   onIconColorChange?: (color: string | null) => void
   /** See `TitleInput`'s `fresh`. */
   fresh?: boolean

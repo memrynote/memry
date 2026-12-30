@@ -1,0 +1,228 @@
+import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { TWITTER_DEV_URL } from '@/lib/constants'
+import { V2_FAQ_ITEMS } from '../data/landing-v2-data'
+import { V2DownloadSplitButton } from './V2DownloadSplitButton'
+import { RailChapter } from './V2Primitives'
+
+export function V2Faq() {
+  const [openFaqId, setOpenFaqId] = useState<string | null>(V2_FAQ_ITEMS[0]?.id ?? null)
+
+  return (
+    <RailChapter id="v2-faq">
+      <h2 className="v2-h2 pb-16 text-center text-[var(--v2-ink)] sm:pb-24 lg:pb-32">Questions</h2>
+
+      <div className="flex w-full max-w-[680px] flex-col border-t border-[var(--v2-rule)]">
+        {V2_FAQ_ITEMS.map((item) => {
+          const isOpen = openFaqId === item.id
+          const panelId = `v2-faq-panel-${item.id}`
+
+          return (
+            <div key={item.id} className="border-b border-[var(--v2-rule)]">
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                aria-controls={panelId}
+                onClick={() => setOpenFaqId(isOpen ? null : item.id)}
+                className="flex w-full cursor-pointer items-center justify-between gap-4 py-5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
+              >
+                <span className="text-[17px] font-medium leading-6 text-[var(--v2-ink)]">
+                  {item.question}
+                </span>
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  className={`shrink-0 transition-colors ${
+                    isOpen ? 'text-[var(--v2-ink)]' : 'text-[var(--v2-ink-faint)]'
+                  }`}
+                >
+                  {isOpen ? (
+                    <path
+                      d="M5 12h14"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                    />
+                  ) : (
+                    <path
+                      d="M12 5v14M5 12h14"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                    />
+                  )}
+                </svg>
+              </button>
+              {isOpen && (
+                <div
+                  id={panelId}
+                  className="-mt-2 max-w-[620px] pb-5 text-[15px] leading-[24px] text-[var(--v2-ink-soft)]"
+                >
+                  {item.link && item.answer.includes(item.link.label) ? (
+                    <>
+                      {item.answer.slice(0, item.answer.indexOf(item.link.label))}
+                      <Link
+                        to={item.link.to}
+                        className="font-medium text-[var(--v2-ink)] underline decoration-[var(--v2-rule-strong)] underline-offset-[3px] transition-colors hover:text-[var(--v2-accent)] hover:decoration-[var(--v2-accent)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
+                      >
+                        {item.link.label}
+                      </Link>
+                      {item.answer.slice(
+                        item.answer.indexOf(item.link.label) + item.link.label.length
+                      )}
+                    </>
+                  ) : (
+                    item.answer
+                  )}
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </RailChapter>
+  )
+}
+
+export function V2FounderSignoff() {
+  return (
+    <div className="flex w-full max-w-[540px] flex-col items-center justify-between gap-8 pt-4 sm:flex-row sm:items-end sm:gap-10">
+      <div className="flex flex-col items-center gap-4 sm:items-start">
+        <div className="flex flex-col items-center sm:items-start">
+          <span className="v2-font-hand text-[22px] leading-6 text-[var(--v2-ink-soft)]">
+            Cheers,
+          </span>
+          <span className="v2-font-hand text-[44px] font-semibold leading-[0.95] text-[var(--v2-ink)]">
+            Kaan
+          </span>
+        </div>
+
+        <a
+          href={TWITTER_DEV_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-3 rounded-full pe-3 transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
+        >
+          <img
+            src="/founder-h4yfans.jpg"
+            loading="lazy"
+            alt="Kaan (@h4yfans), founder of memrynote"
+            width={44}
+            height={44}
+            className="size-11 shrink-0 rounded-full object-cover ring-1 ring-[var(--v2-rule-strong)]"
+          />
+          <span className="flex flex-col text-start">
+            <span className="flex items-center gap-1.5">
+              <span className="text-[15px] font-semibold leading-5 text-[var(--v2-ink)]">Kaan</span>
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                className="shrink-0 text-[var(--v2-ink-soft)]"
+              >
+                <path
+                  d="M17.7 3h3.1l-6.8 7.8L22 21h-6.3l-4.9-6.4L5.2 21H2.1l7.3-8.3L1.8 3h6.4l4.4 5.9zM16.6 19.2h1.7L7.3 4.7H5.5z"
+                  fill="currentColor"
+                />
+              </svg>
+              <span className="text-[14px] leading-5 text-[var(--v2-ink-soft)]">@h4yfans</span>
+            </span>
+            <span className="text-[13.5px] leading-[18px] text-[var(--v2-ink-faint)]">
+              Founder, memrynote
+            </span>
+          </span>
+        </a>
+      </div>
+
+      <figure className="group relative w-[164px] shrink-0 -rotate-[3.5deg] rounded-[3px] bg-[#FAF8F4] p-2.5 pb-3.5 shadow-[0_14px_32px_-10px_rgb(0_0_0/0.32),0_1px_3px_rgb(0_0_0/0.12)] ring-1 ring-black/10 transition-transform duration-300 ease-out hover:rotate-0">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-2.5 start-1/2 h-5 w-14 -translate-x-1/2 rotate-[1.5deg] rounded-[1px] bg-[color-mix(in_oklab,var(--v2-ink)_13%,transparent)] shadow-[inset_0_0_0_1px_rgb(0_0_0/0.05)] backdrop-blur-[1px] rtl:translate-x-1/2"
+        />
+        <div className="aspect-square w-full overflow-hidden rounded-[2px] bg-[#1D2521]">
+          <img
+            src="/founder-zeytin.webp"
+            alt="Zeytin, Kaan's black cat with bright green eyes"
+            width={280}
+            height={280}
+            loading="lazy"
+            decoding="async"
+            className="size-full object-cover"
+          />
+        </div>
+        <figcaption className="v2-font-hand pt-2 text-center text-[21px] font-semibold leading-6 text-[#1B1B19]">
+          Zeytin, intern
+        </figcaption>
+      </figure>
+    </div>
+  )
+}
+
+const FINAL_CTA_SECONDARY = {
+  discover: { to: '/features', label: 'Discover product' },
+  pricing: { to: '/pricing', label: 'Add sync · from $4/mo' }
+} as const
+
+export function V2FinalCta({
+  location,
+  secondaryAction = 'discover',
+  line1 = 'Close the other tabs.',
+  line2 = 'Keep one calm place.',
+  customSecondary,
+  footnote = 'macOS, Windows, Linux and iOS · Free on your device, no account',
+  children
+}: {
+  location: string
+  secondaryAction?: keyof typeof FINAL_CTA_SECONDARY
+  line1?: string
+  line2?: string
+  customSecondary?: { readonly to: string; readonly label: string }
+  footnote?: string
+  /** Shown above the headline, inside the same chapter. */
+  children?: ReactNode
+}) {
+  const secondary = customSecondary ?? FINAL_CTA_SECONDARY[secondaryAction]
+  return (
+    <RailChapter
+      id="v2-cta"
+      bodyClassName="v2-chapter-body px-5 sm:px-6 pt-28 sm:pt-40 lg:pt-48 pb-28 sm:pb-40 lg:pb-48"
+    >
+      {children}
+      <h2 className="flex flex-col items-center text-center text-[clamp(2rem,4.8vw,4rem)] font-medium leading-[1.06] tracking-[-0.04em]">
+        <span className="text-[var(--v2-ink)]">{line1}</span>
+        <span className="v2-two">{line2}</span>
+      </h2>
+
+      {/* CTAs */}
+      <div className="flex flex-wrap items-center justify-center gap-2.5 pt-9">
+        <V2DownloadSplitButton location={location} menuSide="top" />
+        <Link to={secondary.to} className="v2-btn v2-btn-ghost">
+          <span>{secondary.label}</span>
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.25"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            className="size-3.5 shrink-0 rtl:rotate-180"
+          >
+            <path d="M5 12h14" />
+            <path d="m12 5 7 7-7 7" />
+          </svg>
+        </Link>
+      </div>
+      <p className="pt-4 text-center text-[13px] leading-[18px] text-[var(--v2-ink-soft)]">
+        {footnote}
+      </p>
+    </RailChapter>
+  )
+}

@@ -2,12 +2,27 @@ import {
   FAQ_ITEMS,
   FEATURES,
   GITHUB_URL,
-  HOME_FAQ_ITEMS,
   REDDIT_URL,
   DISCORD_URL,
   YOUTUBE_URL,
   TWITTER_DEV_URL
 } from './constants'
+import { V2_FAQ_ITEMS } from '../v2/data/landing-v2-data'
+import { aiGuideMeta } from './ai-guide-meta'
+import { noteGuideMeta } from './note-guide-meta'
+import { inboxGuideMeta } from './inbox-guide-meta'
+import { journalGuideMeta } from './journal-guide-meta'
+import { taskGuideMeta } from './task-guide-meta'
+import { calendarGuideMeta } from './calendar-guide-meta'
+import { securityPageMeta } from './security-page-meta'
+import { canvasGuideMeta } from './canvas-guide-meta'
+import { searchGuideMeta } from './search-guide-meta'
+import { encryptedSyncPageMeta } from './encrypted-sync-page-meta'
+import { workspaceGuideMeta } from './workspace-guide-meta'
+import { cliGuideMeta } from './cli-guide-meta'
+import { syncMeta } from './sync-meta'
+import { privacyPageMeta } from './privacy-page-meta'
+import { iosGuideMeta } from './ios-guide-meta'
 
 export const BASE_URL = 'https://memrynote.com'
 export const SITE_NAME = 'memrynote'
@@ -41,12 +56,136 @@ export const PAGE_META: Record<string, PageMeta> = {
       'A local-first PKM that replaces your note app, task manager, and journal. Open source, end-to-end encrypted, yours forever.',
     path: '/'
   },
-  features: {
-    title: 'Features: Notes, Tasks, Journal & Calendar in One App',
+  testimonials: {
+    title: 'User Testimonials | memrynote',
     description:
-      'Inbox, notes, tasks & journal — four pillars of thought in one app. Wiki-links, Kanban, daily journal, optional AI clustering, all local-first.',
+      'Read what people say about using memrynote for their notes, tasks, and daily journals.',
+    path: '/testimonials'
+  },
+  features: {
+    title: 'All Features A–Z — Notes, Tasks, Journal, Calendar & Local AI | memrynote',
+    description:
+      'Browse memrynote features and step-by-step guides for notes, inbox, tasks, journal, calendar, canvas and optional AI.',
     path: '/features'
   },
+  ...searchGuideMeta,
+  slashCommands: {
+    title: 'Insert blocks with slash commands — memrynote desktop guide',
+    description:
+      'Type / in a desktop note to find a block or turn an existing line into a checklist item without retyping it.',
+    path: '/features/insert-blocks-with-slash-commands'
+  },
+  markdownShortcuts: {
+    title: 'Format text with Markdown shortcuts — memrynote desktop guide',
+    description:
+      'Use two hash marks to start a heading and asterisks to make a word bold as you type in a desktop note.',
+    path: '/features/format-text-with-markdown-shortcuts'
+  },
+  codeBlock: {
+    title: 'Add a code block — memrynote desktop guide',
+    description:
+      'Insert a code block with /code, add a snippet and choose its language for syntax highlighting in a desktop note.',
+    path: '/features/add-a-code-block'
+  },
+  buildDiagram: {
+    title: 'Build a diagram — memrynote desktop guide',
+    description:
+      'Insert a Mermaid diagram in a desktop note and turn a travel plan into a flowchart with two branches.',
+    path: '/features/build-a-diagram'
+  },
+  noteWhiteboard: {
+    title: 'Draw on a whiteboard inside a note — memrynote desktop guide',
+    description:
+      'Use /whiteboard to sketch a bookshop route inside a desktop note, then save it or open the same drawing in its own tab.',
+    path: '/features/draw-on-a-whiteboard-inside-a-note'
+  },
+  embedViewInNote: {
+    title: 'Embed a view in a note — memrynote desktop guide',
+    description:
+      'Use /view in a desktop note to show a live list from an existing folder and open the original notes from its rows.',
+    path: '/features/embed-a-view-in-a-note'
+  },
+  writeADailyJournalEntry: {
+    title: 'Write a daily journal entry — memrynote desktop guide',
+    description:
+      'Open today’s Journal on desktop, write under the date, link a source note, and find the saved entry again.',
+    path: '/features/write-a-daily-journal-entry'
+  },
+  chartAPropertyOverTime: {
+    title: 'Chart a property over time — memrynote desktop guide',
+    description:
+      'Plot a Journal Number property in a desktop note, leave gaps for missing days, and open the Journal entry behind a point.',
+    path: '/features/chart-a-property-over-time'
+  },
+  createACanvas: {
+    title: 'Create a canvas — memrynote desktop guide',
+    description:
+      'Create and name a MemryNote canvas on desktop, find its saved file in your vault, and reopen the board from the sidebar.',
+    path: '/features/create-a-canvas'
+  },
+  ...canvasGuideMeta,
+  callouts: {
+    title: 'Highlight important text with callouts — memrynote desktop guide',
+    description:
+      'Turn a paragraph into a callout in a desktop note, change it to a Warning, and fold or reopen it without losing the text.',
+    path: '/features/highlight-important-text-with-callouts'
+  },
+  createToggleList: {
+    title: 'Create a toggle list — memrynote desktop guide',
+    description:
+      'Insert a toggle list with /toggle in a desktop note, add details under its label, and collapse it to keep the main plan visible.',
+    path: '/features/create-a-toggle-list'
+  },
+  arrangeBlocksInColumns: {
+    title: 'Arrange blocks in columns — memrynote desktop guide',
+    description:
+      'Arrange note blocks side by side in memrynote on desktop. Insert columns, move existing blocks beside each other, and resize the layout.',
+    path: '/features/arrange-blocks-in-columns'
+  },
+  writeEquationsInLatex: {
+    title: 'Write equations in LaTeX — memrynote desktop guide',
+    description:
+      'Insert an equation block with /math in a desktop note, enter LaTeX, and reopen the typeset formula to edit its source.',
+    path: '/features/write-equations-in-latex'
+  },
+  moveBlocksWithinANote: {
+    title: 'Move blocks within a note — memrynote desktop guide',
+    description:
+      'Drag a block to a new position inside a memrynote desktop note, then reopen the note to check the saved order.',
+    path: '/features/move-blocks-within-a-note'
+  },
+  checkSpellingAndManageDictionaryEntries: {
+    title: 'Check spelling and manage dictionary entries — memrynote desktop guide',
+    description:
+      'Turn on spell check in memrynote, correct typos in desktop notes, and learn where your personal dictionary keeps words.',
+    path: '/features/check-spelling-and-manage-dictionary-entries'
+  },
+  previewWebLink: {
+    title: 'Preview a web link — memrynote desktop guide',
+    description:
+      'Paste a web address as a mention in a memrynote desktop note and hover to check the page title without leaving the note.',
+    path: '/features/preview-a-web-link'
+  },
+  addCommentsToNote: {
+    title: 'Add comments to a note — memrynote desktop guide',
+    description:
+      'Attach a comment to selected text in a memrynote desktop note, find it again later, and resolve it without changing the note text.',
+    path: '/features/add-comments-to-a-note'
+  },
+  attachFilesToNote: {
+    title: 'Attach files to a note — memrynote desktop guide',
+    description:
+      'Attach a PDF to a memrynote desktop note, read it inline, or reuse a file already in your vault without making another copy.',
+    path: '/features/attach-files-to-a-note'
+  },
+  readPdfInsideNote: {
+    title: 'Read a PDF inside a note — memrynote desktop guide',
+    description:
+      'Show a PDF attachment inside a memrynote desktop note, read it beside your notes, and switch it back to a file link when you need less space.',
+    path: '/features/read-a-pdf-inside-a-note'
+  },
+  ...noteGuideMeta,
+  ...iosGuideMeta,
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',
     description:
@@ -59,30 +198,24 @@ export const PAGE_META: Record<string, PageMeta> = {
       'A contemplative space for processing what comes in. Quick capture, voice memos, web clips, PDF extraction, and optional AI-powered filing — all on your device.',
     path: '/features/inbox'
   },
+  ...inboxGuideMeta,
   journal: {
     title: 'Journaling App for a Private Daily Journal — memrynote',
     description:
       'memrynote is a private journal app: one Markdown file per day, templates per weekday, On this day, and your tasks beside each entry. Encrypted sync, free locally.',
     path: '/features/journal'
   },
+  ...journalGuideMeta,
   tasks: {
     title: 'Task Manager Built Into Your Notes, Kanban & Due Dates',
     description:
       'A multi-dimensional task system. Projects, custom statuses, subtasks, recurring schedules, Kanban / Calendar / List views, smart filters. From thought to done.',
     path: '/features/tasks'
   },
-  calendar: {
-    title: 'Calendar That Knows Your Tasks & Journal — memrynote',
-    description:
-      'The calendar view that knows your tasks, deadlines, and journal entries. Drag-drop rescheduling, due and start dates, day overviews — all local.',
-    path: '/features/calendar'
-  },
-  aiAgent: {
-    title: 'AI Agent — memrynote (Coming soon)',
-    description:
-      'Optional AI for your second brain. Turn it on or off anytime. Local-first, BYOK, MCP-native, approval-gated writes, and local-model support.',
-    path: '/features/ai-agent'
-  },
+  ...taskGuideMeta,
+  ...calendarGuideMeta,
+  ...workspaceGuideMeta,
+  ...aiGuideMeta,
   webClipper: {
     title: 'Web Clipper for Chrome & Firefox — Save Pages to memrynote',
     description:
@@ -96,12 +229,7 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Download memrynote for macOS, Windows, and Linux, add the Web Clipper to Chrome or Firefox, or join the iPhone beta list. The CLI ships with the desktop app.',
     path: '/download'
   },
-  cli: {
-    title: 'memrynote CLI — Your vault from the terminal',
-    description:
-      'Notes, tasks, journal, calendar, and sync — scriptable from the command line. Local-first, JSON-native. Ships with memrynote for Desktop.',
-    path: '/cli'
-  },
+  ...cliGuideMeta,
   useCases: {
     title: 'memrynote for Students, Researchers, Makers & Freelancers',
     description:
@@ -114,12 +242,8 @@ export const PAGE_META: Record<string, PageMeta> = {
       'memrynote is a local-first, end-to-end encrypted workspace for notes, tasks, journal, and calendar, built independently by Kaan Karaca. Key facts, pricing, and FAQ.',
     path: '/about'
   },
-  security: {
-    title: 'Security: End-to-End Encrypted, Zero-Knowledge Sync',
-    description:
-      'Local-first storage, XChaCha20-Poly1305 encryption, zero-knowledge sync, optional on-device AI. Your data never leaves your device unencrypted.',
-    path: '/security'
-  },
+  ...securityPageMeta,
+  ...syncMeta,
   pricing: {
     title: 'Pricing — Free Local Vault, Encrypted Sync from $5/mo',
     description:
@@ -150,12 +274,7 @@ export const PAGE_META: Record<string, PageMeta> = {
       'The agreement between you and memrynote for the local app and Sync service. Plain-English terms on accounts, billing, lapse policy, and acceptable use.',
     path: '/terms'
   },
-  privacy: {
-    title: 'Privacy Policy — memrynote',
-    description:
-      'How memrynote handles your data. The local app collects nothing. Sync uploads only ciphertext encrypted on your device. Keys never touch our servers.',
-    path: '/privacy'
-  },
+  ...privacyPageMeta,
   refund: {
     title: 'Refund Policy — memrynote',
     description:
@@ -229,12 +348,7 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Joplin, Logseq, Standard Notes, Notesnook, Trilium, SiYuan, and memrynote compared: license, platforms, where notes live, encryption, and what sync costs.',
     path: '/blog/open-source-note-taking-apps'
   },
-  encryptedNotesApp: {
-    title: 'Encrypted notes app for private, secure notes — memrynote',
-    description:
-      'memrynote is an end-to-end encrypted notes app. Notes stay on your device as Markdown files, and sync uploads only ciphertext the server cannot read. Free locally.',
-    path: '/encrypted-notes-app'
-  },
+  ...encryptedSyncPageMeta,
   compare: {
     title: 'Compare memrynote — how it stacks up',
     description:
@@ -478,7 +592,7 @@ function getFaqPageJsonLdObject() {
     '@id': `${BASE_URL}/#faq`,
     // Google retired FAQ rich results (May 2026); this stays for AI-search citation
     // (Perplexity / ChatGPT / AI Overviews), since on-page answers live in a JS accordion.
-    mainEntity: HOME_FAQ_ITEMS.map((item) => ({
+    mainEntity: V2_FAQ_ITEMS.map((item) => ({
       '@type': 'Question',
       name: item.question,
       acceptedAnswer: {

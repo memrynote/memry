@@ -1,256 +1,180 @@
-import {
-  ArrowRight,
-  Brain,
-  CalendarDays,
-  FileText,
-  GitBranch,
-  Globe,
-  Lock,
-  Rocket,
-  Search,
-  type LucideIcon
-} from 'lucide-react'
-import { Container } from '@/components/layout/Container'
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react'
+import { Helmet } from 'react-helmet-async'
+import { Rss } from 'lucide-react'
+import { BrandGlyph } from '@/components/layout/SocialLinks'
 import { PageHead } from '@/components/shared/PageHead'
-import { PageHero } from '@/components/site/PageHero'
-import { FeatureChip } from '@/components/site/primitives'
-import { GITHUB_URL } from '@/lib/constants'
+import { trackLandingEvent } from '@/lib/analytics'
+import { CHANGELOG_RELEASES, CHANGELOG_RSS_PATH } from '@/lib/changelog'
+import { DISCORD_URL, GITHUB_URL, REDDIT_URL, TWITTER_DEV_URL } from '@/lib/constants'
+import { V2PageShell } from '@/v2/components/V2PageShell'
+import { ChangelogReleaseRow } from '@/v2/pages/changelog/ChangelogReleaseRow'
+import { GetUpdatesModal } from '@/v2/pages/changelog/GetUpdatesModal'
 
-interface ChangelogEntry {
-  period: string
-  title: string
-  summary: string
-  icon: LucideIcon
-  highlights: string[]
+const RELEASE_TAGS = new Set(CHANGELOG_RELEASES.map((release) => release.tag))
+const LATEST_RELEASE_TAG = CHANGELOG_RELEASES[0].tag
+
+const CHANGELOG_SOCIALS = [
+  { label: 'X', glyph: 'X', href: TWITTER_DEV_URL },
+  { label: 'Discord', glyph: 'Discord', href: DISCORD_URL },
+  { label: 'Reddit', glyph: 'Reddit', href: REDDIT_URL }
+] as const
+
+function subscribeHashChange(callback: () => void): () => void {
+  window.addEventListener('hashchange', callback)
+  return () => window.removeEventListener('hashchange', callback)
 }
 
-const CHANGELOG_ENTRIES: ChangelogEntry[] = [
-  {
-    period: 'July 2026',
-    title: 'Public launch',
-    summary: 'memrynote opened its doors.',
-    icon: Rocket,
-    highlights: [
-      'Public downloads for macOS, Windows, and Linux',
-      'Signed builds with automatic updates',
-      'memrynote Sync plans and checkout',
-      'Homebrew cask install',
-      'Web clipper published to browser stores',
-      'Alternatives hub and comparison guides'
-    ]
-  },
-  {
-    period: 'June 2026',
-    title: 'Web clipper, importers, and a home that fits you',
-    summary: 'Getting your content in — and shaping the vault around you.',
-    icon: Globe,
-    highlights: [
-      'Web clipper for Chrome, Firefox, and Edge',
-      'One-click article extraction',
-      'Selection and full-page screenshot capture',
-      'Offline capture queue and keyboard shortcuts',
-      'Importers for Apple Notes, Bear, Evernote, and Notion',
-      'Google Keep, Todoist, TickTick, and Raindrop imports',
-      'Unified, pluggable import framework',
-      'Resizable home dashboard with widgets',
-      'Folder List, Board, and Gallery views',
-      'Calendar drag-to-reschedule and resize',
-      'Calendar toolbar search',
-      'Custom tag colors and per-tag icons',
-      'First-run interactive tour',
-      'Broad native menu bar'
-    ]
-  },
-  {
-    period: 'May 2026',
-    title: 'Agent Chat, memrynote CLI, and voice workflows',
-    summary: 'Agent work moved into the real vault.',
-    icon: Brain,
-    highlights: [
-      'Agent Chat right sidebar',
-      'Provider and model selection',
-      'Codex CLI backend',
-      'Per-turn permissions',
-      'Vault-only, computer, and web access modes',
-      'Approval-gated write tools',
-      'Inline mentions across notes, tasks, journals, inbox, and calendar',
-      'Agent inbox snooze tool',
-      'Local Vault MCP server',
-      'memrynote CLI setup',
-      'Voice memos with transcription',
-      'Audio previews and related items'
-    ]
-  },
-  {
-    period: 'April 2026',
-    title: 'Calendar depth and full multilingual UI',
-    summary: 'Calendar and language support became first-class.',
-    icon: CalendarDays,
-    highlights: [
-      'English, Turkish, and Arabic UI',
-      'Right-to-left Arabic layout',
-      'Localized native menu',
-      'Infinite horizontal week view',
-      'Calendar day and week quick-create',
-      'Calendar task popover',
-      'Inbox-snooze calendar popover',
-      'Google Calendar sync triggers',
-      'OAuth diagnostics',
-      'Imported calendar controls',
-      'Inline subtasks in notes',
-      'Inbox triage, snooze, and filing flows'
-    ]
-  },
-  {
-    period: 'March 2026',
-    title: 'Collections, graph, global search, and richer notes',
-    summary: 'The vault became searchable, linked, and structured.',
-    icon: Search,
-    highlights: [
-      'Collections over vault notes',
-      'Interactive knowledge graph',
-      'Cmd+K global search',
-      'FTS5 search with fuzzy fallback',
-      'Redesigned note page',
-      'Editor blocks and full-width notes',
-      'Backlinks and wiki-link previews',
-      'Select, status, and multiselect properties',
-      'Hash-tag autocomplete',
-      'Inbox triage mode',
-      'Duplicate capture detection',
-      'AI note suggestions'
-    ]
-  },
-  {
-    period: 'February 2026',
-    title: 'End-to-end encrypted sync foundation',
-    summary: 'Private multi-device sync landed.',
-    icon: Lock,
-    highlights: [
-      'Cloudflare Workers sync server',
-      'D1 metadata and R2 encrypted payloads',
-      'XChaCha20-Poly1305 encryption',
-      'Ed25519 device signing',
-      'Argon2id key derivation',
-      'Recovery phrases',
-      'CRDT sync for notes and journals',
-      'Field-level vector clocks for tasks and projects',
-      'Device linking and device list',
-      'Device revocation',
-      'Key rotation wizard',
-      'Local-only notes'
-    ]
-  },
-  {
-    period: 'January 2026',
-    title: 'Folder views, advanced search, reminders, and local intelligence',
-    summary: 'The early vault gained structure.',
-    icon: FileText,
-    highlights: [
-      'Folder table views',
-      'Column management',
-      'Named views',
-      'Advanced filters',
-      'Formula columns',
-      'Row grouping',
-      'Advanced search operators',
-      'Reminders for notes, journals, and highlights',
-      'Templates with folder defaults',
-      'Version history',
-      'Unified properties API',
-      'Local embedding search with sqlite-vec'
-    ]
-  },
-  {
-    period: 'December 2025',
-    title: 'Desktop shell, notes, tasks, journal, and inbox',
-    summary: 'The first local workspace came together.',
-    icon: GitBranch,
-    highlights: [
-      'Desktop sidebar and navigation',
-      'Vault management',
-      'Drizzle and SQLite data layer',
-      'Full-text search',
-      'Split-view tabs',
-      'Rich-text note editor',
-      'Slash commands and callouts',
-      'Wiki-links, tags, and backlinks',
-      'Task lists and detail panel',
-      'Kanban board',
-      'Recurring tasks and subtasks',
-      'Daily journal',
-      'Inbox capture for text, URLs, images, and voice',
-      'Quick capture global shortcut'
-    ]
-  }
-]
+function getHashReleaseTag(): string | null {
+  const raw = window.location.hash.replace(/^#/, '')
+  return raw && RELEASE_TAGS.has(raw) ? raw : null
+}
+
+function getServerHashReleaseTag(): string | null {
+  return null
+}
 
 export function ChangelogPage() {
+  const hashTag = useSyncExternalStore(
+    subscribeHashChange,
+    getHashReleaseTag,
+    getServerHashReleaseTag
+  )
+  const [openOverrides, setOpenOverrides] = useState<ReadonlyMap<string, boolean>>(() => new Map())
+  const [updatesOpen, setUpdatesOpen] = useState(false)
+  const updatesTriggerRef = useRef<HTMLButtonElement>(null)
+
+  const handleCloseUpdates = useCallback(() => {
+    setUpdatesOpen(false)
+  }, [])
+
+  const isReleaseOpen = (tag: string): boolean => {
+    const override = openOverrides.get(tag)
+    if (override !== undefined) return override
+    return tag === LATEST_RELEASE_TAG || tag === hashTag
+  }
+
+  const toggleRelease = (tag: string) => {
+    setOpenOverrides((previous) => {
+      const next = new Map(previous)
+      const currentlyOpen = previous.get(tag) ?? (tag === LATEST_RELEASE_TAG || tag === hashTag)
+      next.set(tag, !currentlyOpen)
+      return next
+    })
+  }
+
   return (
     <>
       <PageHead page="changelog" />
-      <PageHero
-        title="Changelog"
-        sub="Major memrynote milestones from the first desktop scaffold on December 1, 2025 to the current launch push. Small fixes, copy changes, and operational release notes stay in GitHub."
-        actions={
+      <Helmet>
+        <link
+          rel="alternate"
+          type="application/rss+xml"
+          title="memrynote Changelog"
+          href={CHANGELOG_RSS_PATH}
+        />
+      </Helmet>
+
+      <V2PageShell>
+        {({ theme }) => (
           <>
-            <FeatureChip
-              label="GitHub releases"
-              href={`${GITHUB_URL}/releases`}
-              trailingIcon={<ArrowRight className="h-4 w-4" />}
-            />
-            <FeatureChip
-              label="Roadmap"
-              href="/roadmap"
-              trailingIcon={<ArrowRight className="h-4 w-4" />}
+            <div className="mx-auto w-full max-w-[920px] px-5 pt-12 pb-20 sm:px-8 sm:pt-16 sm:pb-24">
+              <header className="flex flex-col gap-5 pb-10 sm:flex-row sm:items-end sm:justify-between">
+                <div className="flex flex-col gap-2">
+                  <h1 className="text-[34px] font-semibold leading-10.5 tracking-[-0.035em] text-[var(--v2-ink)] sm:text-[38px]">
+                    Changelog
+                  </h1>
+                  <p className="text-[15px] leading-5.5 text-[var(--v2-ink-soft)]">
+                    New updates and improvements to memrynote.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3.5">
+                  <div className="flex items-center gap-3">
+                    {CHANGELOG_SOCIALS.map((social) => (
+                      <a
+                        key={social.label}
+                        href={social.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={social.label}
+                        title={social.label}
+                        onClick={() =>
+                          trackLandingEvent(
+                            'landing_external_click',
+                            `changelog:${social.label.toLowerCase()}`
+                          )
+                        }
+                        className="inline-flex items-center justify-center text-[var(--v2-ink-soft)] transition-colors hover:text-[var(--v2-ink)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+                      >
+                        <BrandGlyph
+                          name={social.glyph}
+                          className={social.glyph === 'X' ? 'size-3.5' : 'size-3.75'}
+                        />
+                      </a>
+                    ))}
+                  </div>
+
+                  <span aria-hidden="true" className="h-4 w-px shrink-0 bg-[var(--v2-rule)]" />
+
+                  <a
+                    href={CHANGELOG_RSS_PATH}
+                    className="inline-flex items-center gap-1.25 text-[var(--v2-ink-soft)] transition-colors hover:text-[var(--v2-ink)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+                  >
+                    <Rss className="size-3.25 shrink-0" strokeWidth={2} aria-hidden="true" />
+                    <span className="v2-font-mono text-[12px] leading-4">RSS</span>
+                  </a>
+
+                  <button
+                    ref={updatesTriggerRef}
+                    type="button"
+                    onClick={() => setUpdatesOpen(true)}
+                    className="inline-flex h-8 cursor-pointer items-center rounded-[8px] bg-[var(--v2-ink)] px-3.25 text-[13px] font-medium leading-4 text-[var(--v2-paper)] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+                  >
+                    Get updates
+                  </button>
+                </div>
+              </header>
+
+              <div className="border-b border-[var(--v2-rule)]">
+                {CHANGELOG_RELEASES.map((release, index) => (
+                  <ChangelogReleaseRow
+                    key={release.tag}
+                    release={release}
+                    isLatest={index === 0}
+                    isOpen={isReleaseOpen(release.tag)}
+                    theme={theme}
+                    onToggle={() => toggleRelease(release.tag)}
+                  />
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-7">
+                <a
+                  href={`${GITHUB_URL}/releases`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-0.5 text-[13px] leading-4.5 text-[var(--v2-ink-faint)] transition-colors hover:text-[var(--v2-ink)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+                >
+                  <span>All releases on GitHub</span>
+                  <span aria-hidden="true">↗</span>
+                </a>
+                <a
+                  href={CHANGELOG_RSS_PATH}
+                  className="v2-font-mono text-[12px] leading-4.5 text-[var(--v2-ink-faint)] transition-colors hover:text-[var(--v2-ink)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+                >
+                  {CHANGELOG_RSS_PATH}
+                </a>
+              </div>
+            </div>
+
+            <GetUpdatesModal
+              open={updatesOpen}
+              onClose={handleCloseUpdates}
+              returnFocusRef={updatesTriggerRef}
             />
           </>
-        }
-      />
-      <main className="pb-24 pt-4">
-        <Container size="md">
-          <section className="divide-y divide-border">
-            {CHANGELOG_ENTRIES.map((entry) => {
-              const Icon = entry.icon
-
-              return (
-                <article key={`${entry.period}-${entry.title}`} className="py-10">
-                  <div className="grid gap-5 md:grid-cols-[150px_1fr] md:gap-10">
-                    <div>
-                      <p className="font-mono-accent text-xs uppercase tracking-[0.18em] text-muted">
-                        {entry.period}
-                      </p>
-                    </div>
-                    <div>
-                      <div className="flex gap-4">
-                        <div className="mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border bg-paper-alt text-terracotta">
-                          <Icon className="h-5 w-5" aria-hidden />
-                        </div>
-                        <div>
-                          <h2 className="font-serif text-2xl leading-tight text-ink md:text-3xl">
-                            {entry.title}
-                          </h2>
-                          <p className="mt-3 max-w-2xl text-base leading-relaxed text-muted">
-                            {entry.summary}
-                          </p>
-                        </div>
-                      </div>
-                      <ul className="mt-6 grid gap-3 text-base leading-relaxed text-muted">
-                        {entry.highlights.map((highlight) => (
-                          <li key={`${entry.period}-${highlight}`} className="flex gap-3">
-                            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-terracotta/70" />
-                            <span>{highlight}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
-                </article>
-              )
-            })}
-          </section>
-        </Container>
-      </main>
+        )}
+      </V2PageShell>
     </>
   )
 }

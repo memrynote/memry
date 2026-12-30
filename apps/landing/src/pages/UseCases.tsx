@@ -1,159 +1,107 @@
-import { motion } from 'motion/react'
-import { ArrowRight } from 'lucide-react'
-import { Container } from '@/components/layout/Container'
+import type { ComponentType } from 'react'
+import { ArrowRight, Check } from 'lucide-react'
 import { PageHead } from '@/components/shared/PageHead'
-import { FinalCta } from '@/components/site/FinalCta'
-import { PageHero } from '@/components/site/PageHero'
-import { FeatureChip } from '@/components/site/primitives'
-import { USE_CASES } from '@/lib/constants'
-import { SITE_TINTS } from '@/lib/site-tints'
-import { cn } from '@/lib/utils'
+import { V2PageShell } from '@/v2/components/V2PageShell'
+import { V2EyebrowBadge, V2PageHero } from '@/v2/components/V2InnerPrimitives'
+import { V2FinalCta } from '@/v2/components/V2ClosingSections'
+import { RailChapter } from '@/v2/components/V2Primitives'
+import {
+  V2_USE_CASE_PERSONAS,
+  type UseCasePersonaId,
+  type V2UseCasePersona
+} from '@/v2/pages/use-cases/use-cases-data'
+import {
+  AdhdBrainsBento,
+  FreelancersBento,
+  KnowledgeWorkersBento,
+  StudentsBento
+} from '@/v2/pages/use-cases/UseCaseTilesA'
+import {
+  FoundersBento,
+  PersonalProductivityBento,
+  WritersBento
+} from '@/v2/pages/use-cases/UseCaseTilesB'
 
-const sectionVariants = {
-  hidden: { opacity: 0, y: 40 },
-  show: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.9, ease: [0.16, 1, 0.3, 1] as const }
-  }
+const PERSONA_BENTO_MAP: Record<UseCasePersonaId, ComponentType> = {
+  'knowledge-workers': KnowledgeWorkersBento,
+  students: StudentsBento,
+  freelancers: FreelancersBento,
+  adhd: AdhdBrainsBento,
+  writers: WritersBento,
+  founders: FoundersBento,
+  personal: PersonalProductivityBento
 }
 
-function WorkflowStep({
-  step,
-  index,
-  total,
-  isEven
-}: {
-  step: string
-  index: number
-  total: number
-  isEven: boolean
-}) {
+function PersonaChapter({ persona }: { readonly persona: V2UseCasePersona }) {
+  const Bento = PERSONA_BENTO_MAP[persona.id]
   return (
-    <motion.div
-      initial={{ opacity: 0, x: isEven ? -16 : 16 }}
-      whileInView={{ opacity: 1, x: 0 }}
-      viewport={{ once: true }}
-      transition={{
-        duration: 0.5,
-        delay: 0.3 + index * 0.1,
-        ease: [0.16, 1, 0.3, 1]
-      }}
-      className="flex items-center gap-3"
-    >
-      <span className="font-mono text-xs text-terracotta/50 w-4 flex-shrink-0">{index + 1}</span>
-      <span className="text-sm text-ink/70 leading-relaxed">{step}</span>
-      {index < total - 1 && (
-        <ArrowRight className="w-3 h-3 text-terracotta/30 flex-shrink-0 hidden sm:block" />
-      )}
-    </motion.div>
-  )
-}
-
-function UseCaseSection({ entry, index }: { entry: (typeof USE_CASES)[number]; index: number }) {
-  const isEven = index % 2 === 1
-  const number = String(index + 1).padStart(2, '0')
-  const Icon = entry.icon
-
-  return (
-    // The id gives the hero chips somewhere to land — scroll-mt clears the fixed nav pill.
-    <div id={entry.id} className="scroll-mt-28">
-      {index > 0 && (
-        <div className="w-full h-px bg-gradient-to-r from-transparent via-border to-transparent mb-20 md:mb-28" />
-      )}
-
-      <motion.div
-        variants={sectionVariants}
-        initial="hidden"
-        whileInView="show"
-        viewport={{ once: true, margin: '-80px' }}
-        className={cn(
-          'flex flex-col gap-12 md:gap-16 lg:gap-24 items-start',
-          isEven ? 'md:flex-row-reverse' : 'md:flex-row'
-        )}
-      >
-        <div className="flex-1 max-w-lg">
-          <div className="flex items-center gap-4 mb-6">
-            <span className="font-mono text-sm text-terracotta/50 tracking-widest">{number}</span>
-            <Icon className="w-5 h-5 text-terracotta/60" strokeWidth={1.5} />
-          </div>
-
-          <h2 className="font-serif text-4xl md:text-5xl lg:text-6xl text-ink leading-[1] tracking-tight mb-6">
-            {entry.title.split(' ').map((word, wi) => (
-              // oxlint-disable-next-line react/no-array-index-key -- words of a static title; repeats possible and never reordered
-              <span key={wi} className="block">
-                {word}
+    <RailChapter id={persona.id} bodyClassName="px-5 sm:px-8 lg:px-12 py-18 sm:py-24 lg:py-28">
+      <div className="flex w-full max-w-[1080px] flex-col gap-10 lg:gap-12">
+        {/* 2-col Head */}
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[520px_1fr] lg:gap-16">
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center gap-2.5">
+              <span className="v2-font-mono text-[13px] font-medium text-[var(--v2-badge-warm-accent)]">
+                {persona.number}
               </span>
-            ))}
-          </h2>
-
-          <p className="font-serif italic text-lg md:text-xl text-muted border-s-2 border-terracotta/30 ps-5 max-w-sm leading-relaxed mb-8">
-            &ldquo;{entry.painQuote}&rdquo;
-          </p>
-
-          <p className="text-base text-ink/70 leading-relaxed max-w-md">{entry.description}</p>
-        </div>
-
-        <div className="flex-1 flex flex-col gap-10 pt-2 md:pt-12">
-          <ul className="space-y-4">
-            {entry.features.map((feature, fi) => (
-              <motion.li
-                key={feature}
-                initial={{ opacity: 0, x: isEven ? -20 : 20 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true }}
-                transition={{
-                  duration: 0.6,
-                  delay: 0.15 + fi * 0.08,
-                  ease: [0.16, 1, 0.3, 1]
-                }}
-                className="flex items-start gap-4 group"
-              >
-                <div className="w-2 h-2 mt-2.5 rounded-full bg-terracotta/70 group-hover:bg-terracotta transition-colors flex-shrink-0" />
-                <span className="text-base md:text-lg text-ink/80 font-medium leading-relaxed">
-                  {feature}
-                </span>
-              </motion.li>
-            ))}
-          </ul>
-
-          <div className="border border-border/60 rounded-lg p-5 bg-paper-alt/40">
-            <p className="font-mono text-xs tracking-widest uppercase text-muted mb-4">Workflow</p>
-            <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 sm:gap-4">
-              {entry.workflow.map((step, si) => (
-                <WorkflowStep
-                  key={step}
-                  step={step}
-                  index={si}
-                  total={entry.workflow.length}
-                  isEven={isEven}
-                />
-              ))}
+              <span className="text-[15px] font-semibold text-[var(--v2-ink)]">
+                {persona.title}
+              </span>
             </div>
+            <h2 className="text-[clamp(1.75rem,3.6vw,2.875rem)] font-semibold leading-[1.1] tracking-[-0.04em] text-[var(--v2-ink)]">
+              {persona.painStart} <span className="v2-two">{persona.painMuted}</span>
+            </h2>
+          </div>
+
+          <div className="flex flex-col gap-6 lg:pt-8">
+            <p className="text-[16px] leading-[1.62] text-[var(--v2-ink-soft)] sm:text-[17px]">
+              {persona.description}
+            </p>
+            <ul className="flex flex-col gap-2.5">
+              {persona.features.map((feat) => (
+                <li
+                  key={feat}
+                  className="flex items-center gap-2.5 text-[15px] leading-5.5 text-[var(--v2-ink)]"
+                >
+                  <Check
+                    className="size-4 shrink-0 text-[var(--v2-green)]"
+                    strokeWidth={2.5}
+                    aria-hidden="true"
+                  />
+                  <span>{feat}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
-      </motion.div>
-    </div>
-  )
-}
 
-/** The personas as hero chips — each one an in-page anchor down to its section. */
-function PersonaChips() {
-  return (
-    <>
-      {USE_CASES.map((entry) => {
-        const Icon = entry.icon
+        {/* Bento visuals */}
+        <Bento />
 
-        return (
-          <FeatureChip
-            key={entry.id}
-            href={`#${entry.id}`}
-            label={entry.title}
-            icon={<Icon className="h-4 w-4" strokeWidth={1.5} />}
-          />
-        )
-      })}
-    </>
+        {/* Workflow step strip */}
+        <div className="flex flex-col gap-3 rounded-[16px] border border-[var(--v2-rule)] px-5 py-4 lg:flex-row lg:flex-wrap lg:items-center lg:gap-3.5 lg:py-3.5">
+          <span className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[var(--v2-ink-faint)] lg:pe-1.5">
+            Workflow
+          </span>
+          {persona.workflow.map((step, idx) => (
+            <div key={step} className="flex items-center gap-3.5">
+              <div className="flex items-center gap-2">
+                <span className="v2-font-mono flex size-5.5 shrink-0 items-center justify-center rounded-full border border-[var(--v2-rule-strong)] bg-[var(--v2-sheet)] text-[11px] text-[var(--v2-badge-warm-accent)]">
+                  {idx + 1}
+                </span>
+                <span className="text-[14px] leading-5 text-[var(--v2-ink)]">{step}</span>
+              </div>
+              {idx < persona.workflow.length - 1 && (
+                <ArrowRight
+                  className="hidden size-3.5 shrink-0 text-[var(--v2-ink-faint)] lg:inline-block rtl:rotate-180"
+                  aria-hidden="true"
+                />
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </RailChapter>
   )
 }
 
@@ -161,34 +109,48 @@ export function UseCasesPage() {
   return (
     <>
       <PageHead page="useCases" />
-      <PageHero
-        // oxlint-disable-next-line react/hooks -- SITE_TINTS.useCases is a config key, not a hook
-        tint={SITE_TINTS.useCases}
-        eyebrow="Use cases"
-        title={
-          <>
-            Who are <span className="text-terracotta">you?</span>
-          </>
-        }
-        sub="Seven workflows. One calm workspace."
-        actions={<PersonaChips />}
-      />
+      <V2PageShell>
+        <V2PageHero
+          badge={<V2EyebrowBadge tone="warm">Use cases</V2EyebrowBadge>}
+          line1="One calm workspace,"
+          line2="seven ways to use it."
+          subtitle="Notes, tasks, a journal, an inbox and a calendar in one app on your device. Find the way you work and see where each part fits."
+        >
+          <nav
+            aria-label="Jump to use case"
+            className="mx-auto flex max-w-[660px] flex-wrap items-center justify-center gap-2.5"
+          >
+            {V2_USE_CASE_PERSONAS.map((persona) => {
+              const Icon = persona.icon
+              return (
+                <a
+                  key={persona.id}
+                  href={`#${persona.id}`}
+                  className="inline-flex h-9.5 items-center gap-2 rounded-[10px] border border-[var(--v2-rule-strong)] bg-[var(--v2-sheet)] px-3.5 text-[14.5px] font-medium text-[var(--v2-ink)] transition-colors hover:border-[var(--v2-badge-warm-border)] hover:bg-[var(--v2-badge-warm-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
+                >
+                  <Icon
+                    className="size-3.75 shrink-0 text-[var(--v2-badge-warm-accent)]"
+                    strokeWidth={1.8}
+                    aria-hidden="true"
+                  />
+                  <span>{persona.title}</span>
+                </a>
+              )
+            })}
+          </nav>
+        </V2PageHero>
 
-      <section className="py-20 md:py-32">
-        <Container>
-          <div className="space-y-20 md:space-y-28">
-            {USE_CASES.map((entry, i) => (
-              <UseCaseSection key={entry.id} entry={entry} index={i} />
-            ))}
-          </div>
-        </Container>
-      </section>
+        {V2_USE_CASE_PERSONAS.map((persona) => (
+          <PersonaChapter key={persona.id} persona={persona} />
+        ))}
 
-      <FinalCta
-        title="Ready to simplify?"
-        sub="Download memrynote and experience a calmer way to work."
-        location="usecases-final"
-      />
+        <V2FinalCta
+          location="usecases-final"
+          secondaryAction="pricing"
+          line1="Close the other tabs."
+          line2="Keep one calm place."
+        />
+      </V2PageShell>
     </>
   )
 }

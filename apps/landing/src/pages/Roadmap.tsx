@@ -1,626 +1,528 @@
-import { motion } from 'motion/react'
-import { ArrowRight } from 'lucide-react'
-import { Container } from '@/components/layout/Container'
+import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { Map as MapIcon } from 'lucide-react'
 import { PageHead } from '@/components/shared/PageHead'
-import { PageHero } from '@/components/site/PageHero'
-import { FeatureChip } from '@/components/site/primitives'
 import { GITHUB_URL } from '@/lib/constants'
+import { V2PageShell } from '@/v2/components/V2PageShell'
+import {
+  ACTIVE_ITEMS,
+  LAUNCHED_GROUPS,
+  PLANNED_ITEMS,
+  TOTAL_LAUNCHED,
+  resolveRoadmapChangelogHref,
+  type LaunchedGroup
+} from '@/v2/pages/roadmap/roadmap-data'
 
-const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const
+type RoadmapFilter = 'all' | 'building' | 'planned' | 'shipped'
+type SpineVariant = 'planned' | 'building' | 'shipped'
 
-const stagger = {
-  hidden: {},
-  visible: { transition: { staggerChildren: 0.04 } }
+const INITIAL_VISIBLE_MONTHS = 3
+const INITIAL_ITEMS_PER_MONTH = 3
+
+function formatGroupVersion(id: string): string {
+  return `v${id.replace('-', '.')}`
 }
-
-const fadeUp = {
-  hidden: { opacity: 0, y: 16 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.5, ease: EASE_OUT_EXPO } }
-}
-
-type StatusTone = 'sage' | 'terracotta' | 'muted'
-
-interface RoadmapItem {
-  title: string
-  caption?: string
-}
-
-interface LaunchedGroup {
-  period: string
-  items: RoadmapItem[]
-}
-
-const ACTIVE_ITEMS: RoadmapItem[] = [
-  {
-    title: 'Desktop moves from Electron to Tauri',
-    caption:
-      'Moving the desktop app to Tauri for a smaller download, lower memory use, and a faster start, on the same encrypted vault and sync.'
-  },
-  {
-    title: 'iPad and Android apps',
-    caption: 'The iPhone app’s encrypted vault and sync, on a tablet layout and on Android.'
-  },
-  {
-    title: 'iPad handwriting and PDF annotation',
-    caption:
-      'Apple Pencil writing, searchable handwritten notes, and markup for PDFs inside the vault.'
-  }
-]
-
-const PLANNED_ITEMS: RoadmapItem[] = [
-  {
-    title: 'Raycast extension',
-    caption: 'Reach memrynote from your Mac launcher, one keystroke away.'
-  },
-  {
-    title: 'WhatsApp integration',
-    caption: 'Send a message to save it as a note.'
-  },
-  {
-    title: 'Telegram integration',
-    caption: 'Capture notes straight from your Telegram chats.'
-  },
-  {
-    title: 'Email integration',
-    caption: 'Forward emails into your vault.'
-  },
-  {
-    title: 'Collaboration',
-    caption: 'Work on notes together with other people.'
-  },
-  {
-    title: 'Publish',
-    caption: 'Share notes on the web, on memrynote or your own custom domain.'
-  },
-  {
-    title: 'Self-hosted sync server',
-    caption: 'Run the encrypted sync layer on your own infrastructure.'
-  },
-  {
-    title: 'Outlook and Microsoft 365 calendars',
-    caption: 'The next provider after Google, CalDAV, ICS subscriptions, and macOS Calendar.'
-  }
-]
-
-const LAUNCHED_GROUPS: LaunchedGroup[] = [
-  {
-    period: 'December 2026',
-    items: [
-      {
-        title: 'iPhone widgets, controls, and a Live Activity',
-        caption:
-          'Home Screen and Lock Screen widgets for tasks, events, journal, notes, and inbox, controls for Control Center and the Action button, and a countdown to your next event. In the TestFlight beta.'
-      }
-    ]
-  },
-  {
-    period: 'November 2026',
-    items: [
-      {
-        title: 'Native iPhone app, in TestFlight beta',
-        caption:
-          'Notes, tasks, journal, inbox with a share extension, and calendar on the same end-to-end encrypted vault and offline-first sync as desktop.'
-      },
-      {
-        title: 'Graph and canvas you can edit from',
-        caption:
-          'Link and tag notes straight from the graph, saved graph views, pinned layouts, canvas sections bound to a tag or property, and similar-note and tag suggestions from local embeddings.'
-      }
-    ]
-  },
-  {
-    period: 'September 2026',
-    items: [
-      {
-        title: 'Calendars beyond Google',
-        caption:
-          'Connect CalDAV servers, subscribe to any ICS or webcal link, and see macOS Calendar read-only without signing in. Plus a Gantt Timeline view, Google Calendar colours, and Google changes that arrive within seconds.'
-      },
-      {
-        title: 'Agent Chat asks before it writes',
-        caption:
-          'Every vault write shows a real preview and waits for approval, agent edits can be reviewed inside the note, and the agent can add sandboxed HTML artifacts. Antigravity CLI joins as a backend, and Gemini as an inline AI provider.'
-      },
-      {
-        title: 'New devices open in seconds',
-        caption:
-          'Notes and attachments download in the background while you work, pending changes survive restarts, and items created on two devices at once no longer go missing.'
-      },
-      {
-        title: 'Whiteboard, math, and Mermaid blocks',
-        caption:
-          'Draw inside a note or embed an existing canvas with @, render formulas with KaTeX, and write Mermaid diagrams.'
-      },
-      {
-        title: 'Edit tasks inline',
-        caption:
-          'Every task property from the task line in a note or journal, quick-add shorthand like #tag @friday !high, start dates in Today, grouping by source note, and archived tasks you can bring back.'
-      },
-      {
-        title: 'Block side menu, foldable bullets, and themed code blocks',
-        caption:
-          'Change, colour, duplicate, or move any block from its handle, fold nested bullets, and copy code with a language picker.'
-      },
-      {
-        title: 'Note cover images and video attachments',
-        caption:
-          'Cover photos from Unsplash, a link, or your vault, and video files that play inline.'
-      },
-      {
-        title: 'Templates from your own notes',
-        caption:
-          'Save any note as a template and insert a template at the cursor from the slash menu.'
-      },
-      {
-        title: 'Make it yours',
-        caption:
-          'Colour themes, rebindable shortcuts that work in the editor, an app-wide zoom level, any installed font, and settings regrouped into searchable pages.'
-      },
-      {
-        title: 'Saved multi-tag filters and richer relations',
-        caption:
-          'Filter by several tags at once and save the result, relate notes to canvases and journal days, and place projects and files on a canvas as live cards.'
-      },
-      {
-        title: 'One attachment picker, reusable across notes',
-        caption: 'Upload a new file or embed one the vault already stores, all from the keyboard.'
-      },
-      {
-        title: 'Vaults: icons, swipe switching, an activity log, and clearer setup',
-        caption:
-          'Switch with a swipe or Cmd+Shift+O, see what Memrynote added, skipped, or failed to sync, and pick create, open, or sync on first run.'
-      },
-      {
-        title: 'Better imports',
-        caption:
-          'Pick Apple Notes folders and keep their tables, bring Obsidian Tasks lines in as real tasks, and turn imported checklists into tasks.'
-      },
-      { title: 'Journal header actions and weekday names in journal filenames' },
-      { title: 'Minimize to tray' },
-      { title: 'Switch plan or billing cadence without cancelling' },
-      {
-        title: 'Windows updates through Velopack',
-        caption:
-          'A signed installer, and failed or interrupted updates roll back to the previous version.'
-      },
-      {
-        title: 'Stability and fixes',
-        caption:
-          'Markdown written in other apps is no longer rewritten, deleted notes stay deleted, vaults stay with their account after sign-out, keychain stalls no longer freeze pages, and the graph renders without a GPU.'
-      }
-    ]
-  },
-  {
-    period: 'August 2026',
-    items: [
-      {
-        title: 'Note mind map',
-        caption:
-          'See a note as a live map of its headings, lists, tasks, and wiki links. Fold what runs past the caps, export it as an image, or save it as a canvas you own.'
-      },
-      {
-        title: 'Real table editing',
-        caption:
-          'Handles on the border lines, row, column, and cell menus, cell colours that survive a save, and images inside cells.'
-      },
-      {
-        title: 'Tabs come back the way you left them',
-        caption:
-          'Reuse the current tab on a plain click, restore scroll position and view state after a restart, and open any sidebar row in a new tab or beside this one.'
-      },
-      {
-        title: 'Home boards sync across devices',
-        caption:
-          'Plus a manager for renaming, reordering, and deleting boards, a Project widget, a Recently opened widget, and the full due-date filter set in Tasks.'
-      },
-      {
-        title: 'A sidebar you can order yourself',
-        caption:
-          'Drag the five sections into your own order and give each one a sort mode, synced per vault.'
-      },
-      {
-        title: 'Custom icons for folders and notes',
-        caption:
-          'Use your own image, or pull one from a link. The bytes live in the vault and travel with it.'
-      },
-      { title: 'Tag categories, a tag hub, and single-tag pages' },
-      {
-        title: 'Project hub redesign and relation properties',
-        caption:
-          'Link notes, files, tasks, and events from a property, and assign a note to a project.'
-      },
-      {
-        title: 'Canvases are plain .excalidraw files in your vault',
-        caption:
-          'With their own folder tree, and shapes that can link to any item in the vault by name.'
-      },
-      {
-        title: 'Links that point inside a note',
-        caption:
-          'Pick a heading while you are still writing the link, give any link its own name, and address a place inside a note with a memry:// link.'
-      },
-      {
-        title: 'PDF viewer rework',
-        caption:
-          'Scroll continuously through an embedded PDF, one toolbar with an editable page number, and documents that open fitted to their pane.'
-      },
-      { title: 'Tasks: per-task activity log, natural-language dates, and repeats in quick-add' },
-      { title: 'Per-weekday journal templates, synced per day' },
-      { title: 'Importers for NotePlan 3 and Microsoft OneNote' },
-      { title: 'Multiple Google accounts in Calendar, with per-account calendar selection' },
-      {
-        title: 'Agent Chat composer rebuild',
-        caption:
-          'Voice dictation, a turn of tool activity collapsed into one row, and agents that can draw on a canvas over MCP.'
-      },
-      {
-        title: 'Web clipper live on the Chrome Web Store',
-        caption:
-          'One click from any page to your Inbox, automated Firefox add-on publishing, and real PDF capture when the tab is a PDF.'
-      },
-      { title: 'Live force simulation with node dragging in graph view' },
-      {
-        title: 'Stability and fixes',
-        caption:
-          'A long sync and CRDT reliability sweep, tabs that survive a restart, quitting that saves your latest edits, attachments that resolve on a second device, folder renames without a phantom row, a search index that repairs itself, and Windows updates that install over a running binary.'
-      }
-    ]
-  },
-  {
-    period: 'July 2026',
-    items: [
-      {
-        title: 'Public launch',
-        caption:
-          'Direct downloads for macOS, Windows, and Linux, with purchases open and the waitlist retired.'
-      },
-      {
-        title: 'Spatial canvas',
-        caption:
-          'Drag notes, tasks, and events onto an infinite board, edit the cards in place, and sync the whole scene end-to-end encrypted.'
-      },
-      { title: 'Web clipper for Firefox and Edge' },
-      { title: 'Chrome Web Store publish pipeline' },
-      {
-        title: 'Renamed to memrynote',
-        caption:
-          'Runtime identity, logs, stored secrets, and app data moved over, with a migration for existing installs.'
-      },
-      {
-        title: 'Your vault files stay yours',
-        caption:
-          'No write without a semantic change, app keys out of your frontmatter, and filenames that avoid Obsidian-forbidden characters.'
-      },
-      { title: 'Resizable, alignable inline PDF embeds' },
-      { title: 'Drag a task onto the calendar to schedule it' },
-      { title: 'Tag tasks from the UI' },
-      { title: 'Per-note and per-journal width, over a single global default' },
-      { title: 'Darker two-tone dark theme' },
-      {
-        title: 'Landing site rebuild',
-        caption: 'New homepage, pricing grid, dedicated /login, a /compare hub, and a clipper page.'
-      },
-      {
-        title: 'Motion pass across calendar, home, editor, and landing',
-        caption: 'Floating chrome, spring view transitions, and press feedback.'
-      },
-      {
-        title: 'Vault recovery and deletion',
-        caption:
-          'Recover an orphaned vault with your recovery phrase, or delete a vault from your account while keeping the files on disk.'
-      },
-      { title: 'Secrets moved from keytar to Electron safeStorage' },
-      { title: 'Daily inbox review reminder' },
-      { title: 'Persistent Connect Google Calendar prompt' },
-      { title: 'Property-type icon doubles as a drag handle in properties' },
-      {
-        title: 'Update flow rework',
-        caption:
-          'Short-interval polling, silent opt-in downloads, an in-app prompt, and a dedicated install screen on restart.'
-      },
-      {
-        title: 'Stability and fixes',
-        caption:
-          'Attachments survive cross-device sync, notes stop arriving as Untitled, undo works from Ctrl+Z on Windows and Linux, opening a vault no longer waits on embeddings, and Google Calendar data is isolated from AI surfaces.'
-      }
-    ]
-  },
-  {
-    period: 'June 2026',
-    items: [
-      {
-        title: 'Web clipper',
-        caption: 'Capture pages, highlights, and snippets straight into your Inbox from Chrome.'
-      },
-      {
-        title: 'Importers',
-        caption:
-          'Bring your vault over from Obsidian, Notion, Roam, Bear, Evernote, Apple Notes, Google Keep, Todoist, TickTick, Raindrop, and CSV.'
-      },
-      {
-        title: 'Folder views redesigned',
-        caption:
-          'List, Board, and Gallery layouts beside the table, with sorting, bulk actions, and multi-select.'
-      },
-      {
-        title: 'A Home dashboard you can arrange',
-        caption:
-          'Drag and resize the widgets, including a tasks widget driven by your own saved filters.'
-      },
-      {
-        title: 'Multiple vaults per account',
-        caption:
-          'A vault switcher, an account vault directory, and device linking that adopts the right vault instead of guessing.'
-      },
-      {
-        title: 'Web account area on memrynote.com',
-        caption: 'Passwordless sign-in with a billing and sync dashboard.'
-      },
-      { title: 'Task reminders with an upcoming and past panel in Inbox' },
-      { title: 'One-way Google Calendar sync, for reading it without writing back' },
-      { title: 'Inbox conversion: turn a captured item into an event, reminder, or task' },
-      { title: 'Inline date and reminder mentions with /date' },
-      { title: 'Custom tag colours and a per-tag icon picker' },
-      { title: 'Flat vault root for Obsidian compatibility' },
-      { title: 'Optional per-module toggles to turn features on or off' },
-      { title: 'First-run interactive onboarding tour' },
-      { title: 'Account and sync settings redesign' },
-      { title: 'Agent provider auto-save with inline connection checks' },
-      { title: 'Calendar drag-and-drop event reschedule and resize' },
-      { title: 'Broad native application menu bar' },
-      { title: 'Default white theme for new users' },
-      {
-        title: 'Stability and fixes',
-        caption:
-          'The auto-update restart loop is broken for good, Windows builds stopped failing on a locked env file, submenus escape their parent menu, and pending CRDT writes flush on shutdown instead of being dropped.'
-      }
-    ]
-  },
-  {
-    period: 'May 2026',
-    items: [
-      {
-        title: 'Agent Chat',
-        caption:
-          'A vault-aware assistant inside the app, backed by a local MCP server that exposes notes, tasks, journals, inbox, and calendar as read tools with approval-gated writes.'
-      },
-      {
-        title: 'Agent Chat: per-turn permissions',
-        caption: 'Vault-only, computer access, and web search controls in the composer.'
-      },
-      { title: 'Agent Chat: inline mention tags for notes, tasks, journals, inbox, and calendar' },
-      { title: 'Agent inbox snooze write tool' },
-      {
-        title: 'Voice memos with transcription and related items',
-        caption: 'Inline recorder, transcript previews, and audio-aware mention picker.'
-      },
-      { title: 'Every AI feature is optional, and off until you turn it on' },
-      { title: 'Memrynote CLI' },
-      {
-        title: 'Paid sync tiers',
-        caption:
-          'A three-tier pricing page, account-linked checkout, per-vault storage accounting, and sync gated on a real entitlement.'
-      },
-      {
-        title: 'Product telemetry you can switch off',
-        caption: 'Anonymous usage and sync-reliability metrics, with a toggle in General settings.'
-      },
-      { title: 'Landing demo refresh, founder story, feature pages, and this roadmap' },
-      { title: 'Terms, Privacy, and Refund pages' },
-      { title: 'Date-based release versions with humanized release notes' },
-      {
-        title: 'Stability and fixes',
-        caption:
-          'Certificate pins scoped by hostname, a hardened Paddle checkout, dev profiles isolated per worktree, and agent runs that stop cleanly instead of duplicating their final result.'
-      }
-    ]
-  },
-  {
-    period: 'April 2026',
-    items: [
-      {
-        title: 'Multi-language support',
-        caption: 'English, Turkish, and Arabic — full RTL layout, ICU plurals, localized menus.'
-      },
-      { title: 'Calendar week view with infinite horizontal scroll' },
-      { title: 'Google Calendar sync triggers and OAuth diagnostics' },
-      { title: 'Calendar inbox-snooze chips with open / unsnooze / reschedule actions' },
-      { title: 'Vim hint mode' },
-      { title: 'Inline subtasks and inline task blocks in notes' },
-      { title: 'Inbox redesign with triage, snooze, and folder creation' },
-      { title: 'Sync adapter registry and architecture reset' }
-    ]
-  },
-  {
-    period: 'March 2026',
-    items: [
-      { title: 'White theme and settings panel polish' },
-      { title: 'Optional inline AI editing in the editor' },
-      { title: 'Graph view' },
-      { title: 'Global search' },
-      { title: 'Journal redesign with day context and templates' },
-      { title: 'Note page with link autocomplete and embeds' }
-    ]
-  },
-  {
-    period: 'February 2026',
-    items: [
-      {
-        title: 'End-to-end encrypted sync',
-        caption:
-          'XChaCha20-Poly1305, Ed25519, and Argon2id via libsodium. Server never sees plaintext.'
-      },
-      { title: 'CRDT sync for notes and journals (Yjs)' },
-      { title: 'Field-level vector clocks for tasks and projects' },
-      { title: 'Sync E2EE rollout: Phases 1 through 15' }
-    ]
-  },
-  {
-    period: 'January 2026',
-    items: [
-      { title: 'Folder view with table layout, columns, filters, and formulas' },
-      { title: 'Advanced search with operators and filters' },
-      { title: 'Reminders for notes, journals, and highlights' },
-      { title: 'Templates with folder defaults and version history' },
-      { title: 'Optional AI filing suggestions with feedback tracking' },
-      { title: 'Local embedding vector search via sqlite-vec' },
-      { title: 'Property drag-and-drop, renaming, and unified API' },
-      { title: 'Test infrastructure: Vitest and Playwright with seeded fixtures' },
-      { title: 'Sync E2EE architecture and specification' }
-    ]
-  },
-  {
-    period: 'December 2025',
-    items: [
-      { title: 'Initial app scaffold and sidebar navigation' },
-      {
-        title: 'Task system v1',
-        caption:
-          'List, Kanban, subtasks, due dates, priorities, recurring rules, drag-and-drop, and bulk actions.'
-      },
-      { title: 'Split-view tab system with drag-and-drop between panes' },
-      {
-        title: 'Rich-text note editor',
-        caption:
-          'Slash commands, callouts, wiki-links, tags, properties, attachments, and version history.'
-      },
-      {
-        title: 'Journal v1',
-        caption: 'Day cards, calendar heatmap, focus mode, and optional AI suggestions.'
-      },
-      {
-        title: 'Inbox capture: text, URLs, images, and voice',
-        caption: 'Quick-capture window with a global shortcut.'
-      },
-      { title: 'Vault management and full-text search (Drizzle + SQLite + FTS5)' }
-    ]
-  }
-]
-
-const TONE_CLASSES: Record<StatusTone, string> = {
-  sage: 'bg-sage/10 text-sage border-sage/30',
-  terracotta: 'bg-terracotta/10 text-terracotta border-terracotta/30',
-  muted: 'bg-ink/5 text-muted border-border'
-}
-
-function StatusPill({ label, tone, count }: { label: string; tone: StatusTone; count: number }) {
-  return (
-    <span
-      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono-accent text-[11px] uppercase tracking-[0.18em] ${TONE_CLASSES[tone]}`}
-    >
-      <span className="h-1.5 w-1.5 rounded-full bg-current" />
-      {label}
-      <span className="opacity-60">· {count}</span>
-    </span>
-  )
-}
-
-function RoadmapRow({ item }: { item: RoadmapItem }) {
-  return (
-    <motion.li
-      variants={fadeUp}
-      className="flex flex-col gap-1 border-b border-border/60 py-4 last:border-b-0"
-    >
-      <span className="font-serif text-lg text-ink leading-snug">{item.title}</span>
-      {item.caption && <span className="text-sm text-muted leading-relaxed">{item.caption}</span>}
-    </motion.li>
-  )
-}
-
-function RoadmapList({ items }: { items: RoadmapItem[] }) {
-  return (
-    <motion.ul
-      variants={stagger}
-      initial="hidden"
-      whileInView="visible"
-      viewport={{ once: true, margin: '-60px' }}
-      className="border-t border-border/60"
-    >
-      {items.map((item) => (
-        <RoadmapRow key={item.title} item={item} />
-      ))}
-    </motion.ul>
-  )
-}
-
-const TOTAL_LAUNCHED = LAUNCHED_GROUPS.reduce((sum, group) => sum + group.items.length, 0)
 
 export function RoadmapPage() {
+  const [filter, setFilter] = useState<RoadmapFilter>('all')
+  const [showAllMonths, setShowAllMonths] = useState(false)
+  const [expandedMonths, setExpandedMonths] = useState<ReadonlySet<string>>(() => new Set())
+
+  const toggleMonthItems = (id: string) => {
+    setExpandedMonths((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) {
+        next.delete(id)
+      } else {
+        next.add(id)
+      }
+      return next
+    })
+  }
+
+  const showPlanned = filter === 'all' || filter === 'planned'
+  const showBuilding = filter === 'all' || filter === 'building'
+  const showShipped = filter === 'all' || filter === 'shipped'
+
+  const visibleGroups =
+    showAllMonths || filter === 'shipped'
+      ? LAUNCHED_GROUPS
+      : LAUNCHED_GROUPS.slice(0, INITIAL_VISIBLE_MONTHS)
+  const hiddenGroups =
+    showAllMonths || filter === 'shipped' ? [] : LAUNCHED_GROUPS.slice(INITIAL_VISIBLE_MONTHS)
+  const hiddenItemCount = hiddenGroups.reduce((sum, group) => sum + group.items.length, 0)
+
   return (
     <>
       <PageHead page="roadmap" />
-      <PageHero
-        title="Roadmap"
-        sub="What is available, what is active, and what is planned next. This is direction, not a release promise."
-        actions={
-          <>
-            {/* Labelled "Changelog" but pointing at GitHub releases, not /changelog. That
-                looks wrong, but it is pre-existing behaviour and this is a re-skin —
-                changing where a link goes belongs in its own commit. */}
-            <FeatureChip
-              label="Changelog"
-              href={`${GITHUB_URL}/releases`}
-              trailingIcon={<ArrowRight className="h-4 w-4" />}
+      <V2PageShell>
+        {/* Dual-Rail Hero */}
+        <header className="relative flex flex-col gap-4.5 overflow-hidden px-5 pt-12 pb-10 text-start sm:px-8 lg:px-14 lg:pt-16 lg:pb-13">
+          <div
+            aria-hidden="true"
+            className="v2-hero-grid-top pointer-events-none absolute start-1/2 top-0 h-[24rem] w-screen -translate-x-1/2 rtl:translate-x-1/2"
+          />
+          <div
+            aria-hidden="true"
+            style={{ backgroundImage: 'var(--v2-hero-glow-top)' }}
+            className="pointer-events-none absolute start-1/2 top-[-14rem] h-[30rem] w-[54rem] -translate-x-1/2 rtl:translate-x-1/2"
+          />
+
+          <div className="relative z-10 flex items-center gap-2">
+            <MapIcon
+              className="size-3.75 shrink-0 text-[var(--v2-accent)]"
+              strokeWidth={2}
+              aria-hidden="true"
             />
-            <FeatureChip
-              label="Request a feature"
-              href={`${GITHUB_URL}/issues`}
-              trailingIcon={<ArrowRight className="h-4 w-4" />}
+            <span className="text-[13.5px] font-semibold leading-4.5 tracking-[-0.01em] text-[var(--v2-accent)]">
+              Roadmap
+            </span>
+          </div>
+
+          <div className="relative z-10 flex flex-col gap-6 md:flex-row md:items-end md:justify-between md:gap-10">
+            <div className="flex max-w-[640px] flex-col gap-3">
+              <h1 className="text-[34px] font-semibold leading-[1.09] tracking-[-0.038em] text-[var(--v2-ink)] sm:text-[42px] lg:text-[46px]">
+                Where memrynote <span className="v2-two">is headed.</span>
+              </h1>
+              <p className="text-[15.5px] leading-[1.58] tracking-[-0.01em] text-[var(--v2-ink-soft)] sm:text-[16.5px]">
+                See what we’re building right now, what’s queued next, and everything shipped so
+                far.
+              </p>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-6 pb-1.5">
+              <div className="flex flex-col gap-0.5">
+                <span className="v2-font-mono text-[20px] font-semibold leading-6 tracking-[-0.02em] tabular-nums text-[var(--v2-accent)]">
+                  {ACTIVE_ITEMS.length}
+                </span>
+                <span className="text-[12px] font-medium leading-4 text-[var(--v2-ink-soft)]">
+                  In progress
+                </span>
+              </div>
+              <span aria-hidden="true" className="h-7 w-px shrink-0 bg-[var(--v2-rule)]" />
+              <div className="flex flex-col gap-0.5">
+                <span className="v2-font-mono text-[20px] font-semibold leading-6 tracking-[-0.02em] tabular-nums text-[var(--v2-ink)]">
+                  {PLANNED_ITEMS.length}
+                </span>
+                <span className="text-[12px] font-medium leading-4 text-[var(--v2-ink-soft)]">
+                  Planned
+                </span>
+              </div>
+              <span aria-hidden="true" className="h-7 w-px shrink-0 bg-[var(--v2-rule)]" />
+              <div className="flex flex-col gap-0.5">
+                <span className="v2-font-mono text-[20px] font-semibold leading-6 tracking-[-0.02em] tabular-nums text-[var(--v2-badge-sage-fg)]">
+                  {TOTAL_LAUNCHED}
+                </span>
+                <span className="text-[12px] font-medium leading-4 text-[var(--v2-ink-soft)]">
+                  Shipped
+                </span>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {/* Filter Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-y border-[var(--v2-rule)] px-5 py-3.5 sm:px-8 lg:px-14">
+          <fieldset
+            aria-label="Filter roadmap"
+            className="m-0 flex flex-wrap items-center gap-2 border-0 p-0"
+          >
+            <FilterPill active={filter === 'all'} label="All" onClick={() => setFilter('all')} />
+            <FilterPill
+              active={filter === 'building'}
+              label="Building"
+              count={ACTIVE_ITEMS.length}
+              indicator="building"
+              onClick={() => setFilter('building')}
             />
-          </>
-        }
-      />
-      <main className="pb-24 pt-4">
-        <Container size="md">
-          <section className="border-b border-border py-12">
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-[140px_1fr] md:gap-10">
-              <div className="md:pt-5">
-                <StatusPill label="Active" tone="sage" count={ACTIVE_ITEMS.length} />
-              </div>
-              <RoadmapList items={ACTIVE_ITEMS} />
-            </div>
-          </section>
+            <FilterPill
+              active={filter === 'planned'}
+              label="Planned"
+              count={PLANNED_ITEMS.length}
+              indicator="planned"
+              onClick={() => setFilter('planned')}
+            />
+            <FilterPill
+              active={filter === 'shipped'}
+              label="Shipped"
+              count={TOTAL_LAUNCHED}
+              indicator="shipped"
+              onClick={() => setFilter('shipped')}
+            />
+          </fieldset>
 
-          <section className="border-b border-border py-12">
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-[140px_1fr] md:gap-10">
-              <div className="md:pt-5">
-                <StatusPill label="Planned" tone="terracotta" count={PLANNED_ITEMS.length} />
-              </div>
-              <RoadmapList items={PLANNED_ITEMS} />
-            </div>
-          </section>
-
-          <section className="pt-12">
-            <div className="mb-6">
-              <StatusPill label="Launched" tone="muted" count={TOTAL_LAUNCHED} />
-            </div>
-
-            <motion.div
-              variants={stagger}
-              initial="hidden"
-              whileInView="visible"
-              viewport={{ once: true, margin: '-60px' }}
-              className="space-y-10"
+          <div className="flex items-center gap-4">
+            <Link
+              to="/changelog"
+              className="inline-flex items-center gap-1 text-[13px] font-medium leading-4.5 text-[var(--v2-ink-soft)] transition-colors hover:text-[var(--v2-ink)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
             >
-              {LAUNCHED_GROUPS.map((group) => (
-                <div
-                  key={group.period}
-                  className="grid grid-cols-1 gap-3 md:grid-cols-[140px_1fr] md:gap-10"
-                >
-                  <h3 className="font-mono-accent text-xs uppercase tracking-[0.18em] text-muted md:pt-5">
-                    {group.period}
-                  </h3>
-                  <ul className="border-t border-border/60">
-                    {group.items.map((item) => (
-                      <RoadmapRow key={item.title} item={item} />
-                    ))}
-                  </ul>
+              <span>Changelog</span>
+              <span aria-hidden="true">↗</span>
+            </Link>
+            <a
+              href={`${GITHUB_URL}/issues`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-[13px] font-semibold leading-4.5 text-[var(--v2-accent)] transition-opacity hover:opacity-80 focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+            >
+              <span>Request a feature</span>
+              <span aria-hidden="true">→</span>
+            </a>
+          </div>
+        </div>
+
+        {/* Unified Vertical Spine */}
+        <section
+          aria-label="Roadmap timeline"
+          className="flex flex-col px-5 pt-8 pb-14 text-start sm:px-8 lg:px-14 lg:pt-10 lg:pb-16"
+        >
+          {showPlanned && (
+            <SpineRow
+              variant="planned"
+              isLast={!showBuilding && !showShipped}
+              meta={
+                <div className="flex flex-col gap-1">
+                  <span className="v2-font-mono text-[11px] font-medium leading-4 tracking-[0.04em] text-[var(--v2-ink-faint)]">
+                    ON DECK
+                  </span>
+                  <h2 className="text-[16px] font-semibold leading-5.5 text-[var(--v2-ink)]">
+                    Planned
+                  </h2>
+                  <p className="text-[12.5px] leading-4.5 text-[var(--v2-ink-soft)]">
+                    {PLANNED_ITEMS.length} items · no fixed dates
+                  </p>
                 </div>
-              ))}
-            </motion.div>
-          </section>
-        </Container>
-      </main>
+              }
+            >
+              <ul className="grid grid-cols-1 gap-x-7 gap-y-3.5 sm:grid-cols-2">
+                {PLANNED_ITEMS.map((item) => (
+                  <li key={item.title} className="flex flex-col gap-0.5">
+                    <span className="text-[14.5px] font-semibold leading-5 text-[var(--v2-ink)]">
+                      {item.title}
+                    </span>
+                    {item.caption && (
+                      <span className="text-[13px] leading-4.75 text-[var(--v2-ink-soft)]">
+                        {item.caption}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </SpineRow>
+          )}
+
+          {showBuilding && (
+            <SpineRow
+              variant="building"
+              isLast={!showShipped}
+              meta={
+                <div className="flex flex-col gap-1.5">
+                  <span className="inline-flex h-5 items-center self-start rounded-[5px] bg-[var(--v2-badge-peach-bg)] px-1.75 v2-font-mono text-[10.5px] font-semibold leading-3.5 tracking-[0.03em] text-[var(--v2-badge-peach-fg)]">
+                    NOW · IN PROGRESS
+                  </span>
+                  <h2 className="text-[17px] font-semibold leading-5.5 text-[var(--v2-ink)]">
+                    Building now
+                  </h2>
+                  <p className="text-[12.5px] leading-4.5 text-[var(--v2-ink-soft)]">
+                    {ACTIVE_ITEMS.length} active workstreams
+                  </p>
+                </div>
+              }
+            >
+              <ul className="flex flex-col divide-y divide-[var(--v2-rule)] rounded-[16px] border border-[var(--v2-rule)] bg-[var(--v2-sheet)] px-5 sm:px-5.5">
+                {ACTIVE_ITEMS.map((item) => (
+                  <li
+                    key={item.title}
+                    className="flex flex-col items-start justify-between gap-2.5 py-4.5 sm:flex-row sm:gap-4"
+                  >
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <span className="text-[15.5px] font-semibold leading-5.25 text-[var(--v2-ink)]">
+                        {item.title}
+                      </span>
+                      {item.caption && (
+                        <span className="text-[13.5px] leading-5 text-[var(--v2-ink-soft)]">
+                          {item.caption}
+                        </span>
+                      )}
+                    </div>
+                    {item.badge && (
+                      <span
+                        className="v2-feature-badge v2-font-mono shrink-0"
+                        data-badge-tone={item.badgeTone ?? 'stone'}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </SpineRow>
+          )}
+
+          {showShipped &&
+            visibleGroups.map((group, idx) => {
+              const isLastVisible = idx === visibleGroups.length - 1
+              return (
+                <ShippedMonthSpineRow
+                  key={group.id}
+                  group={group}
+                  isLatest={idx === 0}
+                  isLast={isLastVisible}
+                  isExpanded={expandedMonths.has(group.id)}
+                  onToggleExpand={() => toggleMonthItems(group.id)}
+                  footer={
+                    isLastVisible && hiddenGroups.length > 0 ? (
+                      <div className="flex flex-col items-start justify-between gap-3 pt-5 sm:flex-row sm:items-center">
+                        <p className="text-[13.5px] font-medium leading-5 text-[var(--v2-ink-soft)]">
+                          + {hiddenItemCount} earlier features across {hiddenGroups.length} months (
+                          {hiddenGroups[0].shortMonth} {hiddenGroups[0].id.slice(0, 4)} –{' '}
+                          {hiddenGroups[hiddenGroups.length - 1].shortMonth}{' '}
+                          {hiddenGroups[hiddenGroups.length - 1].id.slice(0, 4)})
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setShowAllMonths(true)}
+                          className="inline-flex h-8.5 shrink-0 cursor-pointer items-center rounded-[8px] border border-[var(--v2-rule)] bg-[var(--v2-sheet)] px-3.5 text-[13px] font-medium leading-4 text-[var(--v2-ink)] transition-colors hover:border-[var(--v2-rule-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+                        >
+                          Show earlier months ↓
+                        </button>
+                      </div>
+                    ) : isLastVisible && showAllMonths && filter !== 'shipped' ? (
+                      <div className="flex justify-end pt-5">
+                        <button
+                          type="button"
+                          onClick={() => setShowAllMonths(false)}
+                          className="inline-flex h-8.5 shrink-0 cursor-pointer items-center rounded-[8px] border border-[var(--v2-rule)] bg-[var(--v2-sheet)] px-3.5 text-[13px] font-medium leading-4 text-[var(--v2-ink-soft)] transition-colors hover:border-[var(--v2-rule-strong)] hover:text-[var(--v2-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+                        >
+                          Show fewer months ↑
+                        </button>
+                      </div>
+                    ) : undefined
+                  }
+                />
+              )
+            })}
+        </section>
+      </V2PageShell>
     </>
+  )
+}
+
+function FilterPill({
+  active,
+  label,
+  count,
+  indicator,
+  onClick
+}: {
+  active: boolean
+  label: string
+  count?: number
+  indicator?: SpineVariant
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={`inline-flex h-7.5 cursor-pointer items-center gap-1.5 rounded-[8px] border px-3 text-[13px] font-medium leading-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] ${
+        active
+          ? 'border-transparent bg-[var(--v2-ink)] text-[var(--v2-paper)]'
+          : 'border-[var(--v2-rule)] bg-[var(--v2-sheet)] text-[var(--v2-ink-soft)] hover:border-[var(--v2-rule-strong)] hover:text-[var(--v2-ink)]'
+      }`}
+    >
+      {indicator === 'building' && (
+        <span
+          aria-hidden="true"
+          className="size-1.5 shrink-0 rounded-[2px] bg-[var(--v2-accent)]"
+        />
+      )}
+      {indicator === 'planned' && (
+        <span
+          aria-hidden="true"
+          className={`size-1.5 shrink-0 rounded-[2px] border-[1.25px] ${
+            active ? 'border-[var(--v2-paper)]' : 'border-[var(--v2-ink-faint)]'
+          }`}
+        />
+      )}
+      {indicator === 'shipped' && (
+        <span
+          aria-hidden="true"
+          className="size-1.5 shrink-0 rounded-[2px] bg-[var(--v2-badge-sage-fg)]"
+        />
+      )}
+      <span>{label}</span>
+      {count !== undefined && (
+        <span
+          className={`v2-font-mono text-[11px] font-medium leading-3.5 tabular-nums ${
+            active ? 'opacity-70' : 'text-[var(--v2-ink-faint)]'
+          }`}
+        >
+          {count}
+        </span>
+      )}
+    </button>
+  )
+}
+
+function SpineRow({
+  variant,
+  isLast,
+  meta,
+  children
+}: {
+  variant: SpineVariant
+  isLast: boolean
+  meta: ReactNode
+  children: ReactNode
+}) {
+  const markerClass =
+    variant === 'building'
+      ? 'mt-1 size-3 shrink-0 rounded-[3px] bg-[var(--v2-accent)] shadow-[0_0_0_5px_color-mix(in_oklab,var(--v2-accent)_16%,transparent)]'
+      : variant === 'shipped'
+        ? 'mt-1.5 size-2.5 shrink-0 rounded-[3px] bg-[var(--v2-badge-sage-fg)] shadow-[0_0_0_4px_color-mix(in_oklab,var(--v2-badge-sage-fg)_15%,transparent)]'
+        : 'mt-1.5 size-2.5 shrink-0 rounded-[3px] border-[1.5px] border-[var(--v2-ink-faint)] bg-[var(--v2-paper)]'
+
+  const lineClass = isLast
+    ? variant === 'shipped'
+      ? 'w-[1.5px] flex-1 bg-gradient-to-b from-[color-mix(in_oklab,var(--v2-badge-sage-fg)_26%,transparent)] to-transparent'
+      : 'w-px flex-1 bg-gradient-to-b from-[var(--v2-rule-strong)] to-transparent'
+    : variant === 'building'
+      ? 'w-[2px] flex-1 bg-[color-mix(in_oklab,var(--v2-accent)_35%,transparent)]'
+      : variant === 'shipped'
+        ? 'w-[1.5px] flex-1 bg-[color-mix(in_oklab,var(--v2-badge-sage-fg)_26%,transparent)]'
+        : 'w-px flex-1 bg-[var(--v2-rule-strong)]'
+
+  return (
+    <div className="flex flex-col md:flex-row">
+      <div className="pb-4 md:w-[196px] md:shrink-0 md:pe-4 md:pb-0">{meta}</div>
+
+      <div
+        aria-hidden="true"
+        className="hidden md:flex md:w-11 md:shrink-0 md:flex-col md:items-center"
+      >
+        <span className={markerClass} />
+        <span className={lineClass} />
+      </div>
+
+      <div className={`min-w-0 flex-1 md:ps-3 ${isLast ? 'pb-2' : 'pb-8 md:pb-9'}`}>{children}</div>
+    </div>
+  )
+}
+
+function ShippedMonthSpineRow({
+  group,
+  isLatest,
+  isLast,
+  isExpanded,
+  onToggleExpand,
+  footer
+}: {
+  group: LaunchedGroup
+  isLatest: boolean
+  isLast: boolean
+  isExpanded: boolean
+  onToggleExpand: () => void
+  footer?: ReactNode
+}) {
+  const hasOverflow = group.items.length > INITIAL_ITEMS_PER_MONTH
+  const visibleItems =
+    isExpanded || !hasOverflow ? group.items : group.items.slice(0, INITIAL_ITEMS_PER_MONTH)
+  const remainingCount = group.items.length - visibleItems.length
+  const versionLabel = formatGroupVersion(group.id)
+  const monthChangelogHref = resolveRoadmapChangelogHref(group.id)
+
+  return (
+    <SpineRow
+      variant="shipped"
+      isLast={isLast}
+      meta={
+        <div id={`shipped-${group.id}`} className="scroll-mt-24 flex flex-col gap-1.25">
+          {isLatest && (
+            <span className="inline-flex h-5 items-center self-start rounded-[5px] bg-[var(--v2-badge-sage-bg)] px-1.75 v2-font-mono text-[10.5px] font-medium leading-3.5 text-[var(--v2-badge-sage-fg)]">
+              SHIPPED · LATEST
+            </span>
+          )}
+          {!isLatest && group.milestone && (
+            <span className="inline-flex h-5 items-center self-start rounded-[5px] bg-[var(--v2-badge-sky-bg)] px-1.75 v2-font-mono text-[10.5px] font-medium leading-3.5 uppercase text-[var(--v2-badge-sky-fg)]">
+              MILESTONE · {group.milestone}
+            </span>
+          )}
+          <h2 className="text-[16px] font-semibold leading-5.5 text-[var(--v2-ink)]">
+            {group.period}
+          </h2>
+          <Link
+            to={monthChangelogHref}
+            className="v2-font-mono inline-flex w-fit items-center gap-1 text-[11.5px] leading-4 text-[var(--v2-ink-faint)] transition-colors hover:text-[var(--v2-ink)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+          >
+            <span>
+              {group.items.length > 2 ? `${group.items.length} shipped · ` : ''}
+              {versionLabel}
+            </span>
+            <span aria-hidden="true">↗</span>
+          </Link>
+        </div>
+      }
+    >
+      <div className="flex flex-col">
+        <div
+          className={`flex flex-col ${
+            !isLast || footer ? 'border-b border-[var(--v2-rule)] pb-7 md:pb-8' : ''
+          }`}
+        >
+          <ul className="flex flex-col gap-5">
+            {visibleItems.map((item) => {
+              const itemHref = resolveRoadmapChangelogHref(group.id, item)
+              return (
+                <li key={item.title}>
+                  <Link
+                    to={itemHref}
+                    className="group flex flex-col items-start justify-between gap-1.5 rounded-[8px] text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] sm:flex-row sm:gap-4"
+                  >
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.75">
+                      <span className="text-[15px] font-semibold leading-5.25 text-[var(--v2-ink)] decoration-[var(--v2-rule-strong)] underline-offset-4 group-hover:underline">
+                        {item.title}
+                      </span>
+                      {item.caption && (
+                        <span className="text-[13.5px] leading-5 text-[var(--v2-ink-soft)]">
+                          {item.caption}
+                        </span>
+                      )}
+                    </div>
+                    <span className="v2-font-mono inline-flex shrink-0 items-center gap-1 text-[11px] font-medium leading-5.25 text-[var(--v2-badge-sage-fg)]">
+                      <span>{item.badge ?? 'Changelog'}</span>
+                      <span
+                        aria-hidden="true"
+                        className="transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                      >
+                        ↗
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+
+          {hasOverflow && (
+            <div className="pt-4">
+              <button
+                type="button"
+                aria-expanded={isExpanded}
+                onClick={onToggleExpand}
+                className="cursor-pointer text-[13px] font-medium leading-4.5 text-[var(--v2-badge-warm-accent)] transition-opacity hover:opacity-80 focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+              >
+                {isExpanded
+                  ? `Show fewer from ${group.period}`
+                  : `+${remainingCount} more in ${group.period} ↓`}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {footer}
+      </div>
+    </SpineRow>
   )
 }

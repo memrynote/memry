@@ -1,0 +1,204 @@
+@import './feature-modules-illustration.css';
+@import './inbox-filing-illustration.css';
+@import './note-reminder-illustration.css';
+@import './noteplan-import-illustration.css';
+@import './readwise-journal-illustration.css';
+@import './readwise-import-illustration.css';
+@import './readwise-reader-illustration.css';
+@import './google-calendar-illustration.css';
+@import './ics-subscription-illustration.css';
+@import './caldav-account-illustration.css';
+@import './arrange-cards-illustration.css';
+@import './file-search-illustration.css';
+@import './search-by-meaning-illustration.css';
+@import './agent-chat-illustration.css';
+@import './terminal-agent-illustration.css';
+@import './external-mcp-illustration.css';
+@import './ollama-illustration.css';
+@import './cloud-ai-provider-illustration.css';
+@import './recovery-access-illustration.css';
+@import './selected-text-ai-illustration.css';
+@import './custom-prompt-illustration.css';
+@import './voice-transcription-illustration.css';
+@import './split-panes-illustration.css';
+@import './keyboard-shortcuts-illustration.css';
+@import './theme-color-mode-illustration.css';
+@import './cli-terminal-illustration.css';
+@import './sync-vault-illustration.css';
+@import './encryption-illustrations.css';
+@import './device-link-illustration.css';
+@import './vault-download-illustration.css';
+@import './recovery-phrase-illustration.css';
+@import './note-sync-illustration.css';
+@import './tasks-widget-illustration.css';
+@import './action-button-illustration.css';
+@import './lens-text-illustration.css';
+@import './notion-import-illustration.css';
+@import './markdown-import-illustration.css';
+@import './evernote-import-illustration.css';
+@import './import-from-bear.css';
+@import './apple-notes-import-illustration.css';
+@import './roam-import-illustration.css';
+@import './apple-journal-illustration.css';
+@import './csv-import-illustration.css';
+@import './raindrop-import-illustration.css';
+@import './onenote-illustration.css';
+@import '../../../pages/import-tasks-from-ticktick.css';
+@import './todoist-import-illustration.css';
+
+.v2-guide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-inline-size: 1128px;
+  margin-inline: auto;
+  padding: clamp(32px, 5vw, 72px) clamp(20px, 6vw, 84px) 80px;
+  font-size: 17px;
+  line-height: 1.65;
+  background: var(--v2-sheet);
+  scroll-margin-block-start: 48px;
+}
+
+.v2-guide :is(a, summary):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
+.v2-guide nav {
+  display: flex;
+  gap: 0.75rem;
+  font-size: 14px;
+  color: var(--v2-ink-soft);
+}
+
+.v2-guide a:hover {
+  color: var(--v2-badge-warm-accent);
+}
+
+.v2-guide h1 {
+  margin-block: 24px 16px;
+  font-size: clamp(42px, 5.5vw, 76px);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.05em;
+}
+
+@media (max-width: 460px) {
+  .keyboard-shortcuts-guide h1 {
+    font-size: clamp(30px, 9.2vw, 42px);
+  }
+}
+
+.v2-guide header p {
+  font-size: clamp(18px, 2vw, 21px);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.v2-guide .guide-contents {
+  flex-direction: column;
+  gap: 8px;
+  margin-block-start: 28px;
+  align-items: start;
+}
+
+.v2-guide .guide-contents a[aria-current='location'] {
+  font-weight: 600;
+  color: var(--v2-ink);
+}
+
+.v2-guide section {
+  margin-block-start: 48px;
+  scroll-margin-block-start: 80px;
+}
+
+.v2-guide h2 {
+  margin-block-end: 16px;
+  font-size: clamp(26px, 3vw, 32px);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+
+.v2-guide ol {
+  list-style: decimal;
+  padding-inline-start: 1.35em;
+}
+
+.v2-guide ol li {
+  padding-inline-start: 0.35em;
+  margin-block-end: 12px;
+}
+
+.v2-guide li::marker {
+  color: var(--v2-badge-warm-accent);
+  font-weight: 600;
+}
+
+.v2-guide kbd {
+  display: inline-block;
+  border-radius: 5px;
+  background: var(--v2-paper-sunk);
+  padding-inline: 0.4em;
+  font: 500 0.85em/1.5 var(--v2-font-mono);
+}
+
+.v2-guide img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  margin-block: 24px;
+  padding: 6px;
+  background: var(--v2-tile);
+  border-radius: 12px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .v2-guide :is(header, .guide-contents, section, img) {
+    animation: guide-enter 300ms ease-out;
+  }
+
+  @keyframes guide-enter {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}
+
+.v2-guide section a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.v2-guide .guide-example img {
+  max-inline-size: 392px;
+  margin-block-end: 0;
+}
+
+@media (min-width: 680px) {
+  .v2-guide .guide-example {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .v2-guide .guide-example img {
+    margin: 0;
+  }
+}
+
+@media (min-width: 960px) {
+  .v2-guide {
+    grid-template-columns: minmax(0, 1fr) 206px;
+    column-gap: clamp(40px, 6vw, 84px);
+  }
+
+  .v2-guide .guide-contents {
+    grid-area: 1 / 2 / 3 / 3;
+    position: sticky;
+    inset-block-start: 96px;
+    align-self: start;
+    margin-block-start: 54px;
+  }
+}

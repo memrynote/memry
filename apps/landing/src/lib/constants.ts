@@ -20,6 +20,7 @@ export const REDDIT_URL = 'https://www.reddit.com/r/MemryNote/'
 export const DISCORD_URL = 'https://discord.gg/ZrBv4kZeqk'
 export const YOUTUBE_URL = 'https://www.youtube.com/@memrynote'
 export const DOCS_URL = 'https://docs.memrynote.com'
+export const TWITTER_URL = 'https://x.com/memrynote'
 export const TWITTER_DEV_URL = 'https://x.com/h4yfans'
 export const CHROME_WEBSTORE_URL =
   'https://chromewebstore.google.com/detail/memrynote-web-clipper/jnhaegegapkdlpmigfilekablabnhdnk'
@@ -266,9 +267,6 @@ export const FAQ_ITEMS = [
       'Yes. The code is on GitHub under the AGPL-3.0 license, so you can read exactly what the app does with your data.'
   }
 ] as const
-
-export const HOME_FAQ_COUNT = 6
-export const HOME_FAQ_ITEMS = FAQ_ITEMS.slice(0, HOME_FAQ_COUNT)
 
 export const USE_CASES = [
   {
@@ -522,193 +520,6 @@ export const SYNC_PLAN_TIERS: readonly SyncPlanTier[] = [
     ribbon: 'Founding supporter'
   }
 ] as const
-
-export type PlanComparisonValue = string | boolean
-
-export const PLAN_COMPARISON_MATRIX = {
-  plans: ['free', 'plus', 'pro', 'believer'] as const,
-  sections: [
-    {
-      title: 'Core features',
-      rows: [
-        {
-          feature: 'Create notes, tasks, save links & files',
-          free: true,
-          plus: true,
-          pro: true,
-          believer: true
-        },
-        {
-          feature: 'Local-first desktop app',
-          free: true,
-          plus: true,
-          pro: true,
-          believer: true
-        },
-        {
-          feature: 'Full-text search',
-          free: true,
-          plus: true,
-          pro: true,
-          believer: true
-        },
-        {
-          feature: 'Sync across your devices',
-          free: false,
-          plus: true,
-          pro: true,
-          believer: true
-        },
-        {
-          feature: 'Cloud backup & end-to-end encryption',
-          free: false,
-          plus: true,
-          pro: true,
-          believer: true
-        },
-        {
-          feature: 'Version history',
-          free: false,
-          plus: '30 days',
-          pro: '365 days',
-          believer: '365 days'
-        }
-      ]
-    },
-    {
-      title: 'Storage & uploads',
-      rows: [
-        {
-          feature: 'Encrypted sync storage',
-          free: 'Local only',
-          plus: '1 GB',
-          pro: '10 GB',
-          believer: '50 GB'
-        },
-        {
-          feature: 'File upload limit',
-          free: 'Local only',
-          plus: '5 MB',
-          pro: '200 MB',
-          believer: '200 MB'
-        },
-        {
-          feature: 'Synced vaults',
-          free: 'Local only',
-          plus: '1',
-          pro: '10',
-          believer: 'Unlimited'
-        },
-        {
-          feature: 'Devices',
-          free: '1 device',
-          plus: 'Unlimited',
-          pro: 'Unlimited',
-          believer: 'Unlimited'
-        }
-      ]
-    },
-    {
-      title: 'Optional AI features',
-      rows: [
-        {
-          feature: 'AI assistant',
-          free: 'Coming soon',
-          plus: 'Coming soon',
-          pro: 'Coming soon',
-          believer: 'Early access'
-        },
-        {
-          feature: 'AI search',
-          free: 'Coming soon',
-          plus: 'Coming soon',
-          pro: 'Coming soon',
-          believer: 'Early access'
-        },
-        {
-          feature: 'AI suggestions',
-          free: 'Coming soon',
-          plus: 'Coming soon',
-          pro: 'Coming soon',
-          believer: 'Early access'
-        },
-        {
-          feature: 'Latest AI models',
-          free: false,
-          plus: false,
-          pro: 'Planned',
-          believer: 'Early access'
-        }
-      ]
-    },
-    {
-      title: 'Sharing & security',
-      rows: [
-        {
-          feature: 'Markdown export',
-          free: true,
-          plus: true,
-          pro: true,
-          believer: true
-        },
-        {
-          feature: 'Server never sees plaintext',
-          free: 'Local only',
-          plus: true,
-          pro: true,
-          believer: true
-        },
-        {
-          feature: 'Publishing',
-          free: 'Planned',
-          plus: 'Planned',
-          pro: 'Planned',
-          believer: 'Early access'
-        },
-        {
-          feature: 'Collaboration',
-          free: 'Planned',
-          plus: 'Planned',
-          pro: 'Planned',
-          believer: 'Early access'
-        }
-      ]
-    },
-    {
-      title: 'Extras',
-      rows: [
-        {
-          feature: 'Priority support',
-          free: false,
-          plus: false,
-          pro: true,
-          believer: true
-        },
-        {
-          feature: 'Priority access to new features',
-          free: false,
-          plus: false,
-          pro: false,
-          believer: true
-        },
-        {
-          feature: 'Name in the credits',
-          free: false,
-          plus: false,
-          pro: false,
-          believer: true
-        },
-        {
-          feature: 'Support independent software',
-          free: true,
-          plus: true,
-          pro: true,
-          believer: true
-        }
-      ]
-    }
-  ] as const
-} as const
 
 export type LifecycleTone = 'sage' | 'amber' | 'terracotta' | 'terracotta-dim' | 'ink'
 

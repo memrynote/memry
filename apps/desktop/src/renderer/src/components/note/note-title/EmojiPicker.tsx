@@ -13,7 +13,7 @@ import { useClickOutside } from './use-click-outside'
 import { X } from '@/lib/icons'
 import { HugeIconGrid } from './HugeIconGrid'
 import { CustomIconGrid } from './CustomIconGrid'
-import { IconColorPicker } from './IconColorPicker'
+import { IconColorPicker, NoBackgroundMark } from './IconColorPicker'
 import { toCustomIconValue, toIconValue } from './emoji-icon-utils'
 import { useT } from '@memry/i18n/renderer'
 
@@ -58,9 +58,9 @@ interface EmojiPickerProps {
   allowColor?: boolean
   /** Currently assigned icon/emoji on the target item, used for quick recoloring and preview. */
   currentIcon?: string | null
-  /** Currently assigned icon color id, or null/undefined for default gray. */
+  /** Currently assigned icon color id, or null/undefined for no background. */
   iconColor?: string | null
-  /** Persists a chosen color id, or `null` for default gray. */
+  /** Persists a chosen color id, or `null` for no background. */
   onColorChange?: (color: string | null) => void
 }
 
@@ -120,9 +120,13 @@ function EmojiPickerTabBar({
             aria-label={t('menus.emoji.colorButton')}
             title={t('menus.emoji.colorButton')}
             data-testid="emoji-picker-color-button"
-            style={getIconSwatchCss(activeColorId)}
+            style={
+              activeColorId === DEFAULT_ICON_COLOR ? undefined : getIconSwatchCss(activeColorId)
+            }
             className="size-6 shrink-0 rounded-[7px] border transition-transform duration-100 hover:scale-105 active:scale-95 motion-reduce:transition-none motion-reduce:hover:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 focus-visible:ring-offset-1"
-          />
+          >
+            {activeColorId === DEFAULT_ICON_COLOR && <NoBackgroundMark />}
+          </button>
         </div>
       )}
     </div>

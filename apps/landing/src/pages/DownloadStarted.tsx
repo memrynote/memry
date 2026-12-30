@@ -2,22 +2,15 @@ import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { Link } from 'react-router'
 import { ArrowUpRight, Heart } from 'lucide-react'
-import { Container } from '@/components/layout/Container'
 import { BrandGlyph } from '@/components/layout/SocialLinks'
 import { NewsletterSignup } from '@/components/site/NewsletterSignup'
 import { Mascot } from '@/components/ui/mascot'
 import { trackLandingEvent } from '@/lib/analytics'
 import { DISCORD_URL, DOCS_URL } from '@/lib/constants'
 import { downloadHref, parseDownloadPlatform } from '@/lib/download'
-import { cn } from '@/lib/utils'
-
-const FOCUS_RING =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper'
-
-const TEXT_LINK = cn(
-  'rounded-sm text-ink underline decoration-ink/25 underline-offset-[3px] transition-colors hover:decoration-ink',
-  FOCUS_RING
-)
+import { V2PageShell } from '@/v2/components/V2PageShell'
+import { V2EyebrowBadge, V2PageHero } from '@/v2/components/V2InnerPrimitives'
+import { DownloadGlyph, RailChapter } from '@/v2/components/V2Primitives'
 
 const subscribeNone = () => () => {}
 const readPlatform = () =>
@@ -49,97 +42,109 @@ export function DownloadStartedPage() {
         <title>Your download has started — memrynote</title>
         <meta name="robots" content="noindex" />
       </Helmet>
-      <Container className="pb-24 pt-28 md:pb-32 md:pt-36">
-        <header className="mx-auto flex max-w-2xl flex-col items-center text-center">
-          <p className="font-mono-accent text-[11px] uppercase tracking-[0.3em] text-muted">
-            Welcome to memrynote
-          </p>
-          {/* Weight, leading and tracking need `!`: the base h1 rule is unlayered. */}
-          <h1 className="mt-5 text-[clamp(2.25rem,5vw,3.5rem)] font-[650]! leading-[1.05]! tracking-[-0.04em]! text-ink">
-            Your download has started
-          </h1>
-          <p className="mt-5 max-w-lg text-balance text-[16px] leading-6 text-muted md:text-[18px] md:leading-7">
-            While memrynote downloads, here are a few ways to get started.
-          </p>
-          <p className="mt-4 text-[14px] leading-5 text-muted">
-            {platform ? (
-              <>
-                Didn&rsquo;t start?{' '}
-                <a
-                  href={downloadHref(platform)}
-                  onClick={() =>
-                    trackLandingEvent('landing_download_click', `download:${platform}:thanks-retry`)
-                  }
-                  className={TEXT_LINK}
-                >
-                  Download again
-                </a>
-              </>
-            ) : (
-              <Link to="/download" className={TEXT_LINK}>
-                Pick your build
-              </Link>
-            )}
-          </p>
-        </header>
 
-        <div className="mx-auto mt-14 grid max-w-6xl gap-4 md:mt-20 md:grid-cols-3">
-          <LinkCard
-            href={DISCORD_URL}
-            target="discord"
-            art={<DiscordArt />}
-            tint="bg-tint-lilac"
-            title="Join the Discord"
-            description="Get help, share your setup, and tell us what to build next."
-          />
-          <section className={CARD}>
-            <CardArt tint="bg-tint-peach">
-              <Mascot src="/mascots/inbox.webp" className="size-28" />
-            </CardArt>
-            <div className="px-3 pb-3 pt-5">
-              <CardTitle>Subscribe to updates</CardTitle>
-              <NewsletterSignup
-                location="download-thanks"
-                label="New releases and product news, straight to your inbox."
-                className="mt-1.5 max-w-none"
-              />
-            </div>
-          </section>
-          <LinkCard
-            href={`${DOCS_URL}/guide/first-run`}
-            target="docs"
-            art={<Mascot src="/mascots/notes.webp" className="size-28" />}
-            tint="bg-tint-sage"
-            title="Read the docs"
-            description="Set up your vault, import your notes, and learn the shortcuts."
-          />
-        </div>
-      </Container>
+      <V2PageShell>
+        {({ theme }) => (
+          <>
+            <V2PageHero
+              compact
+              badge={
+                <V2EyebrowBadge tone="warm" icon={<DownloadGlyph width={13} height={13} />}>
+                  Welcome to memrynote
+                </V2EyebrowBadge>
+              }
+              line1="Your download"
+              line2="has started."
+              subtitle="While memrynote downloads, here are a few ways to get started."
+              microcopy={
+                platform ? (
+                  <>
+                    Didn’t start?{' '}
+                    <a
+                      href={downloadHref(platform)}
+                      onClick={() =>
+                        trackLandingEvent(
+                          'landing_download_click',
+                          `download:${platform}:thanks-retry`
+                        )
+                      }
+                      className="font-medium text-[var(--v2-ink)] underline decoration-[var(--v2-rule-strong)] underline-offset-4 hover:decoration-[var(--v2-ink)]"
+                    >
+                      Download again
+                    </a>
+                  </>
+                ) : (
+                  <Link
+                    to="/download"
+                    className="font-medium text-[var(--v2-ink)] underline decoration-[var(--v2-rule-strong)] underline-offset-4 hover:decoration-[var(--v2-ink)]"
+                  >
+                    Pick your build
+                  </Link>
+                )
+              }
+            />
+
+            <RailChapter bodyClassName="px-5 sm:px-8 lg:px-12 py-14 sm:py-20">
+              <div className="grid w-full max-w-[1030px] grid-cols-1 gap-4 md:grid-cols-3">
+                <LinkCard
+                  href={DISCORD_URL}
+                  target="discord"
+                  art={<DiscordArt />}
+                  tint="bg-[var(--v2-badge-lilac-bg)]"
+                  title="Join the Discord"
+                  description="Get help, share your setup, and tell us what to build next."
+                />
+
+                <section className="flex flex-col rounded-[24px] border border-[var(--v2-rule)] bg-[var(--v2-tile)] p-3 text-start">
+                  <CardArt tint="bg-[var(--v2-badge-peach-bg)]">
+                    <Mascot
+                      src={theme === 'dark' ? '/mascots/inbox-dark.webp' : '/mascots/inbox.webp'}
+                      className="size-28"
+                    />
+                  </CardArt>
+                  <div className="px-3 pb-3 pt-5">
+                    <h2 className="text-[18px] font-semibold leading-6 tracking-[-0.01em] text-[var(--v2-ink)]">
+                      Subscribe to updates
+                    </h2>
+                    <NewsletterSignup
+                      location="download-thanks"
+                      variant="v2"
+                      label="New releases and product news, straight to your inbox."
+                      className="mt-1.5 max-w-none"
+                    />
+                  </div>
+                </section>
+
+                <LinkCard
+                  href={`${DOCS_URL}/guide/first-run`}
+                  target="docs"
+                  art={
+                    <Mascot
+                      src={theme === 'dark' ? '/mascots/notes-dark.webp' : '/mascots/notes.webp'}
+                      className="size-28"
+                    />
+                  }
+                  tint="bg-[var(--v2-badge-sage-bg)]"
+                  title="Read the docs"
+                  description="Set up your vault, import your notes, and learn the shortcuts."
+                />
+              </div>
+            </RailChapter>
+          </>
+        )}
+      </V2PageShell>
     </>
   )
 }
 
-const CARD = 'flex flex-col rounded-2xl border border-border bg-paper-alt p-3'
-
 function CardArt({ tint, children }: { tint: string; children: ReactNode }) {
   return (
     <div
-      aria-hidden
-      className={cn('grid aspect-[16/10] place-items-center overflow-hidden rounded-xl', tint)}
+      aria-hidden="true"
+      className={`grid aspect-[16/10] place-items-center overflow-hidden rounded-[16px] ${tint}`}
     >
       {children}
     </div>
-  )
-}
-
-function CardTitle({ children }: { children: ReactNode }) {
-  return (
-    // Type sits on the span: the unlayered base h2 rule would beat utilities here.
-    <h2>
-      <span className="text-[18px] font-semibold leading-7 tracking-[-0.01em] text-ink">
-        {children}
-      </span>
-    </h2>
   )
 }
 
@@ -164,18 +169,20 @@ function LinkCard({
       target="_blank"
       rel="noopener noreferrer"
       onClick={() => trackLandingEvent('landing_external_click', `download-thanks:${target}`)}
-      className={cn(CARD, 'group transition-colors hover:bg-paper-deep', FOCUS_RING)}
+      className="group flex flex-col rounded-[24px] border border-[var(--v2-rule)] bg-[var(--v2-tile)] p-3 text-start transition-[border-color,transform] duration-200 hover:-translate-y-0.5 hover:border-[var(--v2-rule-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
     >
       <CardArt tint={tint}>{art}</CardArt>
       <div className="px-3 pb-3 pt-5">
         <div className="flex items-center justify-between gap-3">
-          <CardTitle>{title}</CardTitle>
+          <h2 className="text-[18px] font-semibold leading-6 tracking-[-0.01em] text-[var(--v2-ink)]">
+            {title}
+          </h2>
           <ArrowUpRight
-            aria-hidden
-            className="size-4 shrink-0 text-muted transition-transform duration-200 motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:translate-x-0.5 rtl:-scale-x-100"
+            aria-hidden="true"
+            className="size-4 shrink-0 text-[var(--v2-ink-soft)] transition-transform duration-200 motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:translate-x-0.5 rtl:-scale-x-100"
           />
         </div>
-        <p className="mt-1.5 text-[14px] leading-[22px] text-muted">{description}</p>
+        <p className="mt-1.5 text-[14px] leading-[22px] text-[var(--v2-ink-soft)]">{description}</p>
         <span className="sr-only"> (opens in a new tab)</span>
       </div>
     </a>
@@ -185,7 +192,7 @@ function LinkCard({
 function DiscordArt() {
   return (
     <div className="relative flex items-center">
-      <span className="grid size-20 -rotate-6 place-items-center rounded-[22px] border border-ink/10 bg-card shadow-[0_10px_24px_rgb(31_41_55/0.12)]">
+      <span className="grid size-20 -rotate-6 place-items-center rounded-[22px] border border-[var(--v2-rule)] bg-[var(--v2-sheet)] shadow-[var(--v2-obj-shadow)]">
         <img src="/favicon.svg" alt="" width={119} height={96} className="h-10 w-auto" />
       </span>
       <span className="-ms-3 mt-8 grid size-20 rotate-6 place-items-center rounded-[22px] bg-[#5865F2] text-white shadow-[0_10px_24px_rgb(88_101_242/0.3)]">
@@ -193,7 +200,7 @@ function DiscordArt() {
       </span>
       <Heart
         strokeWidth={2.2}
-        className="absolute -end-5 -top-5 size-6 rotate-12 fill-terracotta/20 text-terracotta"
+        className="absolute -end-5 -top-5 size-6 rotate-12 fill-[var(--v2-accent)]/20 text-[var(--v2-accent)]"
       />
     </div>
   )
