@@ -1,5 +1,4 @@
 import { Camera, CalendarDays, Circle, Clock, Plus, SquareCheck } from 'lucide-react'
-import './tasks-widget-illustration.css'
 
 const scenes = {
   gallery: {
