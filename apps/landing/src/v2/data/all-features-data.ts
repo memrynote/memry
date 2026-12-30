@@ -240,6 +240,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/check-spelling-and-manage-dictionary-entries'
   },
   taskGuides.CHOOSE_A_DEFAULT_PROJECT_GUIDE,
+  vaultGuides.CHOOSE_VAULTS_TO_DOWNLOAD_GUIDE,
   inboxFeatures.WEB_CLIPPER_GUIDE,
   {
     id: 'command-line-cli',
