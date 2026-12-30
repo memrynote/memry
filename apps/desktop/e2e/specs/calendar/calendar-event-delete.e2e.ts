@@ -123,6 +123,11 @@ test.describe('Calendar — delete a Memry event', () => {
     const kept = `KeepEvent-${suffix}`
 
     await openCalendar(page)
+    const invitation = page.getByTestId('calendar-page').getByTestId('calendar-invitation')
+    await expect(invitation).toBeVisible()
+    await invitation.getByRole('button', { name: 'Not now', exact: true }).click()
+    await expect(invitation).toBeHidden()
+
     await switchView(page, 'Week')
     await createInWeek(page, doomed, 2)
     await createInWeek(page, kept, 5)
