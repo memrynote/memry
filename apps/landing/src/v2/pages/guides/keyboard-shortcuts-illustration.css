@@ -182,7 +182,7 @@
   }
 }
 
-[data-v2-theme='dark'] .shortcut-illustration {
+html[data-v2-theme='dark'] .shortcut-illustration {
   --shortcut-paper: #20201e;
   --shortcut-side: #2c2926;
   --shortcut-ink: #f1ede6;
