@@ -257,11 +257,20 @@ interface ExpiredTombstoneRow {
 }
 
 // A note and journal can share a document id. A live sibling owns the body.
-export const PENDING_BODY_PURGE = `si.item_type IN ('note', 'journal') AND si.deleted_at IS NOT NULL
+const DELETED_DOCUMENT = `si.item_type IN ('note', 'journal') AND si.deleted_at IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM sync_items live
     WHERE live.user_id = si.user_id AND live.vault_id = si.vault_id
       AND live.item_type IN ('note', 'journal') AND live.item_id = si.item_id
-      AND live.deleted_at IS NULL)
+      AND live.deleted_at IS NULL)`
+
+// The purge commits the latest delete cursor with the floor and retry receipts.
+// A body arriving after that commit can belong to a not-yet-recreated record (#8686).
+export const PENDING_BODY_PURGE = `${DELETED_DOCUMENT}
+  AND NOT EXISTS (SELECT 1 FROM crdt_sequence_floors f
+    WHERE f.user_id = si.user_id AND f.vault_id = si.vault_id AND f.note_id = si.item_id
+      AND f.purge_cursor >= si.server_cursor)`
+
+const DELETED_WITH_BODY = `${DELETED_DOCUMENT}
   AND (EXISTS (SELECT 1 FROM crdt_snapshots s
          WHERE s.user_id = si.user_id AND s.vault_id = si.vault_id AND s.note_id = si.item_id)
     OR EXISTS (SELECT 1 FROM crdt_updates u
@@ -480,7 +489,7 @@ export const cleanupDeletedDocumentBodies = async (
     .prepare(
       `SELECT DISTINCT si.user_id, si.vault_id, si.item_id
        FROM sync_items si
-       WHERE ${PENDING_BODY_PURGE}
+       WHERE ${isStandalone(db) ? PENDING_BODY_PURGE : DELETED_WITH_BODY}
        ORDER BY si.user_id, si.vault_id
        LIMIT ${DELETED_BODY_LIMIT}`
     )
