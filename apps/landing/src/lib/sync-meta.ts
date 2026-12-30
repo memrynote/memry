@@ -1,10 +1,4 @@
 export const syncMeta = {
-  security: {
-    title: 'Security: End-to-End Encrypted, Zero-Knowledge Sync',
-    description:
-      'Local-first storage, XChaCha20-Poly1305 encryption, zero-knowledge sync, optional on-device AI. Your data never leaves your device unencrypted.',
-    path: '/security'
-  },
   linkNewDeviceWithQrCode: {
     title: 'Link a new device with a QR code — memrynote guide',
     description:
