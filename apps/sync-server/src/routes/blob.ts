@@ -3,7 +3,7 @@ import { Hono, type Context } from 'hono'
 import { AppError, ErrorCodes } from '../lib/errors'
 import { createLogger } from '../lib/logger'
 import { authMiddleware } from '../middleware/auth'
-import { clientGateMiddleware } from '../middleware/client-gate'
+import { clientGateMiddleware, isReadRequest } from '../middleware/client-gate'
 import { paidSyncMiddleware } from '../middleware/paid-sync'
 import { createRateLimiter } from '../middleware/rate-limit'
 import { bootstrapRateLimitElevation } from '../services/bootstrap-session'
@@ -13,10 +13,19 @@ import {
   generateAttachmentManifestKey,
   generateBlobKey,
   getBlob,
-  putBlob,
-  verifiedPrivateManifest
+  putBlob
 } from '../services/blob'
-import { cleanupExpiredUploadSessions } from '../services/cleanup'
+import {
+  markSplitComplete,
+  sha256Hex,
+  expirePrivateUploads,
+  publishPrivateManifest,
+  readAttachmentManifest,
+  recoverPublications,
+  releasePrivateUpload,
+  verifySessionChunks,
+  type UploadSessionRow
+} from '../services/attachment-publication'
 import { chunkHeldSql, holdChunks, publishedRefsSql, releaseHolds } from '../services/chunk-holds'
 import { assertFileSizeAllowed } from '../services/entitlements'
 import {
@@ -88,6 +97,11 @@ export const blob = new Hono<AppContext>()
 blob.use('*', authMiddleware)
 blob.use('*', clientGateMiddleware)
 blob.use('*', paidSyncMiddleware)
+blob.use('/attachments/*', async (c, next) => {
+  if (isStandalone(c.env.DB) && !isReadRequest(c.req.method, c.req.path))
+    await recoverPublications(c.env)
+  await next()
+})
 
 const UPLOAD_SESSION_TTL = 24 * 60 * 60
 // D1 caps bound parameters per statement at 100; 90 leaves headroom for
@@ -320,7 +334,7 @@ blob.post('/attachments/upload/initiate', uploadSessionLimit, async (c) => {
 
   const expectedEncrypted = expectedEncryptedTotal(totalSize, chunkCount, encryptedSize ?? null)
   // No Worker cron on a private volume. Reclaim expired work before testing capacity.
-  if (standalone) await cleanupExpiredUploadSessions(c.env.DB, c.env.STORAGE)
+  if (standalone) await expirePrivateUploads(c.env)
   await reserveStorage(c.env.DB, userId, expectedEncrypted)
 
   // Direct-to-R2 opt-in (#1836): the client finished encrypting BEFORE
@@ -575,7 +589,7 @@ blob.post('/attachments/upload/:session_id/complete', chunkUploadLimit, async (c
       directChunks
     )
   }
-  const missing = await verifySessionChunks(c, session, uploadedEntries)
+  const missing = await verifySessionChunks(c.env, session, uploadedEntries)
 
   if (missing.length > 0) {
     return c.json(
@@ -589,45 +603,62 @@ blob.post('/attachments/upload/:session_id/complete', chunkUploadLimit, async (c
 
   // Plan file-size limit stays on the plaintext size.
   await checkFileSizeAllowed(c, userId, session.total_size)
-  let manifestKey: string | null = null
-  let manifestBytes: Uint8Array | null = null
-  let manifestDeltaBytes = 0
-
-  if (body && typeof body === 'object' && 'encryptedManifest' in body) {
-    manifestKey = generateAttachmentManifestKey(userId, session.attachment_id, vaultId)
-    manifestBytes = standalone
-      ? await verifiedPrivateManifest(c.env.DB, userId, body)
-      : new TextEncoder().encode(JSON.stringify(body))
-    await checkFileSizeAllowed(c, userId, manifestBytes.byteLength)
-    const existingManifest = await c.env.STORAGE.head(manifestKey)
-    manifestDeltaBytes = manifestBytes.byteLength - (existingManifest?.size ?? 0)
-  }
-
-  if (manifestDeltaBytes > 0) {
-    await reserveStorage(c.env.DB, userId, manifestDeltaBytes)
-  }
-
-  if (manifestKey && manifestBytes) {
-    try {
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- narrowing cast at a trust boundary; the type cannot express the runtime value without a behavior-changing parser
-      await putBlob(c.env.STORAGE, manifestKey, manifestBytes.buffer as ArrayBuffer, userId)
-    } catch (error) {
-      await refundReservation(c.env.DB, userId, manifestDeltaBytes, {
-        operation: 'uploadComplete',
+  if (standalone) {
+    if (body && typeof body === 'object' && 'encryptedManifest' in body) {
+      await publishPrivateManifest(
+        c.env,
         userId,
-        key: manifestKey
-      })
-      throw error
+        vaultId,
+        session.attachment_id,
+        c.get('deviceId')!,
+        body,
+        session
+      )
+    } else {
+      await markSplitComplete(c.env.DB, session.id, c.get('deviceId')!)
     }
-  }
+  } else {
+    let manifestKey: string | null = null
+    let manifestBytes: Uint8Array | null = null
+    let manifestDeltaBytes = 0
 
-  if (manifestDeltaBytes < 0) {
-    await adjustStorageUsed(c.env.DB, userId, manifestDeltaBytes)
-  }
+    if (body && typeof body === 'object' && 'encryptedManifest' in body) {
+      manifestKey = generateAttachmentManifestKey(userId, session.attachment_id, vaultId)
+      manifestBytes = new TextEncoder().encode(JSON.stringify(body))
+      await checkFileSizeAllowed(c, userId, manifestBytes.byteLength)
+      const existingManifest = await c.env.STORAGE.head(manifestKey)
+      manifestDeltaBytes = manifestBytes.byteLength - (existingManifest?.size ?? 0)
+    }
 
-  // Mobile sends the manifest in a separate PUT. Keep the private session
-  // until that write so the host can still check its chunks before publication.
-  if (!standalone || manifestKey) await closeUpload(c, session)
+    if (manifestDeltaBytes > 0) {
+      await reserveStorage(c.env.DB, userId, manifestDeltaBytes)
+    }
+
+    if (manifestKey && manifestBytes) {
+      try {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- narrowing cast at a trust boundary; the type cannot express the runtime value without a behavior-changing parser
+        await putBlob(c.env.STORAGE, manifestKey, manifestBytes.buffer as ArrayBuffer, userId)
+      } catch (error) {
+        await refundReservation(c.env.DB, userId, manifestDeltaBytes, {
+          operation: 'uploadComplete',
+          userId,
+          key: manifestKey
+        })
+        throw error
+      }
+    }
+
+    if (manifestDeltaBytes < 0) {
+      await adjustStorageUsed(c.env.DB, userId, manifestDeltaBytes)
+    }
+
+    await reclaimUnusedPresignedChunks(c.env.DB, c.env.STORAGE, session)
+    await c.env.DB.prepare(
+      'DELETE FROM upload_sessions WHERE id = ? AND user_id = ? AND vault_id = ?'
+    )
+      .bind(sessionId, userId, vaultId)
+      .run()
+  }
 
   return c.json({
     attachment_id: session.attachment_id,
@@ -659,6 +690,12 @@ blob.delete('/attachments/upload/:session_id', uploadSessionLimit, async (c) => 
   const vaultId = c.get('vaultId')!
   const sessionId = c.req.param('session_id')
   const now = Math.floor(Date.now() / 1000)
+
+  if (isStandalone(c.env.DB)) {
+    const session = await getUploadSession(c.env.DB, sessionId, userId, vaultId)
+    await releasePrivateUpload(c.env, session)
+    return new Response(null, { status: 204 })
+  }
 
   // Atomically claim and delete an active session in one D1 round trip so a
   // concurrent double-abort cannot double-decrement shared chunks or
@@ -969,13 +1006,12 @@ blob.get('/attachments/:attachment_id/manifest', blobDownloadLimit, async (c) =>
   const attachmentId = c.req.param('attachment_id')
   const manifestKey = generateAttachmentManifestKey(userId, attachmentId, vaultId)
 
-  const obj = await getBlob(c.env.STORAGE, manifestKey, userId)
-  if (!obj) {
+  const manifest = await readAttachmentManifest(c.env, manifestKey, userId)
+  if (!manifest) {
     throw new AppError(ErrorCodes.ATTACHMENT_NOT_FOUND, 'Attachment manifest not found', 404)
   }
 
-  const data = await obj.text()
-  return c.json(JSON.parse(data))
+  return c.json(manifest)
 })
 
 /**
@@ -1002,8 +1038,8 @@ blob.post('/attachments/manifests/batch', manifestBatchLimit, async (c) => {
   const found = await Promise.all(
     ids.map(async (attachmentId) => {
       const key = generateAttachmentManifestKey(userId, attachmentId, vaultId)
-      const obj = await getBlob(c.env.STORAGE, key, userId)
-      return obj ? ([attachmentId, JSON.parse(await obj.text())] as const) : null
+      const manifest = await readAttachmentManifest(c.env, key, userId)
+      return manifest ? ([attachmentId, manifest] as const) : null
     })
   )
   return c.json({ manifests: Object.fromEntries(found.filter((entry) => entry !== null)) })
@@ -1015,32 +1051,20 @@ blob.put('/attachments/:attachment_id/manifest', blobUploadLimit, async (c) => {
   const attachmentId = c.req.param('attachment_id')
   const manifestKey = generateAttachmentManifestKey(userId, attachmentId, vaultId)
 
-  const standalone = isStandalone(c.env.DB)
-  const body = standalone
-    ? Uint8Array.from(await verifiedPrivateManifest(c.env.DB, userId, await c.req.json())).buffer
-    : await c.req.arrayBuffer()
-  await checkFileSizeAllowed(c, userId, body.byteLength)
-
-  const existing = await c.env.STORAGE.head(manifestKey)
-  let session: UploadSessionRow | null = null
-  if (standalone) {
-    session = await c.env.DB.prepare(
-      `SELECT * FROM upload_sessions WHERE user_id = ? AND vault_id = ? AND attachment_id = ?
-       AND expires_at >= ? ORDER BY created_at DESC LIMIT 1`
+  if (isStandalone(c.env.DB)) {
+    await publishPrivateManifest(
+      c.env,
+      userId,
+      vaultId,
+      attachmentId,
+      c.get('deviceId')!,
+      await c.req.json()
     )
-      .bind(userId, vaultId, attachmentId, Math.floor(Date.now() / 1000))
-      .first<UploadSessionRow>()
-    if (!session) {
-      if (existing?.etag === (await sha256Hex(body))) return c.json({ manifest_key: manifestKey })
-      throw new AppError(ErrorCodes.UPLOAD_INCOMPLETE, 'No live upload; retry upload', 409)
-    }
-    const missing = await verifySessionChunks(
-      c,
-      session,
-      readSessionChunksOrThrow(session, 'manifestPut')
-    )
-    if (missing.length) throw new AppError(ErrorCodes.UPLOAD_INCOMPLETE, 'Missing chunks', 409)
+    return c.json({ manifest_key: manifestKey })
   }
+  const body = await c.req.arrayBuffer()
+  await checkFileSizeAllowed(c, userId, body.byteLength)
+  const existing = await c.env.STORAGE.head(manifestKey)
   const deltaBytes = body.byteLength - (existing?.size ?? 0)
   if (deltaBytes > 0) {
     await reserveStorage(c.env.DB, userId, deltaBytes)
@@ -1060,96 +1084,12 @@ blob.put('/attachments/:attachment_id/manifest', blobUploadLimit, async (c) => {
     await adjustStorageUsed(c.env.DB, userId, deltaBytes)
   }
 
-  if (session) await closeUpload(c, session)
   return c.json({ manifest_key: manifestKey })
 })
 
 // ============================================================================
 // Helpers
 // ============================================================================
-
-async function verifySessionChunks(
-  c: Context<AppContext>,
-  session: UploadSessionRow,
-  entries: UploadedChunkEntry[]
-) {
-  const indices = new Set(entries.map((entry) => entry.i))
-  const missing = Array.from({ length: session.chunk_count }, (_, i) => i).filter(
-    (i) => !indices.has(i)
-  )
-  if (missing.length) return missing
-  const expected = expectedEncryptedTotal(
-    session.total_size,
-    session.chunk_count,
-    session.encrypted_size
-  )
-  if (getUploadedByteTotal(entries) !== expected) {
-    throw new AppError(
-      ErrorCodes.UPLOAD_INCOMPLETE,
-      'Uploaded chunks do not match declared file size',
-      400
-    )
-  }
-
-  // Standalone head verifies the bytes on disk. A 409 makes the sender start a
-  // fresh upload instead of resuming a session that would skip the lost chunk.
-  if (isStandalone(c.env.DB)) {
-    for (const entry of entries) {
-      const key = generateAttachmentChunkKey(session.user_id, session.vault_id, entry.h)
-      const stored = await c.env.STORAGE.head(key).catch(() => {
-        throw new AppError(ErrorCodes.STORAGE_HASH_MISMATCH, 'Unreadable chunk; retry upload', 409)
-      })
-      if (!stored || stored.size !== entry.b || stored.etag !== entry.h) {
-        throw new AppError(ErrorCodes.UPLOAD_INCOMPLETE, 'Missing chunk; retry upload', 409)
-      }
-    }
-  }
-  return missing
-}
-
-async function closeUpload(c: Context<AppContext>, session: UploadSessionRow) {
-  const db = c.env.DB
-  const remove = db
-    .prepare('DELETE FROM upload_sessions WHERE id = ? AND user_id = ? AND vault_id = ?')
-    .bind(session.id, session.user_id, session.vault_id)
-  if (!isStandalone(db)) {
-    // The session is the last record of any unused presigned keys.
-    await reclaimUnusedPresignedChunks(db, c.env.STORAGE, session)
-    await remove.run()
-    return
-  }
-
-  // Before removing this reservation, credit any bytes a live attachment
-  // or hold already pays for. The first publisher keeps the charge.
-  const refund = db
-    .prepare(
-      `UPDATE users SET storage_used = MAX(0, storage_used - (
-       SELECT COALESCE(SUM(c.size_bytes), 0) FROM blob_chunks c
-       WHERE c.user_id = ? AND c.vault_id = ?
-         AND c.hash IN (SELECT json_extract(value, '$.h') FROM json_each(?))
-         AND (${publishedRefsSql(db, 'c')} > 0 OR ${chunkHeldSql('c')})))
-     WHERE id = ?`
-    )
-    .bind(session.user_id, session.vault_id, session.uploaded_chunks, session.user_id)
-  await db.batch([refund, remove])
-}
-
-interface UploadSessionRow {
-  id: string
-  user_id: string
-  vault_id: string
-  attachment_id: string
-  filename: string
-  total_size: number
-  chunk_count: number
-  /** NULL for sessions opened before this column existed, or by clients that omit it. */
-  encrypted_size: number | null
-  uploaded_chunks: string
-  /** Ordered ciphertext hashes for private verification or Cloud presigned PUTs. */
-  presigned_chunks: string | null
-  expires_at: number
-  created_at: number
-}
 
 /**
  * Read a session's chunk list for a path that ACQUIRES storage, refusing to
@@ -1364,14 +1304,6 @@ async function reconcileDirectChunks(
   for (const { entry } of verified) {
     uploadedEntries.push({ i: entry.i, h: entry.h, b: entry.b })
   }
-}
-
-async function sha256Hex(data: ArrayBuffer): Promise<string> {
-  const hash = await crypto.subtle.digest('SHA-256', data)
-  const bytes = new Uint8Array(hash)
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
 }
 
 function parseRange(header: string): R2Range {

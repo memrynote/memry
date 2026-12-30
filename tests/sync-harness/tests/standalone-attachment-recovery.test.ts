@@ -1,3 +1,4 @@
+import { deepStrictEqual } from 'node:assert'
 import { createHash, randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import { join } from 'node:path'
@@ -131,9 +132,9 @@ async function fixture(resources: AsyncDisposableStack) {
   async function read(file: File) {
     const response = await send('GET', file.id + '/manifest', undefined, b)
     expect(response.status).toBe(200)
-    const envelope = await response.json()
-    expect(envelope).toEqual(file.envelope)
-    const { manifestSignature, signerDeviceId, ...fields } = file.envelope
+    const envelope: unknown = await response.json()
+    deepStrictEqual(envelope, file.envelope)
+    const { manifestSignature, signerDeviceId, ...fields } = envelope
     expect(signerDeviceId).toBe(a.deviceId)
     expect(
       sodium.crypto_sign_verify_detached(
@@ -154,8 +155,9 @@ async function fixture(resources: AsyncDisposableStack) {
       Buffer.from(fields.manifestNonce, 'base64'),
       key
     )
-    expect(JSON.parse(data.toString())).toEqual(file.manifest)
-    const chunk = await send('GET', 'chunks/' + file.hash, undefined, b)
+    const manifest: unknown = JSON.parse(data.toString())
+    deepStrictEqual(manifest, file.manifest)
+    const chunk = await send('GET', 'chunks/' + manifest.chunks[0].encryptedHash, undefined, b)
     expect(chunk.status).toBe(200)
     const bytes = Buffer.from(await chunk.arrayBuffer())
     expect(decrypt(bytes.subarray(24), bytes.subarray(0, 24), key)).toEqual(plain)
@@ -194,6 +196,9 @@ it('keeps the split retry that actually published after a same-second disk failu
     fault.mockRestore()
   }
   expect(usage()).toBe(first.bytes.length)
+  expect(await (await send('POST', 'dereference', { chunkHashes: [first.hash] })).json()).toEqual({
+    dereferenced: 0
+  })
   const retry = attachment(a, first.id)
   const current = await upload(retry)
   sql('UPDATE upload_sessions SET created_at = 100')
@@ -201,6 +206,8 @@ it('keeps the split retry that actually published after a same-second disk failu
   expect((await send('GET', 'upload/' + current)).status).toBe(404)
   expect((await send('GET', 'upload/' + old)).status).toBe(200)
   const charged = usage()
+  expect((await publish(first)).status).toBe(409)
+  await read(retry)
   await reopen()
   sql(expire)
   await sweep()
@@ -208,6 +215,21 @@ it('keeps the split retry that actually published after a same-second disk failu
   expect(refs()).toEqual([1])
   expect((await send('GET', 'chunks/' + first.hash)).status).toBe(404)
   await read(retry)
+})
+
+it('never guesses which of two unfinished split requests owns an envelope', async () => {
+  await using resources = new AsyncDisposableStack()
+  const { a, upload, publish, send, read, usage } = await fixture(resources)
+  const first = attachment(a)
+  const second = attachment(a, first.id)
+  const abandoned = await upload(first)
+  await upload(second)
+  expect((await publish(second)).status).toBe(409)
+  expect((await send('GET', second.id + '/manifest')).status).toBe(404)
+  expect(usage()).toBe(first.bytes.length + second.bytes.length)
+  expect((await send('DELETE', 'upload/' + abandoned)).status).toBe(204)
+  expect((await publish(second)).status).toBe(200)
+  await read(second)
 })
 
 it.each(['missing', 'damaged'])(
@@ -246,7 +268,12 @@ it.each(['split', 'inline'])(
     sql(stopClose)
     expect((await publish(file, mode === 'inline' ? session : undefined)).status).toBe(500)
     const charged = usage()
+    expect((await send('GET', file.id + '/manifest')).status).toBe(404)
+    expect(
+      await (await send('POST', 'manifests/batch', { attachmentIds: [file.id] })).json()
+    ).toEqual({ manifests: {} })
     await reopen()
+    expect((await send('GET', file.id + '/manifest')).status).toBe(404)
     sql(expire)
     await sweep()
     await read(file)
@@ -300,6 +327,10 @@ it('can cancel again after interrupted chunk deletion without stranding the char
   expect((await send('DELETE', session)).status).toBe(500)
   await reopen()
   expect(usage()).toBe(file.bytes.length)
+  const holderId = randomBytes(32).toString('hex')
+  expect(
+    await (await send('POST', 'holds', { holds: [{ holderId, chunkHashes: [file.hash] }] })).json()
+  ).toEqual({ missing: [holderId] })
   expect((await send('DELETE', session)).status).toBe(204)
   expect((await send('DELETE', session)).status).toBe(404)
   expect(refs()).toEqual([])

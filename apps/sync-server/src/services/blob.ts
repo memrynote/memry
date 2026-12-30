@@ -1,8 +1,4 @@
-import { z } from 'zod'
-import { encodeSignaturePayload } from '../lib/cbor'
-import { verifyEd25519 } from '../lib/encoding'
 import { AppError, ErrorCodes } from '../lib/errors'
-import { getDevice } from './device'
 
 export const generateBlobKey = (userId: string, itemId: string, vaultId = 'default'): string =>
   `${userId}/vaults/${vaultId}/items/${itemId}`
@@ -60,32 +56,6 @@ export const generateAttachmentChunkKey = (
   vaultId: string,
   chunkHash: string
 ): string => `${userId}/vaults/${vaultId}/chunks/${chunkHash}`
-
-const privateManifest = z.object({
-  encryptedManifest: z.base64().min(1),
-  manifestNonce: z.base64().length(32),
-  encryptedFileKey: z.base64().length(64),
-  keyNonce: z.base64().length(32),
-  manifestSignature: z.base64(),
-  signerDeviceId: z.string().min(1)
-})
-
-export async function verifiedPrivateManifest(db: D1Database, userId: string, body: unknown) {
-  const parsed = privateManifest.safeParse(body)
-  if (!parsed.success) {
-    throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid attachment manifest', 400)
-  }
-  const { signerDeviceId, manifestSignature, ...fields } = parsed.data
-  const signer = await getDevice(db, signerDeviceId, userId)
-  if (signer?.revoked_at !== null) {
-    throw new AppError(ErrorCodes.STORAGE_UNAUTHORIZED, 'Inactive attachment signer', 403)
-  }
-  const payload = encodeSignaturePayload(fields, 'ATTACHMENT_MANIFEST')
-  if (!(await verifyEd25519(signer.auth_public_key, manifestSignature, payload))) {
-    throw new AppError(ErrorCodes.SYNC_INVALID_SIGNATURE, 'Invalid attachment signature', 403)
-  }
-  return new TextEncoder().encode(JSON.stringify(parsed.data))
-}
 
 const assertKeyBelongsToUser = (key: string, userId: string): void => {
   if (!key.startsWith(`${userId}/`)) {
