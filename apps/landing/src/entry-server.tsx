@@ -154,6 +154,7 @@ import { WebClipperFeaturePage } from '@/pages/WebClipper'
 import { DownloadPage } from '@/pages/Download'
 import { DownloadStartedPage } from '@/pages/DownloadStarted'
 import { CliPage } from '@/pages/Cli'
+import { UseMemryNoteFromTheCommandLinePage } from '@/pages/UseMemryNoteFromTheCommandLine'
 import { UseCasesPage } from '@/pages/UseCases'
 import { AboutPage } from '@/pages/About'
 import { SecurityPage } from '@/pages/Security'
@@ -377,6 +378,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/download': () => <DownloadPage />,
   '/download/thanks': () => <DownloadStartedPage />,
   '/cli': () => <CliPage />,
+  '/features/use-memrynote-from-the-command-line': () => <UseMemryNoteFromTheCommandLinePage />,
   '/use-cases': () => <UseCasesPage />,
   '/about': () => <AboutPage />,
   '/security': () => <SecurityPage />,
