@@ -41,6 +41,7 @@
 @import './csv-import-illustration.css';
 @import './raindrop-import-illustration.css';
 @import './onenote-illustration.css';
+@import '../../../pages/import-tasks-from-ticktick.css';
 
 .v2-guide {
   display: grid;
