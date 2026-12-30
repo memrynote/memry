@@ -53,6 +53,12 @@ export const taskGuideMeta = {
       'Group tasks by project, sort them by title, or filter the list without changing its order in MemryNote on desktop.',
     path: '/features/group-and-sort-tasks'
   },
+  importTasksFromTickTick: {
+    title: 'Import tasks from TickTick — memrynote desktop guide',
+    description:
+      'Preview a TickTick CSV backup, import it into MemryNote on desktop, and find the resulting projects, Inbox tasks and subtasks.',
+    path: '/features/import-tasks-from-ticktick'
+  },
   linkATaskToACanvas: {
     title: 'Link a task to a canvas — memrynote desktop guide',
     description:
