@@ -16,6 +16,7 @@ import { noteSyncGuideRoute } from '@/lib/note-sync-guide-route'
 import { searchGuideRoutes } from '@/lib/search-guide-routes'
 import { agentFeatureRoutes } from '@/lib/agent-feature-routes'
 import { workspaceGuideRoutes } from '@/lib/workspace-guide-routes'
+import { syncVaultGuideRoute } from '@/lib/sync-vault-guide-route'
 import { Home } from '@/pages/Home'
 // Prerender links boot styles before the browser positions deep links to guide sections.
 import '@/v2/pages/guides/guide.css'
@@ -545,6 +546,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/Calendar'), 'CalendarFeaturePage')
   },
   ...calendarConnectionGuideRoutes,
+  syncVaultGuideRoute,
   {
     path: '/features/plan-your-day-in-the-day-panel',
     Component: lazyPage(
