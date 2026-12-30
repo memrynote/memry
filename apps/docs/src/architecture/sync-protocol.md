@@ -1633,10 +1633,10 @@ write, so a client can tell whether the server's baseline moved without download
   token is the one that write stored, so a device that pushes a baseline records the same revision a
   later read would advertise instead of leaving it unset until the next pull.
 
-The token is deliberately not `sequenceNum`. A replacement snapshot keeps the note's existing
-sequence number so later incrementals stay pullable, so the number does not move when the blob does.
-It is random per write rather than a counter, so a row deleted and recreated — vault deletion,
-account recreation — cannot reuse a token a client still holds.
+`sequenceNum` tracks coverage, not snapshot identity. A replacement keeps the existing watermark
+unless the server honors a `coversThrough` claim that covers more updates. The `revision` changes
+on every write, even when the watermark stays put. The server generates a random token rather than
+a counter so a deleted and recreated row cannot reuse a revision a client still holds.
 
 Rows written before the field existed are not backfilled; the server derives a deterministic token
 for them at read time from the row's identity, creation time and size, and the next snapshot push
