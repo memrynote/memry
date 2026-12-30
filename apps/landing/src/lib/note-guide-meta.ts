@@ -122,6 +122,12 @@ export const noteGuideMeta = {
       'Turn on Hint Mode in MemryNote on desktop, type the letters shown to switch tabs, and dismiss the hints with Esc.',
     path: '/features/navigate-with-keyboard-hints'
   },
+  workInSplitPanes: {
+    title: 'Work in split panes — memrynote desktop guide',
+    description:
+      'Open two notes side by side on desktop, resize the panes, and restore the layout when you relaunch.',
+    path: '/features/work-in-split-panes'
+  },
   runACommandFromThePalette: {
     title: 'Run a command from the palette — memrynote desktop guide',
     description:
