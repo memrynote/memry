@@ -42,6 +42,7 @@ import { CheckSpellingAndManageDictionaryEntriesPage } from '@/pages/CheckSpelli
 import { EditSelectedTextWithAiPage } from '@/pages/EditSelectedTextWithAi'
 import { PreviewWebLinkPage } from '@/pages/PreviewWebLink'
 import { AddCommentsToNotePage } from '@/pages/AddCommentsToNote'
+import { ImportFromAppleNotesPage } from '@/pages/ImportFromAppleNotes'
 import { AttachFilesToNotePage } from '@/pages/AttachFilesToNote'
 import { ImportFromEvernotePage } from '@/pages/ImportFromEvernote'
 import { ReadPdfInsideNotePage } from '@/pages/ReadPdfInsideNote'
@@ -278,6 +279,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/edit-selected-text-with-ai': () => <EditSelectedTextWithAiPage />,
   '/features/preview-a-web-link': () => <PreviewWebLinkPage />,
   '/features/add-comments-to-a-note': () => <AddCommentsToNotePage />,
+  '/features/import-from-apple-notes': () => <ImportFromAppleNotesPage />,
   '/features/attach-files-to-a-note': () => <AttachFilesToNotePage />,
   '/features/import-from-evernote': () => <ImportFromEvernotePage />,
   '/features/read-a-pdf-inside-a-note': () => <ReadPdfInsideNotePage />,
