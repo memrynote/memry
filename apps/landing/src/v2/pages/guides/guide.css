@@ -1,6 +1,7 @@
 @import './inbox-filing-illustration.css';
 @import './note-reminder-illustration.css';
 @import './readwise-journal-illustration.css';
+@import './readwise-reader-illustration.css';
 @import './google-calendar-illustration.css';
 @import './ics-subscription-illustration.css';
 @import './caldav-account-illustration.css';
@@ -11,6 +12,7 @@
 @import './terminal-agent-illustration.css';
 @import './external-mcp-illustration.css';
 @import './ollama-illustration.css';
+@import './cloud-ai-provider-illustration.css';
 
 .v2-guide {
   display: grid;

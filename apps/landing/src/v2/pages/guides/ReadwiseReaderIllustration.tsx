@@ -1,4 +1,3 @@
-import './readwise-reader-illustration.css'
 import { BookOpen, FolderOpen, Settings2 } from 'lucide-react'
 
 export function ReadwiseReaderIllustration({ frame }: { frame: 'settings' | 'note' }) {
