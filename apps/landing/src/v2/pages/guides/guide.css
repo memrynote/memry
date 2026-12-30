@@ -41,6 +41,7 @@
 @import './apple-journal-illustration.css';
 @import './csv-import-illustration.css';
 @import './raindrop-import-illustration.css';
+@import './onenote-illustration.css';
 
 .v2-guide {
   display: grid;
