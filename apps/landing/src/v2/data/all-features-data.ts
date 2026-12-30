@@ -1,14 +1,11 @@
-import {
-  IMPORT_FROM_APPLE_NOTES_GUIDE,
-  IMPORT_FROM_BEAR_GUIDE,
-  IMPORTERS_FEATURE
-} from './import-guides'
+import * as importGuides from './import-guides'
 import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { IMPORT_FROM_EVERNOTE_GUIDE } from './evernote-import-guide'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import { GOOGLE_KEEP_IMPORT_GUIDE } from './import-features'
 import { IMPORT_FROM_NOTEPLAN_GUIDE } from './import-from-noteplan-guide'
+import { IMPORT_FROM_ROAM_RESEARCH_GUIDE } from './import-from-roam-research-guide'
 import { CAPTURE_EDITABLE_TEXT_WITH_LENS_GUIDE } from './lens-guides'
 import * as searchGuides from './search-guides'
 import * as vaultGuides from './vault-guides'
@@ -17,7 +14,6 @@ import * as inboxFeatures from './inbox-features'
 import { IPHONE_IPAD_WIDGETS, SET_UP_AN_IPHONE_ACTION_BUTTON_SHORTCUT_GUIDE } from './ios-guides'
 import {
   ADD_DAILY_READWISE_HIGHLIGHTS_TO_YOUR_JOURNAL_GUIDE,
-  IMPORT_FROM_APPLE_JOURNAL_GUIDE,
   JOURNAL_TEMPLATES_GUIDE,
   MONTHLY_JOURNAL_HEATMAP_GUIDE,
   MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
@@ -452,15 +448,16 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // I
-  IMPORT_FROM_APPLE_JOURNAL_GUIDE,
-  IMPORT_FROM_APPLE_NOTES_GUIDE,
-  IMPORT_FROM_BEAR_GUIDE,
+  importGuides.IMPORT_FROM_APPLE_JOURNAL_GUIDE,
+  importGuides.IMPORT_FROM_APPLE_NOTES_GUIDE,
+  importGuides.IMPORT_FROM_BEAR_GUIDE,
   IMPORT_FROM_EVERNOTE_GUIDE,
   GOOGLE_KEEP_IMPORT_GUIDE,
   vaultGuides.IMPORT_FROM_HTML_GUIDE,
   vaultGuides.IMPORT_FROM_MARKDOWN_GUIDE,
   IMPORT_FROM_NOTEPLAN_GUIDE,
-  IMPORTERS_FEATURE,
+  IMPORT_FROM_ROAM_RESEARCH_GUIDE,
+  importGuides.IMPORTERS_FEATURE,
   inboxFeatures.INBOX_TRIAGE,
   {
     id: 'inline-ai-menu',

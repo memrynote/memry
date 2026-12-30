@@ -101,6 +101,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   },
   ...searchGuideRoutes,
   {
+    path: '/features/import-from-roam-research',
+    Component: lazyPage(
+      () => import('@/pages/ImportFromRoamResearch'),
+      'ImportFromRoamResearchPage'
+    )
+  },
+  {
     path: '/features/insert-blocks-with-slash-commands',
     Component: lazyPage(() => import('@/pages/SlashCommands'), 'SlashCommandsPage')
   },
