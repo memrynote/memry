@@ -445,6 +445,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // I
   IMPORT_FROM_EVERNOTE_GUIDE,
+  vaultGuides.IMPORT_FROM_MARKDOWN_GUIDE,
   {
     id: 'importers',
     title: 'Importers',
