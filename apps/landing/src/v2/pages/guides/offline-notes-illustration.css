@@ -69,11 +69,9 @@
 }
 
 .offline-scene-status {
-  align-items: start;
   border-block-start: 1px solid var(--v2-paper-sunk);
 }
 
-.offline-scene-status p,
 .offline-scene-context {
   color: var(--v2-ink-soft);
   font-size: 12px;

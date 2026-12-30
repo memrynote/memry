@@ -43,10 +43,7 @@ function OfflineScene({ phase }: { phase: 'offline' | 'delivered' }) {
           </div>
           <div className="offline-scene-status">
             <StatusIcon aria-hidden="true" />
-            <div>
-              <strong>{offline ? 'Offline (1 change pending)' : 'Synced'}</strong>
-              {offline && <p>Will sync when back online</p>}
-            </div>
+            <strong>{offline ? 'Offline' : 'Synced'}</strong>
           </div>
         </div>
         <div className="offline-scene-window">
@@ -97,9 +94,8 @@ const sections = [
             MemryNote while offline.
           </li>
           <li>
-            If the vault syncs, click the cloud in the sidebar footer for details. A queued change
-            can show <strong>Offline (1 change pending)</strong> and{' '}
-            <strong>Will sync when back online</strong>. The other computer won’t see the edit yet.
+            If the vault syncs, the cloud in the sidebar footer can show <strong>Offline</strong>.
+            That’s the connection status, not confirmation that this note was saved.
           </li>
         </ol>
         <OfflineScene phase="offline" />
