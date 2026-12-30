@@ -3,6 +3,7 @@ import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import * as searchGuides from './search-guides'
 import * as vaultGuides from './vault-guides'
+import * as workspaceGuides from './workspace-guides'
 import * as inboxFeatures from './inbox-features'
 import {
   ADD_DAILY_READWISE_HIGHLIGHTS_TO_YOUR_JOURNAL_GUIDE,
@@ -27,11 +28,6 @@ import {
   VISUALIZE_A_FOLDER_AS_A_CHART_GUIDE
 } from './organize-note-guides'
 import * as taskGuides from './task-guides'
-import {
-  KEYBOARD_SHORTCUTS_FEATURE,
-  MANAGE_AND_PIN_TABS_GUIDE,
-  WORK_IN_SPLIT_PANES_GUIDE
-} from './workspace-guides'
 
 export type FeaturePillarId =
   | 'notes'
@@ -492,7 +488,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'tasks',
     guide: '/features/switch-between-list-and-kanban-views'
   },
-  KEYBOARD_SHORTCUTS_FEATURE,
+  workspaceGuides.KEYBOARD_SHORTCUTS_FEATURE,
 
   // L
   {
@@ -540,7 +536,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // M
-  MANAGE_AND_PIN_TABS_GUIDE,
+  workspaceGuides.MANAGE_AND_PIN_TABS_GUIDE,
   canvasGuides.MIND_MAP_VIEW_GUIDE,
   MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
   {
@@ -562,6 +558,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // N
   searchGuides.NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
+  workspaceGuides.NAVIGATE_WITH_KEYBOARD_HINTS_GUIDE,
   NESTED_FOLDERS_GUIDE,
 
   // O
@@ -745,7 +742,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     tag: '[[',
     guide: '/features/link-two-notes'
   },
-  WORK_IN_SPLIT_PANES_GUIDE,
+  workspaceGuides.WORK_IN_SPLIT_PANES_GUIDE,
   {
     id: 'write-equations-in-latex',
     title: 'Write equations in LaTeX',
