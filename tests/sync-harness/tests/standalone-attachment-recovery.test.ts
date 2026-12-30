@@ -125,10 +125,10 @@ async function fixture(resources: AsyncDisposableStack) {
       ).toBe(200)
     return session
   }
-  const publish = (file: File, session?: string) =>
-    session
-      ? send('POST', 'upload/' + session + '/complete', file.envelope)
-      : send('PUT', file.id + '/manifest', file.envelope)
+  const publish = (file: File, sessionId?: string, mode = 'split') =>
+    mode === 'inline'
+      ? send('POST', 'upload/' + sessionId + '/complete', file.envelope)
+      : send('PUT', file.id + '/manifest', { ...file.envelope, sessionId })
   async function read(file: File) {
     const response = await send('GET', file.id + '/manifest', undefined, b)
     expect(response.status).toBe(200)
@@ -170,11 +170,24 @@ async function fixture(resources: AsyncDisposableStack) {
       .prepare('SELECT ref_count FROM blob_chunks')
       .all()
       .map((row) => row.ref_count)
-  async function sweep() {
-    const session = await begin(attachment(a))
+  async function cancel(session: string) {
     expect((await send('DELETE', 'upload/' + session)).status).toBe(204)
   }
-  return { a, dir, send, upload, publish, read, reopen, sql, usage, refs, sweep }
+  async function sweep() {
+    await cancel(await begin(attachment(a)))
+  }
+  return { a, dir, send, upload, publish, read, reopen, sql, usage, refs, sweep, cancel }
+}
+
+async function diskFull(send: () => Promise<Response>) {
+  const fault = vi
+    .spyOn(fs, 'rename')
+    .mockRejectedValueOnce(Object.assign(new Error('full'), { code: 'ENOSPC' }))
+  try {
+    return await send()
+  } finally {
+    fault.mockRestore()
+  }
 }
 
 const stopClose =
@@ -187,14 +200,7 @@ it('keeps the split retry that actually published after a same-second disk failu
     await fixture(resources)
   const first = attachment(a)
   const old = await upload(first)
-  const fault = vi
-    .spyOn(fs, 'rename')
-    .mockRejectedValueOnce(Object.assign(new Error('full'), { code: 'ENOSPC' }))
-  try {
-    expect((await publish(first)).status).toBe(507)
-  } finally {
-    fault.mockRestore()
-  }
+  expect((await diskFull(() => publish(first, old))).status).toBe(507)
   expect(usage()).toBe(first.bytes.length)
   expect(await (await send('POST', 'dereference', { chunkHashes: [first.hash] })).json()).toEqual({
     dereferenced: 0
@@ -202,11 +208,11 @@ it('keeps the split retry that actually published after a same-second disk failu
   const retry = attachment(a, first.id)
   const current = await upload(retry)
   sql('UPDATE upload_sessions SET created_at = 100')
-  expect((await publish(retry)).status).toBe(200)
+  expect((await publish(retry, current)).status).toBe(200)
   expect((await send('GET', 'upload/' + current)).status).toBe(404)
   expect((await send('GET', 'upload/' + old)).status).toBe(200)
   const charged = usage()
-  expect((await publish(first)).status).toBe(409)
+  expect((await publish(first, old)).status).toBe(409)
   await read(retry)
   await reopen()
   sql(expire)
@@ -223,12 +229,54 @@ it('never guesses which of two unfinished split requests owns an envelope', asyn
   const first = attachment(a)
   const second = attachment(a, first.id)
   const abandoned = await upload(first)
-  await upload(second)
+  const current = await upload(second)
   expect((await publish(second)).status).toBe(409)
   expect((await send('GET', second.id + '/manifest')).status).toBe(404)
   expect(usage()).toBe(first.bytes.length + second.bytes.length)
   expect((await send('DELETE', 'upload/' + abandoned)).status).toBe(204)
-  expect((await publish(second)).status).toBe(200)
+  expect((await publish(second)).status).toBe(409)
+  expect((await publish(second, current)).status).toBe(200)
+  await read(second)
+})
+
+// #8581: a rejected or delayed request must not adopt a different upload after restart.
+it.each([
+  ['507', 'cancel'],
+  ['507', 'expire'],
+  ['ambiguous', 'cancel'],
+  ['ambiguous', 'expire']
+])('rejects the old PUT after %s and %s with a live replacement', async (failure, release) => {
+  await using resources = new AsyncDisposableStack()
+  const { a, upload, publish, send, read, reopen, sql, usage, refs, sweep, cancel } =
+    await fixture(resources)
+  const first = attachment(a)
+  const second = attachment(a, first.id)
+  const old = await upload(first)
+  const late = () => publish(first, failure === '507' ? old : undefined)
+  const failed = failure === '507' ? await diskFull(late) : null
+  const current = await upload(second)
+  expect((failed ?? (await late())).status).toBe(failure === '507' ? 507 : 409)
+  if (release === 'cancel') {
+    await cancel(old)
+  } else {
+    sql(`UPDATE upload_sessions SET expires_at = 0 WHERE id = '${old}'`)
+    await sweep()
+  }
+  expect((await send('GET', 'upload/' + old)).status).toBe(404)
+  await reopen()
+  for (let i = 0; i < 2; i++) expect((await late()).status).toBe(409)
+  expect((await send('GET', 'upload/' + current)).status).toBe(200)
+  expect((await send('GET', second.id + '/manifest')).status).toBe(404)
+  expect((await send('GET', 'chunks/' + first.hash)).status).toBe(404)
+  expect(usage()).toBe(second.bytes.length)
+  expect((await publish(second, current)).status).toBe(200)
+  const charged = usage()
+  await reopen()
+  await sweep()
+  expect((await send('GET', 'upload/' + current)).status).toBe(404)
+  expect((await late()).status).toBe(409)
+  expect(usage()).toBe(charged)
+  expect(refs()).toEqual([1])
   await read(second)
 })
 
@@ -238,13 +286,13 @@ it.each(['missing', 'damaged'])(
     await using resources = new AsyncDisposableStack()
     const { a, dir, upload, publish, read, reopen, usage } = await fixture(resources)
     const file = attachment(a)
-    await upload(file)
+    const session = await upload(file)
     const objects = join(dir, 'objects')
     const chunk = (await fs.readdir(objects)).find((name) => name.startsWith('v1-'))
     if (!chunk) throw new Error('Missing fixture chunk')
     const path = join(objects, chunk)
     const copy = await fs.readFile(path)
-    expect((await publish(file)).status).toBe(200)
+    expect((await publish(file, session)).status).toBe(200)
     const charged = usage()
     await reopen()
     if (fault === 'missing') await fs.unlink(path)
@@ -257,6 +305,50 @@ it.each(['missing', 'damaged'])(
   }
 )
 
+// #8581: a matching manifest rename alone cannot complete a journaled publication.
+it.each([
+  ['split', 'missing'],
+  ['split', 'damaged'],
+  ['inline', 'missing'],
+  ['inline', 'damaged']
+])('keeps the %s journal hidden on restart with a %s chunk', async (mode, fault) => {
+  await using resources = new AsyncDisposableStack()
+  const { a, dir, upload, publish, read, reopen, sql, usage, refs, send } = await fixture(resources)
+  const file = attachment(a)
+  const session = await upload(file, mode === 'split')
+  const objects = join(dir, 'objects')
+  const chunk = (await fs.readdir(objects)).find((name) => name.startsWith('v1-'))
+  if (!chunk) throw new Error('Missing fixture chunk')
+  const path = join(objects, chunk)
+  const copy = await fs.readFile(path)
+  sql(stopClose)
+  expect((await publish(file, session, mode)).status).toBe(500)
+  const charged = usage()
+  if (fault === 'missing') await fs.unlink(path)
+  else await fs.writeFile(path, Buffer.concat([Buffer.from([copy[0] ^ 1]), copy.subarray(1)]))
+  await reopen()
+  const holderId = randomBytes(32).toString('hex')
+  const hold = () => send('POST', 'holds', { holds: [{ holderId, chunkHashes: [file.hash] }] })
+  const failed = await hold()
+  await reopen()
+  expect((await send('GET', file.id + '/manifest')).status).toBe(404)
+  expect(
+    await (await send('POST', 'manifests/batch', { attachmentIds: [file.id] })).json()
+  ).toEqual({ manifests: {} })
+  expect(failed.status).toBe(409)
+  expect((await send('GET', 'upload/' + session)).status).toBe(200)
+  expect(usage()).toBe(charged)
+  expect(refs()).toEqual([1])
+  await fs.writeFile(path, copy, { mode: 0o600 })
+  expect(await (await hold()).json()).toEqual({ missing: [] })
+  expect((await publish(file, session)).status).toBe(200)
+  await reopen()
+  expect((await send('GET', 'upload/' + session)).status).toBe(404)
+  expect(usage()).toBe(charged)
+  expect(refs()).toEqual([1])
+  await read(file)
+})
+
 it.each(['split', 'inline'])(
   'protects the %s manifest through interrupted close and expiry',
   async (mode) => {
@@ -266,7 +358,7 @@ it.each(['split', 'inline'])(
     const file = attachment(a)
     const session = await upload(file, mode === 'split')
     sql(stopClose)
-    expect((await publish(file, mode === 'inline' ? session : undefined)).status).toBe(500)
+    expect((await publish(file, session, mode)).status).toBe(500)
     const charged = usage()
     expect((await send('GET', file.id + '/manifest')).status).toBe(404)
     expect(
@@ -291,8 +383,8 @@ it('rolls back interrupted expiry before another pass can free a published refer
   const { a, upload, publish, read, reopen, sql, usage, refs, sweep, send } =
     await fixture(resources)
   const file = attachment(a)
-  await upload(file)
-  expect((await publish(file)).status).toBe(200)
+  const session = await upload(file)
+  expect((await publish(file, session)).status).toBe(200)
   const charged = usage()
   await upload({ ...file, id: crypto.randomUUID() }, false)
   sql(expire)

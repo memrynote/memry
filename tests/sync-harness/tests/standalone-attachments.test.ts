@@ -178,14 +178,15 @@ it('checks the chunk again when a client publishes the manifest in a separate PU
   const session = await open(init.attachmentId)
   expect((await send('PUT', `${session}/chunk/0`, bytes)).status).toBe(200)
   const complete = { sessionId: session.split('/')[1] }
+  const bound = { ...envelope, ...complete }
   expect((await send('POST', `${session}/complete`, complete)).status).toBe(200)
   const path = await storedChunk(dir)
   const backup = join(dir, 'offline')
   await fs.rename(path, backup)
-  expect((await send('PUT', manifest, envelope)).status).toBe(409)
+  expect((await send('PUT', manifest, bound)).status).toBe(409)
   expect((await send('GET', manifest)).status).toBe(404)
   await fs.rename(backup, path)
-  expect((await send('PUT', manifest, envelope)).status).toBe(200)
+  expect((await send('PUT', manifest, bound)).status).toBe(200)
   expect((await send('PUT', manifest, envelope)).status).toBe(200)
   expect(await (await send('GET', manifest)).json()).toEqual(envelope)
   expect((await send('GET', session)).status).toBe(404)

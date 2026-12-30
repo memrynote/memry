@@ -3,9 +3,12 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
+use memry_core::api::sync::VaultSync;
+use memry_core::domain::{attachment_uploads, notes};
 use memry_core::protocol::attachment_upload::{frame_chunks, initiate, put_chunk_presigned};
 use memry_core::protocol::attachments::fetch_chunk_presigned;
 use memry_core::protocol::http::RetryPolicy;
+use memry_core::protocol::types::Declaration;
 use memry_core::sync::attachments::download::DownloadTarget;
 use memry_core::sync::attachments::upload::{OnProgress, TransferPhase};
 use serde_json::{Value, json};
@@ -161,4 +164,145 @@ async fn resumes_after_server_crash_without_exposing_the_name_or_content() {
     assert_eq!(reopened.command("sessions")["harnessSessions"], json!([]));
     scan(&data);
     check_markers(&fs::read(root.path().join("server.log")).unwrap());
+}
+
+async fn queue_note(a: &Device, plain: &[u8]) -> (Arc<VaultSync>, String, String) {
+    a.core.bind_server_vault(super::VAULT_ID).unwrap();
+    let note = a
+        .core
+        .notes_writer(a.store.clone())
+        .unwrap()
+        .create("Queue".into(), None)
+        .unwrap();
+    let sync = a
+        .core
+        .bound_sync(a.session.clone(), Declaration::desktop())
+        .unwrap();
+    let id = sync
+        .upload_attachment(
+            note.clone(),
+            NAME.into(),
+            "application/octet-stream".into(),
+            plain.to_vec(),
+        )
+        .await
+        .unwrap();
+    (sync, note, id)
+}
+
+async fn check_queued_file(a: &Device, b: &Device, note: String, id: &str, plain: &[u8]) {
+    assert_eq!(
+        a.db.call_blocking(move |conn| notes::read_attachment_references(conn, &note))
+            .unwrap(),
+        [id]
+    );
+    assert!(
+        a.db.call_blocking(|conn| attachment_uploads::pending_ids(conn))
+            .unwrap()
+            .is_empty()
+    );
+    let landed = b
+        .transfer()
+        .await
+        .download_to_file(id, DownloadTarget::Dir(b.vault.clone()))
+        .await
+        .unwrap();
+    assert_eq!(landed.manifest.filename, NAME);
+    assert_eq!(fs::read(landed.path).unwrap(), plain);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn queued_note_survives_the_loss_of_its_first_manifest_put() {
+    let mut server = Server::start();
+    let (a, b) = (Device::new(&server, 0), Device::new(&server, 1));
+    let private = server.boot["private"] == true;
+    let plain = content(4117, 8581);
+    a.wire
+        .cut(|r| r.method == "PUT" && r.url.ends_with("/manifest"));
+    let (sync, note, id) = queue_note(&a, &plain).await;
+    a.wire.cut(|_| false);
+    let cut = a
+        .wire
+        .sent()
+        .iter()
+        .any(|r| r.method == "PUT" && r.path.ends_with("/manifest"));
+    if cut {
+        let pending =
+            a.db.call_blocking(|conn| attachment_uploads::pending_ids(conn))
+                .unwrap();
+        assert_eq!(pending, std::slice::from_ref(&id));
+        let owner = note.clone();
+        assert!(
+            a.db.call_blocking(move |conn| notes::read_attachment_references(conn, &owner))
+                .unwrap()
+                .is_empty()
+        );
+    } else {
+        assert!(private, "Cloud still publishes with a separate PUT");
+    }
+    let mut drains = Vec::new();
+    let mut usage = Vec::new();
+    for _ in 0..4 {
+        let result = sync.upload_queued_attachments().await.unwrap();
+        drains.push((result.uploaded, result.refused));
+        usage.push(server.command("attachment-usage")["harnessUsage"].clone());
+    }
+    assert_eq!(
+        drains,
+        [(u32::from(cut), 0), (0, 0), (0, 0), (0, 0)],
+        "{usage:?}"
+    );
+    assert!(usage.iter().all(|sample| sample == &usage[0]));
+    let mut counts: Vec<u64> = serde_json::from_value(usage[0]["refs"].clone()).unwrap();
+    counts.sort_unstable();
+    assert_eq!(counts, if private { vec![1] } else { vec![0, 1] });
+    assert!((4157..8314).contains(&usage[0]["used"].as_u64().unwrap()));
+    if private {
+        assert_eq!(server.command("sessions")["harnessSessions"], json!([]));
+        assert_eq!(
+            a.wire
+                .sent()
+                .iter()
+                .filter(|r| r.path.ends_with("/upload/initiate"))
+                .count(),
+            1
+        );
+    }
+    check_queued_file(&a, &b, note, &id, &plain).await;
+}
+
+// #8581: a disconnect can lose both completion and a best-effort cancellation.
+#[tokio::test(flavor = "multi_thread")]
+async fn queued_disconnects_do_not_accumulate_reservations() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().to_str().unwrap();
+    let mut server = Server::launch_with(SCRIPT, &[path]);
+    let (a, b) = (Device::new(&server, 0), Device::new(&server, 1));
+    let plain = content(4117, 8581);
+    a.wire
+        .cut(|r| r.url.ends_with("/complete") || r.method == "DELETE");
+    let (sync, note, id) = queue_note(&a, &plain).await;
+    server.crash();
+    let port = server.url.rsplit_once(':').unwrap().1;
+    let mut reopened = Server::launch_with(SCRIPT, &[path, port]);
+    for _ in 0..2 {
+        let result = sync.upload_queued_attachments().await.unwrap();
+        assert_eq!((result.uploaded, result.refused), (0, 0));
+        assert_eq!(
+            reopened.command("attachment-usage")["harnessUsage"],
+            json!({"used":4157, "refs":[1], "holds":0})
+        );
+        assert_eq!(
+            reopened.command("sessions")["harnessSessions"],
+            json!([{"filename":"attachment"}])
+        );
+    }
+    a.wire.cut(|_| false);
+    let result = sync.upload_queued_attachments().await.unwrap();
+    assert_eq!((result.uploaded, result.refused), (1, 0));
+    assert_eq!(reopened.command("sessions")["harnessSessions"], json!([]));
+    let usage = reopened.command("attachment-usage");
+    assert_eq!(usage["harnessUsage"]["refs"], json!([1]));
+    assert!((4157..8314).contains(&usage["harnessUsage"]["used"].as_u64().unwrap()));
+    check_queued_file(&a, &b, note, &id, &plain).await;
 }
