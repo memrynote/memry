@@ -2,10 +2,7 @@ import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import * as searchGuides from './search-guides'
-import {
-  BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
-  OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE
-} from './vault-guides'
+import * as vaultGuides from './vault-guides'
 import * as workspaceGuides from './workspace-guides'
 import * as inboxFeatures from './inbox-features'
 import {
@@ -203,7 +200,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/find-notes-that-link-to-this-note'
   },
-  BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
+  vaultGuides.BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
   taskGuides.BREAK_A_TASK_INTO_SUBTASKS_GUIDE,
   BROWSE_NOTES_IN_A_GALLERY_GUIDE,
   {
@@ -244,6 +241,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/check-spelling-and-manage-dictionary-entries'
   },
   taskGuides.CHOOSE_A_DEFAULT_PROJECT_GUIDE,
+  vaultGuides.CHOOSE_VAULTS_TO_DOWNLOAD_GUIDE,
   inboxFeatures.WEB_CLIPPER_GUIDE,
   {
     id: 'command-line-cli',
@@ -573,7 +571,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
   inboxFeatures.ON_DEVICE_TRANSCRIPTION_GUIDE,
 
-  OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE,
+  vaultGuides.OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE,
   canvasGuides.ORGANIZE_CANVASES_IN_FOLDERS_GUIDE,
   canvasGuides.ORGANIZE_CARDS_INTO_SECTIONS_GUIDE,
   ORGANIZE_WITH_TAGS_GUIDE,
