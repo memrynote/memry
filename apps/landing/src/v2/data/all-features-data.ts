@@ -193,6 +193,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // B
   {
+    id: 'back-up-your-recovery-phrase',
+    title: 'Back up your recovery phrase',
+    description: 'Save the 24 words in order during desktop setup and check three from your copy.',
+    pillar: 'privacy',
+    guide: '/features/back-up-your-recovery-phrase'
+  },
+  {
     id: 'backlinks',
     title: 'Backlinks',
     description: 'Find notes and journal entries that link to the current note, with excerpts.',
@@ -650,13 +657,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'inbox'
   },
   inboxFeatures.RECORD_A_VOICE_MEMO_GUIDE,
-  {
-    id: 'recovery-phrase-key-rotation',
-    title: 'Recovery phrase & key rotation',
-    description:
-      'Back up a 24-word recovery phrase and rotate encryption keys at any time with zero server access.',
-    pillar: 'privacy'
-  },
   inboxFeatures.REMINDERS_SNOOZE,
   calendarGuides.RESCHEDULE_A_CALENDAR_EVENT_GUIDE,
   taskGuides.REVIEW_A_PROJECT_IN_THE_PROJECT_HUB_GUIDE,

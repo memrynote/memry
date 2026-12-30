@@ -25,6 +25,7 @@
 @import './encryption-illustrations.css';
 @import './device-link-illustration.css';
 @import './vault-download-illustration.css';
+@import './recovery-phrase-illustration.css';
 
 .v2-guide {
   display: grid;
