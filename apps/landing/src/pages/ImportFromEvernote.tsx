@@ -146,6 +146,7 @@ const sections = [
           Encrypted sections do not carry over as readable text. Do not rely on ink or handwriting
           rendering inline.
         </li>
+        <li>MemryNote skips embedded attachments larger than 100 MiB.</li>
         <li>
           Importing the same file again creates new notes rather than updating the first import.
         </li>
