@@ -13,6 +13,12 @@ export const noteGuideMeta = {
       'Insert a table with /table in a desktop note, label the first row, then add rows and columns from the cell border menu.',
     path: '/features/create-and-edit-a-table'
   },
+  addAndPlayAudioInANote: {
+    title: 'Add and play audio in a note — memrynote desktop guide',
+    description:
+      'Embed an audio file from your vault beside your notes, then play and pause it without leaving the editor.',
+    path: '/features/add-and-play-audio-in-a-note'
+  },
   createLocalMarkdownVault: {
     title: 'Create a local Markdown vault — memrynote desktop guide',
     description:
