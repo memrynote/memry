@@ -16,6 +16,7 @@ import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
 import { noteFileGuideRoutes } from '@/lib/note-file-guide-routes'
 import { recoverAccessGuideRoute } from '@/lib/recover-access-guide-route'
 import { recoveryPhraseGuideRoute } from '@/lib/recovery-phrase-guide-route'
+import { noteSyncGuideRoute } from '@/lib/note-sync-guide-route'
 import { searchGuideRoutes } from '@/lib/search-guide-routes'
 import { agentFeatureRoutes } from '@/lib/agent-feature-routes'
 import { workspaceGuideRoutes } from '@/lib/workspace-guide-routes'
@@ -480,6 +481,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/ReviewChangesToATask'), 'ReviewChangesToATaskPage')
   },
   noteReminderGuideRoute,
+  noteSyncGuideRoute,
   cloudAiProviderGuideRoute,
   {
     path: '/features/set-a-start-date-for-a-task',
