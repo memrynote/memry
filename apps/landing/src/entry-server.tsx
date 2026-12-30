@@ -16,6 +16,7 @@ import { NoteWhiteboardPage } from '@/pages/NoteWhiteboard'
 import { EmbedViewInNotePage } from '@/pages/EmbedViewInNote'
 import { ChartAPropertyOverTimePage } from '@/pages/ChartAPropertyOverTime'
 import { CreateNotePage } from '@/pages/CreateNote'
+import { TurnOptionalFeaturesOnOrOffPage } from '@/pages/TurnOptionalFeaturesOnOrOff'
 import { SearchInsidePdfsAndImagesPage } from '@/pages/SearchInsidePdfsAndImages'
 import { SearchTheFullTextOfYourVaultPage } from '@/pages/SearchTheFullTextOfYourVault'
 import { ConnectACloudAiProviderPage } from '@/pages/ConnectACloudAiProvider'
@@ -283,6 +284,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/create-a-folder-view': () => <CreateFolderViewPage />,
   '/features/create-a-local-markdown-vault': () => <CreateLocalMarkdownVaultPage />,
   '/features/customize-your-home-dashboard': () => <CustomizeYourHomeDashboardPage />,
+  '/features/turn-optional-features-on-or-off': () => <TurnOptionalFeaturesOnOrOffPage />,
   '/features/bookmark-frequently-used-items': () => <BookmarkFrequentlyUsedItemsPage />,
   '/features/manage-and-pin-tabs': () => <ManageAndPinTabsPage />,
   '/features/navigate-with-keyboard-hints': () => <NavigateWithKeyboardHintsPage />,
