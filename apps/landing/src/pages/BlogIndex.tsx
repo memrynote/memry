@@ -1,17 +1,32 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { ArrowRight, BookOpen, Clock, Calendar, Sparkles } from 'lucide-react'
-import { Container } from '@/components/layout/Container'
+import { FileText } from 'lucide-react'
 import { PageHead } from '@/components/shared/PageHead'
-import { PageHero } from '@/components/site/PageHero'
-import { FeatureChip } from '@/components/site/primitives'
 import { BLOG_POSTS, getAllCategories, type BlogPost } from '@/lib/blog'
 import { getBlogIndexJsonLd } from '@/lib/seo'
-import { TINT_CLASSES } from '@/lib/site-tints'
-import { cn } from '@/lib/utils'
 import { trackLandingEvent } from '@/lib/analytics'
+import { V2PageShell } from '@/v2/components/V2PageShell'
+import { V2ArrowRightIcon, V2EyebrowBadge, V2PageHero } from '@/v2/components/V2InnerPrimitives'
+import { RailChapter } from '@/v2/components/V2Primitives'
 
-function formatDate(isoString: string): string {
+type BadgeTone = 'sage' | 'mint' | 'sky' | 'rose' | 'stone'
+
+function getCategoryTone(category: string): BadgeTone {
+  switch (category) {
+    case 'Philosophy & Workflows':
+      return 'sage'
+    case 'Security & Cryptography':
+      return 'mint'
+    case 'Architecture & Engineering':
+      return 'sky'
+    case 'Guides & Migration':
+      return 'rose'
+    default:
+      return 'stone'
+  }
+}
+
+function formatShortDate(isoString: string): string {
   const date = new Date(isoString)
   return date.toLocaleDateString('en-US', {
     year: 'numeric',
@@ -20,77 +35,62 @@ function formatDate(isoString: string): string {
   })
 }
 
-function PostCard({ post }: { post: BlogPost }) {
-  const tintClass = TINT_CLASSES[post.heroTint === 'ink' ? 'sand' : post.heroTint]
+function getSortedPosts(posts: readonly BlogPost[]): readonly BlogPost[] {
+  // oxlint-disable-next-line unicorn/no-array-sort -- landing tsconfig targets ES2022 without Array#toSorted
+  return [...posts].sort(
+    (a, b) => new Date(b.datePublished).getTime() - new Date(a.datePublished).getTime()
+  )
+}
 
+function FeaturedJournalFileCard() {
   return (
-    <article className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border/80 bg-card p-6 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-ink/20 hover:shadow-card md:p-8">
-      <div>
-        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
-          <span
-            className={cn(
-              'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono-accent text-[11px] font-medium uppercase tracking-[0.14em] text-ink',
-              tintClass
-            )}
-          >
-            {post.category}
-          </span>
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1">
-              <Calendar className="h-3.5 w-3.5" aria-hidden />
-              <time dateTime={post.datePublished}>{formatDate(post.datePublished)}</time>
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Clock className="h-3.5 w-3.5" aria-hidden />
-              {post.readingTime}
-            </span>
-          </div>
-        </div>
-
-        <h3 className="mt-5 font-serif text-2xl font-normal leading-tight text-ink transition-colors group-hover:text-terracotta">
-          <Link
-            to={`/blog/${post.slug}`}
-            onClick={() => trackLandingEvent('landing_nav_click', `blog:card:${post.slug}`)}
-          >
-            {post.title}
-          </Link>
-        </h3>
-
-        <p className="mt-3 text-sm leading-relaxed text-muted line-clamp-3 md:text-base">
-          {post.description}
-        </p>
+    <div className="flex flex-col overflow-hidden rounded-[16px] bg-[var(--v2-sheet)] shadow-[var(--v2-obj-shadow)]">
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[var(--v2-rule)] px-4">
+        <FileText className="size-3.5 text-[var(--v2-ink-faint)]" aria-hidden="true" />
+        <span className="v2-font-mono text-[12px] leading-4 text-[var(--v2-ink-soft)]">
+          journal/2026-08-31.md
+        </span>
       </div>
-
-      <div className="mt-6 pt-5 border-t border-border/60 flex items-center justify-between">
-        <div className="flex flex-wrap gap-1.5">
-          {post.tags.slice(0, 3).map((tag) => (
-            <span
-              key={tag}
-              className="inline-flex items-center rounded-md bg-paper-alt px-2 py-0.5 font-mono-accent text-[11px] text-muted"
-            >
-              #{tag}
-            </span>
-          ))}
-        </div>
-        <Link
-          to={`/blog/${post.slug}`}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-terracotta transition-transform group-hover:translate-x-1"
-          onClick={() => trackLandingEvent('landing_nav_click', `blog:read-more:${post.slug}`)}
-        >
-          Read <ArrowRight className="h-3.5 w-3.5" />
-        </Link>
+      <div className="v2-font-mono flex flex-col px-5 pt-4.5 pb-5.5 text-[12.5px] leading-[1.68]">
+        <span className="text-[var(--v2-ink-faint)]">---</span>
+        <span>
+          <span className="text-[var(--v2-badge-warm-accent)]">title:</span>{' '}
+          <span className="text-[var(--v2-ink)]">Monday, August 31, 2026</span>
+        </span>
+        <span>
+          <span className="text-[var(--v2-badge-warm-accent)]">date:</span>{' '}
+          <span className="text-[var(--v2-ink)]">2026-08-31</span>
+        </span>
+        <span>
+          <span className="text-[var(--v2-badge-warm-accent)]">tags:</span>{' '}
+          <span className="text-[var(--v2-ink)]">[reflection, deep-work]</span>
+        </span>
+        <span>
+          <span className="text-[var(--v2-badge-warm-accent)]">mood:</span>{' '}
+          <span className="text-[var(--v2-ink)]">focused</span>
+        </span>
+        <span className="text-[var(--v2-ink-faint)]">---</span>
+        <span className="mt-2.5 text-[var(--v2-ink)]"># Morning intentions</span>
+        <span className="text-[var(--v2-ink-soft)]">
+          Focus on uninterrupted writing before noon.
+        </span>
+        <span className="mt-2.5 text-[var(--v2-ink)]">## Evening reflections</span>
+        <span className="text-[var(--v2-ink-soft)]">
+          Walks between writing blocks make a measurable difference.
+        </span>
       </div>
-    </article>
+    </div>
   )
 }
 
 export function BlogIndexPage() {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
   const categories = getAllCategories()
+  const sortedPosts = getSortedPosts(BLOG_POSTS)
 
   const filteredPosts = selectedCategory
-    ? BLOG_POSTS.filter((post) => post.category === selectedCategory)
-    : BLOG_POSTS
+    ? sortedPosts.filter((post) => post.category === selectedCategory)
+    : sortedPosts
 
   const featuredPost = BLOG_POSTS.find((post) => post.featured) ?? BLOG_POSTS[0]
   const jsonLd = getBlogIndexJsonLd(BLOG_POSTS)
@@ -98,171 +98,231 @@ export function BlogIndexPage() {
   return (
     <>
       <PageHead page="blog" pageJsonLd={jsonLd} />
-      <PageHero
-        tint="sand"
-        eyebrow="The memrynote journal & publication"
-        title={
-          <>
-            Notes on privacy, cryptography &amp;{' '}
-            <span className="text-terracotta">plain-text longevity.</span>
-          </>
-        }
-        sub="In-depth essays, architectural breakdowns, and practical guides on personal knowledge management, local-first systems, and owning your memories."
-        actions={
-          <>
-            <FeatureChip
-              icon={<BookOpen className="h-4 w-4 text-terracotta" />}
-              label="Why local-first matters"
-              href="/blog/local-first-vs-cloud-first-note-taking-apps"
-              trailingIcon={<ArrowRight className="h-4 w-4" />}
-            />
-            <FeatureChip
-              icon={<Sparkles className="h-4 w-4 text-terracotta" />}
-              label="Demystifying E2EE"
-              href="/blog/what-end-to-end-encrypted-notes-actually-means"
-              trailingIcon={<ArrowRight className="h-4 w-4" />}
-            />
-          </>
-        }
-      />
+      <V2PageShell>
+        <V2PageHero
+          compact
+          badge={<V2EyebrowBadge tone="stone">The memrynote blog</V2EyebrowBadge>}
+          line1="Notes on privacy"
+          line2="and plain text."
+          subtitle="Essays, architecture breakdowns and practical guides on local-first systems, cryptography, and owning your memories."
+        />
 
-      <main className="pb-28 pt-8">
-        <Container size="md">
-          {/* Featured Article Banner */}
-          {featuredPost && !selectedCategory && (
-            <section className="mb-14">
-              <div className="flex items-center gap-2 mb-4">
-                <span className="flex h-2 w-2 rounded-full bg-terracotta" />
-                <h2 className="font-mono-accent text-xs uppercase tracking-[0.2em] text-muted">
+        {/* Ch · Featured */}
+        {featuredPost && (
+          <RailChapter bodyClassName="px-5 sm:px-8 lg:px-12 py-12 sm:py-16 lg:py-18">
+            <div className="grid w-full max-w-[1080px] grid-cols-1 items-center gap-8 rounded-[28px] bg-[var(--v2-tile)] p-6 sm:p-8 lg:grid-cols-[minmax(0,1fr)_448px] lg:gap-12 lg:p-10">
+              <div className="flex flex-col">
+                <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--v2-ink-faint)]">
                   Featured Guide
-                </h2>
-              </div>
-              <div className="group relative overflow-hidden rounded-3xl border border-border/80 bg-paper-alt p-8 transition hover:border-ink/20 hover:shadow-elevated md:p-12">
-                <div className="flex flex-wrap items-center gap-3 text-xs text-muted mb-4">
-                  <span className="rounded-full bg-terracotta/10 px-3 py-1 font-mono-accent text-[11px] font-medium uppercase tracking-[0.14em] text-terracotta">
+                </p>
+
+                <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                  <span
+                    className="v2-feature-badge rounded-full px-2.5 py-0.5 text-[12px]"
+                    data-badge-tone={getCategoryTone(featuredPost.category)}
+                  >
                     {featuredPost.category}
                   </span>
-                  <span>·</span>
-                  <time dateTime={featuredPost.datePublished}>
-                    {formatDate(featuredPost.datePublished)}
-                  </time>
-                  <span>·</span>
-                  <span>{featuredPost.readingTime}</span>
+                  <span className="text-[13.5px] leading-4.5 text-[var(--v2-ink-soft)]">
+                    <time dateTime={featuredPost.datePublished}>
+                      {formatShortDate(featuredPost.datePublished)}
+                    </time>{' '}
+                    · {featuredPost.readingTime}
+                  </span>
                 </div>
 
-                <h3 className="font-serif text-3xl md:text-4xl text-ink font-normal leading-tight transition-colors group-hover:text-terracotta">
+                <h2 className="mt-4 text-[28px] font-semibold leading-[1.15] tracking-[-0.03em] text-[var(--v2-ink)] sm:text-[36px]">
                   <Link
                     to={`/blog/${featuredPost.slug}`}
                     onClick={() =>
                       trackLandingEvent('landing_nav_click', `blog:featured:${featuredPost.slug}`)
                     }
+                    className="transition-colors hover:text-[var(--v2-badge-warm-accent)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
                   >
                     {featuredPost.title}
                   </Link>
-                </h3>
+                </h2>
 
-                <p className="mt-4 max-w-3xl text-base md:text-lg leading-relaxed text-muted">
+                <p className="mt-3.5 text-[16px] leading-[1.6] text-[var(--v2-ink-soft)] sm:text-[17px]">
                   {featuredPost.summary}
                 </p>
 
-                <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
+                <div className="mt-7 flex flex-wrap items-center justify-between gap-4">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-terracotta text-white font-serif text-sm">
+                    <span
+                      aria-hidden="true"
+                      className="flex size-9.5 shrink-0 items-center justify-center rounded-full bg-[var(--v2-badge-peach-bg)] text-[13.5px] font-semibold text-[var(--v2-badge-peach-fg)]"
+                    >
                       KK
-                    </div>
-                    <div>
-                      <p className="text-sm font-medium text-ink">{featuredPost.author.name}</p>
-                      <p className="text-xs text-muted">{featuredPost.author.role}</p>
+                    </span>
+                    <div className="flex flex-col">
+                      <span className="text-[14.5px] font-medium leading-4.5 text-[var(--v2-ink)]">
+                        {featuredPost.author.name}
+                      </span>
+                      <span className="text-[13px] leading-4 text-[var(--v2-ink-soft)]">
+                        {featuredPost.author.role}
+                      </span>
                     </div>
                   </div>
 
                   <Link
                     to={`/blog/${featuredPost.slug}`}
-                    className="inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-xs font-semibold text-paper shadow-sm transition hover:bg-ink/90 group-hover:bg-terracotta"
                     onClick={() =>
                       trackLandingEvent(
                         'landing_nav_click',
                         `blog:featured-btn:${featuredPost.slug}`
                       )
                     }
+                    className="v2-btn v2-btn-primary h-11 rounded-[11px] px-4.5 text-[15px]"
                   >
-                    Read article <ArrowRight className="h-4 w-4" />
+                    <span>Read article</span>
+                    <V2ArrowRightIcon />
                   </Link>
                 </div>
               </div>
-            </section>
-          )}
 
-          {/* Category Filter Bar */}
-          <div className="mb-10 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setSelectedCategory(null)}
-                className={cn(
-                  'rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors',
-                  selectedCategory === null
-                    ? 'bg-ink text-paper'
-                    : 'bg-paper-alt text-muted hover:text-ink'
-                )}
-              >
-                All Articles ({BLOG_POSTS.length})
-              </button>
-              {categories.map((cat) => (
+              <FeaturedJournalFileCard />
+            </div>
+          </RailChapter>
+        )}
+
+        {/* Ch · All posts */}
+        <RailChapter bodyClassName="px-5 sm:px-8 lg:px-12 py-14 sm:py-20">
+          <div className="flex w-full max-w-[1030px] flex-col gap-7">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+              <h2 className="text-[clamp(1.75rem,3.4vw,2.5rem)] font-semibold leading-[1.1] tracking-[-0.04em] text-[var(--v2-ink)]">
+                Every post, <span className="v2-two">newest first.</span>
+              </h2>
+              <p className="text-[14.5px] leading-5.5 text-[var(--v2-ink-soft)] sm:text-end">
+                Showing {filteredPosts.length} {filteredPosts.length === 1 ? 'article' : 'articles'}
+              </p>
+            </div>
+
+            {/* Category filter chips (horizontal scroll on mobile) */}
+            <fieldset className="m-0 border-0 p-0">
+              <legend className="sr-only">Filter posts by category</legend>
+              <div className="-mx-5 flex gap-1.5 overflow-x-auto px-5 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
                 <button
-                  key={cat}
                   type="button"
-                  onClick={() => setSelectedCategory(cat)}
-                  className={cn(
-                    'rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors',
-                    selectedCategory === cat
-                      ? 'bg-ink text-paper'
-                      : 'bg-paper-alt text-muted hover:text-ink'
-                  )}
+                  aria-pressed={selectedCategory === null}
+                  onClick={() => setSelectedCategory(null)}
+                  className={`inline-flex h-8.5 shrink-0 cursor-pointer items-center rounded-full px-3.5 text-[13.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] ${
+                    selectedCategory === null
+                      ? 'bg-[var(--v2-ink)] text-[var(--v2-ground)]'
+                      : 'bg-[var(--v2-tile)] text-[var(--v2-ink-soft)] hover:text-[var(--v2-ink)]'
+                  }`}
                 >
-                  {cat}
+                  All
                 </button>
+                {categories.map((cat) => {
+                  const isActive = selectedCategory === cat
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => setSelectedCategory(cat)}
+                      className={`inline-flex h-8.5 shrink-0 cursor-pointer items-center rounded-full px-3.5 text-[13.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] ${
+                        isActive
+                          ? 'bg-[var(--v2-ink)] text-[var(--v2-ground)]'
+                          : 'bg-[var(--v2-tile)] text-[var(--v2-ink-soft)] hover:text-[var(--v2-ink)]'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  )
+                })}
+              </div>
+            </fieldset>
+
+            {/* Post list */}
+            <div className="flex flex-col border-b border-[var(--v2-rule)]">
+              {filteredPosts.map((post) => (
+                <article
+                  key={post.slug}
+                  className="group border-t border-[var(--v2-rule)] py-6 sm:py-6.5"
+                >
+                  <Link
+                    to={`/blog/${post.slug}`}
+                    onClick={() => trackLandingEvent('landing_nav_click', `blog:card:${post.slug}`)}
+                    className="grid grid-cols-1 items-start gap-3 focus-visible:rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] md:grid-cols-[150px_minmax(0,1fr)_220px] md:gap-8"
+                  >
+                    {/* Date + read time */}
+                    <div className="flex items-center justify-between gap-3 md:flex-col md:items-start md:gap-1 md:pt-0.5">
+                      <div className="flex items-center gap-2 md:flex-col md:items-start md:gap-1">
+                        <time
+                          dateTime={post.datePublished}
+                          className="text-[14.5px] font-semibold leading-5 text-[var(--v2-ink)]"
+                        >
+                          {formatShortDate(post.datePublished)}
+                        </time>
+                        <span className="text-[13px] leading-4.5 text-[var(--v2-ink-soft)]">
+                          {post.readingTime}
+                        </span>
+                      </div>
+                      <span
+                        className="v2-feature-badge rounded-full px-2.5 md:hidden"
+                        data-badge-tone={getCategoryTone(post.category)}
+                      >
+                        {post.category}
+                      </span>
+                    </div>
+
+                    {/* Title + description */}
+                    <div className="flex flex-col gap-1.5">
+                      <h3 className="text-[19px] font-medium leading-[1.3] tracking-[-0.015em] text-[var(--v2-ink)] transition-colors group-hover:text-[var(--v2-badge-warm-accent)] sm:text-[21px]">
+                        {post.title}
+                      </h3>
+                      <p className="text-[14.5px] leading-[1.58] text-[var(--v2-ink-soft)] sm:text-[15px]">
+                        {post.description}
+                      </p>
+                    </div>
+
+                    {/* Desktop category + arrow */}
+                    <div className="hidden items-center justify-end gap-3.5 pt-0.5 md:flex">
+                      <span
+                        className="v2-feature-badge rounded-full px-2.5"
+                        data-badge-tone={getCategoryTone(post.category)}
+                      >
+                        {post.category}
+                      </span>
+                      <V2ArrowRightIcon className="size-4 text-[var(--v2-ink-faint)] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-[var(--v2-ink)]" />
+                    </div>
+                  </Link>
+                </article>
               ))}
             </div>
-
-            <p className="font-mono-accent text-xs text-muted">
-              Showing {filteredPosts.length} {filteredPosts.length === 1 ? 'article' : 'articles'}
-            </p>
           </div>
+        </RailChapter>
 
-          {/* Posts Grid */}
-          <section className="grid gap-6 md:grid-cols-2">
-            {filteredPosts.map((post) => (
-              <PostCard key={post.slug} post={post} />
-            ))}
-          </section>
-
-          {/* Newsletter / RSS / Philosophy Footnote */}
-          <section className="mt-20 overflow-hidden rounded-3xl border border-border bg-paper-alt p-8 text-center md:p-12">
-            <h3 className="font-serif text-2xl md:text-3xl text-ink font-normal">
-              Built on the belief that your thoughts belong to you.
-            </h3>
-            <p className="mx-auto mt-3 max-w-xl text-sm md:text-base leading-relaxed text-muted">
-              memrynote is an open-source, local-first workspace for notes, tasks, calendar, and
-              daily journaling. Free forever for local vaults.
-            </p>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-4">
-              <Link
-                to="/download"
-                className="inline-flex items-center gap-2 rounded-full bg-terracotta px-6 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-terracotta/90"
-              >
-                Download Memrynote
-              </Link>
+        {/* Ch · Ask */}
+        <div className="flex w-full justify-center px-5 pb-16 sm:px-8 sm:pb-24 lg:px-12">
+          <div className="flex w-full max-w-[1080px] flex-col items-start justify-between gap-5 rounded-[24px] bg-[var(--v2-tile)] px-6 py-7 sm:flex-row sm:items-center sm:px-8">
+            <div className="flex flex-col gap-1">
+              <h2 className="text-[20px] font-semibold leading-7 tracking-[-0.02em] text-[var(--v2-ink)] sm:text-[22px]">
+                Your notes belong to you.
+              </h2>
+              <p className="text-[15px] leading-5.5 text-[var(--v2-ink-soft)]">
+                memrynote is open source and free on your device. No account, no time limit.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2.5">
               <Link
                 to="/security"
-                className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-6 py-2.5 text-sm font-medium text-ink transition-colors hover:bg-paper-alt"
+                className="v2-btn v2-btn-ghost h-11 rounded-[11px] px-4.5 text-[15px]"
               >
-                Security &amp; Encryption
+                How encryption works
+              </Link>
+              <Link
+                to="/download"
+                className="v2-btn v2-btn-primary h-11 rounded-[11px] px-4.5 text-[15px]"
+              >
+                Download memrynote
               </Link>
             </div>
-          </section>
-        </Container>
-      </main>
+          </div>
+        </div>
+      </V2PageShell>
     </>
   )
 }

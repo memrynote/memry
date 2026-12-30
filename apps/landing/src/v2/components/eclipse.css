@@ -1,0 +1,99 @@
+/* Interruption must always land on a whole sprite frame. */
+@property --eclipse-frame {
+  syntax: '<integer>';
+  inherits: false;
+  initial-value: 0;
+}
+
+.v2-eclipse {
+  position: relative;
+  flex: none;
+  inline-size: 52px;
+  block-size: 32px;
+  border-radius: 99px;
+  cursor: pointer;
+  view-transition-name: eclipse;
+}
+
+.v2-eclipse:focus-visible {
+  outline: 2px solid var(--v2-ink);
+  outline-offset: 2px;
+}
+
+.v2-eclipse::before,
+.v2-eclipse::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  pointer-events: none;
+}
+
+.v2-eclipse::before {
+  block-size: 24px;
+  border-radius: inherit;
+  background: rgb(0 0 0 / 7%);
+  box-shadow:
+    inset 1px 2px 4px rgb(0 0 0 / 26%),
+    0 1px 1px rgb(255 255 255 / 30%);
+}
+
+.v2-eclipse::after {
+  inset: -20px -22px;
+  --eclipse-frame: 0;
+  background: url('./eclipse.webp') center calc(var(--eclipse-frame) * 100% / 48) / 100% 4900%
+    no-repeat;
+}
+
+html[data-v2-theme='dark'] .v2-eclipse::before {
+  background: #292a30;
+  box-shadow:
+    inset 0 0 0 1px #666770,
+    inset 0 2px 4px #0006;
+}
+
+html[data-v2-theme='dark'] .v2-eclipse::after {
+  --eclipse-frame: 48;
+  filter: brightness(1.35);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .v2-eclipse::after {
+    /* 49 Blender frames: contact at 18, totality at 28, then the sparks fade. */
+    transition: --eclipse-frame 1.2s linear;
+  }
+
+  .v2-eclipse::before {
+    transition:
+      background-color 450ms 600ms,
+      box-shadow 450ms 600ms;
+  }
+
+  html[data-v2-theme='dark'] .v2-eclipse::before {
+    transition-delay: 150ms;
+  }
+}
+
+html:has(.v2-eclipse)::view-transition {
+  pointer-events: none;
+}
+
+html:has(.v2-eclipse)::view-transition-old(root),
+html:has(.v2-eclipse)::view-transition-new(root) {
+  animation-duration: 450ms;
+  animation-delay: 600ms;
+  animation-fill-mode: both;
+}
+
+html[data-v2-theme='dark']:has(.v2-eclipse)::view-transition-old(root),
+html[data-v2-theme='dark']:has(.v2-eclipse)::view-transition-new(root) {
+  animation-delay: 150ms;
+}
+
+::view-transition-old(eclipse) {
+  display: none;
+}
+
+::view-transition-new(eclipse) {
+  animation: none;
+}

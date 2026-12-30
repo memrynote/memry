@@ -2,8 +2,6 @@ import { useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { Helmet } from 'react-helmet-async'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { useAuth } from '@/contexts/use-auth'
 import { registerWebDevice } from '@/lib/account/auth-client'
 import { authErrorMessage } from '@/lib/account/auth-error'
@@ -12,6 +10,9 @@ import { OAUTH_NEXT_STORAGE_KEY, safeNextPath } from '@/lib/account/next-path'
 import { trackLandingEvent } from '@/lib/analytics'
 import { getCheckoutSummary, type CheckoutSummary } from '@/lib/checkout-summary'
 import { parseCheckoutCadence, parseCheckoutPlan } from '@/lib/paddle-checkout'
+import { V2PageShell } from '@/v2/components/V2PageShell'
+import { MemryMark } from '@/v2/components/V2Primitives'
+import type { V2Theme } from '@/v2/types'
 
 const EASE = [0.16, 1, 0.3, 1] as const
 
@@ -23,7 +24,7 @@ function continueWithGoogle(next: string | null) {
 
 function GoogleIcon() {
   return (
-    <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
       <path
         d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"
         fill="#4285F4"
@@ -39,6 +40,21 @@ function GoogleIcon() {
       <path
         d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
         fill="#EA4335"
+      />
+    </svg>
+  )
+}
+
+function ErrorAlertIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2" />
+      <path
+        d="M12 7.5v5.5M12 16.5v.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
       />
     </svg>
   )
@@ -65,16 +81,18 @@ function checkoutSummaryFor(nextPath: string): CheckoutSummary | null {
  */
 function CheckoutPlanSummary({ summary }: { summary: CheckoutSummary }) {
   return (
-    <div className="mt-6 flex items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-3 text-sm">
+    <div className="mt-5 flex items-center justify-between gap-4 rounded-[12px] border border-[var(--v2-rule)] bg-[var(--v2-sheet)] px-4 py-3 text-sm">
       <div className="text-start">
-        <p className="font-medium text-ink">{summary.planName}</p>
-        <p className="text-muted">
+        <p className="text-[14px] font-semibold leading-[1.3] text-[var(--v2-ink)]">
+          {summary.planName}
+        </p>
+        <p className="mt-0.5 text-[13.5px] leading-[1.3] text-[var(--v2-ink-soft)]">
           ${summary.amount} {PRICE_SUFFIX[summary.billingFrequencyLabel]}
         </p>
       </div>
       <Link
         to="/pricing"
-        className="text-xs text-muted underline underline-offset-2 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta/60"
+        className="text-[12.5px] font-medium text-[var(--v2-ink-soft)] underline decoration-[var(--v2-rule-strong)] underline-offset-2 transition-colors hover:text-[var(--v2-ink)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
       >
         Change plan
       </Link>
@@ -82,38 +100,43 @@ function CheckoutPlanSummary({ summary }: { summary: CheckoutSummary }) {
   )
 }
 
-/* Painted meadow + app window: the right half of the split. Both live in /public for the
-   same reason as the homepage hero (a bundled src/assets import 404s after prerender).
-   login-bg.webp was generated with: cwebp -q 78 -resize 1200 0 src/assets/hero-bg1.png */
-const SHOWCASE_BG = '/login/login-bg.webp'
-const SHOWCASE_SHOT = { src: '/screenshots/home_white.webp', width: 1432, height: 1022 } as const
+function LoginShowcase({ theme }: { theme: V2Theme }) {
+  const noteSrc = theme === 'dark' ? '/hero-v2/dark/notes.webp' : '/hero-v2/light/notes.webp'
 
-/* Decorative: the window is anchored to the top-start corner and deliberately overflows
-   the end and bottom edges, so it reads as the app sitting inside the landscape. */
-function LoginShowcase() {
   return (
-    <div
-      aria-hidden
-      className="relative hidden overflow-hidden rounded-[1.25rem] bg-tint-sky lg:block"
+    <aside
+      aria-label="memrynote notes preview"
+      className={`relative hidden flex-col justify-between overflow-hidden rounded-[24px] lg:flex ${
+        theme === 'dark' ? 'border border-[var(--v2-rule)] bg-[#161B20]' : 'bg-[var(--v2-sky)]'
+      }`}
     >
-      <img
-        src={SHOWCASE_BG}
-        alt=""
-        className="absolute inset-0 h-full w-full object-cover"
-        decoding="async"
-      />
-      <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgb(122_168_214/0.18),transparent_45%)]" />
-      <div className="absolute start-[9%] top-[13%] w-[max(140%,52rem)] animate-fade-up">
-        <img
-          src={SHOWCASE_SHOT.src}
-          width={SHOWCASE_SHOT.width}
-          height={SHOWCASE_SHOT.height}
-          alt=""
-          decoding="async"
-          className="block h-auto w-full rounded-xl bg-paper shadow-[0_24px_60px_-12px_rgb(26_26_26/0.35)] ring-1 ring-ink/10"
-        />
+      <div className="flex min-h-0 flex-1 items-center overflow-hidden ps-10 pt-12 xl:ps-14 xl:pt-16">
+        <div className="w-[122%] max-w-none shrink-0 overflow-hidden rounded-s-[16px] border border-e-0 border-[var(--v2-rule-strong)] bg-[var(--v2-sheet)] shadow-[0_30px_60px_-20px_rgb(20_18_16/0.34),0_1px_2px_rgb(20_18_16/0.08)]">
+          <img
+            src={noteSrc}
+            width={1700}
+            height={1050}
+            alt="memrynote Notes workspace with Markdown editor, wiki-links, and properties"
+            loading="eager"
+            decoding="async"
+            className="block h-auto w-full object-cover object-top"
+          />
+        </div>
       </div>
-    </div>
+
+      <div className="flex max-w-[460px] flex-col gap-1.5 px-10 pb-9 pt-8">
+        <p className="text-[22px] font-semibold leading-[1.28] tracking-[-0.02em] text-[var(--v2-ink)]">
+          Your vault stays on your device.
+        </p>
+        <p
+          className={`text-[15px] leading-[1.48] ${
+            theme === 'dark' ? 'text-[var(--v2-ink-soft)]' : 'text-[#45525C]'
+          }`}
+        >
+          An account is only for sync. Your notes are encrypted before they leave this computer.
+        </p>
+      </div>
+    </aside>
   )
 }
 
@@ -169,160 +192,182 @@ export function LoginPage() {
   if (ready && isSignedIn) return <Navigate to={safeNextPath(next)} replace />
 
   return (
-    <>
-      <Helmet>
-        <title>Sign in — memrynote</title>
-        <meta name="robots" content="noindex" />
-      </Helmet>
-      <div className="flex min-h-dvh bg-paper-deep p-3 sm:p-5">
-        <div className="grid flex-1 gap-3 rounded-[1.75rem] border border-border bg-paper p-3 shadow-card lg:grid-cols-2">
-          <div className="flex flex-col px-5 py-6 sm:px-8">
-            <Link to="/" className="group flex w-fit items-center gap-2">
-              <img src="/favicon.svg" alt="" className="h-7 w-7" />
-              <span className="font-geist text-[17px] font-medium leading-none tracking-[-0.04em] text-ink transition-colors group-hover:text-terracotta">
-                memrynote
-              </span>
-            </Link>
+    <V2PageShell showNav={false} showFooter={false} rail={false} contentId="login-content">
+      {({ theme }) => (
+        <>
+          <Helmet>
+            <title>Sign in — memrynote</title>
+            <meta name="robots" content="noindex" />
+          </Helmet>
 
-            <div className="flex flex-1 items-center justify-center py-12">
-              <div className="w-full max-w-sm animate-fade-up">
-                <h1 className="text-center font-editorial text-2xl font-medium tracking-[-0.02em]">
-                  {toCheckout ? 'Sign in or create your account' : 'Sign in to memrynote'}
-                </h1>
-                <p className="mt-2 text-center text-sm text-muted text-balance">
-                  {toCheckout && step === 'email' ? (
-                    'Sync is tied to your account. New here? Enter your email and we create one. Use the same email in the desktop app.'
-                  ) : step === 'email' ? (
-                    'Welcome back. Pick up where you left off.'
-                  ) : (
-                    <>
-                      {/* data-ph-mask: keeps the entered email out of session replay */}
-                      We emailed a 6-digit code to <span data-ph-mask>{email}</span>.
-                    </>
-                  )}
-                </p>
+          <div className="grid min-h-dvh w-full flex-1 gap-4 p-4 lg:grid-cols-2">
+            <div className="flex flex-col px-3 pb-6 pt-4 sm:px-8 sm:pt-5">
+              <Link
+                to="/"
+                className="group flex w-fit items-center gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
+              >
+                <MemryMark width={24} height={20} />
+                <span className="text-[18px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--v2-ink)] transition-colors group-hover:text-[var(--v2-accent)]">
+                  memrynote
+                </span>
+              </Link>
 
-                {checkoutSummary ? <CheckoutPlanSummary summary={checkoutSummary} /> : null}
+              <div className="flex flex-1 items-center justify-center py-10 sm:py-12">
+                <div className="w-full max-w-[380px]">
+                  <h1 className="text-center text-[30px] font-semibold leading-[1.16] tracking-[-0.035em] text-[var(--v2-ink)] text-balance sm:text-[36px]">
+                    {toCheckout ? 'Sign in or create your account' : 'Sign in to memrynote'}
+                  </h1>
+                  <p className="mt-2.5 text-center text-[15px] leading-[1.5] text-[var(--v2-ink-soft)] text-balance sm:text-[16px]">
+                    {toCheckout && step === 'email' ? (
+                      'Sync is tied to your account. New here? Enter your email and we create one. Use the same email in the desktop app.'
+                    ) : step === 'email' ? (
+                      'Welcome back. Pick up where you left off.'
+                    ) : (
+                      <>
+                        {/* data-ph-mask: keeps the entered email out of session replay */}
+                        We emailed a 6-digit code to <span data-ph-mask>{email}</span>.
+                      </>
+                    )}
+                  </p>
 
-                <AnimatePresence>
-                  {error ? (
-                    <motion.p
-                      key="login-error"
-                      className="mt-4 text-center text-sm text-red-500"
-                      initial={reduce ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                      transition={{ duration: 0.18, ease: EASE }}
-                    >
-                      {error}
-                    </motion.p>
-                  ) : null}
-                </AnimatePresence>
+                  {checkoutSummary ? <CheckoutPlanSummary summary={checkoutSummary} /> : null}
 
-                <Button
-                  variant="outline"
-                  className="mt-8 inline-flex w-full items-center justify-center gap-2"
-                  onClick={() => continueWithGoogle(next)}
-                >
-                  <GoogleIcon />
-                  Continue with Google
-                </Button>
+                  <AnimatePresence>
+                    {error ? (
+                      <motion.p
+                        key="login-error"
+                        role="alert"
+                        className="mt-4 flex items-center justify-center gap-1.5 text-center text-[14px] leading-[1.4] text-[var(--v2-word-red)]"
+                        initial={reduce ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                        transition={{ duration: 0.18, ease: EASE }}
+                      >
+                        <ErrorAlertIcon />
+                        <span>{error}</span>
+                      </motion.p>
+                    ) : null}
+                  </AnimatePresence>
 
-                <div className="my-6 flex items-center gap-3 text-xs text-muted">
-                  <span className="h-px flex-1 bg-border" />
-                  or
-                  <span className="h-px flex-1 bg-border" />
-                </div>
+                  <button
+                    type="button"
+                    onClick={() => continueWithGoogle(next)}
+                    className="mt-7 flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-[12px] border border-[var(--v2-rule-strong)] bg-[var(--v2-sheet)] text-[15px] font-medium text-[var(--v2-ink)] transition-colors hover:bg-[var(--v2-surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2"
+                  >
+                    <GoogleIcon />
+                    <span>Continue with Google</span>
+                  </button>
 
-                {/* Step swap slides forward: outgoing form exits left, incoming enters from
-                    the right. mode="wait" keeps them from overlapping; initial={false} skips
-                    the entrance on first mount, since the column already animates in via
-                    `.animate-fade-up`. */}
-                <AnimatePresence mode="wait" initial={false}>
-                  {step === 'email' ? (
-                    <motion.form
-                      key="email"
-                      className="space-y-3"
-                      initial={reduce ? { opacity: 0 } : { opacity: 0, x: 8 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={reduce ? { opacity: 0 } : { opacity: 0, x: -8 }}
-                      transition={{ duration: 0.2, ease: EASE }}
-                      onSubmit={(e) => {
-                        e.preventDefault()
-                        void requestCode()
-                      }}
-                    >
-                      <Input
-                        type="email"
-                        autoComplete="email"
-                        placeholder="Enter your email address"
-                        aria-label="Email address"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                      />
-                      <Button type="submit" className="w-full" disabled={busy || !email}>
-                        {busy ? 'Sending…' : 'Continue with email'}
-                      </Button>
-                    </motion.form>
-                  ) : (
-                    <motion.form
-                      key="code"
-                      className="space-y-3"
-                      initial={reduce ? { opacity: 0 } : { opacity: 0, x: 8 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={reduce ? { opacity: 0 } : { opacity: 0, x: -8 }}
-                      transition={{ duration: 0.2, ease: EASE }}
-                      onSubmit={(e) => {
-                        e.preventDefault()
-                        void verifyCode()
-                      }}
-                    >
-                      <Input
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        maxLength={6}
-                        placeholder="123456"
-                        aria-label="6-digit code"
-                        className="text-center font-mono-accent tracking-[0.4em]"
-                        value={code}
-                        onChange={(e) => setCode(e.target.value)}
-                      />
-                      <Button type="submit" className="w-full" disabled={busy || code.length !== 6}>
-                        {busy ? 'Verifying…' : 'Verify & sign in'}
-                      </Button>
-                      <button
-                        type="button"
-                        className="mx-auto block text-xs text-muted underline underline-offset-2 transition-colors hover:text-ink"
-                        onClick={() => {
-                          setStep('email')
-                          setCode('')
-                          setError(null)
+                  <div className="flex items-center gap-3 py-5">
+                    <span className="h-px flex-1 bg-[var(--v2-rule)]" />
+                    <span className="text-[13px] leading-4 text-[var(--v2-ink-faint)]">or</span>
+                    <span className="h-px flex-1 bg-[var(--v2-rule)]" />
+                  </div>
+
+                  {/* Step swap slides forward: outgoing form exits left, incoming enters from
+                      the right. mode="wait" keeps them from overlapping; initial={false} skips
+                      the entrance on first mount. */}
+                  <AnimatePresence mode="wait" initial={false}>
+                    {step === 'email' ? (
+                      <motion.form
+                        key="email"
+                        className="space-y-2.5"
+                        initial={reduce ? { opacity: 0 } : { opacity: 0, x: 8 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={reduce ? { opacity: 0 } : { opacity: 0, x: -8 }}
+                        transition={{ duration: 0.2, ease: EASE }}
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          void requestCode()
                         }}
                       >
-                        Use a different email
-                      </button>
-                    </motion.form>
-                  )}
-                </AnimatePresence>
+                        <input
+                          type="email"
+                          autoComplete="email"
+                          placeholder="Enter your email address"
+                          aria-label="Email address"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          className="h-12 w-full rounded-[12px] border border-[var(--v2-rule-strong)] bg-[var(--v2-sheet)] px-4 text-[15px] text-[var(--v2-ink)] placeholder:text-[var(--v2-ink-faint)] focus-visible:border-[var(--v2-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-accent)]/25"
+                        />
+                        <button
+                          type="submit"
+                          disabled={busy || !email}
+                          className="flex h-12 w-full cursor-pointer items-center justify-center rounded-[12px] bg-[var(--v2-ink)] text-[15px] font-medium text-[var(--v2-paper)] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-40"
+                        >
+                          {busy ? 'Sending…' : 'Continue with email'}
+                        </button>
+                      </motion.form>
+                    ) : (
+                      <motion.form
+                        key="code"
+                        className="space-y-2.5"
+                        initial={reduce ? { opacity: 0 } : { opacity: 0, x: 8 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={reduce ? { opacity: 0 } : { opacity: 0, x: -8 }}
+                        transition={{ duration: 0.2, ease: EASE }}
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          void verifyCode()
+                        }}
+                      >
+                        <input
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          maxLength={6}
+                          placeholder="123456"
+                          aria-label="6-digit code"
+                          value={code}
+                          onChange={(e) => setCode(e.target.value)}
+                          className="v2-font-mono h-12 w-full rounded-[12px] border-[1.5px] border-[var(--v2-accent)] bg-[var(--v2-sheet)] px-4 text-center text-[16px] tracking-[0.4em] text-[var(--v2-ink)] placeholder:text-[var(--v2-ink-faint)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-accent)]/25"
+                        />
+                        <button
+                          type="submit"
+                          disabled={busy || code.length !== 6}
+                          className="flex h-12 w-full cursor-pointer items-center justify-center rounded-[12px] bg-[var(--v2-ink)] text-[15px] font-medium text-[var(--v2-paper)] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-40"
+                        >
+                          {busy ? 'Verifying…' : 'Verify & sign in'}
+                        </button>
+                        <button
+                          type="button"
+                          className="mx-auto block cursor-pointer pt-1.5 text-[13px] text-[var(--v2-ink-soft)] underline decoration-[var(--v2-rule-strong)] underline-offset-2 transition-colors hover:text-[var(--v2-ink)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]"
+                          onClick={() => {
+                            setStep('email')
+                            setCode('')
+                            setError(null)
+                          }}
+                        >
+                          Use a different email
+                        </button>
+                      </motion.form>
+                    )}
+                  </AnimatePresence>
+                </div>
               </div>
+
+              <p className="text-center text-[13px] leading-[1.45] text-[var(--v2-ink-soft)] text-balance">
+                By continuing, you agree to our{' '}
+                <Link
+                  to="/terms"
+                  className="text-[var(--v2-ink)] underline decoration-[var(--v2-rule-strong)] underline-offset-2 transition-colors hover:text-[var(--v2-accent)]"
+                >
+                  Terms
+                </Link>{' '}
+                and{' '}
+                <Link
+                  to="/privacy"
+                  className="text-[var(--v2-ink)] underline decoration-[var(--v2-rule-strong)] underline-offset-2 transition-colors hover:text-[var(--v2-accent)]"
+                >
+                  Privacy Policy
+                </Link>
+                .
+              </p>
             </div>
 
-            <p className="text-center text-xs leading-relaxed text-muted text-balance">
-              By continuing, you agree to our{' '}
-              <Link to="/terms" className="underline underline-offset-2 hover:text-ink">
-                Terms
-              </Link>{' '}
-              and{' '}
-              <Link to="/privacy" className="underline underline-offset-2 hover:text-ink">
-                Privacy Policy
-              </Link>
-              .
-            </p>
+            <LoginShowcase theme={theme} />
           </div>
-
-          <LoginShowcase />
-        </div>
-      </div>
-    </>
+        </>
+      )}
+    </V2PageShell>
   )
 }

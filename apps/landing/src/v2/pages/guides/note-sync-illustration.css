@@ -1,0 +1,158 @@
+.note-sync-illustration {
+  --sync-canvas: #fff;
+  --sync-chrome: #f7f6f3;
+  --sync-line: #e4e1db;
+  --sync-ink: #37352f;
+  --sync-muted: #59564f;
+  --sync-edit: #faecde;
+  --sync-status: #f8eddc;
+  --sync-dot: #926018;
+  margin-block-start: 22px;
+}
+
+.note-sync-illustration[data-state='confirmed'] {
+  --sync-status: #e5f2eb;
+  --sync-dot: #2c6e51;
+}
+
+[data-v2-theme='dark'] .note-sync-illustration {
+  --sync-canvas: #171717;
+  --sync-chrome: #222220;
+  --sync-line: #46443e;
+  --sync-ink: #e2dfd9;
+  --sync-muted: #bcb7ae;
+  --sync-edit: #483525;
+  --sync-status: #3c301d;
+  --sync-dot: #e1ad65;
+}
+
+[data-v2-theme='dark'] .note-sync-illustration[data-state='confirmed'] {
+  --sync-status: #22372c;
+  --sync-dot: #8dccaa;
+}
+
+.note-sync-illustration figcaption {
+  display: grid;
+  gap: 4px;
+  margin-block-end: 8px;
+  font-size: 14px;
+}
+
+.note-sync-illustration figcaption span {
+  color: var(--v2-ink-soft);
+}
+
+.note-sync-window {
+  container-type: inline-size;
+  overflow: hidden;
+  border: 1px solid var(--sync-line);
+  border-radius: 12px;
+  background: var(--sync-canvas);
+  color: var(--sync-ink);
+  font:
+    400 14px/1.5 system-ui,
+    sans-serif;
+}
+
+.note-sync-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-block-end: 1px solid var(--sync-line);
+  background: var(--sync-chrome);
+  color: var(--sync-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.note-sync-crop {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+  padding: clamp(14px, 4cqi, 24px);
+}
+
+@container (min-width: 530px) {
+  .note-sync-crop {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 0.95fr);
+    gap: clamp(16px, 4cqi, 28px);
+  }
+}
+
+.note-sync-note {
+  display: grid;
+  gap: 6px;
+  max-inline-size: 34ch;
+}
+
+.note-sync-note > p:first-child {
+  color: var(--sync-muted);
+  font-size: 12px;
+}
+
+.note-sync-note > div {
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.note-sync-note mark {
+  background: var(--sync-edit);
+  color: inherit;
+}
+
+.note-sync-outline {
+  padding: 12px;
+  border: 1px solid var(--sync-line);
+  border-radius: 8px;
+  background: var(--sync-chrome);
+  font-size: 12px;
+}
+
+.note-sync-outline-title {
+  font-weight: 700;
+}
+
+.note-sync-outline > p {
+  margin-block: 4px 8px;
+  color: var(--sync-muted);
+}
+
+.note-sync-outline dl {
+  display: grid;
+  gap: 4px;
+  padding-block-start: 6px;
+  border-block-start: 1px solid var(--sync-line);
+}
+
+.note-sync-outline dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.note-sync-outline dd {
+  margin: 0;
+  text-align: end;
+}
+
+.note-sync-status {
+  margin-block-start: 3px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: var(--sync-status);
+  font-weight: 650;
+}
+
+.note-sync-status dd::before {
+  display: inline-block;
+  inline-size: 6px;
+  block-size: 6px;
+  margin-inline-end: 5px;
+  border-radius: 50%;
+  background: var(--sync-dot);
+  vertical-align: 1px;
+  content: '';
+}

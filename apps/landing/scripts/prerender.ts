@@ -1,9 +1,18 @@
+import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
-import { buildLlmsTxt, buildRobotsTxt, buildSitemapXml } from '../src/lib/crawl-files.ts'
+import { buildChangelogRssXml } from '../src/lib/changelog.ts'
+import {
+  buildLlmsTxt,
+  buildRobotsTxt,
+  buildSitemapXml,
+  getIndexablePaths,
+  toAbsoluteUrl
+} from '../src/lib/crawl-files.ts'
 import { buildIndexNowKeyFile, INDEXNOW_KEY_FILENAME } from '../src/lib/indexnow.ts'
+import { collectManifestStylesheets, type ViteManifest } from '../src/v2/lib/v2-surface.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -21,13 +30,16 @@ const DIST = path.resolve(ROOT, 'dist')
 // JSON-LD is valid anywhere in the document, so it stays where Helmet put it.
 const SEO_TAG_PATTERNS = [
   /<title[^>]*>.*?<\/title>/gi,
-  /<meta[^>]*(?:name|property)=["'](?:description|og:|twitter:)[^>]*\/?>/gi,
-  /<link[^>]*rel=["']canonical["'][^>]*\/?>/gi
+  /<meta[^>]*(?:name|property)=["'](?:description|robots|article:|og:|twitter:)[^>]*\/?>/gi,
+  /<link[^>]*rel=["'](?:canonical|alternate)["'][^>]*\/?>/gi
 ]
 
 function extractSeoTags(html: string): { cleaned: string; headTags: string } {
   const extracted: string[] = []
-  let cleaned = html
+  // React emits document metadata before SiteShell. A later <title> can belong to an SVG.
+  const shell = html.indexOf('<div')
+  assert.ok(shell >= 0, 'Missing prerendered site shell')
+  let cleaned = html.slice(0, shell)
 
   for (const pattern of SEO_TAG_PATTERNS) {
     cleaned = cleaned.replace(pattern, (match) => {
@@ -36,7 +48,7 @@ function extractSeoTags(html: string): { cleaned: string; headTags: string } {
     })
   }
 
-  return { cleaned, headTags: extracted.join('\n    ') }
+  return { cleaned: cleaned + html.slice(shell), headTags: extracted.join('\n    ') }
 }
 
 function stripSeoTags(html: string): string {
@@ -81,20 +93,28 @@ function hoistImagePreloads(html: string): { cleaned: string; preloads: string }
  * over. These links start it immediately without evaluating anything, so the wait is
  * free: by the time the frame is composited the chunk is already in memory.
  */
-function bootModulePreloads(): string {
+function readViteManifest(): ViteManifest | null {
   const manifestPath = path.resolve(DIST, '.vite/manifest.json')
-  if (!fs.existsSync(manifestPath)) return ''
+  if (!fs.existsSync(manifestPath)) return null
 
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- JSON boundary: Vite manifest written by the build step just before
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8')) as Record<
-    string,
-    { file: string; imports?: string[] }
-  >
-  // boot is a dynamic import, so its manifest key is the emitted chunk, not the source
-  // path an entry would get. Vite names it after the module, hence the prefix match.
-  const bootKey = Object.keys(manifest).find((key) =>
-    manifest[key]?.file?.startsWith('assets/boot-')
-  )
+  return JSON.parse(fs.readFileSync(manifestPath, 'utf-8')) as ViteManifest
+}
+
+// boot is a dynamic import, so its manifest key is the emitted chunk, not the source
+// path an entry would get. Vite names it after the module, and gives its stylesheet a
+// manifest entry with the same prefix, hence both checks.
+function findBootKey(manifest: ViteManifest): string | undefined {
+  return Object.keys(manifest).find((key) => {
+    const file = manifest[key]?.file
+    return file?.startsWith('assets/boot-') && file.endsWith('.js')
+  })
+}
+
+function bootModulePreloads(manifest: ViteManifest | null): string {
+  if (!manifest) return ''
+
+  const bootKey = findBootKey(manifest)
   if (!bootKey) return ''
 
   const files = new Set<string>()
@@ -109,6 +129,15 @@ function bootModulePreloads(): string {
 
   return [...files]
     .map((file) => `<link rel="modulepreload" crossorigin href="/${file}">`)
+    .join('\n    ')
+}
+
+function v2StylesheetLinks(manifest: ViteManifest | null): string {
+  const bootKey = manifest && findBootKey(manifest)
+  if (!bootKey) return ''
+
+  return collectManifestStylesheets(manifest, bootKey)
+    .map((file) => `<link rel="stylesheet" crossorigin href="/${file}">`)
     .join('\n    ')
 }
 
@@ -130,14 +159,26 @@ async function prerender() {
     const { render, ROUTES } = await vite.ssrLoadModule('/src/entry-server.tsx')
     const template = fs.readFileSync(path.resolve(DIST, 'index.html'), 'utf-8')
     const templateWithoutSeo = stripSeoTags(template)
-    const bootPreloads = bootModulePreloads()
+    const manifest = readViteManifest()
+    const bootPreloads = bootModulePreloads(manifest)
+    const v2Stylesheets = v2StylesheetLinks(manifest)
 
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ssrLoadModule returns an untyped module; ROUTES is a string[] exported by entry-server
-    for (const route of ROUTES as string[]) {
+    const routes = ROUTES as string[]
+    const indexable = new Set(getIndexablePaths())
+    for (const route of indexable) {
+      assert.ok(routes.includes(route), `Sitemap route not prerendered: ${route}`)
+    }
+
+    for (const route of routes) {
       const { html: appHtml } = render(route)
       const { cleaned: withoutSeo, headTags: embeddedHeadTags } = extractSeoTags(appHtml)
       const { cleaned: cleanedAppHtml, preloads } = hoistImagePreloads(withoutSeo)
-      const headTags = markHelmetManagedHeadTags(embeddedHeadTags)
+      let headTags = markHelmetManagedHeadTags(embeddedHeadTags)
+      // Client-only shells (account, checkout) have no Helmet metadata during SSR.
+      if (!indexable.has(route) && !headTags.includes('name="robots"')) {
+        headTags += '\n    <meta data-rh="true" name="robots" content="noindex" />'
+      }
 
       let page = templateWithoutSeo.replace(
         '<div id="root"></div>',
@@ -149,8 +190,32 @@ async function prerender() {
       page = page.replace('<!--image-preloads-->', preloads)
       page = page.replace('<!--boot-modulepreloads-->', bootPreloads)
 
+      // The boot chunk's stylesheets land after Vite's entry stylesheet without data-rh="true"
+      // so they block first paint in the same cascade order as runtime imports and survive
+      // boot.tsx's Helmet cleanup.
+      if (v2Stylesheets) {
+        page = page.replace('</head>', `    ${v2Stylesheets}\n  </head>`)
+      }
+
       if (headTags) {
         page = page.replace('</head>', `    ${headTags}\n  </head>`)
+      }
+
+      const head = page.slice(0, page.indexOf('</head>'))
+      if (indexable.has(route)) {
+        assert.equal(head.match(/<title\b/g)?.length, 1, `Expected one page title: ${route}`)
+        assert.equal(head.match(/rel="canonical"/g)?.length, 1, `Expected one canonical: ${route}`)
+        assert.ok(
+          head.includes(`rel="canonical" href="${toAbsoluteUrl(route)}"`),
+          `Wrong canonical: ${route}`
+        )
+        assert.doesNotMatch(head, /<meta [^>]*noindex/i, `Blocked sitemap route: ${route}`)
+      } else {
+        assert.match(
+          head,
+          /<meta [^>]*name="robots" content="noindex"/,
+          `Missing noindex: ${route}`
+        )
       }
 
       const dir = path.resolve(DIST, route === '/' ? '' : route.slice(1))
@@ -170,10 +235,14 @@ async function prerender() {
       console.log(`  prerendered: ${route} -> ${path.relative(ROOT, outFile)}`)
     }
 
+    const changelogDir = path.resolve(DIST, 'changelog')
+    fs.mkdirSync(changelogDir, { recursive: true })
+    fs.writeFileSync(path.resolve(changelogDir, 'rss.xml'), buildChangelogRssXml())
     fs.writeFileSync(path.resolve(DIST, 'sitemap.xml'), buildSitemapXml())
     fs.writeFileSync(path.resolve(DIST, 'robots.txt'), buildRobotsTxt())
     fs.writeFileSync(path.resolve(DIST, 'llms.txt'), buildLlmsTxt())
     fs.writeFileSync(path.resolve(DIST, INDEXNOW_KEY_FILENAME), buildIndexNowKeyFile())
+    console.log('  wrote: dist/changelog/rss.xml')
     console.log('  wrote: dist/sitemap.xml')
     console.log('  wrote: dist/robots.txt')
     console.log('  wrote: dist/llms.txt')

@@ -43,6 +43,10 @@ describe('landing crawl files', () => {
     assert.equal(buildRobotsTxt(), `User-agent: *\nAllow: /\n\nSitemap: ${BASE_URL}/sitemap.xml\n`)
   })
 
+  it('links the public testimonials page from llms.txt', () => {
+    assert.ok(buildLlmsTxt().includes('(https://memrynote.com/testimonials)'))
+  })
+
   it('includes blog index and all editorial posts in llms.txt', () => {
     const llms = buildLlmsTxt()
 

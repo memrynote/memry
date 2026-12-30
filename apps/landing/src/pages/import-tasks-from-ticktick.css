@@ -1,0 +1,97 @@
+.ticktick-illustrations {
+  display: grid;
+  gap: 20px;
+  margin-block-start: 24px;
+}
+
+.ticktick-window {
+  overflow: hidden;
+  border: 1px solid var(--v2-badge-warm-border);
+  border-radius: 12px;
+  background: var(--v2-paper);
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+}
+
+.ticktick-bar {
+  padding: 10px 14px;
+  background: var(--v2-tile);
+  font-weight: 600;
+}
+
+.ticktick-pane {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+.ticktick-source {
+  grid-column: 1 / -1;
+}
+
+.ticktick-source-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: var(--v2-tile);
+}
+
+.ticktick-title {
+  font-size: 17px;
+}
+
+.ticktick-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ticktick-control {
+  border: 1px solid var(--v2-badge-warm-border);
+  border-radius: 6px;
+  padding: 4px 9px;
+  font-weight: 600;
+}
+
+.ticktick-primary {
+  justify-self: end;
+  border-color: transparent;
+  background: var(--v2-ink);
+  color: var(--v2-paper);
+}
+
+.ticktick-readout {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  background: var(--v2-tile);
+}
+
+.ticktick-warning {
+  margin-block-start: 4px;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--v2-badge-warm-accent);
+}
+
+.ticktick-illustrations figcaption {
+  display: grid;
+  gap: 2px;
+  margin-block-start: 8px;
+  font-size: 14px;
+}
+
+.ticktick-illustrations figcaption strong {
+  color: var(--v2-badge-warm-fg);
+}
+
+@media (min-width: 680px) {
+  .ticktick-illustrations {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

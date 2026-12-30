@@ -84,10 +84,12 @@ functions locally — no separate backend needed.
 │   └── waitlist.ts             # Vercel serverless — Resend waitlist signup
 ├── src/
 │   ├── components/
-│   │   ├── layout/             # Header, Footer, Container
-│   │   ├── sections/           # Homepage sections (Hero, Features, Pricing, etc.)
-│   │   ├── shared/             # WaitlistForm, MockupFrame, SectionHeading
-│   │   └── ui/                 # Radix-based primitives (Button, Card, Input, Accordion)
+│   │   ├── layout/             # Page frame, smooth scroll, social links
+│   │   ├── shared/             # PageHead (SEO tags), PlatformLogo
+│   │   └── ui/                 # Button, Mascot
+│   ├── deprecated/             # The retired landing page; nothing live imports it
+│   ├── home/                   # Sections and styles only the home page uses
+│   ├── v2/                     # Design system and sections every page shares
 │   ├── lib/
 │   │   ├── constants.ts        # All copy, data, and content
 │   │   └── utils.ts            # cn() helper

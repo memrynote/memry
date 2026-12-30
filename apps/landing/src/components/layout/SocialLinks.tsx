@@ -1,6 +1,43 @@
-import { DISCORD_URL, GITHUB_URL, REDDIT_URL, TWITTER_DEV_URL, YOUTUBE_URL } from '@/lib/constants'
+import { useEffect, useState } from 'react'
+import { DISCORD_URL, GITHUB_URL, REDDIT_URL, TWITTER_URL, YOUTUBE_URL } from '@/lib/constants'
 import { trackLandingEvent } from '@/lib/analytics'
 import { cn } from '@/lib/utils'
+
+let cachedGitHubStars: number | null = null
+let pendingGitHubStars: Promise<number | null> | null = null
+
+function formatStarCount(count: number) {
+  return new Intl.NumberFormat('en-US').format(count)
+}
+
+function loadGitHubStars(): Promise<number | null> {
+  if (cachedGitHubStars !== null) return Promise.resolve(cachedGitHubStars)
+  if (pendingGitHubStars !== null) return pendingGitHubStars
+
+  pendingGitHubStars = (async () => {
+    try {
+      const response = await fetch('/api/github-stars')
+      if (!response.ok) return null
+
+      const data: unknown = await response.json()
+      if (!data || typeof data !== 'object' || !('stars' in data)) return null
+
+      const nextStars = data.stars
+      if (typeof nextStars === 'number' && Number.isFinite(nextStars)) {
+        cachedGitHubStars = nextStars
+        return nextStars
+      }
+      return null
+    } catch {
+      // No count is shown when the cached GitHub count is unavailable; the icon still links.
+      return null
+    } finally {
+      pendingGitHubStars = null
+    }
+  })()
+
+  return pendingGitHubStars
+}
 
 // Brand glyphs from simple-icons (CC0), 24x24 viewBox, drawn in currentColor.
 const BRAND_GLYPHS = {
@@ -29,17 +66,65 @@ export function BrandGlyph({
   )
 }
 
+export function GitHubLink({
+  className,
+  countClassName
+}: {
+  className?: string
+  countClassName?: string
+}) {
+  const [stars, setStars] = useState<number | null>(cachedGitHubStars)
+  const formattedStars = stars === null ? null : formatStarCount(stars)
+
+  useEffect(() => {
+    let active = true
+
+    void loadGitHubStars().then((nextStars) => {
+      if (active && nextStars !== null) {
+        setStars(nextStars)
+      }
+    })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  return (
+    <a
+      href={GITHUB_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      title="Star on GitHub"
+      aria-label={
+        formattedStars ? `Star memrynote on GitHub, ${formattedStars} stars` : 'memrynote on GitHub'
+      }
+      onClick={() => trackLandingEvent('landing_external_click', 'external:github')}
+      className={cn('inline-flex items-center gap-1.5', className)}
+    >
+      <BrandGlyph name="GitHub" className="size-4 shrink-0" />
+      {formattedStars ? (
+        <span className={cn('text-[13px] tabular-nums', countClassName)}>{formattedStars}</span>
+      ) : null}
+    </a>
+  )
+}
+
 const SOCIAL_LINKS = [
   { label: 'Discord', href: DISCORD_URL },
   { label: 'Reddit', href: REDDIT_URL },
   { label: 'YouTube', href: YOUTUBE_URL },
-  { label: 'X', href: TWITTER_DEV_URL },
+  { label: 'X', href: TWITTER_URL },
   { label: 'GitHub', href: GITHUB_URL }
 ] as const
 
-export function SocialLinks() {
+export function SocialLinks({ variant = 'default' }: { variant?: 'default' | 'v2' }) {
+  const isV2 = variant === 'v2'
+
   return (
-    <ul className="flex flex-wrap items-center gap-4">
+    <ul
+      className={isV2 ? 'flex flex-wrap items-center gap-3.5' : 'flex flex-wrap items-center gap-4'}
+    >
       {SOCIAL_LINKS.map((link) => (
         <li key={link.label}>
           <a
@@ -48,12 +133,16 @@ export function SocialLinks() {
             rel="noopener noreferrer"
             aria-label={link.label}
             title={link.label}
-            className="block text-dark-muted transition-colors hover:text-ink-inverted"
+            className={
+              isV2
+                ? 'inline-flex items-center justify-center text-[#8A8279] transition-[color,transform] duration-200 hover:-translate-y-0.5 hover:text-[#F5F0EA] focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-green)]'
+                : 'block text-dark-muted transition-colors hover:text-ink-inverted'
+            }
             onClick={() =>
               trackLandingEvent('landing_external_click', `footer:${link.label.toLowerCase()}`)
             }
           >
-            <BrandGlyph name={link.label} className="h-5 w-5" />
+            <BrandGlyph name={link.label} className={isV2 ? 'h-[19px] w-[19px]' : 'h-5 w-5'} />
           </a>
         </li>
       ))}

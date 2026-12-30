@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import {
   CheckoutPanel,
   type CurrentSubscription,
   type PlanChangePreview,
   type PlanChangeTarget
 } from '@/components/account/CheckoutPanel'
-import { parseCheckoutToken, readCheckoutTokenClaims } from '@/lib/checkout-summary'
 import { useAuth } from '@/contexts/use-auth'
+import { parseCheckoutToken, readCheckoutTokenClaims } from '@/lib/checkout-summary'
 import { parseCheckoutCadence, parseCheckoutPlan } from '@/lib/paddle-checkout'
-import { useSearchParams } from 'react-router'
 
 interface BillingStatus {
   plan: 'free' | 'plus' | 'pro' | 'believer'
@@ -82,27 +82,42 @@ export function SyncSection() {
   const tokenSaysSubscribed = !billing && readCheckoutTokenClaims(token)?.hasSubscription === true
 
   return (
-    <div className="space-y-6">
-      <h1 className="font-editorial text-2xl tracking-[-0.01em]">Sync</h1>
+    <div className="flex flex-col gap-4">
+      <div className="pb-2">
+        <h1 className="text-[34px] font-semibold leading-[1.1] tracking-[-0.04em] text-[var(--v2-ink)] sm:text-[40px]">
+          Sync
+        </h1>
+      </div>
+
       {!token && error ? (
-        <p className="text-sm text-red-500">Could not start checkout. Reload to try again.</p>
+        <section className="rounded-[22px] bg-[var(--v2-tile)] px-5 py-5.5 sm:px-7 sm:py-6.5">
+          <p role="alert" className="text-[14.5px] leading-[1.45] text-[var(--v2-word-red)]">
+            Could not start checkout. Reload to try again.
+          </p>
+        </section>
       ) : !token || !billingLoaded ? (
-        <p className="text-sm text-muted">Loading…</p>
+        <section className="rounded-[22px] bg-[var(--v2-tile)] px-5 py-5.5 sm:px-7 sm:py-6.5">
+          <p className="text-[14.5px] leading-[1.45] text-[var(--v2-ink-soft)]">Loading…</p>
+        </section>
       ) : tokenSaysSubscribed ? (
-        <p className="text-sm text-muted">
-          This account already has an active subscription. Change your plan from{' '}
-          <strong className="font-medium text-ink">Settings → Account</strong> in the Memrynote
-          desktop app, or sign in here on the web to switch it.
-        </p>
+        <section className="rounded-[22px] bg-[var(--v2-tile)] px-5 py-5.5 sm:px-7 sm:py-6.5">
+          <p className="text-[14.5px] leading-[1.55] text-[var(--v2-ink-soft)]">
+            This account already has an active subscription. Change your plan from{' '}
+            <strong className="font-medium text-[var(--v2-ink)]">Settings → Account</strong> in the
+            Memrynote desktop app, or sign in here on the web to switch it.
+          </p>
+        </section>
       ) : (
-        <CheckoutPanel
-          token={token}
-          current={current}
-          onPreviewPlanChange={previewPlanChange}
-          onApplyPlanChange={applyPlanChange}
-          initialPlan={parseCheckoutPlan(params.get('plan'))}
-          initialCadence={parseCheckoutCadence(params.get('cadence'))}
-        />
+        <section className="rounded-[22px] bg-[var(--v2-tile)] px-5 py-6 sm:px-7 sm:py-8">
+          <CheckoutPanel
+            token={token}
+            current={current}
+            onPreviewPlanChange={previewPlanChange}
+            onApplyPlanChange={applyPlanChange}
+            initialPlan={parseCheckoutPlan(params.get('plan'))}
+            initialCadence={parseCheckoutCadence(params.get('cadence'))}
+          />
+        </section>
       )}
     </div>
   )
