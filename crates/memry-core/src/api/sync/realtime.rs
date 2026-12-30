@@ -48,6 +48,9 @@ impl HintSink for Forward {
 #[derive(uniffi::Object)]
 pub struct VaultRealtime {
     client: RealtimeClient,
+    db: crate::storage::Db,
+    session: Arc<crate::api::auth::AuthSession>,
+    vault_id: String,
     tokens: Arc<dyn TokenProvider>,
     listener: Arc<dyn RealtimeListener>,
     stop: StopSignal,
@@ -74,6 +77,9 @@ impl VaultSync {
             listener,
             stop: StopSignal::default(),
             latch: Arc::clone(&self.realtime_latch),
+            db: self.db.clone(),
+            session: self.session.clone(),
+            vault_id: self.vault_id.clone(),
         })
     }
 }
@@ -93,6 +99,12 @@ impl VaultRealtime {
     /// One run per object: a stopped object stays stopped, so mint a new one
     /// on the next foreground.
     pub async fn run(&self) -> bool {
+        if let Err(error) =
+            crate::sync::account_binding::authorize(&self.db, &self.session, &self.vault_id)
+        {
+            eprintln!("memry-core: realtime held: {error}");
+            return false;
+        }
         let listener = Arc::clone(&self.listener);
         let on_connected = move || listener.changes_available();
         socket_run::run(

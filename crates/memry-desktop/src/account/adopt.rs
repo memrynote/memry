@@ -19,6 +19,14 @@ impl AccountService {
         let Some(epoch) = self.signed_in_epoch() else {
             return Ok(None);
         };
+        if open
+            .vault
+            .sync_eligibility(self.session.clone())
+            .map_err(|error| AccountError::VaultChoice(error.to_string()))?
+            != memry_core::sync::account_binding::VaultEligibility::LegacyCloud
+        {
+            return Ok(None);
+        }
         let vault = open.vault.clone();
         let path = open.path.clone();
         let (bound, has_content) = tokio::task::spawn_blocking(move || {

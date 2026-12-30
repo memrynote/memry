@@ -64,7 +64,6 @@ use crate::crypto::keys;
 use crate::domain::task_activity::superseded::SupersededObserver;
 use crate::domain::unclocked_seed::UnclockedSeed;
 use crate::protocol::account::{AccountSealer, DeviceSigner, device_directory};
-use crate::protocol::auth::TokenManager;
 use crate::protocol::http::{HttpClient, TokenProvider};
 use crate::seams::reachability::{Reachability, ReachabilityObserver};
 use crate::seams::transport::Transport;
@@ -148,8 +147,7 @@ pub struct SyncDriver {
     first: FirstSyncParts,
     db: Db,
     http: Arc<HttpClient>,
-    /// The session's tokens, for the realtime socket's handshake.
-    tokens: Arc<TokenManager>,
+    session: Arc<AuthSession>,
     server_vault: String,
     cipher: Arc<DirectoryCipher>,
     /// The `tasks` progress, the seed registered after every other.
@@ -181,17 +179,14 @@ impl SyncDriver {
             observers: listeners,
             spill_dir,
         } = parts;
-        let server_vault = db
-            .call(|conn| super::server_vault::bound(conn))
-            .await?
-            .ok_or_else(|| StorageError::Failed {
-                what: "this vault is bound to no server vault; bind it before syncing".into(),
-            })?;
+        let server_vault = super::account_binding::authorized_vault(&db, &session)?;
         let pause = PauseSwitch::default();
-        let http = Arc::new(pause.client(
+        let mut client = pause.client(
             &session.http(),
             Arc::clone(&session.tokens) as Arc<dyn TokenProvider>,
-        ));
+        );
+        client.private_wire = session.http().private_wire;
+        let http = Arc::new(client);
         let master_key = Zeroizing::new(session.master_key()?.ok_or(SyncError::Locked)?);
         let vault_key = Zeroizing::new(keys::derive_vault_key(&master_key)?.to_vec());
         let directory = device_directory(&http).await?;
@@ -337,7 +332,7 @@ impl SyncDriver {
             },
             db,
             http,
-            tokens: Arc::clone(&session.tokens),
+            session,
             server_vault: server_vault.clone(),
             cipher,
             tasks,
@@ -352,9 +347,22 @@ impl SyncDriver {
         Ok(driver)
     }
 
+    fn may_schedule(&self) -> bool {
+        if self.is_paused() {
+            return false;
+        }
+        if let Err(error) =
+            super::account_binding::authorize(&self.db, &self.session, &self.server_vault)
+        {
+            eprintln!("memry-core: vault sync held: {error}");
+            return false;
+        }
+        true
+    }
+
     /// One pass ([`SyncEngine::run_pass`]); `None` while paused.
     pub async fn run_pass(&self, trigger: PassTrigger) -> Option<PassReport> {
-        if self.is_paused() {
+        if !self.may_schedule() {
             return None;
         }
         // A body flush is the push alone: no pull, no body pull, no repair, no history row.
@@ -377,7 +385,7 @@ impl SyncDriver {
     /// A socket hint ([`SyncEngine::wake`]); `None` while paused or dropped. A pass that ran pulls
     /// the bodies owed, as [`Self::run_pass`] does: a note a frame applied owes its body.
     pub async fn wake(&self, cursor: Option<i64>) -> Option<PassReport> {
-        if self.is_paused() {
+        if !self.may_schedule() {
             return None;
         }
         self.settle_misses().await;
@@ -413,22 +421,26 @@ impl SyncDriver {
         if self.is_paused() {
             return Ok(None);
         }
+        super::account_binding::authorize(&self.db, &self.session, &self.server_vault)?;
         let phases = Arc::new(Phases(progress));
         self.settle_misses().await;
         let first_sync = {
             let _gate = self.engine.hold_gate().await;
             self.first.bootstrap.prepare_for_resume();
-            FirstSync::new(
+            let mut run = FirstSync::new(
                 Arc::clone(&self.first.pull),
                 Arc::clone(&self.first.bodies),
                 self.db.clone(),
-            )
-            .with_bootstrap(Arc::clone(&self.first.bootstrap))
-            .with_packs(Arc::clone(&self.first.packs))
-            .with_limits(self.first.limits)
-            .with_progress(Arc::clone(&phases) as Arc<dyn ProgressSink>)
-            .run(super::pull::now_ms())
-            .await?
+            );
+            if !self.http.private_wire {
+                run = run
+                    .with_bootstrap(Arc::clone(&self.first.bootstrap))
+                    .with_packs(Arc::clone(&self.first.packs));
+            }
+            run.with_limits(self.first.limits)
+                .with_progress(Arc::clone(&phases) as Arc<dyn ProgressSink>)
+                .run(super::pull::now_ms())
+                .await?
         };
         self.tasks.arm(Some(Arc::clone(&phases)));
         let mut passes = Vec::new();
@@ -539,7 +551,7 @@ impl SyncDriver {
 
     /// The session's tokens, which the realtime socket refreshes through.
     pub fn token_provider(&self) -> Arc<dyn TokenProvider> {
-        Arc::clone(&self.tokens) as Arc<dyn TokenProvider>
+        Arc::clone(&self.session.tokens) as Arc<dyn TokenProvider>
     }
 
     /// Re-pulls, under the pass gate and over the directory `open` just

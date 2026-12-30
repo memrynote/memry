@@ -14990,6 +14990,24 @@ public protocol VaultProtocol: AnyObject, Sendable {
      */
     func tasks(store: SecureStore) throws  -> Tasks
     
+    /**
+     * The existing mobile Cloud adoption and merge flows must not move, forget or register
+     * a private folder, even when its outbox is empty.
+     */
+    func cloudAdoptionIsEmpty(session: AuthSession) throws  -> Bool
+    
+    /**
+     * Call only on an affirmative choice. Retrying a failed registration cannot change the target.
+     */
+    func confirmPrivateSync(session: AuthSession, name: String) async throws 
+    
+    /**
+     * After re-enrollment and unlock, restart a restored generation from the beginning.
+     */
+    func reconcileRestoredServer(session: AuthSession) async throws 
+    
+    func syncEligibility(session: AuthSession) throws  -> VaultEligibility
+    
 }
 /**
  * One vault's local database, opened.
@@ -15073,6 +15091,20 @@ public static func `open`(vaultId: String, directory: String)throws  -> Vault  {
     uniffi_memry_core_fn_constructor_vault_open(
         FfiConverterString.lower(vaultId),
         FfiConverterString.lower(directory),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Only creation can establish local provenance. Opening or upgrading an existing folder never does.
+     */
+public static func createLocal(vaultId: String, directory: String, deviceId: String)throws  -> Vault  {
+    return try  FfiConverterTypeVault_lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_constructor_vault_create_local(
+        FfiConverterString.lower(vaultId),
+        FfiConverterString.lower(directory),
+        FfiConverterString.lower(deviceId),uniffiCallStatus
     )
 })
 }
@@ -15305,6 +15337,68 @@ open func tasks(store: SecureStore)throws  -> Tasks  {
     uniffi_memry_core_fn_method_vault_tasks(
             self.uniffiCloneHandle(),
         FfiConverterTypeSecureStore_lower(store),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The existing mobile Cloud adoption and merge flows must not move, forget or register
+     * a private folder, even when its outbox is empty.
+     */
+open func cloudAdoptionIsEmpty(session: AuthSession)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_vault_cloud_adoption_is_empty(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeAuthSession_lower(session),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Call only on an affirmative choice. Retrying a failed registration cannot change the target.
+     */
+open func confirmPrivateSync(session: AuthSession, name: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_vault_confirm_private_sync(
+                        self.uniffiCloneHandle(),FfiConverterTypeAuthSession_lower(session),FfiConverterString.lower(name)
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_void,
+            completeFunc: ffi_memry_core_rust_future_complete_void,
+            freeFunc: ffi_memry_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeSyncError_lift
+        )
+}
+    
+    /**
+     * After re-enrollment and unlock, restart a restored generation from the beginning.
+     */
+open func reconcileRestoredServer(session: AuthSession)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_vault_reconcile_restored_server(
+                        self.uniffiCloneHandle(),FfiConverterTypeAuthSession_lower(session)
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_void,
+            completeFunc: ffi_memry_core_rust_future_complete_void,
+            freeFunc: ffi_memry_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeSyncError_lift
+        )
+}
+    
+open func syncEligibility(session: AuthSession)throws  -> VaultEligibility  {
+    return try  FfiConverterTypeVaultEligibility_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_vault_sync_eligibility(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeAuthSession_lower(session),uniffiCallStatus
     )
 })
 }
@@ -40920,6 +41014,103 @@ public func FfiConverterTypeUnopenedCause_lower(_ value: UnopenedCause) -> RustB
 }
 
 
+
+
+public enum VaultEligibility: Equatable, Hashable {
+    
+    /**
+     * No private provenance. Only the legacy Cloud adoption flow may proceed.
+     */
+    case legacyCloud
+    case needsConsent
+    case current
+    case foreign
+    case uncertain
+    case reconciliationRequired
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension VaultEligibility: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVaultEligibility: FfiConverterRustBuffer {
+    typealias SwiftType = VaultEligibility
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VaultEligibility {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .legacyCloud
+        
+        case 2: return .needsConsent
+        
+        case 3: return .current
+        
+        case 4: return .foreign
+        
+        case 5: return .uncertain
+        
+        case 6: return .reconciliationRequired
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: VaultEligibility, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .legacyCloud:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .needsConsent:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .current:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .foreign:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .uncertain:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .reconciliationRequired:
+            writeInt(&buf, Int32(6))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultEligibility_lift(_ buf: RustBuffer) throws -> VaultEligibility {
+    return try FfiConverterTypeVaultEligibility.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultEligibility_lower(_ value: VaultEligibility) -> RustBuffer {
+    return FfiConverterTypeVaultEligibility.lower(value)
+}
+
+
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -46842,6 +47033,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_vault_tasks() != 49091) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_vault_cloud_adoption_is_empty() != 15736) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_vault_confirm_private_sync() != 48330) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_vault_reconcile_restored_server() != 35321) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_vault_sync_eligibility() != 40454) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_backgroundexec_schedule_refresh() != 7923) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -46978,6 +47181,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_constructor_vault_open() != 12310) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_constructor_vault_create_local() != 9669) {
         return InitializationResult.apiChecksumMismatch
     }
 

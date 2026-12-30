@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use memry_core::api::crypto::{decrypt_vault_icon, decrypt_vault_name, encrypt_vault_icon};
 use memry_core::protocol::account::{VaultDirectoryRow, VaultSummary};
 use memry_core::seams::secure_store::SecureStoreKey;
+use memry_core::sync::account_binding;
 use serde_json::{Map, Value, json};
 use zeroize::Zeroizing;
 
@@ -138,6 +139,24 @@ impl AccountService {
                 .is_some_and(|b| b.mode == "sync" && b.user_id == user_id)
             {
                 continue;
+            }
+            let db = Path::new(&local.path).join(".memry/core/data.db");
+            match account_binding::matches_cloud_mirror(&db, &user_id, uuid) {
+                Ok(true) => (),
+                Ok(false) => {
+                    tracing::warn!(
+                        scope = "VaultDirectory",
+                        "registry and folder bindings disagree"
+                    );
+                    continue;
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        scope = "VaultDirectory",
+                        "cannot verify folder binding: {error}"
+                    );
+                    continue;
+                }
             }
             let remote_name = remote
                 .iter()

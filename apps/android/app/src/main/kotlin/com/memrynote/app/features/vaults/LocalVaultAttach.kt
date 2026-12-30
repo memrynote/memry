@@ -35,9 +35,7 @@ class LocalVaultContent(
     suspend fun isEmpty(vaultId: String): Boolean = files.openingVault(vaultId) { directory ->
         executor.run {
             Vault.open(vaultId = vaultId, directory = directory.path).use { vault ->
-                vault.sync(session = session).use { sync ->
-                    sync.pendingChanges() == 0u
-                }
+                vault.cloudAdoptionIsEmpty(session = session)
             }
         }
     }
@@ -60,14 +58,14 @@ class LocalVaultAttach(
         return if (id == null || store.isAttached) {
             LocalVaultAttachOutcome.None
         } else {
-            val emptyOutcome = if (accountVaults.any { it.id != id }) checkEmpty(id) else null
+            val emptyOutcome = checkEmpty(id, accountVaults.any { it.id != id })
             emptyOutcome ?: registerLocal(id)
         }
     }
 
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun checkEmpty(id: String): LocalVaultAttachOutcome? = try {
-        if (isEmpty(id)) {
+    private suspend fun checkEmpty(id: String, hasOtherVault: Boolean): LocalVaultAttachOutcome? = try {
+        if (isEmpty(id) && hasOtherVault) {
             store.forget()
             log.notice("the empty local vault was dropped: the account already has vaults")
             LocalVaultAttachOutcome.Dropped

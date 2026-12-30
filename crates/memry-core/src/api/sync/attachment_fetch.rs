@@ -193,6 +193,7 @@ impl VaultSync {
         attachment_id: String,
         reachable: Reachable,
     ) -> Result<AttachmentFetchSummary, SyncError> {
+        self.authorize()?;
         self.fetch_with_manifest(attachment_id, reachable, None, &OnceCell::new())
             .await
     }
@@ -210,6 +211,7 @@ impl VaultSync {
         &self,
         reachable: Reachable,
     ) -> Result<AttachmentRedriveSummary, SyncError> {
+        self.authorize()?;
         let missing = self
             .db
             .call(|conn| Ok(attachments::missing_downloads(conn, now_ms())))
@@ -271,6 +273,7 @@ impl VaultSync {
     /// attachments setting. Answers how many it named; one that will not
     /// read is logged and asked again on the next open.
     pub async fn fetch_note_manifests(&self, note_id: String) -> Result<u32, SyncError> {
+        self.authorize()?;
         // A manifest the server answered 404 for (never uploaded, or gone)
         // waits out [`NOT_FOUND_COOLDOWN`] instead of every open.
         let asked_in = self.session.manifest_not_found.generation();

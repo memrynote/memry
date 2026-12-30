@@ -11,6 +11,7 @@ use std::time::Duration;
 use memry_core::api::crypto::{
     decrypt_vault_icon, decrypt_vault_name, encrypt_vault_icon, encrypt_vault_name,
 };
+use memry_core::api::vault::Vault;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::account::vault_directory::{REFRESH_THROTTLE, suggest_vault_folder};
 use memry_desktop::account::{AccountError, AccountService, device};
@@ -87,6 +88,15 @@ impl Fixture {
         }
         if let Some((user, mode)) = binding {
             entry["accountBinding"] = json!({ "userId": user, "mode": mode });
+            if let Some(id) = uuid {
+                let core = path.join(".memry/core");
+                std::fs::create_dir_all(&core).unwrap();
+                let vault = Vault::open(id.into(), core.to_string_lossy().into_owned()).unwrap();
+                vault.bind_server_vault(id).unwrap();
+                vault
+                    .set_account_binding(&entry["accountBinding"].to_string())
+                    .unwrap();
+            }
         }
         self.config
             .update(|c| {
@@ -330,6 +340,13 @@ async fn never_registers_a_vault_this_account_does_not_sync() {
     f.local("Theirs", Some("uuid-theirs"), Some(("user-2", "sync")));
     f.local("Local", Some("uuid-local"), Some(("u", "local")));
     f.local("Legacy", Some("uuid-legacy"), None);
+    let stale = f.local("Stale", Some("uuid-stale"), Some(("u", "sync")));
+    let db = rusqlite::Connection::open(stale.join(".memry/core/data.db")).unwrap();
+    db.execute(
+        "UPDATE meta SET value='not json' WHERE key='sync.account-binding.v1'",
+        [],
+    )
+    .unwrap();
     f.script.answer(200, json!({ "vaults": [] }));
 
     f.refresh().await;

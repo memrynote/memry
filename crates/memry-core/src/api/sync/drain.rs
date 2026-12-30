@@ -56,6 +56,7 @@ impl VaultSync {
         &self,
         progress: Option<Arc<dyn SyncProgressListener>>,
     ) -> Result<BodyDrainSummary, SyncError> {
+        self.authorize()?;
         let gate = pass::pass_gate(&self.vault_id);
         let _held = gate.lock().await;
         let resume_at = *self.drain_resume_at();

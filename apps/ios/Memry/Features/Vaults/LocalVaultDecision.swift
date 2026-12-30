@@ -120,6 +120,8 @@ struct LocalVaultMerge: Sendable {
 
     /// Every handle to both vaults must be released first.
     func run(local: String, into target: VaultSummary) async throws {
+        // Opening the source checks ownership before either directory moves.
+        _ = try await hasPending(local)
         let source = try files.vaultDirectory(local)
         let destination = try files.vaultDirectory(target.id)
         let manager = FileManager.default

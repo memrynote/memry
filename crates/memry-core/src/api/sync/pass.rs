@@ -149,6 +149,7 @@ impl VaultSync {
     /// first and then runs its own pass. It waits for a running
     /// [`VaultSync::first_sync`] the same way.
     pub async fn sync_now(&self) -> Result<SyncPassSummary, SyncError> {
+        self.authorize()?;
         let gate = pass_gate(&self.vault_id);
         let _held = gate.lock().await;
         self.seed_vault_locks().await?;

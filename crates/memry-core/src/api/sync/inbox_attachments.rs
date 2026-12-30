@@ -112,6 +112,7 @@ impl VaultSync {
         filename: String,
         mime_type: String,
     ) -> Result<InboxFileAttachment, SyncError> {
+        self.authorize()?;
         let device_id = self.session.device_id()?;
         let (item, note) = (item_id.clone(), note_id.clone());
         let reused = self
@@ -184,6 +185,7 @@ impl VaultSync {
         uploaded: &mut Vec<String>,
         downloaded: &mut Vec<String>,
     ) -> Result<InboxAttachmentSyncSummary, SyncError> {
+        self.authorize()?;
         let _pass = pass_gate(&self.vault_id).lock_owned().await;
         let mut summary = InboxAttachmentSyncSummary::default();
         if reachable != Reachable::Offline {

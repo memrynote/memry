@@ -2134,6 +2134,14 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_memry_core_checksum_method_vault_tasks(
     ): Int
+    external fun uniffi_memry_core_checksum_method_vault_cloud_adoption_is_empty(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_vault_confirm_private_sync(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_vault_reconcile_restored_server(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_vault_sync_eligibility(
+    ): Int
     external fun uniffi_memry_core_checksum_method_backgroundexec_schedule_refresh(
     ): Int
     external fun uniffi_memry_core_checksum_method_backgroundexec_cancel_refresh(
@@ -2225,6 +2233,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_memry_core_checksum_constructor_semanticsearch_new(
     ): Int
     external fun uniffi_memry_core_checksum_constructor_vault_open(
+    ): Int
+    external fun uniffi_memry_core_checksum_constructor_vault_create_local(
     ): Int
     external fun ffi_memry_core_uniffi_contract_version(
     ): Int
@@ -3231,6 +3241,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_memry_core_fn_constructor_vault_open(`vaultId`: RustBuffer.ByValue,`directory`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): Long
+    external fun uniffi_memry_core_fn_constructor_vault_create_local(`vaultId`: RustBuffer.ByValue,`directory`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    ): Long
     external fun uniffi_memry_core_fn_method_vault_calendar(`ptr`: Long,`store`: Long,uniffi_out_err: UniffiRustCallStatus,
     ): Long
     external fun uniffi_memry_core_fn_method_vault_canvases(`ptr`: Long,`store`: Long,uniffi_out_err: UniffiRustCallStatus,
@@ -3259,6 +3271,14 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_memry_core_fn_method_vault_tasks(`ptr`: Long,`store`: Long,uniffi_out_err: UniffiRustCallStatus,
     ): Long
+    external fun uniffi_memry_core_fn_method_vault_cloud_adoption_is_empty(`ptr`: Long,`session`: Long,uniffi_out_err: UniffiRustCallStatus,
+    ): Byte
+    external fun uniffi_memry_core_fn_method_vault_confirm_private_sync(`ptr`: Long,`session`: Long,`name`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_memry_core_fn_method_vault_reconcile_restored_server(`ptr`: Long,`session`: Long,
+    ): Long
+    external fun uniffi_memry_core_fn_method_vault_sync_eligibility(`ptr`: Long,`session`: Long,uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_clone_backgroundexec(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
     ): Long
     external fun uniffi_memry_core_fn_free_backgroundexec(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
@@ -5067,6 +5087,18 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_memry_core_checksum_method_vault_tasks() and 0xFFFF) != 49091) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_memry_core_checksum_method_vault_cloud_adoption_is_empty() and 0xFFFF) != 15736) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_vault_confirm_private_sync() and 0xFFFF) != 48330) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_vault_reconcile_restored_server() and 0xFFFF) != 35321) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_vault_sync_eligibility() and 0xFFFF) != 40454) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_memry_core_checksum_method_backgroundexec_schedule_refresh() and 0xFFFF) != 7923) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -5203,6 +5235,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_constructor_vault_open() and 0xFFFF) != 12310) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_constructor_vault_create_local() and 0xFFFF) != 9669) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -26243,6 +26278,24 @@ public interface VaultInterface {
      */
     fun `tasks`(`store`: SecureStore): Tasks
 
+    /**
+     * The existing mobile Cloud adoption and merge flows must not move, forget or register
+     * a private folder, even when its outbox is empty.
+     */
+    fun `cloudAdoptionIsEmpty`(`session`: AuthSession): kotlin.Boolean
+
+    /**
+     * Call only on an affirmative choice. Retrying a failed registration cannot change the target.
+     */
+    suspend fun `confirmPrivateSync`(`session`: AuthSession, `name`: kotlin.String)
+
+    /**
+     * After re-enrollment and unlock, restart a restored generation from the beginning.
+     */
+    suspend fun `reconcileRestoredServer`(`session`: AuthSession)
+
+    fun `syncEligibility`(`session`: AuthSession): VaultEligibility
+
     companion object
 }
 
@@ -26652,6 +26705,93 @@ open class Vault: Disposable, AutoCloseable, VaultInterface
 
 
 
+    /**
+     * The existing mobile Cloud adoption and merge flows must not move, forget or register
+     * a private folder, even when its outbox is empty.
+     */
+    @Throws(SyncException::class)override fun `cloudAdoptionIsEmpty`(`session`: AuthSession): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_memry_core_fn_method_vault_cloud_adoption_is_empty(
+        it,
+
+        FfiConverterTypeAuthSession.lower(`session`),_status)
+}
+    }
+    )
+    }
+
+
+
+    /**
+     * Call only on an affirmative choice. Retrying a failed registration cannot change the target.
+     */
+    @Throws(SyncException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `confirmPrivateSync`(`session`: AuthSession, `name`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_vault_confirm_private_sync(
+                uniffiHandle,
+
+        FfiConverterTypeAuthSession.lower(`session`),
+        FfiConverterString.lower(`name`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+
+        // Error FFI converter
+        SyncException.ErrorHandler,
+    )
+    }
+
+
+    /**
+     * After re-enrollment and unlock, restart a restored generation from the beginning.
+     */
+    @Throws(SyncException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `reconcileRestoredServer`(`session`: AuthSession) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_vault_reconcile_restored_server(
+                uniffiHandle,
+
+        FfiConverterTypeAuthSession.lower(`session`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+
+        // Error FFI converter
+        SyncException.ErrorHandler,
+    )
+    }
+
+
+    @Throws(SyncException::class)override fun `syncEligibility`(`session`: AuthSession): VaultEligibility {
+            return FfiConverterTypeVaultEligibility.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_memry_core_fn_method_vault_sync_eligibility(
+        it,
+
+        FfiConverterTypeAuthSession.lower(`session`),_status)
+}
+    }
+    )
+    }
+
+
+
 
 
 
@@ -26683,6 +26823,24 @@ open class Vault: Disposable, AutoCloseable, VaultInterface
 
         FfiConverterString.lower(`vaultId`),
         FfiConverterString.lower(`directory`),_status)
+}
+    )
+    }
+
+
+
+    /**
+     * Only creation can establish local provenance. Opening or upgrading an existing folder never does.
+     */
+    @Throws(StorageException::class) fun `createLocal`(`vaultId`: kotlin.String, `directory`: kotlin.String, `deviceId`: kotlin.String): Vault {
+            return FfiConverterTypeVault.lift(
+    uniffiRustCallWithError(StorageException) { _status ->
+    UniffiLib.uniffi_memry_core_fn_constructor_vault_create_local(
+
+
+        FfiConverterString.lower(`vaultId`),
+        FfiConverterString.lower(`directory`),
+        FfiConverterString.lower(`deviceId`),_status)
 }
     )
     }
@@ -49867,6 +50025,49 @@ public object FfiConverterTypeUnopenedCause: FfiConverterRustBuffer<UnopenedCaus
     override fun allocationSize(value: UnopenedCause) = 4UL
 
     override fun write(value: UnopenedCause, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class VaultEligibility {
+
+    /**
+     * No private provenance. Only the legacy Cloud adoption flow may proceed.
+     */
+    LEGACY_CLOUD,
+    NEEDS_CONSENT,
+    CURRENT,
+    FOREIGN,
+    UNCERTAIN,
+    RECONCILIATION_REQUIRED;
+
+
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVaultEligibility: FfiConverterRustBuffer<VaultEligibility> {
+    override fun read(buf: ByteBuffer) = try {
+
+        VaultEligibility.entries[buf.getInt() - 1]
+
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: VaultEligibility) = 4UL
+
+    override fun write(value: VaultEligibility, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }

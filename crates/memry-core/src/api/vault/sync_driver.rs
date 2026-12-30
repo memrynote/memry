@@ -1,6 +1,5 @@
 //! The desktop sync driver and the server vault binding on [`Vault`] (#3534).
-//! Not part of the FFI surface: the Rust desktop shell is their only caller,
-//! and iOS keeps [`Vault::sync`].
+//! Desktop and mobile check the same folder before opening a sync handle.
 
 use std::sync::Arc;
 
@@ -14,6 +13,74 @@ use crate::sync::driver::{ApplyObserver, DriverConfig, DriverParts, SyncDriver};
 use crate::sync::engine::PassSeed;
 use crate::sync::{account_binding, server_vault};
 
+#[uniffi::export(async_runtime = "tokio")]
+impl Vault {
+    /// Only creation can establish local provenance. Opening or upgrading an existing folder never does.
+    #[uniffi::constructor]
+    pub fn create_local(
+        vault_id: String,
+        directory: String,
+        device_id: String,
+    ) -> Result<Self, StorageError> {
+        std::fs::create_dir(&directory).map_err(|error| StorageError::Failed {
+            what: format!("Cannot create a new local vault: {error}"),
+        })?;
+        let vault = Self::open(vault_id.clone(), directory)?;
+        account_binding::created(&vault.db, vault_id, device_id)?;
+        Ok(vault)
+    }
+
+    pub fn sync_eligibility(
+        &self,
+        session: Arc<AuthSession>,
+    ) -> Result<account_binding::VaultEligibility, SyncError> {
+        let id = self.server_vault_id()?.unwrap_or_else(|| self.id.clone());
+        let target = account_binding::Target::for_session(&session, &id)?;
+        Ok(self
+            .db
+            .call_blocking(|conn| account_binding::decide(conn, &target, &id, &self.db))?)
+    }
+
+    /// The existing mobile Cloud adoption and merge flows must not move, forget or register
+    /// a private folder, even when its outbox is empty.
+    pub fn cloud_adoption_is_empty(&self, session: Arc<AuthSession>) -> Result<bool, SyncError> {
+        if self.sync_eligibility(session)? != account_binding::VaultEligibility::LegacyCloud {
+            return Err(
+                account_binding::refused("This folder cannot join the Cloud account.").into(),
+            );
+        }
+        Ok(self
+            .db
+            .call_blocking(|conn| crate::sync::outbox::depth(conn))?
+            == 0)
+    }
+
+    /// After re-enrollment and unlock, restart a restored generation from the beginning.
+    pub async fn reconcile_restored_server(
+        &self,
+        session: Arc<AuthSession>,
+    ) -> Result<(), SyncError> {
+        #[cfg(feature = "markdown")]
+        let sync = self.sync_with_declaration(session, Declaration::desktop());
+        #[cfg(not(feature = "markdown"))]
+        let sync = self.sync(session);
+        sync.reconcile_restored_server().await
+    }
+
+    /// Call only on an affirmative choice. Retrying a failed registration cannot change the target.
+    pub async fn confirm_private_sync(
+        &self,
+        session: Arc<AuthSession>,
+        name: String,
+    ) -> Result<(), SyncError> {
+        let _gate = crate::api::sync::pass_gate(&self.id).lock_owned().await;
+        account_binding::attach(&self.db, &session, &self.id)?;
+        let key = zeroize::Zeroizing::new(session.master_key()?.ok_or(SyncError::Locked)?);
+        crate::protocol::billing::register_vault(&session.http(), &key, &self.id, &name).await?;
+        Ok(())
+    }
+}
+
 impl Vault {
     /// Binds this vault to the server's vault `id` (decision K1 of #3534): the
     /// one op the sign-in binding calls, and the id every later request and
@@ -23,7 +90,7 @@ impl Vault {
     pub fn bind_server_vault(&self, id: &str) -> Result<(), StorageError> {
         let id = id.to_owned();
         self.db
-            .call_blocking(move |conn| server_vault::bind(conn, &id))
+            .call_blocking(move |conn| account_binding::bind_cloud_id(conn, &id))
     }
 
     /// Makes the records this vault stated its local id in state the bound server id, once
@@ -59,12 +126,7 @@ impl Vault {
         session: Arc<AuthSession>,
         declaration: Declaration,
     ) -> Result<Arc<VaultSync>, SyncError> {
-        let server_vault = self
-            .db
-            .call_blocking(|conn| server_vault::bound(conn))?
-            .ok_or_else(|| StorageError::Failed {
-                what: "this vault is bound to no server vault; bind it before syncing".into(),
-            })?;
+        let server_vault = account_binding::authorized_vault(&self.db, &session)?;
         Ok(Arc::new(VaultSync::over(
             server_vault,
             self.db.clone(),

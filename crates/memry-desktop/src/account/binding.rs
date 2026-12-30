@@ -10,7 +10,7 @@
 use std::path::Path;
 
 use memry_core::api::vault::Vault;
-use serde::{Deserialize, Serialize};
+use memry_core::sync::account_binding::{self, VaultEligibility};
 
 use super::{AccountError, AccountService};
 use crate::registry::VaultRegistry;
@@ -18,22 +18,7 @@ use crate::registry::vaults::AccountBinding;
 use crate::session::OpenVault;
 use crate::sync::gate::VaultBinding;
 
-/// The stored binding (`VaultAccountBinding`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StoredBinding {
-    pub user_id: String,
-    pub mode: BindingMode,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum BindingMode {
-    /// Syncs with `user_id`.
-    Sync,
-    /// `user_id` chose to keep it on this device.
-    Local,
-}
+pub use memry_core::sync::account_binding::{BindingMode, StoredBinding};
 
 /// `VaultBindingState` (`ipc-sync-ops.ts:114`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -167,13 +152,11 @@ pub fn is_choice_allowed(state: &BindingState, choice: BindingChoice) -> bool {
     }
 }
 
-/// The stored binding, `None` for none or for JSON an older or newer build wrote that does not
-/// parse (`readVaultAccountBinding`).
 pub fn read_binding(vault: &Vault) -> Result<Option<StoredBinding>, AccountError> {
-    let json = vault.account_binding().map_err(storage)?;
-    Ok(json
-        .and_then(|json| serde_json::from_str::<StoredBinding>(&json).ok())
-        .filter(|b| !b.user_id.is_empty()))
+    vault
+        .db_handle()
+        .call_blocking(|conn| account_binding::stored(conn))
+        .map_err(storage)
 }
 
 /// Writes the binding into the vault and mirrors it onto the registry entry
@@ -277,7 +260,60 @@ impl AccountService {
             return Ok(Applied::Held(BindingState::Unknown));
         };
         let binding = read_binding(&open.vault)?;
-        let server_vault_bound = open.vault.server_vault_id().map_err(storage)?.is_some();
+        let server_id = open.vault.server_vault_id().map_err(storage)?;
+        let server_vault_bound = server_id.is_some();
+        let path = open.path.to_string_lossy();
+        let entry = registry.get(&path);
+        if let Some(mirror) = entry.as_ref().and_then(|e| e.account_binding.as_ref())
+            && !binding.as_ref().is_some_and(|b| {
+                b.user_id == mirror.user_id
+                    && mirror.mode
+                        == match b.mode {
+                            BindingMode::Sync => "sync",
+                            BindingMode::Local => "local",
+                        }
+            })
+        {
+            return Ok(Applied::Held(BindingState::Foreign));
+        }
+        if let Some((mirrored, actual)) = entry
+            .as_ref()
+            .and_then(|e| e.vault_uuid.as_ref())
+            .zip(server_id.as_ref())
+            && mirrored != actual
+        {
+            return Ok(Applied::Held(BindingState::Foreign));
+        }
+        match open
+            .vault
+            .sync_eligibility(self.session.clone())
+            .map_err(|error| AccountError::VaultChoice(error.to_string()))?
+        {
+            VaultEligibility::Current => {
+                let (Some(binding), Some(id), Some(_)) = (&binding, server_id.as_deref(), entry)
+                else {
+                    return Ok(Applied::Held(BindingState::Unknown));
+                };
+                let guard = AccountBinding {
+                    user_id: binding.user_id.clone(),
+                    mode: "sync".into(),
+                };
+                registry
+                    .set_account_binding(&path, &guard, Some(id))
+                    .map_err(|error| AccountError::VaultChoice(error.to_string()))?;
+                return Ok(Applied::Start);
+            }
+            VaultEligibility::Foreign => return Ok(Applied::Held(BindingState::Foreign)),
+            VaultEligibility::Uncertain
+                if binding
+                    .as_ref()
+                    .is_some_and(|b| b.mode == BindingMode::Local && b.user_id == user_id) =>
+            {
+                return Ok(Applied::Held(BindingState::LocalOnly));
+            }
+            VaultEligibility::LegacyCloud => (),
+            _ => return Ok(Applied::Held(BindingState::Unknown)),
+        }
         let settled = binding.as_ref().is_some_and(|b| {
             b.user_id == user_id && (b.mode == BindingMode::Local || server_vault_bound)
         });

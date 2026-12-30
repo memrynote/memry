@@ -435,13 +435,29 @@ impl Reachability for Offline {
     fn observe(&self, _observer: Arc<dyn ReachabilityObserver>) {}
 }
 
+fn unbound() -> Signed {
+    let s = signed_in();
+    s.open
+        .vault
+        .db_handle()
+        .call_blocking(|conn| {
+            conn.execute_batch(
+                "DELETE FROM meta WHERE key='sync.account-binding.v1';
+                            DELETE FROM sync_history; DELETE FROM outbox;",
+            )
+            .unwrap();
+            Ok(())
+        })
+        .unwrap();
+    s
+}
+
 /// `BINDING_RETRY_MS`: a vault list that cannot be read holds the vault as `Unknown`, which
 /// reports nothing, and the check runs again a minute later; its answer is reported once and
 /// never asked again.
 #[tokio::test(start_paused = true)]
 async fn an_unknown_binding_is_checked_again_after_a_minute_and_reported_once() {
-    let s = signed_in();
-    s.open.vault.set_account_binding("not json").unwrap();
+    let s = unbound();
     std::fs::write(s.open.path.join("note.md"), "# mine\n").unwrap();
     // A list it cannot read (a 5xx is retried inside the client first).
     s.script.answer(200, json!({ "vaults": "none" }));
@@ -570,8 +586,7 @@ async fn a_vault_bound_to_another_account_is_held_foreign_without_asking_the_ser
 /// actor, which names no session: signing in later still offers the normal choice.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_fired_reminder_does_not_make_an_unbound_vault_foreign() {
-    let s = signed_in();
-    s.open.vault.set_account_binding("not json").unwrap();
+    let s = unbound();
     let payload = json!({
         "targetType": "journal",
         "targetId": "2026-03-20",
@@ -623,8 +638,7 @@ async fn a_fired_reminder_does_not_make_an_unbound_vault_foreign() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_empty_unbound_vault_binds_to_its_own_id_and_mirrors_the_registry() {
-    let s = signed_in();
-    s.open.vault.set_account_binding("not json").unwrap();
+    let s = unbound();
     let registry = VaultRegistry::new(s.config.clone());
 
     let applied = s

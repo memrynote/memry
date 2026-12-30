@@ -111,6 +111,32 @@ fn attachment_route(method: &str, path: &str) -> bool {
     }
 }
 
+fn sync_route(method: &str, path: &str) -> bool {
+    match (method, path) {
+        (
+            "POST",
+            "sync/push"
+            | "sync/pull"
+            | "sync/crdt/snapshot"
+            | "sync/crdt/updates"
+            | "sync/crdt/updates/batch"
+            | "sync/crdt/updates/push-batch"
+            | "sync/crdt/snapshots/batch"
+            | "sync/crdt/snapshot/batch",
+        ) => true,
+        ("GET", path) => {
+            let route = path.split_once('?').map_or(path, |(route, _)| route);
+            matches!(
+                route,
+                "sync/changes" | "sync/manifest" | "sync/crdt/manifest" | "sync/crdt/updates"
+            ) || route
+                .strip_prefix("sync/crdt/snapshot/")
+                .is_some_and(|id| segment(id).is_ok())
+        }
+        _ => false,
+    }
+}
+
 impl PrivateTransport {
     async fn verify(&self) -> Result<(), ConnectionError> {
         self.scope.check_current()?;
@@ -134,7 +160,7 @@ impl PrivateTransport {
             .and_then(|p| p.strip_prefix("sync/attachments/"))
             .is_some_and(|route| attachment_route(&request.method, route));
         let allowed = match (request.method.as_str(), path) {
-            _ if attachment => {
+            _ if attachment || path.is_some_and(|route| sync_route(&request.method, route)) => {
                 authenticated
                     && request
                         .headers
@@ -148,6 +174,7 @@ impl PrivateTransport {
                 "POST",
                 Some(
                     "auth/devices"
+                    | "sync/vaults"
                     | "auth/setup"
                     | "auth/linking/initiate"
                     | "auth/linking/approve"

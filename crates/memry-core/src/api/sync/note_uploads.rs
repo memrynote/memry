@@ -149,6 +149,7 @@ impl VaultSync {
     /// told ([`Self::remember_told`]), and its later upload is news too, so
     /// the shell can take back what it showed.
     pub async fn upload_queued_attachments(&self) -> Result<QueuedUploadSummary, SyncError> {
+        self.authorize()?;
         {
             let _gate = upload_gate(&self.vault_id).lock_owned().await;
             // Pending private rows reconcile their own chunks under this gate.
