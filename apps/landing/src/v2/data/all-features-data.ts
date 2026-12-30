@@ -1,10 +1,14 @@
 import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
+import { IMPORT_FEATURES } from './import-features'
 import {
+  CONNECT_A_CLOUD_AI_PROVIDER_GUIDE,
   DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
   NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
-  SEARCH_BY_MEANING_GUIDE
+  RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE,
+  SEARCH_BY_MEANING_GUIDE,
+  USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE
 } from './search-guides'
 import {
   BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
@@ -160,7 +164,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description:
       'Run Claude Code, Codex, Antigravity or a local model against your vault with approval-gated edits.',
     pillar: 'agent',
-    tag: 'Approval-gated'
+    tag: 'Approval-gated',
+    guide: '/features/start-an-agent-chat'
   },
   {
     id: 'aliases',
@@ -263,6 +268,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   calendarGuides.CONNECT_A_CALDAV_ACCOUNT_GUIDE,
+  CONNECT_A_CLOUD_AI_PROVIDER_GUIDE,
   canvasGuides.CONNECT_CARDS_ON_A_CANVAS_GUIDE,
   calendarGuides.CREATE_A_CALENDAR_EVENT_GUIDE,
   {
@@ -446,30 +452,16 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // I
-  {
-    id: 'import-from-google-keep',
-    title: 'Import from Google Keep',
-    description:
-      'Import a local Google Takeout ZIP or Keep JSON files, then check your labels, checklists, and attachments on desktop.',
-    pillar: 'privacy',
-    guide: '/features/import-from-google-keep'
-  },
-  {
-    id: 'importers',
-    title: 'Importers',
-    description:
-      'Bring vaults from Notion, Obsidian, Apple Notes, Evernote, Bear, Roam, Todoist and TickTick with folders and dates intact.',
-    pillar: 'privacy',
-    tag: '17 formats'
-  },
+  ...IMPORT_FEATURES,
   inboxFeatures.INBOX_TRIAGE,
   {
     id: 'inline-ai-menu',
     title: 'Inline AI menu',
     description:
-      'Optional writing assistant inside the editor using Ollama, Anthropic or OpenAI — off until you enable it.',
+      'Edit selected text with AI in a desktop note. Use Fix Grammar or Improve Writing and review the suggestion before keeping it.',
     pillar: 'agent',
-    tag: 'Opt-in'
+    tag: 'Opt-in',
+    guide: '/features/edit-selected-text-with-ai'
   },
   {
     id: 'insert-blocks-with-slash-commands',
@@ -544,9 +536,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'localhost-mcp-server',
     title: 'Localhost MCP server',
     description:
-      'Let Cursor, Claude Desktop or Zed read your vault over Model Context Protocol while edits stay gated.',
+      'Connect an external client over MCP for read-only access to notes in your desktop vault.',
     pillar: 'agent',
-    tag: 'Read-only'
+    tag: 'Read-only',
+    guide: '/features/connect-an-external-client-over-mcp'
   },
 
   // M
@@ -688,6 +681,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'journal',
     guide: '/features/revisit-entries-from-previous-years'
   },
+  RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE,
 
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,
@@ -707,9 +701,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'semantic-connections',
     title: 'Semantic connections',
     description:
-      'Local embeddings surface past notes and journal entries related to what you’re writing now.',
+      'Discover related notes on desktop from the local similarity index, even when no link connects them.',
     pillar: 'agent',
-    tag: 'On-device'
+    tag: 'On-device',
+    guide: '/features/discover-related-notes'
   },
   SET_A_DEFAULT_TEMPLATE_FOR_A_FOLDER_GUIDE,
   taskGuides.SET_A_REMINDER_ON_A_NOTE_GUIDE,
@@ -741,6 +736,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   // U
   taskGuides.UPDATE_MULTIPLE_TASKS_AT_ONCE_GUIDE,
   USE_A_CUSTOM_ICON_GUIDE,
+  USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE,
   canvasGuides.USE_THE_SHAPE_LIBRARY_GUIDE,
   USE_VARIABLES_IN_TEMPLATES_GUIDE,
 
