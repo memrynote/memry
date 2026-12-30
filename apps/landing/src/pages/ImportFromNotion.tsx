@@ -22,8 +22,7 @@ const sections = [
           If you don’t have the ZIP yet, choose <strong>Export</strong> on the Notion page or
           workspace you want to move. Set <strong>Export format</strong> to <strong>HTML</strong>,
           set <strong>Include content</strong> to <strong>Everything</strong>, and turn on{' '}
-          <strong>Include subpages</strong>. Keep the downloaded ZIP intact, even if it contains
-          part ZIPs.
+          <strong>Include subpages</strong>.
         </p>
       </>
     )
@@ -40,8 +39,9 @@ const sections = [
           </li>
           <li>
             In <strong>Import from Notion</strong>, click <strong>Choose file…</strong> and select
-            your HTML ZIP. If you already extracted the outer ZIP, you can select multiple part
-            ZIPs.
+            your HTML ZIP. MemryNote can read the part ZIPs inside a multipart export. To select the
+            parts directly, extract only the outer ZIP. Leave the part ZIPs compressed, then select
+            them all together in <strong>Choose file…</strong>.
           </li>
           <li>
             Click <strong>Start import</strong>. When you see <strong>Import complete</strong>,

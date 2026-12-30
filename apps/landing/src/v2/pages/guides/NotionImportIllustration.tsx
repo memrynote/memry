@@ -1,12 +1,6 @@
-import { Archive, FileText, Image } from 'lucide-react'
+import { Archive } from 'lucide-react'
 
-const archiveFiles = [
-  { name: 'Maya-Harbor-HTML-fixture.zip', icon: Archive },
-  { name: 'Harbor Beta.html', icon: FileText },
-  { name: 'Receipt copy.html', icon: FileText },
-  { name: 'Payment states.html', icon: FileText },
-  { name: 'counter-slip.png', icon: Image }
-]
+const archiveFiles = ['Maya-Harbor-HTML.zip', 'Harbor-Beta-Part-1.zip', 'Harbor-Beta-Part-2.zip']
 
 export function NotionImportIllustration({ frame }: { frame: 'archive' | 'destination' }) {
   const archive = frame === 'archive'
@@ -17,18 +11,18 @@ export function NotionImportIllustration({ frame }: { frame: 'archive' | 'destin
         <span>{archive ? 'Before import' : 'Expected destinations'}</span>
         <span className="sr-only">
           {archive
-            ? 'The synthetic Harbor Beta HTML ZIP contains a parent page, two subpages, and a PNG. The Import from Notion dialog shows Choose file… and Start import.'
+            ? 'The synthetic Harbor Beta HTML export contains two part ZIPs. In this illustration only the outer ZIP was extracted, and both part ZIPs are selected together in Import from Notion.'
             : 'Receipt copy is expected under Notion/Harbor Beta. A link to the exported Payment states page becomes a wikilink, and the counter-slip PNG becomes a copied attachment. No import was run.'}
         </span>
       </figcaption>
       {archive ? (
         <div className="notion-import-archive" aria-hidden="true">
           <div className="notion-import-files">
-            <strong>Notion HTML export</strong>
+            <strong>Extract the outer ZIP only</strong>
             <ul>
-              {archiveFiles.map(({ name, icon: Icon }) => (
+              {archiveFiles.map((name) => (
                 <li key={name}>
-                  <Icon size={15} /> <code>{name}</code>
+                  <Archive size={15} /> <code>{name}</code>
                 </li>
               ))}
             </ul>
@@ -39,7 +33,7 @@ export function NotionImportIllustration({ frame }: { frame: 'archive' | 'destin
               <strong>Import from Notion</strong>
               <div className="notion-import-selection">
                 <span className="notion-import-control">Choose file…</span>
-                <span>1 file selected</span>
+                <span>2 files selected</span>
               </div>
               <div className="notion-import-footer">
                 <span className="notion-import-control">Start import</span>
