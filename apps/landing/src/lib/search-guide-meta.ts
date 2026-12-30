@@ -1,4 +1,10 @@
 export const searchGuideMeta = {
+  connectACloudAiProvider: {
+    title: 'Connect a cloud AI provider — memrynote desktop guide',
+    description:
+      'Set up OpenAI, Anthropic, or Google Gemini for inline editing on desktop and see what the Test button checks.',
+    path: '/features/connect-a-cloud-ai-provider'
+  },
   downloadAdditionalOcrLanguages: {
     title: 'Download additional OCR languages — memrynote desktop guide',
     description:
@@ -52,5 +58,11 @@ export const searchGuideMeta = {
     description:
       'Connect a trusted client on the same computer to read notes from your open MemryNote desktop vault over MCP.',
     path: '/features/connect-an-external-client-over-mcp'
+  },
+  editSelectedTextWithAi: {
+    title: 'Edit selected text with AI — memrynote desktop guide',
+    description:
+      'Select a passage in a desktop note, use Fix Grammar or Improve Writing, and review the proposed edit before keeping it.',
+    path: '/features/edit-selected-text-with-ai'
   }
 }
