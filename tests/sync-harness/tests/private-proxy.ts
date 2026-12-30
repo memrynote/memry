@@ -17,6 +17,9 @@ import { host, listen, installation, start, type Installation } from './standalo
 export async function privateProxy(root: string, resources: AsyncDisposableStack) {
   let port = 0
   let drop: string | undefined
+  let hold: { path: string; arrived: () => void; resume: Promise<void> } | undefined
+  type Tunnel = { resume: () => void; drop: () => void }
+  let pauseNext: ((tunnel: Tunnel) => void) | undefined
   const key = join(root, 'key.pem')
   const certPath = join(root, 'cert.pem')
   await promisify(execFile)(
@@ -53,18 +56,72 @@ export async function privateProxy(root: string, resources: AsyncDisposableStack
           res.destroy()
           return
         }
-        res.writeHead(response.statusCode ?? 502, response.headers)
-        response.pipe(res)
+        const forward = () => {
+          res.writeHead(response.statusCode ?? 502, response.headers)
+          response.pipe(res)
+        }
+        if (hold && req.url === hold.path) {
+          hold.arrived()
+          void hold.resume.then(forward)
+          hold = undefined
+        } else forward()
       }
     )
     upstream.on('error', () => res.destroy())
     req.pipe(upstream)
+  })
+  let blocked = false
+  proxy.on('upgrade', (req, client, head) => {
+    client.on('error', () => client.destroy())
+    if (blocked) {
+      client.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n')
+      return
+    }
+    const upstream = request({ host, port, path: req.url, headers: req.headers })
+    upstream.once('response', (res) => {
+      res.resume()
+      client.end(`HTTP/1.1 ${res.statusCode} ${res.statusMessage}\r\nConnection: close\r\n\r\n`)
+    })
+    upstream.once('error', () => client.destroy())
+    upstream.once('upgrade', (res, server, rest) => {
+      server.on('error', () => client.destroy())
+      client.once('close', () => server.destroy())
+      server.once('close', () => client.end())
+      client.write('HTTP/1.1 101 Switching Protocols\r\n')
+      for (let i = 0; i < res.rawHeaders.length; i += 2) {
+        client.write(`${res.rawHeaders[i]}: ${res.rawHeaders[i + 1]}\r\n`)
+      }
+      client.write('\r\n')
+      if (rest.length) client.write(rest)
+      if (head.length) server.write(head)
+      client.pipe(server)
+      if (pauseNext) {
+        pauseNext({ resume: () => server.pipe(client), drop: () => server.destroy() })
+        pauseNext = undefined
+      } else server.pipe(client)
+    })
+    upstream.end()
   })
   const previous = getCACertificates()
   resources.defer(() => setDefaultCACertificates(previous))
   setDefaultCACertificates([...previous, cert])
   return {
     origin,
+    pauseNextSocket() {
+      return new Promise<Tunnel>((resolve) => {
+        pauseNext = resolve
+      })
+    },
+    holdNextReply(path: string) {
+      const arrived = Promise.withResolvers<void>()
+      const resume = Promise.withResolvers<void>()
+      resources.defer(resume.resolve)
+      hold = { path, arrived: arrived.resolve, resume: resume.promise }
+      return { arrived: arrived.promise, resume: resume.resolve }
+    },
+    blockUpgrades(value: boolean) {
+      blocked = value
+    },
     loseNextExchange(path = '/auth/operator') {
       drop = path
     },

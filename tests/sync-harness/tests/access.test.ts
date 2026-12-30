@@ -290,7 +290,6 @@ it('reads private access over HTTPS, gates sync on key confirmation and charges 
   expect((await send('GET', '/devices')).status).toBe(200)
   expect((await send(...bootstrap)).status).toBe(404)
   expect((await send('GET', '/sync/blob/other')).status).toBe(404)
-  expect(await upgrade(`http://127.0.0.1:${port}`, accessToken)).toBe(404)
   const db = standaloneDatabase(DB)
   const limit = 500 * 1024 * 1024
   await assertFileSizeAllowed(db, userId, limit)
@@ -299,6 +298,11 @@ it('reads private access over HTTPS, gates sync on key confirmation and charges 
     code: 'STORAGE_FILE_TOO_LARGE'
   })
   expect(await send('GET', '/sync/vaults')).toEqual({ status: 200, data: { vaults: [] } })
+  expect(await upgrade(`http://127.0.0.1:${port}`, accessToken)).toBe(101)
+  expect(await send('GET', '/sync/vaults')).toMatchObject({
+    status: 200,
+    data: { vaults: [{ vaultUuid: vault.vaultUuid, itemCount: 0 }] }
+  })
   for (const [method, path, body] of shared)
     expect((await send(method, path, body)).status, path).toBe(200)
   expect(await send(...attachments[0])).toMatchObject({

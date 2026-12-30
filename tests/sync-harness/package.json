@@ -20,12 +20,14 @@
     "libsodium-wrappers-sumo": "^0.8.2",
     "miniflare": "^4.20260730.0",
     "pako": "^2.1.0",
+    "ws": "^8.21.3",
     "yjs": "^13.6.29"
   },
   "devDependencies": {
     "@memry/typescript-config": "workspace:*",
     "@types/libsodium-wrappers-sumo": "^0.8.2",
     "@types/pako": "^2.0.3",
+    "@types/ws": "^8.18.1",
     "esbuild": "^0.25.0",
     "tsx": "^4.19.0",
     "typescript": "^7.0.2",
