@@ -14,11 +14,12 @@ import { inboxGuideMeta } from './inbox-guide-meta'
 import { journalGuideMeta } from './journal-guide-meta'
 import { taskGuideMeta } from './task-guide-meta'
 import { calendarGuideMeta } from './calendar-guide-meta'
+import { securityPageMeta } from './security-page-meta'
 import { canvasGuideMeta } from './canvas-guide-meta'
 import { searchGuideMeta } from './search-guide-meta'
 import { workspaceGuideMeta } from './workspace-guide-meta'
 import { cliGuideMeta } from './cli-guide-meta'
-import { syncGuideMeta } from './sync-guide-meta'
+import { syncMeta } from './sync-meta'
 
 export const BASE_URL = 'https://memrynote.com'
 export const SITE_NAME = 'memrynote'
@@ -243,7 +244,8 @@ export const PAGE_META: Record<string, PageMeta> = {
       'memrynote is a local-first, end-to-end encrypted workspace for notes, tasks, journal, and calendar, built independently by Kaan Karaca. Key facts, pricing, and FAQ.',
     path: '/about'
   },
-  ...syncGuideMeta,
+  ...securityPageMeta,
+  ...syncMeta,
   pricing: {
     title: 'Pricing — Free Local Vault, Encrypted Sync from $5/mo',
     description:

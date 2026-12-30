@@ -307,13 +307,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/plan-your-day-in-the-day-panel'
   },
   {
-    id: 'device-linking-qr',
-    title: 'Device linking via QR',
-    description:
-      'Pair a new Mac, Windows, Linux or iOS device with a QR code — keys never touch the server.',
-    pillar: 'privacy'
-  },
-  {
     id: 'display-density-themes',
     title: 'Display density & themes',
     description:
@@ -347,7 +340,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description:
       'Every synced note, task, journal and attachment is encrypted on your device before leaving it.',
     pillar: 'privacy',
-    tag: 'XChaCha20'
+    tag: 'XChaCha20',
+    guide: '/features/understand-what-encryption-protects'
   },
   {
     id: 'export-a-note-as-markdown-with-the-cli',
@@ -494,6 +488,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'ios',
     tag: 'OCR'
   },
+  {
+    id: 'device-linking-qr',
+    title: 'Link a new device with a QR code',
+    description:
+      'Device linking via QR: Scan a code from your unlocked computer to open your synced vault on an iPhone.',
+    pillar: 'privacy',
+    guide: '/features/link-a-new-device-with-a-qr-code'
+  },
   canvasGuides.LINK_A_SHAPE_TO_A_VAULT_ITEM_GUIDE,
   taskGuides.LINK_A_TASK_TO_A_CANVAS_GUIDE,
   {
@@ -562,8 +564,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'offline-first-storage',
     title: 'Offline-first storage',
     description:
-      'Read, write, search and organize with zero internet connection; changes sync quietly when you’re back.',
-    pillar: 'privacy'
+      'Read, edit notes offline, search and organize without internet. Changes sync when you’re back online if the vault is set up to sync.',
+    pillar: 'privacy',
+    guide: '/features/edit-notes-offline-and-sync-later'
   },
   inboxFeatures.ON_DEVICE_TRANSCRIPTION_GUIDE,
 
