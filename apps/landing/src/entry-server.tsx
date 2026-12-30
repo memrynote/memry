@@ -57,6 +57,7 @@ import { CheckWhetherANoteHasSyncedPage } from '@/pages/CheckWhetherANoteHasSync
 import { ExportANoteAsMarkdownWithTheCliPage } from '@/pages/ExportANoteAsMarkdownWithTheCli'
 import { ExportANoteToPdfPage } from '@/pages/ExportANoteToPdf'
 import { ImportFromGoogleKeepPage } from '@/pages/ImportFromGoogleKeep'
+import { ImportFromHtmlPage } from '@/pages/ImportFromHtml'
 import { OrganizeNotesInNestedFoldersPage } from '@/pages/OrganizeNotesInNestedFolders'
 import { LinkTwoNotesPage } from '@/pages/LinkTwoNotes'
 import { LinkToASpecificHeadingPage } from '@/pages/LinkToASpecificHeading'
@@ -291,6 +292,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/export-a-note-as-markdown-with-the-cli': () => <ExportANoteAsMarkdownWithTheCliPage />,
   '/features/export-a-note-to-pdf': () => <ExportANoteToPdfPage />,
   '/features/import-from-google-keep': () => <ImportFromGoogleKeepPage />,
+  '/features/import-from-html': () => <ImportFromHtmlPage />,
   '/features/organize-notes-in-nested-folders': () => <OrganizeNotesInNestedFoldersPage />,
   '/features/link-two-notes': () => <LinkTwoNotesPage />,
   '/features/link-to-a-specific-heading': () => <LinkToASpecificHeadingPage />,
