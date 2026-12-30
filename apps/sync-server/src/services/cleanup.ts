@@ -1,6 +1,7 @@
 import { PACK_REPLACED_GRACE_SECONDS } from '@memry/contracts/sync-api'
 
 import { createLogger } from '../lib/logger'
+import { isStandalone } from '../standalone/access'
 import { deleteBlobs } from './blob'
 import { purgeDeletedDocumentBodies } from './document-body-purge'
 import { enqueuePackCompaction, type PackCompactionMessageBody } from './pack-queue'
@@ -255,6 +256,17 @@ interface ExpiredTombstoneRow {
   server_cursor: number
 }
 
+// A note and journal can share a document id. A live sibling owns the body.
+export const PENDING_BODY_PURGE = `si.item_type IN ('note', 'journal') AND si.deleted_at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM sync_items live
+    WHERE live.user_id = si.user_id AND live.vault_id = si.vault_id
+      AND live.item_type IN ('note', 'journal') AND live.item_id = si.item_id
+      AND live.deleted_at IS NULL)
+  AND (EXISTS (SELECT 1 FROM crdt_snapshots s
+         WHERE s.user_id = si.user_id AND s.vault_id = si.vault_id AND s.note_id = si.item_id)
+    OR EXISTS (SELECT 1 FROM crdt_updates u
+         WHERE u.user_id = si.user_id AND u.vault_id = si.vault_id AND u.note_id = si.item_id))`
+
 // An unshed tombstone still holds its payload. `blob_key = ''` is the marker,
 // the same predicate as the partial index idx_sync_items_unshed_tombstones.
 // The row must still be past retention when the write runs: a retention that
@@ -318,6 +330,7 @@ export const cleanupExpiredTombstones = async (
        LEFT JOIN sync_entitlements e ON e.user_id = si.user_id
        WHERE si.blob_key <> ''
          AND ${EXPIRED_TOMBSTONE_SQL}
+         ${isStandalone(db) ? `AND NOT (${PENDING_BODY_PURGE})` : ''}
        ORDER BY settled DESC, si.user_id
        LIMIT ${TOMBSTONE_SHED_LIMIT}`
     )
@@ -467,15 +480,7 @@ export const cleanupDeletedDocumentBodies = async (
     .prepare(
       `SELECT DISTINCT si.user_id, si.vault_id, si.item_id
        FROM sync_items si
-       WHERE si.item_type IN ('note', 'journal') AND si.deleted_at IS NOT NULL
-         AND NOT EXISTS (SELECT 1 FROM sync_items live
-                WHERE live.user_id = si.user_id AND live.vault_id = si.vault_id
-                  AND live.item_type IN ('note', 'journal') AND live.item_id = si.item_id
-                  AND live.deleted_at IS NULL)
-         AND (EXISTS (SELECT 1 FROM crdt_snapshots s
-                WHERE s.user_id = si.user_id AND s.vault_id = si.vault_id AND s.note_id = si.item_id)
-           OR EXISTS (SELECT 1 FROM crdt_updates u
-                WHERE u.user_id = si.user_id AND u.vault_id = si.vault_id AND u.note_id = si.item_id))
+       WHERE ${PENDING_BODY_PURGE}
        ORDER BY si.user_id, si.vault_id
        LIMIT ${DELETED_BODY_LIMIT}`
     )

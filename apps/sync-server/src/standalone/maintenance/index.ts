@@ -10,7 +10,8 @@ import {
   cleanupExpiredRefreshTokens,
   cleanupExpiredTombstones,
   cleanupOrphanedBlobChunks,
-  PACK_ORPHAN_MIN_AGE_MS
+  PACK_ORPHAN_MIN_AGE_MS,
+  PENDING_BODY_PURGE
 } from '../../services/cleanup'
 import { recoverVaultDeletion } from '../../services/vault-deletion'
 import type { AppContext, Bindings } from '../../types'
@@ -36,6 +37,22 @@ async function uploads(store: Store, now: number) {
   for (const session of expired.results) await releasePrivateUpload(store, session)
 }
 
+// Only the scope and suffix are routing syntax. A record id can contain literal slashes.
+function orphanCandidate(key: string) {
+  const record = /^([^/]+)\/vaults\/([^/]+)\/items-v3\/([^/]+)\/(.+)\/[a-f0-9]{64}$/s.exec(key)
+  if (record) {
+    const [, user, vault, type, id] = record
+    return { key, kind: 'record', user, vault, type, id }
+  }
+  const snapshot = /^([^/]+)\/vaults\/([^/]+)\/crdt\/([^/]+)\/snapshot(?:\/[^/]+)?$/.exec(key)
+  if (snapshot) {
+    const [, user, vault, id] = snapshot
+    return { key, kind: 'snapshot', user, vault, id }
+  }
+  if (/^[^/]+\/vaults\/[^/]+\/chunks\/[a-f0-9]{64}$/.test(key)) return { key, kind: 'chunk' }
+  return null
+}
+
 // Use a directory cursor, not sorted bucket.list: each sorted page reads the entire volume.
 async function orphanSweep(root: string, resources: AsyncDisposableStack) {
   const { directory, secret } = await openDirectory(join(root, 'objects'), true)
@@ -46,7 +63,7 @@ async function orphanSweep(root: string, resources: AsyncDisposableStack) {
   })
   return async ({ DB, STORAGE }: Store) => {
     const cutoff = Date.now() - PACK_ORPHAN_MIN_AGE_MS
-    const candidates: string[] = []
+    const candidates = []
     for (let i = 0; i < 300; i++) {
       const entry = await names.next()
       if (entry.done) {
@@ -56,18 +73,21 @@ async function orphanSweep(root: string, resources: AsyncDisposableStack) {
       await using file = await directory.read(entry.value)
       if (!file) continue
       const { key, uploaded } = await metadata(file, entry.value, secret)
-      // Manifests are authoritative files, not indexed by SQLite. Ignore unknown formats too.
-      if (
-        uploaded.getTime() < cutoff &&
-        /^[^/]+\/vaults\/[^/]+\/(items-v3|crdt|chunks)\//.test(key)
-      )
-        candidates.push(key)
+      if (uploaded.getTime() >= cutoff) continue
+      const candidate = orphanCandidate(key)
+      if (candidate) candidates.push(candidate)
     }
     if (!candidates.length) return
-    const orphans = await DB.prepare(`SELECT value AS key FROM json_each(?)
-      EXCEPT SELECT blob_key FROM sync_items
-      EXCEPT SELECT blob_key FROM crdt_snapshots
-      EXCEPT SELECT r2_key FROM blob_chunks`)
+    const orphans = await DB.prepare(`SELECT value ->> 'key' AS key FROM json_each(?)
+      WHERE CASE value ->> 'kind'
+        WHEN 'record' THEN NOT EXISTS (SELECT 1 FROM sync_items
+          WHERE user_id = value ->> 'user' AND vault_id = value ->> 'vault'
+            AND item_type = value ->> 'type' AND item_id = value ->> 'id' AND blob_key = value ->> 'key')
+        WHEN 'snapshot' THEN NOT EXISTS (SELECT 1 FROM crdt_snapshots
+          WHERE user_id = value ->> 'user' AND vault_id = value ->> 'vault'
+            AND note_id = value ->> 'id' AND blob_key = value ->> 'key')
+        WHEN 'chunk' THEN NOT EXISTS (SELECT 1 FROM blob_chunks WHERE r2_key = value ->> 'key')
+      END`)
       .bind(JSON.stringify(candidates))
       .all<{ key: string }>()
     if (orphans.results.length)
@@ -126,6 +146,13 @@ export class Maintenance {
   async start(root: string, resources: AsyncDisposableStack) {
     const { DB, STORAGE } = this.store
     await this.recover()
+    // A newer clock can recreate even an unshed tombstone. Abort the record batch
+    // for retry rather than acknowledge a live record over a still-deleted body.
+    await DB.prepare(`CREATE TEMP TRIGGER wait_for_document_purge BEFORE INSERT ON main.sync_items
+      WHEN NEW.deleted_at IS NULL AND NEW.item_type IN ('note', 'journal') AND EXISTS (
+        SELECT 1 FROM sync_items si WHERE si.user_id = NEW.user_id AND si.vault_id = NEW.vault_id
+          AND si.item_id = NEW.item_id AND ${PENDING_BODY_PURGE})
+      BEGIN SELECT RAISE(ABORT, 'Document purge pending'); END`).run()
     const sweep = await orphanSweep(root, resources)
     const tick = async () => {
       if (this.pendingRemoval) {

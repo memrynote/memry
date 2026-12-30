@@ -88,7 +88,15 @@ async function setup(resources: AsyncDisposableStack) {
     }
     return { device, request, json, usage }
   }
-  return { ...host, owner, peer, client, enroll }
+  async function launch(offset: number, injection = '') {
+    const server = await start(host.volume, {
+      MEMRY_SYNC_ORIGIN: origin,
+      NODE_OPTIONS: clock(offset) + injection
+    })
+    host.proxy.forwardTo(server.port)
+    return server
+  }
+  return { ...host, owner, peer, client, enroll, launch }
 }
 
 type Client = ReturnType<Awaited<ReturnType<typeof setup>>['client']>
@@ -442,11 +450,16 @@ it('checks only the aged page against indexed v39 rows and drains the remaining 
     import { appendFileSync } from 'node:fs'
     const prepare = DatabaseSync.prototype.prepare
     DatabaseSync.prototype.prepare = function (sql) {
+      const statement = prepare.call(this, sql)
       if (/json_each/i.test(sql) && /blob_key|r2_key/i.test(sql)) {
-        for (const row of prepare.call(this, 'EXPLAIN QUERY PLAN ' + sql).all())
-          appendFileSync(${JSON.stringify(plan)}, row.detail + '\\n')
+        const all = statement.all.bind(statement)
+        statement.all = (...args) => {
+          for (const row of prepare.call(this, 'EXPLAIN QUERY PLAN ' + sql).all(...args))
+            appendFileSync(${JSON.stringify(plan)}, row.detail + '\\n')
+          return all(...args)
+        }
       }
-      return prepare.call(this, sql)
+      return statement
     }`)
   const options = { MEMRY_SYNC_ORIGIN: origin, NODE_OPTIONS: clock(3601) }
   const first = await start(volume, { ...options, NODE_OPTIONS: options.NODE_OPTIONS + explain })
@@ -477,105 +490,113 @@ it('checks only the aged page against indexed v39 rows and drains the remaining 
   await second.stop()
 })
 
-const failPurge = `import { StatementSync } from 'node:sqlite'
+function interruptPurge(table: 'crdt_sequence_floors' | 'crdt_update_receipts') {
+  return preload(`import { StatementSync } from 'node:sqlite'
     const run = StatementSync.prototype.run
     StatementSync.prototype.run = function (...args) {
-      if (/INSERT INTO crdt_sequence_floors/i.test(this.sourceSQL)) throw new Error('interrupted purge')
-      return run.apply(this, args)
-    }`
+      const result = run.apply(this, args)
+      if (/INSERT INTO ${table}/i.test(this.sourceSQL)) throw new Error('interrupted purge')
+      return result
+    }`)
+}
 
-it('never restores deleted journal text when recreation outruns the five-vault purge pass', async () => {
-  await using resources = new AsyncDisposableStack()
-  const { owner, peer, client, stop, volume, proxy, origin } = await setup(resources)
-  await stop()
-  const launch = async (offset: number, injection = '') => {
-    const server = await start(volume, {
-      MEMRY_SYNC_ORIGIN: origin,
-      NODE_OPTIONS: clock(offset) + injection
-    })
-    proxy.forwardTo(server.port)
-    return server
-  }
-  const noteId = 'j2026-08-03'
-  const date = noteId.slice(1)
-  const old = sealBody(owner, noteId, 'deleted')
-  const next = sealBody(owner, noteId, 'replacement')
-  const send = (writer: Client, data: string) =>
-    writer.json('/sync/crdt/updates', { noteId, updates: [data] })
-  const broken = await launch(0, preload(failPurge))
-  for (let i = 1; i <= 6; i++) {
-    const writer = client(owner, `vault${i}`)
-    expect(
-      (await writer.device.push([await writer.device.createItem('journal', noteId, { date })]))
-        .accepted
-    ).toEqual([noteId])
+it.each(['fresh', 'newer'])(
+  'never restores deleted journal text past the five-vault purge budget (%s clock)',
+  async (clockKind) => {
+    await using resources = new AsyncDisposableStack()
+    const { owner, peer, client, stop, volume, launch } = await setup(resources)
+    await stop()
+    const noteId = 'j2026-08-03'
+    const date = noteId.slice(1)
+    const old = sealBody(owner, noteId, 'deleted')
+    const next = sealBody(owner, noteId, 'replacement')
+    const send = (writer: Client, data: string) =>
+      writer.json('/sync/crdt/updates', { noteId, updates: [data] })
+    const original = client(owner, 'vault6')
+    const broken = await launch(
+      0,
+      interruptPurge(clockKind === 'fresh' ? 'crdt_sequence_floors' : 'crdt_update_receipts')
+    )
+    for (let i = 1; i <= 6; i++) {
+      const writer = i === 6 ? original : client(owner, `vault${i}`)
+      expect(
+        (await writer.device.push([await writer.device.createItem('journal', noteId, { date })]))
+          .accepted
+      ).toEqual([noteId])
+      expect(await send(writer, old)).toEqual({ sequences: [1] })
+      const deletion = await writer.device.deleteItem(noteId)
+      deletion.deletedAt = epoch * 1000
+      expect((await writer.device.push([deletion])).accepted).toEqual([noteId])
+    }
+    await broken.stop()
+    const first = await launch(1)
+    const writer = clockKind === 'fresh' ? client(owner, 'vault6') : original
+    const create = await writer.device.createItem('journal', noteId, { date })
+    const before = await writer.usage()
+    expect((await writer.device.push([create])).rejected).toEqual([
+      { id: noteId, reason: clockKind === 'fresh' ? 'SYNC_REPLAY_DETECTED' : 'INTERNAL_ERROR' }
+    ])
+    expect(await writer.usage()).toBe(before)
+    await first.stop()
+    {
+      using db = new DatabaseSync(volume.file, { readOnly: true })
+      expect(
+        db
+          .prepare(`SELECT
+      (SELECT COUNT(*) FROM crdt_sequence_floors) AS floors,
+      (SELECT COUNT(*) FROM crdt_update_receipts) AS receipts,
+      (SELECT vault_id FROM crdt_updates) AS pending`)
+          .get()
+      ).toEqual({ floors: 5, receipts: 5, pending: 'vault6' })
+    }
+    const second = await launch(2)
+    expect((await writer.device.push([create])).accepted).toEqual([noteId])
+    const usage = await writer.usage()
     expect(await send(writer, old)).toEqual({ sequences: [1] })
-    const deletion = await writer.device.deleteItem(noteId)
-    deletion.deletedAt = epoch * 1000
-    expect((await writer.device.push([deletion])).accepted).toEqual([noteId])
+    expect(await writer.usage()).toBe(usage)
+    expect(await send(writer, next)).toEqual({ sequences: [2] })
+    await second.stop()
+    const third = await launch(3)
+    const reader = client(peer, 'vault6')
+    await reader.device.pullBodies([noteId])
+    expect(
+      reader.device
+        .getBodyParts(noteId)
+        .map((part) =>
+          Buffer.from(
+            decryptCrdtPacked(
+              Buffer.from(part, 'base64'),
+              peer.vaultKey,
+              noteId,
+              owner.signingPublicKey
+            )
+          ).toString()
+        )
+    ).toEqual(['replacement'])
+    expect(await reader.json(`/sync/crdt/updates?note_id=${noteId}&since=0`)).toMatchObject({
+      floor: 1,
+      updates: [{ sequenceNum: 2, data: next }]
+    })
+    await third.stop()
+    using db = new DatabaseSync(volume.file, { readOnly: true })
+    expect(
+      db
+        .prepare(
+          'SELECT COUNT(*) AS n FROM crdt_sequence_floors WHERE floor = 1 AND purge_cursor > 0'
+        )
+        .get()?.n
+    ).toBe(6)
+    expect(
+      db.prepare('SELECT COUNT(*) AS n FROM crdt_update_receipts WHERE sequence_num = 1').get()?.n
+    ).toBe(6)
   }
-  await broken.stop()
-  const first = await launch(1)
-  const fresh = client(owner, 'vault6')
-  const create = await fresh.device.createItem('journal', noteId, { date })
-  const attempt = await fresh.device.push([create])
-  await first.stop()
-  const second = await launch(2)
-  const created = attempt.accepted.length ? attempt : await fresh.device.push([create])
-  expect(created.accepted).toEqual([noteId])
-  const usage = await fresh.usage()
-  expect(await send(fresh, old)).toEqual({ sequences: [1] })
-  expect(await fresh.usage()).toBe(usage)
-  expect(await send(fresh, next)).toEqual({ sequences: [2] })
-  await second.stop()
-  const third = await launch(3)
-  const reader = client(peer, 'vault6')
-  await reader.device.pullBodies([noteId])
-  expect(
-    reader.device
-      .getBodyParts(noteId)
-      .map((part) =>
-        Buffer.from(
-          decryptCrdtPacked(
-            Buffer.from(part, 'base64'),
-            peer.vaultKey,
-            noteId,
-            owner.signingPublicKey
-          )
-        ).toString()
-      )
-  ).toEqual(['replacement'])
-  expect(await reader.json(`/sync/crdt/updates?note_id=${noteId}&since=0`)).toMatchObject({
-    floor: 1,
-    updates: [{ sequenceNum: 2, data: next }]
-  })
-  await third.stop()
-  using db = new DatabaseSync(volume.file, { readOnly: true })
-  expect(
-    db
-      .prepare(
-        'SELECT COUNT(*) AS n FROM crdt_sequence_floors WHERE floor = 1 AND purge_cursor > 0'
-      )
-      .get()?.n
-  ).toBe(6)
-  expect(
-    db.prepare('SELECT COUNT(*) AS n FROM crdt_update_receipts WHERE sequence_num = 1').get()?.n
-  ).toBe(6)
-})
+)
 
 it('repairs a missed body purge, preserves the delete clock, exact retry receipt and live journal', async () => {
   await using resources = new AsyncDisposableStack()
-  const { owner, peer, client, stop, volume, proxy, origin } = await setup(resources)
+  const { owner, peer, client, stop, volume, launch } = await setup(resources)
   await stop()
-  async function launch(offset: number, injection = '') {
-    const server = await start(volume, {
-      MEMRY_SYNC_ORIGIN: origin,
-      NODE_OPTIONS: clock(offset) + injection
-    })
-    proxy.forwardTo(server.port)
-    return server
-  }
-  const host = await launch(0, preload(failPurge))
+  const host = await launch(0, interruptPurge('crdt_sequence_floors'))
   const writer = client(owner)
   const offline = client(peer)
   const note = 'retired'

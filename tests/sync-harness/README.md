@@ -41,7 +41,9 @@ The server runs one pass before listening and then every minute. Passes do not o
 
 Disconnect stops local sync and keeps the binding and pending edits. Sign-out revokes a session, not server data. `DELETE /sync/vaults/:vaultId` removes that vault's server registration and data, not local copies. **Removal is not a permanent tombstone.** An authorized copy can register the same vault again and upload pending edits. Disconnect other copies first if the vault must stay off the server. This does not override the separate reconciliation rules after a restore.
 
-Private SQLite stays at v39. The version 1 vault deletion intent uses the existing object format. After interruption, restart this build before downgrading. Older builds do not finish an outstanding intent. The server discards it if SQLite rolled back, or finishes deleting the prefix before listening if SQLite committed.
+A missed document purge can take several passes. While the old body remains, the server keeps the signed tombstone. A fresh clock still faces the replay check. A newer clock or an already-shed marker cannot bypass the purge: a connection-local SQLite trigger aborts the record batch with `INTERNAL_ERROR`. Retry after the next cleanup pass. The six-vault tests interrupt both floor and receipt writes, then verify that a fresh reader gets only the replacement after restart.
+
+Private SQLite stays at v39. The trigger lasts only for the writer connection. Object cleanup uses the existing record, snapshot and chunk indexes for each candidate and checks the full object key. No new persistent schema or wire format is required. The version 1 vault deletion intent uses the existing object format. After interruption, restart this build before downgrading. Older builds do not finish an outstanding intent. The server discards it if SQLite rolled back, or finishes deleting the prefix before listening if SQLite committed.
 
 **Permanent owner removal destroys every vault, credential and server signing key on this volume.** It does not erase other devices or backups. There is no private HTTP account deletion route.
 
