@@ -16,6 +16,7 @@ export const IMPORT_FEATURES = [
     description:
       'Bring vaults from Notion, Obsidian, Apple Notes, Evernote, Bear, Roam, Todoist and TickTick with folders and dates intact.',
     pillar: 'privacy',
-    tag: '17 formats'
+    tag: '17 formats',
+    guide: '/features/import-from-notion'
   }
 ] satisfies readonly AllFeatureItem[]
