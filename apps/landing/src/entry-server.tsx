@@ -19,6 +19,7 @@ import { ChartAPropertyOverTimePage } from '@/pages/ChartAPropertyOverTime'
 import { CreateNotePage } from '@/pages/CreateNote'
 import { TurnOptionalFeaturesOnOrOffPage } from '@/pages/TurnOptionalFeaturesOnOrOff'
 import { ImportFromNotionPage } from '@/pages/ImportFromNotion'
+import { ImportFromBearPage } from '@/pages/ImportFromBear'
 import { SearchInsidePdfsAndImagesPage } from '@/pages/SearchInsidePdfsAndImages'
 import { SearchTheFullTextOfYourVaultPage } from '@/pages/SearchTheFullTextOfYourVault'
 import { ConnectACloudAiProviderPage } from '@/pages/ConnectACloudAiProvider'
@@ -260,6 +261,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/convert-obsidian-checkboxes-to-tasks': () => <ConvertObsidianCheckboxesToTasksPage />,
   '/features/create-a-note': () => <CreateNotePage />,
   '/features/import-from-notion': () => <ImportFromNotionPage />,
+  '/features/import-from-bear': () => <ImportFromBearPage />,
   '/features/create-a-note-template': () => <CreateANoteTemplatePage />,
   '/features/use-variables-in-templates': () => <UseVariablesInTemplatesPage />,
   '/features/set-a-default-template-for-a-folder': () => <SetADefaultTemplateForAFolderPage />,
