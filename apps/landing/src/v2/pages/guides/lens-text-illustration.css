@@ -14,7 +14,7 @@
     sans-serif;
 }
 
-[data-v2-theme='dark'] .lens-text-illustration {
+html[data-v2-theme='dark'] .lens-text-illustration {
   --lens-panel: #202020;
   --lens-surface: #292826;
   --lens-ink: #f5f1e9;
