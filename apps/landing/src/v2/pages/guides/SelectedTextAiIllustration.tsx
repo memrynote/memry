@@ -1,5 +1,3 @@
-import './selected-text-ai-illustration.css'
-
 const frames = {
   selection: {
     caption: 'Select the sentence and find Fix Grammar',
