@@ -246,7 +246,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     title: 'Command line (CLI)',
     description:
       'Script your vault from the terminal: create notes, add tasks, log journal entries and search.',
-    pillar: 'workspace'
+    pillar: 'workspace',
+    guide: '/features/use-memrynote-from-the-command-line'
   },
   {
     id: 'command-palette',
@@ -364,13 +365,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // F
-  {
-    id: 'feature-toggles',
-    title: 'Feature toggles',
-    description:
-      'Turn off Calendar, Journal, Inbox, Tasks, Graph, Canvas or AI cleanly — disabled modules leave no gap.',
-    pillar: 'workspace'
-  },
   inboxFeatures.FILTER_AND_SEARCH_INBOX_GUIDE,
   ...FIND_NOTE_GUIDES,
   FOLDER_VIEWS_GUIDE,
@@ -554,7 +548,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description:
       'Conflict-free Yjs and vector-clock sync merges simultaneous edits across desktop and iOS automatically.',
     pillar: 'privacy',
-    tag: 'Yjs'
+    tag: 'Yjs',
+    guide: '/features/sync-a-vault-across-devices'
   },
 
   // N
@@ -714,6 +709,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   canvasGuides.TURN_A_MIND_MAP_INTO_A_CANVAS_GUIDE,
   TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE,
+  {
+    id: 'feature-toggles',
+    title: 'Turn optional features on or off',
+    description:
+      'Find feature toggles in Settings → Modules. Hide Tasks from the desktop rail and bring it back without deleting your tasks.',
+    pillar: 'workspace',
+    guide: '/features/turn-optional-features-on-or-off'
+  },
 
   // U
   taskGuides.UPDATE_MULTIPLE_TASKS_AT_ONCE_GUIDE,
