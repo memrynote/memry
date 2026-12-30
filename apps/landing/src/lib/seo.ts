@@ -22,6 +22,7 @@ import { workspaceGuideMeta } from './workspace-guide-meta'
 import { cliGuideMeta } from './cli-guide-meta'
 import { syncMeta } from './sync-meta'
 import { privacyPageMeta } from './privacy-page-meta'
+import { iosGuideMeta } from './ios-guide-meta'
 
 export const BASE_URL = 'https://memrynote.com'
 export const SITE_NAME = 'memrynote'
@@ -183,13 +184,8 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Show a PDF attachment inside a memrynote desktop note, read it beside your notes, and switch it back to a file link when you need less space.',
     path: '/features/read-a-pdf-inside-a-note'
   },
-  addAndPlayAudioInANote: {
-    title: 'Add and play audio in a note — memrynote desktop guide',
-    description:
-      'Embed an audio file from your vault beside your notes, then play and pause it without leaving the editor.',
-    path: '/features/add-and-play-audio-in-a-note'
-  },
   ...noteGuideMeta,
+  ...iosGuideMeta,
   notes: {
     title: 'Markdown Notes App with Wiki-Links & Backlinks — memrynote',
     description:
