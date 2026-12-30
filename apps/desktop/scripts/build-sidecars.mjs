@@ -60,8 +60,7 @@ export function bundledPackSha256(ocrSource) {
 
 /**
  * A sidecar's release cargo build. It runs from `crates/` (the Cargo workspace root) and inherits
- * the repo-root `.cargo/config.toml`, whose `+crt-static` and `[env]` turn off whisper.cpp's
- * `-march=native` and keep whisper.cpp `/MT` even when a `RUSTFLAGS` variable replaces the flag.
+ * the repo-root `.cargo/config.toml`, including the static MSVC runtime.
  * `output` is where cargo leaves the binary, under `CARGO_TARGET_DIR` (relative to `crates/`) or
  * `crates/target`.
  */
@@ -75,8 +74,7 @@ export function sidecarBuild(crate, bin, triple, env = process.env) {
     // The release profile is `opt-level = "s"` for the app's size (#7414). OCR, transcription and
     // embeddings are CPU-bound, so the worker builds at 3. At "s" it was also larger: 45.0 MB
     // against 36.8 MB on Linux x64. At 3 it shares no compiled crate with the app, so it gets a
-    // target dir of its own (#7573). One letter: MSBuild fails on a path over 260 chars, and
-    // whisper.cpp's cmake checks already come within 14 of that on Windows CI.
+    // target dir of its own (#7573). One letter: MSBuild fails on a path over 260 chars.
     targetDir = join(targetDir, 'w')
     args.push('--config', 'profile.release.opt-level=3', '--target-dir', targetDir)
   }

@@ -1,7 +1,7 @@
-//! Voice transcription settings: the local Whisper model (`model`), the OpenAI key (`key`), and
+//! Voice transcription settings: the local TinyASR model (`model`), the OpenAI key (`key`), and
 //! whether a voice memo can be recorded now (`readiness`), as Electron's
 //! `apps/desktop/src/main/inbox/voice-transcription-settings.ts`, and the local engine that
-//! transcribes (`engine`, whisper.cpp in the worker). [`service::VoiceService`] picks the local
+//! transcribes (`engine`, TinyASR in the worker). [`service::VoiceService`] picks the local
 //! or the OpenAI engine (`openai`) and writes a voice memo's transcript and name (`naming`).
 
 pub mod engine;
@@ -50,8 +50,7 @@ pub enum MemoNameMode {
 pub struct VoiceSettings {
     pub provider: VoiceProvider,
     pub memo_name_mode: MemoNameMode,
-    /// A Whisper language code, or `None` for the engine's default (`en` locally, detection on
-    /// OpenAI).
+    /// OpenAI language preference. Local detection uses only installed packs.
     pub language: Option<String>,
     /// `audioSearch` is not `false`: a transcribed memo is embedded for audio search.
     pub audio_search: bool,
@@ -109,7 +108,7 @@ pub fn readiness<E>(
         VoiceProvider::Local if model_downloaded => None,
         VoiceProvider::Local => Some((
             VoiceNotReady::MissingModel,
-            "Download Whisper Small in Settings to record voice memos.",
+            "Download TinyASR in Settings to record voice memos.",
         )),
         VoiceProvider::OpenAi if has_key()? => None,
         VoiceProvider::OpenAi => Some((

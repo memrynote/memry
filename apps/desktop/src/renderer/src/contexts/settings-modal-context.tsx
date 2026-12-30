@@ -28,6 +28,8 @@ interface SettingsModalContextValue {
   setActiveSection: (section: SettingsSection, focusTarget?: SettingsFocusTarget | null) => void
   open: (section?: string) => void
   close: () => void
+  requestVoicePack: () => Promise<boolean>
+  voicePackReady: () => void
   /**
    * The settings content pane. The nav (in the sidebar) and the content (in the
    * workspace) render in different subtrees; search highlights and focuses rows
@@ -65,40 +67,60 @@ export function SettingsModalProvider({ children }: { children: React.ReactNode 
   const [activeSection, setActiveSectionState] = useState<SettingsSection>(DEFAULT_SECTION)
   const [focusTarget, setFocusTarget] = useState<SettingsFocusTarget | null>(null)
   const [focusRequestId, setFocusRequestId] = useState(0)
+  const pendingVoice = useRef<((ready: boolean) => void) | null>(null)
+  const finishVoice = useCallback((ready: boolean) => {
+    pendingVoice.current?.(ready)
+    pendingVoice.current = null
+  }, [])
   const contentRef = useRef<HTMLDivElement>(null)
 
   const setActiveSection = useCallback(
     (section: SettingsSection, nextFocusTarget: SettingsFocusTarget | null = null) => {
+      finishVoice(false)
       setActiveSectionState(section)
       setFocusTarget(nextFocusTarget)
       if (nextFocusTarget) {
         setFocusRequestId((id) => id + 1)
       }
     },
-    []
+    [finishVoice]
   )
 
-  const open = useCallback((section?: string) => {
-    const target = parseSettingsTarget(section)
-    setActiveSectionState(target.section)
-    setFocusTarget(target.focusTarget)
-    if (target.focusTarget) {
-      setFocusRequestId((id) => id + 1)
-    }
-    setIsOpen(true)
-    // Settings is not a tab, so App's tab-driven page_viewed never
-    // fires for it — emit here. Section names are a closed set of code tokens.
-    void trackTelemetry('page_viewed', {
-      surface: 'settings',
-      action: 'viewed',
-      objectType: toSafeToken(target.section, 'general')
-    })
-  }, [])
+  const open = useCallback(
+    (section?: string) => {
+      const target = parseSettingsTarget(section)
+      setActiveSection(target.section, target.focusTarget)
+      setIsOpen(true)
+      // Settings is not a tab, so App's tab-driven page_viewed never
+      // fires for it — emit here. Section names are a closed set of code tokens.
+      void trackTelemetry('page_viewed', {
+        surface: 'settings',
+        action: 'viewed',
+        objectType: toSafeToken(target.section, 'general')
+      })
+    },
+    [setActiveSection]
+  )
+
+  const requestVoicePack = useCallback(
+    () =>
+      new Promise<boolean>((resolve) => {
+        open('ai:voice-local-model')
+        pendingVoice.current = resolve
+      }),
+    [open]
+  )
 
   const close = useCallback(() => {
+    finishVoice(false)
     setIsOpen(false)
     setFocusTarget(null)
-  }, [])
+  }, [finishVoice])
+
+  const voicePackReady = useCallback(() => {
+    finishVoice(true)
+    close()
+  }, [finishVoice, close])
 
   // Owns `nav.settings` (⌘, and File → Preferences), and one command per section.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Object.fromEntries widens keys to string; keys are exactly SETTINGS_SECTIONS mapped through settingsCommandId
@@ -126,9 +148,21 @@ export function SettingsModalProvider({ children }: { children: React.ReactNode 
       setActiveSection,
       open,
       close,
+      requestVoicePack,
+      voicePackReady,
       contentRef
     }),
-    [isOpen, activeSection, focusTarget, focusRequestId, setActiveSection, open, close]
+    [
+      isOpen,
+      activeSection,
+      focusTarget,
+      focusRequestId,
+      setActiveSection,
+      open,
+      close,
+      requestVoicePack,
+      voicePackReady
+    ]
   )
 
   return <SettingsModalContext.Provider value={value}>{children}</SettingsModalContext.Provider>

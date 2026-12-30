@@ -1,10 +1,10 @@
 //! A voice memo through `inbox:capture-voice`'s owner and its transcription job, over a real
 //! vault and the local engine on the stub worker (`memry-ml-worker/src/bin/stub.rs`: it answers
-//! its pid, rejects language `xx` and never answers `hang`). The memo and its file are written
+//! its pid unless a marker requests rejection or a hang). The memo and its file are written
 //! before anything is transcribed and survive a failed run and a quit mid-run.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use memry_core::api::inbox::Inbox;
@@ -25,18 +25,11 @@ use crate::voice_service::{no_progress, service, settings};
 
 const WAV: &[u8] = b"RIFF\x24\0\0\0WAVEfmt ";
 
-/// The runner's transcriber: the service under the language in `language` (`None` is English).
-fn transcriber(voice: &Arc<VoiceService>, language: &Arc<Mutex<Option<String>>>) -> Transcribe {
-    let (voice, language) = (voice.clone(), language.clone());
+fn transcriber(voice: Arc<VoiceService>) -> Transcribe {
     Arc::new(move |memo: TranscribeMemo| {
         let voice = voice.clone();
-        let language = language.lock().unwrap().clone();
         Box::pin(async move {
-            let settings = settings(
-                VoiceProvider::Local,
-                MemoNameMode::Timestamp,
-                language.as_deref(),
-            );
+            let settings = settings(VoiceProvider::Local, MemoNameMode::Timestamp, None);
             voice
                 .on_voice_captured(
                     memo.inbox,
@@ -52,22 +45,19 @@ fn transcriber(voice: &Arc<VoiceService>, language: &Arc<Mutex<Option<String>>>)
 
 struct Voice {
     w: World,
-    _engine_dir: tempfile::TempDir,
+    engine_dir: tempfile::TempDir,
     voice: Arc<VoiceService>,
-    language: Arc<Mutex<Option<String>>>,
 }
 
 fn voice_world() -> Voice {
     let w = world();
     let engine_dir = tempfile::tempdir().unwrap();
     let voice = service(engine_dir.path(), "http://127.0.0.1:9/none", None, None);
-    let language = Arc::new(Mutex::new(None));
-    w.jobs.set_transcriber(transcriber(&voice, &language));
+    w.jobs.set_transcriber(transcriber(voice.clone()));
     Voice {
         w,
-        _engine_dir: engine_dir,
+        engine_dir,
         voice,
-        language,
     }
 }
 
@@ -190,7 +180,9 @@ fn a_captured_memo_is_stored_then_transcribed_by_its_job() {
 #[test]
 fn a_failed_transcription_keeps_the_memo_and_a_retry_transcribes_it() {
     let v = voice_world();
-    *v.language.lock().unwrap() = Some("xx".to_owned());
+    let reject = v.engine_dir.path().join("pdfium/reject-transcription");
+    std::fs::create_dir_all(reject.parent().unwrap()).unwrap();
+    std::fs::write(&reject, b"").unwrap();
     let open = v.w.open();
     let id = capture(&v.w.jobs, &open);
 
@@ -200,13 +192,11 @@ fn a_failed_transcription_keeps_the_memo_and_a_retry_transcribes_it() {
     let memo = item(&open, &id);
     assert_eq!(memo.transcription_status.as_deref(), Some("failed"));
     let error = processing_error(&open, &id);
-    assert!(
-        error.contains("unknown transcription language xx"),
-        "{error}"
-    );
+    assert!(error.contains("transcription rejected"), "{error}");
     assert_eq!(view(&open, &id).processing_error, Some(error));
     audio(v.w.vault_dir(), &memo);
 
+    std::fs::remove_file(reject).unwrap();
     let retried = v.w.runtime.block_on(v.voice.retry_transcription(
         inbox(&open),
         v.w.vault_dir().to_owned(),
@@ -229,7 +219,9 @@ fn a_failed_transcription_keeps_the_memo_and_a_retry_transcribes_it() {
 #[test]
 fn a_memo_quit_mid_transcription_twice_is_transcribed_at_the_next_open() {
     let v = voice_world();
-    *v.language.lock().unwrap() = Some("hang".to_owned());
+    let hang = v.engine_dir.path().join("pdfium/hang-transcription");
+    std::fs::create_dir_all(hang.parent().unwrap()).unwrap();
+    std::fs::write(&hang, b"").unwrap();
     let mut id = None;
     for quit in 1..=2 {
         let open = v.w.open();
@@ -248,7 +240,7 @@ fn a_memo_quit_mid_transcription_twice_is_transcribed_at_the_next_open() {
     }
     let id = id.expect("captured");
 
-    *v.language.lock().unwrap() = None;
+    std::fs::remove_file(hang).unwrap();
     let open = v.w.open();
     until("the resumed job transcribes the memo", || {
         item(&open, &id).transcription_status.as_deref() == Some("complete")

@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "עוזר AI",
-      "subtitle": "וקטורי ההטמעה נוצרים באופן מקומי. תזכירים קוליים יכולים להשתמש ב-Whisper Small או במפתח OpenAI שלך.",
+      "subtitle": "וקטורי ההטמעה נוצרים באופן מקומי. תזכירים קוליים יכולים להשתמש ב-TinyASR או במפתח OpenAI שלך.",
       "loading": "טוען הגדרות…"
     },
     "enable": {
@@ -1438,10 +1438,10 @@
         "downloaded": "הורד",
         "notDownloaded": "לא הורד"
       },
-      "cacheHint": "לא כלול באפליקציה · הורדה דרך ההגדרות · נשמר במכשיר הזה",
-      "redownloadNotice": "גרסה זו משתמשת במנוע קול חדש, ולכן יש להוריד שוב את Whisper Small (כ-490 MB).",
-      "preparing": "מכין את Whisper Small…",
-      "download": "הורדת Whisper Small",
+      "cacheHint": "השפה מזוהה אוטומטית מבין השפות שהורדת.",
+      "redownloadNotice": "כדי להשתמש ב־TinyASR יש להוריד שפה. המודל הקודם יישאר במכשיר.",
+      "preparing": "מכין את TinyASR…",
+      "download": "הורדת TinyASR",
       "apiKey": "מפתח API של OpenAI",
       "apiKeyDescription": "מאוחסן במחזיק מפתחות מערכת ההפעלה שלך ומשמש רק לתמלול קולי",
       "replaceKey": "החלפת מפתח OpenAI השמור",
@@ -1449,8 +1449,8 @@
       "saveKey": "שמירת המפתח",
       "keySaved": "מפתח ה-API נשמר במחזיק המפתחות",
       "providerError": "עדכון ספק התמלול נכשל",
-      "downloadedToast": "Whisper Small הורד",
-      "downloadError": "הורדת Whisper Small נכשלה",
+      "downloadedToast": "TinyASR הורד",
+      "downloadError": "הורדת TinyASR נכשלה",
       "keySavedToast": "מפתח OpenAI נשמר",
       "keySaveError": "שמירת מפתח OpenAI נכשלה"
     },

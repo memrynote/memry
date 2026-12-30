@@ -1,4 +1,4 @@
-//! The local Whisper engine (`services::voice::engine::LocalEngine`) over a real child process,
+//! The local TinyASR engine (`services::voice::engine::LocalEngine`) over a real child process,
 //! the stub worker (`memry-ml-worker/src/bin/stub.rs`, built here as `memry-desktop-worker-stub`),
 //! whose transcription language picks its behaviour. The model status turns `loaded` with the
 //! first transcription, as Electron's `VoiceModelBridge` does on the worker's `ready` progress
@@ -71,7 +71,7 @@ fn the_first_transcription_loads_the_model_and_the_status_says_loaded() {
 #[test]
 fn a_crash_under_a_transcription_unloads_the_model_and_the_next_call_loads_it_again() {
     let dir = tempfile::tempdir().unwrap();
-    let engine = engine(&dir.path().join("ggml-small.bin"), limits());
+    let engine = engine(&dir.path().join("tinyasr"), limits());
     let (seen, sink) = recorder();
     engine.transcribe(b"RIFF", "en", &sink).unwrap();
 
@@ -96,7 +96,7 @@ fn a_crash_under_a_transcription_unloads_the_model_and_the_next_call_loads_it_ag
 fn a_hung_transcription_is_killed_at_the_request_timeout() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(
-        &dir.path().join("ggml-small.bin"),
+        &dir.path().join("tinyasr"),
         Limits {
             op_timeout: Duration::from_millis(300),
             ..limits()
@@ -124,7 +124,7 @@ fn a_model_that_does_not_load_reports_the_error() {
     assert!(!status.loaded && !status.loading);
     assert_eq!(
         status.error.as_deref(),
-        Some("failed to load the Whisper model")
+        Some("failed to load the TinyASR model")
     );
     assert_eq!(*seen.lock().unwrap(), [Phase::Loading, Phase::Error]);
 }
@@ -133,7 +133,7 @@ fn a_model_that_does_not_load_reports_the_error() {
 fn the_idle_child_exits_and_the_model_is_no_longer_loaded() {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(
-        &dir.path().join("ggml-small.bin"),
+        &dir.path().join("tinyasr"),
         Limits {
             idle_exit: Duration::from_millis(100),
             ..limits()

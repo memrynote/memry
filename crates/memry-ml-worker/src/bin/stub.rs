@@ -200,9 +200,23 @@ fn main() {
                 Response::Text(format!("{}\t{}", names.join("\n"), cwd.display()))
             }
             Request::TranscribeLoad { model } if model.ends_with("missing.bin") => {
-                Response::Failed("failed to load the Whisper model".into())
+                Response::Failed("failed to load the TinyASR model".into())
             }
             Request::TranscribeLoad { .. } => Response::Done,
+            Request::Transcribe { .. }
+                if markers
+                    .as_ref()
+                    .is_some_and(|dir| dir.join("reject-transcription").exists()) =>
+            {
+                Response::Rejected("transcription rejected".into())
+            }
+            Request::Transcribe { .. }
+                if markers
+                    .as_ref()
+                    .is_some_and(|dir| dir.join("hang-transcription").exists()) =>
+            {
+                park_forever()
+            }
             Request::Transcribe { language, .. } => match language.as_str() {
                 "crash" => std::process::abort(),
                 "hang" => park_forever(),

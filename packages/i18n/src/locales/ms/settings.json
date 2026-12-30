@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "Pembantu AI",
-      "subtitle": "Embedding dijalankan secara setempat. Memo suara boleh menggunakan Whisper Small atau kunci OpenAI anda.",
+      "subtitle": "Embedding dijalankan secara setempat. Memo suara boleh menggunakan TinyASR atau kunci OpenAI anda.",
       "loading": "Memuatkan tetapan…"
     },
     "enable": {
@@ -1438,10 +1438,10 @@
         "downloaded": "Dimuat turun",
         "notDownloaded": "Tidak dimuat turun"
       },
-      "cacheHint": "Tidak disertakan bersama apl · Dimuat turun daripada Tetapan · Dicache pada peranti ini",
-      "redownloadNotice": "Versi ini menggunakan enjin suara baharu, jadi Whisper Small perlu dimuat turun semula (kira-kira 490 MB).",
-      "preparing": "Menyediakan Whisper Small…",
-      "download": "Muat turun Whisper Small",
+      "cacheHint": "Mengesan bahasa secara automatik antara bahasa yang dimuat turun.",
+      "redownloadNotice": "Muat turun bahasa untuk menggunakan TinyASR. Model lama kekal pada peranti.",
+      "preparing": "Menyediakan TinyASR…",
+      "download": "Muat turun TinyASR",
       "apiKey": "Kunci API OpenAI",
       "apiKeyDescription": "Disimpan dalam rantai kunci OS anda dan digunakan hanya untuk transkripsi suara",
       "replaceKey": "Gantikan kunci OpenAI yang disimpan",
@@ -1449,8 +1449,8 @@
       "saveKey": "Simpan kunci",
       "keySaved": "Kunci API disimpan dalam rantai kunci",
       "providerError": "Gagal mengemas kini penyedia suara",
-      "downloadedToast": "Whisper Small dimuat turun",
-      "downloadError": "Gagal memuat turun Whisper Small",
+      "downloadedToast": "TinyASR dimuat turun",
+      "downloadError": "Gagal memuat turun TinyASR",
       "keySavedToast": "Kunci OpenAI disimpan",
       "keySaveError": "Gagal menyimpan kunci OpenAI"
     },

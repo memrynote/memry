@@ -12,72 +12,39 @@ discarded rather than filed as an inbox item.
 
 | Backend                | Where it runs | Pros                                   | Cons                                         |
 | ---------------------- | ------------- | -------------------------------------- | -------------------------------------------- |
-| **Local Whisper**      | Your machine  | Private, free, offline                 | Larger models = larger downloads             |
+| **Local TinyASR**      | Your machine  | Private, free, offline                 | Requires a download for each language pack   |
 | **OpenAI Whisper API** | OpenAI cloud  | Faster on small devices, latest models | Requires API key, content leaves your device |
 
-Pick a backend in [Settings → AI & Agents](/user-guide/settings#ai) → **Models** → **Voice memos** →
+Pick a backend in [Settings → AI & Agents](/user-guide/settings#ai) → **On-device** → **Voice memos** →
 **Transcribe with**.
 
-## Local Whisper
+## Local TinyASR
 
-memrynote runs Whisper Small on your computer — a balance of accuracy and speed. Local is the
-default backend.
+Local transcription is the default. No language pack comes with the app, and starting the app does not download one.
 
-### Setup
+1. Try to record a voice memo or dictate a prompt. If no pack is installed, Settings opens and highlights **Voice transcription**.
+2. Choose a language. English is selected initially. Click **Download** to install the pack shown.
+3. After the download, start recording. The microphone does not turn on automatically. If you were retrying an existing memo, transcription resumes automatically.
 
-1. Open Settings → AI & Agents → **Models**.
-2. Under **On-device models**, find **Voice transcription** and click **Download**.
-3. Wait while the status reads **Downloading**. It then reads **Downloaded**, and **Ready** while
-   the model is loaded for a transcription.
+To add another language, go to **Settings → AI & Agents → On-device → Voice transcription**. The selector chooses what to download, not what to speak. TinyASR detects one language per recording among the installed languages. Some languages share a pack. For example, downloading Turkish also installs Azerbaijani.
 
-If you picked OpenAI before, set **Voice memos** → **Transcribe with** back to **Local**.
+### Size and storage
 
-### Model size and location
+The first English download is about 40 MB, including the shared language and speech detectors. Adding Turkish takes about 31 MB more. After installation, transcription works offline.
 
-The model is one file, `ggml-small.bin`, of about 488 MB (487,601,967 bytes). Make sure you have
-that much free disk space before you download it. memrynote downloads it once per computer, and
-every vault uses the same copy.
+All vaults on this computer share the files in `models/voice-transcription/tinyasr/` inside the [app data folder](/guide/install#where-the-app-keeps-its-files). The app checks each download against its expected size and SHA-256 checksum. Click **Download** again to resume an interrupted download.
 
-The file is stored in `models/voice-transcription/` inside the
-[app data folder](/guide/install#where-the-app-keeps-its-files). memrynote checks the file's size
-and SHA-256 checksum before it uses it. An interrupted download continues from where it stopped the
-next time you click **Download**. A file that fails the check is deleted, and the next download
-starts over.
-
-<!-- legacy:start -->
-
-This section is for readers who used the Electron version of memrynote, the desktop app released
-before this one.
-
-Download the model again. The Electron version used a different file format, so its download does
-not count.
-
-<!-- legacy:end -->
-
-Local Whisper does not run on Windows on ARM computers. Use the OpenAI backend there.
-
-Local transcription starts a native helper process while Whisper runs. After a transcription request
-finishes and no new voice work starts, memrynote shuts that helper down after a short idle period so the
-model can release memory.
-
-### Languages
-
-Whisper Small handles dozens of languages well. For unusual languages, larger Whisper models tend to do better — see the open-source Whisper docs for tradeoffs.
-
-## Spoken Language
-
-Set the language you speak in Settings → AI → Voice memos → **Spoken language**. Both backends
-transcribe in that language. Until you pick one, local Whisper transcribes English and OpenAI
-detects the language itself. The setting applies to new transcriptions
-and retries; existing transcripts are not changed.
+If you previously used local Whisper, download a language for TinyASR. Your old model remains on disk.
 
 ## OpenAI Whisper API
 
-For machines that struggle with local Whisper or when you want maximum accuracy:
+To send recordings to OpenAI instead, follow these steps:
 
 1. Settings → AI & Agents → **Models** → **Voice memos** → **Transcribe with**: **OpenAI**
 2. Paste your key in **OpenAI API Key** and save it
 3. The key is stored on this device, encrypted with the operating system's secure storage, not in the vault
+
+**Spoken language** applies only to OpenAI. Leave it unset for automatic detection.
 
 Each transcription call counts against your OpenAI quota.
 
@@ -123,14 +90,14 @@ system's sound settings, then record again.
 
 | Provider       | What leaves your device                     |
 | -------------- | ------------------------------------------- |
-| Local Whisper  | Nothing                                     |
+| Local TinyASR  | Nothing                                     |
 | OpenAI Whisper | Audio file → OpenAI API; transcript returns |
 
 memrynote does not forward audio through the sync server.
 
 ## Transcription Quality
 
-For clear speech in supported languages, Whisper produces near-broadcast quality transcripts. Background noise, multiple speakers, and technical jargon hurt accuracy. Editing the resulting text is normal — memrynote treats the transcript as a starting point.
+Background noise, multiple speakers, and technical jargon hurt accuracy. Editing the resulting text is normal — memrynote treats the transcript as a starting point.
 
 ## Disabling
 

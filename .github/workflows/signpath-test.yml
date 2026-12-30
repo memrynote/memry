@@ -51,8 +51,6 @@ jobs:
       - uses: ./.github/actions/tesseract-sources
         with:
           save: 'false'
-      - uses: ./.github/actions/whisper-windows-arm64
-        if: matrix.target == 'win-arm64'
       - run: node apps/desktop/scripts/build-sidecars.mjs --target ${{ matrix.triple }}
       - name: Build and check the staging payload
         run: |

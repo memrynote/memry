@@ -1,4 +1,4 @@
-//! The local Whisper engine: whisper.cpp in the `memry-ml-worker` sidecar, on a [`Supervisor`] of
+//! The local TinyASR engine: TinyASR in the `memry-ml-worker` sidecar, on a [`Supervisor`] of
 //! its own, as Electron's `VoiceModelBridge` drives its voice transcription utility process
 //! (`apps/desktop/src/main/inbox/voice-model.ts`). The child starts on the first transcription,
 //! loads the model then (Electron's `loadVoicePipeline`, with its `loading` and `ready` progress),
@@ -51,7 +51,7 @@ struct State {
 }
 
 impl LocalEngine {
-    /// Starts nothing. `model` is the ggml file ([`super::model::VoiceModel::model_path`]).
+    /// Starts nothing. `model` is the pack directory ([`super::model::VoiceModel::model_path`]).
     pub fn new(paths: &WorkerPaths, model: PathBuf, limits: Limits) -> Arc<Self> {
         let supervisor = Supervisor::new(
             paths.program.clone(),
@@ -131,7 +131,7 @@ impl LocalEngine {
                 ));
             }
             Err(error) => {
-                tracing::warn!(scope = "Voice", "the Whisper model did not load: {error}");
+                tracing::warn!(scope = "Voice", "the TinyASR model did not load: {error}");
                 state.error = Some(error.to_string());
                 drop(state);
                 progress(ModelProgress::new(Phase::Error, 0, error.to_string()));

@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "Trợ lý AI",
-      "subtitle": "Vector nhúng được tạo cục bộ. Bản ghi âm có thể dùng Whisper Small hoặc khóa OpenAI của bạn.",
+      "subtitle": "Vector nhúng được tạo cục bộ. Bản ghi âm có thể dùng TinyASR hoặc khóa OpenAI của bạn.",
       "loading": "Đang tải cài đặt…"
     },
     "enable": {
@@ -1438,10 +1438,10 @@
         "downloaded": "Đã tải xuống",
         "notDownloaded": "Chưa tải xuống"
       },
-      "cacheHint": "Không kèm theo ứng dụng · Tải xuống từ Cài đặt · Lưu đệm trên thiết bị này",
-      "redownloadNotice": "Phiên bản này dùng công cụ giọng nói mới, nên cần tải lại Whisper Small (khoảng 490 MB).",
-      "preparing": "Đang chuẩn bị Whisper Small…",
-      "download": "Tải xuống Whisper Small",
+      "cacheHint": "Tự động nhận diện trong số các ngôn ngữ đã tải xuống.",
+      "redownloadNotice": "Tải một ngôn ngữ để dùng TinyASR. Mô hình cũ vẫn còn trên thiết bị này.",
+      "preparing": "Đang chuẩn bị TinyASR…",
+      "download": "Tải xuống TinyASR",
       "apiKey": "Khóa API OpenAI",
       "apiKeyDescription": "Được lưu trong chuỗi khóa của hệ điều hành và chỉ dùng để chuyển giọng nói thành văn bản",
       "replaceKey": "Thay thế khóa OpenAI đã lưu",
@@ -1449,8 +1449,8 @@
       "saveKey": "Lưu khóa",
       "keySaved": "Đã lưu khóa API vào chuỗi khóa",
       "providerError": "Không thể cập nhật nhà cung cấp giọng nói",
-      "downloadedToast": "Đã tải xuống Whisper Small",
-      "downloadError": "Không thể tải xuống Whisper Small",
+      "downloadedToast": "Đã tải xuống TinyASR",
+      "downloadError": "Không thể tải xuống TinyASR",
       "keySavedToast": "Đã lưu khóa OpenAI",
       "keySaveError": "Không thể lưu khóa OpenAI"
     },

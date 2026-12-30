@@ -1,4 +1,4 @@
-//! The local Whisper model's download progress (`settings:voiceModelProgress`) and a voice
+//! The local TinyASR model's download progress (`settings:voiceModelProgress`) and a voice
 //! memo's finished transcription (`inbox:transcription-complete`).
 
 use memry_desktop::embedding::service::{ModelProgress, Phase};

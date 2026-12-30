@@ -562,9 +562,9 @@ quick-capture voice capture.
 
 ### Voice Transcription
 
-- **Provider** — local Whisper Small (private) or OpenAI Whisper API
-- **Spoken language** — language your voice memos are transcribed in (unset: English locally, auto-detect on OpenAI)
-- **Local Model** — status, download button
+- **Provider** — local TinyASR (private) or OpenAI Whisper API
+- **Voice transcription** — choose a language pack to download. TinyASR detects the language from installed packs.
+- **Spoken language** — optional language hint for OpenAI
 - **OpenAI API Key** — password field, only shown for the OpenAI provider
 
 ### Embedding Model

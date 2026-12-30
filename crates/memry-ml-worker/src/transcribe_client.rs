@@ -10,7 +10,7 @@ use crate::op::{MAX_LANGUAGE_BYTES, MAX_TRANSCRIBE_BYTES, Request, Response};
 use crate::supervisor::{Supervisor, WorkerError};
 
 impl Supervisor {
-    /// Loads the ggml model at `model` in the worker, unless it is loaded.
+    /// Loads the detector at `model` in the worker, unless it is loaded.
     pub fn transcribe_load(&self, model: &Path) -> Result<(), WorkerError> {
         let model = utf8(model)?;
         match self.call(&Request::TranscribeLoad { model })? {
@@ -19,7 +19,7 @@ impl Supervisor {
         }
     }
 
-    /// The text Whisper hears in `wav`, a WAV file, in `language` (a Whisper code such as `en`).
+    /// The text TinyASR hears in `wav`, a WAV file, in `language` (a TinyASR code such as `en`).
     /// The worker loads `model` first when it is not loaded. A file it cannot decode and an
     /// unknown language are [`WorkerError::Rejected`]; a language that is not ASCII letters is
     /// rejected here, with no child started.
@@ -35,7 +35,7 @@ impl Supervisor {
                 wav.len()
             )));
         }
-        // Whisper's codes are ASCII letters; anything else would cost a decode and a model load
+        // TinyASR's codes are ASCII letters; anything else would cost a decode and a model load
         // before the worker refuses it.
         if language.is_empty()
             || language.len() > MAX_LANGUAGE_BYTES

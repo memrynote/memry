@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "KI-Assistent",
-      "subtitle": "Embeddings werden lokal berechnet. Für Sprachnotizen kannst du Whisper Small oder deinen OpenAI-Schlüssel verwenden.",
+      "subtitle": "Embeddings werden lokal berechnet. Für Sprachnotizen kannst du TinyASR oder deinen OpenAI-Schlüssel verwenden.",
       "loading": "Einstellungen werden geladen…"
     },
     "enable": {
@@ -1438,10 +1438,10 @@
         "downloaded": "Heruntergeladen",
         "notDownloaded": "Nicht heruntergeladen"
       },
-      "cacheHint": "Nicht mit der App gebündelt · Aus den Einstellungen heruntergeladen · Auf diesem Gerät zwischengespeichert",
-      "redownloadNotice": "Diese Version nutzt eine neue Sprach-Engine, daher muss Whisper Small erneut heruntergeladen werden (etwa 490 MB).",
-      "preparing": "Whisper Small wird vorbereitet…",
-      "download": "Whisper Small herunterladen",
+      "cacheHint": "Erkennt die Sprache automatisch unter den heruntergeladenen Sprachen.",
+      "redownloadNotice": "Lade eine Sprache für TinyASR herunter. Das bisherige Modell bleibt auf diesem Gerät.",
+      "preparing": "TinyASR wird vorbereitet…",
+      "download": "TinyASR herunterladen",
       "apiKey": "OpenAI-API-Schlüssel",
       "apiKeyDescription": "Wird im Schlüsselbund deines Betriebssystems gespeichert und nur für die Sprachtranskription verwendet",
       "replaceKey": "Gespeicherten OpenAI-Schlüssel ersetzen",
@@ -1449,8 +1449,8 @@
       "saveKey": "Schlüssel speichern",
       "keySaved": "API-Schlüssel im Schlüsselbund gespeichert",
       "providerError": "Der Sprachanbieter konnte nicht aktualisiert werden",
-      "downloadedToast": "Whisper Small heruntergeladen",
-      "downloadError": "Whisper Small konnte nicht heruntergeladen werden",
+      "downloadedToast": "TinyASR heruntergeladen",
+      "downloadError": "TinyASR konnte nicht heruntergeladen werden",
       "keySavedToast": "OpenAI-Schlüssel gespeichert",
       "keySaveError": "Der OpenAI-Schlüssel konnte nicht gespeichert werden"
     },

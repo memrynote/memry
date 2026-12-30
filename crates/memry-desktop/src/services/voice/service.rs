@@ -105,11 +105,10 @@ impl VoiceService {
                     );
                 }
                 // Electron's default language when none is set (inv04#15).
-                let language = settings.language.clone().unwrap_or_else(|| "en".to_owned());
                 let engine = self.engine.clone();
                 blocking(move || {
                     engine
-                        .transcribe(&audio, &language, &*progress)
+                        .transcribe(&audio, "auto", &*progress)
                         .map_err(|error| error.to_string())
                 })
                 .await

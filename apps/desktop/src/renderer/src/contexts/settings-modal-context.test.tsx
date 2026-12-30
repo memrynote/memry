@@ -14,6 +14,24 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 describe('settings modal targets', () => {
+  it('returns to the memo after setup and cancels a retry when leaving settings', async () => {
+    const { result } = renderHook(() => useSettingsModal(), { wrapper })
+    let pending!: Promise<boolean>
+    act(() => {
+      pending = result.current.requestVoicePack()
+    })
+    expect(result.current.focusTarget).toBe('voice-local-model')
+    act(() => result.current.voicePackReady())
+    await expect(pending).resolves.toBe(true)
+    expect(result.current.isOpen).toBe(false)
+    act(() => {
+      pending = result.current.requestVoicePack()
+    })
+    act(() => result.current.setActiveSection('account'))
+    await expect(pending).resolves.toBe(false)
+    expect(result.current.activeSection).toBe('account')
+  })
+
   it('opens Vault focused on the activity log for vault:activity', () => {
     const { result } = renderHook(() => useSettingsModal(), { wrapper })
 

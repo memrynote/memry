@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "Asystent AI",
-      "subtitle": "Osadzenia wektorowe są tworzone lokalnie. Notatki głosowe mogą korzystać z Whisper Small lub twojego klucza OpenAI.",
+      "subtitle": "Osadzenia wektorowe są tworzone lokalnie. Notatki głosowe mogą korzystać z TinyASR lub twojego klucza OpenAI.",
       "loading": "Ładowanie ustawień…"
     },
     "enable": {
@@ -1438,10 +1438,10 @@
         "downloaded": "Pobrano",
         "notDownloaded": "Nie pobrano"
       },
-      "cacheHint": "Nie jest dołączony do aplikacji · Pobierany z Ustawień · Przechowywany na tym urządzeniu",
-      "redownloadNotice": "Ta wersja używa nowego silnika mowy, więc Whisper Small trzeba pobrać ponownie (około 490 MB).",
-      "preparing": "Przygotowywanie Whisper Small…",
-      "download": "Pobierz Whisper Small",
+      "cacheHint": "Automatycznie rozpoznaje język spośród pobranych.",
+      "redownloadNotice": "Pobierz język dla TinyASR. Poprzedni model pozostanie na urządzeniu.",
+      "preparing": "Przygotowywanie TinyASR…",
+      "download": "Pobierz TinyASR",
       "apiKey": "Klucz API OpenAI",
       "apiKeyDescription": "Przechowywany w pęku kluczy systemu i używany wyłącznie do transkrypcji głosu",
       "replaceKey": "Zastąp zapisany klucz OpenAI",
@@ -1449,8 +1449,8 @@
       "saveKey": "Zapisz klucz",
       "keySaved": "Zapisano klucz API w pęku kluczy",
       "providerError": "Nie udało się zaktualizować dostawcy głosu",
-      "downloadedToast": "Pobrano Whisper Small",
-      "downloadError": "Nie udało się pobrać Whisper Small",
+      "downloadedToast": "Pobrano TinyASR",
+      "downloadError": "Nie udało się pobrać TinyASR",
       "keySavedToast": "Zapisano klucz OpenAI",
       "keySaveError": "Nie udało się zapisać klucza OpenAI"
     },

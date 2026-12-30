@@ -123,8 +123,17 @@ describe('checkPayload', () => {
   it('fails a payload with a model file', () => {
     const errors = check(
       'windows',
-      payload('windows', { 'models/ggml-small.bin': 'm', 'model_q4.onnx': 'm' })
+      payload('windows', {
+        'models/ggml-small.bin': 'm',
+        'models/tr-az.tzf.gz': 'm',
+        'tinylid.bin.gz': 'm',
+        'silero_vad.onnx.gz': 'm',
+        'model_q4.onnx': 'm'
+      })
     )
+    for (const file of ['tr-az.tzf.gz', 'tinylid.bin.gz', 'silero_vad.onnx.gz']) {
+      assert.ok(errors.some((error) => error.includes(file + ' is a model file')))
+    }
     assert.match(errors.join('\n'), /ggml-small\.bin is a model file/)
     assert.match(errors.join('\n'), /model_q4\.onnx is a model file/)
   })

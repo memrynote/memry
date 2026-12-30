@@ -1,21 +1,12 @@
-//! The local Whisper model: its status and its download. Electron downloads `Xenova/whisper-small`
-//! through transformers.js (`voice-transcription-worker.ts`) and writes the marker
-//! `whisper-small.json` once it loads. This app runs whisper.cpp, which reads one ggml file, so
-//! it downloads `ggml-small.bin` at a pinned revision and writes its own marker `ggml-small.json`
-//! last. Electron's marker alone never counts as downloaded, and it is never deleted. While
-//! Electron's profile holds it and this model is not downloaded, the status asks Settings for a
-//! one-time notice that the model downloads again (`redownload`).
-//!
-//! The file is fetched by the embedding model's [`ModelSource`]: size and SHA-256 checked before
-//! use, the `.part` resumed with a `Range` request, a file that fails its hash removed.
+//! Install only the requested pack and its shared detector files. ModelSource publishes
+//! each verified file atomically; legacy Whisper files are neither opened nor removed.
 
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use memry_ml_worker::voice_packs::{Asset, LID, PACKS, REPO, REVISION, VAD};
 use serde::Serialize;
 use tokio_util::sync::CancellationToken;
 
@@ -23,23 +14,17 @@ use super::engine::LocalEngine;
 use crate::embedding::download::{Abort, DownloadError, HUB_HOST, ModelSource, PinnedFile};
 use crate::embedding::service::{ModelProgress, Phase};
 
-/// `MODEL_NAME` (voice-model.ts:19).
-pub const MODEL_NAME: &str = "Whisper Small";
-pub const REPO: &str = "ggerganov/whisper.cpp";
-pub const REVISION: &str = "5359861c739e955e79d9a303bcbc70fb988958b1";
-pub const FILE: &str = "ggml-small.bin";
-/// The hub's `x-linked-size` and `x-linked-etag` of the file at [`REVISION`]: the multilingual
-/// small model, which covers the 99 language codes of the settings.
-pub const SIZE: u64 = 487_601_967;
-pub const SHA256: &str = "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b";
-const MARKER: &str = "ggml-small.json";
-const MARKER_MODEL: &str = "ggml-small";
-/// Electron's marker, written once `Xenova/whisper-small` loaded (`voice-model.ts:40`).
-const ELECTRON_MARKER: &str = "whisper-small.json";
-/// A hang guard for the whole download (about 490 MB), not a speed bound.
+pub const MODEL_NAME: &str = "TinyASR";
 const DOWNLOAD_DEADLINE: Duration = Duration::from_secs(4 * 60 * 60);
 
-/// `VoiceModelStatus`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VoicePackStatus {
+    pub languages: Vec<String>,
+    pub downloaded: bool,
+    pub download_bytes: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct VoiceModelStatus {
@@ -48,40 +33,38 @@ pub struct VoiceModelStatus {
     pub loaded: bool,
     pub loading: bool,
     pub error: Option<String>,
-    /// Electron had downloaded its Whisper model and this one is not downloaded: Settings says
-    /// once that the model downloads again. New with this app.
     pub redownload: bool,
+    pub packs: Vec<VoicePackStatus>,
 }
 
 pub struct VoiceModel {
-    source: ModelSource,
-    pin: PinnedFile,
-    /// Downloads in flight; the model is loading while any is.
+    host: String,
+    dir: PathBuf,
+    shared: [PinnedFile; 2],
+    packs: Vec<(&'static [&'static str], PinnedFile)>,
+    installing: tokio::sync::Mutex<()>,
     downloading: AtomicUsize,
-    /// Ends a download in flight: the app quits.
     cancel: CancellationToken,
-    /// The last download's failure, cleared when the next download starts or succeeds.
     error: Mutex<Option<String>>,
-    /// Electron's `whisper-small.json`, when this launch reads an Electron profile.
     electron_marker: Option<PathBuf>,
 }
 
 impl VoiceModel {
-    /// The model under `<app-data>/models/voice-transcription/`, Electron's marker folder.
     pub fn new(data_dir: &Path) -> Self {
-        Self::from_host(HUB_HOST, model_dir(data_dir), SIZE, SHA256)
+        Self::from_host(HUB_HOST, model_dir(data_dir), |asset| PinnedFile {
+            path: asset.name.to_owned(),
+            size: asset.size,
+            sha256: asset.sha256.to_owned(),
+        })
     }
 
-    /// A model served from `host` with another pin: tests serve a small file from a local fake.
-    pub fn from_host(host: &str, dir: PathBuf, size: u64, sha256: &str) -> Self {
-        let file = PinnedFile {
-            path: FILE.to_owned(),
-            size,
-            sha256: sha256.to_owned(),
-        };
+    pub(super) fn from_host(host: &str, dir: PathBuf, pin: impl Fn(Asset) -> PinnedFile) -> Self {
         Self {
-            source: ModelSource::new(host, REPO, REVISION, dir, vec![file.clone()]),
-            pin: file,
+            host: host.into(),
+            dir,
+            shared: [pin(LID), pin(VAD)],
+            packs: PACKS.iter().map(|p| (p.languages, pin(p.file))).collect(),
+            installing: tokio::sync::Mutex::new(()),
             downloading: AtomicUsize::new(0),
             cancel: CancellationToken::new(),
             error: Mutex::new(None),
@@ -89,34 +72,46 @@ impl VoiceModel {
         }
     }
 
-    /// Reads Electron's marker from its profile `profile_dir` (Electron's `userData`).
     pub fn with_electron_profile(mut self, profile_dir: &Path) -> Self {
-        self.electron_marker = Some(model_dir(profile_dir).join(ELECTRON_MARKER));
+        self.electron_marker = Some(model_dir(profile_dir).join("whisper-small.json"));
         self
     }
 
     pub fn model_path(&self) -> PathBuf {
-        self.source.dir().join(FILE)
+        self.dir.join("tinyasr")
     }
 
-    fn marker_path(&self) -> PathBuf {
-        self.source.dir().join(MARKER)
+    fn present(&self, file: &PinnedFile) -> bool {
+        self.model_path()
+            .join(&file.path)
+            .metadata()
+            .is_ok_and(|m| m.is_file() && m.len() == file.size)
     }
 
-    /// The marker and the model file of the pinned size are both there. A marker left after
-    /// the file was removed or cut does not count.
     pub fn downloaded(&self) -> bool {
-        self.marker_path().is_file()
-            && fs::metadata(self.model_path()).is_ok_and(|meta| meta.len() == self.pin.size)
+        self.shared.iter().all(|f| self.present(f))
+            && self.packs.iter().any(|(_, f)| self.present(f))
     }
 
-    /// `getVoiceModelStatus`: `loaded` while the worker that loaded the model runs, `loading`
-    /// during the download and the load, and the newest failure: a download clears every
-    /// earlier one when it starts, as each of Electron's progress phases rewrites its one
-    /// `error` (`voice-model.ts:308-318`).
     pub fn status(&self, engine: &LocalEngine) -> VoiceModelStatus {
-        let downloaded = self.downloaded();
+        let missing: u64 = self
+            .shared
+            .iter()
+            .filter(|f| !self.present(f))
+            .map(|f| f.size)
+            .sum();
+        let packs: Vec<_> = self
+            .packs
+            .iter()
+            .map(|(languages, file)| VoicePackStatus {
+                languages: languages.iter().map(|s| (*s).to_owned()).collect(),
+                downloaded: missing == 0 && self.present(file),
+                download_bytes: (file.size + missing) as u32,
+            })
+            .collect();
+        let downloaded = packs.iter().any(|p| p.downloaded);
         VoiceModelStatus {
+            packs,
             name: MODEL_NAME.to_owned(),
             downloaded,
             loaded: engine.loaded(),
@@ -127,34 +122,46 @@ impl VoiceModel {
                     .unwrap_or_else(PoisonError::into_inner)
                     .clone()
             }),
-            redownload: !downloaded && self.electron_marker.as_deref().is_some_and(Path::is_file),
+            redownload: !downloaded
+                && (self.dir.join("ggml-small.json").is_file()
+                    || self.electron_marker.as_deref().is_some_and(Path::is_file)),
         }
     }
 
-    /// `downloadVoiceModel`: fetches and verifies the file, then writes the marker, reporting
-    /// Electron's progress phases (`downloading`, `loading` at 95, then `ready` or `error`).
-    /// Starting clears `engine`'s last failure and the last download's; success clears both
-    /// again, since a concurrent call can fail in between.
     pub async fn download(
         &self,
+        language: &str,
         engine: &LocalEngine,
         progress: &(dyn Fn(ModelProgress) + Sync),
     ) -> Result<(), DownloadError> {
+        let (_, file) = self
+            .packs
+            .iter()
+            .find(|(languages, _)| languages.contains(&language))
+            .ok_or_else(|| DownloadError::Io {
+                file: MODEL_NAME.into(),
+                source: std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "Unsupported transcription language",
+                ),
+            })?;
+        let in_flight = InFlight::enter(&self.downloading);
+        let _lock = self.installing.lock().await;
         engine.clear_error();
         *self.error.lock().unwrap_or_else(PoisonError::into_inner) = None;
-        let in_flight = InFlight::enter(&self.downloading);
         let abort = Abort {
             cancel: self.cancel.clone(),
             deadline: Instant::now() + DOWNLOAD_DEADLINE,
         };
+        let source = ModelSource::new(
+            &self.host,
+            REPO,
+            &format!("{REVISION}/models"),
+            self.model_path(),
+            self.shared.iter().chain([file]).cloned().collect(),
+        );
         let renamed = |event: ModelProgress| progress(voice_progress(event));
-        let outcome = match self.source.ensure(&abort, &renamed).await {
-            Ok(()) => self.write_marker().map_err(|source| DownloadError::Io {
-                file: MARKER.to_owned(),
-                source,
-            }),
-            Err(error) => Err(error),
-        };
+        let outcome = source.ensure(&abort, &renamed).await;
         drop(in_flight);
         let mut last_error = self.error.lock().unwrap_or_else(PoisonError::into_inner);
         match &outcome {
@@ -180,25 +187,8 @@ impl VoiceModel {
     pub fn stop(&self) {
         self.cancel.cancel();
     }
-
-    /// `{model, sha256, downloadedAt}`, through a temp file so a crash never leaves half a
-    /// marker.
-    fn write_marker(&self) -> io::Result<()> {
-        let marker = serde_json::json!({
-            "model": MARKER_MODEL,
-            "sha256": self.pin.sha256,
-            "downloadedAt": chrono::Utc::now()
-                .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-        });
-        let path = self.marker_path();
-        let mut temp = path.clone().into_os_string();
-        temp.push(".tmp");
-        fs::write(&temp, marker.to_string())?;
-        fs::rename(&temp, &path)
-    }
 }
 
-/// Counts one download in flight until it ends or its future is dropped.
 struct InFlight<'a>(&'a AtomicUsize);
 
 impl<'a> InFlight<'a> {

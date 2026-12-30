@@ -21,7 +21,7 @@ test('changed-specs keeps only spec files', () => {
 })
 
 // The e2e model leg downloads what e2e/models.lock pins; the app then checks the same files against
-// its own pins, so a lock that drifted from them would fail the leg only after a ~700 MB download.
+// its own pins, so a lock that drifted from them would fail the leg only after a large download.
 test('models.lock pins the files the app pins', () => {
   const crates = join(here, '../../../../crates')
   const rust = (path) => readFileSync(join(crates, path), 'utf8')
@@ -34,14 +34,20 @@ test('models.lock pins the files the app pins', () => {
       )
     ].map(([, path, size, sha256]) => [path, `${sha256} ${size.replaceAll('_', '')}`])
   )
-  const voice = rust('memry-desktop/src/services/voice/model.rs')
-  const voiceSize = voice.match(/const SIZE: u64 = ([\d_]+);/)[1].replaceAll('_', '')
+  const voice = rust('memry-ml-worker/src/voice_packs.rs')
+  const assets = new Map(
+    [...voice.matchAll(/name:\s*"([^"]+)",\s*size:\s*(\d+),\s*sha256:\s*"([0-9a-f]{64})"/g)].map(
+      ([, path, size, hash]) => [path, `${hash} ${size}`]
+    )
+  )
   const expected = [
     ...['tokenizer.json', 'onnx/model_q4.onnx', 'onnx/model_q4.onnx_data'].map(
       (path) =>
         `${embedding.get(path)} ${str(files, 'MODEL_REPO')} ${str(files, 'MODEL_REVISION')} ${path}`
     ),
-    `${str(voice, 'SHA256')} ${voiceSize} ${str(voice, 'REPO')} ${str(voice, 'REVISION')} ${str(voice, 'FILE')}`
+    ...['en-ru-uk.tzf.gz', 'silero_vad.onnx.gz', 'tinylid.bin.gz', 'tr-az.tzf.gz'].map(
+      (path) => `${assets.get(path)} ${str(voice, 'REPO')} ${str(voice, 'REVISION')} models/${path}`
+    )
   ]
   const lock = readFileSync(join(here, '../models.lock'), 'utf8')
     .split('\n')

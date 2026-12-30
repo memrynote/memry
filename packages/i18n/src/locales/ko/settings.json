@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "AI 어시스턴트",
-      "subtitle": "임베딩은 로컬에서 실행됩니다. 음성 메모는 Whisper Small 또는 OpenAI 키를 사용할 수 있습니다.",
+      "subtitle": "임베딩은 로컬에서 실행됩니다. 음성 메모는 TinyASR 또는 OpenAI 키를 사용할 수 있습니다.",
       "loading": "설정 불러오는 중…"
     },
     "enable": {
@@ -1438,10 +1438,10 @@
         "downloaded": "다운로드됨",
         "notDownloaded": "다운로드되지 않음"
       },
-      "cacheHint": "앱과 함께 번들로 제공되지 않음 · 설정에서 다운로드됨 · 이 기기에 캐시됨",
-      "redownloadNotice": "이 버전은 새 음성 엔진을 사용하므로 Whisper Small을 다시 다운로드해야 합니다(약 490MB).",
-      "preparing": "Whisper Small 준비 중…",
-      "download": "Whisper Small 다운로드",
+      "cacheHint": "다운로드한 언어 중에서 자동으로 감지합니다.",
+      "redownloadNotice": "TinyASR을 사용하려면 언어를 다운로드하세요. 기존 모델은 기기에 남습니다.",
+      "preparing": "TinyASR 준비 중…",
+      "download": "TinyASR 다운로드",
       "apiKey": "OpenAI API 키",
       "apiKeyDescription": "OS 키체인에 저장되며 음성 인식에만 사용됩니다.",
       "replaceKey": "저장된 OpenAI 키 교체",
@@ -1449,8 +1449,8 @@
       "saveKey": "키 저장",
       "keySaved": "API 키가 키체인에 저장됨",
       "providerError": "음성 인식 제공자를 업데이트하지 못했습니다.",
-      "downloadedToast": "Whisper Small을 다운로드했습니다.",
-      "downloadError": "Whisper Small을 다운로드하지 못했습니다.",
+      "downloadedToast": "TinyASR을 다운로드했습니다.",
+      "downloadError": "TinyASR을 다운로드하지 못했습니다.",
       "keySavedToast": "OpenAI 키를 저장했습니다.",
       "keySaveError": "OpenAI 키를 저장하지 못했습니다."
     },

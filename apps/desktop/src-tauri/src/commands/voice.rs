@@ -1,7 +1,7 @@
-//! Voice transcription settings (`settings-handlers.ts:856-990`): the Whisper model's status and
+//! Voice transcription settings (`settings-handlers.ts:856-990`): the local model's status and
 //! download, recording readiness, the OpenAI key, and the OS microphone privacy pane. The
 //! `voiceTranscription` group itself is read and written through `settings_get_group`. The local
-//! engine (whisper.cpp in the `memry-ml-worker` sidecar, on its own child) is managed here too, so
+//! engine (TinyASR in the `memry-ml-worker` sidecar, on its own child) is managed here too, so
 //! the status reports it loaded and the `stop-utility-processes` step ends it. Transcription
 //! itself: dictation (`inbox:transcribe-audio`, a binary command) here, and a voice memo's
 //! retry and transcription job in [`memo`].
@@ -151,16 +151,19 @@ pub async fn settings_get_voice_model_status(
     .await
 }
 
-/// `settings:downloadVoiceModel`: downloads and verifies Whisper Small, with progress on
+/// `settings:downloadVoiceModel`: downloads and verifies a language pack, with progress on
 /// `VoiceModelProgressEvent`. A failure rejects with the download's reason.
 #[tauri::command]
 #[specta::specta]
-pub async fn settings_download_voice_model(app: AppHandle<Wry>) -> Result<(), CommandError> {
+pub async fn settings_download_voice_model(
+    app: AppHandle<Wry>,
+    language: String,
+) -> Result<(), CommandError> {
     let voice = voice(&app);
     let progress = |event| broadcast(&app, VoiceModelProgressEvent::from(event));
     voice
         .model
-        .download(voice.service.engine(), &progress)
+        .download(&language, voice.service.engine(), &progress)
         .await
         .map_err(|error| {
             let error = CommandError::new(

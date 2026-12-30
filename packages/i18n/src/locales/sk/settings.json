@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "AI asistent",
-      "subtitle": "Vektorizácia prebieha lokálne. Hlasové poznámky môžu používať Whisper Small alebo váš kľúč OpenAI.",
+      "subtitle": "Vektorizácia prebieha lokálne. Hlasové poznámky môžu používať TinyASR alebo váš kľúč OpenAI.",
       "loading": "Načítavajú sa nastavenia…"
     },
     "enable": {
@@ -1438,10 +1438,10 @@
         "downloaded": "Stiahnuté",
         "notDownloaded": "Nestiahnuté"
       },
-      "cacheHint": "Nie je súčasťou aplikácie · Stiahnuté z Nastavení · Uložené v tomto zariadení",
-      "redownloadNotice": "Táto verzia používa nový hlasový engine, preto treba Whisper Small stiahnuť znova (asi 490 MB).",
-      "preparing": "Pripravuje sa Whisper Small…",
-      "download": "Stiahnuť Whisper Small",
+      "cacheHint": "Automaticky rozpozná jazyk zo stiahnutých jazykov.",
+      "redownloadNotice": "Stiahnite si jazyk pre TinyASR. Pôvodný model zostane v zariadení.",
+      "preparing": "Pripravuje sa TinyASR…",
+      "download": "Stiahnuť TinyASR",
       "apiKey": "Kľúč API OpenAI",
       "apiKeyDescription": "Uložený v systémovom úložisku kľúčov a používa sa iba na prepis hlasu",
       "replaceKey": "Nahradiť uložený kľúč OpenAI",
@@ -1449,8 +1449,8 @@
       "saveKey": "Uložiť kľúč",
       "keySaved": "Kľúč API uložený v systémovom úložisku kľúčov",
       "providerError": "Nepodarilo sa aktualizovať poskytovateľa hlasu",
-      "downloadedToast": "Whisper Small stiahnutý",
-      "downloadError": "Nepodarilo sa stiahnuť Whisper Small",
+      "downloadedToast": "TinyASR stiahnutý",
+      "downloadError": "Nepodarilo sa stiahnuť TinyASR",
       "keySavedToast": "Kľúč OpenAI uložený",
       "keySaveError": "Nepodarilo sa uložiť kľúč OpenAI"
     },

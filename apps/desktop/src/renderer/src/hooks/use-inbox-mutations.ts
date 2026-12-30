@@ -1,3 +1,5 @@
+import { useSettingsModal } from '@/contexts/settings-modal-context'
+import { settingsService } from '@/services/settings-service'
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query'
 import type { InboxBulkResponse, InboxCaptureResponse, InboxFileResponse } from '@/lib/inbox-client'
 import {
@@ -356,10 +358,18 @@ export function useFileAllStale(): UseMutationResult<InboxBulkResponse, Error, v
 
 export function useRetryTranscription() {
   const queryClient = useQueryClient()
+  const { requestVoicePack } = useSettingsModal()
 
   return useMutation({
-    mutationFn: (itemId: string) =>
-      requireSuccess(inboxService.retryTranscription(itemId), 'Transcription retry failed'),
+    mutationFn: async (itemId: string) => {
+      const readiness = await settingsService.getVoiceRecordingReadiness()
+      if (readiness.reason === 'missing-model') {
+        if (!(await requestVoicePack())) return undefined
+        const current = await settingsService.getVoiceRecordingReadiness()
+        if (current.provider !== 'local' || !current.ready) return undefined
+      }
+      return requireSuccess(inboxService.retryTranscription(itemId), 'Transcription retry failed')
+    },
     onSuccess: (_, itemId) => {
       void queryClient.invalidateQueries({ queryKey: inboxKeys.item(itemId) })
     }
