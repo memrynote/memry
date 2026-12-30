@@ -13,7 +13,7 @@ use memry_core::api::auth::{
 use memry_core::api::crypto::generate_recovery_phrase;
 use memry_core::api::errors::{SecureStoreError, SyncError, TransportError};
 use memry_core::api::vault::Vault;
-use memry_core::domain::{attachments, notes};
+use memry_core::domain::{attachments, body_write, notes};
 use memry_core::protocol::auth::DevicePlatform;
 use memry_core::protocol::http::{ApiRequest, Auth, VAULT_ID_HEADER};
 use memry_core::protocol::types::Declaration;
@@ -144,6 +144,10 @@ async fn enroll(
     (reopened, restored, store)
 }
 
+fn open(path: &Path) -> Vault {
+    Vault::open(VAULT_ID.into(), path.to_string_lossy().into_owned()).unwrap()
+}
+
 fn create(dir: &Path, auth: &AuthSession) -> Vault {
     Vault::create_local(
         VAULT_ID.into(),
@@ -182,6 +186,7 @@ fn note(vault: &Vault, auth: &AuthSession, id: &str) {
                 &device,
                 1,
             )?;
+            assert!(body_write::append_markdown(conn, id, "Offline", &device, 2).unwrap());
             Ok(())
         })
         .unwrap();
@@ -242,7 +247,9 @@ async fn retry_on_original_only(vault: &Vault, auth: &Arc<AuthSession>, wire: &W
         .path;
     assert!(transfer(&other).is_err());
     assert!(driver(vault, &other).await.is_err());
-    assert!(vault.sync(other.clone()).sync_now().await.is_err());
+    let wrong = vault.sync(other.clone());
+    assert!(wrong.sync_now().await.is_err());
+    assert!(wrong.first_sync(None).await.is_err());
     assert!(attach(vault, &other).await.is_err());
     assert!(second.sent().is_empty());
     wire.cut(|_| false);
@@ -318,7 +325,7 @@ async fn enrolled_private_peers_transfer_without_cloud_access() {
 
     let bare = root.path().join("bare");
     fs::create_dir(&bare).unwrap();
-    let bare = Vault::open(VAULT_ID.into(), bare.to_string_lossy().into_owned()).unwrap();
+    let bare = open(&bare);
     bare.bind_server_vault(VAULT_ID).unwrap();
     assert!(
         bare.bound_sync(auth.clone(), Declaration::desktop())
@@ -366,7 +373,7 @@ async fn enrolled_private_peers_transfer_without_cloud_access() {
     note(&a, &auth, "note");
     let offline = a.sync(auth.clone());
     let pending = offline.pending_changes().unwrap();
-    assert!(pending > 0);
+    assert_eq!(pending, 2, "the record and body are queued");
     assert_eq!(
         a.sync_eligibility(auth.clone()).unwrap(),
         VaultEligibility::NeedsConsent
@@ -392,10 +399,10 @@ async fn enrolled_private_peers_transfer_without_cloud_access() {
     let copied = root.path().join("copied");
     fs::create_dir(&copied).unwrap();
     fs::copy(path.join("data.db"), copied.join("data.db")).unwrap();
-    let copied = Vault::open(VAULT_ID.into(), copied.to_string_lossy().into_owned()).unwrap();
+    let copied = open(&copied);
     assert!(attach(&copied, &auth).await.is_err());
     assert!(wire.sent().is_empty());
-    let a = Vault::open(VAULT_ID.into(), path.to_string_lossy().into_owned()).unwrap();
+    let a = open(&path);
     wire.cut(|request| request.url.ends_with("/sync/vaults"));
     assert!(attach(&a, &auth).await.is_err());
     assert!(wire.sent().iter().any(|r| r.path == "/sync/vaults"));
@@ -403,7 +410,7 @@ async fn enrolled_private_peers_transfer_without_cloud_access() {
     drop(a);
     wire.clear();
     wire.cut(|_| false);
-    let a = Vault::open(VAULT_ID.into(), path.to_string_lossy().into_owned()).unwrap();
+    let a = open(&path);
     store.1.store(true, Ordering::SeqCst);
     assert!(driver(&a, &auth).await.is_err());
     assert!(wire.sent().is_empty());
@@ -444,6 +451,8 @@ async fn enrolled_private_peers_transfer_without_cloud_access() {
         .unwrap();
     assert_eq!(refs, std::slice::from_ref(&id));
     let reader = b.bound_sync(peer, Declaration::desktop()).unwrap();
+    reader.first_sync(None).await.unwrap();
+    assert!(reader.is_first_sync_complete().unwrap());
     let landed = reader
         .fetch_attachment(id.clone(), Reachable::Wifi)
         .await
@@ -474,7 +483,7 @@ async fn enrolled_private_peers_transfer_without_cloud_access() {
     wire.clear();
     assert!(sync.sync_now().await.is_err());
     drop((sync, a));
-    let reopened = Vault::open(VAULT_ID.into(), path.to_string_lossy().into_owned()).unwrap();
+    let reopened = open(&path);
     assert_eq!(
         reopened.server_vault_id().unwrap().as_deref(),
         Some(VAULT_ID)
@@ -530,19 +539,14 @@ async fn restored_private_server_pulls_below_an_old_cursor_before_it_writes() {
     let wire = Wire::new(&server);
     let (_connection, fresh, _) =
         enroll(&mut server, wire.clone(), root.path(), &phrase, false).await;
-    let reopen = || Vault::open(VAULT_ID.into(), local.to_string_lossy().into_owned()).unwrap();
-    let divergent = Vault::open(
-        VAULT_ID.into(),
-        root.path().join("author").to_string_lossy().into_owned(),
-    )
-    .unwrap();
+    let divergent = open(&root.path().join("author"));
     let error = divergent
         .reconcile_restored_server(fresh.clone())
         .await
         .unwrap_err();
     assert!(error.to_string().contains("history is incomplete"));
     assert!(divergent.sync(fresh.clone()).sync_now().await.is_err());
-    let vault = reopen();
+    let vault = open(&local);
     assert_eq!(
         vault.sync_eligibility(fresh.clone()).unwrap(),
         VaultEligibility::ReconciliationRequired
@@ -562,7 +566,7 @@ async fn restored_private_server_pulls_below_an_old_cursor_before_it_writes() {
     assert_eq!(sync.pending_changes().unwrap(), pending);
     drop((vault, sync));
     wire.cut(|_| false);
-    let vault = reopen();
+    let vault = open(&local);
     let sync = vault.sync(fresh.clone());
     assert!(sync.sync_now().await.is_err());
     vault
