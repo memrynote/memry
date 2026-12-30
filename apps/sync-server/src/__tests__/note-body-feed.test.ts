@@ -418,6 +418,12 @@ describe('page closure across tables (#2295)', () => {
         )
     }
 
+    const beforeTail = currentCursor()
+    await storeUpdates(harness.db, USER_ID, VAULT_ID, 'note-0', DEVICE_ID, [bytes(4), bytes(5)])
+    await writeRecord('task-tail')
+    await storeUpdates(harness.db, USER_ID, VAULT_ID, 'note-1', DEVICE_ID, [bytes(6)])
+    expect(cursorsOf('crdt_updates')).toEqual([beforeTail + 1, beforeTail + 2, beforeTail + 4])
+
     const liveCursors = [
       ...(
         harness.raw

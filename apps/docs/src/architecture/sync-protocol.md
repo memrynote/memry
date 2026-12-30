@@ -1542,8 +1542,8 @@ signed-in account for sync, so another account's vaults never reach this account
 | `GET /sync/crdt/updates`                 | down      | One note's incremental updates (`note_id`, `since`, `limit` query params)                     |
 | `POST /sync/crdt/updates/batch`          | down      | Incremental updates for up to 100 notes in one request, plus `snapshotMeta`                   |
 | `GET /sync/crdt/manifest`                | down      | Body metadata for up to 1,000 notes per page: floor, snapshot revision, highest update        |
-| `POST /sync/crdt/snapshot`               | up        | Full Yjs document baseline; prunes stored updates it covers (`coversThrough`, else watermark) |
-| `POST /sync/crdt/snapshot/batch`         | up        | Up to 50 full baselines in one request; same store-and-prune semantics, reported per note     |
+| `POST /sync/crdt/snapshot`               | up        | Full Yjs baseline. Only an honored `coversThrough` claim can prune updates                    |
+| `POST /sync/crdt/snapshot/batch`         | up        | Up to 50 baselines. The same coverage rules apply to each document                            |
 | `GET /sync/crdt/snapshot/:noteId`        | down      | The note's snapshot baseline and its `revision`, applied before its incrementals              |
 | `GET /sync/vaults`                       | down      | List the account's registered vaults                                                          |
 | `POST /sync/vaults`                      | up        | Register or update a vault's encrypted name                                                   |
@@ -1633,10 +1633,10 @@ write, so a client can tell whether the server's baseline moved without download
   token is the one that write stored, so a device that pushes a baseline records the same revision a
   later read would advertise instead of leaving it unset until the next pull.
 
-The token is deliberately not `sequenceNum`. A replacement snapshot keeps the note's existing
-sequence number so later incrementals stay pullable, so the number does not move when the blob does.
-It is random per write rather than a counter, so a row deleted and recreated — vault deletion,
-account recreation — cannot reuse a token a client still holds.
+`sequenceNum` tracks coverage, not snapshot identity. A replacement keeps the existing watermark
+unless the server honors a `coversThrough` claim that covers more updates. The `revision` changes
+on every write, even when the watermark stays put. The server generates a random token rather than
+a counter so a deleted and recreated row cannot reuse a revision a client still holds.
 
 Rows written before the field existed are not backfilled; the server derives a deterministic token
 for them at read time from the row's identity, creation time and size, and the next snapshot push
@@ -1672,9 +1672,9 @@ A baseline is skipped only when **all three** of these hold:
 2. the sequence this session applied is at or above the note's `sequenceNum` in `snapshotMeta`, and
 3. the document the apply phase opened for the note is not empty.
 
-The second condition is not implied by the first. `sequenceNum` is the server's prune watermark, and
-`pruneUpdatesBeforeSnapshot` has already deleted every update at or below it — a pull starting under
-that line is answered with silence rather than an error, so the note would go quietly stale.
+A matching revision alone is not enough. The server can retire updates through the snapshot's
+`sequenceNum`, its prune watermark. A reader below that sequence needs the baseline because an
+update pull alone can no longer supply the missing prefix.
 
 The third condition checks the document, not the server. A watermark describes the document its
 baseline was merged into. With a CRDT store, reopening the note loads that document again. In
@@ -1690,8 +1690,8 @@ snapshot at all. It skips the GET whether or not it has a watermark, and a note 
 an empty document walks its incrementals from 0. That is the `since` a GET answering
 `{ snapshot: null }` produced. The probe runs on a cold chunk too, so a fresh bootstrap spends no GET
 on these notes (#5234). Outside a fullSync, a cold chunk of fewer than 20 notes sends no probe and
-fetches every baseline. Another device can snapshot the note after the probe, which prunes the
-updates the walk starts from. Every apply round's `snapshotMeta` is checked for that case. A note
+fetches every baseline. After the probe, another device can push a snapshot with a coverage claim
+that lets the server prune the first updates. Each apply round checks `snapshotMeta` for that case. A note
 that gained a snapshot is not settled and not seeded, and it is owed a pull. The next pass downloads
 the snapshot.
 
@@ -1710,8 +1710,9 @@ that baseline **forever** against a body that never had it. Because a meta key s
 range `clearDocument` wipes, purging a note drops its watermark in the same operation; quarantining,
 rebuilding or re-pathing the store moves or destroys every watermark with every document; and a
 store that could not be opened at all leaves the provider in memory-only mode with no handle to read
-a watermark through. The watermark is never written for a snapshot that was not actually received —
-`GET /sync/crdt/snapshot/:noteId` answers `null` when the D1 row exists but its R2 blob is gone.
+a watermark through. A reader must not save a watermark for a snapshot it did not receive.
+If the metadata still exists but the object is missing after a second lookup, the single GET returns 503. The batch read omits the document and sets `truncated: true`. Retry the missing document.
+A `null` snapshot means there is no snapshot row.
 
 The key is additive. A store written by a build that predates it has no record, which reads as
 **unknown → fetch**, never as "sequence 0 → skip", so the first sweep on such a store costs exactly
@@ -1722,28 +1723,44 @@ Two properties this does **not** change. The drain stays exhaustive — every no
 named in the probe; this changes what a note costs, never whether it is visited. And
 the single-note pull path (`GET /sync/crdt/snapshot/:noteId` then `GET /sync/crdt/updates`) stays
 unconditional: it reports whether the server's state was fully merged, and the pending-note replay
-turns that report into a snapshot push, which prunes peers' updates.
+uses that report to decide whether it can push a snapshot.
 
-Pushing a snapshot is an assertion, not just a write: once the snapshot is stored,
-`pruneUpdatesBeforeSnapshot` deletes every `crdt_updates` row for that note at or below the
-snapshot's sequence number. A snapshot that does not already contain those updates does not merely
-fail to add them — it removes them from the server.
+### Snapshot coverage and exact retries
+
+A snapshot can omit an edit that reached the server first. Suppose a device reads through feed
+cursor 40 and goes offline. A peer writes update sequence 8 at cursor 41. The first device then
+uploads its snapshot. Even if the server honors `coversThrough: 40`, the snapshot cannot retire
+sequence 8. A new reader merges the baseline and then fetches the peer's update.
+
+The single and batch routes use `snapshotClaimsEnabled` in `services/client-policies.ts`.
+The server honors claims only when `CRDT_CLAIM_MIN_DESKTOP_VERSION` is set and the desktop
+write floor reaches that version. Otherwise it drops the claim. An older writer that sends no
+claim gets the same behavior. An accepted unclaimed snapshot keeps the higher of the previous
+watermark and the document's purge floor, zero for a new document. It leaves all live updates
+and their storage charges in place. An unclaimed write cannot replace a claimed snapshot.
+
+For an honored claim, `services/crdt-snapshot-write.ts` starts at the same baseline and walks
+updates in sequence order. Coverage stops before the first update with no feed cursor or a cursor
+above `coversThrough`. Only a successful snapshot write can retire covered rows through that
+watermark. The server refunds the retired bytes. A writer must also cover the stored snapshot's
+cursor or name its revision in `baseRevision`, except for a legacy snapshot with neither a cursor
+nor a claim. The server refuses snapshots while the document is deleted. An honored claim must
+also reach the deletion cursor after a purge.
+
+Both update routes recognize the same signed bytes by their hash within an account, vault and
+document. When a prune or deletion removes an update, the same transaction keeps its hash and
+sequence in `crdt_update_receipts` for the life of the vault. An exact retry returns the original
+sequence without restoring the body or charging for it again, even after the document is
+recreated. Migration `0036_crdt_update_receipts.sql` cannot recover hashes already lost or missing
+on legacy rows. A newly encrypted copy has different bytes. Receipts cannot tell which generation
+of a document such an update belongs to.
 
 ### Batched snapshot uploads
 
-`POST /sync/crdt/snapshot` takes one note per request, and the server spends six serial D1/R2
-round trips on it: the note's current watermark, its existing snapshot row, a storage reservation,
-the R2 put, the upsert, and the prune. That is fine for the editing path, where snapshots trickle
-out behind a 30-second debounce, and expensive for seeding, where a fresh vault pushes a baseline
-for every note it owns. On a 1000-note vault each 100 bodies cost 15 seconds, essentially all of it
-server time.
-
-`POST /sync/crdt/snapshot/batch` carries up to 50 snapshots and pays those costs once per request
-instead of once per note — the metadata reads become one `db.batch` chunked at the bind-param
-ceiling, the reservations become one call for the batch's summed growth, the R2 puts run
-concurrently, and the upserts and prunes become one batch each. Semantics per note are identical to
-the single-note endpoint, including the rule that a note's snapshot watermark stays where it is once
-a snapshot exists.
+`POST /sync/crdt/snapshot` takes one document. `POST /sync/crdt/snapshot/batch` takes up to 50.
+Both use the same writer. The batch groups metadata reads, reserves storage for the combined
+growth and writes objects concurrently. Each snapshot commits with any receipts and covered
+prune in the same database transaction.
 
 The response reports each note separately:
 
@@ -1762,9 +1779,8 @@ single-note path does — nothing partial lands.
 
 Two notes never ride a batch:
 
-- **A note with unmerged remote state.** The batch endpoint prunes stored updates below the new
-  watermark, so a device that merged around server state it could not verify must not assert "I
-  contain everything up to here". Those notes take the non-pruning `POST /sync/crdt/updates` route,
+- **A note with unmerged remote state.** A device cannot claim coverage for edits it could not
+  verify and merge. Those notes take the non-pruning `POST /sync/crdt/updates` route,
   the same way the single-note path already routes them.
 - **Anything pushed to a server that predates this endpoint.** Such a server answers 404 here and
   200 for the single-note route. The first 404 latches for the session and every later chunk falls
@@ -1845,9 +1861,8 @@ to nobody: the peer's socket stayed connected and silent, its 60-second tick pul
 feed, and the backlog appeared solely once someone typed one more character — that produced an
 incremental, which did broadcast, and the pull it triggered picked up the snapshot's content too.
 
-The snapshot broadcast is issued after the snapshot is stored and after `pruneUpdatesBeforeSnapshot`
-has run, never between them, so no peer is told to pull while the superseded updates are still being
-removed. Delivery is best-effort on both paths: the write has already succeeded, so a failed
+The server broadcasts only after the snapshot and any covered prune commit together.
+Delivery is best-effort on both paths: the write has already succeeded, so a failed
 broadcast is captured in the background rather than returned to the client, which would otherwise
 retry a write that already landed.
 
