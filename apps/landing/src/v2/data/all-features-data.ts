@@ -13,13 +13,7 @@ import * as vaultGuides from './vault-guides'
 import * as workspaceGuides from './workspace-guides'
 import * as inboxFeatures from './inbox-features'
 import { IPHONE_IPAD_WIDGETS, SET_UP_AN_IPHONE_ACTION_BUTTON_SHORTCUT_GUIDE } from './ios-guides'
-import {
-  ADD_DAILY_READWISE_HIGHLIGHTS_TO_YOUR_JOURNAL_GUIDE,
-  JOURNAL_TEMPLATES_GUIDE,
-  MONTHLY_JOURNAL_HEATMAP_GUIDE,
-  MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
-  TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE
-} from './journal-guides'
+import * as journalGuides from './journal-guides'
 import {
   BROWSE_NOTES_IN_A_GALLERY_GUIDE,
   CREATE_A_NOTE_TEMPLATE_GUIDE,
@@ -130,7 +124,7 @@ export const FEATURE_PILLAR_BY_ID: Readonly<Record<FeaturePillarId, FeaturePilla
 
 export const ALL_FEATURES: readonly AllFeatureItem[] = [
   // A
-  MONTHLY_JOURNAL_HEATMAP_GUIDE,
+  journalGuides.MONTHLY_JOURNAL_HEATMAP_GUIDE,
   {
     id: 'add-a-code-block',
     title: 'Add a code block',
@@ -154,7 +148,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/add-comments-to-a-note'
   },
-  ADD_DAILY_READWISE_HIGHLIGHTS_TO_YOUR_JOURNAL_GUIDE,
+  journalGuides.ADD_DAILY_READWISE_HIGHLIGHTS_TO_YOUR_JOURNAL_GUIDE,
   canvasGuides.ADD_VAULT_ITEMS_TO_A_CANVAS_GUIDE,
   {
     id: 'agent-chat',
@@ -457,6 +451,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   vaultGuides.IMPORT_FROM_HTML_GUIDE,
   vaultGuides.IMPORT_FROM_MARKDOWN_GUIDE,
   IMPORT_FROM_NOTEPLAN_GUIDE,
+  vaultGuides.IMPORT_FROM_ONENOTE_GUIDE,
   IMPORT_FROM_RAINDROP_GUIDE,
   IMPORT_FROM_ROAM_RESEARCH_GUIDE,
   ...importGuides.IMPORTER_FEATURES,
@@ -481,7 +476,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   IPHONE_IPAD_WIDGETS,
 
   // J
-  JOURNAL_TEMPLATES_GUIDE,
+  journalGuides.JOURNAL_TEMPLATES_GUIDE,
 
   // K
   {
@@ -550,7 +545,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   // M
   workspaceGuides.MANAGE_AND_PIN_TABS_GUIDE,
   canvasGuides.MIND_MAP_VIEW_GUIDE,
-  MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
+  journalGuides.MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
   {
     id: 'move-blocks-within-a-note',
     title: 'Move blocks within a note',
@@ -725,7 +720,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   // T
   TAGS_WITH_FIELDS_GUIDE,
   taskGuides.TASK_NOTE_LINKING_GUIDE,
-  TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE,
+  journalGuides.TRACK_HABITS_WITH_JOURNAL_PROPERTIES_GUIDE,
 
   canvasGuides.TURN_A_MIND_MAP_INTO_A_CANVAS_GUIDE,
   TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE,

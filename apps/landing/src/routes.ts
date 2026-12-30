@@ -333,6 +333,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/import-from-markdown',
     Component: lazyPage(() => import('@/pages/ImportFromMarkdown'), 'ImportFromMarkdownPage')
   },
+  importGuideRoutes.oneNoteImportGuideRoute,
   {
     path: '/features/open-an-existing-folder-as-a-vault',
     Component: lazyPage(
