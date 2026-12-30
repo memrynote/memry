@@ -1,0 +1,140 @@
+.ollama-illustration {
+  --ollama-line: color-mix(in oklab, var(--v2-ink) 19%, var(--v2-sheet));
+
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  margin: 24px 0;
+  padding: 12px 12px 0;
+  border: 1px solid var(--ollama-line);
+  border-radius: 12px;
+  background: var(--v2-ground);
+  color: var(--v2-ink);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.ollama-illustration figcaption,
+.ollama-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-inline-size: 0;
+}
+
+.ollama-illustration figcaption strong {
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: var(--v2-badge-warm-bg);
+  color: var(--v2-badge-warm-fg);
+}
+
+.ollama-window {
+  border: 1px solid var(--ollama-line);
+  border-block-end: 0;
+  border-start-start-radius: 8px;
+  border-start-end-radius: 8px;
+  background: var(--v2-sheet);
+}
+
+.ollama-chrome {
+  padding: 8px 12px;
+  border-block-end: 1px solid var(--ollama-line);
+  color: var(--v2-ink-soft);
+}
+
+.ollama-settings {
+  padding: 12px;
+}
+
+.ollama-tabs {
+  gap: 8px 12px;
+  padding-block-end: 8px;
+  border-block-end: 1px solid var(--ollama-line);
+  color: var(--v2-ink-soft);
+}
+
+.ollama-tabs strong {
+  color: var(--v2-badge-warm-fg);
+}
+
+.v2-guide .ollama-group {
+  margin: 12px 0 4px;
+  font-weight: 650;
+}
+
+.ollama-row {
+  display: grid;
+  grid-template-columns: minmax(104px, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 12px;
+  padding-block: 8px;
+  border-block-start: 1px solid var(--ollama-line);
+}
+
+.ollama-control,
+.ollama-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-inline-size: 0;
+  padding: 4px 7px;
+  border: 1px solid var(--ollama-line);
+  border-radius: 5px;
+}
+
+.ollama-control[data-selected],
+.ollama-switch {
+  border-color: var(--v2-badge-warm-border);
+  background: var(--v2-badge-warm-bg);
+  color: var(--v2-badge-warm-fg);
+}
+
+.ollama-switch {
+  inline-size: fit-content;
+  padding-inline: 6px;
+  border-radius: 10px;
+}
+
+.ollama-control code {
+  overflow-wrap: anywhere;
+}
+
+.ollama-status {
+  color: var(--v2-ink-soft);
+}
+
+.ollama-menu {
+  display: grid;
+  grid-column: 2;
+  justify-self: start;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--ollama-line);
+  border-radius: 6px;
+  background: var(--v2-surface);
+}
+
+.ollama-menu > * {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px;
+}
+
+.ollama-menu strong {
+  border-radius: 4px;
+  background: var(--v2-badge-warm-bg);
+  color: var(--v2-badge-warm-fg);
+}
+
+@media (max-width: 640px) {
+  .ollama-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ollama-menu {
+    grid-column: 1;
+  }
+}
