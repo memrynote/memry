@@ -1,0 +1,8 @@
+TYPE,CONTENT,DESCRIPTION,IS_COLLAPSED,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,DATE_LANG,TIMEZONE,DURATION,DURATION_UNIT,DEADLINE,DEADLINE_LANG
+task,Proof the 28E route @lisbon,"Check the printed map, then mark the stop.
+Use the revised route proof.",,4,1,,,2027-02-12,en,,,,,
+note,Start with the westbound stop.,,,,,,,,,,,,,
+task,Check the Graça stop,,,3,2,,,tomorrow,en,,,,,
+section,Map handoff,,,,1,,,,,,,,,
+note,This example comment has no preceding task in its section.,,,,,,,,,,,,,
+task,Check map credits,,,2,1,,,every day,en,,,,,

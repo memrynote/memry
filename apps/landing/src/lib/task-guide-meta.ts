@@ -59,6 +59,12 @@ export const taskGuideMeta = {
       'Preview a TickTick CSV backup, import it into MemryNote on desktop, and find the resulting projects, Inbox tasks and subtasks.',
     path: '/features/import-tasks-from-ticktick'
   },
+  importTasksFromTodoist: {
+    title: 'Import tasks from Todoist — memrynote desktop guide',
+    description:
+      'Export Todoist project CSVs, review the import preview, and find each new project in MemryNote on desktop.',
+    path: '/features/import-tasks-from-todoist'
+  },
   linkATaskToACanvas: {
     title: 'Link a task to a canvas — memrynote desktop guide',
     description:
