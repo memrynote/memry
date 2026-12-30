@@ -1,6 +1,7 @@
 import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
+import { CAPTURE_EDITABLE_TEXT_WITH_LENS_GUIDE } from './lens-guides'
 import * as searchGuides from './search-guides'
 import * as vaultGuides from './vault-guides'
 import * as workspaceGuides from './workspace-guides'
@@ -232,6 +233,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
   canvasGuides.CANVAS_BOARDS_GUIDE,
   inboxFeatures.CAPTURE_IDEA_GUIDE,
+  CAPTURE_EDITABLE_TEXT_WITH_LENS_GUIDE,
   {
     id: 'chart-blocks',
     title: 'Chart blocks',
