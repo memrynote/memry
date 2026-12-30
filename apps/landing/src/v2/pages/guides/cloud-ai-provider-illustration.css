@@ -1,0 +1,91 @@
+.cloud-ai-illustration {
+  display: grid;
+  gap: 0.65rem;
+  margin-block: 1rem;
+  margin-inline: 0;
+  padding: clamp(0.65rem, 2vw, 1rem);
+  border: 1px solid var(--v2-rule);
+  border-radius: 0.75rem;
+  background: var(--v2-paper);
+  color: var(--v2-ink);
+  font-size: 0.875rem;
+}
+
+.cloud-ai-illustration figcaption,
+.cloud-ai-controls,
+.cloud-ai-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.65rem;
+}
+
+.cloud-ai-window,
+.cloud-ai-field,
+.cloud-ai-menu {
+  border: 1px solid var(--v2-rule);
+  border-radius: 0.5rem;
+}
+
+.cloud-ai-toolbar,
+.cloud-ai-content {
+  padding: 0.65rem 0.8rem;
+}
+
+.cloud-ai-toolbar,
+.cloud-ai-row {
+  border-block-end: 1px solid var(--v2-rule);
+}
+
+.cloud-ai-illustration .cloud-ai-group {
+  margin-block: 0.7rem 0.15rem;
+  font-weight: 700;
+}
+
+.cloud-ai-row {
+  justify-content: space-between;
+  padding-block: 0.45rem;
+}
+
+.cloud-ai-field,
+.cloud-ai-chip {
+  padding: 0.2rem 0.45rem;
+  overflow-wrap: anywhere;
+}
+
+.cloud-ai-chip {
+  border-radius: 0.25rem;
+  background: var(--v2-ink);
+  color: var(--v2-paper);
+}
+
+.cloud-ai-menu {
+  display: grid;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  gap: 0.2rem;
+  margin-block-start: 0.35rem;
+  margin-inline-start: auto;
+  padding: 0.35rem 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.cloud-ai-illustration .cloud-ai-hint {
+  margin: 0;
+  font-size: 0.78rem;
+}
+
+.cloud-ai-disabled {
+  border-style: dashed;
+}
+
+@media (max-width: 28rem) {
+  .cloud-ai-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .cloud-ai-menu {
+    margin-inline-start: 0;
+  }
+}
