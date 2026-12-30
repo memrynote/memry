@@ -7,6 +7,12 @@ export const noteGuideMeta = {
       'Choose a NotePlan folder on desktop, then find imported notes, dated Journal entries, and tasks in MemryNote.',
     path: '/features/import-from-noteplan'
   },
+  importFromRaindrop: {
+    title: 'Import from Raindrop — memrynote desktop guide',
+    description:
+      'Preview a Raindrop CSV export and find your bookmarks as tagged links in the MemryNote Inbox.',
+    path: '/features/import-from-raindrop'
+  },
   importFromRoamResearch: {
     title: 'Import from Roam Research — memrynote desktop guide',
     description:
