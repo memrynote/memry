@@ -13,7 +13,7 @@ import {
   BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
   OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE
 } from './vault-guides'
-import { NAVIGATE_WITH_KEYBOARD_HINTS_GUIDE } from './workspace-guides'
+import * as workspaceGuides from './workspace-guides'
 import * as inboxFeatures from './inbox-features'
 import {
   ADD_DAILY_READWISE_HIGHLIGHTS_TO_YOUR_JOURNAL_GUIDE,
@@ -465,9 +465,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'inline-ai-menu',
     title: 'Inline AI menu',
     description:
-      'Optional writing assistant inside the editor using Ollama, Anthropic or OpenAI — off until you enable it.',
+      'Edit selected text with AI in a desktop note. Use Fix Grammar or Improve Writing and review the suggestion before keeping it.',
     pillar: 'agent',
-    tag: 'Opt-in'
+    tag: 'Opt-in',
+    guide: '/features/edit-selected-text-with-ai'
   },
   {
     id: 'insert-blocks-with-slash-commands',
@@ -496,12 +497,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'tasks',
     guide: '/features/switch-between-list-and-kanban-views'
   },
-  {
-    id: 'keyboard-shortcuts',
-    title: 'Keyboard shortcuts',
-    description: '30+ customizable shortcuts across navigation, capture, triage and formatting.',
-    pillar: 'workspace'
-  },
+  workspaceGuides.KEYBOARD_SHORTCUTS_FEATURE,
 
   // L
   {
@@ -570,7 +566,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // N
   NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
-  NAVIGATE_WITH_KEYBOARD_HINTS_GUIDE,
+  workspaceGuides.NAVIGATE_WITH_KEYBOARD_HINTS_GUIDE,
   NESTED_FOLDERS_GUIDE,
 
   // O
