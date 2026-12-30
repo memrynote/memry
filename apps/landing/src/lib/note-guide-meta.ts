@@ -1,6 +1,12 @@
 import { findTextInTheCurrentNoteMeta } from './find-text-in-the-current-note-meta'
 
 export const noteGuideMeta = {
+  createAndEditTable: {
+    title: 'Create and edit a table — memrynote desktop guide',
+    description:
+      'Insert a table with /table in a desktop note, label the first row, then add rows and columns from the cell border menu.',
+    path: '/features/create-and-edit-a-table'
+  },
   createLocalMarkdownVault: {
     title: 'Create a local Markdown vault — memrynote desktop guide',
     description:
@@ -121,6 +127,12 @@ export const noteGuideMeta = {
     description:
       'Pin a reference note in the desktop tab bar, close tabs you no longer need, and restore your open tabs when you relaunch.',
     path: '/features/manage-and-pin-tabs'
+  },
+  navigateWithKeyboardHints: {
+    title: 'Navigate with keyboard hints — memrynote desktop guide',
+    description:
+      'Turn on Hint Mode in MemryNote on desktop, type the letters shown to switch tabs, and dismiss the hints with Esc.',
+    path: '/features/navigate-with-keyboard-hints'
   },
   workInSplitPanes: {
     title: 'Work in split panes — memrynote desktop guide',
