@@ -14,6 +14,8 @@
 @import './cloud-ai-provider-illustration.css';
 @import './selected-text-ai-illustration.css';
 @import './custom-prompt-illustration.css';
+@import './voice-transcription-illustration.css';
+@import './split-panes-illustration.css';
 @import './csv-import-illustration.css';
 
 .v2-guide {
