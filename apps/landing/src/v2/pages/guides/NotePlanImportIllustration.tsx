@@ -1,5 +1,3 @@
-import './noteplan-import-illustration.css'
-
 export function NotePlanFolderIllustration() {
   return (
     <figure className="noteplan-import-illustration">
