@@ -13,10 +13,11 @@ import { iphoneActionButtonGuideRoute } from '@/lib/iphone-action-button-guide-r
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { keyboardShortcutsGuideRoute } from '@/lib/keyboard-shortcuts-guide-route'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
+import { tickTickImportRoute } from '@/lib/ticktick-import-route'
 import { voiceMemoGuideRoutes } from '@/lib/voice-memo-guide-routes'
 import { lensDocumentGuideRoute } from '@/lib/lens-document-guide-route'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
-import { noteFileGuideRoutes } from '@/lib/note-file-guide-routes'
+import * as noteFileRoutes from '@/lib/note-file-guide-routes'
 import { recoverAccessGuideRoute } from '@/lib/recover-access-guide-route'
 import { recoveryPhraseGuideRoute } from '@/lib/recovery-phrase-guide-route'
 import { noteSyncGuideRoute } from '@/lib/note-sync-guide-route'
@@ -143,10 +144,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/import-from-bear',
     Component: lazyPage(() => import('@/pages/ImportFromBear'), 'ImportFromBearPage')
   },
-  {
-    path: '/features/turn-csv-rows-into-notes',
-    Component: lazyPage(() => import('@/pages/TurnCsvRowsIntoNotes'), 'TurnCsvRowsIntoNotesPage')
-  },
+  noteFileRoutes.csvImportRoute,
   {
     path: '/features/create-a-note',
     Component: lazyPage(() => import('@/pages/CreateNote'), 'CreateNotePage')
@@ -282,7 +280,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/lock-a-note-against-edits',
     Component: lazyPage(() => import('@/pages/LockANoteAgainstEdits'), 'LockANoteAgainstEditsPage')
   },
-  ...noteFileGuideRoutes,
+  ...noteFileRoutes.noteFileGuideRoutes,
   {
     path: '/features/import-from-google-keep',
     Component: lazyPage(() => import('@/pages/ImportFromGoogleKeep'), 'ImportFromGoogleKeepPage')
@@ -336,10 +334,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/import-from-markdown',
     Component: lazyPage(() => import('@/pages/ImportFromMarkdown'), 'ImportFromMarkdownPage')
   },
-  {
-    path: '/features/import-from-onenote',
-    Component: lazyPage(() => import('@/pages/ImportFromOneNote'), 'ImportFromOneNotePage')
-  },
+  noteFileRoutes.oneNoteImportRoute,
   {
     path: '/features/open-an-existing-folder-as-a-vault',
     Component: lazyPage(
@@ -447,10 +442,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   ...inboxFilingGuideRoutes,
-  {
-    path: '/features/import-from-raindrop',
-    Component: lazyPage(() => import('@/pages/ImportFromRaindrop'), 'ImportFromRaindropPage')
-  },
+  noteFileRoutes.raindropImportRoute,
   {
     path: '/features/filter-and-search-the-inbox',
     Component: lazyPage(
@@ -591,6 +583,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/group-and-sort-tasks',
     Component: lazyPage(() => import('@/pages/GroupAndSortTasks'), 'GroupAndSortTasksPage')
   },
+  tickTickImportRoute,
   {
     path: '/features/set-up-a-recurring-task',
     Component: lazyPage(() => import('@/pages/SetUpARecurringTask'), 'SetUpARecurringTaskPage')
