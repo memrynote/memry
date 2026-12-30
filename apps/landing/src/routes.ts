@@ -496,6 +496,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   },
   ...journalGuideRoutes,
   {
+    path: '/features/import-from-apple-journal',
+    Component: lazyPage(
+      () => import('@/pages/ImportFromAppleJournal'),
+      'ImportFromAppleJournalPage'
+    )
+  },
+  {
     path: '/features/tasks',
     Component: lazyPage(() => import('@/pages/Tasks'), 'TasksFeaturePage')
   },
