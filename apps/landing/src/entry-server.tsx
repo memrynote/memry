@@ -66,6 +66,7 @@ import { BookmarkFrequentlyUsedItemsPage } from '@/pages/BookmarkFrequentlyUsedI
 import { ManageAndPinTabsPage } from '@/pages/ManageAndPinTabs'
 import { NavigateWithKeyboardHintsPage } from '@/pages/NavigateWithKeyboardHints'
 import { WorkInSplitPanesPage } from '@/pages/WorkInSplitPanes'
+import { ChangeTheThemeAndColorModePage } from '@/pages/ChangeTheThemeAndColorMode'
 import { RunACommandFromThePalettePage } from '@/pages/RunACommandFromThePalette'
 import { CustomizeKeyboardShortcutsPage } from '@/pages/CustomizeKeyboardShortcuts'
 import { CustomizeYourHomeDashboardPage } from '@/pages/CustomizeYourHomeDashboard'
@@ -285,6 +286,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/manage-and-pin-tabs': () => <ManageAndPinTabsPage />,
   '/features/navigate-with-keyboard-hints': () => <NavigateWithKeyboardHintsPage />,
   '/features/work-in-split-panes': () => <WorkInSplitPanesPage />,
+  '/features/change-the-theme-and-color-mode': () => <ChangeTheThemeAndColorModePage />,
   '/features/run-a-command-from-the-palette': () => <RunACommandFromThePalettePage />,
   '/features/customize-keyboard-shortcuts': () => <CustomizeKeyboardShortcutsPage />,
   '/features/import-from-onenote': () => <ImportFromOneNotePage />,
