@@ -34,6 +34,7 @@
 @import './lens-text-illustration.css';
 @import './notion-import-illustration.css';
 @import './markdown-import-illustration.css';
+@import './evernote-import-illustration.css';
 
 .v2-guide {
   display: grid;
