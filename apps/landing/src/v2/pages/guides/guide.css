@@ -13,6 +13,7 @@
 @import './ollama-illustration.css';
 @import './cloud-ai-provider-illustration.css';
 @import './selected-text-ai-illustration.css';
+@import './custom-prompt-illustration.css';
 
 .v2-guide {
   display: grid;
