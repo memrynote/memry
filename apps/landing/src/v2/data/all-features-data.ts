@@ -7,6 +7,7 @@ import {
   BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
   OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE
 } from './vault-guides'
+import * as workspaceGuides from './workspace-guides'
 import * as inboxFeatures from './inbox-features'
 import {
   ADD_DAILY_READWISE_HIGHLIGHTS_TO_YOUR_JOURNAL_GUIDE,
@@ -31,11 +32,6 @@ import {
   VISUALIZE_A_FOLDER_AS_A_CHART_GUIDE
 } from './organize-note-guides'
 import * as taskGuides from './task-guides'
-import {
-  KEYBOARD_SHORTCUTS_FEATURE,
-  MANAGE_AND_PIN_TABS_GUIDE,
-  WORK_IN_SPLIT_PANES_GUIDE
-} from './workspace-guides'
 
 export type FeaturePillarId =
   | 'notes'
@@ -323,8 +319,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'display-density-themes',
     title: 'Display density & themes',
     description:
-      'Choose White, Paper, Dark or System themes, custom accent tint, font family and row density.',
-    pillar: 'workspace'
+      'Change the theme and color mode on desktop. This guide does not cover accent tint, font family, or row density.',
+    pillar: 'workspace',
+    guide: '/features/change-the-theme-and-color-mode'
   },
 
   searchGuides.DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
@@ -371,13 +368,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // F
-  {
-    id: 'feature-toggles',
-    title: 'Feature toggles',
-    description:
-      'Turn off Calendar, Journal, Inbox, Tasks, Graph, Canvas or AI cleanly — disabled modules leave no gap.',
-    pillar: 'workspace'
-  },
   inboxFeatures.FILTER_AND_SEARCH_INBOX_GUIDE,
   ...FIND_NOTE_GUIDES,
   FOLDER_VIEWS_GUIDE,
@@ -488,7 +478,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'tasks',
     guide: '/features/switch-between-list-and-kanban-views'
   },
-  KEYBOARD_SHORTCUTS_FEATURE,
+  workspaceGuides.KEYBOARD_SHORTCUTS_FEATURE,
 
   // L
   {
@@ -536,7 +526,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // M
-  MANAGE_AND_PIN_TABS_GUIDE,
+  workspaceGuides.MANAGE_AND_PIN_TABS_GUIDE,
   canvasGuides.MIND_MAP_VIEW_GUIDE,
   MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
   {
@@ -558,6 +548,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // N
   searchGuides.NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
+  workspaceGuides.NAVIGATE_WITH_KEYBOARD_HINTS_GUIDE,
   NESTED_FOLDERS_GUIDE,
 
   // O
@@ -712,6 +703,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   canvasGuides.TURN_A_MIND_MAP_INTO_A_CANVAS_GUIDE,
   TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE,
+  {
+    id: 'feature-toggles',
+    title: 'Turn optional features on or off',
+    description:
+      'Find feature toggles in Settings → Modules. Hide Tasks from the desktop rail and bring it back without deleting your tasks.',
+    pillar: 'workspace',
+    guide: '/features/turn-optional-features-on-or-off'
+  },
 
   // U
   taskGuides.UPDATE_MULTIPLE_TASKS_AT_ONCE_GUIDE,
@@ -741,7 +740,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     tag: '[[',
     guide: '/features/link-two-notes'
   },
-  WORK_IN_SPLIT_PANES_GUIDE,
+  workspaceGuides.WORK_IN_SPLIT_PANES_GUIDE,
   {
     id: 'write-equations-in-latex',
     title: 'Write equations in LaTeX',
