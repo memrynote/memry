@@ -14,7 +14,7 @@ import {
   OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE
 } from './vault-guides'
 import * as inboxFeatures from './inbox-features'
-import { SET_UP_AN_IPHONE_ACTION_BUTTON_SHORTCUT_GUIDE } from './ios-guides'
+import { IPHONE_IPAD_WIDGETS, SET_UP_AN_IPHONE_ACTION_BUTTON_SHORTCUT_GUIDE } from './ios-guides'
 import {
   ADD_DAILY_READWISE_HIGHLIGHTS_TO_YOUR_JOURNAL_GUIDE,
   JOURNAL_TEMPLATES_GUIDE,
@@ -465,9 +465,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'inline-ai-menu',
     title: 'Inline AI menu',
     description:
-      'Optional writing assistant inside the editor using Ollama, Anthropic or OpenAI — off until you enable it.',
+      'Edit selected text with AI in a desktop note. Use Fix Grammar or Improve Writing and review the suggestion before keeping it.',
     pillar: 'agent',
-    tag: 'Opt-in'
+    tag: 'Opt-in',
+    guide: '/features/edit-selected-text-with-ai'
   },
   {
     id: 'insert-blocks-with-slash-commands',
@@ -477,13 +478,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/insert-blocks-with-slash-commands'
   },
-  {
-    id: 'iphone-ipad-widgets',
-    title: 'iPhone & iPad widgets',
-    description:
-      'Glance at today’s agenda, tasks and quick capture straight from the iOS home screen.',
-    pillar: 'ios'
-  },
+  IPHONE_IPAD_WIDGETS,
 
   // J
   JOURNAL_TEMPLATES_GUIDE,

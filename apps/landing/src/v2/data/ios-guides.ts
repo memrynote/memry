@@ -1,5 +1,13 @@
 import type { AllFeatureItem } from './all-features-data'
 
+export const IPHONE_IPAD_WIDGETS = {
+  id: 'iphone-ipad-widgets',
+  title: 'iPhone & iPad widgets',
+  description:
+    'Glance at today’s agenda, tasks and quick capture straight from the iOS home screen.',
+  pillar: 'ios'
+} satisfies AllFeatureItem
+
 export const SET_UP_AN_IPHONE_ACTION_BUTTON_SHORTCUT_GUIDE = {
   id: 'set-up-an-iphone-action-button-shortcut',
   title: 'Set up an iPhone Action button shortcut',
