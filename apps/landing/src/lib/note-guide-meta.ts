@@ -43,6 +43,12 @@ export const noteGuideMeta = {
       'Create a note on Mac, Windows or Linux, choose its folder and find the Markdown file that memrynote saves on your computer.',
     path: '/features/create-a-note'
   },
+  captureEditableTextWithLens: {
+    title: 'Capture editable text with Lens — memrynote iPhone and iPad guide',
+    description:
+      'Use Scan text on iPhone or iPad to insert words from paper as editable text, without attaching a PDF.',
+    path: '/features/capture-editable-text-with-lens'
+  },
   turnCsvRowsIntoNotes: {
     title: 'Turn CSV rows into notes — memrynote desktop guide',
     description:
