@@ -1,30 +1,19 @@
-//! Device linking's **approver half** (spec 006 ST14): this phone shows a QR
-//! and approves the new device that scans it, exactly as desktop's
-//! `linking-service.ts` `initiateDeviceLinking` / `approveDeviceLinking` do.
-//!
-//! Three calls, each one request, no loop (spec-defect 90/108): `initiate`
-//! (`POST /auth/linking/initiate`), `status` (`GET /auth/linking/session/:id`,
-//! which also yields the SAS once scanned) and `approve`
-//! (`POST /auth/linking/approve`). The shell polls `status` on its own timer.
-//!
-//! `approve` follows §3.9's ordering: the new device's `newDeviceConfirm` is
-//! verified under the confirm-channel key **before** the master key is read
-//! from the secure store; the master key is sealed with no AAD, the vault
-//! transfer under `vault-transfer-v1:<sessionId>`. The master key never
-//! crosses the FFI.
+//! The trusted device initiates, polls and approves after comparing the SAS.
+//! Private invitations are scoped to one confirmed server and owner.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as B64;
 use serde_json::{Value as Json, json};
 use zeroize::Zeroizing;
 
-use crate::api::auth::AuthSession;
+use crate::api::auth::{AuthSession, ServerIdentity};
 use crate::api::errors::ApiError;
 use crate::crypto::sodium;
 use crate::protocol::account;
-use crate::protocol::http::{ApiRequest, Auth, HttpClient};
+use crate::protocol::auth::TokenClaims;
+use crate::protocol::http::{ApiRequest, Auth, HttpClient, RetryPolicy};
 use crate::protocol::linking::provider_auth::seal_provider_auth;
 use crate::protocol::linking::transfer::{
     TransferredVault, VAULT_TRANSFER_AAD_PREFIX, VAULT_TRANSFER_VERSION,
@@ -41,8 +30,7 @@ const NONCE_BYTES: usize = 24;
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct LinkingInvite {
     pub session_id: String,
-    /// The QR payload, desktop's `JSON.stringify({sessionId, ephemeralPublicKey,
-    /// linkingSecret, expiresAt})`. Also what a new device can paste.
+    /// Paste or display this exact payload, including the private prefix when present.
     pub qr_payload: String,
     /// Epoch seconds.
     pub expires_at: i64,
@@ -65,11 +53,17 @@ struct Pending {
     session_id: String,
     expires_at: i64,
     secret: Zeroizing<Vec<u8>>,
+    scanned: Option<Arc<str>>,
 }
+
+// Only the pending invite owns the scanned key. Cancellation revokes it even
+// while the private transport is awaiting the final server identity check.
+tokio::task_local! { pub(crate) static PRIVATE_APPROVAL: Weak<str>; }
 
 #[derive(uniffi::Object)]
 pub struct DeviceApprover {
     http: Arc<HttpClient>,
+    server: Option<ServerIdentity>,
     store: Arc<dyn SecureStore>,
     pending: Mutex<Option<Pending>>,
 }
@@ -165,6 +159,7 @@ impl AuthSession {
     pub fn device_approver(&self) -> Arc<DeviceApprover> {
         Arc::new(DeviceApprover {
             http: self.http(),
+            server: self.private_server().cloned(),
             store: self.store.clone(),
             pending: Mutex::new(None),
         })
@@ -176,18 +171,40 @@ impl DeviceApprover {
     /// `POST /auth/linking/initiate`. Replaces any pending invite.
     pub async fn initiate(&self) -> Result<LinkingInvite, LinkingError> {
         self.cancel();
+        let owner = if self.server.is_some() {
+            self.private_master().await?;
+            let access = self
+                .store
+                .get(SecureStoreKey::AccessToken)?
+                .ok_or(ApiError::NoMasterKey)?;
+            Some(
+                std::str::from_utf8(&access)
+                    .ok()
+                    .and_then(|jwt| TokenClaims::parse(jwt).ok())
+                    .map(|claims| claims.sub)
+                    .filter(|id| !id.is_empty())
+                    .ok_or(ApiError::NoMasterKey)?,
+            )
+        } else {
+            None
+        };
         let (public, secret) = linking::ephemeral_keypair()?;
         let public_b64 = B64.encode(&public);
         let path = "/auth/linking/initiate";
         let body: Json = self
             .http
             .send_json(
-                ApiRequest::post(path)
-                    .auth(Auth::Session)
+                self.post(path)
                     .json(&json!({ "ephemeralPublicKey": public_b64 })),
             )
             .await
-            .map_err(plan_refusal)?;
+            .map_err(|error| {
+                if self.server.is_some() {
+                    error
+                } else {
+                    plan_refusal(error)
+                }
+            })?;
         let session_id = body["sessionId"]
             .as_str()
             .ok_or_else(|| malformed(path, "no sessionId"))?
@@ -198,17 +215,30 @@ impl DeviceApprover {
         let linking_secret = body["linkingSecret"]
             .as_str()
             .ok_or_else(|| malformed(path, "no linkingSecret"))?;
-        let qr_payload = json!({
-            "sessionId": session_id,
-            "ephemeralPublicKey": public_b64,
-            "linkingSecret": linking_secret,
-            "expiresAt": expires_at,
-        })
-        .to_string();
+        let qr_payload = if let (Some(server), Some(owner)) = (&self.server, owner) {
+            let invitation = linking::LinkingInvitation {
+                session_id: session_id.clone(),
+                initiator_public_key_b64: public_b64,
+                linking_secret_b64: linking_secret.into(),
+                expires_at_s: expires_at
+                    .try_into()
+                    .map_err(|_| LinkingError::SessionExpired)?,
+            };
+            linking::qr::private_payload(server, owner, invitation)
+        } else {
+            json!({
+                "sessionId": session_id,
+                "ephemeralPublicKey": public_b64,
+                "linkingSecret": linking_secret,
+                "expiresAt": expires_at,
+            })
+            .to_string()
+        };
         *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = Some(Pending {
             session_id: session_id.clone(),
             expires_at,
             secret,
+            scanned: None,
         });
         Ok(LinkingInvite {
             session_id,
@@ -233,6 +263,14 @@ impl DeviceApprover {
                 Some(public_b64) => {
                     let public = linking::decode_b64("newDevicePublicKey", public_b64)?;
                     let shared = linking::shared_secret(&secret, &public)?;
+                    let mut guard = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+                    let active = guard
+                        .as_mut()
+                        .filter(|p| p.session_id == session_id)
+                        .ok_or(LinkingError::NotScanned)?;
+                    if active.scanned.as_deref() != Some(public_b64) {
+                        active.scanned = Some(public_b64.into());
+                    }
                     Ok(ApproverStatus::Scanned {
                         sas_code: linking::short_verification_code(&shared)?,
                     })
@@ -256,10 +294,7 @@ impl DeviceApprover {
 }
 
 impl DeviceApprover {
-    /// [`Self::approve`], sending `fallback` as the vault list when the account lists none or
-    /// the list cannot be read (Electron's `collectVaultTransfer`): the desktop sends its open
-    /// vault's server id. `provider_auth` is the desktop's Google token plaintext, sealed into
-    /// §3.10's provider-auth block. Not exported over UniFFI: no token crosses the FFI.
+    /// Only Cloud uses the desktop vault fallback and sealed provider credentials.
     pub async fn approve_with_fallback(
         &self,
         fallback: Vec<String>,
@@ -276,59 +311,99 @@ impl DeviceApprover {
                 .as_str()
                 .ok_or_else(|| malformed(path, "no newDeviceConfirm"))?;
             let subkeys = verified_subkeys(&session_id, &secret, public, confirm)?;
-            let master_key = Zeroizing::new(self.store.get(SecureStoreKey::MasterKey)?.ok_or(
-                LinkingError::InvalidLength {
-                    what: "master key".into(),
-                    expected: 32,
-                    actual: 0,
-                },
-            )?);
-            // Each row with its item count and creation time (`buildVaultTransfer`,
-            // `vault-transfer.ts:57-66`), which the new device's picker shows.
-            let listed: Vec<TransferredVault> = account::vault_directory(&self.http)
-                .await
-                .map(|rows| {
-                    rows.into_iter()
-                        .map(|row| TransferredVault {
-                            summary: row.summary,
-                            item_count: Some(row.item_count),
-                            created_at: row.created_at,
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            let vaults = if listed.is_empty() {
+            let private = self.server.is_some();
+            let master_key = if private {
+                self.private_master().await?
+            } else {
+                Zeroizing::new(self.store.get(SecureStoreKey::MasterKey)?.ok_or(
+                    LinkingError::InvalidLength {
+                        what: "master key".into(),
+                        expected: 32,
+                        actual: 0,
+                    },
+                )?)
+            };
+            let rows = account::vault_directory(&self.http).await;
+            let rows = if private {
+                rows?
+            } else {
+                rows.unwrap_or_default()
+            };
+            let vaults: Vec<_> = if rows.is_empty() && !private {
                 fallback
                     .into_iter()
                     .map(TransferredVault::id_only)
                     .collect()
             } else {
-                listed
+                rows.into_iter()
+                    .map(|row| TransferredVault {
+                        summary: row.summary,
+                        item_count: Some(row.item_count),
+                        created_at: row.created_at,
+                    })
+                    .collect()
             };
             let body = approval_body(
                 &session_id,
                 &subkeys,
                 &master_key,
                 &vaults,
-                provider_auth.as_deref().map(Vec::as_slice),
+                if private {
+                    None
+                } else {
+                    provider_auth.as_deref().map(Vec::as_slice)
+                },
             )?;
-            let _: Json = self
-                .http
-                .send_json(
-                    ApiRequest::post("/auth/linking/approve")
-                        .auth(Auth::Session)
-                        .json(&body),
-                )
-                .await?;
+            let request = self.post("/auth/linking/approve").json(&body);
+            let send = self.http.send_json::<Json>(request);
+            if private {
+                let consent = {
+                    let pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+                    let scanned = pending
+                        .as_ref()
+                        .filter(|p| p.session_id == session_id)
+                        .and_then(|p| p.scanned.as_ref())
+                        .filter(|key| key.as_ref() == public)
+                        .ok_or(LinkingError::NotScanned)?;
+                    Arc::downgrade(scanned)
+                };
+                PRIVATE_APPROVAL.scope(consent, send).await?;
+            } else {
+                send.await?;
+            }
             Ok(())
         }
         .await;
-        self.cancel();
+        let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        pending.take_if(|p| p.session_id == session_id);
         result
     }
 }
 
 impl DeviceApprover {
+    fn post(&self, path: &str) -> ApiRequest {
+        let request = ApiRequest::post(path).auth(Auth::Session);
+        if self.server.is_some() {
+            request.retry(RetryPolicy::never())
+        } else {
+            request
+        }
+    }
+
+    async fn private_master(&self) -> Result<Zeroizing<Vec<u8>>, LinkingError> {
+        let master = Zeroizing::new(
+            self.store
+                .get(SecureStoreKey::MasterKey)?
+                .ok_or(ApiError::NoMasterKey)?,
+        );
+        let material = account::key_material(&self.http).await?;
+        let local = crate::crypto::keys::account_key_verifier(&master)?;
+        if !crate::crypto::keys::account_key_verifier_matches(&local, &material.key_verifier) {
+            return Err(ApiError::NoMasterKey.into());
+        }
+        Ok(master)
+    }
+
     fn current(&self) -> Result<(String, Zeroizing<Vec<u8>>), LinkingError> {
         let guard = self.pending.lock().unwrap_or_else(|e| e.into_inner());
         let pending = guard.as_ref().ok_or(LinkingError::NotScanned)?;

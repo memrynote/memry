@@ -3099,21 +3099,7 @@ public func FfiConverterTypeDeviceApprover_lower(_ value: DeviceApprover) -> UIn
 
 
 /**
- * The new device's side of chapter 03.
- *
- * **Which methods suspend is contract** (spec-defect 90). `new`, `cancel` and
- * `is_pending` **block** and do no I/O at all; `scan` and `poll_once` are
- * **`async`** and each makes **exactly one** HTTP request. Nothing here loops,
- * and nothing here sleeps.
- *
- * That shape is the direct answer to spec-defect 108: an async core call
- * cannot be cancelled from Swift, because `rust_future_cancel` does not appear
- * in the bindings. A linking flow has a human in the middle and a 300 s
- * window, so a poll loop *inside* one async call would be unabandonable — the
- * user who walks away could not stop it, and the shell could not either. The
- * loop therefore belongs to the shell's timer, where a cancelled `Task` is an
- * ordinary thing, and each core call is one round trip the shell can simply
- * stop repeating.
+ * One scanner. Cancellation retires a pending link, including in-flight replies.
  */
 public protocol DeviceLinkProtocol: AnyObject, Sendable {
     
@@ -3131,55 +3117,18 @@ public protocol DeviceLinkProtocol: AnyObject, Sendable {
     func isPending()  -> Bool
     
     /**
-     * **One** `POST /auth/linking/complete`. The shell repeats it; this makes
-     * no second request and never sleeps.
-     *
-     * Three things happen before a request is sent, in this order: there must
-     * be a pending session, §3.4's window must still be open against the
-     * server's own `expiresAt`, and §3.4's 30-per-60-s budget must have room.
-     * Each refusal is its own variant and costs no request.
-     *
-     * On approval, §3.9's ordering is enforced structurally rather than
-     * remembered: `keyConfirm` is verified **before** the master key is
-     * decrypted, and §3.10's vault transfer is verified and decrypted before
-     * anything is stored. A failure of either wipes the subkeys and clears the
-     * session, so the next poll says [`LinkingError::NotScanned`] rather than
-     * retrying against a secret that did not agree.
+     * One poll. Only adopt verified keys, and discard the session on a permanent refusal.
      */
     func pollOnce() async throws  -> LinkingPoll
     
     /**
-     * Scans the desktop's QR payload and posts `POST /auth/linking/scan`.
-     *
-     * The order is §3.8's and it is load-bearing: parse and **refuse an
-     * expired session before doing any crypto**, because an X25519 agreement
-     * against a dead session spends a phone's battery to produce a code the
-     * user would then compare for nothing.
-     *
-     * One request. §3.7's three tags all ride in that one body — `scanProof`
-     * and `scanConfirm` on the scan channel under the decoded `linkingSecret`,
-     * and `newDeviceConfirm` on the confirm channel under `memrymac` — and
-     * `scanProof` and `newDeviceConfirm` cover **identical** CBOR bytes.
+     * Validate the invitation locally before deriving keys or sending the scan.
      */
     func scan(qrPayload: String) async throws  -> LinkingScan
     
 }
 /**
- * The new device's side of chapter 03.
- *
- * **Which methods suspend is contract** (spec-defect 90). `new`, `cancel` and
- * `is_pending` **block** and do no I/O at all; `scan` and `poll_once` are
- * **`async`** and each makes **exactly one** HTTP request. Nothing here loops,
- * and nothing here sleeps.
- *
- * That shape is the direct answer to spec-defect 108: an async core call
- * cannot be cancelled from Swift, because `rust_future_cancel` does not appear
- * in the bindings. A linking flow has a human in the middle and a 300 s
- * window, so a poll loop *inside* one async call would be unabandonable — the
- * user who walks away could not stop it, and the shell could not either. The
- * loop therefore belongs to the shell's timer, where a cancelled `Task` is an
- * ordinary thing, and each core call is one round trip the shell can simply
- * stop repeating.
+ * One scanner. Cancellation retires a pending link, including in-flight replies.
  */
 open class DeviceLink: DeviceLinkProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -3221,39 +3170,7 @@ open class DeviceLink: DeviceLinkProtocol, @unchecked Sendable {
         return try! rustCall { uniffi_memry_core_fn_clone_devicelink(self.handle, $0) }
     }
     /**
-     * Builds the linking client over the shell's seams.
-     *
-     * The `HttpClient` carries **no token provider**, deliberately: both
-     * routes are unauthenticated (§3.1) and the phone has no session to
-     * refresh. A client with one would spend a refresh on every poll of a
-     * device whose whole problem is that it is not yet a device.
-     *
-     * **`device_platform` is chapter 02 §2.12's registration enumeration and
-     * `client_platform` is `CLIENT_PLATFORMS`, and they are two parameters on
-     * purpose** (spec-defect 140). On a phone both read `ios`, which is
-     * exactly why reusing one for the other would never be caught here: a
-     * desktop built on this same core registers as `macos`, identifies itself
-     * as `desktop`, and sends `macos` on `scan`
-     * (`apps/desktop/src/main/sync/linking-service.ts:276`) — a value
-     * `CLIENT_PLATFORMS` does not contain. The server's own field is a free
-     * `z.string().min(1).max(50)`, so nothing on the wire would reject the
-     * mistake either; taking the typed enum is what refuses it.
-     *
-     * **An empty `device_name` is refused rather than sent.** The route's
-     * `min(1)` would answer a bare `400 VALIDATION_ERROR` — the one sentence
-     * that cost six rounds to read — and a shell that cannot name its device
-     * has a bug worth surfacing where it happened. A name longer than the
-     * route's 100 characters is **truncated on a character boundary**, not
-     * refused: it is a label a human reads, never an identifier, and refusing
-     * to link a computer with a long hostname would be the worse failure.
-     *
-     * **`session` is the new device's sign-in, when it has one** (#6319).
-     * `scan` then names its account: a registered phone sends its access
-     * token through the session's own client, never a second token manager,
-     * and a desktop that registers only after linking (`SetupPending`) sends
-     * its setup token. A code shown by another account is refused with
-     * `403 LINKING_ACCOUNT_MISMATCH` instead of linking this device to a key
-     * its account cannot use. `complete` stays unauthenticated.
+     * Cloud only. Private callers use PrivateOwnerSession::device_link.
      */
 public convenience init(transport: Transport, secureStore: SecureStore, baseUrl: String, clientPlatform: String, appVersion: String, deviceName: String, devicePlatform: DevicePlatform, session: AuthSession?)throws  {
     let handle =
@@ -3312,20 +3229,7 @@ open func isPending() -> Bool  {
 }
     
     /**
-     * **One** `POST /auth/linking/complete`. The shell repeats it; this makes
-     * no second request and never sleeps.
-     *
-     * Three things happen before a request is sent, in this order: there must
-     * be a pending session, §3.4's window must still be open against the
-     * server's own `expiresAt`, and §3.4's 30-per-60-s budget must have room.
-     * Each refusal is its own variant and costs no request.
-     *
-     * On approval, §3.9's ordering is enforced structurally rather than
-     * remembered: `keyConfirm` is verified **before** the master key is
-     * decrypted, and §3.10's vault transfer is verified and decrypted before
-     * anything is stored. A failure of either wipes the subkeys and clears the
-     * session, so the next poll says [`LinkingError::NotScanned`] rather than
-     * retrying against a secret that did not agree.
+     * One poll. Only adopt verified keys, and discard the session on a permanent refusal.
      */
 open func pollOnce()async throws  -> LinkingPoll  {
     return
@@ -3344,17 +3248,7 @@ open func pollOnce()async throws  -> LinkingPoll  {
 }
     
     /**
-     * Scans the desktop's QR payload and posts `POST /auth/linking/scan`.
-     *
-     * The order is §3.8's and it is load-bearing: parse and **refuse an
-     * expired session before doing any crypto**, because an X25519 agreement
-     * against a dead session spends a phone's battery to produce a code the
-     * user would then compare for nothing.
-     *
-     * One request. §3.7's three tags all ride in that one body — `scanProof`
-     * and `scanConfirm` on the scan channel under the decoded `linkingSecret`,
-     * and `newDeviceConfirm` on the confirm channel under `memrymac` — and
-     * `scanProof` and `newDeviceConfirm` cover **identical** CBOR bytes.
+     * Validate the invitation locally before deriving keys or sending the scan.
      */
 open func scan(qrPayload: String)async throws  -> LinkingScan  {
     return
@@ -8615,6 +8509,218 @@ public func FfiConverterTypeNotifications_lift(_ handle: UInt64) throws -> Notif
 #endif
 public func FfiConverterTypeNotifications_lower(_ value: Notifications) -> UInt64 {
     return FfiConverterTypeNotifications.lower(value)
+}
+
+
+
+
+
+
+public protocol PrivateOwnerSessionProtocol: AnyObject, Sendable {
+    
+    func access() async throws  -> OwnerAccess
+    
+    func deviceLink() throws  -> DeviceLink
+    
+    /**
+     * The shell has already shown and confirmed a newly generated phrase.
+     */
+    func setup(confirmedPhrase: String) async throws 
+    
+    /**
+     * A setup grant is not a signed-in device. Register before first setup,
+     * or verify the existing key before registering a returning device.
+     */
+    func signIn(credential: String) async throws  -> EncryptionKeyState
+    
+    func unlock(phrase: String) async throws 
+    
+}
+open class PrivateOwnerSession: PrivateOwnerSessionProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_memry_core_fn_clone_privateownersession(self.handle, $0) }
+    }
+public convenience init(session: AuthSession)throws  {
+    let handle =
+        try rustCallWithError(FfiConverterTypeAuthError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_constructor_privateownersession_new(
+        FfiConverterTypeAuthSession_lower(session),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_memry_core_fn_free_privateownersession(handle, $0) }
+    }
+
+    
+
+    
+open func access()async throws  -> OwnerAccess  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_privateownersession_access(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeOwnerAccess_lift,
+            errorHandler: FfiConverterTypeOwnerError_lift
+        )
+}
+    
+open func deviceLink()throws  -> DeviceLink  {
+    return try  FfiConverterTypeDeviceLink_lift(try rustCallWithError(FfiConverterTypeApiError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_privateownersession_device_link(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The shell has already shown and confirmed a newly generated phrase.
+     */
+open func setup(confirmedPhrase: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_privateownersession_setup(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(confirmedPhrase)
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_void,
+            completeFunc: ffi_memry_core_rust_future_complete_void,
+            freeFunc: ffi_memry_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeOwnerError_lift
+        )
+}
+    
+    /**
+     * A setup grant is not a signed-in device. Register before first setup,
+     * or verify the existing key before registering a returning device.
+     */
+open func signIn(credential: String)async throws  -> EncryptionKeyState  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_privateownersession_sign_in(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(credential)
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeEncryptionKeyState_lift,
+            errorHandler: FfiConverterTypeOwnerError_lift
+        )
+}
+    
+open func unlock(phrase: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_privateownersession_unlock(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(phrase)
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_void,
+            completeFunc: ffi_memry_core_rust_future_complete_void,
+            freeFunc: ffi_memry_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeOwnerError_lift
+        )
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePrivateOwnerSession: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = PrivateOwnerSession
+
+    public static func lift(_ handle: UInt64) throws -> PrivateOwnerSession {
+        return PrivateOwnerSession(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: PrivateOwnerSession) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PrivateOwnerSession {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PrivateOwnerSession, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrivateOwnerSession_lift(_ handle: UInt64) throws -> PrivateOwnerSession {
+    return try FfiConverterTypePrivateOwnerSession.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrivateOwnerSession_lower(_ value: PrivateOwnerSession) -> UInt64 {
+    return FfiConverterTypePrivateOwnerSession.lower(value)
 }
 
 
@@ -25266,8 +25372,7 @@ public func FfiConverterTypeLinkedTask_lower(_ value: LinkedTask) -> RustBuffer 
 public struct LinkingInvite: Equatable, Hashable {
     public var sessionId: String
     /**
-     * The QR payload, desktop's `JSON.stringify({sessionId, ephemeralPublicKey,
-     * linkingSecret, expiresAt})`. Also what a new device can paste.
+     * Paste or display this exact payload, including the private prefix when present.
      */
     public var qrPayload: String
     /**
@@ -25279,8 +25384,7 @@ public struct LinkingInvite: Equatable, Hashable {
     // declare one manually.
     public init(sessionId: String, 
         /**
-         * The QR payload, desktop's `JSON.stringify({sessionId, ephemeralPublicKey,
-         * linkingSecret, expiresAt})`. Also what a new device can paste.
+         * Paste or display this exact payload, including the private prefix when present.
          */qrPayload: String, 
         /**
          * Epoch seconds.
@@ -26747,6 +26851,63 @@ public func FfiConverterTypeOutgoingLink_lift(_ buf: RustBuffer) throws -> Outgo
 #endif
 public func FfiConverterTypeOutgoingLink_lower(_ value: OutgoingLink) -> RustBuffer {
     return FfiConverterTypeOutgoingLink.lower(value)
+}
+
+
+/**
+ * Returned only after the registered device's access was confirmed by the private host.
+ */
+public struct OwnerAccess: Equatable, Hashable {
+    public var userId: String
+    public var key: OwnerKeyState
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(userId: String, key: OwnerKeyState) {
+        self.userId = userId
+        self.key = key
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OwnerAccess: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOwnerAccess: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OwnerAccess {
+        return
+            try OwnerAccess(
+                userId: FfiConverterString.read(from: &buf), 
+                key: FfiConverterTypeOwnerKeyState.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OwnerAccess, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.userId, into: &buf)
+        FfiConverterTypeOwnerKeyState.write(value.key, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOwnerAccess_lift(_ buf: RustBuffer) throws -> OwnerAccess {
+    return try FfiConverterTypeOwnerAccess.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOwnerAccess_lower(_ value: OwnerAccess) -> RustBuffer {
+    return FfiConverterTypeOwnerAccess.lower(value)
 }
 
 
@@ -38235,6 +38396,184 @@ public func FfiConverterTypeNotificationPermission_lower(_ value: NotificationPe
 
 
 
+public 
+enum OwnerError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case NewCredentialRequired
+    case InvalidPhrase
+    case WrongPhrase
+    case WrongOwner
+    case UnsupportedServer
+    case Auth(source: AuthError
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension OwnerError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOwnerError: FfiConverterRustBuffer {
+    typealias SwiftType = OwnerError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OwnerError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .NewCredentialRequired
+        case 2: return .InvalidPhrase
+        case 3: return .WrongPhrase
+        case 4: return .WrongOwner
+        case 5: return .UnsupportedServer
+        case 6: return .Auth(
+            source: try FfiConverterTypeAuthError.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: OwnerError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .NewCredentialRequired:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .InvalidPhrase:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .WrongPhrase:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .WrongOwner:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .UnsupportedServer:
+            writeInt(&buf, Int32(5))
+        
+        
+        case let .Auth(source):
+            writeInt(&buf, Int32(6))
+            FfiConverterTypeAuthError.write(source, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOwnerError_lift(_ buf: RustBuffer) throws -> OwnerError {
+    return try FfiConverterTypeOwnerError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOwnerError_lower(_ value: OwnerError) -> RustBuffer {
+    return FfiConverterTypeOwnerError.lower(value)
+}
+
+
+
+public enum OwnerKeyState: Equatable, Hashable {
+    
+    case needsSetup
+    case needsUnlock
+    case verified
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension OwnerKeyState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOwnerKeyState: FfiConverterRustBuffer {
+    typealias SwiftType = OwnerKeyState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OwnerKeyState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .needsSetup
+        
+        case 2: return .needsUnlock
+        
+        case 3: return .verified
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: OwnerKeyState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .needsSetup:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .needsUnlock:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .verified:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOwnerKeyState_lift(_ buf: RustBuffer) throws -> OwnerKeyState {
+    return try FfiConverterTypeOwnerKeyState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOwnerKeyState_lower(_ value: OwnerKeyState) -> RustBuffer {
+    return FfiConverterTypeOwnerKeyState.lower(value)
+}
+
+
+
 /**
  * Why a portal shows what it shows.
  */
@@ -45306,6 +45645,21 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_probedserver_identity() != 40413) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_privateownersession_access() != 20917) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privateownersession_device_link() != 25372) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privateownersession_setup() != 36443) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privateownersession_sign_in() != 35781) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privateownersession_unlock() != 2148) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_vaultcalendar_active_alerts() != 3472) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -45729,10 +46083,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_devicelink_is_pending() != 24754) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_devicelink_poll_once() != 25938) {
+    if (uniffi_memry_core_checksum_method_devicelink_poll_once() != 58756) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_devicelink_scan() != 64888) {
+    if (uniffi_memry_core_checksum_method_devicelink_scan() != 20370) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_deviceapprover_approve() != 11288) {
@@ -46611,7 +46965,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_constructor_privatesyncconnection_new() != 37189) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_constructor_devicelink_new() != 54366) {
+    if (uniffi_memry_core_checksum_constructor_privateownersession_new() != 10747) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_constructor_devicelink_new() != 39023) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_constructor_runtimehost_new() != 10694) {

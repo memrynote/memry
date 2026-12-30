@@ -1336,6 +1336,16 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_memry_core_checksum_method_probedserver_identity(
     ): Int
+    external fun uniffi_memry_core_checksum_method_privateownersession_access(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_privateownersession_device_link(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_privateownersession_setup(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_privateownersession_sign_in(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_privateownersession_unlock(
+    ): Int
     external fun uniffi_memry_core_checksum_method_vaultcalendar_active_alerts(
     ): Int
     external fun uniffi_memry_core_checksum_method_vaultcalendar_create_event(
@@ -2206,6 +2216,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_memry_core_checksum_constructor_privatesyncconnection_new(
     ): Int
+    external fun uniffi_memry_core_checksum_constructor_privateownersession_new(
+    ): Int
     external fun uniffi_memry_core_checksum_constructor_devicelink_new(
     ): Int
     external fun uniffi_memry_core_checksum_constructor_runtimehost_new(
@@ -2351,6 +2363,22 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_memry_core_fn_method_probedserver_identity(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
+    external fun uniffi_memry_core_fn_clone_privateownersession(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    ): Long
+    external fun uniffi_memry_core_fn_free_privateownersession(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    ): Unit
+    external fun uniffi_memry_core_fn_constructor_privateownersession_new(`session`: Long,uniffi_out_err: UniffiRustCallStatus,
+    ): Long
+    external fun uniffi_memry_core_fn_method_privateownersession_access(`ptr`: Long,
+    ): Long
+    external fun uniffi_memry_core_fn_method_privateownersession_device_link(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
+    ): Long
+    external fun uniffi_memry_core_fn_method_privateownersession_setup(`ptr`: Long,`confirmedPhrase`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_memry_core_fn_method_privateownersession_sign_in(`ptr`: Long,`credential`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_memry_core_fn_method_privateownersession_unlock(`ptr`: Long,`phrase`: RustBuffer.ByValue,
+    ): Long
     external fun uniffi_memry_core_fn_clone_vaultcalendar(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
     ): Long
     external fun uniffi_memry_core_fn_free_vaultcalendar(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
@@ -3842,6 +3870,21 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_memry_core_checksum_method_probedserver_identity() and 0xFFFF) != 40413) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_memry_core_checksum_method_privateownersession_access() and 0xFFFF) != 20917) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_privateownersession_device_link() and 0xFFFF) != 25372) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_privateownersession_setup() and 0xFFFF) != 36443) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_privateownersession_sign_in() and 0xFFFF) != 35781) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_privateownersession_unlock() and 0xFFFF) != 2148) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_memry_core_checksum_method_vaultcalendar_active_alerts() and 0xFFFF) != 3472) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -4265,10 +4308,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_memry_core_checksum_method_devicelink_is_pending() and 0xFFFF) != 24754) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_memry_core_checksum_method_devicelink_poll_once() and 0xFFFF) != 25938) {
+    if ((lib.uniffi_memry_core_checksum_method_devicelink_poll_once() and 0xFFFF) != 58756) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_memry_core_checksum_method_devicelink_scan() and 0xFFFF) != 64888) {
+    if ((lib.uniffi_memry_core_checksum_method_devicelink_scan() and 0xFFFF) != 20370) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_deviceapprover_approve() and 0xFFFF) != 11288) {
@@ -5147,7 +5190,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_memry_core_checksum_constructor_privatesyncconnection_new() and 0xFFFF) != 37189) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_memry_core_checksum_constructor_devicelink_new() and 0xFFFF) != 54366) {
+    if ((lib.uniffi_memry_core_checksum_constructor_privateownersession_new() and 0xFFFF) != 10747) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_constructor_devicelink_new() and 0xFFFF) != 39023) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_constructor_runtimehost_new() and 0xFFFF) != 10694) {
@@ -9255,21 +9301,7 @@ public object FfiConverterTypeDeviceApprover: FfiConverter<DeviceApprover, Long>
 
 
 /**
- * The new device's side of chapter 03.
- *
- * **Which methods suspend is contract** (spec-defect 90). `new`, `cancel` and
- * `is_pending` **block** and do no I/O at all; `scan` and `poll_once` are
- * **`async`** and each makes **exactly one** HTTP request. Nothing here loops,
- * and nothing here sleeps.
- *
- * That shape is the direct answer to spec-defect 108: an async core call
- * cannot be cancelled from Swift, because `rust_future_cancel` does not appear
- * in the bindings. A linking flow has a human in the middle and a 300 s
- * window, so a poll loop *inside* one async call would be unabandonable — the
- * user who walks away could not stop it, and the shell could not either. The
- * loop therefore belongs to the shell's timer, where a cancelled `Task` is an
- * ordinary thing, and each core call is one round trip the shell can simply
- * stop repeating.
+ * One scanner. Cancellation retires a pending link, including in-flight replies.
  */
 public interface DeviceLinkInterface {
 
@@ -9287,35 +9319,12 @@ public interface DeviceLinkInterface {
     fun `isPending`(): kotlin.Boolean
 
     /**
-     * **One** `POST /auth/linking/complete`. The shell repeats it; this makes
-     * no second request and never sleeps.
-     *
-     * Three things happen before a request is sent, in this order: there must
-     * be a pending session, §3.4's window must still be open against the
-     * server's own `expiresAt`, and §3.4's 30-per-60-s budget must have room.
-     * Each refusal is its own variant and costs no request.
-     *
-     * On approval, §3.9's ordering is enforced structurally rather than
-     * remembered: `keyConfirm` is verified **before** the master key is
-     * decrypted, and §3.10's vault transfer is verified and decrypted before
-     * anything is stored. A failure of either wipes the subkeys and clears the
-     * session, so the next poll says [`LinkingError::NotScanned`] rather than
-     * retrying against a secret that did not agree.
+     * One poll. Only adopt verified keys, and discard the session on a permanent refusal.
      */
     suspend fun `pollOnce`(): LinkingPoll
 
     /**
-     * Scans the desktop's QR payload and posts `POST /auth/linking/scan`.
-     *
-     * The order is §3.8's and it is load-bearing: parse and **refuse an
-     * expired session before doing any crypto**, because an X25519 agreement
-     * against a dead session spends a phone's battery to produce a code the
-     * user would then compare for nothing.
-     *
-     * One request. §3.7's three tags all ride in that one body — `scanProof`
-     * and `scanConfirm` on the scan channel under the decoded `linkingSecret`,
-     * and `newDeviceConfirm` on the confirm channel under `memrymac` — and
-     * `scanProof` and `newDeviceConfirm` cover **identical** CBOR bytes.
+     * Validate the invitation locally before deriving keys or sending the scan.
      */
     suspend fun `scan`(`qrPayload`: kotlin.String): LinkingScan
 
@@ -9323,21 +9332,7 @@ public interface DeviceLinkInterface {
 }
 
 /**
- * The new device's side of chapter 03.
- *
- * **Which methods suspend is contract** (spec-defect 90). `new`, `cancel` and
- * `is_pending` **block** and do no I/O at all; `scan` and `poll_once` are
- * **`async`** and each makes **exactly one** HTTP request. Nothing here loops,
- * and nothing here sleeps.
- *
- * That shape is the direct answer to spec-defect 108: an async core call
- * cannot be cancelled from Swift, because `rust_future_cancel` does not appear
- * in the bindings. A linking flow has a human in the middle and a 300 s
- * window, so a poll loop *inside* one async call would be unabandonable — the
- * user who walks away could not stop it, and the shell could not either. The
- * loop therefore belongs to the shell's timer, where a cancelled `Task` is an
- * ordinary thing, and each core call is one round trip the shell can simply
- * stop repeating.
+ * One scanner. Cancellation retires a pending link, including in-flight replies.
  */
 open class DeviceLink: Disposable, AutoCloseable, DeviceLinkInterface
 {
@@ -9364,39 +9359,7 @@ open class DeviceLink: Disposable, AutoCloseable, DeviceLinkInterface
         this.cleanable = null
     }
     /**
-     * Builds the linking client over the shell's seams.
-     *
-     * The `HttpClient` carries **no token provider**, deliberately: both
-     * routes are unauthenticated (§3.1) and the phone has no session to
-     * refresh. A client with one would spend a refresh on every poll of a
-     * device whose whole problem is that it is not yet a device.
-     *
-     * **`device_platform` is chapter 02 §2.12's registration enumeration and
-     * `client_platform` is `CLIENT_PLATFORMS`, and they are two parameters on
-     * purpose** (spec-defect 140). On a phone both read `ios`, which is
-     * exactly why reusing one for the other would never be caught here: a
-     * desktop built on this same core registers as `macos`, identifies itself
-     * as `desktop`, and sends `macos` on `scan`
-     * (`apps/desktop/src/main/sync/linking-service.ts:276`) — a value
-     * `CLIENT_PLATFORMS` does not contain. The server's own field is a free
-     * `z.string().min(1).max(50)`, so nothing on the wire would reject the
-     * mistake either; taking the typed enum is what refuses it.
-     *
-     * **An empty `device_name` is refused rather than sent.** The route's
-     * `min(1)` would answer a bare `400 VALIDATION_ERROR` — the one sentence
-     * that cost six rounds to read — and a shell that cannot name its device
-     * has a bug worth surfacing where it happened. A name longer than the
-     * route's 100 characters is **truncated on a character boundary**, not
-     * refused: it is a label a human reads, never an identifier, and refusing
-     * to link a computer with a long hostname would be the worse failure.
-     *
-     * **`session` is the new device's sign-in, when it has one** (#6319).
-     * `scan` then names its account: a registered phone sends its access
-     * token through the session's own client, never a second token manager,
-     * and a desktop that registers only after linking (`SetupPending`) sends
-     * its setup token. A code shown by another account is refused with
-     * `403 LINKING_ACCOUNT_MISMATCH` instead of linking this device to a key
-     * its account cannot use. `complete` stays unauthenticated.
+     * Cloud only. Private callers use PrivateOwnerSession::device_link.
      */
     constructor(`transport`: Transport, `secureStore`: SecureStore, `baseUrl`: kotlin.String, `clientPlatform`: kotlin.String, `appVersion`: kotlin.String, `deviceName`: kotlin.String, `devicePlatform`: DevicePlatform, `session`: AuthSession?) :
         this(UniffiWithHandle,
@@ -9527,20 +9490,7 @@ open class DeviceLink: Disposable, AutoCloseable, DeviceLinkInterface
 
 
     /**
-     * **One** `POST /auth/linking/complete`. The shell repeats it; this makes
-     * no second request and never sleeps.
-     *
-     * Three things happen before a request is sent, in this order: there must
-     * be a pending session, §3.4's window must still be open against the
-     * server's own `expiresAt`, and §3.4's 30-per-60-s budget must have room.
-     * Each refusal is its own variant and costs no request.
-     *
-     * On approval, §3.9's ordering is enforced structurally rather than
-     * remembered: `keyConfirm` is verified **before** the master key is
-     * decrypted, and §3.10's vault transfer is verified and decrypted before
-     * anything is stored. A failure of either wipes the subkeys and clears the
-     * session, so the next poll says [`LinkingError::NotScanned`] rather than
-     * retrying against a secret that did not agree.
+     * One poll. Only adopt verified keys, and discard the session on a permanent refusal.
      */
     @Throws(LinkingException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
@@ -9564,17 +9514,7 @@ open class DeviceLink: Disposable, AutoCloseable, DeviceLinkInterface
 
 
     /**
-     * Scans the desktop's QR payload and posts `POST /auth/linking/scan`.
-     *
-     * The order is §3.8's and it is load-bearing: parse and **refuse an
-     * expired session before doing any crypto**, because an X25519 agreement
-     * against a dead session spends a phone's battery to produce a code the
-     * user would then compare for nothing.
-     *
-     * One request. §3.7's three tags all ride in that one body — `scanProof`
-     * and `scanConfirm` on the scan channel under the decoded `linkingSecret`,
-     * and `newDeviceConfirm` on the confirm channel under `memrymac` — and
-     * `scanProof` and `newDeviceConfirm` cover **identical** CBOR bytes.
+     * Validate the invitation locally before deriving keys or sending the scan.
      */
     @Throws(LinkingException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
@@ -16700,6 +16640,382 @@ public object FfiConverterTypeNotifications: FfiConverter<Notifications, Long> {
     override fun allocationSize(value: Notifications) = 8UL
 
     override fun write(value: Notifications, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+public interface PrivateOwnerSessionInterface {
+
+    suspend fun `access`(): OwnerAccess
+
+    fun `deviceLink`(): DeviceLink
+
+    /**
+     * The shell has already shown and confirmed a newly generated phrase.
+     */
+    suspend fun `setup`(`confirmedPhrase`: kotlin.String)
+
+    /**
+     * A setup grant is not a signed-in device. Register before first setup,
+     * or verify the existing key before registering a returning device.
+     */
+    suspend fun `signIn`(`credential`: kotlin.String): EncryptionKeyState
+
+    suspend fun `unlock`(`phrase`: kotlin.String)
+
+    companion object
+}
+
+open class PrivateOwnerSession: Disposable, AutoCloseable, PrivateOwnerSessionInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor(`session`: AuthSession) :
+        this(UniffiWithHandle,
+    uniffiRustCallWithError(AuthException) { _status ->
+    UniffiLib.uniffi_memry_core_fn_constructor_privateownersession_new(
+
+
+        FfiConverterTypeAuthSession.lower(`session`),_status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_memry_core_fn_free_privateownersession(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_memry_core_fn_clone_privateownersession(handle, status)
+        }
+    }
+
+
+    @Throws(OwnerException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `access`() : OwnerAccess {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_privateownersession_access(
+                uniffiHandle,
+
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeOwnerAccess.lift(it) },
+        // Error FFI converter
+        OwnerException.ErrorHandler,
+    )
+    }
+
+
+    @Throws(ApiException::class)override fun `deviceLink`(): DeviceLink {
+            return FfiConverterTypeDeviceLink.lift(
+    callWithHandle {
+    uniffiRustCallWithError(ApiException) { _status ->
+    UniffiLib.uniffi_memry_core_fn_method_privateownersession_device_link(
+        it,
+        _status)
+}
+    }
+    )
+    }
+
+
+
+    /**
+     * The shell has already shown and confirmed a newly generated phrase.
+     */
+    @Throws(OwnerException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `setup`(`confirmedPhrase`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_privateownersession_setup(
+                uniffiHandle,
+
+        FfiConverterString.lower(`confirmedPhrase`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+
+        // Error FFI converter
+        OwnerException.ErrorHandler,
+    )
+    }
+
+
+    /**
+     * A setup grant is not a signed-in device. Register before first setup,
+     * or verify the existing key before registering a returning device.
+     */
+    @Throws(OwnerException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `signIn`(`credential`: kotlin.String) : EncryptionKeyState {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_privateownersession_sign_in(
+                uniffiHandle,
+
+        FfiConverterString.lower(`credential`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeEncryptionKeyState.lift(it) },
+        // Error FFI converter
+        OwnerException.ErrorHandler,
+    )
+    }
+
+
+    @Throws(OwnerException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `unlock`(`phrase`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_privateownersession_unlock(
+                uniffiHandle,
+
+        FfiConverterString.lower(`phrase`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+
+        // Error FFI converter
+        OwnerException.ErrorHandler,
+    )
+    }
+
+
+
+
+
+
+
+
+    /**
+     * @suppress
+     */
+    companion object
+
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePrivateOwnerSession: FfiConverter<PrivateOwnerSession, Long> {
+    override fun lower(value: PrivateOwnerSession): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): PrivateOwnerSession {
+        return PrivateOwnerSession(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): PrivateOwnerSession {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: PrivateOwnerSession) = 8UL
+
+    override fun write(value: PrivateOwnerSession, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -35383,8 +35699,7 @@ data class LinkingInvite (
     val `sessionId`: kotlin.String
     ,
     /**
-     * The QR payload, desktop's `JSON.stringify({sessionId, ephemeralPublicKey,
-     * linkingSecret, expiresAt})`. Also what a new device can paste.
+     * Paste or display this exact payload, including the private prefix when present.
      */
     val `qrPayload`: kotlin.String
     ,
@@ -36487,6 +36802,47 @@ public object FfiConverterTypeOutgoingLink: FfiConverterRustBuffer<OutgoingLink>
             FfiConverterOptionalString.write(value.`targetId`, buf)
             FfiConverterString.write(value.`targetKind`, buf)
             FfiConverterOptionalString.write(value.`targetDate`, buf)
+    }
+}
+
+
+
+/**
+ * Returned only after the registered device's access was confirmed by the private host.
+ */
+data class OwnerAccess (
+    val `userId`: kotlin.String
+    ,
+    val `key`: OwnerKeyState
+
+){
+
+
+
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOwnerAccess: FfiConverterRustBuffer<OwnerAccess> {
+    override fun read(buf: ByteBuffer): OwnerAccess {
+        return OwnerAccess(
+            FfiConverterString.read(buf),
+            FfiConverterTypeOwnerKeyState.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OwnerAccess) = (
+            FfiConverterString.allocationSize(value.`userId`) +
+            FfiConverterTypeOwnerKeyState.allocationSize(value.`key`)
+    )
+
+    override fun write(value: OwnerAccess, buf: ByteBuffer) {
+            FfiConverterString.write(value.`userId`, buf)
+            FfiConverterTypeOwnerKeyState.write(value.`key`, buf)
     }
 }
 
@@ -47116,6 +47472,180 @@ public object FfiConverterTypeNotificationPermission: FfiConverterRustBuffer<Not
     override fun allocationSize(value: NotificationPermission) = 4UL
 
     override fun write(value: NotificationPermission, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+
+sealed class OwnerException: kotlin.Exception() {
+
+    class NewCredentialRequired(
+        ) : OwnerException() {
+        override val message
+            get() = ""
+    }
+
+    class InvalidPhrase(
+        ) : OwnerException() {
+        override val message
+            get() = ""
+    }
+
+    class WrongPhrase(
+        ) : OwnerException() {
+        override val message
+            get() = ""
+    }
+
+    class WrongOwner(
+        ) : OwnerException() {
+        override val message
+            get() = ""
+    }
+
+    class UnsupportedServer(
+        ) : OwnerException() {
+        override val message
+            get() = ""
+    }
+
+    class Auth(
+
+        val `source`: AuthException
+        ) : OwnerException() {
+        override val message
+            get() = "source=${ `source` }"
+    }
+
+
+
+
+
+    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<OwnerException> {
+        override fun lift(error_buf: RustBuffer.ByValue): OwnerException = FfiConverterTypeOwnerError.lift(error_buf)
+    }
+
+
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOwnerError : FfiConverterRustBuffer<OwnerException> {
+    override fun read(buf: ByteBuffer): OwnerException {
+
+
+        return when(buf.getInt()) {
+            1 -> OwnerException.NewCredentialRequired()
+            2 -> OwnerException.InvalidPhrase()
+            3 -> OwnerException.WrongPhrase()
+            4 -> OwnerException.WrongOwner()
+            5 -> OwnerException.UnsupportedServer()
+            6 -> OwnerException.Auth(
+                FfiConverterTypeAuthError.read(buf),
+                )
+            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: OwnerException): ULong {
+        return when(value) {
+            is OwnerException.NewCredentialRequired -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is OwnerException.InvalidPhrase -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is OwnerException.WrongPhrase -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is OwnerException.WrongOwner -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is OwnerException.UnsupportedServer -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is OwnerException.Auth -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterTypeAuthError.allocationSize(value.`source`)
+            )
+        }
+    }
+
+    override fun write(value: OwnerException, buf: ByteBuffer) {
+        when(value) {
+            is OwnerException.NewCredentialRequired -> {
+                buf.putInt(1)
+                Unit
+            }
+            is OwnerException.InvalidPhrase -> {
+                buf.putInt(2)
+                Unit
+            }
+            is OwnerException.WrongPhrase -> {
+                buf.putInt(3)
+                Unit
+            }
+            is OwnerException.WrongOwner -> {
+                buf.putInt(4)
+                Unit
+            }
+            is OwnerException.UnsupportedServer -> {
+                buf.putInt(5)
+                Unit
+            }
+            is OwnerException.Auth -> {
+                buf.putInt(6)
+                FfiConverterTypeAuthError.write(value.`source`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+
+}
+
+
+
+
+enum class OwnerKeyState {
+
+    NEEDS_SETUP,
+    NEEDS_UNLOCK,
+    VERIFIED;
+
+
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOwnerKeyState: FfiConverterRustBuffer<OwnerKeyState> {
+    override fun read(buf: ByteBuffer) = try {
+
+        OwnerKeyState.entries[buf.getInt() - 1]
+
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: OwnerKeyState) = 4UL
+
+    override fun write(value: OwnerKeyState, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
