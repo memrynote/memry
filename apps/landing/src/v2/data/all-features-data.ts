@@ -1,7 +1,7 @@
 import {
   IMPORT_FROM_APPLE_NOTES_GUIDE,
   IMPORT_FROM_BEAR_GUIDE,
-  IMPORTERS_FEATURE
+  IMPORTER_FEATURES
 } from './import-guides'
 import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
@@ -9,6 +9,7 @@ import { IMPORT_FROM_EVERNOTE_GUIDE } from './evernote-import-guide'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import { GOOGLE_KEEP_IMPORT_GUIDE } from './import-features'
 import { IMPORT_FROM_NOTEPLAN_GUIDE } from './import-from-noteplan-guide'
+import { IMPORT_FROM_ROAM_RESEARCH_GUIDE } from './import-from-roam-research-guide'
 import { CAPTURE_EDITABLE_TEXT_WITH_LENS_GUIDE } from './lens-guides'
 import * as searchGuides from './search-guides'
 import * as vaultGuides from './vault-guides'
@@ -458,8 +459,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   vaultGuides.IMPORT_FROM_HTML_GUIDE,
   vaultGuides.IMPORT_FROM_MARKDOWN_GUIDE,
   IMPORT_FROM_NOTEPLAN_GUIDE,
-  taskGuides.IMPORT_TASKS_FROM_TODOIST_GUIDE,
-  IMPORTERS_FEATURE,
+  IMPORT_FROM_ROAM_RESEARCH_GUIDE,
+  ...IMPORTER_FEATURES,
   inboxFeatures.INBOX_TRIAGE,
   {
     id: 'inline-ai-menu',

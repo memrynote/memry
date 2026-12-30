@@ -20,7 +20,15 @@ export const IMPORT_FROM_BEAR_GUIDE = {
   guide: '/features/import-from-bear'
 } satisfies AllFeatureItem
 
-export const IMPORTERS_FEATURE = {
+const IMPORT_TASKS_FROM_TODOIST_GUIDE = {
+  id: 'import-tasks-from-todoist',
+  title: 'Import tasks from Todoist',
+  description: 'Bring Todoist project CSVs into MemryNote as separate desktop projects.',
+  pillar: 'tasks',
+  guide: '/features/import-tasks-from-todoist'
+} satisfies AllFeatureItem
+
+const IMPORTERS_FEATURE = {
   id: 'importers',
   title: 'Importers',
   description:
@@ -29,3 +37,5 @@ export const IMPORTERS_FEATURE = {
   tag: '17 formats',
   guide: '/features/import-from-notion'
 } satisfies AllFeatureItem
+
+export const IMPORTER_FEATURES = [IMPORT_TASKS_FROM_TODOIST_GUIDE, IMPORTERS_FEATURE] as const
