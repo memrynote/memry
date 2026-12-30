@@ -15,6 +15,7 @@ pub const EVENT_NAMES: &[&str] = &[
     "app_log_recorded",
     "onboarding_started",
     "onboarding_completed",
+    "github_star",
     "vault_created",
     "vault_opened",
     "page_viewed",

@@ -1298,7 +1298,8 @@
     "body": "Ginawa nang hayagan. Nakakatulong ang isang star para mahanap ito ng iba.",
     "star": "I-star",
     "later": "Hindi muna",
-    "thanks": "Salamat. Malaking bagay iyon sa amin."
+    "already": "Nagbigay na ako ng star",
+    "never": "Huwag nang magtanong"
   },
   "sidebar": {
     "railLabel": "Mga seksyon",

@@ -1298,7 +1298,8 @@
     "body": "Dibangun secara terbuka. Bintang dari Anda membantu orang lain menemukannya.",
     "star": "Beri bintang",
     "later": "Nanti saja",
-    "thanks": "Terima kasih. Itu sangat berarti."
+    "already": "Sudah memberi bintang",
+    "never": "Jangan tanya lagi"
   },
   "sidebar": {
     "railLabel": "Bagian",

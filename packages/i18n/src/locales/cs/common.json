@@ -1298,7 +1298,8 @@
     "body": "Vyvíjíme ho otevřeně. Hvězdička pomůže ostatním projekt najít.",
     "star": "Dát hvězdičku",
     "later": "Teď ne",
-    "thanks": "Děkujeme. Moc to pro nás znamená."
+    "already": "Už jsem dal hvězdičku",
+    "never": "Znovu se neptat"
   },
   "sidebar": {
     "railLabel": "Sekce",

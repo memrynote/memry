@@ -1298,7 +1298,8 @@
     "body": "Openlijk ontwikkeld. Met een ster help je anderen het te vinden.",
     "star": "Ster geven",
     "later": "Niet nu",
-    "thanks": "Dank je wel. Dat betekent veel voor ons."
+    "already": "Ster gegeven",
+    "never": "Niet meer vragen"
   },
   "sidebar": {
     "railLabel": "Secties",

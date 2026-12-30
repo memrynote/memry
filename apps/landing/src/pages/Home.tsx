@@ -1,5 +1,6 @@
 import '@/v2/v2.css'
 import '@/home/home.css'
+import { StarAppeal } from '@/components/StarAppeal'
 
 import { useRef } from 'react'
 import { motion } from 'motion/react'
@@ -78,6 +79,7 @@ export function Home() {
               <V2MobileSection theme={theme} />
               <HomeImportSection />
               <V2Testimonials preview />
+              <StarAppeal placement="home" />
               <V2PricingSection />
               <V2Faq />
               <HomeClosingSection />

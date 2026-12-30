@@ -1298,7 +1298,8 @@
     "body": "Built in the open. A star helps others find it.",
     "star": "Star",
     "later": "Not now",
-    "thanks": "Thank you. That means a lot."
+    "already": "I starred it",
+    "never": "Don't ask again"
   },
   "sidebar": {
     "railLabel": "Sections",

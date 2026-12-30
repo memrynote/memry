@@ -32,6 +32,8 @@
 
 The desktop app is free and open source, and needs no account. Your vault is a folder of plain Markdown files on your disk that any editor can open. Sync between devices is optional, paid, and end-to-end encrypted.
 
+If MemryNote helps you, **click Star at the top of this page** to help others find it.
+
 [Explore all features →](https://memrynote.com/?utm_source=github&utm_medium=referral&utm_campaign=readme&utm_content=explore_features#features)
 
 For anything private, feel free to email [hey@memrynote.com](mailto:hey@memrynote.com).
@@ -191,7 +193,7 @@ See the [contributing docs](https://docs.memrynote.com/contributing) and the [ar
 - **Twitter / X:** Follow **[@memrynote](https://x.com/memrynote)** for updates and announcements.
 - **Feedback &amp; Ideas:** We ship fast. Missing something or found a bug? Open a **[GitHub Issue](https://github.com/memrynote/memry/issues)** or share it in **[Discord](https://discord.gg/ZrBv4kZeqk)**.
 - **Privacy:** See the **[privacy &amp; telemetry docs](https://docs.memrynote.com/architecture/observability)** and **[security white paper](https://docs.memrynote.com/architecture/security-white-paper)** for what anonymous usage data MemryNote collects and how to opt out.
-- **Show Support:** **[Star](https://github.com/memrynote/memry)** this repo to follow along with our releases.
+- **Show Support:** **[Star](https://github.com/memrynote/memry)** this repo to help others discover MemryNote. [Why stars help](https://memrynote.com/about?star=readme#star).
 - **Sponsor:** MemryNote is free and open source. If it earns a place in your day, consider supporting its development on **[GitHub Sponsors](https://github.com/sponsors/h4yfans)** — it helps cover certificates, servers, and developer fees.
 
 <p align="center">

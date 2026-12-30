@@ -91,7 +91,14 @@ describe('SidebarFeedbackButton', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /redditCommunity/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: /starOnGithub/ }))
 
-    expect(mocks.invoke.mock.calls).toEqual(
+    expect(mocks.invoke).toHaveBeenCalledWith('telemetry_track', {
+      event: expect.objectContaining({
+        name: 'github_star',
+        action: 'clicked',
+        source: 'desktop_help'
+      })
+    })
+    expect(mocks.invoke.mock.calls.filter(([command]) => command === 'shell_open_link')).toEqual(
       [
         'https://github.com/memrynote/memry/issues/new?template=bug.yml',
         'https://github.com/memrynote/memry/issues/new?template=feature.yml',

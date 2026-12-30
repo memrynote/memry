@@ -1298,7 +1298,8 @@
     "body": "Nyíltan fejlesztjük. Egy csillaggal segít, hogy mások is megtalálják.",
     "star": "Csillagozás",
     "later": "Most nem",
-    "thanks": "Köszönjük. Ez sokat jelent."
+    "already": "Már adtam csillagot",
+    "never": "Ne kérdezd újra"
   },
   "sidebar": {
     "railLabel": "Szakaszok",

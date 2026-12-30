@@ -1,3 +1,4 @@
+import { IMPORT_SUCCESS } from '@/components/onboarding/star-campaign'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getI18n } from 'react-i18next'
 import type {
@@ -44,6 +45,7 @@ export function useImportRun(): UseImportRun {
   const [error, setError] = useState<string | null>(null)
 
   const activeIdRef = useRef<string | null>(null)
+  const cancelled = useRef<string | null>(null)
   const unsubscribeRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
@@ -114,6 +116,13 @@ export function useImportRun(): UseImportRun {
         })
         if (result.success) {
           setSummary(result.summary)
+          if (
+            activeIdRef.current === id &&
+            cancelled.current !== id &&
+            result.summary.imported > 0 &&
+            !result.summary.failed.length
+          )
+            window.dispatchEvent(new Event(IMPORT_SUCCESS))
           return true
         }
         setError(result.error ?? importFailed())
@@ -133,6 +142,7 @@ export function useImportRun(): UseImportRun {
   const cancel = useCallback(() => {
     const id = activeIdRef.current
     if (!id) return
+    cancelled.current = id
     void importService.cancel({ importId: id })
   }, [])
 
