@@ -1,4 +1,10 @@
 export const taskGuideMeta = {
+  addAWidgetOnIphoneOrIpad: {
+    title: 'Add a widget on iPhone or iPad — memrynote guide',
+    description:
+      'Add the medium MemryNote Tasks widget to your iPhone or iPad Home Screen and see your Today list at a glance.',
+    path: '/features/add-a-widget-on-iphone-or-ipad'
+  },
   breakATaskIntoSubtasks: {
     title: 'Break a task into subtasks — memrynote desktop guide',
     description:
