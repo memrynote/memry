@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 145)
+    assert.equal(ALL_FEATURES.length, 146)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -303,6 +303,11 @@ describe('all-features A-Z catalog invariants', () => {
     ]) {
       const matches = filterFeatures(ALL_FEATURES, { pillar: 'calendar', query })
       assert.equal(matches[0]?.guide, path)
+    }
+
+    for (const query of ['color mode', 'accent tint', 'font family', 'row density']) {
+      const matches = filterFeatures(ALL_FEATURES, { pillar: 'workspace', query })
+      assert.ok(matches.some(({ guide }) => guide === '/features/change-the-theme-and-color-mode'))
     }
 
     const ollamaMatches = filterFeatures(ALL_FEATURES, { pillar: 'agent', query: 'ollama' })
