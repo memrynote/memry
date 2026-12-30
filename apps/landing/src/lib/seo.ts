@@ -8,6 +8,7 @@ import {
   TWITTER_DEV_URL
 } from './constants'
 import { V2_FAQ_ITEMS } from '../v2/data/landing-v2-data'
+import { aiGuideMeta } from './ai-guide-meta'
 import { noteGuideMeta } from './note-guide-meta'
 import { inboxGuideMeta } from './inbox-guide-meta'
 import { journalGuideMeta } from './journal-guide-meta'
@@ -213,12 +214,7 @@ export const PAGE_META: Record<string, PageMeta> = {
   },
   ...taskGuideMeta,
   ...calendarGuideMeta,
-  aiAgent: {
-    title: 'AI Agent — memrynote (Coming soon)',
-    description:
-      'Optional AI for your second brain. Turn it on or off anytime. Local-first, BYOK, MCP-native, approval-gated writes, and local-model support.',
-    path: '/features/ai-agent'
-  },
+  ...aiGuideMeta,
   webClipper: {
     title: 'Web Clipper for Chrome & Firefox — Save Pages to memrynote',
     description:
