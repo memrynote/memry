@@ -2,7 +2,8 @@ import { CRDT_SNAPSHOT_NOT_COVERED } from '@memry/contracts/sync-api'
 import { deleteBlobs, generateCrdtSnapshotKey, putBlob } from './blob'
 import { reserveCursors, type CursorReservation } from './cursor'
 import { markPackKindDirty } from './pack-dirty'
-import { adjustStorageUsed, reserveStorage } from './quota'
+import { adjustStorageUsed, checkQuota, reserveStorage } from './quota'
+import { isStandalone } from '../standalone/access'
 import { D1_MAX_BIND_PARAMS, refundReservation, retireUpdates } from './crdt-shared'
 import { DEAD } from './document-body-purge'
 import type { ClientIdentity } from '../lib/client-identity'
@@ -203,6 +204,7 @@ interface PlannedWrite {
   blobKey: string
   sequenceNum: number
   revision: string
+  sizeDelta: number
   reservedBytes: number
 }
 
@@ -355,6 +357,7 @@ const writeSnapshots = async (
   // (#5367), is refused from the stage-1 read, before its R2 put: a pre-#2299
   // client retries every refusal, so each retry costs a D1 read only. The
   // upsert's guards stay the authority.
+  const standalone = isStandalone(db)
   const planned: PlannedWrite[] = writes.flatMap((entry, index) => {
     const existing = existingByNote.get(entry.noteId)
     if (
@@ -368,6 +371,7 @@ const writeSnapshots = async (
       return []
     }
     const revision = crypto.randomUUID()
+    const sizeDelta = entry.snapshotData.byteLength - (existing?.size_bytes ?? 0)
     const write: PlannedWrite = {
       index,
       noteId: entry.noteId,
@@ -381,15 +385,19 @@ const writeSnapshots = async (
       // that fails to move when the blob does leaves a client skipping a
       // snapshot it needed, with a stale body forever.
       revision,
-      reservedBytes: Math.max(0, entry.snapshotData.byteLength - (existing?.size_bytes ?? 0))
+      sizeDelta,
+      reservedBytes: standalone ? 0 : Math.max(0, sizeDelta)
     }
     return [write]
   })
 
-  // Stage 2: one reservation for the summed growth; quota is a property of
-  // the call and throws the typed 413 a single push gives.
-  const totalReserved = planned.reduce((sum, entry) => sum + entry.reservedBytes, 0)
-  if (totalReserved > 0) await reserveStorage(db, userId, totalReserved)
+  // The private writer queue keeps the budget and prior sizes current through
+  // the upserts. Only competing Workers need a reservation before the puts.
+  const growth = planned.reduce((sum, entry) => sum + Math.max(0, entry.sizeDelta), 0)
+  if (growth > 0) {
+    if (standalone) await checkQuota(db, userId, growth)
+    else await reserveStorage(db, userId, growth)
+  }
 
   let refundBytes = 0
   const orphanKeys: string[] = []
@@ -460,6 +468,16 @@ const writeSnapshots = async (
             entry.claim?.baseRevision ?? null
           )
       )
+      if (standalone && entry.sizeDelta !== 0) {
+        statements.push(
+          db
+            .prepare(
+              `UPDATE users SET storage_used = MAX(0, storage_used + ?), updated_at = ?
+               WHERE id = ? AND changes() > 0`
+            )
+            .bind(entry.sizeDelta, now, userId)
+        )
+      }
       if (entry.claim) {
         const binds = [
           userId,
@@ -472,14 +490,19 @@ const writeSnapshots = async (
           entry.noteId,
           entry.revision
         ]
-        slot.sum = statements.length
-        statements.push(
-          db
-            .prepare(
-              `SELECT COALESCE(SUM(length(update_data)), 0) AS total_bytes ${COVERED_PRUNE_SCOPE_SQL}`
-            )
-            .bind(...binds)
-        )
+        const sum = `SELECT COALESCE(SUM(length(update_data)), 0) AS total_bytes ${COVERED_PRUNE_SCOPE_SQL}`
+        if (standalone) {
+          statements.push(
+            db
+              .prepare(
+                `UPDATE users SET storage_used = MAX(0, storage_used - (${sum})) WHERE id = ?`
+              )
+              .bind(...binds, userId)
+          )
+        } else {
+          slot.sum = statements.length
+          statements.push(db.prepare(sum).bind(...binds))
+        }
         statements.push(...retireUpdates(db, COVERED_PRUNE_SCOPE_SQL, binds))
         slot.prune = statements.length - 1
       }
@@ -504,8 +527,10 @@ const writeSnapshots = async (
           // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- D1 rows are untyped; the shape is fixed by the SELECT in this function
           ((at(slot.previous).results ?? []) as Array<{ blob_key: string; size_bytes: number }>)[0]
         if (previous && previous.blob_key !== entry.blobKey) orphanKeys.push(previous.blob_key)
-        storageDelta +=
-          entry.snapshotData.byteLength - (previous?.size_bytes ?? 0) - entry.reservedBytes
+        if (!standalone) {
+          storageDelta +=
+            entry.snapshotData.byteLength - (previous?.size_bytes ?? 0) - entry.reservedBytes
+        }
         if (slot.sum !== undefined && slot.prune !== undefined) {
           const pruned = at(slot.prune).meta.changes ?? 0
           const bytes =
