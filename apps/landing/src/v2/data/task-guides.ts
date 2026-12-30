@@ -24,6 +24,19 @@ export const CHOOSE_A_DEFAULT_PROJECT_GUIDE: AllFeatureItem = {
   guide: '/features/choose-a-default-project'
 }
 
+export function withObsidianCheckboxGuide(previous: AllFeatureItem): readonly AllFeatureItem[] {
+  return [
+    previous,
+    {
+      id: 'convert-obsidian-checkboxes-to-tasks',
+      title: 'Convert Obsidian checkboxes to tasks',
+      description: 'Turn checkboxes in a copy of your Obsidian vault into MemryNote tasks.',
+      pillar: 'privacy',
+      guide: '/features/convert-obsidian-checkboxes-to-tasks'
+    }
+  ]
+}
+
 export const CREATE_A_TASK_INSIDE_A_NOTE_GUIDE: AllFeatureItem = {
   id: 'create-a-task-inside-a-note',
   title: 'Create a task inside a note',

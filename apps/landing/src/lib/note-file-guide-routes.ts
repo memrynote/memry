@@ -9,6 +9,13 @@ export const noteFileGuideRoutes = [
     )
   },
   {
+    path: '/features/convert-obsidian-checkboxes-to-tasks',
+    Component: lazyPage(
+      () => import('@/pages/ConvertObsidianCheckboxesToTasks'),
+      'ConvertObsidianCheckboxesToTasksPage'
+    )
+  },
+  {
     path: '/features/export-a-note-as-markdown-with-the-cli',
     Component: lazyPage(
       () => import('@/pages/ExportANoteAsMarkdownWithTheCli'),
