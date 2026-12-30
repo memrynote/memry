@@ -9,6 +9,7 @@ import { IMPORT_FROM_EVERNOTE_GUIDE } from './evernote-import-guide'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import { GOOGLE_KEEP_IMPORT_GUIDE } from './import-features'
 import { IMPORT_FROM_NOTEPLAN_GUIDE } from './import-from-noteplan-guide'
+import { IMPORT_FROM_ROAM_RESEARCH_GUIDE } from './import-from-roam-research-guide'
 import { CAPTURE_EDITABLE_TEXT_WITH_LENS_GUIDE } from './lens-guides'
 import * as searchGuides from './search-guides'
 import * as vaultGuides from './vault-guides'
@@ -458,6 +459,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   vaultGuides.IMPORT_FROM_HTML_GUIDE,
   vaultGuides.IMPORT_FROM_MARKDOWN_GUIDE,
   IMPORT_FROM_NOTEPLAN_GUIDE,
+  IMPORT_FROM_ROAM_RESEARCH_GUIDE,
   IMPORTERS_FEATURE,
   inboxFeatures.INBOX_TRIAGE,
   {
@@ -656,14 +658,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/lock-a-note-against-edits'
   },
-  {
-    id: 'readwise-reader-sync',
-    title: 'Readwise & Reader sync',
-    description:
-      'Pull Kindle, book, article and podcast highlights automatically into your vault as plain Markdown notes.',
-    pillar: 'inbox',
-    guide: '/features/import-highlights-from-readwise'
-  },
+  inboxFeatures.READWISE_READER_SYNC,
   inboxFeatures.RECORD_A_VOICE_MEMO_GUIDE,
   {
     id: 'recover-access-with-your-recovery-phrase',
