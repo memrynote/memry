@@ -1,0 +1,17 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!patches/*.patch
+!packages/typescript-config/*.json
+!packages/contracts/package.json
+!packages/contracts/src/**
+!packages/domain-tasks/package.json
+!packages/domain-tasks/src/**
+!packages/shared/package.json
+!packages/shared/src/**
+!apps/sync-server/package.json
+!apps/sync-server/tsconfig.json
+!apps/sync-server/src/**
+!apps/sync-server/migrations/*.sql
+!apps/sync-server/bin/memry-sync
