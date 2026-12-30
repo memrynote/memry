@@ -1,6 +1,13 @@
+import { z } from 'zod'
+import { isStandalone } from '../standalone/access'
+import type { Bindings } from '../types'
+import { recoverPublications } from './attachment-publication'
 import { deleteByPrefix } from './blob'
+import { chunkHeldSql, publishedRefsSql } from './chunk-holds'
 import { getUploadedByteTotal, readUploadedChunks } from './upload-size'
 import { createLogger } from '../lib/logger'
+
+type Store = Pick<Bindings, 'DB' | 'STORAGE'>
 
 const logger = createLogger('VaultDeletion')
 
@@ -72,22 +79,68 @@ async function sumOpenUploadSessionBytes(
   return total
 }
 
-async function sumVaultBytes(db: D1Database, userId: string, vaultId: string): Promise<number> {
+async function privateAttachmentBytes(store: Store, userId: string, vaultId: string) {
+  const { DB: db, STORAGE: bucket } = store
+  await recoverPublications(store, userId, vaultId)
+  const charged = await db
+    .prepare(`SELECT
+    (SELECT COALESCE(SUM(COALESCE(encrypted_size, total_size)), 0) FROM upload_sessions
+     WHERE user_id = ? AND vault_id = ?) +
+    (SELECT COALESCE(SUM(c.size_bytes), 0) FROM blob_chunks c
+     WHERE c.user_id = ? AND c.vault_id = ? AND (${publishedRefsSql(db, 'c')} > 0 OR ${chunkHeldSql('c')})) AS total`)
+    .bind(userId, vaultId, userId, vaultId)
+    .first<{ total: number }>()
+  if (!charged) throw new Error('Missing attachment charges')
+  let total = charged.total
+  let cursor: string | undefined
+  do {
+    const page = await bucket.list({ prefix: `${userId}/vaults/${vaultId}/attachments/`, cursor })
+    for (const object of page.objects) if (object.key.endsWith('/manifest')) total += object.size
+    cursor = page.truncated ? page.cursor : undefined
+  } while (cursor)
+  return total
+}
+
+async function sumVaultBytes(store: Store, userId: string, vaultId: string): Promise<number> {
+  const db = store.DB
   const sumQueries = [
     'SELECT COALESCE(SUM(size_bytes), 0) as total FROM sync_items WHERE user_id = ? AND vault_id = ?',
     'SELECT COALESCE(SUM(size_bytes), 0) as total FROM crdt_snapshots WHERE user_id = ? AND vault_id = ?',
-    'SELECT COALESCE(SUM(LENGTH(update_data)), 0) as total FROM crdt_updates WHERE user_id = ? AND vault_id = ?',
-    'SELECT COALESCE(SUM(size_bytes), 0) as total FROM blob_chunks WHERE user_id = ? AND vault_id = ?'
+    'SELECT COALESCE(SUM(LENGTH(update_data)), 0) as total FROM crdt_updates WHERE user_id = ? AND vault_id = ?'
   ]
+  if (!isStandalone(db))
+    sumQueries.push(
+      'SELECT COALESCE(SUM(size_bytes), 0) as total FROM blob_chunks WHERE user_id = ? AND vault_id = ?'
+    )
 
   const [sums, sessionBytes] = await Promise.all([
     Promise.all(
       sumQueries.map((sql) => db.prepare(sql).bind(userId, vaultId).first<{ total: number }>())
     ),
-    sumOpenUploadSessionBytes(db, userId, vaultId)
+    isStandalone(db)
+      ? privateAttachmentBytes(store, userId, vaultId)
+      : sumOpenUploadSessionBytes(db, userId, vaultId)
   ])
 
   return sums.reduce((total, row) => total + (row?.total ?? 0), 0) + sessionBytes
+}
+
+// The single private writer publishes this intent before committing the ledger deletion.
+// Registration still present means rollback. Otherwise finish the prefix before re-registration.
+const deletionKey = 'maintenance/vault-deletion'
+const deletion = z.object({
+  version: z.literal(1),
+  userId: z.string().regex(/^[^/]+$/),
+  vaultId: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/)
+})
+
+export async function recoverVaultDeletion({ DB: db, STORAGE: bucket }: Store) {
+  const pending = await bucket.get(deletionKey)
+  if (!pending) return
+  const { userId, vaultId } = deletion.parse(await pending.json())
+  if (!(await vaultExistsForUser(db, userId, vaultId)))
+    await deleteByPrefix(bucket, `${userId}/vaults/${vaultId}/`, userId)
+  await bucket.delete(deletionKey)
 }
 
 /**
@@ -101,10 +154,10 @@ async function sumVaultBytes(db: D1Database, userId: string, vaultId: string): P
  * `server_cursor_sequence` is deliberately absent: it is per-user and shared
  * across vaults, so deleting it would corrupt other vaults' cursors.
  *
- * R2 is purged before the D1 batch so a mid-flight failure leaves retryable
+ * On Cloud, R2 is purged before the D1 batch so a mid-flight failure leaves retryable
  * rows pointing at missing blobs rather than orphaned, unreachable objects.
  *
- * Known residue: attachment manifests are charged via `reserveStorage` at
+ * Known Cloud residue: attachment manifests are charged via `reserveStorage` at
  * upload-complete (blob.ts) but live only in R2 as opaque JSON — there is no
  * D1 size column for them, so no SQL sum here can see their bytes. They are
  * NOT reclaimed on vault delete. Accepted limitation; manifests are KB-scale.
@@ -115,9 +168,13 @@ export async function deleteVaultData(
   userId: string,
   vaultId: string
 ): Promise<void> {
-  const bytes = await sumVaultBytes(db, userId, vaultId)
-
-  await deleteByPrefix(bucket, `${userId}/vaults/${vaultId}/`, userId)
+  const store = { DB: db, STORAGE: bucket }
+  const bytes = await sumVaultBytes(store, userId, vaultId)
+  if (isStandalone(db)) {
+    await bucket.put(deletionKey, JSON.stringify({ version: 1, userId, vaultId }))
+  } else {
+    await deleteByPrefix(bucket, `${userId}/vaults/${vaultId}/`, userId)
+  }
 
   const now = Math.floor(Date.now() / 1000)
   const scoped = (sql: string) => db.prepare(sql).bind(userId, vaultId)
@@ -154,4 +211,5 @@ export async function deleteVaultData(
       )
       .bind(-bytes, now, userId)
   ])
+  if (isStandalone(db)) await recoverVaultDeletion(store)
 }
