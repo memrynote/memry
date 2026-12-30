@@ -14,7 +14,7 @@
   overflow-wrap: anywhere;
 }
 
-[data-v2-theme='dark'] .markdown-import-art {
+html[data-v2-theme='dark'] .markdown-import-art {
   --md-paper: #292523;
   --md-rail: #302b28;
   --md-ink: #fff3e8;
