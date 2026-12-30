@@ -7,7 +7,7 @@ import { LANDING_ANCHOR_SCROLL_OPTIONS, scrollToLandingTarget } from '@/lib/smoo
 import { V2Footer } from '@/v2/components/V2Footer'
 import { V2Nav } from '@/v2/components/V2Nav'
 import { useV2Theme } from '@/v2/lib/use-v2-theme'
-import { RecoveryPhraseIllustration } from '@/v2/pages/guides/RecoveryPhraseIllustration'
+import { RecoveryAccessIllustration } from '@/v2/pages/guides/RecoveryAccessIllustration'
 
 const recoveryDocs = `${DOCS_URL}/user-guide/sync/recovery-rotation`
 
@@ -49,7 +49,7 @@ const sections = [
             this website or in a message.
           </li>
         </ol>
-        <RecoveryPhraseIllustration scene="phrase" />
+        <RecoveryAccessIllustration scene="phrase" />
         <p>
           If the phrase is rejected, check the spelling and order against your backup. If the app
           asks you to sign in again, use the same account before retrying.
@@ -73,7 +73,7 @@ const sections = [
             Rossio.
           </li>
         </ol>
-        <RecoveryPhraseIllustration scene="note" />
+        <RecoveryAccessIllustration scene="note" />
         <p>Signing in or seeing an empty vault doesn’t confirm that your notes are back.</p>
       </>
     )

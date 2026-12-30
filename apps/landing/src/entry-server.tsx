@@ -160,6 +160,7 @@ import { CliPage } from '@/pages/Cli'
 import { UseMemryNoteFromTheCommandLinePage } from '@/pages/UseMemryNoteFromTheCommandLine'
 import { UseCasesPage } from '@/pages/UseCases'
 import { AboutPage } from '@/pages/About'
+import { BackUpYourRecoveryPhrasePage } from '@/pages/BackUpYourRecoveryPhrase'
 import { RecoverAccessWithYourRecoveryPhrasePage } from '@/pages/RecoverAccessWithYourRecoveryPhrase'
 import { SecurityPage } from '@/pages/Security'
 import { UnderstandWhatEncryptionProtectsPage } from '@/pages/UnderstandWhatEncryptionProtects'
@@ -390,6 +391,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/use-cases': () => <UseCasesPage />,
   '/about': () => <AboutPage />,
   '/features/understand-what-encryption-protects': () => <UnderstandWhatEncryptionProtectsPage />,
+  '/features/back-up-your-recovery-phrase': () => <BackUpYourRecoveryPhrasePage />,
   '/features/recover-access-with-your-recovery-phrase': () => (
     <RecoverAccessWithYourRecoveryPhrasePage />
   ),

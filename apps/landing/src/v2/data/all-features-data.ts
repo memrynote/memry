@@ -193,6 +193,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // B
   {
+    id: 'back-up-your-recovery-phrase',
+    title: 'Back up your recovery phrase',
+    description: 'Save the 24 words in order during desktop setup and check three from your copy.',
+    pillar: 'privacy',
+    guide: '/features/back-up-your-recovery-phrase'
+  },
+  {
     id: 'backlinks',
     title: 'Backlinks',
     description: 'Find notes and journal entries that link to the current note, with excerpts.',

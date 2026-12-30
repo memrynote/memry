@@ -1,9 +1,9 @@
-import { lazyPage } from '@/lib/lazy-page'
+import { lazyPage } from './lazy-page'
 
 export const recoveryPhraseGuideRoute = {
-  path: '/features/recover-access-with-your-recovery-phrase',
+  path: '/features/back-up-your-recovery-phrase',
   Component: lazyPage(
-    () => import('@/pages/RecoverAccessWithYourRecoveryPhrase'),
-    'RecoverAccessWithYourRecoveryPhrasePage'
+    () => import('@/pages/BackUpYourRecoveryPhrase'),
+    'BackUpYourRecoveryPhrasePage'
   )
 }

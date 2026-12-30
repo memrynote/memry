@@ -1,54 +1,74 @@
-const positions = Array.from({ length: 24 }, (_, index) => index + 1)
+import { Copy, Download, KeyRound } from 'lucide-react'
 
-export function RecoveryPhraseIllustration({ scene }: { scene: 'phrase' | 'note' }) {
+const wordPositions = Array.from({ length: 24 }, (_, index) => index + 1)
+const requestedPositions = [4, 12, 21]
+
+const frames = {
+  save: {
+    title: 'Save your recovery phrase',
+    caption: 'All 24 positions are masked',
+    alt: "Save your recovery phrase shows 24 numbered positions, all masked, and the I've saved my recovery phrase control."
+  },
+  confirm: {
+    title: 'Confirm your recovery phrase',
+    caption: 'Three example positions, with answers masked',
+    alt: 'Confirm your recovery phrase shows three numbered word fields with masked values, followed by Back and Verify.'
+  }
+}
+
+export function RecoveryPhraseIllustration({ frame }: { frame: keyof typeof frames }) {
+  const saving = frame === 'save'
+  const { title, caption, alt } = frames[frame]
+
   return (
-    <figure className="guide-recovery-illustration">
+    <figure className="recovery-phrase-illustration">
       <figcaption>
-        Illustration · synthetic data
-        <span className="sr-only">
-          {scene === 'phrase'
-            ? '. The Enter your recovery phrase screen shows 24 redacted positions and the Restore access control. No recovery words are visible.'
-            : '. The Lisbon vault is open on Lisbon Itinerary, with the existing Rossio meeting plan visible.'}
-        </span>
+        <strong>Illustration · synthetic data</strong>
+        <span>{caption}</span>
+        <span className="sr-only">{alt}</span>
       </figcaption>
-      <div className="recovery-window" aria-hidden="true">
-        <div className="recovery-window-bar">
-          MemryNote · {scene === 'phrase' ? 'Desktop' : 'Lisbon'}
+      <div className="recovery-phrase-panel" aria-hidden="true">
+        <div className="recovery-phrase-heading">
+          <KeyRound />
+          <div>{title}</div>
         </div>
-        {scene === 'phrase' ? (
-          <div className="recovery-panel">
-            <div className="recovery-title">Enter your recovery phrase</div>
-            <p>Enter the 24 words you saved when you created your account.</p>
-            <div className="recovery-grid">
-              {positions.map((position) => (
-                <span key={position}>
-                  {position}
-                  <i />
-                </span>
+        {saving ? (
+          <>
+            <div className="recovery-phrase-positions">
+              {wordPositions.map((position) => (
+                <div key={position} className="recovery-phrase-slot">
+                  <span>{position}</span>
+                  <span className="recovery-phrase-mask" />
+                </div>
               ))}
             </div>
-            <div className="recovery-count">24 / 24 words</div>
-            <div className="recovery-actions">
-              <span>Back</span>
-              <span>Restore access</span>
+            <div className="recovery-phrase-actions">
+              <span>
+                <Copy /> Copy
+              </span>
+              <span>
+                <Download /> Download
+              </span>
+              <strong>I've saved my recovery phrase</strong>
             </div>
-          </div>
+          </>
         ) : (
-          <div className="recovery-workspace">
-            <div className="recovery-sidebar">
-              <div>Lisbon</div>
-              <div>Lisbon Itinerary</div>
-              <div>Lisbon Packing List</div>
+          <>
+            <div className="recovery-phrase-prompts">
+              {requestedPositions.map((position) => (
+                <div key={position}>
+                  Word #{position}
+                  <div className="recovery-phrase-slot">
+                    <span className="recovery-phrase-mask" />
+                  </div>
+                </div>
+              ))}
             </div>
-            <div className="recovery-panel">
-              <div className="recovery-title">Lisbon Itinerary</div>
-              <p>
-                <strong>Day two · train from Rossio</strong>
-                <br />
-                Meet by the clock. Take the inland loop if the ridge disappears.
-              </p>
+            <div className="recovery-phrase-actions">
+              <span>Back</span>
+              <strong>Verify</strong>
             </div>
-          </div>
+          </>
         )}
       </div>
     </figure>

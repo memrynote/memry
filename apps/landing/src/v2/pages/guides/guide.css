@@ -13,7 +13,7 @@
 @import './external-mcp-illustration.css';
 @import './ollama-illustration.css';
 @import './cloud-ai-provider-illustration.css';
-@import './recovery-phrase-illustration.css';
+@import './recovery-access-illustration.css';
 @import './selected-text-ai-illustration.css';
 @import './custom-prompt-illustration.css';
 @import './voice-transcription-illustration.css';
@@ -25,6 +25,7 @@
 @import './encryption-illustrations.css';
 @import './device-link-illustration.css';
 @import './vault-download-illustration.css';
+@import './recovery-phrase-illustration.css';
 
 .v2-guide {
   display: grid;
