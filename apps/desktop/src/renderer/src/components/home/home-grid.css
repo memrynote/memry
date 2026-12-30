@@ -42,6 +42,12 @@
   min-width: 640px;
 }
 
+/* With zero rows RGL subtracts one gap. Browsers reject the negative height and keep the
+   previous board's height, pushing the empty state below the fold. */
+.home-grid:empty {
+  max-block-size: 0;
+}
+
 /* Drag/resize placeholder under the moving widget. Radius matches the card (rounded-2xl). */
 .home-grid .react-grid-placeholder {
   background: var(--tint);
