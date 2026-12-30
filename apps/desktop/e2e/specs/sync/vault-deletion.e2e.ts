@@ -10,7 +10,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { bootstrapSyncDevice, expect, test } from '../../fixtures/sync-auth-fixtures'
+import { bootstrapSyncDevice, expect, signInDevice, test } from '../../fixtures/sync-auth-fixtures'
+import { invokeTest } from '../../harness/invoke-test'
 import type { Page } from '../../harness/pw-compat/page'
 import { removeDir } from '../../harness/remove-dir'
 import type { SharedSyncBootstrap } from '../../harness/sync-backend'
@@ -98,6 +99,39 @@ async function signIn(app: TauriApp, page: Page, bootstrap: SharedSyncBootstrap)
     .toEqual({ status: 'idle', error: null, synced: true })
 }
 
+async function seedCloudVault(syncBootstrap: SharedSyncBootstrap): Promise<string> {
+  const cloudOnly = crypto.randomUUID()
+  const db = await syncBootstrap.server.getD1()
+  const now = Math.floor(Date.now() / 1000)
+  await db
+    .prepare(
+      `INSERT INTO sync_vaults (id, user_id, vault_id, encrypted_name, name_nonce, created_at, updated_at)
+       VALUES (?, (SELECT id FROM users WHERE email = ?), ?, NULL, NULL, ?, ?)`
+    )
+    .bind(crypto.randomUUID(), syncBootstrap.email, cloudOnly, now, now)
+    .run()
+  return cloudOnly
+}
+
+test('a long download location keeps the vault actions inside the dialog', async ({
+  app,
+  page,
+  syncBootstrap,
+  testVaultPath
+}) => {
+  const cloudOnly = await seedCloudVault(syncBootstrap)
+  await signInDevice(app, page, syncBootstrap.deviceA)
+  await expect.poll(() => accountVaultIds(page), POLL).toContain(cloudOnly)
+  await page.getByTestId('sidebar-vault-header').click()
+  await page.getByText('0 items', { exact: true }).click()
+  const dialog = page.getByRole('alertdialog')
+  const folder = join(testVaultPath, 'long-download-location-'.repeat(5))
+  await invokeTest(app, 'e2e_dialog_queue_push', { kind: 'OpenFolder', paths: [folder] })
+  await dialog.getByRole('button', { name: 'Change…' }).click()
+  await expect(dialog).toContainText(folder)
+  expect(await dialog.evaluate((el: HTMLElement) => el.scrollWidth - el.clientWidth)).toBe(0)
+})
+
 test.describe('vault deletion', () => {
   test('deleting a local vault that is not open from the account leaves its files', async ({
     app,
@@ -153,18 +187,7 @@ test.describe('vault deletion', () => {
 
   test('deletes a vault only the account holds', async ({ app, page, syncBootstrap }) => {
     await signIn(app, page, syncBootstrap)
-    // Seeded into D1 the way `startSharedSyncBootstrap` seeds the user: nothing in the delete
-    // depends on which device registered the vault.
-    const cloudOnly = crypto.randomUUID()
-    const db = await syncBootstrap.server.getD1()
-    const now = Math.floor(Date.now() / 1000)
-    await db
-      .prepare(
-        `INSERT INTO sync_vaults (id, user_id, vault_id, encrypted_name, name_nonce, created_at, updated_at)
-         VALUES (?, (SELECT id FROM users WHERE email = ?), ?, NULL, NULL, ?, ?)`
-      )
-      .bind(crypto.randomUUID(), syncBootstrap.email, cloudOnly, now, now)
-      .run()
+    const cloudOnly = await seedCloudVault(syncBootstrap)
 
     await expect
       .poll(async () => {
