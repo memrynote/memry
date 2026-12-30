@@ -5,6 +5,13 @@ mod enrolled;
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use async_trait::async_trait;
+use memry_core::api::errors::TransportError;
+use memry_core::seams::transport::{
+    HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
+};
 
 use memry_core::api::sync::VaultSync;
 use memry_core::domain::{attachment_uploads, notes};
@@ -271,6 +278,72 @@ async fn queued_note_survives_the_loss_of_its_first_manifest_put() {
             1
         );
     }
+    check_queued_file(&a, &b, note, &id, &plain).await;
+}
+
+struct LostCompletion {
+    wire: Arc<super::Wire>,
+    committed: AtomicBool,
+}
+
+#[async_trait]
+impl Transport for LostCompletion {
+    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+        let complete = request.url.ends_with("/complete");
+        let reply = self.wire.send(request).await?;
+        if complete && reply.status == 200 && !self.committed.swap(true, Ordering::SeqCst) {
+            return Err(TransportError::Offline);
+        }
+        Ok(reply)
+    }
+
+    fn open_socket(
+        &self,
+        request: SocketRequest,
+        listener: Arc<dyn SocketListener>,
+    ) -> Result<Arc<dyn SocketHandle>, TransportError> {
+        self.wire.open_socket(request, listener)
+    }
+}
+
+// #8581: the server committed; the HTTP retry only sees the closed session.
+#[tokio::test(flavor = "multi_thread")]
+async fn queued_note_survives_a_lost_inline_success_reply() {
+    let mut server = Server::launch(SCRIPT);
+    let (mut a, b) = (Device::new(&server, 0), Device::new(&server, 1));
+    let lost = Arc::new(LostCompletion {
+        wire: a.wire.clone(),
+        committed: AtomicBool::new(false),
+    });
+    a.session = super::protocol_session(&server, 0, lost.clone(), &a.store);
+    let plain = content(4117, 8581);
+    let (sync, note, id) = queue_note(&a, &plain).await;
+    assert!(lost.committed.load(Ordering::SeqCst));
+    let charged = server.command("attachment-usage")["harnessUsage"].clone();
+    assert_eq!(charged["refs"], json!([1]));
+    assert_eq!(server.command("sessions")["harnessSessions"], json!([]));
+    let pending =
+        a.db.call_blocking(|conn| attachment_uploads::pending_ids(conn))
+            .unwrap();
+    assert_eq!(pending, std::slice::from_ref(&id));
+    assert_eq!(
+        fs::read(a.vault.join(".memry/core/images").join(&id)).unwrap(),
+        plain
+    );
+
+    for first in [true, false, false, false] {
+        let result = sync.upload_queued_attachments().await.unwrap();
+        assert_eq!((result.uploaded, result.refused), (u32::from(first), 0));
+        assert_eq!(server.command("attachment-usage")["harnessUsage"], charged);
+    }
+    assert_eq!(
+        a.wire
+            .sent()
+            .iter()
+            .filter(|r| r.path.ends_with("/upload/initiate"))
+            .count(),
+        1
+    );
     check_queued_file(&a, &b, note, &id, &plain).await;
 }
 
