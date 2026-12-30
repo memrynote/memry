@@ -18,7 +18,9 @@ services:
         - CMD
         - node
         - -e
-        - "fetch('http://127.0.0.1:8080/ready').then(r => process.exit(r.ok ? 0 : 1))"
+        - >-
+          fetch('http://127.0.0.1:8080/ready').then(async r =>
+          process.exit(r.status === 200 && (await r.json()).status === 'ready' ? 0 : 1))
       interval: 15s
       start_period: 30s
       start_interval: 2s
