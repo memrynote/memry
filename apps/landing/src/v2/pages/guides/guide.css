@@ -14,6 +14,7 @@
 @import './cloud-ai-provider-illustration.css';
 @import './selected-text-ai-illustration.css';
 @import './custom-prompt-illustration.css';
+@import './voice-transcription-illustration.css';
 @import '../../../pages/import-tasks-from-ticktick.css';
 
 .v2-guide {
