@@ -2,14 +2,7 @@ import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import { IMPORT_FEATURES } from './import-features'
-import {
-  CONNECT_A_CLOUD_AI_PROVIDER_GUIDE,
-  DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
-  NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
-  RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE,
-  SEARCH_BY_MEANING_GUIDE,
-  USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE
-} from './search-guides'
+import * as searchGuides from './search-guides'
 import {
   BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
   OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE
@@ -38,6 +31,11 @@ import {
   VISUALIZE_A_FOLDER_AS_A_CHART_GUIDE
 } from './organize-note-guides'
 import * as taskGuides from './task-guides'
+import {
+  KEYBOARD_SHORTCUTS_FEATURE,
+  MANAGE_AND_PIN_TABS_GUIDE,
+  WORK_IN_SPLIT_PANES_GUIDE
+} from './workspace-guides'
 
 export type FeaturePillarId =
   | 'notes'
@@ -268,7 +266,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   calendarGuides.CONNECT_A_CALDAV_ACCOUNT_GUIDE,
-  CONNECT_A_CLOUD_AI_PROVIDER_GUIDE,
+  searchGuides.CONNECT_A_CLOUD_AI_PROVIDER_GUIDE,
   canvasGuides.CONNECT_CARDS_ON_A_CANVAS_GUIDE,
   calendarGuides.CREATE_A_CALENDAR_EVENT_GUIDE,
   {
@@ -329,7 +327,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'workspace'
   },
 
-  DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
+  searchGuides.DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
   {
     id: 'draw-on-a-whiteboard-inside-a-note',
     title: 'Draw on a whiteboard inside a note',
@@ -490,12 +488,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'tasks',
     guide: '/features/switch-between-list-and-kanban-views'
   },
-  {
-    id: 'keyboard-shortcuts',
-    title: 'Keyboard shortcuts',
-    description: '30+ customizable shortcuts across navigation, capture, triage and formatting.',
-    pillar: 'workspace'
-  },
+  KEYBOARD_SHORTCUTS_FEATURE,
 
   // L
   {
@@ -543,6 +536,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // M
+  MANAGE_AND_PIN_TABS_GUIDE,
   canvasGuides.MIND_MAP_VIEW_GUIDE,
   MOVE_A_BLOCK_TO_ANOTHER_JOURNAL_DAY_GUIDE,
   {
@@ -563,7 +557,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // N
-  NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
+  searchGuides.NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
   NESTED_FOLDERS_GUIDE,
 
   // O
@@ -574,14 +568,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
       'Read, write, search and organize with zero internet connection; changes sync quietly when you’re back.',
     pillar: 'privacy'
   },
-  {
-    id: 'on-device-transcription',
-    title: 'On-device transcription',
-    description:
-      'Record voice memos and transcribe speech to searchable text locally with zero cloud upload.',
-    pillar: 'inbox',
-    tag: 'Whisper'
-  },
+  inboxFeatures.ON_DEVICE_TRANSCRIPTION_GUIDE,
 
   OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE,
   canvasGuides.ORGANIZE_CANVASES_IN_FOLDERS_GUIDE,
@@ -681,7 +668,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'journal',
     guide: '/features/revisit-entries-from-previous-years'
   },
-  RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE,
+  searchGuides.RUN_A_CUSTOM_PROMPT_ON_SELECTED_TEXT_GUIDE,
+  searchGuides.RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE,
 
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,
@@ -696,7 +684,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
   calendarGuides.SCHEDULE_A_TASK_ON_THE_CALENDAR_GUIDE,
   inboxFeatures.SCHEDULE_INBOX_REVIEW_REMINDER_GUIDE,
-  SEARCH_BY_MEANING_GUIDE,
+  searchGuides.SEARCH_BY_MEANING_GUIDE,
   {
     id: 'semantic-connections',
     title: 'Semantic connections',
@@ -713,14 +701,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   taskGuides.SET_UP_A_RECURRING_TASK_GUIDE,
   calendarGuides.SHOW_CALENDARS_FROM_YOUR_MAC_GUIDE,
   calendarGuides.SHOW_DATED_NOTES_ON_THE_CALENDAR_GUIDE,
-  {
-    id: 'split-panes-tabs',
-    title: 'Split panes & tabs',
-    description:
-      'Manage and pin tabs, restore them on relaunch, or arrange your work in split panes.',
-    pillar: 'workspace',
-    guide: '/features/manage-and-pin-tabs'
-  },
   inboxFeatures.STICKY_QUICK_NOTE_GUIDE,
   calendarGuides.SUBSCRIBE_TO_AN_ICS_CALENDAR_GUIDE,
   SUGGEST_TAG_FIELD_VALUES_WITH_AI_GUIDE,
@@ -736,7 +716,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   // U
   taskGuides.UPDATE_MULTIPLE_TASKS_AT_ONCE_GUIDE,
   USE_A_CUSTOM_ICON_GUIDE,
-  USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE,
+  searchGuides.USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE,
   canvasGuides.USE_THE_SHAPE_LIBRARY_GUIDE,
   USE_VARIABLES_IN_TEMPLATES_GUIDE,
 
@@ -761,6 +741,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     tag: '[[',
     guide: '/features/link-two-notes'
   },
+  WORK_IN_SPLIT_PANES_GUIDE,
   {
     id: 'write-equations-in-latex',
     title: 'Write equations in LaTeX',
