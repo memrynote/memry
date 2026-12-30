@@ -11,7 +11,7 @@ import {
 import type { RecordPushItemInput } from '@memry/contracts/sync-api'
 import { AppError, ErrorCodes } from '../lib/errors'
 import { authMiddleware } from '../middleware/auth'
-import { clientGateMiddleware } from '../middleware/client-gate'
+import { clientGateMiddleware, isReadRequest } from '../middleware/client-gate'
 import { getClientPolicy, toPolicySnapshot } from '../services/client-policies'
 import { paidSyncMiddleware, paidSyncReadMiddleware } from '../middleware/paid-sync'
 import { createRateLimiter, deviceIdentifier } from '../middleware/rate-limit'
@@ -57,6 +57,26 @@ import { broadcast } from './notifications'
 import { getRequestPath, logQueryValidationFailure, parseTransportRequest } from './sync-validation'
 
 export const sync = new Hono<AppContext>()
+
+// A private volume has one owner and one quota. Keep the row and byte budget
+// a writer reads current until its objects, SQLite batch and cleanup finish.
+// Queue before auth so a waiting request cannot outlive a device revocation.
+const writers = new WeakMap<D1Database, Promise<void>>()
+sync.use('*', async (c, next) => {
+  const db = c.env.DB
+  if (!isStandalone(db) || isReadRequest(c.req.method, c.req.path)) return next()
+
+  const previous = writers.get(db)
+  const { promise, resolve } = Promise.withResolvers<void>()
+  writers.set(db, promise)
+  await previous
+  try {
+    await next()
+  } finally {
+    resolve()
+    if (writers.get(db) === promise) writers.delete(db)
+  }
+})
 
 sync.use('*', authMiddleware)
 sync.use('*', clientGateMiddleware)
