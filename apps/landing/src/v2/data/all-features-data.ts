@@ -565,8 +565,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'offline-first-storage',
     title: 'Offline-first storage',
     description:
-      'Read, write, search and organize with zero internet connection; changes sync quietly when you’re back.',
-    pillar: 'privacy'
+      'Read, edit notes offline, search and organize without internet. Changes sync when you’re back online if the vault is set up to sync.',
+    pillar: 'privacy',
+    guide: '/features/edit-notes-offline-and-sync-later'
   },
   inboxFeatures.ON_DEVICE_TRANSCRIPTION_GUIDE,
 
