@@ -32,6 +32,9 @@ function makeFixture(t) {
   const outDir = join(appRoot, 'dist', 'renderer')
   const stampPath = join(appRoot, 'dist', '.renderer-build-stamp.json')
 
+  writeText(join(workspaceRoot, 'release-content', 'catalog.mts'), 'export {}')
+  writeText(join(workspaceRoot, 'release-content', 'published.json'), '[]')
+  writeText(join(workspaceRoot, 'release-content', 'desktop.json'), '[]')
   writeText(join(workspaceRoot, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n')
   writeText(join(workspaceRoot, 'node_modules', '.modules.yaml'), 'hoistPattern: []\n')
   writeText(
@@ -238,6 +241,16 @@ describe('build-renderer.mjs', () => {
         'Vite plugin',
         join(fx.appRoot, 'scripts', 'pdfjs-legacy-plugin.ts'),
         'export const v = 2\n'
+      ],
+      [
+        'pending release',
+        join(fx.workspaceRoot, 'release-content', 'desktop.json'),
+        '[{"tag":"v2098-04-21"}]'
+      ],
+      [
+        'published history',
+        join(fx.workspaceRoot, 'release-content', 'published.json'),
+        '[{"tag":"v2098-04-20"}]'
       ],
       ['pnpm-lock.yaml', join(fx.workspaceRoot, 'pnpm-lock.yaml'), 'lockfileVersion: 9.1\n'],
       [

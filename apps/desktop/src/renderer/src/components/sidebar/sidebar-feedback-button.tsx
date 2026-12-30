@@ -13,6 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { WhatsNew, useReleaseHistory } from './whats-new'
 import { DockButton } from '@/components/sidebar/footer-dock'
 import { AppleGlyph, IosBetaDialog } from '@/components/ios-beta/ios-beta-join'
 import {
@@ -36,7 +37,6 @@ const log = createLogger('Component:SidebarFeedbackButton')
 const REPO_URL = 'https://github.com/memrynote/memry'
 const BUG_URL = `${REPO_URL}/issues/new?template=bug.yml`
 const FEATURE_URL = `${REPO_URL}/issues/new?template=feature.yml`
-const RELEASES_URL = `${REPO_URL}/releases/latest`
 const REPLY_EMAIL_KEY = 'memry:feedback-reply-email'
 const replyEmailChanges = new EventTarget()
 
@@ -90,6 +90,7 @@ export function SidebarFeedbackButton() {
   const appVersion = useAppUpdaterSelector((state) => state.currentVersion)
 
   const [open, setOpen] = useState(false)
+  const history = useReleaseHistory(appVersion)
   const [iosBetaOpen, setIosBetaOpen] = useState(false)
   const [message, setMessage] = useState('')
   const [replyEmailDraft, setReplyEmailDraft] = useState<string | null>(null)
@@ -156,7 +157,12 @@ export function SidebarFeedbackButton() {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <DockButton data-tour="feedback" aria-label={helpLabel} title={helpLabel}>
+          <DockButton
+            badge={history.unread ? 'tint' : null}
+            data-tour="feedback"
+            aria-label={helpLabel}
+            title={helpLabel}
+          >
             <MessageCircle aria-hidden="true" />
           </DockButton>
         </DropdownMenuTrigger>
@@ -200,7 +206,7 @@ export function SidebarFeedbackButton() {
             <span>{t('sidebarHelp.version', { version: appVersion })}</span>
             <button
               type="button"
-              onClick={() => openLink(RELEASES_URL)}
+              onClick={history.show}
               className="rounded hover:text-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tint-ring)]"
             >
               {t('sidebarHelp.whatsNew')}
@@ -209,6 +215,7 @@ export function SidebarFeedbackButton() {
         </DropdownMenuContent>
       </DropdownMenu>
 
+      {history.open && <WhatsNew history={history} installed={appVersion} repo={REPO_URL} />}
       <IosBetaDialog open={iosBetaOpen} onOpenChange={setIosBetaOpen} source="help_menu" />
 
       <Dialog open={open} onOpenChange={(next) => !submitting && setOpen(next)}>

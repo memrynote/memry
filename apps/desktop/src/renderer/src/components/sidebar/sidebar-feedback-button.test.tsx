@@ -81,6 +81,68 @@ beforeEach(() => {
 })
 
 describe('SidebarFeedbackButton', () => {
+  it('retains new public notes offline without replacing them with a malformed refresh', async () => {
+    const tag = 'v2098-03-04'
+    const row = {
+      tag,
+      version: tag,
+      appVersion: '2098.304.1',
+      date: '2098-03-04',
+      displayDate: 'Mar 4, 2098',
+      githubUrl: 'https://github.com/memrynote/memry/releases/tag/' + tag,
+      title: 'Offline calendar search',
+      platforms: [
+        {
+          platform: 'desktop',
+          groups: [{ category: 'new', items: [{ text: 'Search events offline.' }] }]
+        }
+      ]
+    }
+    const fetchNotes = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json([row]))
+      .mockResolvedValueOnce(
+        Response.json([{ ...row, title: 'Bad data', githubUrl: 'https://example.org' }])
+      )
+      .mockRejectedValue(new Error('offline'))
+    vi.stubGlobal('fetch', fetchNotes)
+    try {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const view = render(<SidebarFeedbackButton />)
+        fireEvent.click(screen.getByRole('button', { name: 'whatsNew' }))
+        expect(await screen.findByText('Search events offline.')).toBeTruthy()
+        expect(screen.queryByText('Bad data')).toBeNull()
+        view.unmount()
+      }
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('reads release history offline and opens GitHub only on an explicit action', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+    try {
+      render(<SidebarFeedbackButton />)
+      expect(screen.getByTestId('dock-badge')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'whatsNew' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      expect(screen.queryByTestId('dock-badge')).toBeNull()
+      fireEvent.click(dialog.getByRole('button', { name: /v2026-12-17/ }))
+      expect(dialog.getByText('Recurring events.')).toBeTruthy()
+      fireEvent.click(dialog.getByRole('button', { name: /v2026-12-11\.2/ }))
+      expect(dialog.queryByText('Recurring events.')).toBeNull()
+      expect(mocks.invoke).not.toHaveBeenCalled()
+      fireEvent.click(dialog.getByRole('button', { name: /detailsAction/ }))
+      fireEvent.click(dialog.getByRole('button', { name: 'starOnGithub' }))
+      expect(mocks.invoke.mock.calls.map(([, args]) => args)).toEqual([
+        { url: 'https://github.com/memrynote/memry/releases/tag/v2026-12-11.2' },
+        { url: 'https://github.com/memrynote/memry' }
+      ])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('opens the GitHub and community links from the help menu', () => {
     render(<SidebarFeedbackButton />)
 

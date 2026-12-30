@@ -26,10 +26,16 @@ describe('changelog data', () => {
       assert.ok(!tags.has(release.tag), `duplicate tag: ${release.tag}`)
       tags.add(release.tag)
 
-      assert.equal(
-        release.githubUrl,
-        `https://github.com/memrynote/memry/releases/tag/${release.tag}`
-      )
+      if (release.tag.startsWith('ios-')) {
+        assert.match(
+          release.githubUrl,
+          /^https:\/\/github\.com\/memrynote\/memry\/commit\/[a-f0-9]{40}$/
+        )
+      } else
+        assert.equal(
+          release.githubUrl,
+          `https://github.com/memrynote/memry/releases/tag/${release.tag}`
+        )
 
       if (release.compareLabel) {
         assert.equal(
@@ -107,6 +113,18 @@ describe('changelog data', () => {
 })
 
 describe('changelog RSS feed', () => {
+  it('distinguishes TestFlight builds of the same commit', () => {
+    const xml = buildChangelogRssXml(
+      ['101', '102'].map((build) => ({
+        ...CHANGELOG_RELEASES[0],
+        tag: 'ios-2026.1217.1-' + build,
+        githubUrl: 'https://github.com/memrynote/memry/commit/' + 'a'.repeat(40)
+      }))
+    )
+    const ids = Array.from(xml.matchAll(/<guid [^>]+>([^<]+)<\/guid>/g), (match) => match[1])
+    assert.equal(new Set(ids).size, 2)
+  })
+
   it('emits valid RSS 2.0 XML with self atom link, RFC-2822 dates, and one item per release', () => {
     const xml = buildChangelogRssXml()
 
@@ -132,7 +150,9 @@ describe('changelog RSS feed', () => {
         `missing RSS link for ${release.tag}`
       )
       assert.ok(
-        xml.includes(`<guid isPermaLink="true">${release.githubUrl}</guid>`),
+        xml.includes(
+          `<guid isPermaLink="true">${release.tag.startsWith('ios-') ? 'https://memrynote.com/changelog#' + release.tag : release.githubUrl}</guid>`
+        ),
         `missing RSS guid for ${release.tag}`
       )
     }

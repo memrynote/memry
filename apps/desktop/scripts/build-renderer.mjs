@@ -303,6 +303,9 @@ export function computeInputSnapshot({
     join(appRoot, 'tsconfig.web.json'),
     join(appRoot, 'src-tauri', 'icons', 'icon.png'),
     join(workspaceRoot, 'pnpm-lock.yaml'),
+    join(workspaceRoot, 'release-content', 'catalog.mts'),
+    join(workspaceRoot, 'release-content', 'desktop.json'),
+    join(workspaceRoot, 'release-content', 'published.json'),
     ...(e2e
       ? [
           join(appRoot, 'e2e', 'fixtures', 'record.html'),

@@ -1,4 +1,4 @@
-import { CHANGELOG_RELEASES } from '../../../lib/changelog'
+import { CHANGELOG_RELEASES, type ChangelogRelease } from '../../../lib/changelog'
 
 export type RoadmapBadgeTone = 'stone' | 'sky' | 'lilac' | 'sage' | 'peach'
 
@@ -19,7 +19,7 @@ export interface LaunchedGroup {
   readonly items: readonly RoadmapItem[]
 }
 
-export const ACTIVE_ITEMS: readonly RoadmapItem[] = [
+const active: readonly RoadmapItem[] = [
   {
     title: 'Desktop moves from Electron to Tauri',
     caption:
@@ -42,7 +42,7 @@ export const ACTIVE_ITEMS: readonly RoadmapItem[] = [
   }
 ] as const
 
-export const PLANNED_ITEMS: readonly RoadmapItem[] = [
+const planned: readonly RoadmapItem[] = [
   {
     title: 'Raycast extension',
     caption: 'Reach memrynote from your Mac launcher, one keystroke away.'
@@ -77,7 +77,7 @@ export const PLANNED_ITEMS: readonly RoadmapItem[] = [
   }
 ] as const
 
-export const LAUNCHED_GROUPS: readonly LaunchedGroup[] = [
+const history: readonly LaunchedGroup[] = [
   {
     id: '2026-12',
     period: 'December 2026',
@@ -529,6 +529,42 @@ export const LAUNCHED_GROUPS: readonly LaunchedGroup[] = [
   }
 ] as const
 
+export function roadmapFor(releases: readonly ChangelogRelease[]) {
+  const shipped = new Set<string>()
+  const months = new Map(history.map((group) => [group.id, group]))
+  for (const release of releases) {
+    if (!release.shipped?.length) continue
+    const id = release.date.slice(0, 7)
+    const date = new Date(release.date + 'T12:00:00Z')
+    const group = months.get(id) ?? {
+      id,
+      period: date.toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
+      shortMonth: date.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }),
+      items: []
+    }
+    const additions = release.shipped.map(({ title, caption }) => {
+      const item = [...active, ...planned].find((entry) => entry.title === title)
+      if (!item || shipped.has(title)) throw new Error('Unknown or repeated roadmap item: ' + title)
+      shipped.add(title)
+      return { ...item, caption, changelogTag: release.tag }
+    })
+    months.set(id, { ...group, items: [...group.items, ...additions] })
+  }
+  const launched = [...months.values()]
+  launched.sort((a, b) => b.id.localeCompare(a.id))
+  return {
+    active: active.filter((item) => !shipped.has(item.title)),
+    planned: planned.filter((item) => !shipped.has(item.title)),
+    launched
+  }
+}
+
+export const {
+  active: ACTIVE_ITEMS,
+  planned: PLANNED_ITEMS,
+  launched: LAUNCHED_GROUPS
+} = roadmapFor(CHANGELOG_RELEASES)
+
 export const TOTAL_LAUNCHED = LAUNCHED_GROUPS.reduce((sum, group) => sum + group.items.length, 0)
 
 export interface TimelineBar {
@@ -540,6 +576,9 @@ export interface TimelineBar {
 }
 
 const GROUP_BY_ID = new Map(LAUNCHED_GROUPS.map((g) => [g.id, g]))
+
+const additionalMonths = LAUNCHED_GROUPS.filter((group) => group.id > '2026-12')
+additionalMonths.reverse()
 
 const TIMELINE_ORDER: readonly { id: string; month: string; year?: string }[] = [
   { id: '2025-12', month: 'Dec', year: '’25' },
@@ -554,7 +593,12 @@ const TIMELINE_ORDER: readonly { id: string; month: string; year?: string }[] = 
   { id: '2026-09', month: 'Sep' },
   { id: '2026-10', month: 'Oct' },
   { id: '2026-11', month: 'Nov' },
-  { id: '2026-12', month: 'Dec' }
+  { id: '2026-12', month: 'Dec' },
+  ...additionalMonths.map((group) => ({
+    id: group.id,
+    month: group.shortMonth,
+    year: '’' + group.id.slice(2, 4)
+  }))
 ]
 
 export const TIMELINE_BARS: readonly TimelineBar[] = TIMELINE_ORDER.map(({ id, month, year }) => {
