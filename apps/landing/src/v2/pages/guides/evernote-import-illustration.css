@@ -16,7 +16,7 @@
   overflow-wrap: anywhere;
 }
 
-[data-v2-theme='dark'] .evernote-import-illustration {
+html[data-v2-theme='dark'] .evernote-import-illustration {
   --enex-paper: #2b2927;
   --enex-inset: #35312d;
   --enex-rule: #554c43;

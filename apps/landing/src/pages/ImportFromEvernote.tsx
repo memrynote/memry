@@ -1,5 +1,4 @@
 import '@/v2/v2.css'
-import '@/v2/pages/guides/evernote-import-illustration.css'
 import { useEffect, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
 import { PageHead } from '@/components/shared/PageHead'
