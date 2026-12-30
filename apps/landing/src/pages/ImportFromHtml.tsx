@@ -100,8 +100,8 @@ const sections = [
       <ul>
         <li>Include linked pages in the same import if you want the links to point to notes.</li>
         <li>
-          Local images outside the page’s folder tree are skipped. Local images can be up to 10 MiB
-          each. Images already embedded as data URIs stay inline.
+          Relative image paths that go above the HTML file’s folder are skipped. Local images can be
+          up to 10 MiB each. Images already embedded as data URIs stay inline.
         </li>
         <li>
           Use <strong>Notion</strong> instead of <strong>HTML</strong> for a Notion HTML export ZIP.
