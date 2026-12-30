@@ -116,6 +116,12 @@ export const noteGuideMeta = {
       'Pin a reference note in the desktop tab bar, close tabs you no longer need, and restore your open tabs when you relaunch.',
     path: '/features/manage-and-pin-tabs'
   },
+  workInSplitPanes: {
+    title: 'Work in split panes — memrynote desktop guide',
+    description:
+      'Open two notes side by side on desktop, resize the panes, and restore the layout when you relaunch.',
+    path: '/features/work-in-split-panes'
+  },
   scanAPaperDocumentWithLens: {
     title: 'Scan a paper document with Lens — memrynote guide',
     description:
