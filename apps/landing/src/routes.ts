@@ -374,6 +374,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/Testimonials'), 'TestimonialsPage')
   },
   {
+    path: '/features/import-from-noteplan',
+    Component: lazyPage(() => import('@/pages/ImportFromNotePlan'), 'ImportFromNotePlanPage')
+  },
+  {
     path: '/features/notes',
     Component: lazyPage(() => import('@/pages/Notes'), 'NotesFeaturePage')
   },
