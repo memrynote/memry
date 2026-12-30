@@ -1,4 +1,4 @@
-//! Attachment upload and download against the real sync Worker (`--features harness`, the server
+//! Attachment upload and download against the Worker or MEMRY_ATTACHMENT_TARGET=standalone (the server
 //! of `tests/sync_harness.rs`), through the desktop transport and `memry_core`'s
 //! `AttachmentTransfer` (#3535, Step 18 S3). Each request goes through [`Wire`], which records
 //! it and can cut one off, as a dropped connection or a killed process would.
@@ -67,6 +67,8 @@ mod on_demand;
 mod own_upload;
 #[path = "attachments_harness/placement.rs"]
 mod placement;
+#[path = "attachments_harness/private.rs"]
+mod private;
 #[path = "attachments_harness/progress.rs"]
 mod progress;
 #[path = "attachments_harness/replace.rs"]
@@ -96,6 +98,7 @@ use memry_core::domain::notes;
 use memry_core::protocol::account::{DeviceDirectory, DeviceSigner, device_directory};
 use memry_core::protocol::attachments::{AttachmentError, SignerResolver};
 use memry_core::protocol::auth::DevicePlatform;
+use memry_core::protocol::http::{ClientIdentity, HttpClient};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::seams::transport::{
     HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
@@ -148,6 +151,7 @@ impl Gate {
 /// cutting off the ones `cut` names.
 struct Wire {
     inner: Arc<dyn Transport>,
+    origin: String,
     sent: Mutex<Vec<Sent>>,
     cut: Mutex<Option<Cut>>,
     unmount_batch: std::sync::atomic::AtomicBool,
@@ -155,8 +159,9 @@ struct Wire {
 }
 
 impl Wire {
-    fn new() -> Arc<Self> {
+    fn new(server: &Server) -> Arc<Self> {
         Arc::new(Self {
+            origin: format!("{}/", server.url),
             inner: app_transport(&["127.0.0.1".to_owned()], Arc::new(NoPins)),
             sent: Mutex::new(Vec::new()),
             cut: Mutex::new(None),
@@ -191,6 +196,10 @@ impl Wire {
 #[async_trait]
 impl Transport for Wire {
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+        assert!(request.url.starts_with(&self.origin), "off-origin request");
+        for value in request.headers.keys().chain(request.headers.values()) {
+            private::check_markers(value.as_bytes());
+        }
         let path = request
             .url
             .split_once("://")
@@ -254,6 +263,33 @@ impl SignerResolver for Signers {
     }
 }
 
+fn protocol_session(
+    server: &Server,
+    at: usize,
+    transport: Arc<dyn Transport>,
+    store: &Arc<dyn SecureStore>,
+) -> Arc<AuthSession> {
+    let descriptor = DeviceDescriptor {
+        name: format!("harness-{at}"),
+        platform: DevicePlatform::Macos,
+        form_factor: None,
+        os_version: None,
+        app_version: "1.0.0".into(),
+        vault_id: None,
+    };
+    let identity = ClientIdentity::new("desktop", &descriptor.app_version).unwrap();
+    let mut client = HttpClient::new(transport, &server.url, identity);
+    if server.boot["private"] == true {
+        client = client.with_private_wire();
+    }
+    Arc::new(AuthSession::from_client(
+        client,
+        store.clone(),
+        descriptor,
+        None,
+    ))
+}
+
 /// One desktop vault signed in as the server's device `at`.
 struct Device {
     _dir: tempfile::TempDir,
@@ -291,24 +327,8 @@ impl Device {
         // downloaded the vault does (#7246): a request that names the local id is in another scope.
         let core =
             Vault::open(format!("harness-{at}"), data.to_string_lossy().into_owned()).unwrap();
-        let wire = Wire::new();
-        let transport: Arc<dyn Transport> = wire.clone();
-        let session = AuthSession::new(
-            transport,
-            Arc::clone(&store),
-            server.url.clone(),
-            "desktop".into(),
-            DeviceDescriptor {
-                name: format!("harness-{at}"),
-                platform: DevicePlatform::Macos,
-                form_factor: None,
-                os_version: None,
-                app_version: "1.0.0".into(),
-                vault_id: None,
-            },
-            None,
-        )
-        .unwrap();
+        let wire = Wire::new(server);
+        let session = protocol_session(server, at, wire.clone(), &store);
         Self {
             _dir: dir,
             vault,
@@ -318,7 +338,7 @@ impl Device {
             clock_id: keys::local_device_id_hex(&secret[32..]).unwrap(),
             secret,
             registered: boot["deviceId"].as_str().unwrap().to_owned(),
-            session: Arc::new(session),
+            session,
             wire,
         }
     }
@@ -433,6 +453,12 @@ async fn a_20_mib_file_lands_byte_identical_and_only_ciphertext_leaves() {
     let session = serde_json::from_slice::<Value>(&upload[0].body).unwrap();
     assert_eq!(session["attachmentId"], id.as_str(), "{session}");
     assert_eq!(session["chunkCount"], 3);
+    let name = if server.boot["private"] == true {
+        "attachment"
+    } else {
+        "big.bin"
+    };
+    assert_eq!(session["filename"], name);
     let wire_bytes: usize = upload
         .iter()
         .filter(|s| s.method == "PUT")

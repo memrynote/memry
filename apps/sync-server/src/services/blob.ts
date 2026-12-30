@@ -1,4 +1,8 @@
+import { z } from 'zod'
+import { encodeSignaturePayload } from '../lib/cbor'
+import { verifyEd25519 } from '../lib/encoding'
 import { AppError, ErrorCodes } from '../lib/errors'
+import { getDevice } from './device'
 
 export const generateBlobKey = (userId: string, itemId: string, vaultId = 'default'): string =>
   `${userId}/vaults/${vaultId}/items/${itemId}`
@@ -57,6 +61,32 @@ export const generateAttachmentChunkKey = (
   chunkHash: string
 ): string => `${userId}/vaults/${vaultId}/chunks/${chunkHash}`
 
+const privateManifest = z.object({
+  encryptedManifest: z.base64().min(1),
+  manifestNonce: z.base64().length(32),
+  encryptedFileKey: z.base64().length(64),
+  keyNonce: z.base64().length(32),
+  manifestSignature: z.base64(),
+  signerDeviceId: z.string().min(1)
+})
+
+export async function verifiedPrivateManifest(db: D1Database, userId: string, body: unknown) {
+  const parsed = privateManifest.safeParse(body)
+  if (!parsed.success) {
+    throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid attachment manifest', 400)
+  }
+  const { signerDeviceId, manifestSignature, ...fields } = parsed.data
+  const signer = await getDevice(db, signerDeviceId, userId)
+  if (signer?.revoked_at !== null) {
+    throw new AppError(ErrorCodes.STORAGE_UNAUTHORIZED, 'Inactive attachment signer', 403)
+  }
+  const payload = encodeSignaturePayload(fields, 'ATTACHMENT_MANIFEST')
+  if (!(await verifyEd25519(signer.auth_public_key, manifestSignature, payload))) {
+    throw new AppError(ErrorCodes.SYNC_INVALID_SIGNATURE, 'Invalid attachment signature', 403)
+  }
+  return new TextEncoder().encode(JSON.stringify(parsed.data))
+}
+
 const assertKeyBelongsToUser = (key: string, userId: string): void => {
   if (!key.startsWith(`${userId}/`)) {
     throw new AppError(ErrorCodes.STORAGE_UNAUTHORIZED, 'Blob access denied', 403)
@@ -73,6 +103,9 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 const classifyPutError = (err: unknown): AppError => {
   if (err instanceof AppError) return err
+  if (err instanceof Error && 'code' in err && (err.code === 'ENOSPC' || err.code === 'EDQUOT')) {
+    return new AppError(ErrorCodes.STORAGE_UPLOAD_FAILED, 'Free space on the server and retry', 507)
+  }
   const msg = err instanceof Error ? err.message : String(err)
   if (/quota|limit|exceeded/i.test(msg)) {
     return new AppError(ErrorCodes.STORAGE_QUOTA_EXCEEDED, `Storage quota exceeded: ${msg}`, 413)
@@ -121,7 +154,8 @@ export const putBlob = async (
       const delayMs = PUT_RETRY_DELAYS_MS[attempt]
       // Only transient failures are worth retrying; quota and permission
       // rejections are terminal and would just burn budget.
-      const isTransient = appError.code === ErrorCodes.STORAGE_UPLOAD_FAILED
+      const isTransient =
+        appError.code === ErrorCodes.STORAGE_UPLOAD_FAILED && appError.statusCode === 500
       if (!canRetry || !isTransient || delayMs === undefined) {
         throw appError
       }

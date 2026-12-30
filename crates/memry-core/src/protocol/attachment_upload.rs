@@ -222,7 +222,12 @@ pub async fn initiate(
                 .header(VAULT_ID_HEADER, vault_id)
                 .json(&Body {
                     attachment_id,
-                    filename,
+                    // The signed, encrypted manifest retains the real name on both targets.
+                    filename: if client.private_wire {
+                        "attachment"
+                    } else {
+                        filename
+                    },
                     total_size: plaintext_len.max(1),
                     chunk_count: chunks.len(),
                     encrypted_size: chunks

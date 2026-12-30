@@ -31,11 +31,11 @@ const shared = [
   ['POST', '/sync/crdt/updates', update],
   ['POST', '/auth/linking/initiate', { ephemeralPublicKey: Buffer.alloc(32).toString('base64') }]
 ] as const
-const cloud = [
+const attachments = [
   ['POST', '/sync/attachments/upload/initiate', upload],
-  ['GET', '/sync/attachments/chunks/missing'],
-  ['POST', '/sync/bootstrap', {}]
+  ['GET', '/sync/attachments/chunks/missing']
 ] as const
+const bootstrap = ['POST', '/sync/bootstrap', {}] as const
 
 function client(origin: string, token?: string) {
   const headers = {
@@ -85,7 +85,7 @@ async function denied(
       }
     ]
   ] as const
-  const routes = [...shared, ...(local ? privateRoutes : cloud)]
+  const routes = [...shared, ...attachments, ...(local ? privateRoutes : [bootstrap])]
   for (const [method, path, body] of routes) {
     const result = await send(method, path, body)
     expect(result.status, path).toBe(status)
@@ -211,15 +211,15 @@ it('lets active Cloud users sync within plan limits and upgrade the socket', asy
   const { send, accessToken } = await register('active')
   for (const [method, path, body] of shared)
     expect((await send(method, path, body)).status, path).toBe(200)
-  expect((await send(...cloud[2])).status).toBe(200)
-  expect((await send(...cloud[0])).status).toBe(201)
+  expect((await send(...bootstrap)).status).toBe(200)
+  expect((await send(...attachments[0])).status).toBe(201)
   expect(
-    await send('POST', cloud[0][1], { ...upload, totalSize: 201 * 1024 * 1024 })
+    await send('POST', attachments[0][1], { ...upload, totalSize: 201 * 1024 * 1024 })
   ).toMatchObject({
     status: 413,
     data: { error: { code: 'STORAGE_FILE_TOO_LARGE' } }
   })
-  expect(await send(...cloud[1])).toMatchObject({
+  expect(await send(...attachments[1])).toMatchObject({
     status: 404,
     data: { error: { code: 'STORAGE_BLOB_NOT_FOUND' } }
   })
@@ -266,7 +266,11 @@ it('reads private access over HTTPS, gates sync on key confirmation and charges 
     userId,
     encryptionKeyState: 'unconfigured'
   })
-  for (const [method, path, body] of [...shared, ['GET', '/sync/vaults'] as const]) {
+  for (const [method, path, body] of [
+    ...shared,
+    ...attachments,
+    ['GET', '/sync/vaults'] as const
+  ]) {
     expect((await send(method, path, body)).status, path).toBe(409)
   }
   await DB.prepare('UPDATE users SET key_confirmed_at = 1').run()
@@ -284,8 +288,8 @@ it('reads private access over HTTPS, gates sync on key confirmation and charges 
   }
   expect((await send('GET', '/auth/billing')).status).toBe(404)
   expect((await send('GET', '/devices')).status).toBe(200)
-  for (const [method, path, body] of cloud)
-    expect((await send(method, path, body)).status, path).toBe(404)
+  expect((await send(...bootstrap)).status).toBe(404)
+  expect((await send('GET', '/sync/blob/other')).status).toBe(404)
   expect(await upgrade(`http://127.0.0.1:${port}`, accessToken)).toBe(404)
   const db = standaloneDatabase(DB)
   const limit = 500 * 1024 * 1024
@@ -297,6 +301,14 @@ it('reads private access over HTTPS, gates sync on key confirmation and charges 
   expect(await send('GET', '/sync/vaults')).toEqual({ status: 200, data: { vaults: [] } })
   for (const [method, path, body] of shared)
     expect((await send(method, path, body)).status, path).toBe(200)
+  expect(await send(...attachments[0])).toMatchObject({
+    status: 413,
+    data: { error: { code: 'STORAGE_QUOTA_EXCEEDED' } }
+  })
+  expect(await send(...attachments[1])).toMatchObject({
+    status: 404,
+    data: { error: { code: 'STORAGE_BLOB_NOT_FOUND' } }
+  })
   expect(await send('POST', '/sync/crdt/updates', { ...update, noteId: 'another' })).toMatchObject({
     status: 413,
     data: { error: { code: 'STORAGE_QUOTA_EXCEEDED' } }

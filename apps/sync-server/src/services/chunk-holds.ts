@@ -1,3 +1,5 @@
+import { isStandalone } from '../standalone/access'
+
 /**
  * Idempotent chunk holds (#3022, protocol 14 §14.8).
  *
@@ -19,6 +21,16 @@ export const chunkHeldSql = (
   chunk: string
 ): string => `EXISTS (SELECT 1 FROM attachment_chunk_holds h
   WHERE h.user_id = ${chunk}.user_id AND h.vault_id = ${chunk}.vault_id AND h.chunk_hash = ${chunk}.hash)`
+
+// A private session's provisional references protect its objects from cleanup,
+// but are paid for by its reservation and cannot be released or held by a peer.
+export function publishedRefsSql(db: D1Database, chunk: 'blob_chunks' | 'c') {
+  if (!isStandalone(db)) return `${chunk}.ref_count`
+  return `(${chunk}.ref_count - (
+    SELECT COUNT(*) FROM upload_sessions s, json_each(s.uploaded_chunks) j
+    WHERE s.user_id = ${chunk}.user_id AND s.vault_id = ${chunk}.vault_id
+      AND json_extract(j.value, '$.h') = ${chunk}.hash))`
+}
 
 // D1 caps a statement at 100 bound parameters.
 const BIND_SLICE = 90
@@ -68,7 +80,7 @@ export const holdChunks = async (
             `INSERT OR IGNORE INTO attachment_chunk_holds (user_id, vault_id, holder_id, chunk_hash, created_at)
              SELECT ?, ?, ?, ?, ? WHERE EXISTS (
                SELECT 1 FROM blob_chunks c WHERE c.user_id = ? AND c.vault_id = ? AND c.hash = ?
-                 AND (c.ref_count > 0 OR ${chunkHeldSql('c')}))`
+                 AND (${publishedRefsSql(db, 'c')} > 0 OR ${chunkHeldSql('c')}))`
           )
           .bind(userId, vaultId, holderId, hash, now, userId, vaultId, hash)
       )
@@ -180,7 +192,7 @@ export const releaseHolds = async (
              WHERE c.user_id = ? AND c.vault_id = ? AND c.hash = ?)), updated_at = ?
            WHERE id = ? AND changes() > 0 AND EXISTS (
              SELECT 1 FROM blob_chunks c
-             WHERE c.user_id = ? AND c.vault_id = ? AND c.hash = ? AND c.ref_count <= 0
+             WHERE c.user_id = ? AND c.vault_id = ? AND c.hash = ? AND ${publishedRefsSql(db, 'c')} <= 0
                AND NOT ${chunkHeldSql('c')})`
         )
         .bind(userId, vaultId, hash, now, userId, userId, vaultId, hash)
