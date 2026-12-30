@@ -42,6 +42,7 @@
 @import './raindrop-import-illustration.css';
 @import './onenote-illustration.css';
 @import '../../../pages/import-tasks-from-ticktick.css';
+@import './todoist-import-illustration.css';
 
 .v2-guide {
   display: grid;
