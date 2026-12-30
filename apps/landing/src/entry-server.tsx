@@ -67,6 +67,7 @@ import { ManageAndPinTabsPage } from '@/pages/ManageAndPinTabs'
 import { WorkInSplitPanesPage } from '@/pages/WorkInSplitPanes'
 import { ChangeTheThemeAndColorModePage } from '@/pages/ChangeTheThemeAndColorMode'
 import { RunACommandFromThePalettePage } from '@/pages/RunACommandFromThePalette'
+import { CustomizeKeyboardShortcutsPage } from '@/pages/CustomizeKeyboardShortcuts'
 import { CustomizeYourHomeDashboardPage } from '@/pages/CustomizeYourHomeDashboard'
 import { OpenAnExistingFolderAsAVaultPage } from '@/pages/OpenAnExistingFolderAsAVault'
 import { GroupNotesByPropertyPage } from '@/pages/GroupNotesByProperty'
@@ -284,6 +285,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/work-in-split-panes': () => <WorkInSplitPanesPage />,
   '/features/change-the-theme-and-color-mode': () => <ChangeTheThemeAndColorModePage />,
   '/features/run-a-command-from-the-palette': () => <RunACommandFromThePalettePage />,
+  '/features/customize-keyboard-shortcuts': () => <CustomizeKeyboardShortcutsPage />,
   '/features/open-an-existing-folder-as-a-vault': () => <OpenAnExistingFolderAsAVaultPage />,
   '/features/group-notes-by-property': () => <GroupNotesByPropertyPage />,
   '/features/filter-notes-and-save-a-view': () => <FilterNotesAndSaveAViewPage />,

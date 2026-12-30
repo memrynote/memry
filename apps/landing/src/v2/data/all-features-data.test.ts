@@ -250,6 +250,12 @@ describe('all-features A-Z catalog invariants', () => {
       assert.equal(matches[0]?.guide, path)
     }
 
+    const keyboardShortcutMatches = filterFeatures(ALL_FEATURES, {
+      pillar: 'workspace',
+      query: 'customize keyboard shortcuts'
+    })
+    assert.equal(keyboardShortcutMatches[0]?.guide, '/features/customize-keyboard-shortcuts')
+
     const byShortcut = filterFeatures(ALL_FEATURES, { pillar: 'all', query: '⌘K' })
     assert.deepEqual(
       byShortcut.map((item) => item.id),
