@@ -1,4 +1,10 @@
 export const searchGuideMeta = {
+  connectACloudAiProvider: {
+    title: 'Connect a cloud AI provider — memrynote desktop guide',
+    description:
+      'Set up OpenAI, Anthropic, or Google Gemini for inline editing on desktop and see what the Test button checks.',
+    path: '/features/connect-a-cloud-ai-provider'
+  },
   downloadAdditionalOcrLanguages: {
     title: 'Download additional OCR languages — memrynote desktop guide',
     description:
