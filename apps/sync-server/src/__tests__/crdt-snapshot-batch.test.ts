@@ -3,14 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryR2, createSqliteD1, type SqliteD1 } from './d1-sqlite'
 import { ErrorCodes } from '../lib/errors'
 import { generateCrdtKey } from '../services/blob'
-import {
-  getSnapshot,
-  pruneUpdatesBeforeSnapshot,
-  pruneUpdatesBeforeSnapshotBatch,
-  storeSnapshot,
-  storeSnapshotBatch,
-  storeUpdates
-} from '../services/crdt'
+import { getSnapshot, storeSnapshot, storeSnapshotBatch, storeUpdates } from '../services/crdt'
 
 /**
  * The batched snapshot writer (#1857) against the REAL migration ledger.
@@ -183,7 +176,10 @@ describe('storeSnapshotBatch', () => {
       DEVICE_ID,
       bytes('first')
     )
-    expect(snapshotRow('note_old').sequence_num).toBe(2)
+    // A snapshot from a pre-#8686 server has a nonzero unclaimed watermark.
+    harness.raw
+      .prepare("UPDATE crdt_snapshots SET sequence_num = 2 WHERE note_id = 'note_old'")
+      .run()
     await storeUpdates(harness.db, USER_ID, VAULT_ID, 'note_old', DEVICE_ID, [
       bytes('u3'),
       bytes('u4')
@@ -203,7 +199,7 @@ describe('storeSnapshotBatch', () => {
     ])
 
     // #then — the existing watermark is preserved so updates 3..4 stay pullable,
-    // while the fresh note takes the current max
+    // while the fresh note starts at zero, leaving every update pullable.
     expect(outcomes).toEqual([
       {
         noteId: 'note_old',
@@ -215,13 +211,13 @@ describe('storeSnapshotBatch', () => {
       {
         noteId: 'note_new',
         accepted: true,
-        sequenceNum: 3,
+        sequenceNum: 0,
         revision: expect.any(String),
         cursor: 10
       }
     ])
     expect(snapshotRow('note_old').sequence_num).toBe(2)
-    expect(snapshotRow('note_new').sequence_num).toBe(3)
+    expect(snapshotRow('note_new').sequence_num).toBe(0)
   })
 
   // A revision that fails to move when the blob does leaves a client on a stale
@@ -442,70 +438,55 @@ describe('storeSnapshotBatch', () => {
   })
 })
 
-describe('pruneUpdatesBeforeSnapshotBatch', () => {
-  it('prunes every note at its own watermark and refunds the freed bytes once', async () => {
-    // #given two notes with updates, snapshotted in one batch
+describe('snapshot batch coverage', () => {
+  it('prunes only the covered prefix and refunds the freed bytes once', async () => {
     await storeUpdates(harness.db, USER_ID, VAULT_ID, 'note_p1', DEVICE_ID, [
       bytes('aaaa'),
       bytes('bbbb')
     ])
     await storeUpdates(harness.db, USER_ID, VAULT_ID, 'note_p2', DEVICE_ID, [bytes('cccc')])
-    const outcomes = await storeSnapshotBatch(harness.db, storage, USER_ID, VAULT_ID, DEVICE_ID, [
-      { noteId: 'note_p1', snapshotData: bytes('s1') },
-      { noteId: 'note_p2', snapshotData: bytes('s2') }
-    ])
-    // 4 + 4 + 4 update bytes, then 2 + 2 snapshot bytes
+    await storeUpdates(harness.db, USER_ID, VAULT_ID, 'note_p1', DEVICE_ID, [bytes('dddd')])
     expect(storageUsed()).toBe(16)
 
-    // #given one update that arrives AFTER the watermark
-    await storeUpdates(harness.db, USER_ID, VAULT_ID, 'note_p1', DEVICE_ID, [bytes('dddd')])
-
-    // #when
-    const changes = await pruneUpdatesBeforeSnapshotBatch(
-      harness.db,
-      USER_ID,
-      VAULT_ID,
-      outcomes
-        .filter((outcome) => outcome.accepted === true)
-        .map((outcome) => ({ noteId: outcome.noteId, sequenceNum: outcome.sequenceNum }))
-    )
-
-    // #then the pre-watermark updates are gone, the newer one survives, and the
-    // 12 freed bytes are credited exactly once
-    expect(changes).toBe(3)
+    const outcomes = await storeSnapshotBatch(harness.db, storage, USER_ID, VAULT_ID, DEVICE_ID, [
+      { noteId: 'note_p1', snapshotData: bytes('s1'), claim: { coversThrough: 2 } },
+      { noteId: 'note_p2', snapshotData: bytes('s2'), claim: { coversThrough: 3 } }
+    ])
+    expect(outcomes).toMatchObject([{ sequenceNum: 2 }, { sequenceNum: 1 }])
     expect(updateCount('note_p1')).toBe(1)
     expect(updateCount('note_p2')).toBe(0)
     expect(storageUsed()).toBe(8)
   })
 
-  it('matches the single-note prune note for note', async () => {
-    // #given two notes with identical history
+  it('keeps and charges the same live rows for single and batch unclaimed snapshots', async () => {
     for (const noteId of ['note_x', 'note_y']) {
       await storeUpdates(harness.db, USER_ID, VAULT_ID, noteId, DEVICE_ID, [
         bytes('aaaa'),
         bytes('bbbb')
       ])
-      await storeSnapshot(harness.db, storage, USER_ID, VAULT_ID, noteId, DEVICE_ID, bytes('s'))
     }
-
-    // #when one is pruned singly and the other in a batch
-    const single = await pruneUpdatesBeforeSnapshot(harness.db, USER_ID, VAULT_ID, 'note_x')
-    const batched = await pruneUpdatesBeforeSnapshotBatch(harness.db, USER_ID, VAULT_ID, [
-      { noteId: 'note_y', sequenceNum: snapshotRow('note_y').sequence_num }
+    const single = await storeSnapshot(
+      harness.db,
+      storage,
+      USER_ID,
+      VAULT_ID,
+      'note_x',
+      DEVICE_ID,
+      bytes('s')
+    )
+    const [batched] = await storeSnapshotBatch(harness.db, storage, USER_ID, VAULT_ID, DEVICE_ID, [
+      { noteId: 'note_y', snapshotData: bytes('s') }
     ])
-
-    // #then
-    expect(batched).toBe(single)
-    expect(updateCount('note_x')).toBe(0)
-    expect(updateCount('note_y')).toBe(0)
+    expect(batched).toMatchObject({ sequenceNum: single.sequenceNum })
+    expect(updateCount('note_x')).toBe(2)
+    expect(updateCount('note_y')).toBe(2)
+    expect(storageUsed()).toBe(18)
   })
 
   it('does nothing and touches no storage for an empty note list', async () => {
-    // #when
-    const changes = await pruneUpdatesBeforeSnapshotBatch(harness.db, USER_ID, VAULT_ID, [])
-
-    // #then
-    expect(changes).toBe(0)
+    expect(await storeSnapshotBatch(harness.db, storage, USER_ID, VAULT_ID, DEVICE_ID, [])).toEqual(
+      []
+    )
     expect(storageUsed()).toBe(0)
   })
 })

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import { SimulatedServer } from '../src/simulated-server.js'
 import { SimulatedDevice } from '../src/simulated-device.js'
 import { createTestDevice } from '../src/test-auth.js'
+import type { DeviceIdentity } from '../src/types.js'
 import * as Y from 'yjs'
 import {
   decryptCrdtPacked,
@@ -38,6 +39,27 @@ async function identities(volume?: Installation) {
   return {
     identityA: await createTestDevice(fixture, { ...opts, deviceName: 'device-a' }),
     identityB: await createTestDevice(fixture, { ...opts, deviceName: 'device-b' })
+  }
+}
+
+function bodyWriter(send: typeof fetch, device: DeviceIdentity, noteId: string, batch: boolean) {
+  return async (update: string, sequence: number) => {
+    const item = { noteId, updates: [update] }
+    const response = await send(
+      'http://localhost/sync/crdt/updates' + (batch ? '/push-batch' : ''),
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + device.accessToken
+        },
+        body: JSON.stringify(batch ? { items: [item] } : item)
+      }
+    )
+    expect(response.status).toBe(200)
+    const sequences = [sequence]
+    const ack = batch ? { results: [{ noteId, accepted: true, sequences }] } : { sequences }
+    expect.soft(await response.json()).toMatchObject(ack)
   }
 }
 
@@ -126,6 +148,89 @@ describe('Sync Harness — re-create after delete (#2409)', () => {
     expect(deviceB.getBodyParts(id)).toEqual([newUpdate])
   })
 
+  // #8686: B prepares a snapshot before A commits an edit. The closed claim
+  // gate must treat B's optional coversThrough exactly like an older client.
+  for (const backend of ['Worker', 'SQLite']) {
+    it.each(['single', 'batch'])(
+      `${backend}: a live note retains a concurrent edit (%s)`,
+      async (route) => {
+        const volume = backend === 'SQLite' ? installation() : undefined
+        const { identityA, identityB } = await identities(volume)
+        const host = volume && (await start(volume))
+        const send = host?.send ?? server.fetch.bind(server)
+        const noteId = 'live-8686'
+        const batch = route === 'batch'
+        const push = bodyWriter(send, identityA, noteId, batch)
+        const seal = (update: Uint8Array, author: DeviceIdentity) =>
+          Buffer.from(
+            encryptCrdtPacked(update, author.vaultKey, noteId, author.signingSecretKey)
+          ).toString('base64')
+        try {
+          const writer = new SimulatedDevice(identityA, send)
+          await writer.createItem('note', noteId, { title: 'live' })
+          expect((await writer.push()).accepted).toEqual([noteId])
+          const a = new Y.Doc()
+          a.getText('body').insert(0, 'initial')
+          const initial = Y.encodeStateAsUpdate(a)
+          await push(seal(initial, identityA), 1)
+          const b = new Y.Doc()
+          Y.applyUpdate(b, initial)
+          b.getText('body').insert(0, 'B:')
+          const snapshot = seal(Y.encodeStateAsUpdate(b), identityB)
+          const previous = Y.encodeStateVector(a)
+          a.getText('body').insert(7, '+edit')
+          const edit = seal(Y.encodeStateAsUpdate(a, previous), identityA)
+          await push(edit, 2)
+          const response = await send(
+            'http://localhost/sync/crdt/snapshot' + (batch ? '/batch' : ''),
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: 'Bearer ' + identityB.accessToken
+              },
+              body: JSON.stringify(
+                batch
+                  ? { snapshots: [{ noteId, snapshot, coversThrough: 2 }] }
+                  : { noteId, snapshot }
+              )
+            }
+          )
+          expect(response.status).toBe(200)
+          const result = await response.json()
+          expect
+            .soft(result)
+            .toMatchObject(
+              batch ? { results: [{ accepted: true, noteId, sequenceNum: 0 }] } : { sequenceNum: 0 }
+            )
+          const read = async () => {
+            const reader = new SimulatedDevice(identityB, send)
+            await reader.pullBodies([noteId])
+            const doc = new Y.Doc()
+            for (const part of reader.getBodyParts(noteId)) {
+              const signer = part === snapshot ? identityB : identityA
+              Y.applyUpdate(
+                doc,
+                decryptCrdtPacked(
+                  Buffer.from(part, 'base64'),
+                  identityB.vaultKey,
+                  noteId,
+                  signer.signingPublicKey
+                )
+              )
+            }
+            return doc.getText('body').toJSON()
+          }
+          expect.soft(await read()).toBe('B:initial+edit')
+          await push(edit, 2)
+          expect(await read()).toBe('B:initial+edit')
+        } finally {
+          await host?.stop()
+        }
+      }
+    )
+  }
+
   // #8686: lose the acknowledgement, delete, then retry exactly the same signed bytes.
   for (const type of ['note', 'journal'] as const) {
     it.each(['control', 'before', 'after', 'restart'])(
@@ -150,24 +255,7 @@ describe('Sync Harness — re-create after delete (#2409)', () => {
           )
           return Buffer.from(bytes).toString('base64')
         }
-        const push = async (update: string, sequence: number) => {
-          const item = { noteId, updates: [update] }
-          const response = await send(
-            'http://localhost/sync/crdt/updates' + (batch ? '/push-batch' : ''),
-            {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: 'Bearer ' + identityA.accessToken
-              },
-              body: JSON.stringify(batch ? { items: [item] } : item)
-            }
-          )
-          expect(response.status).toBe(200)
-          const sequences = [sequence]
-          const ack = batch ? { results: [{ noteId, accepted: true, sequences }] } : { sequences }
-          expect.soft(await response.json()).toMatchObject(ack)
-        }
+        const push = bodyWriter(send, identityA, noteId, batch)
         try {
           const record = await writer.createItem(type, noteId, { version: 1 })
           expect((await writer.push([record])).accepted).toEqual([noteId])

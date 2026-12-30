@@ -2,17 +2,11 @@ import type { NoteBodyChange } from '@memry/contracts/sync-api'
 import { getBlob } from './blob'
 import type { FeedSourceBuilder } from './change-feed'
 import { storeUpdatesBatch } from './crdt-updates-batch'
-import { adjustStorageUsed } from './quota'
 import type { ClientIdentity } from '../lib/client-identity'
 import { safeBase64Encode } from '../lib/encoding'
 import { AppError, ErrorCodes } from '../lib/errors'
 import { createLogger } from '../lib/logger'
-import {
-  coalesceRevision,
-  D1_MAX_BIND_PARAMS,
-  retireUpdates,
-  type SnapshotRevisionRow
-} from './crdt-shared'
+import { coalesceRevision, D1_MAX_BIND_PARAMS, type SnapshotRevisionRow } from './crdt-shared'
 
 const logger = createLogger('CrdtService')
 
@@ -657,65 +651,3 @@ export const noteBodyFeedSource =
         value: toNoteBodyChange(row)
       }))
   })
-
-const PRUNE_SCOPE =
-  'FROM crdt_updates WHERE user_id = ? AND vault_id = ? AND note_id = ? AND sequence_num <= ?'
-
-export const pruneUpdatesBeforeSnapshot = async (
-  db: D1Database,
-  userId: string,
-  vaultId: string,
-  noteId: string
-): Promise<number> => {
-  const snapshot = await db
-    .prepare(
-      'SELECT sequence_num FROM crdt_snapshots WHERE user_id = ? AND vault_id = ? AND note_id = ?'
-    )
-    .bind(userId, vaultId, noteId)
-    .first<{ sequence_num: number }>()
-
-  if (!snapshot) return 0
-
-  return pruneUpdatesBeforeSnapshotBatch(db, userId, vaultId, [
-    { noteId, sequenceNum: snapshot.sequence_num }
-  ])
-}
-
-// The batch caller already has the committed snapshot watermarks. Count each
-// prefix in the same transaction that archives its receipts and removes it.
-export const pruneUpdatesBeforeSnapshotBatch = async (
-  db: D1Database,
-  userId: string,
-  vaultId: string,
-  notes: Array<{ noteId: string; sequenceNum: number }>
-): Promise<number> => {
-  if (notes.length === 0) return 0
-
-  const statements = notes.flatMap(({ noteId, sequenceNum }) => {
-    const binds = [userId, vaultId, noteId, sequenceNum]
-    return [
-      db
-        .prepare(`SELECT COALESCE(SUM(length(update_data)), 0) AS total_bytes ${PRUNE_SCOPE}`)
-        .bind(...binds),
-      ...retireUpdates(db, PRUNE_SCOPE, binds)
-    ]
-  })
-
-  const results = await db.batch<{ total_bytes: number }>(statements)
-
-  let changes = 0
-  let totalBytes = 0
-  for (let i = 0; i < results.length; i += 3) {
-    const deleted = results[i + 2].meta.changes ?? 0
-    changes += deleted
-    if (deleted > 0) {
-      totalBytes += (results[i].results ?? [])[0]?.total_bytes ?? 0
-    }
-  }
-
-  if (changes > 0 && totalBytes > 0) {
-    await adjustStorageUsed(db, userId, -totalBytes)
-  }
-
-  return changes
-}
