@@ -59,6 +59,7 @@ import { RestoreAnEarlierVersionOfANotePage } from '@/pages/RestoreAnEarlierVers
 import { CheckWhetherANoteHasSyncedPage } from '@/pages/CheckWhetherANoteHasSynced'
 import { ExportANoteAsMarkdownWithTheCliPage } from '@/pages/ExportANoteAsMarkdownWithTheCli'
 import { ExportANoteToPdfPage } from '@/pages/ExportANoteToPdf'
+import { ImportFromGoogleKeepPage } from '@/pages/ImportFromGoogleKeep'
 import { ImportFromHtmlPage } from '@/pages/ImportFromHtml'
 import { OrganizeNotesInNestedFoldersPage } from '@/pages/OrganizeNotesInNestedFolders'
 import { LinkTwoNotesPage } from '@/pages/LinkTwoNotes'
@@ -297,6 +298,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/check-whether-a-note-has-synced': () => <CheckWhetherANoteHasSyncedPage />,
   '/features/export-a-note-as-markdown-with-the-cli': () => <ExportANoteAsMarkdownWithTheCliPage />,
   '/features/export-a-note-to-pdf': () => <ExportANoteToPdfPage />,
+  '/features/import-from-google-keep': () => <ImportFromGoogleKeepPage />,
   '/features/import-from-html': () => <ImportFromHtmlPage />,
   '/features/organize-notes-in-nested-folders': () => <OrganizeNotesInNestedFoldersPage />,
   '/features/link-two-notes': () => <LinkTwoNotesPage />,
