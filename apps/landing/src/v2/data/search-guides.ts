@@ -24,6 +24,14 @@ export const NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE = {
   guide: '/features/narrow-search-results-with-filters'
 } satisfies AllFeatureItem
 
+export const RUN_A_CUSTOM_PROMPT_ON_SELECTED_TEXT_GUIDE = {
+  id: 'run-a-custom-prompt-on-selected-text',
+  title: 'Run a custom prompt on selected text',
+  description: 'Give Inline AI a one-off instruction for a passage and review the proposed edit.',
+  pillar: 'agent',
+  guide: '/features/run-a-custom-prompt-on-selected-text'
+} satisfies AllFeatureItem
+
 export const RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE = {
   id: 'run-a-local-ai-model-with-ollama',
   title: 'Run a local AI model with Ollama',
