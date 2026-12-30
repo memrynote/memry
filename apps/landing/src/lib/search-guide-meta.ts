@@ -1,4 +1,10 @@
 export const searchGuideMeta = {
+  connectACloudAiProvider: {
+    title: 'Connect a cloud AI provider — memrynote desktop guide',
+    description:
+      'Set up OpenAI, Anthropic, or Google Gemini for inline editing on desktop and see what the Test button checks.',
+    path: '/features/connect-a-cloud-ai-provider'
+  },
   downloadAdditionalOcrLanguages: {
     title: 'Download additional OCR languages — memrynote desktop guide',
     description:
@@ -34,5 +40,29 @@ export const searchGuideMeta = {
     description:
       'Find and open similar notes in the desktop note footer using your device’s local index, without creating a link.',
     path: '/features/discover-related-notes'
+  },
+  startAnAgentChat: {
+    title: 'Start an agent chat — memrynote desktop guide',
+    description:
+      'Create a new Agent conversation in MemryNote on desktop and reopen it from Conversation history without sending a message.',
+    path: '/features/start-an-agent-chat'
+  },
+  useAnAgentFromYourTerminal: {
+    title: 'Use an agent from your terminal — memrynote desktop guide',
+    description:
+      'Read a named note from a terminal agent through MemryNote’s local MCP connection, then make an optional edit with the separate desktop command line.',
+    path: '/features/use-an-agent-from-your-terminal'
+  },
+  connectAnExternalClientOverMcp: {
+    title: 'Connect an external client over MCP — memrynote desktop guide',
+    description:
+      'Connect a trusted client on the same computer to read notes from your open MemryNote desktop vault over MCP.',
+    path: '/features/connect-an-external-client-over-mcp'
+  },
+  editSelectedTextWithAi: {
+    title: 'Edit selected text with AI — memrynote desktop guide',
+    description:
+      'Select a passage in a desktop note, use Fix Grammar or Improve Writing, and review the proposed edit before keeping it.',
+    path: '/features/edit-selected-text-with-ai'
   }
 }

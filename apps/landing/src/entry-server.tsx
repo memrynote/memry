@@ -18,10 +18,12 @@ import { ChartAPropertyOverTimePage } from '@/pages/ChartAPropertyOverTime'
 import { CreateNotePage } from '@/pages/CreateNote'
 import { SearchInsidePdfsAndImagesPage } from '@/pages/SearchInsidePdfsAndImages'
 import { SearchTheFullTextOfYourVaultPage } from '@/pages/SearchTheFullTextOfYourVault'
+import { ConnectACloudAiProviderPage } from '@/pages/ConnectACloudAiProvider'
 import { NarrowSearchResultsWithFiltersPage } from '@/pages/NarrowSearchResultsWithFilters'
 import { DownloadAdditionalOcrLanguagesPage } from '@/pages/DownloadAdditionalOcrLanguages'
 import { SearchByMeaningPage } from '@/pages/SearchByMeaning'
 import { DiscoverRelatedNotesPage } from '@/pages/DiscoverRelatedNotes'
+import { UseAnAgentFromYourTerminalPage } from '@/pages/UseAnAgentFromYourTerminal'
 import { CreateANoteTemplatePage } from '@/pages/CreateANoteTemplate'
 import { UseVariablesInTemplatesPage } from '@/pages/UseVariablesInTemplates'
 import { SetADefaultTemplateForAFolderPage } from '@/pages/SetADefaultTemplateForAFolder'
@@ -33,6 +35,7 @@ import { ArrangeBlocksInColumnsPage } from '@/pages/ArrangeBlocksInColumns'
 import { WriteEquationsInLatexPage } from '@/pages/WriteEquationsInLatex'
 import { MoveBlocksWithinANotePage } from '@/pages/MoveBlocksWithinANote'
 import { CheckSpellingAndManageDictionaryEntriesPage } from '@/pages/CheckSpellingAndManageDictionaryEntries'
+import { EditSelectedTextWithAiPage } from '@/pages/EditSelectedTextWithAi'
 import { PreviewWebLinkPage } from '@/pages/PreviewWebLink'
 import { AddCommentsToNotePage } from '@/pages/AddCommentsToNote'
 import { AttachFilesToNotePage } from '@/pages/AttachFilesToNote'
@@ -137,6 +140,9 @@ import { ShowCalendarsFromYourMacPage } from '@/pages/ShowCalendarsFromYourMac'
 import { ShowDatedNotesOnTheCalendarPage } from '@/pages/ShowDatedNotesOnTheCalendar'
 import { CreateAProjectPage } from '@/pages/CreateAProject'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
+import { StartAnAgentChatPage } from '@/pages/StartAnAgentChat'
+import { ConnectAnExternalClientOverMcpPage } from '@/pages/ConnectAnExternalClientOverMcp'
+import { RunALocalAiModelWithOllamaPage } from '@/pages/RunALocalAiModelWithOllama'
 import { WebClipperFeaturePage } from '@/pages/WebClipper'
 import { DownloadPage } from '@/pages/Download'
 import { DownloadStartedPage } from '@/pages/DownloadStarted'
@@ -216,6 +222,8 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/download-additional-ocr-languages': () => <DownloadAdditionalOcrLanguagesPage />,
   '/features/search-by-meaning': () => <SearchByMeaningPage />,
   '/features/discover-related-notes': () => <DiscoverRelatedNotesPage />,
+  '/features/use-an-agent-from-your-terminal': () => <UseAnAgentFromYourTerminalPage />,
+  '/features/connect-a-cloud-ai-provider': () => <ConnectACloudAiProviderPage />,
   '/features/insert-blocks-with-slash-commands': () => <SlashCommandsPage />,
   '/features/format-text-with-markdown-shortcuts': () => <MarkdownShortcutsPage />,
   '/features/add-a-code-block': () => <CodeBlockPage />,
@@ -237,6 +245,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/check-spelling-and-manage-dictionary-entries': () => (
     <CheckSpellingAndManageDictionaryEntriesPage />
   ),
+  '/features/edit-selected-text-with-ai': () => <EditSelectedTextWithAiPage />,
   '/features/preview-a-web-link': () => <PreviewWebLinkPage />,
   '/features/add-comments-to-a-note': () => <AddCommentsToNotePage />,
   '/features/attach-files-to-a-note': () => <AttachFilesToNotePage />,
@@ -347,6 +356,9 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/show-dated-notes-on-the-calendar': () => <ShowDatedNotesOnTheCalendarPage />,
   '/features/create-a-project': () => <CreateAProjectPage />,
   '/features/ai-agent': () => <AIAgentFeaturePage />,
+  '/features/start-an-agent-chat': () => <StartAnAgentChatPage />,
+  '/features/connect-an-external-client-over-mcp': () => <ConnectAnExternalClientOverMcpPage />,
+  '/features/run-a-local-ai-model-with-ollama': () => <RunALocalAiModelWithOllamaPage />,
   '/features/web-clipper': () => <WebClipperFeaturePage />,
   '/download': () => <DownloadPage />,
   '/download/thanks': () => <DownloadStartedPage />,
