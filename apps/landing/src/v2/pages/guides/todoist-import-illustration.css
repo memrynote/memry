@@ -34,7 +34,7 @@
   }
 }
 
-[data-v2-theme='dark'] .todoist-import-figure {
+html[data-v2-theme='dark'] .todoist-import-figure {
   --todoist-panel: #27221e;
   --todoist-rail: #302a24;
   --todoist-ink: #f8efe4;
