@@ -728,6 +728,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   canvasGuides.TURN_A_MIND_MAP_INTO_A_CANVAS_GUIDE,
   TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE,
+  importGuides.TURN_CSV_ROWS_INTO_NOTES_GUIDE,
   {
     id: 'feature-toggles',
     title: 'Turn optional features on or off',
