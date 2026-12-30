@@ -223,7 +223,7 @@
   }
 }
 
-[data-v2-theme='dark'] .readwise-import-illustration {
+html[data-v2-theme='dark'] .readwise-import-illustration {
   --rw-paper: #20201e;
   --rw-side: #282624;
   --rw-ink: #f1ede6;
