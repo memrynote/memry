@@ -653,13 +653,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/lock-a-note-against-edits'
   },
-  {
-    id: 'readwise-reader-sync',
-    title: 'Readwise & Reader sync',
-    description:
-      'Pull Kindle, book, article and podcast highlights automatically into your vault as plain Markdown notes.',
-    pillar: 'inbox'
-  },
+  inboxFeatures.READWISE_READER_SYNC,
   inboxFeatures.RECORD_A_VOICE_MEMO_GUIDE,
   {
     id: 'recover-access-with-your-recovery-phrase',

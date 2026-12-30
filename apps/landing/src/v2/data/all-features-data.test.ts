@@ -152,6 +152,7 @@ describe('all-features A-Z catalog invariants', () => {
       ['archive a capture', '/features/archive-a-capture'],
       ['clip a web page from your browser', '/features/clip-a-web-page-from-your-browser'],
       ['web clipper', '/features/clip-a-web-page-from-your-browser'],
+      ['Readwise', '/features/import-highlights-from-readwise'],
       ['inbox triage', '/features/process-an-inbox-item'],
       ['local ai filing', '/features/choose-a-folder-with-local-ai-suggestions'],
       ['choose a folder', '/features/choose-a-folder-with-local-ai-suggestions'],

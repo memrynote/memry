@@ -33,6 +33,15 @@ export const ON_DEVICE_TRANSCRIPTION_GUIDE: AllFeatureItem = {
   guide: '/features/transcribe-voice-memos-on-your-device'
 }
 
+export const READWISE_READER_SYNC: AllFeatureItem = {
+  id: 'readwise-reader-sync',
+  title: 'Readwise & Reader sync',
+  description:
+    'Pull Kindle, book, article and podcast highlights automatically into your vault as plain Markdown notes.',
+  pillar: 'inbox',
+  guide: '/features/import-highlights-from-readwise'
+}
+
 export const RECORD_A_VOICE_MEMO_GUIDE: AllFeatureItem = {
   id: 'record-a-voice-memo',
   title: 'Record a voice memo',
