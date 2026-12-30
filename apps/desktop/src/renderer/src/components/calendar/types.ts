@@ -22,6 +22,7 @@ export interface AnchorRect {
   /** Grid cells can unmount and return as the calendar virtualizes columns. */
   view?: Element | null
   getElement?: () => Element | null
+  getClipBounds?: () => DOMRect | undefined
   x: number
   y: number
   width: number

@@ -170,13 +170,20 @@ export function resolveTimelineRowRect(
   const barSelector =
     '[data-testid="timeline-task-bar"], [data-testid="timeline-task-milestone"], [data-testid="timeline-event-bar"]'
   const bar = document.getElementById(id)?.querySelector(barSelector)?.getBoundingClientRect()
-  const viewport = scroller?.getBoundingClientRect()
-  // Opening from the sticky label must work even when its bar is behind the label or outside the track.
-  const barVisible =
-    bar &&
-    viewport &&
-    bar.right > viewport.left + (rtl ? 0 : listWidth) &&
-    bar.left < viewport.right - (rtl ? listWidth : 0)
+  // Sticky labels and the time axis cover part of the scroll viewport.
+  const getClipBounds = (track: boolean) => {
+    const bounds = scroller?.getBoundingClientRect()
+    if (!bounds) return undefined
+    bounds.y += axisHeight
+    bounds.height -= axisHeight
+    if (track) {
+      if (!rtl) bounds.x += listWidth
+      bounds.width -= listWidth
+    }
+    return bounds
+  }
+  const track = getClipBounds(true)
+  const barVisible = Boolean(bar && track && bar.right > track.left && bar.left < track.right)
   const selector = barVisible ? barSelector : '[role="gridcell"]'
   const getElement = () => document.getElementById(id)?.querySelector(selector) ?? null
   const target = getElement()
@@ -184,6 +191,7 @@ export function resolveTimelineRowRect(
     const rect = target.getBoundingClientRect()
     return {
       getElement,
+      getClipBounds: () => getClipBounds(barVisible),
       x: rect.left,
       y: rect.top,
       width: rect.width,

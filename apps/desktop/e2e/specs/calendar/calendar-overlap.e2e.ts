@@ -173,21 +173,29 @@ test.describe('Calendar overlapping events layout', () => {
     await expect(editor).toBeHidden()
   })
 
-  test('opens a timeline row from its sticky label when the bar is offscreen', async ({ page }) => {
+  test('hides a covered timeline bar editor but still opens the sticky label', async ({ page }) => {
     const title = await createAllDayEvent(page)
     await openCalendarView(page, 'Timeline')
     const row = page.getByRole('row', { name: new RegExp(title) }).first()
     const bar = row.getByTestId('timeline-event-bar')
     await expect(bar).toBeVisible()
-    await bar.evaluate((el: HTMLElement) => {
-      const scroller = el.closest('[data-calendar-scroll]')
-      if (!scroller) throw new Error('missing timeline scroller')
-      scroller.scrollBy(
-        el.getBoundingClientRect().left - scroller.getBoundingClientRect().right - 50,
-        0
-      )
-    })
-    await row.getByRole('gridcell').first().dblclick()
+    const label = row.getByRole('gridcell').first()
+    const labelBox = await label.boundingBox()
+    if (!labelBox) throw new Error('missing sticky label')
+    const moveBar = (left: number) =>
+      bar.evaluate((el: HTMLElement, x: number) => {
+        const scroller = el.closest('[data-calendar-scroll]')
+        if (!scroller) throw new Error('missing timeline scroller')
+        scroller.scrollBy(el.getBoundingClientRect().left - x, 0)
+      }, left)
+    await moveBar(labelBox.x + labelBox.width + 160)
+    await bar.dblclick()
+    const editor = page.getByTestId('event-edit-popover')
+    await expect(editor).toBeVisible()
+    await moveBar(labelBox.x + labelBox.width / 2)
+    await expect(editor).toBeHidden()
+    await page.keyboard.press('Escape')
+    await label.dblclick()
     await expect(page.getByTestId('event-edit-popover')).toBeVisible()
   })
 

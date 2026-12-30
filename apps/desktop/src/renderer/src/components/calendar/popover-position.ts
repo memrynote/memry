@@ -98,9 +98,11 @@ function visibleCell(anchor: AnchorRect): AnchorRect | null {
   const cell = anchor.getElement()
   if (!cell?.isConnected) return null
   const rect = cell.getBoundingClientRect()
-  const bounds = cell
-    .closest('[data-calendar-clip], [data-calendar-scroll], [data-testid="calendar-view"]')
-    ?.getBoundingClientRect()
+  const bounds =
+    anchor.getClipBounds?.() ??
+    cell
+      .closest('[data-calendar-clip], [data-calendar-scroll], [data-testid="calendar-view"]')
+      ?.getBoundingClientRect()
   const x = Math.max(0, bounds?.left ?? 0, rect.left)
   const y = Math.max(0, bounds?.top ?? 0, rect.top)
   const width = Math.min(window.innerWidth, bounds?.right ?? Infinity, rect.right) - x
