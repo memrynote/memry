@@ -55,6 +55,12 @@ export const noteGuideMeta = {
       'Import a Notion HTML export ZIP on desktop, then find the pages, links, and attachments in your MemryNote vault.',
     path: '/features/import-from-notion'
   },
+  importFromBear: {
+    title: 'Import from Bear — memrynote desktop guide',
+    description:
+      'Import a Bear notes archive on desktop and check the imported notes, tags, attachments, and links.',
+    path: '/features/import-from-bear'
+  },
   createNote: {
     title: 'Create a note — memrynote desktop guide',
     description:
