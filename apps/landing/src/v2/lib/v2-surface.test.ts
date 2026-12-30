@@ -39,7 +39,7 @@ describe('v2 surface bootstrap and prerender CSS wiring', () => {
     const indexHtml = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8')
     const v2Css = readFileSync(new URL('../v2.css', import.meta.url), 'utf8')
 
-    const bootstrap = indexHtml.match(/<script>([\s\S]*?)<\/script>/)?.[1]
+    const bootstrap = indexHtml.split('<script>')[1]?.split('</script>')[0]
     assert.ok(bootstrap)
     const initialTheme = indexHtml.match(/<html [^>]*data-v2-theme="([^"]+)"/)?.[1]
     for (const [saved, expected] of [

@@ -428,9 +428,15 @@ export function V2AllFeaturesDirectory() {
                                 {feature.guide ? (
                                   <Link
                                     to={feature.guide}
-                                    className="underline decoration-[var(--v2-accent)] underline-offset-4 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-4"
+                                    className="underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-4"
                                   >
-                                    {feature.title} <span aria-hidden="true">→</span>
+                                    {feature.title}{' '}
+                                    <span
+                                      aria-hidden="true"
+                                      className="inline-block text-[var(--v2-ink-soft)] rtl:rotate-180"
+                                    >
+                                      →
+                                    </span>
                                   </Link>
                                 ) : (
                                   feature.title

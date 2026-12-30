@@ -396,7 +396,7 @@ export const OUTLINER_PRIVACY_ENHANCEMENTS: Record<
       {
         title: 'Auditable libsodium cryptography.',
         description:
-          'Argon2id key derivation, XChaCha20-Poly1305 encryption, and per-device Ed25519 signatures — published openly under AGPL-3.0.',
+          'memrynote encrypts with XChaCha20-Poly1305, derives keys with Argon2id, and signs updates with per-device Ed25519 keys. The code is open under AGPL-3.0.',
         visual: {
           kind: 'cipher-sync',
           leftDevice: 'MacBook',
