@@ -35,9 +35,21 @@ describe('buildLaunch', () => {
     })
     assert.equal(env.MEMRY_ENV, 'staging')
     assert.equal(env.MEMRY_DEVICE, 'dev')
-    assert.deepEqual(args, ['exec', 'tauri', 'dev'])
+    assert.equal(args.includes('--features'), false)
     assert.equal(control, null)
     assert.equal(env.MEMRY_E2E, undefined)
+  })
+
+  it('passes a calendar version to staging sync only, including debug launches', () => {
+    for (const debug of [false, true]) {
+      const { args } = buildLaunch({ ...base, debug, env: {}, fileEnv: {} })
+      const configs = args.filter((_, index) => args[index - 1] === '--config')
+      const overlay = configs.find((config) => config.startsWith('{'))
+      assert.ok(overlay, 'staging must override the default 0.0.0 version')
+      assert.match(JSON.parse(overlay).version, /^20\d{2}\.\d{3,4}\.\d+$/)
+    }
+    const { args } = buildLaunch({ ...base, mode: 'development', env: {}, fileEnv: {} })
+    assert.deepEqual(args, ['exec', 'tauri', 'dev'])
   })
 
   it('debug adds the e2e build, the port and a control file with a persistent profile', () => {

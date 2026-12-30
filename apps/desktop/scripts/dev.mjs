@@ -14,6 +14,8 @@ import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import { buildDateReleaseVersion } from '../../../scripts/release-utils.mjs'
+
 const APP_DIR = resolve(fileURLToPath(new URL('..', import.meta.url)))
 export const DEBUG_PORT = 9333
 const E2E_ARGS = ['--features', 'e2e', '--config', 'src-tauri/tauri.e2e.conf.json']
@@ -70,6 +72,10 @@ export function buildLaunch({ mode, debug, env, fileEnv, home }) {
       syncServerUrl: null,
       extraEnv: {}
     }
+  }
+  // The sync server rejects Tauri's unstamped 0.0.0 on the realtime socket.
+  if (mode === 'staging') {
+    args.push('--config', JSON.stringify({ version: buildDateReleaseVersion().appVersion }))
   }
   return { env: childEnv, args, control }
 }
