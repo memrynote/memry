@@ -1,0 +1,89 @@
+.bear-guide-figure {
+  margin-block: 24px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.bear-guide-scene {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  background: var(--v2-tile);
+  border: 1px solid var(--v2-rule);
+  border-radius: 12px;
+}
+
+.bear-guide-bar,
+.bear-guide-tree,
+.bear-guide-export {
+  background: var(--v2-paper-sunk);
+  padding: 12px 16px;
+}
+
+.bear-guide-bar,
+.bear-guide-export dt {
+  font-weight: 650;
+}
+
+.bear-guide-dialog,
+.bear-guide-note {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+}
+
+.bear-guide-dialog > strong,
+.bear-guide-note > strong {
+  font-size: 1.25rem;
+}
+
+.bear-guide-controls,
+.bear-guide-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.bear-guide-controls span:first-child,
+.bear-guide-controls span:last-child,
+.bear-guide-tags span {
+  border-radius: 4px;
+  padding: 4px 8px;
+  background: var(--v2-paper-sunk);
+}
+
+.bear-guide-controls span:last-child {
+  color: var(--v2-sheet);
+  background: var(--v2-ink);
+}
+
+.bear-guide-export dd {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  margin-block-start: 4px;
+}
+
+.bear-guide-tree li + li {
+  margin-block-start: 4px;
+}
+
+.bear-guide-proof {
+  border-inline-start: 6px solid #9b3027;
+  background: #f4ddd4;
+  color: #50251e;
+  padding: 8px 12px;
+}
+
+.bear-guide-figure figcaption {
+  margin-block-start: 8px;
+  color: var(--v2-ink-soft);
+}
+
+@media (min-width: 640px) {
+  .bear-guide-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+}

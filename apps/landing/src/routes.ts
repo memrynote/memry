@@ -139,6 +139,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/import-from-bear',
+    Component: lazyPage(() => import('@/pages/ImportFromBear'), 'ImportFromBearPage')
+  },
+  {
     path: '/features/create-a-note',
     Component: lazyPage(() => import('@/pages/CreateNote'), 'CreateNotePage')
   },
