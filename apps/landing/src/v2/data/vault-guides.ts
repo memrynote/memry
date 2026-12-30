@@ -25,6 +25,15 @@ export const CHOOSE_VAULTS_TO_DOWNLOAD_GUIDE = {
   guide: '/features/choose-which-vaults-to-download-on-a-new-device'
 } satisfies AllFeatureItem
 
+export const IMPORT_FROM_HTML_GUIDE = {
+  id: 'import-from-html',
+  title: 'Import from HTML',
+  description:
+    'Turn local HTML pages into notes with copied images and links between imported pages.',
+  pillar: 'privacy',
+  guide: '/features/import-from-html'
+} satisfies AllFeatureItem
+
 export const IMPORT_FROM_MARKDOWN_GUIDE = {
   id: 'import-from-markdown',
   title: 'Import from Markdown',
