@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+import { createSqliteD1 } from '../__tests__/d1-sqlite'
 import { AppError, ErrorCodes } from '../lib/errors'
 
 vi.mock('../services/blob', () => ({
@@ -361,6 +362,41 @@ describe('blob routes', () => {
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
       ErrorCodes.STORAGE_FILE_TOO_LARGE
     )
+  })
+
+  it('removes an in-flight chunk when reset finishes before the storage write returns', async () => {
+    const harness = createSqliteD1()
+    try {
+      harness.raw.exec(`
+        INSERT INTO users (id, email, auth_method, created_at, updated_at)
+          VALUES ('user-1', 'reset@example.com', 'email', 1, 1);
+        INSERT INTO upload_sessions (id, user_id, vault_id, attachment_id, filename, total_size, chunk_count, encrypted_size, expires_at, created_at)
+          VALUES ('session-1', 'user-1', 'vault-1', 'file', 'test', 10, 2, 90, 4102444800, 1)
+      `)
+      const write = vi.mocked(putBlob).getMockImplementation()!
+      vi.mocked(putBlob).mockImplementationOnce(async (...args) => {
+        harness.raw.exec('DELETE FROM upload_sessions; UPDATE users SET sync_reset_at = 2')
+        return write(...args)
+      })
+      const response = await app.request(
+        '/attachments/upload/session-1/chunk/0',
+        {
+          method: 'PUT',
+          body: 'chunk-data'
+        },
+        { ...env, DB: harness.db }
+      )
+      expect(response.status).toBe(404)
+      expect(putBlob).toHaveBeenCalledOnce()
+      expect(deleteBlob).toHaveBeenCalledWith(
+        env.STORAGE,
+        vi.mocked(putBlob).mock.calls[0][1],
+        'user-1'
+      )
+      expect(harness.raw.prepare('SELECT hash FROM blob_chunks').all()).toEqual([])
+    } finally {
+      harness.close()
+    }
   })
 
   it('stores a chunk with a single upsert and no dedup lookup', async () => {

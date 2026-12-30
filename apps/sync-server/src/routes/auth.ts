@@ -588,6 +588,13 @@ async function accountKeyMaterial(c: Context<AppContext>) {
     .bind(userId)
     .first<{ request_id: string }>()
 
+  if (pending && c.req.header('X-Memry-Reset-Aware') !== '1') {
+    throw new AppError(
+      ErrorCodes.CLIENT_UPGRADE_REQUIRED,
+      'Update MemryNote to recover access while a cloud reset is pending.',
+      426
+    )
+  }
   return c.json({
     pendingResetId: pending?.request_id,
     kdfSalt: user.kdf_salt,

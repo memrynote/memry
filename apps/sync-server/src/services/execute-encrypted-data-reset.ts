@@ -42,6 +42,7 @@ export async function executeDueReset(env: ResetWorker) {
   // Revocation orders installed iOS clients to erase local vaults. A cloud
   // reset expires the session instead, including all open sync sockets.
   await db.batch([
+    db.prepare('DELETE FROM upload_sessions WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM refresh_tokens WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM devices WHERE user_id = ?').bind(userId)
   ])

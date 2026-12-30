@@ -12,6 +12,7 @@
 use std::path::{Path, PathBuf};
 
 use memry_core::api::crypto::{decrypt_vault_icon, decrypt_vault_name, encrypt_vault_icon};
+use memry_core::api::errors::{ApiError, AuthError};
 use memry_core::protocol::account::{VaultDirectoryRow, VaultSummary};
 use memry_core::seams::secure_store::SecureStoreKey;
 use serde_json::{Map, Value, json};
@@ -84,7 +85,16 @@ impl AccountService {
                 pending[key.as_ref()] = json!(id);
             }
         })?;
-        Ok(Some(self.session.additional_vault_id(&id).await?))
+        match self.session.additional_vault_id(&id).await {
+            Ok(id) => Ok(Some(id)),
+            Err(AuthError::Api {
+                source: ApiError::PaymentRequired { .. } | ApiError::Status { status: 402, .. },
+            }) => {
+                self.finish_vault_creation(target);
+                Ok(None)
+            }
+            Err(error) => Err(error.into()),
+        }
     }
 
     pub fn finish_vault_creation(&self, target: &Path) {

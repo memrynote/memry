@@ -262,7 +262,19 @@ impl AccountService {
         if !keys::account_key_verifier_matches(&verifier, &material.key_verifier) {
             return Err(AccountError::PhraseMismatch);
         }
-        if let Some(request_id) = material.pending_reset_id {
+        // A reset can be scheduled while the phrase is being derived. Never
+        // replace an already observed request with a different cancellation.
+        let current = if material.pending_reset_id.is_some() {
+            material
+        } else if registered.is_some() {
+            self.session.key_material().await?
+        } else {
+            self.session.recovery_info().await.map_err(setup_expired)?
+        };
+        if !keys::account_key_verifier_matches(&verifier, &current.key_verifier) {
+            return Err(AccountError::PhraseMismatch);
+        }
+        if let Some(request_id) = current.pending_reset_id {
             self.session.cancel_cloud_reset(request_id).await?;
         }
         let device_id = match registered {

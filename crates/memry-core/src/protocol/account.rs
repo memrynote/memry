@@ -149,7 +149,11 @@ impl DeviceDirectory {
 /// where a dummy answer makes a wrong email indistinguishable from one.
 pub async fn key_material(http: &HttpClient) -> Result<KeyMaterial, ApiError> {
     let body: Json = http
-        .send_json(ApiRequest::get(KEY_VERIFIER_PATH).auth(Auth::Session))
+        .send_json(
+            ApiRequest::get(KEY_VERIFIER_PATH)
+                .header("X-Memry-Reset-Aware", "1")
+                .auth(Auth::Session),
+        )
         .await?;
     read_key_material(&body).ok_or_else(|| ApiError::MalformedResponse {
         path: KEY_VERIFIER_PATH.to_string(),
@@ -170,7 +174,11 @@ pub async fn key_material(http: &HttpClient) -> Result<KeyMaterial, ApiError> {
 /// the route's `400`, which crosses unchanged.
 pub async fn recovery_info(http: &HttpClient, setup_token: &str) -> Result<KeyMaterial, ApiError> {
     let body: Json = http
-        .send_json(ApiRequest::get(RECOVERY_INFO_PATH).auth(Auth::Bearer(setup_token.to_string())))
+        .send_json(
+            ApiRequest::get(RECOVERY_INFO_PATH)
+                .header("X-Memry-Reset-Aware", "1")
+                .auth(Auth::Bearer(setup_token.to_string())),
+        )
         .await?;
     read_key_material(&body).ok_or_else(|| ApiError::MalformedResponse {
         path: RECOVERY_INFO_PATH.to_string(),

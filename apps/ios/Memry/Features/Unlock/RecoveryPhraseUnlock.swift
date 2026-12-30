@@ -170,7 +170,9 @@ final class RecoveryPhraseViewModel {
             // Nothing has been written, so there is nothing to undo.
             throw RecoveryError.VerifierMismatch
         }
-        if let id = material.pendingResetId {
+        let current = material.pendingResetId == nil ? try await source.accountKeyMaterial() : material
+        guard current.keyVerifier == material.keyVerifier else { throw RecoveryError.VerifierMismatch }
+        if let id = current.pendingResetId {
             try await source.cancelCloudReset(requestId: id)
         }
         // Chapter 01 §1.6: the **master key** is what a client stores, one per

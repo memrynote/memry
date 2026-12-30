@@ -71,5 +71,23 @@ test('after a reset only explicitly created vaults take account slots', async ({
       isOpen: true,
       path: join(dirname(testVaultPath), 'Second')
     })
+  await db
+    .prepare(
+      'UPDATE sync_entitlements SET max_vaults = 2 WHERE user_id = (SELECT id FROM users WHERE email = ?)'
+    )
+    .bind(syncBootstrap.email)
+    .run()
+  const local = await invoke<SelectResponse>(page, 'vault_create', {
+    parentPath: dirname(testVaultPath),
+    name: 'Local only'
+  })
+  expect(local.success).toBe(true)
+  await expect
+    .poll(() => vaultStatus(page))
+    .toMatchObject({
+      isOpen: true,
+      path: join(dirname(testVaultPath), 'Local only')
+    })
+  expect(await remote()).toEqual(ids)
   expect(readFileSync(marker, 'utf8')).toBe('local only')
 })

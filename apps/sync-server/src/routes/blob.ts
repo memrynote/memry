@@ -486,13 +486,21 @@ blob.put('/attachments/upload/:session_id/chunk/:chunk_index', chunkUploadLimit,
   await putBlob(c.env.STORAGE, chunkR2Key, chunkData, userId)
 
   const now = Math.floor(Date.now() / 1000)
-  await c.env.DB.prepare(
-    `INSERT INTO blob_chunks (id, hash, user_id, vault_id, r2_key, size_bytes, ref_count, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, 1, ?)
-     ON CONFLICT (user_id, vault_id, hash) DO UPDATE SET ref_count = ref_count + 1`
-  )
-    .bind(crypto.randomUUID(), chunkHash, userId, vaultId, chunkR2Key, chunkData.byteLength, now)
+  // The body and R2 write can both outlive a reset. Claim the reference only
+  // while its original upload session still exists, in the insert itself.
+  const stored = await c.env.DB.prepare(REGISTER_CHUNK)
+    .bind(
+      crypto.randomUUID(),
+      chunkHash,
+      chunkR2Key,
+      chunkData.byteLength,
+      now,
+      sessionId,
+      userId,
+      vaultId
+    )
     .run()
+  if (!stored.meta.changes) await rejectClosedUpload(c.env, userId, vaultId, chunkR2Key)
 
   // Append atomically in one statement. Clients upload up to MAX_CONCURRENT_CHUNKS
   // chunks in parallel, so a read-modify-write of the whole array here loses
@@ -630,11 +638,12 @@ blob.post('/attachments/upload/:session_id/complete', chunkUploadLimit, async (c
   // registration, so anything genuinely in use is skipped.
   await reclaimUnusedPresignedChunks(c.env.DB, c.env.STORAGE, session)
 
-  await c.env.DB.prepare(
+  const closed = await c.env.DB.prepare(
     'DELETE FROM upload_sessions WHERE id = ? AND user_id = ? AND vault_id = ?'
   )
     .bind(sessionId, userId, vaultId)
     .run()
+  if (!closed.meta.changes) await rejectClosedUpload(c.env, userId, vaultId, manifestKey)
 
   return c.json({
     attachment_id: session.attachment_id,
@@ -1106,6 +1115,31 @@ function readSessionChunksOrThrow(
   )
 }
 
+const REGISTER_CHUNK = `INSERT INTO blob_chunks (id, hash, user_id, vault_id, r2_key, size_bytes, ref_count, created_at)
+       SELECT ?, ?, user_id, vault_id, ?, ?, 1, ? FROM upload_sessions
+       WHERE id = ? AND user_id = ? AND vault_id = ?
+     ON CONFLICT (user_id, vault_id, hash) DO UPDATE SET ref_count = ref_count + 1`
+
+async function rejectClosedUpload(
+  env: { DB: D1Database; STORAGE: R2Bucket },
+  userId: string,
+  vaultId: string,
+  key: string | null
+): Promise<never> {
+  // Other sessions may still reference the same chunk. Only a reset retires
+  // the entire old namespace, including PUTs already in flight at the sweep.
+  const retired = await env.DB.prepare(
+    `SELECT 1 FROM users WHERE id = ? AND (
+       EXISTS (SELECT 1 FROM encrypted_data_resets WHERE user_id = users.id AND started_at IS NOT NULL AND completed_at IS NULL)
+       OR (sync_reset_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_vaults WHERE user_id = users.id AND vault_id = ?))
+     )`
+  )
+    .bind(userId, vaultId)
+    .first()
+  if (retired && key) await deleteBlob(env.STORAGE, key, userId)
+  throw new AppError(ErrorCodes.UPLOAD_SESSION_NOT_FOUND, 'Upload session not found', 404)
+}
+
 async function getUploadSession(
   db: D1Database,
   sessionId: string,
@@ -1257,11 +1291,16 @@ async function reconcileDirectChunks(
   }
 
   const statements: D1PreparedStatement[] = verified.map(({ entry, key }) =>
-    env.DB.prepare(
-      `INSERT INTO blob_chunks (id, hash, user_id, vault_id, r2_key, size_bytes, ref_count, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, 1, ?)
-       ON CONFLICT (user_id, vault_id, hash) DO UPDATE SET ref_count = ref_count + 1`
-    ).bind(crypto.randomUUID(), entry.h, userId, vaultId, key, entry.b, now)
+    env.DB.prepare(REGISTER_CHUNK).bind(
+      crypto.randomUUID(),
+      entry.h,
+      key,
+      entry.b,
+      now,
+      sessionId,
+      userId,
+      vaultId
+    )
   )
   for (let i = 0; i < verified.length; i += D1_JSON_INSERT_BATCH) {
     const slice = verified.slice(i, i + D1_JSON_INSERT_BATCH)

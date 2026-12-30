@@ -505,6 +505,7 @@ async fn the_same_account_signs_back_in_and_the_agent_store_reopens_with_its_rec
         200,
         json!({ "success": true, "setupToken": setup_token(), "needsSetup": false }),
     );
+    s.script.answer(200, material.clone());
     s.script.answer(200, material);
     s.script.answer(
         200,

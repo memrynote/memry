@@ -5,6 +5,7 @@ import { createSqliteD1, type SqliteD1 } from '../__tests__/d1-sqlite'
 import { errorHandler } from '../lib/errors'
 import { issueTokens, signSetupToken } from '../services/auth'
 import { sendEmail } from '../services/email'
+import { transitionToCompleted } from '../services/linking'
 import type { AppContext } from '../types'
 import { auth } from './auth'
 import { sync } from './sync'
@@ -44,13 +45,14 @@ describe('recovery without the old vault key', () => {
     vi.clearAllMocks()
   })
 
-  function call(path: string, token: string, body?: Record<string, string>) {
+  function call(path: string, token: string, body?: Record<string, string>, resetAware = true) {
     return app.request(
       path.startsWith('/') ? path : '/auth/reset/' + path,
       {
         method: body ? 'POST' : 'GET',
         headers: {
           ...(token ? { Authorization: 'Bearer ' + token } : {}),
+          ...(resetAware ? { 'X-Memry-Reset-Aware': '1' } : {}),
           'X-Memry-Vault-Id': 'old-vault',
           'Content-Type': 'application/json'
         },
@@ -81,6 +83,22 @@ describe('recovery without the old vault key', () => {
     return { challengeId: challenge.challengeId, code }
   }
 
+  it('leaves approval unspent when an old scanner cannot cancel the pending reset', async () => {
+    harness.raw.exec(`
+      INSERT INTO encrypted_data_resets(user_id, request_id, scheduled_at, delete_at)
+        VALUES ('one', 'pending', 1, 4102444800);
+      INSERT INTO linking_sessions(id,user_id,initiator_device_id,ephemeral_public_key,linking_secret_hash,
+        encrypted_master_key,encrypted_key_nonce,key_confirm,status,expires_at,created_at)
+        VALUES ('link','one','d','ephemeral','hash','sealed','nonce','confirm','approved',4102444800,1)
+    `)
+    await expect(transitionToCompleted(harness.db, 'link', false)).rejects.toMatchObject({
+      code: 'CLIENT_UPGRADE_REQUIRED'
+    })
+    await expect(transitionToCompleted(harness.db, 'link', true)).resolves.toMatchObject({
+      encryptedMasterKey: 'sealed'
+    })
+  })
+
   it('requires sign-in, typed consent and a reset code, and lets an existing device cancel', async () => {
     expect((await call('request', '', {})).status).toBe(401)
     const challenge = await request()
@@ -94,6 +112,9 @@ describe('recovery without the old vault key', () => {
       ['/auth/recovery-info', setup],
       ['/auth/key-verifier', device]
     ] as const) {
+      const legacy = await call(path, token, undefined, false)
+      expect(legacy.status).toBe(426)
+      expect(await legacy.json()).toMatchObject({ error: { code: 'CLIENT_UPGRADE_REQUIRED' } })
       expect(await (await call(path, token)).json()).toMatchObject({
         pendingResetId: result.requestId
       })
@@ -103,6 +124,7 @@ describe('recovery without the old vault key', () => {
     expect(vi.mocked(sendEmail).mock.lastCall?.[1]).toBe(
       'Your MemryNote cloud data reset was canceled'
     )
+    expect((await call('/auth/recovery-info', setup, undefined, false)).status).toBe(200)
     expect(await (await call('/auth/recovery-info', setup)).json()).not.toHaveProperty(
       'pendingResetId'
     )

@@ -77,6 +77,8 @@ delete local files, cancel your subscription or change your billing history.
 
 Until the deadline shown in the app, choose **Cancel reset** to keep your cloud data. Successfully
 recovering with your phrase or linking another device during this window also cancels the reset.
+If you use an older version, update it before you recover or link. Updating alone does not
+cancel the reset.
 
 After the deadline, your devices disconnect. Wait for deletion to finish, then sign in again,
 save your new recovery phrase and choose **Create new vault**. Update the app if you don't see

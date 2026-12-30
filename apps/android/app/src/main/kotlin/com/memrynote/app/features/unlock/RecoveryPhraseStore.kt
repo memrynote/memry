@@ -110,10 +110,11 @@ class RecoveryPhraseStore(
                     val local = crypto.verifier(derived)
                     crypto.matches(local, material.keyVerifier)
                 }
-            if (!matches) {
+            val current = if (matches && material.pendingResetId == null) source.accountKeyMaterial() else material
+            if (!matches || current.keyVerifier != material.keyVerifier) {
                 throw RecoveryException.VerifierMismatch()
             }
-            material.pendingResetId?.let { source.cancelCloudReset(it) }
+            current.pendingResetId?.let { source.cancelCloudReset(it) }
             withContext(ioDispatcher) {
                 secureStore.set(SecureStoreKey.MASTER_KEY, derived)
             }

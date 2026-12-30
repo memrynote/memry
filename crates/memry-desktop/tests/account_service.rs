@@ -605,6 +605,7 @@ async fn a_verifier_cache_the_config_refuses_keeps_the_master_key() {
     let f = fixture(Keychain::default());
     f.verify(json!({ "needsSetup": false })).await.unwrap();
     let (phrase, material) = account_phrase();
+    f.script.answer(200, material.clone());
     f.script.answer(200, material);
     f.answer_registration("server-device-1");
     std::fs::write(f._dir.path().join("memry-config.json"), "[]").unwrap();
@@ -808,6 +809,7 @@ async fn a_setup_another_device_finished_first_links_with_the_accounts_phrase() 
 
     let (phrase, material) = account_phrase();
     f.script.answer(200, material.clone());
+    f.script.answer(200, material.clone());
     let device = f.service.link_via_recovery(phrase).await.unwrap();
 
     assert_eq!(device, "server-device-1");
@@ -853,6 +855,7 @@ async fn a_setup_token_that_aged_out_is_renewed_before_the_phrase_is_checked() {
     let (phrase, material) = account_phrase();
     f.script
         .answer(200, json!({ "success": true, "setupToken": setup_token() }));
+    f.script.answer(200, material.clone());
     f.script.answer(200, material);
     f.answer_registration("server-device-1");
 
@@ -864,6 +867,7 @@ async fn a_setup_token_that_aged_out_is_renewed_before_the_phrase_is_checked() {
         &paths[2..],
         [
             "/auth/setup-token/renew",
+            "/auth/recovery-info",
             "/auth/recovery-info",
             "/auth/devices"
         ]
@@ -934,6 +938,7 @@ async fn linking_with_the_accounts_phrase_clears_a_stale_unconfirmed_flag() {
         .unwrap();
     f.verify(json!({ "needsSetup": false })).await.unwrap();
     let (phrase, material) = account_phrase();
+    f.script.answer(200, material.clone());
     f.script.answer(200, material);
     f.answer_registration("server-device-1");
 
@@ -943,6 +948,23 @@ async fn linking_with_the_accounts_phrase_clears_a_stale_unconfirmed_flag() {
     assert!(f.service.info().signed_in);
     assert!(!f.service.info().needs_recovery_confirmation);
     assert_eq!(f.service.sync_facts(), (true, true));
+}
+
+#[tokio::test]
+async fn a_reset_scheduled_during_phrase_derivation_is_canceled_before_registration() {
+    let f = fixture(Keychain::default());
+    f.verify(json!({ "needsSetup": false })).await.unwrap();
+    let (phrase, mut material) = account_phrase();
+    f.script.answer(200, material.clone());
+    material["pendingResetId"] = json!("scheduled-during-recovery");
+    f.script.answer(200, material);
+    f.script.answer(200, json!({ "state": "none" }));
+    f.answer_registration("new-device");
+    f.service.link_via_recovery(phrase).await.unwrap();
+    let requests = f.script.requests();
+    let (_, path, body) = &requests[requests.len() - 2];
+    assert_eq!(path, "/auth/reset/cancel");
+    assert_eq!(body["requestId"], "scheduled-during-recovery");
 }
 
 #[tokio::test]

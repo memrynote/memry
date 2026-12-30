@@ -411,11 +411,12 @@ describe('presigned direct transfers (#1836)', () => {
       expect(upsert?.bindings).toEqual([
         expect.any(String),
         DIRECT_HASH,
-        'user-1',
-        'vault-1',
         `user-1/vaults/vault-1/chunks/${DIRECT_HASH}`,
         5 + CHUNK_CRYPTO_OVERHEAD,
-        expect.any(Number)
+        expect.any(Number),
+        'session-1',
+        'user-1',
+        'vault-1'
       ])
       expect(state.statements.some((s) => s.sql.includes('json_insert'))).toBe(true)
     })

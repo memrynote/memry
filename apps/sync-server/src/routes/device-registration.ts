@@ -83,7 +83,7 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
      WHERE EXISTS (
        SELECT 1 FROM users WHERE id = ? AND (sync_reset_at IS NULL OR sync_reset_at < ?)
      ) AND NOT EXISTS (
-       SELECT 1 FROM encrypted_data_resets WHERE user_id = ? AND started_at IS NOT NULL AND completed_at IS NULL
+       SELECT 1 FROM encrypted_data_resets WHERE user_id = ? AND completed_at IS NULL AND (started_at IS NOT NULL OR ? = 0)
      ) AND (EXISTS (
        SELECT 1 FROM devices WHERE user_id = ? AND auth_public_key = ? AND revoked_at IS NULL
      ) OR (SELECT COUNT(*) FROM devices WHERE user_id = ? AND revoked_at IS NULL) < ?)
@@ -128,6 +128,7 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
       userId,
       c.get('setupIssuedAt') ?? 0,
       userId,
+      c.req.header('X-Memry-Reset-Aware') === '1' ? 1 : 0,
       userId,
       authPublicKey,
       userId,
@@ -137,6 +138,20 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
 
   const device = results[0]
   if (!device) {
+    if (
+      c.req.header('X-Memry-Reset-Aware') !== '1' &&
+      (await c.env.DB.prepare(
+        'SELECT 1 FROM encrypted_data_resets WHERE user_id = ? AND completed_at IS NULL'
+      )
+        .bind(userId)
+        .first())
+    ) {
+      throw new AppError(
+        ErrorCodes.CLIENT_UPGRADE_REQUIRED,
+        'Update MemryNote to recover access while a cloud reset is pending.',
+        426
+      )
+    }
     const reset = await c.env.DB.prepare(
       `SELECT 1 FROM users WHERE id = ? AND (sync_reset_at >= ? OR EXISTS (
          SELECT 1 FROM encrypted_data_resets WHERE user_id = users.id
