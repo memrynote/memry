@@ -9,14 +9,14 @@ import { externalMcpGuideRoute } from '@/lib/external-mcp-guide-route'
 import { linkNewDeviceGuideRoute } from '@/lib/link-new-device-guide-route'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { iphoneActionButtonGuideRoute } from '@/lib/iphone-action-button-guide-route'
-import * as importGuideRoutes from '@/lib/import-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { keyboardShortcutsGuideRoute } from '@/lib/keyboard-shortcuts-guide-route'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
+import { taskImportRoutes } from '@/lib/task-import-routes'
 import { voiceMemoGuideRoutes } from '@/lib/voice-memo-guide-routes'
 import { lensDocumentGuideRoute } from '@/lib/lens-document-guide-route'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
-import { noteFileGuideRoutes } from '@/lib/note-file-guide-routes'
+import * as noteFileRoutes from '@/lib/note-file-guide-routes'
 import { recoverAccessGuideRoute } from '@/lib/recover-access-guide-route'
 import { recoveryPhraseGuideRoute } from '@/lib/recovery-phrase-guide-route'
 import { noteSyncGuideRoute } from '@/lib/note-sync-guide-route'
@@ -143,7 +143,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/import-from-bear',
     Component: lazyPage(() => import('@/pages/ImportFromBear'), 'ImportFromBearPage')
   },
-  importGuideRoutes.csvNotesGuideRoute,
+  noteFileRoutes.csvImportRoute,
   {
     path: '/features/create-a-note',
     Component: lazyPage(() => import('@/pages/CreateNote'), 'CreateNotePage')
@@ -279,7 +279,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/lock-a-note-against-edits',
     Component: lazyPage(() => import('@/pages/LockANoteAgainstEdits'), 'LockANoteAgainstEditsPage')
   },
-  ...noteFileGuideRoutes,
+  ...noteFileRoutes.noteFileGuideRoutes,
   {
     path: '/features/import-from-google-keep',
     Component: lazyPage(() => import('@/pages/ImportFromGoogleKeep'), 'ImportFromGoogleKeepPage')
@@ -333,7 +333,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/import-from-markdown',
     Component: lazyPage(() => import('@/pages/ImportFromMarkdown'), 'ImportFromMarkdownPage')
   },
-  importGuideRoutes.oneNoteImportGuideRoute,
+  noteFileRoutes.oneNoteImportRoute,
   {
     path: '/features/open-an-existing-folder-as-a-vault',
     Component: lazyPage(
@@ -440,7 +440,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   ...inboxFilingGuideRoutes,
-  importGuideRoutes.raindropImportGuideRoute,
+  noteFileRoutes.raindropImportRoute,
   {
     path: '/features/filter-and-search-the-inbox',
     Component: lazyPage(
@@ -506,7 +506,6 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
       'ImportFromAppleJournalPage'
     )
   },
-  importGuideRoutes.todoistImportGuideRoute,
   {
     path: '/features/tasks',
     Component: lazyPage(() => import('@/pages/Tasks'), 'TasksFeaturePage')
@@ -582,6 +581,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/group-and-sort-tasks',
     Component: lazyPage(() => import('@/pages/GroupAndSortTasks'), 'GroupAndSortTasksPage')
   },
+  ...taskImportRoutes,
   {
     path: '/features/set-up-a-recurring-task',
     Component: lazyPage(() => import('@/pages/SetUpARecurringTask'), 'SetUpARecurringTaskPage')

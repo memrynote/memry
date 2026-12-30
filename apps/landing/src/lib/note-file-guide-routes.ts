@@ -1,5 +1,20 @@
 import { lazyPage } from './lazy-page'
 
+export const csvImportRoute = {
+  path: '/features/turn-csv-rows-into-notes',
+  Component: lazyPage(() => import('@/pages/TurnCsvRowsIntoNotes'), 'TurnCsvRowsIntoNotesPage')
+}
+
+export const raindropImportRoute = {
+  path: '/features/import-from-raindrop',
+  Component: lazyPage(() => import('@/pages/ImportFromRaindrop'), 'ImportFromRaindropPage')
+}
+
+export const oneNoteImportRoute = {
+  path: '/features/import-from-onenote',
+  Component: lazyPage(() => import('@/pages/ImportFromOneNote'), 'ImportFromOneNotePage')
+}
+
 export const noteFileGuideRoutes = [
   {
     path: '/features/restore-an-earlier-version-of-a-note',
