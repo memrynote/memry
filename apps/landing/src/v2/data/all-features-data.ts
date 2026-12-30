@@ -659,6 +659,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'inbox'
   },
   inboxFeatures.RECORD_A_VOICE_MEMO_GUIDE,
+  {
+    id: 'recover-access-with-your-recovery-phrase',
+    title: 'Recover access with your recovery phrase',
+    description:
+      'Use your saved 24-word recovery phrase to reopen a synced vault. Vault key rotation is not supported.',
+    pillar: 'privacy',
+    guide: '/features/recover-access-with-your-recovery-phrase'
+  },
   inboxFeatures.REMINDERS_SNOOZE,
   calendarGuides.RESCHEDULE_A_CALENDAR_EVENT_GUIDE,
   taskGuides.REVIEW_A_PROJECT_IN_THE_PROJECT_HUB_GUIDE,
