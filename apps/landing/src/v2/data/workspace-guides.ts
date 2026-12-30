@@ -1,12 +1,5 @@
 import type { AllFeatureItem } from './all-features-data'
 
-export const KEYBOARD_SHORTCUTS_FEATURE = {
-  id: 'keyboard-shortcuts',
-  title: 'Keyboard shortcuts',
-  description: '30+ customizable shortcuts across navigation, capture, triage and formatting.',
-  pillar: 'workspace'
-} satisfies AllFeatureItem
-
 export const MANAGE_AND_PIN_TABS_GUIDE = {
   id: 'split-panes-tabs',
   title: 'Manage and pin tabs',
@@ -29,4 +22,13 @@ export const WORK_IN_SPLIT_PANES_GUIDE = {
   description: 'Keep a reference in view while you edit another note in a resizable desktop pane.',
   pillar: 'workspace',
   guide: '/features/work-in-split-panes'
+} satisfies AllFeatureItem
+
+export const KEYBOARD_SHORTCUTS_FEATURE = {
+  id: 'keyboard-shortcuts',
+  title: 'Keyboard shortcuts',
+  description:
+    'Customize keyboard shortcuts for in-app commands like Toggle Sidebar, separate from system-wide hotkeys.',
+  pillar: 'workspace',
+  guide: '/features/customize-keyboard-shortcuts'
 } satisfies AllFeatureItem
