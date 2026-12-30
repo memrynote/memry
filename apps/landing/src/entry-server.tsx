@@ -131,6 +131,7 @@ import { BreakATaskIntoSubtasksPage } from '@/pages/BreakATaskIntoSubtasks'
 import { BuildAndSaveATaskFilterPage } from '@/pages/BuildAndSaveATaskFilter'
 import { GroupAndSortTasksPage } from '@/pages/GroupAndSortTasks'
 import { ChooseADefaultProjectPage } from '@/pages/ChooseADefaultProject'
+import { ChooseVaultsToDownloadPage } from '@/pages/ChooseVaultsToDownload'
 import { SetUpARecurringTaskPage } from '@/pages/SetUpARecurringTask'
 import { UpdateMultipleTasksAtOncePage } from '@/pages/UpdateMultipleTasksAtOnce'
 import { CustomizeProjectStatusesPage } from '@/pages/CustomizeProjectStatuses'
@@ -138,6 +139,7 @@ import { ReviewAProjectInTheProjectHubPage } from '@/pages/ReviewAProjectInThePr
 import { CalendarFeaturePage } from '@/pages/Calendar'
 import { SyncAVaultAcrossDevicesPage } from '@/pages/SyncAVaultAcrossDevices'
 import { ConnectACaldavAccountPage } from '@/pages/ConnectACaldavAccount'
+import { LinkANewDeviceWithAQRCodePage } from '@/pages/LinkANewDeviceWithAQRCode'
 import { ConnectGoogleCalendarPage } from '@/pages/ConnectGoogleCalendar'
 import { SubscribeToAnIcsCalendarPage } from '@/pages/SubscribeToAnIcsCalendar'
 import { PlanYourDayInTheDayPanelPage } from '@/pages/PlanYourDayInTheDayPanel'
@@ -358,6 +360,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/build-and-save-a-task-filter': () => <BuildAndSaveATaskFilterPage />,
   '/features/group-and-sort-tasks': () => <GroupAndSortTasksPage />,
   '/features/choose-a-default-project': () => <ChooseADefaultProjectPage />,
+  '/features/choose-which-vaults-to-download-on-a-new-device': () => <ChooseVaultsToDownloadPage />,
   '/features/set-up-a-recurring-task': () => <SetUpARecurringTaskPage />,
   '/features/update-multiple-tasks-at-once': () => <UpdateMultipleTasksAtOncePage />,
   '/features/customize-project-statuses': () => <CustomizeProjectStatusesPage />,
@@ -365,6 +368,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/calendar': () => <CalendarFeaturePage />,
   '/features/connect-a-caldav-account': () => <ConnectACaldavAccountPage />,
   '/features/sync-a-vault-across-devices': () => <SyncAVaultAcrossDevicesPage />,
+  '/features/link-a-new-device-with-a-qr-code': () => <LinkANewDeviceWithAQRCodePage />,
   '/features/connect-google-calendar': () => <ConnectGoogleCalendarPage />,
   '/features/subscribe-to-an-ics-calendar': () => <SubscribeToAnIcsCalendarPage />,
   '/features/plan-your-day-in-the-day-panel': () => <PlanYourDayInTheDayPanelPage />,
