@@ -19,6 +19,7 @@ import { noteFileGuideRoutes } from '@/lib/note-file-guide-routes'
 import { recoverAccessGuideRoute } from '@/lib/recover-access-guide-route'
 import { recoveryPhraseGuideRoute } from '@/lib/recovery-phrase-guide-route'
 import { noteSyncGuideRoute } from '@/lib/note-sync-guide-route'
+import { obsidianCheckboxGuideRoute } from '@/lib/obsidian-checkbox-guide-route'
 import { searchGuideRoutes } from '@/lib/search-guide-routes'
 import { agentFeatureRoutes } from '@/lib/agent-feature-routes'
 import { workspaceGuideRoutes } from '@/lib/workspace-guide-routes'
@@ -138,13 +139,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
       'ChartAPropertyOverTimePage'
     )
   },
-  {
-    path: '/features/convert-obsidian-checkboxes-to-tasks',
-    Component: lazyPage(
-      () => import('@/pages/ConvertObsidianCheckboxesToTasks'),
-      'ConvertObsidianCheckboxesToTasksPage'
-    )
-  },
+  obsidianCheckboxGuideRoute,
   {
     path: '/features/import-from-bear',
     Component: lazyPage(() => import('@/pages/ImportFromBear'), 'ImportFromBearPage')
@@ -502,6 +497,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   ...journalGuideRoutes,
+  {
+    path: '/features/import-from-apple-journal',
+    Component: lazyPage(
+      () => import('@/pages/ImportFromAppleJournal'),
+      'ImportFromAppleJournalPage'
+    )
+  },
   {
     path: '/features/tasks',
     Component: lazyPage(() => import('@/pages/Tasks'), 'TasksFeaturePage')

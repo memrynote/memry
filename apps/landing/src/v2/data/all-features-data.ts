@@ -1,8 +1,4 @@
-import {
-  IMPORT_FROM_APPLE_NOTES_GUIDE,
-  IMPORT_FROM_BEAR_GUIDE,
-  IMPORTERS_FEATURE
-} from './import-guides'
+import * as importGuides from './import-guides'
 import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { IMPORT_FROM_EVERNOTE_GUIDE } from './evernote-import-guide'
@@ -281,7 +277,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   calendarGuides.CONNECT_A_CALDAV_ACCOUNT_GUIDE,
   searchGuides.CONNECT_A_CLOUD_AI_PROVIDER_GUIDE,
-  ...taskGuides.withObsidianCheckboxGuide(canvasGuides.CONNECT_CARDS_ON_A_CANVAS_GUIDE),
+  canvasGuides.CONNECT_CARDS_ON_A_CANVAS_GUIDE,
+  taskGuides.CONVERT_OBSIDIAN_CHECKBOXES_TO_TASKS_GUIDE,
   calendarGuides.CREATE_A_CALENDAR_EVENT_GUIDE,
   {
     id: 'create-a-note',
@@ -452,15 +449,16 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // I
-  IMPORT_FROM_APPLE_NOTES_GUIDE,
-  IMPORT_FROM_BEAR_GUIDE,
+  importGuides.IMPORT_FROM_APPLE_JOURNAL_GUIDE,
+  importGuides.IMPORT_FROM_APPLE_NOTES_GUIDE,
+  importGuides.IMPORT_FROM_BEAR_GUIDE,
   IMPORT_FROM_EVERNOTE_GUIDE,
   GOOGLE_KEEP_IMPORT_GUIDE,
   vaultGuides.IMPORT_FROM_HTML_GUIDE,
   vaultGuides.IMPORT_FROM_MARKDOWN_GUIDE,
   IMPORT_FROM_NOTEPLAN_GUIDE,
   IMPORT_FROM_ROAM_RESEARCH_GUIDE,
-  IMPORTERS_FEATURE,
+  importGuides.IMPORTERS_FEATURE,
   inboxFeatures.INBOX_TRIAGE,
   {
     id: 'inline-ai-menu',
