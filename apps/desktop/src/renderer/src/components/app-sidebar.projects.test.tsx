@@ -161,6 +161,7 @@ vi.mock('@/contexts/settings-modal-context', () => ({
 }))
 
 vi.mock('@/services/notes-service', () => ({
+  onNoteCreated: () => vi.fn(),
   notesService: { create: vi.fn(), importFiles: vi.fn() }
 }))
 
