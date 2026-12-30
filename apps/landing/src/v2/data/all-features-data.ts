@@ -9,6 +9,7 @@ import { IMPORT_FROM_EVERNOTE_GUIDE } from './evernote-import-guide'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import { GOOGLE_KEEP_IMPORT_GUIDE } from './import-features'
 import { IMPORT_FROM_NOTEPLAN_GUIDE } from './import-from-noteplan-guide'
+import { IMPORT_FROM_ROAM_RESEARCH_GUIDE } from './import-from-roam-research-guide'
 import { CAPTURE_EDITABLE_TEXT_WITH_LENS_GUIDE } from './lens-guides'
 import * as searchGuides from './search-guides'
 import * as vaultGuides from './vault-guides'
@@ -280,8 +281,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   calendarGuides.CONNECT_A_CALDAV_ACCOUNT_GUIDE,
   searchGuides.CONNECT_A_CLOUD_AI_PROVIDER_GUIDE,
-  canvasGuides.CONNECT_CARDS_ON_A_CANVAS_GUIDE,
-  taskGuides.CONVERT_OBSIDIAN_CHECKBOXES_TO_TASKS_GUIDE,
+  ...taskGuides.withObsidianCheckboxGuide(canvasGuides.CONNECT_CARDS_ON_A_CANVAS_GUIDE),
   calendarGuides.CREATE_A_CALENDAR_EVENT_GUIDE,
   {
     id: 'create-a-note',
@@ -459,6 +459,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   vaultGuides.IMPORT_FROM_HTML_GUIDE,
   vaultGuides.IMPORT_FROM_MARKDOWN_GUIDE,
   IMPORT_FROM_NOTEPLAN_GUIDE,
+  IMPORT_FROM_ROAM_RESEARCH_GUIDE,
   IMPORTERS_FEATURE,
   inboxFeatures.INBOX_TRIAGE,
   {
