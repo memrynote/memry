@@ -13,6 +13,7 @@ import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { keyboardShortcutsGuideRoute } from '@/lib/keyboard-shortcuts-guide-route'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
 import { voiceMemoGuideRoutes } from '@/lib/voice-memo-guide-routes'
+import { lensDocumentGuideRoute } from '@/lib/lens-document-guide-route'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
 import { noteFileGuideRoutes } from '@/lib/note-file-guide-routes'
 import { recoverAccessGuideRoute } from '@/lib/recover-access-guide-route'
@@ -480,6 +481,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   noteReminderGuideRoute,
   noteSyncGuideRoute,
   cloudAiProviderGuideRoute,
+  lensDocumentGuideRoute,
   {
     path: '/features/set-a-start-date-for-a-task',
     Component: lazyPage(() => import('@/pages/SetAStartDateForATask'), 'SetAStartDateForATaskPage')
