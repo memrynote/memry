@@ -1,5 +1,6 @@
 import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
+import { IMPORT_FROM_EVERNOTE_GUIDE } from './evernote-import-guide'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import { GOOGLE_KEEP_IMPORT_GUIDE, IMPORTERS_FEATURE } from './import-features'
 import { IMPORT_FROM_NOTEPLAN_GUIDE } from './import-from-noteplan-guide'
@@ -445,6 +446,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // I
+  IMPORT_FROM_EVERNOTE_GUIDE,
   GOOGLE_KEEP_IMPORT_GUIDE,
   vaultGuides.IMPORT_FROM_HTML_GUIDE,
   vaultGuides.IMPORT_FROM_MARKDOWN_GUIDE,
