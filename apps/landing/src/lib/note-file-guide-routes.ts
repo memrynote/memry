@@ -5,6 +5,11 @@ export const csvImportRoute = {
   Component: lazyPage(() => import('@/pages/TurnCsvRowsIntoNotes'), 'TurnCsvRowsIntoNotesPage')
 }
 
+export const raindropImportRoute = {
+  path: '/features/import-from-raindrop',
+  Component: lazyPage(() => import('@/pages/ImportFromRaindrop'), 'ImportFromRaindropPage')
+}
+
 export const noteFileGuideRoutes = [
   {
     path: '/features/restore-an-earlier-version-of-a-note',
