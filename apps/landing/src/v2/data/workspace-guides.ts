@@ -8,6 +8,14 @@ export const MANAGE_AND_PIN_TABS_GUIDE = {
   guide: '/features/manage-and-pin-tabs'
 } satisfies AllFeatureItem
 
+export const NAVIGATE_WITH_KEYBOARD_HINTS_GUIDE = {
+  id: 'navigate-with-keyboard-hints',
+  title: 'Navigate with keyboard hints',
+  description: 'Show letter badges on desktop controls and type a code to switch tabs.',
+  pillar: 'workspace',
+  guide: '/features/navigate-with-keyboard-hints'
+} satisfies AllFeatureItem
+
 export const WORK_IN_SPLIT_PANES_GUIDE = {
   id: 'work-in-split-panes',
   title: 'Work in split panes',
