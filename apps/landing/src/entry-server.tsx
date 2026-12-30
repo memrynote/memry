@@ -85,6 +85,7 @@ import { RunACustomPromptOnSelectedTextPage } from '@/pages/RunACustomPromptOnSe
 import { OrganizeNotesWithTagsPage } from '@/pages/OrganizeNotesWithTags'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
+import { SetUpAnIphoneActionButtonShortcutPage } from '@/pages/SetUpAnIphoneActionButtonShortcut'
 import { ArchiveACapturePage } from '@/pages/ArchiveACapture'
 import { CaptureEditableTextWithLensPage } from '@/pages/CaptureEditableTextWithLens'
 import { CaptureIdeaInInboxPage } from '@/pages/CaptureIdeaInInbox'
@@ -314,6 +315,9 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/run-a-custom-prompt-on-selected-text': () => <RunACustomPromptOnSelectedTextPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
+  '/features/set-up-an-iphone-action-button-shortcut': () => (
+    <SetUpAnIphoneActionButtonShortcutPage />
+  ),
   '/features/archive-a-capture': () => <ArchiveACapturePage />,
   '/features/capture-an-idea-in-the-inbox': () => <CaptureIdeaInInboxPage />,
   '/features/capture-editable-text-with-lens': () => <CaptureEditableTextWithLensPage />,
