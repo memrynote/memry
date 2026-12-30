@@ -8,8 +8,6 @@ import { V2Footer } from '@/v2/components/V2Footer'
 import { V2Nav } from '@/v2/components/V2Nav'
 import { useV2Theme } from '@/v2/lib/use-v2-theme'
 
-import './import-tasks-from-ticktick.css'
-
 const sections = [
   {
     id: 'get-a-ticktick-backup',

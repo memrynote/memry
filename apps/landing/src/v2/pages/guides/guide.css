@@ -9,6 +9,10 @@
 @import './search-by-meaning-illustration.css';
 @import './agent-chat-illustration.css';
 @import './terminal-agent-illustration.css';
+@import './external-mcp-illustration.css';
+@import './ollama-illustration.css';
+@import './cloud-ai-provider-illustration.css';
+@import '../../../pages/import-tasks-from-ticktick.css';
 
 .v2-guide {
   display: grid;
