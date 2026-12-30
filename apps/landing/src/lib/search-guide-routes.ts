@@ -1,4 +1,5 @@
 import { lazyPage } from './lazy-page'
+import { searchGuideMeta } from './search-guide-meta'
 
 export const searchGuideRoutes = [
   {
@@ -27,6 +28,21 @@ export const searchGuideRoutes = [
     Component: lazyPage(
       () => import('@/pages/DownloadAdditionalOcrLanguages'),
       'DownloadAdditionalOcrLanguagesPage'
+    )
+  },
+  {
+    path: '/features/search-by-meaning',
+    Component: lazyPage(() => import('@/pages/SearchByMeaning'), 'SearchByMeaningPage')
+  },
+  {
+    path: searchGuideMeta.discoverRelatedNotes.path,
+    Component: lazyPage(() => import('@/pages/DiscoverRelatedNotes'), 'DiscoverRelatedNotesPage')
+  },
+  {
+    path: '/features/use-an-agent-from-your-terminal',
+    Component: lazyPage(
+      () => import('@/pages/UseAnAgentFromYourTerminal'),
+      'UseAnAgentFromYourTerminalPage'
     )
   }
 ]

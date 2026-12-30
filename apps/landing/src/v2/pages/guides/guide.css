@@ -6,6 +6,12 @@
 @import './caldav-account-illustration.css';
 @import './arrange-cards-illustration.css';
 @import './file-search-illustration.css';
+@import './search-by-meaning-illustration.css';
+@import './agent-chat-illustration.css';
+@import './terminal-agent-illustration.css';
+@import './external-mcp-illustration.css';
+@import './ollama-illustration.css';
+@import './cloud-ai-provider-illustration.css';
 @import './encryption-illustrations.css';
 
 .v2-guide {
