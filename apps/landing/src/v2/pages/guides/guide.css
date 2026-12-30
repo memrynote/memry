@@ -16,6 +16,8 @@
 @import './selected-text-ai-illustration.css';
 @import './custom-prompt-illustration.css';
 @import './voice-transcription-illustration.css';
+@import './split-panes-illustration.css';
+@import './keyboard-shortcuts-illustration.css';
 
 .v2-guide {
   display: grid;
@@ -51,6 +53,12 @@
   font-weight: 600;
   line-height: 1.05;
   letter-spacing: -0.05em;
+}
+
+@media (max-width: 460px) {
+  .keyboard-shortcuts-guide h1 {
+    font-size: clamp(30px, 9.2vw, 42px);
+  }
 }
 
 .v2-guide header p {
