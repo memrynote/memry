@@ -3,7 +3,7 @@ import { deleteBlobs, generateCrdtSnapshotKey, putBlob } from './blob'
 import { reserveCursors, type CursorReservation } from './cursor'
 import { markPackKindDirty } from './pack-dirty'
 import { adjustStorageUsed, reserveStorage } from './quota'
-import { D1_MAX_BIND_PARAMS, NOTE_MAX_SEQUENCE_SQL, refundReservation } from './crdt-shared'
+import { D1_MAX_BIND_PARAMS, refundReservation, retireUpdates } from './crdt-shared'
 import { DEAD } from './document-body-purge'
 import type { ClientIdentity } from '../lib/client-identity'
 import { AppError, ErrorCodes } from '../lib/errors'
@@ -258,9 +258,8 @@ const writeSnapshots = async (
     return new Map(reread.flatMap((r) => r.results ?? []).map((row) => [row.note_id, row]))
   }
 
-  // Stage 1: metadata. Each note's max_seq uses three scalar MAX() seeks
-  // inside the same batch so SQLite reads one leaf entry per table instead of
-  // scanning every stored update for the note.
+  // Stage 1: the stored snapshot and purge floor are the only existing
+  // baselines. The live log maximum says nothing about what a writer merged.
   const existingChunks = chunk(noteIds, D1_MAX_BIND_PARAMS - 2)
   const metaResults = await db.batch([
     ...existingChunks.map((ids) =>
@@ -271,10 +270,13 @@ const writeSnapshots = async (
         )
         .bind(userId, vaultId, ...ids)
     ),
-    ...noteIds.map((noteId) =>
+    ...existingChunks.map((ids) =>
       db
-        .prepare(`SELECT ? AS note_id, ${NOTE_MAX_SEQUENCE_SQL} AS max_seq`)
-        .bind(noteId, userId, vaultId, noteId, userId, vaultId, noteId, userId, vaultId, noteId)
+        .prepare(
+          `SELECT note_id, floor FROM crdt_sequence_floors
+           WHERE user_id = ? AND vault_id = ? AND note_id IN (${ids.map(() => '?').join(', ')})`
+        )
+        .bind(userId, vaultId, ...ids)
     ),
     // The dead documents (`DEAD`, #5367), for the early refusal below.
     ...existingChunks.map((ids) =>
@@ -297,15 +299,16 @@ const writeSnapshots = async (
       existingByNote.set(row.note_id, row)
     }
   }
-  const maxSeqByNote = new Map<string, number>()
-  const deadFrom = existingChunks.length + noteIds.length
+  const floors = new Map<string, number>()
+  const deadFrom = existingChunks.length * 2
   for (const result of metaResults.slice(existingChunks.length, deadFrom)) {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- D1 rows are untyped; the shape is fixed by the SELECT in this function
-    for (const row of (result as D1Result<{ note_id: string; max_seq: number | null }>).results ??
-      []) {
-      maxSeqByNote.set(row.note_id, row.max_seq ?? 0)
+    for (const row of (result as D1Result<{ note_id: string; floor: number }>).results ?? []) {
+      floors.set(row.note_id, row.floor)
     }
   }
+  const baseline = (noteId: string) =>
+    Math.max(existingByNote.get(noteId)?.sequence_num ?? 0, floors.get(noteId) ?? 0)
   const deadNotes = new Set(
     metaResults
       .slice(deadFrom)
@@ -316,7 +319,7 @@ const writeSnapshots = async (
 
   // The covered watermark of every claimed write, one more round trip.
   const claimed = writes.flatMap((entry, index) =>
-    entry.claim ? [{ index, watermark: existingByNote.get(entry.noteId)?.sequence_num ?? 0 }] : []
+    entry.claim ? [{ index, watermark: baseline(entry.noteId) }] : []
   )
   const coveredByIndex = new Map<number, number>()
   if (claimed.length > 0) {
@@ -371,12 +374,9 @@ const writeSnapshots = async (
       snapshotData: entry.snapshotData,
       claim: entry.claim,
       blobKey: generateCrdtSnapshotKey(userId, entry.noteId, vaultId, revision),
-      // Without a claim, client snapshots carry no causal proof that they
-      // contain the server's updates above the prior watermark, so it stays put
-      // once a snapshot exists (§7.6). A claim earns its covered watermark.
-      sequenceNum: entry.claim
-        ? (coveredByIndex.get(index) ?? 0)
-        : (existing?.sequence_num ?? maxSeqByNote.get(entry.noteId) ?? 0),
+      // #8686: even the first snapshot can omit a concurrent edit. Only a
+      // claim honored by the rollout gate can advance the prune watermark.
+      sequenceNum: coveredByIndex.get(index) ?? baseline(entry.noteId),
       // Fresh on EVERY write and never conditional on the bytes: a revision
       // that fails to move when the blob does leaves a client skipping a
       // snapshot it needed, with a stale body forever.
@@ -410,7 +410,7 @@ const writeSnapshots = async (
   const stored = planned.filter((entry) => results[entry.index] === undefined)
 
   // Stage 4: one transactional batch. Per note: previous key, upsert, and for a
-  // claim the SUM and DELETE, all conditioned on the upsert having applied.
+  // claim the SUM, receipt archive and DELETE, all conditioned on the upsert having applied.
   let storageDelta = 0
   const refused: PlannedWrite[] = []
   if (stored.length > 0) {
@@ -480,8 +480,8 @@ const writeSnapshots = async (
             )
             .bind(...binds)
         )
-        slot.prune = statements.length
-        statements.push(db.prepare(`DELETE ${COVERED_PRUNE_SCOPE_SQL}`).bind(...binds))
+        statements.push(...retireUpdates(db, COVERED_PRUNE_SCOPE_SQL, binds))
+        slot.prune = statements.length - 1
       }
       layout.push(slot)
     }

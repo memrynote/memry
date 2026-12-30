@@ -9,7 +9,6 @@ import {
   getBatchUpdates,
   getSnapshot,
   getUpdates,
-  pruneUpdatesBeforeSnapshot,
   storeSnapshot,
   storeSnapshotBatch,
   type SnapshotClaim
@@ -139,16 +138,8 @@ const push = (
     snapshotClaim
   )
 
-/** An unclaimed push and its separate pre-#2299 prune, as the route runs it. */
-const pushUnclaimed = async (
-  noteId: string,
-  body: string,
-  signer = DEVICE_ID
-): Promise<{ sequenceNum: number; revision: string }> => {
-  const stored = await push(noteId, body, undefined, signer)
-  await pruneUpdatesBeforeSnapshot(harness.db, USER_ID, VAULT_ID, noteId)
-  return stored
-}
+const pushUnclaimed = (noteId: string, body: string, signer = DEVICE_ID) =>
+  push(noteId, body, undefined, signer)
 
 /** An R2 bucket whose next `put` waits for `release()`. */
 const gatedBucket = (): { bucket: R2Bucket; blocked: () => boolean; release: () => void } => {
@@ -208,19 +199,19 @@ describe('a claimed push prunes by cursor (#2299)', () => {
     expect(await storedBody('note-1')).toBe('state-through-50')
   })
 
-  it("keeps today's rule without the field: the first snapshot takes the whole log", async () => {
+  it('keeps the whole log pullable after the first unclaimed snapshot (#8686)', async () => {
     insertUpdate('note-1', 1, 48)
     insertUpdate('note-1', 2, 51)
     setCursorSequence(51)
 
     const stored = await pushUnclaimed('note-1', 'state')
 
-    expect(stored.sequenceNum).toBe(2)
-    expect(remainingSequences('note-1')).toEqual([])
+    expect(stored.sequenceNum).toBe(0)
+    expect(remainingSequences('note-1')).toEqual([1, 2])
     expect(snapshotRow('note-1')?.covers_through).toBeNull()
   })
 
-  it("keeps today's rule without the field: a second snapshot keeps the pinned watermark", async () => {
+  it('keeps the watermark pinned across unclaimed replacements', async () => {
     insertUpdate('note-1', 1, 10)
     setCursorSequence(10)
     await pushUnclaimed('note-1', 'first')
@@ -230,8 +221,8 @@ describe('a claimed push prunes by cursor (#2299)', () => {
 
     const stored = await pushUnclaimed('note-1', 'second', PEER_ID)
 
-    expect(stored.sequenceNum).toBe(1)
-    expect(remainingSequences('note-1')).toEqual([2, 3])
+    expect(stored.sequenceNum).toBe(0)
+    expect(remainingSequences('note-1')).toEqual([1, 2, 3])
     expect(await storedBody('note-1')).toBe('second')
   })
 
@@ -661,7 +652,7 @@ describe('storeSnapshotBatch (#2299)', () => {
       {
         noteId: 'note-plain',
         accepted: true,
-        sequenceNum: 1,
+        sequenceNum: 0,
         revision: expect.any(String),
         cursor: 64
       },
@@ -769,7 +760,7 @@ describe('the snapshot routes carry the claim (#2299)', () => {
     }
   }
 
-  const legacyOutcome = { status: 200, sequenceNum: 2, remaining: [], coversThrough: null }
+  const legacyOutcome = { status: 200, sequenceNum: 0, remaining: [1, 2], coversThrough: null }
 
   // #2299 review round 2 (A-2, B-L2): claims stay dormant until old desktops cannot write
   it('treats a claim as an unclaimed push while the env var is unset', async () => {
@@ -810,8 +801,8 @@ describe('the snapshot routes carry the claim (#2299)', () => {
     })
 
     expect(res.status).toBe(200)
-    expect(remainingSequences('note-1')).toEqual([])
-    expect(snapshotRow('note-1')?.covers_through).toBeNull()
+    expect(remainingSequences('note-1')).toEqual([1, 2])
+    expect(snapshotRow('note-1')).toMatchObject({ sequence_num: 0, covers_through: null })
   })
 
   // #2299 review round 2 (A-4, B-L1)

@@ -92,31 +92,39 @@ it('rejects invalid configuration before creating state and does not echo input'
   expect(readdirSync(volume.dir)).toEqual([])
 })
 
-it('rolls back a failed migration before listening and retries forward on the same volume', async () => {
-  const volume = installation()
-  const initial = await start(volume)
-  const original = await identity(initial.send)
-  await initial.stop()
-  const db = new DatabaseSync(volume.file)
-  try {
-    db.exec(`DROP TABLE operator_credentials;
-      ALTER TABLE devices DROP COLUMN registration_id;
-      ALTER TABLE paddle_grants DROP COLUMN last_event_at_us;
-      PRAGMA user_version = 35`)
-  } finally {
-    db.close()
+it.each([
+  [35, '0035_paddle_event_order.sql'],
+  [37, '0036_crdt_update_receipts.sql']
+] as const)(
+  'rolls back a failed migration from v%i before listening and retries forward on the same volume',
+  async (version, migration) => {
+    const volume = installation()
+    const initial = await start(volume)
+    const original = await identity(initial.send)
+    await initial.stop()
+    const db = new DatabaseSync(volume.file)
+    try {
+      db.exec('DROP TABLE crdt_update_receipts; PRAGMA user_version = 37')
+      if (version === 35) {
+        db.exec(`DROP TABLE operator_credentials;
+        ALTER TABLE devices DROP COLUMN registration_id;
+        ALTER TABLE paddle_grants DROP COLUMN last_event_at_us;
+        PRAGMA user_version = 35`)
+      }
+    } finally {
+      db.close()
+    }
+    const file = join(volume.migrations, migration)
+    appendFileSync(file, '\nSELECT * FROM missing_table;')
+    const before = readFileSync(volume.file)
+    expect((await boot(volume)).ready).toBe(false)
+    expect(readFileSync(volume.file).equals(before)).toBe(true)
+    cpSync(join(source, 'migrations', migration), file)
+    const repaired = await start(volume)
+    expect(await identity(repaired.send)).toEqual(original)
+    await repaired.stop()
   }
-  const last = '0035_paddle_event_order.sql'
-  const file = join(volume.migrations, last)
-  appendFileSync(file, '\nSELECT * FROM missing_table;')
-  const before = readFileSync(volume.file)
-  expect((await boot(volume)).ready).toBe(false)
-  expect(readFileSync(volume.file).equals(before)).toBe(true)
-  cpSync(join(source, 'migrations', last), file)
-  const repaired = await start(volume)
-  expect(await identity(repaired.send)).toEqual(original)
-  await repaired.stop()
-})
+)
 
 async function seed(volume: Installation) {
   await using resources = new AsyncDisposableStack()

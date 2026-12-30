@@ -1,20 +1,12 @@
 import type { NoteBodyChange } from '@memry/contracts/sync-api'
 import { getBlob } from './blob'
 import type { FeedSourceBuilder } from './change-feed'
-import { reserveCursors } from './cursor'
-import { markPackKindDirty } from './pack-dirty'
-import { adjustStorageUsed, reserveStorage } from './quota'
+import { storeUpdatesBatch } from './crdt-updates-batch'
 import type { ClientIdentity } from '../lib/client-identity'
 import { safeBase64Encode } from '../lib/encoding'
 import { AppError, ErrorCodes } from '../lib/errors'
 import { createLogger } from '../lib/logger'
-import {
-  coalesceRevision,
-  D1_MAX_BIND_PARAMS,
-  NOTE_MAX_SEQUENCE_SQL,
-  refundReservation,
-  type SnapshotRevisionRow
-} from './crdt-shared'
+import { coalesceRevision, D1_MAX_BIND_PARAMS, type SnapshotRevisionRow } from './crdt-shared'
 
 const logger = createLogger('CrdtService')
 
@@ -78,176 +70,14 @@ export const storeUpdatesWithCursor = async (
   updates: ArrayBuffer[],
   client: ClientIdentity | null = null
 ): Promise<{ sequences: number[]; cursor?: number }> => {
-  if (updates.length === 0) return { sequences: [] }
-
-  const ids = updates.map(() => crypto.randomUUID())
-  const hashes = await Promise.all(
-    updates.map(async (update) =>
-      Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', update)), (byte) =>
-        byte.toString(16).padStart(2, '0')
-      ).join('')
-    )
+  const [{ sequences, cursor }] = await storeUpdatesBatch(
+    db,
+    userId,
+    vaultId,
+    signerDeviceId,
+    [{ noteId, updates }],
+    client
   )
-
-  // Reserve only the bytes this request will really store (#2296): a retry of
-  // bytes the note already holds needs no new storage, so a quota that filled
-  // up since the first attempt must not refuse it. Chunked at the bind ceiling:
-  // user, vault and note ride ahead of the hashes.
-  const distinctHashes = [...new Set(hashes)]
-  const hashChunkSize = D1_MAX_BIND_PARAMS - 3
-  const lookups: D1PreparedStatement[] = []
-  for (let i = 0; i < distinctHashes.length; i += hashChunkSize) {
-    const chunk = distinctHashes.slice(i, i + hashChunkSize)
-    lookups.push(
-      db
-        .prepare(
-          `SELECT update_hash, sequence_num FROM crdt_updates
-           WHERE user_id = ? AND vault_id = ? AND note_id = ? AND update_hash IN (${chunk.map(() => '?').join(', ')})`
-        )
-        .bind(userId, vaultId, noteId, ...chunk)
-    )
-  }
-  const knownSequences = new Map<string, number>()
-  for (const result of await db.batch<{ update_hash: string; sequence_num: number }>(lookups)) {
-    for (const row of result.results ?? []) {
-      knownSequences.set(row.update_hash, row.sequence_num)
-    }
-  }
-
-  // Pure duplicate retry (#2296): every incoming update is already stored for
-  // this note. Answer their existing sequence numbers directly without
-  // reserving storage or server cursors, running INSERT OR IGNORE, or
-  // broadcasting a no-op wake.
-  const cachedSequences: number[] = []
-  let allKnown = true
-  for (const hash of hashes) {
-    const sequence = knownSequences.get(hash)
-    if (sequence === undefined) {
-      allKnown = false
-      break
-    }
-    cachedSequences.push(sequence)
-  }
-  if (allKnown) {
-    return { sequences: cachedSequences }
-  }
-
-  const seenHashes = new Set(knownSequences.keys())
-  let reservedBytes = 0
-  updates.forEach((update, position) => {
-    if (seenHashes.has(hashes[position])) return
-    seenHashes.add(hashes[position])
-    reservedBytes += update.byteLength
-  })
-  if (reservedBytes > 0) {
-    await reserveStorage(db, userId, reservedBytes)
-  }
-
-  const now = Math.floor(Date.now() / 1000)
-  // One INSERT-with-MAX-subselect per update, sent as ONE db.batch: D1 runs the
-  // batch sequentially inside a single transaction, so each statement's scalar
-  // MAX seeks see the row the previous statement inserted (sequence numbers
-  // stay strictly increasing and gapless) while the batch as a whole is atomic
-  // against a concurrent device writing the same note. The feed cursors are
-  // reserved in the same batch (#2295), so no reader can see a cursor above a
-  // row that has not committed.
-  //
-  // Idempotent per note (#2296). Every packed envelope carries a fresh nonce,
-  // so identical bytes are a retried push, never a new edit. INSERT OR IGNORE
-  // on the (note, update_hash) unique index keeps one row, and the SELECT in
-  // the same batch answers the sequence number the stored row has, whichever
-  // request wrote it. An ignored row leaves its reserved cursor unused.
-  const cursors = reserveCursors(db, userId, updates.length)
-  const statements = updates.flatMap((update, position) => [
-    db
-      .prepare(
-        `INSERT OR IGNORE INTO crdt_updates (id, user_id, vault_id, note_id, update_data, sequence_num, signer_device_id, created_at, client_platform, client_version, update_hash, server_cursor)
-         SELECT ?, ?, ?, ?, ?, ${NOTE_MAX_SEQUENCE_SQL} + 1, ?, ?, ?, ?, ?, ${cursors.cursorSql}`
-      )
-      .bind(
-        ids[position],
-        userId,
-        vaultId,
-        noteId,
-        update,
-        userId,
-        vaultId,
-        noteId,
-        userId,
-        vaultId,
-        noteId,
-        userId,
-        vaultId,
-        noteId,
-        signerDeviceId,
-        now,
-        client?.platform ?? null,
-        client?.version ?? null,
-        hashes[position],
-        ...cursors.cursorBinds(position)
-      ),
-    db
-      .prepare(
-        'SELECT id, sequence_num FROM crdt_updates WHERE user_id = ? AND vault_id = ? AND note_id = ? AND update_hash = ?'
-      )
-      .bind(userId, vaultId, noteId, hashes[position])
-  ])
-
-  let results: D1Result[]
-  try {
-    results = await db.batch(
-      cursors.batch([...statements, markPackKindDirty(db, { userId, vaultId }, 'crdt_update', now)])
-    )
-  } catch (error) {
-    await refundReservation(db, userId, reservedBytes, {
-      operation: 'storeUpdates',
-      vaultId,
-      noteId
-    })
-    throw error
-  }
-
-  // Reserve cursors occupies slots 0..1, followed by `statements`, then the dirty mark.
-  const writeResults = results.slice(2, 2 + statements.length)
-  let storedBytes = 0
-  let cursor: number | undefined
-  const sequences = updates.map((update, position) => {
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- D1 rows are untyped; the shape is fixed by the SELECT in this function
-    const [stored] = writeResults[position * 2 + 1].results as Array<{
-      id: string
-      sequence_num: number
-    }>
-    if (stored.id === ids[position]) {
-      storedBytes += update.byteLength
-      cursor = cursors.cursorAt(results, position)
-    }
-    return stored.sequence_num
-  })
-
-  // The lookup can race a concurrent write of the same note. An update that
-  // became a duplicate after the lookup stored nothing: refund it. One whose
-  // row was pruned after the lookup was stored uncharged: charge it now,
-  // logging rather than failing a write that already committed.
-  if (storedBytes < reservedBytes) {
-    await refundReservation(db, userId, reservedBytes - storedBytes, {
-      operation: 'storeUpdates',
-      vaultId,
-      noteId
-    })
-  } else if (storedBytes > reservedBytes) {
-    try {
-      await adjustStorageUsed(db, userId, storedBytes - reservedBytes)
-    } catch (chargeError) {
-      logger.error('storage charge failed', {
-        operation: 'storeUpdates',
-        vaultId,
-        noteId,
-        chargeBytes: storedBytes - reservedBytes,
-        error: chargeError instanceof Error ? chargeError.message : String(chargeError)
-      })
-    }
-  }
-
   return cursor === undefined ? { sequences } : { sequences, cursor }
 }
 
@@ -502,11 +332,11 @@ export const getBatchUpdates = async (
   return { notes: noteResults, snapshotMeta }
 }
 
+export { storeUpdatesBatch }
 export {
   CRDT_UPDATE_BATCH_MAX_NOTES,
   CRDT_UPDATE_BATCH_MAX_TOTAL_UPDATES,
   CRDT_UPDATE_BATCH_MAX_UPDATES_PER_NOTE,
-  storeUpdatesBatch,
   type UpdateBatchInput,
   type UpdateBatchOutcome
 } from './crdt-updates-batch'
@@ -821,88 +651,3 @@ export const noteBodyFeedSource =
         value: toNoteBodyChange(row)
       }))
   })
-
-const PRUNE_SUM_SQL =
-  'SELECT COALESCE(SUM(length(update_data)), 0) as total_bytes FROM crdt_updates WHERE user_id = ? AND vault_id = ? AND note_id = ? AND sequence_num <= ?'
-const PRUNE_DELETE_SQL =
-  'DELETE FROM crdt_updates WHERE user_id = ? AND vault_id = ? AND note_id = ? AND sequence_num <= ?'
-
-export const pruneUpdatesBeforeSnapshot = async (
-  db: D1Database,
-  userId: string,
-  vaultId: string,
-  noteId: string
-): Promise<number> => {
-  const snapshot = await db
-    .prepare(
-      'SELECT sequence_num FROM crdt_snapshots WHERE user_id = ? AND vault_id = ? AND note_id = ?'
-    )
-    .bind(userId, vaultId, noteId)
-    .first<{ sequence_num: number }>()
-
-  if (!snapshot) return 0
-
-  const bytes = await db
-    .prepare(PRUNE_SUM_SQL)
-    .bind(userId, vaultId, noteId, snapshot.sequence_num)
-    .first<{ total_bytes: number }>()
-
-  const result = await db
-    .prepare(PRUNE_DELETE_SQL)
-    .bind(userId, vaultId, noteId, snapshot.sequence_num)
-    .run()
-
-  const changes = result.meta.changes ?? 0
-  const totalBytes = bytes?.total_bytes ?? 0
-  if (changes > 0 && totalBytes > 0) {
-    await adjustStorageUsed(db, userId, -totalBytes)
-  }
-
-  return changes
-}
-
-/**
- * `pruneUpdatesBeforeSnapshot` for a whole batch, in ONE db.batch instead of
- * three round trips per note.
- *
- * The snapshot watermark is passed in rather than re-read: the caller has just
- * written it, and re-reading it per note is exactly the round trip this exists
- * to remove. Every SUM statement is queued ahead of every DELETE, and D1 runs a
- * batch sequentially inside one transaction, so each SUM still observes the rows
- * its DELETE is about to remove.
- */
-export const pruneUpdatesBeforeSnapshotBatch = async (
-  db: D1Database,
-  userId: string,
-  vaultId: string,
-  notes: Array<{ noteId: string; sequenceNum: number }>
-): Promise<number> => {
-  if (notes.length === 0) return 0
-
-  const statements: D1PreparedStatement[] = [
-    ...notes.map((note) =>
-      db.prepare(PRUNE_SUM_SQL).bind(userId, vaultId, note.noteId, note.sequenceNum)
-    ),
-    ...notes.map((note) =>
-      db.prepare(PRUNE_DELETE_SQL).bind(userId, vaultId, note.noteId, note.sequenceNum)
-    )
-  ]
-
-  const results = await db.batch<{ total_bytes: number }>(statements)
-
-  let changes = 0
-  let totalBytes = 0
-  for (let i = 0; i < notes.length; i++) {
-    const deleted = results[notes.length + i].meta.changes ?? 0
-    changes += deleted
-    if (deleted > 0) {
-      totalBytes += (results[i].results ?? [])[0]?.total_bytes ?? 0
-    }
-  }
-
-  if (changes > 0 && totalBytes > 0) {
-    await adjustStorageUsed(db, userId, -totalBytes)
-  }
-
-  return changes
-}

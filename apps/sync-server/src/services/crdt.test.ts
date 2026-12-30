@@ -8,7 +8,6 @@ import {
   getSnapshot,
   getSnapshotBatch,
   getUpdates,
-  pruneUpdatesBeforeSnapshot,
   storeSnapshot,
   storeUpdates
 } from './crdt'
@@ -45,7 +44,6 @@ interface PreparedCall {
 
 function createRecordingDatabase(options: {
   first?: (sql: string, bindings: unknown[]) => unknown
-  changes?: (sql: string) => number
 }) {
   const statements: PreparedCall[] = []
 
@@ -60,7 +58,7 @@ function createRecordingDatabase(options: {
           return stmt
         }),
         first: vi.fn(async () => options.first?.(sql, stmt.bindings) ?? null),
-        run: vi.fn(async () => ({ meta: { changes: options.changes?.(sql) ?? 1 } }))
+        run: vi.fn(async () => ({ meta: { changes: 1 } }))
       }
       return stmt
     }),
@@ -128,10 +126,12 @@ describe('CRDT service sequencing', () => {
       'vault-1',
       'note-1',
       'device-a',
-      bytes('snapshot-a')
+      bytes('snapshot-a'),
+      null,
+      { coversThrough: 2 }
     )
     expect(firstSnapshot.sequenceNum).toBe(2)
-    expect(await pruneUpdatesBeforeSnapshot(db, 'user-1', 'vault-1', 'note-1')).toBe(2)
+    expect((await getUpdates(db, 'user-1', 'vault-1', 'note-1', 0)).updates).toEqual([])
 
     const laterSequences = await storeUpdates(db, 'user-1', 'vault-1', 'note-1', 'device-b', [
       bytes('b1'),
@@ -146,10 +146,11 @@ describe('CRDT service sequencing', () => {
       'vault-1',
       'note-1',
       'device-b',
-      bytes('snapshot-b')
+      bytes('snapshot-b'),
+      null,
+      { coversThrough: 2, baseRevision: firstSnapshot.revision }
     )
     expect(replacementSnapshot.sequenceNum).toBe(2)
-    expect(await pruneUpdatesBeforeSnapshot(db, 'user-1', 'vault-1', 'note-1')).toBe(0)
 
     const snapshot = await getSnapshot(db, storage, 'user-1', 'vault-1', 'note-1')
     expect(snapshot?.sequenceNum).toBe(2)
@@ -510,12 +511,22 @@ describe('CRDT service sequencing', () => {
     ).rejects.toMatchObject({ statusCode: 503 })
   })
 
-  it('does not prune updates when no snapshot exists', async () => {
+  it('keeps every update available after an unclaimed first snapshot', async () => {
     const db = createD1Database()
 
     await storeUpdates(db, 'user-1', 'vault-1', 'note-1', 'device-a', [bytes('a1')])
 
-    await expect(pruneUpdatesBeforeSnapshot(db, 'user-1', 'vault-1', 'note-1')).resolves.toBe(0)
+    const snapshot = await storeSnapshot(
+      db,
+      createMemoryBucket(),
+      'user-1',
+      'vault-1',
+      'note-1',
+      'device-b',
+      bytes('s')
+    )
+    expect(snapshot.sequenceNum).toBe(0)
+    expect((await getUpdates(db, 'user-1', 'vault-1', 'note-1', 0)).updates).toHaveLength(1)
   })
 })
 
@@ -572,20 +583,25 @@ describe('CRDT storage accounting', () => {
   })
 
   it('subtracts pruned update bytes from storage usage', async () => {
-    const { db, statements } = createRecordingDatabase({
-      first: (sql) => {
-        if (sql.includes('SELECT sequence_num FROM crdt_snapshots')) return { sequence_num: 5 }
-        if (sql.includes('SUM(length(update_data))')) return { total_bytes: 8 }
-        return null
-      },
-      changes: (sql) => (sql.includes('DELETE FROM crdt_updates') ? 2 : 1)
-    })
-
-    await expect(pruneUpdatesBeforeSnapshot(db, 'user-1', 'vault-1', 'note-1')).resolves.toBe(2)
-
-    const usageUpdate = statements.find((entry) => entry.sql.includes('UPDATE users'))
-    expect(usageUpdate?.sql).toContain('MAX(0, storage_used + ?)')
-    expect(usageUpdate?.bindings).toEqual([-8, expect.any(Number), 'user-1'])
+    const db = createD1Database()
+    const used = () => db.prepare('SELECT storage_used FROM users').first<number>('storage_used')
+    await storeUpdates(db, 'user-1', 'vault-1', 'note-1', 'device-a', [
+      bytes('aaaa'),
+      bytes('bbbb')
+    ])
+    expect(await used()).toBe(8)
+    await storeSnapshot(
+      db,
+      createMemoryBucket(),
+      'user-1',
+      'vault-1',
+      'note-1',
+      'device-a',
+      bytes('s'),
+      null,
+      { coversThrough: 2 }
+    )
+    expect(await used()).toBe(1)
   })
 })
 
@@ -614,7 +630,6 @@ function createAccountingDatabase(options: { failRefund?: boolean; failInsert?: 
         sql,
         bind: vi.fn(() => stmt),
         first: vi.fn(async () => {
-          if (sql.includes('COALESCE(MAX(sequence_num)')) return { max_seq: 0 }
           return null
         }),
         run: vi.fn(async () => {
@@ -727,7 +742,6 @@ describe('CRDT snapshot failure handling', () => {
 
     // #then no orphan row, and the authoritative update log is untouched
     await expect(getSnapshot(db, storage, 'user-1', 'vault-1', 'note-1')).resolves.toBeNull()
-    await expect(pruneUpdatesBeforeSnapshot(db, 'user-1', 'vault-1', 'note-1')).resolves.toBe(0)
     const remaining = await getUpdates(db, 'user-1', 'vault-1', 'note-1', 0, 10)
     expect(remaining.updates).toHaveLength(2)
   })

@@ -193,8 +193,14 @@ describe('deleteUserData with a Paddle subscription', () => {
   it('deletes without calling Paddle when the user never subscribed', async () => {
     const paddleFetch = paddle({})
 
+    harness.raw
+      .prepare(`INSERT INTO crdt_update_receipts (user_id, vault_id, note_id, update_hash, sequence_num)
+        VALUES (?, 'default', 'note', 'digest', 1)`)
+      .run(USER_ID)
+
     await deleteUserData(envWith(paddleFetch), USER_ID, 'test@example.com')
 
+    expect(harness.raw.prepare('SELECT 1 FROM crdt_update_receipts').get()).toBeUndefined()
     expect(paddleFetch).not.toHaveBeenCalled()
     expect(userExists()).toBe(false)
   })
