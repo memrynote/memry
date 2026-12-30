@@ -1,0 +1,125 @@
+.raindrop-import-illustration {
+  margin-block: 24px;
+  color: var(--v2-ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.raindrop-import-illustration figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-block-end: 8px;
+}
+
+.raindrop-scene {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--v2-rule, currentColor);
+  border-radius: 12px;
+  background: var(--v2-sheet);
+}
+
+.raindrop-scene svg {
+  display: inline-block;
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  vertical-align: -2px;
+}
+
+.raindrop-scene-bar {
+  padding: 10px 16px;
+  background: var(--v2-paper-sunk);
+  font-weight: 600;
+}
+
+.raindrop-scene-panel {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-inline-size: 0;
+  padding: 16px;
+}
+
+.raindrop-scene-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.raindrop-scene-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.raindrop-scene-control {
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: var(--v2-tile);
+  font-weight: 600;
+}
+
+.raindrop-scene-preview {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 7px;
+  background: var(--v2-paper-sunk);
+}
+
+.raindrop-scene-warning {
+  display: grid;
+  gap: 2px;
+  margin-block-start: 6px;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--v2-badge-warm-accent);
+}
+
+.raindrop-scene-warning p:first-child {
+  font-weight: 600;
+}
+
+.raindrop-scene-action {
+  justify-self: end;
+}
+
+.raindrop-scene-action .raindrop-scene-control {
+  background: var(--v2-ink);
+  color: var(--v2-sheet);
+}
+
+.raindrop-scene-links {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 8px;
+  background: var(--v2-tile);
+}
+
+.raindrop-scene-links li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+
+.raindrop-scene-links li:first-child {
+  background: var(--v2-paper-sunk);
+  font-weight: 600;
+}
+
+.raindrop-scene-target {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (min-width: 640px) {
+  .raindrop-scene-inbox {
+    display: grid;
+    grid-template-columns: minmax(0, 37%) minmax(0, 1fr);
+  }
+}
