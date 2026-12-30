@@ -144,6 +144,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/ImportFromBear'), 'ImportFromBearPage')
   },
   {
+    path: '/features/turn-csv-rows-into-notes',
+    Component: lazyPage(() => import('@/pages/TurnCsvRowsIntoNotes'), 'TurnCsvRowsIntoNotesPage')
+  },
+  {
     path: '/features/create-a-note',
     Component: lazyPage(() => import('@/pages/CreateNote'), 'CreateNotePage')
   },
