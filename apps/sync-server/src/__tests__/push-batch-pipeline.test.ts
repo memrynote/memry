@@ -724,7 +724,9 @@ describe('CRDT storeUpdates batching', () => {
       'default',
       'note_2',
       DEVICE_A,
-      updateBytes('snapshot')
+      updateBytes('snapshot'),
+      null,
+      { coversThrough: 2 }
     )
 
     const later = await storeUpdates(harness.db, USER_ID, 'default', 'note_2', DEVICE_B, [

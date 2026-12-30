@@ -17,6 +17,7 @@ export async function deleteUserData(env: Bindings, userId: string, email: strin
     // deepest children first (tables that reference devices or sync_items)
     db.prepare('DELETE FROM google_calendar_channels WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM crdt_updates WHERE user_id = ?').bind(userId),
+    db.prepare('DELETE FROM crdt_update_receipts WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM crdt_snapshots WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM crdt_sequence_floors WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM upload_sessions WHERE user_id = ?').bind(userId),

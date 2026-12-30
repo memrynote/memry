@@ -121,6 +121,14 @@ const seedSyncedCloudTableRow = (table: SyncedCloudTable, userId: string, device
         )
         .run(`snap-${userId}`, userId, deviceId)
       return
+    case 'crdt_update_receipts':
+      harness.raw
+        .prepare(
+          `INSERT INTO crdt_update_receipts (user_id, vault_id, note_id, update_hash, sequence_num)
+           VALUES (?, 'default', 'note-deleted', 'digest', 1)`
+        )
+        .run(userId)
+      return
     case 'crdt_sequence_floors':
       harness.raw
         .prepare(

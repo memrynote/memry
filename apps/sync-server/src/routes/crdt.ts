@@ -26,8 +26,6 @@ import {
   storeSnapshotBatch,
   getSnapshot,
   getSnapshotBatch,
-  pruneUpdatesBeforeSnapshot,
-  pruneUpdatesBeforeSnapshotBatch,
   type SnapshotBatchOutcome,
   type SnapshotClaim,
   type UpdateBatchOutcome
@@ -606,12 +604,7 @@ const handleCrdtSnapshotPush = async (c: Context<AppContext>): Promise<Response>
     throw error
   }
 
-  // A claimed write pruned inside its own commit (#2299); only the
-  // pre-#2299 watermark rule prunes here.
-  if (!claim) await pruneUpdatesBeforeSnapshot(c.env.DB, userId, vaultId, parsed.noteId)
-
-  // Snapshot pushes are pack candidates too (#1839): nudge after the store +
-  // prune settle, coalesced on cursor stride or payload size.
+  // A covered prune commits with the snapshot before pack or peer notifications.
   if (
     c.env.PACK_QUEUE &&
     shouldEnqueuePackNudge({
@@ -635,11 +628,7 @@ const handleCrdtSnapshotPush = async (c: Context<AppContext>): Promise<Response>
   // 15 minutes away. Typing one more character used to be the only cure: the
   // incremental broadcast, and the pull it triggered picked up the snapshot too.
   //
-  // Ordering is deliberate — after the store and after the prune, never between
-  // them, so a peer is never told to pull while the pre-snapshot updates are
-  // still being removed. Delivery is best-effort for the same reason as the
-  // update path: the write already succeeded, so a failed broadcast is captured
-  // in the background rather than returned as an error the client would retry.
+  // Delivery is best-effort: the snapshot already committed.
   //
   // `cursor` (#2420) is the stored row's; an older own encode wrote nothing and
   // is still announced, without one.
@@ -785,19 +774,6 @@ const handleCrdtSnapshotBatchPush = async (c: Context<AppContext>): Promise<Resp
   const accepted = outcomes.filter((outcome) => outcome.accepted === true)
 
   if (accepted.length > 0) {
-    // Claimed writes pruned inside their own commit (#2299).
-    const claimedNotes = new Set(
-      decoded.filter((entry) => entry.claim).map((entry) => entry.noteId)
-    )
-    await pruneUpdatesBeforeSnapshotBatch(
-      c.env.DB,
-      userId,
-      vaultId,
-      accepted
-        .filter((outcome) => !claimedNotes.has(outcome.noteId))
-        .map((outcome) => ({ noteId: outcome.noteId, sequenceNum: outcome.sequenceNum }))
-    )
-
     // One nudge for the whole batch — coalesced via shouldEnqueuePackNudge so
     // bulk snapshot uploads pack promptly while 1-note batches wait for stride.
     let maxSnapshotCursor: number | undefined
@@ -823,12 +799,7 @@ const handleCrdtSnapshotBatchPush = async (c: Context<AppContext>): Promise<Resp
       })
     }
 
-    // Same reasoning and same ordering as the single-note path: peers are told
-    // only after the stores AND the prune settle, delivered in a single DO
-    // /broadcast fetch that emits one `crdt_updated` frame per note so the
-    // WebSocket message shape older clients parse is unchanged. Best-effort —
-    // the writes are already durable, so a failed broadcast must not ask the
-    // client to push fifty snapshots again.
+    // One broadcast fetch, still one crdt_updated frame per note for older clients.
     broadcast(
       c,
       userId,

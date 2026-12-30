@@ -8,7 +8,7 @@ import { handlerDatabase, transaction } from './statements'
 const APPLICATION_ID = 0x4d525359 // MRSY
 // Both 0007 files count. New Cloud migrations require an explicit standalone upgrade.
 const CLOUD_MIGRATIONS = 36
-const VERSION = 37
+const VERSION = 38
 const enrollment = `
   CREATE TABLE operator_credentials (
     digest BLOB PRIMARY KEY NOT NULL,
@@ -35,7 +35,11 @@ function migrations(dir: string) {
   if (files.length !== CLOUD_MIGRATIONS || files.at(-1) !== LAST_MIGRATION) {
     throw new Error('Incomplete SQLite migrations. Check the server installation.')
   }
-  return [...files.map((file) => readFileSync(join(dir, file), 'utf8')), enrollment]
+  return [
+    ...files.map((file) => readFileSync(join(dir, file), 'utf8')),
+    enrollment,
+    readFileSync(join(dir, '0036_crdt_update_receipts.sql'), 'utf8')
+  ]
 }
 
 function schema(db: DatabaseSync) {

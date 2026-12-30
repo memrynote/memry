@@ -1,4 +1,5 @@
 import { deleteBlobs } from './blob'
+import { retireUpdates } from './crdt-shared'
 import { createLogger } from '../lib/logger'
 import type { Guard } from './pack-index-write'
 import { rewritePurgedPacks } from './pack-purge-rewrite'
@@ -21,7 +22,7 @@ export const DEAD = `EXISTS (SELECT 1 FROM sync_items r WHERE r.user_id = ? AND 
 
 const BODY_ROWS = 'user_id = ? AND vault_id = ? AND note_id = ?'
 
-// Sixteen statements per document and seven per chunk, one db.batch per chunk.
+// Seventeen statements per document and seven per chunk, one db.batch per chunk.
 const PURGE_CHUNK = 20
 
 const BODY_KINDS = ['crdt_update', 'crdt_snapshot'] as const
@@ -186,9 +187,10 @@ export const purgeDeletedDocumentBodies = async (
               .bind(userId, vaultId, ...holds.bind)
           ]
         }),
-        db
-          .prepare(`DELETE FROM crdt_updates WHERE ${BODY_ROWS} AND ${DEAD}`)
-          .bind(...body, ...dead),
+        ...retireUpdates(db, `FROM crdt_updates WHERE ${BODY_ROWS} AND ${DEAD}`, [
+          ...body,
+          ...dead
+        ]),
         db
           .prepare(`DELETE FROM crdt_snapshots WHERE ${BODY_ROWS} AND ${DEAD} RETURNING blob_key`)
           .bind(...body, ...dead)

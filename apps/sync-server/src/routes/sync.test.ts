@@ -102,9 +102,7 @@ vi.mock('../services/crdt', () => ({
   storeSnapshot: vi.fn().mockResolvedValue({ sequenceNum: 0, revision: 'rev-0' }),
   storeSnapshotBatch: vi.fn().mockResolvedValue([]),
   getSnapshot: vi.fn().mockResolvedValue(null),
-  getSnapshotBatch: vi.fn().mockResolvedValue({ snapshots: {}, truncated: false }),
-  pruneUpdatesBeforeSnapshot: vi.fn().mockResolvedValue(0),
-  pruneUpdatesBeforeSnapshotBatch: vi.fn().mockResolvedValue(0)
+  getSnapshotBatch: vi.fn().mockResolvedValue({ snapshots: {}, truncated: false })
 }))
 
 vi.mock('../services/crdt-manifest', () => ({
@@ -190,9 +188,7 @@ import {
   storeSnapshot,
   storeSnapshotBatch,
   getSnapshot,
-  getSnapshotBatch,
-  pruneUpdatesBeforeSnapshot,
-  pruneUpdatesBeforeSnapshotBatch
+  getSnapshotBatch
 } from '../services/crdt'
 import { getCrdtManifestPage } from '../services/crdt-manifest'
 import { bootstrapRateLimitElevation } from '../services/bootstrap-session'
@@ -1924,7 +1920,7 @@ describe('sync routes', () => {
       expect(getBatchUpdates).not.toHaveBeenCalled()
     })
 
-    it('stores CRDT snapshots and prunes prior updates', async () => {
+    it('returns the stored snapshot watermark and revision', async () => {
       vi.mocked(storeSnapshot).mockResolvedValueOnce({ sequenceNum: 12, revision: 'rev-12' })
 
       const res = await app.request(
@@ -1950,7 +1946,6 @@ describe('sync routes', () => {
         null,
         undefined
       )
-      expect(pruneUpdatesBeforeSnapshot).toHaveBeenCalledWith(env.DB, 'user-1', 'vault-1', 'note_1')
     })
 
     // A snapshot is the only shape edits made while signed out can leave in, so a
@@ -1979,17 +1974,11 @@ describe('sync routes', () => {
       })
     })
 
-    // A peer told early can pull while the pre-snapshot updates are still being
-    // removed, so the broadcast must trail both writes.
-    it('broadcasts only after the snapshot is stored and prior updates are pruned', async () => {
+    it('broadcasts only after the snapshot commits', async () => {
       const order: string[] = []
       vi.mocked(storeSnapshot).mockImplementationOnce(async () => {
         order.push('store')
         return { sequenceNum: 12, revision: 'rev-12' }
-      })
-      vi.mocked(pruneUpdatesBeforeSnapshot).mockImplementationOnce(async () => {
-        order.push('prune')
-        return 0
       })
       mockDoStub.fetch.mockImplementationOnce(async () => {
         order.push('broadcast')
@@ -2004,7 +1993,7 @@ describe('sync routes', () => {
       )
 
       expect(res.status).toBe(200)
-      expect(order).toEqual(['store', 'prune', 'broadcast'])
+      expect(order).toEqual(['store', 'broadcast'])
     })
 
     it('captures a failed snapshot broadcast without failing the push response', async () => {
@@ -2096,12 +2085,6 @@ describe('sync routes', () => {
         ],
         null
       )
-      // One prune round trip for the whole batch, at each note's own watermark.
-      expect(pruneUpdatesBeforeSnapshotBatch).toHaveBeenCalledTimes(1)
-      expect(pruneUpdatesBeforeSnapshotBatch).toHaveBeenCalledWith(env.DB, 'user-1', 'vault-1', [
-        { noteId: 'note_b', sequenceNum: 7 },
-        { noteId: 'note_a', sequenceNum: 0 }
-      ])
     })
 
     // A snapshot is the only shape edits made while signed out can leave in, so
@@ -2131,10 +2114,6 @@ describe('sync routes', () => {
           { type: 'crdt_updated', noteId: 'note_c' }
         ]
       })
-      expect(pruneUpdatesBeforeSnapshotBatch).toHaveBeenCalledWith(env.DB, 'user-1', 'vault-1', [
-        { noteId: 'note_a', sequenceNum: 1 },
-        { noteId: 'note_c', sequenceNum: 2 }
-      ])
     })
 
     it('makes exactly 1 DO /broadcast fetch for a full 50-note snapshot batch', async () => {
@@ -2174,16 +2153,11 @@ describe('sync routes', () => {
       })
     })
 
-    // Peers told early can pull while the pre-snapshot updates are still going.
-    it('broadcasts only after the batch is stored and prior updates are pruned', async () => {
+    it('broadcasts only after the snapshot batch commits', async () => {
       const order: string[] = []
       vi.mocked(storeSnapshotBatch).mockImplementationOnce(async () => {
         order.push('store')
         return [{ noteId: 'note_a', accepted: true, sequenceNum: 1, revision: 'rev-a' }]
-      })
-      vi.mocked(pruneUpdatesBeforeSnapshotBatch).mockImplementationOnce(async () => {
-        order.push('prune')
-        return 0
       })
       mockDoStub.fetch.mockImplementationOnce(async () => {
         order.push('broadcast')
@@ -2198,7 +2172,7 @@ describe('sync routes', () => {
       )
 
       expect(res.status).toBe(200)
-      expect(order).toEqual(['store', 'prune', 'broadcast'])
+      expect(order).toEqual(['store', 'broadcast'])
     })
 
     it('reports an undecodable payload against its own note and keeps the batch at 200', async () => {
@@ -2298,7 +2272,6 @@ describe('sync routes', () => {
       )
 
       expect(res.status).toBe(413)
-      expect(pruneUpdatesBeforeSnapshotBatch).not.toHaveBeenCalled()
       expect(mockDoStub.fetch).not.toHaveBeenCalled()
     })
 
@@ -2317,9 +2290,7 @@ describe('sync routes', () => {
       expect(res.status).toBe(200)
       expect(await res.json()).toEqual({ sequenceNum: 12, revision: 'rev-12' })
       expect(storeSnapshotBatch).not.toHaveBeenCalled()
-      expect(pruneUpdatesBeforeSnapshotBatch).not.toHaveBeenCalled()
       expect(storeSnapshot).toHaveBeenCalledTimes(1)
-      expect(pruneUpdatesBeforeSnapshot).toHaveBeenCalledTimes(1)
     })
 
     it('logs and returns quota errors for CRDT update and snapshot writes', async () => {

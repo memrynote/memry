@@ -124,6 +124,7 @@ export async function deleteVaultData(
 
   await db.batch([
     scoped('DELETE FROM crdt_updates WHERE user_id = ? AND vault_id = ?'),
+    scoped('DELETE FROM crdt_update_receipts WHERE user_id = ? AND vault_id = ?'),
     scoped('DELETE FROM crdt_snapshots WHERE user_id = ? AND vault_id = ?'),
     scoped('DELETE FROM crdt_sequence_floors WHERE user_id = ? AND vault_id = ?'),
     scoped('DELETE FROM upload_sessions WHERE user_id = ? AND vault_id = ?'),

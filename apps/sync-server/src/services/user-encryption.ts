@@ -14,6 +14,7 @@ export const SYNCED_CLOUD_DATA_TABLES = [
   'sync_vaults',
   'sync_items',
   'crdt_updates',
+  'crdt_update_receipts',
   'crdt_snapshots',
   'crdt_sequence_floors',
   'blob_chunks',

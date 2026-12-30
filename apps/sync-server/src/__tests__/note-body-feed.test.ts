@@ -8,12 +8,12 @@ import { closeChangePage } from '../services/change-feed'
 import {
   NOTE_BODY_INLINE_MAX_BYTES,
   getSnapshot,
-  pruneUpdatesBeforeSnapshot,
   storeSnapshot,
   storeSnapshotBatch,
   storeUpdates
 } from '../services/crdt'
 import { reserveCursors } from '../services/cursor'
+import { purgeDeletedDocumentBodies } from '../services/document-body-purge'
 import { getChanges, type ChangesPage } from '../services/sync'
 
 /**
@@ -162,8 +162,8 @@ describe('cursor allocation on CRDT writes (#2295)', () => {
       bytes(12)
     )
 
-    expect(first.sequenceNum).toBe(1)
-    expect(second.sequenceNum).toBe(1)
+    expect(first.sequenceNum).toBe(0)
+    expect(second.sequenceNum).toBe(0)
     expect(firstCursor).toBe(2)
     expect(cursorsOf('crdt_snapshots')).toEqual([4])
     expect(currentCursor()).toBe(4)
@@ -404,7 +404,7 @@ describe('page closure across tables (#2295)', () => {
         await storeUpdates(harness.db, USER_ID, VAULT_ID, `note-${next() % 2}`, DEVICE_ID, [
           bytes(1 + (next() % 3))
         ])
-      if (choice === 3)
+      if (choice === 3 || choice === 4)
         await storeSnapshot(
           harness.db,
           storage,
@@ -412,9 +412,10 @@ describe('page closure across tables (#2295)', () => {
           VAULT_ID,
           `note-${next() % 2}`,
           DEVICE_ID,
-          bytes(4)
+          bytes(4),
+          null,
+          { coversThrough: step }
         )
-      if (choice === 4) await pruneUpdatesBeforeSnapshot(harness.db, USER_ID, VAULT_ID, 'note-0')
     }
 
     const liveCursors = [
@@ -452,13 +453,45 @@ describe('page closure across tables (#2295)', () => {
     }
   })
 
+  // #8686: the purge must protect a pruned update as well as the still-live tail.
+  it('keeps both receipts across a claimed prune, deletion and recreation', async () => {
+    const { db } = harness
+    const note = 'note-1'
+    await writeRecord(note, { type: 'note' })
+    const updates = [bytes(1), bytes(2)]
+    await storeUpdates(db, USER_ID, VAULT_ID, note, DEVICE_ID, updates)
+    await storeSnapshot(db, storage, USER_ID, VAULT_ID, note, DEVICE_ID, bytes(8), null, {
+      coversThrough: 2
+    })
+    expect(cursorsOf('crdt_updates')).toEqual([3])
+    await writeRecord(note, { type: 'note', deleted: true })
+    await purgeDeletedDocumentBodies(db, storage, USER_ID, VAULT_ID, [note])
+    const recreated = await writeRecord(note, { type: 'note' })
+    expect(await storeUpdates(db, USER_ID, VAULT_ID, note, DEVICE_ID, updates)).toEqual([1, 2])
+    expect(currentCursor()).toBe(recreated)
+    expect(cursorsOf('crdt_updates')).toEqual([])
+    expect(await storeUpdates(db, USER_ID, VAULT_ID, note, DEVICE_ID, [bytes(3)])).toEqual([3])
+    const snapshot = await storeSnapshot(db, storage, USER_ID, VAULT_ID, note, DEVICE_ID, bytes(9))
+    expect(snapshot.sequenceNum).toBe(2)
+    expect(cursorsOf('crdt_updates')).toEqual([recreated + 1])
+  })
+
   it('delivers a first snapshot above every update it prunes to a reader mid-way', async () => {
     await storeUpdates(harness.db, USER_ID, VAULT_ID, 'note-1', DEVICE_ID, [bytes(1), bytes(2)]) // 1, 2
     const firstPage = await read(0, WITH_BODIES, 1)
     expect(firstPage.nextCursor).toBe(1)
 
-    await storeSnapshot(harness.db, storage, USER_ID, VAULT_ID, 'note-1', DEVICE_ID, bytes(8)) // 3
-    await pruneUpdatesBeforeSnapshot(harness.db, USER_ID, VAULT_ID, 'note-1')
+    await storeSnapshot(
+      harness.db,
+      storage,
+      USER_ID,
+      VAULT_ID,
+      'note-1',
+      DEVICE_ID,
+      bytes(8),
+      null,
+      { coversThrough: 2 }
+    ) // 3
 
     const rest = await read(firstPage.nextCursor, WITH_BODIES)
     expect(rest.noteBodies?.map((body) => [body.op, body.cursor])).toEqual([['snapshot', 3]])

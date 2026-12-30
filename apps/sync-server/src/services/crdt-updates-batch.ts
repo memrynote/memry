@@ -26,9 +26,8 @@ export interface UpdateBatchInput {
  * (#2420). Absent on a pure duplicate retry or empty update list so the route
  * never wakes peers for a no-op.
  */
-export type UpdateBatchOutcome =
-  | { noteId: string; accepted: true; sequences: number[]; cursor?: number }
-  | { noteId: string; accepted: false; reason: string }
+type StoredUpdates = { noteId: string; accepted: true; sequences: number[]; cursor?: number }
+export type UpdateBatchOutcome = StoredUpdates | { noteId: string; accepted: false; reason: string }
 
 interface HashedNote {
   index: number
@@ -63,10 +62,10 @@ export const storeUpdatesBatch = async (
   signerDeviceId: string,
   items: UpdateBatchInput[],
   client: ClientIdentity | null = null
-): Promise<UpdateBatchOutcome[]> => {
+): Promise<StoredUpdates[]> => {
   if (items.length === 0) return []
 
-  const outcomes = Array.from<UpdateBatchOutcome | undefined>({ length: items.length })
+  const outcomes = Array.from<StoredUpdates | undefined>({ length: items.length })
   const nonEmpty: HashedNote[] = []
 
   await Promise.all(
@@ -98,14 +97,16 @@ export const storeUpdatesBatch = async (
     const distinctHashes = [...new Set(note.hashes)]
     for (let i = 0; i < distinctHashes.length; i += hashChunkSize) {
       const chunk = distinctHashes.slice(i, i + hashChunkSize)
-      lookups.push(
-        db
-          .prepare(
-            `SELECT note_id, update_hash, sequence_num FROM crdt_updates
+      for (const table of ['crdt_updates', 'crdt_update_receipts']) {
+        lookups.push(
+          db
+            .prepare(
+              `SELECT note_id, update_hash, sequence_num FROM ${table}
              WHERE user_id = ? AND vault_id = ? AND note_id = ? AND update_hash IN (${chunk.map(() => '?').join(', ')})`
-          )
-          .bind(userId, vaultId, note.noteId, ...chunk)
-      )
+            )
+            .bind(userId, vaultId, note.noteId, ...chunk)
+        )
+      }
     }
   }
 
@@ -176,6 +177,8 @@ export const storeUpdatesBatch = async (
 
   // Phase 3: single transactional db.batch() with cursor reservation, scalar-MAX
   // INSERT OR IGNORE + SELECT per update, and one pack dirty stamp.
+  // A prune or purge can retire a live hash after lookup, even in a mixed push.
+  // Recheck inside the write transaction and answer either source (#8686).
   const now = Math.floor(Date.now() / 1000)
   const cursors = reserveCursors(db, userId, totalUpdatesToWrite)
   const statements: D1PreparedStatement[] = []
@@ -185,11 +188,14 @@ export const storeUpdatesBatch = async (
   for (const note of toWrite) {
     noteOffsets.push({ note, startPos: globalPos, startStmt: statements.length })
     for (let position = 0; position < note.updates.length; position++) {
+      const key = [userId, vaultId, note.noteId, note.hashes[position]]
       statements.push(
         db
           .prepare(
             `INSERT OR IGNORE INTO crdt_updates (id, user_id, vault_id, note_id, update_data, sequence_num, signer_device_id, created_at, client_platform, client_version, update_hash, server_cursor)
-             SELECT ?, ?, ?, ?, ?, ${NOTE_MAX_SEQUENCE_SQL} + 1, ?, ?, ?, ?, ?, ${cursors.cursorSql}`
+             SELECT ?, ?, ?, ?, ?, ${NOTE_MAX_SEQUENCE_SQL} + 1, ?, ?, ?, ?, ?, ${cursors.cursorSql}
+             WHERE NOT EXISTS (SELECT 1 FROM crdt_update_receipts
+               WHERE user_id = ? AND vault_id = ? AND note_id = ? AND update_hash = ?)`
           )
           .bind(
             note.ids[position],
@@ -211,13 +217,18 @@ export const storeUpdatesBatch = async (
             client?.platform ?? null,
             client?.version ?? null,
             note.hashes[position],
-            ...cursors.cursorBinds(globalPos)
+            ...cursors.cursorBinds(globalPos),
+            ...key
           ),
         db
           .prepare(
-            'SELECT id, sequence_num FROM crdt_updates WHERE user_id = ? AND vault_id = ? AND note_id = ? AND update_hash = ?'
+            `SELECT id, sequence_num FROM crdt_updates
+             WHERE user_id = ? AND vault_id = ? AND note_id = ? AND update_hash = ?
+             UNION ALL
+             SELECT NULL, sequence_num FROM crdt_update_receipts
+             WHERE user_id = ? AND vault_id = ? AND note_id = ? AND update_hash = ?`
           )
-          .bind(userId, vaultId, note.noteId, note.hashes[position])
+          .bind(...key, ...key)
       )
       globalPos++
     }
@@ -245,7 +256,7 @@ export const storeUpdatesBatch = async (
     const sequences = note.updates.map((update, position) => {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- D1 rows are untyped; the shape is fixed by the SELECT in this function
       const [stored] = writeResults[startStmt + position * 2 + 1].results as Array<{
-        id: string
+        id: string | null
         sequence_num: number
       }>
       if (stored.id === note.ids[position]) {

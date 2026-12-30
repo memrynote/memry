@@ -1,11 +1,18 @@
 import Database from 'better-sqlite3'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createMemoryR2, createSqliteD1, type SqliteD1 } from './d1-sqlite'
 import { resolveSyncSubscription } from '../lib/sync-types'
-import { getUpdates, storeSnapshot, storeUpdates, storeUpdatesWithCursor } from '../services/crdt'
+import {
+  getUpdates,
+  storeSnapshot,
+  storeUpdates,
+  storeUpdatesBatch,
+  storeUpdatesWithCursor
+} from '../services/crdt'
+import { deleteVaultData } from '../services/vault-deletion'
 import { getChanges } from '../services/sync'
 
 /**
@@ -204,7 +211,7 @@ describe('storeUpdates is idempotent per note (#2296)', () => {
     expect(storageUsed()).toBe(4)
   })
 
-  it('uses scalar B-tree leaf seeks (no compound subquery scan) for CRDT update and snapshot max sequence', async () => {
+  it('uses scalar B-tree seeks for update numbering and indexed snapshot floor reads', async () => {
     const captured: Array<{ sql: string; bindings: unknown[] }> = []
     const recordingDb = {
       prepare: (sql: string) => {
@@ -239,36 +246,40 @@ describe('storeUpdates is idempotent per note (#2296)', () => {
     )
 
     const insertCall = captured.find((c) => c.sql.includes('INSERT OR IGNORE INTO crdt_updates'))
-    const maxSeqCall = captured.find((c) => c.sql.includes('AS max_seq'))
-    expect(insertCall).toBeDefined()
-    expect(maxSeqCall).toBeDefined()
-    if (!insertCall || !maxSeqCall) throw new Error('expected insert and max_seq SQL statements')
+    const floorRead = captured.find((c) =>
+      c.sql.includes('SELECT note_id, floor FROM crdt_sequence_floors')
+    )
+    if (!insertCall || !floorRead) throw new Error('expected update insert and snapshot floor read')
+    const floorPlan = harness.raw
+      .prepare(`EXPLAIN QUERY PLAN ${floorRead.sql}`)
+      .all(...floorRead.bindings)
+    expect(floorPlan).toContainEqual(
+      expect.objectContaining({ detail: expect.stringContaining('SEARCH crdt_sequence_floors') })
+    )
 
     const normalizeBind = (value: unknown): unknown =>
       value instanceof ArrayBuffer ? Buffer.from(value) : value
 
-    for (const call of [insertCall, maxSeqCall]) {
-      const binds = call.bindings.map(normalizeBind)
-      const plan = (
-        harness.raw.prepare(`EXPLAIN QUERY PLAN ${call.sql}`).all(...binds) as Array<{
-          detail: string
-        }>
-      ).map((row) => row.detail)
+    const binds = insertCall.bindings.map(normalizeBind)
+    const plan = (
+      harness.raw.prepare(`EXPLAIN QUERY PLAN ${insertCall.sql}`).all(...binds) as Array<{
+        detail: string
+      }>
+    ).map((row) => row.detail)
 
-      expect(
-        plan.filter((line) => line.startsWith('SCALAR SUBQUERY')).length
-      ).toBeGreaterThanOrEqual(3)
-      expect(plan.some((line) => line.includes('idx_crdt_updates_note'))).toBe(true)
-      expect(plan.some((line) => line.includes('COMPOUND QUERY'))).toBe(false)
-      expect(plan.some((line) => line.includes('UNION ALL'))).toBe(false)
-      expect(plan.some((line) => line.includes('CO-ROUTINE'))).toBe(false)
-      expect(plan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
+    expect(plan.filter((line) => line.startsWith('SCALAR SUBQUERY')).length).toBeGreaterThanOrEqual(
+      3
+    )
+    expect(plan.some((line) => line.includes('idx_crdt_updates_note'))).toBe(true)
+    expect(plan.some((line) => line.includes('COMPOUND QUERY'))).toBe(false)
+    expect(plan.some((line) => line.includes('UNION ALL'))).toBe(false)
+    expect(plan.some((line) => line.includes('CO-ROUTINE'))).toBe(false)
+    expect(plan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
 
-      const opcodes = (
-        harness.raw.prepare(`EXPLAIN ${call.sql}`).all(...binds) as Array<{ opcode: string }>
-      ).map((row) => row.opcode)
-      expect(opcodes).toContain('SeekLE')
-    }
+    const opcodes = (
+      harness.raw.prepare(`EXPLAIN ${insertCall.sql}`).all(...binds) as Array<{ opcode: string }>
+    ).map((row) => row.opcode)
+    expect(opcodes).toContain('SeekLE')
   })
 })
 
@@ -282,6 +293,96 @@ describe('storeUpdates quota on a retry (#2296)', () => {
       .prepare('UPDATE sync_entitlements SET storage_limit = ? WHERE user_id = ?')
       .run(limit, USER_ID)
   }
+
+  // #8686: a snapshot can discard the only live copy long before a document purge.
+  it.each(['claimed', 'ordinary'])(
+    'keeps the original sequences across a %s snapshot',
+    async (kind) => {
+      const { db } = harness
+      const updates = [bytes(1), bytes(2)]
+      await store('note', updates)
+      await storeSnapshot(
+        db,
+        createMemoryR2(),
+        USER_ID,
+        VAULT_ID,
+        'note',
+        DEVICE_ID,
+        bytes(3),
+        null,
+        kind === 'claimed' ? { coversThrough: 2 } : undefined
+      )
+      const live = kind === 'ordinary' ? 2 : 0
+      expect(rowCount('note')).toBe(live)
+      expect(storageUsed()).toBe(1 + live)
+
+      setStorage(1 + live, 1 + live)
+      expect(
+        await storeUpdatesWithCursor(db, USER_ID, VAULT_ID, 'note', DEVICE_ID, updates)
+      ).toEqual({ sequences: [1, 2] })
+      setStorage(1 + live, 2 + live)
+      const [mixed] = await storeUpdatesBatch(db, USER_ID, VAULT_ID, DEVICE_ID, [
+        { noteId: 'note', updates: [bytes(2), bytes(4), bytes(1)] }
+      ])
+      expect(mixed).toMatchObject({ sequences: [2, 3, 1], cursor: 5 })
+      expect(storageUsed()).toBe(2 + live)
+      const page = await getChanges(
+        db,
+        USER_ID,
+        3,
+        undefined,
+        VAULT_ID,
+        resolveSyncSubscription('note_body')
+      )
+      expect(page.noteBodies).toMatchObject([{ op: 'update', sequenceNum: 3, cursor: 5 }])
+    }
+  )
+
+  it('refunds a retry whose first delivery was accepted and pruned after lookup', async () => {
+    const { db } = harness
+    const batch = db.batch.bind(db)
+    const old = bytes(1, 2, 3)
+    vi.spyOn(db, 'batch').mockImplementationOnce(async <T>(statements: D1PreparedStatement[]) => {
+      const lookup = await batch<T>(statements)
+      await store('note', [old])
+      await storeSnapshot(
+        db,
+        createMemoryR2(),
+        USER_ID,
+        VAULT_ID,
+        'note',
+        DEVICE_ID,
+        bytes(9),
+        null,
+        { coversThrough: 1 }
+      )
+      return lookup
+    })
+
+    expect(await storeUpdatesWithCursor(db, USER_ID, VAULT_ID, 'note', DEVICE_ID, [old])).toEqual({
+      sequences: [1]
+    })
+    expect(rowCount('note')).toBe(0)
+    expect(storageUsed()).toBe(1)
+  })
+
+  it('forgets receipts only in the deleted vault, allowing identical bytes in a new vault', async () => {
+    const { db } = harness
+    const bucket = createMemoryR2()
+    const send = (vault: string) =>
+      storeUpdatesWithCursor(db, USER_ID, vault, 'note', DEVICE_ID, [bytes(7)])
+    for (const vault of ['one', 'two']) {
+      expect((await send(vault)).cursor).toBeDefined()
+      await storeSnapshot(db, bucket, USER_ID, vault, 'note', DEVICE_ID, bytes(8), null, {
+        coversThrough: 3
+      })
+      expect(rowCount('note')).toBe(0)
+    }
+
+    await deleteVaultData(db, bucket, USER_ID, 'one')
+    expect(await send('two')).toEqual({ sequences: [1] })
+    expect(await send('one')).toMatchObject({ sequences: [1], cursor: expect.any(Number) })
+  })
 
   it('answers a retry of stored bytes when the quota has filled up since', async () => {
     setStorage(0, 10)

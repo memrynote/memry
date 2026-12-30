@@ -30,6 +30,20 @@ export const refundReservation = async (
   }
 }
 
+// #8686: archive and delete exactly the same rows in the caller's transaction.
+// Pre-0012 updates have no digest and cannot identify an exact retry.
+export const retireUpdates = (db: D1Database, scope: string, binds: (string | number)[]) => [
+  db
+    .prepare(
+      `INSERT INTO crdt_update_receipts (user_id, vault_id, note_id, update_hash, sequence_num)
+     SELECT user_id, vault_id, note_id, update_hash, sequence_num ${scope}
+       AND update_hash IS NOT NULL
+     ON CONFLICT (user_id, vault_id, note_id, update_hash) DO NOTHING`
+    )
+    .bind(...binds),
+  db.prepare(`DELETE ${scope}`).bind(...binds)
+]
+
 export interface SnapshotRevisionRow {
   id: string
   created_at: number
