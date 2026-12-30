@@ -279,6 +279,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   },
   ...noteFileGuideRoutes,
   {
+    path: '/features/import-from-google-keep',
+    Component: lazyPage(() => import('@/pages/ImportFromGoogleKeep'), 'ImportFromGoogleKeepPage')
+  },
+  {
     path: '/features/import-from-html',
     Component: lazyPage(() => import('@/pages/ImportFromHtml'), 'ImportFromHtmlPage')
   },
