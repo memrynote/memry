@@ -8,6 +8,7 @@ import { SiteShell } from '@/components/layout/SiteShell'
 import { Home } from '@/pages/Home'
 import { TestimonialsPage } from '@/pages/Testimonials'
 import { FeaturesPage } from '@/pages/Features'
+import { EditNotesOfflineAndSyncLaterPage } from '@/pages/EditNotesOfflineAndSyncLater'
 import { SlashCommandsPage } from '@/pages/SlashCommands'
 import { MarkdownShortcutsPage } from '@/pages/MarkdownShortcuts'
 import { CodeBlockPage } from '@/pages/CodeBlock'
@@ -159,6 +160,7 @@ import { UseMemryNoteFromTheCommandLinePage } from '@/pages/UseMemryNoteFromTheC
 import { UseCasesPage } from '@/pages/UseCases'
 import { AboutPage } from '@/pages/About'
 import { SecurityPage } from '@/pages/Security'
+import { UnderstandWhatEncryptionProtectsPage } from '@/pages/UnderstandWhatEncryptionProtects'
 import { EncryptedNotesAppPage } from '@/pages/EncryptedNotesApp'
 import { PricingPage } from '@/pages/Pricing'
 import { FaqPage } from '@/pages/Faq'
@@ -225,6 +227,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/': () => <Home />,
   '/testimonials': () => <TestimonialsPage />,
   '/features': () => <FeaturesPage />,
+  '/features/edit-notes-offline-and-sync-later': () => <EditNotesOfflineAndSyncLaterPage />,
   '/features/search-inside-pdfs-and-images': () => <SearchInsidePdfsAndImagesPage />,
   '/features/search-the-full-text-of-your-vault': () => <SearchTheFullTextOfYourVaultPage />,
   '/features/narrow-search-results-with-filters': () => <NarrowSearchResultsWithFiltersPage />,
@@ -383,6 +386,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/use-memrynote-from-the-command-line': () => <UseMemryNoteFromTheCommandLinePage />,
   '/use-cases': () => <UseCasesPage />,
   '/about': () => <AboutPage />,
+  '/features/understand-what-encryption-protects': () => <UnderstandWhatEncryptionProtectsPage />,
   '/security': () => <SecurityPage />,
   '/encrypted-notes-app': () => <EncryptedNotesAppPage />,
   '/compare': () => <ComparePage />,
