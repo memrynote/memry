@@ -8,6 +8,7 @@ import { SiteShell } from '@/components/layout/SiteShell'
 import { Home } from '@/pages/Home'
 import { TestimonialsPage } from '@/pages/Testimonials'
 import { FeaturesPage } from '@/pages/Features'
+import { EditNotesOfflineAndSyncLaterPage } from '@/pages/EditNotesOfflineAndSyncLater'
 import { SlashCommandsPage } from '@/pages/SlashCommands'
 import { MarkdownShortcutsPage } from '@/pages/MarkdownShortcuts'
 import { CodeBlockPage } from '@/pages/CodeBlock'
@@ -137,6 +138,7 @@ import { ReviewAProjectInTheProjectHubPage } from '@/pages/ReviewAProjectInThePr
 import { CalendarFeaturePage } from '@/pages/Calendar'
 import { SyncAVaultAcrossDevicesPage } from '@/pages/SyncAVaultAcrossDevices'
 import { ConnectACaldavAccountPage } from '@/pages/ConnectACaldavAccount'
+import { LinkANewDeviceWithAQRCodePage } from '@/pages/LinkANewDeviceWithAQRCode'
 import { ConnectGoogleCalendarPage } from '@/pages/ConnectGoogleCalendar'
 import { SubscribeToAnIcsCalendarPage } from '@/pages/SubscribeToAnIcsCalendar'
 import { PlanYourDayInTheDayPanelPage } from '@/pages/PlanYourDayInTheDayPanel'
@@ -226,6 +228,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/': () => <Home />,
   '/testimonials': () => <TestimonialsPage />,
   '/features': () => <FeaturesPage />,
+  '/features/edit-notes-offline-and-sync-later': () => <EditNotesOfflineAndSyncLaterPage />,
   '/features/search-inside-pdfs-and-images': () => <SearchInsidePdfsAndImagesPage />,
   '/features/search-the-full-text-of-your-vault': () => <SearchTheFullTextOfYourVaultPage />,
   '/features/narrow-search-results-with-filters': () => <NarrowSearchResultsWithFiltersPage />,
@@ -363,6 +366,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/calendar': () => <CalendarFeaturePage />,
   '/features/connect-a-caldav-account': () => <ConnectACaldavAccountPage />,
   '/features/sync-a-vault-across-devices': () => <SyncAVaultAcrossDevicesPage />,
+  '/features/link-a-new-device-with-a-qr-code': () => <LinkANewDeviceWithAQRCodePage />,
   '/features/connect-google-calendar': () => <ConnectGoogleCalendarPage />,
   '/features/subscribe-to-an-ics-calendar': () => <SubscribeToAnIcsCalendarPage />,
   '/features/plan-your-day-in-the-day-panel': () => <PlanYourDayInTheDayPanelPage />,
