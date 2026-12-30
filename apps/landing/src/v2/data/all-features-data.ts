@@ -450,7 +450,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description:
       'Bring notes or tasks from Notion, Obsidian, Apple Notes, Evernote, Bear, Roam, Todoist and TickTick.',
     pillar: 'privacy',
-    tag: '17 formats'
+    tag: '17 formats',
+    guide: '/features/import-from-notion'
   },
   inboxFeatures.INBOX_TRIAGE,
   {
