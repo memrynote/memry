@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 155)
+    assert.equal(ALL_FEATURES.length, 156)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
@@ -349,6 +349,9 @@ describe('all-features A-Z catalog invariants', () => {
       const matches = filterFeatures(ALL_FEATURES, { pillar: 'canvas', query })
       assert.equal(matches[0]?.guide, path)
     }
+
+    const evernoteMatches = filterFeatures(ALL_FEATURES, { pillar: 'privacy', query: 'enex' })
+    assert.equal(evernoteMatches[0]?.guide, '/features/import-from-evernote')
 
     const empty = filterFeatures(ALL_FEATURES, { pillar: 'calendar', query: 'whisper' })
     assert.equal(empty.length, 0)
