@@ -445,6 +445,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   // I
   IMPORT_FROM_APPLE_JOURNAL_GUIDE,
+  vaultGuides.IMPORT_FROM_MARKDOWN_GUIDE,
   {
     id: 'importers',
     title: 'Importers',
