@@ -159,6 +159,7 @@ import { UseCasesPage } from '@/pages/UseCases'
 import { AboutPage } from '@/pages/About'
 import { RecoverAccessWithYourRecoveryPhrasePage } from '@/pages/RecoverAccessWithYourRecoveryPhrase'
 import { SecurityPage } from '@/pages/Security'
+import { UnderstandWhatEncryptionProtectsPage } from '@/pages/UnderstandWhatEncryptionProtects'
 import { EncryptedNotesAppPage } from '@/pages/EncryptedNotesApp'
 import { PricingPage } from '@/pages/Pricing'
 import { FaqPage } from '@/pages/Faq'
@@ -382,6 +383,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/use-memrynote-from-the-command-line': () => <UseMemryNoteFromTheCommandLinePage />,
   '/use-cases': () => <UseCasesPage />,
   '/about': () => <AboutPage />,
+  '/features/understand-what-encryption-protects': () => <UnderstandWhatEncryptionProtectsPage />,
   '/features/recover-access-with-your-recovery-phrase': () => (
     <RecoverAccessWithYourRecoveryPhrasePage />
   ),
