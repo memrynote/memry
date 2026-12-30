@@ -86,6 +86,13 @@ const BlogPages = {
 export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] = [
   { path: '/', Component: HomePage },
   { path: '/features', Component: lazyPage(() => import('@/pages/Features'), 'FeaturesPage') },
+  {
+    path: '/features/edit-notes-offline-and-sync-later',
+    Component: lazyPage(
+      () => import('@/pages/EditNotesOfflineAndSyncLater'),
+      'EditNotesOfflineAndSyncLaterPage'
+    )
+  },
   ...searchGuideRoutes,
   {
     path: '/features/insert-blocks-with-slash-commands',
