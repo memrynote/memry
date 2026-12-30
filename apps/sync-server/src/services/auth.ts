@@ -1,5 +1,6 @@
 import { SignJWT, jwtVerify, type JWTPayload } from 'jose'
 
+import type { EncryptionKeyState } from '@memry/contracts/auth-api'
 import type { SelfHostedIdentity } from '@memry/contracts/self-hosted'
 import { checkTokenScope } from '../lib/jwt-verify'
 import { AppError, ErrorCodes } from '../lib/errors'
@@ -325,6 +326,7 @@ export const SETUP_TOKEN_RENEWAL_WINDOW_SECONDS = 24 * 60 * 60
 
 export interface SetupTokenBinding {
   identity?: SelfHostedIdentity
+  encryptionKeyState?: EncryptionKeyState
   /** Base64 Ed25519 public key allowed to renew this grant. */
   devicePublicKey?: string
   /** Epoch seconds; inherited by renewals so the chain cannot outlive it. */
@@ -344,6 +346,9 @@ export const signSetupToken = async (
     ...tokenScope(binding?.identity),
     jti: crypto.randomUUID()
   }
+  if (binding?.identity && binding.encryptionKeyState === 'configured') {
+    claims.encryption_key_state = binding.encryptionKeyState
+  }
   if (sessionNonce) {
     claims.session_nonce = sessionNonce
   }
@@ -355,8 +360,16 @@ export const signSetupToken = async (
   return signToken(claims, privateKey, SETUP_TOKEN_EXPIRY)
 }
 
+export function privateSetupKeyState(payload: JWTPayload): EncryptionKeyState {
+  // The original private server issued only first-setup grants, without a state claim.
+  if (payload.encryption_key_state === undefined) return 'unconfigured'
+  if (payload.encryption_key_state === 'configured') return 'configured'
+  throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Unknown setup grant', 401)
+}
+
 export interface RenewableSetupTokenClaims {
   userId: string
+  encryptionKeyState?: EncryptionKeyState
   jti: string
   devicePublicKey: string
   renewableUntil: number
@@ -409,6 +422,7 @@ export const verifyRenewableSetupToken = async (
 
   return {
     userId: payload.sub,
+    ...(identity && { encryptionKeyState: privateSetupKeyState(payload) }),
     jti: payload.jti,
     devicePublicKey,
     renewableUntil,

@@ -26,5 +26,9 @@ if (spawnSync('cargo', ['--version'], { stdio: 'ignore' }).error) {
   process.exit(0)
 }
 
-const build = spawnSync('cargo', ['build', '-p', 'memry-cli'], { cwd: CRATES, stdio: 'inherit' })
+const build = spawnSync(
+  'cargo',
+  ['build', '-p', 'memry-cli', '--bin', 'memry', '--example', 'private_recovery'],
+  { cwd: CRATES, stdio: 'inherit' }
+)
 process.exit(build.status ?? 1)

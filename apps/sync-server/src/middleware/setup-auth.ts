@@ -5,6 +5,7 @@ import { AppError, ErrorCodes } from '../lib/errors'
 import { isJwtExpiredError } from '../lib/jwt-errors'
 import { getPublicKey } from '../lib/jwt-keys'
 import { checkTokenScope } from '../lib/jwt-verify'
+import { privateSetupKeyState } from '../services/auth'
 import type { AppContext } from '../types'
 
 const REQUIRED_ISSUER = 'memry-sync'
@@ -66,6 +67,7 @@ export const setupAuthMiddleware: MiddlewareHandler<AppContext> = async (c, next
       throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Missing device binding', 401)
     }
     c.set('setupDeviceKey', payload.device_public_key)
+    c.set('setupKeyState', privateSetupKeyState(payload))
   }
   c.set('userId', payload.sub)
   c.set('tokenJti', payload.jti)
