@@ -80,7 +80,7 @@ impl AuthSession {
         kdf_salt_base64: String,
         key_verifier: String,
     ) -> Result<(), ApiError> {
-        account::complete_setup(&self.http(), &kdf_salt_base64, &key_verifier).await
+        account::complete_setup(self.cloud_http()?, &kdf_salt_base64, &key_verifier).await
     }
 
     /// `GET /sync/vaults`, chapter 05 §5.1. FR-021's "choose one and route to
@@ -127,7 +127,7 @@ impl AuthSession {
 
     /// `GET /auth/billing`, read-only (F8).
     pub async fn billing(&self) -> Result<BillingStatus, ApiError> {
-        account_admin::billing(&self.http()).await
+        account_admin::billing(self.cloud_http()?).await
     }
 
     /// `DELETE /sync/vaults/:id`: removes the vault from the account.

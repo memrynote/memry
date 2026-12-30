@@ -1,46 +1,9 @@
-//! Device linking's **new-device half**: the phone scans the desktop's code
-//! (chapter 03, spec-defect 114).
-//!
-//! ## What this object is, and what it deliberately is not
-//!
-//! §3.1 lists five routes. Two are the new device's — `POST
-//! /auth/linking/scan` and `POST /auth/linking/complete`, both unauthenticated
-//! — and three are the already-unlocked device's. Only the two are here. A
-//! phone that could call `approve` would be approving its own link, and the
-//! desktop already implements all three.
-//!
-//! **A separate object rather than methods on [`AuthSession`].** The two share
-//! no state machine: `complete` carries no `Authorization` header (§3.1), and
-//! `scan` borrows the session's credential only to name the device's account
-//! (#6319), so the state linking needs — one
-//! ephemeral X25519 secret, three subkeys and a poll ledger — is the session's
-//! business in no way. `AuthSession`'s reason for refusing a sibling does not
-//! reach here either: that reason is that a second `TokenManager` over the same
-//! keychain entries is a chapter 02 §2.9 device revocation, and this object
-//! holds no token manager. The narrower gain is real too — widening
-//! `AuthSessionProtocol` breaks every Swift conformance to it, test fakes
-//! included, and nothing about linking earns that.
-//!
-//! ## Linking replaces the recovery phrase, not the sign-in
-//!
-//! Worth stating because the flow reads as if it should replace both. The
-//! phone still signs in (chapter 02: OTP or Google) and still registers its own
-//! device with the setup token that sign-in issued. What linking supplies is
-//! the **master key**, which the recovery-phrase path otherwise derives from 24
-//! words. So the order is: sign in, `DeviceLink::scan`, poll to `Linked`, then
-//! `AuthSession::register_device` exactly as before. Nothing in
-//! `AuthState`/`AuthEvent` changes, and nothing needed to.
-//!
-//! ## No key crosses the FFI
-//!
-//! The master key arrives sealed, is opened here, and goes straight into the
-//! [`SecureStore`] seam under [`SecureStoreKey::MasterKey`]. It is never in a
-//! return type. The **SAS is the deliberate exception** and is a `String`: six
-//! decimal digits that exist to be read aloud (§3.6). It is not key material —
-//! it is a 19.93-bit fingerprint of a shared secret that is itself discarded.
+//! Linking replaces the recovery phrase, not sign-in. A private scanner uses
+//! its confirmed session's HTTP client and protected store for both requests.
+//! The shell drives polling and compares the six-digit SAS before approval.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -69,15 +32,9 @@ pub const POLL_BUDGET_REQUESTS: u32 = 30;
 /// The window [`POLL_BUDGET_REQUESTS`] is counted over.
 pub const POLL_BUDGET_WINDOW_MS: u64 = 60_000;
 
-/// `deviceName`'s ceiling on `POST /auth/linking/scan`
-/// (`apps/sync-server/src/routes/linking.ts:57`). **Not** `POST /auth/devices`'
-/// 255 (chapter 02 §2.3): the two fields are different fields on different
-/// routes, and only the registration one is sanitised server-side.
+/// The scan route has a shorter limit than registration.
 const DEVICE_NAME_MAX_CHARS: usize = 100;
 
-/// The first `max` characters, cut on a character boundary so the result is
-/// still UTF-8 and still counts as at most `max` to the server's `z.string()`,
-/// which measures code points rather than bytes.
 fn truncate_chars(value: &str, max: usize) -> String {
     value.chars().take(max).collect()
 }
@@ -146,21 +103,7 @@ impl Pending {
     }
 }
 
-/// The new device's side of chapter 03.
-///
-/// **Which methods suspend is contract** (spec-defect 90). `new`, `cancel` and
-/// `is_pending` **block** and do no I/O at all; `scan` and `poll_once` are
-/// **`async`** and each makes **exactly one** HTTP request. Nothing here loops,
-/// and nothing here sleeps.
-///
-/// That shape is the direct answer to spec-defect 108: an async core call
-/// cannot be cancelled from Swift, because `rust_future_cancel` does not appear
-/// in the bindings. A linking flow has a human in the middle and a 300 s
-/// window, so a poll loop *inside* one async call would be unabandonable — the
-/// user who walks away could not stop it, and the shell could not either. The
-/// loop therefore belongs to the shell's timer, where a cancelled `Task` is an
-/// ordinary thing, and each core call is one round trip the shell can simply
-/// stop repeating.
+/// One scanner. Cancellation retires a pending link, including in-flight replies.
 #[derive(uniffi::Object)]
 pub struct DeviceLink {
     http: Arc<HttpClient>,
@@ -174,6 +117,7 @@ pub struct DeviceLink {
     device_name: String,
     device_platform: DevicePlatform,
     pending: Mutex<Option<Pending>>,
+    epoch: AtomicU64,
     /// Whether the shell can use §3.10's provider-auth block: only a desktop can, because the
     /// tokens are bound to its OAuth client. Off unless [`DeviceLink::accept_provider_auth`].
     accepts_provider_auth: AtomicBool,
@@ -185,41 +129,9 @@ pub struct DeviceLink {
 /// §3.10's provider-auth block as the link left it: the plaintext, or why it was dropped.
 pub type ProviderAuthOutcome = Result<Zeroizing<Vec<u8>>, ProviderAuthRefused>;
 
-#[uniffi::export(async_runtime = "tokio")]
+#[uniffi::export]
 impl DeviceLink {
-    /// Builds the linking client over the shell's seams.
-    ///
-    /// The `HttpClient` carries **no token provider**, deliberately: both
-    /// routes are unauthenticated (§3.1) and the phone has no session to
-    /// refresh. A client with one would spend a refresh on every poll of a
-    /// device whose whole problem is that it is not yet a device.
-    ///
-    /// **`device_platform` is chapter 02 §2.12's registration enumeration and
-    /// `client_platform` is `CLIENT_PLATFORMS`, and they are two parameters on
-    /// purpose** (spec-defect 140). On a phone both read `ios`, which is
-    /// exactly why reusing one for the other would never be caught here: a
-    /// desktop built on this same core registers as `macos`, identifies itself
-    /// as `desktop`, and sends `macos` on `scan`
-    /// (`apps/desktop/src/main/sync/linking-service.ts:276`) — a value
-    /// `CLIENT_PLATFORMS` does not contain. The server's own field is a free
-    /// `z.string().min(1).max(50)`, so nothing on the wire would reject the
-    /// mistake either; taking the typed enum is what refuses it.
-    ///
-    /// **An empty `device_name` is refused rather than sent.** The route's
-    /// `min(1)` would answer a bare `400 VALIDATION_ERROR` — the one sentence
-    /// that cost six rounds to read — and a shell that cannot name its device
-    /// has a bug worth surfacing where it happened. A name longer than the
-    /// route's 100 characters is **truncated on a character boundary**, not
-    /// refused: it is a label a human reads, never an identifier, and refusing
-    /// to link a computer with a long hostname would be the worse failure.
-    ///
-    /// **`session` is the new device's sign-in, when it has one** (#6319).
-    /// `scan` then names its account: a registered phone sends its access
-    /// token through the session's own client, never a second token manager,
-    /// and a desktop that registers only after linking (`SetupPending`) sends
-    /// its setup token. A code shown by another account is refused with
-    /// `403 LINKING_ACCOUNT_MISMATCH` instead of linking this device to a key
-    /// its account cannot use. `complete` stays unauthenticated.
+    /// Cloud only. Private callers use PrivateOwnerSession::device_link.
     #[allow(clippy::too_many_arguments)]
     #[uniffi::constructor]
     pub fn new(
@@ -232,14 +144,44 @@ impl DeviceLink {
         device_platform: DevicePlatform,
         session: Option<Arc<AuthSession>>,
     ) -> Result<Self, ApiError> {
+        if let Some(auth) = &session {
+            auth.cloud_http()?;
+        }
         let identity = ClientIdentity::new(&client_platform, &app_version)?;
+        let http = Arc::new(HttpClient::new(transport, &base_url, identity));
+        Self::build(http, secure_store, device_name, device_platform, session)
+    }
+}
+
+impl DeviceLink {
+    pub(crate) fn from_session(
+        session: Arc<AuthSession>,
+        name: String,
+        platform: DevicePlatform,
+    ) -> Result<Self, ApiError> {
+        Self::build(
+            session.http(),
+            session.store.clone(),
+            name,
+            platform,
+            Some(session),
+        )
+    }
+
+    fn build(
+        http: Arc<HttpClient>,
+        secure_store: Arc<dyn SecureStore>,
+        device_name: String,
+        device_platform: DevicePlatform,
+        session: Option<Arc<AuthSession>>,
+    ) -> Result<Self, ApiError> {
         if device_name.is_empty() {
             return Err(ApiError::InvalidClientIdentity {
                 what: "deviceName must be 1 to 100 characters, got an empty string".to_string(),
             });
         }
-        let http = Arc::new(HttpClient::new(transport, &base_url, identity));
         Ok(Self {
+            epoch: AtomicU64::new(0),
             session,
             http,
             store: secure_store,
@@ -251,17 +193,16 @@ impl DeviceLink {
         })
     }
 
-    /// Scans the desktop's QR payload and posts `POST /auth/linking/scan`.
-    ///
-    /// The order is §3.8's and it is load-bearing: parse and **refuse an
-    /// expired session before doing any crypto**, because an X25519 agreement
-    /// against a dead session spends a phone's battery to produce a code the
-    /// user would then compare for nothing.
-    ///
-    /// One request. §3.7's three tags all ride in that one body — `scanProof`
-    /// and `scanConfirm` on the scan channel under the decoded `linkingSecret`,
-    /// and `newDeviceConfirm` on the confirm channel under `memrymac` — and
-    /// `scanProof` and `newDeviceConfirm` cover **identical** CBOR bytes.
+    fn private_session(&self) -> Option<&AuthSession> {
+        self.session
+            .as_deref()
+            .filter(|s| s.private_server().is_some())
+    }
+}
+
+#[uniffi::export(async_runtime = "tokio")]
+impl DeviceLink {
+    /// Validate the invitation locally before deriving keys or sending the scan.
     pub async fn scan(&self, qr_payload: String) -> Result<LinkingScan, LinkingError> {
         {
             let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
@@ -281,7 +222,21 @@ impl DeviceLink {
 
         // A block an earlier link left behind is not this link's.
         self.take_provider_auth();
-        let invitation = linking::parse_invitation(&qr_payload)?;
+        let epoch = self.epoch.load(Ordering::Acquire);
+        let (invitation, http, auth) = if let Some(session) = self.private_session() {
+            let (owner, token) = session.private_link_grant()?;
+            let invitation = linking::qr::parse_private(
+                &qr_payload,
+                session.private_server().unwrap(),
+                &owner,
+                now_epoch_s(),
+            )?;
+            (invitation, self.http.clone(), Auth::Bearer(token))
+        } else {
+            let invitation = linking::parse_invitation(&qr_payload)?;
+            let (http, auth) = self.scan_auth()?;
+            (invitation, http, auth)
+        };
         linking::assert_not_expired(invitation.expires_at_s, now_epoch_s())?;
 
         let secret = Zeroizing::new(linking::decode_linking_secret(
@@ -315,22 +270,21 @@ impl DeviceLink {
             linking_secret: invitation.linking_secret_b64.clone(),
             scan_confirm: BASE64_STANDARD.encode(scan_mac(&confirm, &secret)?),
             scan_proof: BASE64_STANDARD.encode(scan_mac(&proof, &secret)?),
-            // Required by the route and by nothing the core can derive
-            // (spec-defect 140). They reach the approving desktop as the label
-            // a human approves, and they are held rather than passed in per
-            // scan because a device does not change its name mid-link.
             device_name: self.device_name.clone(),
             device_platform: self.device_platform,
         };
-        let (http, auth) = self.scan_auth()?;
-        routes::scan(&http, auth, &request).await?;
+        routes::scan(&http, auth, &request, self.private_session().is_some()).await?;
 
         let scanned = LinkingScan {
             session_id: invitation.session_id.clone(),
             sas_code,
             expires_at: invitation.expires_at_s as i64,
         };
-        *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = Some(Pending {
+        let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        if self.epoch.load(Ordering::Acquire) != epoch {
+            return Err(LinkingError::NotScanned);
+        }
+        *pending = Some(Pending {
             session_id: invitation.session_id,
             expires_at_s: invitation.expires_at_s,
             subkeys,
@@ -339,20 +293,7 @@ impl DeviceLink {
         Ok(scanned)
     }
 
-    /// **One** `POST /auth/linking/complete`. The shell repeats it; this makes
-    /// no second request and never sleeps.
-    ///
-    /// Three things happen before a request is sent, in this order: there must
-    /// be a pending session, §3.4's window must still be open against the
-    /// server's own `expiresAt`, and §3.4's 30-per-60-s budget must have room.
-    /// Each refusal is its own variant and costs no request.
-    ///
-    /// On approval, §3.9's ordering is enforced structurally rather than
-    /// remembered: `keyConfirm` is verified **before** the master key is
-    /// decrypted, and §3.10's vault transfer is verified and decrypted before
-    /// anything is stored. A failure of either wipes the subkeys and clears the
-    /// session, so the next poll says [`LinkingError::NotScanned`] rather than
-    /// retrying against a secret that did not agree.
+    /// One poll. Only adopt verified keys, and discard the session on a permanent refusal.
     pub async fn poll_once(&self) -> Result<LinkingPoll, LinkingError> {
         Ok(match self.poll_transfer().await? {
             None => LinkingPoll::AwaitingApproval,
@@ -367,7 +308,9 @@ impl DeviceLink {
     /// Blocking, and safe to call with nothing pending: a user who backs out of
     /// the screen is not an error.
     pub fn cancel(&self) {
-        *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        self.epoch.fetch_add(1, Ordering::Release);
+        *pending = None;
     }
 
     /// Whether a scanned session is still pending. Blocking.
@@ -397,18 +340,29 @@ impl DeviceLink {
             (pending.session_id.clone(), pending.subkey_copy())
         };
 
-        let outcome = match routes::complete(&self.http, &session_id).await {
+        let auth = match self.private_session() {
+            Some(session) => match session.private_link_grant() {
+                Ok((_, token)) => Auth::Bearer(token),
+                Err(error) => {
+                    self.cancel();
+                    return Err(error);
+                }
+            },
+            None => Auth::None,
+        };
+        let outcome = match routes::complete(&self.http, &session_id, auth).await {
             Ok(outcome) => outcome,
             Err(error) => {
-                if is_terminal(&error) {
-                    // §3.11.3: on `LINKING_IP_MISMATCH` a client MUST zero the
-                    // linking subkeys and MUST NOT retry. The same holds for
-                    // every other permanent refusal — §3.12's 403, 404 and 410
-                    // all mean this session is over — and only a rate limit or
-                    // a transport failure is worth polling through. Describing
-                    // a permanent refusal as transient is what burns the rest
-                    // of a 300 s window on a session the server has forgotten.
-                    *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                if is_terminal(&error)
+                    || self.private_session().is_some()
+                        && matches!(
+                            error,
+                            LinkingError::Api {
+                                source: ApiError::Transport { .. }
+                            }
+                        )
+                {
+                    self.retire(&session_id);
                 }
                 return Err(error);
             }
@@ -420,9 +374,30 @@ impl DeviceLink {
 
         // Everything below fails the link rather than half-completing it, so
         // the session is cleared on the way out either way.
-        let result = self.adopt(&session_id, &link, &subkeys).map(Some);
-        *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        result
+        let verifier = if let Some(session) = self.private_session() {
+            let (_, token) = session.private_link_grant()?;
+            match crate::protocol::account::recovery_info(&self.http, &token).await {
+                Ok(material) => Some(material.key_verifier),
+                Err(error) => {
+                    self.retire(&session_id);
+                    return Err(error.into());
+                }
+            }
+        } else {
+            None
+        };
+        let mut guard = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        if !guard.as_ref().is_some_and(|p| p.session_id == session_id) {
+            return Err(LinkingError::NotScanned);
+        }
+        *guard = None;
+        self.adopt(&session_id, &link, &subkeys, verifier.as_deref())
+            .map(Some)
+    }
+
+    fn retire(&self, session_id: &str) {
+        let mut guard = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        guard.take_if(|p| p.session_id == session_id);
     }
 
     /// Opens §3.10's provider-auth block on the next approval. Rust-only: the desktop shell uses
@@ -470,6 +445,7 @@ impl DeviceLink {
         session_id: &str,
         link: &routes::ApprovedLink,
         subkeys: &LinkingSubkeys,
+        verifier: Option<&str>,
     ) -> Result<Vec<TransferredVault>, LinkingError> {
         let master_key = linking::receive_master_key(
             session_id,
@@ -487,7 +463,14 @@ impl DeviceLink {
             Some(block) => linking::open_vault_transfer(session_id, block, subkeys)?,
             None => Vec::new(),
         };
-        if self.accepts_provider_auth.load(Ordering::Relaxed)
+        if let Some(expected) = verifier {
+            let actual = crate::crypto::keys::account_key_verifier(&master_key)?;
+            if !crate::crypto::keys::account_key_verifier_matches(&actual, expected)
+                || link.provider_auth.is_some()
+            {
+                return Err(LinkingError::ConfirmMacInvalid);
+            }
+        } else if self.accepts_provider_auth.load(Ordering::Relaxed)
             && let Some(block) = &link.provider_auth
         {
             *self.provider_auth.lock().unwrap_or_else(|e| e.into_inner()) =

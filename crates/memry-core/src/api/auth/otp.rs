@@ -143,6 +143,7 @@ impl AuthSession {
     /// master key stay. It walks the drawn edges, `SetupTokenExpired` then
     /// `SetupNotRenewable`, rather than adding one.
     pub fn abandon_setup(&self) -> Result<AuthState, AuthError> {
+        let _operation = self.private_enrollment_guard()?;
         let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
         self.abandon_pending_setup(&mut pending)
     }

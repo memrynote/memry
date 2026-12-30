@@ -126,6 +126,8 @@ pub(super) struct PrivateScope {
     pub pin: Pin,
     store: Arc<dyn PrivateSessionStore>,
     writes: Mutex<()>,
+    pub enrollment: tokio::sync::Mutex<()>,
+    pub verified: Mutex<Option<String>>,
     stopped: watch::Sender<bool>,
 }
 
@@ -135,6 +137,8 @@ impl PrivateScope {
             pin,
             store,
             writes: Mutex::new(()),
+            enrollment: tokio::sync::Mutex::new(()),
+            verified: Mutex::new(None),
             stopped: watch::channel(false).0,
         }
     }

@@ -14,9 +14,86 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
 use super::{LinkingError, X25519_KEY_BYTES, check_length, decode_linking_secret};
+use crate::api::auth::ServerIdentity;
+
+const PRIVATE_PREFIX: &str = "MEMRY-PRIVATE-LINK/1 ";
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PrivateInvitation {
+    server: ServerIdentity,
+    user_id: String,
+    expires_at: u64,
+    link: Fields,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Fields {
+    session_id: String,
+    ephemeral_public_key: String,
+    linking_secret: String,
+}
+
+pub(crate) fn private_payload(
+    server: &ServerIdentity,
+    user_id: String,
+    invitation: LinkingInvitation,
+) -> String {
+    let payload = PrivateInvitation {
+        server: server.clone(),
+        user_id,
+        expires_at: invitation.expires_at_s,
+        link: Fields {
+            session_id: invitation.session_id,
+            ephemeral_public_key: invitation.initiator_public_key_b64,
+            linking_secret: invitation.linking_secret_b64,
+        },
+    };
+    format!(
+        "{PRIVATE_PREFIX}{}",
+        serde_json::to_string(&payload).expect("invitation serializes")
+    )
+}
+
+pub(crate) fn parse_private(
+    payload: &str,
+    server: &ServerIdentity,
+    user_id: &str,
+    now: u64,
+) -> Result<LinkingInvitation, LinkingError> {
+    let reject = |what: &str| LinkingError::InvalidQrPayload { what: what.into() };
+    let invitation: PrivateInvitation = payload
+        .strip_prefix(PRIVATE_PREFIX)
+        .and_then(|json| serde_json::from_str(json).ok())
+        .ok_or_else(|| reject("expected a private device invitation"))?;
+    if &invitation.server != server || invitation.user_id != user_id {
+        return Err(reject("check the private server and owner"));
+    }
+    assert_not_expired(invitation.expires_at, now)?;
+    let fields = invitation.link;
+    if !is_uuid(&fields.session_id)
+        || fields.ephemeral_public_key.len() != 44
+        || fields.linking_secret.len() != 44
+    {
+        return Err(reject("invalid private link fields"));
+    }
+    let public = BASE64_STANDARD
+        .decode(&fields.ephemeral_public_key)
+        .map_err(|_| reject("invalid device key"))?;
+    check_length("ephemeralPublicKey", X25519_KEY_BYTES, &public)?;
+    decode_linking_secret(&fields.linking_secret)?;
+    Ok(LinkingInvitation {
+        session_id: fields.session_id,
+        initiator_public_key_b64: fields.ephemeral_public_key,
+        linking_secret_b64: fields.linking_secret,
+        expires_at_s: invitation.expires_at,
+    })
+}
 
 /// The QR code, parsed. §3.8:
 /// `JSON.stringify({ sessionId, ephemeralPublicKey, linkingSecret, expiresAt })`.
@@ -126,6 +203,29 @@ mod tests {
     use super::*;
 
     const SESSION: &str = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+
+    #[test]
+    fn private_invitation_matches_the_contract_and_refuses_other_scopes() {
+        let vectors: Json = serde_json::from_str(include_str!(
+            "../../../../../packages/contracts/test-vectors/self-hosted.json"
+        ))
+        .unwrap();
+        let case = &vectors["private"];
+        let payload = case["invitation"].as_str().unwrap();
+        let owner = case["access"]["userId"].as_str().unwrap();
+        let now = case["expiresAt"].as_u64().unwrap();
+        let mut server: ServerIdentity = serde_json::from_value(case["server"].clone()).unwrap();
+        let invitation = parse_private(payload, &server, owner, now).unwrap();
+        assert!(private_payload(&server, owner.into(), invitation) == payload);
+        assert!(matches!(
+            parse_private(payload, &server, owner, now + 1),
+            Err(LinkingError::SessionExpired)
+        ));
+        assert!(parse_private(payload, &server, "another-owner", now).is_err());
+        assert!(parse_private(&case["connection"].to_string(), &server, owner, now).is_err());
+        server.generation = crate::protocol::auth::random_nonce();
+        assert!(parse_private(payload, &server, owner, now).is_err());
+    }
 
     fn payload(secret_bytes: usize, expires_at: u64) -> String {
         format!(
