@@ -311,8 +311,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'display-density-themes',
     title: 'Display density & themes',
     description:
-      'Choose White, Paper, Dark or System themes, custom accent tint, font family and row density.',
-    pillar: 'workspace'
+      'Change the theme and color mode on desktop. This guide does not cover accent tint, font family, or row density.',
+    pillar: 'workspace',
+    guide: '/features/change-the-theme-and-color-mode'
   },
 
   searchGuides.DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
@@ -359,13 +360,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // F
-  {
-    id: 'feature-toggles',
-    title: 'Feature toggles',
-    description:
-      'Turn off Calendar, Journal, Inbox, Tasks, Graph, Canvas or AI cleanly — disabled modules leave no gap.',
-    pillar: 'workspace'
-  },
   inboxFeatures.FILTER_AND_SEARCH_INBOX_GUIDE,
   ...FIND_NOTE_GUIDES,
   FOLDER_VIEWS_GUIDE,
@@ -716,6 +710,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
 
   canvasGuides.TURN_A_MIND_MAP_INTO_A_CANVAS_GUIDE,
   TURN_AN_EXISTING_NOTE_INTO_A_TEMPLATE_GUIDE,
+  {
+    id: 'feature-toggles',
+    title: 'Turn optional features on or off',
+    description:
+      'Find feature toggles in Settings → Modules. Hide Tasks from the desktop rail and bring it back without deleting your tasks.',
+    pillar: 'workspace',
+    guide: '/features/turn-optional-features-on-or-off'
+  },
 
   // U
   taskGuides.UPDATE_MULTIPLE_TASKS_AT_ONCE_GUIDE,
