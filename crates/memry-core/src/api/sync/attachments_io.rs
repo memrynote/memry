@@ -4,6 +4,8 @@
 
 use std::io::Write as _;
 
+use crate::api::errors::ApiError;
+
 #[allow(unused_imports)]
 use super::*;
 
@@ -47,6 +49,11 @@ impl VaultSync {
             .upload_queued(&attachment_id, RetryPolicy::never())
             .await
         {
+            // A private inline commit closes its session. Retrying a lost 200
+            // then returns 404, not proof that the server refused the file.
+            Err(SyncError::Api {
+                source: ApiError::Status { status: 404, .. },
+            }) if self.session.http().private_wire => Ok(attachment_id),
             Err(error) if is_refused(&error) => {
                 self.discard_queued(&attachment_id).await?;
                 Err(error)
