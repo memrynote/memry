@@ -1,3 +1,4 @@
+@import './feature-modules-illustration.css';
 @import './inbox-filing-illustration.css';
 @import './note-reminder-illustration.css';
 @import './readwise-journal-illustration.css';
@@ -17,6 +18,7 @@
 @import './voice-transcription-illustration.css';
 @import './split-panes-illustration.css';
 @import './keyboard-shortcuts-illustration.css';
+@import './theme-color-mode-illustration.css';
 @import './vault-download-illustration.css';
 
 .v2-guide {
