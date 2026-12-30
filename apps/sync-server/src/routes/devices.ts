@@ -69,9 +69,12 @@ devices.delete('/:id', deviceMutateRateLimit, async (c) => {
     throw new AppError(ErrorCodes.AUTH_DEVICE_REVOKED, 'Device already revoked', 409)
   }
 
-  await revokeDevice(c.env.DB, deviceId, userId)
-
-  await notifyRevocation(c, userId, deviceId)
+  if (c.env.privateSessions) {
+    c.env.privateSessions.end(c, { kind: 'revoke', deviceId })
+  } else {
+    await revokeDevice(c.env.DB, deviceId, userId)
+    await notifyRevocation(c, userId, deviceId)
+  }
 
   return c.json({ success: true })
 })

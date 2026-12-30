@@ -1,4 +1,7 @@
+import { spawnSync } from 'node:child_process'
+import { resolve } from 'node:path'
 import {
+  RefreshTokenResponseSchema,
   DeviceRegisterRequestSchema,
   DeviceRegisterResponseSchema,
   FirstDeviceSetupRequestSchema,
@@ -7,6 +10,15 @@ import {
   type FirstDeviceSetupRequest
 } from '@memry/contracts/auth-api'
 import {
+  ApproveLinkingRequestSchema,
+  CompleteLinkingResponseSchema,
+  InitiateLinkingResponseSchema,
+  ScanLinkingRequestSchema,
+  type CompleteLinkingResponse
+} from '@memry/contracts/linking-api'
+import {
+  PRIVATE_LINK_PREFIX,
+  readSelfHostedInvitation,
   compareSelfHostedIdentity,
   SelfHostedAccessResponseSchema,
   SelfHostedIdentitySchema,
@@ -74,6 +86,21 @@ export async function readPrivateIdentity(origin: string): Promise<SelfHostedIde
 }
 
 type PendingLogin = Awaited<ReturnType<PrivateProtocolDriver['exchangeOperatorCredential']>>
+
+function cryptoStep(operation: string, input: string[]): unknown {
+  const helper = resolve(
+    import.meta.dirname,
+    '../../../crates/target/debug/examples/private_recovery'
+  )
+  const { status, stdout } = spawnSync(helper, [operation], {
+    input: JSON.stringify(input),
+    timeout: 10_000
+  })
+  if (status !== 0) throw new Error('Private link ' + operation + ' failed')
+  return JSON.parse(stdout.toString())
+}
+
+type Scanned = ReturnType<PrivateProtocolDriver['scanProof']>
 
 /** Real wire requests for #8577 and #8578. The #8569 prototype cannot enroll devices. */
 export class PrivateProtocolDriver {
@@ -185,6 +212,163 @@ export class PrivateProtocolDriver {
       throw new Error('/auth/devices did not return a device session')
     }
     return { deviceId, accessToken, refreshToken }
+  }
+
+  async refresh(refreshToken: string) {
+    await this.checkTarget()
+    return RefreshTokenResponseSchema.parse(
+      await request(this.pinned.origin, '/auth/refresh', { refreshToken })
+    )
+  }
+
+  async invite(accessToken: string, userId: string) {
+    await this.checkTarget()
+    const pair = cryptoStep('invite', [])
+    if (!Array.isArray(pair) || typeof pair[0] !== 'string' || typeof pair[1] !== 'string')
+      throw new Error('Invalid invitation keypair')
+    const [ephemeralPublicKey, secret] = pair
+    const { sessionId, expiresAt, linkingSecret } = InitiateLinkingResponseSchema.parse(
+      await request(
+        this.pinned.origin,
+        '/auth/linking/initiate',
+        { ephemeralPublicKey },
+        accessToken
+      )
+    )
+    const payload =
+      PRIVATE_LINK_PREFIX +
+      JSON.stringify({
+        server: this.pinned,
+        userId,
+        expiresAt,
+        link: { sessionId, ephemeralPublicKey, linkingSecret }
+      })
+    return { sessionId, payload, secret }
+  }
+
+  scanProof(login: PendingLogin, payload: string, now: number) {
+    if (compareSelfHostedIdentity(this.pinned, login.server) !== 'current')
+      throw new Error('Wrong server')
+    const invitation = readSelfHostedInvitation(
+      payload,
+      { server: this.pinned, userId: login.grant.userId },
+      now
+    )
+    if (typeof invitation === 'string') throw new Error('Rejected invitation: ' + invitation)
+    const { sessionId, ephemeralPublicKey, linkingSecret } = invitation
+    const data = cryptoStep('scan', [sessionId, ephemeralPublicKey, linkingSecret])
+    if (
+      !data ||
+      typeof data !== 'object' ||
+      !('scan' in data) ||
+      !data.scan ||
+      typeof data.scan !== 'object' ||
+      !('code' in data) ||
+      typeof data.code !== 'string' ||
+      !('secret' in data) ||
+      typeof data.secret !== 'string'
+    )
+      throw new Error('Invalid scan result')
+    const scan = ScanLinkingRequestSchema.parse({ ...data.scan, sessionId, linkingSecret })
+    return {
+      secret: data.secret,
+      code: data.code,
+      ephemeralPublicKey,
+      body: { ...scan, deviceName: 'Joiner', devicePlatform: 'linux' }
+    }
+  }
+
+  async approval(
+    accessToken: string,
+    invite: { sessionId: string; secret: string },
+    phrase: string,
+    vaultId: string,
+    code: string
+  ) {
+    const { kdfSalt } = await this.keyVerifier(accessToken)
+    const poll = await request(
+      this.pinned.origin,
+      '/auth/linking/session/' + invite.sessionId,
+      undefined,
+      accessToken
+    )
+    if (
+      !poll ||
+      typeof poll !== 'object' ||
+      !('newDevicePublicKey' in poll) ||
+      typeof poll.newDevicePublicKey !== 'string' ||
+      !('newDeviceConfirm' in poll) ||
+      typeof poll.newDeviceConfirm !== 'string'
+    )
+      throw new Error('Missing scanner')
+    const data = cryptoStep('approve', [
+      invite.sessionId,
+      invite.secret,
+      poll.newDevicePublicKey,
+      poll.newDeviceConfirm,
+      phrase,
+      kdfSalt,
+      vaultId
+    ])
+    if (
+      !data ||
+      typeof data !== 'object' ||
+      !('code' in data) ||
+      data.code !== code ||
+      !('approval' in data)
+    )
+      throw new Error('Device confirmation mismatch')
+    return ApproveLinkingRequestSchema.parse(data.approval)
+  }
+
+  async complete(login: PendingLogin, sessionId: string) {
+    await this.checkTarget(login.server)
+    return CompleteLinkingResponseSchema.parse(
+      await request(
+        this.pinned.origin,
+        '/auth/linking/complete',
+        { sessionId },
+        login.grant.setupToken
+      )
+    )
+  }
+
+  async acceptLink(login: PendingLogin, scan: Scanned, answer: CompleteLinkingResponse) {
+    const { keyVerifier } = await this.recoveryInfo(login)
+    const {
+      encryptedMasterKey,
+      encryptedKeyNonce,
+      keyConfirm,
+      encryptedVaultTransfer,
+      encryptedVaultTransferNonce,
+      vaultTransferConfirm
+    } = answer
+    if (
+      !answer.success ||
+      !encryptedMasterKey ||
+      !encryptedKeyNonce ||
+      !keyConfirm ||
+      !encryptedVaultTransfer ||
+      !encryptedVaultTransferNonce ||
+      !vaultTransferConfirm ||
+      answer.vaultTransferVersion !== 1
+    )
+      throw new Error('Incomplete transfer')
+    const vaults = cryptoStep('open', [
+      scan.body.sessionId,
+      scan.secret,
+      scan.ephemeralPublicKey,
+      encryptedMasterKey,
+      encryptedKeyNonce,
+      keyConfirm,
+      encryptedVaultTransfer,
+      encryptedVaultTransferNonce,
+      vaultTransferConfirm,
+      keyVerifier
+    ])
+    if (!Array.isArray(vaults) || !vaults.every((v) => typeof v === 'string'))
+      throw new Error('Invalid vault transfer')
+    return { ...(await this.register(login)), vaults }
   }
 
   async configureKey(

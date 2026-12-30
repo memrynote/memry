@@ -179,6 +179,12 @@ const getLatestActiveTokenId = async (
   return current?.id ?? null
 }
 
+interface PrivateRotation {
+  identity: SelfHostedIdentity
+  registrationId: string
+  onReuse: () => void
+}
+
 /** The new pair, or null when a concurrent request rotated `initialRevokeId` first. */
 const rotateWithRetry = async (
   db: D1Database,
@@ -187,13 +193,20 @@ const rotateWithRetry = async (
   userId: string,
   deviceId: string,
   privateKeyPem: string,
-  nowEpoch: number
+  nowEpoch: number,
+  scope?: PrivateRotation
 ): Promise<{ accessToken: string; refreshToken: string } | null> => {
   const expiresAt = nowEpoch + 7 * 24 * 60 * 60
   let revokeId = initialRevokeId
 
   for (let attempt = 0; attempt < MAX_ROTATION_ATTEMPTS; attempt++) {
-    const tokens = await generateTokens(userId, deviceId, privateKeyPem)
+    const tokens = await generateTokens(
+      userId,
+      deviceId,
+      privateKeyPem,
+      scope?.identity,
+      scope?.registrationId
+    )
     const newHash = await hashToken(tokens.refreshToken)
     const outcome = await tryRotateBatch(
       db,
@@ -206,7 +219,7 @@ const rotateWithRetry = async (
       nowEpoch
     )
     if (outcome === 'rotated') return tokens
-    if (outcome === 'lost') return null
+    if (outcome === 'lost' || scope) return null
 
     const currentTokenId = await getLatestActiveTokenId(db, userId, deviceId, nowEpoch)
     if (currentTokenId) {
@@ -264,7 +277,8 @@ export const rotateRefreshToken = async (
   oldToken: string,
   userId: string,
   deviceId: string,
-  privateKeyPem: string
+  privateKeyPem: string,
+  scope?: PrivateRotation
 ): Promise<{ accessToken: string; refreshToken: string }> => {
   const oldTokenHash = await hashToken(oldToken)
   const nowEpoch = Math.floor(Date.now() / 1000)
@@ -275,10 +289,12 @@ export const rotateRefreshToken = async (
     const target = await findRotationTarget(db, oldTokenHash, userId, deviceId, nowEpoch)
     if (!target) {
       // Any other reuse is theft and ends the device's session.
-      await db
-        .prepare('UPDATE refresh_tokens SET revoked = 1 WHERE user_id = ? AND device_id = ?')
-        .bind(userId, deviceId)
-        .run()
+      if (scope) scope.onReuse()
+      else
+        await db
+          .prepare('UPDATE refresh_tokens SET revoked = 1 WHERE user_id = ? AND device_id = ?')
+          .bind(userId, deviceId)
+          .run()
       throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Invalid refresh token', 401)
     }
 
@@ -289,7 +305,8 @@ export const rotateRefreshToken = async (
       userId,
       deviceId,
       privateKeyPem,
-      nowEpoch
+      nowEpoch,
+      scope
     )
     if (tokens) return tokens
   }
@@ -326,6 +343,7 @@ export const SETUP_TOKEN_RENEWAL_WINDOW_SECONDS = 24 * 60 * 60
 
 export interface SetupTokenBinding {
   identity?: SelfHostedIdentity
+  setupEpoch?: string
   encryptionKeyState?: EncryptionKeyState
   /** Base64 Ed25519 public key allowed to renew this grant. */
   devicePublicKey?: string
@@ -346,6 +364,7 @@ export const signSetupToken = async (
     ...tokenScope(binding?.identity),
     jti: crypto.randomUUID()
   }
+  if (binding?.identity && binding.setupEpoch) claims.setup_epoch = binding.setupEpoch
   if (binding?.identity && binding.encryptionKeyState === 'configured') {
     claims.encryption_key_state = binding.encryptionKeyState
   }
@@ -369,6 +388,7 @@ export function privateSetupKeyState(payload: JWTPayload): EncryptionKeyState {
 
 export interface RenewableSetupTokenClaims {
   userId: string
+  setupEpoch?: string
   encryptionKeyState?: EncryptionKeyState
   jti: string
   devicePublicKey: string
@@ -423,6 +443,7 @@ export const verifyRenewableSetupToken = async (
   return {
     userId: payload.sub,
     ...(identity && { encryptionKeyState: privateSetupKeyState(payload) }),
+    ...(typeof payload.setup_epoch === 'string' && { setupEpoch: payload.setup_epoch }),
     jti: payload.jti,
     devicePublicKey,
     renewableUntil,

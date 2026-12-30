@@ -5,6 +5,7 @@ import type { SyncSubscription } from './lib/sync-types'
 import type { SyncMiddlewareState } from './middleware/sync-middleware-state'
 import type { PackCompactionMessageBody } from './services/pack-queue'
 import type { SyncAccess } from './services/entitlements'
+import type { PrivateSessions } from './standalone/owner/sessions'
 import type { ClientIdentity } from './lib/client-identity'
 
 export type Bindings = {
@@ -21,6 +22,7 @@ export type Bindings = {
   JWT_PUBLIC_KEY: string
   JWT_PRIVATE_KEY: string
   privateIdentity?: SelfHostedIdentity
+  privateSessions?: PrivateSessions
   RESEND_API_KEY: string
   FEEDBACK_RECIPIENT: string
   OTP_HMAC_KEY: string
