@@ -187,6 +187,12 @@ export const noteGuideMeta = {
       'Use Fill from note in MemryNote on desktop, check each suggestion against the source text, and save only the tag field values you accept.',
     path: '/features/suggest-tag-field-values-with-ai'
   },
+  runACustomPromptOnSelectedText: {
+    title: 'Run a custom prompt on selected text — memrynote desktop guide',
+    description:
+      'Give Inline AI a one-off instruction for selected text in a desktop note, then review the proposed edit and choose Accept or Revert.',
+    path: '/features/run-a-custom-prompt-on-selected-text'
+  },
   linkTwoNotes: {
     title: 'Link two notes — memrynote desktop guide',
     description:
