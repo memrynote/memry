@@ -43,6 +43,12 @@ export const noteGuideMeta = {
       'Save edits to a local note without a connection, then reconnect and check for the new wording on a second computer in the same synced vault.',
     path: '/features/edit-notes-offline-and-sync-later'
   },
+  importFromNotion: {
+    title: 'Import from Notion — memrynote desktop guide',
+    description:
+      'Import a Notion HTML export ZIP on desktop, then find the pages, links, and attachments in your MemryNote vault.',
+    path: '/features/import-from-notion'
+  },
   createNote: {
     title: 'Create a note — memrynote desktop guide',
     description:
