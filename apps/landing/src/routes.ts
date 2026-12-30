@@ -1,5 +1,6 @@
 import { calendarConnectionGuideRoutes } from '@/lib/calendar-connection-guide-routes'
 import { canvasGuideRoutes } from '@/lib/canvas-guide-routes'
+import { cloudAiProviderGuideRoute } from '@/lib/cloud-ai-provider-guide-route'
 import { externalMcpGuideRoute } from '@/lib/external-mcp-guide-route'
 import { linkNewDeviceGuideRoute } from '@/lib/link-new-device-guide-route'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
@@ -515,6 +516,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/ReviewChangesToATask'), 'ReviewChangesToATaskPage')
   },
   noteReminderGuideRoute,
+  cloudAiProviderGuideRoute,
   {
     path: '/features/set-a-start-date-for-a-task',
     Component: lazyPage(() => import('@/pages/SetAStartDateForATask'), 'SetAStartDateForATaskPage')
