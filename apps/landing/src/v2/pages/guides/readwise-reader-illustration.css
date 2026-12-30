@@ -11,7 +11,7 @@
   font-family: system-ui, sans-serif;
 }
 
-[data-v2-theme='dark'] .reader-guide-figure {
+html[data-v2-theme='dark'] .reader-guide-figure {
   --reader-paper: #252420;
   --reader-surface: #302e28;
   --reader-ink: #f4efe7;
