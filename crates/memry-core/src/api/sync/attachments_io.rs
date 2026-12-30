@@ -134,6 +134,25 @@ pub(super) struct UploadedBlob {
 }
 
 impl UploadedBlob {
+    pub(super) fn from_manifest(
+        manifest: protocol::attachment_manifest::AttachmentManifest,
+        remote_size: u64,
+    ) -> Result<Self, SyncError> {
+        let json = protocol::attachment_manifest::manifest_json(&manifest).map_err(|error| {
+            SyncError::AttachmentCorrupt {
+                what: error.to_string(),
+            }
+        })?;
+        Ok(Self {
+            local_path: manifest.id.clone(),
+            attachment_id: manifest.id,
+            filename: manifest.filename,
+            mime_type: manifest.mime_type,
+            manifest_text: String::from_utf8_lossy(&json).into_owned(),
+            remote_size: remote_size as i64,
+        })
+    }
+
     /// The manifest and the bytes' place under `images/`, so a placeholder
     /// reads the row and the bytes need no download.
     pub(super) fn cache(&self, conn: &rusqlite::Connection, now: i64) -> Result<(), StorageError> {
@@ -266,24 +285,7 @@ impl VaultSync {
                 .map_err(attachment_error)?;
         }
 
-        let manifest_json =
-            protocol::attachment_manifest::manifest_json(&manifest).map_err(|error| {
-                SyncError::AttachmentCorrupt {
-                    what: error.to_string(),
-                }
-            })?;
-        let manifest_text = String::from_utf8_lossy(&manifest_json).into_owned();
-        let remote_size = attachment_upload::encrypted_size(&chunks) as i64;
-
-        Ok(UploadedBlob {
-            // `write_bytes`'s name for the file, which the caller owns.
-            local_path: attachment_id.clone(),
-            attachment_id,
-            filename: filename.to_owned(),
-            mime_type: mime_type.to_owned(),
-            manifest_text,
-            remote_size,
-        })
+        UploadedBlob::from_manifest(manifest, attachment_upload::encrypted_size(&chunks))
     }
 
     /// Every chunk up, by whichever transfer path the session offered.

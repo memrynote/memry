@@ -10,17 +10,14 @@
 //! **Exactly one upload per attachment.** Every upload runs under the vault's
 //! upload gate and re-reads its row under it, and the row goes in the same
 //! transaction that stores the manifest and adds the reference. A second
-//! caller then finds no row and uploads nothing. A crash between the manifest
-//! PUT and that transaction uploads again under the same id, which replaces
-//! the manifest and never mints a second id.
+//! caller then finds no row and uploads nothing. A private retry can link a
+//! committed receipt after a lost reply. Otherwise it retries under the same id.
 //!
 //! **Chunks nothing references go back (#5533).** The server counts a chunk
 //! from its put (§14.8), so each try records its chunk addresses before the
 //! first put, and the transaction that references the upload forgets them.
-//! A set still recorded under the gate belongs to no running upload: a crash,
-//! a failure, a detach or a refusal left it, and no manifest that a note
-//! references names it, because every try draws a fresh file key and nonces.
-//! It is dereferenced once, then forgotten; a replay lowers nothing twice.
+//! Keep recorded private chunks until we know whether their publication landed.
+//! An abandoned set is dereferenced once, then forgotten.
 //!
 //! **A purged note's upload waits for a revive, however long (#5578).** Once
 //! another device's delete purged the note's body here, nothing goes up, but
@@ -154,8 +151,7 @@ impl VaultSync {
     pub async fn upload_queued_attachments(&self) -> Result<QueuedUploadSummary, SyncError> {
         {
             let _gate = upload_gate(&self.vault_id).lock_owned().await;
-            // Best effort: an upload releases its own set before it tries
-            // again, so a set kept here only waits for the next pass.
+            // Pending private rows reconcile their own chunks under this gate.
             if let Err(error) = self.release_recorded(None).await {
                 eprintln!("memry-core: attachment uploads: chunk release deferred: {error}");
             }
@@ -323,19 +319,20 @@ impl VaultSync {
     ) -> Result<Option<String>, SyncError> {
         let _gate = upload_gate(&self.vault_id).lock_owned().await;
         let id = attachment_id.to_owned();
-        // An earlier try's chunks: this try puts new ones under a new key.
-        self.release_recorded(Some(attachment_id)).await?;
         let owed = self
             .db
             .call(move |conn| {
                 let Some(upload) = attachment_uploads::get(conn, &id)? else {
                     return Ok(None);
                 };
-                let live = attachment_uploads::note_is_live(conn, &upload.note_id)?;
-                Ok(live.then_some(upload))
+                if !attachment_uploads::note_is_live(conn, &upload.note_id)? {
+                    return Ok(None);
+                }
+                let recorded = attachment_uploads::recorded_chunks(conn, Some(&id))?.pop();
+                Ok(Some((upload, recorded)))
             })
             .await?;
-        let Some(upload) = owed else {
+        let Some((upload, recorded)) = owed else {
             return Ok(None);
         };
         let device_id = self.session.device_id()?;
@@ -344,22 +341,35 @@ impl VaultSync {
             .join(&upload.local_path);
         let bytes = std::fs::read(path).map_err(storage_error)?;
 
-        let uploaded = self
-            .upload_blob(
-                upload.attachment_id.clone(),
-                &upload.filename,
-                &upload.mime_type,
-                &bytes,
-                initiate,
-                async |hashes| {
-                    let id = upload.attachment_id.clone();
-                    Ok(self
-                        .db
-                        .call(move |conn| attachment_uploads::record_chunks(conn, &id, &hashes))
-                        .await?)
-                },
-            )
-            .await?;
+        let mut committed = None;
+        if let Some((id, hashes)) = recorded {
+            if self.session.http().private_wire {
+                committed = self.committed_note_upload(&upload, &bytes, &hashes).await?;
+            }
+            if committed.is_none() {
+                self.release_chunks(id, &hashes).await?;
+            }
+        }
+        let uploaded = match committed {
+            Some(blob) => blob,
+            None => {
+                self.upload_blob(
+                    upload.attachment_id.clone(),
+                    &upload.filename,
+                    &upload.mime_type,
+                    &bytes,
+                    initiate,
+                    async |hashes| {
+                        let id = upload.attachment_id.clone();
+                        Ok(self
+                            .db
+                            .call(move |conn| attachment_uploads::record_chunks(conn, &id, &hashes))
+                            .await?)
+                    },
+                )
+                .await?
+            }
+        };
 
         let referenced = self
             .db
@@ -398,29 +408,89 @@ impl VaultSync {
             })
             .await?;
         if referenced.is_none() {
-            // Nothing will name these chunks, so their quota goes back (§14.8).
+            // Detach releases the chunks. A deleted private note may still revive.
             self.release_recorded(Some(attachment_id)).await?;
         }
         Ok(referenced)
     }
 
-    /// Dereferences recorded chunk sets and forgets each once the server
-    /// answered: `only`'s, or every one. Runs under the upload gate, where a
-    /// recorded set belongs to no upload in flight.
+    async fn committed_note_upload(
+        &self,
+        upload: &PendingUpload,
+        bytes: &[u8],
+        hashes: &[String],
+    ) -> Result<Option<UploadedBlob>, SyncError> {
+        let http = self.session.http();
+        let id = &upload.attachment_id;
+        let envelope =
+            match protocol_attachments::fetch_encrypted_manifest(&http, &self.vault_id, id).await {
+                Ok(envelope) => envelope,
+                Err(protocol_attachments::AttachmentError::Api(ApiError::Status {
+                    status: 404,
+                    ..
+                })) => return Ok(None),
+                Err(error) => return Err(attachment_error(error)),
+            };
+        let master_key = Zeroizing::new(self.session.master_key()?.ok_or(SyncError::Locked)?);
+        let vault_key = Zeroizing::new(keys::derive_vault_key(&master_key)?.to_vec());
+        let signers = DirectorySigners(account::device_directory(&http).await?);
+        let (manifest, _) =
+            protocol_attachments::open_manifest(&envelope, id, &vault_key, &signers)
+                .map_err(attachment_error)?;
+        if manifest.filename != upload.filename
+            || manifest.mime_type != upload.mime_type
+            || manifest.size != bytes.len() as u64
+            || manifest
+                .chunks
+                .iter()
+                .map(|chunk| &chunk.encrypted_hash)
+                .ne(hashes)
+            || manifest.checksum != protocol_attachments::hex_sha256(bytes)
+        {
+            return Ok(None);
+        }
+
+        // A private PUT without a session can only acknowledge an existing receipt.
+        // The server checks that its chunks still exist and match before we link it.
+        attachment_upload::put_manifest(&http, &self.vault_id, id, &envelope)
+            .await
+            .map_err(attachment_error)?;
+        let size = manifest
+            .chunks
+            .iter()
+            .map(|chunk| attachment_upload::DirectChunk::framed(chunk).b)
+            .sum();
+        UploadedBlob::from_manifest(manifest, size).map(Some)
+    }
+
     async fn release_recorded(&self, only: Option<&str>) -> Result<(), SyncError> {
         let only = only.map(str::to_owned);
+        let private = self.session.http().private_wire;
         let sets = self
             .db
-            .call(move |conn| attachment_uploads::recorded_chunks(conn, only.as_deref()))
+            .call(move |conn| {
+                let mut orphaned = Vec::new();
+                for (id, hashes) in attachment_uploads::recorded_chunks(conn, only.as_deref())? {
+                    if !private || attachment_uploads::get(conn, &id)?.is_none() {
+                        orphaned.push((id, hashes));
+                    }
+                }
+                Ok(orphaned)
+            })
             .await?;
         for (id, hashes) in sets {
-            attachment_upload::dereference(&self.session.http(), &self.vault_id, &hashes)
-                .await
-                .map_err(attachment_error)?;
-            self.db
-                .call(move |conn| attachment_uploads::forget_chunks(conn, &id))
-                .await?;
+            self.release_chunks(id, &hashes).await?;
         }
+        Ok(())
+    }
+
+    async fn release_chunks(&self, id: String, hashes: &[String]) -> Result<(), SyncError> {
+        attachment_upload::dereference(&self.session.http(), &self.vault_id, hashes)
+            .await
+            .map_err(attachment_error)?;
+        self.db
+            .call(move |conn| attachment_uploads::forget_chunks(conn, &id))
+            .await?;
         Ok(())
     }
 }

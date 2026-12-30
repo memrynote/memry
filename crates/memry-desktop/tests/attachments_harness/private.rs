@@ -9,16 +9,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
 use memry_core::api::errors::TransportError;
-use memry_core::seams::transport::{
-    HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
-};
-
 use memry_core::api::sync::VaultSync;
 use memry_core::domain::{attachment_uploads, notes};
 use memry_core::protocol::attachment_upload::{frame_chunks, initiate, put_chunk_presigned};
 use memry_core::protocol::attachments::fetch_chunk_presigned;
 use memry_core::protocol::http::RetryPolicy;
 use memry_core::protocol::types::Declaration;
+use memry_core::seams::transport::{
+    HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
+};
 use memry_core::sync::attachments::download::DownloadTarget;
 use memry_core::sync::attachments::upload::{OnProgress, TransferPhase};
 use serde_json::{Value, json};
@@ -306,19 +305,25 @@ impl Transport for LostCompletion {
     }
 }
 
-// #8581: the server committed; the HTTP retry only sees the closed session.
-#[tokio::test(flavor = "multi_thread")]
-async fn queued_note_survives_a_lost_inline_success_reply() {
-    let mut server = Server::launch(SCRIPT);
-    let (mut a, b) = (Device::new(&server, 0), Device::new(&server, 1));
+async fn lost_reply(server: &mut Server, plain: &[u8]) -> (Device, Arc<VaultSync>, String, String) {
+    let mut a = Device::new(server, 0);
     let lost = Arc::new(LostCompletion {
         wire: a.wire.clone(),
         committed: AtomicBool::new(false),
     });
-    a.session = super::protocol_session(&server, 0, lost.clone(), &a.store);
-    let plain = content(4117, 8581);
-    let (sync, note, id) = queue_note(&a, &plain).await;
+    a.session = super::protocol_session(server, 0, lost.clone(), &a.store);
+    let (sync, note, id) = queue_note(&a, plain).await;
     assert!(lost.committed.load(Ordering::SeqCst));
+    (a, sync, note, id)
+}
+
+// #8581: the server committed; the HTTP retry only sees the closed session.
+#[tokio::test(flavor = "multi_thread")]
+async fn queued_note_survives_a_lost_inline_success_reply() {
+    let mut server = Server::launch(SCRIPT);
+    let b = Device::new(&server, 1);
+    let plain = content(4117, 8581);
+    let (a, sync, note, id) = lost_reply(&mut server, &plain).await;
     let charged = server.command("attachment-usage")["harnessUsage"].clone();
     assert_eq!(charged["refs"], json!([1]));
     assert_eq!(server.command("sessions")["harnessSessions"], json!([]));
@@ -345,6 +350,70 @@ async fn queued_note_survives_a_lost_inline_success_reply() {
         1
     );
     check_queued_file(&a, &b, note, &id, &plain).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn queued_reconciliation_waits_for_a_verified_receipt_and_a_durable_reference() {
+    let mut server = Server::launch(SCRIPT);
+    let b = Device::new(&server, 1);
+    let plain = content(4117, 8581);
+    let (a, sync, note, id) = lost_reply(&mut server, &plain).await;
+    let charged = server.command("attachment-usage");
+    a.wire.clear();
+    a.wire.cut(|r| r.url.ends_with("/manifest"));
+    let offline = sync.upload_queued_attachments().await.unwrap();
+    assert_eq!((offline.uploaded, offline.refused), (0, 0));
+    a.wire.cut(|_| false);
+
+    a.db.call_blocking(|conn| {
+        conn.execute_batch(
+            "CREATE TEMP TRIGGER interrupt_link BEFORE DELETE ON note_attachment_uploads
+            BEGIN SELECT RAISE(ABORT, 'interrupted'); END",
+        )
+        .unwrap();
+        Ok(())
+    })
+    .unwrap();
+    let interrupted = sync.upload_queued_attachments().await.unwrap();
+    assert_eq!((interrupted.uploaded, interrupted.refused), (0, 0));
+    let owner = note.clone();
+    let pending =
+        a.db.call_blocking(move |conn| {
+            conn.execute_batch("DROP TRIGGER interrupt_link").unwrap();
+            assert!(notes::read_attachment_references(conn, &owner)?.is_empty());
+            attachment_uploads::pending_ids(conn)
+        })
+        .unwrap();
+    assert_eq!(pending, std::slice::from_ref(&id));
+    assert_eq!(
+        fs::read(a.vault.join(".memry/core/images").join(&id)).unwrap(),
+        plain
+    );
+    assert_eq!(sync.upload_queued_attachments().await.unwrap().uploaded, 1);
+    assert!(
+        !a.wire
+            .sent()
+            .iter()
+            .any(|r| r.path.contains("/upload/") || r.path.ends_with("/dereference"))
+    );
+    assert_eq!(server.command("attachment-usage"), charged);
+    check_queued_file(&a, &b, note, &id, &plain).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn queued_local_edit_replaces_the_previous_publication_after_a_lost_reply() {
+    let mut server = Server::launch(SCRIPT);
+    let b = Device::new(&server, 1);
+    let (a, sync, note, id) = lost_reply(&mut server, &content(4117, 8581)).await;
+    let edited = content(4117, 8582);
+    fs::write(a.vault.join(".memry/core/images").join(&id), &edited).unwrap();
+    let result = sync.upload_queued_attachments().await.unwrap();
+    assert_eq!((result.uploaded, result.refused), (1, 0));
+    let usage = server.command("attachment-usage");
+    let mut refs: Vec<u64> = serde_json::from_value(usage["harnessUsage"]["refs"].clone()).unwrap();
+    refs.sort_unstable();
+    assert_eq!(refs, [0, 1]);
+    check_queued_file(&a, &b, note, &id, &edited).await;
 }
 
 // #8581: a disconnect can lose both completion and a best-effort cancellation.
