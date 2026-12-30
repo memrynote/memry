@@ -22,6 +22,7 @@
 @import './cli-terminal-illustration.css';
 @import './sync-vault-illustration.css';
 @import './encryption-illustrations.css';
+@import './device-link-illustration.css';
 @import './recovery-phrase-illustration.css';
 
 .v2-guide {
