@@ -5,6 +5,7 @@ import * as searchGuides from './search-guides'
 import * as vaultGuides from './vault-guides'
 import * as workspaceGuides from './workspace-guides'
 import * as inboxFeatures from './inbox-features'
+import { IPHONE_IPAD_WIDGETS, SET_UP_AN_IPHONE_ACTION_BUTTON_SHORTCUT_GUIDE } from './ios-guides'
 import {
   ADD_DAILY_READWISE_HIGHLIGHTS_TO_YOUR_JOURNAL_GUIDE,
   JOURNAL_TEMPLATES_GUIDE,
@@ -467,14 +468,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/insert-blocks-with-slash-commands'
   },
-  {
-    id: 'iphone-ipad-widgets',
-    title: 'iPhone & iPad widgets',
-    description:
-      'Glance at today’s agenda, tasks and quick capture straight from the iOS home screen.',
-    pillar: 'ios',
-    guide: '/features/add-a-widget-on-iphone-or-ipad'
-  },
+  IPHONE_IPAD_WIDGETS,
 
   // J
   JOURNAL_TEMPLATES_GUIDE,
@@ -710,6 +704,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   taskGuides.SET_A_START_DATE_FOR_A_TASK_GUIDE,
   taskGuides.SET_TASK_DATES_GUIDE,
   taskGuides.SET_UP_A_RECURRING_TASK_GUIDE,
+  SET_UP_AN_IPHONE_ACTION_BUTTON_SHORTCUT_GUIDE,
   calendarGuides.SHOW_CALENDARS_FROM_YOUR_MAC_GUIDE,
   calendarGuides.SHOW_DATED_NOTES_ON_THE_CALENDAR_GUIDE,
   inboxFeatures.STICKY_QUICK_NOTE_GUIDE,
