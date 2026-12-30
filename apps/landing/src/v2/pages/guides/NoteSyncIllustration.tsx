@@ -1,5 +1,4 @@
 import { FileText } from 'lucide-react'
-import './note-sync-illustration.css'
 
 const frames = {
   waiting: {
