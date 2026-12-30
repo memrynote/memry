@@ -86,11 +86,18 @@ export async function prepareRegistration(
   const now = Math.floor(Date.now() / 1000)
 
   // Check capacity in the write so two new keys cannot claim the last slot.
+  const capacity =
+    setupDeviceKey && c.get('setupKeyState') === 'configured'
+      ? privateRecoveryCapacity(userId, authPublicKey, now)
+      : {
+          sql: `EXISTS (
+          SELECT 1 FROM devices WHERE user_id = ? AND auth_public_key = ? AND revoked_at IS NULL
+        ) OR (SELECT COUNT(*) FROM devices WHERE user_id = ? AND revoked_at IS NULL) < ?`,
+          args: [userId, authPublicKey, userId, MAX_DEVICES_PER_USER]
+        }
   const sql = `INSERT INTO devices (id, user_id, name, platform, form_factor, os_version, app_version, auth_public_key, vault_id, created_at, updated_at)
      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-     WHERE EXISTS (
-       SELECT 1 FROM devices WHERE user_id = ? AND auth_public_key = ? AND revoked_at IS NULL
-     ) OR (SELECT COUNT(*) FROM devices WHERE user_id = ? AND revoked_at IS NULL) < ?
+     WHERE ${capacity.sql}
      ON CONFLICT(user_id, auth_public_key) DO UPDATE SET
        -- Keep a live device's custom label on renewal; clients send their hardware name
        -- on re-registration, while explicit renames go through PATCH /devices/:id (#8106).
@@ -128,12 +135,28 @@ export async function prepareRegistration(
     sanitizedVaultId,
     now,
     now,
-    userId,
-    authPublicKey,
-    userId,
-    MAX_DEVICES_PER_USER
+    ...capacity.args
   ]
   return { sql, args, userId, sanitizedPlatform, appVersion }
+}
+
+// At capacity only a stranded owner may add a new key. Keep expired devices for
+// signature verification and explicit revocation, but cap returning sessions too.
+function privateRecoveryCapacity(userId: string, publicKey: string, now: number) {
+  return {
+    sql: `(WITH registered AS (
+      SELECT auth_public_key,
+        -- The consumed grant reserves the slot while issueTokens awaits signing.
+        EXISTS (SELECT 1 FROM consumed_setup_tokens WHERE jti = d.registration_id AND expires_at > ?)
+        OR EXISTS (SELECT 1 FROM refresh_tokens WHERE device_id = d.id AND revoked = 0 AND expires_at > ?) AS live
+      FROM devices d WHERE user_id = ? AND revoked_at IS NULL
+    )
+    SELECT COUNT(*) < ? OR COUNT(*) FILTER (WHERE live) = 0 OR (
+      COUNT(*) FILTER (WHERE auth_public_key = ?) > 0 AND
+      COUNT(*) FILTER (WHERE live AND auth_public_key <> ?) < ?
+    ) FROM registered)`,
+    args: [now, now, userId, MAX_DEVICES_PER_USER, publicKey, publicKey, MAX_DEVICES_PER_USER]
+  }
 }
 
 export function deviceLimitReached(): never {
