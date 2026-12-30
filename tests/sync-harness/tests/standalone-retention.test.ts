@@ -592,6 +592,82 @@ it.each(['fresh', 'newer'])(
   }
 )
 
+it.each(['note', 'journal'] as const)(
+  'keeps a body-first %s across the timer without trusting a previous delete',
+  async (type) => {
+    await using resources = new AsyncDisposableStack()
+    const { owner, peer, client, stop, volume, launch, origin, proxy } = await setup(resources)
+    await stop()
+    const timer = preload(`import { mock } from 'node:test'
+    import { Server } from 'node:http'
+    mock.timers.enable({ apis: ['Date', 'setInterval'], now: ${epoch * 1000} })
+    const emit = Server.prototype.emit
+    Server.prototype.emit = function(event, request, ...args) {
+      if (event === 'request' && request.url === '/health') mock.timers.tick(60000)
+      return emit.call(this, event, request, ...args)
+    }`)
+    const host = await start(volume, { MEMRY_SYNC_ORIGIN: origin, NODE_OPTIONS: timer.trim() })
+    proxy.forwardTo(host.port)
+    const writer = client(owner)
+    const noteId = type === 'note' ? 'body-first' : 'j2026-08-04'
+    const create = () => writer.device.createItem(type, noteId, {})
+    const send = (...updates: string[]) => writer.json('/sync/crdt/updates', { noteId, updates })
+    const remove = async (offset: number) => {
+      const deletion = await writer.device.deleteItem(noteId)
+      deletion.deletedAt = (epoch + offset) * 1000
+      const { accepted, maxCursor } = await writer.device.push([deletion])
+      expect(accepted).toEqual([noteId])
+      return maxCursor
+    }
+    const first = sealBody(owner, noteId, 'one')
+    const second = sealBody(owner, noteId, 'two')
+    const third = sealBody(owner, noteId, 'three')
+    expect((await writer.device.push([await create()])).accepted).toEqual([noteId])
+    expect(await send(first)).toEqual({ sequences: [1] })
+    const firstDelete = await remove(0)
+    expect(await send(first, second)).toEqual({ sequences: [1, 2] })
+    await writer.request('/health')
+    expect(await writer.usage()).toBe(Buffer.byteLength(second, 'base64'))
+    await host.stop()
+    const restarted = await launch(61)
+    expect((await writer.device.push([await create()])).accepted).toEqual([noteId])
+    const reader = client(peer)
+    await reader.device.pullBodies([noteId])
+    expect(reader.device.getBodyParts(noteId)).toEqual([second])
+    await restarted.stop()
+    const broken = await launch(61, interruptPurge('crdt_update_receipts'))
+    const secondDelete = await remove(61)
+    expect(secondDelete).toBeGreaterThan(firstDelete)
+    const replacement = await create()
+    expect((await writer.device.push([replacement])).rejected).toEqual([
+      { id: noteId, reason: 'INTERNAL_ERROR' }
+    ])
+    await broken.stop()
+    {
+      using db = new DatabaseSync(volume.file, { readOnly: true })
+      expect(db.prepare('SELECT floor, purge_cursor FROM crdt_sequence_floors').get()).toEqual({
+        floor: 1,
+        purge_cursor: firstDelete
+      })
+    }
+    const recovered = await launch(62)
+    expect(await writer.usage()).toBe(0)
+    expect(await send(first, second)).toEqual({ sequences: [1, 2] })
+    expect(await writer.usage()).toBe(0)
+    expect(await send(third)).toEqual({ sequences: [3] })
+    expect((await writer.device.push([replacement])).accepted).toEqual([noteId])
+    const fresh = client(peer)
+    await fresh.device.pullBodies([noteId])
+    expect(fresh.device.getBodyParts(noteId)).toEqual([third])
+    await recovered.stop()
+    using db = new DatabaseSync(volume.file, { readOnly: true })
+    expect(db.prepare('SELECT floor, purge_cursor FROM crdt_sequence_floors').get()).toEqual({
+      floor: 2,
+      purge_cursor: secondDelete
+    })
+  }
+)
+
 it('repairs a missed body purge, preserves the delete clock, exact retry receipt and live journal', async () => {
   await using resources = new AsyncDisposableStack()
   const { owner, peer, client, stop, volume, launch } = await setup(resources)
