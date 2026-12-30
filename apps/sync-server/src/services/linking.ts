@@ -123,12 +123,7 @@ const requireSession = async (db: D1Database, sessionId: string): Promise<Linkin
   return session
 }
 
-const createLinkingSession = async (
-  db: D1Database,
-  userId: string,
-  deviceId: string,
-  ephemeralPublicKey: string
-): Promise<{ sessionId: string; expiresAt: number; linkingSecret: string }> => {
+export async function newInvitation() {
   const sessionId = crypto.randomUUID()
   const now = Math.floor(Date.now() / 1000)
   const expiresAt = now + SESSION_TTL_SECONDS
@@ -137,6 +132,16 @@ const createLinkingSession = async (
   crypto.getRandomValues(secretBytes)
   const linkingSecret = btoa(String.fromCharCode(...secretBytes))
   const secretHash = await hashLinkingSecret(linkingSecret)
+  return { sessionId, expiresAt, linkingSecret, secretHash, now }
+}
+
+const createLinkingSession = async (
+  db: D1Database,
+  userId: string,
+  deviceId: string,
+  ephemeralPublicKey: string
+): Promise<{ sessionId: string; expiresAt: number; linkingSecret: string }> => {
+  const { sessionId, expiresAt, linkingSecret, secretHash, now } = await newInvitation()
 
   await db.batch([
     db
@@ -157,22 +162,15 @@ const createLinkingSession = async (
   return { sessionId, expiresAt, linkingSecret }
 }
 
-const transitionToScanned = async (
-  db: D1Database,
-  sessionId: string,
+export async function verifyScan(
+  session: Pick<LinkingSessionRow, 'id' | 'linking_secret_hash' | 'ephemeral_public_key'>,
   newDevicePublicKey: string,
-  newDeviceConfirm: string,
   linkingSecret: string,
   scanConfirm: string,
   scanProof: string,
-  scannerIp: string | null,
-  newDevice: { name: string; platform: string },
-  scannerUserId?: string,
-  compareSecrets = constantTimeCompare
-): Promise<{ userId: string; initiatorDeviceId: string }> => {
-  const session = await requireSession(db, sessionId)
-  assertNotExpired(session)
-
+  compareSecrets: typeof constantTimeCompare
+) {
+  const sessionId = session.id
   const providedHash = await hashLinkingSecret(linkingSecret)
   const secretValid = await compareSecrets(providedHash, session.linking_secret_hash)
   if (!secretValid) {
@@ -207,6 +205,32 @@ const transitionToScanned = async (
       403
     )
   }
+}
+
+const transitionToScanned = async (
+  db: D1Database,
+  sessionId: string,
+  newDevicePublicKey: string,
+  newDeviceConfirm: string,
+  linkingSecret: string,
+  scanConfirm: string,
+  scanProof: string,
+  scannerIp: string | null,
+  newDevice: { name: string; platform: string },
+  scannerUserId?: string,
+  compareSecrets = constantTimeCompare
+): Promise<{ userId: string; initiatorDeviceId: string }> => {
+  const session = await requireSession(db, sessionId)
+  assertNotExpired(session)
+
+  await verifyScan(
+    session,
+    newDevicePublicKey,
+    linkingSecret,
+    scanConfirm,
+    scanProof,
+    compareSecrets
+  )
 
   // #6319: a signed-in scanner names its account. Checked only after the
   // secret verified, so the refusal says nothing about a session to anyone

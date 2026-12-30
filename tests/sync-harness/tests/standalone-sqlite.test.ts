@@ -316,7 +316,7 @@ it('recovers a killed upgrade and keeps the device, vault and cursor across two 
     const store = open()
     try {
       expect(open).toThrow(/locked/)
-      expect(await store.db.prepare('PRAGMA user_version').first()).toEqual({ user_version: 38 })
+      expect(await store.db.prepare('PRAGMA user_version').first()).toEqual({ user_version: 39 })
       const host = await listen(store, keys.JWT_PUBLIC_KEY)
       try {
         const c = client(identity, host.send)
@@ -362,8 +362,8 @@ it('never creates or replaces missing, empty, foreign, damaged or newer metadata
   const restart = () => openSqliteStore({ ...fresh, mode: 'open' })
   restart().close()
   for (const [sql, reason] of [
-    ['PRAGMA user_version = 39', /newer/],
-    ['PRAGMA user_version = 38; DROP TABLE server_cursor_sequence', /schema mismatch/],
+    ['PRAGMA user_version = 40', /newer/],
+    ['PRAGMA user_version = 39; DROP TABLE server_cursor_sequence', /schema mismatch/],
     ['PRAGMA application_id = 0', /Unknown/]
   ] as const) {
     const db = new DatabaseSync(fresh.file)

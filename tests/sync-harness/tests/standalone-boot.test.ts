@@ -104,7 +104,10 @@ it.each([
     await initial.stop()
     const db = new DatabaseSync(volume.file)
     try {
-      db.exec('DROP TABLE crdt_update_receipts; PRAGMA user_version = 37')
+      db.exec(`DROP TABLE private_authority;
+        ALTER TABLE devices DROP COLUMN setup_epoch;
+        DROP TABLE crdt_update_receipts;
+        PRAGMA user_version = 37`)
       if (version === 35) {
         db.exec(`DROP TABLE operator_credentials;
         ALTER TABLE devices DROP COLUMN registration_id;

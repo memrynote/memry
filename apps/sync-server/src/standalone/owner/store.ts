@@ -63,10 +63,8 @@ function requireOwner(db: DatabaseSync, userId: string, state: EncryptionKeyStat
   return owner
 }
 
-export function readKey(db: DatabaseSync, userId: string, setupJti?: string) {
+export function readKey(db: DatabaseSync, userId: string) {
   const owner = requireOwner(db, userId, 'configured')
-  if (setupJti && db.prepare('SELECT 1 FROM consumed_setup_tokens WHERE jti = ?').get(setupJti))
-    throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Setup token already used', 401)
   return { ...owner.key, encryptionKeyState: owner.encryptionKeyState }
 }
 
@@ -144,12 +142,16 @@ export function register(
   return transaction(db, () => {
     const { sql, args, userId } = registration
     retireGrant(db, userId, jti, state)
-    const device = db.prepare(sql).get(...args)
+    const device = db.prepare(sql + ', registration_id').get(...args)
     if (!device || typeof device.id !== 'string') return deviceLimitReached()
     db.prepare('INSERT INTO temp.signing_registrations (jti) VALUES (?)').run(jti)
-    db.prepare('UPDATE devices SET registration_id = ? WHERE id = ?').run(jti, device.id)
+    db.prepare('UPDATE devices SET registration_id = ?, setup_epoch = ? WHERE id = ?').run(
+      jti,
+      randomUUID(),
+      device.id
+    )
     db.prepare('UPDATE refresh_tokens SET revoked = 1 WHERE device_id = ?').run(device.id)
-    return device.id
+    return { deviceId: device.id, replaced: device.registration_id !== null }
   })
 }
 
@@ -160,7 +162,7 @@ export function confirmKey(
   registrationId: string,
   key: FirstDeviceSetupRequest
 ) {
-  transaction(db, () => {
+  return transaction(db, () => {
     const time = now()
     requireOwner(db, userId, 'unconfigured')
     if (
@@ -174,13 +176,16 @@ export function confirmKey(
     db.prepare(
       'UPDATE users SET kdf_salt = ?, key_verifier = ?, key_confirmed_at = ?, updated_at = ? WHERE id = ?'
     ).run(key.kdfSalt, key.keyVerifier, time, time, userId)
-    db.prepare(
-      'UPDATE devices SET revoked_at = ? WHERE user_id = ? AND id <> ? AND revoked_at IS NULL'
-    ).run(time, userId, deviceId)
+    const retired = db
+      .prepare(
+        'UPDATE devices SET revoked_at = ? WHERE user_id = ? AND id <> ? AND revoked_at IS NULL RETURNING id'
+      )
+      .all(time, userId, deviceId)
     db.prepare('UPDATE refresh_tokens SET revoked = 1 WHERE user_id = ? AND device_id <> ?').run(
       userId,
       deviceId
     )
     db.exec('UPDATE operator_credentials SET consumed = 1 WHERE consumed = 0')
+    return retired.map((row) => String(row.id))
   })
 }

@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto'
-import { once } from 'node:events'
+import { EventEmitter, once } from 'node:events'
 import { resolve } from 'node:path'
 import { matchedRoutes } from 'hono/route'
 import { z } from 'zod'
@@ -20,6 +20,7 @@ import { ownerAccess, standaloneDatabase } from './access'
 import { address, httpServer } from './http'
 import { localRateLimits } from './limits'
 import { ownerRoutes } from './owner/routes'
+import { PrivateSessions, type SessionEvents } from './owner/sessions'
 import { listenForLogin, login } from './owner/terminal'
 import { openVolume } from './volume'
 
@@ -39,6 +40,10 @@ const allowed = new Set([
   'POST /auth/operator',
   'POST /auth/setup-token/renew',
   'POST /auth/devices',
+  'GET /auth/devices',
+  'POST /auth/refresh',
+  'POST /auth/logout',
+  'POST /auth/logout-all',
   'POST /auth/setup',
   'GET /auth/key-verifier',
   'GET /auth/recovery-info',
@@ -100,6 +105,11 @@ export async function createStandaloneServer(origin: string, runtime?: Runtime) 
     ])
   }
 
+  const sessionEvents = new EventEmitter<SessionEvents>()
+  const privateSessions =
+    runtime?.sqlite && runtime.JWT_PRIVATE_KEY && identity
+      ? new PrivateSessions(runtime.sqlite, identity, sessionEvents)
+      : undefined
   const upgrades = createRateLimiter({ keyPrefix: 'upgrade', maxRequests: 15, windowSeconds: 60 })
   const discovery = createRateLimiter({ keyPrefix: 'instance', maxRequests: 60, windowSeconds: 60 })
   const app = createRouter((router) => {
@@ -129,8 +139,7 @@ export async function createStandaloneServer(origin: string, runtime?: Runtime) 
       await ownerAccess(c.env.DB, c.get('userId')!)
       await next()
     })
-    if (runtime?.sqlite && runtime.JWT_PRIVATE_KEY && identity)
-      ownerRoutes(router, runtime.sqlite, identity)
+    if (privateSessions) ownerRoutes(router, privateSessions)
     router.get('/auth/instance', discovery, (c) => c.json(identity))
     router.get('/auth/access', authMiddleware, async (c) => {
       const state = await ownerAccess(c.env.DB, c.get('userId')!)
@@ -144,10 +153,13 @@ export async function createStandaloneServer(origin: string, runtime?: Runtime) 
     JWT_PUBLIC_KEY: runtime.JWT_PUBLIC_KEY,
     JWT_PRIVATE_KEY: runtime.JWT_PRIVATE_KEY,
     privateIdentity: identity,
+    privateSessions,
     ENVIRONMENT: 'standalone',
     SYNC_SOCKET_ITEMS_MAX_BYTES: '0'
   }
-  return httpServer((request) => app.fetch(request, env), runtime?.trustedProxy)
+  const server = httpServer((request) => app.fetch(request, env), runtime?.trustedProxy)
+  server.once('close', () => privateSessions?.links.cancel())
+  return Object.assign(server, { sessionEvents })
 }
 
 const config = z.object({
