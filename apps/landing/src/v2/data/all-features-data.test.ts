@@ -300,6 +300,11 @@ describe('all-features A-Z catalog invariants', () => {
       assert.equal(matches[0]?.guide, path)
     }
 
+    for (const query of ['color mode', 'accent tint', 'font family', 'row density']) {
+      const matches = filterFeatures(ALL_FEATURES, { pillar: 'workspace', query })
+      assert.ok(matches.some(({ guide }) => guide === '/features/change-the-theme-and-color-mode'))
+    }
+
     const ollamaMatches = filterFeatures(ALL_FEATURES, { pillar: 'agent', query: 'ollama' })
     assert.ok(
       ollamaMatches.some(({ guide }) => guide === '/features/run-a-local-ai-model-with-ollama')
