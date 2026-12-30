@@ -56,12 +56,13 @@ struct AuthRootView: View {
                         .interactiveDismissDisabled(model.isWorking)
                 }
                 .environment(\.encryptionGate, gate)
-                .task(id: vaultsAllowSync) {
+                .task(id: scenePhase == .active && vaultsAllowSync == true) {
                     guard vaultsAllowSync == true, let session = startup.session else {
                         showCloudReset = false
                         return
                     }
                     do {
+                        guard scenePhase == .active, !showCloudReset else { return }
                         let status = try await session.cloudResetStatus()
                         guard !Task.isCancelled else { return }
                         if case .none = status { return }

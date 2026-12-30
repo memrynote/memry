@@ -1049,6 +1049,7 @@ blob.put('/attachments/:attachment_id/manifest', blobUploadLimit, async (c) => {
     })
     throw error
   }
+  await rejectRetiredUpload(c.env, userId, vaultId, manifestKey)
   if (deltaBytes < 0) {
     await adjustStorageUsed(c.env.DB, userId, deltaBytes)
   }
@@ -1126,6 +1127,16 @@ async function rejectClosedUpload(
   vaultId: string,
   key: string | null
 ): Promise<never> {
+  await rejectRetiredUpload(env, userId, vaultId, key)
+  throw new AppError(ErrorCodes.UPLOAD_SESSION_NOT_FOUND, 'Upload session not found', 404)
+}
+
+async function rejectRetiredUpload(
+  env: { DB: D1Database; STORAGE: R2Bucket },
+  userId: string,
+  vaultId: string,
+  key: string | null
+): Promise<void> {
   // Other sessions may still reference the same chunk. Only a reset retires
   // the entire old namespace, including PUTs already in flight at the sweep.
   const retired = await env.DB.prepare(
@@ -1136,8 +1147,10 @@ async function rejectClosedUpload(
   )
     .bind(userId, vaultId)
     .first()
-  if (retired && key) await deleteBlob(env.STORAGE, key, userId)
-  throw new AppError(ErrorCodes.UPLOAD_SESSION_NOT_FOUND, 'Upload session not found', 404)
+  if (retired) {
+    if (key) await deleteBlob(env.STORAGE, key, userId)
+    throw new AppError(ErrorCodes.ATTACHMENT_NOT_FOUND, 'Attachment not found', 404)
+  }
 }
 
 async function getUploadSession(

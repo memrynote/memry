@@ -1,9 +1,9 @@
 package com.memrynote.app.features.unlock
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memrynote.app.features.auth.LaunchScreen
 
@@ -16,8 +16,9 @@ fun UnlockGate(
     val phase by flow.phase.collectAsStateWithLifecycle()
     val notice = flow.resetNotice
     val synced = (phase as? UnlockPhase.Vaults)?.allowsSync == true
-    LaunchedEffect(synced, notice) {
-        if (synced) notice?.checkStatus(notifyOnly = true)
+    LifecycleResumeEffect(synced, notice) {
+        if (synced && notice?.visible == false) notice.checkStatus(notifyOnly = true)
+        onPauseOrDispose {}
     }
     if (synced && notice?.visible == true) {
         CloudResetScreen(notice, onLink = null)
