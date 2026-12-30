@@ -99,14 +99,6 @@ export const SCHEDULE_INBOX_REVIEW_REMINDER_GUIDE: AllFeatureItem = {
   guide: '/features/schedule-an-inbox-review-reminder'
 }
 
-export const IMPORT_FROM_RAINDROP_GUIDE: AllFeatureItem = {
-  id: 'import-from-raindrop',
-  title: 'Import from Raindrop',
-  description: 'Preview a Raindrop CSV export and bring its bookmarks into the Inbox as links.',
-  pillar: 'inbox',
-  guide: '/features/import-from-raindrop'
-}
-
 export const INBOX_TRIAGE: AllFeatureItem = {
   id: 'inbox-triage',
   title: 'Inbox triage',

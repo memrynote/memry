@@ -13,6 +13,12 @@ export const noteGuideMeta = {
       'Preview a Raindrop CSV export and find your bookmarks as tagged links in the MemryNote Inbox.',
     path: '/features/import-from-raindrop'
   },
+  importFromRoamResearch: {
+    title: 'Import from Roam Research — memrynote desktop guide',
+    description:
+      'Import a Roam graph JSON export into your desktop vault and check the imported notes, nested outlines and linked checklist tasks.',
+    path: '/features/import-from-roam-research'
+  },
   createAndEditTable: {
     title: 'Create and edit a table — memrynote desktop guide',
     description:
