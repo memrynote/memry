@@ -6,6 +6,7 @@ import { customPromptGuideRoute } from '@/lib/custom-prompt-guide-route'
 import { editSelectedTextWithAiRoute } from '@/lib/edit-selected-text-with-ai-route'
 import { encryptionGuideRoute } from '@/lib/encryption-guide-route'
 import { externalMcpGuideRoute } from '@/lib/external-mcp-guide-route'
+import { linkNewDeviceGuideRoute } from '@/lib/link-new-device-guide-route'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { keyboardShortcutsGuideRoute } from '@/lib/keyboard-shortcuts-guide-route'
@@ -555,6 +556,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   },
   ...calendarConnectionGuideRoutes,
   syncVaultGuideRoute,
+  linkNewDeviceGuideRoute,
   {
     path: '/features/plan-your-day-in-the-day-panel',
     Component: lazyPage(
