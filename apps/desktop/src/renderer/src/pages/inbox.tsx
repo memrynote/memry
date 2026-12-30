@@ -220,14 +220,14 @@ export function InboxPage({ className }: InboxPageProps): React.JSX.Element {
 
   return (
     <>
-      {/* overflow-x-clip keeps the off-screen detail drawer inside this pane */}
+      {/* The list and toolbar share the first column; the open detail sizes the second. */}
       <div
-        className="relative flex h-full flex-col overflow-x-clip"
+        className="@container/inbox-pane relative grid h-full grid-cols-[minmax(0,1fr)_auto] grid-rows-1 overflow-hidden"
         onScrollCapture={handleScrollCapture}
       >
         <PageToolbar
           data-scrolled={isScrolled || undefined}
-          className="page-chrome absolute top-0 inset-x-0 z-30 px-2 py-1 min-h-[38px] border-b-0"
+          className="page-chrome absolute col-start-1 col-end-2 top-0 inset-x-0 z-30 px-2 py-1 min-h-[38px] border-b-0"
         >
           <InboxSegmentControl value={currentView} onChange={handleViewChange} />
 
@@ -424,24 +424,21 @@ export function InboxPage({ className }: InboxPageProps): React.JSX.Element {
           )}
         </PageToolbar>
 
-        <div className="min-h-0 flex-1">
-          {/* No entrance animation: a view switch paints immediately */}
-          <div key={currentView} className="h-full">
-            {currentView === 'inbox' && (
-              <InboxListView
-                className={className}
-                selectedTypes={selectedTypes}
-                showSnoozedItems={showSnoozedItems}
-                density="compact"
-                focusItemId={focusInboxItemId}
-                {...{ focusToken }}
-              />
-            )}
-            {currentView === 'archived' && (
-              <InboxArchivedView className={className} searchQuery={archivedSearchQuery} />
-            )}
-            {currentView === 'insights' && <InboxHealthView className={className} />}
-          </div>
+        <div key={currentView} className="contents">
+          {currentView === 'inbox' && (
+            <InboxListView
+              className={className}
+              selectedTypes={selectedTypes}
+              showSnoozedItems={showSnoozedItems}
+              density="compact"
+              focusItemId={focusInboxItemId}
+              {...{ focusToken }}
+            />
+          )}
+          {currentView === 'archived' && (
+            <InboxArchivedView className={className} searchQuery={archivedSearchQuery} />
+          )}
+          {currentView === 'insights' && <InboxHealthView className={className} />}
         </div>
       </div>
 

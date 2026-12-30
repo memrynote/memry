@@ -480,7 +480,7 @@ export function InboxArchivedView({
   }
 
   return (
-    <div className={cn('flex h-full overflow-hidden', className)}>
+    <div className={cn('col-span-full grid h-full grid-cols-subgrid overflow-hidden', className)}>
       <div
         ref={scrollRef}
         data-inbox-scroll

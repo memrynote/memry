@@ -467,9 +467,7 @@ export const InboxDetailPanel = ({
       ? t('detail.fileToFolder', { folder: selectedFolder.name })
       : t('detail.file')
 
-  // Enter and exit along the same path: slide from the end edge (RTL-aware).
-  // 112% clears the pane edge including the start border.
-  const closedX = i18n.dir() === 'rtl' ? '-112%' : '112%'
+  const entranceX = i18n.dir() === 'rtl' ? -16 : 16
 
   return (
     <motion.aside
@@ -479,27 +477,16 @@ export const InboxDetailPanel = ({
       data-testid="inbox-detail-panel"
       data-state={isOpen ? 'open' : 'closed'}
       initial={false}
-      animate={
-        prefersReducedMotion
-          ? { x: 0, opacity: isOpen ? 1 : 0 }
-          : { x: isOpen ? 0 : closedX, opacity: 1 }
-      }
+      animate={{ opacity: isOpen ? 1 : 0, x: isOpen || prefersReducedMotion ? 0 : entranceX }}
       transition={
-        prefersReducedMotion
-          ? { duration: 0.2 }
-          : isOpen
-            ? { type: 'spring', bounce: 0.2, duration: 0.35 }
-            : { type: 'spring', bounce: 0, duration: 0.3 }
+        prefersReducedMotion ? { duration: 0.2 } : { type: 'spring', bounce: 0, duration: 0.3 }
       }
       className={cn(
-        // ponytail: absolute (not fixed) so the drawer stays inside its own pane in split view
-        // top-[38px] clears the floating page chrome so the panel header stays visible
-        'absolute top-[38px] bottom-0 end-0 z-10 border-s bg-surface overflow-hidden',
-        isOpen ? 'border-border' : 'border-transparent pointer-events-none'
+        'absolute top-[38px] bottom-0 end-0 z-10 border-s border-border bg-surface overflow-hidden',
+        '@5xl/inbox-pane:relative @5xl/inbox-pane:top-auto',
+        !isOpen && 'hidden'
       )}
-      style={{
-        width: `${width}px`
-      }}
+      style={{ width: `${width}px` }}
     >
       <div
         style={{ width: `${width}px` }}

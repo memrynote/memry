@@ -913,7 +913,7 @@ export function InboxListView({
   // === RENDER ===
 
   return (
-    <div className={cn('flex h-full overflow-hidden', className)}>
+    <div className={cn('col-span-full grid h-full grid-cols-subgrid overflow-hidden', className)}>
       <div
         className={cn(
           'flex flex-col flex-1 min-w-0 h-full relative',
