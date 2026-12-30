@@ -2,12 +2,16 @@ import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import {
+  CONNECT_A_CLOUD_AI_PROVIDER_GUIDE,
   DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
   NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
-  SEARCH_BY_MEANING_GUIDE
+  RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE,
+  SEARCH_BY_MEANING_GUIDE,
+  USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE
 } from './search-guides'
 import {
   BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
+  CHECK_WHETHER_A_NOTE_HAS_SYNCED_GUIDE,
   OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE
 } from './vault-guides'
 import * as inboxFeatures from './inbox-features'
@@ -160,7 +164,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description:
       'Run Claude Code, Codex, Antigravity or a local model against your vault with approval-gated edits.',
     pillar: 'agent',
-    tag: 'Approval-gated'
+    tag: 'Approval-gated',
+    guide: '/features/start-an-agent-chat'
   },
   {
     id: 'aliases',
@@ -244,14 +249,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'notes',
     guide: '/features/check-spelling-and-manage-dictionary-entries'
   },
-  {
-    id: 'check-whether-a-note-has-synced',
-    title: 'Check whether a note has synced',
-    description:
-      'Read the Sync line on a desktop note and check whether the exact edit arrived on another device.',
-    pillar: 'privacy',
-    guide: '/features/check-whether-a-note-has-synced'
-  },
+  CHECK_WHETHER_A_NOTE_HAS_SYNCED_GUIDE,
   taskGuides.CHOOSE_A_DEFAULT_PROJECT_GUIDE,
   inboxFeatures.WEB_CLIPPER_GUIDE,
   {
@@ -271,6 +269,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   calendarGuides.CONNECT_A_CALDAV_ACCOUNT_GUIDE,
+  CONNECT_A_CLOUD_AI_PROVIDER_GUIDE,
   canvasGuides.CONNECT_CARDS_ON_A_CANVAS_GUIDE,
   calendarGuides.CREATE_A_CALENDAR_EVENT_GUIDE,
   {
@@ -544,9 +543,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'localhost-mcp-server',
     title: 'Localhost MCP server',
     description:
-      'Let Cursor, Claude Desktop or Zed read your vault over Model Context Protocol while edits stay gated.',
+      'Connect an external client over MCP for read-only access to notes in your desktop vault.',
     pillar: 'agent',
-    tag: 'Read-only'
+    tag: 'Read-only',
+    guide: '/features/connect-an-external-client-over-mcp'
   },
 
   // M
@@ -688,6 +688,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'journal',
     guide: '/features/revisit-entries-from-previous-years'
   },
+  RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE,
 
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,
@@ -742,6 +743,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   // U
   taskGuides.UPDATE_MULTIPLE_TASKS_AT_ONCE_GUIDE,
   USE_A_CUSTOM_ICON_GUIDE,
+  USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE,
   canvasGuides.USE_THE_SHAPE_LIBRARY_GUIDE,
   USE_VARIABLES_IN_TEMPLATES_GUIDE,
 

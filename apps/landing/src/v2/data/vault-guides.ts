@@ -8,6 +8,15 @@ export const BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE = {
   guide: '/features/bookmark-frequently-used-items'
 } satisfies AllFeatureItem
 
+export const CHECK_WHETHER_A_NOTE_HAS_SYNCED_GUIDE = {
+  id: 'check-whether-a-note-has-synced',
+  title: 'Check whether a note has synced',
+  description:
+    'Read the Sync line on a desktop note and check whether the exact edit arrived on another device.',
+  pillar: 'privacy',
+  guide: '/features/check-whether-a-note-has-synced'
+} satisfies AllFeatureItem
+
 export const OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE = {
   id: 'open-an-existing-folder-as-a-vault',
   title: 'Open an existing folder as a vault',
