@@ -1,6 +1,12 @@
 import { findTextInTheCurrentNoteMeta } from './find-text-in-the-current-note-meta'
 
 export const noteGuideMeta = {
+  createAndEditTable: {
+    title: 'Create and edit a table — memrynote desktop guide',
+    description:
+      'Insert a table with /table in a desktop note, label the first row, then add rows and columns from the cell border menu.',
+    path: '/features/create-and-edit-a-table'
+  },
   createLocalMarkdownVault: {
     title: 'Create a local Markdown vault — memrynote desktop guide',
     description:
