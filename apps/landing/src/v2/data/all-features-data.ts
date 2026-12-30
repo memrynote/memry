@@ -550,7 +550,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description:
       'Conflict-free Yjs and vector-clock sync merges simultaneous edits across desktop and iOS automatically.',
     pillar: 'privacy',
-    tag: 'Yjs'
+    tag: 'Yjs',
+    guide: '/features/sync-a-vault-across-devices'
   },
 
   // N
