@@ -65,10 +65,10 @@ const sections = [
             <strong>Harbor</strong> and leaves <strong>Lisbon</strong> unselected.
           </li>
           <li>
-            If the list fails to load, cancel rather than starting a partial import: the importer
-            can fall back to the whole library. Check that the source folder is readable and its
-            database and any companion files are together. Once the selection is correct, click{' '}
-            <strong>Start import</strong>.
+            If the list fails to load, use <strong>Close</strong> at the top of the dialog. Starting
+            the import can bring over the whole library. Check that the source folder is readable
+            and its database and any companion files are together. Once the selection is correct,
+            click <strong>Start import</strong>.
           </li>
         </ol>
         <AppleNotesImportIllustration frame="selection" />

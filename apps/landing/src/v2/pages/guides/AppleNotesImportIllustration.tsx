@@ -1,7 +1,9 @@
+import { X } from 'lucide-react'
+
 const frames = {
   selection: {
     caption: 'Only Receipts is selected',
-    alt: 'In the Import from Apple Notes dialog, Harbor is partially selected, Receipts is checked, and Lisbon is unchecked. Start import is available.'
+    alt: 'In the Import from Apple Notes dialog, Harbor is partially selected, Receipts is checked, and Lisbon is unchecked. The Close icon is at the upper right, and Start import is available.'
   },
   note: {
     caption: 'The note reopened in MemryNote',
@@ -27,7 +29,10 @@ export function AppleNotesImportIllustration({ frame }: { frame: keyof typeof fr
         </div>
         {frame === 'selection' ? (
           <div className="apple-notes-illustration-dialog">
-            <strong>Import from Apple Notes</strong>
+            <div className="apple-notes-illustration-title">
+              <strong>Import from Apple Notes</strong>
+              <X size={16} />
+            </div>
             <p>Import from the Apple Notes database (NoteStore.sqlite, macOS)</p>
             <div className="apple-notes-illustration-bar">
               <span className="apple-notes-illustration-control">Select Apple Notes folder…</span>
@@ -49,7 +54,6 @@ export function AppleNotesImportIllustration({ frame }: { frame: keyof typeof fr
               </div>
             </div>
             <div className="apple-notes-illustration-actions">
-              <span>Cancel</span>
               <span className="apple-notes-illustration-control">Start import</span>
             </div>
           </div>

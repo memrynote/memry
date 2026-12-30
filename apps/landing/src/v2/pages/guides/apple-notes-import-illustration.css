@@ -69,8 +69,17 @@
   background: var(--apple-paper);
 }
 
-.apple-notes-illustration-dialog > strong {
+.apple-notes-illustration-title {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.5rem;
   font-size: 1.1rem;
+}
+
+.apple-notes-illustration-title svg {
+  flex: none;
+  color: var(--apple-soft);
 }
 
 .apple-notes-illustration-dialog p,
