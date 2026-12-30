@@ -1,0 +1,196 @@
+.feature-modules-illustration {
+  --module-canvas: #fff;
+  --module-side: #f7f6f3;
+  --module-rule: #dedbd5;
+  --module-ink: #312c27;
+  --module-muted: #625850;
+  --module-selected: #faebdf;
+  --module-accent: #9c4621;
+  --module-switch: #77716a;
+  --module-thumb: #fff;
+
+  margin-block: 1.5rem;
+  font: 400 0.875rem/1.4 var(--v2-font-ui);
+}
+
+[data-v2-theme='dark'] .feature-modules-illustration {
+  --module-canvas: #221e1b;
+  --module-side: #29241f;
+  --module-rule: #51463d;
+  --module-ink: #f5eee6;
+  --module-muted: #c9bbb0;
+  --module-selected: #452c20;
+  --module-accent: #f4af85;
+  --module-switch: #8d7f73;
+  --module-thumb: #221e1b;
+}
+
+.feature-modules-illustration {
+  .feature-modules-chrome {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+    padding: 0.65rem 0.85rem;
+    border: 1px solid var(--module-rule);
+    border-block-end: 0;
+    border-radius: 0.65rem 0.65rem 0 0;
+    background: var(--module-side);
+    color: var(--module-muted);
+  }
+
+  .feature-modules-chrome span:last-child {
+    color: var(--module-ink);
+    font-weight: 600;
+  }
+
+  .feature-modules-window {
+    display: grid;
+    grid-template-columns: 2.75rem minmax(0, 1fr);
+    border: 1px solid var(--module-rule);
+    border-radius: 0 0 0.65rem 0.65rem;
+    overflow: hidden;
+    background: var(--module-canvas);
+    color: var(--module-ink);
+  }
+
+  .feature-modules-rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.65rem;
+    padding-block: 0.75rem;
+    border-inline-end: 1px solid var(--module-rule);
+    background: var(--module-side);
+    color: var(--module-muted);
+  }
+
+  svg {
+    inline-size: 1rem;
+    block-size: 1rem;
+    flex: none;
+    stroke-width: 1.65;
+  }
+
+  .feature-modules-rail-active {
+    color: var(--module-accent);
+    background: var(--module-selected);
+    border-radius: 0.2rem;
+    outline: 0.2rem solid var(--module-selected);
+  }
+
+  .feature-modules-dock {
+    margin-block-start: auto;
+  }
+
+  .feature-modules-body {
+    display: grid;
+    grid-template-columns: minmax(7rem, 1fr) minmax(0, 3fr);
+  }
+
+  .feature-modules-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.8rem;
+    border-inline-end: 1px solid var(--module-rule);
+    background: var(--module-side);
+  }
+
+  .feature-modules-sidebar span,
+  .feature-modules-row small {
+    color: var(--module-muted);
+  }
+
+  .feature-modules-sidebar strong {
+    align-self: flex-start;
+    background: var(--module-selected);
+    padding: 0.2rem 0.4rem;
+    border-radius: 0.3rem;
+  }
+
+  .feature-modules-pane {
+    padding: clamp(0.65rem, 2vw, 1.2rem);
+  }
+
+  .feature-modules-title {
+    font-size: 1.25rem;
+    font-weight: 650;
+    margin-block-end: 0.6rem;
+  }
+
+  .feature-modules-row {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-block-size: 2.45rem;
+    padding: 0.35rem 0.55rem;
+    border-block-start: 1px solid var(--module-rule);
+  }
+
+  .feature-modules-row[data-highlight='true'] {
+    font-weight: 650;
+    background: var(--module-selected);
+    box-shadow: inset 0 0 0 1px var(--module-accent);
+  }
+
+  .feature-modules-row small {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 400;
+  }
+
+  .feature-modules-state {
+    display: flex;
+    gap: 0.35rem;
+    align-items: center;
+    margin-inline-start: auto;
+    font-size: 0.75rem;
+  }
+
+  .feature-modules-switch {
+    display: flex;
+    align-items: center;
+    inline-size: 1.9rem;
+    block-size: 1rem;
+    padding-inline: 0.14rem;
+    border-radius: 1rem;
+    background: var(--module-switch);
+  }
+
+  .feature-modules-switch::before {
+    content: '';
+    inline-size: 0.7rem;
+    block-size: 0.7rem;
+    border-radius: 50%;
+    background: var(--module-thumb);
+  }
+
+  .feature-modules-switch[data-on='true'] {
+    justify-content: flex-end;
+    background: var(--module-accent);
+  }
+
+  .feature-modules-subtask {
+    padding-inline-start: 1.3rem;
+  }
+
+  figcaption {
+    margin-block-start: 0.55rem;
+    color: var(--v2-ink-soft);
+  }
+
+  @media (max-width: 620px) {
+    .feature-modules-body {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .feature-modules-sidebar {
+      flex-direction: row;
+      align-items: center;
+      border-inline-end: 0;
+      border-block-end: 1px solid var(--module-rule);
+      padding-block: 0.45rem;
+    }
+  }
+}
