@@ -406,25 +406,33 @@ blob.post('/attachments/upload/initiate', uploadSessionLimit, async (c) => {
   const expiresAt = now + UPLOAD_SESSION_TTL
 
   try {
-    await c.env.DB.prepare(
-      `INSERT INTO upload_sessions (id, user_id, vault_id, attachment_id, filename, total_size, chunk_count, encrypted_size, uploaded_chunks, presigned_chunks, expires_at, created_at, r2_upload_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?)`
+    const insert = c.env.DB.prepare(
+      `INSERT INTO upload_sessions (id, user_id, vault_id, attachment_id, filename, total_size, chunk_count, encrypted_size, uploaded_chunks, presigned_chunks, expires_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?)`
+    ).bind(
+      sessionId,
+      userId,
+      vaultId,
+      attachmentId,
+      filename,
+      totalSize,
+      chunkCount,
+      expectedEncrypted,
+      presignedChunks,
+      expiresAt,
+      now
     )
-      .bind(
-        sessionId,
-        userId,
-        vaultId,
-        attachmentId,
-        filename,
-        totalSize,
-        chunkCount,
-        expectedEncrypted,
-        presignedChunks,
-        expiresAt,
-        now,
-        queued
-      )
-      .run()
+    if (queued) {
+      await c.env.DB.batch([
+        insert,
+        c.env.DB.prepare('UPDATE upload_sessions SET r2_upload_id = ? WHERE id = ?').bind(
+          queued,
+          sessionId
+        )
+      ])
+    } else {
+      await insert.run()
+    }
   } catch (error) {
     // main's refundReservation (swallows a failed refund so it never masks the
     // real error) with #740's corrected amount: refund exactly what initiate
