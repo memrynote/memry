@@ -1,3 +1,4 @@
+import { IMPORT_FROM_BEAR_GUIDE, IMPORTERS_FEATURE } from './import-guides'
 import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { IMPORT_FROM_EVERNOTE_GUIDE } from './evernote-import-guide'
@@ -445,20 +446,13 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // I
+  IMPORT_FROM_BEAR_GUIDE,
   IMPORT_FROM_EVERNOTE_GUIDE,
   vaultGuides.IMPORT_FROM_HTML_GUIDE,
   vaultGuides.IMPORT_FROM_MARKDOWN_GUIDE,
   IMPORT_FROM_NOTEPLAN_GUIDE,
   vaultGuides.IMPORT_FROM_ONENOTE_GUIDE,
-  {
-    id: 'importers',
-    title: 'Importers',
-    description:
-      'Bring vaults from Notion, Obsidian, Apple Notes, Evernote, Bear, Roam, Todoist and TickTick with folders and dates intact.',
-    pillar: 'privacy',
-    tag: '17 formats',
-    guide: '/features/import-from-notion'
-  },
+  IMPORTERS_FEATURE,
   inboxFeatures.INBOX_TRIAGE,
   {
     id: 'inline-ai-menu',
