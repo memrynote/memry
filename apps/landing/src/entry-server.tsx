@@ -35,6 +35,7 @@ import { ArrangeBlocksInColumnsPage } from '@/pages/ArrangeBlocksInColumns'
 import { WriteEquationsInLatexPage } from '@/pages/WriteEquationsInLatex'
 import { MoveBlocksWithinANotePage } from '@/pages/MoveBlocksWithinANote'
 import { CheckSpellingAndManageDictionaryEntriesPage } from '@/pages/CheckSpellingAndManageDictionaryEntries'
+import { EditSelectedTextWithAiPage } from '@/pages/EditSelectedTextWithAi'
 import { PreviewWebLinkPage } from '@/pages/PreviewWebLink'
 import { AddCommentsToNotePage } from '@/pages/AddCommentsToNote'
 import { ImportFromAppleNotesPage } from '@/pages/ImportFromAppleNotes'
@@ -244,6 +245,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/check-spelling-and-manage-dictionary-entries': () => (
     <CheckSpellingAndManageDictionaryEntriesPage />
   ),
+  '/features/edit-selected-text-with-ai': () => <EditSelectedTextWithAiPage />,
   '/features/preview-a-web-link': () => <PreviewWebLinkPage />,
   '/features/add-comments-to-a-note': () => <AddCommentsToNotePage />,
   '/features/import-from-apple-notes': () => <ImportFromAppleNotesPage />,

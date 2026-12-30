@@ -1,7 +1,7 @@
 import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
-import { IMPORT_FROM_APPLE_NOTES_GUIDE } from './import-guides'
+import { IMPORT_FEATURES } from './import-guides'
 import {
   CONNECT_A_CLOUD_AI_PROVIDER_GUIDE,
   DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
@@ -452,23 +452,16 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // I
-  IMPORT_FROM_APPLE_NOTES_GUIDE,
-  {
-    id: 'importers',
-    title: 'Importers',
-    description:
-      'Bring vaults from Notion, Obsidian, Apple Notes, Evernote, Bear, Roam, Todoist and TickTick with folders and dates intact.',
-    pillar: 'privacy',
-    tag: '17 formats'
-  },
+  ...IMPORT_FEATURES,
   inboxFeatures.INBOX_TRIAGE,
   {
     id: 'inline-ai-menu',
     title: 'Inline AI menu',
     description:
-      'Optional writing assistant inside the editor using Ollama, Anthropic or OpenAI — off until you enable it.',
+      'Edit selected text with AI in a desktop note. Use Fix Grammar or Improve Writing and review the suggestion before keeping it.',
     pillar: 'agent',
-    tag: 'Opt-in'
+    tag: 'Opt-in',
+    guide: '/features/edit-selected-text-with-ai'
   },
   {
     id: 'insert-blocks-with-slash-commands',
