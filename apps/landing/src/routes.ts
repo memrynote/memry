@@ -7,6 +7,7 @@ import { editSelectedTextWithAiRoute } from '@/lib/edit-selected-text-with-ai-ro
 import { encryptionGuideRoute } from '@/lib/encryption-guide-route'
 import { externalMcpGuideRoute } from '@/lib/external-mcp-guide-route'
 import { linkNewDeviceGuideRoute } from '@/lib/link-new-device-guide-route'
+import { importHighlightsFromReadwiseGuideRoute } from '@/lib/import-highlights-from-readwise-guide-route'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { iphoneActionButtonGuideRoute } from '@/lib/iphone-action-button-guide-route'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
@@ -418,13 +419,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/clip-a-web-page-from-your-browser',
     Component: lazyPage(() => import('@/pages/ClipWebPage'), 'ClipWebPageGuide')
   },
-  {
-    path: '/features/import-highlights-from-readwise',
-    Component: lazyPage(
-      () => import('@/pages/ImportHighlightsFromReadwise'),
-      'ImportHighlightsFromReadwisePage'
-    )
-  },
+  importHighlightsFromReadwiseGuideRoute,
   {
     path: '/features/save-a-social-post',
     Component: lazyPage(() => import('@/pages/SaveASocialPost'), 'SaveASocialPostPage')
@@ -502,6 +497,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   ...journalGuideRoutes,
+  {
+    path: '/features/import-from-apple-journal',
+    Component: lazyPage(
+      () => import('@/pages/ImportFromAppleJournal'),
+      'ImportFromAppleJournalPage'
+    )
+  },
   {
     path: '/features/tasks',
     Component: lazyPage(() => import('@/pages/Tasks'), 'TasksFeaturePage')
