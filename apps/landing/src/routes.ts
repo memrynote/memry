@@ -6,6 +6,7 @@ import { customPromptGuideRoute } from '@/lib/custom-prompt-guide-route'
 import { editSelectedTextWithAiRoute } from '@/lib/edit-selected-text-with-ai-route'
 import { encryptionGuideRoute } from '@/lib/encryption-guide-route'
 import { externalMcpGuideRoute } from '@/lib/external-mcp-guide-route'
+import { linkNewDeviceGuideRoute } from '@/lib/link-new-device-guide-route'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { iphoneActionButtonGuideRoute } from '@/lib/iphone-action-button-guide-route'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
@@ -554,6 +555,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   },
   ...calendarConnectionGuideRoutes,
   syncVaultGuideRoute,
+  linkNewDeviceGuideRoute,
   iphoneActionButtonGuideRoute,
   {
     path: '/features/plan-your-day-in-the-day-panel',

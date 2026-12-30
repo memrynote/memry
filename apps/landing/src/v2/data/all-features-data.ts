@@ -310,13 +310,6 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/plan-your-day-in-the-day-panel'
   },
   {
-    id: 'device-linking-qr',
-    title: 'Device linking via QR',
-    description:
-      'Pair a new Mac, Windows, Linux or iOS device with a QR code — keys never touch the server.',
-    pillar: 'privacy'
-  },
-  {
     id: 'display-density-themes',
     title: 'Display density & themes',
     description:
@@ -491,6 +484,14 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
       'Scan paper pages, receipts and whiteboards on iPhone and iPad into searchable PDFs with on-device OCR.',
     pillar: 'ios',
     tag: 'OCR'
+  },
+  {
+    id: 'device-linking-qr',
+    title: 'Link a new device with a QR code',
+    description:
+      'Device linking via QR: Scan a code from your unlocked computer to open your synced vault on an iPhone.',
+    pillar: 'privacy',
+    guide: '/features/link-a-new-device-with-a-qr-code'
   },
   canvasGuides.LINK_A_SHAPE_TO_A_VAULT_ITEM_GUIDE,
   taskGuides.LINK_A_TASK_TO_A_CANVAS_GUIDE,
