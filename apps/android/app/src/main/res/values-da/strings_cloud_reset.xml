@@ -1,0 +1,36 @@
+<resources>
+    <string name="cloud_reset_forgot">Har du glemt din gendannelsesfrase?</string>
+    <string name="cloud_reset_back">Tilbage til gendannelse</string>
+    <string name="cloud_reset_options_title">Kan du åbne dine noter på en anden enhed?</string>
+    <string name="cloud_reset_options_detail">En tilknyttet enhed kan give dig adgang igen uden din gendannelsesfrase. Prøv det først.</string>
+    <string name="cloud_reset_link">Tilknyt via en anden enhed</string>
+    <string name="cloud_reset_review">Se muligheder for nulstilling</string>
+    <string name="cloud_reset_review_title">Nulstil krypterede data?</string>
+    <string name="cloud_reset_review_detail">Efter 24 timer slettes alle synkroniserede noter, opgaver og vedhæftede filer permanent fra skyen. Forbindelsen til alle tilknyttede enheder afbrydes.</string>
+    <string name="cloud_reset_keep">Du beholder din konto, dit abonnement og dine lokale filer. Du kan annullere i løbet af de 24 timers ventetid.</string>
+    <string name="cloud_reset_send">Send bekræftelseskode</string>
+    <string name="cloud_reset_code_title">Tjek din mail</string>
+    <string name="cloud_reset_code_detail">Indtast den sekscifrede nulstillingskode. Den udløber om 10 minutter.</string>
+    <string name="cloud_reset_code_label">Nulstillingskode</string>
+    <string name="cloud_reset_next">Fortsæt</string>
+    <string name="cloud_reset_resend">Send koden igen</string>
+    <string name="cloud_reset_confirm_title">Planlæg sletning i skyen?</string>
+    <string name="cloud_reset_confirm_detail">Skriv RESET for at bekræfte. Dine data i skyen slettes om 24 timer, medmindre du annullerer.</string>
+    <string name="cloud_reset_confirm_label">Skriv RESET for at bekræfte</string>
+    <string name="cloud_reset_schedule">Planlæg nulstilling om 24 timer</string>
+    <string name="cloud_reset_scheduled">Nulstilling planlagt</string>
+    <string name="cloud_reset_deadline">Intet er slettet endnu. Du kan annullere indtil %1$s.</string>
+    <string name="cloud_reset_cancel">Annuller nulstilling</string>
+    <string name="cloud_reset_canceled">Nulstilling annulleret</string>
+    <string name="cloud_reset_canceled_detail">Dine krypterede data i skyen er i sikkerhed. Ingen enheder har mistet forbindelsen.</string>
+    <string name="cloud_reset_complete">Dine data i skyen er nulstillet</string>
+    <string name="cloud_reset_complete_detail">Log ind igen for at oprette en ny gendannelsesfrase. Dine lokale noter er stadig på denne enhed.</string>
+    <string name="cloud_reset_progress">Tjekker status for sletning i skyen</string>
+    <string name="cloud_reset_progress_detail">Log ind igen efter nulstillingen for at konfigurere synkronisering med en ny gendannelsesfrase.</string>
+    <string name="cloud_reset_check">Tjek status</string>
+    <string name="cloud_reset_status_error">Kunne ikke tjekke status for nulstillingen. Opret forbindelse igen, eller log ind igen.</string>
+    <string name="cloud_reset_send_error">Kunne ikke sende en bekræftelseskode. Vent et minut, og prøv igen.</string>
+    <string name="cloud_reset_confirm_error">Kunne ikke bekræfte nulstillingen. Tjek koden, eller gå tilbage for at tjekke status.</string>
+    <string name="cloud_reset_cancel_error">Kunne ikke annullere nulstillingen. Tjek status, og prøv igen.</string>
+    <string name="cloud_reset_create_vault">Opret ny boks</string>
+</resources>

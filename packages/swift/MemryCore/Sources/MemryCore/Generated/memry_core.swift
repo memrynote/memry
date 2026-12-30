@@ -885,6 +885,16 @@ public protocol AuthSessionProtocol: AnyObject, Sendable {
      */
     func abandonSetup() throws  -> AuthState
     
+    func cancelCloudReset(requestId: String) async throws  -> CloudResetStatus
+    
+    func cloudResetStatus() async throws  -> CloudResetStatus
+    
+    func createFreshVault() async throws  -> String
+    
+    func requestCloudResetCode() async throws  -> CloudResetChallenge
+    
+    func scheduleCloudReset(challengeId: String, code: String, confirmation: String) async throws  -> CloudResetStatus
+    
     /**
      * Reads the secure store and applies §C.1's restore edge if there is a
      * session to restore.
@@ -1564,6 +1574,86 @@ open func abandonSetup()throws  -> AuthState  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+open func cancelCloudReset(requestId: String)async throws  -> CloudResetStatus  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_authsession_cancel_cloud_reset(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(requestId)
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeCloudResetStatus_lift,
+            errorHandler: FfiConverterTypeAuthError_lift
+        )
+}
+    
+open func cloudResetStatus()async throws  -> CloudResetStatus  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_authsession_cloud_reset_status(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeCloudResetStatus_lift,
+            errorHandler: FfiConverterTypeAuthError_lift
+        )
+}
+    
+open func createFreshVault()async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_authsession_create_fresh_vault(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeAuthError_lift
+        )
+}
+    
+open func requestCloudResetCode()async throws  -> CloudResetChallenge  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_authsession_request_cloud_reset_code(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeCloudResetChallenge_lift,
+            errorHandler: FfiConverterTypeAuthError_lift
+        )
+}
+    
+open func scheduleCloudReset(challengeId: String, code: String, confirmation: String)async throws  -> CloudResetStatus  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_authsession_schedule_cloud_reset(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(challengeId),FfiConverterString.lower(code),FfiConverterString.lower(confirmation)
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeCloudResetStatus_lift,
+            errorHandler: FfiConverterTypeAuthError_lift
+        )
 }
     
     /**
@@ -20180,6 +20270,60 @@ public func FfiConverterTypeCheckoutToken_lower(_ value: CheckoutToken) -> RustB
 }
 
 
+public struct CloudResetChallenge: Equatable, Hashable {
+    public var challengeId: String
+    public var expiresAt: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(challengeId: String, expiresAt: Int64) {
+        self.challengeId = challengeId
+        self.expiresAt = expiresAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CloudResetChallenge: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCloudResetChallenge: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CloudResetChallenge {
+        return
+            try CloudResetChallenge(
+                challengeId: FfiConverterString.read(from: &buf), 
+                expiresAt: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CloudResetChallenge, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.challengeId, into: &buf)
+        FfiConverterInt64.write(value.expiresAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCloudResetChallenge_lift(_ buf: RustBuffer) throws -> CloudResetChallenge {
+    return try FfiConverterTypeCloudResetChallenge.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCloudResetChallenge_lower(_ value: CloudResetChallenge) -> RustBuffer {
+    return FfiConverterTypeCloudResetChallenge.lower(value)
+}
+
+
 /**
  * What `POST /auth/devices` needs that only the shell knows.
  */
@@ -24155,6 +24299,10 @@ public struct KeyMaterial: Equatable, Hashable {
      * Absent from older servers or unknown wire values read as `None`.
      */
     public var encryptionKeyState: EncryptionKeyState?
+    /**
+     * Older servers omit this. Only cancel the reset observed when verifying the key.
+     */
+    public var pendingResetId: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -24162,10 +24310,14 @@ public struct KeyMaterial: Equatable, Hashable {
         /**
          * Whether the account's recovery key has been explicitly confirmed.
          * Absent from older servers or unknown wire values read as `None`.
-         */encryptionKeyState: EncryptionKeyState? = nil) {
+         */encryptionKeyState: EncryptionKeyState? = nil, 
+        /**
+         * Older servers omit this. Only cancel the reset observed when verifying the key.
+         */pendingResetId: String? = nil) {
         self.kdfSalt = kdfSalt
         self.keyVerifier = keyVerifier
         self.encryptionKeyState = encryptionKeyState
+        self.pendingResetId = pendingResetId
     }
 
     
@@ -24186,7 +24338,8 @@ public struct FfiConverterTypeKeyMaterial: FfiConverterRustBuffer {
             try KeyMaterial(
                 kdfSalt: FfiConverterString.read(from: &buf), 
                 keyVerifier: FfiConverterString.read(from: &buf), 
-                encryptionKeyState: FfiConverterOptionTypeEncryptionKeyState.read(from: &buf)
+                encryptionKeyState: FfiConverterOptionTypeEncryptionKeyState.read(from: &buf), 
+                pendingResetId: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -24194,6 +24347,7 @@ public struct FfiConverterTypeKeyMaterial: FfiConverterRustBuffer {
         FfiConverterString.write(value.kdfSalt, into: &buf)
         FfiConverterString.write(value.keyVerifier, into: &buf)
         FfiConverterOptionTypeEncryptionKeyState.write(value.encryptionKeyState, into: &buf)
+        FfiConverterOptionString.write(value.pendingResetId, into: &buf)
     }
 }
 
@@ -34428,6 +34582,97 @@ public func FfiConverterTypeCborError_lower(_ value: CborError) -> RustBuffer {
 }
 
 
+
+public enum CloudResetStatus: Equatable, Hashable {
+    
+    case none
+    case scheduled(requestId: String, deleteAt: Int64
+    )
+    case deleting
+    case completed
+    case needsVault
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CloudResetStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCloudResetStatus: FfiConverterRustBuffer {
+    typealias SwiftType = CloudResetStatus
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CloudResetStatus {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .none
+        
+        case 2: return .scheduled(requestId: try FfiConverterString.read(from: &buf), deleteAt: try FfiConverterInt64.read(from: &buf)
+        )
+        
+        case 3: return .deleting
+        
+        case 4: return .completed
+        
+        case 5: return .needsVault
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CloudResetStatus, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .none:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .scheduled(requestId,deleteAt):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(requestId, into: &buf)
+            FfiConverterInt64.write(deleteAt, into: &buf)
+            
+        
+        case .deleting:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .completed:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .needsVault:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCloudResetStatus_lift(_ buf: RustBuffer) throws -> CloudResetStatus {
+    return try FfiConverterTypeCloudResetStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCloudResetStatus_lower(_ value: CloudResetStatus) -> RustBuffer {
+    return FfiConverterTypeCloudResetStatus.lower(value)
+}
+
+
+
 /**
  * What a mark is. The four kinds the reference reader accepts, and no others:
  * an unrecognised kind is dropped rather than carried as text, because the
@@ -44151,6 +44396,21 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_abandon_setup() != 9884) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_authsession_cancel_cloud_reset() != 48074) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_authsession_cloud_reset_status() != 20877) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_authsession_create_fresh_vault() != 21584) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_authsession_request_cloud_reset_code() != 33895) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_authsession_schedule_cloud_reset() != 25860) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_restore() != 7035) {

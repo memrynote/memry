@@ -9,6 +9,26 @@ import MemryCore
 struct UnscriptedSettingsCall: Error {}
 
 extension AuthSessionProtocol {
+    func createFreshVault() async throws -> String {
+        throw UnscriptedSettingsCall()
+    }
+
+    func cloudResetStatus() async throws -> CloudResetStatus {
+        throw UnscriptedSettingsCall()
+    }
+
+    func requestCloudResetCode() async throws -> CloudResetChallenge {
+        throw UnscriptedSettingsCall()
+    }
+
+    func scheduleCloudReset(challengeId _: String, code _: String, confirmation _: String) async throws -> CloudResetStatus {
+        throw UnscriptedSettingsCall()
+    }
+
+    func cancelCloudReset(requestId _: String) async throws -> CloudResetStatus {
+        throw UnscriptedSettingsCall()
+    }
+
     func abandonEmailSignIn() throws -> AuthState { throw UnscriptedSettingsCall() }
     func abandonSetup() throws -> AuthState { throw UnscriptedSettingsCall() }
     func devices() async throws -> [AccountDevice] { throw UnscriptedSettingsCall() }

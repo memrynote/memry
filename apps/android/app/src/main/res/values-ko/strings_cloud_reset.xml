@@ -1,0 +1,36 @@
+<resources>
+    <string name="cloud_reset_forgot">복구 문구를 잊으셨나요?</string>
+    <string name="cloud_reset_back">복구 화면으로 돌아가기</string>
+    <string name="cloud_reset_options_title">다른 기기에서 노트를 열 수 있나요?</string>
+    <string name="cloud_reset_options_detail">연결된 기기가 있으면 복구 문구 없이도 노트에 다시 접근할 수 있습니다. 먼저 이 방법을 시도해 보세요.</string>
+    <string name="cloud_reset_link">다른 기기에서 연결하기</string>
+    <string name="cloud_reset_review">초기화 옵션 확인</string>
+    <string name="cloud_reset_review_title">암호화된 데이터를 초기화할까요?</string>
+    <string name="cloud_reset_review_detail">24시간 후에 동기화된 모든 노트, 작업, 첨부 파일이 클라우드에서 영구 삭제됩니다. 연결된 기기도 모두 연결이 해제됩니다.</string>
+    <string name="cloud_reset_keep">계정, 구독, 로컬 파일은 그대로 유지됩니다. 24시간의 대기 기간 동안 취소할 수 있습니다.</string>
+    <string name="cloud_reset_send">인증 코드 보내기</string>
+    <string name="cloud_reset_code_title">이메일을 확인해 주세요</string>
+    <string name="cloud_reset_code_detail">6자리 초기화 코드를 입력해 주세요. 코드는 10분 후에 만료됩니다.</string>
+    <string name="cloud_reset_code_label">초기화 코드</string>
+    <string name="cloud_reset_next">계속</string>
+    <string name="cloud_reset_resend">코드 다시 보내기</string>
+    <string name="cloud_reset_confirm_title">클라우드 데이터 삭제를 예약할까요?</string>
+    <string name="cloud_reset_confirm_detail">확인하려면 RESET을 입력해 주세요. 취소하지 않으면 24시간 후에 클라우드 데이터가 삭제됩니다.</string>
+    <string name="cloud_reset_confirm_label">확인을 위해 RESET 입력</string>
+    <string name="cloud_reset_schedule">24시간 후 초기화 예약</string>
+    <string name="cloud_reset_scheduled">초기화가 예약되었습니다</string>
+    <string name="cloud_reset_deadline">아직 삭제된 데이터는 없습니다. %1$s까지 취소할 수 있습니다.</string>
+    <string name="cloud_reset_cancel">초기화 취소</string>
+    <string name="cloud_reset_canceled">초기화가 취소되었습니다</string>
+    <string name="cloud_reset_canceled_detail">암호화된 클라우드 데이터는 안전합니다. 연결이 해제된 기기도 없습니다.</string>
+    <string name="cloud_reset_complete">클라우드 데이터가 초기화되었습니다</string>
+    <string name="cloud_reset_complete_detail">다시 로그인해 새 복구 문구를 만들어 주세요. 로컬 노트는 이 기기에 그대로 남아 있습니다.</string>
+    <string name="cloud_reset_progress">클라우드 데이터 삭제 상태 확인 중</string>
+    <string name="cloud_reset_progress_detail">초기화가 끝나면 다시 로그인해 새 복구 문구로 동기화를 설정해 주세요.</string>
+    <string name="cloud_reset_check">상태 확인</string>
+    <string name="cloud_reset_status_error">초기화 상태를 확인할 수 없습니다. 네트워크에 다시 연결하거나 다시 로그인해 주세요.</string>
+    <string name="cloud_reset_send_error">인증 코드를 보낼 수 없습니다. 1분 후에 다시 시도해 주세요.</string>
+    <string name="cloud_reset_confirm_error">초기화를 확정할 수 없습니다. 코드를 확인하거나 이전 화면으로 돌아가 초기화 상태를 확인해 주세요.</string>
+    <string name="cloud_reset_cancel_error">초기화를 취소할 수 없습니다. 상태를 확인한 후 다시 시도해 주세요.</string>
+    <string name="cloud_reset_create_vault">새 볼트 만들기</string>
+</resources>

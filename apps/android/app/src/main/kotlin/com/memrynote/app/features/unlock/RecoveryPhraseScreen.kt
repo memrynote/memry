@@ -61,7 +61,14 @@ fun RecoveryPhraseRoute(
     val error by store.error.collectAsStateWithLifecycle()
     val highlightedWord by store.highlightedWord.collectAsStateWithLifecycle()
 
+    val reset = store.reset
+    if (reset != null && reset.visible) {
+        CloudResetScreen(reset, onBack)
+        return
+    }
+
     RecoveryPhraseScreen(
+        onForgot = reset?.let { it::open },
         phrase = store.phrase,
         typedWords = store.typedWords,
         typedWordCount = store.typedWordCount,
@@ -92,6 +99,7 @@ fun RecoveryPhraseScreen(
     onPhraseChange: (String) -> Unit,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
+    onForgot: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     onDismiss: (() -> Unit)? = null
 ) {
@@ -125,6 +133,7 @@ fun RecoveryPhraseScreen(
             focusRequester = focusRequester,
             onPhraseChange = onPhraseChange,
             onSubmit = submit,
+            onForgot = onForgot,
             onBack = onBack,
             onDismiss = onDismiss
         )
@@ -146,6 +155,7 @@ private fun RecoveryPhraseBody(
     focusRequester: FocusRequester,
     onPhraseChange: (String) -> Unit,
     onSubmit: () -> Unit,
+    onForgot: (() -> Unit)?,
     onBack: (() -> Unit)?,
     onDismiss: (() -> Unit)?
 ) {
@@ -191,6 +201,11 @@ private fun RecoveryPhraseBody(
                 onBack = onBack,
                 onDismiss = onDismiss
             )
+            if (!isWorking && onForgot != null) {
+                TextButton(onClick = onForgot, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.cloud_reset_forgot))
+                }
+            }
         }
     }
 }

@@ -38,6 +38,8 @@ export const NON_SYNC_USER_TABLES = [
   'devices',
   'refresh_tokens',
   'consumed_setup_tokens',
+  'encrypted_data_reset_challenges',
+  'encrypted_data_resets',
   'linking_sessions',
   // Billing & entitlement state (created on checkout before recovery key confirmation)
   'sync_entitlements',

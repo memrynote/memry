@@ -66,6 +66,9 @@ pub struct KeyMaterial {
     /// Absent from older servers or unknown wire values read as `None`.
     #[uniffi(default = None)]
     pub encryption_key_state: Option<EncryptionKeyState>,
+    /// Older servers omit this. Only cancel the reset observed when verifying the key.
+    #[uniffi(default = None)]
+    pub pending_reset_id: Option<String>,
 }
 
 /// One row of the vault registry.
@@ -293,6 +296,7 @@ fn read_key_material(body: &Json) -> Option<KeyMaterial> {
     Some(KeyMaterial {
         kdf_salt: body.get("kdfSalt")?.as_str()?.to_string(),
         key_verifier: body.get("keyVerifier")?.as_str()?.to_string(),
+        pending_reset_id: text(body, &["pendingResetId"]),
         encryption_key_state: read_encryption_key_state(body),
     })
 }

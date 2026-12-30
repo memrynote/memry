@@ -78,6 +78,7 @@ final class DeviceLinkingViewModel {
     private let secureStore: any SecureStore
     private let executor: CoreExecutor
     private let keyConfirmation: AccountKeyConfirmationStore
+    private let account: (any AccountKeyMaterialSource)?
     private let now: @Sendable () -> Date
     private let notifications: NotificationCenter
     private let wait: @Sendable (Duration) async throws -> Void
@@ -93,6 +94,7 @@ final class DeviceLinkingViewModel {
         secureStore: any SecureStore,
         executor: CoreExecutor,
         keyConfirmation: AccountKeyConfirmationStore = .shared,
+        account: (any AccountKeyMaterialSource)? = nil,
         now: @escaping @Sendable () -> Date = { Date() },
         notifications: NotificationCenter = .default,
         wait: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
@@ -104,6 +106,7 @@ final class DeviceLinkingViewModel {
         self.secureStore = secureStore
         self.executor = executor
         self.keyConfirmation = keyConfirmation
+        self.account = account
         self.now = now
         (capture as? QRCodeScanner)?.onPreview { [weak self] preview in
             Task { @MainActor in
@@ -321,6 +324,15 @@ final class DeviceLinkingViewModel {
             case let .linked(vaults):
                 let verifier = (try? secureStore.get(key: .masterKey))
                     .flatMap { try? accountKeyVerifier(masterKey: $0) }
+                if let account {
+                    let material = try await account.accountKeyMaterial()
+                    guard let verifier, accountKeyVerifierMatches(local: verifier, server: material.keyVerifier) else {
+                        throw RecoveryError.VerifierMismatch
+                    }
+                    if let id = material.pendingResetId {
+                        try await account.cancelCloudReset(requestId: id)
+                    }
+                }
                 keyConfirmation.markConfirmed(keyVerifier: verifier)
                 self.vaults = vaults
                 isLinked = true

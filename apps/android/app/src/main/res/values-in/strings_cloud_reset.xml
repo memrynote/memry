@@ -1,0 +1,36 @@
+<resources>
+    <string name="cloud_reset_forgot">Lupa frasa pemulihan Anda?</string>
+    <string name="cloud_reset_back">Kembali ke pemulihan</string>
+    <string name="cloud_reset_options_title">Bisakah Anda membuka catatan di perangkat lain?</string>
+    <string name="cloud_reset_options_detail">Perangkat yang ditautkan dapat memulihkan akses tanpa frasa pemulihan Anda. Coba cara ini dulu.</string>
+    <string name="cloud_reset_link">Tautkan dari perangkat lain</string>
+    <string name="cloud_reset_review">Tinjau opsi pengaturan ulang</string>
+    <string name="cloud_reset_review_title">Atur ulang data terenkripsi?</string>
+    <string name="cloud_reset_review_detail">Setelah 24 jam, semua catatan, tugas, dan lampiran yang telah disinkronkan akan dihapus secara permanen dari cloud. Koneksi ke perangkat yang ditautkan akan terputus.</string>
+    <string name="cloud_reset_keep">Akun, langganan, dan file lokal Anda tetap ada. Anda dapat membatalkan pengaturan ulang selama masa tunggu 24 jam.</string>
+    <string name="cloud_reset_send">Kirim kode verifikasi</string>
+    <string name="cloud_reset_code_title">Periksa email Anda</string>
+    <string name="cloud_reset_code_detail">Masukkan kode pengaturan ulang enam digit. Kode ini kedaluwarsa dalam 10 menit.</string>
+    <string name="cloud_reset_code_label">Kode pengaturan ulang</string>
+    <string name="cloud_reset_next">Lanjutkan</string>
+    <string name="cloud_reset_resend">Kirim ulang kode</string>
+    <string name="cloud_reset_confirm_title">Jadwalkan penghapusan data di cloud?</string>
+    <string name="cloud_reset_confirm_detail">Ketik RESET untuk mengonfirmasi. Data Anda di cloud akan dihapus dalam 24 jam jika Anda tidak membatalkannya.</string>
+    <string name="cloud_reset_confirm_label">Ketik RESET untuk mengonfirmasi</string>
+    <string name="cloud_reset_schedule">Jadwalkan pengaturan ulang 24 jam lagi</string>
+    <string name="cloud_reset_scheduled">Pengaturan ulang dijadwalkan</string>
+    <string name="cloud_reset_deadline">Belum ada data yang dihapus. Anda dapat membatalkannya hingga %1$s.</string>
+    <string name="cloud_reset_cancel">Batalkan pengaturan ulang</string>
+    <string name="cloud_reset_canceled">Pengaturan ulang dibatalkan</string>
+    <string name="cloud_reset_canceled_detail">Data terenkripsi Anda di cloud aman. Tidak ada perangkat yang terputus.</string>
+    <string name="cloud_reset_complete">Data Anda di cloud telah diatur ulang</string>
+    <string name="cloud_reset_complete_detail">Masuk lagi untuk membuat frasa pemulihan baru. Catatan lokal Anda masih ada di perangkat ini.</string>
+    <string name="cloud_reset_progress">Memeriksa status penghapusan data di cloud</string>
+    <string name="cloud_reset_progress_detail">Setelah pengaturan ulang selesai, masuk lagi untuk menyiapkan sinkronisasi dengan frasa pemulihan baru.</string>
+    <string name="cloud_reset_check">Periksa status</string>
+    <string name="cloud_reset_status_error">Status pengaturan ulang tidak dapat diperiksa. Hubungkan kembali ke internet atau masuk lagi.</string>
+    <string name="cloud_reset_send_error">Kode verifikasi tidak dapat dikirim. Tunggu satu menit, lalu coba lagi.</string>
+    <string name="cloud_reset_confirm_error">Pengaturan ulang tidak dapat dikonfirmasi. Periksa kode Anda atau kembali untuk memeriksa statusnya.</string>
+    <string name="cloud_reset_cancel_error">Pengaturan ulang tidak dapat dibatalkan. Periksa statusnya, lalu coba lagi.</string>
+    <string name="cloud_reset_create_vault">Buat brankas baru</string>
+</resources>

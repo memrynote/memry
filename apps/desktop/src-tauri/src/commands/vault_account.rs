@@ -50,7 +50,7 @@ fn parts(app: &AppHandle<Wry>) -> (Arc<AccountService>, Session) {
     )
 }
 
-async fn refresh(app: &AppHandle<Wry>, force: bool) {
+pub(super) async fn refresh(app: &AppHandle<Wry>, force: bool) {
     let (account, session) = parts(app);
     if account
         .refresh_vault_directory(session.registry(), force)

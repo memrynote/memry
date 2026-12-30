@@ -188,13 +188,14 @@ final class AuthStartup {
     /// `CodeCapture`), so the scanner is constructed here and the view model
     /// drives it, handing the decoded string to the core unread.
     func linkModel(for state: AuthState) -> DeviceLinkingViewModel? {
-        guard state == .registered, let deviceLink else { return nil }
+        guard state == .registered, let deviceLink, let keyMaterial else { return nil }
         return DeviceLinkingViewModel(
             link: deviceLink,
             capture: QRCodeScanner(emitter: emitter),
             secureStore: Keychain(emitter: emitter, items: keychainItems),
             executor: executor,
-            keyConfirmation: keyConfirmation
+            keyConfirmation: keyConfirmation,
+            account: keyMaterial
         )
     }
 

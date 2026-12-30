@@ -163,6 +163,20 @@ fn bound(session: &Session) -> Option<String> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn linking_one_cloud_vault_does_not_adopt_a_populated_local_folder() {
+    let mut server = Server::start();
+    let (_a_dir, a, _) = approver(&mut server, &[HOME]).await;
+    let (_b_dir, b, store, session) = new_device(&mut server, true).await;
+    let note = session.current().unwrap().path.join("private.md");
+    std::fs::write(&note, "local only").unwrap();
+    let (_, poll, _) = link(&a, None, &b, &session).await;
+    assert!(matches!(poll, LinkPoll::Linked { vaults: Some(rows) } if rows.len() == 1));
+    assert_eq!(bound(&session), None);
+    assert!(master(&store).is_none());
+    assert_eq!(std::fs::read_to_string(note).unwrap(), "local only");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_scanned_code_brings_the_accounts_key_and_vault_and_a_removed_device_is_refused() {
     let mut server = Server::start();
     let (_a_dir, a, a_store) = approver(&mut server, &[HOME]).await;

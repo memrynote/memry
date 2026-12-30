@@ -42,21 +42,12 @@ struct AccountKeyMaterial: Sendable, Equatable {
     /// over the base64 strings, and decoding here would throw away the only
     /// thing the constant-time comparison is defined over.
     let keyVerifier: String
+    var pendingResetId: String?
 }
 
-/// Where ``AccountKeyMaterial`` comes from.
-///
-/// **Nothing in this build implements this.** The two routes that answer it are
-/// chapter 02 §2.7's, and neither band B1 nor `AuthSession` exports them — the
-/// generated Swift has no `recovery-info` and no `key-verifier` call, and
-/// `contracts/core-api.md` puts the account tier in band B3 (`Client`/`Vault`),
-/// which does not exist yet. The shell must not fetch them itself: that is the
-/// protocol, with an access token, a 401 and a refresh behind it, and all of
-/// that lives in the core. So this stays a one-method dependency, the screen is
-/// complete behind it, and the task that supplies one is the band B3 export
-/// T155's vault work depends on. Reported to the orchestrator as a gap.
 protocol AccountKeyMaterialSource: Sendable {
     func accountKeyMaterial() async throws -> AccountKeyMaterial
+    func cancelCloudReset(requestId: String) async throws
 }
 
 @MainActor
@@ -178,6 +169,9 @@ final class RecoveryPhraseViewModel {
             // does not match the account, and `ErrorMapping` says exactly that.
             // Nothing has been written, so there is nothing to undo.
             throw RecoveryError.VerifierMismatch
+        }
+        if let id = material.pendingResetId {
+            try await source.cancelCloudReset(requestId: id)
         }
         // Chapter 01 §1.6: the **master key** is what a client stores, one per
         // account, and the vault key is never persisted. Deriving the vault key

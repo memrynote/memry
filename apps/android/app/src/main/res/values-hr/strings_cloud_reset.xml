@@ -1,0 +1,36 @@
+<resources>
+    <string name="cloud_reset_forgot">Zaboravili ste frazu za oporavak?</string>
+    <string name="cloud_reset_back">Natrag na oporavak</string>
+    <string name="cloud_reset_options_title">Možete li otvoriti bilješke na drugom uređaju?</string>
+    <string name="cloud_reset_options_detail">Povezani uređaj omogućuje vam da vratite pristup bez fraze za oporavak. Najprije pokušajte tako.</string>
+    <string name="cloud_reset_link">Poveži putem drugog uređaja</string>
+    <string name="cloud_reset_review">Pregledaj mogućnosti poništavanja</string>
+    <string name="cloud_reset_review_title">Poništiti šifrirane podatke?</string>
+    <string name="cloud_reset_review_detail">Nakon 24 sata sve sinkronizirane bilješke, zadaci i privici trajno će se izbrisati iz oblaka. Prekinut će se veza sa svim povezanim uređajima.</string>
+    <string name="cloud_reset_keep">Vaš račun, pretplata i lokalne datoteke ostaju sačuvani. Poništavanje možete otkazati tijekom razdoblja čekanja od 24 sata.</string>
+    <string name="cloud_reset_send">Pošalji kod za potvrdu</string>
+    <string name="cloud_reset_code_title">Provjerite e-poštu</string>
+    <string name="cloud_reset_code_detail">Unesite šesteroznamenkasti kod za poništavanje. Istječe za 10 minuta.</string>
+    <string name="cloud_reset_code_label">Kod za poništavanje</string>
+    <string name="cloud_reset_next">Nastavi</string>
+    <string name="cloud_reset_resend">Ponovno pošalji kod</string>
+    <string name="cloud_reset_confirm_title">Zakazati brisanje podataka iz oblaka?</string>
+    <string name="cloud_reset_confirm_detail">Za potvrdu upišite RESET. Ako ne otkažete poništavanje, podaci iz oblaka izbrisat će se za 24 sata.</string>
+    <string name="cloud_reset_confirm_label">Za potvrdu upišite RESET</string>
+    <string name="cloud_reset_schedule">Zakaži poništavanje za 24 sata</string>
+    <string name="cloud_reset_scheduled">Poništavanje je zakazano</string>
+    <string name="cloud_reset_deadline">Još ništa nije izbrisano. Poništavanje možete otkazati do %1$s.</string>
+    <string name="cloud_reset_cancel">Otkaži poništavanje</string>
+    <string name="cloud_reset_canceled">Poništavanje je otkazano</string>
+    <string name="cloud_reset_canceled_detail">Vaši šifrirani podaci u oblaku su sigurni. Veza nije prekinuta ni s jednim uređajem.</string>
+    <string name="cloud_reset_complete">Podaci u oblaku su poništeni</string>
+    <string name="cloud_reset_complete_detail">Ponovno se prijavite kako biste izradili novu frazu za oporavak. Lokalne bilješke i dalje su na ovom uređaju.</string>
+    <string name="cloud_reset_progress">Provjera statusa brisanja podataka iz oblaka</string>
+    <string name="cloud_reset_progress_detail">Nakon poništavanja ponovno se prijavite kako biste postavili sinkronizaciju s novom frazom za oporavak.</string>
+    <string name="cloud_reset_check">Provjeri status</string>
+    <string name="cloud_reset_status_error">Nije moguće provjeriti status poništavanja. Ponovno se povežite s internetom ili se ponovno prijavite.</string>
+    <string name="cloud_reset_send_error">Slanje koda za potvrdu nije uspjelo. Pričekajte minutu i pokušajte ponovno.</string>
+    <string name="cloud_reset_confirm_error">Potvrda poništavanja nije uspjela. Provjerite kod ili se vratite i provjerite status.</string>
+    <string name="cloud_reset_cancel_error">Otkazivanje poništavanja nije uspjelo. Provjerite status i pokušajte ponovno.</string>
+    <string name="cloud_reset_create_vault">Stvori novi trezor</string>
+</resources>

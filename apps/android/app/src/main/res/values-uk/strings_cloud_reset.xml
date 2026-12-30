@@ -1,0 +1,36 @@
+<resources>
+    <string name="cloud_reset_forgot">Забули фразу відновлення?</string>
+    <string name="cloud_reset_back">Назад до відновлення доступу</string>
+    <string name="cloud_reset_options_title">Чи можете ви відкрити свої нотатки на іншому пристрої?</string>
+    <string name="cloud_reset_options_detail">За допомогою пов’язаного пристрою можна повернути доступ без фрази відновлення. Спершу спробуйте цей спосіб.</string>
+    <string name="cloud_reset_link">Пов’язати з іншого пристрою</string>
+    <string name="cloud_reset_review">Переглянути варіанти скидання</string>
+    <string name="cloud_reset_review_title">Скинути зашифровані дані?</string>
+    <string name="cloud_reset_review_detail">Через 24 години всі синхронізовані нотатки, завдання та вкладення буде назавжди видалено з хмари. Пов’язані пристрої від’єднаються.</string>
+    <string name="cloud_reset_keep">Обліковий запис, передплата й локальні файли збережуться. Протягом 24 годин очікування можна скасувати скидання.</string>
+    <string name="cloud_reset_send">Надіслати код підтвердження</string>
+    <string name="cloud_reset_code_title">Перевірте пошту</string>
+    <string name="cloud_reset_code_detail">Введіть шестизначний код скидання. Термін його дії спливе через 10 хвилин.</string>
+    <string name="cloud_reset_code_label">Код скидання</string>
+    <string name="cloud_reset_next">Продовжити</string>
+    <string name="cloud_reset_resend">Надіслати код ще раз</string>
+    <string name="cloud_reset_confirm_title">Запланувати видалення даних із хмари?</string>
+    <string name="cloud_reset_confirm_detail">Для підтвердження введіть RESET. Якщо ви не скасуєте скидання, дані в хмарі буде видалено через 24 години.</string>
+    <string name="cloud_reset_confirm_label">Для підтвердження введіть RESET</string>
+    <string name="cloud_reset_schedule">Запланувати скидання через 24 години</string>
+    <string name="cloud_reset_scheduled">Скидання заплановано</string>
+    <string name="cloud_reset_deadline">Поки що нічого не видалено. Скидання можна скасувати до %1$s.</string>
+    <string name="cloud_reset_cancel">Скасувати скидання</string>
+    <string name="cloud_reset_canceled">Скидання скасовано</string>
+    <string name="cloud_reset_canceled_detail">Ваші зашифровані дані в хмарі в безпеці. Усі пристрої залишилися підключеними.</string>
+    <string name="cloud_reset_complete">Дані в хмарі скинуто</string>
+    <string name="cloud_reset_complete_detail">Увійдіть знову, щоб створити нову фразу відновлення. Локальні нотатки залишилися на цьому пристрої.</string>
+    <string name="cloud_reset_progress">Перевіряємо стан видалення даних із хмари</string>
+    <string name="cloud_reset_progress_detail">Після скидання ввійдіть знову, щоб налаштувати синхронізацію з новою фразою відновлення.</string>
+    <string name="cloud_reset_check">Перевірити стан</string>
+    <string name="cloud_reset_status_error">Не вдалося перевірити стан скидання. Повторно підключіться до інтернету або знову ввійдіть в обліковий запис.</string>
+    <string name="cloud_reset_send_error">Не вдалося надіслати код підтвердження. Зачекайте хвилину й повторіть спробу.</string>
+    <string name="cloud_reset_confirm_error">Не вдалося підтвердити скидання. Перевірте код або поверніться, щоб перевірити стан скидання.</string>
+    <string name="cloud_reset_cancel_error">Не вдалося скасувати скидання. Перевірте стан і повторіть спробу.</string>
+    <string name="cloud_reset_create_vault">Створити нове сховище</string>
+</resources>

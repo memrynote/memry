@@ -1,6 +1,7 @@
 import App from './App'
 import { AuthProvider, useAuth } from './contexts/auth-context'
 import { SyncProvider } from './contexts/sync-context'
+import { AccountResetNotice } from './components/sync/account-reset-notice'
 import { EncryptionSetupModal } from './components/sync/encryption-setup-modal'
 import { useFirstRunWizardActive } from './components/onboarding-wizard/first-run-store'
 import { WritebackFailureNotice } from './components/writeback-failure-notice'
@@ -9,10 +10,11 @@ import { OptionRenameUnfinishedNotice } from './components/option-rename-unfinis
 function EncryptionSetupGate(): React.JSX.Element | null {
   const { state: authState } = useAuth()
   const firstRunActive = useFirstRunWizardActive()
-  if (authState.status !== 'authenticated' || !authState.encryptionPromptOpen || firstRunActive) {
-    return null
-  }
-  return <EncryptionSetupModal />
+  if (authState.status !== 'authenticated' || firstRunActive) return null
+  if (authState.encryptionPromptOpen) return <EncryptionSetupModal />
+  return authState.encryptionState === 'ready' ? (
+    <AccountResetNotice key={authState.deviceId} />
+  ) : null
 }
 
 /**

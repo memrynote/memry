@@ -6,7 +6,9 @@
 use std::sync::Arc;
 
 use memry_desktop::account::otp_clipboard::OtpClipboardWatch;
-use memry_desktop::account::{AccountError, AccountService, EncryptionState, OAuthEvent};
+use memry_desktop::account::{
+    AccountError, AccountService, CloudResetStatus, EncryptionState, OAuthEvent,
+};
 use memry_desktop::i18n::{self, Args};
 use memry_desktop::locale::LocaleService;
 use memry_desktop::seams::transport::NoRedirectTransport;
@@ -284,6 +286,102 @@ pub async fn sync_setup_new_account(app: AppHandle<Wry>) -> Result<AccountDevice
         .await
         .map(|device_id| AccountDevice { device_id })
         .map_err(|e| map_error(&app, "sync_setup_new_account", &e))
+}
+
+#[derive(Serialize, specta::Type)]
+#[serde(
+    tag = "state",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ResetView {
+    None,
+    Scheduled { request_id: String, delete_at: i64 },
+    Deleting,
+    Completed,
+    NeedsVault,
+}
+
+impl From<CloudResetStatus> for ResetView {
+    fn from(status: CloudResetStatus) -> Self {
+        match status {
+            CloudResetStatus::None => Self::None,
+            CloudResetStatus::Scheduled {
+                request_id,
+                delete_at,
+            } => Self::Scheduled {
+                request_id,
+                delete_at,
+            },
+            CloudResetStatus::Deleting => Self::Deleting,
+            CloudResetStatus::Completed => Self::Completed,
+            CloudResetStatus::NeedsVault => Self::NeedsVault,
+        }
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cloud_reset_status(app: AppHandle<Wry>) -> Result<ResetView, CommandError> {
+    account(&app)
+        .session()
+        .cloud_reset_status()
+        .await
+        .map(ResetView::from)
+        .map_err(|error| map_error(&app, "cloud_reset_status", &AccountError::Auth(error)))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn create_fresh_vault(app: AppHandle<Wry>) -> Result<String, CommandError> {
+    let id = account(&app)
+        .session()
+        .create_fresh_vault()
+        .await
+        .map_err(|error| map_error(&app, "create_fresh_vault", &AccountError::Auth(error)))?;
+    super::vault_account::refresh(&app, true).await;
+    Ok(id)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn request_cloud_reset_code(app: AppHandle<Wry>) -> Result<String, CommandError> {
+    account(&app)
+        .session()
+        .request_cloud_reset_code()
+        .await
+        .map(|challenge| challenge.challenge_id)
+        .map_err(|error| map_error(&app, "request_cloud_reset_code", &AccountError::Auth(error)))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn schedule_cloud_reset(
+    app: AppHandle<Wry>,
+    challenge_id: String,
+    code: String,
+    confirmation: String,
+) -> Result<ResetView, CommandError> {
+    account(&app)
+        .session()
+        .schedule_cloud_reset(challenge_id, code, confirmation)
+        .await
+        .map(ResetView::from)
+        .map_err(|error| map_error(&app, "schedule_cloud_reset", &AccountError::Auth(error)))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cancel_cloud_reset(
+    app: AppHandle<Wry>,
+    request_id: String,
+) -> Result<ResetView, CommandError> {
+    account(&app)
+        .session()
+        .cancel_cloud_reset(request_id)
+        .await
+        .map(ResetView::from)
+        .map_err(|error| map_error(&app, "cancel_cloud_reset", &AccountError::Auth(error)))
 }
 
 /// `sync:get-recovery-phrase`: the phrase of the setup, until it is confirmed.

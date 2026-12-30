@@ -122,6 +122,26 @@ final class RevocationWatch: AuthSessionProtocol, @unchecked Sendable {
     // one line each and means a method added to the protocol is watched unless
     // somebody deliberately puts it in the section below.
 
+    func createFreshVault() async throws -> String {
+        try await watching { try await session.createFreshVault() }
+    }
+
+    func cloudResetStatus() async throws -> CloudResetStatus {
+        try await watching { try await session.cloudResetStatus() }
+    }
+
+    func requestCloudResetCode() async throws -> CloudResetChallenge {
+        try await watching { try await session.requestCloudResetCode() }
+    }
+
+    func scheduleCloudReset(challengeId: String, code: String, confirmation: String) async throws -> CloudResetStatus {
+        try await watching { try await session.scheduleCloudReset(challengeId: challengeId, code: code, confirmation: confirmation) }
+    }
+
+    func cancelCloudReset(requestId: String) async throws -> CloudResetStatus {
+        try await watching { try await session.cancelCloudReset(requestId: requestId) }
+    }
+
     func keyMaterial() async throws -> KeyMaterial {
         try await watching { try await session.keyMaterial() }
     }

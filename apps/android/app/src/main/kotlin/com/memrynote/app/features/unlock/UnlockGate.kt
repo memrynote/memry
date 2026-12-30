@@ -1,6 +1,7 @@
 package com.memrynote.app.features.unlock
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -13,6 +14,15 @@ fun UnlockGate(
     modifier: Modifier = Modifier
 ) {
     val phase by flow.phase.collectAsStateWithLifecycle()
+    val notice = flow.resetNotice
+    val synced = (phase as? UnlockPhase.Vaults)?.allowsSync == true
+    LaunchedEffect(synced, notice) {
+        if (synced) notice?.checkStatus(notifyOnly = true)
+    }
+    if (synced && notice?.visible == true) {
+        CloudResetScreen(notice, onLink = null)
+        return
+    }
     UnlockPhaseContent(
         phase = phase,
         onSetupEstablished = flow.gate::markSetupCompleted,

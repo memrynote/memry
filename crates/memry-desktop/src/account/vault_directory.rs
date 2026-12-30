@@ -61,6 +61,45 @@ struct CachedVault {
 }
 
 impl AccountService {
+    /// Keep the same operation across a lost response or app restart. Only the random
+    /// operation ID goes to the server; the destination stays in local config.
+    pub async fn reserve_new_vault(&self, target: &Path) -> Result<Option<String>, AccountError> {
+        match self.session.new_vault_only().await {
+            Ok(true) => {}
+            Ok(false) => return Ok(None),
+            Err(error) => {
+                tracing::warn!("vault policy unavailable; creating locally: {error}");
+                return Ok(None);
+            }
+        }
+        let mut id = uuid::Uuid::new_v4().to_string();
+        self.write_sync(|sync| {
+            let pending = sync
+                .entry("pendingVaultCreations")
+                .or_insert_with(|| json!({}));
+            let key = target.to_string_lossy();
+            if let Some(previous) = pending.get(key.as_ref()).and_then(Value::as_str) {
+                id = previous.to_owned();
+            } else {
+                pending[key.as_ref()] = json!(id);
+            }
+        })?;
+        Ok(Some(self.session.additional_vault_id(&id).await?))
+    }
+
+    pub fn finish_vault_creation(&self, target: &Path) {
+        if let Err(error) = self.write_sync(|sync| {
+            if let Some(pending) = sync
+                .get_mut("pendingVaultCreations")
+                .and_then(Value::as_object_mut)
+            {
+                pending.remove(target.to_string_lossy().as_ref());
+            }
+        }) {
+            tracing::warn!("could not clear the vault creation receipt: {error}");
+        }
+    }
+
     /// `refreshVaultDirectory`: reads the account's vaults, caches them with their names, and
     /// reconciles the name and icon of each local vault this account syncs. A name the account
     /// changed since the entry's `accountName` is adopted; a name changed here, or a vault the

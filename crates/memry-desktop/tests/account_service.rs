@@ -368,6 +368,44 @@ async fn a_known_device_signs_back_in_without_the_phrase_and_records_its_server_
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn retrying_an_unacknowledged_new_vault_reuses_its_slot() {
+    let f = fixture(Keychain::holding_keys(Some(MASTER)));
+    f.answer_recovery_info(MASTER);
+    f.answer_registration("server-device-1");
+    f.verify(known()).await.unwrap();
+    let target = f._dir.path().join("Private");
+    for status in [502, 200, 200] {
+        f.script
+            .answer(200, json!({"state": "none", "newVaultOnly": true}));
+        if status == 502 {
+            for _ in 0..=memry_core::protocol::http::DEFAULT_MAX_RETRIES {
+                f.script.answer(502, json!({}));
+            }
+        } else {
+            f.script.answer(200, json!({"vaultUuid": "new"}));
+        }
+        let reserved = f.service.reserve_new_vault(&target).await;
+        if status == 502 {
+            assert!(reserved.is_err());
+        } else {
+            assert_eq!(reserved.unwrap().as_deref(), Some("new"));
+            f.service.finish_vault_creation(&target);
+        }
+    }
+    let ids: Vec<_> = f
+        .script
+        .requests()
+        .into_iter()
+        .filter(|(_, path, _)| path == "/auth/reset/new-vault")
+        .map(|(_, _, body)| body["creationId"].as_str().unwrap().to_owned())
+        .collect();
+    let (next, retries) = ids.split_last().unwrap();
+    assert!(retries.len() >= 2);
+    assert!(retries.iter().all(|id| id == &retries[0]));
+    assert_ne!(next, &retries[0]);
+}
+
 /// A device registration ends what an integrity sign-out marked: the device has an account again.
 #[tokio::test]
 async fn a_registration_clears_the_integrity_sign_out_mark() {
@@ -905,6 +943,33 @@ async fn linking_with_the_accounts_phrase_clears_a_stale_unconfirmed_flag() {
     assert!(f.service.info().signed_in);
     assert!(!f.service.info().needs_recovery_confirmation);
     assert_eq!(f.service.sync_facts(), (true, true));
+}
+
+#[tokio::test]
+async fn only_the_matching_phrase_cancels_the_observed_reset_before_registration() {
+    let f = fixture(Keychain::default());
+    f.verify(json!({ "needsSetup": false })).await.unwrap();
+    let (phrase, mut material) = account_phrase();
+    material["pendingResetId"] = json!("observed");
+    f.script.answer(200, material.clone());
+    let wrong = memry_core::crypto::recovery::generate_phrase().to_string();
+    assert!(matches!(
+        f.service.link_via_recovery(wrong).await,
+        Err(AccountError::PhraseMismatch)
+    ));
+    assert!(!f.script.called("/auth/reset/cancel"));
+
+    f.script.answer(200, material);
+    f.script.answer(200, json!({ "state": "none" }));
+    f.answer_registration("new-device");
+    assert_eq!(
+        f.service.link_via_recovery(phrase).await.unwrap(),
+        "new-device"
+    );
+    let requests = f.script.requests();
+    let (_, path, body) = &requests[requests.len() - 2];
+    assert_eq!(path, "/auth/reset/cancel");
+    assert_eq!(body, &json!({ "requestId": "observed" }));
 }
 
 #[tokio::test]

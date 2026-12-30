@@ -52,6 +52,11 @@ export const commands = {
 	syncLinkViaRecovery: (recoveryPhrase: string) => __TAURI_INVOKE<AccountDevice>("sync_link_via_recovery", { recoveryPhrase }),
 	/**  `sync:setup-first-device`: the browser's code, exchanged once. */
 	syncSetupFirstDevice: (provider: string, oauthToken: string, state: string) => __TAURI_INVOKE<AuthFirstDevice>("sync_setup_first_device", { provider, oauthToken, state }),
+	cloudResetStatus: () => __TAURI_INVOKE<ResetView>("cloud_reset_status"),
+	createFreshVault: () => __TAURI_INVOKE<string>("create_fresh_vault"),
+	requestCloudResetCode: () => __TAURI_INVOKE<string>("request_cloud_reset_code"),
+	scheduleCloudReset: (challengeId: string, code: string, confirmation: string) => __TAURI_INVOKE<ResetView>("schedule_cloud_reset", { challengeId, code, confirmation }),
+	cancelCloudReset: (requestId: string) => __TAURI_INVOKE<ResetView>("cancel_cloud_reset", { requestId }),
 	/**  `sync:setup-new-account`. The phrase waits for `sync_get_recovery_phrase`. */
 	syncSetupNewAccount: () => __TAURI_INVOKE<AccountDevice>("sync_setup_new_account"),
 	/**  `agent:acceptDisclosure`: stores `agent.disclosureAccepted = true` in the app config. */
@@ -7062,6 +7067,8 @@ export type ReorderInput = {
 
 /**  `RepairDeviceKeysResult` (`ipc-sync-ops.ts`). */
 export type RepairDeviceKeysResult = { status: "repaired" } | { status: "sync-not-started"; reason: SyncNotStartedReason } | { status: "sign-in-required" };
+
+export type ResetView = { state: "none" } | { state: "scheduled"; requestId: string; deleteAt: number } | { state: "deleting" } | { state: "completed" } | { state: "needsVault" };
 
 /**  `ResolveVaultBindingResult`. */
 export type ResolveVaultBindingResult = {

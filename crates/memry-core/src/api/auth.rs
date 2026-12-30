@@ -38,6 +38,8 @@ mod machine;
 mod oauth;
 mod otp;
 mod recovery;
+mod reset;
+pub use reset::{CloudResetChallenge, CloudResetStatus};
 mod restore;
 mod sign_out_marker;
 mod token;

@@ -47,7 +47,8 @@ class DeviceLinkingStore(
     private val waitForAnswerTimeout: suspend () -> Unit = { delay(ANSWER_TIMEOUT_MS) },
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val authLog: Log = Log.auth,
-    secureStoreLog: Log = Log.secureStore
+    secureStoreLog: Log = Log.secureStore,
+    private val account: CoreAccountKeyMaterial? = null
 ) {
     private val _phase = MutableStateFlow(LinkPhase.IDLE)
     val phase: StateFlow<LinkPhase> = _phase.asStateFlow()
@@ -295,7 +296,7 @@ class DeviceLinkingStore(
                 LinkingPoll.AwaitingApproval -> POLL_INTERVAL_MS
 
                 is LinkingPoll.Linked -> {
-                    keys.confirmLinkedKey()
+                    keys.confirmLinkedKey(account)
                     _vaults.value = result.vaults
                     _isLinked.value = true
                     setPhase(LinkPhase.LINKED)

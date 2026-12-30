@@ -1,0 +1,36 @@
+<resources>
+    <string name="cloud_reset_forgot">Esqueceu sua frase de recuperação?</string>
+    <string name="cloud_reset_back">Voltar à recuperação</string>
+    <string name="cloud_reset_options_title">Você consegue abrir suas notas em outro dispositivo?</string>
+    <string name="cloud_reset_options_detail">Com um dispositivo vinculado, você pode recuperar o acesso sem a frase de recuperação. Tente essa opção primeiro.</string>
+    <string name="cloud_reset_link">Vincular a partir de outro dispositivo</string>
+    <string name="cloud_reset_review">Ver opções de redefinição</string>
+    <string name="cloud_reset_review_title">Redefinir os dados criptografados?</string>
+    <string name="cloud_reset_review_detail">Após 24 horas, todas as notas, tarefas e anexos sincronizados serão excluídos permanentemente da nuvem. Os dispositivos vinculados serão desconectados.</string>
+    <string name="cloud_reset_keep">Você manterá sua conta, sua assinatura e seus arquivos locais. É possível cancelar durante as 24 horas de espera.</string>
+    <string name="cloud_reset_send">Enviar código de verificação</string>
+    <string name="cloud_reset_code_title">Confira seu e-mail</string>
+    <string name="cloud_reset_code_detail">Digite o código de redefinição de seis dígitos. Ele expira em 10 minutos.</string>
+    <string name="cloud_reset_code_label">Código de redefinição</string>
+    <string name="cloud_reset_next">Continuar</string>
+    <string name="cloud_reset_resend">Reenviar código</string>
+    <string name="cloud_reset_confirm_title">Agendar a exclusão dos dados da nuvem?</string>
+    <string name="cloud_reset_confirm_detail">Digite RESET para confirmar. Seus dados serão excluídos da nuvem em 24 horas, a menos que você cancele a redefinição.</string>
+    <string name="cloud_reset_confirm_label">Digite RESET para confirmar</string>
+    <string name="cloud_reset_schedule">Agendar redefinição para daqui a 24 horas</string>
+    <string name="cloud_reset_scheduled">Redefinição agendada</string>
+    <string name="cloud_reset_deadline">Nada foi excluído ainda. Você pode cancelar até %1$s.</string>
+    <string name="cloud_reset_cancel">Cancelar redefinição</string>
+    <string name="cloud_reset_canceled">Redefinição cancelada</string>
+    <string name="cloud_reset_canceled_detail">Seus dados criptografados na nuvem estão seguros. Nenhum dispositivo foi desconectado.</string>
+    <string name="cloud_reset_complete">Seus dados na nuvem foram redefinidos</string>
+    <string name="cloud_reset_complete_detail">Entre novamente na conta para criar uma nova frase de recuperação. Suas notas locais continuam neste dispositivo.</string>
+    <string name="cloud_reset_progress">Verificando a exclusão dos dados da nuvem</string>
+    <string name="cloud_reset_progress_detail">Após a redefinição, entre novamente na conta para configurar a sincronização com uma nova frase de recuperação.</string>
+    <string name="cloud_reset_check">Verificar status</string>
+    <string name="cloud_reset_status_error">Não foi possível verificar o status da redefinição. Reconecte-se à rede ou entre novamente na conta.</string>
+    <string name="cloud_reset_send_error">Não foi possível enviar o código de verificação. Aguarde um minuto e tente novamente.</string>
+    <string name="cloud_reset_confirm_error">Não foi possível confirmar a redefinição. Confira o código ou volte para verificar o status.</string>
+    <string name="cloud_reset_cancel_error">Não foi possível cancelar a redefinição. Verifique o status e tente novamente.</string>
+    <string name="cloud_reset_create_vault">Criar novo cofre</string>
+</resources>

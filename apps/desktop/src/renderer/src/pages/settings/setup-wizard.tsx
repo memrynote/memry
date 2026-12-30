@@ -435,6 +435,10 @@ export function SetupWizard({
         (isStartingFresh ? (
           <StartFreshPanel
             onConfirm={handleStartFresh}
+            onLink={() => {
+              setIsStartingFresh(false)
+              setWizardStep('linking-scan')
+            }}
             onCancel={() => setIsStartingFresh(false)}
           />
         ) : (

@@ -1,0 +1,165 @@
+import { Hono } from 'hono'
+import { exportPKCS8, exportSPKI, generateKeyPair } from 'jose'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createSqliteD1, type SqliteD1 } from '../__tests__/d1-sqlite'
+import { errorHandler } from '../lib/errors'
+import { issueTokens, signSetupToken } from '../services/auth'
+import { sendEmail } from '../services/email'
+import type { AppContext } from '../types'
+import { auth } from './auth'
+import { sync } from './sync'
+import { encryptedDataReset } from './encrypted-data-reset'
+
+vi.mock('../services/email', () => ({ sendEmail: vi.fn() }))
+
+const app = new Hono<AppContext>()
+app.onError(errorHandler)
+app.route('/auth/reset', encryptedDataReset)
+app.route('/auth', auth)
+app.route('/sync', sync)
+
+describe('recovery without the old vault key', () => {
+  let harness: SqliteD1
+  let setup: string
+  let device: string
+  let publicKey: string
+
+  beforeEach(async () => {
+    harness = createSqliteD1()
+    harness.raw.exec(`
+      INSERT INTO users (id, email, email_verified, auth_method, kdf_salt, created_at, updated_at)
+        VALUES ('one', 'one@example.com', 1, 'email', 'salt', 1, 1);
+      INSERT INTO devices (id, user_id, name, platform, app_version, auth_public_key, created_at, updated_at)
+        VALUES ('d', 'one', 'Phone', 'ios', '1', 'test', 1, 1)
+    `)
+    const keys = await generateKeyPair('EdDSA', { crv: 'Ed25519', extractable: true })
+    const secret = await exportPKCS8(keys.privateKey)
+    publicKey = await exportSPKI(keys.publicKey)
+    setup = await signSetupToken('one', secret)
+    device = (await issueTokens(harness.db, 'one', 'd', secret)).accessToken
+  })
+
+  afterEach(() => {
+    harness.close()
+    vi.clearAllMocks()
+  })
+
+  function call(path: string, token: string, body?: Record<string, string>) {
+    return app.request(
+      path.startsWith('/') ? path : '/auth/reset/' + path,
+      {
+        method: body ? 'POST' : 'GET',
+        headers: {
+          ...(token ? { Authorization: 'Bearer ' + token } : {}),
+          'X-Memry-Vault-Id': 'old-vault',
+          'Content-Type': 'application/json'
+        },
+        body: body ? JSON.stringify(body) : undefined
+      },
+      {
+        DB: harness.db,
+        JWT_PUBLIC_KEY: publicKey,
+        RATE_LIMITER: {
+          idFromName: (name: string) => name,
+          get: () => ({
+            fetch: async () =>
+              Response.json({ count: 1, windowStart: Math.floor(Date.now() / 1000) })
+          })
+        },
+        OTP_HMAC_KEY: 'test-only',
+        RESEND_API_KEY: 'test-resend-key'
+      }
+    )
+  }
+
+  async function request() {
+    const response = await call('request', setup, {})
+    expect(response.status).toBe(200)
+    const challenge: { challengeId: string } = await response.json()
+    const code = vi.mocked(sendEmail).mock.lastCall?.[2].match(/\b\d{6}\b/)?.[0]
+    if (!code) throw new Error('Missing verification code')
+    return { challengeId: challenge.challengeId, code }
+  }
+
+  it('requires sign-in, typed consent and a reset code, and lets an existing device cancel', async () => {
+    expect((await call('request', '', {})).status).toBe(401)
+    const challenge = await request()
+    expect((await call('schedule', setup, challenge)).status).toBe(400)
+    const scheduled = await call('schedule', setup, { ...challenge, confirmation: 'RESET' })
+    expect(scheduled.status).toBe(200)
+    const result: { state: string; requestId: string; deleteAt: number } = await scheduled.json()
+    expect(result.state).toBe('scheduled')
+    expect(await (await call('status', device)).json()).toEqual(result)
+    for (const [path, token] of [
+      ['/auth/recovery-info', setup],
+      ['/auth/key-verifier', device]
+    ] as const) {
+      expect(await (await call(path, token)).json()).toMatchObject({
+        pendingResetId: result.requestId
+      })
+    }
+    const cancel = await call('cancel', device, { requestId: result.requestId })
+    expect(cancel.status).toBe(200)
+    expect(vi.mocked(sendEmail).mock.lastCall?.[1]).toBe(
+      'Your MemryNote cloud data reset was canceled'
+    )
+    expect(await (await call('/auth/recovery-info', setup)).json()).not.toHaveProperty(
+      'pendingResetId'
+    )
+    expect(await (await call('status', setup)).json()).toEqual({ state: 'none' })
+  })
+
+  it('rejects old vault registration and implicit push after reset but admits an explicitly new vault', async () => {
+    harness.raw.exec(`
+      UPDATE users SET sync_reset_at = 1, key_confirmed_at = 2 WHERE id = 'one';
+      INSERT INTO sync_entitlements (user_id, plan, status, updated_at) VALUES ('one', 'believer', 'active', 1)
+    `)
+    expect(await (await call('status', device)).json()).toEqual({ state: 'needsVault' })
+    const old = { vaultUuid: 'old-vault', encryptedName: 'test', nameNonce: 'nonce' }
+    expect((await call('/sync/vaults', device, old)).status).toBe(403)
+    expect((await call('/sync/push', device, {})).status).toBe(403)
+    expect(harness.raw.prepare('SELECT vault_id FROM sync_vaults').all()).toEqual([])
+    expect((await call('new-vault', setup, {})).status).toBe(401)
+    const response = await call('new-vault', device, { vaultUuid: 'old-vault' })
+    expect(response.status).toBe(200)
+    const fresh: { vaultUuid: string } = await response.json()
+    expect(fresh.vaultUuid).not.toBe('old-vault')
+    expect(await (await call('new-vault', device, {})).json()).toEqual(fresh)
+    expect(await (await call('status', device)).json()).toEqual({
+      state: 'none',
+      newVaultOnly: true
+    })
+    expect(await (await call('/sync/vaults', device)).json()).toMatchObject({
+      vaults: [{ vaultUuid: fresh.vaultUuid, itemCount: 0 }]
+    })
+    expect(harness.raw.prepare('SELECT vault_id FROM sync_vaults').all()).toEqual([
+      { vault_id: fresh.vaultUuid }
+    ])
+    expect(
+      (await call('/sync/vaults', device, { ...old, vaultUuid: fresh.vaultUuid })).status
+    ).toBe(200)
+  })
+
+  it('admits additional new vaults once per user action within the paid plan limit', async () => {
+    harness.raw.exec(`
+      UPDATE users SET sync_reset_at = 1, key_confirmed_at = 2 WHERE id = 'one';
+      INSERT INTO sync_entitlements (user_id, plan, status, updated_at, max_vaults)
+        VALUES ('one', 'pro', 'active', 1, 2)
+    `)
+    const first = await (await call('new-vault', device, {})).json()
+    const extra = { creationId: crypto.randomUUID() }
+    const second = await (await call('new-vault', device, extra)).json()
+    expect(second).not.toEqual(first)
+    expect(await (await call('new-vault', device, extra)).json()).toEqual(second)
+    expect((await call('new-vault', device, { creationId: crypto.randomUUID() })).status).toBe(402)
+    expect(harness.raw.prepare('SELECT vault_id FROM sync_vaults').all()).toHaveLength(2)
+  })
+
+  it('does not leave a deletion scheduled when the notice cannot be sent', async () => {
+    const challenge = await request()
+    vi.mocked(sendEmail).mockRejectedValueOnce(new Error('delivery failed'))
+    const response = await call('schedule', setup, { ...challenge, confirmation: 'RESET' })
+    expect(response.status).toBe(500)
+    expect(await (await call('status', device)).json()).toEqual({ state: 'none' })
+  })
+})

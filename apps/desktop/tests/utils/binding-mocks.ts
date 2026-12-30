@@ -41,6 +41,11 @@ export const commands = {
 
   clipboardWriteSensitive: vi.fn(async () => null),
   clipboardClearSensitive: vi.fn(async () => null),
+  cloudResetStatus: unconfigured('cloudResetStatus'),
+  createFreshVault: unconfigured('createFreshVault'),
+  requestCloudResetCode: unconfigured('requestCloudResetCode'),
+  scheduleCloudReset: unconfigured('scheduleCloudReset'),
+  cancelCloudReset: unconfigured('cancelCloudReset'),
 
   inboxBulkFile: vi.fn(async () => ({ success: true, processedCount: 0, errors: [] })),
   inboxBulkArchive: vi.fn(async () => ({ success: true, processedCount: 0, errors: [] })),

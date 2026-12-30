@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LINK_FAILURE_SETUP_SESSION_EXPIRED } from '@memry/contracts/ipc-devices'
 
+import { commands } from '../../../../generated/bindings'
 import { IpcFailureError } from '@/lib/ipc-error'
 
 const hoisted = vi.hoisted(() => ({
@@ -156,14 +157,19 @@ describe('VaultRecoveryDialog', () => {
     expect(screen.queryByRole('button', { name: 'Sign in again' })).not.toBeInTheDocument()
   })
 
-  it('offers a start-fresh escape that only signs out after an explicit confirmation', () => {
+  it('offers a start-fresh escape that only signs out after an explicit confirmation', async () => {
+    vi.spyOn(commands, 'cloudResetStatus').mockResolvedValue({ state: 'none' })
     const onSignOut = vi.fn()
     render(
       <VaultRecoveryDialog open onRecovered={vi.fn()} onDismiss={vi.fn()} onSignOut={onSignOut} />
     )
 
     openInput()
-    fireEvent.click(screen.getByRole('button', { name: /recovery phrase back/i }))
+    fireEvent.click(screen.getByRole('button', { name: /forgot your recovery phrase/i }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Continue offline' })).toBeEnabled()
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Continue offline' }))
 
     // Consequences are stated before anything is destroyed.
     expect(screen.getByText(/without the recovery phrase/i)).toBeInTheDocument()
@@ -174,7 +180,11 @@ describe('VaultRecoveryDialog', () => {
     expect(onSignOut).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'submit-phrase' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /recovery phrase back/i }))
+    fireEvent.click(screen.getByRole('button', { name: /forgot your recovery phrase/i }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Continue offline' })).toBeEnabled()
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Continue offline' }))
     fireEvent.click(screen.getByRole('button', { name: 'Sign out and start fresh' }))
     expect(onSignOut).toHaveBeenCalledTimes(1)
   })

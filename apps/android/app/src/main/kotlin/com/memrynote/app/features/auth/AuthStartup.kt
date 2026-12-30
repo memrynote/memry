@@ -49,7 +49,7 @@ class AuthStartup internal constructor(
     private val google: () -> GoogleSignInFlow?,
     private val awaitPrefsLoaded: suspend () -> Unit = {},
     private val clearKeyConfirmation: () -> Unit = {},
-    private val createUnlockFlow: ((AuthSessionInterface, DeviceLinkInterface?) -> UnlockFlow)? = null,
+    private val createUnlockFlow: ((AuthSessionInterface, DeviceLinkInterface?, () -> Unit) -> UnlockFlow)? = null,
     private val log: Log = Log.app
 ) {
     constructor(app: AppGraph, google: () -> GoogleSignInFlow?) : this(
@@ -70,7 +70,7 @@ class AuthStartup internal constructor(
         google = google,
         awaitPrefsLoaded = { app.prefs.loaded.await() },
         clearKeyConfirmation = { app.keyConfirmation.clear() },
-        createUnlockFlow = { currentSession, currentLink ->
+        createUnlockFlow = { currentSession, currentLink, expired ->
             UnlockFlow.create(
                 session = currentSession,
                 deviceLink = currentLink,
@@ -79,7 +79,8 @@ class AuthStartup internal constructor(
                 scanner = app.qrScanner,
                 executor = app.executor,
                 mapping = app.errorMapping,
-                parentScope = app.scope
+                parentScope = app.scope,
+                onSessionExpired = expired
             )
         }
     )
@@ -157,7 +158,9 @@ class AuthStartup internal constructor(
         if (state is AuthState.Registered) {
             if (_unlock.value == null) {
                 val factory = createUnlockFlow ?: return
-                val created = factory(currentSession, graph?.deviceLink)
+                val created = factory(currentSession, graph?.deviceLink) {
+                    if (currentSession === session) publish(AuthState.SessionExpired)
+                }
                 _unlock.value = created
                 created.start()
             }

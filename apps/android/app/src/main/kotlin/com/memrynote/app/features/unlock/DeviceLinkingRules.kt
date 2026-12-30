@@ -6,6 +6,7 @@ import com.memrynote.app.core.Log
 import com.memrynote.app.core.LogDetail
 import com.memrynote.core.ApiException
 import com.memrynote.core.LinkingException
+import com.memrynote.core.RecoveryException
 import com.memrynote.core.SecureStore
 import com.memrynote.core.SecureStoreKey
 import java.time.Instant
@@ -132,7 +133,7 @@ internal class DeviceLinkingKeyHelper(
         }
     }
 
-    suspend fun confirmLinkedKey() {
+    suspend fun confirmLinkedKey(account: CoreAccountKeyMaterial? = null) {
         val key = readMasterKey(logFailure = false)
         val verifier =
             key?.let { bytes ->
@@ -142,6 +143,13 @@ internal class DeviceLinkingKeyHelper(
                     bytes.fill(0)
                 }
             }
+        if (account != null) {
+            val material = account.accountKeyMaterial()
+            if (verifier == null || !crypto.matches(verifier, material.keyVerifier)) {
+                throw RecoveryException.VerifierMismatch()
+            }
+            material.pendingResetId?.let { account.cancelCloudReset(it) }
+        }
         keyConfirmation.markConfirmed(keyVerifier = verifier, accountEmail = accountEmail())
     }
 }

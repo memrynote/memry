@@ -1,8 +1,11 @@
+import { useState } from 'react'
+import { CloudResetFlow } from './cloud-reset-flow'
 import { AlertTriangle } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 import { useT } from '@memry/i18n/renderer'
 
 interface StartFreshPanelProps {
+  onLink?: () => void
   onConfirm: () => void
   onCancel: () => void
 }
@@ -18,8 +21,16 @@ interface StartFreshPanelProps {
  * key, so anything already encrypted under it becomes unreadable for good —
  * that has to be a decision, never a slip.
  */
-export function StartFreshPanel({ onConfirm, onCancel }: StartFreshPanelProps): React.JSX.Element {
+export function StartFreshPanel({
+  onConfirm,
+  onCancel,
+  onLink
+}: StartFreshPanelProps): React.JSX.Element {
   const { t } = useT('settings')
+  const [offline, setOffline] = useState(false)
+  if (!offline) {
+    return <CloudResetFlow onBack={onCancel} onLink={onLink} onOffline={() => setOffline(true)} />
+  }
 
   const consequences = [
     t('setup.startFresh.consequenceSignOut'),

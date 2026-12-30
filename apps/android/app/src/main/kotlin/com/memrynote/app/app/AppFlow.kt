@@ -25,6 +25,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 sealed interface EntryRoute {
@@ -253,9 +255,14 @@ class AppFlow internal constructor(
         }
         unlockPhaseWatchJob =
             flowScope.launch {
-                unlock.phase.collect { phase ->
+                var opened: String? = null
+                val created = unlock.resetNotice?.createdVault ?: flowOf(null)
+                unlock.phase.combine(created, ::Pair).collect { (phase, fresh) ->
                     latestUnlockPhase = phase
-                    reconcileRegisteredPresentation(phase)
+                    val preferred = fresh?.takeIf { it != opened && phase is UnlockPhase.Vaults && phase.allowsSync }
+                    if (preferred != null) clearAccountVaults()
+                    reconcileRegisteredPresentation(phase, preferred)
+                    if (preferred != null && _accountVaults.value != null) opened = preferred
                 }
             }
     }
@@ -317,18 +324,18 @@ class AppFlow internal constructor(
         }
     }
 
-    private suspend fun reconcileRegisteredPresentation(phase: UnlockPhase) {
+    private suspend fun reconcileRegisteredPresentation(phase: UnlockPhase, preferred: String? = null) {
         if (latestRootState !is AuthState.Registered) return
         when (phase) {
             UnlockPhase.Checking,
             is UnlockPhase.Setup,
             is UnlockPhase.Unlock -> clearAccountVaults()
 
-            is UnlockPhase.Vaults -> switchAccountVaults(phase)
+            is UnlockPhase.Vaults -> switchAccountVaults(phase, preferred)
         }
     }
 
-    private suspend fun switchAccountVaults(phase: UnlockPhase.Vaults) {
+    private suspend fun switchAccountVaults(phase: UnlockPhase.Vaults, preferred: String?) {
         if (_accountVaults.value != null && accountVaultsAllowSync == phase.allowsSync) return
         val created =
             if (phase.allowsSync) {
@@ -336,6 +343,7 @@ class AppFlow internal constructor(
             } else {
                 vaultFactory.signedInLocalSelection(AuthState.Registered)
             }
+        if (preferred != null) created?.load(preferred)
         if (latestRootState !is AuthState.Registered || latestUnlockPhase != phase) {
             created?.close()
         } else {

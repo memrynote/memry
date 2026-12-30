@@ -262,6 +262,9 @@ impl AccountService {
         if !keys::account_key_verifier_matches(&verifier, &material.key_verifier) {
             return Err(AccountError::PhraseMismatch);
         }
+        if let Some(request_id) = material.pending_reset_id {
+            self.session.cancel_cloud_reset(request_id).await?;
+        }
         let device_id = match registered {
             Some(device_id) => device_id,
             None => self.register().await?,

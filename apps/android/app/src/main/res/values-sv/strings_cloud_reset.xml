@@ -1,0 +1,36 @@
+<resources>
+    <string name="cloud_reset_forgot">Har du glömt din återställningsfras?</string>
+    <string name="cloud_reset_back">Tillbaka till kontoåterställning</string>
+    <string name="cloud_reset_options_title">Kan du öppna dina anteckningar på en annan enhet?</string>
+    <string name="cloud_reset_options_detail">En länkad enhet kan ge dig åtkomst igen utan din återställningsfras. Prova det först.</string>
+    <string name="cloud_reset_link">Länka via en annan enhet</string>
+    <string name="cloud_reset_review">Visa återställningsalternativ</string>
+    <string name="cloud_reset_review_title">Återställa krypterade data?</string>
+    <string name="cloud_reset_review_detail">Efter 24 timmar raderas alla synkroniserade anteckningar, uppgifter och bilagor permanent från molnet. Länkade enheter kopplas från.</string>
+    <string name="cloud_reset_keep">Du behåller ditt konto, din prenumeration och dina lokala filer. Du kan avbryta under väntetiden på 24 timmar.</string>
+    <string name="cloud_reset_send">Skicka verifieringskod</string>
+    <string name="cloud_reset_code_title">Kolla din e-post</string>
+    <string name="cloud_reset_code_detail">Ange den sexsiffriga återställningskoden. Den går ut om 10 minuter.</string>
+    <string name="cloud_reset_code_label">Återställningskod</string>
+    <string name="cloud_reset_next">Fortsätt</string>
+    <string name="cloud_reset_resend">Skicka koden igen</string>
+    <string name="cloud_reset_confirm_title">Schemalägga radering från molnet?</string>
+    <string name="cloud_reset_confirm_detail">Skriv RESET för att bekräfta. Dina data i molnet raderas om 24 timmar om du inte avbryter.</string>
+    <string name="cloud_reset_confirm_label">Skriv RESET för att bekräfta</string>
+    <string name="cloud_reset_schedule">Schemalägg återställning om 24 timmar</string>
+    <string name="cloud_reset_scheduled">Återställning schemalagd</string>
+    <string name="cloud_reset_deadline">Inget har raderats än. Du kan avbryta fram till %1$s.</string>
+    <string name="cloud_reset_cancel">Avbryt återställning</string>
+    <string name="cloud_reset_canceled">Återställning avbruten</string>
+    <string name="cloud_reset_canceled_detail">Dina krypterade data är säkra i molnet. Inga enheter kopplades från.</string>
+    <string name="cloud_reset_complete">Dina data i molnet har återställts</string>
+    <string name="cloud_reset_complete_detail">Logga in igen för att skapa en ny återställningsfras. Dina lokala anteckningar finns kvar på den här enheten.</string>
+    <string name="cloud_reset_progress">Kontrollerar status för radering från molnet</string>
+    <string name="cloud_reset_progress_detail">Logga in igen efter återställningen för att ställa in synkronisering med en ny återställningsfras.</string>
+    <string name="cloud_reset_check">Kontrollera status</string>
+    <string name="cloud_reset_status_error">Det gick inte att kontrollera återställningens status. Anslut igen eller logga in på nytt.</string>
+    <string name="cloud_reset_send_error">Det gick inte att skicka en verifieringskod. Vänta en minut och försök igen.</string>
+    <string name="cloud_reset_confirm_error">Det gick inte att bekräfta återställningen. Kontrollera koden eller gå tillbaka för att kontrollera statusen.</string>
+    <string name="cloud_reset_cancel_error">Det gick inte att avbryta återställningen. Kontrollera statusen och försök igen.</string>
+    <string name="cloud_reset_create_vault">Skapa nytt valv</string>
+</resources>

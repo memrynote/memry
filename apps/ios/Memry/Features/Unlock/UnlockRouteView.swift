@@ -1,3 +1,4 @@
+import MemryCore
 import SwiftUI
 
 // T153. The two ways into a locked vault, offered from the one place the
@@ -21,10 +22,12 @@ import SwiftUI
 
 struct UnlockRouteView: View {
     let phrase: RecoveryPhraseViewModel
+    var session: (any AuthSessionProtocol)?
     let link: DeviceLinkingViewModel?
     var onDismiss: (() -> Void)?
 
     @State private var route: Route?
+    @State private var showingReset = false
 
     enum Route: Equatable {
         case phrase
@@ -41,12 +44,24 @@ struct UnlockRouteView: View {
             case .phrase:
                 // The way back exists only when there is somewhere to go back
                 // to: with no link model this screen is the route itself.
-                RecoveryPhraseView(model: phrase, onBack: link == nil ? nil : { route = nil })
+                RecoveryPhraseView(
+                    model: phrase,
+                    onBack: link == nil ? nil : { route = nil },
+                    onForgot: session == nil ? nil : { showingReset = true }
+                )
             case nil:
                 chooser
             }
         }
         .calmAnimation(.normal, value: route)
+        .sheet(isPresented: $showingReset) {
+            if let session {
+                CloudResetView(session: session, onLink: link == nil ? nil : {
+                    showingReset = false
+                    route = .link
+                })
+            }
+        }
     }
 
     /// With no link model there is nothing to choose between, so the phrase is

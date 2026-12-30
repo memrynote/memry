@@ -186,6 +186,17 @@ class VaultSelectionStoreTest {
 
         override suspend fun keyMaterialIfConfigured(): KeyMaterial? = null
 
+        override suspend fun createFreshVault(): Nothing = error("unexpected createFreshVault")
+
+        override suspend fun cloudResetStatus(): Nothing = error("unexpected cloudResetStatus")
+
+        override suspend fun requestCloudResetCode(): Nothing = error("unexpected requestCloudResetCode")
+
+        override suspend fun scheduleCloudReset(challengeId: String, code: String, confirmation: String): Nothing =
+            error("unexpected scheduleCloudReset")
+
+        override suspend fun cancelCloudReset(requestId: String): Nothing = error("unexpected cancelCloudReset")
+
         override suspend fun renameDevice(id: String, name: String) = Unit
 
         override suspend fun revokeDevice(id: String) = Unit
@@ -322,6 +333,23 @@ class VaultSelectionStoreTest {
         val openedEvents = fx.telemetry.pending().filter { it.name == TelemetryEventName.VAULT_OPENED }
         assertEquals(1, openedEvents.size)
         assertEquals("auto", openedEvents.single().source)
+        store.close()
+    }
+
+    @Test
+    fun freshVaultTakesPrecedenceOverTheRememberedLocalVault() = runTest(mainDispatcherRule.dispatcher) {
+        val fx = buildFixtures()
+        val old = VaultSummary(id = "old", name = "Local")
+        val fresh = VaultSummary(id = "fresh", name = "New")
+        fx.snapshot.vaultOpened(old)
+        val store = makeStore(
+            fx = fx,
+            registry = ScriptedRegistry(result = { listOf(old, fresh) }),
+            opener = ScriptedOpener(fx.noBackup) { id -> OpenedVault(Vault(NoHandle), File(fx.noBackup, id)) }
+        )
+        store.load(preferredId = fresh.id)
+        assertEquals(VaultSelectionPhase.Opened(fresh), store.phase.value)
+        assertEquals(fresh.id, fx.snapshot.lastVault)
         store.close()
     }
 

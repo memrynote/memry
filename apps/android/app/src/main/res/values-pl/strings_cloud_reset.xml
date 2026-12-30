@@ -1,0 +1,36 @@
+<resources>
+    <string name="cloud_reset_forgot">Nie pamiętasz frazy odzyskiwania?</string>
+    <string name="cloud_reset_back">Wróć do odzyskiwania dostępu</string>
+    <string name="cloud_reset_options_title">Czy możesz otworzyć swoje notatki na innym urządzeniu?</string>
+    <string name="cloud_reset_options_detail">Połączone urządzenie pozwala odzyskać dostęp bez frazy odzyskiwania. Najpierw wypróbuj tę opcję.</string>
+    <string name="cloud_reset_link">Połącz za pomocą innego urządzenia</string>
+    <string name="cloud_reset_review">Przejrzyj opcje resetowania</string>
+    <string name="cloud_reset_review_title">Zresetować zaszyfrowane dane?</string>
+    <string name="cloud_reset_review_detail">Po 24 godzinach wszystkie zsynchronizowane notatki, zadania i załączniki zostaną trwale usunięte z chmury. Połączone urządzenia zostaną odłączone.</string>
+    <string name="cloud_reset_keep">Zachowasz konto, subskrypcję i pliki lokalne. Możesz anulować resetowanie w ciągu 24 godzin oczekiwania.</string>
+    <string name="cloud_reset_send">Wyślij kod weryfikacyjny</string>
+    <string name="cloud_reset_code_title">Sprawdź pocztę</string>
+    <string name="cloud_reset_code_detail">Wpisz sześciocyfrowy kod resetowania. Kod wygaśnie za 10 minut.</string>
+    <string name="cloud_reset_code_label">Kod resetowania</string>
+    <string name="cloud_reset_next">Dalej</string>
+    <string name="cloud_reset_resend">Wyślij kod ponownie</string>
+    <string name="cloud_reset_confirm_title">Zaplanować usunięcie danych z chmury?</string>
+    <string name="cloud_reset_confirm_detail">Wpisz RESET, aby potwierdzić. Jeśli nie anulujesz resetowania, dane w chmurze zostaną usunięte za 24 godziny.</string>
+    <string name="cloud_reset_confirm_label">Wpisz RESET, aby potwierdzić</string>
+    <string name="cloud_reset_schedule">Zaplanuj resetowanie za 24 godziny</string>
+    <string name="cloud_reset_scheduled">Zaplanowano resetowanie</string>
+    <string name="cloud_reset_deadline">Jeszcze nic nie usunięto. Resetowanie możesz anulować do %1$s.</string>
+    <string name="cloud_reset_cancel">Anuluj resetowanie</string>
+    <string name="cloud_reset_canceled">Anulowano resetowanie</string>
+    <string name="cloud_reset_canceled_detail">Twoje zaszyfrowane dane w chmurze są bezpieczne. Nie odłączono żadnego urządzenia.</string>
+    <string name="cloud_reset_complete">Zresetowano dane w chmurze</string>
+    <string name="cloud_reset_complete_detail">Zaloguj się ponownie, aby utworzyć nową frazę odzyskiwania. Lokalne notatki nadal są na tym urządzeniu.</string>
+    <string name="cloud_reset_progress">Sprawdzanie stanu usuwania danych z chmury</string>
+    <string name="cloud_reset_progress_detail">Po zresetowaniu danych zaloguj się ponownie, aby skonfigurować synchronizację z nową frazą odzyskiwania.</string>
+    <string name="cloud_reset_check">Sprawdź stan</string>
+    <string name="cloud_reset_status_error">Nie udało się sprawdzić stanu resetowania. Połącz się ponownie z internetem lub zaloguj się jeszcze raz.</string>
+    <string name="cloud_reset_send_error">Nie udało się wysłać kodu weryfikacyjnego. Odczekaj minutę i spróbuj ponownie.</string>
+    <string name="cloud_reset_confirm_error">Nie udało się potwierdzić resetowania. Sprawdź kod lub wróć, aby sprawdzić stan resetowania.</string>
+    <string name="cloud_reset_cancel_error">Nie udało się anulować resetowania. Sprawdź stan i spróbuj ponownie.</string>
+    <string name="cloud_reset_create_vault">Utwórz nowy sejf</string>
+</resources>

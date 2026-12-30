@@ -41,6 +41,7 @@ pub use keys::{
 };
 pub(crate) use keys_billing::LocalKeyVerification;
 pub use linking::{LinkPoll, LinkScanned, LinkingQr, VaultChoice, dormant_vault_folder_name};
+pub use memry_core::api::auth::CloudResetStatus;
 pub use memry_core::protocol::auth::DeviceFormFactor;
 pub use oauth::{FirstDevice, OAUTH_ATTEMPT_TTL, OAuthEvent, OAuthStarted};
 pub use repair::KeyRepair;

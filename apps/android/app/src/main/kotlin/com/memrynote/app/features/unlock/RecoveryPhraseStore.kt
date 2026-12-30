@@ -34,7 +34,8 @@ class RecoveryPhraseStore(
     private val accountEmail: () -> String? = { null },
     private val crypto: RecoveryCrypto = CoreRecoveryCrypto,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val log: Log = Log.auth
+    private val log: Log = Log.auth,
+    val reset: CloudResetStore? = null
 ) {
     /**
      * Held raw in store memory only (never in `rememberSaveable`, `SavedStateHandle`,
@@ -112,6 +113,7 @@ class RecoveryPhraseStore(
             if (!matches) {
                 throw RecoveryException.VerifierMismatch()
             }
+            material.pendingResetId?.let { source.cancelCloudReset(it) }
             withContext(ioDispatcher) {
                 secureStore.set(SecureStoreKey.MASTER_KEY, derived)
             }

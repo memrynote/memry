@@ -1,0 +1,36 @@
+<resources>
+    <string name="cloud_reset_forgot">Kurtarma ifadenizi mi unuttunuz?</string>
+    <string name="cloud_reset_back">Kurtarmaya dön</string>
+    <string name="cloud_reset_options_title">Notlarınızı başka bir cihazda açabiliyor musunuz?</string>
+    <string name="cloud_reset_options_detail">Bağlı bir cihazla kurtarma ifadenizi kullanmadan yeniden erişim sağlayabilirsiniz. Önce bunu deneyin.</string>
+    <string name="cloud_reset_link">Başka bir cihaz üzerinden bağla</string>
+    <string name="cloud_reset_review">Sıfırlama seçeneklerini incele</string>
+    <string name="cloud_reset_review_title">Şifrelenmiş veriler sıfırlansın mı?</string>
+    <string name="cloud_reset_review_detail">24 saat sonra eşitlenmiş tüm notlar, görevler ve ekler buluttan kalıcı olarak silinecek. Bağlı cihazların bağlantısı kesilecek.</string>
+    <string name="cloud_reset_keep">Hesabınız, aboneliğiniz ve yerel dosyalarınız korunacak. 24 saatlik bekleme süresi içinde sıfırlamayı iptal edebilirsiniz.</string>
+    <string name="cloud_reset_send">Doğrulama kodu gönder</string>
+    <string name="cloud_reset_code_title">E-postanızı kontrol edin</string>
+    <string name="cloud_reset_code_detail">Altı haneli sıfırlama kodunu girin. Kodun süresi 10 dakika sonra dolacak.</string>
+    <string name="cloud_reset_code_label">Sıfırlama kodu</string>
+    <string name="cloud_reset_next">Devam et</string>
+    <string name="cloud_reset_resend">Kodu yeniden gönder</string>
+    <string name="cloud_reset_confirm_title">Buluttaki verilerin silinmesi planlansın mı?</string>
+    <string name="cloud_reset_confirm_detail">Onaylamak için RESET yazın. İptal etmezseniz buluttaki verileriniz 24 saat sonra silinecek.</string>
+    <string name="cloud_reset_confirm_label">Onaylamak için RESET yazın</string>
+    <string name="cloud_reset_schedule">Sıfırlamayı 24 saat sonrasına planla</string>
+    <string name="cloud_reset_scheduled">Sıfırlama planlandı</string>
+    <string name="cloud_reset_deadline">Henüz hiçbir şey silinmedi. Son iptal zamanı: %1$s.</string>
+    <string name="cloud_reset_cancel">Sıfırlamayı iptal et</string>
+    <string name="cloud_reset_canceled">Sıfırlama iptal edildi</string>
+    <string name="cloud_reset_canceled_detail">Buluttaki şifrelenmiş verileriniz güvende. Hiçbir cihazın bağlantısı kesilmedi.</string>
+    <string name="cloud_reset_complete">Buluttaki verileriniz sıfırlandı</string>
+    <string name="cloud_reset_complete_detail">Yeni bir kurtarma ifadesi oluşturmak için tekrar oturum açın. Yerel notlarınız hâlâ bu cihazda.</string>
+    <string name="cloud_reset_progress">Buluttan silme durumu kontrol ediliyor</string>
+    <string name="cloud_reset_progress_detail">Sıfırlamadan sonra yeni bir kurtarma ifadesiyle eşitlemeyi ayarlamak için tekrar oturum açın.</string>
+    <string name="cloud_reset_check">Durumu kontrol et</string>
+    <string name="cloud_reset_status_error">Sıfırlama durumu kontrol edilemedi. Yeniden bağlanın veya tekrar oturum açın.</string>
+    <string name="cloud_reset_send_error">Doğrulama kodu gönderilemedi. Bir dakika bekleyip tekrar deneyin.</string>
+    <string name="cloud_reset_confirm_error">Sıfırlama onaylanamadı. Kodunuzu kontrol edin veya durumu kontrol etmek için geri dönün.</string>
+    <string name="cloud_reset_cancel_error">Sıfırlama iptal edilemedi. Durumu kontrol edip tekrar deneyin.</string>
+    <string name="cloud_reset_create_vault">Yeni kasa oluştur</string>
+</resources>

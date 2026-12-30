@@ -9,6 +9,7 @@ fn key_material_reads_the_chapter_02_shape() {
         Some(KeyMaterial {
             kdf_salt: "c2FsdA==".to_string(),
             key_verifier: "dmVyaWZpZXI=".to_string(),
+            pending_reset_id: None,
             encryption_key_state: None,
         })
     );

@@ -1,0 +1,36 @@
+<resources>
+    <string name="cloud_reset_forgot">Ξεχάσατε τη φράση ανάκτησης;</string>
+    <string name="cloud_reset_back">Επιστροφή στην ανάκτηση</string>
+    <string name="cloud_reset_options_title">Μπορείτε να ανοίξετε τις σημειώσεις σας σε άλλη συσκευή;</string>
+    <string name="cloud_reset_options_detail">Με μια συνδεδεμένη συσκευή μπορείτε να αποκτήσετε ξανά πρόσβαση χωρίς τη φράση ανάκτησης. Δοκιμάστε πρώτα αυτόν τον τρόπο.</string>
+    <string name="cloud_reset_link">Σύνδεση μέσω άλλης συσκευής</string>
+    <string name="cloud_reset_review">Προβολή επιλογών επαναφοράς</string>
+    <string name="cloud_reset_review_title">Επαναφορά κρυπτογραφημένων δεδομένων;</string>
+    <string name="cloud_reset_review_detail">Μετά από 24 ώρες, όλες οι συγχρονισμένες σημειώσεις, οι εργασίες και τα συνημμένα θα διαγραφούν οριστικά από το cloud. Οι συνδεδεμένες συσκευές θα αποσυνδεθούν.</string>
+    <string name="cloud_reset_keep">Ο λογαριασμός, η συνδρομή και τα τοπικά αρχεία σας θα διατηρηθούν. Μπορείτε να ακυρώσετε την επαναφορά κατά τις 24 ώρες αναμονής.</string>
+    <string name="cloud_reset_send">Αποστολή κωδικού επαλήθευσης</string>
+    <string name="cloud_reset_code_title">Ελέγξτε το email σας</string>
+    <string name="cloud_reset_code_detail">Εισαγάγετε τον εξαψήφιο κωδικό επαναφοράς. Λήγει σε 10 λεπτά.</string>
+    <string name="cloud_reset_code_label">Κωδικός επαναφοράς</string>
+    <string name="cloud_reset_next">Συνέχεια</string>
+    <string name="cloud_reset_resend">Επαναποστολή κωδικού</string>
+    <string name="cloud_reset_confirm_title">Προγραμματισμός διαγραφής από το cloud;</string>
+    <string name="cloud_reset_confirm_detail">Πληκτρολογήστε RESET για επιβεβαίωση. Τα δεδομένα σας στο cloud θα διαγραφούν σε 24 ώρες, εκτός αν ακυρώσετε την επαναφορά.</string>
+    <string name="cloud_reset_confirm_label">Πληκτρολογήστε RESET για επιβεβαίωση</string>
+    <string name="cloud_reset_schedule">Προγραμματισμός επαναφοράς σε 24 ώρες</string>
+    <string name="cloud_reset_scheduled">Η επαναφορά προγραμματίστηκε</string>
+    <string name="cloud_reset_deadline">Δεν έχει διαγραφεί τίποτα ακόμα. Μπορείτε να ακυρώσετε την επαναφορά μέχρι %1$s.</string>
+    <string name="cloud_reset_cancel">Ακύρωση επαναφοράς</string>
+    <string name="cloud_reset_canceled">Η επαναφορά ακυρώθηκε</string>
+    <string name="cloud_reset_canceled_detail">Τα κρυπτογραφημένα δεδομένα σας στο cloud είναι ασφαλή. Δεν αποσυνδέθηκε καμία συσκευή.</string>
+    <string name="cloud_reset_complete">Η επαναφορά των δεδομένων σας στο cloud ολοκληρώθηκε</string>
+    <string name="cloud_reset_complete_detail">Συνδεθείτε ξανά για να δημιουργήσετε μια νέα φράση ανάκτησης. Οι τοπικές σημειώσεις σας παραμένουν σε αυτή τη συσκευή.</string>
+    <string name="cloud_reset_progress">Έλεγχος κατάστασης διαγραφής από το cloud</string>
+    <string name="cloud_reset_progress_detail">Μετά την επαναφορά, συνδεθείτε ξανά για να ρυθμίσετε τον συγχρονισμό με νέα φράση ανάκτησης.</string>
+    <string name="cloud_reset_check">Έλεγχος κατάστασης</string>
+    <string name="cloud_reset_status_error">Δεν ήταν δυνατός ο έλεγχος της κατάστασης της επαναφοράς. Συνδεθείτε ξανά στο δίκτυο ή στον λογαριασμό σας.</string>
+    <string name="cloud_reset_send_error">Δεν ήταν δυνατή η αποστολή κωδικού επαλήθευσης. Περιμένετε ένα λεπτό και δοκιμάστε ξανά.</string>
+    <string name="cloud_reset_confirm_error">Δεν ήταν δυνατή η επιβεβαίωση της επαναφοράς. Ελέγξτε τον κωδικό ή επιστρέψτε για να ελέγξετε την κατάσταση.</string>
+    <string name="cloud_reset_cancel_error">Δεν ήταν δυνατή η ακύρωση της επαναφοράς. Ελέγξτε την κατάσταση και δοκιμάστε ξανά.</string>
+    <string name="cloud_reset_create_vault">Δημιουργία νέου θησαυροφυλακίου</string>
+</resources>

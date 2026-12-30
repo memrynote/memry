@@ -1,0 +1,36 @@
+<resources>
+    <string name="cloud_reset_forgot">Забыли фразу восстановления?</string>
+    <string name="cloud_reset_back">Назад к восстановлению доступа</string>
+    <string name="cloud_reset_options_title">Можете открыть свои заметки на другом устройстве?</string>
+    <string name="cloud_reset_options_detail">С помощью привязанного устройства можно вернуть доступ без фразы восстановления. Сначала попробуйте этот способ.</string>
+    <string name="cloud_reset_link">Привязать с другого устройства</string>
+    <string name="cloud_reset_review">Посмотреть варианты сброса</string>
+    <string name="cloud_reset_review_title">Сбросить зашифрованные данные?</string>
+    <string name="cloud_reset_review_detail">Через 24 часа все синхронизированные заметки, задачи и вложения будут безвозвратно удалены из облака. Привязанные устройства отключатся.</string>
+    <string name="cloud_reset_keep">Аккаунт, подписка и локальные файлы сохранятся. В течение 24 часов ожидания сброс можно отменить.</string>
+    <string name="cloud_reset_send">Отправить код подтверждения</string>
+    <string name="cloud_reset_code_title">Проверьте почту</string>
+    <string name="cloud_reset_code_detail">Введите шестизначный код сброса. Срок его действия истечёт через 10 минут.</string>
+    <string name="cloud_reset_code_label">Код сброса</string>
+    <string name="cloud_reset_next">Продолжить</string>
+    <string name="cloud_reset_resend">Отправить код ещё раз</string>
+    <string name="cloud_reset_confirm_title">Запланировать удаление данных из облака?</string>
+    <string name="cloud_reset_confirm_detail">Для подтверждения введите RESET. Если вы не отмените сброс, данные в облаке будут удалены через 24 часа.</string>
+    <string name="cloud_reset_confirm_label">Для подтверждения введите RESET</string>
+    <string name="cloud_reset_schedule">Запланировать сброс через 24 часа</string>
+    <string name="cloud_reset_scheduled">Сброс запланирован</string>
+    <string name="cloud_reset_deadline">Пока ничего не удалено. Сброс можно отменить до %1$s.</string>
+    <string name="cloud_reset_cancel">Отменить сброс</string>
+    <string name="cloud_reset_canceled">Сброс отменён</string>
+    <string name="cloud_reset_canceled_detail">Ваши зашифрованные данные в облаке в безопасности. Все устройства остались подключены.</string>
+    <string name="cloud_reset_complete">Данные в облаке сброшены</string>
+    <string name="cloud_reset_complete_detail">Войдите снова, чтобы создать новую фразу восстановления. Локальные заметки остались на этом устройстве.</string>
+    <string name="cloud_reset_progress">Проверяем статус удаления данных из облака</string>
+    <string name="cloud_reset_progress_detail">После сброса войдите снова, чтобы настроить синхронизацию с новой фразой восстановления.</string>
+    <string name="cloud_reset_check">Проверить статус</string>
+    <string name="cloud_reset_status_error">Не удалось проверить статус сброса. Подключитесь к интернету заново или снова войдите в аккаунт.</string>
+    <string name="cloud_reset_send_error">Не удалось отправить код подтверждения. Подождите минуту и попробуйте снова.</string>
+    <string name="cloud_reset_confirm_error">Не удалось подтвердить сброс. Проверьте код или вернитесь назад, чтобы проверить статус сброса.</string>
+    <string name="cloud_reset_cancel_error">Не удалось отменить сброс. Проверьте статус и попробуйте снова.</string>
+    <string name="cloud_reset_create_vault">Создать новое хранилище</string>
+</resources>

@@ -40,7 +40,8 @@ class UnlockFlow internal constructor(
     private val createSetupStore: (planName: String?) -> AccountSetupStore,
     private val createPhraseStore: () -> RecoveryPhraseStore,
     private val createLinkStore: (CoroutineScope) -> DeviceLinkingStore?,
-    private val flowScope: CoroutineScope
+    private val flowScope: CoroutineScope,
+    val resetNotice: CloudResetStore? = null
 ) : AutoCloseable {
     private val _phase = MutableStateFlow<UnlockPhase>(UnlockPhase.Checking)
     val phase: StateFlow<UnlockPhase> = _phase.asStateFlow()
@@ -171,6 +172,7 @@ class UnlockFlow internal constructor(
             val executor: CoreExecutor,
             val mapping: ErrorMapping,
             val scope: CoroutineScope,
+            val onSessionExpired: () -> Unit,
             val accountEmail: () -> String?,
             val crypto: RecoveryCrypto,
             val clock: () -> Instant,
@@ -187,6 +189,7 @@ class UnlockFlow internal constructor(
             executor: CoreExecutor,
             mapping: ErrorMapping,
             parentScope: CoroutineScope,
+            onSessionExpired: () -> Unit,
             crypto: RecoveryCrypto = CoreRecoveryCrypto,
             clock: () -> Instant = { Instant.now() },
             ioDispatcher: CoroutineDispatcher = Dispatchers.IO
@@ -216,6 +219,7 @@ class UnlockFlow internal constructor(
                     executor = executor,
                     mapping = mapping,
                     scope = childScope,
+                    onSessionExpired = onSessionExpired,
                     accountEmail = { gate.lastBilling.value?.email },
                     crypto = crypto,
                     clock = clock,
@@ -226,7 +230,8 @@ class UnlockFlow internal constructor(
                 createSetupStore = createSetupFactory(deps),
                 createPhraseStore = createPhraseFactory(deps),
                 createLinkStore = createLinkFactory(deviceLink, scanner, deps),
-                flowScope = childScope
+                flowScope = childScope,
+                resetNotice = CloudResetStore(session, executor, childScope, onSessionExpired)
             )
         }
 
@@ -252,6 +257,7 @@ class UnlockFlow internal constructor(
             val keyMaterialSource = CoreAccountKeyMaterial(session = deps.session, executor = deps.executor)
             return {
                 RecoveryPhraseStore(
+                    reset = CloudResetStore(deps.session, deps.executor, deps.scope, deps.onSessionExpired),
                     executor = deps.executor,
                     source = keyMaterialSource,
                     secureStore = deps.secureStore,
@@ -274,6 +280,7 @@ class UnlockFlow internal constructor(
                 DeviceLinkingStore(
                     link = link,
                     capture = scanner,
+                    account = CoreAccountKeyMaterial(deps.session, deps.executor),
                     secureStore = deps.secureStore,
                     keyConfirmation = deps.keyConfirmation,
                     executor = deps.executor,

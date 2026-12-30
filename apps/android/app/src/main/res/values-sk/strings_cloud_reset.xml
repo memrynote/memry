@@ -1,0 +1,36 @@
+<resources>
+    <string name="cloud_reset_forgot">Zabudli ste frázu na obnovenie?</string>
+    <string name="cloud_reset_back">Späť na obnovenie prístupu</string>
+    <string name="cloud_reset_options_title">Môžete si otvoriť poznámky na inom zariadení?</string>
+    <string name="cloud_reset_options_detail">Pomocou prepojeného zariadenia môžete obnoviť prístup aj bez frázy na obnovenie. Skúste najprv túto možnosť.</string>
+    <string name="cloud_reset_link">Prepojiť pomocou iného zariadenia</string>
+    <string name="cloud_reset_review">Zobraziť možnosti resetovania</string>
+    <string name="cloud_reset_review_title">Resetovať šifrované údaje?</string>
+    <string name="cloud_reset_review_detail">Po 24 hodinách sa z cloudu natrvalo odstránia všetky synchronizované poznámky, úlohy a prílohy. Prepojené zariadenia sa odpoja.</string>
+    <string name="cloud_reset_keep">Účet, predplatné aj lokálne súbory vám zostanú. Počas 24-hodinovej čakacej lehoty môžete resetovanie zrušiť.</string>
+    <string name="cloud_reset_send">Odoslať overovací kód</string>
+    <string name="cloud_reset_code_title">Skontrolujte si e-mail</string>
+    <string name="cloud_reset_code_detail">Zadajte šesťmiestny kód na resetovanie. Jeho platnosť vyprší o 10 minút.</string>
+    <string name="cloud_reset_code_label">Kód na resetovanie</string>
+    <string name="cloud_reset_next">Pokračovať</string>
+    <string name="cloud_reset_resend">Znova odoslať kód</string>
+    <string name="cloud_reset_confirm_title">Naplánovať odstránenie údajov z cloudu?</string>
+    <string name="cloud_reset_confirm_detail">Na potvrdenie napíšte RESET. Ak resetovanie nezrušíte, údaje v cloude sa o 24 hodín odstránia.</string>
+    <string name="cloud_reset_confirm_label">Na potvrdenie napíšte RESET</string>
+    <string name="cloud_reset_schedule">Naplánovať resetovanie o 24 hodín</string>
+    <string name="cloud_reset_scheduled">Resetovanie je naplánované</string>
+    <string name="cloud_reset_deadline">Zatiaľ sa nič neodstránilo. Resetovanie môžete zrušiť do %1$s.</string>
+    <string name="cloud_reset_cancel">Zrušiť resetovanie</string>
+    <string name="cloud_reset_canceled">Resetovanie bolo zrušené</string>
+    <string name="cloud_reset_canceled_detail">Vaše šifrované údaje v cloude sú v bezpečí. Žiadne zariadenie sa neodpojilo.</string>
+    <string name="cloud_reset_complete">Údaje v cloude boli resetované</string>
+    <string name="cloud_reset_complete_detail">Znova sa prihláste a vytvorte si novú frázu na obnovenie. Lokálne poznámky máte stále v tomto zariadení.</string>
+    <string name="cloud_reset_progress">Overuje sa stav odstraňovania údajov z cloudu</string>
+    <string name="cloud_reset_progress_detail">Po resetovaní sa znova prihláste a nastavte synchronizáciu s novou frázou na obnovenie.</string>
+    <string name="cloud_reset_check">Overiť stav</string>
+    <string name="cloud_reset_status_error">Stav resetovania sa nepodarilo overiť. Znova sa pripojte k internetu alebo sa znova prihláste.</string>
+    <string name="cloud_reset_send_error">Overovací kód sa nepodarilo odoslať. Počkajte minútu a skúste to znova.</string>
+    <string name="cloud_reset_confirm_error">Resetovanie sa nepodarilo potvrdiť. Skontrolujte kód alebo sa vráťte a overte stav.</string>
+    <string name="cloud_reset_cancel_error">Resetovanie sa nepodarilo zrušiť. Overte stav a skúste to znova.</string>
+    <string name="cloud_reset_create_vault">Vytvoriť nový trezor</string>
+</resources>

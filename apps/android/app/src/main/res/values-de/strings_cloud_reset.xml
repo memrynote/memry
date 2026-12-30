@@ -1,0 +1,36 @@
+<resources>
+    <string name="cloud_reset_forgot">Wiederherstellungsphrase vergessen?</string>
+    <string name="cloud_reset_back">Zurück zur Wiederherstellung</string>
+    <string name="cloud_reset_options_title">Kannst du deine Notizen auf einem anderen Gerät öffnen?</string>
+    <string name="cloud_reset_options_detail">Mit einem verknüpften Gerät kannst du auch ohne Wiederherstellungsphrase wieder auf deine Notizen zugreifen. Versuche das zuerst.</string>
+    <string name="cloud_reset_link">Von einem anderen Gerät aus verknüpfen</string>
+    <string name="cloud_reset_review">Optionen zum Zurücksetzen ansehen</string>
+    <string name="cloud_reset_review_title">Verschlüsselte Daten zurücksetzen?</string>
+    <string name="cloud_reset_review_detail">Nach 24 Stunden werden alle synchronisierten Notizen, Aufgaben und Anhänge dauerhaft aus der Cloud gelöscht. Die Verbindung zu allen verknüpften Geräten wird getrennt.</string>
+    <string name="cloud_reset_keep">Dein Konto, dein Abo und deine lokalen Dateien bleiben erhalten. Während der 24-stündigen Wartezeit kannst du den Vorgang abbrechen.</string>
+    <string name="cloud_reset_send">Bestätigungscode senden</string>
+    <string name="cloud_reset_code_title">Sieh in deinem E-Mail-Postfach nach</string>
+    <string name="cloud_reset_code_detail">Gib den sechsstelligen Code zum Zurücksetzen ein. Er ist 10 Minuten gültig.</string>
+    <string name="cloud_reset_code_label">Code zum Zurücksetzen</string>
+    <string name="cloud_reset_next">Weiter</string>
+    <string name="cloud_reset_resend">Code erneut senden</string>
+    <string name="cloud_reset_confirm_title">Löschen der Cloud-Daten planen?</string>
+    <string name="cloud_reset_confirm_detail">Gib zur Bestätigung RESET ein. Deine Cloud-Daten werden in 24 Stunden gelöscht, sofern du den Vorgang nicht abbrichst.</string>
+    <string name="cloud_reset_confirm_label">Zur Bestätigung RESET eingeben</string>
+    <string name="cloud_reset_schedule">Zurücksetzen in 24 Stunden planen</string>
+    <string name="cloud_reset_scheduled">Zurücksetzen geplant</string>
+    <string name="cloud_reset_deadline">Noch wurde nichts gelöscht. Du kannst den Vorgang bis %1$s abbrechen.</string>
+    <string name="cloud_reset_cancel">Zurücksetzen abbrechen</string>
+    <string name="cloud_reset_canceled">Zurücksetzen abgebrochen</string>
+    <string name="cloud_reset_canceled_detail">Deine verschlüsselten Cloud-Daten sind sicher. Alle Geräte sind weiterhin verbunden.</string>
+    <string name="cloud_reset_complete">Deine Cloud-Daten wurden zurückgesetzt</string>
+    <string name="cloud_reset_complete_detail">Melde dich erneut an, um eine neue Wiederherstellungsphrase zu erstellen. Deine lokalen Notizen sind weiterhin auf diesem Gerät gespeichert.</string>
+    <string name="cloud_reset_progress">Löschung der Cloud-Daten wird geprüft</string>
+    <string name="cloud_reset_progress_detail">Melde dich nach dem Zurücksetzen erneut an, um die Synchronisierung mit einer neuen Wiederherstellungsphrase einzurichten.</string>
+    <string name="cloud_reset_check">Status prüfen</string>
+    <string name="cloud_reset_status_error">Der Status der Zurücksetzung konnte nicht geprüft werden. Stelle die Verbindung wieder her oder melde dich erneut an.</string>
+    <string name="cloud_reset_send_error">Der Bestätigungscode konnte nicht gesendet werden. Warte eine Minute und versuche es erneut.</string>
+    <string name="cloud_reset_confirm_error">Das Zurücksetzen konnte nicht bestätigt werden. Prüfe deinen Code oder gehe zurück, um den Status zu prüfen.</string>
+    <string name="cloud_reset_cancel_error">Das Zurücksetzen konnte nicht abgebrochen werden. Prüfe den Status und versuche es erneut.</string>
+    <string name="cloud_reset_create_vault">Neuen Tresor erstellen</string>
+</resources>

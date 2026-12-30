@@ -51,7 +51,7 @@ export function LinkingPending({
 
       if (result.success) {
         if (intervalRef.current) clearInterval(intervalRef.current)
-        if (result.vaults && result.vaults.length >= 2) {
+        if (result.vaults && result.vaults.length > 0) {
           onPickVaults(result.vaults)
           return
         }

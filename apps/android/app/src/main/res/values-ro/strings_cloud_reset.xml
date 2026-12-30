@@ -1,0 +1,36 @@
+<resources>
+    <string name="cloud_reset_forgot">Ai uitat fraza de recuperare?</string>
+    <string name="cloud_reset_back">Înapoi la recuperare</string>
+    <string name="cloud_reset_options_title">Îți poți deschide notițele pe alt dispozitiv?</string>
+    <string name="cloud_reset_options_detail">Cu un dispozitiv asociat, poți redobândi accesul fără fraza de recuperare. Încearcă mai întâi această opțiune.</string>
+    <string name="cloud_reset_link">Asociază de pe alt dispozitiv</string>
+    <string name="cloud_reset_review">Vezi opțiunile de resetare</string>
+    <string name="cloud_reset_review_title">Resetezi datele criptate?</string>
+    <string name="cloud_reset_review_detail">După 24 de ore, toate notițele, sarcinile și atașamentele sincronizate vor fi șterse definitiv din cloud. Dispozitivele asociate vor fi deconectate.</string>
+    <string name="cloud_reset_keep">Îți păstrezi contul, abonamentul și fișierele locale. Poți anula resetarea în cele 24 de ore de așteptare.</string>
+    <string name="cloud_reset_send">Trimite codul de verificare</string>
+    <string name="cloud_reset_code_title">Verifică-ți e-mailul</string>
+    <string name="cloud_reset_code_detail">Introdu codul de resetare din șase cifre. Expiră în 10 minute.</string>
+    <string name="cloud_reset_code_label">Cod de resetare</string>
+    <string name="cloud_reset_next">Continuă</string>
+    <string name="cloud_reset_resend">Retrimite codul</string>
+    <string name="cloud_reset_confirm_title">Programezi ștergerea datelor din cloud?</string>
+    <string name="cloud_reset_confirm_detail">Tastează RESET pentru a confirma. Datele tale din cloud vor fi șterse peste 24 de ore dacă nu anulezi resetarea.</string>
+    <string name="cloud_reset_confirm_label">Tastează RESET pentru a confirma</string>
+    <string name="cloud_reset_schedule">Programează resetarea peste 24 de ore</string>
+    <string name="cloud_reset_scheduled">Resetare programată</string>
+    <string name="cloud_reset_deadline">Nu s-a șters nimic încă. Poți anula resetarea până la %1$s.</string>
+    <string name="cloud_reset_cancel">Anulează resetarea</string>
+    <string name="cloud_reset_canceled">Resetare anulată</string>
+    <string name="cloud_reset_canceled_detail">Datele tale criptate din cloud sunt în siguranță. Niciun dispozitiv nu a fost deconectat.</string>
+    <string name="cloud_reset_complete">Datele tale din cloud au fost resetate</string>
+    <string name="cloud_reset_complete_detail">Autentifică-te din nou pentru a crea o nouă frază de recuperare. Notițele locale sunt în continuare pe acest dispozitiv.</string>
+    <string name="cloud_reset_progress">Se verifică ștergerea datelor din cloud</string>
+    <string name="cloud_reset_progress_detail">După resetare, autentifică-te din nou pentru a configura sincronizarea cu o nouă frază de recuperare.</string>
+    <string name="cloud_reset_check">Verifică starea</string>
+    <string name="cloud_reset_status_error">Nu s-a putut verifica starea resetării. Reconectează-te la rețea sau autentifică-te din nou.</string>
+    <string name="cloud_reset_send_error">Nu s-a putut trimite codul de verificare. Așteaptă un minut și încearcă din nou.</string>
+    <string name="cloud_reset_confirm_error">Nu s-a putut confirma resetarea. Verifică dacă ai introdus codul corect sau revino la pasul anterior pentru a verifica starea resetării.</string>
+    <string name="cloud_reset_cancel_error">Nu s-a putut anula resetarea. Verifică starea resetării și încearcă din nou.</string>
+    <string name="cloud_reset_create_vault">Creează un seif nou</string>
+</resources>

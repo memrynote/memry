@@ -5,11 +5,12 @@ import com.memrynote.core.ApiException
 import com.memrynote.core.AuthSessionInterface
 import java.util.Base64
 
-data class AccountKeyMaterial(val kdfSalt: ByteArray, val keyVerifier: String) {
+data class AccountKeyMaterial(val kdfSalt: ByteArray, val keyVerifier: String, val pendingResetId: String? = null) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is AccountKeyMaterial) return false
-        return kdfSalt.contentEquals(other.kdfSalt) && keyVerifier == other.keyVerifier
+        return kdfSalt.contentEquals(other.kdfSalt) && keyVerifier == other.keyVerifier &&
+            pendingResetId == other.pendingResetId
     }
 
     override fun hashCode(): Int = 31 * kdfSalt.contentHashCode() + keyVerifier.hashCode()
@@ -17,14 +18,22 @@ data class AccountKeyMaterial(val kdfSalt: ByteArray, val keyVerifier: String) {
 
 fun interface AccountKeyMaterialSource {
     suspend fun accountKeyMaterial(): AccountKeyMaterial
+
+    suspend fun cancelCloudReset(requestId: String) {
+        error("No session available to cancel the reset")
+    }
 }
 
 class CoreAccountKeyMaterial(private val session: AuthSessionInterface, private val executor: CoreExecutor) :
     AccountKeyMaterialSource {
+    override suspend fun cancelCloudReset(requestId: String) {
+        executor.await { session.cancelCloudReset(requestId) }
+    }
+
     override suspend fun accountKeyMaterial(): AccountKeyMaterial {
         val material = executor.await { session.keyMaterial() }
         val salt = decodeKdfSalt(material.kdfSalt)
-        return AccountKeyMaterial(kdfSalt = salt, keyVerifier = material.keyVerifier)
+        return AccountKeyMaterial(salt, material.keyVerifier, material.pendingResetId)
     }
 }
 

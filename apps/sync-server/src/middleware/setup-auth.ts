@@ -4,6 +4,7 @@ import type { MiddlewareHandler } from 'hono'
 import { AppError, ErrorCodes } from '../lib/errors'
 import { isJwtExpiredError } from '../lib/jwt-errors'
 import { getPublicKey } from '../lib/jwt-keys'
+import { SETUP_TOKEN_RENEWAL_WINDOW_SECONDS } from '../services/auth'
 import type { AppContext } from '../types'
 
 const REQUIRED_ISSUER = 'memry-sync'
@@ -29,7 +30,14 @@ export const setupAuthMiddleware: MiddlewareHandler<AppContext> = async (c, next
     throw new AppError(ErrorCodes.INTERNAL_ERROR, 'Invalid JWT verify key configuration', 500)
   }
 
-  let payload: { sub?: string; type?: string; jti?: string; session_nonce?: string }
+  let payload: {
+    sub?: string
+    type?: string
+    jti?: string
+    session_nonce?: string
+    iat?: number
+    renewable_until?: number
+  }
   try {
     const result = await jwtVerify(token, publicKey, {
       algorithms: [ALLOWED_ALGORITHM],
@@ -58,6 +66,13 @@ export const setupAuthMiddleware: MiddlewareHandler<AppContext> = async (c, next
 
   c.set('userId', payload.sub)
   c.set('tokenJti', payload.jti)
+  // Renewing a setup token must not move the original grant past a cloud reset.
+  c.set(
+    'setupIssuedAt',
+    payload.renewable_until
+      ? payload.renewable_until - SETUP_TOKEN_RENEWAL_WINDOW_SECONDS
+      : (payload.iat ?? 0)
+  )
   if (payload.session_nonce) {
     c.set('sessionNonce', payload.session_nonce)
   }

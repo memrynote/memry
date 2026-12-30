@@ -1,0 +1,36 @@
+<resources>
+    <string name="cloud_reset_forgot">忘记了恢复短语？</string>
+    <string name="cloud_reset_back">返回恢复页面</string>
+    <string name="cloud_reset_options_title">你能在其他设备上打开笔记吗？</string>
+    <string name="cloud_reset_options_detail">如果有已关联的设备，无需恢复短语即可重新访问笔记。请先试试这个方法。</string>
+    <string name="cloud_reset_link">从其他设备发起关联</string>
+    <string name="cloud_reset_review">查看重置选项</string>
+    <string name="cloud_reset_review_title">要重置加密数据吗？</string>
+    <string name="cloud_reset_review_detail">24 小时后，所有已同步的笔记、任务和附件都将从云端永久删除。所有已关联的设备都将断开连接。</string>
+    <string name="cloud_reset_keep">你的账号、订阅和本地文件会保留。你可以在 24 小时的等待期内取消重置。</string>
+    <string name="cloud_reset_send">发送验证码</string>
+    <string name="cloud_reset_code_title">请查收邮件</string>
+    <string name="cloud_reset_code_detail">请输入 6 位数字重置码。重置码将在 10 分钟后失效。</string>
+    <string name="cloud_reset_code_label">重置码</string>
+    <string name="cloud_reset_next">继续</string>
+    <string name="cloud_reset_resend">重新发送验证码</string>
+    <string name="cloud_reset_confirm_title">要安排删除云端数据吗？</string>
+    <string name="cloud_reset_confirm_detail">请输入 RESET 以确认。如果不取消，云端数据将在 24 小时后删除。</string>
+    <string name="cloud_reset_confirm_label">输入 RESET 以确认</string>
+    <string name="cloud_reset_schedule">安排在 24 小时后重置</string>
+    <string name="cloud_reset_scheduled">已安排重置</string>
+    <string name="cloud_reset_deadline">尚未删除任何数据。你可以在 %1$s 之前取消重置。</string>
+    <string name="cloud_reset_cancel">取消重置</string>
+    <string name="cloud_reset_canceled">已取消重置</string>
+    <string name="cloud_reset_canceled_detail">云端加密数据完好无损，所有设备仍保持连接。</string>
+    <string name="cloud_reset_complete">云端数据已重置</string>
+    <string name="cloud_reset_complete_detail">请重新登录以创建新的恢复短语。本地笔记仍保存在此设备上。</string>
+    <string name="cloud_reset_progress">正在查看云端数据删除进度</string>
+    <string name="cloud_reset_progress_detail">重置完成后，请重新登录并使用新的恢复短语设置同步。</string>
+    <string name="cloud_reset_check">查看状态</string>
+    <string name="cloud_reset_status_error">无法查看重置状态。请重新连接网络或重新登录。</string>
+    <string name="cloud_reset_send_error">无法发送验证码。请等待 1 分钟后重试。</string>
+    <string name="cloud_reset_confirm_error">无法确认重置。请核对重置码，或返回上一页查看重置状态。</string>
+    <string name="cloud_reset_cancel_error">无法取消重置。请查看重置状态后重试。</string>
+    <string name="cloud_reset_create_vault">创建新仓库</string>
+</resources>

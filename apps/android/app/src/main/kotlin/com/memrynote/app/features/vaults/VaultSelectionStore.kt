@@ -102,7 +102,7 @@ class VaultSelectionStore(
     suspend fun fetchBillingForPrompt(): BillingStatus? = runFetchBillingForPrompt()
 
     @Suppress("TooGenericExceptionCaught")
-    suspend fun load() {
+    suspend fun load(preferredId: String? = null) {
         if (isLoading) return
         isLoading = true
         try {
@@ -115,7 +115,7 @@ class VaultSelectionStore(
                     _phase.value = VaultSelectionPhase.Unreadable(mapping.userFacing(AuthException.SessionExpired()))
                 }
             } else {
-                loadFromRegistry()
+                loadFromRegistry(preferredId)
             }
         } finally {
             isLoading = false
@@ -123,7 +123,7 @@ class VaultSelectionStore(
     }
 
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun loadFromRegistry() {
+    private suspend fun loadFromRegistry(preferredId: String?) {
         val summaries =
             try {
                 readRegistry()
@@ -141,7 +141,11 @@ class VaultSelectionStore(
             _phase.value = VaultSelectionPhase.Empty
         } else {
             snapshot.prune(keeping = summaries.mapTo(HashSet(summaries.size)) { it.id })
-            val pick = VaultAutoOpen.pick(rows = summaries, last = snapshot.lastVault, local = local)
+            val pick = if (preferredId != null) {
+                summaries.find { it.id == preferredId }
+            } else {
+                VaultAutoOpen.pick(rows = summaries, last = snapshot.lastVault, local = local)
+            }
             if (pick == null) {
                 _phase.value = VaultSelectionPhase.Choosing(summaries)
             } else {

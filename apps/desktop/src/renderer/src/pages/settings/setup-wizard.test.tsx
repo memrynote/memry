@@ -5,6 +5,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { commands } from '../../../../generated/bindings'
 import { SetupWizard } from './setup-wizard'
 
+const vaultMock = vi.hoisted(() => ({ listAccount: vi.fn(), downloadVault: vi.fn() }))
+vi.mock('@/hooks/use-vault', () => ({
+  useVault: () => ({ downloadVault: vaultMock.downloadVault })
+}))
+vi.mock('@/services/vault-service', () => ({
+  vaultService: { listAccount: vaultMock.listAccount }
+}))
+
 const authMock = vi.hoisted(() => ({
   useAuth: vi.fn()
 }))
@@ -393,7 +401,70 @@ describe('SetupWizard', () => {
     expect(auth.setWizardStep).toHaveBeenCalledWith('linking-choice')
   })
 
+  it('creates an empty cloud vault only after the explicit action, without a local vault id', async () => {
+    const user = userEvent.setup()
+    mockAuth({ wizardStep: 'recovery-input' })
+    vi.spyOn(commands, 'cloudResetStatus').mockResolvedValue({ state: 'needsVault' })
+    const create = vi.spyOn(commands, 'createFreshVault').mockResolvedValue('fresh-server-id')
+    const fresh = { vaultUuid: 'fresh-server-id', suggestedPath: '/vaults/new' }
+    vaultMock.listAccount.mockResolvedValue([{ vaultUuid: 'old' }, fresh])
+    vaultMock.downloadVault.mockResolvedValue({ success: true })
+    render(<SetupWizard />)
+    await user.click(screen.getByRole('button', { name: 'setup.startFresh.trigger' }))
+    const button = await screen.findByRole('button', {
+      name: 'phaseF.componentsVaultOnboarding.createNewVault'
+    })
+    expect(create).not.toHaveBeenCalled()
+    await user.click(button)
+    expect(create).toHaveBeenCalledWith()
+    await waitFor(() => expect(vaultMock.downloadVault).toHaveBeenCalledWith(fresh))
+    expect(await screen.findByRole('button', { name: 'setup.startFresh.trigger' })).toBeVisible()
+  })
+
+  it('returns to sign-in after reset without signing out or removing local keys', async () => {
+    const user = userEvent.setup()
+    const auth = mockAuth({ wizardStep: 'recovery-input' })
+    vi.spyOn(commands, 'cloudResetStatus').mockResolvedValue({ state: 'completed' })
+    render(<SetupWizard />)
+    await user.click(screen.getByRole('button', { name: 'setup.startFresh.trigger' }))
+    await user.click(await screen.findByRole('button', { name: 'setup.cloudReset.start' }))
+    expect(auth.resetAuthState).toHaveBeenCalledOnce()
+    expect(auth.logout).not.toHaveBeenCalled()
+  })
+
+  it('schedules only after entering both confirmations and can cancel without signing out', async () => {
+    const user = userEvent.setup()
+    const auth = mockAuth({ wizardStep: 'recovery-input' })
+    vi.spyOn(commands, 'cloudResetStatus').mockResolvedValue({ state: 'none' })
+    vi.spyOn(commands, 'requestCloudResetCode').mockResolvedValue('challenge')
+    const schedule = vi.spyOn(commands, 'scheduleCloudReset').mockResolvedValue({
+      state: 'scheduled',
+      requestId: 'request',
+      deleteAt: Math.floor(Date.now() / 1000) + 86400
+    })
+    const cancel = vi.spyOn(commands, 'cancelCloudReset').mockResolvedValue({ state: 'none' })
+    render(<SetupWizard />)
+    const button = (key: string) => screen.getByRole('button', { name: 'setup.cloudReset.' + key })
+    await user.click(screen.getByRole('button', { name: 'setup.startFresh.trigger' }))
+    await waitFor(() => expect(button('review')).toBeEnabled())
+    await user.click(button('review'))
+    await user.click(button('send'))
+    await user.type(await screen.findByLabelText('setup.cloudReset.codeLabel'), '123456')
+    await user.click(button('next'))
+    expect(button('schedule')).toBeDisabled()
+    expect(schedule).not.toHaveBeenCalled()
+    await user.type(screen.getByLabelText('setup.cloudReset.confirmLabel'), 'RESET')
+    await user.click(button('schedule'))
+    expect(schedule).toHaveBeenCalledWith('challenge', '123456', 'RESET')
+    expect(await screen.findByRole('timer')).toBeVisible()
+    await user.click(button('cancel'))
+    expect(cancel).toHaveBeenCalledWith('request')
+    expect(await screen.findByText('setup.cloudReset.canceled')).toBeVisible()
+    expect(auth.logout).not.toHaveBeenCalled()
+  })
+
   it('offers a start-fresh escape from the recovery step that only signs out after confirmation', async () => {
+    vi.spyOn(commands, 'cloudResetStatus').mockResolvedValue({ state: 'none' })
     // #given
     const user = userEvent.setup()
     const auth = mockAuth({ wizardStep: 'recovery-input' })
@@ -401,6 +472,10 @@ describe('SetupWizard', () => {
 
     // #when — the escape is one subdued link away, never a default action
     await user.click(screen.getByRole('button', { name: 'setup.startFresh.trigger' }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'setup.cloudReset.offline' })).toBeEnabled()
+    )
+    await user.click(screen.getByRole('button', { name: 'setup.cloudReset.offline' }))
 
     // #then — consequences first, nothing destroyed yet
     expect(screen.getByText('setup.startFresh.consequenceKey')).toBeInTheDocument()
@@ -413,6 +488,10 @@ describe('SetupWizard', () => {
 
     // #when / #then — only the explicit confirm signs out
     await user.click(screen.getByRole('button', { name: 'setup.startFresh.trigger' }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'setup.cloudReset.offline' })).toBeEnabled()
+    )
+    await user.click(screen.getByRole('button', { name: 'setup.cloudReset.offline' }))
     await user.click(screen.getByRole('button', { name: 'setup.startFresh.confirm' }))
     expect(auth.logout).toHaveBeenCalledTimes(1)
   })

@@ -1266,6 +1266,16 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_memry_core_checksum_method_authsession_abandon_setup(
     ): Int
+    external fun uniffi_memry_core_checksum_method_authsession_cancel_cloud_reset(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_authsession_cloud_reset_status(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_authsession_create_fresh_vault(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_authsession_request_cloud_reset_code(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_authsession_schedule_cloud_reset(
+    ): Int
     external fun uniffi_memry_core_checksum_method_authsession_restore(
     ): Int
     external fun uniffi_memry_core_checksum_method_authsession_billing_portal_url(
@@ -2240,6 +2250,16 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_authsession_abandon_setup(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
+    external fun uniffi_memry_core_fn_method_authsession_cancel_cloud_reset(`ptr`: Long,`requestId`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_memry_core_fn_method_authsession_cloud_reset_status(`ptr`: Long,
+    ): Long
+    external fun uniffi_memry_core_fn_method_authsession_create_fresh_vault(`ptr`: Long,
+    ): Long
+    external fun uniffi_memry_core_fn_method_authsession_request_cloud_reset_code(`ptr`: Long,
+    ): Long
+    external fun uniffi_memry_core_fn_method_authsession_schedule_cloud_reset(`ptr`: Long,`challengeId`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,`confirmation`: RustBuffer.ByValue,
+    ): Long
     external fun uniffi_memry_core_fn_method_authsession_restore(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_authsession_billing_portal_url(`ptr`: Long,
@@ -3681,6 +3701,21 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_authsession_abandon_setup() and 0xFFFF) != 9884) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_authsession_cancel_cloud_reset() and 0xFFFF) != 48074) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_authsession_cloud_reset_status() and 0xFFFF) != 20877) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_authsession_create_fresh_vault() and 0xFFFF) != 21584) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_authsession_request_cloud_reset_code() and 0xFFFF) != 33895) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_authsession_schedule_cloud_reset() and 0xFFFF) != 25860) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_authsession_restore() and 0xFFFF) != 7035) {
@@ -5903,6 +5938,16 @@ public interface AuthSessionInterface {
      */
     fun `abandonSetup`(): AuthState
 
+    suspend fun `cancelCloudReset`(`requestId`: kotlin.String): CloudResetStatus
+
+    suspend fun `cloudResetStatus`(): CloudResetStatus
+
+    suspend fun `createFreshVault`(): kotlin.String
+
+    suspend fun `requestCloudResetCode`(): CloudResetChallenge
+
+    suspend fun `scheduleCloudReset`(`challengeId`: kotlin.String, `code`: kotlin.String, `confirmation`: kotlin.String): CloudResetStatus
+
     /**
      * Reads the secure store and applies §C.1's restore edge if there is a
      * session to restore.
@@ -6766,6 +6811,115 @@ open class AuthSession: Disposable, AutoCloseable, AuthSessionInterface
     )
     }
 
+
+
+    @Throws(AuthException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `cancelCloudReset`(`requestId`: kotlin.String) : CloudResetStatus {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_authsession_cancel_cloud_reset(
+                uniffiHandle,
+
+        FfiConverterString.lower(`requestId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeCloudResetStatus.lift(it) },
+        // Error FFI converter
+        AuthException.ErrorHandler,
+    )
+    }
+
+
+    @Throws(AuthException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `cloudResetStatus`() : CloudResetStatus {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_authsession_cloud_reset_status(
+                uniffiHandle,
+
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeCloudResetStatus.lift(it) },
+        // Error FFI converter
+        AuthException.ErrorHandler,
+    )
+    }
+
+
+    @Throws(AuthException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `createFreshVault`() : kotlin.String {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_authsession_create_fresh_vault(
+                uniffiHandle,
+
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterString.lift(it) },
+        // Error FFI converter
+        AuthException.ErrorHandler,
+    )
+    }
+
+
+    @Throws(AuthException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `requestCloudResetCode`() : CloudResetChallenge {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_authsession_request_cloud_reset_code(
+                uniffiHandle,
+
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeCloudResetChallenge.lift(it) },
+        // Error FFI converter
+        AuthException.ErrorHandler,
+    )
+    }
+
+
+    @Throws(AuthException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `scheduleCloudReset`(`challengeId`: kotlin.String, `code`: kotlin.String, `confirmation`: kotlin.String) : CloudResetStatus {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_authsession_schedule_cloud_reset(
+                uniffiHandle,
+
+        FfiConverterString.lower(`challengeId`),
+        FfiConverterString.lower(`code`),
+        FfiConverterString.lower(`confirmation`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeCloudResetStatus.lift(it) },
+        // Error FFI converter
+        AuthException.ErrorHandler,
+    )
+    }
 
 
     /**
@@ -30529,6 +30683,44 @@ public object FfiConverterTypeCheckoutToken: FfiConverterRustBuffer<CheckoutToke
 
 
 
+data class CloudResetChallenge (
+    val `challengeId`: kotlin.String
+    ,
+    val `expiresAt`: kotlin.Long
+
+){
+
+
+
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCloudResetChallenge: FfiConverterRustBuffer<CloudResetChallenge> {
+    override fun read(buf: ByteBuffer): CloudResetChallenge {
+        return CloudResetChallenge(
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CloudResetChallenge) = (
+            FfiConverterString.allocationSize(value.`challengeId`) +
+            FfiConverterLong.allocationSize(value.`expiresAt`)
+    )
+
+    override fun write(value: CloudResetChallenge, buf: ByteBuffer) {
+            FfiConverterString.write(value.`challengeId`, buf)
+            FfiConverterLong.write(value.`expiresAt`, buf)
+    }
+}
+
+
+
 /**
  * What `POST /auth/devices` needs that only the shell knows.
  */
@@ -33651,6 +33843,11 @@ data class KeyMaterial (
      * Absent from older servers or unknown wire values read as `None`.
      */
     val `encryptionKeyState`: EncryptionKeyState? = null
+    ,
+    /**
+     * Older servers omit this. Only cancel the reset observed when verifying the key.
+     */
+    val `pendingResetId`: kotlin.String? = null
 
 ){
 
@@ -33670,19 +33867,22 @@ public object FfiConverterTypeKeyMaterial: FfiConverterRustBuffer<KeyMaterial> {
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterOptionalTypeEncryptionKeyState.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
     override fun allocationSize(value: KeyMaterial) = (
             FfiConverterString.allocationSize(value.`kdfSalt`) +
             FfiConverterString.allocationSize(value.`keyVerifier`) +
-            FfiConverterOptionalTypeEncryptionKeyState.allocationSize(value.`encryptionKeyState`)
+            FfiConverterOptionalTypeEncryptionKeyState.allocationSize(value.`encryptionKeyState`) +
+            FfiConverterOptionalString.allocationSize(value.`pendingResetId`)
     )
 
     override fun write(value: KeyMaterial, buf: ByteBuffer) {
             FfiConverterString.write(value.`kdfSalt`, buf)
             FfiConverterString.write(value.`keyVerifier`, buf)
             FfiConverterOptionalTypeEncryptionKeyState.write(value.`encryptionKeyState`, buf)
+            FfiConverterOptionalString.write(value.`pendingResetId`, buf)
     }
 }
 
@@ -42791,6 +42991,125 @@ public object FfiConverterTypeCborError : FfiConverterRustBuffer<CborException> 
     }
 
 }
+
+
+
+sealed class CloudResetStatus {
+
+    object None : CloudResetStatus()
+
+
+    data class Scheduled(
+        val `requestId`: kotlin.String,
+        val `deleteAt`: kotlin.Long) : CloudResetStatus()
+
+    {
+
+
+        companion object
+    }
+
+    object Deleting : CloudResetStatus()
+
+
+    object Completed : CloudResetStatus()
+
+
+    object NeedsVault : CloudResetStatus()
+
+
+
+
+
+
+
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCloudResetStatus : FfiConverterRustBuffer<CloudResetStatus>{
+    override fun read(buf: ByteBuffer): CloudResetStatus {
+        return when(buf.getInt()) {
+            1 -> CloudResetStatus.None
+            2 -> CloudResetStatus.Scheduled(
+                FfiConverterString.read(buf),
+                FfiConverterLong.read(buf),
+                )
+            3 -> CloudResetStatus.Deleting
+            4 -> CloudResetStatus.Completed
+            5 -> CloudResetStatus.NeedsVault
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: CloudResetStatus): ULong = when(value) {
+        is CloudResetStatus.None -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CloudResetStatus.Scheduled -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`requestId`)
+                + FfiConverterLong.allocationSize(value.`deleteAt`)
+            )
+        }
+        is CloudResetStatus.Deleting -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CloudResetStatus.Completed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CloudResetStatus.NeedsVault -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: CloudResetStatus, buf: ByteBuffer) {
+        when(value) {
+            is CloudResetStatus.None -> {
+                buf.putInt(1)
+                Unit
+            }
+            is CloudResetStatus.Scheduled -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`requestId`, buf)
+                FfiConverterLong.write(value.`deleteAt`, buf)
+                Unit
+            }
+            is CloudResetStatus.Deleting -> {
+                buf.putInt(3)
+                Unit
+            }
+            is CloudResetStatus.Completed -> {
+                buf.putInt(4)
+                Unit
+            }
+            is CloudResetStatus.NeedsVault -> {
+                buf.putInt(5)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
 
 
 

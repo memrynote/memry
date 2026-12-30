@@ -33,6 +33,7 @@ struct AuthRootView: View {
     /// The user asked to sign in from a screen that has something behind it.
     @State private var wantsSignIn = false
     @State private var reconnecting = false
+    @State private var showCloudReset = false
     /// This install has been signed in. Signed out again with no local vault,
     /// it opens on sign-in, not on the choice that starts a local vault: a
     /// returning user who took that choice ended up with a vault their plan
@@ -55,6 +56,27 @@ struct AuthRootView: View {
                         .interactiveDismissDisabled(model.isWorking)
                 }
                 .environment(\.encryptionGate, gate)
+                .task(id: vaultsAllowSync) {
+                    guard vaultsAllowSync == true, let session = startup.session else {
+                        showCloudReset = false
+                        return
+                    }
+                    do {
+                        let status = try await session.cloudResetStatus()
+                        guard !Task.isCancelled else { return }
+                        if case .none = status { return }
+                        showCloudReset = true
+                    } catch {
+                        Log.auth.notice("cloud reset status unavailable")
+                    }
+                }
+                .sheet(isPresented: $showCloudReset) {
+                    if let session = startup.session {
+                        CloudResetView(session: session, onLink: nil) {
+                            vaults = startup.vaultModel(for: model.state)
+                        }
+                    }
+                }
                 .onChange(of: model.rootState, initial: true) { _, state in
                     route(for: state)
                 }
@@ -119,6 +141,7 @@ struct AuthRootView: View {
         } else if let unlock {
             UnlockRouteView(
                 phrase: unlock,
+                session: startup.session,
                 link: link,
                 onDismiss: gate?.state == .unlockNeeded ? { gate?.dismissSetupForSession() } : nil
             )

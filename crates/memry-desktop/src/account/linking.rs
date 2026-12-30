@@ -321,10 +321,24 @@ impl AccountService {
         let master = pending.key.take().ok_or(AccountError::Derive)?;
         let provider_auth = received_provider_auth(pending.link.take_provider_auth());
         let ids: Vec<String> = vaults.iter().map(|v| v.summary.id.clone()).collect();
-        let open = session.current().map(|open| open.vault);
+        let open = session.current();
         // Before the choice: a wrong key must not provision, bind or open a vault.
         let checked = self.check_linked_key(&master).await;
-        let outcome = if checked.is_ok() && open.is_some() && ids.len() >= 2 {
+        // A single remote vault is not consent to upload an existing local folder.
+        let needs_folder = if let Some(current) =
+            open.as_ref().filter(|_| ids.len() == 1 && checked.is_ok())
+        {
+            let path = current.path.clone();
+            let vault = current.vault.clone();
+            tokio::task::spawn_blocking(move || {
+                vault.has_local_rows().unwrap_or(true) || super::binding::folder_has_files(&path)
+            })
+            .await
+            .unwrap_or(true)
+        } else {
+            false
+        };
+        let outcome = if checked.is_ok() && open.is_some() && (ids.len() >= 2 || needs_folder) {
             // The approver's sealed names, opened with the checked key (§3.10).
             let unreadable = transfer::open_names(&mut vaults, &master);
             if !unreadable.is_empty() {
@@ -347,13 +361,15 @@ impl AccountService {
             tracing::info!(
                 scope = "DeviceLinking",
                 count = vaults.len(),
-                "several account vaults: waiting for the user's choice"
+                "waiting for the user's vault choice"
             );
             LinkPoll::Linked {
                 vaults: Some(vaults),
             }
         } else {
-            let adopt = open.zip(ids.into_iter().next());
+            let adopt = open
+                .map(|current| current.vault)
+                .zip(ids.into_iter().next());
             let service = self.clone();
             tokio::spawn(async move {
                 let outcome = match checked {
@@ -467,7 +483,10 @@ impl AccountService {
     ) -> Result<String, AccountError> {
         let result = async {
             let _key_op = self.key_op.lock().await;
-            let verifier = self.check_linked_key(&master).await?;
+            let (verifier, pending_reset_id) = self.check_linked_key(&master).await?;
+            if let Some(request_id) = pending_reset_id {
+                self.session.cancel_cloud_reset(request_id).await?;
+            }
             if let Some((vault, server_id)) = adopt {
                 bind(vault, server_id).await;
             }
@@ -514,7 +533,10 @@ impl AccountService {
     /// The linked key against the account's verifier (`/auth/key-verifier` when already
     /// registered, `/auth/recovery-info` during setup); returns the key's verifier. Electron
     /// trusts the SAS alone, which proves the channel, not the key.
-    async fn check_linked_key(&self, master: &[u8]) -> Result<String, AccountError> {
+    async fn check_linked_key(
+        &self,
+        master: &[u8],
+    ) -> Result<(String, Option<String>), AccountError> {
         let material = if self.is_registered_session() {
             self.session.key_material().await?
         } else {
@@ -525,7 +547,7 @@ impl AccountService {
         if !keys::account_key_verifier_matches(&verifier, &material.key_verifier) {
             return Err(AccountError::LinkedKeyMismatch);
         }
-        Ok(verifier)
+        Ok((verifier, material.pending_reset_id))
     }
 }
 
