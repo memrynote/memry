@@ -17,6 +17,12 @@ export const inboxGuideMeta = {
       'Record a voice memo in the MemryNote desktop Inbox, then open the saved recording and play it back.',
     path: '/features/record-a-voice-memo'
   },
+  transcribeVoiceMemosOnYourDevice: {
+    title: 'Transcribe voice memos on your device — memrynote desktop guide',
+    description:
+      'Import an existing WAV with Quick Capture, transcribe it with local Whisper, and find the transcript beside the audio in your desktop Inbox.',
+    path: '/features/transcribe-voice-memos-on-your-device'
+  },
   clipAWebPageFromYourBrowser: {
     title: 'Clip a web page from your browser — memrynote desktop guide',
     description:
