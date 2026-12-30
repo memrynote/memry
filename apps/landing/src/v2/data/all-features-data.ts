@@ -1,4 +1,8 @@
-import { IMPORT_FROM_BEAR_GUIDE, IMPORTERS_FEATURE } from './import-guides'
+import {
+  IMPORT_FROM_APPLE_NOTES_GUIDE,
+  IMPORT_FROM_BEAR_GUIDE,
+  IMPORTERS_FEATURE
+} from './import-guides'
 import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { IMPORT_FROM_EVERNOTE_GUIDE } from './evernote-import-guide'
@@ -447,6 +451,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // I
+  IMPORT_FROM_APPLE_NOTES_GUIDE,
   IMPORT_FROM_BEAR_GUIDE,
   IMPORT_FROM_EVERNOTE_GUIDE,
   GOOGLE_KEEP_IMPORT_GUIDE,
