@@ -17,6 +17,7 @@ import { calendarGuideMeta } from './calendar-guide-meta'
 import { canvasGuideMeta } from './canvas-guide-meta'
 import { searchGuideMeta } from './search-guide-meta'
 import { encryptedSyncPageMeta } from './encrypted-sync-page-meta'
+import { workspaceGuideMeta } from './workspace-guide-meta'
 
 export const BASE_URL = 'https://memrynote.com'
 export const SITE_NAME = 'memrynote'
@@ -118,12 +119,6 @@ export const PAGE_META: Record<string, PageMeta> = {
     path: '/features/create-a-canvas'
   },
   ...canvasGuideMeta,
-  createAndEditTable: {
-    title: 'Create and edit a table — memrynote desktop guide',
-    description:
-      'Insert a table with /table in a desktop note, label the first row, then add rows and columns from the cell border menu.',
-    path: '/features/create-and-edit-a-table'
-  },
   callouts: {
     title: 'Highlight important text with callouts — memrynote desktop guide',
     description:
@@ -219,6 +214,7 @@ export const PAGE_META: Record<string, PageMeta> = {
   },
   ...taskGuideMeta,
   ...calendarGuideMeta,
+  ...workspaceGuideMeta,
   ...aiGuideMeta,
   webClipper: {
     title: 'Web Clipper for Chrome & Firefox — Save Pages to memrynote',
