@@ -301,6 +301,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   {
+    path: '/features/import-from-markdown',
+    Component: lazyPage(() => import('@/pages/ImportFromMarkdown'), 'ImportFromMarkdownPage')
+  },
+  {
     path: '/features/import-from-onenote',
     Component: lazyPage(() => import('@/pages/ImportFromOneNote'), 'ImportFromOneNotePage')
   },
