@@ -247,7 +247,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     title: 'Command line (CLI)',
     description:
       'Script your vault from the terminal: create notes, add tasks, log journal entries and search.',
-    pillar: 'workspace'
+    pillar: 'workspace',
+    guide: '/features/use-memrynote-from-the-command-line'
   },
   {
     id: 'command-palette',

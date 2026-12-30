@@ -11,6 +11,7 @@ import { keyboardShortcutsGuideRoute } from '@/lib/keyboard-shortcuts-guide-rout
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
 import { voiceMemoGuideRoutes } from '@/lib/voice-memo-guide-routes'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
+import { noteFileGuideRoutes } from '@/lib/note-file-guide-routes'
 import { searchGuideRoutes } from '@/lib/search-guide-routes'
 import { agentFeatureRoutes } from '@/lib/agent-feature-routes'
 import { workspaceGuideRoutes } from '@/lib/workspace-guide-routes'
@@ -238,42 +239,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/lock-a-note-against-edits',
     Component: lazyPage(() => import('@/pages/LockANoteAgainstEdits'), 'LockANoteAgainstEditsPage')
   },
-  {
-    path: '/features/restore-an-earlier-version-of-a-note',
-    Component: lazyPage(
-      () => import('@/pages/RestoreAnEarlierVersionOfANote'),
-      'RestoreAnEarlierVersionOfANotePage'
-    )
-  },
-  {
-    path: '/features/export-a-note-as-markdown-with-the-cli',
-    Component: lazyPage(
-      () => import('@/pages/ExportANoteAsMarkdownWithTheCli'),
-      'ExportANoteAsMarkdownWithTheCliPage'
-    )
-  },
-  {
-    path: '/features/export-a-note-to-pdf',
-    Component: lazyPage(() => import('@/pages/ExportANoteToPdf'), 'ExportANoteToPdfPage')
-  },
-  {
-    path: '/features/organize-notes-in-nested-folders',
-    Component: lazyPage(
-      () => import('@/pages/OrganizeNotesInNestedFolders'),
-      'OrganizeNotesInNestedFoldersPage'
-    )
-  },
-  {
-    path: '/features/link-two-notes',
-    Component: lazyPage(() => import('@/pages/LinkTwoNotes'), 'LinkTwoNotesPage')
-  },
-  {
-    path: '/features/link-to-a-specific-heading',
-    Component: lazyPage(
-      () => import('@/pages/LinkToASpecificHeading'),
-      'LinkToASpecificHeadingPage'
-    )
-  },
+  ...noteFileGuideRoutes,
   {
     path: '/features/give-a-note-an-alias',
     Component: lazyPage(() => import('@/pages/GiveANoteAnAlias'), 'GiveANoteAnAliasPage')
