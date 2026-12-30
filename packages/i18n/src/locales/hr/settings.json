@@ -1433,7 +1433,6 @@
       "languageDefault": "Zadano",
       "languageError": "Ažuriranje jezika transkripcije nije uspjelo",
       "status": {
-        "ready": "Spremno",
         "downloading": "Preuzimanje",
         "downloaded": "Preuzeto",
         "notDownloaded": "Nije preuzeto"

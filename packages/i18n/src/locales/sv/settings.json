@@ -1433,7 +1433,6 @@
       "languageDefault": "Standard",
       "languageError": "Det gick inte att uppdatera transkriberingsspråket",
       "status": {
-        "ready": "Klar",
         "downloading": "Laddar ner",
         "downloaded": "Nedladdad",
         "notDownloaded": "Inte nedladdad"

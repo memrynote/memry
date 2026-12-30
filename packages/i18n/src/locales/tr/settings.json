@@ -1433,7 +1433,6 @@
       "languageDefault": "Varsayılan",
       "languageError": "Transkripsiyon dili güncellenemedi",
       "status": {
-        "ready": "Hazır",
         "downloading": "İndiriliyor",
         "downloaded": "İndirildi",
         "notDownloaded": "İndirilmedi"

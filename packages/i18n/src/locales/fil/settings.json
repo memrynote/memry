@@ -1433,7 +1433,6 @@
       "languageDefault": "Default",
       "languageError": "Hindi na-update ang wika ng transcription",
       "status": {
-        "ready": "Handa na",
         "downloading": "Nagda-download",
         "downloaded": "Na-download",
         "notDownloaded": "Hindi pa na-download"

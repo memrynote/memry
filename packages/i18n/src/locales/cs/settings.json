@@ -1433,7 +1433,6 @@
       "languageDefault": "Výchozí",
       "languageError": "Nepodařilo se změnit jazyk přepisu",
       "status": {
-        "ready": "Připraveno",
         "downloading": "Stahování",
         "downloaded": "Staženo",
         "notDownloaded": "Nestaženo"

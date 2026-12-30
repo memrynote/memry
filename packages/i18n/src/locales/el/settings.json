@@ -1433,7 +1433,6 @@
       "languageDefault": "Προεπιλογή",
       "languageError": "Αποτυχία ενημέρωσης γλώσσας μεταγραφής",
       "status": {
-        "ready": "Έτοιμο",
         "downloading": "Λήψη",
         "downloaded": "Έγινε λήψη",
         "notDownloaded": "Δεν έχει γίνει λήψη"

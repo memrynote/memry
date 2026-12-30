@@ -1433,7 +1433,6 @@
       "languageDefault": "Oletus",
       "languageError": "Litterointikielen päivitys epäonnistui",
       "status": {
-        "ready": "Valmis",
         "downloading": "Ladataan",
         "downloaded": "Ladattu",
         "notDownloaded": "Ei ladattu"

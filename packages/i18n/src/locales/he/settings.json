@@ -1433,7 +1433,6 @@
       "languageDefault": "ברירת מחדל",
       "languageError": "עדכון שפת התמלול נכשל",
       "status": {
-        "ready": "מוכן",
         "downloading": "מוריד",
         "downloaded": "הורד",
         "notDownloaded": "לא הורד"

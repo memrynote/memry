@@ -1433,7 +1433,6 @@
       "languageDefault": "預設",
       "languageError": "無法更新轉寫語言",
       "status": {
-        "ready": "準備就緒",
         "downloading": "下載中",
         "downloaded": "已下載",
         "notDownloaded": "未下載"

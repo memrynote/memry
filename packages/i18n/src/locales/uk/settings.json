@@ -1433,7 +1433,6 @@
       "languageDefault": "За замовчуванням",
       "languageError": "Не вдалося оновити мову розшифрування",
       "status": {
-        "ready": "Готово",
         "downloading": "Завантаження",
         "downloaded": "Завантажено",
         "notDownloaded": "Не завантажено"

@@ -1433,7 +1433,6 @@
       "languageDefault": "افتراضي",
       "languageError": "تعذّر تحديث لغة النسخ",
       "status": {
-        "ready": "جاهز",
         "downloading": "جارٍ التنزيل",
         "downloaded": "تم التنزيل",
         "notDownloaded": "لم يُنزَّل"

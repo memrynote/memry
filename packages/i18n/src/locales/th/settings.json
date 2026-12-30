@@ -1433,7 +1433,6 @@
       "languageDefault": "ค่าเริ่มต้น",
       "languageError": "อัปเดตภาษาการถอดเสียงไม่สำเร็จ",
       "status": {
-        "ready": "พร้อม",
         "downloading": "กำลังดาวน์โหลด",
         "downloaded": "ดาวน์โหลดแล้ว",
         "notDownloaded": "ยังไม่ได้ดาวน์โหลด"

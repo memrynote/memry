@@ -1433,7 +1433,6 @@
       "languageDefault": "Standard",
       "languageError": "Kunne ikke oppdatere transkripsjonsspråk",
       "status": {
-        "ready": "Klar",
         "downloading": "Laster ned",
         "downloaded": "Lastet ned",
         "notDownloaded": "Ikke lastet ned"

@@ -1433,7 +1433,6 @@
       "languageDefault": "Alapértelmezett",
       "languageError": "Nem sikerült frissíteni az átírás nyelvét",
       "status": {
-        "ready": "Kész",
         "downloading": "Letöltés",
         "downloaded": "Letöltve",
         "notDownloaded": "Nincs letöltve"

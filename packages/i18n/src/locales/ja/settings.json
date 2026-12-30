@@ -1433,7 +1433,6 @@
       "languageDefault": "デフォルト",
       "languageError": "文字起こしの言語を更新できませんでした",
       "status": {
-        "ready": "準備完了",
         "downloading": "ダウンロード中",
         "downloaded": "ダウンロード済み",
         "notDownloaded": "ダウンロードされていません"

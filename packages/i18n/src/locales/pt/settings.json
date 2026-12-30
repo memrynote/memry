@@ -1433,7 +1433,6 @@
       "languageDefault": "Padrão",
       "languageError": "Falha ao atualizar o idioma da transcrição",
       "status": {
-        "ready": "Pronto",
         "downloading": "Baixando",
         "downloaded": "Baixado",
         "notDownloaded": "Não baixado"

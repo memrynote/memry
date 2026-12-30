@@ -1433,7 +1433,6 @@
       "languageDefault": "기본값",
       "languageError": "전사 언어를 업데이트하지 못했습니다",
       "status": {
-        "ready": "준비됨",
         "downloading": "다운로드 중",
         "downloaded": "다운로드됨",
         "notDownloaded": "다운로드되지 않음"

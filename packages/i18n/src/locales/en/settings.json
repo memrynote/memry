@@ -1433,7 +1433,6 @@
       "languageDefault": "Default",
       "languageError": "Failed to update transcription language",
       "status": {
-        "ready": "Ready",
         "downloading": "Downloading",
         "downloaded": "Downloaded",
         "notDownloaded": "Not downloaded"

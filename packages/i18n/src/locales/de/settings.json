@@ -1433,7 +1433,6 @@
       "languageDefault": "Standard",
       "languageError": "Transkriptionssprache konnte nicht aktualisiert werden",
       "status": {
-        "ready": "Bereit",
         "downloading": "Wird heruntergeladen",
         "downloaded": "Heruntergeladen",
         "notDownloaded": "Nicht heruntergeladen"

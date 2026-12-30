@@ -1433,7 +1433,6 @@
       "languageDefault": "Predvolený",
       "languageError": "Jazyk prepisu sa nepodarilo zmeniť",
       "status": {
-        "ready": "Pripravené",
         "downloading": "Sťahuje sa",
         "downloaded": "Stiahnuté",
         "notDownloaded": "Nestiahnuté"

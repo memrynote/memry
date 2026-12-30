@@ -1433,7 +1433,6 @@
       "languageDefault": "Predeterminado",
       "languageError": "No se pudo actualizar el idioma de transcripción",
       "status": {
-        "ready": "Listo",
         "downloading": "Descargando",
         "downloaded": "Descargado",
         "notDownloaded": "No descargado"

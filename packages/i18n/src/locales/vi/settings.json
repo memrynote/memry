@@ -1433,7 +1433,6 @@
       "languageDefault": "Mặc định",
       "languageError": "Không thể cập nhật ngôn ngữ chép lời",
       "status": {
-        "ready": "Sẵn sàng",
         "downloading": "Đang tải xuống",
         "downloaded": "Đã tải xuống",
         "notDownloaded": "Chưa tải xuống"

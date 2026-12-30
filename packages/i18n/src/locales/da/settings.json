@@ -1433,7 +1433,6 @@
       "languageDefault": "Standard",
       "languageError": "Kunne ikke opdatere transskriptionssprog",
       "status": {
-        "ready": "Klar",
         "downloading": "Henter",
         "downloaded": "Hentet",
         "notDownloaded": "Ikke hentet"

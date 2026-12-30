@@ -1433,7 +1433,6 @@
       "languageDefault": "Standaard",
       "languageError": "Transcriptietaal bijwerken mislukt",
       "status": {
-        "ready": "Klaar",
         "downloading": "Downloaden",
         "downloaded": "Gedownload",
         "notDownloaded": "Niet gedownload"

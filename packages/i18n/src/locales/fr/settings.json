@@ -1433,7 +1433,6 @@
       "languageDefault": "Par défaut",
       "languageError": "Impossible de mettre à jour la langue de transcription",
       "status": {
-        "ready": "Prêt",
         "downloading": "Téléchargement",
         "downloaded": "Téléchargé",
         "notDownloaded": "Non téléchargé"

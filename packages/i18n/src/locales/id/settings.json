@@ -1433,7 +1433,6 @@
       "languageDefault": "Default",
       "languageError": "Gagal memperbarui bahasa transkripsi",
       "status": {
-        "ready": "Siap",
         "downloading": "Mengunduh",
         "downloaded": "Diunduh",
         "notDownloaded": "Belum diunduh"

@@ -1433,7 +1433,6 @@
       "languageDefault": "Lalai",
       "languageError": "Gagal mengemas kini bahasa transkripsi",
       "status": {
-        "ready": "Sedia",
         "downloading": "Memuat turun",
         "downloaded": "Dimuat turun",
         "notDownloaded": "Tidak dimuat turun"

@@ -1433,7 +1433,6 @@
       "languageDefault": "По умолчанию",
       "languageError": "Не удалось обновить язык расшифровки",
       "status": {
-        "ready": "Готово",
         "downloading": "Скачивание",
         "downloaded": "Скачано",
         "notDownloaded": "Не скачано"

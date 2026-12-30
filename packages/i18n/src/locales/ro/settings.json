@@ -1433,7 +1433,6 @@
       "languageDefault": "Implicit",
       "languageError": "Nu s-a putut actualiza limba transcrierii",
       "status": {
-        "ready": "Gata",
         "downloading": "Se descarcă",
         "downloaded": "Descărcat",
         "notDownloaded": "Nu a fost descărcat"

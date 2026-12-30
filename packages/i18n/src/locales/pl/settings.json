@@ -1433,7 +1433,6 @@
       "languageDefault": "Domyślny",
       "languageError": "Nie udało się zmienić języka transkrypcji",
       "status": {
-        "ready": "Gotowy",
         "downloading": "Pobieranie",
         "downloaded": "Pobrano",
         "notDownloaded": "Nie pobrano"
