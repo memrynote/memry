@@ -1,5 +1,3 @@
-import './recovery-phrase-illustration.css'
-
 const positions = Array.from({ length: 24 }, (_, index) => index + 1)
 
 export function RecoveryPhraseIllustration({ scene }: { scene: 'phrase' | 'note' }) {
