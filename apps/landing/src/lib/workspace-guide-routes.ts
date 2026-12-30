@@ -2,6 +2,13 @@ import { lazyPage } from './lazy-page'
 
 export const workspaceGuideRoutes = [
   {
+    path: '/features/turn-optional-features-on-or-off',
+    Component: lazyPage(
+      () => import('@/pages/TurnOptionalFeaturesOnOrOff'),
+      'TurnOptionalFeaturesOnOrOffPage'
+    )
+  },
+  {
     path: '/features/customize-your-home-dashboard',
     Component: lazyPage(
       () => import('@/pages/CustomizeYourHomeDashboard'),
