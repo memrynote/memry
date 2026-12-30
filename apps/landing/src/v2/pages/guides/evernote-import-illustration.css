@@ -1,0 +1,164 @@
+.evernote-import-illustration {
+  --enex-paper: #fffefa;
+  --enex-inset: #f3efe7;
+  --enex-rule: #d6cfc2;
+  --enex-ink: #262522;
+  --enex-quiet: #57544e;
+  --enex-accent: #843d29;
+  --enex-wash: #f5e7dc;
+  --enex-sketch: #dcecf1;
+  --enex-sketch-ink: #143947;
+  margin-block: 1.5rem;
+  color: var(--enex-ink);
+  font:
+    0.875rem/1.45 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+
+html[data-v2-theme='dark'] .evernote-import-illustration {
+  --enex-paper: #2b2927;
+  --enex-inset: #35312d;
+  --enex-rule: #554c43;
+  --enex-ink: #f5efe4;
+  --enex-quiet: #cec3b5;
+  --enex-accent: #ffc1a6;
+  --enex-wash: #4a3027;
+  --enex-sketch: #263e46;
+  --enex-sketch-ink: #dcecf1;
+}
+
+.evernote-import-illustration figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.7rem;
+  margin-block-end: 0.5rem;
+  color: var(--v2-ink);
+}
+
+.evernote-import-illustration figcaption strong,
+.evernote-import-tag {
+  display: inline-block;
+  padding: 0.18rem 0.48rem;
+  border-radius: 0.3rem;
+  background: var(--enex-wash);
+  color: var(--enex-accent);
+  font-size: 0.75rem;
+}
+
+.evernote-import-window {
+  overflow: hidden;
+  border: 1px solid var(--enex-rule);
+  border-radius: 0.75rem;
+  background: var(--enex-paper);
+}
+
+.evernote-import-bar {
+  padding: 0.55rem 1rem;
+  border-block-end: 1px solid var(--enex-rule);
+  background: var(--enex-inset);
+  color: var(--enex-quiet);
+  font-size: 0.8rem;
+}
+
+.evernote-import-panel {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  min-inline-size: 0;
+  padding: clamp(0.9rem, 3vw, 1.35rem);
+}
+
+.evernote-import-title {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.evernote-import-actions,
+.evernote-import-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.75rem;
+  align-items: center;
+  margin-block-start: 0.35rem;
+}
+
+.evernote-import-footer {
+  justify-content: flex-end;
+  justify-self: stretch;
+  border-block-start: 1px solid var(--enex-rule);
+  padding-block-start: 0.75rem;
+}
+
+.evernote-import-control {
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--enex-rule);
+  border-radius: 0.38rem;
+  font-weight: 600;
+}
+
+.evernote-import-primary {
+  border-color: var(--enex-ink);
+  background: var(--enex-ink);
+  color: var(--enex-paper);
+}
+
+.evernote-import-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 10rem) minmax(0, 1fr);
+}
+
+.evernote-import-tree {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  padding: 0.75rem;
+  border-inline-end: 1px solid var(--enex-rule);
+  background: var(--enex-inset);
+  font-size: 0.8rem;
+}
+
+.evernote-import-tree > * {
+  padding: 0.2rem 0.4rem;
+}
+
+.evernote-import-tree strong {
+  border-radius: 0.35rem;
+  background: var(--enex-wash);
+  color: var(--enex-accent);
+}
+
+.evernote-import-attachment {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  justify-self: stretch;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.45rem;
+  background: var(--enex-sketch);
+  color: var(--enex-sketch-ink);
+}
+
+.evernote-import-attachment svg {
+  flex: none;
+  inline-size: clamp(2.6rem, 6vw, 4.25rem);
+}
+
+.evernote-import-attachment code {
+  display: block;
+  font-size: 0.78rem;
+}
+
+@media (max-width: 580px) {
+  .evernote-import-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .evernote-import-tree {
+    display: flex;
+    flex-wrap: wrap;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--enex-rule);
+  }
+}
