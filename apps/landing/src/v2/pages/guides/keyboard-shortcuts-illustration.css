@@ -1,0 +1,193 @@
+.shortcut-illustration {
+  --shortcut-paper: #fff;
+  --shortcut-side: #f7f6f3;
+  --shortcut-ink: #37352f;
+  --shortcut-muted: #5e5950;
+  --shortcut-rule: #ded9d0;
+  --shortcut-accent: #8a3915;
+  --shortcut-tint: #ffefe4;
+  margin-block: 1.5rem;
+  color: var(--shortcut-ink);
+  font:
+    0.875rem/1.4 system-ui,
+    sans-serif;
+
+  figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.35rem 0.7rem;
+    margin-block-end: 0.5rem;
+    color: var(--v2-ink);
+  }
+
+  figcaption strong {
+    padding: 0.18rem 0.48rem;
+    border-radius: 0.3rem;
+    background: var(--shortcut-tint);
+    color: var(--shortcut-accent);
+    font-size: 0.75rem;
+  }
+
+  .shortcut-window {
+    overflow: hidden;
+    border: 1px solid var(--shortcut-rule);
+    border-radius: 0.75rem;
+    background: var(--shortcut-paper);
+  }
+
+  .shortcut-rail {
+    display: none;
+  }
+
+  .shortcut-content {
+    min-inline-size: 0;
+    padding: clamp(0.75rem, 2vw, 1.125rem);
+  }
+
+  .shortcut-title {
+    font-size: 1.125rem;
+  }
+
+  .shortcut-muted,
+  .shortcut-group,
+  .shortcut-reset {
+    color: var(--shortcut-muted);
+    font-size: 0.75rem;
+  }
+
+  .shortcut-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-block: 0.9rem;
+    font-size: 0.75rem;
+  }
+
+  .shortcut-search,
+  .shortcut-binding {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .shortcut-search {
+    padding: 0.32rem 0.48rem;
+    border: 1px solid var(--shortcut-rule);
+    border-radius: 0.35rem;
+  }
+
+  .shortcut-categories {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.15rem;
+    border-radius: 0.35rem;
+    background: var(--shortcut-side);
+    color: var(--shortcut-muted);
+  }
+
+  .shortcut-categories > * {
+    padding: 0.16rem 0.35rem;
+  }
+
+  .shortcut-categories strong {
+    border-radius: 0.25rem;
+    background: var(--shortcut-paper);
+    color: var(--shortcut-ink);
+  }
+
+  .shortcut-group {
+    padding-block-end: 0.35rem;
+    font-weight: 600;
+  }
+
+  .shortcut-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 0.875rem;
+    align-items: center;
+    gap: 0.4rem;
+    min-block-size: 3.625rem;
+    padding: 0.5rem;
+    border-inline-start: 2px solid transparent;
+    background: var(--shortcut-side);
+  }
+
+  .shortcut-row[data-recording] {
+    border-inline-start-color: var(--shortcut-accent);
+    background: var(--shortcut-tint);
+  }
+
+  .shortcut-binding {
+    flex-wrap: wrap;
+    font-size: 0.75rem;
+  }
+
+  .shortcut-binding kbd {
+    padding: 0.12rem 0.5rem;
+    border-radius: 1rem;
+    background: var(--shortcut-paper);
+    color: var(--shortcut-ink);
+    font-size: 0.875rem;
+  }
+
+  svg {
+    flex: none;
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
+    color: var(--shortcut-muted);
+  }
+
+  .shortcut-reset {
+    margin-block-start: 0.5rem;
+    text-align: end;
+  }
+
+  @media (min-width: 680px) {
+    .shortcut-workspace {
+      display: grid;
+      grid-template-columns: minmax(7.5rem, 23%) minmax(0, 1fr);
+    }
+
+    .shortcut-rail {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      padding: 0.85rem 0.65rem;
+      border-inline-end: 1px solid var(--shortcut-rule);
+      background: var(--shortcut-side);
+      color: var(--shortcut-muted);
+      font-size: 0.8125rem;
+    }
+
+    .shortcut-rail > * {
+      padding: 0.17rem 0.35rem;
+    }
+
+    .shortcut-rail-title {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      margin-block-end: 0.35rem;
+      color: var(--shortcut-ink);
+    }
+
+    .shortcut-rail strong:last-child {
+      border-radius: 0.35rem;
+      background: var(--shortcut-paper);
+      color: var(--shortcut-ink);
+    }
+  }
+}
+
+html[data-v2-theme='dark'] .shortcut-illustration {
+  --shortcut-paper: #20201e;
+  --shortcut-side: #2c2926;
+  --shortcut-ink: #f1ede6;
+  --shortcut-muted: #ccc2b7;
+  --shortcut-rule: #554b42;
+  --shortcut-accent: #ffc396;
+  --shortcut-tint: #493225;
+}
