@@ -136,6 +136,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/CreateNote'), 'CreateNotePage')
   },
   {
+    path: '/features/import-from-notion',
+    Component: lazyPage(() => import('@/pages/ImportFromNotion'), 'ImportFromNotionPage')
+  },
+  {
     path: '/features/create-a-note-template',
     Component: lazyPage(() => import('@/pages/CreateANoteTemplate'), 'CreateANoteTemplatePage')
   },
