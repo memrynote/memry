@@ -1,0 +1,190 @@
+.apple-notes-illustration {
+  --apple-paper: #fff;
+  --apple-panel: #f7f6f3;
+  --apple-ink: #37352f;
+  --apple-soft: #57534b;
+  --apple-line: #dedbd3;
+  --apple-edge: #837b6e;
+  --apple-pick: #fbe8d9;
+  --apple-accent: #7d3616;
+  margin-block: 1.5rem;
+  color: var(--apple-ink);
+  font:
+    0.875rem/1.45 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+
+html[data-v2-theme='dark'] .apple-notes-illustration {
+  --apple-paper: #20201e;
+  --apple-panel: #292724;
+  --apple-ink: #f1ede6;
+  --apple-soft: #cbc4b8;
+  --apple-line: #514b43;
+  --apple-edge: #a6988b;
+  --apple-pick: #493225;
+  --apple-accent: #ffc396;
+}
+
+.apple-notes-illustration figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.65rem;
+  margin-block-end: 0.5rem;
+  color: var(--v2-ink);
+}
+
+.apple-notes-illustration figcaption strong {
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.3rem;
+  background: var(--apple-pick);
+  color: var(--apple-accent);
+  font-size: 0.75rem;
+}
+
+.apple-notes-illustration-window {
+  overflow: hidden;
+  border: 1px solid var(--apple-line);
+  border-radius: 0.75rem;
+  background: var(--apple-panel);
+}
+
+.apple-notes-illustration-chrome {
+  padding: 0.55rem 0.75rem;
+  border-block-end: 1px solid var(--apple-line);
+  color: var(--apple-soft);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.apple-notes-illustration-dialog {
+  display: grid;
+  gap: 0.65rem;
+  max-inline-size: 29rem;
+  margin: clamp(0.55rem, 2.5vw, 1.25rem) auto;
+  padding: 0.85rem;
+  border: 1px solid var(--apple-line);
+  border-radius: 0.55rem;
+  background: var(--apple-paper);
+}
+
+.apple-notes-illustration-title {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 1.1rem;
+}
+
+.apple-notes-illustration-title svg {
+  flex: none;
+  color: var(--apple-soft);
+}
+
+.apple-notes-illustration-dialog p,
+.apple-notes-illustration-bar,
+.apple-notes-illustration-actions {
+  color: var(--apple-soft);
+  font-size: 0.8rem;
+}
+
+.apple-notes-illustration-bar,
+.apple-notes-illustration-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.65rem;
+}
+
+.apple-notes-illustration-count {
+  justify-content: space-between;
+}
+
+.apple-notes-illustration-control {
+  padding: 0.27rem 0.48rem;
+  border: 1px solid var(--apple-edge);
+  border-radius: 0.3rem;
+  color: var(--apple-ink);
+  font-weight: 650;
+}
+
+.apple-notes-illustration-tree {
+  padding: 0.3rem;
+  border: 1px solid var(--apple-line);
+  border-radius: 0.38rem;
+}
+
+.apple-notes-illustration-tree > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.45rem;
+  border-radius: 0.25rem;
+}
+
+.apple-notes-illustration-tree b {
+  display: grid;
+  place-items: center;
+  inline-size: 1em;
+  block-size: 1em;
+  border: 1px solid var(--apple-edge);
+  border-radius: 0.18rem;
+  color: var(--apple-accent);
+  line-height: 1;
+}
+
+.apple-notes-illustration-tree small {
+  color: var(--apple-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.apple-notes-illustration-tree .apple-notes-illustration-picked {
+  margin-inline-start: 1.15rem;
+  background: var(--apple-pick);
+}
+
+.apple-notes-illustration-actions {
+  justify-content: flex-end;
+}
+
+.apple-notes-illustration-actions .apple-notes-illustration-control {
+  background: var(--apple-pick);
+  color: var(--apple-accent);
+}
+
+.apple-notes-illustration-note {
+  display: grid;
+  gap: 0.75rem;
+  padding: clamp(0.85rem, 4vw, 2rem);
+  background: var(--apple-paper);
+}
+
+.apple-notes-illustration-note > strong {
+  font-size: clamp(1.4rem, 3.5vw, 2rem);
+  line-height: 1.15;
+}
+
+.apple-notes-illustration-note table {
+  inline-size: 100%;
+  max-inline-size: 24rem;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.apple-notes-illustration-note :is(th, td) {
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--apple-line);
+  text-align: start;
+}
+
+.apple-notes-illustration-note th {
+  background: var(--apple-panel);
+}
+
+@media (max-width: 36rem) {
+  .apple-notes-illustration-dialog {
+    margin-inline: 0.55rem;
+  }
+}
