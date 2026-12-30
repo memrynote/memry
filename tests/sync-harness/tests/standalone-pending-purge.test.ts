@@ -194,7 +194,7 @@ it('never acknowledges replacement edits that the next five-vault pass would ret
           decryptCrdtPacked(Buffer.from(part, 'base64'), peer.vaultKey, id, owner.signingPublicKey)
         )
       }
-      expect(doc.getText('body').toString()).toBe('replacement')
+      expect(doc.getText('body').toJSON()).toBe('replacement')
     }
   }
   expect(await request('/sync/storage')).toMatchObject({

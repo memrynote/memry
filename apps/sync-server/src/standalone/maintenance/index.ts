@@ -153,6 +153,13 @@ export class Maintenance {
         SELECT 1 FROM sync_items si WHERE si.user_id = NEW.user_id AND si.vault_id = NEW.vault_id
           AND si.item_id = NEW.item_id AND ${PENDING_BODY_PURGE})
       BEGIN SELECT RAISE(ABORT, 'Document purge pending'); END`).run()
+    // AFTER INSERT leaves exact retries alone. Abort new updates before the batch
+    // commits, or the pending purge would turn acknowledged edits into receipts.
+    await DB.prepare(`CREATE TEMP TRIGGER wait_for_update_purge AFTER INSERT ON main.crdt_updates
+      WHEN EXISTS (SELECT 1 FROM sync_items si
+        WHERE si.user_id = NEW.user_id AND si.vault_id = NEW.vault_id
+          AND si.item_id = NEW.note_id AND ${PENDING_BODY_PURGE})
+      BEGIN SELECT RAISE(ABORT, 'Document purge pending'); END`).run()
     const sweep = await orphanSweep(root, resources)
     const tick = async () => {
       if (this.pendingRemoval) {
