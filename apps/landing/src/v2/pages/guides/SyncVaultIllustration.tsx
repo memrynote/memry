@@ -1,5 +1,4 @@
 import { ArrowRight, FileText, Laptop, Monitor } from 'lucide-react'
-import './sync-vault-illustration.css'
 
 const captions = {
   approval: {
