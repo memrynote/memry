@@ -176,6 +176,12 @@ export const noteGuideMeta = {
       'Rebind a desktop shortcut for your vault, check for conflicts, and tell in-app shortcuts apart from system-wide hotkeys.',
     path: '/features/customize-keyboard-shortcuts'
   },
+  scanAPaperDocumentWithLens: {
+    title: 'Scan a paper document with Lens — memrynote guide',
+    description:
+      'Scan paper on iPhone or iPad, check the pages in Review scan, and save a searchable PDF attachment to a new note.',
+    path: '/features/scan-a-paper-document-with-lens'
+  },
   runACommandFromThePalette: {
     title: 'Run a command from the palette — memrynote desktop guide',
     description:
