@@ -1,6 +1,10 @@
 import { createHmac } from 'node:crypto'
 import { once } from 'node:events'
-import { exportJWK, exportSPKI, generateKeyPair, SignJWT } from 'jose'
+import { mkdtempDisposableSync, realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { SelfHostedLoginResponseSchema } from '@memry/contracts/self-hosted'
+import { decodeJwt, exportJWK, exportSPKI, generateKeyPair, SignJWT } from 'jose'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 
@@ -8,6 +12,9 @@ import { createMemoryR2, createSqliteD1 } from '../__tests__/d1-sqlite'
 import worker from '../index'
 import { encodeSignaturePayload } from '../lib/cbor'
 import { createStandaloneServer } from './index'
+import { localRateLimits } from './limits'
+import { issueCredential } from './owner/store'
+import { openVolume } from './volume'
 
 const origin = 'https://sync.example.test'
 const identity = { origin, instanceId: crypto.randomUUID(), generation: crypto.randomUUID() }
@@ -67,16 +74,75 @@ async function fixture() {
   }
 }
 
+async function standaloneSetup() {
+  const resources = new AsyncDisposableStack()
+  onTestFinished(() => resources.disposeAsync())
+  const dir = resources.use(mkdtempDisposableSync(join(tmpdir(), 'memry-commit-')))
+  const volume = await openVolume(
+    realpathSync(dir.path),
+    origin,
+    join(import.meta.dirname, '../../migrations'),
+    resources
+  )
+  const base = await listen(
+    await createStandaloneServer(origin, {
+      ...volume,
+      consumeRateLimit: localRateLimits(volume.DB)
+    })
+  )
+  const send = (path: string, init: RequestInit) => fetch(base + path, init)
+  const login = async () => {
+    const device = await generateKeyPair('EdDSA', { crv: 'Ed25519' })
+    const key = await exportJWK(device.publicKey)
+    const devicePublicKey = Buffer.from(z.string().parse(key.x), 'base64url').toString('base64')
+    const sessionNonce = crypto.randomUUID()
+    const response = await send('/auth/operator', {
+      method: 'POST',
+      body: JSON.stringify({
+        credential: issueCredential(volume.sqlite, volume.identity),
+        sessionNonce,
+        devicePublicKey
+      })
+    })
+    expect(response.status).toBe(200)
+    const { setupToken } = SelfHostedLoginResponseSchema.parse(await response.json())
+    return { device, devicePublicKey, sessionNonce, setupToken }
+  }
+  const { device, devicePublicKey, sessionNonce, setupToken } = await login()
+  const challengeNonce = crypto.randomUUID()
+  const challenge = new TextEncoder().encode(`${challengeNonce}:${decodeJwt(setupToken).jti}`)
+  const signature = await crypto.subtle.sign('Ed25519', device.privateKey, challenge)
+  const registered = await send('/auth/devices', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + setupToken },
+    body: JSON.stringify({
+      name: 'Sender',
+      platform: 'linux',
+      appVersion: '1.0.0',
+      authPublicKey: devicePublicKey,
+      sessionNonce,
+      challengeNonce,
+      challengeSignature: Buffer.from(signature).toString('base64')
+    })
+  })
+  expect(registered.status).toBe(200)
+  const { deviceId, accessToken: token } = z
+    .object({ deviceId: z.string(), accessToken: z.string() })
+    .parse(await registered.json())
+  const configured = await send('/auth/setup', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token },
+    body: JSON.stringify({ kdfSalt: b64(16), keyVerifier: b64(32), confirmed: true })
+  })
+  expect(configured.status).toBe(200)
+  return { send, token, device, deviceId, login }
+}
+
 // #8572: lose the notification after committing, not the one-use HTTP response.
 async function setup(host: string) {
+  if (host === 'standalone') return standaloneSetup()
   const { sql, storage, token, device } = await fixture()
   onTestFinished(() => sql.close())
-  if (host === 'standalone') {
-    const base = await listen(
-      await createStandaloneServer(origin, { ...storage, identity, consumeRateLimit: count })
-    )
-    return { send: (path: string, init: RequestInit) => fetch(base + path, init), token, device }
-  }
   sql.raw.exec(`
     INSERT INTO sync_entitlements (user_id, plan, status, source, storage_limit, max_file_size, max_vaults, version_history_days, updated_at)
       VALUES ('owner', 'plus', 'active', 'paddle', 10000000, 1000000, NULL, 30, 1);
@@ -114,16 +180,18 @@ async function setup(host: string) {
       passThroughOnException: () => undefined,
       props: {}
     })
-  return { send, token, device }
+  return { send, token, device, deviceId: 'sender' }
 }
 
 describe.each(['standalone', 'worker with failed notifications'])('%s', (host) => {
   it('returns linked material exactly once', async () => {
-    const { send, token } = await setup(host)
-    const post = (path: string, body: unknown) =>
+    const session = await setup(host)
+    const { send, token } = session
+    const scanner = 'login' in session ? (await session.login()).setupToken : token
+    const post = (path: string, body: unknown, bearer = token) =>
       send('/auth/linking/' + path, {
         method: 'POST',
-        headers: { Authorization: 'Bearer ' + token },
+        headers: { Authorization: 'Bearer ' + bearer },
         body: JSON.stringify(body)
       })
     const ephemeralPublicKey = b64(32)
@@ -135,11 +203,11 @@ describe.each(['standalone', 'worker with failed notifications'])('%s', (host) =
     const devicePublicKey = b64(32)
     const mac = (data: Uint8Array) =>
       createHmac('sha256', Buffer.from(linkingSecret, 'base64')).update(data).digest('base64')
-    const scan = await post('scan', {
+    const scanBody = {
       sessionId,
       linkingSecret,
       newDevicePublicKey: devicePublicKey,
-      newDeviceConfirm: 'confirm',
+      newDeviceConfirm: b64(32),
       deviceName: 'Receiver',
       devicePlatform: 'ios',
       scanProof: mac(encodeSignaturePayload({ sessionId, devicePublicKey }, 'LINKING_PROOF')),
@@ -149,22 +217,27 @@ describe.each(['standalone', 'worker with failed notifications'])('%s', (host) =
           'SCAN_CONFIRM'
         )
       )
-    })
+    }
+    const senderAttempts: number[] = []
+    if (host === 'standalone') senderAttempts.push((await post('scan', scanBody)).status)
+    const scan = await post('scan', scanBody, scanner)
     expect(scan.status).toBe(200)
     const transfer = {
-      encryptedMasterKey: 'ciphertext',
-      encryptedKeyNonce: 'nonce',
-      keyConfirm: 'confirm'
+      encryptedMasterKey: b64(48),
+      encryptedKeyNonce: b64(24),
+      keyConfirm: b64(32)
     }
     expect((await post('approve', { sessionId, ...transfer })).status).toBe(200)
-    const result = await post('complete', { sessionId })
+    if (host === 'standalone') senderAttempts.push((await post('complete', { sessionId })).status)
+    expect(senderAttempts).toEqual(host === 'standalone' ? [401, 401] : [])
+    const result = await post('complete', { sessionId }, scanner)
     expect(result.status).toBe(200)
     expect(await result.json()).toEqual({ success: true, ...transfer })
-    expect((await post('complete', { sessionId })).status).toBe(409)
+    expect((await post('complete', { sessionId }, scanner)).status).toBe(409)
   })
 
   it('acknowledges committed records and bodies', async () => {
-    const { send, token, device } = await setup(host)
+    const { send, token, device, deviceId } = await setup(host)
     const request = (path: string, body?: unknown) =>
       send('/sync/' + path, {
         method: body ? 'POST' : 'GET',
@@ -180,13 +253,13 @@ describe.each(['standalone', 'worker with failed notifications'])('%s', (host) =
       encryptedData: b64(64),
       dataNonce: b64(24)
     }
-    const clock = { sender: 1 }
+    const clock = { [deviceId]: 1 }
     const payload = encodeSignaturePayload({ ...item, cryptoVersion: 1, metadata: { clock } })
     const signature = Buffer.from(
       await crypto.subtle.sign('Ed25519', device.privateKey, payload)
     ).toString('base64')
     const push = await request('push', {
-      items: [{ ...item, clock, signature, signerDeviceId: 'sender' }]
+      items: [{ ...item, clock, signature, signerDeviceId: deviceId }]
     })
     expect(push.status).toBe(200)
     expect(await push.json()).toMatchObject({ accepted: [item.id] })
