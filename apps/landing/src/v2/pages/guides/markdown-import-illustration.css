@@ -1,0 +1,200 @@
+.markdown-import-art {
+  --md-paper: #fffdfa;
+  --md-rail: #f8f6f2;
+  --md-ink: #25221f;
+  --md-muted: #57514a;
+  --md-line: #ddd5cb;
+  --md-accent: #873d25;
+  --md-wash: #f4e6dc;
+  margin-block: 1.5rem;
+  color: var(--md-ink);
+  font:
+    0.875rem/1.45 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+
+html[data-v2-theme='dark'] .markdown-import-art {
+  --md-paper: #292523;
+  --md-rail: #302b28;
+  --md-ink: #fff3e8;
+  --md-muted: #d2c3b6;
+  --md-line: #60544a;
+  --md-accent: #fac2ab;
+  --md-wash: #4a3128;
+}
+
+.markdown-import-art figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.7rem;
+  margin-block-end: 0.5rem;
+  color: var(--v2-ink);
+}
+
+.markdown-import-art figcaption strong {
+  border-radius: 0.3rem;
+  padding: 0.18rem 0.48rem;
+  background: var(--md-wash);
+  color: var(--md-accent);
+  font-size: 0.75rem;
+}
+
+.markdown-import-panel {
+  overflow: hidden;
+  border: 1px solid var(--md-line);
+  border-radius: 0.75rem;
+  background: var(--md-paper);
+}
+
+.markdown-import-source {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.markdown-import-picker,
+.markdown-import-tree,
+.markdown-import-map > div {
+  padding: clamp(0.75rem, 2.2vw, 1.15rem);
+}
+
+.markdown-import-kicker {
+  margin-block-end: 0.75rem;
+  color: var(--md-muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.markdown-import-title {
+  margin-block-end: 0.25rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.markdown-import-tree {
+  border-inline-start: 1px solid var(--md-line);
+  background: var(--md-rail);
+}
+
+.markdown-import-tree li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding-block: 0.28rem;
+}
+
+.markdown-import-tree li:first-child {
+  color: var(--md-accent);
+  font-weight: 700;
+}
+
+.markdown-import-tree li[data-depth='1'] {
+  padding-inline-start: 0.75rem;
+}
+
+.markdown-import-tree li[data-depth='2'] {
+  padding-inline-start: 1.5rem;
+}
+
+.markdown-import-actions,
+.markdown-import-footer,
+.markdown-import-proof {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.markdown-import-actions {
+  margin-block: 0.85rem;
+}
+
+.markdown-import-actions > *,
+.markdown-import-footer strong {
+  border: 1px solid var(--md-line);
+  border-radius: 0.35rem;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.8125rem;
+}
+
+.markdown-import-actions strong {
+  color: var(--md-accent);
+  background: var(--md-wash);
+}
+
+.markdown-import-footer {
+  justify-content: space-between;
+  color: var(--md-muted);
+  font-size: 0.8125rem;
+}
+
+.markdown-import-footer strong {
+  color: var(--md-paper);
+  background: var(--md-ink);
+}
+
+.markdown-import-map > div {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+  gap: 0.6rem;
+}
+
+.markdown-import-map > div + div {
+  border-block-start: 1px solid var(--md-line);
+}
+
+.markdown-import-map dt > code,
+.markdown-import-map dd strong {
+  display: block;
+}
+
+.markdown-import-map dd {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  color: var(--md-muted);
+}
+
+.markdown-import-map dd strong {
+  color: var(--md-ink);
+}
+
+.markdown-import-panel svg {
+  flex: none;
+  inline-size: 0.9rem;
+  block-size: 0.9rem;
+  color: var(--md-accent);
+}
+
+.markdown-import-map .markdown-import-down {
+  display: none;
+}
+
+.v2-guide .markdown-import-proof img {
+  inline-size: 3.25rem;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  border: 1px solid var(--md-line);
+  border-radius: 0.2rem;
+}
+
+@media (max-width: 650px) {
+  .markdown-import-source,
+  .markdown-import-map > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .markdown-import-tree {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--md-line);
+  }
+
+  .markdown-import-map .markdown-import-across {
+    display: none;
+  }
+
+  .markdown-import-map .markdown-import-down {
+    display: block;
+  }
+}

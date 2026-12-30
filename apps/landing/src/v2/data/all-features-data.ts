@@ -1,7 +1,7 @@
 import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
-import { IMPORT_FEATURES } from './import-features'
+import { GOOGLE_KEEP_IMPORT_GUIDE, IMPORTERS_FEATURE } from './import-features'
 import { CAPTURE_EDITABLE_TEXT_WITH_LENS_GUIDE } from './lens-guides'
 import * as searchGuides from './search-guides'
 import * as vaultGuides from './vault-guides'
@@ -444,7 +444,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // I
-  ...IMPORT_FEATURES,
+  GOOGLE_KEEP_IMPORT_GUIDE,
+  vaultGuides.IMPORT_FROM_MARKDOWN_GUIDE,
+  IMPORTERS_FEATURE,
   inboxFeatures.INBOX_TRIAGE,
   {
     id: 'inline-ai-menu',
