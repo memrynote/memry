@@ -1,0 +1,28 @@
+services:
+  sync:
+    image: ${MEMRY_SYNC_IMAGE:-memry-sync:0.1.0}
+    pull_policy: never
+    restart: unless-stopped
+    stop_grace_period: 20s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      MEMRY_SYNC_ORIGIN: ${MEMRY_SYNC_ORIGIN:?Set the canonical HTTPS origin in .env}
+    ports:
+      - '127.0.0.1:${MEMRY_SYNC_PORT:-8080}:8080'
+    volumes:
+      - data:/var/lib/memry-sync
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8080/ready').then(r => process.exit(r.ok ? 0 : 1))"
+      interval: 15s
+      start_period: 30s
+      start_interval: 2s
+      timeout: 5s
+      retries: 3
+volumes:
+  data:

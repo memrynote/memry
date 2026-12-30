@@ -17,6 +17,7 @@ import { createRateLimiter } from '../middleware/rate-limit'
 import { createRouter } from '../routes/router'
 import type { AppContext, Bindings } from '../types'
 import { ownerAccess, standaloneDatabase } from './access'
+import { connectionPage, pagePolicy } from './connection-page'
 import { address, httpServer } from './http'
 import { localRateLimits } from './limits'
 import { Maintenance } from './maintenance'
@@ -37,6 +38,7 @@ type Runtime = Pick<Bindings, 'DB' | 'STORAGE' | 'JWT_PUBLIC_KEY'> & {
 
 // Match Hono's registered method and pattern, never a raw URL prefix.
 const allowed = new Set([
+  'GET /',
   'GET /auth/instance',
   'GET /auth/access',
   'POST /auth/operator',
@@ -178,6 +180,7 @@ export async function createStandaloneServer(origin: string, runtime?: Runtime) 
       await next()
     })
     if (privateSessions) ownerRoutes(router, privateSessions)
+    router.get('/', connectionPage(configuredOrigin))
     router.get('/auth/instance', discovery, (c) => c.json(identity))
     router.get('/auth/access', authMiddleware, async (c) => {
       const state = await ownerAccess(c.env.DB, c.get('userId')!)
@@ -186,7 +189,13 @@ export async function createStandaloneServer(origin: string, runtime?: Runtime) 
   })
 
   const server = httpServer(
-    (request, socketUpgrade) => app.fetch(request, socketUpgrade ? { ...env, socketUpgrade } : env),
+    async (request, socketUpgrade) => {
+      const response = await app.fetch(request, socketUpgrade ? { ...env, socketUpgrade } : env)
+      // The shared API middleware denies all styles and images. Only the page uses them.
+      if (response.headers.get('content-type')?.startsWith('text/html'))
+        response.headers.set('Content-Security-Policy', pagePolicy)
+      return response
+    },
     runtime?.trustedProxy,
     privateSockets
   )
@@ -197,6 +206,7 @@ export async function createStandaloneServer(origin: string, runtime?: Runtime) 
 const config = z.object({
   MEMRY_SYNC_ORIGIN: SelfHostedOriginSchema,
   MEMRY_SYNC_DATA_DIR: z.string().min(1),
+  MEMRY_SYNC_LISTEN: z.enum(['127.0.0.1', '0.0.0.0']).default('127.0.0.1'),
   MEMRY_SYNC_TRUSTED_PROXY: z.string().transform(address).optional(),
   PORT: z
     .string()
@@ -237,6 +247,7 @@ if (import.meta.main && process.argv.length === 3 && process.argv[2] === 'remove
     const {
       MEMRY_SYNC_ORIGIN: origin,
       MEMRY_SYNC_DATA_DIR: root,
+      MEMRY_SYNC_LISTEN: listen,
       MEMRY_SYNC_TRUSTED_PROXY: trustedProxy,
       PORT: port
     } = config.parse(process.env)
@@ -261,7 +272,7 @@ if (import.meta.main && process.argv.length === 3 && process.argv[2] === 'remove
     process.chdir(root)
     resources.use(await listenForLogin(volume.sqlite, volume.identity))
     stage = 'listening port'
-    server.listen(port, '127.0.0.1')
+    server.listen(port, listen)
     await once(server, 'listening')
     stage = 'shutdown'
     console.info('Standalone sync ready')
