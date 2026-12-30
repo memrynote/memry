@@ -1,0 +1,105 @@
+.external-mcp-illustration {
+  --mcp-paper: #fff;
+  --mcp-side: #f7f6f3;
+  --mcp-ink: #37352f;
+  --mcp-soft: #5a574e;
+  --mcp-line: #d9d5ca;
+  --mcp-accent: #873d16;
+  --mcp-wash: #fae9db;
+  margin-block: 1.5rem;
+  color: var(--mcp-ink);
+  font:
+    0.875rem/1.45 system-ui,
+    sans-serif;
+}
+
+[data-v2-theme='dark'] .external-mcp-illustration {
+  --mcp-paper: #20201e;
+  --mcp-side: #282624;
+  --mcp-ink: #f1ede6;
+  --mcp-soft: #cbc4b8;
+  --mcp-line: #514b43;
+  --mcp-accent: #ffc396;
+  --mcp-wash: #493225;
+}
+
+.external-mcp-illustration figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.7rem;
+  margin-block-end: 0.5rem;
+  color: var(--v2-ink);
+}
+
+.external-mcp-illustration figcaption strong,
+.external-mcp-tabs strong,
+.external-mcp-control {
+  border-radius: 0.3rem;
+  padding: 0.18rem 0.48rem;
+  background: var(--mcp-wash);
+  color: var(--mcp-accent);
+}
+
+.external-mcp-illustration figcaption strong {
+  border: 1px solid var(--mcp-line);
+  font-size: 0.75rem;
+}
+
+.external-mcp-window {
+  overflow: hidden;
+  border: 1px solid var(--mcp-line);
+  border-radius: 0.75rem;
+  background: var(--mcp-paper);
+}
+
+.external-mcp-toolbar {
+  padding: 0.5rem 0.75rem;
+  border-block-end: 1px solid var(--mcp-line);
+  background: var(--mcp-side);
+  color: var(--mcp-soft);
+  font-size: 0.775rem;
+}
+
+.external-mcp-content {
+  display: grid;
+  gap: 0.65rem;
+  max-inline-size: 37rem;
+  margin-inline: auto;
+  padding: clamp(0.75rem, 2.6vw, 1.35rem);
+}
+
+.external-mcp-tabs,
+.external-mcp-fields > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.7rem;
+}
+
+.external-mcp-tabs {
+  align-items: center;
+  color: var(--mcp-soft);
+}
+
+.external-mcp-fields > div {
+  justify-content: space-between;
+  padding-block: 0.5rem;
+  border-block-start: 1px solid var(--mcp-line);
+}
+
+.external-mcp-fields dt {
+  font-weight: 650;
+}
+
+.external-mcp-control {
+  display: inline-block;
+  margin-inline-start: 0.35rem;
+  font-size: 0.775rem;
+  font-weight: 650;
+}
+
+.external-mcp-fields dd {
+  min-inline-size: 0;
+  color: var(--mcp-soft);
+  overflow-wrap: anywhere;
+}
