@@ -1347,10 +1347,10 @@ export const commands = {
 	/**  `inbox:retry-transcription`: transcribes a voice memo again and resolves when it is done. */
 	inboxRetryTranscription: (itemId: string) => __TAURI_INVOKE<TranscriptionResult>("inbox_retry_transcription", { itemId }),
 	/**
-	 *  `settings:downloadVoiceModel`: downloads and verifies Whisper Small, with progress on
+	 *  `settings:downloadVoiceModel`: downloads and verifies a language pack, with progress on
 	 *  `VoiceModelProgressEvent`. A failure rejects with the download's reason.
 	 */
-	settingsDownloadVoiceModel: () => __TAURI_INVOKE<null>("settings_download_voice_model"),
+	settingsDownloadVoiceModel: (language: string) => __TAURI_INVOKE<null>("settings_download_voice_model", { language }),
 	/**  `settings:getVoiceModelStatus`. */
 	settingsGetVoiceModelStatus: () => __TAURI_INVOKE<VoiceModelStatus>("settings_get_voice_model_status"),
 	/**  `settings:getVoiceRecordingReadiness`. */
@@ -9065,18 +9065,14 @@ export type VoiceModelProgressEvent = {
 	status: string,
 };
 
-/**  `VoiceModelStatus`. */
 export type VoiceModelStatus = {
 	name: string,
 	downloaded: boolean,
 	loaded: boolean,
 	loading: boolean,
 	error: string | null,
-	/**
-	 *  Electron had downloaded its Whisper model and this one is not downloaded: Settings says
-	 *  once that the model downloads again. New with this app.
-	 */
 	redownload: boolean,
+	packs: VoicePackStatus[],
 };
 
 /**  Why a recording cannot start (`VoiceRecordingReadiness.reason`). */
@@ -9084,6 +9080,12 @@ export type VoiceNotReady = "missing-model" | "missing-api-key";
 
 export type VoiceOpenAiKeyStatus = {
 	hasApiKey: boolean,
+};
+
+export type VoicePackStatus = {
+	languages: string[],
+	downloaded: boolean,
+	downloadBytes: number,
 };
 
 /**  `VoiceTranscriptionSettings.provider`. */

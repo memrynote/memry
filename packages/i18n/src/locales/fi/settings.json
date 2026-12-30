@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "Tekoälyavustaja",
-      "subtitle": "Upotukset suoritetaan paikallisesti. Äänimuistiot voivat käyttää Whisper Smallia tai OpenAI-avaintasi.",
+      "subtitle": "Upotukset suoritetaan paikallisesti. Äänimuistiot voivat käyttää TinyASRia tai OpenAI-avaintasi.",
       "loading": "Ladataan asetuksia…"
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "Oletus",
       "languageError": "Litterointikielen päivitys epäonnistui",
       "status": {
-        "ready": "Valmis",
         "downloading": "Ladataan",
         "downloaded": "Ladattu",
         "notDownloaded": "Ei ladattu"
       },
-      "cacheHint": "Ei mukana sovelluksessa · Ladataan asetuksista · Välimuistissa tällä laitteella",
-      "redownloadNotice": "Tämä versio käyttää uutta puhemoottoria, joten Whisper Small on ladattava uudelleen (noin 490 Mt).",
-      "preparing": "Valmistellaan Whisper Smallia…",
-      "download": "Lataa Whisper Small",
+      "cacheHint": "Tunnistaa puhekielen automaattisesti ladatuista kielistä.",
+      "redownloadNotice": "Lataa kieli TinyASR:ää varten. Aiempi malli säilyy tällä laitteella.",
+      "preparing": "Valmistellaan TinyASRia…",
+      "download": "Lataa TinyASR",
       "apiKey": "OpenAI API -avain",
       "apiKeyDescription": "Tallennetaan käyttöjärjestelmän avainnippuun ja käytetään vain puheen litterointiin",
       "replaceKey": "Vaihda tallennettu OpenAI-avain",
@@ -1449,8 +1448,8 @@
       "saveKey": "Tallenna avain",
       "keySaved": "API-avain tallennettu avainnippuun",
       "providerError": "Puheentunnistuspalvelun päivittäminen epäonnistui",
-      "downloadedToast": "Whisper Small ladattu",
-      "downloadError": "Whisper Smallin lataaminen epäonnistui",
+      "downloadedToast": "TinyASR ladattu",
+      "downloadError": "TinyASRin lataaminen epäonnistui",
       "keySavedToast": "OpenAI-avain tallennettu",
       "keySaveError": "OpenAI-avaimen tallentaminen epäonnistui"
     },

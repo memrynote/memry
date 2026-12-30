@@ -73,7 +73,7 @@ The app data folder holds:
 - `memry-config.json`: the known vaults, the current vault, the startup theme and zoom, and the window bounds. It has the shape of the Electron file of the same name (`crates/memry-desktop-kernel/src/registry/config.rs`).
 - `telemetry.json`, `telemetry-event-queue.json`, `telemetry-log-queue.json` and `session-marker.json`: telemetry settings, queues and the crash marker.
 - `crash-dumps/`: minidumps from the crash monitor. They never upload.
-- `models/transformers/` and `models/voice-transcription/`: the downloaded embedding and Whisper models.
+- `models/transformers/` and `models/voice-transcription/`: the downloaded embedding and TinyASR models.
 - `ocr-languages/` and `ocr-cache/`: OCR language data.
 - `webview/`: the web view's storage on Windows and Linux. On macOS 14 and later, WKWebView keeps a data store per app data folder. macOS 13 has one store for the app.
 - `electron-import.json` and `electron-import-report.json`: the marker and the report of the first-launch import of Electron data.

@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "Assistente IA",
-      "subtitle": "Gli embedding vengono calcolati in locale. I memo vocali possono usare Whisper Small o la tua chiave OpenAI.",
+      "subtitle": "Gli embedding vengono calcolati in locale. I memo vocali possono usare TinyASR o la tua chiave OpenAI.",
       "loading": "Caricamento delle impostazioni…"
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "Predefinita",
       "languageError": "Impossibile aggiornare la lingua di trascrizione",
       "status": {
-        "ready": "Pronto",
         "downloading": "Download in corso",
         "downloaded": "Scaricato",
         "notDownloaded": "Non scaricato"
       },
-      "cacheHint": "Non incluso nell'app · Si scarica dalle Impostazioni · Salvato nella cache di questo dispositivo",
-      "redownloadNotice": "Questa versione usa un nuovo motore vocale, quindi Whisper Small va scaricato di nuovo (circa 490 MB).",
-      "preparing": "Preparazione di Whisper Small…",
-      "download": "Scarica Whisper Small",
+      "cacheHint": "Rileva automaticamente la lingua tra quelle scaricate.",
+      "redownloadNotice": "Scarica una lingua per usare TinyASR. Il modello precedente rimane sul dispositivo.",
+      "preparing": "Preparazione di TinyASR…",
+      "download": "Scarica TinyASR",
       "apiKey": "Chiave API OpenAI",
       "apiKeyDescription": "Memorizzata nel portachiavi del sistema operativo e usata solo per la trascrizione vocale",
       "replaceKey": "Sostituisci la chiave OpenAI salvata",
@@ -1449,8 +1448,8 @@
       "saveKey": "Salva chiave",
       "keySaved": "Chiave API salvata nel portachiavi",
       "providerError": "Impossibile aggiornare il provider vocale",
-      "downloadedToast": "Whisper Small scaricato",
-      "downloadError": "Impossibile scaricare Whisper Small",
+      "downloadedToast": "TinyASR scaricato",
+      "downloadError": "Impossibile scaricare TinyASR",
       "keySavedToast": "Chiave OpenAI salvata",
       "keySaveError": "Impossibile salvare la chiave OpenAI"
     },

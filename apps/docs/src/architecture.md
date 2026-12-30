@@ -18,7 +18,7 @@ memrynote is a pnpm + Turborepo monorepo with a Cloudflare Workers sync server, 
 | `crates/memry-core`           | Rust core: domain, storage, CRDT, crypto, sync.                               |
 | `crates/memry-desktop`        | Desktop services over the core. No Tauri dependency.                          |
 | `crates/memry-ml`             | In-process embeddings on ONNX Runtime.                                        |
-| `crates/memry-ml-worker`      | Out-of-process worker: pdfium, Tesseract, ONNX Runtime, whisper.cpp.          |
+| `crates/memry-ml-worker`      | Out-of-process worker: pdfium, Tesseract, ONNX Runtime, TinyASR.              |
 | `crates/memry-media`          | Bounded decoding of untrusted vault images.                                   |
 | `crates/memrynote-cli`        | The `memrynote` command line on the desktop services.                         |
 | `crates/memry-cli`            | `memry`, a headless client of the core used by the quickstart checks.         |

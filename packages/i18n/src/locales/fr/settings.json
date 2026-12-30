@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "Assistant IA",
-      "subtitle": "Les embeddings sont calculés localement. Les mémos vocaux peuvent utiliser Whisper Small ou votre clé OpenAI.",
+      "subtitle": "Les embeddings sont calculés localement. Les mémos vocaux peuvent utiliser TinyASR ou votre clé OpenAI.",
       "loading": "Chargement des paramètres…"
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "Par défaut",
       "languageError": "Impossible de mettre à jour la langue de transcription",
       "status": {
-        "ready": "Prêt",
         "downloading": "Téléchargement",
         "downloaded": "Téléchargé",
         "notDownloaded": "Non téléchargé"
       },
-      "cacheHint": "Non fourni avec l'application · Téléchargé depuis les paramètres · Mis en cache sur cet appareil",
-      "redownloadNotice": "Cette version utilise un nouveau moteur vocal : Whisper Small doit donc être téléchargé à nouveau (environ 490 Mo).",
-      "preparing": "Préparation de Whisper Small…",
-      "download": "Télécharger Whisper Small",
+      "cacheHint": "Détection automatique parmi les langues téléchargées.",
+      "redownloadNotice": "Téléchargez une langue pour utiliser TinyASR. Votre ancien modèle reste sur cet appareil.",
+      "preparing": "Préparation de TinyASR…",
+      "download": "Télécharger TinyASR",
       "apiKey": "Clé API OpenAI",
       "apiKeyDescription": "Stockée dans le trousseau de votre système et utilisée uniquement pour la transcription vocale",
       "replaceKey": "Remplacer la clé OpenAI enregistrée",
@@ -1449,8 +1448,8 @@
       "saveKey": "Enregistrer la clé",
       "keySaved": "Clé API enregistrée dans le trousseau",
       "providerError": "Impossible de modifier le fournisseur de transcription",
-      "downloadedToast": "Whisper Small téléchargé",
-      "downloadError": "Impossible de télécharger Whisper Small",
+      "downloadedToast": "TinyASR téléchargé",
+      "downloadError": "Impossible de télécharger TinyASR",
       "keySavedToast": "Clé OpenAI enregistrée",
       "keySaveError": "Impossible d'enregistrer la clé OpenAI"
     },

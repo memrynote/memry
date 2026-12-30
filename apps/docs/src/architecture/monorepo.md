@@ -24,7 +24,7 @@ memrynote is one repository with two workspaces. The pnpm and Turborepo workspac
 | `crates/memry-desktop`                   | The desktop services the Tauri commands call. It never depends on Tauri, so its tests run without a window.      |
 | `apps/desktop/src-tauri` (`memry-tauri`) | The Tauri shell: commands, events, windows, menus, tray and the registry of what the renderer may call.          |
 | `crates/memry-ml`                        | In-process embeddings: EmbeddingGemma on ONNX Runtime.                                                           |
-| `crates/memry-ml-worker`                 | The out-of-process worker (pdfium, Tesseract, ONNX Runtime, whisper.cpp) and its supervisor.                     |
+| `crates/memry-ml-worker`                 | The out-of-process worker (pdfium, Tesseract, ONNX Runtime, TinyASR) and its supervisor.                         |
 | `crates/memry-media`                     | Bounded decoding of untrusted vault images, pure Rust.                                                           |
 | `crates/memrynote-cli`                   | The `memrynote` command line on the desktop services.                                                            |
 | `crates/memry-cli`                       | `memry`, a headless client of the core used by the quickstart checks.                                            |

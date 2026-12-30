@@ -295,9 +295,9 @@ export const settingsService = {
   getVoiceTranscriptionSettings: voice.get,
   setVoiceTranscriptionSettings: voice.set,
   getVoiceModelStatus: (): Promise<VoiceModelStatus> => commands.settingsGetVoiceModelStatus(),
-  downloadVoiceModel: async (): Promise<Result> => {
+  downloadVoiceModel: async (language: string): Promise<Result> => {
     try {
-      await commands.settingsDownloadVoiceModel()
+      await commands.settingsDownloadVoiceModel(language)
       return { success: true }
     } catch (error) {
       return failure(error)

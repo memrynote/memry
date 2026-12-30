@@ -1,11 +1,11 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { Switch } from '@/components/ui/switch'
 import { toast } from 'sonner'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
 import { AIInlineSettings as AIInlineSettingsPanel } from './ai-inline-section'
 import { AgentProvidersSection } from './agent-providers-section'
-import { AiOnDeviceTab, type VoiceModelStatus } from './ai-on-device-tab'
+import { AiOnDeviceTab } from './ai-on-device-tab'
 import { SummarizeLongNotesRow } from './summarize-long-notes-row'
 import { AgentMcpSection } from './agent-mcp-section'
 import { CommandLineSettings } from './command-line-section'
@@ -17,7 +17,8 @@ import {
   commands,
   events,
   type AgentLocalProviderSettings,
-  type AiModelStatus
+  type AiModelStatus,
+  type VoiceModelStatus
 } from '../../../../generated/bindings'
 import {
   VOICE_TRANSCRIPTION_SETTINGS_DEFAULTS,
@@ -47,11 +48,13 @@ interface AISettingsProps {
   /** Only `voice-local-model` targets this section; other targets are ignored. */
   focusTarget?: SettingsFocusTarget | null
   focusRequestId?: number
+  onVoiceReady?: () => void
 }
 
 export function AISettings({
   initialTab = 'providers',
   focusTarget = null,
+  onVoiceReady,
   focusRequestId = 0
 }: AISettingsProps = {}) {
   const { t } = useT('settings')
@@ -94,6 +97,23 @@ export function AISettings({
   } | null>(null)
   const [voiceModelFocusRequestId, setVoiceModelFocusRequestId] = useState<number | null>(null)
 
+  const voiceSetup = useRef<(() => void) | undefined>(undefined)
+  useEffect(() => {
+    voiceSetup.current = focusTarget === 'voice-local-model' ? onVoiceReady : undefined
+    return () => {
+      voiceSetup.current = undefined
+    }
+  }, [focusTarget, onVoiceReady])
+
+  const updateVoiceStatus = useCallback((status: VoiceModelStatus) => {
+    setVoiceModelStatus(status)
+    if (status.downloaded && voiceSetup.current) {
+      const resume = voiceSetup.current
+      voiceSetup.current = undefined
+      resume()
+    }
+  }, [])
+
   useEffect(() => {
     let cancelled = false
     void (async () => {
@@ -117,14 +137,14 @@ export function AISettings({
       if (voiceConfig.status === 'fulfilled') {
         setVoiceSettings({ ...VOICE_TRANSCRIPTION_SETTINGS_DEFAULTS, ...voiceConfig.value })
       }
-      if (voiceStatus.status === 'fulfilled') setVoiceModelStatus(voiceStatus.value)
+      if (voiceStatus.status === 'fulfilled') updateVoiceStatus(voiceStatus.value)
       if (voiceKeyStatus.status === 'fulfilled') setHasVoiceApiKey(voiceKeyStatus.value.hasApiKey)
       setIsLoading(false)
     })()
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [updateVoiceStatus])
 
   useEffect(() => {
     let completeTimeout: ReturnType<typeof setTimeout> | null = null
@@ -185,7 +205,10 @@ export function AISettings({
       if (event.phase === 'ready') {
         setIsDownloadingVoiceModel(false)
         setVoiceModelProgress(null)
-        void settingsService.getVoiceModelStatus().then(setVoiceModelStatus)
+        void settingsService
+          .getVoiceModelStatus()
+          .then(updateVoiceStatus)
+          .catch((error: unknown) => log.error('Failed to read voice packs:', error))
         return
       }
 
@@ -193,13 +216,13 @@ export function AISettings({
         setIsDownloadingVoiceModel(false)
         setVoiceModelProgress(null)
         setVoiceModelStatus((prev) =>
-          prev ? { ...prev, error: event.status || t('ai.unknownError') } : null
+          prev ? { ...prev, loading: false, error: event.status || t('ai.unknownError') } : null
         )
       }
     })
 
     return unsubscribe
-  }, [t])
+  }, [t, updateVoiceStatus])
 
   // The active focus request for this row, derived from props during render
   // (React-recommended "adjust state on prop change" pattern). The timer effect
@@ -362,23 +385,26 @@ export function AISettings({
     [t]
   )
 
-  const handleDownloadVoiceModel = useCallback(async () => {
-    setIsDownloadingVoiceModel(true)
-    try {
-      const result = await settingsService.downloadVoiceModel()
-      if (result.success) {
-        toast.success(t('ai.voice.downloadedToast'))
-        const status = await settingsService.getVoiceModelStatus()
-        setVoiceModelStatus(status)
-      } else {
-        toast.error(extractErrorMessage(result.error, t('ai.voice.downloadError')))
+  const handleDownloadVoiceModel = useCallback(
+    async (language: string) => {
+      setIsDownloadingVoiceModel(true)
+      try {
+        const result = await settingsService.downloadVoiceModel(language)
+        if (result.success) {
+          toast.success(t('ai.voice.downloadedToast'))
+          const status = await settingsService.getVoiceModelStatus()
+          updateVoiceStatus(status)
+        } else {
+          toast.error(extractErrorMessage(result.error, t('ai.voice.downloadError')))
+        }
+      } catch (error) {
+        toast.error(extractErrorMessage(error, t('ai.voice.downloadError')))
+      } finally {
+        setIsDownloadingVoiceModel(false)
       }
-    } catch (error) {
-      toast.error(extractErrorMessage(error, t('ai.voice.downloadError')))
-    } finally {
-      setIsDownloadingVoiceModel(false)
-    }
-  }, [t])
+    },
+    [t, updateVoiceStatus]
+  )
 
   const handleSaveVoiceApiKey = useCallback(async () => {
     if (!voiceApiKey.trim()) {
@@ -488,7 +514,7 @@ export function AISettings({
               showVoiceApiKey={showVoiceApiKey}
               onLoadModel={() => void handleLoadModel()}
               onReindexEmbeddings={() => void handleReindexEmbeddings()}
-              onDownloadVoiceModel={() => void handleDownloadVoiceModel()}
+              onDownloadVoiceModel={(language) => void handleDownloadVoiceModel(language)}
               onVoiceProviderChange={(provider) => void handleVoiceProviderChange(provider)}
               onVoiceMemoNameModeChange={(mode) => void handleVoiceMemoNameModeChange(mode)}
               onVoiceLanguageChange={(lang) => void handleVoiceLanguageChange(lang)}

@@ -56,6 +56,15 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
   }
 })
 
+const setup = vi.hoisted(() => ({
+  readiness: vi.fn().mockResolvedValue({ ready: true, provider: 'local' }),
+  requestVoicePack: vi.fn()
+}))
+vi.mock('@/contexts/settings-modal-context', () => ({ useSettingsModal: () => setup }))
+vi.mock('@/services/settings-service', () => ({
+  settingsService: { getVoiceRecordingReadiness: setup.readiness }
+}))
+
 vi.mock('@/services/inbox-service', () => ({
   inboxService
 }))
@@ -94,6 +103,25 @@ describe('use-inbox-mutations', () => {
   function latestMutation() {
     return reactQuery.mutationConfigs.at(-1)!
   }
+
+  it('resumes the same memo only after its local language pack is ready', async () => {
+    setup.readiness.mockResolvedValueOnce({
+      ready: false,
+      provider: 'local',
+      reason: 'missing-model'
+    })
+    const installed = Promise.withResolvers<boolean>()
+    setup.requestVoicePack.mockReturnValueOnce(installed.promise)
+    inboxService.retryTranscription.mockResolvedValue({ success: true })
+    renderHook(() => useRetryTranscription())
+    const retry = latestMutation().mutationFn('memo' as never)
+    await Promise.resolve()
+    expect(setup.requestVoicePack).toHaveBeenCalledOnce()
+    expect(inboxService.retryTranscription).not.toHaveBeenCalled()
+    installed.resolve(true)
+    await retry
+    expect(inboxService.retryTranscription).toHaveBeenCalledWith('memo')
+  })
 
   it('invalidates list and stats caches for capture mutations', () => {
     const hooks = [

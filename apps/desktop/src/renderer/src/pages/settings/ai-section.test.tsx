@@ -145,7 +145,11 @@ describe('AISettings', () => {
     })
     vi.spyOn(settingsService, 'setVoiceTranscriptionSettings').mockResolvedValue({ success: true })
     vi.spyOn(settingsService, 'getVoiceModelStatus').mockResolvedValue({
-      name: 'Whisper Small',
+      name: 'TinyASR',
+      packs: [
+        { languages: ['en', 'ru', 'uk'], downloaded: false, downloadBytes: 39215800 },
+        { languages: ['tr', 'az'], downloaded: false, downloadBytes: 37128353 }
+      ],
       downloaded: false,
       loaded: false,
       loading: false,
@@ -335,7 +339,11 @@ describe('AISettings', () => {
     })
     vi.spyOn(settingsService, 'getVoiceModelStatus')
       .mockResolvedValueOnce({
-        name: 'Whisper Small',
+        name: 'TinyASR',
+        packs: [
+          { languages: ['en', 'ru', 'uk'], downloaded: false, downloadBytes: 39215800 },
+          { languages: ['tr', 'az'], downloaded: false, downloadBytes: 37128353 }
+        ],
         downloaded: false,
         loaded: false,
         loading: false,
@@ -343,7 +351,11 @@ describe('AISettings', () => {
         redownload: false
       })
       .mockResolvedValue({
-        name: 'Whisper Small',
+        name: 'TinyASR',
+        packs: [
+          { languages: ['en', 'ru', 'uk'], downloaded: true, downloadBytes: 39215800 },
+          { languages: ['tr', 'az'], downloaded: false, downloadBytes: 37128353 }
+        ],
         downloaded: true,
         loaded: true,
         loading: false,
@@ -374,12 +386,31 @@ describe('AISettings', () => {
     await waitFor(() => expect(settingsService.getVoiceModelStatus).toHaveBeenCalledTimes(2))
   })
 
+  it('allows another download after an in-flight install fails while settings is open', async () => {
+    const status = await settingsService.getVoiceModelStatus()
+    vi.mocked(settingsService.getVoiceModelStatus).mockResolvedValueOnce({
+      ...status,
+      loading: true
+    })
+    render(<AISettings initialTab="on-device" />)
+    const row = within(await screen.findByTestId('voice-local-model-row'))
+    expect(row.getByRole('combobox')).toBeDisabled()
+    await act(async () => {
+      voiceCallbacks[0]({ phase: 'error', status: 'Download interrupted' })
+    })
+    expect(row.getByRole('button', { name: 'Download TinyASR' })).toBeEnabled()
+  })
+
   it('shows the re-download notice until the voice model is downloaded', async () => {
     const notice =
-      'This version uses a new voice engine, so Whisper Small needs to be downloaded again (about 490 MB).'
+      'Download a language to use TinyASR. Your previous model will stay on this device.'
     vi.spyOn(settingsService, 'getVoiceModelStatus')
       .mockResolvedValueOnce({
-        name: 'Whisper Small',
+        name: 'TinyASR',
+        packs: [
+          { languages: ['en', 'ru', 'uk'], downloaded: false, downloadBytes: 39215800 },
+          { languages: ['tr', 'az'], downloaded: false, downloadBytes: 37128353 }
+        ],
         downloaded: false,
         loaded: false,
         loading: false,
@@ -387,7 +418,11 @@ describe('AISettings', () => {
         redownload: true
       })
       .mockResolvedValue({
-        name: 'Whisper Small',
+        name: 'TinyASR',
+        packs: [
+          { languages: ['en', 'ru', 'uk'], downloaded: true, downloadBytes: 39215800 },
+          { languages: ['tr', 'az'], downloaded: false, downloadBytes: 37128353 }
+        ],
         downloaded: true,
         loaded: false,
         loading: false,
@@ -399,9 +434,9 @@ describe('AISettings', () => {
     const row = await screen.findByTestId('voice-local-model-row')
     await waitFor(() => expect(within(row).getByText(notice)).toBeInTheDocument())
 
-    await userEvent.click(within(row).getByRole('button', { name: 'Download Whisper Small' }))
+    await userEvent.click(within(row).getByRole('button', { name: 'Download TinyASR' }))
 
-    expect(settingsService.downloadVoiceModel).toHaveBeenCalled()
+    expect(settingsService.downloadVoiceModel).toHaveBeenCalledWith('en')
     await waitFor(() => expect(within(row).queryByText(notice)).not.toBeInTheDocument())
     expect(within(row).getByText('Downloaded')).toBeInTheDocument()
   })
@@ -416,7 +451,7 @@ describe('AISettings', () => {
 
     await waitFor(() => expect(screen.getByText('Timestamp')).toBeInTheDocument())
 
-    await userEvent.click(screen.getAllByRole('combobox')[0])
+    await userEvent.click(screen.getByRole('combobox', { name: 'Name memos by' }))
     await userEvent.click(await screen.findByRole('option', { name: 'Transcript title' }))
 
     expect(settingsService.setVoiceTranscriptionSettings).toHaveBeenCalledWith({
@@ -424,9 +459,36 @@ describe('AISettings', () => {
     })
   })
 
-  it('saves the spoken language for voice transcription', async () => {
+  it('downloads only the selected language from the highlighted row and returns after success', async () => {
+    const onVoiceReady = vi.fn()
+    const status = await settingsService.getVoiceModelStatus()
+    vi.mocked(settingsService.downloadVoiceModel).mockImplementation(async () => {
+      vi.mocked(settingsService.getVoiceModelStatus).mockResolvedValue({
+        ...status,
+        downloaded: true,
+        packs: status.packs.map((pack) => ({ ...pack, downloaded: pack.languages.includes('tr') }))
+      })
+      return { success: true }
+    })
+    render(
+      <AISettings focusTarget="voice-local-model" focusRequestId={1} onVoiceReady={onVoiceReady} />
+    )
+    const row = within(await screen.findByTestId('voice-local-model-row'))
+    const selector = row.getByRole('combobox')
+    expect(selector).toHaveTextContent('English')
+    expect(settingsService.downloadVoiceModel).not.toHaveBeenCalled()
+    await userEvent.click(selector)
+    await userEvent.click(await screen.findByRole('option', { name: 'Turkish' }))
+    expect(settingsService.downloadVoiceModel).not.toHaveBeenCalled()
+    await userEvent.click(row.getByRole('button', { name: 'Download TinyASR' }))
+    expect(settingsService.downloadVoiceModel).toHaveBeenCalledWith('tr')
+    await waitFor(() => expect(onVoiceReady).toHaveBeenCalledOnce())
+    expect(settingsService.setVoiceTranscriptionSettings).not.toHaveBeenCalled()
+  })
+
+  it('saves the spoken language for OpenAI transcription', async () => {
     vi.spyOn(settingsService, 'getVoiceTranscriptionSettings').mockResolvedValue({
-      provider: 'local',
+      provider: 'openai',
       memoNameMode: 'transcript'
     })
 
@@ -466,6 +528,10 @@ describe('AISettings', () => {
   })
 
   it('keeps the spoken language and shows an error when saving fails', async () => {
+    vi.spyOn(settingsService, 'getVoiceTranscriptionSettings').mockResolvedValue({
+      provider: 'openai',
+      memoNameMode: 'transcript'
+    })
     vi.spyOn(settingsService, 'setVoiceTranscriptionSettings')
       .mockResolvedValueOnce({ success: false, error: 'language rejected' })
       .mockRejectedValueOnce(new Error('language exploded'))
@@ -588,7 +654,7 @@ describe('AISettings', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Download & Load Model' }))
     expect(toast.error).toHaveBeenCalledWith('load failed')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Download Whisper Small' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Download TinyASR' }))
     expect(toast.error).toHaveBeenCalledWith('voice download failed')
 
     const keyInput = screen.getByPlaceholderText('Replace saved OpenAI key')
@@ -616,7 +682,11 @@ describe('AISettings', () => {
       embeddingCount: 1
     })
     vi.spyOn(settingsService, 'getVoiceModelStatus').mockResolvedValue({
-      name: 'Whisper Small',
+      name: 'TinyASR',
+      packs: [
+        { languages: ['en', 'ru', 'uk'], downloaded: true, downloadBytes: 39215800 },
+        { languages: ['tr', 'az'], downloaded: false, downloadBytes: 37128353 }
+      ],
       downloaded: true,
       loaded: false,
       loading: false,

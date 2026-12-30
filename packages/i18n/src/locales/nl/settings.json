@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "AI-assistent",
-      "subtitle": "Embeddings worden lokaal berekend. Spraakmemo’s kunnen Whisper Small of je OpenAI-sleutel gebruiken.",
+      "subtitle": "Embeddings worden lokaal berekend. Spraakmemo’s kunnen TinyASR of je OpenAI-sleutel gebruiken.",
       "loading": "Instellingen laden…"
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "Standaard",
       "languageError": "Transcriptietaal bijwerken mislukt",
       "status": {
-        "ready": "Klaar",
         "downloading": "Downloaden",
         "downloaded": "Gedownload",
         "notDownloaded": "Niet gedownload"
       },
-      "cacheHint": "Niet gebundeld met de app · Gedownload via Instellingen · In cache opgeslagen op dit apparaat",
-      "redownloadNotice": "Deze versie gebruikt een nieuwe spraakengine, dus Whisper Small moet opnieuw worden gedownload (ongeveer 490 MB).",
-      "preparing": "Whisper Small voorbereiden…",
-      "download": "Whisper Small downloaden",
+      "cacheHint": "Herkent automatisch de taal uit de gedownloade talen.",
+      "redownloadNotice": "Download een taal voor TinyASR. Het vorige model blijft op dit apparaat.",
+      "preparing": "TinyASR voorbereiden…",
+      "download": "TinyASR downloaden",
       "apiKey": "OpenAI API-sleutel",
       "apiKeyDescription": "Opgeslagen in de sleutelhanger van je besturingssysteem en alleen gebruikt voor spraaktranscriptie",
       "replaceKey": "Opgeslagen OpenAI-sleutel vervangen",
@@ -1449,8 +1448,8 @@
       "saveKey": "Sleutel opslaan",
       "keySaved": "API-sleutel opgeslagen in sleutelhanger",
       "providerError": "Kan de spraakaanbieder niet bijwerken",
-      "downloadedToast": "Whisper Small gedownload",
-      "downloadError": "Kan Whisper Small niet downloaden",
+      "downloadedToast": "TinyASR gedownload",
+      "downloadError": "Kan TinyASR niet downloaden",
       "keySavedToast": "OpenAI-sleutel opgeslagen",
       "keySaveError": "Kan de OpenAI-sleutel niet opslaan"
     },

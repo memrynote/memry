@@ -137,7 +137,7 @@ fn notifying(
     // A hang guard: a fresh link under load can take over the app's 10 s to start.
     limits.start_timeout = std::time::Duration::from_secs(60);
     VoiceService::new(
-        LocalEngine::new(&paths, dir.join("ggml-small.bin"), limits),
+        LocalEngine::new(&paths, dir.join("tinyasr"), limits),
         OpenAiKey::new(keychain, None),
         OpenAi::new(client(), endpoint, model),
         Arc::new(move |item_id| notified.lock().unwrap().push(item_id.to_owned())),
@@ -301,7 +301,7 @@ async fn openai_refusals_send_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_local_engine_takes_wav_only_and_defaults_to_english() {
+async fn the_local_engine_takes_wav_only_and_ignores_legacy_language_settings() {
     let dir = tempfile::tempdir().unwrap();
     let voice = service(dir.path(), "http://127.0.0.1:9/none", None, None);
     let local = settings(VoiceProvider::Local, MemoNameMode::Transcript, None);
@@ -318,14 +318,13 @@ async fn the_local_engine_takes_wav_only_and_defaults_to_english() {
         .await
         .unwrap();
     assert!(text.parse::<u32>().is_ok(), "{text}");
-    let rejected = settings(VoiceProvider::Local, MemoNameMode::Transcript, Some("xx"));
-    let refused = voice
-        .transcribe(&rejected, b"RIFF".to_vec(), "wav", no_progress())
-        .await;
-    assert!(
-        refused
-            .unwrap_err()
-            .contains("unknown transcription language xx")
+    let legacy = settings(VoiceProvider::Local, MemoNameMode::Transcript, Some("xx"));
+    assert_eq!(
+        voice
+            .transcribe(&legacy, b"RIFF".to_vec(), "wav", no_progress())
+            .await
+            .unwrap(),
+        text
     );
     voice.engine().stop();
 }

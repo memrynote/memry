@@ -269,7 +269,7 @@ function SettingsPageContent({
   focusTarget,
   focusRequestId
 }: SettingsPageContentProps) {
-  const { setActiveSection } = useSettingsModal()
+  const { setActiveSection, voicePackReady } = useSettingsModal()
 
   switch (section) {
     case 'journal':
@@ -307,6 +307,7 @@ function SettingsPageContent({
     case 'ai':
       return (
         <AISettings
+          onVoiceReady={voicePackReady}
           // Remount so a new deep link (e.g. command-line, voice-local-model, or search hit) selects its tab.
           key={`${section}:${focusTarget ?? ''}`}
           initialTab={

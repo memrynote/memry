@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "Yapay zeka asistanı",
-      "subtitle": "Gömmeler yerel olarak çalışır. Sesli notlar Whisper Small modelini veya OpenAI anahtarınızı kullanabilir.",
+      "subtitle": "Gömmeler yerel olarak çalışır. Sesli notlar TinyASR modelini veya OpenAI anahtarınızı kullanabilir.",
       "loading": "Ayarlar yükleniyor…"
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "Varsayılan",
       "languageError": "Transkripsiyon dili güncellenemedi",
       "status": {
-        "ready": "Hazır",
         "downloading": "İndiriliyor",
         "downloaded": "İndirildi",
         "notDownloaded": "İndirilmedi"
       },
-      "cacheHint": "Uygulamayla birlikte gelmez · Ayarlar bölümünden indirilir · Bu cihazda önbelleğe alınır",
-      "redownloadNotice": "Bu sürüm yeni bir ses motoru kullanıyor, bu yüzden Whisper Small yeniden indirilmeli (yaklaşık 490 MB).",
-      "preparing": "Whisper Small hazırlanıyor…",
-      "download": "Whisper Small modelini indir",
+      "cacheHint": "Konuşma dili indirilen diller arasından otomatik algılanır.",
+      "redownloadNotice": "TinyASR kullanmak için bir dil indirin. Önceki modeliniz bu cihazda kalacak.",
+      "preparing": "TinyASR hazırlanıyor…",
+      "download": "TinyASR modelini indir",
       "apiKey": "OpenAI API anahtarı",
       "apiKeyDescription": "İşletim sistemi anahtarlığınızda saklanır ve yalnızca ses transkripsiyonu için kullanılır",
       "replaceKey": "Kayıtlı OpenAI anahtarını değiştir",
@@ -1449,8 +1448,8 @@
       "saveKey": "Anahtarı kaydet",
       "keySaved": "API anahtarı anahtarlığa kaydedildi",
       "providerError": "Ses sağlayıcısı güncellenemedi",
-      "downloadedToast": "Whisper Small indirildi",
-      "downloadError": "Whisper Small indirilemedi",
+      "downloadedToast": "TinyASR indirildi",
+      "downloadError": "TinyASR indirilemedi",
       "keySavedToast": "OpenAI anahtarı kaydedildi",
       "keySaveError": "OpenAI anahtarı kaydedilemedi"
     },

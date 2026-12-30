@@ -659,10 +659,10 @@ Run `node scripts/release/build-checklist.mjs` with `gh` signed in. It reads the
 | `inv04#12` | Voice recording (renderer) | #3541 | macOS arm64 e2e |  |  |
 | `inv04#13` | Voice item storage | #3541 | macOS arm64 e2e |  |  |
 | `inv04#14` | Voice playback + stored waveform | #3541 | macOS arm64 e2e |  |  |
-| `inv04#15` | Local Whisper transcription | #3541 | macOS arm64 e2e |  |  |
+| `inv04#15` | Local TinyASR transcription | #3541 | macOS arm64 e2e |  |  |
 | `inv04#16` | OpenAI Whisper transcription | #3541 | macOS arm64 e2e |  |  |
 | `inv04#17` | Voice transcription settings, readiness, memo naming | #3541 | macOS arm64 e2e |  |  |
-| `inv04#18` | Whisper model download + progress | #3541 | macOS arm64 e2e |  |  |
+| `inv04#18` | TinyASR pack download + progress | #3541 | macOS arm64 e2e |  |  |
 | `inv04#19` | Dictation (transcribe-only) | #3541 | macOS arm64 e2e |  |  |
 | `inv05#16` | Voice dictation into prompt | #3541 | macOS arm64 e2e |  |  |
 | `inv04#48` | Background file-text extraction (PDF, image, HTML in the vault) | #3542 | macOS arm64 e2e |  |  |

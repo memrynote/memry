@@ -1,12 +1,12 @@
 //! The real `memry-ml-worker` binary on the transcription ops. Without the model it refuses a file
 //! that is not a WAV before any load, and fails a load of a missing model with the reason. With
-//! the pinned `ggml-small.bin` at `MEMRY_WHISPER_MODEL` it hears `fixtures/voice/quick-brown-fox.wav`
+//! the pinned `tinyasr` at `MEMRY_TINYASR_DIR` it hears `fixtures/voice/quick-brown-fox.wav`
 //! (16 kHz mono PCM16 with the renderer's 44-byte header) from a non-ASCII dir, and after the
 //! worker is killed a new child loads the model again and hears it again; 5 s of silence comes
 //! back with no non-speech tag. `transcribe_60s_perf_report` times a 60 s clip after a warm-up and
 //! prints the elapsed time and the real-time factor (the #3541 row: a 60 s clip under 15 s on the
 //! M1); run it with `--nocapture` on the target Mac.
-//! Run: `MEMRY_WHISPER_MODEL=<dir>/ggml-small.bin cargo test -p memry-ml-worker --test transcribe -- --include-ignored`.
+//! Run: `MEMRY_TINYASR_DIR=<dir>/tinyasr cargo test -p memry-ml-worker --test transcribe -- --include-ignored`.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -77,7 +77,7 @@ fn fixture() -> Vec<u8> {
 fn a_file_that_is_not_a_wav_is_rejected_before_the_model_loads() {
     let dir = tempfile::tempdir().expect("tempdir");
     let worker = worker(dir.path());
-    let missing = dir.path().join("ggml-small.bin");
+    let missing = dir.path().join("tinyasr");
     assert!(matches!(
         worker.transcribe(&missing, "en", b"not a wav file"),
         Err(WorkerError::Rejected(_))
@@ -88,7 +88,7 @@ fn a_file_that_is_not_a_wav_is_rejected_before_the_model_loads() {
 fn an_unknown_language_is_rejected_before_the_model_loads() {
     let dir = tempfile::tempdir().expect("tempdir");
     let worker = worker(dir.path());
-    let missing = dir.path().join("ggml-small.bin");
+    let missing = dir.path().join("tinyasr");
     let outcome = worker.transcribe(&missing, "zz", &fixture());
     assert!(
         matches!(outcome, Err(WorkerError::Rejected(_))),
@@ -100,34 +100,41 @@ fn an_unknown_language_is_rejected_before_the_model_loads() {
 fn a_missing_model_fails_the_load_and_the_worker_lives_on() {
     let dir = tempfile::tempdir().expect("tempdir");
     let worker = worker(dir.path());
-    let missing = dir.path().join("ggml-small.bin");
+    let missing = dir.path().join("tinyasr");
     let outcome = worker.transcribe_load(&missing);
     assert!(
         matches!(outcome, Err(WorkerError::Failed(_))),
         "{outcome:?}"
     );
     assert!(matches!(
-        worker.transcribe(&missing, "en", &fixture()),
+        worker.transcribe(&missing, "auto", &fixture()),
         Err(WorkerError::Failed(_))
     ));
     assert!(worker.pid().is_some(), "a failed load is not a crash");
 }
 
 #[test]
-#[ignore = "needs ggml-small.bin at MEMRY_WHISPER_MODEL"]
+#[ignore = "needs tinyasr at MEMRY_TINYASR_DIR"]
 fn the_pinned_model_hears_the_fixture_and_again_after_a_kill() {
-    let model =
-        PathBuf::from(std::env::var_os("MEMRY_WHISPER_MODEL").expect("MEMRY_WHISPER_MODEL"));
+    let model = PathBuf::from(std::env::var_os("MEMRY_TINYASR_DIR").expect("MEMRY_TINYASR_DIR"));
     let dir = tempfile::Builder::new()
         .prefix("memry-voice-Çağrı-")
         .tempdir()
         .expect("tempdir");
-    let copy = dir.path().join("ggml-small.bin");
-    std::fs::copy(&model, &copy).expect("copy the model");
+    let copy = dir.path().join("tinyasr");
+    std::fs::create_dir(&copy).unwrap();
+    for name in [
+        "silero_vad.onnx.gz",
+        "tinylid.bin.gz",
+        "en-ru-uk.tzf.gz",
+        "tr-az.tzf.gz",
+    ] {
+        std::fs::copy(model.join(name), copy.join(name)).expect("copy the model");
+    }
     let worker = worker(dir.path());
     let heard = |worker: &Supervisor| {
         let text = worker
-            .transcribe(&copy, "en", &fixture())
+            .transcribe(&copy, "auto", &fixture())
             .expect("transcribed");
         let words = text.to_lowercase();
         assert!(
@@ -152,31 +159,29 @@ fn the_pinned_model_hears_the_fixture_and_again_after_a_kill() {
 /// Electron's `Xenova/whisper-small` suppresses the non-speech tokens (`suppress_tokens` in its
 /// `generation_config.json`), so silence never comes back as `[BLANK_AUDIO]` or `(music)`.
 #[test]
-#[ignore = "needs ggml-small.bin at MEMRY_WHISPER_MODEL"]
+#[ignore = "needs tinyasr at MEMRY_TINYASR_DIR"]
 fn silence_is_never_transcribed_as_a_non_speech_tag() {
-    let model =
-        PathBuf::from(std::env::var_os("MEMRY_WHISPER_MODEL").expect("MEMRY_WHISPER_MODEL"));
+    let model = PathBuf::from(std::env::var_os("MEMRY_TINYASR_DIR").expect("MEMRY_TINYASR_DIR"));
     let dir = tempfile::tempdir().expect("tempdir");
     let worker = worker(dir.path());
     let text = worker
-        .transcribe(&model, "en", &silence(5))
+        .transcribe(&model, "auto", &silence(5))
         .expect("transcribed");
-    assert!(!text.contains(['[', '(']), "{text}");
+    assert!(text.is_empty(), "{text}");
 }
 
 /// The #3541 performance row (a 60 s clip under 15 s on the M1) as a report, not a bound: a
 /// loaded machine stretches any measured time, so it prints the time and asserts only that the
 /// clip's sentence came back. The load and one fixture pass run first, so the clock covers one warm transcription.
 #[test]
-#[ignore = "needs ggml-small.bin at MEMRY_WHISPER_MODEL; a perf report, run with --nocapture"]
+#[ignore = "needs tinyasr at MEMRY_TINYASR_DIR; a perf report, run with --nocapture"]
 fn transcribe_60s_perf_report() {
-    let model =
-        PathBuf::from(std::env::var_os("MEMRY_WHISPER_MODEL").expect("MEMRY_WHISPER_MODEL"));
+    let model = PathBuf::from(std::env::var_os("MEMRY_TINYASR_DIR").expect("MEMRY_TINYASR_DIR"));
     let dir = tempfile::tempdir().expect("tempdir");
     let worker = worker(dir.path());
     worker.transcribe_load(&model).expect("loaded");
     worker
-        .transcribe(&model, "en", &fixture())
+        .transcribe(&model, "auto", &fixture())
         .expect("warm-up");
     let clip = speech(60);
     let started = Instant::now();

@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "AI 助手",
-      "subtitle": "向量嵌入在本地运行。语音备忘录可以使用 Whisper Small 或你的 OpenAI 密钥。",
+      "subtitle": "向量嵌入在本地运行。语音备忘录可以使用 TinyASR 或你的 OpenAI 密钥。",
       "loading": "正在加载设置…"
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "默认",
       "languageError": "无法更新转写语言",
       "status": {
-        "ready": "已准备好",
         "downloading": "正在下载",
         "downloaded": "已下载",
         "notDownloaded": "未下载"
       },
-      "cacheHint": "未随应用捆绑 · 可在设置中下载 · 已缓存在此设备上",
-      "redownloadNotice": "此版本使用新的语音引擎，因此需要重新下载 Whisper Small（约 490 MB）。",
-      "preparing": "正在准备 Whisper Small…",
-      "download": "下载 Whisper Small",
+      "cacheHint": "在已下载的语言中自动识别语音。",
+      "redownloadNotice": "下载一种语言即可使用 TinyASR。旧模型将保留在此设备上。",
+      "preparing": "正在准备 TinyASR…",
+      "download": "下载 TinyASR",
       "apiKey": "OpenAI API 密钥",
       "apiKeyDescription": "存储在系统钥匙串中，仅用于语音转录",
       "replaceKey": "替换已保存的 OpenAI 密钥",
@@ -1449,8 +1448,8 @@
       "saveKey": "保存密钥",
       "keySaved": "API 密钥已保存在钥匙串中",
       "providerError": "无法更新语音提供商",
-      "downloadedToast": "Whisper Small 已下载",
-      "downloadError": "无法下载 Whisper Small",
+      "downloadedToast": "TinyASR 已下载",
+      "downloadError": "无法下载 TinyASR",
       "keySavedToast": "OpenAI 密钥已保存",
       "keySaveError": "无法保存 OpenAI 密钥"
     },

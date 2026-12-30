@@ -208,15 +208,16 @@ describe('settingsService', () => {
 
   it('answers the voice model download and key writes in the Electron result shape', async () => {
     mocks.commands.settingsDownloadVoiceModel.mockResolvedValueOnce(null)
-    await expect(settingsService.downloadVoiceModel()).resolves.toEqual({ success: true })
+    await expect(settingsService.downloadVoiceModel('tr')).resolves.toEqual({ success: true })
+    expect(mocks.commands.settingsDownloadVoiceModel).toHaveBeenCalledWith('tr')
     mocks.commands.settingsDownloadVoiceModel.mockRejectedValueOnce({
       kind: 'transport',
       code: 'voice_model_download_failed',
-      message: 'ggml-small.bin does not match its pinned SHA-256'
+      message: 'tr-az.tzf.gz does not match its pinned SHA-256'
     })
-    await expect(settingsService.downloadVoiceModel()).resolves.toEqual({
+    await expect(settingsService.downloadVoiceModel('tr')).resolves.toEqual({
       success: false,
-      error: 'ggml-small.bin does not match its pinned SHA-256'
+      error: 'tr-az.tzf.gz does not match its pinned SHA-256'
     })
 
     mocks.commands.settingsSetVoiceTranscriptionOpenaiKey.mockRejectedValueOnce({

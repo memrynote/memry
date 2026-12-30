@@ -4,7 +4,7 @@
 //
 // The payload dir is the Windows pack dir, the macOS .app or the Linux AppDir. The check fails when
 // a file of the manifest is missing; when ONNX Runtime, DirectML, Tesseract or Leptonica ships as a
-// shared library (the worker links all four statically); when a model file ships (whisper and
+// shared library (the worker links all four statically); when a model file ships (TinyASR and
 // embedding models download on demand); when a file exceeds the manifest's size cap; when the main
 // binary or a sidecar links one of those libraries or, on Windows, the Visual C++
 // redistributable; when the binary dir holds an executable the manifest does not list (Tauri
@@ -25,7 +25,8 @@ export const MANIFEST = JSON.parse(
 
 const SHARED_LIBRARY = /\.(dll|dylib|so)(\.\d+)*$/i
 const STATIC_ONLY = /onnxruntime|directml|tesseract|lept/i
-const MODEL_FILE = /^ggml-.*\.bin$|^model_q4\.onnx$/i
+const MODEL_FILE =
+  /^ggml-.*\.bin$|^model_q4\.onnx$|(?:\.tzf|tinylid\.bin|silero_vad\.onnx)(?:\.gz)?$/i
 // ELF, and Mach-O thin (both byte orders, 32 and 64 bit) or universal.
 const BINARY_MAGIC = new Set([
   '7f454c46',

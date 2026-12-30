@@ -49,10 +49,7 @@ describe('build-sidecars', () => {
     const rootCargoConfig = join(root, '.cargo/config.toml')
     assert.ok(existsSync(rootCargoConfig))
     const text = readFileSync(rootCargoConfig, 'utf8')
-    assert.match(text, /GGML_NATIVE = "OFF"/)
-    assert.match(text, /GGML_CCACHE = "OFF"/)
-    assert.match(text, /CMAKE_POLICY_DEFAULT_CMP0091 = "NEW"/)
-    assert.match(text, /CMAKE_MSVC_RUNTIME_LIBRARY = "MultiThreaded"/)
+    assert.match(text, /\+crt-static/)
   })
 
   it('keeps Cargo [env] in repo-root .cargo/config.toml aligned with tauri.conf.json', () => {

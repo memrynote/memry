@@ -3,7 +3,7 @@
 //! on the first PDF, and the embedding model loads from its directory under the cache on the first
 //! embedding op, so a worker without either still starts and fails those ops with the reason. OCR
 //! runs on the Tesseract linked into this binary; a build without the `ocr` feature (a dev machine
-//! without cmake) fails every OCR op with the reason. Transcription runs on the whisper.cpp linked
+//! without cmake) fails every OCR op with the reason. Transcription runs on the TinyASR linked
 //! into this binary, the model loaded from the path each op names; a build without the
 //! `transcribe` feature fails every transcription op with the reason.
 

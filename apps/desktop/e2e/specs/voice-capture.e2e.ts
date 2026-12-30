@@ -1,19 +1,12 @@
 // Voice capture (#3541): the record page of the e2e build (`e2e/fixtures/record.html`) records
 // through `useVoiceCapture`, the AudioWorklet capture every recorder uses, and makes the 16 kHz
 // mono WAV the app stores and transcribes. The microphone is a fake one playing a committed WAV,
-// never a real device. The local transcription case needs the ~490 MB Whisper model, which a run
-// provides through `MEMRY_TEST_WHISPER_MODEL` (a ggml file) with a `memry-ml-worker` built with
+// never a real device. The local transcription case needs the TinyASR English pack, which a run
+// provides through `MEMRY_TEST_TINYASR_DIR` with a `memry-ml-worker` built with
 // `transcribe` next to the binary; other runs skip them. Electron has no voice capture spec; the
 // cases come from the #3541 work list, and the inbox voice memo case from Step 27 (#3544): the
 // memo is stored under the vault, and its transcription job fills in the transcript.
-import {
-  constants,
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync
-} from 'node:fs'
+import { constants, copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -137,19 +130,15 @@ test('a recording becomes a 16 kHz mono PCM WAV of the whole clip', async ({ pag
   await expect(page.locator(testId('record-state'))).toHaveText('idle')
 })
 
-const whisperModel = process.env.MEMRY_TEST_WHISPER_MODEL
+const voiceModels = process.env.MEMRY_TEST_TINYASR_DIR
 
 /** Puts the model where the app's download leaves it (`services/voice/model.rs` `model_dir`). */
-function seedWhisperModel(app: TauriApp, model: string): void {
-  const dir = join(app.dirs.appDataDir, 'models', 'voice-transcription')
+function seedVoiceModels(app: TauriApp, model: string): void {
+  const dir = join(app.dirs.appDataDir, 'models', 'voice-transcription', 'tinyasr')
   mkdirSync(dir, { recursive: true })
-  copyFileSync(model, join(dir, 'ggml-small.bin'), constants.COPYFILE_FICLONE)
-  // The marker the app's download writes last (`services/voice/model.rs` `write_marker`): a
-  // capture counts the model as downloaded, and transcribes the memo, only with it.
-  writeFileSync(
-    join(dir, 'ggml-small.json'),
-    JSON.stringify({ model: 'ggml-small', downloadedAt: new Date().toISOString() })
-  )
+  for (const file of ['en-ru-uk.tzf.gz', 'tinylid.bin.gz', 'silero_vad.onnx.gz']) {
+    copyFileSync(join(model, file), join(dir, file), constants.COPYFILE_FICLONE)
+  }
 }
 
 const TRANSCRIBES = 'the local model transcribes the recording'
@@ -162,13 +151,13 @@ function expectClipWords(transcript: string | null): void {
 }
 
 // Without a model the cases are registered as skipped, so they launch no app and touch no file.
-if (!whisperModel) {
+if (!voiceModels) {
   test.skip(TRANSCRIBES, () => {})
   test.skip(INBOX_MEMO, () => {})
 } else {
   test(TRANSCRIBES, async ({ app, page }) => {
     test.slow()
-    seedWhisperModel(app, whisperModel)
+    seedVoiceModels(app, voiceModels)
     await openRecordPage(page)
     await recordClip(page)
 
@@ -189,7 +178,7 @@ if (!whisperModel) {
 
   test(INBOX_MEMO, async ({ app, page, testVaultPath }) => {
     test.slow()
-    seedWhisperModel(app, whisperModel)
+    seedVoiceModels(app, voiceModels)
     await openRecordPage(page)
     await recordClip(page)
 

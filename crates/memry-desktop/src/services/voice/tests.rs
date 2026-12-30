@@ -13,12 +13,14 @@ use tokio::net::TcpListener;
 
 use super::engine::LocalEngine;
 use super::key::{OpenAiKey, SERVICE};
-use super::model::{FILE, REPO, REVISION, VoiceModel, model_dir};
+use super::model::{VoiceModel, model_dir};
 use super::*;
 use crate::embedding::download::DownloadError;
+use crate::embedding::download::PinnedFile;
 use crate::embedding::service::{ModelProgress, Phase};
 use crate::seams::secure_store::GenericSecrets;
 use memry_ml_worker::WorkerError;
+use memry_ml_worker::voice_packs::{LID, PACKS, REPO, REVISION, VAD};
 
 fn no_key() -> Result<bool, ()> {
     panic!("the local provider never reads the keychain")
@@ -38,7 +40,7 @@ fn local_provider_is_ready_only_with_the_model() {
             "ready": false,
             "provider": "local",
             "reason": "missing-model",
-            "message": "Download Whisper Small in Settings to record voice memos."
+            "message": "Download TinyASR in Settings to record voice memos."
         })
     );
 }
@@ -212,9 +214,23 @@ impl Hub {
             head.push(byte[0]);
         }
         let head = String::from_utf8(head).unwrap().to_ascii_lowercase();
-        if !head
-            .starts_with(&format!("get /{REPO}/resolve/{REVISION}/{FILE} ").to_ascii_lowercase())
-        {
+        if ![
+            LID,
+            VAD,
+            PACKS[0].file,
+            PACKS
+                .iter()
+                .find(|p| p.languages.contains(&"tr"))
+                .unwrap()
+                .file,
+        ]
+        .iter()
+        .any(|file| {
+            head.starts_with(
+                &format!("get /{REPO}/resolve/{REVISION}/models/{} ", file.name)
+                    .to_ascii_lowercase(),
+            )
+        }) {
             let _ = stream
                 .write_all(
                     b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
@@ -284,57 +300,67 @@ fn recorder() -> (
     (seen, move |event| sink.lock().unwrap().push(event))
 }
 
-const BODY: &[u8] = b"ggml test model bytes, not a real model";
+const BODY: &[u8] = b"tinyasr test model bytes, not a real model";
 
 /// An engine that never starts a child: the download tests read only its idle state.
 fn idle_engine() -> Arc<LocalEngine> {
     LocalEngine::without_worker(
-        "/nonexistent/ggml-small.bin".into(),
+        "/nonexistent/tinyasr".into(),
         "no worker in these tests".into(),
     )
 }
 
 fn model(url: &str, dir: &std::path::Path, sha: &str) -> VoiceModel {
     let _ = rustls::crypto::ring::default_provider().install_default();
-    VoiceModel::from_host(url, model_dir(dir), BODY.len() as u64, sha)
+    VoiceModel::from_host(url, model_dir(dir), |asset| PinnedFile {
+        path: asset.name.into(),
+        size: BODY.len() as u64,
+        sha256: sha.into(),
+    })
 }
 
 #[tokio::test]
-async fn the_download_verifies_the_file_then_writes_the_marker() {
+async fn only_the_requested_pack_and_shared_files_download_then_a_second_pack_reuses_them() {
     let dir = tempfile::tempdir().unwrap();
     let engine = idle_engine();
-    let url = Hub::start(BODY.to_vec(), Vec::new()).await.url.clone();
+    let hub = Hub::start(BODY.to_vec(), Vec::new()).await;
+    let url = hub.url.clone();
     let model = model(&url, dir.path(), &sha256(BODY));
     assert!(!model.status(&idle_engine()).downloaded);
 
     let (seen, sink) = recorder();
-    model.download(&engine, &sink).await.unwrap();
+    model.download("en", &engine, &sink).await.unwrap();
 
-    assert_eq!(std::fs::read(model.model_path()).unwrap(), BODY);
-    let marker: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(model_dir(dir.path()).join("ggml-small.json")).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(marker["model"], "ggml-small");
-    assert_eq!(marker["sha256"], sha256(BODY));
-    assert!(marker["downloadedAt"].as_str().unwrap().ends_with('Z'));
+    assert_eq!(
+        std::fs::read(model.model_path().join(PACKS[0].file.name)).unwrap(),
+        BODY
+    );
     let status = model.status(&idle_engine());
     assert!(status.downloaded && !status.loading && !status.loaded);
     assert_eq!(status.error, None);
-    assert_eq!(status.name, "Whisper Small");
+    assert_eq!(status.name, "TinyASR");
+    assert_eq!(status.packs.iter().filter(|p| p.downloaded).count(), 1);
+    assert!(status.packs[0].downloaded);
+    model.download("tr", &engine, &sink).await.unwrap();
+    assert_eq!(hub.ranges().len(), 4);
+    assert_eq!(
+        model
+            .status(&engine)
+            .packs
+            .iter()
+            .filter(|p| p.downloaded)
+            .count(),
+        2
+    );
 
     let seen = seen.lock().unwrap();
     assert!(
         seen.iter()
-            .any(|e| e.phase == Phase::Downloading && e.status == "Downloading Whisper Small...")
+            .any(|e| e.phase == Phase::Downloading && e.status == "Downloading TinyASR...")
     );
     assert_eq!(
         seen.last(),
-        Some(&ModelProgress::new(
-            Phase::Ready,
-            100,
-            "Whisper Small ready"
-        ))
+        Some(&ModelProgress::new(Phase::Ready, 100, "TinyASR ready"))
     );
 }
 
@@ -348,13 +374,13 @@ async fn a_corrupted_download_is_rejected_and_removed() {
     let model = model(&url, dir.path(), &sha256(BODY));
 
     let (seen, sink) = recorder();
-    let error = model.download(&engine, &sink).await.unwrap_err();
+    let error = model.download("en", &engine, &sink).await.unwrap_err();
 
     assert!(
         matches!(error, DownloadError::HashMismatch { .. }),
         "{error}"
     );
-    let folder = model_dir(dir.path());
+    let folder = model.model_path();
     let left: Vec<_> = std::fs::read_dir(&folder)
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
@@ -379,13 +405,21 @@ fn electrons_marker_alone_is_not_a_download() {
     let model = model("http://127.0.0.1:9", dir.path(), &sha256(BODY));
     assert!(!model.status(&idle_engine()).downloaded);
 
-    // Our marker over a missing or cut file does not count either.
     std::fs::write(folder.join("ggml-small.json"), "{}").unwrap();
+    std::fs::write(folder.join("ggml-small.bin"), BODY).unwrap();
     assert!(!model.downloaded());
-    std::fs::write(folder.join(FILE), &BODY[..4]).unwrap();
+    assert!(model.status(&idle_engine()).redownload);
+    let packs = model.model_path();
+    std::fs::create_dir_all(&packs).unwrap();
+    for file in [LID, VAD] {
+        std::fs::write(packs.join(file.name), BODY).unwrap();
+    }
+    let file = packs.join(PACKS[0].file.name);
+    std::fs::write(&file, &BODY[..4]).unwrap();
     assert!(!model.downloaded());
-    std::fs::write(folder.join(FILE), BODY).unwrap();
+    std::fs::write(file, BODY).unwrap();
     assert!(model.downloaded());
+    assert_eq!(std::fs::read(folder.join("ggml-small.bin")).unwrap(), BODY);
     assert!(folder.join("whisper-small.json").is_file());
 }
 
@@ -413,10 +447,11 @@ fn electrons_marker_asks_for_the_redownload_notice_until_the_model_is_downloaded
     let no_profile = model("http://127.0.0.1:9", data.path(), &sha256(BODY));
     assert!(!no_profile.status(&idle_engine()).redownload);
 
-    let folder = model_dir(data.path());
+    let folder = no_profile.model_path();
     std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("ggml-small.json"), "{}").unwrap();
-    std::fs::write(folder.join(FILE), BODY).unwrap();
+    for file in [LID, VAD, PACKS[0].file] {
+        std::fs::write(folder.join(file.name), BODY).unwrap();
+    }
     assert!(!redownload(), "model downloaded");
     assert!(electron_folder.join("whisper-small.json").is_file());
 }
@@ -427,27 +462,33 @@ async fn a_cut_download_is_not_downloaded_and_the_next_one_resumes_with_a_range(
     let engine = idle_engine();
     let hub = Hub::start(BODY.to_vec(), vec![Answer::Short(10)]).await;
     let model = model(&hub.url, dir.path(), &sha256(BODY));
-    let folder = model_dir(dir.path());
+    let folder = model.model_path();
 
     let (_, sink) = recorder();
-    let error = model.download(&engine, &sink).await.unwrap_err();
+    let error = model.download("en", &engine, &sink).await.unwrap_err();
     assert!(matches!(error, DownloadError::Incomplete { .. }), "{error}");
     let status = model.status(&idle_engine());
     assert!(!status.downloaded && !status.loading);
     assert_eq!(status.error, Some(error.to_string()));
-    assert!(!folder.join("ggml-small.json").exists());
+    assert!(!folder.join(LID.name).exists());
     assert_eq!(
-        std::fs::read(folder.join(format!("{FILE}.part"))).unwrap(),
+        std::fs::read(folder.join(format!("{}.part", LID.name))).unwrap(),
         &BODY[..10]
     );
 
-    model.download(&engine, &sink).await.unwrap();
-    assert_eq!(hub.ranges(), [None, Some("bytes=10-".to_owned())]);
-    assert_eq!(std::fs::read(model.model_path()).unwrap(), BODY);
+    model.download("en", &engine, &sink).await.unwrap();
+    assert_eq!(
+        hub.ranges(),
+        [None, Some("bytes=10-".to_owned()), None, None]
+    );
+    assert_eq!(
+        std::fs::read(model.model_path().join(LID.name)).unwrap(),
+        BODY
+    );
     let status = model.status(&idle_engine());
     assert!(status.downloaded && !status.loading);
     assert_eq!(status.error, None);
-    assert!(folder.join("ggml-small.json").is_file());
+    assert!(folder.join(PACKS[0].file.name).is_file());
 }
 
 #[tokio::test]
@@ -458,7 +499,7 @@ async fn stop_cancels_the_download_and_keeps_the_reason() {
     let model = model(&hub.url, dir.path(), &sha256(BODY));
 
     let (seen, sink) = recorder();
-    let (outcome, ()) = tokio::join!(model.download(&engine, &sink), async {
+    let (outcome, ()) = tokio::join!(model.download("en", &engine, &sink), async {
         hub.requested(1).await;
         model.stop();
     });
@@ -468,7 +509,7 @@ async fn stop_cancels_the_download_and_keeps_the_reason() {
     let status = model.status(&idle_engine());
     assert!(!status.downloaded && !status.loading);
     assert_eq!(status.error, Some(DownloadError::Cancelled.to_string()));
-    assert!(!model_dir(dir.path()).join("ggml-small.json").exists());
+    assert!(!model.model_path().join(LID.name).exists());
     assert_eq!(seen.lock().unwrap().last().unwrap().phase, Phase::Error);
 }
 
@@ -482,7 +523,7 @@ async fn the_model_is_loading_while_any_download_is_in_flight() {
 
     // The second download waits for the first, then stalls on the hub.
     let first_ends = async {
-        let first = model.download(&engine, &sink).await;
+        let first = model.download("en", &engine, &sink).await;
         assert!(
             matches!(first, Err(DownloadError::Incomplete { .. })),
             "{first:?}"
@@ -493,7 +534,7 @@ async fn the_model_is_loading_while_any_download_is_in_flight() {
     tokio::select! {
         biased;
         loading = first_ends => assert!(loading, "the second download is still in flight"),
-        second = model.download(&engine, &sink) => panic!("the stalled download ended: {second:?}"),
+        second = model.download("en", &engine, &sink) => panic!("the stalled download ended: {second:?}"),
     }
     // A download dropped in flight leaves no loading behind.
     assert!(!model.status(&idle_engine()).loading);
@@ -530,7 +571,7 @@ async fn a_download_clears_an_earlier_load_failure() {
     assert!(engine.transcribe(b"RIFF", "en", &sink).is_err());
     assert!(model.status(&engine).error.is_some());
 
-    model.download(&engine, &sink).await.unwrap();
+    model.download("en", &engine, &sink).await.unwrap();
     assert_eq!(model.status(&engine).error, None);
 }
 
@@ -545,7 +586,7 @@ async fn a_failed_download_after_a_load_failure_shows_the_downloads_error() {
     let (_, sink) = recorder();
     assert!(engine.transcribe(b"RIFF", "en", &sink).is_err());
 
-    let error = model.download(&engine, &sink).await.unwrap_err();
+    let error = model.download("en", &engine, &sink).await.unwrap_err();
     assert!(matches!(error, DownloadError::Incomplete { .. }), "{error}");
     assert_eq!(model.status(&engine).error, Some(error.to_string()));
 }

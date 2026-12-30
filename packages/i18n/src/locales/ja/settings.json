@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "AI アシスタント",
-      "subtitle": "埋め込みはローカルで実行されます。ボイスメモには、Whisper Small または OpenAI キーを使用できます。",
+      "subtitle": "埋め込みはローカルで実行されます。ボイスメモには、TinyASR または OpenAI キーを使用できます。",
       "loading": "設定を読み込み中…"
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "デフォルト",
       "languageError": "文字起こしの言語を更新できませんでした",
       "status": {
-        "ready": "準備完了",
         "downloading": "ダウンロード中",
         "downloaded": "ダウンロード済み",
         "notDownloaded": "ダウンロードされていません"
       },
-      "cacheHint": "アプリには含まれていません · 設定からダウンロード · このデバイスにキャッシュ",
-      "redownloadNotice": "このバージョンは新しい音声エンジンを使うため、Whisper Small をもう一度ダウンロードする必要があります（約 490 MB）。",
-      "preparing": "Whisper Small を準備中…",
-      "download": "Whisper Small をダウンロード",
+      "cacheHint": "ダウンロード済みの言語から自動で判別します。",
+      "redownloadNotice": "TinyASR を使うには言語をダウンロードしてください。以前のモデルはこのデバイスに残ります。",
+      "preparing": "TinyASR を準備中…",
+      "download": "TinyASR をダウンロード",
       "apiKey": "OpenAI API キー",
       "apiKeyDescription": "OS のキーチェーンに保存され、音声の文字起こしにのみ使用されます",
       "replaceKey": "保存済みの OpenAI キーを置き換え",
@@ -1449,8 +1448,8 @@
       "saveKey": "キーを保存",
       "keySaved": "API キーをキーチェーンに保存しました",
       "providerError": "音声プロバイダーを更新できませんでした",
-      "downloadedToast": "Whisper Small をダウンロードしました",
-      "downloadError": "Whisper Small をダウンロードできませんでした",
+      "downloadedToast": "TinyASR をダウンロードしました",
+      "downloadError": "TinyASR をダウンロードできませんでした",
       "keySavedToast": "OpenAI キーを保存しました",
       "keySaveError": "OpenAI キーを保存できませんでした"
     },

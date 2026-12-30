@@ -175,6 +175,8 @@ opt-level = 3
 # The image decoders and memry-ml's preprocessing work per pixel: unoptimised, the pixel-tensors
 # vectors take minutes in the dev profile tests use. Integer and IEEE float results do not depend
 # on the optimisation level.
+[profile.dev.package.tinyasr]
+opt-level = 3
 [profile.dev.package.memry-ml]
 opt-level = 3
 [profile.dev.package.memry-media]

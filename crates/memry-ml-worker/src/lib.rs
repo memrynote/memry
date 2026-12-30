@@ -6,7 +6,7 @@
 //! in length-prefixed frames ([`frame`]) that carry the ops of [`op`]; [`supervisor::Supervisor`]
 //! owns the child, and [`Supervisor::open_pdf`] and [`Supervisor::recognize`] are the typed APIs
 //! over it. ONNX Runtime (`memry-ml`) runs there too, on its own [`Supervisor`] (Kaan,
-//! 2026-11-14): `Supervisor::embed_text` and its siblings. So does whisper.cpp, for voice
+//! 2026-11-14): `Supervisor::embed_text` and its siblings. So does TinyASR, for voice
 //! transcription (#3541): `Supervisor::transcribe`.
 
 mod embed_client;
@@ -20,6 +20,7 @@ pub mod sandbox;
 pub mod serve;
 pub mod supervisor;
 mod transcribe_client;
+pub mod voice_packs;
 
 pub use embed_client::AudioRecording;
 pub use frame::{Frame, FrameError, MAX_FRAME_LEN};

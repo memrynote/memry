@@ -38,7 +38,7 @@ pub const MAX_AUDIO_BYTES: usize = 512 * 1024 * 1024;
 /// 16 kHz mono PCM16 (9.6 MB); this holds 300 s of 48 kHz stereo PCM16 and stays under the 80 MiB
 /// frame cap.
 pub const MAX_TRANSCRIBE_BYTES: usize = 64 << 20;
-/// The longest language code a `Transcribe` request carries (Whisper's are at most 5 bytes).
+/// The longest language code a `Transcribe` request carries.
 pub const MAX_LANGUAGE_BYTES: usize = 16;
 /// The most files a `ModelManifest` answer lists, and the longest string in it.
 const MAX_MANIFEST_FILES: u32 = 16;
@@ -195,11 +195,11 @@ pub enum Request {
     AudioClose {
         recording: u32,
     },
-    /// Loads the whisper.cpp model file at `model` (ggml), unless it is loaded. Answers `Done`.
+    /// Loads the TinyASR detector in `model`, unless it is loaded. Answers `Done`.
     TranscribeLoad {
         model: String,
     },
-    /// The text Whisper hears in `wav` (a WAV file of at most [`MAX_TRANSCRIBE_BYTES`]) in
+    /// The text TinyASR hears in `wav` (a WAV file of at most [`MAX_TRANSCRIBE_BYTES`]) in
     /// `language`, the model at `model` loaded first when it is not. Answers [`Response::Text`];
     /// a file that does not decode and an unknown language are [`Response::Rejected`].
     Transcribe {

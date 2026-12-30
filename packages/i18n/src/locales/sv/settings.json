@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "AI-assistent",
-      "subtitle": "Inbäddningar körs lokalt. Röstmemon kan använda Whisper Small eller din OpenAI-nyckel.",
+      "subtitle": "Inbäddningar körs lokalt. Röstmemon kan använda TinyASR eller din OpenAI-nyckel.",
       "loading": "Läser in inställningar…"
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "Standard",
       "languageError": "Det gick inte att uppdatera transkriberingsspråket",
       "status": {
-        "ready": "Klar",
         "downloading": "Laddar ner",
         "downloaded": "Nedladdad",
         "notDownloaded": "Inte nedladdad"
       },
-      "cacheHint": "Ingår inte i appen · Laddas ner från Inställningar · Cachas på den här enheten",
-      "redownloadNotice": "Den här versionen använder en ny röstmotor, så Whisper Small måste laddas ned igen (cirka 490 MB).",
-      "preparing": "Förbereder Whisper Small…",
-      "download": "Ladda ner Whisper Small",
+      "cacheHint": "Identifierar automatiskt språket bland hämtade språk.",
+      "redownloadNotice": "Hämta ett språk för TinyASR. Den tidigare modellen finns kvar på enheten.",
+      "preparing": "Förbereder TinyASR…",
+      "download": "Ladda ner TinyASR",
       "apiKey": "API-nyckel för OpenAI",
       "apiKeyDescription": "Sparas i operativsystemets nyckelring och används bara för rösttranskribering",
       "replaceKey": "Ersätt sparad OpenAI-nyckel",
@@ -1449,8 +1448,8 @@
       "saveKey": "Spara nyckel",
       "keySaved": "API-nyckeln sparades i nyckelringen",
       "providerError": "Det gick inte att uppdatera röstleverantören",
-      "downloadedToast": "Whisper Small nedladdad",
-      "downloadError": "Det gick inte att ladda ner Whisper Small",
+      "downloadedToast": "TinyASR nedladdad",
+      "downloadError": "Det gick inte att ladda ner TinyASR",
       "keySavedToast": "OpenAI-nyckel sparad",
       "keySaveError": "Det gick inte att spara OpenAI-nyckeln"
     },

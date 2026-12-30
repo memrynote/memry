@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "AI assistant",
-      "subtitle": "Tumatakbo nang lokal ang mga embedding. Maaaring gumamit ang mga voice memo ng Whisper Small o ng iyong OpenAI key.",
+      "subtitle": "Tumatakbo nang lokal ang mga embedding. Maaaring gumamit ang mga voice memo ng TinyASR o ng iyong OpenAI key.",
       "loading": "Nilo-load ang mga setting…"
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "Default",
       "languageError": "Hindi na-update ang wika ng transcription",
       "status": {
-        "ready": "Handa na",
         "downloading": "Nagda-download",
         "downloaded": "Na-download",
         "notDownloaded": "Hindi pa na-download"
       },
-      "cacheHint": "Hindi kasama sa app · Dina-download mula sa Mga setting · Naka-cache sa device na ito",
-      "redownloadNotice": "Gumagamit ang bersyong ito ng bagong voice engine, kaya kailangang i-download muli ang Whisper Small (mga 490 MB).",
-      "preparing": "Inihahanda ang Whisper Small…",
-      "download": "I-download ang Whisper Small",
+      "cacheHint": "Awtomatikong tinutukoy ang wika mula sa mga na-download na wika.",
+      "redownloadNotice": "Mag-download ng wika para magamit ang TinyASR. Mananatili sa device ang dating modelo.",
+      "preparing": "Inihahanda ang TinyASR…",
+      "download": "I-download ang TinyASR",
       "apiKey": "OpenAI API key",
       "apiKeyDescription": "Naka-store sa iyong OS keychain at ginagamit lang para sa transkripsyon ng boses",
       "replaceKey": "Palitan ang naka-save na OpenAI key",
@@ -1449,8 +1448,8 @@
       "saveKey": "I-save ang key",
       "keySaved": "Na-save ang API key sa keychain",
       "providerError": "Hindi ma-update ang provider ng boses",
-      "downloadedToast": "Na-download ang Whisper Small",
-      "downloadError": "Hindi ma-download ang Whisper Small",
+      "downloadedToast": "Na-download ang TinyASR",
+      "downloadError": "Hindi ma-download ang TinyASR",
       "keySavedToast": "Na-save ang OpenAI key",
       "keySaveError": "Hindi ma-save ang OpenAI key"
     },

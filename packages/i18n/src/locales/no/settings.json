@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "KI-assistent",
-      "subtitle": "Embeddinger kjøres lokalt. Talememoer kan bruke Whisper Small eller OpenAI-nøkkelen din.",
+      "subtitle": "Embeddinger kjøres lokalt. Talememoer kan bruke TinyASR eller OpenAI-nøkkelen din.",
       "loading": "Laster inn innstillinger …"
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "Standard",
       "languageError": "Kunne ikke oppdatere transkripsjonsspråk",
       "status": {
-        "ready": "Klar",
         "downloading": "Laster ned",
         "downloaded": "Lastet ned",
         "notDownloaded": "Ikke lastet ned"
       },
-      "cacheHint": "Ikke inkludert i appen · Lastes ned fra Innstillinger · Bufret på denne enheten",
-      "redownloadNotice": "Denne versjonen bruker en ny talemotor, så Whisper Small må lastes ned på nytt (omtrent 490 MB).",
-      "preparing": "Forbereder Whisper Small …",
-      "download": "Last ned Whisper Small",
+      "cacheHint": "Gjenkjenner automatisk språket blant nedlastede språk.",
+      "redownloadNotice": "Last ned et språk for TinyASR. Den forrige modellen blir på enheten.",
+      "preparing": "Forbereder TinyASR …",
+      "download": "Last ned TinyASR",
       "apiKey": "OpenAI API-nøkkel",
       "apiKeyDescription": "Lagres i nøkkelringen i operativsystemet og brukes bare til taletranskripsjon",
       "replaceKey": "Erstatt lagret OpenAI-nøkkel",
@@ -1449,8 +1448,8 @@
       "saveKey": "Lagre nøkkel",
       "keySaved": "API-nøkkelen er lagret i nøkkelringen",
       "providerError": "Kunne ikke oppdatere taleleverandøren",
-      "downloadedToast": "Whisper Small er lastet ned",
-      "downloadError": "Kunne ikke laste ned Whisper Small",
+      "downloadedToast": "TinyASR er lastet ned",
+      "downloadError": "Kunne ikke laste ned TinyASR",
       "keySavedToast": "OpenAI-nøkkelen er lagret",
       "keySaveError": "Kunne ikke lagre OpenAI-nøkkelen"
     },

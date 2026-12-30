@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "مساعد الذكاء الاصطناعي",
-      "subtitle": "يتم تشغيل عمليات التضمين محليًا. يمكن للمذكرات الصوتية استخدام Whisper Small أو مفتاح OpenAI الخاص بك.",
+      "subtitle": "يتم تشغيل عمليات التضمين محليًا. يمكن للمذكرات الصوتية استخدام TinyASR أو مفتاح OpenAI الخاص بك.",
       "loading": "جارٍ تحميل الإعدادات…"
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "افتراضي",
       "languageError": "تعذّر تحديث لغة النسخ",
       "status": {
-        "ready": "جاهز",
         "downloading": "جارٍ التنزيل",
         "downloaded": "تم التنزيل",
         "notDownloaded": "لم يُنزَّل"
       },
-      "cacheHint": "غير مضمَّن في التطبيق · يُنزَّل من الإعدادات · مخزَّن مؤقتًا على هذا الجهاز",
-      "redownloadNotice": "يستخدم هذا الإصدار محرك صوت جديدًا، لذا يجب تنزيل Whisper Small مرة أخرى (نحو 490 ميغابايت).",
-      "preparing": "جارٍ تجهيز Whisper Small…",
-      "download": "تنزيل Whisper Small",
+      "cacheHint": "تُكتشف لغة الكلام تلقائيًا من بين اللغات المنزّلة.",
+      "redownloadNotice": "نزّل لغة لاستخدام TinyASR. سيبقى النموذج السابق على هذا الجهاز.",
+      "preparing": "جارٍ تجهيز TinyASR…",
+      "download": "تنزيل TinyASR",
       "apiKey": "مفتاح OpenAI API",
       "apiKeyDescription": "يُخزَّن في سلسلة مفاتيح نظام التشغيل ولا يُستخدم إلا للنسخ الصوتي",
       "replaceKey": "استبدال مفتاح OpenAI المحفوظ",
@@ -1449,8 +1448,8 @@
       "saveKey": "حفظ المفتاح",
       "keySaved": "تم حفظ مفتاح API في سلسلة المفاتيح",
       "providerError": "تعذّر تحديث مزوّد النسخ الصوتي",
-      "downloadedToast": "تم تنزيل Whisper Small",
-      "downloadError": "تعذّر تنزيل Whisper Small",
+      "downloadedToast": "تم تنزيل TinyASR",
+      "downloadError": "تعذّر تنزيل TinyASR",
       "keySavedToast": "تم حفظ مفتاح OpenAI",
       "keySaveError": "تعذّر حفظ مفتاح OpenAI"
     },

@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "ผู้ช่วย AI",
-      "subtitle": "เอ็มเบดดิงทำงานในเครื่อง บันทึกเสียงใช้ Whisper Small หรือคีย์ OpenAI ได้",
+      "subtitle": "เอ็มเบดดิงทำงานในเครื่อง บันทึกเสียงใช้ TinyASR หรือคีย์ OpenAI ได้",
       "loading": "กำลังโหลดการตั้งค่า…"
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "ค่าเริ่มต้น",
       "languageError": "อัปเดตภาษาการถอดเสียงไม่สำเร็จ",
       "status": {
-        "ready": "พร้อม",
         "downloading": "กำลังดาวน์โหลด",
         "downloaded": "ดาวน์โหลดแล้ว",
         "notDownloaded": "ยังไม่ได้ดาวน์โหลด"
       },
-      "cacheHint": "ไม่ได้มาพร้อมแอป · ดาวน์โหลดจากการตั้งค่า · เก็บไว้ในเครื่องนี้",
-      "redownloadNotice": "เวอร์ชันนี้ใช้เอนจินเสียงใหม่ จึงต้องดาวน์โหลด Whisper Small อีกครั้ง (ประมาณ 490 MB)",
-      "preparing": "กำลังเตรียม Whisper Small…",
-      "download": "ดาวน์โหลด Whisper Small",
+      "cacheHint": "ตรวจจับภาษาอัตโนมัติจากภาษาที่ดาวน์โหลดไว้",
+      "redownloadNotice": "ดาวน์โหลดภาษาเพื่อใช้ TinyASR โมเดลเดิมจะยังอยู่ในอุปกรณ์นี้",
+      "preparing": "กำลังเตรียม TinyASR…",
+      "download": "ดาวน์โหลด TinyASR",
       "apiKey": "คีย์ OpenAI API",
       "apiKeyDescription": "เก็บไว้ในพวงกุญแจของระบบ และใช้เฉพาะการถอดเสียงเป็นข้อความเท่านั้น",
       "replaceKey": "แทนที่คีย์ OpenAI ที่บันทึกไว้",
@@ -1449,8 +1448,8 @@
       "saveKey": "บันทึกคีย์",
       "keySaved": "บันทึกคีย์ API ในพวงกุญแจแล้ว",
       "providerError": "อัปเดตผู้ให้บริการเสียงไม่สำเร็จ",
-      "downloadedToast": "ดาวน์โหลด Whisper Small แล้ว",
-      "downloadError": "ดาวน์โหลด Whisper Small ไม่สำเร็จ",
+      "downloadedToast": "ดาวน์โหลด TinyASR แล้ว",
+      "downloadError": "ดาวน์โหลด TinyASR ไม่สำเร็จ",
       "keySavedToast": "บันทึกคีย์ OpenAI แล้ว",
       "keySaveError": "บันทึกคีย์ OpenAI ไม่สำเร็จ"
     },

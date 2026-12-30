@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "Assistente de IA",
-      "subtitle": "Os embeddings são gerados localmente. As gravações de voz podem usar o Whisper Small ou sua chave da OpenAI.",
+      "subtitle": "Os embeddings são gerados localmente. As gravações de voz podem usar o TinyASR ou sua chave da OpenAI.",
       "loading": "Carregando configurações…"
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "Padrão",
       "languageError": "Falha ao atualizar o idioma da transcrição",
       "status": {
-        "ready": "Pronto",
         "downloading": "Baixando",
         "downloaded": "Baixado",
         "notDownloaded": "Não baixado"
       },
-      "cacheHint": "Não incluído no aplicativo · Baixado em Configurações · Armazenado em cache neste dispositivo",
-      "redownloadNotice": "Esta versão usa um novo motor de voz, por isso o Whisper Small tem de ser transferido novamente (cerca de 490 MB).",
-      "preparing": "Preparando o Whisper Small…",
-      "download": "Baixar o Whisper Small",
+      "cacheHint": "Detecta automaticamente o idioma entre os baixados.",
+      "redownloadNotice": "Baixe um idioma para usar o TinyASR. O modelo anterior permanecerá neste dispositivo.",
+      "preparing": "Preparando o TinyASR…",
+      "download": "Baixar o TinyASR",
       "apiKey": "Chave de API da OpenAI",
       "apiKeyDescription": "Armazenada no chaveiro do sistema e usada apenas para transcrição de voz",
       "replaceKey": "Substituir a chave da OpenAI salva",
@@ -1449,8 +1448,8 @@
       "saveKey": "Salvar chave",
       "keySaved": "Chave de API salva no chaveiro",
       "providerError": "Não foi possível atualizar o provedor de voz",
-      "downloadedToast": "Whisper Small baixado",
-      "downloadError": "Não foi possível baixar o Whisper Small",
+      "downloadedToast": "TinyASR baixado",
+      "downloadError": "Não foi possível baixar o TinyASR",
       "keySavedToast": "Chave da OpenAI salva",
       "keySaveError": "Não foi possível salvar a chave da OpenAI"
     },

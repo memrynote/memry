@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "AI pomoćnik",
-      "subtitle": "Vektorski prikazi izrađuju se lokalno. Glasovni zapisi mogu koristiti Whisper Small ili vaš OpenAI ključ.",
+      "subtitle": "Vektorski prikazi izrađuju se lokalno. Glasovni zapisi mogu koristiti TinyASR ili vaš OpenAI ključ.",
       "loading": "Učitavanje postavki…"
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "Zadano",
       "languageError": "Ažuriranje jezika transkripcije nije uspjelo",
       "status": {
-        "ready": "Spremno",
         "downloading": "Preuzimanje",
         "downloaded": "Preuzeto",
         "notDownloaded": "Nije preuzeto"
       },
-      "cacheHint": "Nije u paketu s aplikacijom · Preuzima se u Postavkama · Sprema se u predmemoriju na ovom uređaju",
-      "redownloadNotice": "Ova verzija koristi novi glasovni pogon pa Whisper Small treba ponovno preuzeti (oko 490 MB).",
-      "preparing": "Priprema modela Whisper Small…",
-      "download": "Preuzmi Whisper Small",
+      "cacheHint": "Automatski prepoznaje jezik među preuzetim jezicima.",
+      "redownloadNotice": "Preuzmite jezik za TinyASR. Prethodni model ostaje na uređaju.",
+      "preparing": "Priprema modela TinyASR…",
+      "download": "Preuzmi TinyASR",
       "apiKey": "OpenAI API ključ",
       "apiKeyDescription": "Pohranjuje se u privjesak ključeva sustava i koristi se samo za glasovnu transkripciju",
       "replaceKey": "Zamijenite spremljeni OpenAI ključ",
@@ -1449,8 +1448,8 @@
       "saveKey": "Spremi ključ",
       "keySaved": "API ključ spremljen u privjesak ključeva",
       "providerError": "Ažuriranje pružatelja glasovne usluge nije uspjelo",
-      "downloadedToast": "Whisper Small preuzet",
-      "downloadError": "Preuzimanje modela Whisper Small nije uspjelo",
+      "downloadedToast": "TinyASR preuzet",
+      "downloadError": "Preuzimanje modela TinyASR nije uspjelo",
       "keySavedToast": "OpenAI ključ spremljen",
       "keySaveError": "Spremanje OpenAI ključa nije uspjelo"
     },

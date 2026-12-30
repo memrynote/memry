@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "MI-asszisztens",
-      "subtitle": "A vektoros beágyazások helyben készülnek. A hangjegyzetekhez a Whisper Small vagy az OpenAI-kulcsa használható.",
+      "subtitle": "A vektoros beágyazások helyben készülnek. A hangjegyzetekhez a TinyASR vagy az OpenAI-kulcsa használható.",
       "loading": "Beállítások betöltése…"
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "Alapértelmezett",
       "languageError": "Nem sikerült frissíteni az átírás nyelvét",
       "status": {
-        "ready": "Kész",
         "downloading": "Letöltés",
         "downloaded": "Letöltve",
         "notDownloaded": "Nincs letöltve"
       },
-      "cacheHint": "Nem része az alkalmazásnak · Letöltés a Beállításokból · Gyorsítótárazva ezen az eszközön",
-      "redownloadNotice": "Ez a verzió új hangmotort használ, ezért a Whisper Small modellt újra le kell tölteni (kb. 490 MB).",
-      "preparing": "Whisper Small előkészítése…",
-      "download": "Whisper Small letöltése",
+      "cacheHint": "Automatikusan felismeri a nyelvet a letöltött nyelvek közül.",
+      "redownloadNotice": "Tölts le egy nyelvet a TinyASR használatához. A korábbi modell az eszközön marad.",
+      "preparing": "TinyASR előkészítése…",
+      "download": "TinyASR letöltése",
       "apiKey": "OpenAI API-kulcs",
       "apiKeyDescription": "Az operációs rendszer kulcskarikájában tárolódik, és csak hangátírásra szolgál",
       "replaceKey": "Mentett OpenAI-kulcs cseréje",
@@ -1449,8 +1448,8 @@
       "saveKey": "Kulcs mentése",
       "keySaved": "API-kulcs mentve a kulcskarikába",
       "providerError": "Nem sikerült módosítani a beszédfelismerő szolgáltatót",
-      "downloadedToast": "Whisper Small letöltve",
-      "downloadError": "Nem sikerült letölteni a Whisper Small modellt",
+      "downloadedToast": "TinyASR letöltve",
+      "downloadError": "Nem sikerült letölteni a TinyASR modellt",
       "keySavedToast": "OpenAI-kulcs mentve",
       "keySaveError": "Nem sikerült menteni az OpenAI-kulcsot"
     },

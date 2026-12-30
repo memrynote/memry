@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "Asistent AI",
-      "subtitle": "Embeddingurile rulează local. Memourile vocale pot folosi Whisper Small sau cheia dvs. OpenAI.",
+      "subtitle": "Embeddingurile rulează local. Memourile vocale pot folosi TinyASR sau cheia dvs. OpenAI.",
       "loading": "Se încarcă setările…"
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "Implicit",
       "languageError": "Nu s-a putut actualiza limba transcrierii",
       "status": {
-        "ready": "Gata",
         "downloading": "Se descarcă",
         "downloaded": "Descărcat",
         "notDownloaded": "Nu a fost descărcat"
       },
-      "cacheHint": "Nu este livrat cu aplicația · Descărcat din Setări · Memorat în cache pe acest dispozitiv",
-      "redownloadNotice": "Această versiune folosește un motor vocal nou, așa că Whisper Small trebuie descărcat din nou (aproximativ 490 MB).",
-      "preparing": "Se pregătește Whisper Small…",
-      "download": "Descarcă Whisper Small",
+      "cacheHint": "Detectează automat limba dintre cele descărcate.",
+      "redownloadNotice": "Descarcă o limbă pentru TinyASR. Modelul anterior rămâne pe dispozitiv.",
+      "preparing": "Se pregătește TinyASR…",
+      "download": "Descarcă TinyASR",
       "apiKey": "Cheia API OpenAI",
       "apiKeyDescription": "Stocată în depozitul de chei al sistemului și folosită numai pentru transcrierea vocii",
       "replaceKey": "Înlocuiește cheia OpenAI salvată",
@@ -1449,8 +1448,8 @@
       "saveKey": "Salvează cheia",
       "keySaved": "Cheie API salvată în depozitul de chei",
       "providerError": "Nu s-a putut actualiza furnizorul de transcriere",
-      "downloadedToast": "Whisper Small a fost descărcat",
-      "downloadError": "Nu s-a putut descărca Whisper Small",
+      "downloadedToast": "TinyASR a fost descărcat",
+      "downloadError": "Nu s-a putut descărca TinyASR",
       "keySavedToast": "Cheie OpenAI salvată",
       "keySaveError": "Nu s-a putut salva cheia OpenAI"
     },

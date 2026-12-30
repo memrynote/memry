@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "Asistent AI",
-      "subtitle": "Embeddingy běží místně. Hlasové poznámky mohou používat Whisper Small nebo váš klíč OpenAI.",
+      "subtitle": "Embeddingy běží místně. Hlasové poznámky mohou používat TinyASR nebo váš klíč OpenAI.",
       "loading": "Načítání nastavení…"
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "Výchozí",
       "languageError": "Nepodařilo se změnit jazyk přepisu",
       "status": {
-        "ready": "Připraveno",
         "downloading": "Stahování",
         "downloaded": "Staženo",
         "notDownloaded": "Nestaženo"
       },
-      "cacheHint": "Není součástí aplikace · Stahuje se z Nastavení · Uloženo v mezipaměti tohoto zařízení",
-      "redownloadNotice": "Tato verze používá nový hlasový engine, proto je potřeba Whisper Small stáhnout znovu (asi 490 MB).",
-      "preparing": "Příprava modelu Whisper Small…",
-      "download": "Stáhnout Whisper Small",
+      "cacheHint": "Automaticky rozpozná jazyk ze stažených jazyků.",
+      "redownloadNotice": "Stáhněte si jazyk pro TinyASR. Původní model zůstane v zařízení.",
+      "preparing": "Příprava modelu TinyASR…",
+      "download": "Stáhnout TinyASR",
       "apiKey": "Klíč API OpenAI",
       "apiKeyDescription": "Uložen v úložišti klíčů systému a používán pouze pro přepis hlasu",
       "replaceKey": "Nahradit uložený klíč OpenAI",
@@ -1449,8 +1448,8 @@
       "saveKey": "Uložit klíč",
       "keySaved": "Klíč API uložen do úložiště klíčů",
       "providerError": "Poskytovatele přepisu hlasu se nepodařilo aktualizovat",
-      "downloadedToast": "Model Whisper Small byl stažen",
-      "downloadError": "Model Whisper Small se nepodařilo stáhnout",
+      "downloadedToast": "Model TinyASR byl stažen",
+      "downloadError": "Model TinyASR se nepodařilo stáhnout",
       "keySavedToast": "Klíč OpenAI byl uložen",
       "keySaveError": "Klíč OpenAI se nepodařilo uložit"
     },

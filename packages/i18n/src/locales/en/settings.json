@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "AI Assistant",
-      "subtitle": "Embeddings run locally. Voice memos can use Whisper Small or your OpenAI key.",
+      "subtitle": "Embeddings run locally. Voice memos can use TinyASR or your OpenAI key.",
       "loading": "Loading settings..."
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "Default",
       "languageError": "Failed to update transcription language",
       "status": {
-        "ready": "Ready",
         "downloading": "Downloading",
         "downloaded": "Downloaded",
         "notDownloaded": "Not downloaded"
       },
-      "cacheHint": "Not bundled with the app · Downloaded from Settings · Cached on this device",
-      "redownloadNotice": "This version uses a new voice engine, so Whisper Small needs to be downloaded again (about 490 MB).",
-      "preparing": "Preparing Whisper Small...",
-      "download": "Download Whisper Small",
+      "cacheHint": "Detects speech automatically among downloaded languages.",
+      "redownloadNotice": "Download a language to use TinyASR. Your previous model will stay on this device.",
+      "preparing": "Preparing TinyASR...",
+      "download": "Download TinyASR",
       "apiKey": "OpenAI API Key",
       "apiKeyDescription": "Stored in your OS keychain and used only for voice transcription",
       "replaceKey": "Replace saved OpenAI key",
@@ -1449,8 +1448,8 @@
       "saveKey": "Save Key",
       "keySaved": "API key saved in keychain",
       "providerError": "Failed to update voice provider",
-      "downloadedToast": "Whisper Small downloaded",
-      "downloadError": "Failed to download Whisper Small",
+      "downloadedToast": "TinyASR downloaded",
+      "downloadError": "Failed to download TinyASR",
       "keySavedToast": "OpenAI key saved",
       "keySaveError": "Failed to save OpenAI key"
     },

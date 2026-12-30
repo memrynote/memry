@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "ИИ-помощник",
-      "subtitle": "Эмбеддинги вычисляются локально. Для голосовых заметок можно использовать Whisper Small или ваш ключ OpenAI.",
+      "subtitle": "Эмбеддинги вычисляются локально. Для голосовых заметок можно использовать TinyASR или ваш ключ OpenAI.",
       "loading": "Загрузка настроек…"
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "По умолчанию",
       "languageError": "Не удалось обновить язык расшифровки",
       "status": {
-        "ready": "Готово",
         "downloading": "Скачивание",
         "downloaded": "Скачано",
         "notDownloaded": "Не скачано"
       },
-      "cacheHint": "Не входит в состав приложения · Скачивается из настроек · Хранится в кэше на этом устройстве",
-      "redownloadNotice": "В этой версии новый голосовой движок, поэтому Whisper Small нужно скачать заново (около 490 МБ).",
-      "preparing": "Подготовка Whisper Small…",
-      "download": "Скачать Whisper Small",
+      "cacheHint": "Язык определяется автоматически среди скачанных.",
+      "redownloadNotice": "Скачайте язык для TinyASR. Прежняя модель останется на устройстве.",
+      "preparing": "Подготовка TinyASR…",
+      "download": "Скачать TinyASR",
       "apiKey": "API-ключ OpenAI",
       "apiKeyDescription": "Хранится в связке ключей вашей ОС и используется только для расшифровки речи",
       "replaceKey": "Заменить сохранённый ключ OpenAI",
@@ -1449,8 +1448,8 @@
       "saveKey": "Сохранить ключ",
       "keySaved": "API-ключ сохранён в связке ключей",
       "providerError": "Не удалось изменить провайдера распознавания речи",
-      "downloadedToast": "Модель Whisper Small скачана",
-      "downloadError": "Не удалось скачать Whisper Small",
+      "downloadedToast": "Модель TinyASR скачана",
+      "downloadError": "Не удалось скачать TinyASR",
       "keySavedToast": "Ключ OpenAI сохранён",
       "keySaveError": "Не удалось сохранить ключ OpenAI"
     },

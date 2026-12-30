@@ -1,11 +1,11 @@
-import { useMemo } from 'react'
+import { useMemo, useState, useRef, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Loader2, Eye, EyeOff } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { useT } from '@memry/i18n/renderer'
-import type { AiModelStatus } from '../../../../generated/bindings'
+import type { AiModelStatus, VoiceModelStatus } from '../../../../generated/bindings'
 import {
   VOICE_TRANSCRIPTION_LANGUAGES,
   type VoiceTranscriptionLanguage,
@@ -31,16 +31,6 @@ import {
   RowNotice,
   StatusIndicator
 } from './ai-section-parts'
-
-export interface VoiceModelStatus {
-  name: string
-  downloaded: boolean
-  loaded: boolean
-  loading: boolean
-  error: string | null
-  /** `settings_get_voice_model_status` always sends this field. */
-  redownload?: boolean
-}
 
 const QUIET_ACTION =
   'inline-flex items-center gap-1.5 rounded-sm text-xs/4 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50'
@@ -70,7 +60,7 @@ interface AiOnDeviceTabProps {
   showVoiceApiKey: boolean
   onLoadModel: () => void
   onReindexEmbeddings: () => void
-  onDownloadVoiceModel: () => void
+  onDownloadVoiceModel: (language: string) => void
   onVoiceProviderChange: (provider: 'local' | 'openai') => void
   onVoiceMemoNameModeChange: (mode: VoiceTranscriptionSettings['memoNameMode']) => void
   onVoiceLanguageChange: (language: VoiceTranscriptionLanguage) => void
@@ -82,6 +72,8 @@ interface AiOnDeviceTabProps {
 
 export function AiOnDeviceTab(props: AiOnDeviceTabProps): React.JSX.Element {
   const { t, i18n } = useT('settings')
+  const [language, setLanguage] = useState('en')
+  const voiceRow = useRef<HTMLDivElement>(null)
   const languageOptions = useMemo(() => {
     const languageNames = new Intl.DisplayNames([i18n.language], { type: 'language' })
     return VOICE_TRANSCRIPTION_LANGUAGES.map((code) => ({
@@ -101,6 +93,24 @@ export function AiOnDeviceTab(props: AiOnDeviceTabProps): React.JSX.Element {
     voiceModelProgress,
     voiceModelFocusRequestId
   } = props
+  const voicePacks = voiceModelStatus?.packs
+  const languages = useMemo(() => {
+    const names = new Intl.DisplayNames([i18n.language], { type: 'language' })
+    return (voicePacks ?? [])
+      .flatMap((pack) =>
+        pack.languages.map((code) => ({
+          code,
+          label: names.of(code) ?? code,
+          pack
+        }))
+      )
+      .toSorted((a, b) => a.label.localeCompare(b.label, i18n.language))
+  }, [voicePacks, i18n.language])
+  const selected = languages.find((option) => option.code === language)
+  const busy = isDownloadingVoiceModel || voiceModelStatus?.loading
+  useEffect(() => {
+    if (voiceModelFocusRequestId !== null) voiceRow.current?.scrollIntoView?.({ block: 'center' })
+  }, [voiceModelFocusRequestId])
 
   return (
     <>
@@ -189,39 +199,44 @@ export function AiOnDeviceTab(props: AiOnDeviceTabProps): React.JSX.Element {
         </div>
 
         <div
-          key={voiceModelFocusRequestId ?? 'voice-local-model'}
+          ref={voiceRow}
           data-testid="voice-local-model-row"
           className={cn(voiceModelFocusRequestId !== null && 'settings-focus-heartbeat')}
         >
-          <LocalModelRow
-            label={t('ai.v2.voiceModel.label')}
-            modelName={voiceModelStatus?.name || 'Whisper Small'}
-            hint={t('ai.voice.cacheHint')}
-            status={
-              voiceModelStatus?.loaded ? (
-                <StatusIndicator tone="ready" label={t('ai.voice.status.ready')} />
-              ) : isDownloadingVoiceModel || voiceModelStatus?.loading ? (
+          <SettingRow label={t('ai.v2.voiceModel.label')} description={t('ai.voice.cacheHint')}>
+            <div className="flex items-center gap-2">
+              <Select value={language} onValueChange={setLanguage} disabled={busy || !selected}>
+                <SelectTrigger aria-label={t('ai.v2.voiceModel.label')} className={COMPACT_SELECT}>
+                  <SelectValue>{selected?.label}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {languages.map(({ code, label, pack }) => (
+                    <SelectItem key={code} value={code}>
+                      {label}
+                      {pack.downloaded ? ' · ' + t('ai.voice.status.downloaded') : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {busy ? (
                 <StatusIndicator tone="progress" label={t('ai.voice.status.downloading')} />
-              ) : voiceModelStatus?.downloaded ? (
+              ) : selected?.pack.downloaded && !voiceModelStatus?.error ? (
                 <StatusIndicator tone="ready" label={t('ai.voice.status.downloaded')} />
               ) : (
-                <StatusIndicator tone="idle" label={t('ai.voice.status.notDownloaded')} />
-              )
-            }
-            action={
-              !voiceModelStatus?.downloaded && !isDownloadingVoiceModel ? (
                 <Button
                   variant="outline"
                   size="sm"
+                  disabled={!selected}
                   aria-label={t('ai.voice.download')}
-                  onClick={props.onDownloadVoiceModel}
+                  onClick={() => props.onDownloadVoiceModel(language)}
                   className={ROW_PRIMARY_ACTION}
                 >
                   {t('ai.v2.download')}
+                  {selected && ' · ' + Math.ceil(selected.pack.downloadBytes / 1_000_000) + ' MB'}
                 </Button>
-              ) : null
-            }
-          />
+              )}
+            </div>
+          </SettingRow>
           {voiceModelProgress && (
             <InlineProgress
               label={voiceModelProgress.status || t('ai.voice.preparing')}
@@ -293,26 +308,31 @@ export function AiOnDeviceTab(props: AiOnDeviceTabProps): React.JSX.Element {
           </Select>
         </SettingRow>
 
-        <SettingRow label={t('ai.voice.language')} description={t('ai.voice.languageDescription')}>
-          <Select
-            value={voiceSettings.language ?? ''}
-            onValueChange={(value) =>
-              // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Radix onValueChange yields string; the rendered options are exactly this union
-              props.onVoiceLanguageChange(value as VoiceTranscriptionLanguage)
-            }
+        {voiceSettings.provider === 'openai' && (
+          <SettingRow
+            label={t('ai.voice.language')}
+            description={t('ai.voice.languageDescription')}
           >
-            <SelectTrigger className={COMPACT_SELECT} aria-label={t('ai.voice.language')}>
-              <SelectValue placeholder={t('ai.voice.languageDefault')} />
-            </SelectTrigger>
-            <SelectContent>
-              {languageOptions.map(({ code, label }) => (
-                <SelectItem key={code} value={code}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </SettingRow>
+            <Select
+              value={voiceSettings.language ?? ''}
+              onValueChange={(value) =>
+                // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Radix onValueChange yields string; the rendered options are exactly this union
+                props.onVoiceLanguageChange(value as VoiceTranscriptionLanguage)
+              }
+            >
+              <SelectTrigger className={COMPACT_SELECT} aria-label={t('ai.voice.language')}>
+                <SelectValue placeholder={t('ai.voice.languageDefault')} />
+              </SelectTrigger>
+              <SelectContent>
+                {languageOptions.map(({ code, label }) => (
+                  <SelectItem key={code} value={code}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </SettingRow>
+        )}
 
         <SettingRow
           label={t('ai.voice.audioSearch')}

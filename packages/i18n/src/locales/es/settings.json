@@ -1383,7 +1383,7 @@
   "ai": {
     "header": {
       "title": "Asistente de IA",
-      "subtitle": "Los embeddings se ejecutan localmente. Las notas de voz pueden usar Whisper Small o tu clave de OpenAI.",
+      "subtitle": "Los embeddings se ejecutan localmente. Las notas de voz pueden usar TinyASR o tu clave de OpenAI.",
       "loading": "Cargando ajustes…"
     },
     "enable": {
@@ -1433,15 +1433,14 @@
       "languageDefault": "Predeterminado",
       "languageError": "No se pudo actualizar el idioma de transcripción",
       "status": {
-        "ready": "Listo",
         "downloading": "Descargando",
         "downloaded": "Descargado",
         "notDownloaded": "No descargado"
       },
-      "cacheHint": "No incluido con la app · Se descarga desde Ajustes · En caché en este dispositivo",
-      "redownloadNotice": "Esta versión usa un nuevo motor de voz, así que hay que volver a descargar Whisper Small (unos 490 MB).",
-      "preparing": "Preparando Whisper Small…",
-      "download": "Descargar Whisper Small",
+      "cacheHint": "Detecta automáticamente el idioma entre los descargados.",
+      "redownloadNotice": "Descarga un idioma para usar TinyASR. El modelo anterior seguirá en este dispositivo.",
+      "preparing": "Preparando TinyASR…",
+      "download": "Descargar TinyASR",
       "apiKey": "Clave de API de OpenAI",
       "apiKeyDescription": "Se guarda en el llavero de tu sistema operativo y solo se usa para la transcripción de voz",
       "replaceKey": "Reemplazar la clave de OpenAI guardada",
@@ -1449,8 +1448,8 @@
       "saveKey": "Guardar clave",
       "keySaved": "Clave de API guardada en el llavero",
       "providerError": "No se pudo actualizar el proveedor de voz",
-      "downloadedToast": "Whisper Small descargado",
-      "downloadError": "No se pudo descargar Whisper Small",
+      "downloadedToast": "TinyASR descargado",
+      "downloadError": "No se pudo descargar TinyASR",
       "keySavedToast": "Clave de OpenAI guardada",
       "keySaveError": "No se pudo guardar la clave de OpenAI"
     },
