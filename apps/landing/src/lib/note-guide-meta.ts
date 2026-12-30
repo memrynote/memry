@@ -19,6 +19,12 @@ export const noteGuideMeta = {
       'Open a folder you already use for Markdown notes and find those files in MemryNote without starting a blank vault.',
     path: '/features/open-an-existing-folder-as-a-vault'
   },
+  syncAVaultAcrossDevices: {
+    title: 'Sync a vault across devices — memrynote desktop guide',
+    description:
+      'Link a second computer to your synced MemryNote vault, approve the link and check that a new note edit arrives.',
+    path: '/features/sync-a-vault-across-devices'
+  },
   createNote: {
     title: 'Create a note — memrynote desktop guide',
     description:
