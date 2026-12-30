@@ -131,6 +131,7 @@ import { BreakATaskIntoSubtasksPage } from '@/pages/BreakATaskIntoSubtasks'
 import { BuildAndSaveATaskFilterPage } from '@/pages/BuildAndSaveATaskFilter'
 import { GroupAndSortTasksPage } from '@/pages/GroupAndSortTasks'
 import { ChooseADefaultProjectPage } from '@/pages/ChooseADefaultProject'
+import { ChooseVaultsToDownloadPage } from '@/pages/ChooseVaultsToDownload'
 import { SetUpARecurringTaskPage } from '@/pages/SetUpARecurringTask'
 import { UpdateMultipleTasksAtOncePage } from '@/pages/UpdateMultipleTasksAtOnce'
 import { CustomizeProjectStatusesPage } from '@/pages/CustomizeProjectStatuses'
@@ -361,6 +362,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/build-and-save-a-task-filter': () => <BuildAndSaveATaskFilterPage />,
   '/features/group-and-sort-tasks': () => <GroupAndSortTasksPage />,
   '/features/choose-a-default-project': () => <ChooseADefaultProjectPage />,
+  '/features/choose-which-vaults-to-download-on-a-new-device': () => <ChooseVaultsToDownloadPage />,
   '/features/set-up-a-recurring-task': () => <SetUpARecurringTaskPage />,
   '/features/update-multiple-tasks-at-once': () => <UpdateMultipleTasksAtOncePage />,
   '/features/customize-project-statuses': () => <CustomizeProjectStatusesPage />,
