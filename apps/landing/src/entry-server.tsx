@@ -83,6 +83,7 @@ import { RunACommandFromThePalettePage } from '@/pages/RunACommandFromThePalette
 import { CustomizeKeyboardShortcutsPage } from '@/pages/CustomizeKeyboardShortcuts'
 import { CustomizeYourHomeDashboardPage } from '@/pages/CustomizeYourHomeDashboard'
 import { ImportFromMarkdownPage } from '@/pages/ImportFromMarkdown'
+import { ImportFromOneNotePage } from '@/pages/ImportFromOneNote'
 import { OpenAnExistingFolderAsAVaultPage } from '@/pages/OpenAnExistingFolderAsAVault'
 import { GroupNotesByPropertyPage } from '@/pages/GroupNotesByProperty'
 import { FilterNotesAndSaveAViewPage } from '@/pages/FilterNotesAndSaveAView'
@@ -328,6 +329,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/run-a-command-from-the-palette': () => <RunACommandFromThePalettePage />,
   '/features/customize-keyboard-shortcuts': () => <CustomizeKeyboardShortcutsPage />,
   '/features/import-from-markdown': () => <ImportFromMarkdownPage />,
+  '/features/import-from-onenote': () => <ImportFromOneNotePage />,
   '/features/open-an-existing-folder-as-a-vault': () => <OpenAnExistingFolderAsAVaultPage />,
   '/features/group-notes-by-property': () => <GroupNotesByPropertyPage />,
   '/features/filter-notes-and-save-a-view': () => <FilterNotesAndSaveAViewPage />,

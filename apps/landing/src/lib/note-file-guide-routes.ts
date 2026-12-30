@@ -10,6 +10,11 @@ export const raindropImportRoute = {
   Component: lazyPage(() => import('@/pages/ImportFromRaindrop'), 'ImportFromRaindropPage')
 }
 
+export const oneNoteImportRoute = {
+  path: '/features/import-from-onenote',
+  Component: lazyPage(() => import('@/pages/ImportFromOneNote'), 'ImportFromOneNotePage')
+}
+
 export const noteFileGuideRoutes = [
   {
     path: '/features/restore-an-earlier-version-of-a-note',
