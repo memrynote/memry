@@ -3,8 +3,10 @@ import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import { CAPTURE_EDITABLE_TEXT_WITH_LENS_GUIDE } from './lens-guides'
 import {
+  CONNECT_A_CLOUD_AI_PROVIDER_GUIDE,
   DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
   NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
+  RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE,
   SEARCH_BY_MEANING_GUIDE,
   USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE
 } from './search-guides'
@@ -267,6 +269,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   calendarGuides.CONNECT_A_CALDAV_ACCOUNT_GUIDE,
+  CONNECT_A_CLOUD_AI_PROVIDER_GUIDE,
   canvasGuides.CONNECT_CARDS_ON_A_CANVAS_GUIDE,
   calendarGuides.CREATE_A_CALENDAR_EVENT_GUIDE,
   {
@@ -685,6 +688,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'journal',
     guide: '/features/revisit-entries-from-previous-years'
   },
+  RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE,
 
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,
