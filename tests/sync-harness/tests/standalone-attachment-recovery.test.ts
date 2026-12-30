@@ -94,25 +94,31 @@ async function fixture(resources: AsyncDisposableStack) {
     await host.run.disposeAsync()
     host = await start()
   }
-  const send = (method: string, path: string, body?: unknown, device = a) =>
+  const send = (method: string, path: string, body?: unknown, device = a, vault = 'default') =>
     host.request('/sync/attachments/' + path, {
       method,
       headers: {
         Authorization: 'Bearer ' + device.accessToken,
-        'X-Memry-Vault-Id': 'default',
+        'X-Memry-Vault-Id': vault,
         'Content-Type': Buffer.isBuffer(body) ? 'application/octet-stream' : 'application/json'
       },
       body: Buffer.isBuffer(body) ? body : JSON.stringify(body)
     })
-  async function begin(file: File) {
-    const response = await send('POST', 'upload/initiate', {
-      attachmentId: file.id,
-      filename: 'attachment',
-      totalSize: plain.length,
-      encryptedSize: file.bytes.length,
-      chunkCount: 1,
-      chunkHashes: [file.hash]
-    })
+  async function begin(file: File, vault = 'default') {
+    const response = await send(
+      'POST',
+      'upload/initiate',
+      {
+        attachmentId: file.id,
+        filename: 'attachment',
+        totalSize: plain.length,
+        encryptedSize: file.bytes.length,
+        chunkCount: 1,
+        chunkHashes: [file.hash]
+      },
+      a,
+      vault
+    )
     expect(response.status).toBe(201)
     return UploadInitResponseSchema.parse(await response.json()).sessionId
   }
@@ -129,8 +135,8 @@ async function fixture(resources: AsyncDisposableStack) {
     mode === 'inline'
       ? send('POST', 'upload/' + sessionId + '/complete', file.envelope)
       : send('PUT', file.id + '/manifest', { ...file.envelope, sessionId })
-  async function read(file: File) {
-    const response = await send('GET', file.id + '/manifest', undefined, b)
+  async function read(file: File, vault = 'default') {
+    const response = await send('GET', file.id + '/manifest', undefined, b, vault)
     expect(response.status).toBe(200)
     const envelope: unknown = await response.json()
     deepStrictEqual(envelope, file.envelope)
@@ -157,7 +163,13 @@ async function fixture(resources: AsyncDisposableStack) {
     )
     const manifest: unknown = JSON.parse(data.toString())
     deepStrictEqual(manifest, file.manifest)
-    const chunk = await send('GET', 'chunks/' + manifest.chunks[0].encryptedHash, undefined, b)
+    const chunk = await send(
+      'GET',
+      'chunks/' + manifest.chunks[0].encryptedHash,
+      undefined,
+      b,
+      vault
+    )
     expect(chunk.status).toBe(200)
     const bytes = Buffer.from(await chunk.arrayBuffer())
     expect(decrypt(bytes.subarray(24), bytes.subarray(0, 24), key)).toEqual(plain)
@@ -176,7 +188,7 @@ async function fixture(resources: AsyncDisposableStack) {
   async function sweep() {
     await cancel(await begin(attachment(a)))
   }
-  return { a, dir, send, upload, publish, read, reopen, sql, usage, refs, sweep, cancel }
+  return { a, dir, send, begin, upload, publish, read, reopen, sql, usage, refs, sweep, cancel }
 }
 
 async function diskFull(send: () => Promise<Response>) {
@@ -377,6 +389,46 @@ it.each(['split', 'inline'])(
     ).toEqual({ manifests: { [file.id]: file.envelope } })
   }
 )
+
+// #8581: another vault's expiry pass must not release an unfinished rename.
+it('uploads in a healthy vault while a different vault awaits its missing chunk', async () => {
+  await using resources = new AsyncDisposableStack()
+  const { a, dir, upload, publish, send, read, reopen, sql, usage, refs, begin } =
+    await fixture(resources)
+  const pending = attachment(a)
+  const session = await upload(pending, false)
+  const objects = join(dir, 'objects')
+  const chunk = (await fs.readdir(objects)).find((name) => name.startsWith('v1-'))
+  if (!chunk) throw new Error('Missing fixture chunk')
+  const path = join(objects, chunk)
+  const copy = await fs.readFile(path)
+  sql(stopClose)
+  expect((await publish(pending, session, 'inline')).status).toBe(500)
+  const reserved = usage()
+  await fs.unlink(path)
+  await reopen()
+  sql(expire)
+
+  const healthy = attachment(a)
+  const other = await begin(healthy, 'healthy')
+  expect(
+    (await send('PUT', 'upload/' + other + '/chunk/0', healthy.bytes, a, 'healthy')).status
+  ).toBe(200)
+  expect(
+    (await send('POST', 'upload/' + other + '/complete', healthy.envelope, a, 'healthy')).status
+  ).toBe(200)
+  const charged = usage()
+  expect(charged).toBeGreaterThan(reserved)
+  await reopen()
+  await read(healthy, 'healthy')
+  expect((await send('GET', pending.id + '/manifest')).status).toBe(404)
+  expect(refs()).toEqual([1, 1])
+  await fs.writeFile(path, copy, { mode: 0o600 })
+  expect((await publish(pending, session)).status).toBe(200)
+  expect(usage()).toBe(charged)
+  await read(pending)
+  await read(healthy, 'healthy')
+})
 
 it('rolls back interrupted expiry before another pass can free a published reference', async () => {
   await using resources = new AsyncDisposableStack()

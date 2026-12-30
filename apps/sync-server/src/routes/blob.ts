@@ -101,7 +101,7 @@ blob.use('*', clientGateMiddleware)
 blob.use('*', paidSyncMiddleware)
 blob.use('/attachments/*', async (c, next) => {
   if (isStandalone(c.env.DB) && !isReadRequest(c.req.method, c.req.path))
-    await recoverPublications(c.env)
+    await recoverPublications(c.env, c.get('userId')!, c.get('vaultId')!)
   await next()
 })
 

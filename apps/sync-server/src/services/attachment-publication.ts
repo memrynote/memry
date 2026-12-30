@@ -222,10 +222,13 @@ async function closePublished(db: D1Database, session: UploadSessionRow, delta: 
 
 // The standalone writer lock spans the object rename and SQLite batches.
 // On interruption, only the exact bytes prepared by this session can commit.
-export async function recoverPublications(env: Store) {
+export async function recoverPublications(env: Store, userId: string, vaultId: string) {
   const db = env.DB
   const pending = await db
-    .prepare('SELECT * FROM upload_sessions WHERE r2_key IS NOT NULL')
+    .prepare(
+      'SELECT * FROM upload_sessions WHERE user_id = ? AND vault_id = ? AND r2_key IS NOT NULL'
+    )
+    .bind(userId, vaultId)
     .all<UploadSessionRow>()
   for (const session of pending.results) {
     const { etag, delta } = intent.parse(JSON.parse(session.r2_key!))
@@ -304,7 +307,7 @@ export async function publishPrivateManifest(
   try {
     await putBlob(env.STORAGE, key, bytes, userId)
   } catch (error) {
-    await recoverPublications(env)
+    await recoverPublications(env, userId, vaultId)
     throw error
   }
   await closePublished(db, session, delta)
@@ -360,7 +363,10 @@ export async function replaceQueuedUpload(
 }
 
 export async function expirePrivateUploads(env: Store) {
-  const stale = await env.DB.prepare('SELECT * FROM upload_sessions WHERE expires_at < ?')
+  // Other vaults may still need their journaled chunks after the session TTL.
+  const stale = await env.DB.prepare(
+    'SELECT * FROM upload_sessions WHERE expires_at < ? AND r2_key IS NULL'
+  )
     .bind(Math.floor(Date.now() / 1000))
     .all<UploadSessionRow>()
   for (const session of stale.results) await releasePrivateUpload(env, session)
