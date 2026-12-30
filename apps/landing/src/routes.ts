@@ -1,11 +1,13 @@
 import { calendarConnectionGuideRoutes } from '@/lib/calendar-connection-guide-routes'
 import { canvasGuideRoutes } from '@/lib/canvas-guide-routes'
+import { changeThemeAndColorModeGuideRoute } from '@/lib/change-theme-and-color-mode-guide-route'
 import { cloudAiProviderGuideRoute } from '@/lib/cloud-ai-provider-guide-route'
 import { customPromptGuideRoute } from '@/lib/custom-prompt-guide-route'
 import { editSelectedTextWithAiRoute } from '@/lib/edit-selected-text-with-ai-route'
 import { externalMcpGuideRoute } from '@/lib/external-mcp-guide-route'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
+import { keyboardShortcutsGuideRoute } from '@/lib/keyboard-shortcuts-guide-route'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
 import { voiceMemoGuideRoutes } from '@/lib/voice-memo-guide-routes'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
@@ -320,6 +322,8 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     )
   },
   ...workspaceGuideRoutes,
+  keyboardShortcutsGuideRoute,
+  changeThemeAndColorModeGuideRoute,
   {
     path: '/features/group-notes-by-property',
     Component: lazyPage(() => import('@/pages/GroupNotesByProperty'), 'GroupNotesByPropertyPage')
