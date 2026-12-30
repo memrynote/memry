@@ -220,6 +220,7 @@ export const CalendarItemChip = memo(function CalendarItemChip({
       style={chipVars}
       onContextMenu={deletable || addableToProject ? handleContextMenu : undefined}
       data-visual-type={item.visualType}
+      data-calendar-projection={item.projectionId}
       data-event-color={displayColor}
       data-selected={isSelected ? 'true' : undefined}
       data-triggered={item.isTriggered ? 'true' : undefined}
@@ -264,7 +265,26 @@ export const CalendarItemChip = memo(function CalendarItemChip({
           onClick={(event) => {
             const root = event.currentTarget.closest('[data-visual-type]') ?? event.currentTarget
             const rect = root.getBoundingClientRect()
+            const view = root.closest('[data-testid="calendar-view"]')
+            const day = root.closest('[data-date]')?.getAttribute('data-date')
             onClick?.(item, {
+              view,
+              getElement: () => {
+                if (root.isConnected) return root
+                const column = day ? `[data-date="${day}"] ` : ''
+                const chip = view?.querySelector(
+                  `${column}[data-calendar-projection="${CSS.escape(item.projectionId)}"]`
+                )
+                // Promotion replaces the external projection with the selected native event.
+                if (!chip && item.sourceType === 'external_event') {
+                  return (
+                    view?.querySelector(
+                      `${column}[data-calendar-projection][data-selected="true"]`
+                    ) ?? null
+                  )
+                }
+                return chip ?? null
+              },
               x: rect.left,
               y: rect.top,
               width: rect.width,

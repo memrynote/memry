@@ -339,6 +339,7 @@ export function CalendarTaskPopover({
           className={CALENDAR_CARD_CLASS}
           style={position.style}
         >
+          {position.arrow}
           <DialogPrimitive.Title className="sr-only">
             {t('task-popover.title-fallback')}
           </DialogPrimitive.Title>

@@ -395,6 +395,7 @@ export function CalendarWeekView({
           </div>
           <div
             ref={allDayScrollRef}
+            data-calendar-clip
             className="min-w-0 flex-1 overflow-hidden"
             style={{ height: allDayRowHeight }}
           >

@@ -166,16 +166,37 @@ export function resolveTimelineRowRect(
   listWidth: number,
   axisHeight: number
 ): AnchorRect {
-  const el = document.getElementById(rowDomId(rowKey))
-  if (el) {
-    const target =
-      el.querySelector(
-        '[data-testid="timeline-task-bar"], [data-testid="timeline-task-milestone"], [data-testid="timeline-event-bar"]'
-      ) ??
-      el.querySelector('[role="gridcell"]') ??
-      el
+  const id = rowDomId(rowKey)
+  const barSelector =
+    '[data-testid="timeline-task-bar"], [data-testid="timeline-task-milestone"], [data-testid="timeline-event-bar"]'
+  const bar = document.getElementById(id)?.querySelector(barSelector)?.getBoundingClientRect()
+  // Sticky labels and the time axis cover part of the scroll viewport.
+  const getClipBounds = (track: boolean) => {
+    const bounds = scroller?.getBoundingClientRect()
+    if (!bounds) return undefined
+    bounds.y += axisHeight
+    bounds.height -= axisHeight
+    if (track) {
+      if (!rtl) bounds.x += listWidth
+      bounds.width -= listWidth
+    }
+    return bounds
+  }
+  const track = getClipBounds(true)
+  const barVisible = Boolean(bar && track && bar.right > track.left && bar.left < track.right)
+  const selector = barVisible ? barSelector : '[role="gridcell"]'
+  const getElement = () => document.getElementById(id)?.querySelector(selector) ?? null
+  const target = getElement()
+  if (target) {
     const rect = target.getBoundingClientRect()
-    return { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
+    return {
+      getElement,
+      getClipBounds: () => getClipBounds(barVisible),
+      x: rect.left,
+      y: rect.top,
+      width: rect.width,
+      height: rect.height
+    }
   }
   if (!scroller) return { x: 0, y: 0, width: 0, height: 0 }
   const rect = scroller.getBoundingClientRect()

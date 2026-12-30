@@ -109,6 +109,7 @@ export function CalendarEventPopover({
           // oxlint-disable-next-line react/refs -- position.ref is a callback ref from usePopoverPosition, not a ref object read during render
           style={position.style}
         >
+          {position.arrow}
           <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>
           <DialogPrimitive.Description className="sr-only">
             {t('form.event-editor-description')}

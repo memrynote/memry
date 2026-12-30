@@ -245,8 +245,10 @@ export function CalendarYearView({
                     type="button"
                     className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-start hover:bg-surface-active"
                     onClick={(event) => {
-                      const rect = event.currentTarget.getBoundingClientRect()
+                      const cell = event.currentTarget
+                      const rect = cell.getBoundingClientRect()
                       onSelectItem?.(item, {
+                        getElement: () => cell,
                         x: rect.left,
                         y: rect.top,
                         width: rect.width,
