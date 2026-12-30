@@ -441,6 +441,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
       'SaveAReadableCopyOfAnArticlePage'
     )
   },
+  {
+    path: '/features/sync-articles-from-readwise-reader',
+    Component: lazyPage(
+      () => import('@/pages/SyncArticlesFromReadwiseReader'),
+      'SyncArticlesFromReadwiseReaderPage'
+    )
+  },
   ...inboxFilingGuideRoutes,
   noteFileRoutes.raindropImportRoute,
   {
