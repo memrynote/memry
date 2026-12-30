@@ -21,8 +21,11 @@ export const verifyDeviceChallenge = (
 ): Promise<boolean> =>
   verifyEd25519(publicKeyBase64, signatureBase64, new TextEncoder().encode(challengePayload))
 
-export const registerDevice = async (c: Context<AppContext>): Promise<Response> => {
-  const body = await c.req.json()
+export async function prepareRegistration(
+  c: Context<AppContext>,
+  body: unknown,
+  setupDeviceKey?: string
+) {
   const parsed = DeviceRegisterRequestSchema.safeParse(body)
   if (!parsed.success) {
     throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid request body', 400)
@@ -31,14 +34,16 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
   const userId = c.get('userId')!
   const tokenJti = c.get('tokenJti')!
 
-  const consumeResult = await c.env.DB.prepare(
-    'INSERT OR IGNORE INTO consumed_setup_tokens (jti, user_id, expires_at) VALUES (?, ?, ?)'
-  )
-    .bind(tokenJti, userId, Math.floor(Date.now() / 1000) + 300)
-    .run()
+  if (!setupDeviceKey) {
+    const consumeResult = await c.env.DB.prepare(
+      'INSERT OR IGNORE INTO consumed_setup_tokens (jti, user_id, expires_at) VALUES (?, ?, ?)'
+    )
+      .bind(tokenJti, userId, Math.floor(Date.now() / 1000) + 300)
+      .run()
 
-  if ((consumeResult.meta.changes ?? 0) === 0) {
-    throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Setup token already used', 401)
+    if ((consumeResult.meta.changes ?? 0) === 0) {
+      throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Setup token already used', 401)
+    }
   }
 
   const {
@@ -67,6 +72,10 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
     throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Session nonce mismatch', 401)
   }
 
+  if (setupDeviceKey && setupDeviceKey !== authPublicKey) {
+    throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Device key mismatch', 401)
+  }
+
   const challengePayload = `${challengeNonce}:${tokenJti}`
   const isValid = await verifyDeviceChallenge(authPublicKey, challengePayload, challengeSignature)
   if (!isValid) {
@@ -77,8 +86,7 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
   const now = Math.floor(Date.now() / 1000)
 
   // Check capacity in the write so two new keys cannot claim the last slot.
-  const { results } = await c.env.DB.prepare(
-    `INSERT INTO devices (id, user_id, name, platform, form_factor, os_version, app_version, auth_public_key, vault_id, created_at, updated_at)
+  const sql = `INSERT INTO devices (id, user_id, name, platform, form_factor, os_version, app_version, auth_public_key, vault_id, created_at, updated_at)
      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
      WHERE EXISTS (
        SELECT 1 FROM devices WHERE user_id = ? AND auth_public_key = ? AND revoked_at IS NULL
@@ -108,34 +116,44 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
        -- here grants nothing a new keypair would not.
        revoked_at = NULL
      RETURNING id`
-  )
-    .bind(
-      candidateDeviceId,
-      userId,
-      sanitizedName,
-      sanitizedPlatform,
-      formFactor ?? null,
-      osVersion ?? null,
-      appVersion,
-      authPublicKey,
-      sanitizedVaultId,
-      now,
-      now,
-      userId,
-      authPublicKey,
-      userId,
-      MAX_DEVICES_PER_USER
-    )
-    .all<{ id: string }>()
+  const args = [
+    candidateDeviceId,
+    userId,
+    sanitizedName,
+    sanitizedPlatform,
+    formFactor ?? null,
+    osVersion ?? null,
+    appVersion,
+    authPublicKey,
+    sanitizedVaultId,
+    now,
+    now,
+    userId,
+    authPublicKey,
+    userId,
+    MAX_DEVICES_PER_USER
+  ]
+  return { sql, args, userId, sanitizedPlatform, appVersion }
+}
 
+export function deviceLimitReached(): never {
+  throw new AppError(
+    ErrorCodes.AUTH_DEVICE_LIMIT_REACHED,
+    'Maximum device limit reached. Revoke an existing device first.',
+    409
+  )
+}
+
+export const registerDevice = async (c: Context<AppContext>): Promise<Response> => {
+  const { sql, args, userId, sanitizedPlatform, appVersion } = await prepareRegistration(
+    c,
+    await c.req.json()
+  )
+  const { results } = await c.env.DB.prepare(sql)
+    .bind(...args)
+    .all<{ id: string }>()
   const device = results[0]
-  if (!device) {
-    throw new AppError(
-      ErrorCodes.AUTH_DEVICE_LIMIT_REACHED,
-      'Maximum device limit reached. Revoke an existing device first.',
-      409
-    )
-  }
+  if (!device) return deviceLimitReached()
 
   const deviceId = device.id
   const { accessToken, refreshToken } = await issueTokens(

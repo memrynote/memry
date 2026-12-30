@@ -1,5 +1,6 @@
-import { jwtVerify } from 'jose'
-
+import { jwtVerify, type JWTPayload } from 'jose'
+import type { SelfHostedIdentity } from '@memry/contracts/self-hosted'
+import { AppError, ErrorCodes } from './errors'
 import { getPublicKey } from './jwt-keys'
 
 const REQUIRED_ISSUER = 'memry-sync'
@@ -17,9 +18,24 @@ export interface JwtClaims {
   userId: string
   deviceId: string
   exp: number
+  registrationId?: string
 }
 
-export async function verifyAccessToken(token: string, publicKeyPem: string): Promise<JwtClaims> {
+export function checkTokenScope(payload: JWTPayload, identity?: SelfHostedIdentity) {
+  if (!identity) return
+  if (payload.instance_id !== identity.instanceId) {
+    throw new AppError(ErrorCodes.INSTANCE_MISMATCH, 'Wrong instance', 409)
+  }
+  if (payload.generation !== identity.generation) {
+    throw new AppError(ErrorCodes.INSTANCE_RESTORED, 'Sign in after restore', 409)
+  }
+}
+
+export async function verifyAccessToken(
+  token: string,
+  publicKeyPem: string,
+  identity?: SelfHostedIdentity
+): Promise<JwtClaims> {
   let publicKey: CryptoKey
   try {
     publicKey = await getPublicKey(publicKeyPem)
@@ -45,5 +61,11 @@ export async function verifyAccessToken(token: string, publicKeyPem: string): Pr
     throw new Error('Token missing required claims')
   }
 
-  return { userId, deviceId, exp: payload.exp! }
+  checkTokenScope(payload, identity)
+  return {
+    userId,
+    deviceId,
+    exp: payload.exp!,
+    ...(typeof payload.registration_id === 'string' && { registrationId: payload.registration_id })
+  }
 }

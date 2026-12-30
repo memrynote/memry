@@ -30,6 +30,7 @@ const b64 = (size: number) => Buffer.alloc(size, 1).toString('base64')
 
 async function fixture() {
   const sql = createSqliteD1()
+  sql.raw.exec('ALTER TABLE devices ADD COLUMN registration_id TEXT')
   const signing = await generateKeyPair('EdDSA', { crv: 'Ed25519' })
   const device = await generateKeyPair('EdDSA', { crv: 'Ed25519' })
   const key = await exportJWK(device.publicKey)
@@ -42,7 +43,12 @@ async function fixture() {
     .prepare(`INSERT INTO devices (id, user_id, name, platform, app_version, auth_public_key, created_at, updated_at)
     VALUES ('sender', 'owner', 'Sender', 'desktop', '1.0.0', ?, 1, 1)`)
     .run(Buffer.from(z.string().parse(key.x), 'base64url').toString('base64'))
-  const token = await new SignJWT({ type: 'access', device_id: 'sender' })
+  const token = await new SignJWT({
+    type: 'access',
+    device_id: 'sender',
+    instance_id: identity.instanceId,
+    generation: identity.generation
+  })
     .setProtectedHeader({ alg: 'EdDSA' })
     .setSubject('owner')
     .setIssuer('memry-sync')

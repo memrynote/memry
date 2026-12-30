@@ -27,12 +27,23 @@ function volume() {
   return { file: join(dir, 'sync.sqlite'), migrationsDir }
 }
 
+const serverIdentity = {
+  origin: 'https://sync.example.test',
+  instanceId: crypto.randomUUID(),
+  generation: crypto.randomUUID()
+}
 async function signer() {
   const { privateKey, publicKey } = await generateKeyPair('EdDSA', { crv: 'Ed25519' })
   return {
     JWT_PUBLIC_KEY: await exportSPKI(publicKey),
     createAccessToken(userId: string, deviceId: string) {
-      return new SignJWT({ sub: userId, device_id: deviceId, type: 'access' })
+      return new SignJWT({
+        sub: userId,
+        device_id: deviceId,
+        type: 'access',
+        instance_id: serverIdentity.instanceId,
+        generation: serverIdentity.generation
+      })
         .setProtectedHeader({ alg: 'EdDSA' })
         .setIssuer('memry-sync')
         .setAudience('memry-client')
@@ -47,7 +58,7 @@ type Store = ReturnType<typeof openSqliteStore>
 async function listen(store: Store, JWT_PUBLIC_KEY: string) {
   const origin = 'https://sync.example.test'
   const server = await createStandaloneServer(origin, {
-    identity: { origin, instanceId: crypto.randomUUID(), generation: crypto.randomUUID() },
+    identity: serverIdentity,
     DB: store.db,
     STORAGE: createMemoryR2(),
     JWT_PUBLIC_KEY,
@@ -305,7 +316,7 @@ it('recovers a killed upgrade and keeps the device, vault and cursor across two 
     const store = open()
     try {
       expect(open).toThrow(/locked/)
-      expect(await store.db.prepare('PRAGMA user_version').first()).toEqual({ user_version: 36 })
+      expect(await store.db.prepare('PRAGMA user_version').first()).toEqual({ user_version: 37 })
       const host = await listen(store, keys.JWT_PUBLIC_KEY)
       try {
         const c = client(identity, host.send)
@@ -351,8 +362,8 @@ it('never creates or replaces missing, empty, foreign, damaged or newer metadata
   const restart = () => openSqliteStore({ ...fresh, mode: 'open' })
   restart().close()
   for (const [sql, reason] of [
-    ['PRAGMA user_version = 37', /newer/],
-    ['PRAGMA user_version = 36; DROP TABLE server_cursor_sequence', /schema mismatch/],
+    ['PRAGMA user_version = 38', /newer/],
+    ['PRAGMA user_version = 37; DROP TABLE server_cursor_sequence', /schema mismatch/],
     ['PRAGMA application_id = 0', /Unknown/]
   ] as const) {
     const db = new DatabaseSync(fresh.file)

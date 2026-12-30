@@ -1,5 +1,7 @@
 import { SignJWT, jwtVerify, type JWTPayload } from 'jose'
 
+import type { SelfHostedIdentity } from '@memry/contracts/self-hosted'
+import { checkTokenScope } from '../lib/jwt-verify'
 import { AppError, ErrorCodes } from '../lib/errors'
 import { getPrivateKey } from '../lib/jwt-keys'
 
@@ -30,21 +32,33 @@ const signToken = async (
     .setExpirationTime(expiry)
     .sign(privateKey)
 
+function tokenScope(identity?: SelfHostedIdentity) {
+  return identity && { instance_id: identity.instanceId, generation: identity.generation }
+}
+
 const generateTokens = async (
   userId: string,
   deviceId: string,
-  privateKeyPem: string
+  privateKeyPem: string,
+  identity?: SelfHostedIdentity,
+  registrationId?: string
 ): Promise<{ accessToken: string; refreshToken: string }> => {
+  const device = {
+    sub: userId,
+    device_id: deviceId,
+    ...tokenScope(identity),
+    registration_id: registrationId
+  }
   const privateKey = await getPrivateKey(privateKeyPem)
 
   const accessToken = await signToken(
-    { sub: userId, device_id: deviceId, type: 'access' },
+    { ...device, type: 'access' },
     privateKey,
     ACCESS_TOKEN_EXPIRY
   )
 
   const refreshToken = await signToken(
-    { sub: userId, device_id: deviceId, type: 'refresh' },
+    { ...device, type: 'refresh' },
     privateKey,
     REFRESH_TOKEN_EXPIRY
   )
@@ -56,20 +70,34 @@ export const issueTokens = async (
   db: D1Database,
   userId: string,
   deviceId: string,
-  privateKeyPem: string
+  privateKeyPem: string,
+  identity?: SelfHostedIdentity,
+  registrationId?: string
 ): Promise<{ accessToken: string; refreshToken: string }> => {
-  const tokens = await generateTokens(userId, deviceId, privateKeyPem)
+  const tokens = await generateTokens(userId, deviceId, privateKeyPem, identity, registrationId)
 
   const tokenHash = await hashToken(tokens.refreshToken)
   const nowEpoch = Math.floor(Date.now() / 1000)
   const expiresAt = nowEpoch + 7 * 24 * 60 * 60
 
-  await db
-    .prepare(
-      'INSERT INTO refresh_tokens (id, user_id, device_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-    )
-    .bind(crypto.randomUUID(), userId, deviceId, tokenHash, expiresAt, nowEpoch)
-    .run()
+  const insert =
+    'INSERT INTO refresh_tokens (id, user_id, device_id, token_hash, expires_at, created_at)'
+  const values = [crypto.randomUUID(), userId, deviceId, tokenHash, expiresAt, nowEpoch]
+  if (registrationId) {
+    // Signing yielded. Another registration or confirmation may have retired this device.
+    const saved = await db
+      .prepare(`${insert} SELECT ?, ?, ?, ?, ?, ? FROM devices
+      WHERE id = ? AND registration_id = ? AND revoked_at IS NULL`)
+      .bind(...values, deviceId, registrationId)
+      .run()
+    if (!saved.meta.changes)
+      throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Registration replaced', 401)
+  } else {
+    await db
+      .prepare(`${insert} VALUES (?, ?, ?, ?, ?, ?)`)
+      .bind(...values)
+      .run()
+  }
 
   return tokens
 }
@@ -296,6 +324,7 @@ const SETUP_TOKEN_EXPIRY = '5m'
 export const SETUP_TOKEN_RENEWAL_WINDOW_SECONDS = 24 * 60 * 60
 
 export interface SetupTokenBinding {
+  identity?: SelfHostedIdentity
   /** Base64 Ed25519 public key allowed to renew this grant. */
   devicePublicKey?: string
   /** Epoch seconds; inherited by renewals so the chain cannot outlive it. */
@@ -312,6 +341,7 @@ export const signSetupToken = async (
   const claims: Record<string, unknown> = {
     sub: userId,
     type: 'setup',
+    ...tokenScope(binding?.identity),
     jti: crypto.randomUUID()
   }
   if (sessionNonce) {
@@ -341,7 +371,8 @@ export interface RenewableSetupTokenClaims {
  */
 export const verifyRenewableSetupToken = async (
   token: string,
-  publicKey: CryptoKey
+  publicKey: CryptoKey,
+  identity?: SelfHostedIdentity
 ): Promise<RenewableSetupTokenClaims> => {
   let payload: JWTPayload
   try {
@@ -358,6 +389,7 @@ export const verifyRenewableSetupToken = async (
     throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Invalid setup token', 401)
   }
 
+  checkTokenScope(payload, identity)
   const devicePublicKey = payload.device_public_key
   const renewableUntil = payload.renewable_until
 

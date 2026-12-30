@@ -1,9 +1,10 @@
-import { jwtVerify } from 'jose'
+import { jwtVerify, type JWTPayload } from 'jose'
 import type { MiddlewareHandler } from 'hono'
 
 import { AppError, ErrorCodes } from '../lib/errors'
 import { isJwtExpiredError } from '../lib/jwt-errors'
 import { getPublicKey } from '../lib/jwt-keys'
+import { checkTokenScope } from '../lib/jwt-verify'
 import type { AppContext } from '../types'
 
 const REQUIRED_ISSUER = 'memry-sync'
@@ -29,7 +30,7 @@ export const setupAuthMiddleware: MiddlewareHandler<AppContext> = async (c, next
     throw new AppError(ErrorCodes.INTERNAL_ERROR, 'Invalid JWT verify key configuration', 500)
   }
 
-  let payload: { sub?: string; type?: string; jti?: string; session_nonce?: string }
+  let payload: JWTPayload
   try {
     const result = await jwtVerify(token, publicKey, {
       algorithms: [ALLOWED_ALGORITHM],
@@ -56,9 +57,19 @@ export const setupAuthMiddleware: MiddlewareHandler<AppContext> = async (c, next
     throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Token missing jti claim', 401)
   }
 
+  if (c.env.privateIdentity) {
+    checkTokenScope(payload, c.env.privateIdentity)
+    if (
+      typeof payload.device_public_key !== 'string' ||
+      typeof payload.session_nonce !== 'string'
+    ) {
+      throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Missing device binding', 401)
+    }
+    c.set('setupDeviceKey', payload.device_public_key)
+  }
   c.set('userId', payload.sub)
   c.set('tokenJti', payload.jti)
-  if (payload.session_nonce) {
+  if (typeof payload.session_nonce === 'string' && payload.session_nonce) {
     c.set('sessionNonce', payload.session_nonce)
   }
 

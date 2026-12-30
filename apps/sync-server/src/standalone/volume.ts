@@ -107,6 +107,7 @@ export async function openVolume(
     JWT_PUBLIC_KEY: instance.publicKey,
     JWT_PRIVATE_KEY: instance.privateKey,
     DB: sql.db,
+    sqlite: sql.sqlite,
     STORAGE
   }
 }

@@ -1,0 +1,272 @@
+import { spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import { decodeJwt } from 'jose'
+import sodium from 'libsodium-wrappers-sumo'
+import { expect, it } from 'vitest'
+import {
+  PrivateProtocolDriver,
+  PrivateProtocolError,
+  readPrivateIdentity
+} from '../src/private-protocol'
+import { generateSigningKeypair } from '../src/crypto'
+import { privateProxy } from './private-proxy'
+import { installation, start, type Installation } from './standalone-host'
+
+function terminal(volume: Installation, interactive = true) {
+  const args =
+    process.platform === 'darwin'
+      ? ['-q', '/dev/null', 'bin/memry-sync', 'login']
+      : ['-qec', 'bin/memry-sync login', '/dev/null']
+  return spawnSync(interactive ? 'script' : 'bin/memry-sync', interactive ? args : ['login'], {
+    cwd: volume.root,
+    env: { PATH: process.env.PATH, MEMRY_SYNC_DATA_DIR: volume.dir },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    encoding: 'utf8',
+    timeout: 10_000
+  })
+}
+
+function clock(offset: number) {
+  return (
+    '--import=data:text/javascript,' +
+    encodeURIComponent(
+      `import {mock} from 'node:test';mock.timers.enable({apis:['Date'],now:${(1800000000 + offset) * 1000}})`
+    )
+  )
+}
+
+async function fixture(resources: AsyncDisposableStack) {
+  const volume = installation()
+  const proxy = await privateProxy(volume.root, resources)
+  const { origin } = proxy
+  const launch = async (offset: number) => {
+    const service = await start(volume, { MEMRY_SYNC_ORIGIN: origin, NODE_OPTIONS: clock(offset) })
+    proxy.forwardTo(service.port)
+    return service
+  }
+  let server = await launch(0)
+  const identity = await readPrivateIdentity(origin)
+  const driver = new PrivateProtocolDriver(identity)
+  return {
+    driver,
+    volume,
+    proxy,
+    origin,
+    async restart(offset = 0) {
+      await server.stop(true)
+      server = await launch(offset)
+    },
+    async stop() {
+      await server.stop()
+    },
+    credential() {
+      const { status, stdout, stderr } = terminal(volume)
+      if (status !== 0)
+        throw new Error(
+          stdout.includes('Run memry-sync')
+            ? 'Login refused'
+            : stderr.startsWith('script:')
+              ? 'PTY failed'
+              : 'Command failed'
+        )
+      expect(stdout.includes(origin) && stdout.includes(identity.instanceId)).toBe(true)
+      const codes = stdout.match(/[a-f0-9]{64}/g)
+      if (codes?.length !== 1) throw new Error('Expected one operator credential')
+      return codes[0]
+    }
+  }
+}
+
+async function result(action: Promise<unknown>) {
+  try {
+    await action
+    return 'success'
+  } catch (error) {
+    if (error instanceof PrivateProtocolError) return `${error.status} ${error.code}`
+    throw error
+  }
+}
+
+function newKey() {
+  const master = sodium.randombytes_buf(32)
+  return {
+    kdfSalt: randomBytes(16).toString('base64'),
+    keyVerifier: Buffer.from(sodium.crypto_kdf_derive_from_key(32, 4, 'memrykve', master)).toString(
+      'base64'
+    )
+  }
+}
+
+it('claims once under contention, resumes through crashes and commits only one confirmed verifier', async () => {
+  await using resources = new AsyncDisposableStack()
+  const { driver, volume, credential, origin, restart, stop } = await fixture(resources)
+  const redirected = terminal(volume, false)
+  expect(redirected.status).toBe(1)
+  expect(redirected.stdout).toBe('')
+  const claims = [credential(), credential()]
+  expect(claims[0] !== claims[1]).toBe(true)
+  await restart()
+  for (const path of [
+    '/auth/operator',
+    '/auth/otp/request',
+    '/auth/signup',
+    '/auth/operator/issue'
+  ]) {
+    const response = await fetch(origin + path, {
+      method: path === '/auth/operator' ? 'GET' : 'POST'
+    })
+    expect(response.status).toBe(404)
+    expect(/[a-f0-9]{64}/.test(await response.text())).toBe(false)
+  }
+  const race = await Promise.allSettled(
+    claims.map((code) => driver.exchangeOperatorCredential(code))
+  )
+  const won = race.find((entry) => entry.status === 'fulfilled')
+  if (!won) throw new Error('No claim succeeded')
+  const lost = race.find((entry) => entry.status === 'rejected')
+  expect(
+    lost?.reason instanceof PrivateProtocolError && lost.reason.code === 'AUTH_CREDENTIAL_USED'
+  ).toBe(true)
+  const first = won.value
+  expect(first.grant.encryptionKeyState).toBe('unconfigured')
+  await restart()
+  for (const code of claims)
+    expect(await result(driver.exchangeOperatorCredential(code))).toBe('409 AUTH_CREDENTIAL_USED')
+  expect(await result(driver.access(first.grant.setupToken))).toBe('401 AUTH_INVALID_TOKEN')
+  const pair = generateSigningKeypair()
+  const next = await driver.exchangeOperatorCredential(credential(), pair)
+  expect(next.grant.userId === first.grant.userId).toBe(true)
+  const invalid = '401 AUTH_INVALID_TOKEN'
+  for (const attempt of [
+    { ...first, sessionNonce: next.sessionNonce },
+    { ...first, signingSecretKey: next.signingSecretKey },
+    { ...first, devicePublicKey: next.devicePublicKey, signingSecretKey: next.signingSecretKey }
+  ])
+    expect(await result(driver.registerDevice(attempt))).toBe(invalid)
+  const old = await driver.registerDevice(first)
+  await restart()
+  expect(await result(driver.registerDevice(first))).toBe(invalid)
+  expect(await result(driver.renew(first))).toBe(invalid)
+  expect((await driver.access(old.accessToken)).encryptionKeyState).toBe('unconfigured')
+  const interrupted = await driver.registerDevice(next)
+  const resumed = await driver.exchangeOperatorCredential(credential(), pair)
+  const { accessToken, deviceId } = await driver.registerDevice(resumed)
+  expect(deviceId === interrupted.deviceId).toBe(true)
+  expect(await result(driver.access(interrupted.accessToken))).toBe(invalid)
+  const pending = await driver.exchangeOperatorCredential(credential())
+  const unused = credential()
+  const headers = { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' }
+  const key = newKey()
+  for (const body of [
+    key,
+    { ...key, confirmed: false },
+    { ...key, confirmed: true, keyVerifier: 'invalid' }
+  ]) {
+    const response = await fetch(origin + '/auth/setup', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body)
+    })
+    expect(response.status).toBe(400)
+  }
+  expect((await fetch(origin + '/sync/vaults', { headers })).status).toBe(409)
+  expect(await result(driver.keyVerifier(accessToken))).toBe('409 VALIDATION_ERROR')
+  const candidates = [key, newKey()]
+  const outcomes = await Promise.all(
+    candidates.map((candidate) => result(driver.configureKey(accessToken, candidate)))
+  )
+  expect(outcomes.toSorted()).toEqual(['409 VALIDATION_ERROR', 'success'])
+  const confirmed = candidates[outcomes.indexOf('success')]
+  await restart()
+  const access = await driver.access(accessToken)
+  expect(
+    access.userId === first.grant.userId &&
+      access.encryptionKeyState === 'configured' &&
+      access.access === 'self-hosted'
+  ).toBe(true)
+  expect(await result(driver.configureKey(accessToken, newKey()))).toBe('409 VALIDATION_ERROR')
+  const stored = await driver.keyVerifier(accessToken)
+  expect(stored.kdfSalt === confirmed.kdfSalt && stored.keyVerifier === confirmed.keyVerifier).toBe(
+    true
+  )
+  expect(await result(driver.access(old.accessToken))).toBe('403 AUTH_DEVICE_REVOKED')
+  expect(await result(driver.registerDevice(pending))).toBe('409 VALIDATION_ERROR')
+  expect(await result(driver.renew(pending))).toBe('409 VALIDATION_ERROR')
+  expect(await result(driver.exchangeOperatorCredential(unused))).toBe('409 AUTH_CREDENTIAL_USED')
+  expect(/\b[a-f0-9]{64}\b/.test(terminal(volume).stdout)).toBe(false)
+  expect((await fetch(origin + '/sync/vaults', { headers })).status).toBe(200)
+  await stop()
+  using db = new DatabaseSync(volume.file, { readOnly: true })
+  expect(db.prepare('SELECT count(*) AS owners FROM users').get()?.owners).toBe(1)
+  expect(db.prepare('SELECT 1 FROM sync_entitlements').get()).toBeUndefined()
+  const disk = readFileSync(volume.file)
+  expect(
+    [...claims, unused, accessToken, first.grant.setupToken].some((secret) => disk.includes(secret))
+  ).toBe(false)
+})
+
+it('expires at five minutes, limits failed attempts and renews signed live grants only within the original day', async () => {
+  await using resources = new AsyncDisposableStack()
+  const { driver, credential, restart } = await fixture(resources)
+  const expired = credential()
+  await restart(300)
+  expect(await result(driver.exchangeOperatorCredential(expired))).toBe(
+    '410 AUTH_CREDENTIAL_EXPIRED'
+  )
+  const login = await driver.exchangeOperatorCredential(credential())
+  for (let i = 0; i < 13; i++) {
+    expect(await result(driver.exchangeOperatorCredential(randomBytes(32).toString('hex')))).toBe(
+      '401 AUTH_CREDENTIAL_INVALID'
+    )
+  }
+  await restart(301)
+  expect(await result(driver.exchangeOperatorCredential(credential()))).toBe('429 RATE_LIMITED')
+  await restart(601)
+  expect(await result(driver.registerDevice(login))).toBe('401 AUTH_TOKEN_EXPIRED')
+  const renewed = await driver.renew(login)
+  expect(
+    decodeJwt(renewed.grant.setupToken).renewable_until ===
+      decodeJwt(login.grant.setupToken).renewable_until
+  ).toBe(true)
+  expect(await result(driver.renew(login))).toBe('401 AUTH_INVALID_TOKEN')
+  const active = await driver.registerDevice(renewed)
+  expect((await driver.access(active.accessToken)).encryptionKeyState).toBe('unconfigured')
+  const other = await driver.exchangeOperatorCredential(credential())
+  await restart(601 + 86400)
+  expect(await result(driver.renew(other))).toBe('401 AUTH_TOKEN_EXPIRED')
+})
+
+it('requires a fresh credential after losing the claim response and rejects the old generation', async () => {
+  await using resources = new AsyncDisposableStack()
+  const { driver, volume, proxy, origin, credential, stop } = await fixture(resources)
+  const lost = credential()
+  proxy.loseNextExchange()
+  await expect(result(driver.exchangeOperatorCredential(lost))).rejects.toThrow(/fetch failed/)
+  await stop()
+  const db = new DatabaseSync(volume.file, { readOnly: true })
+  const original = db.prepare('SELECT id FROM users').get()?.id
+  db.close()
+  const resumed = await start(volume, { MEMRY_SYNC_ORIGIN: origin, NODE_OPTIONS: clock(0) })
+  proxy.forwardTo(resumed.port)
+  expect(await result(driver.exchangeOperatorCredential(lost))).toBe('409 AUTH_CREDENTIAL_USED')
+  const retry = await driver.exchangeOperatorCredential(credential())
+  expect(retry.grant.userId === original).toBe(true)
+  const registered = await driver.registerDevice(retry)
+  const pending = await driver.exchangeOperatorCredential(credential())
+  const stale = credential()
+  await resumed.stop()
+  const instance = readFileSync(volume.instance, 'utf8')
+  writeFileSync(volume.instance, instance.replace(pending.server.generation, crypto.randomUUID()))
+  const server = await start(volume, { MEMRY_SYNC_ORIGIN: origin, NODE_OPTIONS: clock(0) })
+  proxy.forwardTo(server.port)
+  const restored = new PrivateProtocolDriver(await readPrivateIdentity(origin))
+  expect(await result(restored.exchangeOperatorCredential(stale))).toBe('409 INSTANCE_RESTORED')
+  expect(await result(restored.access(registered.accessToken))).toBe('409 INSTANCE_RESTORED')
+  const changed = { ...pending, server: await readPrivateIdentity(origin) }
+  expect(await result(restored.registerDevice(changed))).toBe('409 INSTANCE_RESTORED')
+  expect(await result(restored.renew(changed))).toBe('409 INSTANCE_RESTORED')
+  const current = await restored.exchangeOperatorCredential(credential())
+  expect(current.grant.userId === retry.grant.userId).toBe(true)
+})
