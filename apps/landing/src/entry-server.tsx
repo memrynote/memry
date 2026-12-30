@@ -64,6 +64,7 @@ import { CreateFolderViewPage } from '@/pages/CreateFolderView'
 import { CreateLocalMarkdownVaultPage } from '@/pages/CreateLocalMarkdownVault'
 import { BookmarkFrequentlyUsedItemsPage } from '@/pages/BookmarkFrequentlyUsedItems'
 import { ManageAndPinTabsPage } from '@/pages/ManageAndPinTabs'
+import { NavigateWithKeyboardHintsPage } from '@/pages/NavigateWithKeyboardHints'
 import { WorkInSplitPanesPage } from '@/pages/WorkInSplitPanes'
 import { ChangeTheThemeAndColorModePage } from '@/pages/ChangeTheThemeAndColorMode'
 import { RunACommandFromThePalettePage } from '@/pages/RunACommandFromThePalette'
@@ -282,6 +283,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/customize-your-home-dashboard': () => <CustomizeYourHomeDashboardPage />,
   '/features/bookmark-frequently-used-items': () => <BookmarkFrequentlyUsedItemsPage />,
   '/features/manage-and-pin-tabs': () => <ManageAndPinTabsPage />,
+  '/features/navigate-with-keyboard-hints': () => <NavigateWithKeyboardHintsPage />,
   '/features/work-in-split-panes': () => <WorkInSplitPanesPage />,
   '/features/change-the-theme-and-color-mode': () => <ChangeTheThemeAndColorModePage />,
   '/features/run-a-command-from-the-palette': () => <RunACommandFromThePalettePage />,
