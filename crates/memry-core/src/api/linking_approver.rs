@@ -1,7 +1,7 @@
 //! The trusted device initiates, polls and approves after comparing the SAS.
 //! Private invitations are scoped to one confirmed server and owner.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as B64;
@@ -53,8 +53,12 @@ struct Pending {
     session_id: String,
     expires_at: i64,
     secret: Zeroizing<Vec<u8>>,
-    scanned: Option<String>,
+    scanned: Option<Arc<str>>,
 }
+
+// Only the pending invite owns the scanned key. Cancellation revokes it even
+// while the private transport is awaiting the final server identity check.
+tokio::task_local! { pub(crate) static PRIVATE_APPROVAL: Weak<str>; }
 
 #[derive(uniffi::Object)]
 pub struct DeviceApprover {
@@ -264,7 +268,9 @@ impl DeviceApprover {
                         .as_mut()
                         .filter(|p| p.session_id == session_id)
                         .ok_or(LinkingError::NotScanned)?;
-                    active.scanned = Some(public_b64.into());
+                    if active.scanned.as_deref() != Some(public_b64) {
+                        active.scanned = Some(public_b64.into());
+                    }
                     Ok(ApproverStatus::Scanned {
                         sas_code: linking::short_verification_code(&shared)?,
                     })
@@ -288,10 +294,7 @@ impl DeviceApprover {
 }
 
 impl DeviceApprover {
-    /// [`Self::approve`], sending `fallback` as the vault list when the account lists none or
-    /// the list cannot be read (Electron's `collectVaultTransfer`): the desktop sends its open
-    /// vault's server id. `provider_auth` is the desktop's Google token plaintext, sealed into
-    /// §3.10's provider-auth block. Not exported over UniFFI: no token crosses the FFI.
+    /// Only Cloud uses the desktop vault fallback and sealed provider credentials.
     pub async fn approve_with_fallback(
         &self,
         fallback: Vec<String>,
@@ -340,14 +343,6 @@ impl DeviceApprover {
                     })
                     .collect()
             };
-            if private {
-                let pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
-                if !pending.as_ref().is_some_and(|p| {
-                    p.session_id == session_id && p.scanned.as_deref() == Some(public)
-                }) {
-                    return Err(LinkingError::NotScanned);
-                }
-            }
             let body = approval_body(
                 &session_id,
                 &subkeys,
@@ -359,14 +354,28 @@ impl DeviceApprover {
                     provider_auth.as_deref().map(Vec::as_slice)
                 },
             )?;
-            let _: Json = self
-                .http
-                .send_json(self.post("/auth/linking/approve").json(&body))
-                .await?;
+            let request = self.post("/auth/linking/approve").json(&body);
+            let send = self.http.send_json::<Json>(request);
+            if private {
+                let consent = {
+                    let pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+                    let scanned = pending
+                        .as_ref()
+                        .filter(|p| p.session_id == session_id)
+                        .and_then(|p| p.scanned.as_ref())
+                        .filter(|key| key.as_ref() == public)
+                        .ok_or(LinkingError::NotScanned)?;
+                    Arc::downgrade(scanned)
+                };
+                PRIVATE_APPROVAL.scope(consent, send).await?;
+            } else {
+                send.await?;
+            }
             Ok(())
         }
         .await;
-        self.cancel();
+        let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        pending.take_if(|p| p.session_id == session_id);
         result
     }
 }

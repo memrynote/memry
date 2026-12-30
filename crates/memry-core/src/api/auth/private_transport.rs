@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use crate::api::errors::TransportError;
+use crate::api::linking_approver::PRIVATE_APPROVAL;
 use crate::protocol::http::AUTHORIZATION_HEADER;
 use crate::seams::transport::{
     HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
@@ -141,6 +142,13 @@ impl PrivateTransport {
         self.scope
             .check_current()
             .map_err(|_| TransportError::Cancelled)?;
+        if path == Some("auth/linking/approve")
+            && !PRIVATE_APPROVAL
+                .try_with(|key| key.upgrade().is_some())
+                .unwrap_or(false)
+        {
+            return Err(TransportError::Cancelled);
+        }
         let mut response = self.transport.send(request).await.map_err(redact)?;
         self.scope
             .check_current()
