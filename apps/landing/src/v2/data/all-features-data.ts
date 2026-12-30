@@ -350,7 +350,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description:
       'Every synced note, task, journal and attachment is encrypted on your device before leaving it.',
     pillar: 'privacy',
-    tag: 'XChaCha20'
+    tag: 'XChaCha20',
+    guide: '/features/understand-what-encryption-protects'
   },
   {
     id: 'export-a-note-as-markdown-with-the-cli',
@@ -552,7 +553,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description:
       'Conflict-free Yjs and vector-clock sync merges simultaneous edits across desktop and iOS automatically.',
     pillar: 'privacy',
-    tag: 'Yjs'
+    tag: 'Yjs',
+    guide: '/features/sync-a-vault-across-devices'
   },
 
   // N
