@@ -39,11 +39,11 @@ import { deleteBlobs, generateItemBlobKey, getBlob, putBlob } from './blob'
 import { readChangePage, type FeedSourceBuilder } from './change-feed'
 import { noteBodyFeedSource } from './crdt'
 import { reserveCursors } from './cursor'
-import { recordUpsertSql } from './record-upsert'
+import { recordUpsertSql, reserveRecordStorage, type RecordGrowth } from './record-upsert'
 import { getDevice, type Device } from './device'
 import { DOCUMENT_ITEM_TYPES, purgeDeletedDocumentBodies } from './document-body-purge'
 import { markPackKindDirty } from './pack-dirty'
-import { adjustStorageUsed, reserveStorage } from './quota'
+import { adjustStorageUsed } from './quota'
 
 const logger = createLogger('SyncService')
 
@@ -674,16 +674,13 @@ const splitIntoWaves = (
   return waves
 }
 
-interface PreparedPushItem {
-  index: number
+interface PreparedPushItem extends RecordGrowth {
   item: PushItemInput
   existing: ExistingSyncItemRow | undefined
   payloadBytes: Uint8Array
   contentHash: string
   blobKey: string
   version: number
-  sizeDelta: number
-  reservedBytes: number
   /** #2408: the verified attestation this write stores, or null, which clears the column. */
   deleteAttestation: string | null
 }
@@ -701,10 +698,9 @@ interface PreparedPushItem {
  *   2. signature verification, one device fetch per unique signer
  *   3. existing-row lookup                         (one db.batch, 95-bind split)
  *   4. replay check + payload/hash derivation      (CPU only)
- *   5. storage reservation                         (one summed reserve; on
- *      failure, the old per-item reserve loop so quota outcomes match exactly)
+ *   5. storage admission                           (Worker reserves up front)
  *   6. R2 puts with bounded concurrency
- *   7. cursor range + upserts + storage shrinks    (one transactional db.batch)
+ *   7. cursor range + upserts + storage changes    (one transactional db.batch)
  *   8. replaced-blob cleanup                       (one bulk R2 delete, best-effort)
  */
 const processPushWave = async (
@@ -832,7 +828,7 @@ const processPushWave = async (
   }
 
   // Stage 4: replay checks and payload derivation.
-  let prepared: PreparedPushItem[] = []
+  const prepared: PreparedPushItem[] = []
   for (const index of alive()) {
     const item = items[index]
     try {
@@ -887,39 +883,17 @@ const processPushWave = async (
     }
   }
 
-  // Stage 5: storage reservation. Fast path is ONE atomic reserve for the sum
-  // of all growth. If it fails (quota, entitlement), fall back to the old
-  // per-item reservation loop so each item gets exactly the accept/reject the
-  // serial code gave it: items that fit are accepted in order, the ones that
-  // do not are rejected with the reservation error.
-  const totalGrowth = prepared.reduce((sum, entry) => sum + Math.max(0, entry.sizeDelta), 0)
-  if (totalGrowth > 0) {
-    try {
-      await reserveStorage(db, userId, totalGrowth)
-      for (const entry of prepared) {
-        entry.reservedBytes = Math.max(0, entry.sizeDelta)
-      }
-    } catch {
-      for (const entry of prepared) {
-        if (entry.sizeDelta <= 0) continue
-        try {
-          await reserveStorage(db, userId, entry.sizeDelta)
-          entry.reservedBytes = entry.sizeDelta
-        } catch (error) {
-          rejectWithError(entry.index, error)
-        }
-      }
-      prepared = prepared.filter((entry) => outcomes[entry.index] === undefined)
-    }
-  }
+  // Stage 5: admit growth before writing objects. Only the Worker charges up front.
+  await reserveRecordStorage(db, userId, prepared, rejectWithError)
+  const admitted = prepared.filter((entry) => outcomes[entry.index] === undefined)
 
   // Bytes reserved for items that fail beyond this point; refunded in one
   // adjustment at the end instead of one UPDATE per failed item.
   let refundBytes = 0
 
   // Stage 6: R2 puts, bounded concurrency.
-  for (let i = 0; i < prepared.length; i += R2_PUSH_PUT_CONCURRENCY) {
-    const window = prepared.slice(i, i + R2_PUSH_PUT_CONCURRENCY)
+  for (let i = 0; i < admitted.length; i += R2_PUSH_PUT_CONCURRENCY) {
+    const window = admitted.slice(i, i + R2_PUSH_PUT_CONCURRENCY)
     await Promise.all(
       window.map(async (entry) => {
         try {
@@ -931,13 +905,13 @@ const processPushWave = async (
       })
     )
   }
-  let stored = prepared.filter((entry) => outcomes[entry.index] === undefined)
+  let stored = admitted.filter((entry) => outcomes[entry.index] === undefined)
 
-  // Stage 7: cursor range, upserts and storage shrinks, one transactional
+  // Stage 7: cursor range, upserts and storage changes, one transactional
   // db.batch. The range is reserved inside the commit so cursor order equals
   // commit order (#2282). The batch lands whole or rejects every item in the
   // wave (a client retries rejected items either way), and a row never lands
-  // without its shrink adjustment.
+  // without its charge or refund.
   if (stored.length > 0) {
     const now = Math.floor(Date.now() / 1000)
     const committedAtMs = Date.now()
@@ -995,13 +969,14 @@ const processPushWave = async (
             existing?.server_cursor ?? null
           )
       )
-      if (entry.sizeDelta < 0) {
+      const adjustment = entry.sizeDelta - entry.reservedBytes
+      if (adjustment !== 0) {
         statements.push(
           db
             .prepare(
               'UPDATE users SET storage_used = MAX(0, storage_used + ?) WHERE id = ? AND changes() > 0'
             )
-            .bind(entry.sizeDelta, userId)
+            .bind(adjustment, userId)
         )
       }
     }

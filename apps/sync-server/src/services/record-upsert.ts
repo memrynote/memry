@@ -1,4 +1,61 @@
+import { AppError, ErrorCodes } from '../lib/errors'
+import { isStandalone, requireReadyOwner } from '../standalone/access'
 import type { CursorReservation } from './cursor'
+import { reserveStorage } from './quota'
+
+export interface RecordGrowth {
+  index: number
+  sizeDelta: number
+  reservedBytes: number
+}
+
+export async function reserveRecordStorage(
+  db: D1Database,
+  userId: string,
+  prepared: RecordGrowth[],
+  rejectWithError: (index: number, error: unknown) => void
+) {
+  const totalGrowth = prepared.reduce((sum, entry) => sum + Math.max(0, entry.sizeDelta), 0)
+  if (totalGrowth === 0) return
+
+  // The standalone writer owns the budget through commit. A durable reservation
+  // here would survive a crash between object publication and the record batch.
+  if (isStandalone(db)) {
+    const owner = await requireReadyOwner(db, userId)
+    let available = owner.storage_limit - owner.storage_used
+    for (const entry of prepared) {
+      if (entry.sizeDelta <= 0) continue
+      if (entry.sizeDelta > available) {
+        rejectWithError(
+          entry.index,
+          new AppError(ErrorCodes.STORAGE_QUOTA_EXCEEDED, 'Storage quota exceeded', 413)
+        )
+      } else {
+        available -= entry.sizeDelta
+      }
+    }
+    return
+  }
+
+  // Worker requests can race. Reserve once, falling back to request order
+  // when only some records fit.
+  try {
+    await reserveStorage(db, userId, totalGrowth)
+    for (const entry of prepared) {
+      entry.reservedBytes = Math.max(0, entry.sizeDelta)
+    }
+  } catch {
+    for (const entry of prepared) {
+      if (entry.sizeDelta <= 0) continue
+      try {
+        await reserveStorage(db, userId, entry.sizeDelta)
+        entry.reservedBytes = entry.sizeDelta
+      } catch (error) {
+        rejectWithError(entry.index, error)
+      }
+    }
+  }
+}
 
 // Stage 4 checked the clock of one specific tombstone. A delete committed
 // during the R2 upload has a different cursor, even if its version ties.
