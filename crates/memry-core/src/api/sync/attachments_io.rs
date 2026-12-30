@@ -179,11 +179,12 @@ impl VaultSync {
         )
         .map_err(attachment_error)?;
 
+        let http = self.session.http();
         let session = attachment_upload::initiate(
-            &self.session.http(),
+            &http,
             &self.vault_id,
             &attachment_id,
-            filename,
+            attachment_upload::UploadSource::Queued(filename),
             bytes.len() as u64,
             &chunks
                 .iter()
@@ -216,15 +217,6 @@ impl VaultSync {
             }
         };
 
-        attachment_upload::complete(
-            &self.session.http(),
-            &self.vault_id,
-            &session.session_id,
-            &direct,
-        )
-        .await
-        .map_err(attachment_error)?;
-
         let manifest = attachment_upload::build_manifest(
             &attachment_id,
             filename,
@@ -248,14 +240,24 @@ impl VaultSync {
         .map_err(|error| SyncError::AttachmentCorrupt {
             what: error.to_string(),
         })?;
-        attachment_upload::put_manifest(
-            &self.session.http(),
-            &self.vault_id,
-            &attachment_id,
-            &envelope,
-        )
-        .await
-        .map_err(attachment_error)?;
+        if http.private_wire {
+            protocol::attachment_stream::complete_with_manifest(
+                &http,
+                &self.vault_id,
+                &session.session_id,
+                &envelope,
+                &direct,
+            )
+            .await
+            .map_err(attachment_error)?;
+        } else {
+            attachment_upload::complete(&http, &self.vault_id, &session.session_id, &direct)
+                .await
+                .map_err(attachment_error)?;
+            attachment_upload::put_manifest(&http, &self.vault_id, &attachment_id, &envelope)
+                .await
+                .map_err(attachment_error)?;
+        }
 
         let manifest_json =
             protocol::attachment_manifest::manifest_json(&manifest).map_err(|error| {

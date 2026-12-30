@@ -47,12 +47,15 @@ const privateManifest = z.object({
   signerDeviceId: z.string().min(1)
 })
 
+const publication = privateManifest.extend({ sessionId: z.string().optional() })
+
 async function verifiedPrivateManifest(db: D1Database, userId: string, body: unknown) {
-  const parsed = privateManifest.safeParse(body)
+  const parsed = publication.safeParse(body)
   if (!parsed.success) {
     throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid attachment manifest', 400)
   }
-  const { signerDeviceId, manifestSignature, ...fields } = parsed.data
+  const { sessionId, ...envelope } = parsed.data
+  const { signerDeviceId, manifestSignature, ...fields } = envelope
   const signer = await getDevice(db, signerDeviceId, userId)
   if (signer?.revoked_at !== null) {
     throw new AppError(ErrorCodes.STORAGE_UNAUTHORIZED, 'Inactive attachment signer', 403)
@@ -61,11 +64,11 @@ async function verifiedPrivateManifest(db: D1Database, userId: string, body: unk
   if (!(await verifyEd25519(signer.auth_public_key, manifestSignature, payload))) {
     throw new AppError(ErrorCodes.SYNC_INVALID_SIGNATURE, 'Invalid attachment signature', 403)
   }
-  return parsed.data
+  return { sessionId, envelope }
 }
 
-// Private v39 uses no multipart uploads. r2_upload_id binds a split completion
-// to a device, then to its signed envelope. r2_key journals a pending rename.
+// Private v39 uses no multipart uploads. r2_upload_id identifies a queued
+// replacement or split completion. r2_key journals a pending rename.
 const intent = z.object({ version: z.literal(1), etag: z.string(), delta: z.number().int() })
 const storedManifest = privateManifest.extend({
   receipt: z
@@ -154,36 +157,44 @@ export async function markSplitComplete(db: D1Database, sessionId: string, devic
     .run()
 }
 
+async function verifyCompleteUpload(env: Store, session: UploadSessionRow) {
+  const read = readUploadedChunks(session.uploaded_chunks)
+  if (!read.ok || (await verifySessionChunks(env, session, read.entries)).length)
+    throw new AppError(ErrorCodes.UPLOAD_INCOMPLETE, 'Missing chunks; retry upload', 409)
+}
+
 async function splitSession(
   env: Store,
   userId: string,
   vaultId: string,
   attachmentId: string,
   deviceId: string,
-  binding: string,
-  previous: string
+  sessionId: string | undefined,
+  binding: string
 ) {
-  const { results } = await env.DB.prepare(
-    `SELECT * FROM upload_sessions WHERE user_id = ? AND vault_id = ? AND attachment_id = ?
-       AND expires_at >= ? AND r2_upload_id IS NOT NULL`
-  )
-    .bind(userId, vaultId, attachmentId, Math.floor(Date.now() / 1000))
-    .all<UploadSessionRow>()
-  // A delayed retry of A cannot replace B or take a fresh candidate after B published.
-  const attempts = results.filter((row) => row.r2_upload_id?.startsWith(binding))
-  const candidates = attempts.length
-    ? attempts.filter((row) => row.r2_upload_id === binding + previous)
-    : results.filter((row) => row.r2_upload_id === 'split:' + deviceId)
-  const session = candidates.length === 1 ? candidates[0] : null
+  const session =
+    sessionId &&
+    (await env.DB.prepare(
+      `SELECT * FROM upload_sessions WHERE id = ? AND user_id = ? AND vault_id = ?
+       AND attachment_id = ? AND expires_at >= ? AND r2_upload_id IN (?, ?)`
+    )
+      .bind(
+        sessionId,
+        userId,
+        vaultId,
+        attachmentId,
+        Math.floor(Date.now() / 1000),
+        'split:' + deviceId,
+        binding
+      )
+      .first<UploadSessionRow>())
   if (!session)
     throw new AppError(
       ErrorCodes.UPLOAD_INCOMPLETE,
-      'No unique completed upload; retry upload',
+      'Complete the matching upload before publication',
       409
     )
-  const read = readUploadedChunks(session.uploaded_chunks)
-  if (!read.ok || (await verifySessionChunks(env, session, read.entries)).length)
-    throw new AppError(ErrorCodes.UPLOAD_INCOMPLETE, 'Missing chunks; retry upload', 409)
+  await verifyCompleteUpload(env, session)
   return session
 }
 
@@ -224,6 +235,7 @@ export async function recoverPublications(env: Store) {
       session.vault_id
     )
     if ((await env.STORAGE.head(key))?.etag === etag) {
+      await verifyCompleteUpload(env, session)
       await closePublished(db, session, delta)
     } else {
       await db.batch([
@@ -246,14 +258,15 @@ export async function publishPrivateManifest(
   inline?: UploadSessionRow
 ) {
   const db = env.DB
-  const envelope = await verifiedPrivateManifest(db, userId, body)
+  const { sessionId, envelope } = await verifiedPrivateManifest(db, userId, body)
   const key = generateAttachmentManifestKey(userId, attachmentId, vaultId)
   const previous = await getBlob(env.STORAGE, key, userId)
   if (previous) {
     const stored = storedManifest.parse(await previous.json())
     if (!inline && stored.manifestSignature === envelope.manifestSignature) {
       // A pre-receipt private manifest remains readable but cannot prove a retry.
-      if (!stored.receipt) throw new AppError(ErrorCodes.UPLOAD_INCOMPLETE, 'Retry the upload', 409)
+      if (!stored.receipt || (sessionId !== undefined && stored.receipt.sessionId !== sessionId))
+        throw new AppError(ErrorCodes.UPLOAD_INCOMPLETE, 'Retry the upload', 409)
       await verifyStoredChunks(env.STORAGE, userId, vaultId, stored.receipt.chunks)
       return
     }
@@ -262,9 +275,9 @@ export async function publishPrivateManifest(
   const signed = await sha256Hex(
     Uint8Array.from(new TextEncoder().encode(JSON.stringify(envelope))).buffer
   )
-  const binding = 'signed:' + deviceId + ':' + signed + ':'
+  const binding = 'signed:' + deviceId + ':' + signed + ':' + prior
   const session =
-    inline ?? (await splitSession(env, userId, vaultId, attachmentId, deviceId, binding, prior))
+    inline ?? (await splitSession(env, userId, vaultId, attachmentId, deviceId, sessionId, binding))
   const receipt = {
     version: 1,
     sessionId: session.id,
@@ -280,7 +293,7 @@ export async function publishPrivateManifest(
   const [, charge] = await db.batch([
     db
       .prepare('UPDATE upload_sessions SET r2_upload_id = ? WHERE id = ?')
-      .bind(binding + prior, session.id),
+      .bind(inline ? session.r2_upload_id : binding, session.id),
     db.prepare(RESERVE_OWNER_STORAGE).bind(reserve, Math.floor(Date.now() / 1000), userId, reserve),
     db
       .prepare('UPDATE upload_sessions SET r2_key = ? WHERE id = ? AND changes() > 0')
@@ -324,6 +337,26 @@ export async function releasePrivateUpload(env: Store, session: UploadSessionRow
     session.vault_id,
     deleted.results.map((row) => row.r2_key)
   )
+}
+
+// A queued retry starts with fresh ciphertext. Its predecessor may have lost
+// both the publication request and the cancellation, including across restart.
+export async function replaceQueuedUpload(
+  env: Store,
+  userId: string,
+  vaultId: string,
+  attachmentId: string,
+  deviceId: string
+) {
+  const marker = 'queue:' + deviceId
+  const previous = await env.DB.prepare(
+    `SELECT * FROM upload_sessions WHERE user_id = ? AND vault_id = ? AND attachment_id = ?
+       AND r2_upload_id IN (?, ?)`
+  )
+    .bind(userId, vaultId, attachmentId, marker, 'split:' + deviceId)
+    .all<UploadSessionRow>()
+  for (const session of previous.results) await releasePrivateUpload(env, session)
+  return marker
 }
 
 export async function expirePrivateUploads(env: Store) {

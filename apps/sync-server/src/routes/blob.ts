@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono'
+import { z } from 'zod'
 
 import { AppError, ErrorCodes } from '../lib/errors'
 import { createLogger } from '../lib/logger'
@@ -23,6 +24,7 @@ import {
   readAttachmentManifest,
   recoverPublications,
   releasePrivateUpload,
+  replaceQueuedUpload,
   verifySessionChunks,
   type UploadSessionRow
 } from '../services/attachment-publication'
@@ -103,6 +105,9 @@ blob.use('/attachments/*', async (c, next) => {
   await next()
 })
 
+const privateInitiation = SelfHostedUploadInitRequestSchema.extend({
+  replacePending: z.boolean().optional()
+})
 const UPLOAD_SESSION_TTL = 24 * 60 * 60
 // D1 caps bound parameters per statement at 100; 90 leaves headroom for
 // fixed WHERE/scope binds across batched IN(...) statements.
@@ -294,7 +299,7 @@ blob.post('/attachments/upload/initiate', uploadSessionLimit, async (c) => {
 
   const body: unknown = await c.req.json()
   const standalone = isStandalone(c.env.DB)
-  const schema = standalone ? SelfHostedUploadInitRequestSchema : UploadInitRequestSchema
+  const schema = standalone ? privateInitiation : UploadInitRequestSchema
   const parsed = schema.safeParse(body)
   if (!parsed.success) {
     throw new AppError(
@@ -335,6 +340,10 @@ blob.post('/attachments/upload/initiate', uploadSessionLimit, async (c) => {
   const expectedEncrypted = expectedEncryptedTotal(totalSize, chunkCount, encryptedSize ?? null)
   // No Worker cron on a private volume. Reclaim expired work before testing capacity.
   if (standalone) await expirePrivateUploads(c.env)
+  const queued =
+    standalone && 'replacePending' in parsed.data && parsed.data.replacePending === true
+      ? await replaceQueuedUpload(c.env, userId, vaultId, attachmentId, c.get('deviceId')!)
+      : null
   await reserveStorage(c.env.DB, userId, expectedEncrypted)
 
   // Direct-to-R2 opt-in (#1836): the client finished encrypting BEFORE
@@ -398,8 +407,8 @@ blob.post('/attachments/upload/initiate', uploadSessionLimit, async (c) => {
 
   try {
     await c.env.DB.prepare(
-      `INSERT INTO upload_sessions (id, user_id, vault_id, attachment_id, filename, total_size, chunk_count, encrypted_size, uploaded_chunks, presigned_chunks, expires_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?)`
+      `INSERT INTO upload_sessions (id, user_id, vault_id, attachment_id, filename, total_size, chunk_count, encrypted_size, uploaded_chunks, presigned_chunks, expires_at, created_at, r2_upload_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?)`
     )
       .bind(
         sessionId,
@@ -412,7 +421,8 @@ blob.post('/attachments/upload/initiate', uploadSessionLimit, async (c) => {
         expectedEncrypted,
         presignedChunks,
         expiresAt,
-        now
+        now,
+        queued
       )
       .run()
   } catch (error) {
