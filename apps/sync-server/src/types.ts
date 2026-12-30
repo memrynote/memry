@@ -1,3 +1,4 @@
+import type { SelfHostedIdentity } from '@memry/contracts/self-hosted'
 import type { ConsumeResponse } from './durable-objects/rate-limiter'
 import type { SyncSubscription } from './lib/sync-types'
 import type { SyncMiddlewareState } from './middleware/sync-middleware-state'
@@ -18,6 +19,7 @@ export type Bindings = {
   ALLOWED_ORIGIN?: string
   JWT_PUBLIC_KEY: string
   JWT_PRIVATE_KEY: string
+  privateIdentity?: SelfHostedIdentity
   RESEND_API_KEY: string
   FEEDBACK_RECIPIENT: string
   OTP_HMAC_KEY: string
@@ -114,6 +116,8 @@ export type AppContext = {
     deviceId?: string
     tokenJti?: string
     sessionNonce?: string
+    registrationId?: string
+    setupDeviceKey?: string
     vaultId?: string
     syncEntitlement?: SyncAccess
     syncSubscription?: SyncSubscription

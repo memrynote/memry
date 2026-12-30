@@ -19,19 +19,28 @@ import type { AppContext, Bindings } from '../types'
 import { ownerAccess, standaloneDatabase } from './access'
 import { address, httpServer } from './http'
 import { localRateLimits } from './limits'
+import { ownerRoutes } from './owner/routes'
+import { listenForLogin, login } from './owner/terminal'
 import { openVolume } from './volume'
 
 type Runtime = Pick<Bindings, 'DB' | 'STORAGE' | 'JWT_PUBLIC_KEY'> & {
+  sqlite?: Awaited<ReturnType<typeof openVolume>>['sqlite']
+  JWT_PRIVATE_KEY?: string
   trustedProxy?: string
   identity: SelfHostedIdentity
   consumeRateLimit: NonNullable<AppContext['Variables']['consumeRateLimit']>
 }
 
 // Match Hono's registered method and pattern, never a raw URL prefix.
-// Enrollment, attachment uploads and sockets stay closed until their hosts land.
+// Attachment uploads and sockets stay closed until their hosts land.
 const allowed = new Set([
   'GET /auth/instance',
   'GET /auth/access',
+  'POST /auth/operator',
+  'POST /auth/setup-token/renew',
+  'POST /auth/devices',
+  'POST /auth/setup',
+  'GET /auth/key-verifier',
   'POST /auth/linking/initiate',
   'POST /auth/linking/scan',
   'GET /auth/linking/session/:sessionId',
@@ -119,6 +128,8 @@ export async function createStandaloneServer(origin: string, runtime?: Runtime) 
       await ownerAccess(c.env.DB, c.get('userId')!)
       await next()
     })
+    if (runtime?.sqlite && runtime.JWT_PRIVATE_KEY && identity)
+      ownerRoutes(router, runtime.sqlite, identity)
     router.get('/auth/instance', discovery, (c) => c.json(identity))
     router.get('/auth/access', authMiddleware, async (c) => {
       const state = await ownerAccess(c.env.DB, c.get('userId')!)
@@ -130,6 +141,8 @@ export async function createStandaloneServer(origin: string, runtime?: Runtime) 
     DB: standaloneDatabase(runtime.DB),
     STORAGE: runtime.STORAGE,
     JWT_PUBLIC_KEY: runtime.JWT_PUBLIC_KEY,
+    JWT_PRIVATE_KEY: runtime.JWT_PRIVATE_KEY,
+    privateIdentity: identity,
     ENVIRONMENT: 'standalone',
     SYNC_SOCKET_ITEMS_MAX_BYTES: '0'
   }
@@ -148,7 +161,18 @@ const config = z.object({
     .pipe(z.number().max(65535))
 })
 
-if (import.meta.main) {
+if (import.meta.main && process.argv.length > 2) {
+  try {
+    if (process.argv.length !== 3 || process.argv[2] !== 'login') throw new Error('Invalid command')
+    process.chdir(z.string().min(1).parse(process.env.MEMRY_SYNC_DATA_DIR))
+    await login()
+  } catch {
+    console.error(
+      'Run memry-sync login in a terminal with the server running and initial setup incomplete.'
+    )
+    process.exitCode = 1
+  }
+} else if (import.meta.main) {
   redactStandaloneLogs()
   let stage = 'configuration'
   try {
@@ -173,6 +197,9 @@ if (import.meta.main) {
       trustedProxy,
       consumeRateLimit: localRateLimits(volume.DB)
     })
+    stage = 'operator socket'
+    process.chdir(root)
+    resources.use(await listenForLogin(volume.sqlite, volume.identity))
     stage = 'listening port'
     server.listen(port, '127.0.0.1')
     await once(server, 'listening')

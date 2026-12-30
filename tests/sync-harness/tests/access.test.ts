@@ -1,12 +1,7 @@
-import { execFile } from 'node:child_process'
-import { once } from 'node:events'
-import { mkdir, mkdtempDisposable, readFile, realpath } from 'node:fs/promises'
-import { request, type Server } from 'node:http'
-import { createServer } from 'node:https'
+import { mkdir, mkdtempDisposable, realpath } from 'node:fs/promises'
+import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { getCACertificates, setDefaultCACertificates } from 'node:tls'
-import { promisify } from 'node:util'
 import { decodeJwt } from 'jose'
 import sodium from 'libsodium-wrappers-sumo'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -20,7 +15,8 @@ import { PrivateProtocolDriver } from '../src/private-protocol'
 import { SimulatedServer } from '../src/simulated-server'
 import { createTestDevice } from '../src/test-auth'
 
-const host = '127.0.0.1'
+import { listen } from './standalone-host'
+import { privateProxy } from './private-proxy'
 const vault = { vaultUuid: 'personal', encryptedName: 'sealed', nameNonce: 'nonce' }
 const icon = { encryptedIcon: null, iconNonce: null, iconUpdatedAt: 1 }
 const update = { noteId: 'note', updates: [Buffer.alloc(24).toString('base64')] }
@@ -129,14 +125,6 @@ function upgrade(origin: string, token?: string) {
   })
 }
 
-async function listen(server: Server) {
-  server.listen(0, host)
-  await once(server, 'listening', { signal: AbortSignal.timeout(10_000) })
-  const address = server.address()
-  if (!address || typeof address === 'string') throw new Error('Expected loopback port')
-  return address.port
-}
-
 const server = new SimulatedServer()
 let workerOrigin: string
 
@@ -240,35 +228,11 @@ it('lets active Cloud users sync within plan limits and upgrade the socket', asy
 
 it('reads private access over HTTPS, gates sync on key confirmation and charges only local bytes', async () => {
   await using root = await mkdtempDisposable(join(tmpdir(), 'memry-access-'))
-  const key = join(root.path, 'key.pem')
-  const certPath = join(root.path, 'cert.pem')
-  await promisify(execFile)(
-    'openssl',
-    [
-      'req',
-      '-x509',
-      '-newkey',
-      'rsa:2048',
-      '-nodes',
-      '-days',
-      '1',
-      '-subj',
-      '/CN=127.0.0.1',
-      '-addext',
-      'subjectAltName=IP:127.0.0.1',
-      '-keyout',
-      key,
-      '-out',
-      certPath
-    ],
-    { timeout: 10_000 }
-  )
-  const cert = await readFile(certPath)
-  await using proxy = createServer({ cert, key: await readFile(key) })
-  const origin = `https://${host}:${await listen(proxy)}`
+  await using resources = new AsyncDisposableStack()
+  const proxy = await privateProxy(root.path, resources)
+  const { origin } = proxy
   const dir = join(await realpath(root.path), 'data')
   await mkdir(dir, { mode: 0o700 })
-  await using resources = new AsyncDisposableStack()
   const volume = await openVolume(
     dir,
     origin,
@@ -280,7 +244,7 @@ it('reads private access over HTTPS, gates sync on key confirmation and charges 
     {
       getD1: async () => DB,
       async createAccessToken(userId, deviceId) {
-        return (await issueTokens(DB, userId, deviceId, JWT_PRIVATE_KEY)).accessToken
+        return (await issueTokens(DB, userId, deviceId, JWT_PRIVATE_KEY, identity)).accessToken
       }
     },
     { account: 'self-hosted' }
@@ -293,20 +257,7 @@ it('reads private access over HTTPS, gates sync on key confirmation and charges 
   })
   resources.defer(() => local.shutdown())
   const port = await listen(local)
-  proxy.on('request', (req, res) => {
-    const upstream = request(
-      { host, port, path: req.url, method: req.method, headers: req.headers },
-      (response) => {
-        res.writeHead(response.statusCode ?? 502, response.headers)
-        response.pipe(res)
-      }
-    )
-    upstream.on('error', () => res.destroy())
-    req.pipe(upstream)
-  })
-  const previous = getCACertificates()
-  resources.defer(() => setDefaultCACertificates(previous))
-  setDefaultCACertificates([cert])
+  proxy.forwardTo(port)
   const driver = new PrivateProtocolDriver(identity)
   const send = client(origin, accessToken)
   await denied(origin, undefined, 401, 'AUTH_INVALID_TOKEN', true)
@@ -335,7 +286,7 @@ it('reads private access over HTTPS, gates sync on key confirmation and charges 
   expect((await send('GET', '/devices')).status).toBe(200)
   for (const [method, path, body] of cloud)
     expect((await send(method, path, body)).status, path).toBe(404)
-  expect(await upgrade(`http://${host}:${port}`, accessToken)).toBe(404)
+  expect(await upgrade(`http://127.0.0.1:${port}`, accessToken)).toBe(404)
   const db = standaloneDatabase(DB)
   const limit = 500 * 1024 * 1024
   await assertFileSizeAllowed(db, userId, limit)

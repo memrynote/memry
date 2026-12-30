@@ -3,6 +3,7 @@ import {
   DeviceRegisterResponseSchema,
   FirstDeviceSetupRequestSchema,
   RecoveryDataResponseSchema,
+  RenewSetupTokenResponseSchema,
   type FirstDeviceSetupRequest
 } from '@memry/contracts/auth-api'
 import {
@@ -91,10 +92,13 @@ export class PrivateProtocolDriver {
   }
 
   /** Get the credential from `memry-sync login`, out of band. Never retry this exchange. */
-  async exchangeOperatorCredential(credential: string) {
+  async exchangeOperatorCredential(
+    credential: string,
+    device?: ReturnType<typeof generateSigningKeypair>
+  ) {
     await this.checkTarget()
     await initCrypto()
-    const { publicKey, secretKey } = generateSigningKeypair()
+    const { publicKey, secretKey } = device ?? generateSigningKeypair()
     const login = SelfHostedLoginRequestSchema.parse({
       credential,
       sessionNonce: crypto.randomUUID(),
@@ -119,8 +123,7 @@ export class PrivateProtocolDriver {
     )
   }
 
-  /** For a configured owner, the caller must verify the recovered key before registration. */
-  async registerDevice(login: PendingLogin) {
+  private async challenge(login: PendingLogin) {
     await this.checkTarget(login.server)
     const { setupToken } = login.grant
     const { jti } = decodeJwt(setupToken)
@@ -131,13 +134,29 @@ export class PrivateProtocolDriver {
       `${challengeNonce}:${jti}`,
       login.signingSecretKey
     )
+    return { challengeNonce, challengeSignature: Buffer.from(signature).toString('base64') }
+  }
+
+  async renew(login: PendingLogin) {
+    const result = RenewSetupTokenResponseSchema.parse(
+      await request(this.pinned.origin, '/auth/setup-token/renew', {
+        setupToken: login.grant.setupToken,
+        ...(await this.challenge(login))
+      })
+    )
+    if (!result.success) throw new Error('Setup renewal failed')
+    return { ...login, grant: { ...login.grant, setupToken: result.setupToken } }
+  }
+
+  /** For a configured owner, the caller must verify the recovered key before registration. */
+  async registerDevice(login: PendingLogin) {
+    const { setupToken } = login.grant
     const body = DeviceRegisterRequestSchema.parse({
       name: 'Private sync harness',
       platform: 'linux',
       appVersion: '1.0.0',
       authPublicKey: login.devicePublicKey,
-      challengeNonce,
-      challengeSignature: Buffer.from(signature).toString('base64'),
+      ...(await this.challenge(login)),
       sessionNonce: login.sessionNonce
     })
     const result = DeviceRegisterResponseSchema.parse(
@@ -157,6 +176,13 @@ export class PrivateProtocolDriver {
     await this.checkTarget()
     const body = FirstDeviceSetupRequestSchema.parse({ ...key, confirmed: true })
     await request(this.pinned.origin, '/auth/setup', body, accessToken)
+  }
+
+  async keyVerifier(accessToken: string) {
+    await this.checkTarget()
+    return RecoveryDataResponseSchema.parse(
+      await request(this.pinned.origin, '/auth/key-verifier', undefined, accessToken)
+    )
   }
 
   async access(accessToken: string) {

@@ -30,9 +30,8 @@ import {
 interface DeviceAuthRow {
   id: string
   revoked_at: string | null
+  registration_id?: string | null
 }
-
-const DEVICE_AUTH_SQL = 'SELECT id, revoked_at FROM devices WHERE id = ? AND user_id = ?'
 
 const isAccountVaultsOrStoragePath = (path: string): boolean =>
   path === '/sync/vaults' || path.startsWith('/sync/vaults/') || path === '/sync/storage'
@@ -54,6 +53,9 @@ const loadDeviceAndSyncPrefetch = async (
   userId: string,
   deviceId: string
 ): Promise<{ device: DeviceAuthRow | null; prefetched?: SyncMiddlewarePrefetch }> => {
+  const DEVICE_AUTH_SQL = c.env.privateIdentity
+    ? 'SELECT id, revoked_at, registration_id FROM devices WHERE id = ? AND user_id = ?'
+    : 'SELECT id, revoked_at FROM devices WHERE id = ? AND user_id = ?'
   const path = typeof c.req.path === 'string' ? c.req.path : ''
   if (!path.startsWith('/sync/') || typeof c.env.DB.batch !== 'function') {
     const device = await c.env.DB.prepare(DEVICE_AUTH_SQL)
@@ -180,10 +182,12 @@ export const authMiddleware: MiddlewareHandler<AppContext> = async (c, next) => 
   let userId: string
   let deviceId: string
   try {
-    const claims = await verifyAccessToken(token, c.env.JWT_PUBLIC_KEY)
+    const claims = await verifyAccessToken(token, c.env.JWT_PUBLIC_KEY, c.env.privateIdentity)
+    if (claims.registrationId) c.set('registrationId', claims.registrationId)
     userId = claims.userId
     deviceId = claims.deviceId
   } catch (err) {
+    if (err instanceof AppError) throw err
     if (err instanceof JwtKeyError) {
       throw new AppError(ErrorCodes.INTERNAL_ERROR, 'Invalid JWT verify key configuration', 500)
     }
@@ -204,6 +208,9 @@ export const authMiddleware: MiddlewareHandler<AppContext> = async (c, next) => 
     throw new AppError(ErrorCodes.AUTH_DEVICE_REVOKED, 'Device has been revoked', 403)
   }
 
+  if (c.env.privateIdentity && (device.registration_id ?? undefined) !== c.get('registrationId')) {
+    throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Registration replaced', 401)
+  }
   c.set('userId', userId)
   c.set('deviceId', deviceId)
 

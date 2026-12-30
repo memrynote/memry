@@ -7,7 +7,19 @@ import { handlerDatabase, transaction } from './statements'
 
 const APPLICATION_ID = 0x4d525359 // MRSY
 // Both 0007 files count. New Cloud migrations require an explicit standalone upgrade.
-const VERSION = 36
+const CLOUD_MIGRATIONS = 36
+const VERSION = 37
+const enrollment = `
+  CREATE TABLE operator_credentials (
+    digest BLOB PRIMARY KEY NOT NULL,
+    instance_id TEXT NOT NULL,
+    generation TEXT NOT NULL,
+    owner_id TEXT REFERENCES users(id),
+    expires_at INTEGER NOT NULL,
+    consumed INTEGER NOT NULL DEFAULT 0
+  );
+  ALTER TABLE devices ADD COLUMN registration_id TEXT;
+`
 const LAST_MIGRATION = '0035_paddle_event_order.sql'
 
 interface StoreOptions {
@@ -20,10 +32,10 @@ function migrations(dir: string) {
   const files = readdirSync(dir)
     .filter((file) => file.endsWith('.sql') && file <= LAST_MIGRATION)
     .toSorted()
-  if (files.length !== VERSION || files.at(-1) !== LAST_MIGRATION) {
+  if (files.length !== CLOUD_MIGRATIONS || files.at(-1) !== LAST_MIGRATION) {
     throw new Error('Incomplete SQLite migrations. Check the server installation.')
   }
-  return files.map((file) => readFileSync(join(dir, file), 'utf8'))
+  return [...files.map((file) => readFileSync(join(dir, file), 'utf8')), enrollment]
 }
 
 function schema(db: DatabaseSync) {
@@ -91,7 +103,7 @@ export function openSqliteStore({ file, mode, migrationsDir }: StoreOptions) {
       for (const sql of scripts.slice(version)) db.exec(sql)
       db.exec(`PRAGMA application_id = ${APPLICATION_ID}; PRAGMA user_version = ${VERSION}`)
     })
-    return { db: handlerDatabase(db), close: () => db.close() }
+    return { db: handlerDatabase(db), sqlite: db, close: () => db.close() }
   } catch (error) {
     db.close()
     if (error instanceof Error && 'errcode' in error) {

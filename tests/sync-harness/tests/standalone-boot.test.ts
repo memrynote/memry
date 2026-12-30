@@ -1,26 +1,19 @@
-import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import {
   appendFileSync,
   chmodSync,
   cpSync,
   existsSync,
-  mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
-  realpathSync,
   renameSync,
-  rmSync,
   statSync,
   writeFileSync
 } from 'node:fs'
-import { createServer, request, type Server } from 'node:http'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { createServer, request } from 'node:http'
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { build } from 'esbuild'
-import { beforeAll, expect, it, onTestFinished, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { SelfHostedIdentitySchema } from '@memry/contracts/self-hosted'
 import { issueTokens } from '../../../apps/sync-server/src/services/auth'
 import { openVolume } from '../../../apps/sync-server/src/standalone/volume'
@@ -28,122 +21,18 @@ import { encryptCrdtPacked } from '../src/crypto'
 import { SimulatedDevice } from '../src/simulated-device'
 import { createTestDevice } from '../src/test-auth'
 
-const source = resolve(import.meta.dirname, '../../../apps/sync-server')
-const origin = 'https://sync.example.test'
-const host = '127.0.0.1'
-const marker = 'private-marker-' + crypto.randomUUID()
-let bundle: string
-
-beforeAll(async () => {
-  const root = mkdtempSync(join(tmpdir(), 'memry-boot-'))
-  bundle = join(root, 'standalone.mjs')
-  try {
-    await build({
-      entryPoints: [join(source, 'src/standalone/index.ts')],
-      platform: 'node',
-      target: 'node24',
-      format: 'esm',
-      bundle: true,
-      outfile: bundle
-    })
-  } catch (error) {
-    rmSync(root, { recursive: true, force: true })
-    throw error
-  }
-  return () => rmSync(root, { recursive: true, force: true })
-})
-
-function installation() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'memry-instance-')))
-  onTestFinished(() => rmSync(root, { recursive: true, force: true }))
-  const dir = join(root, 'data')
-  const migrations = join(root, 'migrations')
-  const entry = join(root, 'dist/standalone.mjs')
-  mkdirSync(dir, { mode: 0o700 })
-  cpSync(bundle, entry)
-  cpSync(join(source, 'migrations'), migrations, { recursive: true })
-  return {
-    dir,
-    migrations,
-    entry,
-    file: join(dir, 'sync.sqlite'),
-    instance: join(dir, 'instance.json')
-  }
-}
-
-type Installation = ReturnType<typeof installation>
-
-async function listen(server: Server) {
-  server.listen(0, host)
-  await once(server, 'listening', { signal: AbortSignal.timeout(10_000) })
-  const address = server.address()
-  if (!address || typeof address === 'string') throw new Error('Expected loopback port')
-  return address.port
-}
-
-function localClient(port: number): typeof fetch {
-  return (input, init) => {
-    const url = new URL(input instanceof Request ? input.url : input, origin)
-    return fetch(`http://${host}:${port}${url.pathname}${url.search}`, {
-      ...init,
-      redirect: 'error',
-      signal: AbortSignal.timeout(10_000)
-    })
-  }
-}
-
-async function boot({ dir, entry }: Installation, options: Record<string, string> = {}) {
-  const reservation = createServer()
-  const port = await listen(reservation)
-  await reservation[Symbol.asyncDispose]()
-  const child = spawn(process.execPath, [entry], {
-    cwd: dir,
-    env: { PORT: String(port), MEMRY_SYNC_ORIGIN: origin, MEMRY_SYNC_DATA_DIR: dir, ...options },
-    stdio: ['ignore', 'pipe', 'pipe']
-  })
-  let logs = ''
-  const started = Promise.withResolvers<boolean>()
-  child.stdout.on('data', (data: Buffer) => {
-    logs += data.toString()
-    if (logs.includes('Standalone sync ready')) started.resolve(true)
-  })
-  child.stderr.on('data', (data: Buffer) => {
-    logs += data.toString()
-  })
-  const exited = once(child, 'close').then(([code]) => {
-    started.resolve(false)
-    return code
-  })
-  const timer = setTimeout(() => child.kill('SIGKILL'), 20_000)
-  onTestFinished(async () => {
-    if (child.exitCode === null) child.kill('SIGKILL')
-    await exited
-    clearTimeout(timer)
-    expect(/PRIVATE KEY|eyJ[A-Za-z0-9_-]+\./.test(logs) || logs.includes(marker)).toBe(false)
-  })
-  const ready = await started.promise
-  if (!ready && (await exited) !== 1) throw new Error('Unexpected process exit')
-  return {
-    ready,
-    send: localClient(port),
-    port,
-    logs: () => logs,
-    async stop() {
-      child.kill('SIGTERM')
-      expect(await exited).toBe(0)
-      clearTimeout(timer)
-    }
-  }
-}
-
-async function start(volume: Installation, options?: Record<string, string>) {
-  const service = await boot(volume, options)
-  expect(service.ready).toBe(true)
-  const response = await service.send('/ready')
-  expect(response.status).toBe(200)
-  expect(await response.json()).toEqual({ status: 'ready' })
-  return service
-}
+import {
+  boot,
+  host,
+  installation,
+  listen,
+  localClient,
+  marker,
+  origin,
+  source,
+  start,
+  type Installation
+} from './standalone-host'
 
 async function identity(send: typeof fetch) {
   const response = await send('/auth/instance', {
@@ -210,7 +99,10 @@ it('rolls back a failed migration before listening and retries forward on the sa
   await initial.stop()
   const db = new DatabaseSync(volume.file)
   try {
-    db.exec('ALTER TABLE paddle_grants DROP COLUMN last_event_at_us; PRAGMA user_version = 35')
+    db.exec(`DROP TABLE operator_credentials;
+      ALTER TABLE devices DROP COLUMN registration_id;
+      ALTER TABLE paddle_grants DROP COLUMN last_event_at_us;
+      PRAGMA user_version = 35`)
   } finally {
     db.close()
   }
@@ -228,12 +120,17 @@ it('rolls back a failed migration before listening and retries forward on the sa
 
 async function seed(volume: Installation) {
   await using resources = new AsyncDisposableStack()
-  const { DB, JWT_PRIVATE_KEY } = await openVolume(volume.dir, origin, volume.migrations, resources)
+  const {
+    DB,
+    JWT_PRIVATE_KEY,
+    identity: serverIdentity
+  } = await openVolume(volume.dir, origin, volume.migrations, resources)
   return await createTestDevice(
     {
       getD1: async () => DB,
       async createAccessToken(userId, deviceId) {
-        return (await issueTokens(DB, userId, deviceId, JWT_PRIVATE_KEY)).accessToken
+        return (await issueTokens(DB, userId, deviceId, JWT_PRIVATE_KEY, serverIdentity))
+          .accessToken
       }
     },
     { account: 'self-hosted' }
@@ -335,7 +232,7 @@ it('retains the peer budget across restart and ignores forwarded headers from un
   await direct.stop()
   const restarted = await start(volume, { MEMRY_SYNC_TRUSTED_PROXY: '192.0.2.1' })
   expect((await scan(restarted.send)).status).toBe(429)
-  expect((await restarted.send('/auth/operator', { method: 'POST' })).status).toBe(404)
+  expect((await restarted.send('/auth/operator', { method: 'POST' })).status).toBe(400)
   await restarted.stop()
 })
 
