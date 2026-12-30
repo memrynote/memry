@@ -43,6 +43,7 @@ import { AddCommentsToNotePage } from '@/pages/AddCommentsToNote'
 import { ImportFromAppleNotesPage } from '@/pages/ImportFromAppleNotes'
 import { AttachFilesToNotePage } from '@/pages/AttachFilesToNote'
 import { ReadPdfInsideNotePage } from '@/pages/ReadPdfInsideNote'
+import { ScanAPaperDocumentWithLensPage } from '@/pages/ScanAPaperDocumentWithLens'
 import { AddAndPlayAudioInANotePage } from '@/pages/AddAndPlayAudioInANote'
 import { AddACoverImagePage } from '@/pages/AddACoverImage'
 import { UseACustomIconPage } from '@/pages/UseACustomIcon'
@@ -270,6 +271,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/import-from-apple-notes': () => <ImportFromAppleNotesPage />,
   '/features/attach-files-to-a-note': () => <AttachFilesToNotePage />,
   '/features/read-a-pdf-inside-a-note': () => <ReadPdfInsideNotePage />,
+  '/features/scan-a-paper-document-with-lens': () => <ScanAPaperDocumentWithLensPage />,
   '/features/add-and-play-audio-in-a-note': () => <AddAndPlayAudioInANotePage />,
   '/features/add-a-cover-image': () => <AddACoverImagePage />,
   '/features/use-a-custom-icon': () => <UseACustomIconPage />,
