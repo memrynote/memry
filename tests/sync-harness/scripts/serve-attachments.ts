@@ -3,7 +3,7 @@
 import { Console } from 'node:console'
 import { once } from 'node:events'
 import { createWriteStream } from 'node:fs'
-import { mkdir, mkdtempDisposable, realpath } from 'node:fs/promises'
+import { mkdir, mkdtempDisposable, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -13,6 +13,7 @@ import { base64_variants, to_base64 } from 'libsodium-wrappers-sumo'
 import type { createStandaloneServer } from '../../../apps/sync-server/src/standalone/index'
 import type { localRateLimits } from '../../../apps/sync-server/src/standalone/limits'
 import type { openVolume } from '../../../apps/sync-server/src/standalone/volume'
+import type { issueCredential } from '../../../apps/sync-server/src/standalone/owner/store'
 import type { issueTokens } from '../../../apps/sync-server/src/services/auth'
 import type { cleanupOrphanedBlobChunks } from '../../../apps/sync-server/src/services/cleanup'
 import { createTestDevice } from '../src/test-auth.js'
@@ -37,6 +38,7 @@ async function serve() {
         export {createStandaloneServer} from './standalone/index'
         export {localRateLimits} from './standalone/limits'
         export {openVolume} from './standalone/volume'
+        export {issueCredential} from './standalone/owner/store'
         export {issueTokens} from './services/auth'
         export {cleanupOrphanedBlobChunks} from './services/cleanup'
         export {redactStandaloneLogs} from './lib/logger'`
@@ -52,6 +54,7 @@ async function serve() {
     createStandaloneServer: typeof createStandaloneServer
     localRateLimits: typeof localRateLimits
     openVolume: typeof openVolume
+    issueCredential: typeof issueCredential
     issueTokens: typeof issueTokens
     cleanupOrphanedBlobChunks: typeof cleanupOrphanedBlobChunks
     redactStandaloneLogs(): void
@@ -91,6 +94,13 @@ async function serve() {
   reply({ url: `http://127.0.0.1:${address.port}`, devices, private: true })
   for await (const line of createInterface({ input: process.stdin })) {
     switch (line) {
+      case 'enroll':
+        await writeFile(join(root, 'credential'), host.issueCredential(sqlite, identity), {
+          mode: 0o600,
+          flag: 'wx'
+        })
+        reply({ harnessInstance: identity.instanceId })
+        break
       case 'attachment-usage': {
         const used = sqlite.prepare('SELECT storage_used FROM users').get()?.storage_used
         const refs = sqlite.prepare('SELECT ref_count FROM blob_chunks ORDER BY hash').all()

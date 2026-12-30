@@ -1,4 +1,7 @@
 //! #8581: one interrupted private transfer, including the raw server volume.
+#[path = "enrolled.rs"]
+mod enrolled;
+
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
