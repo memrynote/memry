@@ -128,6 +128,12 @@ export const noteGuideMeta = {
       'Open two notes side by side on desktop, resize the panes, and restore the layout when you relaunch.',
     path: '/features/work-in-split-panes'
   },
+  customizeKeyboardShortcuts: {
+    title: 'Customize keyboard shortcuts — memrynote desktop guide',
+    description:
+      'Rebind a desktop shortcut for your vault, check for conflicts, and tell in-app shortcuts apart from system-wide hotkeys.',
+    path: '/features/customize-keyboard-shortcuts'
+  },
   runACommandFromThePalette: {
     title: 'Run a command from the palette — memrynote desktop guide',
     description:

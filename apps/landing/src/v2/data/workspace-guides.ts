@@ -15,3 +15,12 @@ export const WORK_IN_SPLIT_PANES_GUIDE = {
   pillar: 'workspace',
   guide: '/features/work-in-split-panes'
 } satisfies AllFeatureItem
+
+export const KEYBOARD_SHORTCUTS_FEATURE = {
+  id: 'keyboard-shortcuts',
+  title: 'Keyboard shortcuts',
+  description:
+    'Customize keyboard shortcuts for in-app commands like Toggle Sidebar, separate from system-wide hotkeys.',
+  pillar: 'workspace',
+  guide: '/features/customize-keyboard-shortcuts'
+} satisfies AllFeatureItem
