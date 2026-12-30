@@ -42,11 +42,7 @@ import { ImageCropDialog } from './image-crop-dialog'
 import { ImageLightbox } from './image-lightbox'
 import { parseImageCrop, withImageCrop, type ImageCrop } from '@memry/editor-schema/blocks'
 import { useTheme } from 'next-themes'
-import {
-  AIExtension as createAIExtension,
-  AIMenuController,
-  getAISlashMenuItems
-} from '@blocknote/xl-ai'
+import { AIMenuController, getAISlashMenuItems } from '@blocknote/xl-ai'
 import { getDiagramSlashMenuItems } from './diagram-block'
 import { multiColumnDropCursor } from '@blocknote/xl-multi-column'
 import { getColumnSlashMenuItems } from './columns-slash-menu'
@@ -182,7 +178,6 @@ import { useTemplates } from '@/hooks/use-templates'
 import { BULLET_FOLD_GUTTER } from './bullet-collapse-plugin'
 import { withCollapsedSectionDropCursor } from './collapsed-heading-drag'
 import { defaultTagColorName } from '@/components/note/tags-row/tag-colors'
-import { TauriChatTransport } from '@/lib/ai/tauri-chat-transport'
 
 import {
   useBlockNoteSetup,
@@ -784,9 +779,6 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       extensions: [
         memrySyntaxHighlighter,
         aiSuggestionMarksExtension,
-        ...(aiEnabled && aiInlineReady
-          ? [createAIExtension({ transport: new TauriChatTransport() })]
-          : []),
         // oxlint-disable-next-line react/refs -- callbacks read latest refs only inside ProseMirror plugin event/transaction handlers, never during render
         createNoteEditorExtensions({
           noteId,
