@@ -16,7 +16,7 @@ import {
 
 describe('all-features A-Z catalog invariants', () => {
   it('stores every shipped feature in strict alphabetical order with unique IDs and titles', () => {
-    assert.equal(ALL_FEATURES.length, 147)
+    assert.equal(ALL_FEATURES.length, 148)
     assert.equal(FEATURE_SUMMARY_STATS[0].value, String(ALL_FEATURES.length))
 
     const ids = new Set<string>()
