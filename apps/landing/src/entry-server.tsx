@@ -137,6 +137,7 @@ import { ReviewAProjectInTheProjectHubPage } from '@/pages/ReviewAProjectInThePr
 import { CalendarFeaturePage } from '@/pages/Calendar'
 import { SyncAVaultAcrossDevicesPage } from '@/pages/SyncAVaultAcrossDevices'
 import { ConnectACaldavAccountPage } from '@/pages/ConnectACaldavAccount'
+import { LinkANewDeviceWithAQRCodePage } from '@/pages/LinkANewDeviceWithAQRCode'
 import { ConnectGoogleCalendarPage } from '@/pages/ConnectGoogleCalendar'
 import { SubscribeToAnIcsCalendarPage } from '@/pages/SubscribeToAnIcsCalendar'
 import { PlanYourDayInTheDayPanelPage } from '@/pages/PlanYourDayInTheDayPanel'
@@ -363,6 +364,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/calendar': () => <CalendarFeaturePage />,
   '/features/connect-a-caldav-account': () => <ConnectACaldavAccountPage />,
   '/features/sync-a-vault-across-devices': () => <SyncAVaultAcrossDevicesPage />,
+  '/features/link-a-new-device-with-a-qr-code': () => <LinkANewDeviceWithAQRCodePage />,
   '/features/connect-google-calendar': () => <ConnectGoogleCalendarPage />,
   '/features/subscribe-to-an-ics-calendar': () => <SubscribeToAnIcsCalendarPage />,
   '/features/plan-your-day-in-the-day-panel': () => <PlanYourDayInTheDayPanelPage />,
