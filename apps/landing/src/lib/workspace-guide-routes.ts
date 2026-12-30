@@ -2,6 +2,13 @@ import { lazyPage } from './lazy-page'
 
 export const workspaceGuideRoutes = [
   {
+    path: '/features/turn-optional-features-on-or-off',
+    Component: lazyPage(
+      () => import('@/pages/TurnOptionalFeaturesOnOrOff'),
+      'TurnOptionalFeaturesOnOrOffPage'
+    )
+  },
+  {
     path: '/features/customize-your-home-dashboard',
     Component: lazyPage(
       () => import('@/pages/CustomizeYourHomeDashboard'),
@@ -18,6 +25,13 @@ export const workspaceGuideRoutes = [
   {
     path: '/features/manage-and-pin-tabs',
     Component: lazyPage(() => import('@/pages/ManageAndPinTabs'), 'ManageAndPinTabsPage')
+  },
+  {
+    path: '/features/navigate-with-keyboard-hints',
+    Component: lazyPage(
+      () => import('@/pages/NavigateWithKeyboardHints'),
+      'NavigateWithKeyboardHintsPage'
+    )
   },
   {
     path: '/features/work-in-split-panes',
