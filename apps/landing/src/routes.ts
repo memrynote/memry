@@ -15,6 +15,7 @@ import { lazyPage, type PageComponent } from '@/lib/lazy-page'
 import { voiceMemoGuideRoutes } from '@/lib/voice-memo-guide-routes'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
 import { noteFileGuideRoutes } from '@/lib/note-file-guide-routes'
+import { recoveryPhraseGuideRoute } from '@/lib/recovery-phrase-guide-route'
 import { searchGuideRoutes } from '@/lib/search-guide-routes'
 import { agentFeatureRoutes } from '@/lib/agent-feature-routes'
 import { workspaceGuideRoutes } from '@/lib/workspace-guide-routes'
@@ -614,6 +615,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   { path: '/use-cases', Component: lazyPage(() => import('@/pages/UseCases'), 'UseCasesPage') },
   { path: '/about', Component: lazyPage(() => import('@/pages/About'), 'AboutPage') },
   encryptionGuideRoute,
+  recoveryPhraseGuideRoute,
   { path: '/security', Component: lazyPage(() => import('@/pages/Security'), 'SecurityPage') },
   {
     path: '/encrypted-notes-app',
