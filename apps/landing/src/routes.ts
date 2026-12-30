@@ -6,12 +6,14 @@ import { editSelectedTextWithAiRoute } from '@/lib/edit-selected-text-with-ai-ro
 import { externalMcpGuideRoute } from '@/lib/external-mcp-guide-route'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
+import { keyboardShortcutsGuideRoute } from '@/lib/keyboard-shortcuts-guide-route'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
 import { voiceMemoGuideRoutes } from '@/lib/voice-memo-guide-routes'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
 import { recoveryPhraseGuideRoute } from '@/lib/recovery-phrase-guide-route'
 import { searchGuideRoutes } from '@/lib/search-guide-routes'
 import { agentFeatureRoutes } from '@/lib/agent-feature-routes'
+import { workspaceGuideRoutes } from '@/lib/workspace-guide-routes'
 import { Home } from '@/pages/Home'
 // Prerender links boot styles before the browser positions deep links to guide sections.
 import '@/v2/pages/guides/guide.css'
@@ -319,31 +321,8 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
       'OpenAnExistingFolderAsAVaultPage'
     )
   },
-  {
-    path: '/features/customize-your-home-dashboard',
-    Component: lazyPage(
-      () => import('@/pages/CustomizeYourHomeDashboard'),
-      'CustomizeYourHomeDashboardPage'
-    )
-  },
-  {
-    path: '/features/bookmark-frequently-used-items',
-    Component: lazyPage(
-      () => import('@/pages/BookmarkFrequentlyUsedItems'),
-      'BookmarkFrequentlyUsedItemsPage'
-    )
-  },
-  {
-    path: '/features/manage-and-pin-tabs',
-    Component: lazyPage(() => import('@/pages/ManageAndPinTabs'), 'ManageAndPinTabsPage')
-  },
-  {
-    path: '/features/run-a-command-from-the-palette',
-    Component: lazyPage(
-      () => import('@/pages/RunACommandFromThePalette'),
-      'RunACommandFromThePalettePage'
-    )
-  },
+  ...workspaceGuideRoutes,
+  keyboardShortcutsGuideRoute,
   {
     path: '/features/group-notes-by-property',
     Component: lazyPage(() => import('@/pages/GroupNotesByProperty'), 'GroupNotesByPropertyPage')
