@@ -1,14 +1,7 @@
 import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
-import {
-  CONNECT_A_CLOUD_AI_PROVIDER_GUIDE,
-  DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
-  NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
-  RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE,
-  SEARCH_BY_MEANING_GUIDE,
-  USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE
-} from './search-guides'
+import * as searchGuides from './search-guides'
 import {
   BOOKMARK_FREQUENTLY_USED_ITEMS_GUIDE,
   OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE
@@ -267,7 +260,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   calendarGuides.CONNECT_A_CALDAV_ACCOUNT_GUIDE,
-  CONNECT_A_CLOUD_AI_PROVIDER_GUIDE,
+  searchGuides.CONNECT_A_CLOUD_AI_PROVIDER_GUIDE,
   canvasGuides.CONNECT_CARDS_ON_A_CANVAS_GUIDE,
   calendarGuides.CREATE_A_CALENDAR_EVENT_GUIDE,
   {
@@ -329,7 +322,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     guide: '/features/change-the-theme-and-color-mode'
   },
 
-  DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
+  searchGuides.DOWNLOAD_ADDITIONAL_OCR_LANGUAGES_GUIDE,
   {
     id: 'draw-on-a-whiteboard-inside-a-note',
     title: 'Draw on a whiteboard inside a note',
@@ -465,9 +458,10 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'inline-ai-menu',
     title: 'Inline AI menu',
     description:
-      'Optional writing assistant inside the editor using Ollama, Anthropic or OpenAI — off until you enable it.',
+      'Edit selected text with AI in a desktop note. Use Fix Grammar or Improve Writing and review the suggestion before keeping it.',
     pillar: 'agent',
-    tag: 'Opt-in'
+    tag: 'Opt-in',
+    guide: '/features/edit-selected-text-with-ai'
   },
   {
     id: 'insert-blocks-with-slash-commands',
@@ -569,7 +563,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // N
-  NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
+  searchGuides.NARROW_SEARCH_RESULTS_WITH_FILTERS_GUIDE,
   NESTED_FOLDERS_GUIDE,
 
   // O
@@ -687,7 +681,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     pillar: 'journal',
     guide: '/features/revisit-entries-from-previous-years'
   },
-  RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE,
+  searchGuides.RUN_A_CUSTOM_PROMPT_ON_SELECTED_TEXT_GUIDE,
+  searchGuides.RUN_A_LOCAL_AI_MODEL_WITH_OLLAMA_GUIDE,
 
   // S
   inboxFeatures.SAVE_READABLE_ARTICLE_GUIDE,
@@ -702,7 +697,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
   calendarGuides.SCHEDULE_A_TASK_ON_THE_CALENDAR_GUIDE,
   inboxFeatures.SCHEDULE_INBOX_REVIEW_REMINDER_GUIDE,
-  SEARCH_BY_MEANING_GUIDE,
+  searchGuides.SEARCH_BY_MEANING_GUIDE,
   {
     id: 'semantic-connections',
     title: 'Semantic connections',
@@ -742,7 +737,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   // U
   taskGuides.UPDATE_MULTIPLE_TASKS_AT_ONCE_GUIDE,
   USE_A_CUSTOM_ICON_GUIDE,
-  USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE,
+  searchGuides.USE_AN_AGENT_FROM_YOUR_TERMINAL_GUIDE,
   canvasGuides.USE_THE_SHAPE_LIBRARY_GUIDE,
   USE_VARIABLES_IN_TEMPLATES_GUIDE,
 
