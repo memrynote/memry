@@ -7,6 +7,7 @@ use rusqlite::Connection;
 use serde::Deserialize;
 
 use super::{BodyPull, PullLoop, StorageError, SyncError, VaultSync, now_ms, pass_gate};
+use crate::storage::nested_tx;
 use crate::sync::account_binding::{self, Target, VaultEligibility, refused};
 use crate::sync::first_sync::META_FIRST_SYNC_COMPLETED;
 use crate::sync::first_sync_store::write_meta;
@@ -83,7 +84,7 @@ impl VaultSync {
         bodies: &HashSet<String>,
     ) -> Result<(), StorageError> {
         self.db.call_blocking(|conn| {
-            let tx = conn.transaction().map_err(failed)?;
+            let tx = nested_tx::begin(conn).map_err(failed)?;
             {
                 let mut stmt = tx
                     .prepare(
@@ -135,7 +136,7 @@ impl VaultSync {
             return Err(divergent().into());
         };
         let held = self.db.call_blocking(|conn| {
-            let tx = conn.transaction().map_err(failed)?;
+            let tx = nested_tx::begin(conn).map_err(failed)?;
             if account_binding::decide(&tx, &target, &self.vault_id, &self.db)?
                 != VaultEligibility::ReconciliationRequired
             {
@@ -227,7 +228,7 @@ impl VaultSync {
             return Err(divergent().into());
         }
         self.db.call_blocking(|conn| {
-            let tx = conn.transaction().map_err(failed)?;
+            let tx = nested_tx::begin(conn).map_err(failed)?;
             if account_binding::private(&tx)?.as_ref() != Some(&held) {
                 return Err(divergent());
             }

@@ -311,7 +311,7 @@ pub(crate) fn attach(db: &Db, session: &AuthSession, id: &str) -> Result<(), Syn
         return Err(refused("Invalid server vault ID.").into());
     }
     db.call_blocking(|c| {
-        let tx = c.transaction().map_err(failed)?;
+        let tx = nested_tx::begin(c).map_err(failed)?;
         match decide(&tx, &target, id, db)? {
             VaultEligibility::Current => return Ok(()),
             VaultEligibility::NeedsConsent => (),
@@ -355,9 +355,9 @@ pub fn matches_cloud_mirror(
     user: &str,
     id: &str,
 ) -> Result<bool, StorageError> {
-    let mut conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+    let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(failed)?;
-    let tx = conn.transaction().map_err(failed)?;
+    let tx = nested_tx::begin_read(&conn).map_err(failed)?;
     require_cloud(&tx)?;
     Ok(
         stored(&tx)?.is_some_and(|b| b.mode == BindingMode::Sync && b.user_id == user)
