@@ -35,6 +35,7 @@
 @import './markdown-import-illustration.css';
 @import './evernote-import-illustration.css';
 @import './import-from-bear.css';
+@import './apple-notes-import-illustration.css';
 
 .v2-guide {
   display: grid;
