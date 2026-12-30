@@ -349,7 +349,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description:
       'Every synced note, task, journal and attachment is encrypted on your device before leaving it.',
     pillar: 'privacy',
-    tag: 'XChaCha20'
+    tag: 'XChaCha20',
+    guide: '/features/understand-what-encryption-protects'
   },
   {
     id: 'export-a-note-as-markdown-with-the-cli',
@@ -565,8 +566,9 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     id: 'offline-first-storage',
     title: 'Offline-first storage',
     description:
-      'Read, write, search and organize with zero internet connection; changes sync quietly when you’re back.',
-    pillar: 'privacy'
+      'Read, edit notes offline, search and organize without internet. Changes sync when you’re back online if the vault is set up to sync.',
+    pillar: 'privacy',
+    guide: '/features/edit-notes-offline-and-sync-later'
   },
   inboxFeatures.ON_DEVICE_TRANSCRIPTION_GUIDE,
 
