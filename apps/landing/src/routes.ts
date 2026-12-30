@@ -4,7 +4,9 @@ import { changeThemeAndColorModeGuideRoute } from '@/lib/change-theme-and-color-
 import { cloudAiProviderGuideRoute } from '@/lib/cloud-ai-provider-guide-route'
 import { customPromptGuideRoute } from '@/lib/custom-prompt-guide-route'
 import { editSelectedTextWithAiRoute } from '@/lib/edit-selected-text-with-ai-route'
+import { encryptionGuideRoute } from '@/lib/encryption-guide-route'
 import { externalMcpGuideRoute } from '@/lib/external-mcp-guide-route'
+import { linkNewDeviceGuideRoute } from '@/lib/link-new-device-guide-route'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { keyboardShortcutsGuideRoute } from '@/lib/keyboard-shortcuts-guide-route'
@@ -84,6 +86,13 @@ const BlogPages = {
 export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] = [
   { path: '/', Component: HomePage },
   { path: '/features', Component: lazyPage(() => import('@/pages/Features'), 'FeaturesPage') },
+  {
+    path: '/features/edit-notes-offline-and-sync-later',
+    Component: lazyPage(
+      () => import('@/pages/EditNotesOfflineAndSyncLater'),
+      'EditNotesOfflineAndSyncLaterPage'
+    )
+  },
   ...searchGuideRoutes,
   {
     path: '/features/insert-blocks-with-slash-commands',
@@ -552,6 +561,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   },
   ...calendarConnectionGuideRoutes,
   syncVaultGuideRoute,
+  linkNewDeviceGuideRoute,
   {
     path: '/features/plan-your-day-in-the-day-panel',
     Component: lazyPage(
@@ -607,6 +617,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   { path: '/cli', Component: lazyPage(() => import('@/pages/Cli'), 'CliPage') },
   { path: '/use-cases', Component: lazyPage(() => import('@/pages/UseCases'), 'UseCasesPage') },
   { path: '/about', Component: lazyPage(() => import('@/pages/About'), 'AboutPage') },
+  encryptionGuideRoute,
   { path: '/security', Component: lazyPage(() => import('@/pages/Security'), 'SecurityPage') },
   {
     path: '/encrypted-notes-app',
