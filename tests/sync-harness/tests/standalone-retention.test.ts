@@ -638,6 +638,9 @@ it.each(['note', 'journal'] as const)(
     const broken = await launch(61, interruptPurge('crdt_update_receipts'))
     const secondDelete = await remove(61)
     expect(secondDelete).toBeGreaterThan(firstDelete)
+    expect(await send(first, second)).toEqual({ sequences: [1, 2] })
+    const mixed = { noteId, updates: [first, second, third] }
+    await writer.request('/sync/crdt/updates', mixed, 'POST', 500)
     const replacement = await create()
     expect((await writer.device.push([replacement])).rejected).toEqual([
       { id: noteId, reason: 'INTERNAL_ERROR' }
