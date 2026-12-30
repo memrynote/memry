@@ -2,6 +2,7 @@ import * as calendarGuides from './calendar-guides'
 import * as canvasGuides from './canvas-guides'
 import { FIND_NOTE_GUIDES } from './find-note-guides'
 import { GOOGLE_KEEP_IMPORT_GUIDE, IMPORTERS_FEATURE } from './import-features'
+import { IMPORT_FROM_NOTEPLAN_GUIDE } from './import-from-noteplan-guide'
 import { CAPTURE_EDITABLE_TEXT_WITH_LENS_GUIDE } from './lens-guides'
 import * as searchGuides from './search-guides'
 import * as vaultGuides from './vault-guides'
@@ -446,6 +447,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   // I
   GOOGLE_KEEP_IMPORT_GUIDE,
   vaultGuides.IMPORT_FROM_MARKDOWN_GUIDE,
+  IMPORT_FROM_NOTEPLAN_GUIDE,
   IMPORTERS_FEATURE,
   inboxFeatures.INBOX_TRIAGE,
   {

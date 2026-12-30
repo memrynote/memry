@@ -106,6 +106,7 @@ import { FilterAndSearchTheInboxPage } from '@/pages/FilterAndSearchTheInbox'
 import { SnoozeACapturePage } from '@/pages/SnoozeACapture'
 import { ScheduleInboxReviewReminderPage } from '@/pages/ScheduleInboxReviewReminder'
 import { ReadYourMonthlyJournalHeatmapPage } from '@/pages/ReadYourMonthlyJournalHeatmap'
+import { ImportFromNotePlanPage } from '@/pages/ImportFromNotePlan'
 import { JournalFeaturePage } from '@/pages/Journal'
 import { ChooseJournalTemplatesByWeekdayPage } from '@/pages/ChooseJournalTemplatesByWeekday'
 import { WriteADailyJournalEntryPage } from '@/pages/WriteADailyJournalEntry'
@@ -344,6 +345,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/snooze-a-capture': () => <SnoozeACapturePage />,
   '/features/schedule-an-inbox-review-reminder': () => <ScheduleInboxReviewReminderPage />,
   '/features/read-your-monthly-journal-heatmap': () => <ReadYourMonthlyJournalHeatmapPage />,
+  '/features/import-from-noteplan': () => <ImportFromNotePlanPage />,
   '/features/journal': () => <JournalFeaturePage />,
   '/features/choose-journal-templates-by-weekday': () => <ChooseJournalTemplatesByWeekdayPage />,
   '/features/write-a-daily-journal-entry': () => <WriteADailyJournalEntryPage />,
