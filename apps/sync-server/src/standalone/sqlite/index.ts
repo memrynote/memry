@@ -8,7 +8,19 @@ import { handlerDatabase, transaction } from './statements'
 const APPLICATION_ID = 0x4d525359 // MRSY
 // Both 0007 files count. New Cloud migrations require an explicit standalone upgrade.
 const CLOUD_MIGRATIONS = 36
-const VERSION = 38
+const VERSION = 39
+const sessions = `
+  CREATE TABLE private_authority (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    instance_id TEXT NOT NULL,
+    generation TEXT NOT NULL,
+    setup_epoch TEXT
+  );
+  INSERT INTO private_authority (id, instance_id, generation)
+    SELECT 1, instance_id, generation FROM operator_credentials ORDER BY rowid DESC LIMIT 1;
+  ALTER TABLE devices ADD COLUMN setup_epoch TEXT;
+  DELETE FROM linking_sessions;
+`
 const enrollment = `
   CREATE TABLE operator_credentials (
     digest BLOB PRIMARY KEY NOT NULL,
@@ -38,7 +50,8 @@ function migrations(dir: string) {
   return [
     ...files.map((file) => readFileSync(join(dir, file), 'utf8')),
     enrollment,
-    readFileSync(join(dir, '0036_crdt_update_receipts.sql'), 'utf8')
+    readFileSync(join(dir, '0036_crdt_update_receipts.sql'), 'utf8'),
+    sessions
   ]
 }
 

@@ -2,28 +2,25 @@ name: Android CI
 
 on:
   pull_request:
-    paths:
+    paths: &android-paths
       - apps/android/**
       - packages/kotlin/**
-      - crates/**
-      - packages/contracts/test-vectors/**
-      - scripts/check-line-ceilings.mjs
-      - scripts/check-architecture-boundaries.js
+      - crates/memry-core/build-android.sh
+      - crates/memry-core/uniffi.toml
       - scripts/dev-android.sh
       - .github/workflows/android-ci.yml
       - .github/workflows/android-native.yml
+      - packages/contracts/test-vectors/bip39-unlock.json
+      - packages/contracts/test-vectors/compression.json
+      - packages/contracts/test-vectors/crypto-vectors.json
+      - packages/contracts/test-vectors/embedding-input.json
+      - packages/contracts/test-vectors/note-blocks.json
+      - packages/contracts/test-vectors/record-envelope.json
+      - packages/contracts/test-vectors/task-filtering.json
+      - packages/contracts/test-vectors/task-parsing.json
   push:
     branches: [main]
-    paths:
-      - apps/android/**
-      - packages/kotlin/**
-      - crates/**
-      - packages/contracts/test-vectors/**
-      - scripts/check-line-ceilings.mjs
-      - scripts/check-architecture-boundaries.js
-      - scripts/dev-android.sh
-      - .github/workflows/android-ci.yml
-      - .github/workflows/android-native.yml
+    paths: *android-paths
   schedule:
     - cron: '41 3 * * *'
   workflow_dispatch:
