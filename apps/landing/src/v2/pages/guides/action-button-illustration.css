@@ -1,0 +1,111 @@
+.action-button-illustration {
+  max-inline-size: 28rem;
+  margin-block: 1.5rem;
+  color: var(--v2-ink);
+  font:
+    0.875rem/1.4 system-ui,
+    sans-serif;
+}
+
+.action-button-illustration figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.6rem;
+  margin-block-end: 0.5rem;
+}
+
+.action-button-illustration figcaption strong {
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--v2-badge-warm-border);
+  border-radius: 0.25rem;
+  background: var(--v2-badge-warm-bg);
+  color: var(--v2-badge-warm-fg);
+  font-size: 0.75rem;
+}
+
+.action-button-plate {
+  --capture-line: color-mix(in oklab, var(--v2-ink) 24%, var(--v2-sheet));
+  overflow: hidden;
+  border: 1px solid var(--capture-line);
+  border-radius: 0.8rem;
+  background: var(--v2-paper);
+}
+
+.action-button-bar {
+  padding: 0.55rem 1rem;
+  border-block-end: 1px solid var(--capture-line);
+  font-weight: 700;
+}
+
+.action-button-panel {
+  padding: 0.7rem clamp(0.65rem, 3vw, 1rem);
+}
+
+.action-button-mode {
+  margin-block-end: 0.45rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.action-button-choice,
+.action-button-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.action-button-choice {
+  padding: 0.65rem;
+  border: 1px solid var(--v2-badge-warm-border);
+  border-radius: 0.5rem;
+  background: var(--v2-badge-warm-bg);
+}
+
+.action-button-choice svg:last-child {
+  margin-inline-start: auto;
+  color: var(--v2-badge-warm-fg);
+}
+
+.action-button-grip {
+  inline-size: 1.8rem;
+  block-size: 0.2rem;
+  margin-inline: auto;
+  border-radius: 1rem;
+  background: var(--capture-line);
+}
+
+.action-button-draft {
+  max-inline-size: 24ch;
+  min-block-size: 5em;
+  padding-block: 0.8rem;
+  font-size: 1rem;
+}
+
+.action-button-toolbar {
+  flex-wrap: wrap;
+  border-block-start: 1px solid var(--capture-line);
+  padding-block-start: 0.55rem;
+  font-size: 0.75rem;
+}
+
+.action-button-toolbar > * {
+  padding: 0.25rem 0.45rem;
+  border-radius: 2rem;
+  background: var(--v2-paper-sunk);
+}
+
+.action-button-toolbar strong {
+  background: var(--v2-ink);
+  color: var(--v2-paper);
+}
+
+.action-button-toolbar .action-button-save {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  margin-inline-start: auto;
+  background: var(--v2-badge-warm-fg);
+  color: var(--v2-sheet);
+}
