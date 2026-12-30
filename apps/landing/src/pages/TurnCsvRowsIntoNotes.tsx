@@ -20,8 +20,7 @@ const sections = [
         </p>
         <ol>
           <li>
-            Open <strong>Settings → Import</strong> and click <strong>Import</strong> next to{' '}
-            <strong>CSV</strong>.
+            Open <strong>Settings → Import</strong> and select <strong>CSV</strong>.
           </li>
           <li>
             In <strong>Import from CSV</strong>, click <strong>Choose file…</strong> and select your
@@ -58,14 +57,14 @@ const sections = [
         </ol>
         <CsvImportIllustration frame="note" />
         <p>
-          Non-empty cells in the other columns become text properties. Spaces in a header become
+          Non-empty cells in the other columns become note properties. Spaces in a header become
           underscores: <code>Swatch note</code> becomes <code>Swatch_note</code>. A{' '}
-          <code>Tags</code> column also becomes a text property, not native note tags. The note body
-          starts empty.
+          <code>Tags</code> column becomes a property, not native note tags. The CSV itself adds no
+          body content.
         </p>
         <p>
-          This importer does not offer manual column mapping, a body template, or a destination
-          picker.
+          The import dialog does not offer manual column mapping, a body template option, or a
+          destination picker.
         </p>
       </>
     )

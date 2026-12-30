@@ -22,7 +22,7 @@ export const noteGuideMeta = {
   turnCsvRowsIntoNotes: {
     title: 'Turn CSV rows into notes — memrynote desktop guide',
     description:
-      'Import a spreadsheet CSV on desktop, check which column names the notes, and find the other values as text properties.',
+      'Import a spreadsheet CSV on desktop, check which column names the notes, and find the other values as note properties.',
     path: '/features/turn-csv-rows-into-notes'
   },
   addACoverImage: {
