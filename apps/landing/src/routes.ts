@@ -1,12 +1,14 @@
 import { calendarConnectionGuideRoutes } from '@/lib/calendar-connection-guide-routes'
 import { canvasGuideRoutes } from '@/lib/canvas-guide-routes'
 import { cloudAiProviderGuideRoute } from '@/lib/cloud-ai-provider-guide-route'
+import { customPromptGuideRoute } from '@/lib/custom-prompt-guide-route'
 import { editSelectedTextWithAiRoute } from '@/lib/edit-selected-text-with-ai-route'
 import { externalMcpGuideRoute } from '@/lib/external-mcp-guide-route'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { keyboardHintsGuideRoute } from '@/lib/keyboard-hints-guide-route'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
+import { voiceMemoGuideRoutes } from '@/lib/voice-memo-guide-routes'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
 import { searchGuideRoutes } from '@/lib/search-guide-routes'
 import { agentFeatureRoutes } from '@/lib/agent-feature-routes'
@@ -383,6 +385,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
       'SuggestTagFieldValuesWithAiPage'
     )
   },
+  customPromptGuideRoute,
   {
     path: '/features/find-and-repair-broken-links',
     Component: lazyPage(
@@ -410,10 +413,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/capture-an-idea-in-the-inbox',
     Component: lazyPage(() => import('@/pages/CaptureIdeaInInbox'), 'CaptureIdeaInInboxPage')
   },
-  {
-    path: '/features/record-a-voice-memo',
-    Component: lazyPage(() => import('@/pages/RecordAVoiceMemo'), 'RecordAVoiceMemoPage')
-  },
+  ...voiceMemoGuideRoutes,
   {
     path: '/features/clip-a-web-page-from-your-browser',
     Component: lazyPage(() => import('@/pages/ClipWebPage'), 'ClipWebPageGuide')
