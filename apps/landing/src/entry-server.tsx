@@ -81,6 +81,7 @@ import { InboxFeaturePage } from '@/pages/Inbox'
 import { ArchiveACapturePage } from '@/pages/ArchiveACapture'
 import { CaptureIdeaInInboxPage } from '@/pages/CaptureIdeaInInbox'
 import { RecordAVoiceMemoPage } from '@/pages/RecordAVoiceMemo'
+import { TranscribeVoiceMemosOnYourDevicePage } from '@/pages/TranscribeVoiceMemosOnYourDevice'
 import { ClipWebPageGuide } from '@/pages/ClipWebPage'
 import { SaveASocialPostPage } from '@/pages/SaveASocialPost'
 import { TakeAQuickNoteOverAnotherAppPage } from '@/pages/TakeAQuickNoteOverAnotherApp'
@@ -295,6 +296,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/archive-a-capture': () => <ArchiveACapturePage />,
   '/features/capture-an-idea-in-the-inbox': () => <CaptureIdeaInInboxPage />,
   '/features/record-a-voice-memo': () => <RecordAVoiceMemoPage />,
+  '/features/transcribe-voice-memos-on-your-device': () => <TranscribeVoiceMemosOnYourDevicePage />,
   '/features/clip-a-web-page-from-your-browser': () => <ClipWebPageGuide />,
   '/features/save-a-social-post': () => <SaveASocialPostPage />,
   '/features/take-a-quick-note-over-another-app': () => <TakeAQuickNoteOverAnotherAppPage />,
