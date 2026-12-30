@@ -1,6 +1,12 @@
 import { findTextInTheCurrentNoteMeta } from './find-text-in-the-current-note-meta'
 
 export const noteGuideMeta = {
+  createAndEditTable: {
+    title: 'Create and edit a table — memrynote desktop guide',
+    description:
+      'Insert a table with /table in a desktop note, label the first row, then add rows and columns from the cell border menu.',
+    path: '/features/create-and-edit-a-table'
+  },
   createLocalMarkdownVault: {
     title: 'Create a local Markdown vault — memrynote desktop guide',
     description:
@@ -103,6 +109,12 @@ export const noteGuideMeta = {
     description:
       'Open a folder in its own desktop tab, create a saved view, and choose which note properties to show as columns.',
     path: '/features/create-a-folder-view'
+  },
+  turnOptionalFeaturesOnOrOff: {
+    title: 'Turn optional features on or off — memrynote desktop guide',
+    description:
+      'Use Settings → Modules to hide Tasks from the desktop rail and bring it back without deleting tasks from your vault.',
+    path: '/features/turn-optional-features-on-or-off'
   },
   customizeYourHomeDashboard: {
     title: 'Customize your home dashboard — memrynote desktop guide',
