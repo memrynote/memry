@@ -28,6 +28,12 @@ allowBuilds:
   edgedriver: false
   geckodriver: false
 
+# Streamdown exports Shiki types but lists Shiki only in devDependencies.
+packageExtensions:
+  streamdown@2.5.0:
+    dependencies:
+      shiki: ^3.19.0
+
 # Moved from package.json "pnpm.overrides" (no longer read by pnpm 11)
 overrides:
   # Radix keeps its layer and focus stacks in module-level state. Two copies of
