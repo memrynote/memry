@@ -443,6 +443,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // I
+  vaultGuides.IMPORT_FROM_MARKDOWN_GUIDE,
   {
     id: 'importers',
     title: 'Importers',
