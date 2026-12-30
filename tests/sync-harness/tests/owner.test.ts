@@ -324,6 +324,91 @@ it('recovers a signed encrypted record on a clean device without help from prior
   expect(db.prepare('SELECT 1 FROM sync_entitlements').get()).toBeUndefined()
 })
 
+// #8577: a lost owner cannot revoke anything until one new session succeeds.
+it('recovers at capacity after all sessions expire without evicting devices', async () => {
+  await using resources = new AsyncDisposableStack()
+  const { driver, credential, restart, volume, stop, origin, proxy } = await fixture(resources)
+  const { phrase, key } = createRecoveryKey()
+  const first = await driver.exchangeOperatorCredential(credential())
+  const original = await driver.registerDevice(first)
+  await driver.configureKey(original.accessToken, key)
+  first.signingSecretKey.fill(0)
+
+  const ids = new Set([original.deviceId])
+  const full = '409 AUTH_DEVICE_LIMIT_REACHED'
+  for (let i = 1; i < 50; i++) {
+    if (i % 10 === 0) await restart((i / 10) * 61)
+    if (i === 49) await restart(305)
+    const login = await driver.exchangeOperatorCredential(credential())
+    const session = await driver.recoverDevice(login, phrase)
+    ids.add(session.deviceId)
+    session.vaultKey.fill(0)
+    login.signingSecretKey.fill(0)
+  }
+  expect(ids.size).toBe(50)
+  const extra = await driver.exchangeOperatorCredential(credential())
+  expect(await result(driver.recoverDevice(extra, phrase))).toBe(full)
+  expect(await result(driver.access(original.accessToken))).toBe('success')
+
+  // Only the last refresh is still valid. No access token survives this restart.
+  await restart(7 * 86400 + 300)
+  const early = await driver.exchangeOperatorCredential(credential())
+  expect(await result(driver.recoverDevice(early, phrase))).toBe(full)
+  await stop()
+
+  const dayEight = 8 * 86400
+  {
+    using db = new DatabaseSync(volume.file, { readOnly: true })
+    expect(db.prepare('SELECT count(*) AS n FROM devices WHERE revoked_at IS NULL').get()?.n).toBe(
+      50
+    )
+    expect(
+      db
+        .prepare('SELECT count(*) AS n FROM refresh_tokens WHERE revoked = 0 AND expires_at <= ?')
+        .get(1800000000 + dayEight)?.n
+    ).toBe(50)
+  }
+  const service = await start(volume, { MEMRY_SYNC_ORIGIN: origin, NODE_OPTIONS: clock(dayEight) })
+  proxy.forwardTo(service.port)
+  const clean = new PrivateProtocolDriver(await readPrivateIdentity(origin))
+  const attempts = await Promise.all([
+    clean.exchangeOperatorCredential(credential()),
+    clean.exchangeOperatorCredential(credential())
+  ])
+  const race = await Promise.allSettled(attempts.map((login) => clean.recoverDevice(login, phrase)))
+  const winner = race.find((entry) => entry.status === 'fulfilled')
+  if (!winner) throw new Error('No recovery succeeded at capacity')
+  const loser = race.find((entry) => entry.status === 'rejected')
+  expect(
+    loser?.reason instanceof PrivateProtocolError &&
+      loser.reason.code === 'AUTH_DEVICE_LIMIT_REACHED'
+  ).toBe(true)
+  const recovered = winner.value
+  recovered.vaultKey.fill(0)
+  const stored = await clean.keyVerifier(recovered.accessToken)
+  expect(stored.kdfSalt === key.kdfSalt && stored.keyVerifier === key.keyVerifier).toBe(true)
+  expect(ids.has(recovered.deviceId)).toBe(false)
+  ids.add(recovered.deviceId)
+  const response = await fetch(origin + '/devices', {
+    headers: { Authorization: 'Bearer ' + recovered.accessToken },
+    signal: AbortSignal.timeout(10_000)
+  })
+  expect(response.status).toBe(200)
+  const { devices } = DeviceListResponseSchema.parse(await response.json())
+  expect(new Set(devices.map((device) => device.id))).toEqual(ids)
+  await service.stop()
+  using db = new DatabaseSync(volume.file, { readOnly: true })
+  expect(
+    db
+      .prepare('SELECT count(*) AS n FROM refresh_tokens WHERE revoked = 0 AND expires_at > ?')
+      .get(1800000000 + dayEight)?.n
+  ).toBe(1)
+  expect(
+    db.prepare('SELECT auth_public_key FROM devices WHERE id = ?').get(original.deviceId)
+      ?.auth_public_key === first.devicePublicKey
+  ).toBe(true)
+}, 120_000)
+
 it('expires at five minutes, limits failed attempts and renews signed live grants only within the original day', async () => {
   await using resources = new AsyncDisposableStack()
   const { driver, credential, restart } = await fixture(resources)
