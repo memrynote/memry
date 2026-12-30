@@ -114,6 +114,41 @@ export function encryptCrdtPacked(
   return new Uint8Array([...header, ...signature, ...ciphertext])
 }
 
+export function decryptCrdtPacked(
+  packed: Uint8Array,
+  vaultKey: Uint8Array,
+  noteId: string,
+  signerPublicKey: Uint8Array
+): Uint8Array {
+  const header = packed.subarray(0, 96)
+  const signature = packed.subarray(96, 160)
+  const ciphertext = packed.subarray(160)
+  const signed = Buffer.concat([Buffer.from(noteId), header, ciphertext])
+  if (!sodium.crypto_sign_verify_detached(signature, signed, signerPublicKey)) {
+    throw new Error('Invalid CRDT signature')
+  }
+  const fileKey = sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(
+    null,
+    header.subarray(48),
+    null,
+    header.subarray(24, 48),
+    vaultKey
+  )
+  try {
+    return decompressPayload(
+      sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(
+        null,
+        ciphertext,
+        noteId,
+        header.subarray(0, 24),
+        fileKey
+      )
+    )
+  } finally {
+    sodium.memzero(fileKey)
+  }
+}
+
 export interface EncryptForPushInput {
   id: string
   type: SyncItemType
