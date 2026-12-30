@@ -31,6 +31,12 @@ export const noteGuideMeta = {
       'Link a second computer to your synced MemryNote vault, approve the link and check that a new note edit arrives.',
     path: '/features/sync-a-vault-across-devices'
   },
+  editNotesOfflineAndSyncLater: {
+    title: 'Edit notes offline and sync later — memrynote desktop guide',
+    description:
+      'Save edits to a local note without a connection, then reconnect and check for the new wording on a second computer in the same synced vault.',
+    path: '/features/edit-notes-offline-and-sync-later'
+  },
   createNote: {
     title: 'Create a note — memrynote desktop guide',
     description:
