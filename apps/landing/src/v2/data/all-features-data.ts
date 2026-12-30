@@ -573,14 +573,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
       'Read, write, search and organize with zero internet connection; changes sync quietly when you’re back.',
     pillar: 'privacy'
   },
-  {
-    id: 'on-device-transcription',
-    title: 'On-device transcription',
-    description:
-      'Record voice memos and transcribe speech to searchable text locally with zero cloud upload.',
-    pillar: 'inbox',
-    tag: 'Whisper'
-  },
+  inboxFeatures.ON_DEVICE_TRANSCRIPTION_GUIDE,
 
   OPEN_AN_EXISTING_FOLDER_AS_A_VAULT_GUIDE,
   canvasGuides.ORGANIZE_CANVASES_IN_FOLDERS_GUIDE,
