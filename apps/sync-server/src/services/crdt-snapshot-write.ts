@@ -3,7 +3,12 @@ import { deleteBlobs, generateCrdtSnapshotKey, putBlob } from './blob'
 import { reserveCursors, type CursorReservation } from './cursor'
 import { markPackKindDirty } from './pack-dirty'
 import { adjustStorageUsed, reserveStorage } from './quota'
-import { D1_MAX_BIND_PARAMS, NOTE_MAX_SEQUENCE_SQL, refundReservation } from './crdt-shared'
+import {
+  D1_MAX_BIND_PARAMS,
+  NOTE_MAX_SEQUENCE_SQL,
+  refundReservation,
+  retireUpdates
+} from './crdt-shared'
 import { DEAD } from './document-body-purge'
 import type { ClientIdentity } from '../lib/client-identity'
 import { AppError, ErrorCodes } from '../lib/errors'
@@ -410,7 +415,7 @@ const writeSnapshots = async (
   const stored = planned.filter((entry) => results[entry.index] === undefined)
 
   // Stage 4: one transactional batch. Per note: previous key, upsert, and for a
-  // claim the SUM and DELETE, all conditioned on the upsert having applied.
+  // claim the SUM, receipt archive and DELETE, all conditioned on the upsert having applied.
   let storageDelta = 0
   const refused: PlannedWrite[] = []
   if (stored.length > 0) {
@@ -480,8 +485,8 @@ const writeSnapshots = async (
             )
             .bind(...binds)
         )
-        slot.prune = statements.length
-        statements.push(db.prepare(`DELETE ${COVERED_PRUNE_SCOPE_SQL}`).bind(...binds))
+        statements.push(...retireUpdates(db, COVERED_PRUNE_SCOPE_SQL, binds))
+        slot.prune = statements.length - 1
       }
       layout.push(slot)
     }

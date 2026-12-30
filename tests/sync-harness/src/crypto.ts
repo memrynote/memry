@@ -145,7 +145,7 @@ export function decryptCrdtPacked(
       )
     )
   } finally {
-    sodium.memzero(fileKey)
+    fileKey.fill(0)
   }
 }
 

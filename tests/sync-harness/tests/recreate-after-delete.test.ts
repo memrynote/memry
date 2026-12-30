@@ -150,7 +150,7 @@ describe('Sync Harness — re-create after delete (#2409)', () => {
           )
           return Buffer.from(bytes).toString('base64')
         }
-        const push = async (update: string) => {
+        const push = async (update: string, sequence: number) => {
           const item = { noteId, updates: [update] }
           const response = await send(
             'http://localhost/sync/crdt/updates' + (batch ? '/push-batch' : ''),
@@ -164,27 +164,25 @@ describe('Sync Harness — re-create after delete (#2409)', () => {
             }
           )
           expect(response.status).toBe(200)
-          const body: unknown = await response.json()
-          return body
+          const sequences = [sequence]
+          const ack = batch ? { results: [{ noteId, accepted: true, sequences }] } : { sequences }
+          expect.soft(await response.json()).toMatchObject(ack)
         }
-        const ack = (seq: number) =>
-          batch ? { results: [{ noteId, accepted: true, sequences: [seq] }] } : { sequences: [seq] }
         try {
           const record = await writer.createItem(type, noteId, { version: 1 })
           expect((await writer.push([record])).accepted).toEqual([noteId])
           const old = pack('deleted')
-          expect(await push(old)).toMatchObject(ack(1))
+          await push(old, 1)
           expect((await writer.push([await writer.deleteItem(noteId)])).accepted).toEqual([noteId])
           if (volume && host) {
             await host.stop(true)
             host = await start(volume)
           }
-          const early = timing === 'before' || timing === 'restart'
-          if (early) expect.soft(await push(old)).toMatchObject(ack(1))
-          expect.soft(await push(pack('fresh'))).toMatchObject(ack(2))
+          if (timing === 'before' || timing === 'restart') await push(old, 1)
+          await push(pack('fresh'), 2)
           const revived = await writer.createItem(type, noteId, { version: 2 })
           expect((await writer.push([revived])).accepted).toEqual([noteId])
-          if (timing === 'after') expect.soft(await push(old)).toMatchObject(ack(1))
+          if (timing === 'after') await push(old, 1)
 
           const reader = new SimulatedDevice(identityB, send)
           reader.registerPeerDevice(identityA.deviceId, identityA.signingPublicKey)
@@ -201,7 +199,7 @@ describe('Sync Harness — re-create after delete (#2409)', () => {
             )
             Y.applyUpdate(doc, update)
           }
-          expect(doc.getText('body').toString()).toBe('fresh')
+          expect(doc.getText('body').toJSON()).toBe('fresh')
         } finally {
           await host?.stop()
         }

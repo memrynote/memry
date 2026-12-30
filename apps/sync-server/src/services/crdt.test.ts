@@ -66,6 +66,7 @@ function createRecordingDatabase(options: {
     }),
     batch: vi.fn(async (batched: Array<{ sql: string; bindings: unknown[] }>) =>
       batched.map((stmt) => ({
+        meta: { changes: options.changes?.(stmt.sql) ?? 1 },
         results: [options.first?.(stmt.sql, stmt.bindings)].filter((row) => row != null)
       }))
     )

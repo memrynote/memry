@@ -1,11 +1,19 @@
 import Database from 'better-sqlite3'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createMemoryR2, createSqliteD1, type SqliteD1 } from './d1-sqlite'
 import { resolveSyncSubscription } from '../lib/sync-types'
-import { getUpdates, storeSnapshot, storeUpdates, storeUpdatesWithCursor } from '../services/crdt'
+import {
+  getUpdates,
+  pruneUpdatesBeforeSnapshot,
+  storeSnapshot,
+  storeUpdates,
+  storeUpdatesBatch,
+  storeUpdatesWithCursor
+} from '../services/crdt'
+import { deleteVaultData } from '../services/vault-deletion'
 import { getChanges } from '../services/sync'
 
 /**
@@ -282,6 +290,85 @@ describe('storeUpdates quota on a retry (#2296)', () => {
       .prepare('UPDATE sync_entitlements SET storage_limit = ? WHERE user_id = ?')
       .run(limit, USER_ID)
   }
+
+  // #8686: a snapshot can discard the only live copy long before a document purge.
+  it.each(['claimed', 'ordinary'])(
+    'keeps the original sequences across a %s prune',
+    async (kind) => {
+      const { db } = harness
+      const updates = [bytes(1), bytes(2)]
+      await store('note', updates)
+      await storeSnapshot(
+        db,
+        createMemoryR2(),
+        USER_ID,
+        VAULT_ID,
+        'note',
+        DEVICE_ID,
+        bytes(3),
+        null,
+        kind === 'claimed' ? { coversThrough: 2 } : undefined
+      )
+      if (kind === 'ordinary') await pruneUpdatesBeforeSnapshot(db, USER_ID, VAULT_ID, 'note')
+      expect(rowCount('note')).toBe(0)
+      expect(storageUsed()).toBe(1)
+
+      setStorage(1, 1)
+      expect(
+        await storeUpdatesWithCursor(db, USER_ID, VAULT_ID, 'note', DEVICE_ID, updates)
+      ).toEqual({ sequences: [1, 2] })
+      setStorage(1, 2)
+      const [mixed] = await storeUpdatesBatch(db, USER_ID, VAULT_ID, DEVICE_ID, [
+        { noteId: 'note', updates: [bytes(2), bytes(4), bytes(1)] }
+      ])
+      expect(mixed).toMatchObject({ sequences: [2, 3, 1], cursor: 5 })
+      expect(storageUsed()).toBe(2)
+      const page = await getChanges(
+        db,
+        USER_ID,
+        3,
+        undefined,
+        VAULT_ID,
+        resolveSyncSubscription('note_body')
+      )
+      expect(page.noteBodies).toMatchObject([{ op: 'update', sequenceNum: 3, cursor: 5 }])
+    }
+  )
+
+  it('refunds a retry whose first delivery was accepted and pruned after lookup', async () => {
+    const { db } = harness
+    const batch = db.batch.bind(db)
+    const old = bytes(1, 2, 3)
+    vi.spyOn(db, 'batch').mockImplementationOnce(async <T>(statements: D1PreparedStatement[]) => {
+      const lookup = await batch<T>(statements)
+      await store('note', [old])
+      await storeSnapshot(db, createMemoryR2(), USER_ID, VAULT_ID, 'note', DEVICE_ID, bytes(9))
+      await pruneUpdatesBeforeSnapshot(db, USER_ID, VAULT_ID, 'note')
+      return lookup
+    })
+
+    expect(await storeUpdatesWithCursor(db, USER_ID, VAULT_ID, 'note', DEVICE_ID, [old])).toEqual({
+      sequences: [1]
+    })
+    expect(rowCount('note')).toBe(0)
+    expect(storageUsed()).toBe(1)
+  })
+
+  it('forgets receipts only in the deleted vault, allowing identical bytes in a new vault', async () => {
+    const { db } = harness
+    const bucket = createMemoryR2()
+    const send = (vault: string) =>
+      storeUpdatesWithCursor(db, USER_ID, vault, 'note', DEVICE_ID, [bytes(7)])
+    for (const vault of ['one', 'two']) {
+      expect((await send(vault)).cursor).toBeDefined()
+      await storeSnapshot(db, bucket, USER_ID, vault, 'note', DEVICE_ID, bytes(8))
+      await pruneUpdatesBeforeSnapshot(db, USER_ID, vault, 'note')
+    }
+
+    await deleteVaultData(db, bucket, USER_ID, 'one')
+    expect(await send('two')).toEqual({ sequences: [1] })
+    expect(await send('one')).toMatchObject({ sequences: [1], cursor: expect.any(Number) })
+  })
 
   it('answers a retry of stored bytes when the quota has filled up since', async () => {
     setStorage(0, 10)
