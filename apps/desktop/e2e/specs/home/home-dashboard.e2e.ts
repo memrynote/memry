@@ -350,11 +350,13 @@ test.describe('Home Dashboard — H: edge cases', () => {
     await ready(page)
     await waitForSeed(page)
     await createAndSelectBoard(page)
-    // An empty grid has no height: assert it is in the DOM, not painted.
-    await expect(page.locator(SEL.grid)).toHaveCount(1)
+    const grid = page.locator(SEL.grid)
+    await expect(grid).toHaveCount(1)
     await expect(allWidgets(page)).toHaveCount(0, T)
+    expect(await grid.evaluate((element: Element) => element.clientHeight)).toBe(0)
     await addWidget(page, 'bookmarks')
     await expect(allWidgets(page)).toHaveCount(1, T)
+    await expect(grid).toBeVisible(T)
   })
 
   test('H3: rapid reloads after seed never create more than one Home board', async ({ page }) => {
