@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { useT } from '@memry/i18n/renderer'
 
 import { Button } from '@/components/ui/button'
@@ -35,7 +36,11 @@ export function CalendarInboxSnoozePopover({
 }: CalendarInboxSnoozePopoverProps): React.JSX.Element {
   const { t } = useT('calendar')
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const { ref: positionRef, style: positionStyle } = useAnchoredPopoverPosition(anchorRect, {
+  const {
+    ref: positionRef,
+    style: positionStyle,
+    arrow
+  } = useAnchoredPopoverPosition(anchorRect, {
     estimatedHeight: 220
   })
   const setContainer = useCallback(
@@ -68,7 +73,7 @@ export function CalendarInboxSnoozePopover({
     }
   }, [onDismiss])
 
-  return (
+  return createPortal(
     <div
       ref={setContainer}
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- manually positioned popover surface; native <dialog> top-layer behavior would change stacking and focus handling
@@ -81,6 +86,7 @@ export function CalendarInboxSnoozePopover({
         'flex flex-col gap-3'
       )}
     >
+      {arrow}
       <div className="flex flex-col gap-1">
         <h3 className="text-sm font-semibold text-foreground">{item.title}</h3>
         {item.descriptionPreview ? (
@@ -121,7 +127,8 @@ export function CalendarInboxSnoozePopover({
           }
         />
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
 

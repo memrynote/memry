@@ -166,16 +166,26 @@ export function resolveTimelineRowRect(
   listWidth: number,
   axisHeight: number
 ): AnchorRect {
-  const el = document.getElementById(rowDomId(rowKey))
-  if (el) {
-    const target =
-      el.querySelector(
+  const getElement = () => {
+    const el = document.getElementById(rowDomId(rowKey))
+    return (
+      el?.querySelector(
         '[data-testid="timeline-task-bar"], [data-testid="timeline-task-milestone"], [data-testid="timeline-event-bar"]'
       ) ??
-      el.querySelector('[role="gridcell"]') ??
+      el?.querySelector('[role="gridcell"]') ??
       el
+    )
+  }
+  const target = getElement()
+  if (target) {
     const rect = target.getBoundingClientRect()
-    return { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
+    return {
+      getElement,
+      x: rect.left,
+      y: rect.top,
+      width: rect.width,
+      height: rect.height
+    }
   }
   if (!scroller) return { x: 0, y: 0, width: 0, height: 0 }
   const rect = scroller.getBoundingClientRect()

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useT } from '@memry/i18n/renderer'
 import type {
@@ -237,7 +238,11 @@ function SubscribedEventPopover({
 }): React.JSX.Element {
   const { t, i18n } = useT('calendar')
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const { ref: positionRef, style: positionStyle } = useAnchoredPopoverPosition(anchorRect, {
+  const {
+    ref: positionRef,
+    style: positionStyle,
+    arrow
+  } = useAnchoredPopoverPosition(anchorRect, {
     width: CARD_WIDTH,
     estimatedHeight: 360
   })
@@ -299,7 +304,7 @@ function SubscribedEventPopover({
     : (item.descriptionPreview ?? '')
   const attendees = details?.attendees ?? []
 
-  return (
+  return createPortal(
     <div
       ref={setContainer}
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- manually positioned popover surface; native <dialog> top-layer behavior would change stacking and focus handling
@@ -309,6 +314,7 @@ function SubscribedEventPopover({
       style={positionStyle}
       className={CALENDAR_CARD_CLASS}
     >
+      {arrow}
       <CalendarCardHeader
         dotStyle={{ backgroundColor: dotColor }}
         label={headerLabel}
@@ -437,7 +443,8 @@ function SubscribedEventPopover({
           {extractErrorMessage(detailsQuery.error, t('subscribedEvent.detailsFailed'))}
         </p>
       )}
-    </div>
+    </div>,
+    document.body
   )
 }
 

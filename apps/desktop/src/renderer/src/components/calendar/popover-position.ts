@@ -1,4 +1,10 @@
-import { useLayoutEffect, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import {
+  useLayoutEffect,
+  useState,
+  createElement,
+  type ReactElement,
+  type CSSProperties
+} from 'react'
 
 import type { AnchorRect } from './types'
 
@@ -8,6 +14,8 @@ export const POPOVER_GAP = 8
 export const POPOVER_VIEWPORT_MARGIN = 8
 
 export interface PopoverPosition {
+  overflows?: boolean
+  arrow?: { x: number; y: number; rotation: number }
   top: number
   left: number
   /** Tallest the popover may be while staying fully inside the window. */
@@ -22,7 +30,7 @@ export function computePopoverPosition(
     viewport?: { width: number; height: number }
   } = {}
 ): PopoverPosition {
-  const width = options.width ?? POPOVER_WIDTH
+  const requestedWidth = options.width ?? POPOVER_WIDTH
   const estimatedHeight = options.estimatedHeight ?? 240
   const viewportWidth =
     options.viewport?.width ?? (typeof window !== 'undefined' ? window.innerWidth : 1024)
@@ -30,93 +38,143 @@ export function computePopoverPosition(
     options.viewport?.height ?? (typeof window !== 'undefined' ? window.innerHeight : 768)
   const margin = POPOVER_VIEWPORT_MARGIN
 
-  const rightCandidate = anchor.x + anchor.width + POPOVER_GAP
-  const fitsRight = rightCandidate + width + margin <= viewportWidth
-  const preferredLeft = fitsRight ? rightCandidate : anchor.x - width - POPOVER_GAP
-  // Clamp both edges into the window. An anchor can sit outside the viewport —
-  // the week grid is an infinitely virtualized strip whose own rect is millions
-  // of pixels off-screen — and an unclamped `left` then parked the popover
-  // outside the window, where its Save/action row could never be clicked.
-  const left = Math.min(
-    Math.max(margin, preferredLeft),
-    Math.max(margin, viewportWidth - width - margin)
-  )
-
-  // Vertically the popover starts level with the anchor and slides up only as
-  // far as needed to keep its bottom edge on screen. When it is taller than the
-  // window it pins to the top margin and `maxHeight` caps it, so the caller can
-  // scroll the overflow instead of pushing the action row below the window.
+  const width = Math.min(requestedWidth, viewportWidth - 2 * margin)
   const maxHeight = Math.max(0, viewportHeight - margin * 2)
   const height = Math.min(estimatedHeight, maxHeight)
-  const top = Math.min(Math.max(margin, anchor.y), viewportHeight - margin - height)
-  return { top, left, maxHeight }
+  const right = anchor.x + anchor.width + POPOVER_GAP
+  const left = anchor.x - width - POPOVER_GAP
+  const fitsRight = right + width <= viewportWidth - margin
+  const centerX = anchor.x + anchor.width / 2
+  const centerY = anchor.y + anchor.height / 2
+  const clampX = (x: number) => Math.max(margin, Math.min(x, viewportWidth - margin - width))
+  const clampY = (y: number) => Math.max(margin, Math.min(y, viewportHeight - margin - height))
+
+  // Toolbar and marquee creation have coordinates but no event cell.
+  if (!anchor.getElement) {
+    return { left: clampX(fitsRight ? right : left), top: clampY(anchor.y), maxHeight }
+  }
+
+  if (fitsRight || left >= margin) {
+    const top = clampY(centerY - height / 2)
+    return {
+      left: fitsRight ? right : left,
+      top,
+      maxHeight,
+      arrow: {
+        x: fitsRight ? right : left + width,
+        y: Math.max(top + 16, Math.min(centerY, top + height - 16)),
+        rotation: fitsRight ? -45 : 135
+      }
+    }
+  }
+
+  // Prefer above a full-width day chip until it no longer fits.
+  const above = anchor.y - POPOVER_GAP - margin
+  const below = viewportHeight - margin - anchor.y - anchor.height - POPOVER_GAP
+  const placeAbove = above >= height || above > below
+  const available = placeAbove ? above : below
+  const limit = available >= 120 ? available : maxHeight
+  const edge = placeAbove ? anchor.y - POPOVER_GAP : anchor.y + anchor.height + POPOVER_GAP
+  const x = clampX(centerX - width / 2)
+  const renderedHeight = Math.min(height, limit)
+  const top = Math.max(
+    margin,
+    Math.min(placeAbove ? edge - renderedHeight : edge, viewportHeight - margin - renderedHeight)
+  )
+  return {
+    left: x,
+    top,
+    maxHeight: limit,
+    arrow: {
+      x: Math.max(x + 16, Math.min(centerX, x + width - 16)),
+      y: placeAbove ? top + renderedHeight : top,
+      rotation: placeAbove ? 225 : 45
+    }
+  }
 }
 
-function subscribeToViewport(onChange: () => void): () => void {
-  window.addEventListener('resize', onChange)
-  return () => window.removeEventListener('resize', onChange)
+function visibleCell(anchor: AnchorRect): AnchorRect | null {
+  if (!anchor.getElement || (!anchor.width && !anchor.height)) return anchor
+  const cell = anchor.getElement()
+  if (!cell?.isConnected) return null
+  const rect = cell.getBoundingClientRect()
+  const bounds = cell
+    .closest('[data-calendar-scroll], [data-testid="calendar-view"]')
+    ?.getBoundingClientRect()
+  const x = Math.max(0, bounds?.left ?? 0, rect.left)
+  const y = Math.max(0, bounds?.top ?? 0, rect.top)
+  const width = Math.min(window.innerWidth, bounds?.right ?? Infinity, rect.right) - x
+  const height = Math.min(window.innerHeight, bounds?.bottom ?? Infinity, rect.bottom) - y
+  return width > 0 && height > 0 ? { ...anchor, x, y, width, height } : null
 }
 
-const getViewportWidth = (): number => window.innerWidth
-const getViewportHeight = (): number => window.innerHeight
-
-/** Full content height of `node`, including any part hidden by `max-height`. */
-function measureNaturalHeight(node: HTMLElement): number {
-  const borderHeight = node.offsetHeight - node.clientHeight
-  return node.scrollHeight + borderHeight
-}
-
-/**
- * Positions a fixed popover next to the clicked anchor and keeps it inside the
- * window. Unlike a one-shot `computePopoverPosition` call it measures the real
- * rendered height (forms grow as optional rows mount) and recomputes on window
- * resize, so the popover never ends up partly below the window edge.
- *
- * Attach `ref` to the popover element and spread `style` onto it.
- */
 export function useAnchoredPopoverPosition(
   anchor: AnchorRect,
   options: { width?: number; estimatedHeight?: number } = {}
-): { ref: (node: HTMLElement | null) => void; style: CSSProperties } {
-  const width = options.width ?? POPOVER_WIDTH
+): { ref: (node: HTMLElement | null) => void; style: CSSProperties; arrow: ReactElement | null } {
+  const { width = POPOVER_WIDTH, estimatedHeight = 240 } = options
   const [node, setNode] = useState<HTMLElement | null>(null)
-  const [measuredHeight, setMeasuredHeight] = useState<number | null>(null)
-  const viewportWidth = useSyncExternalStore(subscribeToViewport, getViewportWidth)
-  const viewportHeight = useSyncExternalStore(subscribeToViewport, getViewportHeight)
+  const [position, setPosition] = useState<PopoverPosition | null>(() =>
+    computePopoverPosition(anchor, { width, estimatedHeight })
+  )
 
   useLayoutEffect(() => {
     if (!node) return undefined
-    const measure = (): void => {
-      const height = measureNaturalHeight(node)
-      // Layout-less environments (jsdom) report 0; keep the estimate there.
-      if (height > 0) setMeasuredHeight(height)
+    const update = () => {
+      const cell = visibleCell(anchor)
+      const height = node.scrollHeight + node.offsetHeight - node.clientHeight
+      if (!cell) {
+        setPosition(null)
+        return
+      }
+      const naturalHeight = height || estimatedHeight
+      const next = computePopoverPosition(cell, { width, estimatedHeight: naturalHeight })
+      setPosition({ ...next, overflows: naturalHeight > next.maxHeight })
     }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return undefined
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    return () => observer.disconnect()
-    // Viewport size is a dependency so a clamped popover re-measures its natural
-    // height when the window grows and can expand back to full size.
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- viewport size is an intentional trigger: a clamped popover re-measures when the window resizes
-  }, [node, viewportWidth, viewportHeight])
+    update()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    observer?.observe(node)
+    const cell = anchor.getElement?.()
+    const view = anchor.view ?? cell?.closest('[data-testid="calendar-view"]')
+    if (cell) observer?.observe(cell)
+    if (view) observer?.observe(view)
+    const mutations = view && new MutationObserver(update)
+    if (view) mutations?.observe(view, { childList: true, subtree: true })
+    window.addEventListener('scroll', update, true)
+    window.addEventListener('resize', update)
+    return () => {
+      observer?.disconnect()
+      mutations?.disconnect()
+      window.removeEventListener('scroll', update, true)
+      window.removeEventListener('resize', update)
+    }
+  }, [anchor, node, width, estimatedHeight])
 
-  const height = measuredHeight ?? options.estimatedHeight
-  const { top, left, maxHeight } = computePopoverPosition(anchor, {
-    width,
-    estimatedHeight: height,
-    viewport: { width: viewportWidth, height: viewportHeight }
-  })
-  const overflows = height !== undefined && height > maxHeight
-
+  const arrow = position?.arrow
   return {
     ref: setNode,
     style: {
-      top,
-      left,
+      top: position?.top,
+      left: position?.left,
+      visibility: position ? undefined : 'hidden',
       width,
-      maxHeight,
-      overflowY: overflows ? 'auto' : undefined
-    }
+      maxWidth: `calc(100vw - ${2 * POPOVER_VIEWPORT_MARGIN}px)`,
+      maxHeight: position?.maxHeight,
+      overflowY: position?.overflows ? 'auto' : undefined
+    },
+    arrow: arrow
+      ? createElement('span', {
+          'aria-hidden': true,
+          className: 'pointer-events-none fixed z-10 rounded-[2px] border border-border bg-popover',
+          style: {
+            width: 12,
+            height: 12,
+            left: arrow.x - 6,
+            top: arrow.y - 6,
+            transform: `rotate(${arrow.rotation}deg)`,
+            clipPath: 'polygon(0 0, 115% 0, 0 115%)'
+          }
+        })
+      : null
   }
 }

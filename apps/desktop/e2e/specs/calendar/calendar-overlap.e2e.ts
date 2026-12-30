@@ -139,6 +139,42 @@ test.describe('Calendar overlapping events layout', () => {
     await expect(page.getByTestId('promote-external-dialog')).toBeVisible()
   })
 
+  test('week editor follows its chip and returns with it after scrolling away', async ({
+    page
+  }) => {
+    await openCalendarView(page, 'Week')
+    await settleWeekScroll(page)
+    const grid = page.getByTestId('calendar-week-scroll')
+    const chip = grid.getByRole('button', { name: new RegExp(SEED.overlapMemryTitle) }).first()
+    await chip.evaluate((el: HTMLElement) =>
+      el.scrollIntoView({ block: 'center', inline: 'nearest' })
+    )
+    await chip.click()
+    const editor = page.getByTestId('event-edit-popover')
+    await expect(editor).toBeVisible()
+    const before = await editor.boundingBox()
+    if (!before) throw new Error('missing editor bounds')
+    const start = await grid.evaluate((el: HTMLElement) => {
+      const top = el.scrollTop
+      el.scrollBy(0, 80)
+      return top
+    })
+    await expect
+      .poll(async () => (await editor.boundingBox())?.y)
+      .toBeLessThanOrEqual(before.y - 60)
+    const left = await grid.evaluate((el: HTMLElement) => {
+      const initial = el.scrollLeft
+      el.scrollBy(el.clientWidth * 2, 0)
+      return initial
+    })
+    await expect(editor).toBeHidden()
+    await grid.evaluate(
+      (el: HTMLElement, point: { left: number; top: number }) => el.scrollTo(point),
+      { left, top: start }
+    )
+    await expect(editor).toBeVisible()
+  })
+
   test('overlapping chips render side by side in week view with distinct hit regions', async ({
     page
   }) => {

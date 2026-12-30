@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { format } from 'date-fns'
 import { useT } from '@memry/i18n/renderer'
 
@@ -25,7 +26,11 @@ export function CalendarNotePopover({
 }: CalendarNotePopoverProps): React.JSX.Element {
   const { t } = useT('calendar')
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const { ref: positionRef, style: positionStyle } = useAnchoredPopoverPosition(anchorRect, {
+  const {
+    ref: positionRef,
+    style: positionStyle,
+    arrow
+  } = useAnchoredPopoverPosition(anchorRect, {
     estimatedHeight: 160
   })
   const setContainer = useCallback(
@@ -69,7 +74,7 @@ export function CalendarNotePopover({
   )
   const metaLine = item.descriptionPreview ? `${item.descriptionPreview} · ${dateLabel}` : dateLabel
 
-  return (
+  return createPortal(
     <div
       ref={setContainer}
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- manually positioned popover surface; native <dialog> top-layer behavior would change stacking and focus handling
@@ -82,6 +87,7 @@ export function CalendarNotePopover({
         'flex flex-col gap-3'
       )}
     >
+      {arrow}
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <StickyNote className="h-3.5 w-3.5" />
@@ -100,7 +106,8 @@ export function CalendarNotePopover({
       >
         {t('notePopover.open')}
       </Button>
-    </div>
+    </div>,
+    document.body
   )
 }
 
