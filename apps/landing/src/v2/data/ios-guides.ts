@@ -5,7 +5,8 @@ export const IPHONE_IPAD_WIDGETS = {
   title: 'iPhone & iPad widgets',
   description:
     'Glance at today’s agenda, tasks and quick capture straight from the iOS home screen.',
-  pillar: 'ios'
+  pillar: 'ios',
+  guide: '/features/add-a-widget-on-iphone-or-ipad'
 } satisfies AllFeatureItem
 
 export const SET_UP_AN_IPHONE_ACTION_BUTTON_SHORTCUT_GUIDE = {
