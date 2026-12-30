@@ -2,14 +2,16 @@ use std::sync::Arc;
 
 use crate::api::errors::TransportError;
 use crate::api::linking_approver::PRIVATE_APPROVAL;
-use crate::protocol::http::AUTHORIZATION_HEADER;
+use crate::protocol::account_admin::segment;
+use crate::protocol::attachment_upload::MAX_CHUNKS_PER_SESSION;
+use crate::protocol::http::{AUTHORIZATION_HEADER, VAULT_ID_HEADER};
 use crate::seams::transport::{
     HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
 };
 
 use super::private_connection::ConnectionError;
 use super::private_store::PrivateScope;
-use super::server_identity::{IdentityChange, ServerIdentity};
+use super::server_identity::{IdentityChange, ServerIdentity, uuid_v4};
 
 const IDENTITY_PATH: &str = "/auth/instance";
 const TIMEOUT_MS: u64 = 10_000;
@@ -76,6 +78,39 @@ pub(super) struct PrivateTransport {
     pub scope: Arc<PrivateScope>,
 }
 
+fn attachment_route(method: &str, path: &str) -> bool {
+    let parts: Vec<_> = path.splitn(5, '/').collect();
+    match (method, parts.as_slice()) {
+        (
+            "POST",
+            ["upload", "initiate"]
+            | ["dereference"]
+            | ["holds"]
+            | ["holds", "release"]
+            | ["presign-batch"]
+            | ["manifests", "batch"],
+        ) => true,
+        ("GET" | "DELETE", ["upload", session]) | ("POST", ["upload", session, "complete"]) => {
+            uuid_v4(session)
+        }
+        ("PUT", ["upload", session, "chunk", index]) => {
+            uuid_v4(session)
+                && index.bytes().all(|b| b.is_ascii_digit())
+                && index
+                    .parse::<usize>()
+                    .is_ok_and(|i| i < MAX_CHUNKS_PER_SESSION)
+        }
+        ("GET" | "HEAD", ["chunks", hash]) => {
+            hash.len() == 64
+                && hash
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        }
+        ("GET" | "PUT", [id, "manifest"]) => segment(id).is_ok(),
+        _ => false,
+    }
+}
+
 impl PrivateTransport {
     async fn verify(&self) -> Result<(), ConnectionError> {
         self.scope.check_current()?;
@@ -95,7 +130,17 @@ impl PrivateTransport {
             .strip_prefix(origin)
             .and_then(|rest| rest.strip_prefix('/'));
         let authenticated = request.headers.contains_key(AUTHORIZATION_HEADER);
+        let attachment = path
+            .and_then(|p| p.strip_prefix("sync/attachments/"))
+            .is_some_and(|route| attachment_route(&request.method, route));
         let allowed = match (request.method.as_str(), path) {
+            _ if attachment => {
+                authenticated
+                    && request
+                        .headers
+                        .get(VAULT_ID_HEADER)
+                        .is_some_and(|id| id.len() <= 128 && segment(id).is_ok())
+            }
             ("POST", Some("auth/operator" | "auth/refresh" | "auth/setup-token/renew")) => {
                 !authenticated
             }
@@ -121,13 +166,13 @@ impl PrivateTransport {
                 authenticated
                     && path
                         .strip_prefix("auth/linking/session/")
-                        .is_some_and(super::server_identity::uuid_v4)
+                        .is_some_and(uuid_v4)
             }
             ("DELETE" | "PATCH", Some(path)) => {
                 authenticated
                     && path
                         .strip_prefix("devices/")
-                        .is_some_and(|id| crate::protocol::account_admin::segment(id).is_ok())
+                        .is_some_and(|id| segment(id).is_ok())
             }
             _ => false,
         };
@@ -180,7 +225,13 @@ impl PrivateTransport {
                         | "AUTH_DEVICE_REVOKED"
                         | "INSTANCE_MISMATCH"
                         | "INSTANCE_RESTORED"
-                )
+                ) || (attachment
+                    && matches!(
+                        *code,
+                        "STORAGE_PRESIGN_UNAVAILABLE"
+                            | "STORAGE_FILE_TOO_LARGE"
+                            | "STORAGE_QUOTA_EXCEEDED"
+                    ))
             });
             let change = match retained {
                 Some("INSTANCE_MISMATCH") => Some(IdentityChange::Replaced),

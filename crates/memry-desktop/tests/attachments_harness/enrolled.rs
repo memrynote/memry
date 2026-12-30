@@ -14,6 +14,7 @@ use memry_core::api::errors::{SecureStoreError, TransportError};
 use memry_core::api::vault::Vault;
 use memry_core::domain::{attachments, notes};
 use memry_core::protocol::auth::DevicePlatform;
+use memry_core::protocol::http::{ApiRequest, Auth, VAULT_ID_HEADER};
 use memry_core::protocol::types::Declaration;
 use memry_core::seams::reachability::Reachable;
 use memry_core::seams::secure_store::PrivateSessionStore;
@@ -81,20 +82,24 @@ async fn enroll(
     phrase: &str,
     first: bool,
 ) -> (PrivateSyncConnection, Arc<AuthSession>) {
-    let connection = PrivateSyncConnection::new(
-        Arc::new(Loopback(wire)),
-        Arc::new(Store::default()),
-        "desktop".into(),
-        DeviceDescriptor {
-            name: "Synthetic".into(),
-            platform: DevicePlatform::Macos,
-            form_factor: None,
-            os_version: None,
-            app_version: "1.1.0".into(),
-            vault_id: None,
-        },
-    )
-    .unwrap();
+    let store = Arc::new(Store::default());
+    let connect = || {
+        PrivateSyncConnection::new(
+            Arc::new(Loopback(wire.clone())),
+            store.clone(),
+            "desktop".into(),
+            DeviceDescriptor {
+                name: "Synthetic".into(),
+                platform: DevicePlatform::Macos,
+                form_factor: None,
+                os_version: None,
+                app_version: "1.1.0".into(),
+                vault_id: None,
+            },
+        )
+        .unwrap()
+    };
+    let connection = connect();
     let probe = connection
         .probe(connection.propose(ORIGIN.into()).unwrap())
         .await
@@ -121,7 +126,14 @@ async fn enroll(
         auth.register_device().await.unwrap();
     }
     assert_eq!(owner.access().await.unwrap().key, OwnerKeyState::Verified);
-    (connection, auth)
+    let device = auth.registered_device_id().unwrap();
+    drop((owner, auth, connection));
+    let reopened = connect();
+    let restored = reopened.restore().await.unwrap();
+    assert_eq!(restored.registered_device_id().unwrap(), device);
+    let owner = PrivateOwnerSession::new(restored.clone()).unwrap();
+    assert_eq!(owner.access().await.unwrap().key, OwnerKeyState::Verified);
+    (reopened, restored)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -132,11 +144,6 @@ async fn enrolled_private_peers_transfer_without_cloud_access() {
     let phrase = generate_recovery_phrase();
     let (connection, auth) = enroll(&mut server, wire.clone(), root.path(), &phrase, true).await;
     let (_peer, peer) = enroll(&mut server, wire.clone(), root.path(), &phrase, false).await;
-    let restored = connection.restore().await.unwrap();
-    assert_eq!(
-        auth.registered_device_id().unwrap(),
-        restored.registered_device_id().unwrap()
-    );
     wire.clear();
     assert!(auth.checkout_token().await.is_err());
     assert!(
@@ -145,6 +152,22 @@ async fn enrolled_private_peers_transfer_without_cloud_access() {
             .is_err()
     );
     assert!(auth.request_email_code("cloud-only".into()).await.is_err());
+    let init = "/sync/attachments/upload/initiate";
+    for request in [
+        ApiRequest::post(init).auth(Auth::Session),
+        ApiRequest::post(init).header(VAULT_ID_HEADER, VAULT_ID),
+        ApiRequest::post(init)
+            .auth(Auth::Session)
+            .header(VAULT_ID_HEADER, ""),
+        ApiRequest::get(init)
+            .auth(Auth::Session)
+            .header(VAULT_ID_HEADER, VAULT_ID),
+        ApiRequest::post("/sync/attachments/unknown")
+            .auth(Auth::Session)
+            .header(VAULT_ID_HEADER, VAULT_ID),
+    ] {
+        assert!(auth.http().send(request).await.is_err());
+    }
     assert!(wire.sent().is_empty());
 
     let vault = |name: &str| {
@@ -176,7 +199,7 @@ async fn enrolled_private_peers_transfer_without_cloud_access() {
             Ok(())
         })
         .unwrap();
-    let sync = a.bound_sync(restored, Declaration::desktop()).unwrap();
+    let sync = a.bound_sync(auth.clone(), Declaration::desktop()).unwrap();
     let id = sync
         .upload_attachment(
             "note".into(),
