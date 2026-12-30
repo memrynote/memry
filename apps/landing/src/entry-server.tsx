@@ -16,6 +16,7 @@ import { NoteWhiteboardPage } from '@/pages/NoteWhiteboard'
 import { EmbedViewInNotePage } from '@/pages/EmbedViewInNote'
 import { ChartAPropertyOverTimePage } from '@/pages/ChartAPropertyOverTime'
 import { CreateNotePage } from '@/pages/CreateNote'
+import { TurnOptionalFeaturesOnOrOffPage } from '@/pages/TurnOptionalFeaturesOnOrOff'
 import { SearchInsidePdfsAndImagesPage } from '@/pages/SearchInsidePdfsAndImages'
 import { SearchTheFullTextOfYourVaultPage } from '@/pages/SearchTheFullTextOfYourVault'
 import { ConnectACloudAiProviderPage } from '@/pages/ConnectACloudAiProvider'
@@ -153,6 +154,7 @@ import { WebClipperFeaturePage } from '@/pages/WebClipper'
 import { DownloadPage } from '@/pages/Download'
 import { DownloadStartedPage } from '@/pages/DownloadStarted'
 import { CliPage } from '@/pages/Cli'
+import { UseMemryNoteFromTheCommandLinePage } from '@/pages/UseMemryNoteFromTheCommandLine'
 import { UseCasesPage } from '@/pages/UseCases'
 import { AboutPage } from '@/pages/About'
 import { SecurityPage } from '@/pages/Security'
@@ -282,6 +284,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/create-a-folder-view': () => <CreateFolderViewPage />,
   '/features/create-a-local-markdown-vault': () => <CreateLocalMarkdownVaultPage />,
   '/features/customize-your-home-dashboard': () => <CustomizeYourHomeDashboardPage />,
+  '/features/turn-optional-features-on-or-off': () => <TurnOptionalFeaturesOnOrOffPage />,
   '/features/bookmark-frequently-used-items': () => <BookmarkFrequentlyUsedItemsPage />,
   '/features/manage-and-pin-tabs': () => <ManageAndPinTabsPage />,
   '/features/navigate-with-keyboard-hints': () => <NavigateWithKeyboardHintsPage />,
@@ -375,6 +378,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/download': () => <DownloadPage />,
   '/download/thanks': () => <DownloadStartedPage />,
   '/cli': () => <CliPage />,
+  '/features/use-memrynote-from-the-command-line': () => <UseMemryNoteFromTheCommandLinePage />,
   '/use-cases': () => <UseCasesPage />,
   '/about': () => <AboutPage />,
   '/security': () => <SecurityPage />,

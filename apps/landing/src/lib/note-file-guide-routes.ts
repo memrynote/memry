@@ -1,0 +1,47 @@
+import { lazyPage } from './lazy-page'
+
+export const noteFileGuideRoutes = [
+  {
+    path: '/features/restore-an-earlier-version-of-a-note',
+    Component: lazyPage(
+      () => import('@/pages/RestoreAnEarlierVersionOfANote'),
+      'RestoreAnEarlierVersionOfANotePage'
+    )
+  },
+  {
+    path: '/features/export-a-note-as-markdown-with-the-cli',
+    Component: lazyPage(
+      () => import('@/pages/ExportANoteAsMarkdownWithTheCli'),
+      'ExportANoteAsMarkdownWithTheCliPage'
+    )
+  },
+  {
+    path: '/features/export-a-note-to-pdf',
+    Component: lazyPage(() => import('@/pages/ExportANoteToPdf'), 'ExportANoteToPdfPage')
+  },
+  {
+    path: '/features/organize-notes-in-nested-folders',
+    Component: lazyPage(
+      () => import('@/pages/OrganizeNotesInNestedFolders'),
+      'OrganizeNotesInNestedFoldersPage'
+    )
+  },
+  {
+    path: '/features/link-two-notes',
+    Component: lazyPage(() => import('@/pages/LinkTwoNotes'), 'LinkTwoNotesPage')
+  },
+  {
+    path: '/features/link-to-a-specific-heading',
+    Component: lazyPage(
+      () => import('@/pages/LinkToASpecificHeading'),
+      'LinkToASpecificHeadingPage'
+    )
+  },
+  {
+    path: '/features/use-memrynote-from-the-command-line',
+    Component: lazyPage(
+      () => import('@/pages/UseMemryNoteFromTheCommandLine'),
+      'UseMemryNoteFromTheCommandLinePage'
+    )
+  }
+]

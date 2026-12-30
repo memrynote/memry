@@ -1,0 +1,35 @@
+.cli-terminal-illustration {
+  margin-block: 16px;
+  overflow: hidden;
+  border: 1px solid #524a45;
+  border-radius: 10px;
+  background: #171717;
+  color: #fff6ea;
+}
+
+.cli-terminal-illustration figcaption {
+  border-block-end: 1px solid #524a45;
+  background: #252321;
+  color: #e4d4c6;
+  padding: 9px 16px;
+  font-size: 13px;
+  text-align: start;
+}
+
+.cli-terminal-illustration pre {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  padding: clamp(14px, 3vw, 24px);
+  font: 500 clamp(14px, 1.4vw, 17px)/1.6 var(--v2-font-mono);
+  text-align: start;
+}
+
+.cli-terminal-illustration pre span {
+  color: #ffbe88;
+}
+
+.cli-terminal-illustration code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
