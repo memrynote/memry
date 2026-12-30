@@ -88,6 +88,7 @@ import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
 import { SetUpAnIphoneActionButtonShortcutPage } from '@/pages/SetUpAnIphoneActionButtonShortcut'
 import { ArchiveACapturePage } from '@/pages/ArchiveACapture'
+import { CaptureEditableTextWithLensPage } from '@/pages/CaptureEditableTextWithLens'
 import { CaptureIdeaInInboxPage } from '@/pages/CaptureIdeaInInbox'
 import { RecordAVoiceMemoPage } from '@/pages/RecordAVoiceMemo'
 import { TranscribeVoiceMemosOnYourDevicePage } from '@/pages/TranscribeVoiceMemosOnYourDevice'
@@ -322,6 +323,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   ),
   '/features/archive-a-capture': () => <ArchiveACapturePage />,
   '/features/capture-an-idea-in-the-inbox': () => <CaptureIdeaInInboxPage />,
+  '/features/capture-editable-text-with-lens': () => <CaptureEditableTextWithLensPage />,
   '/features/record-a-voice-memo': () => <RecordAVoiceMemoPage />,
   '/features/transcribe-voice-memos-on-your-device': () => <TranscribeVoiceMemosOnYourDevicePage />,
   '/features/clip-a-web-page-from-your-browser': () => <ClipWebPageGuide />,
