@@ -19,6 +19,8 @@ import type { AppContext, Bindings } from '../types'
 import { ownerAccess, standaloneDatabase } from './access'
 import { address, httpServer } from './http'
 import { localRateLimits } from './limits'
+import { Maintenance } from './maintenance'
+import { removeOwner } from './maintenance/remove-owner'
 import { ownerRoutes } from './owner/routes'
 import { PrivateSessions, type SessionEvents } from './owner/sessions'
 import { listenForLogin, login } from './owner/terminal'
@@ -129,6 +131,18 @@ export async function createStandaloneServer(origin: string, runtime?: Runtime) 
   sessionEvents.on('revoked', (userId, deviceId) => privateSockets?.revoke(userId, deviceId))
   const upgrades = createRateLimiter({ keyPrefix: 'upgrade', maxRequests: 15, windowSeconds: 60 })
   const discovery = createRateLimiter({ keyPrefix: 'instance', maxRequests: 60, windowSeconds: 60 })
+  const env = runtime && {
+    DB: standaloneDatabase(runtime.DB),
+    STORAGE: runtime.STORAGE,
+    JWT_PUBLIC_KEY: runtime.JWT_PUBLIC_KEY,
+    JWT_PRIVATE_KEY: runtime.JWT_PRIVATE_KEY,
+    privateIdentity: identity,
+    privateSessions,
+    privateSockets,
+    ENVIRONMENT: 'standalone',
+    SYNC_SOCKET_ITEMS_MAX_BYTES: privateSockets ? undefined : '0'
+  }
+  const maintenance = env && new Maintenance(env)
   const app = createRouter((router) => {
     router.use('*', async (c, next) => {
       c.set('consumeRateLimit', consumeRateLimit)
@@ -155,8 +169,9 @@ export async function createStandaloneServer(origin: string, runtime?: Runtime) 
       c.set('compareSecrets', compareSecrets)
       return next()
     })
+    if (maintenance) router.use('/sync/*', (c, next) => maintenance.request(c, next))
     router.get('/ready', (c) =>
-      runtime ? c.json({ status: 'ready' }) : c.json({ status: 'unavailable' }, 503)
+      maintenance?.ready ? c.json({ status: 'ready' }) : c.json({ status: 'unavailable' }, 503)
     )
     router.use('/devices/*', authMiddleware, async (c, next) => {
       await ownerAccess(c.env.DB, c.get('userId')!)
@@ -170,24 +185,13 @@ export async function createStandaloneServer(origin: string, runtime?: Runtime) 
     })
   })
 
-  const env = runtime && {
-    DB: standaloneDatabase(runtime.DB),
-    STORAGE: runtime.STORAGE,
-    JWT_PUBLIC_KEY: runtime.JWT_PUBLIC_KEY,
-    JWT_PRIVATE_KEY: runtime.JWT_PRIVATE_KEY,
-    privateIdentity: identity,
-    privateSessions,
-    privateSockets,
-    ENVIRONMENT: 'standalone',
-    SYNC_SOCKET_ITEMS_MAX_BYTES: privateSockets ? undefined : '0'
-  }
   const server = httpServer(
     (request, socketUpgrade) => app.fetch(request, socketUpgrade ? { ...env, socketUpgrade } : env),
     runtime?.trustedProxy,
     privateSockets
   )
   server.once('close', () => privateSessions?.links.cancel())
-  return Object.assign(server, { sessionEvents })
+  return Object.assign(server, { sessionEvents, maintenance })
 }
 
 const config = z.object({
@@ -202,7 +206,20 @@ const config = z.object({
     .pipe(z.number().max(65535))
 })
 
-if (import.meta.main && process.argv.length > 2) {
+if (import.meta.main && process.argv.length === 3 && process.argv[2] === 'remove-owner') {
+  try {
+    await removeOwner(
+      z.string().min(1).parse(process.env.MEMRY_SYNC_DATA_DIR),
+      SelfHostedOriginSchema.parse(process.env.MEMRY_SYNC_ORIGIN),
+      resolve(import.meta.dirname, '../migrations')
+    )
+  } catch {
+    console.error(
+      'Removal not complete. Check confirmation, stop the server and retry on the same private volume.'
+    )
+    process.exitCode = 1
+  }
+} else if (import.meta.main && process.argv.length > 2) {
   try {
     if (process.argv.length !== 3 || process.argv[2] !== 'login') throw new Error('Invalid command')
     process.chdir(z.string().min(1).parse(process.env.MEMRY_SYNC_DATA_DIR))
@@ -238,6 +255,8 @@ if (import.meta.main && process.argv.length > 2) {
       trustedProxy,
       consumeRateLimit: localRateLimits(volume.DB)
     })
+    stage = 'maintenance recovery'
+    await server.maintenance?.start(root, resources)
     stage = 'operator socket'
     process.chdir(root)
     resources.use(await listenForLogin(volume.sqlite, volume.identity))
