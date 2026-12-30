@@ -249,7 +249,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     title: 'Command line (CLI)',
     description:
       'Script your vault from the terminal: create notes, add tasks, log journal entries and search.',
-    pillar: 'workspace'
+    pillar: 'workspace',
+    guide: '/features/use-memrynote-from-the-command-line'
   },
   {
     id: 'command-palette',
@@ -550,7 +551,8 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
     description:
       'Conflict-free Yjs and vector-clock sync merges simultaneous edits across desktop and iOS automatically.',
     pillar: 'privacy',
-    tag: 'Yjs'
+    tag: 'Yjs',
+    guide: '/features/sync-a-vault-across-devices'
   },
 
   // N

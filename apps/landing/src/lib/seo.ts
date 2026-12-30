@@ -17,6 +17,7 @@ import { calendarGuideMeta } from './calendar-guide-meta'
 import { canvasGuideMeta } from './canvas-guide-meta'
 import { searchGuideMeta } from './search-guide-meta'
 import { workspaceGuideMeta } from './workspace-guide-meta'
+import { cliGuideMeta } from './cli-guide-meta'
 import { syncMeta } from './sync-meta'
 
 export const BASE_URL = 'https://memrynote.com'
@@ -229,12 +230,7 @@ export const PAGE_META: Record<string, PageMeta> = {
       'Download memrynote for macOS, Windows, and Linux, add the Web Clipper to Chrome or Firefox, or join the iPhone beta list. The CLI ships with the desktop app.',
     path: '/download'
   },
-  cli: {
-    title: 'memrynote CLI — Your vault from the terminal',
-    description:
-      'Notes, tasks, journal, calendar, and sync — scriptable from the command line. Local-first, JSON-native. Ships with memrynote for Desktop.',
-    path: '/cli'
-  },
+  ...cliGuideMeta,
   useCases: {
     title: 'memrynote for Students, Researchers, Makers & Freelancers',
     description:
