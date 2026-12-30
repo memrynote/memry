@@ -4,6 +4,7 @@ import { changeThemeAndColorModeGuideRoute } from '@/lib/change-theme-and-color-
 import { cloudAiProviderGuideRoute } from '@/lib/cloud-ai-provider-guide-route'
 import { customPromptGuideRoute } from '@/lib/custom-prompt-guide-route'
 import { editSelectedTextWithAiRoute } from '@/lib/edit-selected-text-with-ai-route'
+import { encryptionGuideRoute } from '@/lib/encryption-guide-route'
 import { externalMcpGuideRoute } from '@/lib/external-mcp-guide-route'
 import { inboxFilingGuideRoutes } from '@/lib/inbox-filing-guide-routes'
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
@@ -15,6 +16,7 @@ import { noteFileGuideRoutes } from '@/lib/note-file-guide-routes'
 import { searchGuideRoutes } from '@/lib/search-guide-routes'
 import { agentFeatureRoutes } from '@/lib/agent-feature-routes'
 import { workspaceGuideRoutes } from '@/lib/workspace-guide-routes'
+import { syncVaultGuideRoute } from '@/lib/sync-vault-guide-route'
 import { Home } from '@/pages/Home'
 // Prerender links boot styles before the browser positions deep links to guide sections.
 import '@/v2/pages/guides/guide.css'
@@ -550,6 +552,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/Calendar'), 'CalendarFeaturePage')
   },
   ...calendarConnectionGuideRoutes,
+  syncVaultGuideRoute,
   {
     path: '/features/plan-your-day-in-the-day-panel',
     Component: lazyPage(
@@ -605,6 +608,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   { path: '/cli', Component: lazyPage(() => import('@/pages/Cli'), 'CliPage') },
   { path: '/use-cases', Component: lazyPage(() => import('@/pages/UseCases'), 'UseCasesPage') },
   { path: '/about', Component: lazyPage(() => import('@/pages/About'), 'AboutPage') },
+  encryptionGuideRoute,
   { path: '/security', Component: lazyPage(() => import('@/pages/Security'), 'SecurityPage') },
   {
     path: '/encrypted-notes-app',
