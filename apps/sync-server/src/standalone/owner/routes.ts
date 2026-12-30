@@ -1,10 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { Hono } from 'hono'
-import { z } from 'zod'
-import {
-  FirstDeviceSetupRequestSchema,
-  RenewSetupTokenRequestSchema
-} from '@memry/contracts/auth-api'
+import { RenewSetupTokenRequestSchema } from '@memry/contracts/auth-api'
 import { SelfHostedLoginRequestSchema, type SelfHostedIdentity } from '@memry/contracts/self-hosted'
 import { AppError, ErrorCodes } from '../../lib/errors'
 import { getPublicKey } from '../../lib/jwt-keys'
@@ -14,21 +10,8 @@ import { setupAuthMiddleware } from '../../middleware/setup-auth'
 import { prepareRegistration, verifyDeviceChallenge } from '../../routes/device-registration'
 import { issueTokens, signSetupToken, verifyRenewableSetupToken } from '../../services/auth'
 import type { AppContext } from '../../types'
-import { requireReadyOwner } from '../access'
 import { transaction } from '../sqlite/statements'
-import { claimOwner, confirmKey, register, retireGrant } from './store'
-
-const setup = FirstDeviceSetupRequestSchema.extend({
-  confirmed: z.literal(true),
-  kdfSalt: z
-    .base64()
-    .length(24)
-    .regex(/[AQgw]==$/),
-  keyVerifier: z
-    .base64()
-    .length(44)
-    .regex(/[AEIMQUYcgkosw048]=$/)
-})
+import { claimOwner, confirmKey, readKey, register, retireGrant, setup } from './store'
 
 const limit = (keyPrefix: string) =>
   createRateLimiter({ keyPrefix, maxRequests: 15, windowSeconds: 60 })
@@ -42,12 +25,13 @@ export function ownerRoutes(
     const input = SelfHostedLoginRequestSchema.safeParse(await c.req.json().catch(() => null))
     if (!input.success) throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid request body', 400)
     const { credential, sessionNonce, devicePublicKey } = input.data
-    const userId = claimOwner(db, identity, credential)
+    const { userId, encryptionKeyState } = claimOwner(db, identity, credential)
     const setupToken = await signSetupToken(userId, c.env.JWT_PRIVATE_KEY, sessionNonce, {
       identity,
-      devicePublicKey
+      devicePublicKey,
+      encryptionKeyState
     })
-    return c.json({ userId, setupToken, encryptionKeyState: 'unconfigured' })
+    return c.json({ userId, setupToken, encryptionKeyState })
   })
   router.post('/auth/setup-token/renew', limit('setup-renew'), async (c) => {
     const input = RenewSetupTokenRequestSchema.safeParse(await c.req.json().catch(() => null))
@@ -58,8 +42,10 @@ export function ownerRoutes(
       await getPublicKey(c.env.JWT_PUBLIC_KEY),
       identity
     )
-    const { userId, jti, devicePublicKey, sessionNonce, renewableUntil } = claims
+    const { userId, jti, devicePublicKey, sessionNonce, renewableUntil, encryptionKeyState } =
+      claims
     if (
+      !encryptionKeyState ||
       !sessionNonce ||
       !(await verifyDeviceChallenge(
         devicePublicKey,
@@ -69,10 +55,11 @@ export function ownerRoutes(
     ) {
       throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Invalid device proof', 401)
     }
-    transaction(db, () => retireGrant(db, userId, jti))
+    transaction(db, () => retireGrant(db, userId, jti, encryptionKeyState))
     const renewed = await signSetupToken(userId, c.env.JWT_PRIVATE_KEY, sessionNonce, {
       identity,
       devicePublicKey,
+      encryptionKeyState,
       renewableUntil
     })
     return c.json({ success: true, setupToken: renewed })
@@ -84,7 +71,7 @@ export function ownerRoutes(
       c.get('setupDeviceKey')
     )
     const jti = c.get('tokenJti')!
-    const deviceId = register(db, jti, registration)
+    const deviceId = register(db, jti, c.get('setupKeyState')!, registration)
     const tokens = await issueTokens(
       c.env.DB,
       registration.userId,
@@ -105,12 +92,10 @@ export function ownerRoutes(
     confirmKey(db, c.get('userId')!, c.get('deviceId')!, registration, input.data)
     return c.json({ success: true })
   })
-  router.get('/auth/key-verifier', authMiddleware, async (c) => {
-    const userId = c.get('userId')!
-    await requireReadyOwner(c.env.DB, userId)
-    const key = db
-      .prepare('SELECT kdf_salt AS kdfSalt, key_verifier AS keyVerifier FROM users WHERE id = ?')
-      .get(userId)
-    return c.json({ ...key, encryptionKeyState: 'configured' })
+  router.get('/auth/recovery-info', setupAuthMiddleware, (c) => {
+    if (c.get('setupKeyState') !== 'configured')
+      throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Recovery unavailable for initial setup', 409)
+    return c.json(readKey(db, c.get('userId')!, c.get('tokenJti')))
   })
+  router.get('/auth/key-verifier', authMiddleware, (c) => c.json(readKey(db, c.get('userId')!)))
 }

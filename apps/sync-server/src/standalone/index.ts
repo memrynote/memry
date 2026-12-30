@@ -41,6 +41,7 @@ const allowed = new Set([
   'POST /auth/devices',
   'POST /auth/setup',
   'GET /auth/key-verifier',
+  'GET /auth/recovery-info',
   'POST /auth/linking/initiate',
   'POST /auth/linking/scan',
   'GET /auth/linking/session/:sessionId',
@@ -168,7 +169,7 @@ if (import.meta.main && process.argv.length > 2) {
     await login()
   } catch {
     console.error(
-      'Run memry-sync login in a terminal with the server running and initial setup incomplete.'
+      'Run memry-sync login in a terminal with the server running. Check owner state and storage.'
     )
     process.exitCode = 1
   }

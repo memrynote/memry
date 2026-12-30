@@ -1,3 +1,4 @@
+import type { EncryptionKeyState } from '@memry/contracts/auth-api'
 import type { SelfHostedIdentity } from '@memry/contracts/self-hosted'
 import type { ConsumeResponse } from './durable-objects/rate-limiter'
 import type { SyncSubscription } from './lib/sync-types'
@@ -118,6 +119,7 @@ export type AppContext = {
     sessionNonce?: string
     registrationId?: string
     setupDeviceKey?: string
+    setupKeyState?: EncryptionKeyState
     vaultId?: string
     syncEntitlement?: SyncAccess
     syncSubscription?: SyncSubscription

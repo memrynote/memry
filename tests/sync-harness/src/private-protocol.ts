@@ -18,6 +18,7 @@ import {
 import { decodeJwt } from 'jose'
 import sodium from 'libsodium-wrappers-sumo'
 import { generateSigningKeypair, initCrypto } from './crypto.js'
+import { recoverVaultKey } from './private-recovery.js'
 
 export class PrivateProtocolError extends Error {
   constructor(
@@ -148,8 +149,25 @@ export class PrivateProtocolDriver {
     return { ...login, grant: { ...login.grant, setupToken: result.setupToken } }
   }
 
-  /** For a configured owner, the caller must verify the recovered key before registration. */
   async registerDevice(login: PendingLogin) {
+    if (login.grant.encryptionKeyState !== 'unconfigured') throw new Error('Unlock required')
+    return this.register(login)
+  }
+
+  async recoverDevice(login: PendingLogin, phrase: string) {
+    if (login.grant.encryptionKeyState !== 'configured') throw new Error('No key configured')
+    const info = await this.recoveryInfo(login)
+    if (info.encryptionKeyState !== 'configured') throw new Error('Key state changed')
+    const vaultKey = recoverVaultKey(phrase, info)
+    try {
+      return { ...(await this.register(login)), vaultKey }
+    } catch (error) {
+      vaultKey.fill(0)
+      throw error
+    }
+  }
+
+  private async register(login: PendingLogin) {
     const { setupToken } = login.grant
     const body = DeviceRegisterRequestSchema.parse({
       name: 'Private sync harness',
