@@ -8,6 +8,7 @@ import { SiteShell } from '@/components/layout/SiteShell'
 import { Home } from '@/pages/Home'
 import { TestimonialsPage } from '@/pages/Testimonials'
 import { FeaturesPage } from '@/pages/Features'
+import { EditNotesOfflineAndSyncLaterPage } from '@/pages/EditNotesOfflineAndSyncLater'
 import { ImportFromRoamResearchPage } from '@/pages/ImportFromRoamResearch'
 import { SlashCommandsPage } from '@/pages/SlashCommands'
 import { MarkdownShortcutsPage } from '@/pages/MarkdownShortcuts'
@@ -135,7 +136,9 @@ import { UpdateMultipleTasksAtOncePage } from '@/pages/UpdateMultipleTasksAtOnce
 import { CustomizeProjectStatusesPage } from '@/pages/CustomizeProjectStatuses'
 import { ReviewAProjectInTheProjectHubPage } from '@/pages/ReviewAProjectInTheProjectHub'
 import { CalendarFeaturePage } from '@/pages/Calendar'
+import { SyncAVaultAcrossDevicesPage } from '@/pages/SyncAVaultAcrossDevices'
 import { ConnectACaldavAccountPage } from '@/pages/ConnectACaldavAccount'
+import { LinkANewDeviceWithAQRCodePage } from '@/pages/LinkANewDeviceWithAQRCode'
 import { ConnectGoogleCalendarPage } from '@/pages/ConnectGoogleCalendar'
 import { SubscribeToAnIcsCalendarPage } from '@/pages/SubscribeToAnIcsCalendar'
 import { PlanYourDayInTheDayPanelPage } from '@/pages/PlanYourDayInTheDayPanel'
@@ -158,6 +161,7 @@ import { UseMemryNoteFromTheCommandLinePage } from '@/pages/UseMemryNoteFromTheC
 import { UseCasesPage } from '@/pages/UseCases'
 import { AboutPage } from '@/pages/About'
 import { SecurityPage } from '@/pages/Security'
+import { UnderstandWhatEncryptionProtectsPage } from '@/pages/UnderstandWhatEncryptionProtects'
 import { EncryptedNotesAppPage } from '@/pages/EncryptedNotesApp'
 import { PricingPage } from '@/pages/Pricing'
 import { FaqPage } from '@/pages/Faq'
@@ -224,6 +228,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/': () => <Home />,
   '/testimonials': () => <TestimonialsPage />,
   '/features': () => <FeaturesPage />,
+  '/features/edit-notes-offline-and-sync-later': () => <EditNotesOfflineAndSyncLaterPage />,
   '/features/search-inside-pdfs-and-images': () => <SearchInsidePdfsAndImagesPage />,
   '/features/import-from-roam-research': () => <ImportFromRoamResearchPage />,
   '/features/search-the-full-text-of-your-vault': () => <SearchTheFullTextOfYourVaultPage />,
@@ -360,6 +365,8 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/review-a-project-in-the-project-hub': () => <ReviewAProjectInTheProjectHubPage />,
   '/features/calendar': () => <CalendarFeaturePage />,
   '/features/connect-a-caldav-account': () => <ConnectACaldavAccountPage />,
+  '/features/sync-a-vault-across-devices': () => <SyncAVaultAcrossDevicesPage />,
+  '/features/link-a-new-device-with-a-qr-code': () => <LinkANewDeviceWithAQRCodePage />,
   '/features/connect-google-calendar': () => <ConnectGoogleCalendarPage />,
   '/features/subscribe-to-an-ics-calendar': () => <SubscribeToAnIcsCalendarPage />,
   '/features/plan-your-day-in-the-day-panel': () => <PlanYourDayInTheDayPanelPage />,
@@ -381,6 +388,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/use-memrynote-from-the-command-line': () => <UseMemryNoteFromTheCommandLinePage />,
   '/use-cases': () => <UseCasesPage />,
   '/about': () => <AboutPage />,
+  '/features/understand-what-encryption-protects': () => <UnderstandWhatEncryptionProtectsPage />,
   '/security': () => <SecurityPage />,
   '/encrypted-notes-app': () => <EncryptedNotesAppPage />,
   '/compare': () => <ComparePage />,
