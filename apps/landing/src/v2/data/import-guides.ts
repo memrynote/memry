@@ -1,5 +1,13 @@
 import type { AllFeatureItem } from './all-features-data'
 
+export const IMPORT_FROM_APPLE_JOURNAL_GUIDE: AllFeatureItem = {
+  id: 'import-from-apple-journal',
+  title: 'Import from Apple Journal',
+  description: 'Bring text from an Apple Journal HTML export into MemryNote as dated notes.',
+  pillar: 'privacy',
+  guide: '/features/import-from-apple-journal'
+}
+
 export const IMPORT_FROM_APPLE_NOTES_GUIDE = {
   id: 'import-from-apple-notes',
   title: 'Import from Apple Notes',
