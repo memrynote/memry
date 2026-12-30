@@ -1,3 +1,4 @@
+/// <reference lib="es2024.promise" />
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
@@ -22,6 +23,9 @@ beforeAll(async () => {
       platform: 'node',
       target: 'node24',
       format: 'esm',
+      banner: {
+        js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"
+      },
       bundle: true,
       outfile: bundle
     })

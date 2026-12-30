@@ -320,6 +320,9 @@ sync.get('/ws', wsRateLimit, async (c) => {
   }
   const userId = c.get('userId')!
   const vaultId = c.get('vaultId')!
+  if (c.env.privateSockets && c.env.socketUpgrade) {
+    return c.env.privateSockets.accept(c, c.env.socketUpgrade)
+  }
   const id = c.env.USER_SYNC_STATE.idFromName(userId)
   const stub = c.env.USER_SYNC_STATE.get(id)
   const headers = new Headers(c.req.raw.headers)

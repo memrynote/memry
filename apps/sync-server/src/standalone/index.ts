@@ -22,6 +22,7 @@ import { localRateLimits } from './limits'
 import { ownerRoutes } from './owner/routes'
 import { PrivateSessions, type SessionEvents } from './owner/sessions'
 import { listenForLogin, login } from './owner/terminal'
+import { PrivateSockets } from './socket'
 import { openVolume } from './volume'
 
 type Runtime = Pick<Bindings, 'DB' | 'STORAGE' | 'JWT_PUBLIC_KEY'> & {
@@ -123,24 +124,30 @@ export async function createStandaloneServer(origin: string, runtime?: Runtime) 
     runtime?.sqlite && runtime.JWT_PRIVATE_KEY && identity
       ? new PrivateSessions(runtime.sqlite, identity, sessionEvents)
       : undefined
+  const privateSockets =
+    privateSessions && runtime && new PrivateSockets(privateSessions, runtime.JWT_PUBLIC_KEY)
+  sessionEvents.on('revoked', (userId, deviceId) => privateSockets?.revoke(userId, deviceId))
   const upgrades = createRateLimiter({ keyPrefix: 'upgrade', maxRequests: 15, windowSeconds: 60 })
   const discovery = createRateLimiter({ keyPrefix: 'instance', maxRequests: 60, windowSeconds: 60 })
   const app = createRouter((router) => {
     router.use('*', async (c, next) => {
       c.set('consumeRateLimit', consumeRateLimit)
-      if (runtime && c.req.header('upgrade')) {
-        return upgrades(c, async () => {
-          c.res = await c.notFound()
-        })
-      }
+      if (runtime && c.req.header('upgrade')) return upgrades(c, next)
       return next()
     })
-    router.get('/ready', (c) =>
-      runtime ? c.json({ status: 'ready' }) : c.json({ status: 'unavailable' }, 503)
-    )
     router.use('*', async (c, next) => {
       const route = matchedRoutes(c).find((match) => match.method !== 'ALL')
-      if (route?.path === '/health') return next()
+      if (c.req.header('upgrade')) {
+        if (
+          c.env?.socketUpgrade &&
+          privateSockets &&
+          c.req.method === 'GET' &&
+          route?.path === '/sync/ws'
+        )
+          return next()
+        return c.notFound()
+      }
+      if (route?.path === '/health' || route?.path === '/ready') return next()
       if (!route || !allowed.has(route.method + ' ' + route.path)) return c.notFound()
       if (!runtime) {
         return c.json({ error: { code: 'INTERNAL_ERROR', message: 'Server not ready' } }, 503)
@@ -148,6 +155,9 @@ export async function createStandaloneServer(origin: string, runtime?: Runtime) 
       c.set('compareSecrets', compareSecrets)
       return next()
     })
+    router.get('/ready', (c) =>
+      runtime ? c.json({ status: 'ready' }) : c.json({ status: 'unavailable' }, 503)
+    )
     router.use('/devices/*', authMiddleware, async (c, next) => {
       await ownerAccess(c.env.DB, c.get('userId')!)
       await next()
@@ -167,10 +177,15 @@ export async function createStandaloneServer(origin: string, runtime?: Runtime) 
     JWT_PRIVATE_KEY: runtime.JWT_PRIVATE_KEY,
     privateIdentity: identity,
     privateSessions,
+    privateSockets,
     ENVIRONMENT: 'standalone',
-    SYNC_SOCKET_ITEMS_MAX_BYTES: '0'
+    SYNC_SOCKET_ITEMS_MAX_BYTES: privateSockets ? undefined : '0'
   }
-  const server = httpServer((request) => app.fetch(request, env), runtime?.trustedProxy)
+  const server = httpServer(
+    (request, socketUpgrade) => app.fetch(request, socketUpgrade ? { ...env, socketUpgrade } : env),
+    runtime?.trustedProxy,
+    privateSockets
+  )
   server.once('close', () => privateSessions?.links.cancel())
   return Object.assign(server, { sessionEvents })
 }

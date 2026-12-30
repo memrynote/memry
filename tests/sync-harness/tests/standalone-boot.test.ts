@@ -281,7 +281,7 @@ it('uses only the address appended by the configured single-hop reverse proxy', 
   await service.stop()
 })
 
-it('charges upgrade attempts before rejecting the unavailable socket transport', async () => {
+it('charges upgrade attempts before authenticating the socket', async () => {
   const service = await start(installation())
   const upgrade = () =>
     new Promise<number | undefined>((resolveStatus, reject) => {
@@ -305,7 +305,7 @@ it('charges upgrade attempts before rejecting the unavailable socket transport',
       req.once('error', reject)
       req.end()
     })
-  expect(await Promise.all(Array.from({ length: 15 }, upgrade))).toEqual(Array(15).fill(404))
+  expect(await Promise.all(Array.from({ length: 15 }, upgrade))).toEqual(Array(15).fill(401))
   expect(await upgrade()).toBe(429)
   expect((await service.send('/auth/instance')).status).toBe(200)
   await service.stop()

@@ -6,7 +6,7 @@ import { getSession } from '../services/linking'
 import type { AppContext } from '../types'
 
 type CrdtMessage = { type: 'crdt_updated'; noteId: string; cursor?: number }
-type Broadcast =
+export type Broadcast =
   | {
       excludeDeviceId: string
       targetDeviceId: string
@@ -39,6 +39,7 @@ export function broadcast(
   message: Broadcast,
   action: string
 ) {
+  if (c.env.privateSockets) return c.env.privateSockets.broadcast(userId, message)
   const listeners = c.env.USER_SYNC_STATE
   if (!listeners) return
   waitUntilCaptured(c, post(listeners, userId, '/broadcast', message), {
@@ -53,6 +54,8 @@ export function notifyScan(
   targetDeviceId: string,
   payload: { sessionId: string; newDeviceName: string; newDevicePlatform: string }
 ) {
+  if (c.env.privateSockets)
+    return c.env.privateSockets.link(userId, targetDeviceId, { type: 'linking_request', payload })
   const listeners = c.env.USER_SYNC_STATE
   if (!listeners) return
   waitUntilCaptured(
@@ -71,6 +74,12 @@ function report(c: Context<AppContext>, error: unknown, source: string, action: 
 }
 
 export async function notifyApproval(c: Context<AppContext>, userId: string, sessionId: string) {
+  // PrivateLinks approves only on the initiating registration, without a Cloud session row.
+  if (c.env.privateSockets)
+    return c.env.privateSockets.link(userId, c.get('deviceId')!, {
+      type: 'linking_approved',
+      payload: { sessionId }
+    })
   const listeners = c.env.USER_SYNC_STATE
   if (!listeners) return
   const action = 'linking_approved_notify_failed'
