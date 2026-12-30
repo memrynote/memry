@@ -23,6 +23,12 @@ export const taskGuideMeta = {
       'Choose where new desktop tasks go when no project is selected, and override that choice for a single task.',
     path: '/features/choose-a-default-project'
   },
+  convertObsidianCheckboxesToTasks: {
+    title: 'Convert Obsidian checkboxes to tasks — memrynote desktop guide',
+    description:
+      'Convert a checkbox in a copy of your Obsidian vault, then see how a MemryNote task changes the copied Markdown line.',
+    path: '/features/convert-obsidian-checkboxes-to-tasks'
+  },
   createATaskInsideANote: {
     title: 'Create a task inside a note — memrynote desktop guide',
     description:
