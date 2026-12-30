@@ -85,6 +85,7 @@ import { RunACustomPromptOnSelectedTextPage } from '@/pages/RunACustomPromptOnSe
 import { OrganizeNotesWithTagsPage } from '@/pages/OrganizeNotesWithTags'
 import { NotesFeaturePage } from '@/pages/Notes'
 import { InboxFeaturePage } from '@/pages/Inbox'
+import { SetUpAnIphoneActionButtonShortcutPage } from '@/pages/SetUpAnIphoneActionButtonShortcut'
 import { ArchiveACapturePage } from '@/pages/ArchiveACapture'
 import { CaptureIdeaInInboxPage } from '@/pages/CaptureIdeaInInbox'
 import { RecordAVoiceMemoPage } from '@/pages/RecordAVoiceMemo'
@@ -149,6 +150,7 @@ import { CreateACalendarEventPage } from '@/pages/CreateACalendarEvent'
 import { RescheduleACalendarEventPage } from '@/pages/RescheduleACalendarEvent'
 import { ScheduleATaskOnTheCalendarPage } from '@/pages/ScheduleATaskOnTheCalendar'
 import { ShowCalendarsFromYourMacPage } from '@/pages/ShowCalendarsFromYourMac'
+import { AddAWidgetPage } from '@/pages/AddAWidget'
 import { ShowDatedNotesOnTheCalendarPage } from '@/pages/ShowDatedNotesOnTheCalendar'
 import { CreateAProjectPage } from '@/pages/CreateAProject'
 import { AIAgentFeaturePage } from '@/pages/AIAgent'
@@ -313,6 +315,9 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/run-a-custom-prompt-on-selected-text': () => <RunACustomPromptOnSelectedTextPage />,
   '/features/notes': () => <NotesFeaturePage />,
   '/features/inbox': () => <InboxFeaturePage />,
+  '/features/set-up-an-iphone-action-button-shortcut': () => (
+    <SetUpAnIphoneActionButtonShortcutPage />
+  ),
   '/features/archive-a-capture': () => <ArchiveACapturePage />,
   '/features/capture-an-idea-in-the-inbox': () => <CaptureIdeaInInboxPage />,
   '/features/record-a-voice-memo': () => <RecordAVoiceMemoPage />,
@@ -381,6 +386,7 @@ const ROUTE_MAP: Record<string, () => ReactNode> = {
   '/features/reschedule-a-calendar-event': () => <RescheduleACalendarEventPage />,
   '/features/schedule-a-task-on-the-calendar': () => <ScheduleATaskOnTheCalendarPage />,
   '/features/show-calendars-from-your-mac': () => <ShowCalendarsFromYourMacPage />,
+  '/features/add-a-widget-on-iphone-or-ipad': () => <AddAWidgetPage />,
   '/features/show-dated-notes-on-the-calendar': () => <ShowDatedNotesOnTheCalendarPage />,
   '/features/create-a-project': () => <CreateAProjectPage />,
   '/features/ai-agent': () => <AIAgentFeaturePage />,
