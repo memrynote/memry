@@ -1,0 +1,135 @@
+.apple-journal-art {
+  margin-block: 24px;
+  padding: clamp(10px, 2.3vw, 20px);
+  border: 1px solid var(--v2-rule-strong);
+  border-radius: 12px;
+  background: var(--v2-paper-sunk);
+  color: var(--v2-ink);
+  font: 400 0.875rem/1.45 var(--v2-font-ui);
+}
+
+.apple-journal-art-label,
+.apple-journal-art-chrome,
+.apple-journal-art-actions,
+.apple-journal-art-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.apple-journal-art-label {
+  justify-content: space-between;
+  margin-block-end: 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.apple-journal-art-window {
+  overflow: hidden;
+  border: 1px solid var(--v2-rule-strong);
+  border-radius: 8px;
+  background: var(--v2-sheet);
+}
+
+.apple-journal-art-chrome {
+  padding: 8px 12px;
+  border-block-end: 1px solid var(--v2-rule-strong);
+  font-size: 0.75rem;
+}
+
+.apple-journal-art-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+.apple-journal-art-result {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+}
+
+.apple-journal-art-pane,
+.apple-journal-art-rail {
+  min-inline-size: 0;
+  padding: 12px;
+}
+
+.apple-journal-art-rail {
+  background: var(--v2-tile);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.apple-journal-art-rail > div {
+  margin-block-start: 4px;
+  padding: 4px 7px;
+}
+
+.apple-journal-art-selected {
+  border-radius: 4px;
+  background: var(--v2-paper-sunk);
+  font-weight: 600;
+}
+
+.apple-journal-art-title {
+  display: block;
+  margin-block-end: 6px;
+  font-size: 1rem;
+}
+
+.apple-journal-art-pane p + p {
+  margin-block-start: 6px;
+}
+
+.apple-journal-art-pick,
+.apple-journal-art-actions {
+  margin-block-start: 12px;
+}
+
+.apple-journal-art-actions {
+  justify-content: end;
+}
+
+.apple-journal-art-pick > span,
+.apple-journal-art-actions > strong {
+  padding: 4px 8px;
+  border: 1px solid var(--v2-rule-strong);
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.apple-journal-art-actions > strong {
+  background: var(--v2-ink);
+  color: var(--v2-sheet);
+}
+
+.apple-journal-art-pane dl {
+  margin-block-end: 10px;
+  font-size: 0.8125rem;
+}
+
+.apple-journal-art-pane dl > div {
+  display: grid;
+  grid-template-columns: 5em 1fr;
+}
+
+.apple-journal-art-pane blockquote {
+  margin-block-start: 8px;
+  padding: 5px 8px;
+  border-inline-start: 2px solid var(--v2-badge-warm-accent);
+  background: var(--v2-paper-sunk);
+}
+
+.apple-journal-art figcaption {
+  margin-block-start: 10px;
+}
+
+@media (max-width: 650px) {
+  .apple-journal-art-panels,
+  .apple-journal-art-result {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .apple-journal-art-result .apple-journal-art-rail {
+    display: none;
+  }
+}

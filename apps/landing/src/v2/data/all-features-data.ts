@@ -448,6 +448,7 @@ export const ALL_FEATURES: readonly AllFeatureItem[] = [
   },
 
   // I
+  importGuides.IMPORT_FROM_APPLE_JOURNAL_GUIDE,
   importGuides.IMPORT_FROM_APPLE_NOTES_GUIDE,
   importGuides.IMPORT_FROM_BEAR_GUIDE,
   IMPORT_FROM_EVERNOTE_GUIDE,

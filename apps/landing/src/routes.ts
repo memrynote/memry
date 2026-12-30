@@ -12,6 +12,7 @@ import { iphoneActionButtonGuideRoute } from '@/lib/iphone-action-button-guide-r
 import { journalGuideRoutes } from '@/lib/journal-guide-routes'
 import { keyboardShortcutsGuideRoute } from '@/lib/keyboard-shortcuts-guide-route'
 import { lazyPage, type PageComponent } from '@/lib/lazy-page'
+import { tickTickImportRoute } from '@/lib/ticktick-import-route'
 import { voiceMemoGuideRoutes } from '@/lib/voice-memo-guide-routes'
 import { lensDocumentGuideRoute } from '@/lib/lens-document-guide-route'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
@@ -496,6 +497,13 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
   },
   ...journalGuideRoutes,
   {
+    path: '/features/import-from-apple-journal',
+    Component: lazyPage(
+      () => import('@/pages/ImportFromAppleJournal'),
+      'ImportFromAppleJournalPage'
+    )
+  },
+  {
     path: '/features/tasks',
     Component: lazyPage(() => import('@/pages/Tasks'), 'TasksFeaturePage')
   },
@@ -570,13 +578,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/group-and-sort-tasks',
     Component: lazyPage(() => import('@/pages/GroupAndSortTasks'), 'GroupAndSortTasksPage')
   },
-  {
-    path: '/features/import-tasks-from-ticktick',
-    Component: lazyPage(
-      () => import('@/pages/ImportTasksFromTickTick'),
-      'ImportTasksFromTickTickPage'
-    )
-  },
+  tickTickImportRoute,
   {
     path: '/features/set-up-a-recurring-task',
     Component: lazyPage(() => import('@/pages/SetUpARecurringTask'), 'SetUpARecurringTaskPage')

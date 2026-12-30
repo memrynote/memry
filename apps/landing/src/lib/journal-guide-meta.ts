@@ -11,6 +11,12 @@ export const journalGuideMeta = {
       'Set a weekday template for new journal entries in memrynote, use a shared default on other days, and keep existing entries unchanged.',
     path: '/features/choose-journal-templates-by-weekday'
   },
+  importFromAppleJournal: {
+    title: 'Import from Apple Journal — memrynote desktop guide',
+    description:
+      'Select entry files from an Apple Journal HTML export and find their text in dated MemryNote notes on desktop.',
+    path: '/features/import-from-apple-journal'
+  },
   moveABlockToAnotherJournalDay: {
     title: 'Move a block to another journal day — memrynote desktop guide',
     description:
