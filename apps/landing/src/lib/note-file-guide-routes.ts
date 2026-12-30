@@ -1,5 +1,10 @@
 import { lazyPage } from './lazy-page'
 
+export const csvImportRoute = {
+  path: '/features/turn-csv-rows-into-notes',
+  Component: lazyPage(() => import('@/pages/TurnCsvRowsIntoNotes'), 'TurnCsvRowsIntoNotesPage')
+}
+
 export const noteFileGuideRoutes = [
   {
     path: '/features/restore-an-earlier-version-of-a-note',

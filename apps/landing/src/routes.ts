@@ -16,7 +16,7 @@ import { tickTickImportRoute } from '@/lib/ticktick-import-route'
 import { voiceMemoGuideRoutes } from '@/lib/voice-memo-guide-routes'
 import { lensDocumentGuideRoute } from '@/lib/lens-document-guide-route'
 import { noteReminderGuideRoute } from '@/lib/note-reminder-guide-route'
-import { noteFileGuideRoutes } from '@/lib/note-file-guide-routes'
+import { csvImportRoute, noteFileGuideRoutes } from '@/lib/note-file-guide-routes'
 import { recoverAccessGuideRoute } from '@/lib/recover-access-guide-route'
 import { recoveryPhraseGuideRoute } from '@/lib/recovery-phrase-guide-route'
 import { noteSyncGuideRoute } from '@/lib/note-sync-guide-route'
@@ -143,6 +143,7 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     path: '/features/import-from-bear',
     Component: lazyPage(() => import('@/pages/ImportFromBear'), 'ImportFromBearPage')
   },
+  csvImportRoute,
   {
     path: '/features/create-a-note',
     Component: lazyPage(() => import('@/pages/CreateNote'), 'CreateNotePage')
