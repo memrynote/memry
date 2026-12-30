@@ -14,6 +14,9 @@ impl AuthSession {
     /// refresh. Telemetry and diagnostics use this so optional attribution never rotates refresh
     /// tokens during shutdown or stalls behind an offline refresh flight.
     pub fn cached_valid_access_token(&self) -> Result<Option<String>, AuthError> {
+        if self.private_scope.is_some() {
+            return Ok(None);
+        }
         let Some(token) = self.tokens.access_token_sync()? else {
             return Ok(None);
         };
@@ -29,6 +32,9 @@ impl AuthSession {
     /// The stored access token, refreshed first when it has expired; `None`
     /// with no session. Rust-only: a token never crosses the FFI.
     pub async fn valid_access_token(&self) -> Result<Option<String>, AuthError> {
+        if self.private_scope.is_some() {
+            return Ok(None);
+        }
         let Some(token) = self.tokens.access_token_sync()? else {
             return Ok(None);
         };

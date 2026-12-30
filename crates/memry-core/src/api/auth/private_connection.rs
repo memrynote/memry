@@ -349,3 +349,161 @@ impl Drop for PrivateSyncConnection {
         }
     }
 }
+
+#[cfg(test)]
+mod owner_session {
+    use std::collections::HashMap;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::api::auth::{AuthState, EncryptionKeyState, OwnerError, PrivateOwnerSession};
+    use crate::api::errors::TransportError;
+    use crate::protocol::auth::DevicePlatform;
+    use crate::seams::transport::{
+        HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest,
+    };
+
+    #[derive(Default)]
+    struct Store(Mutex<HashMap<String, Vec<u8>>>);
+
+    impl PrivateSessionStore for Store {
+        fn read(&self, entry: String) -> Result<Option<Vec<u8>>, SecureStoreError> {
+            Ok(self.0.lock().unwrap().get(&entry).cloned())
+        }
+        fn write(&self, entry: String, value: Vec<u8>) -> Result<(), SecureStoreError> {
+            self.0.lock().unwrap().insert(entry, value);
+            Ok(())
+        }
+        fn remove(&self, entry: String) -> Result<(), SecureStoreError> {
+            self.0.lock().unwrap().remove(&entry);
+            Ok(())
+        }
+    }
+
+    struct Server {
+        fixture: Value,
+        exchanges: AtomicUsize,
+        calls: AtomicUsize,
+    }
+
+    #[async_trait::async_trait]
+    impl Transport for Server {
+        async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+            self.calls.fetch_add(1, Ordering::Relaxed);
+            let private = &self.fixture["private"];
+            let origin = private["server"]["origin"].as_str().unwrap();
+            let body = match request.url.strip_prefix(origin).unwrap() {
+                "/auth/instance" => private["server"].clone(),
+                "/auth/operator" => {
+                    if self.exchanges.fetch_add(1, Ordering::Relaxed) == 0 {
+                        return Err(TransportError::Offline);
+                    }
+                    private["returning"].clone()
+                }
+                "/auth/recovery-info" => {
+                    assert!(request.headers.contains_key("authorization"));
+                    json!({"kdfSalt": "AAAAAAAAAAAAAAAAAAAAAA==", "keyVerifier": "unavailable"})
+                }
+                _ => panic!("unexpected request to private server"),
+            };
+            Ok(HttpResponse {
+                status: 200,
+                headers: HashMap::new(),
+                body: serde_json::to_vec(&body).unwrap(),
+            })
+        }
+
+        fn open_socket(
+            &self,
+            _: SocketRequest,
+            _: Arc<dyn SocketListener>,
+        ) -> Result<Arc<dyn SocketHandle>, TransportError> {
+            unreachable!()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_lost_claim_is_not_replayed_and_a_returning_owner_must_unlock() {
+        let server = Arc::new(Server {
+            fixture: serde_json::from_str(include_str!(
+                "../../../../../packages/contracts/test-vectors/self-hosted.json"
+            ))
+            .unwrap(),
+            exchanges: AtomicUsize::new(0),
+            calls: AtomicUsize::new(0),
+        });
+        let private = &server.fixture["private"];
+        let connection = PrivateSyncConnection::new(
+            server.clone(),
+            Arc::new(Store::default()),
+            "desktop".into(),
+            DeviceDescriptor {
+                name: "Synthetic".into(),
+                platform: DevicePlatform::Macos,
+                form_factor: None,
+                os_version: None,
+                app_version: "1.1.0".into(),
+                vault_id: None,
+            },
+        )
+        .unwrap();
+        let proposal = connection
+            .propose(private["connection"].as_str().unwrap().into())
+            .unwrap();
+        let probe = connection.probe(proposal).await.unwrap();
+        let session = connection
+            .confirm(
+                probe,
+                private["server"]["instanceId"].as_str().unwrap().into(),
+            )
+            .await
+            .unwrap();
+        let owner = PrivateOwnerSession::new(session.clone()).unwrap();
+        let scanner = owner.device_link().unwrap();
+        let before = server.calls.load(Ordering::Relaxed);
+        assert!(
+            scanner
+                .scan(private["invitation"].as_str().unwrap().into())
+                .await
+                .is_err()
+        );
+        assert!(
+            session
+                .submit_app_store_transaction("cloud-only".into())
+                .await
+                .is_err()
+        );
+        assert!(
+            session
+                .request_email_code("cloud-only".into())
+                .await
+                .is_err()
+        );
+        assert_eq!(server.calls.load(Ordering::Relaxed), before);
+        assert!(matches!(
+            owner.sign_in("a".repeat(64)).await,
+            Err(OwnerError::Auth {
+                source: AuthError::Api {
+                    source: ApiError::Transport { .. }
+                }
+            })
+        ));
+        assert_eq!(server.exchanges.load(Ordering::Relaxed), 1);
+        assert_eq!(session.state(), AuthState::SignedOut);
+        assert_eq!(
+            owner.sign_in("b".repeat(64)).await.unwrap(),
+            EncryptionKeyState::Configured
+        );
+        assert!(matches!(
+            session.register_device().await,
+            Err(AuthError::Api {
+                source: ApiError::NoMasterKey
+            })
+        ));
+        assert_eq!(session.state(), AuthState::SetupPending);
+        session.abandon_setup().unwrap();
+        assert_eq!(session.state(), AuthState::SignedOut);
+    }
+}

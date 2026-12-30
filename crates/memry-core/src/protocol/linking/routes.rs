@@ -1,20 +1,4 @@
-//! The two routes of §3.1 that belong to the **new device**, and nothing else.
-//!
-//! | Route                          | Auth     | Whose            |
-//! | ------------------------------ | -------- | ---------------- |
-//! | `POST /auth/linking/scan`      | **none** | the new device   |
-//! | `POST /auth/linking/complete`  | **none** | the new device   |
-//!
-//! `initiate`, `GET /session/:sessionId` and `approve` are the already-unlocked
-//! device's, are access-token authenticated, and are deliberately absent: a
-//! phone that could call `approve` would be approving its own link.
-//!
-//! **Both of these are unauthenticated on purpose** (§3.1): the new device has
-//! no session yet, and the `linkingSecret` carried in the QR is what authorises
-//! them. They therefore use [`Auth::None`] and never the session path, which
-//! matters beyond tidiness — an `Auth::Session` request with no token triggers
-//! the 401 refresh-and-replay ladder, so a linking call that went through it
-//! would spend a refresh on every poll of a device that has nothing to refresh.
+//! The scanner uses a setup grant on both private routes. Cloud completion stays anonymous.
 
 use serde::Serialize;
 use serde_json::Value as Json;
@@ -119,10 +103,13 @@ pub async fn scan(
     http: &HttpClient,
     auth: Auth,
     request: &ScanRequest,
+    private: bool,
 ) -> Result<(), LinkingError> {
-    let _: Json = http
-        .send_json(ApiRequest::post(SCAN_PATH).json(request).auth(auth))
-        .await?;
+    let mut request = ApiRequest::post(SCAN_PATH).json(request).auth(auth);
+    if private {
+        request = request.retry(RetryPolicy::never());
+    }
+    let _: Json = http.send_json(request).await?;
     Ok(())
 }
 
@@ -142,10 +129,11 @@ pub async fn scan(
 pub async fn complete(
     http: &HttpClient,
     session_id: &str,
+    auth: Auth,
 ) -> Result<CompleteOutcome, LinkingError> {
     let request = ApiRequest::post(COMPLETE_PATH)
         .json(&CompleteRequest { session_id })
-        .auth(Auth::None)
+        .auth(auth)
         .retry(RetryPolicy::never());
 
     let body: Json = match http.send_json(request).await {

@@ -21,14 +21,14 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 
-use crate::api::errors::{ApiError, AuthError, SecureStoreError};
+use crate::api::errors::{ApiError, AuthError};
 use crate::api::sync::NotFoundMemory;
 use crate::protocol::auth::{
     AuthRoutes, DeviceFormFactor, DevicePlatform, DeviceRegisterRequest, RenewSetupTokenRequest,
     TokenClaims, TokenManager, random_nonce, sign_device_challenge,
 };
 use crate::protocol::http::{ClientIdentity, HttpClient};
-use crate::seams::secure_store::{SecureStore, SecureStoreKey};
+use crate::seams::secure_store::SecureStore;
 use crate::seams::transport::Transport;
 
 #[cfg(feature = "e2e")]
@@ -57,6 +57,7 @@ pub use oauth::{AuthProvider, ProviderSignInOutcome, WebSignInOutcome};
 pub use private_connection::{
     ConnectionError, ConnectionProposal, DisconnectOutcome, PrivateSyncConnection, ProbedServer,
 };
+pub use recovery::{OwnerAccess, OwnerError, OwnerKeyState, PrivateOwnerSession};
 pub use server_identity::ServerIdentity;
 
 /// What `POST /auth/devices` needs that only the shell knows.
@@ -85,6 +86,7 @@ struct PendingSignIn {
     session_nonce: Option<String>,
     /// The browser callback a web provider attempt waits for; spent on use.
     web_callback: Option<oauth::ExpectedCallback>,
+    owner: Option<recovery::Enrollment>,
 }
 
 /// The session. One per account on the device.
@@ -148,20 +150,6 @@ impl AuthSession {
     /// [`Self::mark_revoked`] (iOS) clears first. Not part of the FFI surface.
     pub fn note_device_revoked(&self) -> Result<AuthState, AuthError> {
         self.apply(AuthEvent::DeviceRevoked, "revoke this device")
-    }
-
-    /// The master key this device unlocked with, or `None` when nothing has
-    /// unlocked it.
-    ///
-    /// **Not part of the FFI surface, and it never will be.** `core-api.md`'s
-    /// rule is that no exported object exposes a key; the sync tier needs the
-    /// key to derive a vault key, and it gets it here, inside the core, from
-    /// the store this session was built over. A `SecureStoreError::Locked` is
-    /// returned unchanged rather than folded into `None`, for the same reason
-    /// [`AuthSession::signing_secret_key`] does it: "locked" and "absent" have
-    /// different remedies and only one of them is the user's.
-    pub(crate) fn master_key(&self) -> Result<Option<Vec<u8>>, SecureStoreError> {
-        self.store.get(SecureStoreKey::MasterKey)
     }
 
     fn state_now(&self) -> AuthState {
@@ -411,6 +399,7 @@ impl AuthSession {
     /// nonce is minted here from the CSPRNG and never taken from a server
     /// (§2.3.2).
     pub async fn register_device(&self) -> Result<AuthState, AuthError> {
+        let _operation = self.private_enrollment_guard()?;
         if self.state_now() != AuthState::SetupPending {
             return Err(AuthError::InvalidState {
                 action: "register a device".to_string(),
@@ -421,6 +410,9 @@ impl AuthSession {
             return Err(AuthError::NoSetupToken);
         };
         let claims = TokenClaims::parse(&setup_token)?;
+        if self.private_scope.is_some() {
+            self.check_private_registration(&claims.sub).await?;
+        }
         let jti = claims.require_jti()?.to_string();
         let (auth_public_key, challenge_nonce, challenge_signature) =
             self.signed_challenge(&jti)?;
@@ -439,10 +431,19 @@ impl AuthSession {
             challenge_signature,
             challenge_nonce,
             session_nonce,
-            vault_id: self.device.vault_id.clone(),
+            vault_id: if self.private_scope.is_some() {
+                None
+            } else {
+                self.device.vault_id.clone()
+            },
         };
 
-        match AuthRoutes::register_device(&self.http, &setup_token, &request).await {
+        let response = if self.private_scope.is_some() {
+            self.private_register(setup_token, &request).await
+        } else {
+            AuthRoutes::register_device(&self.http, &setup_token, &request).await
+        };
+        match response {
             Ok(response) => {
                 let (Some(access), Some(refresh)) = (response.access_token, response.refresh_token)
                 else {
@@ -453,6 +454,9 @@ impl AuthSession {
                         },
                     });
                 };
+                if self.private_scope.is_some() {
+                    recovery::check_pair(&claims.sub, &access, &refresh)?;
+                }
                 self.tokens.store_session(&access, &refresh)?;
                 self.apply(AuthEvent::DeviceRegistered, "register a device")
             }
@@ -476,6 +480,7 @@ impl AuthSession {
     /// key; the renewed token carries a **new** `jti`, so registration re-reads
     /// it rather than reusing the one it signed here.
     pub async fn renew_setup_token(&self) -> Result<AuthState, AuthError> {
+        let _operation = self.private_enrollment_guard()?;
         if self.state_now() != AuthState::SetupExpired {
             return Err(AuthError::InvalidState {
                 action: "renew a setup token".to_string(),
@@ -495,14 +500,21 @@ impl AuthSession {
             challenge_nonce,
             challenge_signature,
         };
-        match AuthRoutes::renew_setup_token(&self.http, &request).await {
+        let answer = if self.private_scope.is_some() {
+            self.private_renew(&request).await
+        } else {
+            AuthRoutes::renew_setup_token(&self.http, &request)
+                .await
+                .map_err(AuthError::from)
+        };
+        match answer {
             Ok(response) => {
                 self.tokens.store_setup_token(&response.setup_token)?;
                 self.apply(AuthEvent::SetupTokenRenewed, "renew a setup token")
             }
             Err(error) => {
                 self.apply(AuthEvent::SetupNotRenewable, "abandon a setup token")?;
-                Err(error.into())
+                Err(error)
             }
         }
     }

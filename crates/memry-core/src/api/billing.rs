@@ -39,24 +39,24 @@ impl AuthSession {
         &self,
         signed_transaction_info: String,
     ) -> Result<BillingStatus, ApiError> {
-        billing::submit_app_store_transaction(&self.http(), &signed_transaction_info).await
+        billing::submit_app_store_transaction(self.cloud_http()?, &signed_transaction_info).await
     }
 
     /// A short-lived token for the web checkout (`POST /auth/checkout-token`).
     pub async fn checkout_token(&self) -> Result<CheckoutToken, ApiError> {
-        billing::checkout_token(&self.http()).await
+        billing::checkout_token(self.cloud_http()?).await
     }
 
     /// The web billing portal's URL. `ApiError::BillingPortalUnavailable` when
     /// the account has no web billing customer.
     pub async fn billing_portal_url(&self) -> Result<String, ApiError> {
-        billing::billing_portal_url(&self.http()).await
+        billing::billing_portal_url(self.cloud_http()?).await
     }
 
     /// Re-reads the entitlement (`POST /auth/billing/reconcile`), for after a
     /// purchase or a return from the web checkout.
     pub async fn refresh_billing(&self) -> Result<BillingStatus, ApiError> {
-        billing::refresh_billing(&self.http()).await
+        billing::refresh_billing(self.cloud_http()?).await
     }
 }
 
@@ -66,7 +66,7 @@ impl AuthSession {
 impl AuthSession {
     /// `GET /auth/billing`.
     pub async fn billing_snapshot(&self) -> Result<BillingSnapshot, ApiError> {
-        billing::billing_snapshot(&self.http()).await
+        billing::billing_snapshot(self.cloud_http()?).await
     }
 
     /// `POST /auth/billing/reconcile`, naming the web checkout's transaction
@@ -75,7 +75,7 @@ impl AuthSession {
         &self,
         transaction_id: Option<String>,
     ) -> Result<BillingSnapshot, ApiError> {
-        billing::reconcile(&self.http(), transaction_id.as_deref()).await
+        billing::reconcile(self.cloud_http()?, transaction_id.as_deref()).await
     }
 
     /// What switching the subscription to `target` would charge.
@@ -83,11 +83,11 @@ impl AuthSession {
         &self,
         target: PlanChangeTarget,
     ) -> Result<PlanChangePreview, ApiError> {
-        billing::preview_plan_change(&self.http(), target).await
+        billing::preview_plan_change(self.cloud_http()?, target).await
     }
 
     /// Switches the subscription to `target`; answers with the new status.
     pub async fn change_plan(&self, target: PlanChangeTarget) -> Result<BillingSnapshot, ApiError> {
-        billing::change_plan(&self.http(), target).await
+        billing::change_plan(self.cloud_http()?, target).await
     }
 }

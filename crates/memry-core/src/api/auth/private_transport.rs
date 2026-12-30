@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use crate::api::errors::TransportError;
+use crate::api::linking_approver::PRIVATE_APPROVAL;
 use crate::protocol::http::AUTHORIZATION_HEADER;
 use crate::seams::transport::{
     HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
@@ -93,12 +94,40 @@ impl PrivateTransport {
             .url
             .strip_prefix(origin)
             .and_then(|rest| rest.strip_prefix('/'));
-        // Enrollment, linking, vault writes and sockets are not enabled here.
-        // In particular none of the Cloud provider/billing routes are private routes.
+        let authenticated = request.headers.contains_key(AUTHORIZATION_HEADER);
         let allowed = match (request.method.as_str(), path) {
-            ("POST", Some("auth/refresh")) => true,
-            ("GET", Some("auth/access" | "sync/status")) => {
-                request.headers.contains_key(AUTHORIZATION_HEADER)
+            ("POST", Some("auth/operator" | "auth/refresh" | "auth/setup-token/renew")) => {
+                !authenticated
+            }
+            (
+                "POST",
+                Some(
+                    "auth/devices"
+                    | "auth/setup"
+                    | "auth/linking/initiate"
+                    | "auth/linking/approve"
+                    | "auth/linking/scan"
+                    | "auth/linking/complete",
+                ),
+            )
+            | (
+                "GET",
+                Some(
+                    "auth/access" | "auth/recovery-info" | "auth/key-verifier" | "auth/devices"
+                    | "devices" | "sync/vaults" | "sync/storage" | "sync/status",
+                ),
+            ) => authenticated,
+            ("GET", Some(path)) => {
+                authenticated
+                    && path
+                        .strip_prefix("auth/linking/session/")
+                        .is_some_and(super::server_identity::uuid_v4)
+            }
+            ("DELETE" | "PATCH", Some(path)) => {
+                authenticated
+                    && path
+                        .strip_prefix("devices/")
+                        .is_some_and(|id| crate::protocol::account_admin::segment(id).is_ok())
             }
             _ => false,
         };
@@ -113,6 +142,13 @@ impl PrivateTransport {
         self.scope
             .check_current()
             .map_err(|_| TransportError::Cancelled)?;
+        if path == Some("auth/linking/approve")
+            && !PRIVATE_APPROVAL
+                .try_with(|key| key.upgrade().is_some())
+                .unwrap_or(false)
+        {
+            return Err(TransportError::Cancelled);
+        }
         let mut response = self.transport.send(request).await.map_err(redact)?;
         self.scope
             .check_current()
@@ -128,7 +164,18 @@ impl PrivateTransport {
             let retained = code.as_deref().filter(|code| {
                 matches!(
                     *code,
-                    "AUTH_TOKEN_EXPIRED"
+                    "AUTH_CREDENTIAL_INVALID"
+                        | "AUTH_CREDENTIAL_EXPIRED"
+                        | "AUTH_CREDENTIAL_USED"
+                        | "AUTH_DEVICE_LIMIT_REACHED"
+                        | "VALIDATION_ERROR"
+                        | "LINKING_INVALID_TRANSITION"
+                        | "LINKING_SESSION_EXPIRED"
+                        | "LINKING_ACCOUNT_MISMATCH"
+                        | "LINKING_CONCURRENT_ATTEMPT"
+                        | "PLATFORM_WRITES_DISABLED"
+                        | "CLIENT_UPGRADE_REQUIRED"
+                        | "AUTH_TOKEN_EXPIRED"
                         | "AUTH_INVALID_TOKEN"
                         | "AUTH_DEVICE_REVOKED"
                         | "INSTANCE_MISMATCH"
