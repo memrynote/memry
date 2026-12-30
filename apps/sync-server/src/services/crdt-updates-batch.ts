@@ -1,6 +1,7 @@
 import { reserveCursors } from './cursor'
 import { markPackKindDirty } from './pack-dirty'
-import { adjustStorageUsed, reserveStorage } from './quota'
+import { adjustStorageUsed, checkQuota, reserveStorage } from './quota'
+import { isStandalone } from '../standalone/access'
 import type { ClientIdentity } from '../lib/client-identity'
 import { createLogger } from '../lib/logger'
 import { D1_MAX_BIND_PARAMS, NOTE_MAX_SEQUENCE_SQL, refundReservation } from './crdt-shared'
@@ -49,8 +50,7 @@ const sha256Hex = async (update: ArrayBuffer): Promise<string> =>
  *
  * - Per-note `#2296` hash dedup in one `db.batch()`, chunked under D1's bind ceiling;
  * - Pure-retry short-circuit per note and whole batch (zero storage/cursor/DO work);
- * - Single atomic `reserveStorage` for the summed net new bytes, with full refund
- *   on write error and exact post-commit reconciliation on concurrent races;
+ * - Workers reserve and reconcile net new bytes. Standalone charges in the write batch;
  * - Single transactional `db.batch()` combining `reserveCursors`, scalar-MAX
  *   monotonic `sequence_num` assignment (`INSERT OR IGNORE` + `SELECT`), and
  *   `markPackKindDirty(..., 'crdt_update', now)`.
@@ -170,9 +170,12 @@ export const storeUpdatesBatch = async (
     )
   }
 
-  // Phase 2: single atomic storage reservation for all new bytes in the batch.
+  // The standalone sync queue holds the owner's budget through commit. A separate
+  // reservation would survive a crash even if SQLite rolls the updates back.
+  const standalone = isStandalone(db)
   if (reservedBytes > 0) {
-    await reserveStorage(db, userId, reservedBytes)
+    if (standalone) await checkQuota(db, userId, reservedBytes)
+    else await reserveStorage(db, userId, reservedBytes)
   }
 
   // Phase 3: single transactional db.batch() with cursor reservation, scalar-MAX
@@ -234,12 +237,28 @@ export const storeUpdatesBatch = async (
     }
   }
 
+  const batch = cursors.batch([
+    ...statements,
+    markPackKindDirty(db, { userId, vaultId }, 'crdt_update', now)
+  ])
+  if (standalone) {
+    batch.push(
+      db
+        .prepare(
+          `UPDATE users SET storage_used = storage_used + (
+             SELECT COALESCE(SUM(length(update_data)), 0) FROM crdt_updates
+             WHERE user_id = ? AND vault_id = ? AND server_cursor >= ${cursors.cursorSql}
+           ), updated_at = ? WHERE id = ?`
+        )
+        .bind(userId, vaultId, ...cursors.cursorBinds(0), now, userId)
+    )
+  }
+
   let results: D1Result[]
   try {
-    results = await db.batch(
-      cursors.batch([...statements, markPackKindDirty(db, { userId, vaultId }, 'crdt_update', now)])
-    )
+    results = await db.batch(batch)
   } catch (error) {
+    if (standalone) throw error
     await refundReservation(db, userId, reservedBytes, {
       operation: 'storeUpdatesBatch',
       vaultId,
@@ -271,14 +290,14 @@ export const storeUpdatesBatch = async (
         : { noteId: note.noteId, accepted: true, sequences, cursor: noteCursor }
   }
 
-  // Reconcile storage if a concurrent push or prune raced Phase 1 and Phase 3.
-  if (storedBytes < reservedBytes) {
+  // Only Workers have a reservation to reconcile after a concurrent push or prune.
+  if (!standalone && storedBytes < reservedBytes) {
     await refundReservation(db, userId, reservedBytes - storedBytes, {
       operation: 'storeUpdatesBatch',
       vaultId,
       noteCount: toWrite.length
     })
-  } else if (storedBytes > reservedBytes) {
+  } else if (!standalone && storedBytes > reservedBytes) {
     try {
       await adjustStorageUsed(db, userId, storedBytes - reservedBytes)
     } catch (chargeError) {
