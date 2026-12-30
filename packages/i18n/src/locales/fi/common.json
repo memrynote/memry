@@ -1298,7 +1298,8 @@
     "body": "Kehitetty avoimesti. Tähti auttaa muita löytämään sen.",
     "star": "Anna tähti",
     "later": "Ei nyt",
-    "thanks": "Kiitos. Se merkitsee paljon."
+    "already": "Annoin tähden",
+    "never": "Älä kysy uudelleen"
   },
   "sidebar": {
     "railLabel": "Osiot",

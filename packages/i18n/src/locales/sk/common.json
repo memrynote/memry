@@ -1298,7 +1298,8 @@
     "body": "Vyvíja sa otvorene. Vďaka hviezdičke ho nájdu aj ďalší.",
     "star": "Dať hviezdičku",
     "later": "Teraz nie",
-    "thanks": "Ďakujeme. Veľmi si to vážime."
+    "already": "Hviezdička pridaná",
+    "never": "Viac sa nepýtať"
   },
   "sidebar": {
     "railLabel": "Sekcie",

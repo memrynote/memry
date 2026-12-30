@@ -1298,7 +1298,8 @@
     "body": "Dezvoltat public. O stea îi ajută pe alții să-l descopere.",
     "star": "Marchează cu stea",
     "later": "Nu acum",
-    "thanks": "Vă mulțumim. Contează mult pentru noi."
+    "already": "Am dat o stea",
+    "never": "Nu mai întreba"
   },
   "sidebar": {
     "railLabel": "Secțiuni",

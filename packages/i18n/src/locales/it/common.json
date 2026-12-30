@@ -1298,7 +1298,8 @@
     "body": "Sviluppato in modo trasparente. Una stella aiuta altre persone a scoprirlo.",
     "star": "Metti una stella",
     "later": "Non ora",
-    "thanks": "Grazie. Significa molto per noi."
+    "already": "Ho dato una stella",
+    "never": "Non chiedere più"
   },
   "sidebar": {
     "railLabel": "Sezioni",

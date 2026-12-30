@@ -1298,7 +1298,8 @@
     "body": "Rozwijany publicznie. Gwiazdka pomaga innym go znaleźć.",
     "star": "Daj gwiazdkę",
     "later": "Nie teraz",
-    "thanks": "Dziękujemy. To dla nas wiele znaczy."
+    "already": "Gwiazdka dodana",
+    "never": "Nie pytaj ponownie"
   },
   "sidebar": {
     "railLabel": "Sekcje",

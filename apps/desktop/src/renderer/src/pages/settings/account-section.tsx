@@ -1,3 +1,4 @@
+import { followStarLink } from '@/components/onboarding/star-campaign'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import {
@@ -76,6 +77,7 @@ function AccountCommunityFooter() {
       </span>
       <a
         href={MEMRY_REPOSITORY_URL}
+        onClick={() => followStarLink('settings')}
         target="_blank"
         rel="noopener noreferrer"
         className="font-medium text-[var(--tint)] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"

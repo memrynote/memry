@@ -15,6 +15,7 @@ export const TelemetryEventNameSchema = z.enum([
   'app_log_recorded',
   'onboarding_started',
   'onboarding_completed',
+  'github_star',
   'vault_created',
   'vault_opened',
   'page_viewed',

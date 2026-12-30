@@ -1,110 +1,87 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { act } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { trackTelemetry } from '@/lib/telemetry'
 import { GithubStarCard } from './github-star-card'
-import { STAR_PROMPT_EVENT, STAR_PROMPT_KEY } from './star-prompt'
+import { STAR_PROMPT_KEY } from './star-prompt'
+import { IMPORT_SUCCESS } from './star-campaign'
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({ t: (key: string) => key.split('.').at(-1) ?? key })
 }))
+vi.mock('@/lib/telemetry', () => ({ trackTelemetry: vi.fn() }))
+vi.mock('@/services/notes-service', () => ({ onNoteCreated: () => () => {} }))
+vi.mock('@/services/sync-service', () => ({ onSyncedRecords: () => () => {} }))
 
-/** Mirrors what the tour does when it ends: write the flag, then announce it. */
-const armPrompt = (): void => {
-  localStorage.setItem(STAR_PROMPT_KEY, 'pending')
+function imported() {
   act(() => {
-    window.dispatchEvent(new Event(STAR_PROMPT_EVENT))
+    window.dispatchEvent(new Event(IMPORT_SUCCESS))
   })
 }
-
+function advance(days: number) {
+  vi.setSystemTime(Date.now() + days * 86400000)
+  fireEvent.focus(window)
+}
 describe('GithubStarCard', () => {
   beforeEach(() => {
-    localStorage.clear()
-  })
-
-  it('stays hidden while the prompt has never been armed', () => {
-    render(<GithubStarCard />)
-    expect(screen.queryByText('title')).not.toBeInTheDocument()
-  })
-
-  it('shows when mounted with a pending prompt', () => {
-    localStorage.setItem(STAR_PROMPT_KEY, 'pending')
-    render(<GithubStarCard />)
-    expect(screen.getByText('title')).toBeInTheDocument()
-    expect(screen.getByText('body')).toBeInTheDocument()
-  })
-
-  it('shows when the tour arms the prompt while already mounted', () => {
-    render(<GithubStarCard />)
-    expect(screen.queryByText('title')).not.toBeInTheDocument()
-
-    armPrompt()
-    expect(screen.getByText('title')).toBeInTheDocument()
-  })
-
-  it('links to the repository in a new tab, without opener access', () => {
-    localStorage.setItem(STAR_PROMPT_KEY, 'pending')
-    render(<GithubStarCard />)
-
-    const link = screen.getByRole('link', { name: /star/ })
-    expect(link).toHaveAttribute('href', 'https://github.com/memrynote/memry')
-    expect(link).toHaveAttribute('target', '_blank')
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
-  })
-
-  it('settles the prompt when the user goes to star', () => {
-    localStorage.setItem(STAR_PROMPT_KEY, 'pending')
-    render(<GithubStarCard />)
-
-    fireEvent.click(screen.getByRole('link', { name: /star/ }))
-
-    expect(localStorage.getItem(STAR_PROMPT_KEY)).toBe('done')
-    expect(screen.queryByText('title')).not.toBeInTheDocument()
-  })
-
-  it('thanks the user after starring, then collapses', () => {
     vi.useFakeTimers()
-    localStorage.setItem(STAR_PROMPT_KEY, 'pending')
-    render(<GithubStarCard />)
-
-    fireEvent.click(screen.getByRole('link', { name: /star/ }))
-    expect(screen.getByText('thanks')).toBeInTheDocument()
-
-    act(() => {
-      vi.advanceTimersByTime(3000)
-    })
-    expect(screen.queryByText('thanks')).not.toBeInTheDocument()
+    localStorage.clear()
+    vi.clearAllMocks()
+  })
+  afterEach(() => {
     vi.useRealTimers()
   })
 
-  it('settles the prompt on "Not now"', () => {
+  it('waits beyond onboarding, then separates an outbound visit from self-report', () => {
     localStorage.setItem(STAR_PROMPT_KEY, 'pending')
     render(<GithubStarCard />)
-
-    fireEvent.click(screen.getByRole('button', { name: 'later' }))
-
-    expect(localStorage.getItem(STAR_PROMPT_KEY)).toBe('done')
-    expect(screen.queryByText('title')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link')).toBeNull()
+    imported()
+    const link = screen.getByRole('link')
+    expect(link).toHaveAttribute('href', 'https://github.com/memrynote/memry')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    fireEvent.click(link)
+    expect(trackTelemetry).toHaveBeenCalledExactlyOnceWith('github_star', {
+      surface: 'app',
+      action: 'clicked',
+      source: 'desktop_import'
+    })
+    fireEvent.click(screen.getByText('already'))
+    expect(trackTelemetry).toHaveBeenLastCalledWith(
+      'github_star',
+      expect.objectContaining({ action: 'reported' })
+    )
+    advance(90)
+    expect(screen.queryByRole('link')).toBeNull()
   })
 
-  it('settles the prompt when the user dismisses it', () => {
-    localStorage.setItem(STAR_PROMPT_KEY, 'pending')
+  it('counts distinct days, snoozes for 7 then 30 days and stops offering later', () => {
     render(<GithubStarCard />)
-
-    fireEvent.click(screen.getByRole('button', { name: 'close' }))
-
-    expect(localStorage.getItem(STAR_PROMPT_KEY)).toBe('done')
-    expect(screen.queryByText('title')).not.toBeInTheDocument()
+    advance(0)
+    advance(1)
+    expect(screen.queryByRole('link')).toBeNull()
+    advance(1)
+    fireEvent.click(screen.getByText('later'))
+    advance(6)
+    imported()
+    expect(screen.queryByRole('link')).toBeNull()
+    advance(1)
+    fireEvent.click(screen.getByText('later'))
+    advance(29)
+    expect(screen.queryByRole('link')).toBeNull()
+    advance(1)
+    expect(screen.getByRole('link')).toBeVisible()
+    expect(screen.queryByText('later')).toBeNull()
+    fireEvent.click(screen.getByText('never'))
+    imported()
+    expect(screen.queryByRole('link')).toBeNull()
   })
 
-  it('never comes back once answered — not on mount, not on a stray event', () => {
+  it('respects a previous version dismissal', () => {
     localStorage.setItem(STAR_PROMPT_KEY, 'done')
     render(<GithubStarCard />)
-    expect(screen.queryByText('title')).not.toBeInTheDocument()
-
-    act(() => {
-      window.dispatchEvent(new Event(STAR_PROMPT_EVENT))
-    })
-    expect(screen.queryByText('title')).not.toBeInTheDocument()
+    imported()
+    advance(90)
+    expect(screen.queryByRole('link')).toBeNull()
   })
 })

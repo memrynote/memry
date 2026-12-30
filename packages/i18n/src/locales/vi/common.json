@@ -1298,7 +1298,8 @@
     "body": "Được phát triển công khai. Một lượt gắn sao giúp người khác tìm thấy ứng dụng.",
     "star": "Gắn sao",
     "later": "Để sau",
-    "thanks": "Cảm ơn bạn. Điều đó rất có ý nghĩa với chúng tôi."
+    "already": "Đã gắn sao",
+    "never": "Đừng hỏi lại"
   },
   "sidebar": {
     "railLabel": "Khu vực",

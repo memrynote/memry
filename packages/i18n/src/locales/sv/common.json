@@ -1298,7 +1298,8 @@
     "body": "Utvecklas öppet. En stjärna hjälper andra att hitta appen.",
     "star": "Stjärnmärk",
     "later": "Inte nu",
-    "thanks": "Tack. Det betyder mycket."
+    "already": "Jag har gett en stjärna",
+    "never": "Fråga inte igen"
   },
   "sidebar": {
     "railLabel": "Avsnitt",

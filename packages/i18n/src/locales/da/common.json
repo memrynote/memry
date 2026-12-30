@@ -1298,7 +1298,8 @@
     "body": "Udviklet i fuld åbenhed. En stjerne hjælper andre med at finde det.",
     "star": "Giv en stjerne",
     "later": "Ikke nu",
-    "thanks": "Tak. Det betyder meget."
+    "already": "Jeg har givet en stjerne",
+    "never": "Spørg ikke igen"
   },
   "sidebar": {
     "railLabel": "Sektioner",
