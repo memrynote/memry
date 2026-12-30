@@ -25,8 +25,8 @@ const sections = [
         </p>
         <ol>
           <li>
-            Open the destination vault. In <strong>Settings → Import</strong>, click{' '}
-            <strong>Import</strong> next to <strong>OneNote</strong>.
+            Open the destination vault. In <strong>Settings → Import</strong>, select{' '}
+            <strong>OneNote</strong> under <strong>Note apps</strong>.
           </li>
           <li>
             If you’re not already connected, click <strong>Sign in with Microsoft</strong> and
