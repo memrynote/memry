@@ -20,6 +20,7 @@ import { searchGuideMeta } from './search-guide-meta'
 import { encryptedSyncPageMeta } from './encrypted-sync-page-meta'
 import { workspaceGuideMeta } from './workspace-guide-meta'
 import { cliGuideMeta } from './cli-guide-meta'
+import { syncMeta } from './sync-meta'
 
 export const BASE_URL = 'https://memrynote.com'
 export const SITE_NAME = 'memrynote'
@@ -245,6 +246,7 @@ export const PAGE_META: Record<string, PageMeta> = {
     path: '/about'
   },
   ...securityPageMeta,
+  ...syncMeta,
   pricing: {
     title: 'Pricing — Free Local Vault, Encrypted Sync from $5/mo',
     description:
