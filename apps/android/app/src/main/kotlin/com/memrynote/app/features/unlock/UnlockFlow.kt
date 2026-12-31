@@ -4,6 +4,7 @@ import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.seams.QrScanner
 import com.memrynote.core.AuthSessionInterface
+import com.memrynote.core.AuthState
 import com.memrynote.core.DeviceLinkInterface
 import com.memrynote.core.SecureStore
 import java.time.Instant
@@ -201,6 +202,11 @@ class UnlockFlow internal constructor(
             val gate =
                 EncryptionGateCoordinator(
                     fetchBilling = { executor.await { session.billing() } },
+                    reconnectIfExpired = {
+                        val expired = executor.run { session.state() } is AuthState.SessionExpired
+                        if (expired) onSessionExpired()
+                        expired
+                    },
                     fetchKeyMaterial = { executor.await { session.keyMaterialIfConfigured() } },
                     secureStore = secureStore,
                     keyConfirmation = keyConfirmation,

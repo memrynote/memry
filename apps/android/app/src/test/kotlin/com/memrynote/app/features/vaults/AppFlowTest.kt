@@ -20,10 +20,12 @@ import com.memrynote.app.features.auth.SignInStore
 import com.memrynote.app.features.sync.VaultFilling
 import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
 import com.memrynote.app.features.unlock.EncryptionGateCoordinator
+import com.memrynote.app.features.unlock.FakeQrScanner
 import com.memrynote.app.features.unlock.UnlockFlow
 import com.memrynote.app.seams.StoragePaths
 import com.memrynote.app.testing.MainDispatcherRule
 import com.memrynote.core.AccountDevice
+import com.memrynote.core.ApiException
 import com.memrynote.core.AuthProvider
 import com.memrynote.core.AuthSessionInterface
 import com.memrynote.core.AuthState
@@ -149,7 +151,15 @@ class AppFlowTest {
 
         override suspend fun completeProviderSignIn(idToken: String): ProviderSignInOutcome = error("unused")
 
-        override suspend fun billing(): BillingStatus = freeBilling()
+        var expireOnBilling = false
+
+        override suspend fun billing(): BillingStatus {
+            if (expireOnBilling) {
+                currentState = AuthState.SessionExpired
+                throw ApiException.Unauthorized("AUTH_INVALID_TOKEN", "Session expired")
+            }
+            return freeBilling()
+        }
 
         override suspend fun completeAccountSetup(kdfSaltBase64: String, keyVerifier: String) = Unit
 
@@ -465,6 +475,35 @@ class AppFlowTest {
             assertNull(syncedStore.registryNotice.value)
             assertEquals(2, factory.registryRechecks)
         }
+
+    @Test
+    fun expiryDuringColdStartBillingReturnsToSignInWithoutACachedVault() = runTest(mainDispatcherRule.dispatcher) {
+        val fx = buildFixtures(initialAuth = AuthState.Registered)
+        val session = StubSession(AuthState.Registered).apply { expireOnBilling = true }
+        val unlock = UnlockFlow.create(
+            session = session,
+            deviceLink = null,
+            secureStore = MemorySecureStore(),
+            keyConfirmation = AccountKeyConfirmationStore(fx.prefs),
+            scanner = FakeQrScanner(),
+            executor = fx.executor,
+            mapping = fx.mapping,
+            parentScope = backgroundScope,
+            onSessionExpired = {
+                fx.authPhase.value = AuthPhase.Ready(
+                    makeSignIn(AuthState.SessionExpired, fx.executor, fx.mapping, fx.telemetry)
+                )
+            },
+            ioDispatcher = fx.dispatcher
+        )
+        unlock.gate.checkInitial()
+        val signIn = (fx.authPhase.value as AuthPhase.Ready).signIn
+        assertEquals(AuthState.SessionExpired, signIn.rootState.value)
+        signIn.email = "user@example.com"
+        signIn.execute(SignInAction.SEND_CODE)
+        assertTrue(signIn.state.value is AuthState.AwaitingOtp)
+        unlock.close()
+    }
 
     @Test
     fun retainsOpenedVaultDuringSessionExpiredAndReconnectCancelAndClearsOnSignOut() =
