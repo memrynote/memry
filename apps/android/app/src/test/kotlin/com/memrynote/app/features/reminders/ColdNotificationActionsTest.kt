@@ -14,9 +14,12 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -222,6 +225,53 @@ class ColdNotificationActionsTest {
             assertEquals(listOf("first" to until, "second" to until), store.snoozed)
             assertTrue(pending.readAll().isEmpty())
         } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun blockedReplayCannotPreventAnotherDismissalFromBeingSaved() = runTest {
+        val dir = Files.createTempDirectory("blocked-replay").toFile()
+        val pending = PendingNotificationActions(File(dir, "pending.json"), StandardTestDispatcher(testScheduler))
+        val entered = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        val calls = mutableListOf<String>()
+        val actions = ColdNotificationActions(
+            FakeCenter(),
+            FakeAccess(),
+            pending,
+            object : ColdVaultActionExecutor {
+                override suspend fun applyReminderAction(item: PendingNotificationAction) = ColdActionOutcome.DEFERRED
+            }
+        )
+        val store = object : ReminderActionStore by RecordingActionStore("vault", baseNow) {
+            override suspend fun isReminderActionable(reminderId: String) = true
+
+            override suspend fun dismissReminder(reminderId: String): Boolean {
+                calls.add(reminderId)
+                entered.complete(Unit)
+                resume.await()
+                return true
+            }
+        }
+        suspend fun dismiss(id: String) {
+            val tap = NotificationTap.Reminder(id, "task", id, "vault")
+            actions.handle(AndroidNotificationCenter.ACTION_DISMISS, tap, null) { null }
+        }
+        try {
+            dismiss("one")
+            val replay = launch { actions.drainPendingForVault("vault", store, null) }
+            entered.await()
+            withTimeoutOrNull(8_000) { dismiss("two") }
+            assertEquals(listOf("one"), calls)
+            resume.complete(Unit)
+            replay.join()
+            actions.drainPendingForVault("vault", store, null)
+            actions.drainPendingForVault("vault", store, null)
+            assertEquals(listOf("one", "two"), calls)
+            assertTrue(pending.readAll().isEmpty())
+        } finally {
+            resume.complete(Unit)
             dir.deleteRecursively()
         }
     }
