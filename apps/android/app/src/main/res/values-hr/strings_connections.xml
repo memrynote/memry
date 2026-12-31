@@ -1,0 +1,39 @@
+<resources>
+    <string name="connections_backlinks">Povratne poveznice</string>
+    <string name="connections_no_backlinks">Nema povratnih poveznica</string>
+    <string name="connections_empty">Ovdje još ne vode poveznice iz bilješki ni dana dnevnika.</string>
+    <string name="connections_journal_hint">Otvara dan u Dnevniku</string>
+    <string name="connections_order">Poredaj povratne poveznice</string>
+    <string name="connections_recent">Najnovije</string>
+    <string name="connections_oldest">Najstarije</string>
+    <string name="connections_linked_from">Povezano iz</string>
+    <string name="connections_review_action">Pregledaj</string>
+    <string name="connections_hide">Sakrij</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Poveznica</string>
+    <string name="connections_link_label">Poveži „%1$s”</string>
+    <string name="connections_changed">To se spominjanje promijenilo. Popis je sada ažuran.</string>
+    <string name="connections_tasks">Povezani zadaci</string>
+    <string name="connections_written">Zapisano u ovoj bilješci</string>
+    <string name="connections_mentions">Spominje ovu bilješku</string>
+    <string name="connections_written_due">Zapisano u ovoj bilješci · rok %1$s</string>
+    <string name="connections_mentions_due">Spominje ovu bilješku · rok %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">Otvori u Zadacima</string>
+    <string name="connections_review">Pregled</string>
+    <string name="connections_addition">Predloženo umetanje</string>
+    <string name="connections_deletion">Predloženo brisanje</string>
+    <string name="connections_substitution">Predložena zamjena</string>
+    <string name="connections_comment">Komentar</string>
+    <string name="connections_readwise_start">Readwise · sinkronizira se automatski</string>
+    <string name="connections_readwise_end">Kraj odjeljka Readwise</string>
+    <string name="connections_day_start">Readwise · današnja istaknuta mjesta</string>
+    <string name="connections_day_end">Kraj Readwisea</string>
+    <string name="connections_new_template">Nova iz predloška</string>
+    <string name="connections_new_title">Naslov nove bilješke</string>
+    <plurals name="connections_unlinked">
+        <item quantity="few">%1$d nepovezana spominjanja</item>
+        <item quantity="one">%1$d nepovezano spominjanje</item>
+        <item quantity="other">%1$d nepovezanih spominjanja</item>
+    </plurals>
+</resources>

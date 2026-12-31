@@ -140,6 +140,9 @@ internal val DefaultParagraphRenderer =
 
 @Suppress("LongMethod")
 fun registerDefaultBlockRenderers(renderers: BlockRenderers) {
+    renderers.register(kind = "paragraph", priority = 20, applies = { ReadwiseMarker.of(it) != null }) { row, _ ->
+        ReadwiseDivider(requireNotNull(ReadwiseMarker.of(row.block)))
+    }
     renderers.register(kind = "heading") { row, ctx ->
         val role = Tokens.Typography.bodyHeading(row.block.headingLevel)
         val style = rowTextStyle(row.block, role.style, ctx.inheritsInk)

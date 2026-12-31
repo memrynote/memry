@@ -1,0 +1,39 @@
+<resources>
+    <string name="connections_backlinks">Linkuri inverse</string>
+    <string name="connections_no_backlinks">Niciun link invers</string>
+    <string name="connections_empty">Încă nu există aici linkuri de la notițe sau zile din jurnal.</string>
+    <string name="connections_journal_hint">Deschide ziua în Jurnal</string>
+    <string name="connections_order">Ordonează linkurile inverse</string>
+    <string name="connections_recent">Cele mai recente</string>
+    <string name="connections_oldest">Cele mai vechi</string>
+    <string name="connections_linked_from">Legat din</string>
+    <string name="connections_review_action">Revizuiește</string>
+    <string name="connections_hide">Ascunde</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Link</string>
+    <string name="connections_link_label">Leagă „%1$s”</string>
+    <string name="connections_changed">Mențiunea s-a schimbat. Lista este acum actualizată.</string>
+    <string name="connections_tasks">Sarcini legate</string>
+    <string name="connections_written">Scrisă în această notiță</string>
+    <string name="connections_mentions">Menționează această notiță</string>
+    <string name="connections_written_due">Scrisă în această notiță · termen %1$s</string>
+    <string name="connections_mentions_due">Menționează această notiță · termen %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">Deschide în Sarcini</string>
+    <string name="connections_review">Recenzie</string>
+    <string name="connections_addition">Inserare sugerată</string>
+    <string name="connections_deletion">Ștergere sugerată</string>
+    <string name="connections_substitution">Înlocuire sugerată</string>
+    <string name="connections_comment">Comentariu</string>
+    <string name="connections_readwise_start">Readwise · se sincronizează automat</string>
+    <string name="connections_readwise_end">Sfârșitul secțiunii Readwise</string>
+    <string name="connections_day_start">Readwise · evidențierile de azi</string>
+    <string name="connections_day_end">Sfârșitul Readwise</string>
+    <string name="connections_new_template">Nouă din șablon</string>
+    <string name="connections_new_title">Titlul noii notițe</string>
+    <plurals name="connections_unlinked">
+        <item quantity="few">%1$d mențiuni nelegate</item>
+        <item quantity="one">%1$d mențiune nelegată</item>
+        <item quantity="other">%1$d de mențiuni nelegate</item>
+    </plurals>
+</resources>

@@ -20,10 +20,7 @@ data class PageSection(
 ) {
     companion object {
         const val ORDER_REVIEW = 10
-        const val ORDER_BACKLINKS = 20
-        const val ORDER_MENTIONS = 30
-        const val ORDER_REMINDERS = 40
-        const val ORDER_LINKED_TASKS = 50
+        const val ORDER_CONNECTIONS = 20
     }
 }
 

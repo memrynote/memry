@@ -130,6 +130,10 @@ The S09 editor architecture spike outcome is `undecided`: Candidate A (`BasicTex
 - First sync keeps the vault browsable behind `VaultFillContainer` and `FirstSyncStrip` (no full-screen setup gate), resumes incomplete body drains in bounded foreground rounds, and logs unopened rows (`first sync partial`) to diagnostics without showing a false retry banner.
 - Background work registers on `VaultGraph.backgroundTasks` (`BackgroundTasks`) rather than scheduling a second periodic WorkManager job; `WorkManagerVaultWorkScheduler` owns `vault-background` and `vault-sync-finish`.
 
+## Search index
+
+Search, backlinks, link targets and unlinked mentions read the search index. `VaultSearchIndex` (`VaultGraph.searchIndex`) owns reindexing: it runs after each sync pass and local write, one at a time. A screen that reads the index re-reads when its `completed` changes and never reindexes itself. After content arrives outside a sync pass, such as a body pull, call its `schedule()`.
+
 ## Notes
 
 - `NotesBrowseStore` owns the vault outline, bookmarks, tags, detailed preview cache (`NoteRowDetailCache`), and note/folder mutations. Run mutations on the vault/store `CoroutineScope` (never `rememberCoroutineScope()` in composables), call `requestSync()` on every write, and refresh after Back, `firstSyncLanded`, `bodyLanded`, and `syncPasses`.

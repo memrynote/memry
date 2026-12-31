@@ -1,0 +1,37 @@
+<resources>
+    <string name="connections_backlinks">反向連結</string>
+    <string name="connections_no_backlinks">沒有反向連結</string>
+    <string name="connections_empty">目前還沒有筆記或日誌日連結到這裡。</string>
+    <string name="connections_journal_hint">在日誌中開啟這一天</string>
+    <string name="connections_order">排序反向連結</string>
+    <string name="connections_recent">最新</string>
+    <string name="connections_oldest">最舊</string>
+    <string name="connections_linked_from">連結來源</string>
+    <string name="connections_review_action">檢視</string>
+    <string name="connections_hide">隱藏</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">連結</string>
+    <string name="connections_link_label">連結「%1$s」</string>
+    <string name="connections_changed">該提及已變更。清單現已更新。</string>
+    <string name="connections_tasks">已連結任務</string>
+    <string name="connections_written">寫在此筆記中</string>
+    <string name="connections_mentions">提及此筆記</string>
+    <string name="connections_written_due">寫在此筆記中 · %1$s 到期</string>
+    <string name="connections_mentions_due">提及此筆記 · %1$s 到期</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">在任務中開啟</string>
+    <string name="connections_review">審閱</string>
+    <string name="connections_addition">建議插入</string>
+    <string name="connections_deletion">建議刪除</string>
+    <string name="connections_substitution">建議取代</string>
+    <string name="connections_comment">留言</string>
+    <string name="connections_readwise_start">Readwise · 自動同步</string>
+    <string name="connections_readwise_end">Readwise 區塊結束</string>
+    <string name="connections_day_start">Readwise · 今日標註</string>
+    <string name="connections_day_end">Readwise 結束</string>
+    <string name="connections_new_template">從範本新增</string>
+    <string name="connections_new_title">新筆記的標題</string>
+    <plurals name="connections_unlinked">
+        <item quantity="other">%1$d 個未連結的提及</item>
+    </plurals>
+</resources>

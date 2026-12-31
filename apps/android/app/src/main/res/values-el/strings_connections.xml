@@ -1,0 +1,38 @@
+<resources>
+    <string name="connections_backlinks">Αντίστροφοι σύνδεσμοι</string>
+    <string name="connections_no_backlinks">Δεν υπάρχουν αντίστροφοι σύνδεσμοι</string>
+    <string name="connections_empty">Δεν υπάρχουν ακόμα σύνδεσμοι σημειώσεων ή ημερών ημερολογίου γραφής εδώ.</string>
+    <string name="connections_journal_hint">Ανοίγει την ημέρα στο Ημερολόγιο γραφής</string>
+    <string name="connections_order">Ταξινόμηση αντίστροφων συνδέσμων</string>
+    <string name="connections_recent">Πιο πρόσφατα</string>
+    <string name="connections_oldest">Παλαιότερα</string>
+    <string name="connections_linked_from">Συνδέεται από</string>
+    <string name="connections_review_action">Έλεγχος</string>
+    <string name="connections_hide">Απόκρυψη</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Σύνδεσμος</string>
+    <string name="connections_link_label">Σύνδεση «%1$s»</string>
+    <string name="connections_changed">Αυτή η αναφορά άλλαξε. Η λίστα είναι πλέον ενημερωμένη.</string>
+    <string name="connections_tasks">Συνδεδεμένες εργασίες</string>
+    <string name="connections_written">Γραμμένη σε αυτή τη σημείωση</string>
+    <string name="connections_mentions">Αναφέρει αυτή τη σημείωση</string>
+    <string name="connections_written_due">Γραμμένη σε αυτή τη σημείωση · λήξη %1$s</string>
+    <string name="connections_mentions_due">Αναφέρει αυτή τη σημείωση · λήξη %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">Άνοιγμα στις Εργασίες</string>
+    <string name="connections_review">Σχόλια αναθεώρησης</string>
+    <string name="connections_addition">Προτεινόμενη εισαγωγή</string>
+    <string name="connections_deletion">Προτεινόμενη διαγραφή</string>
+    <string name="connections_substitution">Προτεινόμενη αντικατάσταση</string>
+    <string name="connections_comment">Σχόλιο</string>
+    <string name="connections_readwise_start">Readwise · συγχρονίζεται αυτόματα</string>
+    <string name="connections_readwise_end">Τέλος ενότητας Readwise</string>
+    <string name="connections_day_start">Readwise · τα highlights της ημέρας</string>
+    <string name="connections_day_end">Τέλος Readwise</string>
+    <string name="connections_new_template">Νέα από πρότυπο</string>
+    <string name="connections_new_title">Τίτλος για τη νέα σημείωση</string>
+    <plurals name="connections_unlinked">
+        <item quantity="one">%1$d μη συνδεδεμένη αναφορά</item>
+        <item quantity="other">%1$d μη συνδεδεμένες αναφορές</item>
+    </plurals>
+</resources>

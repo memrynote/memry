@@ -4,10 +4,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.memrynote.app.design.LocalMemryDark
 import com.memrynote.app.features.notes.NoteRoute
 import com.memrynote.app.features.notes.blocks.BlockContext
 import com.memrynote.app.features.notes.blocks.NoteBlockRow
 import com.memrynote.app.features.notes.blocks.rememberDateMentionStrings
+import com.memrynote.app.features.notes.review.ReviewMarks
 import com.memrynote.app.features.sync.AttachmentFetchState
 import com.memrynote.core.BlockAttachment
 import com.memrynote.core.TableContent
@@ -71,7 +74,15 @@ internal fun rememberNoteBlockContext(
     val layout = slots.layout
     val textSlot = slots.textSlot
     val rowDecorator = slots.rowDecorator
-    val inlineTransform = slots.inlineTransform
+    val comments by store.comments.collectAsStateWithLifecycle()
+    val phase by store.phase.collectAsStateWithLifecycle()
+    val text = (phase as? NotePhase.Ready)?.detail?.body?.text.orEmpty()
+    val dark = LocalMemryDark.current
+    val inlineTransform = remember(comments, text, dark, slots.inlineTransform) {
+        val marks = ReviewMarks.unambiguous(ReviewMarks.resolved(comments, text), text)
+        val transform = slots.inlineTransform
+        if (marks.isEmpty()) transform else { row, raw -> ReviewMarks.apply(marks, transform(row, raw), dark) }
+    }
     return remember(
         store,
         renderers,
