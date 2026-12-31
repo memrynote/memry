@@ -91,6 +91,7 @@ mod drain;
 mod inbox_attachments;
 mod note_uploads;
 mod pass;
+mod restore;
 pub(crate) use pass::pass_gate;
 mod realtime;
 pub(crate) mod snapshot_fallback;
@@ -337,6 +338,10 @@ pub struct VaultSync {
 }
 
 impl VaultSync {
+    fn authorize(&self) -> Result<(), SyncError> {
+        crate::sync::account_binding::authorize(&self.db, &self.session, &self.vault_id)
+    }
+
     pub(crate) fn over(
         vault_id: String,
         db: Db,
@@ -392,6 +397,7 @@ impl VaultSync {
     /// up" screen without going near the network — which is the whole point of
     /// asking.
     pub fn is_first_sync_complete(&self) -> Result<bool, SyncError> {
+        self.authorize()?;
         Ok(self
             .db
             .call_blocking(|conn| read_meta(conn, META_FIRST_SYNC_COMPLETED))?
@@ -440,8 +446,9 @@ impl VaultSync {
         // the one record cursor and spend the same rate-limit buckets. Both
         // also settle body debts, and a pass's feed page may owe a document
         // this run is pulling.
-        let gate = pass::pass_gate(&self.vault_id);
+        let gate = pass::pass_gate(&self.directory);
         let _held = gate.lock().await;
+        self.authorize()?;
         self.seed_vault_locks().await?;
         // Before the first apply: a fresh device has no notes to heal, and the
         // notes this run applies get their attachment rows on apply (#5675).
@@ -494,10 +501,10 @@ impl VaultSync {
                 // Beside `data.db`: body packs wait here for their checks.
                 .with_spill_dir(std::path::Path::new(&self.directory).join("pack-spill")),
         );
-        let mut run = FirstSync::new(pull, bodies, self.db.clone())
-            .with_bootstrap(bootstrap)
-            .with_packs(packs)
-            .with_diagnostics(diagnostics);
+        let mut run = FirstSync::new(pull, bodies, self.db.clone()).with_diagnostics(diagnostics);
+        if !self.session.http().private_wire {
+            run = run.with_bootstrap(bootstrap).with_packs(packs);
+        }
         if let Some(listener) = progress {
             run = run.with_progress(Arc::new(ForeignProgress(listener)));
         }
@@ -533,6 +540,7 @@ impl VaultSync {
     /// says is gone. The liveness check is the same read the note view makes,
     /// so the two can never disagree.
     pub async fn fetch_note_body(&self, note_id: String) -> Result<BodyFetchSummary, SyncError> {
+        self.authorize()?;
         let wanted = note_id.clone();
         let live = self
             .db

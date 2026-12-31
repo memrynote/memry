@@ -18,7 +18,8 @@ import type { issueTokens } from '../../../apps/sync-server/src/services/auth'
 import type { cleanupOrphanedBlobChunks } from '../../../apps/sync-server/src/services/cleanup'
 import { createTestDevice } from '../src/test-auth.js'
 
-const origin = 'https://attachments.example.test'
+const secondOwner = process.argv[4]
+const origin = secondOwner ? 'https://second.example.test' : 'https://attachments.example.test'
 const source = resolve(import.meta.dirname, '../../../apps/sync-server')
 const reply = (data: Record<string, unknown>) => process.stdout.write(JSON.stringify(data) + '\n')
 
@@ -67,6 +68,15 @@ async function serve() {
   host.redactStandaloneLogs()
   const volume = await host.openVolume(dir, origin, join(source, 'migrations'), resources)
   const { DB, sqlite, identity, JWT_PRIVATE_KEY } = volume
+  if (secondOwner) {
+    // Same account ID as the first test server, but independent keys, devices and storage.
+    sqlite
+      .prepare(
+        `INSERT INTO users (id, email, auth_method, created_at, updated_at)
+         VALUES (?, 'owner@localhost.invalid', 'operator', unixepoch(), unixepoch())`
+      )
+      .run(secondOwner)
+  }
   const fixture = {
     getD1: async () => DB,
     async createAccessToken(userId: string, deviceId: string) {
@@ -94,7 +104,7 @@ async function serve() {
   resources.defer(() => server.shutdown())
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('Expected loopback TCP')
-  reply({ url: `http://127.0.0.1:${address.port}`, devices, private: true })
+  reply({ url: `http://127.0.0.1:${address.port}`, devices, private: true, origin })
   for await (const line of createInterface({ input: process.stdin })) {
     switch (line) {
       case 'enroll':

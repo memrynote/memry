@@ -33,6 +33,7 @@ impl VaultSync {
         mime_type: String,
         bytes: Vec<u8>,
     ) -> Result<String, SyncError> {
+        self.authorize()?;
         // The bytes are kept before anything goes over the network (#5510):
         // the file and its row land first, under the id this returns, so the
         // shell inserts the block whether or not the upload gets through. The
@@ -80,6 +81,7 @@ impl VaultSync {
         note_id: String,
         attachment_id: String,
     ) -> Result<(), SyncError> {
+        self.authorize()?;
         let device_id = self.session.device_id()?;
         let id = attachment_id.clone();
         let note = note_id.clone();

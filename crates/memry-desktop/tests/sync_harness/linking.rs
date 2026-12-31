@@ -181,6 +181,14 @@ async fn a_scanned_code_brings_the_accounts_key_and_vault_and_a_removed_device_i
         .expect("the device registers");
     assert_eq!(master(&b_store), master(&a_store), "the account's key");
     assert_eq!(bound(&session).as_deref(), Some(HOME), "the open vault");
+    let owner = memry_desktop::account::binding::read_binding(&session.current().unwrap().vault)
+        .unwrap()
+        .unwrap();
+    assert_eq!(owner.user_id, b.session().account_user_id().unwrap());
+    assert_eq!(
+        owner.mode,
+        memry_core::sync::account_binding::BindingMode::Sync
+    );
     let info = b.info();
     assert!(info.signed_in, "{info:?}");
     assert_eq!(info.device_id.as_deref(), Some(device_id.as_str()));

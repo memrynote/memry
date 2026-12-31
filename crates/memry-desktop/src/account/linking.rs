@@ -12,8 +12,8 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use memry_core::api::auth::{AuthState, EncryptionKeyState};
-use memry_core::api::errors::{ApiError, SecureStoreError};
+use memry_core::api::auth::{AuthSession, AuthState, EncryptionKeyState};
+use memry_core::api::errors::{ApiError, SecureStoreError, SyncError};
 use memry_core::api::linking::{DeviceLink, ProviderAuthOutcome};
 use memry_core::api::linking_approver::DeviceApprover;
 use memry_core::crypto::keys;
@@ -414,11 +414,18 @@ impl AccountService {
                 return Err(error);
             }
         };
+        let owner = match self.session.linking_account_id() {
+            Ok(owner) => owner,
+            Err(error) => {
+                restore_choice(&self.linking.choice, pending);
+                return Err(error.into());
+            }
+        };
         let opened = {
             let session = session.clone();
             let primary = choice.primary.clone();
             tokio::task::spawn_blocking(move || {
-                session.provision_dormant(&folder, &primary)?;
+                session.provision_dormant(&folder, &primary, &owner)?;
                 session.switch(&folder)
             })
             .await
@@ -468,15 +475,15 @@ impl AccountService {
         let result = async {
             let _key_op = self.key_op.lock().await;
             let verifier = self.check_linked_key(&master).await?;
-            if let Some((open, server_id)) = adopt {
-                bind(open, server_id).await;
-            }
             let device_id = if self.is_registered_session() {
                 self.session.registered_device_id()?
             } else {
                 self.register().await?
             };
             self.keep_master_key(&master, &verifier, &device_id, true)?;
+            if let Some((open, server_id)) = adopt {
+                bind(open, server_id, self.session.clone()).await;
+            }
             if let Err(error) = self.write_sync(|sync| {
                 sync.insert("recoveryPhraseConfirmed".into(), Value::Bool(true));
             }) {
@@ -530,12 +537,13 @@ impl AccountService {
 }
 
 /// An early server ID would make local work look like an account vault at binding time.
-async fn bind(open: OpenVault, server_id: String) {
+async fn bind(open: OpenVault, server_id: String, session: Arc<AuthSession>) {
     match tokio::task::spawn_blocking(move || {
-        if !can_adopt(&open) {
-            return Ok(());
+        if can_adopt(&open, session.clone())? {
+            let user = session.account_user_id().ok_or(SyncError::Locked)?;
+            open.vault.bind_cloud_vault(&server_id, &user)?;
         }
-        open.vault.bind_server_vault(&server_id)
+        Ok::<_, SyncError>(())
     })
     .await
     {

@@ -198,7 +198,7 @@ impl PullLoop {
 
     /// The `items` array of a `POST /sync/pull` body, taken out of it; `None`
     /// when the body is not a pull envelope (§5.14).
-    pub(super) fn pulled_items(body: &mut Json) -> Option<Vec<Json>> {
+    pub(crate) fn pulled_items(body: &mut Json) -> Option<Vec<Json>> {
         match body.get_mut("items").map(Json::take) {
             Some(Json::Array(items)) => Some(items),
             _ => None,
@@ -334,7 +334,7 @@ impl PullLoop {
         Ok(read_changes_page(&body))
     }
 
-    pub(super) async fn fetch_bodies(&self, ids: &[String]) -> Result<Json, PullError> {
+    pub(crate) async fn fetch_bodies(&self, ids: &[String]) -> Result<Json, PullError> {
         let mut request = self
             .request("POST", "/sync/pull")
             .json(&json!({ "itemIds": ids })); // §5.11.1, defect 50

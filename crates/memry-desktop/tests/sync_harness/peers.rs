@@ -34,7 +34,7 @@ use zeroize::Zeroizing;
 use super::{MASTER_KEY, NoPins, Online, Server, device_key};
 
 /// The account's vault every peer binds to.
-pub(super) const SERVER_VAULT: &str = "harness-vault";
+pub(super) const SERVER_VAULT: &str = "9f216ca9-3f75-4779-98ca-937a47c83682";
 
 /// `(payload, deleted_at)` of one stored record.
 pub(super) type Stored = (Value, Option<i64>);
@@ -138,8 +138,21 @@ impl Peer {
             .register_vault(SERVER_VAULT.into(), "Harness".into())
             .await
             .expect("the vault is on the account");
+        let fresh = !data.join("data.db").try_exists().unwrap();
         let vault = open_vault(label, &data);
-        vault.bind_server_vault(SERVER_VAULT).unwrap();
+        if fresh {
+            super::harness_server::bind_cloud_owner(&vault, &session);
+            vault.bind_server_vault(SERVER_VAULT).unwrap();
+        } else {
+            assert_eq!(
+                vault.server_vault_id().unwrap().as_deref(),
+                Some(SERVER_VAULT)
+            );
+            let binding = memry_desktop::account::binding::read_binding(&vault)
+                .unwrap()
+                .unwrap();
+            assert_eq!(binding.user_id, session.account_user_id().unwrap());
+        }
         let driver = driver_of(&vault, &session).await;
         Self {
             _dir: dir,

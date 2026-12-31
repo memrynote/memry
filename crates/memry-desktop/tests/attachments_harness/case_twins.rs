@@ -232,6 +232,8 @@ fn imported(server: &Server, originals: &Originals, case: Case) -> Device {
             Ok(())
         })
         .unwrap();
+    let owner = device.session.account_user_id().unwrap();
+    device.core.bind_cloud_vault(VAULT_ID, &owner).unwrap();
     device
 }
 

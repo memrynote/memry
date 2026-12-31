@@ -30,7 +30,7 @@ impl AuthSession {
             })?
             .map(Zeroizing::new)
             .ok_or(ApiError::NoMasterKey)?;
-        billing::register_vault(&self.http(), &master, &vault_id, &name).await
+        billing::register_vault(self.cloud_http()?, &master, &vault_id, &name).await
     }
 
     /// Hands a StoreKit 2 transaction (`jwsRepresentation`) to the server,

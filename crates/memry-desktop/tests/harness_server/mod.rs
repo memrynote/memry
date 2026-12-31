@@ -6,9 +6,30 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 
+use memry_core::api::auth::AuthSession;
+use memry_core::api::vault::Vault;
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
+use memry_core::sync::account_binding::{BindingMode, StoredBinding, VaultEligibility};
 use memry_desktop::seams::tls::{PinFailure, PinFailureSink};
 use serde_json::Value;
+
+/// The owner half of desktop binding for fresh, signed-in Cloud devices only.
+/// Opening an imported or recovered database must exercise the binding it brought.
+#[allow(dead_code)] // Some binaries use the server without a desktop device.
+pub fn bind_cloud_owner(vault: &Vault, session: &Arc<AuthSession>) {
+    assert_eq!(vault.account_binding().unwrap(), None);
+    assert_eq!(
+        vault.sync_eligibility(session.clone()).unwrap(),
+        VaultEligibility::LegacyCloud
+    );
+    let binding = StoredBinding {
+        user_id: session.account_user_id().expect("signed-in Cloud device"),
+        mode: BindingMode::Sync,
+    };
+    vault
+        .set_account_binding(&serde_json::to_string(&binding).unwrap())
+        .unwrap();
+}
 
 /// The server runs until its stdin closes.
 pub struct Server {

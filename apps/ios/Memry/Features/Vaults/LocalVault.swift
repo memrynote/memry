@@ -170,7 +170,7 @@ struct LocalVaultContent: Sendable {
         return try await files.openingVault(vaultId) { directory in
             let path = directory.path
             return try await executor.run {
-                try Vault.open(vaultId: vaultId, directory: path).sync(session: session).pendingChanges() == 0
+                try Vault.open(vaultId: vaultId, directory: path).cloudAdoptionIsEmpty(session: session)
             }
         }
     }
@@ -192,20 +192,12 @@ struct LocalVaultAttach: Sendable {
         // An empty vault beside the account's own would only add a blank vault
         // to every device (#4158). It is forgotten, and the list offers the
         // account's vaults instead.
-        if accountVaults.contains(where: { $0.id != id }) {
-            do {
-                if try await isEmpty(id) {
-                    store.forget()
-                    Log.sync.notice("the empty local vault was dropped: the account already has vaults")
-                    return .dropped
-                }
-            } catch {
-                let mapped = ErrorMapping.userFacing(error)
-                Log.sync.error("could not tell whether the local vault is empty", .code(mapped.code))
-                return .failed(mapped)
-            }
-        }
         do {
+            if try await isEmpty(id), accountVaults.contains(where: { $0.id != id }) {
+                store.forget()
+                Log.sync.notice("the empty local vault was dropped: the account already has vaults")
+                return .dropped
+            }
             // Reconnect can replace the key while registration is in flight.
             let verifier = LaunchSnapshot.verifier(for: id, store: secureStore)
             try await session.registerVault(vaultId: id, name: store.name)

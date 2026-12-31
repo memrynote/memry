@@ -35,6 +35,8 @@
 mod batch;
 #[path = "attachments_harness/canvas_sync.rs"]
 mod canvas_sync;
+#[path = "attachments_harness/device.rs"]
+mod device;
 #[path = "device_key/mod.rs"]
 mod device_key;
 #[path = "attachments_harness/echo.rs"]
@@ -155,6 +157,8 @@ struct Wire {
     sent: Mutex<Vec<Sent>>,
     cut: Mutex<Option<Cut>>,
     unmount_batch: std::sync::atomic::AtomicBool,
+    attachment_vault: String,
+    discovery_limited: Option<std::sync::atomic::AtomicBool>,
     held: Mutex<Option<(Cut, Arc<Gate>)>>,
 }
 
@@ -166,6 +170,8 @@ impl Wire {
             sent: Mutex::new(Vec::new()),
             cut: Mutex::new(None),
             unmount_batch: Default::default(),
+            attachment_vault: VAULT_ID.into(),
+            discovery_limited: None,
             held: Mutex::new(None),
         })
     }
@@ -305,44 +311,6 @@ struct Device {
 }
 
 impl Device {
-    fn new(server: &Server, at: usize) -> Self {
-        let boot = &server.devices[at];
-        let secret = BASE64
-            .decode(boot["signingSecretKey"].as_str().unwrap())
-            .unwrap();
-        let store = device_key::with_device_key();
-        store
-            .set(SecureStoreKey::DeviceSigningKey, secret.clone())
-            .unwrap();
-        let token = boot["accessToken"].as_str().unwrap().as_bytes().to_vec();
-        store.set(SecureStoreKey::AccessToken, token).unwrap();
-        store
-            .set(SecureStoreKey::MasterKey, MASTER_KEY.to_vec())
-            .unwrap();
-        let dir = tempfile::tempdir().unwrap();
-        let vault = dir.path().join("vault");
-        let data = vault.join(".memry").join("core");
-        std::fs::create_dir_all(&data).unwrap();
-        // Each device mints its own local id and binds it to the one server vault, as a device that
-        // downloaded the vault does (#7246): a request that names the local id is in another scope.
-        let core =
-            Vault::open(format!("harness-{at}"), data.to_string_lossy().into_owned()).unwrap();
-        let wire = Wire::new(server);
-        let session = protocol_session(server, at, wire.clone(), &store);
-        Self {
-            _dir: dir,
-            vault,
-            db: core.db_handle(),
-            core: Arc::new(core),
-            store,
-            clock_id: keys::local_device_id_hex(&secret[32..]).unwrap(),
-            secret,
-            registered: boot["deviceId"].as_str().unwrap().to_owned(),
-            session,
-            wire,
-        }
-    }
-
     /// A fresh transfer object, as after a restart: nothing of an earlier one survives.
     async fn transfer(&self) -> AttachmentTransfer {
         let http = self.session.http();

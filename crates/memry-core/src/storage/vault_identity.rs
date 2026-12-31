@@ -65,6 +65,14 @@ pub(crate) fn read(conn: &Connection) -> Result<Option<String>, StorageError> {
     .map_err(failed)
 }
 
+/// Creation may supply a mobile label such as "default", never a desktop UUID substitute.
+pub(crate) fn record_creation(conn: &Connection, id: &str) -> Result<(), StorageError> {
+    if is_uuid(id) {
+        insert(conn, id)?;
+    }
+    Ok(())
+}
+
 /// The Electron import's write into a fresh staged database: Electron's `vault_metadata` uuid,
 /// byte for byte, so the canvases and agent records that carry it stay this vault's. A value
 /// that is not a UUID is refused here rather than by every later open.
@@ -74,6 +82,10 @@ pub(crate) fn write_imported(conn: &Connection, id: &str) -> Result<(), StorageE
             what: "the Electron vault uuid is not a UUID".to_owned(),
         });
     }
+    insert(conn, id)
+}
+
+fn insert(conn: &Connection, id: &str) -> Result<(), StorageError> {
     conn.execute(
         "INSERT INTO meta (key, value) VALUES (?1, ?2)",
         params![KEY, id],

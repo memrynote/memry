@@ -116,8 +116,9 @@ fn auth_over(
     )
 }
 
-fn bind(core: &Vault) {
+fn bind(core: &Vault, auth: &Arc<AuthSession>) {
     core.set_at_rest_key(Some(Zeroizing::new(AT_REST))).unwrap();
+    harness_server::bind_cloud_owner(core, auth);
     core.bind_server_vault(VAULT).unwrap();
 }
 
@@ -171,7 +172,7 @@ impl Peer {
         let data = dir.path().join("vault/.memry/core");
         std::fs::create_dir_all(&data).unwrap();
         let core = Vault::open("peer".into(), data.to_string_lossy().into_owned()).unwrap();
-        bind(&core);
+        bind(&core, &auth);
         let driver = driver(&core, &auth, Vec::new()).await;
         Self {
             _dir: dir,
@@ -234,7 +235,7 @@ impl Disk {
         env.open();
         env.facts_until(indexed);
         let core = env.core();
-        bind(&core);
+        bind(&core, &auth);
         let note = env.rows()[0].0.clone();
         let driver = Self::driver_over(&env, &auth).await;
         Self {

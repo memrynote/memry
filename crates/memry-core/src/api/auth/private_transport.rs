@@ -1,10 +1,13 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::api::errors::TransportError;
 use crate::api::linking_approver::PRIVATE_APPROVAL;
 use crate::protocol::account_admin::segment;
 use crate::protocol::attachment_upload::MAX_CHUNKS_PER_SESSION;
-use crate::protocol::http::{AUTHORIZATION_HEADER, VAULT_ID_HEADER};
+use crate::protocol::http::{
+    AUTHORIZATION_HEADER, MAX_WALK_RETRY_DELAY_MS, RETRY_AFTER_HEADER, VAULT_ID_HEADER,
+};
 use crate::seams::transport::{
     HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
 };
@@ -20,6 +23,13 @@ pub(super) async fn read_identity(
     transport: &dyn Transport,
     origin: &str,
 ) -> Result<ServerIdentity, ConnectionError> {
+    parse_identity(discover(transport, origin).await?)
+}
+
+async fn discover(
+    transport: &dyn Transport,
+    origin: &str,
+) -> Result<HttpResponse, ConnectionError> {
     let request = HttpRequest {
         method: "GET".into(),
         url: format!("{origin}{IDENTITY_PATH}"),
@@ -31,11 +41,14 @@ pub(super) async fn read_identity(
         body: None,
         timeout_ms: TIMEOUT_MS,
     };
-    let response = transport.send(request).await.map_err(|error| match error {
+    transport.send(request).await.map_err(|error| match error {
         TransportError::Tls { .. } => ConnectionError::UntrustedTls,
         TransportError::Cancelled => ConnectionError::Cancelled,
         _ => ConnectionError::Unavailable,
-    })?;
+    })
+}
+
+fn parse_identity(response: HttpResponse) -> Result<ServerIdentity, ConnectionError> {
     if (300..400).contains(&response.status) {
         return Err(ConnectionError::Redirect);
     }
@@ -111,11 +124,52 @@ fn attachment_route(method: &str, path: &str) -> bool {
     }
 }
 
+fn sync_route(method: &str, path: &str) -> bool {
+    match (method, path) {
+        (
+            "POST",
+            "sync/push"
+            | "sync/pull"
+            | "sync/crdt/snapshot"
+            | "sync/crdt/updates"
+            | "sync/crdt/updates/batch"
+            | "sync/crdt/updates/push-batch"
+            | "sync/crdt/snapshots/batch"
+            | "sync/crdt/snapshot/batch",
+        ) => true,
+        ("GET", path) => {
+            let route = path.split_once('?').map_or(path, |(route, _)| route);
+            matches!(
+                route,
+                "sync/changes" | "sync/manifest" | "sync/crdt/manifest" | "sync/crdt/updates"
+            ) || route
+                .strip_prefix("sync/crdt/snapshot/")
+                .is_some_and(|id| segment(id).is_ok())
+        }
+        _ => false,
+    }
+}
+
 impl PrivateTransport {
     async fn verify(&self) -> Result<(), ConnectionError> {
         self.scope.check_current()?;
         let pinned = &self.scope.pin.identity;
-        let observed = read_identity(self.transport.as_ref(), &pinned.origin).await?;
+        let mut response = discover(self.transport.as_ref(), &pinned.origin).await?;
+        if response.status == 429 {
+            // Only the anonymous preflight ran. Wait one discovery window here so
+            // a long restore continues at this request, even on non-retrying routes.
+            let seconds = response
+                .headers
+                .get(RETRY_AFTER_HEADER)
+                .and_then(|value| value.trim().parse::<u64>().ok())
+                .filter(|seconds| (1..=MAX_WALK_RETRY_DELAY_MS / 1000).contains(seconds))
+                .ok_or(ConnectionError::Unavailable)?;
+            // Standalone expires a bucket strictly after its last whole second.
+            tokio::time::sleep(Duration::from_secs(seconds + 1)).await;
+            self.scope.check_current()?;
+            response = discover(self.transport.as_ref(), &pinned.origin).await?;
+        }
+        let observed = parse_identity(response)?;
         if let Err(change) = pinned.check(&observed) {
             self.scope.hold(change)?;
             return Err(change.into());
@@ -134,7 +188,7 @@ impl PrivateTransport {
             .and_then(|p| p.strip_prefix("sync/attachments/"))
             .is_some_and(|route| attachment_route(&request.method, route));
         let allowed = match (request.method.as_str(), path) {
-            _ if attachment => {
+            _ if attachment || path.is_some_and(|route| sync_route(&request.method, route)) => {
                 authenticated
                     && request
                         .headers
@@ -148,6 +202,7 @@ impl PrivateTransport {
                 "POST",
                 Some(
                     "auth/devices"
+                    | "sync/vaults"
                     | "auth/setup"
                     | "auth/linking/initiate"
                     | "auth/linking/approve"

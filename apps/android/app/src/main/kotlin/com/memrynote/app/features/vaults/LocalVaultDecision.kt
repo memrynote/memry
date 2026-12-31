@@ -81,6 +81,8 @@ class LocalVaultMerge(
         if (!source.exists()) {
             throw StorageException.NotFound("the local vault folder was not found")
         }
+        // Validate source ownership before replacing the account's copy.
+        hasPending(localId)
         if (destination.exists()) {
             if (hasPending(into.id)) {
                 throw LocalVaultMergeBlocked(labelText(into))

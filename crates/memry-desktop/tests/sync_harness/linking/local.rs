@@ -2,8 +2,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use memry_core::domain::projects;
-use memry_core::sync::outbox;
-use memry_desktop::account::binding::{BindingChoice, BindingMode, BindingState, read_binding};
+use memry_core::sync::{outbox, store};
+use memry_desktop::account::binding::{
+    Applied, BindingChoice, BindingMode, BindingState, read_binding,
+};
 use memry_desktop::notes::{create::NewNoteFile, service::NotesService};
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::session::{OpenSource, OpenVault, Session};
@@ -31,6 +33,47 @@ async fn single_vault_qr_keeps_a_note_beyond_the_folder_scan_limit() {
 async fn a_project_without_tasks_stays_local_until_merge() {
     check_consent(Work::Project, Login::Qr).await;
     check_consent(Work::Project, Login::Recovery).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn phrase_note() {
+    check_consent(Work::Note(&[]), Login::Recovery).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn deep_consent() {
+    let folders = ["one", "two", "three", "four", "five", "six", "seven"];
+    check_consent(Work::Note(&folders[..6]), Login::Qr).await;
+    check_consent(Work::Note(&folders[..6]), Login::Recovery).await;
+    check_consent(Work::Note(&folders), Login::Recovery).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn single_vault_qr_does_not_adopt_an_empty_folder_with_ownerless_history() {
+    let mut server = Server::start();
+    let (_a_dir, account, _a_store) = super::approver(&mut server, &[HOME]).await;
+    let (_dir, device, _store, session) = new_device(&mut server, true).await;
+    let open = session.current().unwrap();
+    let db = open.vault.db_handle();
+    db.call_blocking(|conn| store::write_cursor(conn, store::RECORD_CURSOR_SCOPE, Some("42"), 1))
+        .unwrap();
+
+    let (_, _, finalized) = link(&account, None, &device, &session).await;
+    finalized.await.unwrap().expect("device registered");
+    assert_eq!(bound(&session), None);
+    assert_eq!(
+        device.adopt_account_vault_if_absent(&open).await.unwrap(),
+        None
+    );
+    assert_eq!(
+        device
+            .apply_open_vault_binding(&open, session.registry())
+            .await
+            .unwrap(),
+        Applied::Held(BindingState::Unknown)
+    );
+    assert_eq!(read_binding(&open.vault).unwrap(), None);
+    assert_eq!(bound(&session), None);
 }
 
 enum Login {

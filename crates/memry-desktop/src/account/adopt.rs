@@ -3,14 +3,23 @@
 //! becoming a new one. Registration does not spend a vault slot, so this is the last moment the
 //! open vault's identity can still change before its first push.
 
+use std::sync::Arc;
+
+use memry_core::api::auth::AuthSession;
+use memry_core::api::errors::SyncError;
+use memry_core::sync::account_binding::VaultEligibility;
+
 use super::binding::{folder_has_files, local_vault_uuid};
 use super::{AccountError, AccountService};
 use crate::session::OpenVault;
 
-pub(super) fn can_adopt(open: &OpenVault) -> bool {
-    matches!(open.vault.server_vault_id(), Ok(None))
-        && matches!(open.vault.has_local_rows(), Ok(false))
-        && !folder_has_files(&open.path)
+pub(super) fn can_adopt(open: &OpenVault, session: Arc<AuthSession>) -> Result<bool, SyncError> {
+    Ok(
+        open.vault.sync_eligibility(session)? == VaultEligibility::LegacyCloud
+            && open.vault.server_vault_id()?.is_none()
+            && !open.vault.has_local_rows()?
+            && !folder_has_files(&open.path),
+    )
 }
 
 impl AccountService {
@@ -22,14 +31,17 @@ impl AccountService {
         &self,
         open: &OpenVault,
     ) -> Result<Option<String>, AccountError> {
-        let Some(epoch) = self.signed_in_epoch() else {
+        let (Some(epoch), Some(user)) = (self.signed_in_epoch(), self.session.account_user_id())
+        else {
             return Ok(None);
         };
         let candidate = open.clone();
-        if !tokio::task::spawn_blocking(move || can_adopt(&candidate))
+        let session = self.session.clone();
+        let eligible = tokio::task::spawn_blocking(move || can_adopt(&candidate, session))
             .await
-            .unwrap_or(false)
-        {
+            .map_err(|error| AccountError::VaultChoice(error.to_string()))?
+            .map_err(|error| AccountError::VaultChoice(error.to_string()))?;
+        if !eligible {
             return Ok(None);
         }
         let vaults = match self.session.vaults().await {
@@ -53,7 +65,7 @@ impl AccountService {
         let id = target.clone();
         let account = self.epoch.clone();
         let bound = tokio::task::spawn_blocking(move || {
-            account.write_if(epoch, || vault.bind_server_vault(&id))
+            account.write_if(epoch, || vault.bind_cloud_vault(&id, &user))
         })
         .await
         .map_err(|e| AccountError::VaultChoice(e.to_string()))?;

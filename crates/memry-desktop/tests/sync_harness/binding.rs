@@ -327,6 +327,25 @@ async fn after_sign_in_an_empty_vault_adopts_the_accounts_vault_and_one_with_not
     let empty = tempfile::tempdir().unwrap();
     let session = open_session(&empty);
     let open = session.current().unwrap();
+    let db = open.vault.db_handle();
+    db.call_blocking(|conn| {
+        conn.execute_batch(
+            "CREATE TEMP TRIGGER refuse_owner BEFORE INSERT ON meta
+             WHEN NEW.key = 'sync.account-binding.v1'
+             BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
+        )
+        .unwrap();
+        Ok(())
+    })
+    .unwrap();
+    assert!(b.adopt_account_vault_if_absent(&open).await.is_err());
+    assert_eq!(open.vault.server_vault_id().unwrap(), None);
+    assert_eq!(open.vault.account_binding().unwrap(), None);
+    db.call_blocking(|conn| {
+        conn.execute_batch("DROP TRIGGER refuse_owner").unwrap();
+        Ok(())
+    })
+    .unwrap();
     assert_eq!(
         b.adopt_account_vault_if_absent(&open)
             .await
@@ -336,10 +355,78 @@ async fn after_sign_in_an_empty_vault_adopts_the_accounts_vault_and_one_with_not
     );
     assert_eq!(open.vault.server_vault_id().unwrap().as_deref(), Some(HOME));
     assert_eq!(
+        b.apply_open_vault_binding(&open, session.registry())
+            .await
+            .unwrap(),
+        Applied::Start
+    );
+    let mirror = session
+        .registry()
+        .get(&open.path.to_string_lossy())
+        .unwrap();
+    assert_eq!(mirror.vault_uuid.as_deref(), Some(HOME));
+    let owner = b.session().account_user_id().unwrap();
+    assert_eq!(mirror.account_binding.unwrap().user_id, owner);
+    assert_eq!(
+        memry_desktop::account::binding::read_binding(&open.vault).unwrap(),
+        Some(StoredBinding {
+            user_id: owner,
+            mode: BindingMode::Sync
+        })
+    );
+    assert_eq!(
         b.adopt_account_vault_if_absent(&open).await.unwrap(),
         None,
         "once"
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn matching_cloud_uuid_does_not_claim_ownerless_synced_work() {
+    let mut server = Server::start();
+    let store = device_key::with_device_key();
+    let (_dir, account, _) = new_account(&mut server, store.clone(), super::account::EMAIL).await;
+    let root = tempfile::tempdir().unwrap();
+    let session = open_session(&root);
+    let open = session.current().unwrap();
+    let id = open.vault.id();
+    account
+        .session()
+        .register_vault(id.clone(), "Match".into())
+        .await
+        .unwrap();
+    open.vault.bind_server_vault(&id).unwrap();
+    open.vault
+        .notes_writer(store)
+        .unwrap()
+        .create("Offline".into(), None)
+        .unwrap();
+    let db = open.vault.db_handle();
+    db.call_blocking(|conn| {
+        conn.execute(
+            "INSERT INTO sync_cursors (scope,cursor,updated_at) VALUES ('record','42',1)",
+            [],
+        )
+        .unwrap();
+        Ok(())
+    })
+    .unwrap();
+    let pending = db.read_blocking(outbox::depth).unwrap();
+    assert!(pending > 0);
+    let registry = VaultRegistry::new(Arc::new(AppConfig::load(root.path().join("empty.json"))));
+    let decision = account
+        .apply_open_vault_binding(&open, &registry)
+        .await
+        .unwrap();
+    let sync = open.vault.sync(account.shared_session());
+    let result = sync.sync_now().await;
+    assert!(
+        matches!(decision, Applied::Held(_)),
+        "{decision:?}, sync: {result:?}"
+    );
+    assert!(result.is_err());
+    assert_eq!(open.vault.account_binding().unwrap(), None);
+    assert_eq!(db.read_blocking(outbox::depth).unwrap(), pending);
 }
 
 /// #5535: a vault with content merged into the account's vault states the account vault's id in

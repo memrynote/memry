@@ -24,6 +24,13 @@ impl SyncDriver {
         session: &AuthSession,
         sanitize: SanitizeName,
     ) -> Result<AttachmentTransfer, SyncError> {
+        if !std::ptr::eq(session, self.session.as_ref()) {
+            return Err(crate::sync::account_binding::refused(
+                "Attachment transfer belongs to a different sync session.",
+            )
+            .into());
+        }
+        crate::sync::account_binding::authorize(&self.db, session, &self.server_vault)?;
         let master_key = Zeroizing::new(session.master_key()?.ok_or(SyncError::Locked)?);
         let vault_key = Zeroizing::new(keys::derive_vault_key(&master_key)?.to_vec());
         let signer = DeviceSigner::new(

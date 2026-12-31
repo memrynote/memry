@@ -12,8 +12,8 @@ use crate::driver_fakes::{Desktop, session_on};
 use memry_core::protocol::types::Declaration;
 use memry_core::storage::import::{DATA_FILE, ImportQueued, ImportRecord, ImportWriter};
 use memry_core::storage::open_data;
+use memry_core::sync::account_binding;
 use memry_core::sync::outbox::RecordOp;
-use memry_core::sync::server_vault;
 use serde_json::{Value as Json, json};
 
 const NOW_MS: i64 = 1_800_000_000_000;
@@ -28,10 +28,10 @@ async fn imported(records: &[ImportRecord], queued: &[ImportQueued]) -> Desktop 
     let mut writer = ImportWriter::create(&dir).expect("the staged pair");
     writer.put_records(records, NOW_MS).expect("the records");
     writer.put_outbox(queued).expect("the outbox");
-    drop(writer);
+    writer.finish("electron").expect("finish the import");
     let db = open_data(&dir.join(DATA_FILE)).expect("open data.db");
-    db.call_blocking(|conn| server_vault::bind(conn, "vault-1"))
-        .expect("bind the server vault");
+    db.call_blocking(|conn| account_binding::bind_cloud(conn, "vault-1", "user-1"))
+        .expect("choose Cloud sync for the imported vault");
     let declaration = Declaration::declare(&["folder_config", "template"]).expect("recognised");
     Desktop::over(db, declaration).await
 }
