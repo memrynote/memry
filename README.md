@@ -49,3 +49,11 @@ API 37, staging debug app, synthetic scratch notes. The host remained on its not
 ## Cold reopen after deletion
 
 ![Cold reopen after deletion](stage-reopened.png)
+
+## Literal code and prose anchors
+
+Offline scratch notes on API 31 and 37. The Python expression ends in ` ^mask`. The paragraph below ends in the same suffix but displays only “Explanation”. Each strip shows the reader, a long press, and Select all. After Copy, the clipboard contained exactly `return bits ^mask`.
+
+![API 31 code selection](31-screens.jpg)
+
+![API 37 code selection](37-screens.jpg)
