@@ -482,6 +482,7 @@ export function CalendarShell({
 
       {popoverState && (
         <CalendarEventPopover
+          key={popoverState.eventId}
           anchorRect={popoverState.anchorRect}
           mode={popoverState.mode}
           eventId={popoverState.eventId}

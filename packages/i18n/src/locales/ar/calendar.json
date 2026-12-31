@@ -116,6 +116,10 @@
     "more-events": "{count, plural, zero {# حدث آخر} one {حدث واحد آخر} two {حدثان آخران} few {# أحداث أخرى} many {# حدثًا آخر} other {# حدث آخر}}"
   },
   "form": {
+    "unsaved-changes": "تغييرات غير محفوظة",
+    "save-before-closing": "هل تريد حفظ التغييرات على هذا الحدث قبل الإغلاق؟",
+    "keep-editing": "متابعة التحرير",
+    "discard": "تجاهل التغييرات",
     "create-calendar-event": "إنشاء حدث في التقويم",
     "edit-calendar-event": "تحرير حدث التقويم",
     "quick-create-description": "أدخل عنوانًا ثم احفظ لإنشاء حدث في النطاق الزمني المحدد.",

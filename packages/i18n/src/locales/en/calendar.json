@@ -116,6 +116,10 @@
     "more-events": "{count, plural, one {# more event} other {# more events}}"
   },
   "form": {
+    "unsaved-changes": "Unsaved changes",
+    "save-before-closing": "Save changes to this event before closing?",
+    "keep-editing": "Keep editing",
+    "discard": "Discard",
     "create-calendar-event": "Create calendar event",
     "edit-calendar-event": "Edit calendar event",
     "quick-create-description": "Enter a title and save to create an event at the selected time range.",

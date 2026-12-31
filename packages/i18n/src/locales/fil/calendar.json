@@ -116,6 +116,10 @@
     "more-events": "{count, plural, one {# pang kaganapan} other {# pang kaganapan}}"
   },
   "form": {
+    "unsaved-changes": "Mga pagbabagong hindi pa nase-save",
+    "save-before-closing": "I-save ang mga pagbabago sa event na ito bago isara?",
+    "keep-editing": "Magpatuloy sa pag-edit",
+    "discard": "Itapon",
     "create-calendar-event": "Gumawa ng kaganapan sa kalendaryo",
     "edit-calendar-event": "I-edit ang kaganapan sa kalendaryo",
     "quick-create-description": "Maglagay ng pamagat at i-save para gumawa ng kaganapan sa napiling saklaw ng oras.",

@@ -2,6 +2,17 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { getI18n } from 'react-i18next'
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Textarea } from '@/components/ui/textarea'
@@ -58,6 +69,7 @@ export interface CalendarEventFormProps {
   onDraftChange: (next: CalendarEventDraft) => void
   onSave: () => void | Promise<void>
   onDismiss: () => void
+  dismissConfirmation?: { onKeepEditing: () => void; onDiscard: () => void }
   /** M5: read-only rich metadata (attendees/reminders/visibility/Meet link) shown below the form. */
   readOnlyMetadata?: CalendarEventReadOnlyMetadata
   /**
@@ -230,6 +242,7 @@ export function CalendarEventForm({
   onDraftChange,
   onSave,
   onDismiss,
+  dismissConfirmation,
   readOnlyMetadata,
   autoFocus = true
 }: CalendarEventFormProps): React.JSX.Element {
@@ -295,7 +308,7 @@ export function CalendarEventForm({
       onKeyDown={(e) => {
         // ⌘↵ saves from any field, including the notes textarea where a plain
         // ↵ has to stay a newline.
-        if (isModEnter(e) && draft.title.trim()) {
+        if (!dismissConfirmation && isModEnter(e) && draft.title.trim()) {
           e.preventDefault()
           void submit()
         }
@@ -439,6 +452,38 @@ export function CalendarEventForm({
         >
           {errorMessage}
         </p>
+      )}
+
+      {dismissConfirmation && (
+        <AlertDialog open onOpenChange={(open) => !open && dismissConfirmation.onKeepEditing()}>
+          <AlertDialogContent
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              titleRef.current?.focus()
+            }}
+          >
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t('form.unsaved-changes')}</AlertDialogTitle>
+              <AlertDialogDescription>{t('form.save-before-closing')}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="gap-2 sm:flex-wrap sm:space-x-0">
+              <Button
+                variant="ghost"
+                className="text-destructive sm:me-auto"
+                onClick={dismissConfirmation.onDiscard}
+              >
+                {t('form.discard')}
+              </Button>
+              <AlertDialogCancel className="mt-0">{t('form.keep-editing')}</AlertDialogCancel>
+              <AlertDialogAction
+                disabled={!draft.title.trim() || isSaving}
+                onClick={() => void submit()}
+              >
+                {saveLabel}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
 
       <CalendarCardActionBar

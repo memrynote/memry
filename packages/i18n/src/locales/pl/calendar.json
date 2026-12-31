@@ -116,6 +116,10 @@
     "more-events": "{count, plural, one {Jeszcze # wydarzenie} few {Jeszcze # wydarzenia} many {Jeszcze # wydarzeń} other {Jeszcze # wydarzenia}}"
   },
   "form": {
+    "unsaved-changes": "Niezapisane zmiany",
+    "save-before-closing": "Czy zapisać zmiany w tym wydarzeniu przed zamknięciem?",
+    "keep-editing": "Kontynuuj edycję",
+    "discard": "Odrzuć",
     "create-calendar-event": "Utwórz wydarzenie w kalendarzu",
     "edit-calendar-event": "Edytuj wydarzenie w kalendarzu",
     "quick-create-description": "Wpisz tytuł i zapisz, aby utworzyć wydarzenie w wybranym przedziale czasowym.",

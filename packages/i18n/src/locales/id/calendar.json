@@ -116,6 +116,10 @@
     "more-events": "{count, plural, other {# acara lainnya}}"
   },
   "form": {
+    "unsaved-changes": "Perubahan belum disimpan",
+    "save-before-closing": "Simpan perubahan pada acara ini sebelum menutup?",
+    "keep-editing": "Lanjutkan mengedit",
+    "discard": "Buang",
     "create-calendar-event": "Buat acara kalender",
     "edit-calendar-event": "Edit acara kalender",
     "quick-create-description": "Masukkan judul dan simpan untuk membuat acara pada rentang waktu yang dipilih.",

@@ -116,6 +116,10 @@
     "more-events": "{count, plural, one {# etkinlik daha} other {# etkinlik daha}}"
   },
   "form": {
+    "unsaved-changes": "Kaydedilmemiş değişiklikler",
+    "save-before-closing": "Kapatmadan önce bu etkinlikteki değişiklikler kaydedilsin mi?",
+    "keep-editing": "Düzenlemeye devam et",
+    "discard": "Değişiklikleri sil",
     "create-calendar-event": "Takvim etkinliği oluştur",
     "edit-calendar-event": "Takvim etkinliğini düzenle",
     "quick-create-description": "Bir başlık girin ve seçilen zaman aralığında etkinlik oluşturmak için kaydedin.",

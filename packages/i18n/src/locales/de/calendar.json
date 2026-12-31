@@ -116,6 +116,10 @@
     "more-events": "{count, plural, one {# weiterer Termin} other {# weitere Termine}}"
   },
   "form": {
+    "unsaved-changes": "Ungespeicherte Änderungen",
+    "save-before-closing": "Änderungen an diesem Termin vor dem Schließen speichern?",
+    "keep-editing": "Weiter bearbeiten",
+    "discard": "Verwerfen",
     "create-calendar-event": "Kalendertermin erstellen",
     "edit-calendar-event": "Kalendertermin bearbeiten",
     "quick-create-description": "Gib einen Titel ein und speichere, um im ausgewählten Zeitraum einen Termin zu erstellen.",
