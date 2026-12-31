@@ -222,7 +222,10 @@ describe('recovery without the old vault key', () => {
     })
     spy.mockRestore()
     expect(response.status).toBe(403)
-    expect(await (await call('status', device)).json()).toEqual({ state: 'needsVault' })
+    expect(await (await call('status', device)).json()).toEqual({
+      state: 'needsVault',
+      newVaultOnly: true
+    })
   })
 
   it('rejects old vault registration and implicit push after reset but admits an explicitly new vault', async () => {
@@ -230,7 +233,10 @@ describe('recovery without the old vault key', () => {
       UPDATE users SET sync_reset_at = 1, key_confirmed_at = 2 WHERE id = 'one';
       INSERT INTO sync_entitlements (user_id, plan, status, updated_at) VALUES ('one', 'believer', 'active', 1)
     `)
-    expect(await (await call('status', device)).json()).toEqual({ state: 'needsVault' })
+    expect(await (await call('status', device)).json()).toEqual({
+      state: 'needsVault',
+      newVaultOnly: true
+    })
     const old = { vaultUuid: 'old-vault', encryptedName: 'test', nameNonce: 'nonce' }
     expect((await call('/sync/vaults', device, old)).status).toBe(403)
     expect((await call('/sync/push', device, {})).status).toBe(403)
@@ -283,6 +289,21 @@ describe('recovery without the old vault key', () => {
     expect(harness.raw.prepare('SELECT storage_used FROM users').get()).toEqual({ storage_used: 0 })
     expect((await put({ 'X-Memry-Vault-Id': fresh.vaultUuid })).status).toBe(200)
     expect((await storage.list()).objects).toHaveLength(1)
+  })
+
+  it('reserves the first desktop onboarding vault once even if the response was lost', async () => {
+    await startOver()
+    const token = (await issueTokens(harness.db, 'one', 'fresh', secret)).accessToken
+    expect(await (await call('status', token)).json()).toEqual({
+      state: 'needsVault',
+      newVaultOnly: true
+    })
+    const action = { creationId: crypto.randomUUID() }
+    const first = await call('new-vault', token, action)
+    expect(first.status).toBe(200)
+    const vault = await first.json()
+    expect(await (await call('new-vault', token, action)).json()).toEqual(vault)
+    expect(await (await call('/sync/vaults', token)).json()).toMatchObject({ vaults: [vault] })
   })
 
   it('admits additional new vaults once per user action within the paid plan limit', async () => {

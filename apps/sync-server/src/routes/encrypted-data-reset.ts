@@ -35,8 +35,10 @@ encryptedDataReset.get('/status', async (c) => {
       has_vault: number
     }>()
   if (!row) return c.json({ state: 'none' })
-  if (!row.request_id && row.has_vault) return c.json({ state: 'none', newVaultOnly: true })
-  if (!row.request_id) return c.json({ state: row.needs_setup ? 'completed' : 'needsVault' })
+  if (!row.request_id) {
+    if (row.needs_setup && !row.has_vault) return c.json({ state: 'completed' })
+    return c.json({ state: row.has_vault ? 'none' : 'needsVault', newVaultOnly: true })
+  }
   return c.json({
     state: row.delete_at > Math.floor(Date.now() / 1000) ? 'scheduled' : 'deleting',
     requestId: row.request_id,
