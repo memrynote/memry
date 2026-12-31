@@ -11,16 +11,15 @@ function EncryptionSetupGate(): React.JSX.Element | null {
   const { state: authState } = useAuth()
   const firstRunActive = useFirstRunWizardActive()
   if (authState.status !== 'authenticated') return null
+
+  const canCreateVault =
+    !firstRunActive && !authState.encryptionPromptOpen && authState.encryptionState === 'ready'
   return (
     <>
       {!firstRunActive && authState.encryptionPromptOpen && <EncryptionSetupModal />}
       <AccountResetNotice
-        key={authState.deviceId}
-        canCreateVault={
-          !firstRunActive &&
-          !authState.encryptionPromptOpen &&
-          authState.encryptionState === 'ready'
-        }
+        key={`${authState.deviceId}:${canCreateVault}`}
+        canCreateVault={canCreateVault}
       />
     </>
   )

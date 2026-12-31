@@ -143,6 +143,23 @@ describe('MainWindowRoot', () => {
     expect(await screen.findByRole('button', { name: 'setup.cloudReset.cancel' })).toBeVisible()
   })
 
+  it('offers a fresh vault after key setup without another sign-in or focus change', async () => {
+    vi.spyOn(commands, 'cloudResetStatus')
+      .mockResolvedValueOnce({ state: 'completed' })
+      .mockResolvedValue({ state: 'needsVault' })
+    const { rerender } = render(<MainWindowRoot />)
+    expect(await screen.findByTestId('encryption-setup-modal-stub')).toBeVisible()
+    expect(screen.queryByText('setup.cloudReset.completeDetail')).not.toBeInTheDocument()
+
+    authState.encryptionState = 'ready'
+    authState.encryptionPromptOpen = false
+    rerender(<MainWindowRoot />)
+    expect(screen.queryByText('setup.cloudReset.completeDetail')).not.toBeInTheDocument()
+    expect(
+      await screen.findByRole('button', { name: 'phaseF.componentsVaultOnboarding.createNewVault' })
+    ).toBeVisible()
+  })
+
   it('mounts EncryptionSetupModal inside SyncProvider and suppresses it during first-run onboarding', () => {
     const { rerender } = render(<MainWindowRoot />)
 
