@@ -137,6 +137,34 @@ struct CalendarTimelineTests {
 @MainActor
 @Suite("Calendar layout and state — spec 007 CL021, CL023, CL036")
 struct CalendarLayoutTests {
+    @Test func saved_filters_keep_scope_across_layouts_and_exclude_unmatched_imports() throws {
+        var state = CalendarViewState()
+        state.projects = ["launch"]
+        state.tags = ["team"]
+        state.savedViews = [SavedCalendarView(name: "Launch", filter: CalendarFilterKey(state))]
+        state.tags = ["home"]
+        state.view = .year
+        let data = try JSONEncoder().encode(state)
+        var restored = try JSONDecoder().decode(CalendarViewState.self, from: data)
+        #expect(restored.activeView == nil)
+        restored.apply(try #require(restored.savedViews.first).filter)
+        #expect(restored.view == .year)
+        #expect(restored.activeView?.name == "Launch")
+        var match = item("work", start: "2026-09-23T09:00:00Z", end: nil)
+        match.projectIds = ["launch"]
+        match.tags = ["Team"]
+        var personal = item("private", start: match.startAt, end: nil, type: "external_event")
+        personal.source.provider = "apple-eventkit"
+        personal.source.isMemryManaged = false
+        personal.tags = ["team"]
+        var other = item("home", start: match.startAt, end: nil)
+        other.projectIds = ["launch"]
+        let items = [match, personal, other]
+        #expect(CalendarStore.visible(items, state: restored, sources: []) == [match])
+        restored.projects = []
+        #expect(CalendarStore.visible(items, state: restored, sources: []) == [match, personal])
+    }
+
     @Test func overlapping_items_share_a_cluster_of_lanes() {
         let items = [
             item("a", start: "2026-09-24T09:00:00.000Z", end: "2026-09-24T10:00:00.000Z"),

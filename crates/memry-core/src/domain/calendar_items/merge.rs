@@ -39,8 +39,9 @@ use crate::api::errors::StorageError;
 use crate::domain::task_merge::{self, Gate};
 use crate::domain::tasks::Inbound;
 use crate::storage::repositories::StoredPayload;
-use crate::storage::repositories::sync_items::{self, InboundRecord};
-use crate::sync::clock::VectorClock;
+use crate::storage::repositories::instants::to_epoch_ms;
+use crate::storage::repositories::sync_items::InboundRecord;
+use crate::sync::clock::{self, ClockOrder, VectorClock};
 use crate::sync::field_merge::{FieldConflict, init_all_field_clocks, merge_fields};
 use crate::sync::hardening::requeue;
 
@@ -162,7 +163,19 @@ pub(crate) fn apply_remote(
     match task_merge::document_gate(conn, record)? {
         Gate::Skip => Ok(Inbound::Skipped),
         Gate::Wholesale => {
-            let Some(local) = live_local(conn, record)? else {
+            let local = task_merge::live_payload(conn, record)?;
+            if record.item_type == EXTERNAL_TYPE
+                && record.deleted_at.is_none()
+                && let Some((previous, false)) = &local
+                && previous.object().contains_key("tags")
+                && let Ok(remote) = StoredPayload::parse(&record.payload_json)
+            {
+                // A reselected source recreates the mirror, not its private annotations.
+                let mut fresh = remote.object().clone();
+                merge_tags(previous.object(), remote.object(), &mut fresh)?;
+                return store(conn, record, fresh, now_ms);
+            }
+            let Some((local, true)) = local else {
                 // Desktop's insert: `insertedFC = remoteFieldClocks ??
                 // initAllFieldClocks(remoteClock)`.
                 if is_source
@@ -201,6 +214,9 @@ pub(crate) fn apply_remote(
                 let clocks = field_clocks_or_seed(remote.object(), "remote")?;
                 merged.insert("fieldClocks".to_owned(), to_json(&clocks)?);
             }
+            if is_event || record.item_type == EXTERNAL_TYPE {
+                merge_tags(local.object(), remote.object(), &mut merged)?;
+            }
             store(conn, record, merged, now_ms)
         }
         Gate::Merge {
@@ -211,11 +227,21 @@ pub(crate) fn apply_remote(
             let (mut merged, conflicts) = if is_event {
                 merge_event(local.object(), remote.object())?
             } else {
-                let merged = overlay(
-                    local.object(),
-                    &remote_keys(is_source, remote.object()),
-                    null_keeps,
-                );
+                let mut merged = if record.item_type == EXTERNAL_TYPE
+                    && (local.object().contains_key("tags") || remote.object().contains_key("tags"))
+                    && newer_mirror(local.object(), remote.object())?
+                {
+                    local.object().clone()
+                } else {
+                    overlay(
+                        local.object(),
+                        &remote_keys(is_source, remote.object()),
+                        null_keeps,
+                    )
+                };
+                if record.item_type == EXTERNAL_TYPE {
+                    merge_tags(local.object(), remote.object(), &mut merged)?;
+                }
                 let conflicts = overlaid(local.object(), &merged, &merged_clock);
                 (merged, conflicts)
             };
@@ -336,7 +362,70 @@ pub fn merge_event(
         "fieldClocks".to_owned(),
         to_json(&result.merged_field_clocks)?,
     );
+    merge_tags(local, remote, &mut merged)?;
     Ok((merged, result.conflicts))
+}
+
+fn newer_mirror(
+    local: &Map<String, Value>,
+    remote: &Map<String, Value>,
+) -> Result<bool, StorageError> {
+    let time = |row: &Map<String, Value>, key: &str| {
+        row.get(key).and_then(Value::as_str).and_then(to_epoch_ms)
+    };
+    // Independent pulls of the same provider event have unrelated document clocks.
+    if let (Some(a), Some(b)) = (
+        time(local, "remoteUpdatedAt"),
+        time(remote, "remoteUpdatedAt"),
+    ) && a != b
+    {
+        return Ok(a > b);
+    }
+    Ok(
+        match clock::compare(&provider_clock(local)?, &provider_clock(remote)?) {
+            ClockOrder::After => true,
+            ClockOrder::Before => false,
+            ClockOrder::Concurrent | ClockOrder::Equal => {
+                time(local, "modifiedAt") > time(remote, "modifiedAt")
+            }
+        },
+    )
+}
+
+// Each private edit advances the document and tag counters together. Compare
+// only provider writes so an offline annotation cannot undo a newer pull.
+fn provider_clock(payload: &Map<String, Value>) -> Result<VectorClock, StorageError> {
+    let mut doc = crate::domain::notes::clock_in(payload)?;
+    if let Some(tags) = field_clocks_or_seed(payload, "mirror")?.get("tags") {
+        for (device, count) in tags {
+            if let Some(ticks) = doc.get_mut(device) {
+                *ticks = ticks.saturating_sub(*count);
+            }
+        }
+    }
+    Ok(doc)
+}
+
+// Older clients and provider refreshes omit annotations. Only an explicit
+// empty array clears them. Do not seed a tag clock from unrelated event edits.
+fn merge_tags(
+    local: &Map<String, Value>,
+    remote: &Map<String, Value>,
+    merged: &mut Map<String, Value>,
+) -> Result<(), StorageError> {
+    if !local.contains_key("tags") && !remote.contains_key("tags") {
+        return Ok(());
+    }
+    let local_fc = field_clocks_or_seed(local, "local")?;
+    let remote_fc = field_clocks_or_seed(remote, "remote")?;
+    let resolved = merge_fields(local, remote, &local_fc, &remote_fc, &["tags"]);
+    if let Some(value) = resolved.merged.get("tags").or_else(|| local.get("tags")) {
+        merged.insert("tags".into(), value.clone());
+    }
+    let mut clocks = field_clocks_or_seed(merged, "merged")?;
+    clocks.extend(resolved.merged_field_clocks);
+    merged.insert("fieldClocks".into(), to_json(&clocks)?);
+    Ok(())
 }
 
 fn is_event_schema_key(key: &str) -> bool {
@@ -397,20 +486,6 @@ fn to_json<T: serde::Serialize>(value: &T) -> Result<Value, StorageError> {
     serde_json::to_value(value).map_err(|error| StorageError::Failed {
         what: format!("clock will not serialise: {error}"),
     })
-}
-
-/// The stored payload of a live local row, if any.
-fn live_local(
-    conn: &Connection,
-    record: &InboundRecord,
-) -> Result<Option<StoredPayload>, StorageError> {
-    let Some(row) = sync_items::load(conn, &record.item_type, &record.item_id)? else {
-        return Ok(None);
-    };
-    if row.deleted_at.is_some() {
-        return Ok(None);
-    }
-    Ok(row.payload.and_then(|raw| StoredPayload::parse(&raw).ok()))
 }
 
 #[cfg(test)]

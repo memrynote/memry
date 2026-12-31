@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
     types: readonly string[] | 'all'
     callback: (items: SyncedItems) => void
   }>,
+  noteDeleted: null as null | (() => void),
   taskChange: null as null | ((change?: string, id?: string) => void),
   calendarChange: null as null | ((event: CalendarChangedEvent) => void)
 }))
@@ -36,7 +37,18 @@ vi.mock('@/services/settings-service', () => ({
   onSettingsChanged: vi.fn(() => () => {})
 }))
 
+vi.mock('@/services/notes-service', () => ({
+  onNoteUpdated: vi.fn(() => () => {}),
+  onNoteDeleted: (callback: () => void) => {
+    state.noteDeleted = callback
+    return () => {
+      state.noteDeleted = null
+    }
+  }
+}))
+
 vi.mock('@/services/tasks-service', () => ({
+  onProjectChange: vi.fn(() => () => {}),
   onTaskChange: vi.fn((_changes, callback: (change?: string, id?: string) => void) => {
     state.taskChange = callback
     return () => {}
@@ -136,6 +148,8 @@ describe('useCalendarChangeEvents', () => {
     'calendar_source',
     'calendar_binding',
     'calendar_external_event',
+    'project',
+    'note',
     'task'
   ])('invalidates every calendar range when sync pulls a %s', (type) => {
     const { queryClient } = mount()
@@ -144,6 +158,24 @@ describe('useCalendarChangeEvents', () => {
     act(() => pull([{ itemId: 'item-1', type, itemOperation: 'update' }]))
 
     expect(invalidate).toHaveBeenCalledWith({ queryKey: calendarRangeKeys.all() })
+  })
+
+  it('expires projected notes on local deletion', () => {
+    const { queryClient } = mount()
+    queryClient.setQueryData(rangeKey, ['dated note'])
+    act(() => state.noteDeleted?.())
+    expect(queryClient.getQueryState(rangeKey)?.isInvalidated).toBe(true)
+  })
+
+  it.each(['move', 'pull'])('expires day panel tasks on a %s', async (event) => {
+    const { queryClient } = mount()
+    const key = ['journal-day-panel', 'tasks', '2026-04-12']
+    queryClient.setQueryData(key, ['Review homepage'])
+    await act(async () => {
+      if (event === 'move') state.taskChange?.('moved', 'task-1')
+      else pull([{ itemId: 'task-1', type: 'task', itemOperation: 'update' }])
+    })
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true)
   })
 
   it('invalidates every calendar range when a local task write lands', () => {

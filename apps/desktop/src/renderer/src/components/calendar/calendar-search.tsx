@@ -5,6 +5,7 @@ import { Search, X } from '@/lib/icons'
 import { calendarService, type CalendarProjectionItem } from '@/services/calendar-service'
 import { calendarRangeKeys } from '@/hooks/use-calendar-range'
 import { VISUAL_TYPE_META } from './visual-type-meta'
+import { useActiveCalendarScope, allItems } from './calendar-scope'
 import { filterCalendarItems } from './calendar-search-filter'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { isHour12 } from '@/lib/time-format'
@@ -44,9 +45,16 @@ export function CalendarSearch({ onJump }: CalendarSearchProps): React.JSX.Eleme
     enabled: open
   })
 
+  const scope = useActiveCalendarScope()
+  const matches = scope?.matches
   const results = useMemo(
-    () => filterCalendarItems(rangeData?.items ?? [], query, nowMs),
-    [rangeData, query, nowMs]
+    () =>
+      filterCalendarItems(
+        matches ? (rangeData?.items.filter(matches) ?? []) : (rangeData?.items ?? []),
+        query,
+        nowMs
+      ),
+    [rangeData, query, nowMs, matches]
   )
 
   const dateFormatter = useMemo(
@@ -102,8 +110,8 @@ export function CalendarSearch({ onJump }: CalendarSearchProps): React.JSX.Eleme
   }
 
   return (
-    <div className="relative">
-      <div className="flex h-9 items-center gap-1.5 rounded-full border border-border bg-background ps-3 pe-1.5">
+    <div className="relative size-9">
+      <div className="absolute end-0 top-0 flex h-9 items-center gap-1.5 rounded-full border border-border bg-background ps-3 pe-1.5">
         <Search className="size-4 shrink-0 text-muted-foreground" />
         <input
           // oxlint-disable-next-line jsx-a11y/no-autofocus -- deliberate focus on open of a just-opened popover/inline editor
@@ -136,6 +144,16 @@ export function CalendarSearch({ onJump }: CalendarSearchProps): React.JSX.Eleme
 
       {query.trim() && (
         <div className="absolute end-0 top-full z-50 mt-2 max-h-80 w-80 overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-lg">
+          {scope && !scope.isAll && (
+            <div className="flex items-center justify-between p-2 text-xs">
+              <span>
+                {scope.label} · {results.length}
+              </span>
+              <button type="button" className="text-tint" onClick={() => scope.apply(allItems)}>
+                {t('scope.searchAll')}
+              </button>
+            </div>
+          )}
           {results.length === 0 ? (
             <p className="px-3 py-6 text-center text-sm text-muted-foreground">
               {rangeIsLoading ? t('state.preparing') : t('search.no-results')}

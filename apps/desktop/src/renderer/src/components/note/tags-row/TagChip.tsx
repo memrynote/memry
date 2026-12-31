@@ -14,6 +14,7 @@ export interface Tag {
 
 interface TagChipProps {
   tag: Tag
+  inline?: boolean
   onRemove?: (tagId: string) => void
   onClick?: () => void
   isSelected?: boolean
@@ -25,6 +26,7 @@ interface TagChipProps {
 
 export function TagChip({
   tag,
+  inline = false,
   onRemove,
   onClick,
   isSelected,
@@ -42,7 +44,8 @@ export function TagChip({
     // text-xs (0.75rem) instead of fixed 12px so chips scale with Appearance → Font Size (S/M/L)
     size === 'sm' ? 'px-1.5 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs',
     'font-medium',
-    'shrink-0 select-none',
+    'select-none',
+    inline ? 'min-w-0 max-w-full' : 'shrink-0',
     'transition-colors transition-opacity duration-150',
     isClickable ? 'cursor-pointer hover:opacity-80' : 'cursor-default',
     (disabled || isSelected) && 'opacity-50',
@@ -74,7 +77,7 @@ export function TagChip({
           )}
         />
       )}
-      <span>{tag.name}</span>
+      <span className={inline ? 'truncate' : undefined}>{tag.name}</span>
       {isSelected && <Check className="h-3 w-3" />}
       {onRemove && !disabled && (
         <span
@@ -119,6 +122,14 @@ export function TagChip({
       >
         {content}
       </button>
+    )
+  }
+
+  if (inline) {
+    return (
+      <span title={tag.name} className={pillClasses} style={pillStyle}>
+        {content}
+      </span>
     )
   }
 

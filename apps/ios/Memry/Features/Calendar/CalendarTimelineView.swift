@@ -35,14 +35,23 @@ struct CalendarTimelineView: View {
         let snapshot = store.timelineSnapshot()
         let dayWidth = CGFloat(TimelineModel.dayWidth(settings.zoom))
         VStack(spacing: Tokens.Space.small) {
-            Picker(CalendarCopy.zoom, selection: $store.state.timeline.zoom) {
-                ForEach(TimelineZoom.allCases) { Text(CalendarCopy.zoom($0)).tag($0) }
+            HStack(spacing: Tokens.Space.medium) {
+                Picker(CalendarCopy.zoom, selection: $store.state.timeline.zoom) {
+                    ForEach(TimelineZoom.allCases) { Text(CalendarCopy.zoom($0)).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("calendar.timeline.zoom")
+                CalendarTimelineDisplayMenu(settings: $store.state.timeline)
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, Tokens.Space.inset + Tokens.Space.tight)
+            .padding(.horizontal, Tokens.Space.inset)
             .pullToQuickOpenOnSurface()
-            .accessibilityIdentifier("calendar.timeline.zoom")
-            if snapshot.groups.isEmpty {
+            if snapshot.groups.isEmpty, store.state.isFiltered {
+                ContentUnavailableView {
+                    Label("No items match this filter", systemImage: "line.3.horizontal.decrease")
+                } actions: {
+                    Button("Clear filters") { store.state.apply(.all) }
+                }
+            } else if snapshot.groups.isEmpty {
                 ContentUnavailableView(CalendarCopy.timelineEmptyTitle, systemImage: "chart.bar.xaxis", description: Text(CalendarCopy.timelineEmptyBody))
                     .pullToQuickOpenOnSurface()
             } else {

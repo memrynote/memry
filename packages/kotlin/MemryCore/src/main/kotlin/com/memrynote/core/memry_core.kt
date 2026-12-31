@@ -1290,6 +1290,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_memry_core_checksum_method_vaultcalendar_delete_event(
     ): Int
+    external fun uniffi_memry_core_checksum_method_vaultcalendar_device_event_tags(
+    ): Int
     external fun uniffi_memry_core_checksum_method_vaultcalendar_event(
     ): Int
     external fun uniffi_memry_core_checksum_method_vaultcalendar_external_event(
@@ -1305,6 +1307,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_memry_core_checksum_method_vaultcalendar_search(
     ): Int
     external fun uniffi_memry_core_checksum_method_vaultcalendar_series_timezones(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_vaultcalendar_set_event_tags(
     ): Int
     external fun uniffi_memry_core_checksum_method_vaultcalendar_set_setting(
     ): Int
@@ -2268,6 +2272,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_vaultcalendar_delete_event(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): Unit
+    external fun uniffi_memry_core_fn_method_vaultcalendar_device_event_tags(`ptr`: Long,`ids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_vaultcalendar_event(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_vaultcalendar_external_event(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
@@ -2284,6 +2290,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_vaultcalendar_series_timezones(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
+    external fun uniffi_memry_core_fn_method_vaultcalendar_set_event_tags(`ptr`: Long,`id`: RustBuffer.ByValue,`external`: Byte,`tags`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    ): Unit
     external fun uniffi_memry_core_fn_method_vaultcalendar_set_setting(`ptr`: Long,`path`: RustBuffer.ByValue,`valueJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): Unit
     external fun uniffi_memry_core_fn_method_vaultcalendar_set_source_selected(`ptr`: Long,`sourceId`: RustBuffer.ByValue,`selected`: Byte,uniffi_out_err: UniffiRustCallStatus,
@@ -3719,6 +3727,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_memry_core_checksum_method_vaultcalendar_delete_event() and 0xFFFF) != 1150) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_memry_core_checksum_method_vaultcalendar_device_event_tags() and 0xFFFF) != 45582) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_memry_core_checksum_method_vaultcalendar_event() and 0xFFFF) != 17117) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3737,10 +3748,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_memry_core_checksum_method_vaultcalendar_range_with_task_occurrences() and 0xFFFF) != 50469) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_memry_core_checksum_method_vaultcalendar_search() and 0xFFFF) != 5769) {
+    if ((lib.uniffi_memry_core_checksum_method_vaultcalendar_search() and 0xFFFF) != 23958) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_vaultcalendar_series_timezones() and 0xFFFF) != 28376) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_vaultcalendar_set_event_tags() and 0xFFFF) != 59851) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_vaultcalendar_set_setting() and 0xFFFF) != 42815) {
@@ -25015,6 +25029,11 @@ public interface VaultCalendarInterface {
     fun `deleteEvent`(`id`: kotlin.String)
 
     /**
+     * EventKit on iOS is read directly rather than through the SQLite mirror.
+     */
+    fun `deviceEventTags`(`ids`: List<kotlin.String>): Map<kotlin.String, List<kotlin.String>>
+
+    /**
      * `GET_EVENT`, with its live binding.
      */
     fun `event`(`id`: kotlin.String): CalendarEventRecord?
@@ -25046,7 +25065,7 @@ public interface VaultCalendarInterface {
 
     /**
      * `CalendarSearch`: the range (unselected sources included) filtered by
-     * title or preview, nearest to `now_ms` first, at most 20.
+     * title or preview, nearest first. The shell limits results after applying its saved view.
      */
     fun `search`(`query`: kotlin.String, `request`: CalendarRangeRequest, `zone`: CalendarZone, `nowMs`: kotlin.Long): List<CalendarItem>
 
@@ -25054,6 +25073,11 @@ public interface VaultCalendarInterface {
      * The time zones of live series, for the shell to resolve.
      */
     fun `seriesTimezones`(): List<kotlin.String>
+
+    /**
+     * Private annotations never change the provider's event, even for read-only calendars.
+     */
+    fun `setEventTags`(`id`: kotlin.String, `external`: kotlin.Boolean, `tags`: List<kotlin.String>)
 
     /**
      * Writes one synced calendar setting (D3a), its own field clock ticked.
@@ -25380,6 +25404,24 @@ open class VaultCalendar: Disposable, AutoCloseable, VaultCalendarInterface
 
 
     /**
+     * EventKit on iOS is read directly rather than through the SQLite mirror.
+     */
+    @Throws(StorageException::class)override fun `deviceEventTags`(`ids`: List<kotlin.String>): Map<kotlin.String, List<kotlin.String>> {
+            return FfiConverterMapStringSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(StorageException) { _status ->
+    UniffiLib.uniffi_memry_core_fn_method_vaultcalendar_device_event_tags(
+        it,
+
+        FfiConverterSequenceString.lower(`ids`),_status)
+}
+    }
+    )
+    }
+
+
+
+    /**
      * `GET_EVENT`, with its live binding.
      */
     @Throws(StorageException::class)override fun `event`(`id`: kotlin.String): CalendarEventRecord? {
@@ -25491,7 +25533,7 @@ open class VaultCalendar: Disposable, AutoCloseable, VaultCalendarInterface
 
     /**
      * `CalendarSearch`: the range (unselected sources included) filtered by
-     * title or preview, nearest to `now_ms` first, at most 20.
+     * title or preview, nearest first. The shell limits results after applying its saved view.
      */
     @Throws(StorageException::class)override fun `search`(`query`: kotlin.String, `request`: CalendarRangeRequest, `zone`: CalendarZone, `nowMs`: kotlin.Long): List<CalendarItem> {
             return FfiConverterSequenceTypeCalendarItem.lift(
@@ -25525,6 +25567,25 @@ open class VaultCalendar: Disposable, AutoCloseable, VaultCalendarInterface
     }
     )
     }
+
+
+
+    /**
+     * Private annotations never change the provider's event, even for read-only calendars.
+     */
+    @Throws(StorageException::class)override fun `setEventTags`(`id`: kotlin.String, `external`: kotlin.Boolean, `tags`: List<kotlin.String>)
+        =
+    callWithHandle {
+    uniffiRustCallWithError(StorageException) { _status ->
+    UniffiLib.uniffi_memry_core_fn_method_vaultcalendar_set_event_tags(
+        it,
+
+        FfiConverterString.lower(`id`),
+        FfiConverterBoolean.lower(`external`),
+        FfiConverterSequenceString.lower(`tags`),_status)
+}
+    }
+
 
 
 
@@ -29692,6 +29753,10 @@ data class CalendarItem (
      * `isOccurrence`: a later due date of a repeating task, read-only.
      */
     val `isOccurrence`: kotlin.Boolean = false
+    ,
+    val `tags`: List<kotlin.String> = listOf()
+    ,
+    val `projectIds`: List<kotlin.String> = listOf()
 
 ){
 
@@ -29728,6 +29793,8 @@ public object FfiConverterTypeCalendarItem: FfiConverterRustBuffer<CalendarItem>
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
         )
     }
 
@@ -29751,7 +29818,9 @@ public object FfiConverterTypeCalendarItem: FfiConverterRustBuffer<CalendarItem>
             FfiConverterOptionalString.allocationSize(value.`noteId`) +
             FfiConverterOptionalString.allocationSize(value.`anchorId`) +
             FfiConverterOptionalBoolean.allocationSize(value.`isTriggered`) +
-            FfiConverterBoolean.allocationSize(value.`isOccurrence`)
+            FfiConverterBoolean.allocationSize(value.`isOccurrence`) +
+            FfiConverterSequenceString.allocationSize(value.`tags`) +
+            FfiConverterSequenceString.allocationSize(value.`projectIds`)
     )
 
     override fun write(value: CalendarItem, buf: ByteBuffer) {
@@ -29775,6 +29844,8 @@ public object FfiConverterTypeCalendarItem: FfiConverterRustBuffer<CalendarItem>
             FfiConverterOptionalString.write(value.`anchorId`, buf)
             FfiConverterOptionalBoolean.write(value.`isTriggered`, buf)
             FfiConverterBoolean.write(value.`isOccurrence`, buf)
+            FfiConverterSequenceString.write(value.`tags`, buf)
+            FfiConverterSequenceString.write(value.`projectIds`, buf)
     }
 }
 
@@ -51973,6 +52044,45 @@ public object FfiConverterMapStringTypeBlockAttachment: FfiConverterRustBuffer<M
         value.forEach { (k, v) ->
             FfiConverterString.write(k, buf)
             FfiConverterTypeBlockAttachment.write(v, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterMapStringSequenceString: FfiConverterRustBuffer<Map<kotlin.String, List<kotlin.String>>> {
+    override fun read(buf: ByteBuffer): Map<kotlin.String, List<kotlin.String>> {
+        val len = buf.getInt()
+        return buildMap<kotlin.String, List<kotlin.String>>(len) {
+            repeat(len) {
+                val k = FfiConverterString.read(buf)
+                val v = FfiConverterSequenceString.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<kotlin.String, List<kotlin.String>>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterString.allocationSize(k) +
+            FfiConverterSequenceString.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<kotlin.String, List<kotlin.String>>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterString.write(k, buf)
+            FfiConverterSequenceString.write(v, buf)
         }
     }
 }

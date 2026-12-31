@@ -4,7 +4,13 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { RefreshCw, SlidersHorizontal } from '@/lib/icons'
+import { Calendar2, ChevronDown, Folder, RefreshCw } from '@/lib/icons'
+import {
+  CalendarViewPicker,
+  CalendarFilters,
+  CalendarNoMatches,
+  ListFilter
+} from './calendar-view-picker'
 import { CalendarDayView } from './calendar-day-view'
 import { CalendarEventPopover, type CalendarEventReadOnlyMetadata } from './calendar-event-popover'
 import { CalendarInboxSnoozePopover } from './calendar-inbox-snooze-popover'
@@ -32,16 +38,23 @@ const log = createLogger('CalendarShell')
 
 const ignoreTimelineSettings = (): void => {}
 
-interface CalendarShellProps {
-  view: CalendarWorkspaceView
-  anchorDate: string
-  items: CalendarProjectionItem[]
+interface SourceAndTypeFiltersProps {
   importedSources: CalendarSourceRecord[]
-  isLoading: boolean
   showMemryItems: boolean
   showImportedCalendars: boolean
   selectedImportedSourceIds: string[]
   selectedVisualTypes: CalendarProjectionVisualType[]
+  onToggleMemryItems: () => void
+  onToggleImportedCalendars: () => void
+  onToggleImportedSource: (sourceId: string) => void
+  onToggleVisualType: (visualType: CalendarProjectionVisualType) => void
+}
+
+interface CalendarShellProps extends SourceAndTypeFiltersProps {
+  view: CalendarWorkspaceView
+  anchorDate: string
+  items: CalendarProjectionItem[]
+  isLoading: boolean
   selectedItemId: string | null
   popoverState: {
     mode: 'create' | 'edit'
@@ -73,10 +86,6 @@ interface CalendarShellProps {
   todayRequestKey?: number
   onCreateEvent: (anchorRect: AnchorRect) => void
   onSearchJump: (item: CalendarProjectionItem) => void
-  onToggleMemryItems: () => void
-  onToggleImportedCalendars: () => void
-  onToggleImportedSource: (sourceId: string) => void
-  onToggleVisualType: (visualType: CalendarProjectionVisualType) => void
   onSelectItem: (item: CalendarProjectionItem, rect: AnchorRect) => void
   onSelectTask?: (taskId: string, rect: AnchorRect) => void
   weekStartsOn?: 0 | 1
@@ -111,79 +120,9 @@ const PERIOD_KEY: Record<CalendarWorkspaceView, (anchorDate: string) => string> 
   timeline: () => 'timeline'
 }
 
-export function CalendarShell({
-  view,
-  anchorDate,
-  items,
-  importedSources,
-  isLoading,
-  showMemryItems,
-  showImportedCalendars,
-  selectedImportedSourceIds,
-  selectedVisualTypes,
-  selectedItemId,
-  popoverState,
-  inboxSnoozePopoverState,
-  onInboxSnoozeOpenInInbox,
-  onInboxSnoozeUnsnooze,
-  onInboxSnoozeReschedule,
-  onInboxSnoozePopoverDismiss,
-  notePopoverState,
-  onNoteOpen,
-  onNotePopoverDismiss,
-  isSaving,
-  onViewChange,
-  onPrevious,
-  onNext,
-  onToday,
-  todayRequestKey,
-  onCreateEvent,
-  onSearchJump,
-  onToggleMemryItems,
-  onToggleImportedCalendars,
-  onToggleImportedSource,
-  onToggleVisualType,
-  onSelectItem,
-  onSelectTask,
-  weekStartsOn = 1,
-  timelineSettings = DEFAULT_TIMELINE_SETTINGS,
-  onTimelineSettingsChange = ignoreTimelineSettings,
-  onDeleteItem,
-  onAddToProject,
-  onMoveEvent,
-  onPopoverDismiss,
-  onPopoverDraftChange,
-  onPopoverSave,
-  onAnchorChange,
-  onWeekVisibleRangeChange,
-  onQuickSave,
-  invitation
-}: CalendarShellProps): React.JSX.Element {
-  const viewProps = { anchorDate, items, selectedItemId, onSelectItem }
-  const chipViewProps = { ...viewProps, onDeleteItem, onAddToProject }
+function RefreshCalendarButton() {
   const [isRefreshing, setIsRefreshing] = useState(false)
   const { t } = useT('calendar')
-  const groupLabel = useProviderGroupLabel()
-  const hasGoogleCalendars = importedSources.length > 0
-
-  // Scroll-edge state for the floating chrome: true once content is beneath it.
-  // Views own their scroll containers (marked data-calendar-scroll); capture-phase
-  // listening reaches them all without prop drilling.
-  const [isScrolled, setIsScrolled] = useState(false)
-  const handleScrollCapture = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    const target = e.target
-    if (!(target instanceof HTMLElement) || !target.hasAttribute('data-calendar-scroll')) return
-    setIsScrolled(target.scrollTop > 0)
-  }, [])
-
-  const viewKey = PERIOD_KEY[view](anchorDate)
-  const [renderedKey, setRenderedKey] = useState(viewKey)
-  if (renderedKey !== viewKey) {
-    // New period/view mounts unscrolled — drop the chrome edge with it
-    setIsScrolled(false)
-    setRenderedKey(viewKey)
-  }
-
   const handleRefreshGoogle = async (): Promise<void> => {
     if (isRefreshing) return
     setIsRefreshing(true)
@@ -199,7 +138,7 @@ export function CalendarShell({
     }
   }
 
-  const refreshButton = hasGoogleCalendars ? (
+  return (
     <Button
       variant="ghost"
       size="icon"
@@ -212,26 +151,40 @@ export function CalendarShell({
     >
       <RefreshCw className={`size-5${isRefreshing ? ' animate-spin' : ''}`} />
     </Button>
-  ) : null
+  )
+}
 
-  const filterPopover = (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-9 rounded-lg"
-          aria-label={t('filter.filter-calendars')}
-        >
-          <SlidersHorizontal className="size-5" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-80">
-        <div className="space-y-5">
+function SourceAndTypeFilters({
+  importedSources,
+  showMemryItems,
+  showImportedCalendars,
+  selectedImportedSourceIds,
+  selectedVisualTypes,
+  onToggleMemryItems,
+  onToggleImportedCalendars,
+  onToggleImportedSource,
+  onToggleVisualType
+}: SourceAndTypeFiltersProps) {
+  const { t } = useT('calendar')
+  const groupLabel = useProviderGroupLabel()
+  return (
+    <div className="text-sm">
+      <details className="border-b">
+        <summary className="flex cursor-pointer items-center gap-2 py-2">
+          <Folder className="size-4" />
+          <span>{t('filter.sources')}</span>
+          <span className="ms-auto text-tint">
+            {showMemryItems &&
+            showImportedCalendars &&
+            importedSources.length === selectedImportedSourceIds.length
+              ? t('scope.any')
+              : Number(showMemryItems) +
+                (showImportedCalendars ? selectedImportedSourceIds.length : 0)}
+          </span>
+          <ChevronDown className="size-3" />
+        </summary>
+        <div className="space-y-3 pb-3">
           <div className="space-y-3">
-            <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              {t('filter.sources')}
-            </h2>
             <label className="flex items-center justify-between gap-3 text-sm text-foreground">
               <span>{t('filter.memry-items')}</span>
               <Checkbox
@@ -250,43 +203,13 @@ export function CalendarShell({
             </label>
           </div>
 
-          <div className="space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              {t('filter.event-types')}
-            </h3>
-            {VISUAL_TYPE_ORDER.map((visualType) => {
-              const meta = VISUAL_TYPE_META[visualType]
-              const label = t(meta.labelKey)
-              return (
-                <label
-                  key={visualType}
-                  className="flex items-center justify-between gap-3 text-sm text-foreground"
-                >
-                  <span className="flex items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="size-3 rounded-full ring-1 ring-border"
-                      style={meta.swatchStyle}
-                    />
-                    {label}
-                  </span>
-                  <Checkbox
-                    aria-label={label}
-                    checked={selectedVisualTypes.includes(visualType)}
-                    onCheckedChange={() => onToggleVisualType(visualType)}
-                  />
-                </label>
-              )
-            })}
-          </div>
-
           {groupSourcesByProvider(importedSources).map((group) => (
             <div
               key={group.provider}
               className="space-y-3"
               data-testid={`calendar-filter-provider-${group.provider}`}
             >
-              <h3 className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+              <h3 className="text-xs font-medium text-muted-foreground">
                 {groupLabel(group.provider)}
               </h3>
               {group.sources.map((source) => (
@@ -315,19 +238,158 @@ export function CalendarShell({
             </div>
           ))}
         </div>
+      </details>
+      <details>
+        <summary className="flex cursor-pointer items-center gap-2 py-2">
+          <Calendar2 className="size-4" />
+          {t('filter.event-types')}
+          <span className="ms-auto text-tint">
+            {selectedVisualTypes.length === VISUAL_TYPE_ORDER.length
+              ? t('scope.any')
+              : selectedVisualTypes.length}
+          </span>
+          <ChevronDown className="size-3" />
+        </summary>
+        <div className="space-y-3">
+          {VISUAL_TYPE_ORDER.map((visualType) => {
+            const meta = VISUAL_TYPE_META[visualType]
+            const label = t(meta.labelKey)
+            return (
+              <label
+                key={visualType}
+                className="flex items-center justify-between gap-3 text-sm text-foreground"
+              >
+                <span className="flex items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    className="size-3 rounded-full ring-1 ring-border"
+                    style={meta.swatchStyle}
+                  />
+                  {label}
+                </span>
+                <Checkbox
+                  aria-label={label}
+                  checked={selectedVisualTypes.includes(visualType)}
+                  onCheckedChange={() => onToggleVisualType(visualType)}
+                />
+              </label>
+            )
+          })}
+        </div>
+      </details>
+    </div>
+  )
+}
+
+function useCalendarScrollEdge(viewKey: string) {
+  // Scroll-edge state for the floating chrome: true once content is beneath it.
+  // Views own their scroll containers (marked data-calendar-scroll); capture-phase
+  // listening reaches them all without prop drilling.
+  const [isScrolled, setIsScrolled] = useState(false)
+  const handleScrollCapture = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    const target = e.target
+    if (!(target instanceof HTMLElement) || !target.hasAttribute('data-calendar-scroll')) return
+    setIsScrolled(target.scrollTop > 0)
+  }, [])
+
+  const [renderedKey, setRenderedKey] = useState(viewKey)
+  if (renderedKey !== viewKey) {
+    // New period/view mounts unscrolled — drop the chrome edge with it
+    setIsScrolled(false)
+    setRenderedKey(viewKey)
+  }
+
+  return { isScrolled, handleScrollCapture }
+}
+
+export function CalendarShell({
+  view,
+  anchorDate,
+  items,
+  isLoading,
+  selectedItemId,
+  popoverState,
+  inboxSnoozePopoverState,
+  onInboxSnoozeOpenInInbox,
+  onInboxSnoozeUnsnooze,
+  onInboxSnoozeReschedule,
+  onInboxSnoozePopoverDismiss,
+  notePopoverState,
+  onNoteOpen,
+  onNotePopoverDismiss,
+  isSaving,
+  onViewChange,
+  onPrevious,
+  onNext,
+  onToday,
+  todayRequestKey,
+  onCreateEvent,
+  onSearchJump,
+  onSelectItem,
+  onSelectTask,
+  weekStartsOn = 1,
+  timelineSettings = DEFAULT_TIMELINE_SETTINGS,
+  onTimelineSettingsChange = ignoreTimelineSettings,
+  onDeleteItem,
+  onAddToProject,
+  onMoveEvent,
+  onPopoverDismiss,
+  onPopoverDraftChange,
+  onPopoverSave,
+  onAnchorChange,
+  onWeekVisibleRangeChange,
+  onQuickSave,
+  invitation,
+  ...filters
+}: CalendarShellProps): React.JSX.Element {
+  const viewProps = { anchorDate, items, selectedItemId, onSelectItem }
+  const chipViewProps = { ...viewProps, onDeleteItem, onAddToProject }
+  const { t } = useT('calendar')
+
+  const viewKey = PERIOD_KEY[view](anchorDate)
+  const { isScrolled, handleScrollCapture } = useCalendarScrollEdge(viewKey)
+
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [editName, setEditName] = useState<string>()
+  const edit = (name?: string) => {
+    setEditName(name)
+    setFilterOpen(true)
+  }
+  const filterPopover = (
+    <Popover
+      open={filterOpen}
+      onOpenChange={(value) => {
+        setEditName(undefined)
+        setFilterOpen(value)
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-9 rounded-lg"
+          aria-label={t('filter.filter-calendars')}
+        >
+          <ListFilter />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        className="max-h-[min(80vh,var(--radix-popover-content-available-height))] w-96 overflow-y-auto rounded-xl p-5"
+      >
+        <CalendarFilters initialName={editName} close={() => setFilterOpen(false)}>
+          <SourceAndTypeFilters {...filters} />
+        </CalendarFilters>
       </PopoverContent>
     </Popover>
   )
 
-  const toolbarActions =
-    view === 'timeline' ? (
-      <TimelineDisplayPopover settings={timelineSettings} onChange={onTimelineSettingsChange} />
-    ) : (
-      <>
-        {refreshButton}
-        {filterPopover}
-      </>
-    )
+  const toolbarActions = (
+    <>
+      {view !== 'timeline' && filters.importedSources.length > 0 && <RefreshCalendarButton />}
+      {filterPopover}
+    </>
+  )
 
   const viewElements: Record<CalendarWorkspaceView, React.JSX.Element> = {
     day: <CalendarDayView {...chipViewProps} onMoveEvent={onMoveEvent} onQuickSave={onQuickSave} />,
@@ -385,18 +447,12 @@ export function CalendarShell({
           onToday={onToday}
           onCreateEvent={onCreateEvent}
           onSearchJump={onSearchJump}
-          leadingActions={
-            view === 'timeline' ? (
-              <TimelineZoomControl
-                zoom={timelineSettings.zoom}
-                onChange={(zoom) => onTimelineSettingsChange((current) => ({ ...current, zoom }))}
-              />
-            ) : null
-          }
+          leadingActions={<CalendarViewPicker edit={edit} />}
           extraActions={toolbarActions}
         />
       </div>
 
+      {!isLoading && !items.length && view !== 'timeline' && <CalendarNoMatches edit={edit} />}
       {/* Year owns its offset inside the scroller so months pass under the chrome */}
       <div className={cn('min-h-0 flex-1 overflow-x-clip', view !== 'year' && 'pt-12')}>
         {isLoading ? (
@@ -404,13 +460,25 @@ export function CalendarShell({
             {t('state.loading-calendar')}
           </div>
         ) : (
-          <div key={viewKey} className="h-full">
-            {viewElements[view]}
+          <div key={viewKey} className="flex h-full min-h-0 flex-col">
+            {view === 'timeline' && (
+              <div className="flex h-12 shrink-0 items-center justify-between border-y px-6">
+                <TimelineZoomControl
+                  zoom={timelineSettings.zoom}
+                  onChange={(zoom) => onTimelineSettingsChange((current) => ({ ...current, zoom }))}
+                />
+                <TimelineDisplayPopover
+                  settings={timelineSettings}
+                  onChange={onTimelineSettingsChange}
+                />
+              </div>
+            )}
+            <div className="min-h-0 flex-1">{viewElements[view]}</div>
           </div>
         )}
       </div>
 
-      {!isLoading && !popoverState && importedSources.length === 0 && invitation}
+      {!isLoading && !popoverState && filters.importedSources.length === 0 && invitation}
 
       {popoverState && (
         <CalendarEventPopover

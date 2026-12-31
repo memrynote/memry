@@ -1423,6 +1423,7 @@ export const commands = {
 	calendarPromoteExternalEvent: (input: CalendarExternalEventInput) => __TAURI_INVOKE<CalendarPromoteView>("calendar_promote_external_event", { input }),
 	/**  `calendar:search-events`. */
 	calendarSearchEvents: (input: CalendarSearchInput) => __TAURI_INVOKE<CalendarEventSearchView>("calendar_search_events", { input }),
+	calendarSetEventTags: (id: string, external: boolean, tags: string[]) => __TAURI_INVOKE<null>("calendar_set_event_tags", { id, external, tags }),
 	/**  Snoozes a calendar event alert until `snooze_until_ms` and withdraws its OS banner. */
 	calendarSnoozeEventAlert: (alertKey: string, snoozeUntilMs: number) => __TAURI_INVOKE<null>("calendar_snooze_event_alert", { alertKey, snoozeUntilMs }),
 	/**  `calendar:update-event` (also move and resize). */
@@ -3021,6 +3022,7 @@ export type CalendarListSourcesInput = {
 export type CalendarOccurrenceInput = {
 	originalStartTime: string,
 	scope: CalendarSeriesScope,
+	tags?: string[] | null,
 };
 
 /**  `CalendarProjectionItem`. The keys the contract marks optional are left out when unset. */
@@ -3045,6 +3047,8 @@ export type CalendarProjectionItemView = {
 	isOccurrence?: boolean | null,
 	color?: CalendarEventColor | null,
 	displayColor?: string | null,
+	tags: string[],
+	projectIds: string[],
 	responseStatus?: CalendarResponseStatus | null,
 	task?: CalendarTaskMetaView | null,
 	/**  One occurrence of a repeating memrynote event: its series and original start. */

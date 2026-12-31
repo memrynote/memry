@@ -163,6 +163,17 @@ describe('answerDesktopApiRequest', () => {
     ]
   }
 
+  it('omits private calendar filters even when the agent can read the provider', async () => {
+    consentByProvider.google = true
+    calendarGetRange.mockResolvedValue({
+      items: [{ title: 'Dinner', tags: ['family'], projectIds: ['home'] }]
+    })
+    await expect(answerDesktopApiRequest(range)).resolves.toEqual({
+      ok: true,
+      data: { items: [{ title: 'Dinner' }] }
+    })
+  })
+
   it('keeps every provider out until the user consented to it, ignoring caller flags', async () => {
     await answerDesktopApiRequest(range)
     expect(calendarGetRange).toHaveBeenLastCalledWith({

@@ -8,12 +8,22 @@ import SwiftUI
 
 struct CalendarFilterSheet: View {
     @Bindable var store: CalendarStore
+    var creating = false
     let manageAccounts: () -> Void
+    @State private var name = ""
+    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var canSave: Bool {
+        !creating || (!trimmed.isEmpty && !store.state.savedViews.contains { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame })
+    }
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             List {
+                if creating {
+                    Section { TextField("Name", text: $name).accessibilityIdentifier("calendar.view.name") }
+                }
+                CalendarFacetSections(store: store, creating: creating) { dismiss() }
                 Section(CalendarCopy.sources) {
                     Toggle(CalendarCopy.memryItems, isOn: $store.state.showMemryItems)
                         .accessibilityIdentifier("calendar.filter.memry")
@@ -51,7 +61,7 @@ struct CalendarFilterSheet: View {
                 }
             }
             .listSectionSpacing(Tokens.Space.medium)
-            .navigationTitle(CalendarCopy.filterCalendars)
+            .navigationTitle(creating ? String(localized: "New view") : CalendarCopy.filterCalendars)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // Paper 10: refresh on the left in ink, the filled check closes.
@@ -67,12 +77,19 @@ struct CalendarFilterSheet: View {
                     .accessibilityIdentifier("calendar.filter.refresh")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
+                    Button {
+                        if creating {
+                            let view = SavedCalendarView(name: trimmed, filter: CalendarFilterKey(store.state))
+                            store.state.savedViews.append(view)
+                        }
+                        dismiss()
+                    } label: {
                         Image(systemName: "checkmark").foregroundStyle(Tokens.Tint.foreground.color)
                     }
                     .buttonStyle(.glassProminent)
                     .tint(Tokens.Tint.base.color)
-                    .accessibilityLabel(CalendarCopy.done)
+                    .disabled(!canSave)
+                    .accessibilityLabel(creating ? CalendarCopy.save : CalendarCopy.done)
                     .accessibilityIdentifier("calendar.filter.done")
                 }
             }
@@ -199,6 +216,16 @@ struct CalendarSearchSheet: View {
             .padding(.horizontal, Tokens.Space.inset)
             .padding(.vertical, Tokens.Space.small)
             List {
+                if store.state.isFiltered {
+                    HStack {
+                        Text(store.state.scopeName)
+                        Spacer()
+                        Button("Clear filters") {
+                            store.state.apply(.all)
+                            Task { results = await store.search(query) }
+                        }
+                    }
+                }
                 if !query.trimmingCharacters(in: .whitespaces).isEmpty, results.isEmpty {
                     Text(CalendarCopy.noResults).foregroundStyle(Tokens.Text.tertiary.color)
                 }

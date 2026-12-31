@@ -56,6 +56,7 @@ const mocks = vi.hoisted(() => ({
   getEvent: vi.fn(),
   invalidateQueries: vi.fn(),
   toastError: vi.fn(),
+  setEventTags: vi.fn(),
   updateEvent: vi.fn(),
   updateOccurrence: vi.fn()
 }))
@@ -84,6 +85,18 @@ vi.mock('@/components/calendar', () => ({
         }
       >
         edit draft
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          props.onPopoverDraftChange({
+            ...props.popoverState.draft,
+            tags: ['family'],
+            tagsChanged: true
+          })
+        }
+      >
+        tag event
       </button>
       <button type="button" onClick={() => void props.onPopoverSave()}>
         save popover
@@ -131,6 +144,7 @@ vi.mock('@/services/calendar-service', () => ({
     createEvent: vi.fn(),
     getEvent: mocks.getEvent,
     listSources: vi.fn(),
+    setEventTags: mocks.setEventTags,
     updateEvent: mocks.updateEvent
   },
   updateCalendarOccurrence: mocks.updateOccurrence,
@@ -166,7 +180,7 @@ beforeEach(() => {
     visibility: null,
     conferenceData: null
   })
-  mocks.updateOccurrence.mockResolvedValue({ success: true, event: null })
+  mocks.updateOccurrence.mockResolvedValue({ success: true, event: { id: 'series-1' } })
   mocks.deleteOccurrence.mockResolvedValue({ success: true })
 })
 
@@ -224,6 +238,39 @@ describe('calendar page: repeating event occurrences', () => {
     expect(input).not.toHaveProperty('recurrenceRule')
     expect(input).not.toHaveProperty('timezone')
     expect(target).toEqual({ originalStartTime: ORIGINAL, scope: 'all' })
+  })
+
+  it('tags only the new occurrence when editing this event and its tags together', async () => {
+    mocks.updateOccurrence.mockResolvedValue({ success: true, event: { id: 'override' } })
+    render(<CalendarPageInDndContext />)
+    fireEvent.click(screen.getByText('select occurrence'))
+    await screen.findByTestId('popover-open')
+    fireEvent.click(screen.getByText('edit draft'))
+    fireEvent.click(screen.getByText('tag event'))
+    fireEvent.click(screen.getByText('save popover'))
+    pickScope('this')
+    await waitFor(() =>
+      expect(mocks.updateOccurrence).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Renamed' }),
+        { originalStartTime: ORIGINAL, scope: 'this', tags: ['family'] }
+      )
+    )
+    expect(mocks.setEventTags).not.toHaveBeenCalled()
+  })
+
+  it('asks before tagging a recurring provider event without sending an event edit', async () => {
+    mocks.items = [onGoogle]
+    render(<CalendarPageInDndContext />)
+    fireEvent.click(screen.getByText('select occurrence'))
+    await screen.findByTestId('popover-open')
+    fireEvent.click(screen.getByText('tag event'))
+    fireEvent.click(screen.getByText('save popover'))
+    expect(thisRadio()).toBeDisabled()
+    pickScope('all')
+    await waitFor(() =>
+      expect(mocks.setEventTags).toHaveBeenCalledWith('series-1', false, ['family'])
+    )
+    expect(mocks.updateOccurrence).not.toHaveBeenCalled()
   })
 
   it('turns "This event" off, saying why, when the repeat itself changed', async () => {

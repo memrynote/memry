@@ -76,9 +76,8 @@ export function TimelineZoomControl({
   zoom: TimelineZoom
   onChange: (zoom: TimelineZoom) => void
 }): React.JSX.Element {
-  // Hidden on narrow panes: the Display popover carries the same control.
   return (
-    <div className="hidden @3xl:block">
+    <div className="min-w-0">
       <ZoomSegments zoom={zoom} onChange={onChange} variant="toolbar" />
     </div>
   )

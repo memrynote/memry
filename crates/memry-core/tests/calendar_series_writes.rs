@@ -186,11 +186,14 @@ fn this_event_edit_makes_an_override_and_its_delete_keeps_the_occurrence_out() {
     let series = weekly(&db, "FREQ=WEEKLY;BYDAY=TU,TH");
     let patch = EventPatch {
         title: Some("Moved".into()),
+        occurrence_tags: Some(vec!["team".into()]),
         ..moved("2026-03-05T15:00:00.000Z", "2026-03-05T16:00:00.000Z")
     };
     let id = edit(&db, &series, WEEK_ONE[1], SeriesScope::This, patch);
     let override_row = row(&db, &id).expect("the override");
     assert_eq!(override_row["parentEventId"], json!(series));
+    assert_eq!(override_row["tags"], json!(["team"]));
+    assert!(!row(&db, &series).expect("series").contains_key("tags"));
     assert_eq!(override_row["originalStartTime"], json!(WEEK_ONE[1]));
     assert!(override_row["recurrenceRule"].is_null());
     assert_eq!(

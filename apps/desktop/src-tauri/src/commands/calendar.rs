@@ -219,6 +219,24 @@ pub fn source_changed<R: Runtime>(
     }
 }
 
+#[tauri::command]
+#[specta::specta]
+pub async fn calendar_set_event_tags<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+    external: bool,
+    tags: Vec<String>,
+) -> Result<(), CommandError> {
+    on_calendar(app, "calendar_set_event_tags", move |app, service, open| {
+        service
+            .set_event_tags(open, id.clone(), external, tags)
+            .map_err(|e| failed(&e))?;
+        broadcast(app, projection(id));
+        Ok(())
+    })
+    .await
+}
+
 /// `calendar:get-range`.
 #[tauri::command]
 #[specta::specta]

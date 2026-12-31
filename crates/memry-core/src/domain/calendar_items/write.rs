@@ -51,8 +51,10 @@ pub struct NewEvent {
 }
 
 /// `UpdateCalendarEventSchema`: `None` = key absent; `Some(None)` = clear.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct EventPatch {
+    /// Private tags apply to the row chosen by the series scope, not the provider patch.
+    pub occurrence_tags: Option<Vec<String>>,
     pub title: Option<String>,
     pub description: Option<Option<String>>,
     pub location: Option<Option<String>>,
@@ -73,6 +75,7 @@ pub struct EventPatch {
     pub recurrence_exceptions: Option<Value>,
     /// An override's occurrence, re-keyed when its series moves. Routing, so no field clock.
     pub original_start_time: Option<String>,
+    pub parent_event_id: Option<String>,
 }
 
 /// `nanoid()` (desktop's `generateId`).
@@ -305,6 +308,9 @@ pub fn update_event(
             if let Some(target) = &patch.target_calendar_id {
                 changes.push(("targetCalendarId", Change::Set(set(target.as_deref()))));
             }
+            if let Some(parent) = &patch.parent_event_id {
+                changes.push(("parentEventId", Change::Set(json!(parent))));
+            }
             if let Some(original) = &patch.original_start_time {
                 changes.push(("originalStartTime", Change::Set(json!(original))));
             }
@@ -439,7 +445,7 @@ pub fn promote(
         .filter(|c| !c.is_null())
         .unwrap_or_else(|| json!({}));
     let copy = |key: &str| mirror.get(key).cloned().unwrap_or(Value::Null);
-    let event = crate::domain::notes::object(json!({
+    let mut event = crate::domain::notes::object(json!({
         "id": event_id,
         "title": copy("title"),
         "description": copy("description"),
@@ -465,6 +471,9 @@ pub fn promote(
         "createdAt": at,
         "modifiedAt": at,
     }));
+    if let Some(tags) = mirror.get("tags") {
+        event.insert("tags".to_owned(), tags.clone());
+    }
     insert_local(&tx, EVENT_TYPE, &event_id, event, now_ms)?;
     // The create enqueue ticks the clock and every field clock
     // (`calendar-event-sync.ts` `operation === 'create'`).

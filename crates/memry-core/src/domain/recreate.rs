@@ -82,6 +82,17 @@ pub(crate) fn write_over_tombstone(
         stored.as_ref().map(StoredPayload::object),
         device_id,
     )?;
+    // Deselecting a calendar evicts its mirrors. The provider recreates
+    // the same ids but cannot supply their private annotations.
+    if item_type == super::calendar_items::EXTERNAL_TYPE
+        && let Some(previous) = stored.as_ref().map(StoredPayload::object)
+        && let Some(tags) = previous.get("tags")
+    {
+        payload.insert("tags".into(), tags.clone());
+        if let Some(clocks) = previous.get("fieldClocks") {
+            payload.insert("fieldClocks".into(), clocks.clone());
+        }
+    }
     payload.insert("clock".to_owned(), clock);
     if tombstoned.is_some() {
         tx.execute(

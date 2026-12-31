@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo } from 'react'
+import { memo, useCallback, useContext, useMemo } from 'react'
 import { useT } from '@memry/i18n/renderer'
 import { calendarColorChipVars } from '@/lib/calendar-colors'
 import { eventTypeChipVars } from '@/lib/event-type-colors'
@@ -8,6 +8,7 @@ import type { ClockFormat } from '@/lib/time-format'
 import { cn } from '@/lib/utils'
 import type { CalendarProjectionItem } from '@/services/calendar-service'
 import { windowApi } from '@/services/window-service'
+import { ImportedTagsContext } from './calendar-scope'
 import { CalendarTaskStatus } from './calendar-task-status'
 import { formatDurationShort, itemDurationMinutes } from './chip-duration'
 import { InviteResponseLabel, inviteResponse } from './invite-response'
@@ -74,6 +75,9 @@ export const CalendarItemChip = memo(function CalendarItemChip({
   // all light up; only the editable task itself shows as selected (#6760).
   const isSelected = isSourceSelected && !item.isOccurrence
   const isDone = item.task?.isCompleted ?? false
+  const showTags = useContext(ImportedTagsContext)
+  const taggable = item.sourceType === 'external_event' && showTags !== null
+  const tagLabel = t('scope.tags')
   const deleteLabel = t('delete-dialog.context-menu-delete-label')
   const addToProjectLabel = t('delete-dialog.context-menu-add-to-project')
   const deletable = Boolean(onDeleteItem) && canDeleteEvent(item)
@@ -114,10 +118,12 @@ export const CalendarItemChip = memo(function CalendarItemChip({
 
   const handleContextMenu = useCallback(
     (e: React.MouseEvent) => {
-      if (!deletable && !addableToProject) return
+      if (!deletable && !addableToProject && !taggable) return
+      const anchorRect = e.currentTarget.getBoundingClientRect()
       e.preventDefault()
 
       const menuItems = [
+        ...(taggable ? [{ id: 'tags', label: tagLabel }] : []),
         ...(addableToProject ? [{ id: 'add-to-project', label: addToProjectLabel }] : []),
         ...(deletable ? [{ id: 'delete', label: deleteLabel, accelerator: 'Backspace' }] : [])
       ]
@@ -125,7 +131,9 @@ export const CalendarItemChip = memo(function CalendarItemChip({
       void windowApi
         .showContextMenu(menuItems)
         .then((selectedId) => {
-          if (selectedId === 'delete' && onDeleteItem) {
+          if (selectedId === 'tags' && taggable) {
+            showTags({ item, anchorRect })
+          } else if (selectedId === 'delete' && onDeleteItem) {
             onDeleteItem(item)
           } else if (selectedId === 'add-to-project' && onAddToProject) {
             onAddToProject(item.sourceId)
@@ -137,6 +145,9 @@ export const CalendarItemChip = memo(function CalendarItemChip({
     },
     [
       item,
+      taggable,
+      showTags,
+      tagLabel,
       onDeleteItem,
       deletable,
       deleteLabel,
@@ -218,7 +229,7 @@ export const CalendarItemChip = memo(function CalendarItemChip({
         faded && 'opacity-60'
       )}
       style={chipVars}
-      onContextMenu={deletable || addableToProject ? handleContextMenu : undefined}
+      onContextMenu={deletable || addableToProject || taggable ? handleContextMenu : undefined}
       data-visual-type={item.visualType}
       data-calendar-projection={item.projectionId}
       data-event-color={displayColor}

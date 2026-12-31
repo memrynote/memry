@@ -126,7 +126,8 @@ final class CalendarStore {
         let types = Set(state.visualTypes.map(\.rawValue))
         let selected = Set(selectedImportedSourceIds(state, sources: sources))
         return items.filter { item in
-            guard types.contains(item.visualType) else { return false }
+            guard types.contains(item.visualType),
+                  state.matches(projects: item.projectIds, tags: item.tags) else { return false }
             let imported = item.source.provider != nil && !item.source.isMemryManaged
             if imported {
                 guard state.showImportedCalendars else { return false }
@@ -175,7 +176,7 @@ final class CalendarStore {
                 zone: zone.identifier,
                 synced: sources
             )
-            let unique = Self.merged(items, local: local)
+            let unique = try await Self.merged(items, local: annotated(local))
             windows[window] = unique
             Log.core.debug("a calendar window was read", .count(unique.count))
             touch(window)
@@ -185,9 +186,7 @@ final class CalendarStore {
         }
     }
 
-    /// The core's items and this iPhone's, by start. Every list keys its rows
-    /// by `projectionId`; a repeat would make SwiftUI's diff undefined, so
-    /// the first one wins.
+    /// Merge native and device items, keeping one row per projection.
     nonisolated static func merged(_ items: [CalendarItem], local: [CalendarItem]) -> [CalendarItem] {
         let merged = local.isEmpty ? items : (items + local).sorted { $0.startAt < $1.startAt }
         var seen = Set<String>()
@@ -236,8 +235,7 @@ final class CalendarStore {
     }
 
     func search(_ query: String) async -> [CalendarItem] {
-        let core = core
-        let now = clock()
+        let core = core, now = clock()
         let year = CalendarDates.calendar.component(.year, from: now)
         let start = CalendarDates.calendar.date(from: DateComponents(year: year - 2, month: 1, day: 1)) ?? now
         let end = CalendarDates.calendar.date(from: DateComponents(year: year + 3, month: 1, day: 1)) ?? now
@@ -245,7 +243,26 @@ final class CalendarStore {
         let request = rangeRequest(window, includeUnselected: true)
         let zone = zone(for: window)
         let nowMs = nowMs
-        return await read { try core.search(query: query, request: request, zone: zone, nowMs: nowMs) } ?? []
+        let results = await read { try core.search(query: query, request: request, zone: zone, nowMs: nowMs) } ?? []
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return [] }
+        let local = CalendarEventKitStore.shared.items(from: start, to: end, zone: zone.identifier, synced: sources)
+            .filter { $0.title.localizedCaseInsensitiveContains(term) || $0.descriptionPreview?.localizedCaseInsensitiveContains(term) == true }
+        do {
+            let matches = try await visible(results + annotated(local))
+            let nearest = matches.sorted { abs($0.startDate.timeIntervalSince(now)) < abs($1.startDate.timeIntervalSince(now)) }
+            return Array(nearest.prefix(20))
+        } catch {
+            report(error)
+            return Array(visible(results).prefix(20))
+        }
+    }
+
+    private func annotated(_ items: [CalendarItem]) async throws -> [CalendarItem] {
+        guard !items.isEmpty else { return [] }
+        let core = core
+        let ids = CalendarEventKitStore.shared.annotationIds
+        return try await executor.run { try CalendarEventKitStore.annotated(items, ids: ids, core: core) }
     }
 
     func rangeRequest(

@@ -454,6 +454,18 @@ impl CalendarService {
         Ok((event.into(), changed.len()))
     }
 
+    pub fn set_event_tags(
+        &self,
+        open: &OpenVault,
+        id: String,
+        external: bool,
+        tags: Vec<String>,
+    ) -> Result<(), CalendarError> {
+        self.calendar(open)?
+            .set_event_tags(id, external, tags)
+            .map_err(refused)
+    }
+
     /// `DELETE_EVENT`.
     pub fn delete_event(&self, open: &OpenVault, id: String) -> Result<(), CalendarError> {
         let calendar = self.calendar(open)?;

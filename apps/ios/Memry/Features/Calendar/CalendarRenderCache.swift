@@ -186,7 +186,8 @@ final class CalendarRenderCache {
         }
         let window = TimelineModel.window(anchor: anchor, zoom: state.timeline.zoom, weekStartsOn: weekStartsOn)
         let groups = TimelineModel.groups(
-            tasks: tasks,
+            tasks: state.showMemryItems && state.visualTypes.contains(.task)
+                ? tasks.filter { state.matches(projects: [$0.projectId], tags: $0.tags) } : [],
             projects: projects,
             events: events,
             window: window,

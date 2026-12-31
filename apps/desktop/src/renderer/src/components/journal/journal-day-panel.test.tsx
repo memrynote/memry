@@ -6,6 +6,7 @@ import type { i18n as I18nInstance } from 'i18next'
 import type { ReactElement } from 'react'
 import { createRendererI18n } from '@memry/i18n/renderer'
 import { localDayRange } from '@/lib/local-day-range'
+import { allItems } from '@/components/calendar/calendar-scope'
 import { JournalDayPanel } from './journal-day-panel'
 import type { CalendarProjectionItem } from '@/services/calendar-service'
 
@@ -170,6 +171,21 @@ describe('JournalDayPanel', () => {
 
     expect(screen.getByText('Customer call')).toBeInTheDocument()
     expect(screen.getByText('Medication reminder')).toBeInTheDocument()
+  })
+
+  it('keeps unrelated events and unscheduled tasks out of a filtered calendar sidebar', async () => {
+    const task = { projectId: 'project-1', statusId: 'todo', priority: 0, dueTime: null }
+    mockListTasks.mockResolvedValue({
+      tasks: [
+        { ...task, id: 'one', title: 'Family visit', tags: ['Family'] },
+        { ...task, id: 'two', title: 'Review homepage', tags: [] }
+      ]
+    })
+    renderPanel(<JournalDayPanel date="2026-04-14" scope={{ ...allItems, tags: ['family'] }} />)
+
+    expect(await screen.findByText('Family visit')).toBeInTheDocument()
+    expect(screen.queryByText('Review homepage')).not.toBeInTheDocument()
+    expect(screen.queryByText('Customer call')).not.toBeInTheDocument()
   })
 
   it('tells the user when completing a timeline task is refused', async () => {

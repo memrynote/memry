@@ -97,6 +97,8 @@ pub struct ProjectionItem {
     /// The event colour name (`CalendarEventColor`), events only.
     pub color: Option<String>,
     pub display_color: Option<String>,
+    pub tags: Vec<String>,
+    pub project_ids: Vec<String>,
     /// Events only: the user's own reply to the invite (`responseStatus`).
     pub response_status: Option<String>,
     pub note_id: Option<String>,
@@ -418,6 +420,8 @@ fn tasks(
                 snooze_offset_minutes: None,
                 color: None,
                 display_color: None,
+                tags: Vec::new(),
+                project_ids: Vec::new(),
                 response_status: None,
                 note_id: None,
                 anchor_id: None,
@@ -471,6 +475,7 @@ fn range_unsorted(
         items.extend(external_events(conn, zone, input)?);
     }
     items.extend(note_items(conn, zone, input, search_needle)?);
+    super::facets::populate(conn, &mut items)?;
     Ok(items)
 }
 

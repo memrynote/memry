@@ -46,6 +46,9 @@ impl From<CalendarSeriesScope> for SeriesScope {
 pub struct CalendarOccurrenceInput {
     pub original_start_time: String,
     pub scope: CalendarSeriesScope,
+    #[serde(default)]
+    #[specta(optional)]
+    pub tags: Option<Vec<String>>,
 }
 
 pub(super) fn now() -> i64 {
@@ -96,7 +99,8 @@ impl CalendarService {
         input: CalendarUpdateEventInput,
         occurrence: CalendarOccurrenceInput,
     ) -> Result<CalendarEventView, CalendarError> {
-        let (series_id, patch) = input.into_patch()?;
+        let (series_id, mut patch) = input.into_patch()?;
+        patch.occurrence_tags = occurrence.tags;
         let calendar = self.calendar(open)?;
         let reach = [
             &patch.start_at,

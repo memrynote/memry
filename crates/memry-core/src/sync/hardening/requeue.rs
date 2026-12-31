@@ -18,7 +18,7 @@
 //! follows sees an equal clock, which is not a merge (P4).
 //!
 //! A requeue is not a local edit, so it queues no calendar provider push
-//! ([`crate::sync::outbox::enqueue_merged`]).
+//! ([`crate::sync::outbox::enqueue_without_provider`]).
 
 use rusqlite::{Connection, params};
 
@@ -62,7 +62,7 @@ pub(crate) fn requeue(
     if queued {
         return Ok(());
     }
-    outbox::enqueue_merged(tx, item_type, item_id, now_ms).map(drop)
+    outbox::enqueue_without_provider(tx, item_type, item_id, now_ms).map(drop)
 }
 
 /// The `deleted_at` a concurrent merge stores for `record`'s key: the local

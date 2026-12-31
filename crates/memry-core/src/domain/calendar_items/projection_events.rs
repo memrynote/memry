@@ -179,6 +179,8 @@ pub(super) fn memry_events(
             snooze_offset_minutes: None,
             color,
             display_color,
+            tags: Vec::new(),
+            project_ids: Vec::new(),
             response_status: own_response_status(row.attendees.as_deref()),
             note_id: None,
             anchor_id: None,

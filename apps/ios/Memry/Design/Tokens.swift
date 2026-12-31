@@ -640,7 +640,7 @@ enum Tokens {
         /// own, `İ` to `i`, `ς` to `σ`, a dot above after an `i` dropped, the
         /// rest lowercased. Pinned by `Tokens` colour literals shared with
         /// `tag-colors.test.ts`.
-        private static func fold(_ tag: String) -> String {
+        static func fold(_ tag: String) -> String {
             var out = ""
             var afterI = false
             for scalar in tag.unicodeScalars {

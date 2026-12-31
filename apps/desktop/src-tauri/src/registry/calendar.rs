@@ -45,6 +45,7 @@ macro_rules! calendar {
             crate::commands::calendar::calendar_list_sources::<Wry>,
             crate::commands::calendar::calendar_promote_external_event::<Wry>,
             crate::commands::calendar::calendar_search_events::<Wry>,
+            crate::commands::calendar::calendar_set_event_tags::<Wry>,
             crate::commands::calendar_alerts::calendar_snooze_event_alert::<Wry>,
             crate::commands::calendar::calendar_update_event::<Wry>,
             crate::commands::calendar::calendar_update_occurrence::<Wry>,

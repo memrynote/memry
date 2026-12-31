@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
 
 import { CustomRepeatDialog } from '@/components/tasks/custom-repeat-dialog'
+import { EVENT_FIELD_TRIGGER_CLASS } from './calendar-card'
 import { RepeatPicker } from '@/components/tasks/repeat-picker'
 import { describeRecurrence } from '@/lib/calendar-event-text'
 import { repeatConfigToRrule, rruleToRepeatConfig } from '@/lib/event-repeat-rrule'
@@ -58,7 +59,8 @@ export function EventRepeatField({
         onChange={(next) => onChange(next ? repeatConfigToRrule(next, isAllDay) : null)}
         onOpenCustomDialog={() => setCustomOpen(true)}
         disabled={disabled}
-        className="h-7 -ms-1.5 border-0 bg-transparent px-1.5 text-[13px] shadow-none hover:bg-accent"
+        showTriggerIcon={false}
+        className={EVENT_FIELD_TRIGGER_CLASS}
       />
       <CustomRepeatDialog
         isOpen={customOpen}

@@ -129,7 +129,7 @@ fn a_repeating_tasks_previews_keep_its_duration_block() {
     db.call_blocking(move |conn| {
         for (id, extra) in &tasks {
             let mut payload = json!({
-                "title": id, "projectId": "proj-1", "dueDate": "2026-10-03",
+                "title": id, "projectId": "proj-1", "dueDate": "2026-10-03", "tags":["team"],
                 "repeatConfig": daily, "repeatFrom": "due", "clock": {"device-b": 1}
             });
             for (key, value) in extra.as_object().expect("an object") {
@@ -158,6 +158,8 @@ fn a_repeating_tasks_previews_keep_its_duration_block() {
 
     let timed = preview("t-timed");
     assert!(timed.is_occurrence);
+    assert_eq!(timed.project_ids, ["proj-1"]);
+    assert_eq!(timed.tags, ["team"]);
     assert_eq!(timed.start_at, "2026-10-04T09:30:00.000Z");
     assert_eq!(timed.end_at.as_deref(), Some("2026-10-04T10:15:00.000Z"));
     assert!(!timed.editability.can_resize);
@@ -269,6 +271,9 @@ fn seed_mirror(conn: &rusqlite::Connection) {
     )
     .expect("mirror");
 }
+
+#[path = "calendar_desktop_reads/annotations.rs"]
+mod annotations;
 
 #[test]
 fn title_search_takes_the_nearest_matches_and_adds_imported_events_on_request() {

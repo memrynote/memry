@@ -3,7 +3,8 @@ import { useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { onCalendarChanged } from '@/services/calendar-service'
 import { onSettingsChanged } from '@/services/settings-service'
 import { onSyncedRecords } from '@/services/sync-service'
-import { onTaskChange } from '@/services/tasks-service'
+import { onProjectChange, onTaskChange } from '@/services/tasks-service'
+import { onNoteDeleted, onNoteUpdated } from '@/services/notes-service'
 import { doesTaskEventAffectCalendar } from '@/features/tasks/use-task-queries'
 import { calendarRangeKeys } from './use-calendar-range'
 
@@ -18,14 +19,18 @@ export function useCalendarChangeEvents(): void {
     let taskInvalidationPending = false
 
     const invalidateRanges = (): void => {
-      void queryClient.invalidateQueries({ queryKey: calendarRangeKeys.all() })
+      invalidateAfterChange(calendarRangeKeys.all())
+    }
+    const invalidateTasks = (): void => {
+      invalidateAfterChange(['journal-day-panel'])
+      invalidateRanges()
     }
     const scheduleTaskRangeInvalidation = (): void => {
       if (taskInvalidationPending) return
       taskInvalidationPending = true
       queueMicrotask(() => {
         taskInvalidationPending = false
-        invalidateRanges()
+        invalidateTasks()
       })
     }
     const invalidateAfterChange = (queryKey: QueryKey): void => {
@@ -46,10 +51,27 @@ export function useCalendarChangeEvents(): void {
     // main here sends only the pulled page. A page sent before the listener went live
     // names nobody, so the ranges are read again once it is.
     const unsubscribeSynced = onSyncedRecords(
-      ['calendar_event', 'calendar_source', 'calendar_binding', 'calendar_external_event', 'task'],
-      invalidateRanges,
-      invalidateRanges
+      [
+        'calendar_event',
+        'calendar_source',
+        'calendar_binding',
+        'calendar_external_event',
+        'project',
+        'note',
+        'task'
+      ],
+      (items) => {
+        if (items.some((item) => item.type === 'task')) invalidateTasks()
+        else invalidateRanges()
+      },
+      invalidateTasks
     )
+
+    const unsubscribeProjects = onProjectChange(['updated', 'deleted'], invalidateRanges)
+    const unsubscribeDeletedNotes = onNoteDeleted(invalidateRanges)
+    const unsubscribeNotes = onNoteUpdated(({ changes }) => {
+      if ('tags' in changes) invalidateRanges()
+    })
 
     // Tasks project onto the calendar, a repeating one with its later due dates.
     // Skip calendar invalidation when the changed task has no due/start date before or after.
@@ -58,7 +80,7 @@ export function useCalendarChangeEvents(): void {
       (change, id) => {
         if (!doesTaskEventAffectCalendar(queryClient, change, id)) return
         if (id === undefined) {
-          invalidateRanges()
+          invalidateTasks()
           return
         }
         scheduleTaskRangeInvalidation()
@@ -74,6 +96,9 @@ export function useCalendarChangeEvents(): void {
     return () => {
       unsubscribeCalendar()
       unsubscribeSynced()
+      unsubscribeProjects()
+      unsubscribeNotes()
+      unsubscribeDeletedNotes()
       unsubscribeTasks()
       unsubscribeSettings()
     }
