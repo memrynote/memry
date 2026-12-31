@@ -166,14 +166,41 @@ fn bound(session: &Session) -> Option<String> {
 async fn linking_one_cloud_vault_does_not_adopt_a_populated_local_folder() {
     let mut server = Server::start();
     let (_a_dir, a, _) = approver(&mut server, &[HOME]).await;
-    let (_b_dir, b, store, session) = new_device(&mut server, true).await;
+    let (b_dir, b, store, session) = new_device(&mut server, true).await;
     let note = session.current().unwrap().path.join("private.md");
     std::fs::write(&note, "local only").unwrap();
-    let (_, poll, _) = link(&a, None, &b, &session).await;
+    let (session_id, poll, _) = link(&a, None, &b, &session).await;
     assert!(matches!(poll, LinkPoll::Linked { vaults: Some(rows) } if rows.len() == 1));
     assert_eq!(bound(&session), None);
     assert!(master(&store).is_none());
     assert_eq!(std::fs::read_to_string(note).unwrap(), "local only");
+
+    let base = dormant_vault_folder_name(HOME);
+    let taken = b_dir.path().join(&base);
+    std::fs::create_dir(&taken).unwrap();
+    std::fs::write(taken.join("unrelated.md"), "private").unwrap();
+    b.finalize_vault_choice(
+        &session,
+        VaultChoice {
+            session_id,
+            parent_folder: b_dir.path().to_string_lossy().into_owned(),
+            selected: vec![HOME.to_owned()],
+            primary: HOME.to_owned(),
+        },
+        None,
+    )
+    .await
+    .expect("the picker accepts the parent")
+    .expect("the device registers");
+    let linked = session.current().unwrap();
+    assert_eq!(linked.path, b_dir.path().join(format!("{base}-2")));
+    assert_eq!(bound(&session).as_deref(), Some(HOME));
+    assert!(!linked.path.join("unrelated.md").exists());
+    assert!(!taken.join(".memry").exists());
+    assert_eq!(
+        std::fs::read_to_string(taken.join("unrelated.md")).unwrap(),
+        "private"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -439,7 +439,8 @@ impl AccountService {
             let session = session.clone();
             let primary = choice.primary.clone();
             tokio::task::spawn_blocking(move || {
-                session.provision_dormant(&folder, &primary)?;
+                let folder =
+                    super::vault_directory::provision_download(&session, &folder, &primary, None)?;
                 session.switch(&folder)
             })
             .await

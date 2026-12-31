@@ -394,18 +394,9 @@ impl AccountService {
             .into_iter()
             .find(|v| v.vault_uuid == vault_uuid)
             .and_then(|v| v.name);
-        let base = folder_base(vault_uuid, name.as_deref());
-        let mut names = folder_names(parent, &base);
-        let folder = loop {
-            // Endless: each refused name is an entry of `parent`, the open vault or a held vault,
-            // and those run out.
-            let folder = names.next().expect("folder names never run out");
-            match session.provision_new_dormant(&folder, vault_uuid, name.as_deref()) {
-                Ok(()) => break folder,
-                Err(SessionError::FolderExists(_)) => {}
-                Err(e) => return Err(AccountError::VaultDownload(e.to_string())),
-            }
-        };
+        let first = parent.join(folder_base(vault_uuid, name.as_deref()));
+        let folder = provision_download(session, &first, vault_uuid, name.as_deref())
+            .map_err(|e| AccountError::VaultDownload(e.to_string()))?;
         tracing::info!(
             scope = "VaultDirectory",
             "account vault provisioned for download"
@@ -469,7 +460,7 @@ const MAX_SLUG_BYTES: usize = 64;
 /// `suggestVaultFolder`: `<parent>/<slug of the name>`, else `memry-vault-<first 8 of the id>`,
 /// with `-2`, `-3`, ... until nothing has the name, a link whose target is gone included.
 pub fn suggest_vault_folder(vault_uuid: &str, name: Option<&str>, parent: &Path) -> PathBuf {
-    folder_names(parent, &folder_base(vault_uuid, name))
+    folder_names(&parent.join(folder_base(vault_uuid, name)))
         .find(|candidate| candidate.symlink_metadata().is_err())
         .expect("folder names never run out")
 }
@@ -492,10 +483,30 @@ fn folder_base(vault_uuid: &str, name: Option<&str>) -> String {
     }
 }
 
+pub(super) fn provision_download(
+    session: &Session,
+    first: &Path,
+    vault_uuid: &str,
+    name: Option<&str>,
+) -> Result<PathBuf, SessionError> {
+    let mut names = folder_names(first);
+    loop {
+        let folder = names.next().expect("folder names never run out");
+        match session.provision_new_dormant(&folder, vault_uuid, name) {
+            Ok(()) => return Ok(folder),
+            Err(SessionError::FolderExists(_)) => {}
+            Err(e) => return Err(e),
+        }
+    }
+}
+
 /// `<parent>/<base>`, then `<parent>/<base>-2`, `-3`, ... without end.
-fn folder_names<'a>(parent: &'a Path, base: &'a str) -> impl Iterator<Item = PathBuf> + 'a {
-    std::iter::once(parent.join(base))
-        .chain((2u64..).map(move |suffix| parent.join(format!("{base}-{suffix}"))))
+fn folder_names(first: &Path) -> impl Iterator<Item = PathBuf> + '_ {
+    std::iter::once(first.to_owned()).chain((2u64..).map(move |suffix| {
+        let mut path = first.as_os_str().to_owned();
+        path.push(format!("-{suffix}"));
+        PathBuf::from(path)
+    }))
 }
 
 /// Lowercased, each run outside `[a-z0-9-_]` turned into `-`, `-` trimmed from both ends, and cut
