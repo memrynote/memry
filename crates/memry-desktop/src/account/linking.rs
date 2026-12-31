@@ -16,7 +16,6 @@ use memry_core::api::auth::{AuthState, EncryptionKeyState};
 use memry_core::api::errors::{ApiError, SecureStoreError};
 use memry_core::api::linking::{DeviceLink, ProviderAuthOutcome};
 use memry_core::api::linking_approver::DeviceApprover;
-use memry_core::api::vault::Vault;
 use memry_core::crypto::keys;
 use memry_core::protocol::linking::LinkingError;
 use memry_core::protocol::linking::transfer::{self, TransferredVault};
@@ -126,7 +125,7 @@ struct PendingChoice {
 
 enum LinkTarget {
     Pick(Vec<String>),
-    Automatic(Option<(Arc<Vault>, String)>),
+    Automatic,
 }
 
 pub(super) struct Linking {
@@ -329,25 +328,20 @@ impl AccountService {
             return Err(error);
         }
         // A single remote vault is not consent to upload an existing local folder.
-        let needs_folder = if let Some(current) = open.as_ref().filter(|_| ids.len() == 1) {
-            let path = current.path.clone();
-            let vault = current.vault.clone();
-            let target = ids[0].clone();
-            tokio::task::spawn_blocking(move || match vault.server_vault_id() {
-                Ok(Some(bound)) => bound != target,
-                Ok(None) => {
-                    vault.has_local_rows().unwrap_or(true)
-                        || super::binding::folder_has_files(&path)
-                }
-                Err(_) => true,
-            })
-            .await
-            .unwrap_or(true)
-        } else {
-            false
+        let needs_folder = match (open, ids.as_slice()) {
+            (Some(current), [target]) => {
+                let vault = current.vault;
+                let target = target.clone();
+                tokio::task::spawn_blocking(
+                    move || !matches!(vault.server_vault_id(), Ok(Some(bound)) if bound == target),
+                )
+                .await
+                .unwrap_or(true)
+            }
+            (Some(_), [_, _, ..]) => true,
+            _ => false,
         };
-        let (target, vaults) = if open.is_some() && (ids.len() >= 2 || needs_folder) {
-            // The approver's sealed names, opened with the checked key (§3.10).
+        let (target, vaults) = if needs_folder {
             let unreadable = transfer::open_names(&mut vaults, &master);
             if !unreadable.is_empty() {
                 tracing::warn!(
@@ -358,10 +352,7 @@ impl AccountService {
             }
             (LinkTarget::Pick(ids), Some(vaults))
         } else {
-            let adopt = open
-                .map(|current| current.vault)
-                .zip(ids.into_iter().next());
-            (LinkTarget::Automatic(adopt), None)
+            (LinkTarget::Automatic, None)
         };
         hold_choice(
             &self.linking.choice,
@@ -384,15 +375,12 @@ impl AccountService {
         google: Option<Arc<GoogleRunner>>,
     ) -> Result<String, AccountError> {
         let pending = lock(&self.linking.choice)
-            .take_if(|p| p.session_id == session_id && matches!(p.target, LinkTarget::Automatic(_)))
+            .take_if(|p| p.session_id == session_id && matches!(p.target, LinkTarget::Automatic))
             .ok_or(AccountError::NoPendingLink)?;
         if now_s() > pending.expires_at {
             return Err(AccountError::LinkSessionExpired);
         }
-        let LinkTarget::Automatic(adopt) = pending.target else {
-            return Err(AccountError::NoPendingLink);
-        };
-        self.finalize_link(pending.master, adopt, pending.provider_auth, google)
+        self.finalize_link(pending.master, pending.provider_auth, google)
             .await
     }
 
@@ -444,43 +432,22 @@ impl AccountService {
             .map_err(|e| e.to_string())
             .and_then(|opened| opened.map_err(|e| e.to_string()))
         };
-        let opened = match opened {
-            Ok(opened) => opened,
-            Err(error) => {
-                tracing::error!(
-                    scope = "DeviceLinking",
-                    "finalizeVaultChoice failed: {error}"
-                );
-                restore_choice(&self.linking.choice, pending);
-                return Err(AccountError::VaultChoice(error));
-            }
-        };
-        let PendingChoice {
-            master,
-            provider_auth,
-            ..
-        } = pending;
+        if let Err(error) = opened {
+            tracing::error!(
+                scope = "DeviceLinking",
+                "finalizeVaultChoice failed: {error}"
+            );
+            restore_choice(&self.linking.choice, pending);
+            return Err(AccountError::VaultChoice(error));
+        }
         Ok(self
-            .finalize_link(
-                master,
-                Some((opened.vault.vault, choice.primary)),
-                provider_auth,
-                google,
-            )
+            .finalize_link(pending.master, pending.provider_auth, google)
             .await)
     }
 
-    /// `finalizeLinking` (`linking-service.ts:494-552`): the key is checked against the account's
-    /// verifier before anything is registered (Electron trusts the SAS alone; a key of another
-    /// account fails here instead of being stored under this one), the open vault is bound to the
-    /// account's vault, the device registered, and the key stored. Then the approver's Google
-    /// tokens go into the keychain (`linking-service.ts:537-546`), before the caller attaches sync,
-    /// and the Google runner starts on them (`device-registration.ts:272`); a failed finalize
-    /// imports none.
     async fn finalize_link(
         &self,
         master: Zeroizing<Vec<u8>>,
-        adopt: Option<(Arc<Vault>, String)>,
         provider_auth: Option<Zeroizing<Vec<u8>>>,
         google: Option<Arc<GoogleRunner>>,
     ) -> Result<String, AccountError> {
@@ -494,9 +461,6 @@ impl AccountService {
             let device_id = self
                 .keep_recovered_key(&master, &verifier, registered, pending_reset_id)
                 .await?;
-            if let Some((vault, server_id)) = adopt {
-                bind(vault, server_id).await;
-            }
             if let Err(error) = self.write_sync(|sync| {
                 sync.insert("recoveryPhraseConfirmed".into(), Value::Bool(true));
             }) {
@@ -552,21 +516,6 @@ impl AccountService {
     }
 }
 
-/// `adoptVaultLocally` on the open vault. A vault already bound to another server vault keeps
-/// its binding (the account binding decides about it, lane A4); the device still registers.
-async fn bind(vault: Arc<Vault>, server_id: String) {
-    match tokio::task::spawn_blocking(move || vault.bind_server_vault(&server_id)).await {
-        Ok(Ok(())) => {}
-        Ok(Err(error)) => tracing::warn!(
-            scope = "DeviceLinking",
-            "the open vault was not bound to the account's vault: {error}"
-        ),
-        Err(error) => tracing::warn!(scope = "DeviceLinking", "vault bind task failed: {error}"),
-    }
-}
-
-/// The provider-auth block the approval carried: a block the core could not open is dropped with
-/// a warning, and the link goes on (§3.10, `linking-service.ts:384-404`).
 fn received_provider_auth(outcome: Option<ProviderAuthOutcome>) -> Option<Zeroizing<Vec<u8>>> {
     match outcome? {
         Ok(plaintext) => Some(plaintext),

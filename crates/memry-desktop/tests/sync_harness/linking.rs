@@ -191,18 +191,32 @@ async fn linking_one_cloud_vault_does_not_adopt_a_populated_local_folder() {
 async fn a_scanned_code_brings_the_accounts_key_and_vault_and_a_removed_device_is_refused() {
     let mut server = Server::start();
     let (_a_dir, a, a_store) = approver(&mut server, &[HOME]).await;
-    let (_b_dir, b, b_store, session) = new_device(&mut server, true).await;
-
+    let (b_dir, b, b_store, session) = new_device(&mut server, true).await;
+    let local = session.current().unwrap();
     let (session_id, poll) = link(&a, None, &b, &session).await;
-
-    assert_eq!(poll, LinkPoll::Linked { vaults: None });
+    let capture = local.path.join("capture.md");
+    std::fs::write(&capture, "private").unwrap();
+    assert!(matches!(poll, LinkPoll::Linked { vaults: Some(rows) } if rows.len() == 1));
     let device_id = tokio::time::timeout(
         Duration::from_secs(30),
-        b.finalize_linking_qr(&session_id, None),
+        b.finalize_vault_choice(
+            &session,
+            VaultChoice {
+                session_id,
+                parent_folder: b_dir.path().to_string_lossy().into_owned(),
+                selected: vec![HOME.into()],
+                primary: HOME.into(),
+            },
+            None,
+        ),
     )
     .await
     .expect("the finalize ends")
+    .expect("the choice")
     .expect("the device registers");
+    assert_eq!(local.vault.server_vault_id().unwrap(), None);
+    assert_eq!(std::fs::read_to_string(capture).unwrap(), "private");
+    assert!(!session.current().unwrap().path.join("capture.md").exists());
     assert_eq!(master(&b_store), master(&a_store), "the account's key");
     assert_eq!(bound(&session).as_deref(), Some(HOME), "the open vault");
     let info = b.info();
@@ -259,7 +273,7 @@ async fn a_key_that_is_not_the_accounts_is_refused_and_nothing_is_registered() {
 }
 
 /// An account that lists no vault: the approver sends its open vault's server id instead
-/// (`collectVaultTransfer`), and the new device's open vault is bound to it.
+/// (`collectVaultTransfer`), and the new device downloads it separately.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_account_with_no_vault_listed_sends_the_approvers_open_vault() {
     let mut server = Server::start();
@@ -270,17 +284,26 @@ async fn an_account_with_no_vault_listed_sends_the_approvers_open_vault() {
     a_session.create(a_dir.path(), "Approver").expect("a vault");
     let a_open = a_session.current().unwrap();
     a_open.vault.bind_server_vault(WORK).unwrap();
-    let (_b_dir, b, _b_store, session) = new_device(&mut server, true).await;
+    let (b_dir, b, _b_store, session) = new_device(&mut server, true).await;
 
     let (session_id, poll) = link(&a, Some(&a_open), &b, &session).await;
-
-    assert_eq!(poll, LinkPoll::Linked { vaults: None });
+    assert!(matches!(poll, LinkPoll::Linked { vaults: Some(rows) } if rows.len() == 1));
     tokio::time::timeout(
         Duration::from_secs(30),
-        b.finalize_linking_qr(&session_id, None),
+        b.finalize_vault_choice(
+            &session,
+            VaultChoice {
+                session_id,
+                parent_folder: b_dir.path().to_string_lossy().into_owned(),
+                selected: vec![WORK.into()],
+                primary: WORK.into(),
+            },
+            None,
+        ),
     )
     .await
     .expect("the finalize ends")
+    .expect("the choice")
     .expect("the device registers");
     assert_eq!(bound(&session).as_deref(), Some(WORK));
 }
@@ -466,6 +489,12 @@ async fn an_approver_without_google_sends_no_tokens() {
     assert!(tokens.is_none(), "nothing to send");
 
     let (_b_dir, b, b_store, session) = new_device(&mut server, true).await;
+    session
+        .current()
+        .unwrap()
+        .vault
+        .bind_server_vault(HOME)
+        .unwrap();
     let (b_auth, b_runner) = google_runner(&session, b_store);
     let (session_id, poll) = link_with(&a, Some(&a_open), tokens, &b, &session).await;
     let poll = poll.expect("the approval");
