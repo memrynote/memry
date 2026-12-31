@@ -16,7 +16,7 @@
     <string name="notes_metadata_tag_fields_header">Tunnistekentät · %1$d</string>
     <string name="notes_metadata_tag_fields_label">Tunnistekentät, %1$d</string>
     <string name="notes_metadata_tag_fields_via">tunnisteen #%1$s kautta</string>
-    <string name="notes_metadata_property_rename">Nimeä kuvake %1$s uudelleen</string>
+    <string name="notes_metadata_property_rename">Nimeä ominaisuus %1$s uudelleen</string>
     <string name="notes_metadata_property_clear">Tyhjennä %1$s</string>
     <string name="notes_metadata_property_rename_title">Nimeä ominaisuus uudelleen</string>
     <string name="notes_metadata_property_name">Ominaisuuden nimi</string>

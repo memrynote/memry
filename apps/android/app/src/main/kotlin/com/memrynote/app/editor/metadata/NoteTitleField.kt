@@ -134,12 +134,12 @@ private fun TitleReturnEffect(
     LaunchedEffect(draft) {
         snapshotFlow { draft.text }.collect { value ->
             val first = value.indexOfAny(charArrayOf('\n', '\r'))
-            if (first >= 0) model.pressReturn(value.take(first))
+            if (first >= 0) model.pressReturn(first)
         }
     }
-    val line = model.returnLine
-    LaunchedEffect(line, ready) {
-        if (line != null) {
+    val pending = model.returnPending
+    LaunchedEffect(pending, ready) {
+        if (pending) {
             if (returnToBody == null) {
                 model.commitTitle()
                 focus.clearFocus()

@@ -16,7 +16,7 @@
     <string name="notes_metadata_tag_fields_header">Etiket alanları · %1$d</string>
     <string name="notes_metadata_tag_fields_label">Etiket alanları, %1$d</string>
     <string name="notes_metadata_tag_fields_via">#%1$s üzerinden</string>
-    <string name="notes_metadata_property_rename">%1$s simgesini yeniden adlandır</string>
+    <string name="notes_metadata_property_rename">%1$s özelliğini yeniden adlandır</string>
     <string name="notes_metadata_property_clear">%1$s değerini temizle</string>
     <string name="notes_metadata_property_rename_title">Özelliği yeniden adlandır</string>
     <string name="notes_metadata_property_name">Özellik adı</string>

@@ -16,7 +16,7 @@
     <string name="notes_metadata_tag_fields_header">Pole štítku · %1$d</string>
     <string name="notes_metadata_tag_fields_label">Pole štítku, %1$d</string>
     <string name="notes_metadata_tag_fields_via">přes #%1$s</string>
-    <string name="notes_metadata_property_rename">Přejmenovat ikonu %1$s</string>
+    <string name="notes_metadata_property_rename">Přejmenovat vlastnost %1$s</string>
     <string name="notes_metadata_property_clear">Vymazat %1$s</string>
     <string name="notes_metadata_property_rename_title">Přejmenovat vlastnost</string>
     <string name="notes_metadata_property_name">Název vlastnosti</string>

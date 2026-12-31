@@ -72,24 +72,34 @@ class NoteMetadataModel(
         commitTitle()
     }
 
-    internal var returnLine by mutableStateOf<String?>(null)
-        private set
+    private data class TitleReturn(val before: String, val after: String) {
+        fun held(input: String): String? {
+            val end = input.length - after.length
+            if (end < before.length || !input.startsWith(before) || !input.endsWith(after)) return null
+            return input.substring(before.length, end).removePrefix("\r\n").removePrefix("\n").removePrefix("\r")
+        }
+    }
 
-    fun pressReturn(line: String = title.text) {
-        if (title.field.composition == null && returnLine == null) returnLine = line
+    private var pendingReturn by mutableStateOf<TitleReturn?>(null)
+    internal val returnPending: Boolean get() = pendingReturn != null
+
+    fun pressReturn(at: Int = title.field.selection.end) {
+        if (title.field.composition != null || returnPending) return
+        val input = title.text
+        // A newline and the first body keys can arrive together, before the original title suffix.
+        pendingReturn = TitleReturn(input.take(at), input.substring(title.field.selection.end))
     }
 
     fun takeKeys(moved: Boolean): String {
-        val line = returnLine ?: return ""
-        val input = title.text
-        val taken = moved && input.startsWith(line)
-        if (taken) title.field.setTextAndPlaceCursorAtEnd(line)
+        val pending = pendingReturn ?: return ""
+        val held = if (moved) pending.held(title.text) else null
+        if (held != null) title.field.setTextAndPlaceCursorAtEnd(pending.before + pending.after)
         commitTitle()
-        return if (taken) input.drop(line.length).removePrefix("\r\n").removePrefix("\n").removePrefix("\r") else ""
+        return held.orEmpty()
     }
 
     fun commitTitle(keepFocus: Boolean = false) {
-        returnLine = null
+        pendingReturn = null
         val input = title.text
         if (input.any { it == '\n' || it == '\r' }) {
             title.field.setTextAndPlaceCursorAtEnd(input.replace(Regex("[\\r\\n]+"), " ").trimEnd())

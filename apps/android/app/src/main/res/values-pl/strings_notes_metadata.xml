@@ -16,7 +16,7 @@
     <string name="notes_metadata_tag_fields_header">Pola tagu · %1$d</string>
     <string name="notes_metadata_tag_fields_label">Pola tagu, %1$d</string>
     <string name="notes_metadata_tag_fields_via">przez #%1$s</string>
-    <string name="notes_metadata_property_rename">Zmień nazwę ikony %1$s</string>
+    <string name="notes_metadata_property_rename">Zmień nazwę właściwości %1$s</string>
     <string name="notes_metadata_property_clear">Wyczyść: %1$s</string>
     <string name="notes_metadata_property_rename_title">Zmień nazwę właściwości</string>
     <string name="notes_metadata_property_name">Nazwa właściwości</string>
