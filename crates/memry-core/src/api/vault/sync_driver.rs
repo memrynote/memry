@@ -89,7 +89,7 @@ impl Vault {
             .call_blocking(move |conn| account_binding::write(conn, &json))
     }
 
-    /// A task or inbox item exists ([`account_binding::has_local_rows`]).
+    /// Local records require a sync decision ([`account_binding::has_local_rows`]).
     #[doc(hidden)]
     pub fn has_local_rows(&self) -> Result<bool, StorageError> {
         self.db.read_blocking(account_binding::has_local_rows)

@@ -3,6 +3,9 @@
 //! master key reaches the new device's keychain only after the key is proven to be the account's,
 //! the account's vaults arrive with it, and a removed device is refused by the server.
 
+#[path = "linking/local.rs"]
+mod local;
+
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};

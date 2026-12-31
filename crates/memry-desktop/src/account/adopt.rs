@@ -7,6 +7,12 @@ use super::binding::{folder_has_files, local_vault_uuid};
 use super::{AccountError, AccountService};
 use crate::session::OpenVault;
 
+pub(super) fn can_adopt(open: &OpenVault) -> bool {
+    matches!(open.vault.server_vault_id(), Ok(None))
+        && matches!(open.vault.has_local_rows(), Ok(false))
+        && !folder_has_files(&open.path)
+}
+
 impl AccountService {
     /// Binds the open vault to the account's first vault (the server lists them by item count)
     /// when the vault is empty, not bound to a server vault yet, and unknown to the account.
@@ -19,21 +25,11 @@ impl AccountService {
         let Some(epoch) = self.signed_in_epoch() else {
             return Ok(None);
         };
-        let vault = open.vault.clone();
-        let path = open.path.clone();
-        let (bound, has_content) = tokio::task::spawn_blocking(move || {
-            let bound = vault
-                .server_vault_id()
-                .map(|id| id.is_some())
-                .unwrap_or(true);
-            (
-                bound,
-                vault.has_local_rows().unwrap_or(true) || folder_has_files(&path),
-            )
-        })
-        .await
-        .unwrap_or((true, true));
-        if bound || has_content {
+        let candidate = open.clone();
+        if !tokio::task::spawn_blocking(move || can_adopt(&candidate))
+            .await
+            .unwrap_or(false)
+        {
             return Ok(None);
         }
         let vaults = match self.session.vaults().await {

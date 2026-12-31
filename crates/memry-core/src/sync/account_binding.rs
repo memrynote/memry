@@ -9,6 +9,7 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::api::errors::StorageError;
+use crate::domain::projects;
 use crate::domain::reminders::fire::FIRE_ACTOR;
 use crate::storage::nested_tx;
 
@@ -27,15 +28,23 @@ pub fn write(conn: &Connection, json: &str) -> Result<(), StorageError> {
     write_meta(conn, META_ACCOUNT_BINDING, json)
 }
 
-/// A task or an inbox item exists (`vaultHasLocalContent`'s database half; the shell checks the
-/// folder for files).
+/// Record queue entries only reference `sync_items`. Document updates carry their own
+/// payload in the outbox. Only an untouched Inbox is automatic.
 pub fn has_local_rows(conn: &Connection) -> Result<bool, StorageError> {
-    conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM tasks) OR EXISTS (SELECT 1 FROM inbox_items)",
-        [],
-        |row| row.get::<_, bool>(0),
-    )
-    .map_err(failed)
+    let tx = nested_tx::begin_read(conn).map_err(failed)?;
+    let seed = projects::inbox_is_seed(&tx)?;
+    let found = tx
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM tasks) OR EXISTS (SELECT 1 FROM inbox_items)
+                 OR EXISTS (SELECT 1 FROM outbox WHERE payload IS NOT NULL)
+                 OR EXISTS (SELECT 1 FROM sync_items
+                             WHERE NOT (?1 AND item_type = ?2 AND item_id = ?3))",
+            params![seed, projects::ITEM_TYPE, projects::INBOX_ID],
+            |row| row.get(0),
+        )
+        .map_err(failed)?;
+    tx.commit().map_err(failed)?;
+    Ok(found)
 }
 
 /// A synced record carries a clock tick from a device other than `own`, the offline
@@ -81,7 +90,9 @@ fn failed(error: rusqlite::Error) -> StorageError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::saved_filters;
     use crate::storage::{open_data, test_support::temp_dir};
+    use crate::sync::outbox;
 
     fn db() -> (crate::storage::test_support::TempDir, crate::storage::Db) {
         let dir = temp_dir("account-binding");
@@ -95,6 +106,45 @@ mod tests {
              VALUES ('task', ?1, 'full', ?2, 0)",
             params![id, clock],
         )
+        .unwrap();
+    }
+
+    #[test]
+    fn only_the_untouched_inbox_is_automatic_even_when_queued() {
+        let (_dir, db) = db();
+        db.call_blocking(|conn| {
+            assert!(!has_local_rows(conn)?);
+            projects::ensure_inbox(conn, 1)?;
+            assert!(!has_local_rows(conn)?);
+            projects::seed_unclocked(conn, "me", 2)?;
+            assert!(!has_local_rows(conn)?);
+            let edit = projects::ProjectEdit {
+                description: Some(Some("Trip ideas")),
+                ..Default::default()
+            };
+            projects::update(conn, projects::INBOX_ID, &edit, "me", 3)?;
+            assert!(has_local_rows(conn)?);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn a_saved_filter_counts_even_without_a_pending_push() {
+        let (_dir, db) = db();
+        db.call_blocking(|conn| {
+            let filter = saved_filters::NewSavedFilter {
+                id: None,
+                name: "Trip ideas",
+                config: &serde_json::json!({"filters": {}}),
+                expression: None,
+            };
+            let written = saved_filters::create(conn, &filter, "me", 1)?;
+            outbox::ack(conn, &[written.outbox_id().unwrap()])?;
+            assert_eq!(outbox::depth(conn)?, 0);
+            assert!(has_local_rows(conn)?);
+            Ok(())
+        })
         .unwrap();
     }
 
