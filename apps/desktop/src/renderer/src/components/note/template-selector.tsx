@@ -394,7 +394,7 @@ export function TemplateSelector({
       <DialogContent
         onKeyDown={handleKeyDown}
         className={cn(
-          'sm:max-w-[580px] p-0 gap-0 overflow-hidden',
+          'sm:max-w-[580px] flex flex-col p-0 gap-0',
           'bg-background',
           'border-border/60',
           'shadow-2xl shadow-stone-900/10 dark:shadow-black/40'
@@ -452,7 +452,7 @@ export function TemplateSelector({
         </div>
 
         {/* Template list */}
-        <div ref={scrollRef} className="h-[340px] px-6 overflow-y-auto">
+        <div ref={scrollRef} className="h-[340px] min-h-24 px-6 overflow-y-auto">
           {isLoading ? (
             <div className="flex flex-col items-center justify-center h-full text-muted-foreground gap-3">
               <div className="w-8 h-8 border-2 border-amber-200 dark:border-amber-800 border-t-amber-500 dark:border-t-amber-500 rounded-full animate-spin" />

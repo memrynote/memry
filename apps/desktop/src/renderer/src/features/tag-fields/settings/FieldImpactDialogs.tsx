@@ -51,10 +51,10 @@ function ImpactDialogShell({
 }: ShellProps): React.JSX.Element {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[400px] gap-4">
+      <DialogContent className="max-w-[400px]">
         <DialogTitle className="text-base">{title}</DialogTitle>
         {children}
-        <DialogFooter className="gap-2">{footer}</DialogFooter>
+        <DialogFooter>{footer}</DialogFooter>
       </DialogContent>
     </Dialog>
   )

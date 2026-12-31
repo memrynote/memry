@@ -374,7 +374,7 @@ export function FormulaEditorModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-4 py-4">
+        <div className="grid gap-4">
           {/* Name Input */}
           <div className="grid gap-2">
             <Label htmlFor="formula-name">

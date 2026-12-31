@@ -69,26 +69,24 @@ export const DuplicateWithSubtasksDialog = ({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="py-4">
-          <div className="flex items-start gap-3 p-4 rounded-sm border bg-muted/30">
-            <Checkbox
-              id="include-subtasks"
-              checked={includeSubtasks}
-              onCheckedChange={(checked) => setIncludeSubtasks(checked === true)}
-            />
-            <div className="space-y-1">
-              <Label htmlFor="include-subtasks" className="cursor-pointer font-medium">
-                {tPhaseF(
-                  'phaseF.componentsTasksDialogsDuplicateWithSubtasksDialog.alsoDuplicateSubtasksCount',
-                  { count: subtaskCount }
-                )}
-              </Label>
-              <p className="text-sm text-muted-foreground">
-                {includeSubtasks
-                  ? 'Subtasks will be copied with completion status reset'
-                  : 'Only the parent task will be duplicated'}
-              </p>
-            </div>
+        <div className="flex items-start gap-3 p-4 rounded-sm border bg-muted/30">
+          <Checkbox
+            id="include-subtasks"
+            checked={includeSubtasks}
+            onCheckedChange={(checked) => setIncludeSubtasks(checked === true)}
+          />
+          <div className="space-y-1">
+            <Label htmlFor="include-subtasks" className="cursor-pointer font-medium">
+              {tPhaseF(
+                'phaseF.componentsTasksDialogsDuplicateWithSubtasksDialog.alsoDuplicateSubtasksCount',
+                { count: subtaskCount }
+              )}
+            </Label>
+            <p className="text-sm text-muted-foreground">
+              {includeSubtasks
+                ? 'Subtasks will be copied with completion status reset'
+                : 'Only the parent task will be duplicated'}
+            </p>
           </div>
         </div>
 

@@ -93,7 +93,7 @@ export function TagRenameDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-2 py-2">
+        <div className="space-y-2">
           <Label htmlFor="tag-rename-input">
             {tPhaseF('phaseF.componentsSidebarTagRenameDialog.newName')}
           </Label>

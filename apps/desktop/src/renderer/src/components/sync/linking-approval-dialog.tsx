@@ -162,7 +162,7 @@ export function LinkingApprovalDialog({
           </p>
         )}
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button variant="outline" onClick={reject} disabled={isApproving}>
             {t('linkingApproval.reject')}
           </Button>

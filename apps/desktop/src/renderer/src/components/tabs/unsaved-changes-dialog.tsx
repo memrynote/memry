@@ -62,7 +62,7 @@ export const UnsavedChangesDialog = ({
           {/* Plain buttons, not AlertDialogAction: that primitive is Dialog.Close
               and would fire onOpenChange(false) — read as Cancel — on top of the
               handler below, aborting the close it was meant to resolve. */}
-          <Button onClick={onDiscard} className="bg-red-500 hover:bg-red-600">
+          <Button variant="destructive" onClick={onDiscard}>
             {t('button.dontSave')}
           </Button>
           {onSave && <Button onClick={onSave}>{t('button.save')}</Button>}

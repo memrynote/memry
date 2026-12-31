@@ -311,7 +311,7 @@ const ProjectModalDialog = ({
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-6 py-4">
+          <div className="space-y-6">
             {/* Icon & Name Section */}
             <div className="space-y-2">
               <label className="text-xs font-medium uppercase tracking-wide text-text-tertiary">
@@ -439,7 +439,7 @@ const ProjectModalDialog = ({
             </div>
           </div>
 
-          <DialogFooter className="flex-row justify-between sm:justify-between">
+          <DialogFooter className="justify-between">
             {/* Delete button (left side, edit mode only) */}
             <div>
               {canDelete && (
@@ -455,7 +455,7 @@ const ProjectModalDialog = ({
             </div>
 
             {/* Cancel and Save buttons (right side) */}
-            <div className="flex gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" onClick={handleClose}>
                 {tPhaseF('phaseF.componentsTasksProjectModal.cancel')}
               </Button>

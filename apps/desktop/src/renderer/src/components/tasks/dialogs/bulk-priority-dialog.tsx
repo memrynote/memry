@@ -98,13 +98,12 @@ export const BulkPriorityDialog = ({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="py-4">
+        <div>
           {/* Priority options */}
           <RadioGroup
             value={selectedPriority}
             // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the radio group's option list is the closed Priority set; its onValueChange types the value as string
             onValueChange={(value) => setSelectedPriority(value as Priority)}
-            className="space-y-2"
           >
             {priorityOptions.map((option) => (
               // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- pointer-only wrapper; keyboard access is provided by the focusable children

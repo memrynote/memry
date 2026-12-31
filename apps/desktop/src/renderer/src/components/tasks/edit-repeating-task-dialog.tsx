@@ -63,7 +63,7 @@ export const EditRepeatingTaskDialog = ({
           </AlertDialogDescription>
         </AlertDialogHeader>
 
-        <div className="flex flex-col gap-3 py-4">
+        <div className="flex flex-col gap-3">
           {/* This occurrence only */}
           {/* oxlint-disable-next-line jsx-a11y/label-has-associated-control -- label wraps its radio input; rule cannot see the nested control through the wrapper text */}
           <label

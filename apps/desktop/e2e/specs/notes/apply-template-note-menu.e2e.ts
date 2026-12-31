@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { SELECTORS } from '../../harness/app-helpers'
+import { invokeTest } from '../../harness/invoke-test'
 import { openFromSidebar } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { createTaskProject } from '../../harness/tasks'
@@ -43,7 +44,16 @@ async function applyFromNoteMenu(page: Page, templateName: string): Promise<void
     .getByRole('button', { name: new RegExp(templateName) })
     .first()
     .click()
-  await page.getByRole('button', { name: 'Apply Template', exact: true }).click()
+  const apply = page.getByRole('button', { name: 'Apply Template', exact: true })
+  await expect
+    .poll(() =>
+      apply.evaluate((button: HTMLElement) => {
+        const { x, y, width, height } = button.getBoundingClientRect()
+        return button.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+      })
+    )
+    .toBe(true)
+  await apply.click()
   await page.getByRole('button', { name: 'Replace content & add template details' }).click()
   await expect(page.getByText('Template applied').first()).toBeVisible({ timeout: 10_000 })
 }
@@ -56,6 +66,7 @@ async function linkedItemIds(page: Page, projectId: string): Promise<string[]> {
 }
 
 test('the note menu applies a template: its body, icon, tag and property', async ({
+  app,
   page,
   testVaultPath
 }) => {
@@ -74,6 +85,14 @@ test('the note menu applies a template: its body, icon, tag and property', async
     input: { title: `Apply Template Target ${stamp()}`, content: 'Existing body', folder: 'notes' }
   })
   await openFromSidebar(page, target)
+  await invokeTest(app, 'e2e_set_window_rect', {
+    label: 'main',
+    x: 0,
+    y: 0,
+    width: 1100,
+    height: 500
+  })
+  await expect.poll(() => page.evaluate(() => window.innerHeight <= 500)).toBe(true)
   await applyFromNoteMenu(page, templateName)
 
   // The open editor takes the template's body, as it takes an outside edit.

@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
 import { CopyableLink } from '@/components/copyable-link'
 import { subscribeToEvent } from '@/services/tauri-event'
 import { events } from '../../../generated/bindings'
@@ -28,9 +34,11 @@ export function ExternalLinkOfferDialog(): React.JSX.Element | null {
         if (!open) setUrl(null)
       }}
     >
-      <DialogContent className="max-w-lg">
-        <DialogTitle className="text-base">{t('externalLink.title')}</DialogTitle>
-        <DialogDescription>{t('externalLink.body')}</DialogDescription>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="text-base">{t('externalLink.title')}</DialogTitle>
+          <DialogDescription>{t('externalLink.body')}</DialogDescription>
+        </DialogHeader>
         <div className="space-y-3 text-start">
           <CopyableLink
             key={url}
