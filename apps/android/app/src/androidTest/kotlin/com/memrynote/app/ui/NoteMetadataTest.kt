@@ -2,6 +2,7 @@ package com.memrynote.app.ui
 
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
@@ -72,6 +73,7 @@ class NoteMetadataTest {
     private lateinit var page: NotePageStore
     private lateinit var model: NoteMetadataModel
     private var syncs = 0
+    private val received = mutableListOf<String>()
 
     @After
     fun tearDown() {
@@ -91,23 +93,27 @@ class NoteMetadataTest {
         model = NoteMetadataModel(page, writer, { syncs++ }, phase)
     }
 
-    @Test
-    fun compositionReturnStaysInTitleAndDelayedHandoffTakesOnlyTheFollowingKeysOnce() {
+    private fun openTitle(ready: () -> Boolean): InputConnection {
         open()
-        var ready by mutableStateOf(true)
         lateinit var host: View
-        val received = mutableListOf<String>()
         compose.setContent {
             host = LocalView.current
             MemryTheme {
-                NoteTitleField(model, "", null, null, true, {}, ready) { take ->
+                NoteTitleField(model, "", null, null, true, {}, ready()) { take ->
                     received.add(take(true))
                     assertEquals("", take(true))
                 }
             }
         }
-        val title = compose.onNodeWithTag("note.title").assertIsFocused()
-        val connection = compose.runOnIdle { requireNotNull(host.onCreateInputConnection(EditorInfo())) }
+        compose.onNodeWithTag("note.title").assertIsFocused()
+        return compose.runOnIdle { requireNotNull(host.onCreateInputConnection(EditorInfo())) }
+    }
+
+    @Test
+    fun compositionReturnStaysInTitleAndDelayedHandoffTakesOnlyTheFollowingKeysOnce() {
+        var ready by mutableStateOf(true)
+        val connection = openTitle { ready }
+        val title = compose.onNodeWithTag("note.title")
         compose.runOnIdle {
             assertTrue(connection.setComposingText("東京", 1))
             assertTrue(connection.performEditorAction(EditorInfo.IME_ACTION_DONE))
@@ -132,6 +138,35 @@ class NoteMetadataTest {
         compose.runOnIdle {
             assertEquals(1, syncs)
         }
+    }
+
+    @Test
+    fun newlineInsideTitleKeepsSuffixAndHandsOffOnlyNewKeys() {
+        midTitleReturn { commitText("\n", 1) }
+    }
+
+    @Test
+    fun doneInsideTitleKeepsSuffixAndHandsOffOnlyNewKeys() {
+        midTitleReturn { performEditorAction(EditorInfo.IME_ACTION_DONE) }
+    }
+
+    private fun midTitleReturn(submit: InputConnection.() -> Boolean) {
+        var ready by mutableStateOf(false)
+        val connection = openTitle { ready }
+        compose.runOnIdle {
+            assertTrue(connection.commitText("F1 paragraph", 1))
+            assertTrue(connection.setSelection(7, 7))
+            assertTrue(connection.submit())
+            assertTrue(connection.commitText("xy", 1))
+        }
+        compose.runOnIdle {
+            assertTrue(received.isEmpty())
+            ready = true
+        }
+        compose.waitUntil(5000) { page.title.isNotEmpty() }
+        val saved = runBlocking { page.reader.list().single().title }
+        assertEquals("F1 paragraph" to listOf("xy"), saved to received)
+        compose.onNodeWithTag("note.title").assertTextContains("F1 paragraph")
     }
 
     @Test
