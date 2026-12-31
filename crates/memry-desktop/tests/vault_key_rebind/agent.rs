@@ -88,7 +88,20 @@ async fn the_agent_store_asks_nothing_for_an_unreadable_keychain() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_new_account_key_after_reset_leaves_the_old_vault_history_on_disk() {
+    assert_history_preserved("u", 1).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn another_accounts_confirmed_key_cannot_replace_the_vault_owners_history() {
+    assert_history_preserved("previous-account", 0).await;
+}
+
+async fn assert_history_preserved(owner: &str, signed_in_reset_at: u64) {
     let s = signed_in();
+    s.open
+        .vault
+        .set_account_binding(&json!({"userId":owner,"mode":"sync"}).to_string())
+        .unwrap();
     bound_to_the_local_key(&s).await;
     s.keychain
         .set(SecureStoreKey::MasterKey, LOCAL.to_vec())
@@ -126,7 +139,7 @@ async fn a_new_account_key_after_reset_leaves_the_old_vault_history_on_disk() {
     );
     s.script.answer(
         200,
-        json!({"owner":"u","resetAt":1,"vaults":[{"vaultUuid":"fresh"}]}),
+        json!({"owner":"u","resetAt":signed_in_reset_at,"vaults":[{"vaultUuid":"fresh"}]}),
     );
     let heard = listen(&s);
     wire(&s);

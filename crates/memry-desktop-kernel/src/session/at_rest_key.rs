@@ -15,7 +15,7 @@
 //! `Vault::set_at_rest_key` refuses one that does not match the vault's stored verifier, so
 //! another key never opens this vault's records. A verifier no one can restore the key of is
 //! rebound first, as Electron's `getOrInitializeLocalVaultKey` does
-//! (`crypto/vault-key-state.ts:136-174`): with no account on this device, or once the account
+//! (`crypto/vault-key-state.ts:136-174`): with no account on this device, or once the vault's owner
 //! confirms this key and has not reset its cloud data ([`AtRestKeys::confirm_with`]). After a
 //! reset, the new phrase cannot open the old history, so keep it without asking for recovery.
 
@@ -75,7 +75,7 @@ pub enum KeyMismatch {
     Preserve,
 }
 
-pub type ConfirmKey = Arc<dyn Fn(String) -> BoxFuture<'static, KeyMismatch> + Send + Sync>;
+pub type ConfirmKey = Arc<dyn Fn(&Vault, String) -> BoxFuture<'_, KeyMismatch> + Send + Sync>;
 
 /// Whether the last sign-out was the `integrity` one (`account::teardown::SIGNED_OUT_BY_INTEGRITY`).
 pub type IntegrityMark = Arc<dyn Fn() -> bool + Send + Sync>;
@@ -289,7 +289,7 @@ impl AtRestKeys {
         if !db.read_blocking(move |conn| agent_records::verifier_differs(conn, &stored))? {
             return Ok(());
         }
-        match self.key_mismatch(master) {
+        match self.key_mismatch(vault, master) {
             KeyMismatch::Recover => return Ok(()),
             KeyMismatch::Preserve => {
                 return Err(StorageError::Invalid {
@@ -327,7 +327,7 @@ impl AtRestKeys {
     /// `getOrInitializeLocalVaultKey` read it (`crypto/vault-key-state.ts:85`), so a recovery phrase
     /// saved between the two reads confirms the new key while the stale one rebinds the vault,
     /// deleting the agent records that phrase restores.
-    fn key_mismatch(&self, master: &[u8]) -> KeyMismatch {
+    fn key_mismatch(&self, vault: &Vault, master: &[u8]) -> KeyMismatch {
         match self.has_sync_credentials() {
             Ok(false) if !(self.integrity_signed_out)() => return KeyMismatch::Rebind,
             Ok(true) => {}
@@ -343,7 +343,7 @@ impl AtRestKeys {
         // acquire may come from one. The account check reads the keychain and may ask the server.
         std::thread::scope(|scope| {
             scope
-                .spawn(|| runtime.block_on(confirm(local)))
+                .spawn(|| runtime.block_on(confirm(vault, local)))
                 .join()
                 .unwrap_or(KeyMismatch::Recover)
         })
