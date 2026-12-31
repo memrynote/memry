@@ -140,6 +140,23 @@ it.each(['ios', 'android', 'macos', 'windows', 'linux'])(
   }
 )
 
+// #8722: the account site manages billing without recovering a vault key.
+it('allows web sign-in during the cancellation window but not during deletion', async () => {
+  const key = await deviceKey()
+  harness.raw
+    .prepare(
+      `INSERT INTO encrypted_data_resets (user_id, request_id, scheduled_at, delete_at)
+     VALUES (?, 'pending', 1, 4102444800)`
+    )
+    .run(USER_ID)
+  expect((await registration(key, { platform: 'ios' })).status).toBe(426)
+  const web = { platform: 'web', appVersion: 'web-1.0.0', vaultId: 'default' }
+  const { accessToken } = await register(key, web)
+  expect(await listed(accessToken)).toMatchObject([{ platform: 'web' }])
+  harness.raw.exec('UPDATE encrypted_data_resets SET delete_at = 2, started_at = 2')
+  expect((await registration(key, web)).status).toBe(401)
+})
+
 describe('device form factor (#4375)', () => {
   it('stores a tablet on register and lists it', async () => {
     const { accessToken } = await register(await deviceKey(), { formFactor: 'tablet' })

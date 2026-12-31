@@ -73,9 +73,8 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
     throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Device challenge verification failed', 401)
   }
 
-  const resetAware = c.req.header('X-Memry-Reset-Aware') === '1'
-  // Older native apps can reuse a stale key or adopt a fresh vault without consent.
-  const legacyApp = !resetAware && platform !== 'web'
+  // Web manages billing without recovering keys or adopting local vaults.
+  const legacyApp = platform !== 'web' && c.req.header('X-Memry-Reset-Aware') !== '1'
   const candidateDeviceId = crypto.randomUUID()
   const now = Math.floor(Date.now() / 1000)
 
@@ -86,7 +85,7 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
      WHERE EXISTS (
        SELECT 1 FROM users WHERE id = ? AND (sync_reset_at IS NULL OR (sync_reset_at < ? AND ? = 0))
      ) AND NOT EXISTS (
-       SELECT 1 FROM encrypted_data_resets WHERE user_id = ? AND completed_at IS NULL AND (started_at IS NOT NULL OR ? = 0)
+       SELECT 1 FROM encrypted_data_resets WHERE user_id = ? AND completed_at IS NULL AND (started_at IS NOT NULL OR ? = 1)
      ) AND (EXISTS (
        SELECT 1 FROM devices WHERE user_id = ? AND auth_public_key = ? AND revoked_at IS NULL
      ) OR (SELECT COUNT(*) FROM devices WHERE user_id = ? AND revoked_at IS NULL) < ?)
@@ -132,7 +131,7 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
       c.get('setupIssuedAt') ?? 0,
       legacyApp ? 1 : 0,
       userId,
-      resetAware ? 1 : 0,
+      legacyApp ? 1 : 0,
       userId,
       authPublicKey,
       userId,
@@ -143,15 +142,15 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
   const device = results[0]
   if (!device) {
     if (
-      !resetAware &&
+      legacyApp &&
       (await c.env.DB.prepare(
         `SELECT 1 FROM users WHERE id = ? AND (
-           (? = 1 AND sync_reset_at IS NOT NULL) OR EXISTS (
+           sync_reset_at IS NOT NULL OR EXISTS (
              SELECT 1 FROM encrypted_data_resets WHERE user_id = users.id AND completed_at IS NULL
            )
          )`
       )
-        .bind(userId, legacyApp ? 1 : 0)
+        .bind(userId)
         .first())
     ) {
       throw new AppError(
