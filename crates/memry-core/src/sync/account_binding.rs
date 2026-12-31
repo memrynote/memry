@@ -81,7 +81,9 @@ fn failed(error: rusqlite::Error) -> StorageError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::{projects, saved_filters};
     use crate::storage::{open_data, test_support::temp_dir};
+    use crate::sync::outbox;
 
     fn db() -> (crate::storage::test_support::TempDir, crate::storage::Db) {
         let dir = temp_dir("account-binding");
@@ -95,6 +97,45 @@ mod tests {
              VALUES ('task', ?1, 'full', ?2, 0)",
             params![id, clock],
         )
+        .unwrap();
+    }
+
+    #[test]
+    fn only_the_untouched_inbox_is_automatic_even_when_queued() {
+        let (_dir, db) = db();
+        db.call_blocking(|conn| {
+            assert!(!has_local_rows(conn)?);
+            projects::ensure_inbox(conn, 1)?;
+            assert!(!has_local_rows(conn)?);
+            projects::seed_unclocked(conn, "me", 2)?;
+            assert!(!has_local_rows(conn)?);
+            let edit = projects::ProjectEdit {
+                description: Some(Some("Trip ideas")),
+                ..Default::default()
+            };
+            projects::update(conn, projects::INBOX_ID, &edit, "me", 3)?;
+            assert!(has_local_rows(conn)?);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn a_saved_filter_counts_even_without_a_pending_push() {
+        let (_dir, db) = db();
+        db.call_blocking(|conn| {
+            let filter = saved_filters::NewSavedFilter {
+                id: None,
+                name: "Trip ideas",
+                config: &serde_json::json!({"filters": {}}),
+                expression: None,
+            };
+            let written = saved_filters::create(conn, &filter, "me", 1)?;
+            outbox::ack(conn, &[written.outbox_id().unwrap()])?;
+            assert_eq!(outbox::depth(conn)?, 0);
+            assert!(has_local_rows(conn)?);
+            Ok(())
+        })
         .unwrap();
     }
 

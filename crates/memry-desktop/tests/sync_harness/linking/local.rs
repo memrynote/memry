@@ -1,10 +1,13 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 
+use memry_core::domain::projects;
 use memry_core::sync::outbox;
 use memry_desktop::account::binding::{BindingChoice, BindingMode, BindingState, read_binding};
 use memry_desktop::notes::{create::NewNoteFile, service::NotesService};
 use memry_desktop::registry::{AppConfig, VaultRegistry};
-use memry_desktop::session::{OpenSource, Session};
+use memry_desktop::session::{OpenSource, OpenVault, Session};
+use memry_desktop::tasks::{defaults, project_contract::ProjectCreateInput, service::TasksService};
 use memry_desktop::vault::consumer::VaultTier;
 
 use super::{
@@ -15,15 +18,70 @@ use super::{
 // #8724: approving a device does not approve merging its pre-sign-in work.
 #[tokio::test(flavor = "multi_thread")]
 async fn single_vault_qr_keeps_local_work_until_the_user_chooses() {
-    check_consent(&[]).await;
+    check_consent(Work::Note(&[]), Login::Qr).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn single_vault_qr_keeps_a_note_beyond_the_folder_scan_limit() {
-    check_consent(&["one", "two", "three", "four", "five", "six", "seven"]).await;
+    let folders = ["one", "two", "three", "four", "five", "six", "seven"];
+    check_consent(Work::Note(&folders), Login::Qr).await;
 }
 
-async fn check_consent(folders: &[&str]) {
+#[tokio::test(flavor = "multi_thread")]
+async fn a_project_without_tasks_stays_local_until_merge() {
+    check_consent(Work::Project, Login::Qr).await;
+    check_consent(Work::Project, Login::Recovery).await;
+}
+
+enum Login {
+    Qr,
+    Recovery,
+}
+
+enum Work<'a> {
+    Note(&'a [&'a str]),
+    Project,
+}
+
+enum Saved {
+    Note {
+        id: String,
+        file: PathBuf,
+        bytes: String,
+    },
+    Project(String),
+}
+
+impl Saved {
+    fn check(&self, open: &OpenVault, present: bool) {
+        match self {
+            Self::Note { id, .. } => {
+                let note = open.vault.notes().read(id.clone()).unwrap();
+                assert_eq!(note.is_some(), present);
+                if let Some(note) = note {
+                    assert_eq!(&note.summary.id, id);
+                    assert_eq!(note.summary.title, "Local");
+                    assert_eq!(note.body.text, "Local body");
+                }
+            }
+            Self::Project(id) => {
+                let project = open
+                    .vault
+                    .db_handle()
+                    .read_blocking(|conn| projects::get(conn, id))
+                    .unwrap();
+                assert_eq!(project.is_some(), present);
+                if let Some(project) = project {
+                    assert_eq!(&project.id, id);
+                    assert_eq!(project.name, "Winter trips");
+                    assert_eq!(project.description.as_deref(), Some("Dates and bookings"));
+                }
+            }
+        }
+    }
+}
+
+async fn check_consent(work: Work<'_>, login: Login) {
     for choice in [BindingChoice::Local, BindingChoice::Merge] {
         let mut server = Server::start();
         let (_approver_dir, approver, phrase) =
@@ -39,35 +97,71 @@ async fn check_consent(folders: &[&str]) {
         let device = Arc::new(device);
         let session = || {
             let config = AppConfig::load(dir.path().join("vaults.json"));
-            Session::new(VaultRegistry::new(Arc::new(config)))
+            let session = Session::new(VaultRegistry::new(Arc::new(config)));
+            defaults::register(&session, store.clone());
+            session
         };
         let first = session();
         let tier = VaultTier::new(store.clone());
         tier.register(&first);
         first.create(dir.path(), "Mine").unwrap();
         let open = first.current().unwrap();
-        let notes = NotesService::new(tier, store.clone());
-        for depth in 1..=folders.len() {
-            notes
-                .create_folder(&open, &folders[..depth].join("/"))
-                .unwrap();
-        }
-        let folder = folders.join("/");
-        let note = notes
-            .create(
-                &open,
-                NewNoteFile {
-                    title: "Local".into(),
-                    folder: (!folders.is_empty()).then_some(folder.clone()),
-                    content: "Local body".into(),
-                    ..Default::default()
-                },
-            )
-            .unwrap();
         let path = open.path.clone();
-        let file = path.join(&folder).join("Local.md");
-        let bytes = std::fs::read_to_string(&file).unwrap();
-        assert!(bytes.contains("Local body"));
+        let (saved, depth) = match work {
+            Work::Note(folders) => {
+                let notes = NotesService::new(tier, store.clone());
+                for depth in 1..=folders.len() {
+                    notes
+                        .create_folder(&open, &folders[..depth].join("/"))
+                        .unwrap();
+                }
+                let folder = folders.join("/");
+                let note = notes
+                    .create(
+                        &open,
+                        NewNoteFile {
+                            title: "Local".into(),
+                            folder: (!folders.is_empty()).then_some(folder.clone()),
+                            content: "Local body".into(),
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+                let file = path.join(folder).join("Local.md");
+                let bytes = std::fs::read_to_string(&file).unwrap();
+                assert!(bytes.contains("Local body"));
+                (
+                    Saved::Note {
+                        id: note.id,
+                        file,
+                        bytes,
+                    },
+                    folders.len() + 2,
+                )
+            }
+            Work::Project => {
+                let tasks = TasksService::open(&open, store.clone()).unwrap();
+                let created = tasks
+                    .create_project(ProjectCreateInput {
+                        name: "Winter trips".into(),
+                        description: Some("Dates and bookings".into()),
+                        ..Default::default()
+                    })
+                    .unwrap();
+                (
+                    Saved::Project(created.mutation.project.unwrap().project.id),
+                    1,
+                )
+            }
+        };
+        let queue = |open: &OpenVault| {
+            open.vault
+                .db_handle()
+                .read_blocking(|conn| outbox::claim(conn, i64::MAX, depth, &[], &[]))
+                .unwrap()
+        };
+        let queued = queue(&open);
+        assert_eq!(queued.len(), depth);
         let local_id = open.vault.id();
         let check_local = |s: &Session, kept_local: bool| {
             let open = s.current().unwrap();
@@ -85,17 +179,26 @@ async fn check_consent(folders: &[&str]) {
                 kept_local.then_some("local")
             );
             let db = open.vault.db_handle();
-            assert_eq!(db.read_blocking(outbox::depth).unwrap(), folders.len() + 2);
-            let saved = open.vault.notes().read(note.id.clone()).unwrap().unwrap();
-            assert_eq!(saved.body.text, "Local body");
-            assert_eq!(std::fs::read_to_string(&file).unwrap(), bytes);
+            assert_eq!(db.read_blocking(outbox::depth).unwrap(), depth);
+            assert_eq!(queue(&open), queued);
+            saved.check(&open, true);
+            if let Saved::Note { file, bytes, .. } = &saved {
+                assert_eq!(&std::fs::read_to_string(file).unwrap(), bytes);
+            }
         };
         check_local(&first, false);
 
         assert!(sign_in(&mut server, &device).await.needs_recovery_input);
-        let (_, poll, finalized) = link(&approver, None, &device, &first).await;
-        assert_eq!(poll, LinkPoll::Linked { vaults: None });
-        finalized.await.unwrap().expect("device registered");
+        match login {
+            Login::Qr => {
+                let (_, poll, finalized) = link(&approver, None, &device, &first).await;
+                assert_eq!(poll, LinkPoll::Linked { vaults: None });
+                finalized.await.unwrap().expect("device registered");
+            }
+            Login::Recovery => {
+                device.link_via_recovery(phrase.clone()).await.unwrap();
+            }
+        }
         check_local(&first, false);
         assert_eq!(
             device.adopt_account_vault_if_absent(&open).await.unwrap(),
@@ -150,8 +253,7 @@ async fn check_consent(folders: &[&str]) {
         binding::wait_for_binding(&changes, &BindingState::Bound).await;
         let pull = reader.sync_supervisor().unwrap();
         assert!(pull.sync_now().await.success);
-        let notes = remote.vault.notes();
-        assert!(notes.read(note.id.clone()).unwrap().is_none());
+        saved.check(&remote, false);
 
         if choice == BindingChoice::Merge {
             let open = reopened.current().unwrap();
@@ -171,10 +273,7 @@ async fn check_consent(folders: &[&str]) {
             assert!(sync.sync_now().await.success);
             assert_eq!(open.vault.db_handle().read(outbox::depth).await.unwrap(), 0);
             assert!(pull.sync_now().await.success);
-            let received = notes.read(note.id.clone()).unwrap().unwrap();
-            assert_eq!(received.summary.id, note.id);
-            assert_eq!(received.summary.title, "Local");
-            assert_eq!(received.body.text, "Local body");
+            saved.check(&remote, true);
         }
         binding::detach(&reader).await;
         reader.close();
