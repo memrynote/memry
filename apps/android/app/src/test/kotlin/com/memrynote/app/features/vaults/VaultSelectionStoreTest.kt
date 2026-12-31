@@ -18,6 +18,7 @@ import com.memrynote.app.features.sync.FakeVaultFilling
 import com.memrynote.app.features.sync.SyncTelemetry
 import com.memrynote.app.features.sync.VaultFillerMinting
 import com.memrynote.app.features.sync.VaultFilling
+import com.memrynote.app.features.unlock.RecordingSecureStore
 import com.memrynote.app.seams.FileAttributes
 import com.memrynote.app.seams.StoragePaths
 import com.memrynote.app.seams.VaultFiles
@@ -34,6 +35,7 @@ import com.memrynote.core.KeyMaterial
 import com.memrynote.core.MobileVaultDirectory
 import com.memrynote.core.NoHandle
 import com.memrynote.core.ProviderSignInOutcome
+import com.memrynote.core.SecureStoreKey
 import com.memrynote.core.StorageException
 import com.memrynote.core.StorageUsage
 import com.memrynote.core.TelemetryDelivery
@@ -358,7 +360,11 @@ class VaultSelectionStoreTest {
             fx = fx,
             registry = CoreVaultRegistry(session, CoreExecutor(), copies = copies),
             opener = opener,
-            account = VaultAccountSupport(syncablePredicate = { !copies.isLocalOnly(it) })
+            account = VaultAccountSupport(
+                session = session,
+                syncablePredicate = { !fx.local.isOfflineCopy(it) },
+                deriveVerifier = { "verified-$it" }
+            )
         )
         store.load(preferredId = fresh.id)
         assertEquals(VaultSelectionPhase.Opened(fresh), store.phase.value)
@@ -370,6 +376,32 @@ class VaultSelectionStoreTest {
         assertFalse(store.syncable(old.id))
         assertTrue(store.syncable(fresh.id))
         store.close()
+
+        val restarted = LocalVaultStore(fx.prefs, fx.telemetry)
+        val snapshot = LaunchSnapshot(fx.prefs)
+        val keys = RecordingSecureStore(mapOf(SecureStoreKey.MASTER_KEY to byteArrayOf(1)))
+        val offline = makeStore(
+            fx = fx.copy(snapshot = snapshot, local = restarted),
+            registry = ScriptedRegistry(result = { throw TransportException.Offline() }),
+            opener = opener,
+            account = VaultAccountSupport(
+                session = session,
+                syncablePredicate = { !restarted.isOfflineCopy(it) },
+                deriveVerifier = { "verified-$it" },
+                lookupAccountVault = {
+                    snapshot.accountVault(
+                        keys,
+                        deriveVerifier = { _, id -> "verified-$id" },
+                        decryptName = { _, _ -> null },
+                        verifierMatches = { a, b -> a == b }
+                    )
+                }
+            )
+        )
+        offline.load()
+        assertEquals(old.id, (offline.phase.value as? VaultSelectionPhase.Opened)?.vault?.id)
+        assertFalse(offline.syncable(old.id))
+        offline.close()
     }
 
     @Test

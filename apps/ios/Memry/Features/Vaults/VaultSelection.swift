@@ -331,7 +331,7 @@ final class VaultSelectionViewModel {
             let state = session?.state()
             let canSync = state != .sessionExpired && syncable(summary.id)
             // Reconnect can replace the key while the open is suspended.
-            let verifier = canSync && state == .registered
+            let verifier = (canSync || local.isOfflineCopy(summary.id)) && state == .registered
                 ? LaunchSnapshot.verifier(for: summary.id, store: secureStore) : nil
             let opened = try await opener.open(summary.id, named: VaultLabel(summary).text, mint: canSync ? mint : nil)
             filler = session?.state() == .sessionExpired ? nil : opened.filler

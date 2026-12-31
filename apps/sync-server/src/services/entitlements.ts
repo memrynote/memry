@@ -214,13 +214,7 @@ export async function assertSyncVaultAllowed(
   entitlement: SyncEntitlement
 ): Promise<boolean> {
   if (await findExistingVault(db, userId, vaultId)) return true
-  if (entitlement.sync_reset_at != null) {
-    throw new AppError(
-      ErrorCodes.SYNC_VAULT_NOT_FOUND,
-      'This vault is local only after a cloud reset. Create a new vault to sync.',
-      403
-    )
-  }
+  if (entitlement.sync_reset_at != null) throw localOnlyVaultError()
 
   if (entitlement.max_vaults !== null) {
     const count = await db
@@ -299,6 +293,14 @@ export async function createFreshVault(
   return vault.vault_id
 }
 
+function localOnlyVaultError(): AppError {
+  return new AppError(
+    ErrorCodes.SYNC_VAULT_NOT_FOUND,
+    'This vault is local only after a cloud reset. Create a new vault to sync.',
+    403
+  )
+}
+
 async function insertSyncVault(
   db: D1Database,
   userId: string,
@@ -306,34 +308,28 @@ async function insertSyncVault(
   entitlement: SyncEntitlement
 ): Promise<void> {
   const now = Math.floor(Date.now() / 1000)
-  let insertResult: D1Result
-
-  if (entitlement.max_vaults === null) {
-    insertResult = await db
-      .prepare(
-        `INSERT INTO sync_vaults (id, user_id, vault_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(user_id, vault_id) DO NOTHING`
-      )
-      .bind(crypto.randomUUID(), userId, vaultId, now, now)
-      .run()
-  } else {
-    insertResult = await db
-      .prepare(
-        `INSERT INTO sync_vaults (id, user_id, vault_id, created_at, updated_at)
-         SELECT ?, ?, ?, ?, ?
-         WHERE (SELECT COUNT(*) FROM sync_vaults WHERE user_id = ?) < ?
-         ON CONFLICT(user_id, vault_id) DO NOTHING`
-      )
-      .bind(crypto.randomUUID(), userId, vaultId, now, now, userId, entitlement.max_vaults)
-      .run()
-  }
+  const limit = entitlement.max_vaults
+  const insertResult = await db
+    .prepare(
+      `INSERT INTO sync_vaults (id, user_id, vault_id, created_at, updated_at)
+       SELECT ?, id, ?, ?, ? FROM users
+       WHERE id = ? AND sync_reset_at IS NULL
+         AND (? IS NULL OR (SELECT COUNT(*) FROM sync_vaults WHERE user_id = users.id) < ?)
+       ON CONFLICT(user_id, vault_id) DO NOTHING`
+    )
+    .bind(crypto.randomUUID(), vaultId, now, now, userId, limit, limit)
+    .run()
 
   if ((insertResult.meta.changes ?? 0) > 0) return
 
   const insertedByRace = await findExistingVault(db, userId, vaultId)
 
   if (insertedByRace) return
+  const reset = await db
+    .prepare('SELECT sync_reset_at FROM users WHERE id = ?')
+    .bind(userId)
+    .first<number>('sync_reset_at')
+  if (reset != null) throw localOnlyVaultError()
 
   throw new AppError(
     ErrorCodes.SYNC_VAULT_LIMIT_EXCEEDED,

@@ -31,6 +31,14 @@ struct LocalVaultStore: @unchecked Sendable {
     /// "iPhone", and keeps that name.
     var name: String { defaults.string(forKey: Key.name) ?? "iPhone" }
 
+    func isOfflineCopy(_ id: String) -> Bool {
+        defaults.stringArray(forKey: "vaultOfflineCopies.v1")?.contains(id) == true
+    }
+
+    func rememberOfflineCopies(_ ids: [String]) {
+        defaults.set(ids, forKey: "vaultOfflineCopies.v1")
+    }
+
     var membership: String? {
         get { defaults.string(forKey: "vaultMembership.v1") }
         nonmutating set { defaults.set(newValue, forKey: "vaultMembership.v1") }

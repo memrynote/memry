@@ -131,6 +131,29 @@ describe('recovery without the old vault key', () => {
     expect(await (await call('status', setup)).json()).toEqual({ state: 'none' })
   })
 
+  it('refuses a registration that read its plan before the reset committed', async () => {
+    harness.raw.exec(`
+      INSERT INTO sync_entitlements (user_id, plan, status, updated_at) VALUES ('one', 'believer', 'active', 1)
+    `)
+    const prepare = harness.db.prepare.bind(harness.db)
+    const spy = vi.spyOn(harness.db, 'prepare').mockImplementation((sql) => {
+      if (sql.includes('INSERT INTO sync_vaults')) {
+        harness.raw.exec(
+          "UPDATE users SET sync_reset_at = 1, key_confirmed_at = 2 WHERE id = 'one'"
+        )
+      }
+      return prepare(sql)
+    })
+    const response = await call('/sync/vaults', device, {
+      vaultUuid: 'old-vault',
+      encryptedName: 'test',
+      nameNonce: 'nonce'
+    })
+    spy.mockRestore()
+    expect(response.status).toBe(403)
+    expect(await (await call('status', device)).json()).toEqual({ state: 'needsVault' })
+  })
+
   it('rejects old vault registration and implicit push after reset but admits an explicitly new vault', async () => {
     harness.raw.exec(`
       UPDATE users SET sync_reset_at = 1, key_confirmed_at = 2 WHERE id = 'one';

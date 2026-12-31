@@ -120,7 +120,7 @@ class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: 
                     session = session,
                     executor = app.executor,
                     secureStore = app.secureStore,
-                    syncablePredicate = { vaultId -> !local.isUnattached(vaultId) && !copies.isLocalOnly(vaultId) },
+                    syncablePredicate = { vaultId -> !local.isUnattached(vaultId) && !local.isOfflineCopy(vaultId) },
                     localMerge = merge,
                     fillerMint = app.fillerMint(),
                     syncTelemetry = app.syncTelemetry

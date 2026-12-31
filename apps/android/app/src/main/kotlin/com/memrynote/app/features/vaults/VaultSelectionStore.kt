@@ -162,7 +162,7 @@ class VaultSelectionStore(
             val authState = currentAuthState()
             val canSync = authState !is AuthState.SessionExpired && syncable(summary.id)
             val verifier =
-                if (canSync && authState is AuthState.Registered) {
+                if (authState is AuthState.Registered && (canSync || local.isOfflineCopy(summary.id))) {
                     deriveVaultVerifier(summary.id)
                 } else {
                     null

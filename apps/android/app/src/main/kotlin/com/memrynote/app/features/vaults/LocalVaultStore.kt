@@ -45,6 +45,8 @@ class LocalVaultStore(private val prefs: DevicePrefs, private val telemetry: Tel
 
     fun isUnattached(vaultId: String): Boolean = vaultId == id && !isAttached
 
+    fun isOfflineCopy(vaultId: String): Boolean = vaultId in prefs.get(DevicePrefs.Keys.offlineCopies).orEmpty()
+
     fun create(): String {
         val existing = id
         if (existing != null) {
