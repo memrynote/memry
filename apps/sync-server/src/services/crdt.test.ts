@@ -540,7 +540,14 @@ describe('CRDT storage accounting', () => {
     ])
 
     const usageUpdate = statements.find((entry) => entry.sql.includes('UPDATE users'))
-    expect(usageUpdate?.bindings).toEqual([3, expect.any(Number), 'user-1', 3, expect.any(Number)])
+    expect(usageUpdate?.bindings).toEqual([
+      3,
+      expect.any(Number),
+      'user-1',
+      'vault-1',
+      3,
+      expect.any(Number)
+    ])
   })
 
   it('adjusts storage usage by the snapshot replacement delta', async () => {
@@ -585,7 +592,7 @@ describe('CRDT storage accounting', () => {
 
     const usageUpdate = statements.find((entry) => entry.sql.includes('UPDATE users'))
     expect(usageUpdate?.sql).toContain('MAX(0, storage_used + ?)')
-    expect(usageUpdate?.bindings).toEqual([-8, expect.any(Number), 'user-1'])
+    expect(usageUpdate?.bindings).toEqual([-8, expect.any(Number), 'user-1', 'vault-1'])
   })
 })
 

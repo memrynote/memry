@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+import { createSqliteD1 } from '../__tests__/d1-sqlite'
 import { ErrorCodes } from '../lib/errors'
 import type * as R2PresignModule from '../services/r2-presign'
 
@@ -260,6 +261,33 @@ describe('presigned direct transfers (#1836)', () => {
       encryptedSize: 10 + CHUNK_CRYPTO_OVERHEAD * 2,
       ...extra
     })
+
+    it.each([null, 3])(
+      'withholds signed PUTs after the reset deadline (started_at: %s)',
+      async (startedAt) => {
+        const harness = createSqliteD1()
+        try {
+          harness.raw.exec(`
+          INSERT INTO users (id, email, auth_method, created_at, updated_at)
+            VALUES ('user-1', 'reset@example.com', 'email', 1, 1);
+        `)
+          harness.raw
+            .prepare(`INSERT INTO encrypted_data_resets (user_id, request_id, scheduled_at, delete_at, started_at)
+            VALUES ('user-1', 'reset', 1, 2, ?)`)
+            .run(startedAt)
+          const response = await app.request(
+            '/attachments/upload/initiate',
+            { method: 'POST', body: JSON.stringify(initBody({ chunkHashes: [HASH_A, HASH_B] })) },
+            { ...env, DB: harness.db }
+          )
+          expect(response.status).toBe(403)
+          expect(await response.json()).not.toHaveProperty('chunkUrls')
+          expect(harness.raw.prepare('SELECT id FROM upload_sessions').all()).toEqual([])
+        } finally {
+          harness.close()
+        }
+      }
+    )
 
     it('returns presigned PUT URLs per chunk hash when opted in', async () => {
       const res = await app.request(

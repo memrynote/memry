@@ -140,7 +140,7 @@ export const storeUpdatesWithCursor = async (
     reservedBytes += update.byteLength
   })
   if (reservedBytes > 0) {
-    await reserveStorage(db, userId, reservedBytes)
+    await reserveStorage(db, userId, vaultId, reservedBytes)
   }
 
   const now = Math.floor(Date.now() / 1000)
@@ -157,7 +157,7 @@ export const storeUpdatesWithCursor = async (
   // on the (note, update_hash) unique index keeps one row, and the SELECT in
   // the same batch answers the sequence number the stored row has, whichever
   // request wrote it. An ignored row leaves its reserved cursor unused.
-  const cursors = reserveCursors(db, userId, updates.length)
+  const cursors = reserveCursors(db, userId, vaultId, updates.length)
   const statements = updates.flatMap((update, position) => [
     db
       .prepare(
@@ -236,7 +236,7 @@ export const storeUpdatesWithCursor = async (
     })
   } else if (storedBytes > reservedBytes) {
     try {
-      await adjustStorageUsed(db, userId, storedBytes - reservedBytes)
+      await adjustStorageUsed(db, userId, vaultId, storedBytes - reservedBytes)
     } catch (chargeError) {
       logger.error('storage charge failed', {
         operation: 'storeUpdates',
@@ -855,7 +855,7 @@ export const pruneUpdatesBeforeSnapshot = async (
   const changes = result.meta.changes ?? 0
   const totalBytes = bytes?.total_bytes ?? 0
   if (changes > 0 && totalBytes > 0) {
-    await adjustStorageUsed(db, userId, -totalBytes)
+    await adjustStorageUsed(db, userId, vaultId, -totalBytes)
   }
 
   return changes
@@ -901,7 +901,7 @@ export const pruneUpdatesBeforeSnapshotBatch = async (
   }
 
   if (changes > 0 && totalBytes > 0) {
-    await adjustStorageUsed(db, userId, -totalBytes)
+    await adjustStorageUsed(db, userId, vaultId, -totalBytes)
   }
 
   return changes

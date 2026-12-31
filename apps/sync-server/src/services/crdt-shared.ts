@@ -19,7 +19,7 @@ export const refundReservation = async (
 ): Promise<void> => {
   if (reservedBytes <= 0) return
   try {
-    await adjustStorageUsed(db, userId, -reservedBytes)
+    await adjustStorageUsed(db, userId, context.vaultId, -reservedBytes)
   } catch (refundError) {
     // The reservation stays charged to the user until reconciliation.
     logger.error('storage refund failed', {

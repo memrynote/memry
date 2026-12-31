@@ -138,7 +138,7 @@ describe('reserveStorage', () => {
     db.prepare.mockReturnValue(stmt)
 
     await expect(
-      reserveStorage(db as unknown as D1Database, 'user-1', 100)
+      reserveStorage(db as unknown as D1Database, 'user-1', 'default', 100)
     ).resolves.toBeUndefined()
 
     expect(db.prepare).toHaveBeenCalledWith(expect.stringContaining('UPDATE users'))
@@ -147,6 +147,7 @@ describe('reserveStorage', () => {
       100,
       expect.any(Number),
       'user-1',
+      'default',
       100,
       expect.any(Number)
     )
@@ -163,9 +164,14 @@ describe('reserveStorage', () => {
       status: 'active',
       expires_at: null
     })
-    db.prepare.mockReturnValueOnce(reserveStmt).mockReturnValueOnce(entitlementStmt)
+    db.prepare
+      .mockReturnValueOnce(reserveStmt)
+      .mockReturnValueOnce(createMockStatement())
+      .mockReturnValueOnce(entitlementStmt)
 
-    await expect(reserveStorage(db as unknown as D1Database, 'user-1', 100)).rejects.toMatchObject({
+    await expect(
+      reserveStorage(db as unknown as D1Database, 'user-1', 'default', 100)
+    ).rejects.toMatchObject({
       code: 'STORAGE_QUOTA_EXCEEDED',
       statusCode: 413
     })
@@ -175,9 +181,9 @@ describe('reserveStorage', () => {
     const stmt = createMockStatement()
     db.prepare.mockReturnValue(stmt)
 
-    await adjustStorageUsed(db as unknown as D1Database, 'user-1', -50)
+    await adjustStorageUsed(db as unknown as D1Database, 'user-1', 'default', -50)
 
     expect(db.prepare).toHaveBeenCalledWith(expect.stringContaining('MAX(0, storage_used + ?)'))
-    expect(stmt.bind).toHaveBeenCalledWith(-50, expect.any(Number), 'user-1')
+    expect(stmt.bind).toHaveBeenCalledWith(-50, expect.any(Number), 'user-1', 'default')
   })
 })

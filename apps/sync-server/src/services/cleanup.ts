@@ -185,7 +185,12 @@ export const cleanupExpiredUploadSessions = async (
       // fresh NULL rows during the migrate-then-deploy window). The `?? total_size`
       // fallback is load-bearing — do not remove it, and do not add a backfill: it would
       // false-413 the last chunk of every in-flight session (see migrations/0002).
-      await adjustStorageUsed(db, session.user_id, -(session.encrypted_size ?? session.total_size))
+      await adjustStorageUsed(
+        db,
+        session.user_id,
+        session.vault_id,
+        -(session.encrypted_size ?? session.total_size)
+      )
       cleaned += result.meta.changes ?? 0
     }
   }

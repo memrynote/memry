@@ -896,7 +896,7 @@ const processPushWave = async (
   const totalGrowth = prepared.reduce((sum, entry) => sum + Math.max(0, entry.sizeDelta), 0)
   if (totalGrowth > 0) {
     try {
-      await reserveStorage(db, userId, totalGrowth)
+      await reserveStorage(db, userId, vaultId, totalGrowth)
       for (const entry of prepared) {
         entry.reservedBytes = Math.max(0, entry.sizeDelta)
       }
@@ -904,7 +904,7 @@ const processPushWave = async (
       for (const entry of prepared) {
         if (entry.sizeDelta <= 0) continue
         try {
-          await reserveStorage(db, userId, entry.sizeDelta)
+          await reserveStorage(db, userId, vaultId, entry.sizeDelta)
           entry.reservedBytes = entry.sizeDelta
         } catch (error) {
           rejectWithError(entry.index, error)
@@ -953,7 +953,7 @@ const processPushWave = async (
   if (stored.length > 0) {
     const now = Math.floor(Date.now() / 1000)
     const committedAtMs = Date.now()
-    const cursors = reserveCursors(db, userId, stored.length)
+    const cursors = reserveCursors(db, userId, vaultId, stored.length)
     const statements: D1PreparedStatement[] = []
     const committedColumns: PullItemColumns[] = []
     const upserts: number[] = []
@@ -1098,7 +1098,7 @@ const processPushWave = async (
   // already rejected for their real reason (crdt.ts documents the same rule).
   if (refundBytes > 0) {
     try {
-      await adjustStorageUsed(db, userId, -refundBytes)
+      await adjustStorageUsed(db, userId, vaultId, -refundBytes)
     } catch (refundError) {
       logger.error('storage refund failed', {
         operation: 'processPushWave',

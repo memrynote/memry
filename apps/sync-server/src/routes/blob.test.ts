@@ -176,7 +176,7 @@ describe('blob routes', () => {
       error: { code: ErrorCodes.STORAGE_UPLOAD_FAILED }
     })
     // the refund was still attempted (its failure is swallowed + logged)
-    expect(adjustStorageUsed).toHaveBeenCalledWith(env.DB, 'user-1', -8)
+    expect(adjustStorageUsed).toHaveBeenCalledWith(env.DB, 'user-1', 'vault-1', -8)
   })
 
   it('downloads a simple blob with content length headers', async () => {
@@ -252,7 +252,7 @@ describe('blob routes', () => {
       'user-1/vaults/vault-1/items/blob-1',
       'user-1'
     )
-    expect(adjustStorageUsed).toHaveBeenCalledWith(env.DB, 'user-1', -5)
+    expect(adjustStorageUsed).toHaveBeenCalledWith(env.DB, 'user-1', 'vault-1', -5)
   })
 
   it('returns 404 when deleting a missing simple blob', async () => {
@@ -281,7 +281,12 @@ describe('blob routes', () => {
       expiresAt: expect.any(Number)
     })
     // storage is reserved on ciphertext, the plan limit is checked on plaintext
-    expect(reserveStorage).toHaveBeenCalledWith(env.DB, 'user-1', UPLOAD_INIT_ENCRYPTED_SIZE)
+    expect(reserveStorage).toHaveBeenCalledWith(
+      env.DB,
+      'user-1',
+      'vault-1',
+      UPLOAD_INIT_ENCRYPTED_SIZE
+    )
     expect(assertFileSizeAllowed).toHaveBeenCalledWith(env.DB, 'user-1', 10)
     expect(
       state.statements.some(
@@ -549,7 +554,7 @@ describe('blob routes', () => {
     })
     expect(assertFileSizeAllowed).toHaveBeenCalledWith(env.DB, 'user-1', 10)
     expect(assertFileSizeAllowed).toHaveBeenCalledWith(env.DB, 'user-1', manifestSize)
-    expect(reserveStorage).toHaveBeenCalledWith(env.DB, 'user-1', manifestSize)
+    expect(reserveStorage).toHaveBeenCalledWith(env.DB, 'user-1', 'vault-1', manifestSize)
     expect(putBlob).toHaveBeenCalledWith(
       env.STORAGE,
       'user-1/vaults/vault-1/attachments/att-1/manifest',
@@ -572,7 +577,7 @@ describe('blob routes', () => {
     expect(res.status).toBe(200)
     expect(putBlob).not.toHaveBeenCalled()
     expect(assertFileSizeAllowed).toHaveBeenCalledWith(env.DB, 'user-1', 10)
-    expect(reserveStorage).not.toHaveBeenCalledWith(env.DB, 'user-1', 10)
+    expect(reserveStorage).not.toHaveBeenCalledWith(env.DB, 'user-1', 'vault-1', 10)
   })
 
   it('returns upload session progress', async () => {
@@ -604,7 +609,12 @@ describe('blob routes', () => {
       ['user-1/vaults/vault-1/chunks/hash-0'],
       'user-1'
     )
-    expect(adjustStorageUsed).toHaveBeenCalledWith(env.DB, 'user-1', -UPLOAD_INIT_ENCRYPTED_SIZE)
+    expect(adjustStorageUsed).toHaveBeenCalledWith(
+      env.DB,
+      'user-1',
+      'vault-1',
+      -UPLOAD_INIT_ENCRYPTED_SIZE
+    )
     expect(
       state.statements.some((entry) => entry.sql.includes('DELETE FROM upload_sessions'))
     ).toBe(true)
@@ -621,7 +631,12 @@ describe('blob routes', () => {
 
     expect(res.status).toBe(204)
     expect(deleteBlobs).not.toHaveBeenCalled()
-    expect(adjustStorageUsed).toHaveBeenCalledWith(env.DB, 'user-1', -UPLOAD_INIT_ENCRYPTED_SIZE)
+    expect(adjustStorageUsed).toHaveBeenCalledWith(
+      env.DB,
+      'user-1',
+      'vault-1',
+      -UPLOAD_INIT_ENCRYPTED_SIZE
+    )
     expect(state.statements.some((entry) => entry.sql.includes('ref_count - 1'))).toBe(true)
   })
 
@@ -705,11 +720,11 @@ describe('blob routes', () => {
       )
 
     expect(await (await dereference()).json()).toEqual({ dereferenced: 2 })
-    expect(vi.mocked(adjustStorageUsed).mock.calls).toEqual([[env.DB, 'user-1', -1000]])
+    expect(vi.mocked(adjustStorageUsed).mock.calls).toEqual([[env.DB, 'user-1', 'vault-1', -1000]])
 
     vi.mocked(adjustStorageUsed).mockClear()
     expect(await (await dereference()).json()).toEqual({ dereferenced: 1 })
-    expect(vi.mocked(adjustStorageUsed).mock.calls).toEqual([[env.DB, 'user-1', -500]])
+    expect(vi.mocked(adjustStorageUsed).mock.calls).toEqual([[env.DB, 'user-1', 'vault-1', -500]])
     expect(state.chunksByHash.h1?.ref_count).toBe(0)
     expect(state.chunksByHash.h3?.ref_count).toBe(0)
   })
@@ -775,7 +790,7 @@ describe('blob routes', () => {
       'user-1/vaults/vault-1/attachments/att-1/manifest'
     )
     expect(assertFileSizeAllowed).toHaveBeenCalledWith(env.DB, 'user-1', 8)
-    expect(reserveStorage).toHaveBeenCalledWith(env.DB, 'user-1', 3)
+    expect(reserveStorage).toHaveBeenCalledWith(env.DB, 'user-1', 'vault-1', 3)
   })
 
   it('returns 404 when a manifest is missing', async () => {

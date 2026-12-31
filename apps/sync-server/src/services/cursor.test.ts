@@ -22,7 +22,7 @@ afterEach(() => {
 })
 
 const reserve = async (userId: string, count: number): Promise<number[]> => {
-  const cursors = reserveCursors(harness.db, userId, count)
+  const cursors = reserveCursors(harness.db, userId, 'default', count)
   const results = await harness.db.batch(cursors.batch([]))
   return Array.from({ length: count }, (_, position) => cursors.cursorAt(results, position))
 }
@@ -35,7 +35,7 @@ describe('reserveCursors', () => {
   })
 
   it('lets a write in the same batch read the cursor its position gets', async () => {
-    const cursors = reserveCursors(harness.db, 'user-1', 3)
+    const cursors = reserveCursors(harness.db, 'user-1', 'default', 3)
     const reads = [0, 1, 2].map((position) =>
       harness.db
         .prepare(`SELECT ${cursors.cursorSql} AS cursor`)
@@ -51,7 +51,7 @@ describe('reserveCursors', () => {
   })
 
   it('refuses a zero or negative count instead of corrupting the sequence', () => {
-    expect(() => reserveCursors(harness.db, 'user-1', 0)).toThrow('count >= 1')
-    expect(() => reserveCursors(harness.db, 'user-1', -3)).toThrow('count >= 1')
+    expect(() => reserveCursors(harness.db, 'user-1', 'default', 0)).toThrow('count >= 1')
+    expect(() => reserveCursors(harness.db, 'user-1', 'default', -3)).toThrow('count >= 1')
   })
 })

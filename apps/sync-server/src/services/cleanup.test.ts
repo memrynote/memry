@@ -205,9 +205,9 @@ describe('cleanup services', () => {
     // s1 is a legacy row (encrypted_size IS NULL): the OLD server reserved the
     // plaintext total_size, so refunding a derived ciphertext total would hand
     // back bytes that were never reserved.
-    expect(releaseBind).toHaveBeenCalledWith(-10, expect.any(Number), 'user-1')
+    expect(releaseBind).toHaveBeenCalledWith(-10, expect.any(Number), 'user-1', 'vault-1')
     // s2 was written by the new server: refund exactly what it reserved.
-    expect(releaseBind).toHaveBeenCalledWith(-100, expect.any(Number), 'user-2')
+    expect(releaseBind).toHaveBeenCalledWith(-100, expect.any(Number), 'user-2', 'vault-2')
     expect(storage.resumeMultipartUpload).toHaveBeenCalledWith('k1', 'up1')
     expect(abortFn).toHaveBeenCalledOnce()
   })
@@ -260,7 +260,7 @@ describe('cleanup services', () => {
     expect(abortFn).toHaveBeenCalledOnce()
     expect(deleteRun).toHaveBeenCalledOnce()
     // refunds what was reserved (plaintext), not total_size + 40 * chunk_count
-    expect(releaseBind).toHaveBeenCalledWith(-5_000, expect.any(Number), 'user-1')
+    expect(releaseBind).toHaveBeenCalledWith(-5_000, expect.any(Number), 'user-1', 'vault-1')
   })
 
   // A presigned PUT never transits the Worker: the bytes land in R2 with nothing

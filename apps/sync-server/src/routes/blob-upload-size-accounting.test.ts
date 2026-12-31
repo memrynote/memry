@@ -196,7 +196,12 @@ describe('attachment upload size accounting (plaintext limit, encrypted storage)
     })
 
     expect(res.status).toBe(201)
-    expect(reserveStorage).toHaveBeenCalledWith(env.DB, 'user-1', 1024 + CHUNK_CRYPTO_OVERHEAD)
+    expect(reserveStorage).toHaveBeenCalledWith(
+      env.DB,
+      'user-1',
+      'vault-1',
+      1024 + CHUNK_CRYPTO_OVERHEAD
+    )
 
     // Asserted by position, not by membership: total_size and encrypted_size are
     // both numbers in the same bind list, so `toContain` cannot tell them apart —
@@ -213,7 +218,10 @@ describe('attachment upload size accounting (plaintext limit, encrypted storage)
       1024 + CHUNK_CRYPTO_OVERHEAD, // encrypted_size persisted
       null, // presigned_chunks: proxied path arms no URLs
       expect.any(Number), // expires_at
-      expect.any(Number) // created_at
+      expect.any(Number), // created_at
+      'user-1',
+      'vault-1',
+      expect.any(Number) // reset deadline cutoff
     ])
   })
 
@@ -231,7 +239,7 @@ describe('attachment upload size accounting (plaintext limit, encrypted storage)
     })
 
     expect(res.status).toBe(201)
-    expect(reserveStorage).toHaveBeenCalledWith(env.DB, 'user-1', declared)
+    expect(reserveStorage).toHaveBeenCalledWith(env.DB, 'user-1', 'vault-1', declared)
 
     const insert = findBinding(state, 'INSERT INTO upload_sessions')
     expect(insert?.bindings[5]).toBe(1024) // total_size stays plaintext
@@ -247,7 +255,12 @@ describe('attachment upload size accounting (plaintext limit, encrypted storage)
     })
 
     expect(res.status).toBe(201)
-    expect(reserveStorage).toHaveBeenCalledWith(env.DB, 'user-1', 2048 + CHUNK_CRYPTO_OVERHEAD * 2)
+    expect(reserveStorage).toHaveBeenCalledWith(
+      env.DB,
+      'user-1',
+      'vault-1',
+      2048 + CHUNK_CRYPTO_OVERHEAD * 2
+    )
   })
 
   it('lets a plus user upload a file of exactly the 5 MiB plaintext limit', async () => {
@@ -263,7 +276,12 @@ describe('attachment upload size accounting (plaintext limit, encrypted storage)
 
     expect(res.status).toBe(201)
     // encryption overhead is charged to storage, never to the plan file-size limit
-    expect(reserveStorage).toHaveBeenCalledWith(env.DB, 'user-1', 5 * MIB + CHUNK_CRYPTO_OVERHEAD)
+    expect(reserveStorage).toHaveBeenCalledWith(
+      env.DB,
+      'user-1',
+      'vault-1',
+      5 * MIB + CHUNK_CRYPTO_OVERHEAD
+    )
   })
 
   it('rejects a plus user one byte over the 5 MiB plaintext limit', async () => {
@@ -393,6 +411,7 @@ describe('attachment upload size accounting (plaintext limit, encrypted storage)
     expect(adjustStorageUsed).toHaveBeenCalledWith(
       env.DB,
       'user-1',
+      'vault-1',
       -(1024 + CHUNK_CRYPTO_OVERHEAD)
     )
   })
@@ -407,7 +426,7 @@ describe('attachment upload size accounting (plaintext limit, encrypted storage)
     const res = await app.request('/attachments/upload/session-1', { method: 'DELETE' }, env)
 
     expect(res.status).toBe(204)
-    expect(adjustStorageUsed).toHaveBeenCalledWith(env.DB, 'user-1', -1024)
+    expect(adjustStorageUsed).toHaveBeenCalledWith(env.DB, 'user-1', 'vault-1', -1024)
   })
 
   it('refunds only the plaintext for a legacy multi-chunk session', async () => {
@@ -416,6 +435,6 @@ describe('attachment upload size accounting (plaintext limit, encrypted storage)
     const res = await app.request('/attachments/upload/session-1', { method: 'DELETE' }, env)
 
     expect(res.status).toBe(204)
-    expect(adjustStorageUsed).toHaveBeenCalledWith(env.DB, 'user-1', -500_000)
+    expect(adjustStorageUsed).toHaveBeenCalledWith(env.DB, 'user-1', 'vault-1', -500_000)
   })
 })

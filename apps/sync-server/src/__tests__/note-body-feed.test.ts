@@ -66,7 +66,7 @@ const writeRecord = async (
   options: { deleted?: boolean; userId?: string; type?: string } = {}
 ): Promise<number> => {
   const userId = options.userId ?? USER_ID
-  const cursors = reserveCursors(harness.db, userId, 1)
+  const cursors = reserveCursors(harness.db, userId, VAULT_ID, 1)
   const results = await harness.db.batch(
     cursors.batch([
       harness.db
