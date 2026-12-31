@@ -8,6 +8,8 @@ use crate::domain::notes::NewNote;
 use crate::domain::projects;
 use crate::domain::{folders, notes};
 #[cfg(feature = "markdown")]
+use crate::storage::nested_tx;
+#[cfg(feature = "markdown")]
 use crate::storage::repositories::schema::Object;
 #[cfg(feature = "markdown")]
 use crate::sync::outbox;
@@ -131,7 +133,8 @@ impl NotesWriter {
         })
     }
 
-    /// Creates a `folder_config` at `path` with optional `icon` and `iconColor`.
+    /// Records a directory created by desktop. Discovery may already have recorded it
+    /// while desktop read the device key. Only an explicit create replaces a tombstone.
     #[cfg(feature = "markdown")]
     pub fn create_folder_with_color(
         &self,
@@ -141,15 +144,25 @@ impl NotesWriter {
     ) -> Result<(), StorageError> {
         let device_id = self.device_id.clone();
         self.db.call_blocking(move |conn| {
-            folders::create_with_color(
-                conn,
-                &path,
-                icon.as_deref(),
-                icon_color.as_deref(),
-                &device_id,
-                now_ms(),
-            )?;
-            Ok(())
+            let tx = nested_tx::begin(conn).map_err(notes::failed)?;
+            let live: bool = tx
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM folders WHERE path = ?1 AND deleted_at IS NULL)",
+                    [&path],
+                    |row| row.get(0),
+                )
+                .map_err(notes::failed)?;
+            if !live {
+                folders::create_with_color(
+                    &tx,
+                    &path,
+                    icon.as_deref(),
+                    icon_color.as_deref(),
+                    &device_id,
+                    now_ms(),
+                )?;
+            }
+            tx.commit().map_err(notes::failed)
         })
     }
 
