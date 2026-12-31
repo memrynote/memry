@@ -133,7 +133,13 @@
     <string name="notes_file_downloading">מוריד</string>
     <string name="notes_block_placeholder_table">טבלה</string>
     <string name="notes_block_placeholder_task">משימה</string>
-    <string name="notes_block_placeholder_diagram">תרשים</string>
+    <string name="notes_add_equation">הוספת משוואה</string>
+    <string name="notes_add_diagram">הוספת דיאגרמה</string>
+    <string name="notes_equation">משוואה</string>
+    <string name="notes_diagram">תרשים</string>
+    <string name="notes_source_empty">ריק</string>
+    <string name="notes_edit_latex">עריכת קוד המקור של LaTeX</string>
+    <string name="notes_edit_mermaid">עריכת קוד המקור של Mermaid</string>
     <string name="notes_block_placeholder_whiteboard">לוח לבן</string>
     <string name="notes_block_placeholder_view">תצוגה</string>
     <string name="notes_block_placeholder_portal">פורטל</string>
@@ -179,7 +185,6 @@
     <string name="notes_body_empty_body">הפתק נמצא במכשיר הזה והטקסט שלו ריק.</string>
     <string name="notes_body_incomplete">לא ניתן היה לפתוח חלק מהטקסט של הפתק הזה במכשיר הזה. דבר לא אבד, ו-Memry ממשיך מהנקודה שבה נעצר.</string>
     <string name="notes_text_preview_caption">תצוגה מקדימה של טקסט רגיל. כותרות, רשימות וציטוטים שומרים על סימון; טקסט מודגש, קישורים, תמונות ובלוקים של קוד מופיעים כטקסט רגיל.</string>
-    <string name="notes_block_placeholder_math">מתמטיקה</string>
     <string name="notes_find_previous">ההתאמה הקודמת</string>
     <string name="notes_find_next">ההתאמה הבאה</string>
     <string name="notes_export_failed">לא ניתן היה לייצא את הפתק.</string>

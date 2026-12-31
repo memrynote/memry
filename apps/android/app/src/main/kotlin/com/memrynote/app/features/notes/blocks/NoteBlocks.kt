@@ -314,15 +314,6 @@ private fun registerPlaceholderRenderers(renderers: BlockRenderers) {
         val title = row.block.propValue("title")?.takeIf { it.isNotEmpty() }
         BlockPlaceholderRow(label = title ?: stringResource(R.string.notes_block_placeholder_task))
     }
-    renderers.register(kind = "mathBlock") { row, _ ->
-        BlockPlaceholderRow(
-            label = stringResource(R.string.notes_block_placeholder_math),
-            detail = row.block.propValue("latex")?.takeIf { it.isNotEmpty() }
-        )
-    }
-    renderers.register(kind = "diagram") { _, _ ->
-        BlockPlaceholderRow(label = stringResource(R.string.notes_block_placeholder_diagram))
-    }
     renderers.register(kind = "whiteboard", breaksOut = true) { _, _ ->
         BlockPlaceholderRow(label = stringResource(R.string.notes_block_placeholder_whiteboard))
     }

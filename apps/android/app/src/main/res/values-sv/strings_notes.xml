@@ -129,7 +129,13 @@
     <string name="notes_file_downloading">Laddar ner</string>
     <string name="notes_block_placeholder_table">Tabell</string>
     <string name="notes_block_placeholder_task">Uppgift</string>
-    <string name="notes_block_placeholder_diagram">Diagram</string>
+    <string name="notes_add_equation">Lägg till en ekvation</string>
+    <string name="notes_add_diagram">Lägg till ett diagram</string>
+    <string name="notes_equation">Ekvation</string>
+    <string name="notes_diagram">Diagram</string>
+    <string name="notes_source_empty">Tom</string>
+    <string name="notes_edit_latex">Redigerar LaTeX-källan</string>
+    <string name="notes_edit_mermaid">Redigerar Mermaid-källan</string>
     <string name="notes_block_placeholder_whiteboard">Whiteboard</string>
     <string name="notes_block_placeholder_view">Vy</string>
     <string name="notes_block_placeholder_portal">Portal</string>
@@ -175,7 +181,6 @@
     <string name="notes_body_empty_body">Anteckningen finns på den här enheten och dess text är tom.</string>
     <string name="notes_body_incomplete">En del av texten i den här anteckningen kunde inte öppnas på den här enheten. Inget gick förlorat och Memry fortsätter där det slutade.</string>
     <string name="notes_text_preview_caption">Förhandsgranskning i oformaterad text. Rubriker, listor och citat behåller en markör; fetstil, länkar, bilder och kodblock visas som oformaterad text.</string>
-    <string name="notes_block_placeholder_math">Matematik</string>
     <string name="notes_find_previous">Föregående träff</string>
     <string name="notes_find_next">Nästa träff</string>
     <string name="notes_export_failed">Anteckningen kunde inte exporteras.</string>

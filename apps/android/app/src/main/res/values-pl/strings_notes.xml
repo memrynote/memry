@@ -137,7 +137,13 @@
     <string name="notes_file_downloading">Pobieranie</string>
     <string name="notes_block_placeholder_table">Tabela</string>
     <string name="notes_block_placeholder_task">Zadanie</string>
-    <string name="notes_block_placeholder_diagram">Diagram</string>
+    <string name="notes_add_equation">Dodaj równanie</string>
+    <string name="notes_add_diagram">Dodaj diagram</string>
+    <string name="notes_equation">Równanie</string>
+    <string name="notes_diagram">Diagram</string>
+    <string name="notes_source_empty">Puste</string>
+    <string name="notes_edit_latex">Edytuje źródło LaTeX</string>
+    <string name="notes_edit_mermaid">Edytuje źródło Mermaid</string>
     <string name="notes_block_placeholder_whiteboard">Tablica</string>
     <string name="notes_block_placeholder_view">Widok</string>
     <string name="notes_block_placeholder_portal">Portal</string>
@@ -183,7 +189,6 @@
     <string name="notes_body_empty_body">Notatka znajduje się na tym urządzeniu, a jej tekst jest pusty.</string>
     <string name="notes_body_incomplete">Części tekstu tej notatki nie udało się otworzyć na tym urządzeniu. Nic nie przepadło, a Memry kontynuuje od miejsca, w którym przerwano.</string>
     <string name="notes_text_preview_caption">Podgląd zwykłego tekstu. Nagłówki, listy i cytaty zachowują znacznik; pogrubienie, linki, obrazy i bloki kodu wyświetlają się jako zwykły tekst.</string>
-    <string name="notes_block_placeholder_math">Matematyka</string>
     <string name="notes_find_previous">Poprzednie dopasowanie</string>
     <string name="notes_find_next">Następne dopasowanie</string>
     <string name="notes_export_failed">Nie udało się wyeksportować notatki.</string>

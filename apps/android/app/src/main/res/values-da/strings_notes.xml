@@ -129,7 +129,13 @@
     <string name="notes_file_downloading">Henter</string>
     <string name="notes_block_placeholder_table">Tabel</string>
     <string name="notes_block_placeholder_task">Opgave</string>
-    <string name="notes_block_placeholder_diagram">Diagram</string>
+    <string name="notes_add_equation">Tilføj en ligning</string>
+    <string name="notes_add_diagram">Tilføj et diagram</string>
+    <string name="notes_equation">Ligning</string>
+    <string name="notes_diagram">Diagram</string>
+    <string name="notes_source_empty">Tom</string>
+    <string name="notes_edit_latex">Redigerer LaTeX-kilden</string>
+    <string name="notes_edit_mermaid">Redigerer Mermaid-kilden</string>
     <string name="notes_block_placeholder_whiteboard">Whiteboard</string>
     <string name="notes_block_placeholder_view">Visning</string>
     <string name="notes_block_placeholder_portal">Portal</string>
@@ -175,7 +181,6 @@
     <string name="notes_body_empty_body">Noten er på denne enhed, og dens tekst er tom.</string>
     <string name="notes_body_incomplete">En del af teksten i denne note kunne ikke åbnes på denne enhed. Intet gik tabt, og Memry fortsætter derfra, hvor det slap.</string>
     <string name="notes_text_preview_caption">En forhåndsvisning i ren tekst. Overskrifter, lister og citater beholder en markør; fed tekst, links, billeder og kodeblokke vises som ren tekst.</string>
-    <string name="notes_block_placeholder_math">Matematik</string>
     <string name="notes_find_previous">Forrige træf</string>
     <string name="notes_find_next">Næste træf</string>
     <string name="notes_export_failed">Noten kunne ikke eksporteres.</string>

@@ -125,7 +125,13 @@
     <string name="notes_file_downloading">下載中</string>
     <string name="notes_block_placeholder_table">表格</string>
     <string name="notes_block_placeholder_task">任務</string>
-    <string name="notes_block_placeholder_diagram">圖表</string>
+    <string name="notes_add_equation">新增方程式</string>
+    <string name="notes_add_diagram">新增圖表</string>
+    <string name="notes_equation">方程式</string>
+    <string name="notes_diagram">圖表</string>
+    <string name="notes_source_empty">空白</string>
+    <string name="notes_edit_latex">編輯 LaTeX 原始碼</string>
+    <string name="notes_edit_mermaid">編輯 Mermaid 原始碼</string>
     <string name="notes_block_placeholder_whiteboard">白板</string>
     <string name="notes_block_placeholder_view">檢視</string>
     <string name="notes_block_placeholder_portal">傳送門</string>
@@ -171,7 +177,6 @@
     <string name="notes_body_empty_body">此筆記位於這部裝置上，其內文為空。</string>
     <string name="notes_body_incomplete">此筆記的部分內文無法在這部裝置上開啟。沒有任何內容遺失，Memry 會從上次中斷的位置繼續。</string>
     <string name="notes_text_preview_caption">純文字預覽。標題、清單和引用會保留標記；粗體、連結、圖片和程式碼區塊會以純文字顯示。</string>
-    <string name="notes_block_placeholder_math">數學公式</string>
     <string name="notes_find_previous">上一個相符項目</string>
     <string name="notes_find_next">下一個相符項目</string>
     <string name="notes_export_failed">無法匯出此筆記。</string>

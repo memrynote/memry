@@ -70,6 +70,7 @@ internal fun rememberNoteBlockContext(
     val renderers = slots.renderers
     val layout = slots.layout
     val textSlot = slots.textSlot
+    val codeStyler = slots.codeStyler
     val rowDecorator = slots.rowDecorator
     val inlineTransform = slots.inlineTransform
     return remember(
@@ -77,6 +78,7 @@ internal fun rememberNoteBlockContext(
         renderers,
         layout,
         textSlot,
+        codeStyler,
         rowDecorator,
         inlineTransform,
         openWikiTarget,
@@ -99,6 +101,7 @@ internal fun rememberNoteBlockContext(
             renderers = renderers,
             layout = layout,
             textSlot = textSlot,
+            codeStyler = codeStyler,
             rowDecorator = rowDecorator,
             openWikiTarget = openWikiTarget,
             openTag = openTagCallback,

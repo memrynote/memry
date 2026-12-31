@@ -139,10 +139,14 @@ The S09 editor architecture spike outcome is `undecided`: Candidate A (`BasicTex
 
 ## Note page
 
+- Generate web bundles under `app/src/main/assets/<name>/`. Never edit generated files. `node apps/ios/scripts/generate-block-render.mjs` copies the iOS page and desktop-resolved KaTeX, fonts and Mermaid into `blockrender/`. Run `pnpm android:assets:check` to check both outputs.
+- `AppGraph.blockRenderer` renders note blocks in one attached WebView. Keep file, content, storage, cache, navigation and network access off. Serve only bundled assets through `WebViewAssetLoader` and restrict the single message listener to `https://appassets.androidplatform.net`. Never log source or persist pictures. Clear the renderer on vault close.
+- Keep source visible until a picture arrives. Require `WEB_MESSAGE_LISTENER` and Chromium 86 for math or 98 for diagrams. An older provider can still render math without loading Mermaid.
+
 - `NotePageStore` (`features/notes/page/`) owns note reads, body pulls, binary file reads (`NoteFileView`), attachment bindings, and cover resolution; `NotePageActions` owns note-page mutations (`rename`, `move`, `duplicate`, `delete`, `toggleFavorite`, `toggleFullWidth`, `setIcon`) on the vault/store `CoroutineScope`.
 - Opening a note calls `store.open()` and `store.refreshFromRemote()` on appear and on every `syncPasses`, pulling both windowed-out bodies and body-only peer edits through `VaultFilling.fetchNoteBody`, and reloads on `bodyLanded`, `attachmentLanded`, and `firstSyncLanded`. Cold process-death restores directly onto `NoteRoute` without `NotesRootScreen` composed first.
 - Opening a note is explicit for attachment downloads (`AttachmentDownload.openedPath` maps cellular to `Reachable.WIFI` while keeping offline `Reachable.OFFLINE`). Unbound attachments ask `fetchNoteManifests`, deferred images stay in the waiting state ("Not downloaded yet") instead of failing, and shared-folder covers provisionally rebind across sync passes.
-- `NotePageSlots` (`title`, `metadata`, `belowBody`, `afterBody`, `renderers`, `layout`, `textSlot`, `rowDecorator`, `inlineTransform`, and menu groups) is the single extension surface for Steps 17–33 so later features plug in without rewiring `NotePageScreen`.
+- `NotePageSlots` (`title`, `metadata`, `belowBody`, `afterBody`, `renderers`, `layout`, `textSlot`, `codeStyler`, `rowDecorator`, `inlineTransform`, and menu groups) is the single extension surface for Steps 17–33 so later features plug in without rewiring `NotePageScreen`.
 - `DefaultNoteBodyLayout` keys every rendered block row by `"b:<block.id>"` when unique (falling back to `"i:<index>"`) with `contentType = block.kind`, keeping `LazyColumn` scroll offsets and focus pinning stable when blocks are inserted above.
 
 ## Tasks

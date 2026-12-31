@@ -133,7 +133,13 @@
     <string name="notes_file_downloading">Se descarcă</string>
     <string name="notes_block_placeholder_table">Tabel</string>
     <string name="notes_block_placeholder_task">Sarcină</string>
-    <string name="notes_block_placeholder_diagram">Diagramă</string>
+    <string name="notes_add_equation">Adaugă o ecuație</string>
+    <string name="notes_add_diagram">Adaugă o diagramă</string>
+    <string name="notes_equation">Ecuație</string>
+    <string name="notes_diagram">Diagramă</string>
+    <string name="notes_source_empty">Gol</string>
+    <string name="notes_edit_latex">Editează sursa LaTeX</string>
+    <string name="notes_edit_mermaid">Editează sursa Mermaid</string>
     <string name="notes_block_placeholder_whiteboard">Tablă albă</string>
     <string name="notes_block_placeholder_view">Vizualizare</string>
     <string name="notes_block_placeholder_portal">Portal</string>
@@ -179,7 +185,6 @@
     <string name="notes_body_empty_body">Notița este pe acest dispozitiv, iar textul ei este gol.</string>
     <string name="notes_body_incomplete">O parte din textul acestei notițe nu a putut fi deschisă pe acest dispozitiv. Nu s-a pierdut nimic, iar Memry continuă de unde a rămas.</string>
     <string name="notes_text_preview_caption">Previzualizare în text simplu. Titlurile, listele și citatele păstrează un marcaj; textul aldin, linkurile, imaginile și blocurile de cod apar ca text simplu.</string>
-    <string name="notes_block_placeholder_math">Matematică</string>
     <string name="notes_find_previous">Rezultatul anterior</string>
     <string name="notes_find_next">Rezultatul următor</string>
     <string name="notes_export_failed">Notița nu a putut fi exportată.</string>

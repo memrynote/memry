@@ -29,6 +29,7 @@ import com.memrynote.app.features.notes.page.VaultLinkIndexStore
 import com.memrynote.app.features.notes.registerNotesFeature
 import com.memrynote.app.features.notes.registerNotesNavigatorDestinations
 import com.memrynote.app.features.notes.reminders.registerNoteRemindersSlots
+import com.memrynote.app.features.notes.render.registerRenderedBlocks
 import com.memrynote.app.features.reminders.AndroidReminderNotificationStrings
 import com.memrynote.app.features.reminders.CoreReminderSettingsSource
 import com.memrynote.app.features.reminders.InboxNotifications
@@ -363,6 +364,8 @@ class VaultGraph(
     internal fun startForeground() {
         isHeadless = false
         registerNotesFeature(this)
+        registerRenderedBlocks(notePageSlots, app.blockRenderer)
+        shell.onClose { app.blockRenderer.clear() }
         registerNoteRemindersSlots(this)
         registerTasksFeature(this)
         if (wireReminderScheduling) {

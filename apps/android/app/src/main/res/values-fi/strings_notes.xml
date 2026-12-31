@@ -129,7 +129,13 @@
     <string name="notes_file_downloading">Ladataan</string>
     <string name="notes_block_placeholder_table">Taulukko</string>
     <string name="notes_block_placeholder_task">Tehtävä</string>
-    <string name="notes_block_placeholder_diagram">Kaavio</string>
+    <string name="notes_add_equation">Lisää yhtälö</string>
+    <string name="notes_add_diagram">Lisää kaavio</string>
+    <string name="notes_equation">Yhtälö</string>
+    <string name="notes_diagram">Kaavio</string>
+    <string name="notes_source_empty">Tyhjä</string>
+    <string name="notes_edit_latex">Muokkaa LaTeX-lähdettä</string>
+    <string name="notes_edit_mermaid">Muokkaa Mermaid-lähdettä</string>
     <string name="notes_block_placeholder_whiteboard">Valkotaulu</string>
     <string name="notes_block_placeholder_view">Näkymä</string>
     <string name="notes_block_placeholder_portal">Portaali</string>
@@ -175,7 +181,6 @@
     <string name="notes_body_empty_body">Muistiinpano on tällä laitteella ja sen teksti on tyhjä.</string>
     <string name="notes_body_incomplete">Osaa tämän muistiinpanon tekstistä ei voitu avata tällä laitteella. Mitään ei kadonnut, ja Memry jatkaa siitä mihin se jäi.</string>
     <string name="notes_text_preview_caption">Pelkän tekstin esikatselu. Otsikot, luettelot ja lainaukset säilyttävät merkkinsä; lihavointi, linkit, kuvat ja koodilohkot näkyvät pelkkänä tekstinä.</string>
-    <string name="notes_block_placeholder_math">Kaava</string>
     <string name="notes_find_previous">Edellinen osuma</string>
     <string name="notes_find_next">Seuraava osuma</string>
     <string name="notes_export_failed">Muistiinpanoa ei voitu viedä.</string>

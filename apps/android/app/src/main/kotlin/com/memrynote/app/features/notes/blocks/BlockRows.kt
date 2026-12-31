@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.memrynote.app.R
+import com.memrynote.app.design.LocalMemryDark
 import com.memrynote.app.design.MemryIcons
 import com.memrynote.app.design.Tokens
 
@@ -319,6 +321,21 @@ fun CalloutRow(
 
 @Composable
 fun CodeRow(row: NoteBlockRow, language: String?, text: String, ctx: BlockContext, modifier: Modifier = Modifier) {
+    val dark = LocalMemryDark.current
+    val styled = remember(text, language, dark, ctx.codeStyler) { ctx.codeStyler(text, language, dark) }
+    CodeRow(language, modifier) {
+        ctx.textSlot.Text(
+            row = row,
+            text = styled,
+            style = Tokens.Typography.recoveryMaterial.style.copy(color = Tokens.Text.primary.color),
+            align = TextAlign.Start,
+            modifier = Modifier
+        )
+    }
+}
+
+@Composable
+internal fun CodeRow(language: String?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(Tokens.Radius.card)
     Column(
         modifier =
@@ -338,13 +355,7 @@ fun CodeRow(row: NoteBlockRow, language: String?, text: String, ctx: BlockContex
         }
         Box(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
             SelectionContainer {
-                ctx.textSlot.Text(
-                    row = row,
-                    text = AnnotatedString(text),
-                    style = Tokens.Typography.recoveryMaterial.style.copy(color = Tokens.Text.primary.color),
-                    align = TextAlign.Start,
-                    modifier = Modifier
-                )
+                content()
             }
         }
     }
