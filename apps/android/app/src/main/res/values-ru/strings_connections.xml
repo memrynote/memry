@@ -1,0 +1,40 @@
+<resources>
+    <string name="connections_backlinks">Обратные ссылки</string>
+    <string name="connections_no_backlinks">Нет обратных ссылок</string>
+    <string name="connections_empty">Здесь пока нет ссылок из заметок или дней журнала.</string>
+    <string name="connections_journal_hint">Открывает день в Журнале</string>
+    <string name="connections_order">Порядок обратных ссылок</string>
+    <string name="connections_recent">Сначала новые</string>
+    <string name="connections_oldest">Сначала старые</string>
+    <string name="connections_linked_from">Ссылаются</string>
+    <string name="connections_review_action">Просмотреть</string>
+    <string name="connections_hide">Скрыть</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Ссылка</string>
+    <string name="connections_link_label">Связать «%1$s»</string>
+    <string name="connections_changed">Это упоминание изменилось. Список обновлён.</string>
+    <string name="connections_tasks">Связанные задачи</string>
+    <string name="connections_written">Записана в этой заметке</string>
+    <string name="connections_mentions">Упоминает эту заметку</string>
+    <string name="connections_written_due">Записана в этой заметке · срок %1$s</string>
+    <string name="connections_mentions_due">Упоминает эту заметку · срок %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">Открыть в разделе «Задачи»</string>
+    <string name="connections_review">Обзор</string>
+    <string name="connections_addition">Предложена вставка</string>
+    <string name="connections_deletion">Предложено удаление</string>
+    <string name="connections_substitution">Предложена замена</string>
+    <string name="connections_comment">Комментарий</string>
+    <string name="connections_readwise_start">Readwise · синхронизируется автоматически</string>
+    <string name="connections_readwise_end">Конец раздела Readwise</string>
+    <string name="connections_day_start">Readwise · выделения за сегодня</string>
+    <string name="connections_day_end">Конец Readwise</string>
+    <string name="connections_new_template">Новая из шаблона</string>
+    <string name="connections_new_title">Заголовок новой заметки</string>
+    <plurals name="connections_unlinked">
+        <item quantity="few">%1$d несвязанных упоминания</item>
+        <item quantity="many">%1$d несвязанных упоминаний</item>
+        <item quantity="one">%1$d несвязанное упоминание</item>
+        <item quantity="other">%1$d несвязанных упоминания</item>
+    </plurals>
+</resources>

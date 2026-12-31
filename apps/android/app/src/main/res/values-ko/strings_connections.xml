@@ -1,0 +1,37 @@
+<resources>
+    <string name="connections_backlinks">백링크</string>
+    <string name="connections_no_backlinks">백링크 없음</string>
+    <string name="connections_empty">아직 이곳을 링크한 노트나 저널 날짜가 없습니다.</string>
+    <string name="connections_journal_hint">저널에서 해당 날을 엽니다</string>
+    <string name="connections_order">백링크 정렬</string>
+    <string name="connections_recent">최신순</string>
+    <string name="connections_oldest">오래된 순</string>
+    <string name="connections_linked_from">링크한 곳</string>
+    <string name="connections_review_action">검토</string>
+    <string name="connections_hide">숨기기</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">링크</string>
+    <string name="connections_link_label">“%1$s” 링크</string>
+    <string name="connections_changed">해당 언급이 변경되었습니다. 이제 목록이 최신 상태입니다.</string>
+    <string name="connections_tasks">링크된 작업</string>
+    <string name="connections_written">이 노트에 작성됨</string>
+    <string name="connections_mentions">이 노트를 언급함</string>
+    <string name="connections_written_due">이 노트에 작성됨 · 마감 %1$s</string>
+    <string name="connections_mentions_due">이 노트를 언급함 · 마감 %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">작업에서 열기</string>
+    <string name="connections_review">검토</string>
+    <string name="connections_addition">삽입 제안</string>
+    <string name="connections_deletion">삭제 제안</string>
+    <string name="connections_substitution">대체 제안</string>
+    <string name="connections_comment">댓글</string>
+    <string name="connections_readwise_start">Readwise · 자동 동기화</string>
+    <string name="connections_readwise_end">Readwise 섹션 끝</string>
+    <string name="connections_day_start">Readwise · 오늘의 하이라이트</string>
+    <string name="connections_day_end">Readwise 끝</string>
+    <string name="connections_new_template">템플릿으로 새로 만들기</string>
+    <string name="connections_new_title">새 노트의 제목</string>
+    <plurals name="connections_unlinked">
+        <item quantity="other">링크되지 않은 언급 %1$d개</item>
+    </plurals>
+</resources>

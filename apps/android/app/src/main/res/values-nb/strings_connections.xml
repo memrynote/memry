@@ -1,0 +1,38 @@
+<resources>
+    <string name="connections_backlinks">Tilbakelenker</string>
+    <string name="connections_no_backlinks">Ingen tilbakelenker</string>
+    <string name="connections_empty">Ingen lenker fra notater eller dagbokdager her ennå.</string>
+    <string name="connections_journal_hint">Åpner dagen i Dagbok</string>
+    <string name="connections_order">Sorter tilbakelenker</string>
+    <string name="connections_recent">Nyeste</string>
+    <string name="connections_oldest">Eldste</string>
+    <string name="connections_linked_from">Lenket fra</string>
+    <string name="connections_review_action">Gå gjennom</string>
+    <string name="connections_hide">Skjul</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Lenke</string>
+    <string name="connections_link_label">Lenk «%1$s»</string>
+    <string name="connections_changed">Den omtalen er endret. Listen er oppdatert nå.</string>
+    <string name="connections_tasks">Lenkede oppgaver</string>
+    <string name="connections_written">Skrevet i dette notatet</string>
+    <string name="connections_mentions">Nevner dette notatet</string>
+    <string name="connections_written_due">Skrevet i dette notatet · forfaller %1$s</string>
+    <string name="connections_mentions_due">Nevner dette notatet · forfaller %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">Åpne i Oppgaver</string>
+    <string name="connections_review">Gjennomgang</string>
+    <string name="connections_addition">Foreslått innsetting</string>
+    <string name="connections_deletion">Foreslått sletting</string>
+    <string name="connections_substitution">Foreslått erstatning</string>
+    <string name="connections_comment">Kommenter</string>
+    <string name="connections_readwise_start">Readwise · synkroniseres automatisk</string>
+    <string name="connections_readwise_end">Slutt på Readwise-seksjonen</string>
+    <string name="connections_day_start">Readwise · dagens høydepunkter</string>
+    <string name="connections_day_end">Slutt på Readwise</string>
+    <string name="connections_new_template">Ny fra mal</string>
+    <string name="connections_new_title">Tittel på det nye notatet</string>
+    <plurals name="connections_unlinked">
+        <item quantity="one">%1$d ulenket omtale</item>
+        <item quantity="other">%1$d ulenkede omtaler</item>
+    </plurals>
+</resources>

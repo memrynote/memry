@@ -1,0 +1,37 @@
+<resources>
+    <string name="connections_backlinks">Tautan balik</string>
+    <string name="connections_no_backlinks">Tidak ada tautan balik</string>
+    <string name="connections_empty">Belum ada tautan catatan atau hari jurnal di sini.</string>
+    <string name="connections_journal_hint">Membuka hari ini di Jurnal</string>
+    <string name="connections_order">Urutkan tautan balik</string>
+    <string name="connections_recent">Terbaru</string>
+    <string name="connections_oldest">Terlama</string>
+    <string name="connections_linked_from">Ditautkan dari</string>
+    <string name="connections_review_action">Tinjau</string>
+    <string name="connections_hide">Sembunyikan</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Tautan</string>
+    <string name="connections_link_label">Tautkan “%1$s”</string>
+    <string name="connections_changed">Sebutan itu berubah. Daftar kini sudah diperbarui.</string>
+    <string name="connections_tasks">Tugas tertaut</string>
+    <string name="connections_written">Ditulis di catatan ini</string>
+    <string name="connections_mentions">Menyebut catatan ini</string>
+    <string name="connections_written_due">Ditulis di catatan ini · tenggat %1$s</string>
+    <string name="connections_mentions_due">Menyebut catatan ini · tenggat %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">Buka di Tugas</string>
+    <string name="connections_review">Tinjauan</string>
+    <string name="connections_addition">Usulan penyisipan</string>
+    <string name="connections_deletion">Usulan penghapusan</string>
+    <string name="connections_substitution">Usulan penggantian</string>
+    <string name="connections_comment">Komentar</string>
+    <string name="connections_readwise_start">Readwise · disinkronkan otomatis</string>
+    <string name="connections_readwise_end">Akhir bagian Readwise</string>
+    <string name="connections_day_start">Readwise · sorotan hari ini</string>
+    <string name="connections_day_end">Akhir Readwise</string>
+    <string name="connections_new_template">Baru dari templat</string>
+    <string name="connections_new_title">Judul untuk catatan baru</string>
+    <plurals name="connections_unlinked">
+        <item quantity="other">%1$d sebutan tanpa tautan</item>
+    </plurals>
+</resources>

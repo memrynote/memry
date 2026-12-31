@@ -1,0 +1,38 @@
+<resources>
+    <string name="connections_backlinks">Rückverweise</string>
+    <string name="connections_no_backlinks">Keine Rückverweise</string>
+    <string name="connections_empty">Hier verlinken noch keine Notizen oder Journaltage.</string>
+    <string name="connections_journal_hint">Öffnet den Tag im Journal</string>
+    <string name="connections_order">Rückverweise sortieren</string>
+    <string name="connections_recent">Neueste</string>
+    <string name="connections_oldest">Älteste</string>
+    <string name="connections_linked_from">Verlinkt von</string>
+    <string name="connections_review_action">Prüfen</string>
+    <string name="connections_hide">Ausblenden</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Link</string>
+    <string name="connections_link_label">„%1$s“ verknüpfen</string>
+    <string name="connections_changed">Diese Erwähnung hat sich geändert. Die Liste ist jetzt aktuell.</string>
+    <string name="connections_tasks">Verknüpfte Aufgaben</string>
+    <string name="connections_written">In dieser Notiz geschrieben</string>
+    <string name="connections_mentions">Erwähnt diese Notiz</string>
+    <string name="connections_written_due">In dieser Notiz geschrieben · fällig %1$s</string>
+    <string name="connections_mentions_due">Erwähnt diese Notiz · fällig %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">In Aufgaben öffnen</string>
+    <string name="connections_review">Durchsicht</string>
+    <string name="connections_addition">Vorgeschlagene Einfügung</string>
+    <string name="connections_deletion">Vorgeschlagene Löschung</string>
+    <string name="connections_substitution">Vorgeschlagene Ersetzung</string>
+    <string name="connections_comment">Kommentieren</string>
+    <string name="connections_readwise_start">Readwise · wird automatisch synchronisiert</string>
+    <string name="connections_readwise_end">Ende des Readwise-Abschnitts</string>
+    <string name="connections_day_start">Readwise · Highlights von heute</string>
+    <string name="connections_day_end">Ende von Readwise</string>
+    <string name="connections_new_template">Neu aus Vorlage</string>
+    <string name="connections_new_title">Titel der neuen Notiz</string>
+    <plurals name="connections_unlinked">
+        <item quantity="one">%1$d unverknüpfte Erwähnung</item>
+        <item quantity="other">%1$d unverknüpfte Erwähnungen</item>
+    </plurals>
+</resources>

@@ -117,6 +117,8 @@ class NotePageStore(
         }
     }
 
+    val isJournalDay = JournalLink.dateFromJournalId(route.id) != null
+
     val canFetchBody: Boolean
         get() = filler != null
 

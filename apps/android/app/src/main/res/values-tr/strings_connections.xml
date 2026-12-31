@@ -1,0 +1,38 @@
+<resources>
+    <string name="connections_backlinks">Geri bağlantılar</string>
+    <string name="connections_no_backlinks">Geri bağlantı yok</string>
+    <string name="connections_empty">Burada henüz not veya günlük günü bağlantısı yok.</string>
+    <string name="connections_journal_hint">Günü Günlük\'te açar</string>
+    <string name="connections_order">Geri bağlantıları sırala</string>
+    <string name="connections_recent">En yeni</string>
+    <string name="connections_oldest">En eski</string>
+    <string name="connections_linked_from">Bağlantı veren</string>
+    <string name="connections_review_action">Gözden geçir</string>
+    <string name="connections_hide">Gizle</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Bağlantı</string>
+    <string name="connections_link_label">“%1$s” bağla</string>
+    <string name="connections_changed">Bu anma değişti. Liste artık güncel.</string>
+    <string name="connections_tasks">Bağlantılı görevler</string>
+    <string name="connections_written">Bu notta yazılı</string>
+    <string name="connections_mentions">Bu nottan bahseder</string>
+    <string name="connections_written_due">Bu notta yazılı · son tarih %1$s</string>
+    <string name="connections_mentions_due">Bu nottan bahseder · son tarih %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">Görevlerde aç</string>
+    <string name="connections_review">Gözden geçirme</string>
+    <string name="connections_addition">Önerilen ekleme</string>
+    <string name="connections_deletion">Önerilen silme</string>
+    <string name="connections_substitution">Önerilen değiştirme</string>
+    <string name="connections_comment">Yorum ekle</string>
+    <string name="connections_readwise_start">Readwise · otomatik eşitlenir</string>
+    <string name="connections_readwise_end">Readwise bölümünün sonu</string>
+    <string name="connections_day_start">Readwise · bugünün vurguları</string>
+    <string name="connections_day_end">Readwise sonu</string>
+    <string name="connections_new_template">Şablondan yeni</string>
+    <string name="connections_new_title">Yeni notun başlığı</string>
+    <plurals name="connections_unlinked">
+        <item quantity="other">%1$d bağlantısız anma</item>
+        <item quantity="one">%1$d bağlantısız anma</item>
+    </plurals>
+</resources>

@@ -1,0 +1,37 @@
+<resources>
+    <string name="connections_backlinks">バックリンク</string>
+    <string name="connections_no_backlinks">バックリンクはありません</string>
+    <string name="connections_empty">ここにはまだノートやジャーナルの日へのリンクがありません。</string>
+    <string name="connections_journal_hint">ジャーナルでこの日を開きます</string>
+    <string name="connections_order">バックリンクの並び順</string>
+    <string name="connections_recent">新しい順</string>
+    <string name="connections_oldest">古い順</string>
+    <string name="connections_linked_from">リンク元</string>
+    <string name="connections_review_action">確認</string>
+    <string name="connections_hide">非表示</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">リンク</string>
+    <string name="connections_link_label">「%1$s」をリンク</string>
+    <string name="connections_changed">その言及は変更されました。リストは最新の状態です。</string>
+    <string name="connections_tasks">リンクされたタスク</string>
+    <string name="connections_written">このノートに記載</string>
+    <string name="connections_mentions">このノートに言及</string>
+    <string name="connections_written_due">このノートに記載 · 期限 %1$s</string>
+    <string name="connections_mentions_due">このノートに言及 · 期限 %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">タスクで開く</string>
+    <string name="connections_review">レビュー</string>
+    <string name="connections_addition">挿入の提案</string>
+    <string name="connections_deletion">削除の提案</string>
+    <string name="connections_substitution">置換の提案</string>
+    <string name="connections_comment">コメント</string>
+    <string name="connections_readwise_start">Readwise · 自動で同期</string>
+    <string name="connections_readwise_end">Readwise セクションの終わり</string>
+    <string name="connections_day_start">Readwise · 今日のハイライト</string>
+    <string name="connections_day_end">Readwise の終わり</string>
+    <string name="connections_new_template">テンプレートから新規作成</string>
+    <string name="connections_new_title">新しいノートのタイトル</string>
+    <plurals name="connections_unlinked">
+        <item quantity="other">リンクされていない言及 %1$d 件</item>
+    </plurals>
+</resources>

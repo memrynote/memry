@@ -14,13 +14,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -42,7 +40,6 @@ import com.memrynote.app.design.MemryIcons
 import com.memrynote.app.design.MemrySheet
 import com.memrynote.app.design.Tokens
 import com.memrynote.app.features.notes.page.NoteMenuEntry
-import com.memrynote.app.features.notes.page.PageSection
 import com.memrynote.app.features.reminders.ReminderDateTimeFields
 import com.memrynote.app.features.reminders.ReminderLimitNotices
 import com.memrynote.app.features.reminders.ReminderPresets
@@ -55,26 +52,9 @@ private val ROW_ICON_SIZE = 18.dp
 private const val DEFAULT_ADD_HOUR = 9
 
 fun registerNoteRemindersSlots(graph: VaultGraph) {
-    graph.notePageSlots.afterBody.add(
-        PageSection(
-            id = "reminders",
-            order = PageSection.ORDER_REMINDERS
-        ) { pageStore, _ ->
-            val remindersStore = rememberNoteRemindersStore(graph, pageStore.route.id)
-            val syncPasses by graph.syncPasses.collectAsStateWithLifecycle()
-            LaunchedEffect(remindersStore, syncPasses) {
-                remindersStore.load()
-            }
-            NoteRemindersSlot(
-                store = remindersStore,
-                center = graph.app.notificationCenter
-            )
-        }
-    )
-
     graph.notePageSlots.menuReminder.add(
         NoteMenuEntry(id = "reminder") { pageStore, dismiss ->
-            if (graph.notesWriter != null) {
+            if (graph.notesWriter != null && !pageStore.isJournalDay) {
                 val remindersStore = rememberNoteRemindersStore(graph, pageStore.route.id)
                 DropdownMenuItem(
                     text = {
@@ -103,7 +83,7 @@ fun registerNoteRemindersSlots(graph: VaultGraph) {
 }
 
 @Composable
-private fun rememberNoteRemindersStore(graph: VaultGraph, noteId: String): NoteRemindersStore =
+internal fun rememberNoteRemindersStore(graph: VaultGraph, noteId: String): NoteRemindersStore =
     graph.screenStore("note-reminders:$noteId") {
         NoteRemindersStore(
             noteId = noteId,
@@ -118,17 +98,11 @@ private fun rememberNoteRemindersStore(graph: VaultGraph, noteId: String): NoteR
     }
 
 @Composable
-fun NoteRemindersSlot(
-    store: NoteRemindersStore,
-    center: LocalNotificationCenter,
-    modifier: Modifier = Modifier,
-    nowProvider: () -> Instant = { Instant.now() }
-) {
+fun NoteRemindersSlot(store: NoteRemindersStore, center: LocalNotificationCenter, modifier: Modifier = Modifier) {
     val live by store.live.collectAsStateWithLifecycle()
     val failure by store.failure.collectAsStateWithLifecycle()
-    val adding by store.adding.collectAsStateWithLifecycle()
 
-    if (live.isNotEmpty() || failure != null) {
+    if (live.isNotEmpty()) {
         NoteRemindersSection(
             reminders = live,
             failure = failure,
@@ -148,10 +122,14 @@ fun NoteRemindersSlot(
             modifier = modifier
         )
     }
+}
 
+@Composable
+internal fun ReminderDialogs(store: NoteRemindersStore) {
+    val adding by store.adding.collectAsStateWithLifecycle()
     if (adding) {
         NoteReminderAddSheet(
-            now = nowProvider(),
+            now = Instant.now(),
             onDismiss = store::closeAdd,
             onAdd = { at ->
                 store.closeAdd()
@@ -176,18 +154,16 @@ fun NoteRemindersSection(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(top = Tokens.Space.medium)
                 .testTag("note.reminders.section"),
         verticalArrangement = Arrangement.spacedBy(Tokens.Space.small)
     ) {
-        HorizontalDivider(color = Tokens.Line.border.color)
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = Tokens.Size.minimumHitArea),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = stringResource(R.string.reminders_note_section_title),
-                style = Tokens.Typography.heading.style,
+                text = stringResource(R.string.reminders_note_section_title) + " " + reminders.size,
+                style = Tokens.Typography.sectionTitle.style,
                 color = Tokens.Text.primary.color,
                 modifier = Modifier.weight(1f).semantics { heading() }
             )

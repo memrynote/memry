@@ -1,0 +1,42 @@
+<resources>
+    <string name="connections_backlinks">الروابط الخلفية</string>
+    <string name="connections_no_backlinks">لا توجد روابط خلفية</string>
+    <string name="connections_empty">لا توجد روابط ملاحظات أو أيام يوميات هنا بعد.</string>
+    <string name="connections_journal_hint">يفتح اليوم في اليوميات</string>
+    <string name="connections_order">ترتيب الروابط الخلفية</string>
+    <string name="connections_recent">الأحدث</string>
+    <string name="connections_oldest">الأقدم</string>
+    <string name="connections_linked_from">مرتبطة من</string>
+    <string name="connections_review_action">مراجعة</string>
+    <string name="connections_hide">إخفاء</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">رابط</string>
+    <string name="connections_link_label">ربط “%1$s”</string>
+    <string name="connections_changed">تغيّرت تلك الإشارة. القائمة محدّثة الآن.</string>
+    <string name="connections_tasks">المهام المرتبطة</string>
+    <string name="connections_written">مكتوبة في هذه الملاحظة</string>
+    <string name="connections_mentions">يذكر هذه الملاحظة</string>
+    <string name="connections_written_due">مكتوبة في هذه الملاحظة · الاستحقاق %1$s</string>
+    <string name="connections_mentions_due">يذكر هذه الملاحظة · الاستحقاق %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">فتح في المهام</string>
+    <string name="connections_review">المراجعة</string>
+    <string name="connections_addition">إدراج مقترح</string>
+    <string name="connections_deletion">حذف مقترح</string>
+    <string name="connections_substitution">استبدال مقترح</string>
+    <string name="connections_comment">تعليق</string>
+    <string name="connections_readwise_start">Readwise · تتم المزامنة تلقائيًا</string>
+    <string name="connections_readwise_end">نهاية قسم Readwise</string>
+    <string name="connections_day_start">Readwise · تمييزات اليوم</string>
+    <string name="connections_day_end">نهاية Readwise</string>
+    <string name="connections_new_template">جديد من قالب</string>
+    <string name="connections_new_title">عنوان الملاحظة الجديدة</string>
+    <plurals name="connections_unlinked">
+        <item quantity="zero">إشارات غير مرتبطة: %1$d</item>
+        <item quantity="one">إشارات غير مرتبطة: %1$d</item>
+        <item quantity="two">إشارات غير مرتبطة: %1$d</item>
+        <item quantity="few">إشارات غير مرتبطة: %1$d</item>
+        <item quantity="many">إشارات غير مرتبطة: %1$d</item>
+        <item quantity="other">إشارات غير مرتبطة: %1$d</item>
+    </plurals>
+</resources>

@@ -1,0 +1,38 @@
+<resources>
+    <string name="connections_backlinks">Visszahivatkozások</string>
+    <string name="connections_no_backlinks">Nincsenek visszahivatkozások</string>
+    <string name="connections_empty">Még nem hivatkozik ide jegyzet vagy naplónap.</string>
+    <string name="connections_journal_hint">Megnyitja a napot a Naplóban</string>
+    <string name="connections_order">Visszahivatkozások rendezése</string>
+    <string name="connections_recent">Legújabb</string>
+    <string name="connections_oldest">Legrégebbi</string>
+    <string name="connections_linked_from">Hivatkozik rá</string>
+    <string name="connections_review_action">Áttekintés</string>
+    <string name="connections_hide">Elrejtés</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Hivatkozás</string>
+    <string name="connections_link_label">„%1$s” csatolása</string>
+    <string name="connections_changed">Az említés megváltozott. A lista most már naprakész.</string>
+    <string name="connections_tasks">Kapcsolt feladatok</string>
+    <string name="connections_written">Ebben a jegyzetben írva</string>
+    <string name="connections_mentions">Említi ezt a jegyzetet</string>
+    <string name="connections_written_due">Ebben a jegyzetben írva · esedékes: %1$s</string>
+    <string name="connections_mentions_due">Említi ezt a jegyzetet · esedékes: %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">Megnyitás a Feladatokban</string>
+    <string name="connections_review">Áttekintés</string>
+    <string name="connections_addition">Javasolt beszúrás</string>
+    <string name="connections_deletion">Javasolt törlés</string>
+    <string name="connections_substitution">Javasolt csere</string>
+    <string name="connections_comment">Megjegyzés</string>
+    <string name="connections_readwise_start">Readwise · automatikusan szinkronizál</string>
+    <string name="connections_readwise_end">A Readwise-szakasz vége</string>
+    <string name="connections_day_start">Readwise · a mai kiemelések</string>
+    <string name="connections_day_end">A Readwise vége</string>
+    <string name="connections_new_template">Új sablonból</string>
+    <string name="connections_new_title">Az új jegyzet címe</string>
+    <plurals name="connections_unlinked">
+        <item quantity="other">%1$d nem csatolt említés</item>
+        <item quantity="one">%1$d nem csatolt említés</item>
+    </plurals>
+</resources>

@@ -1,0 +1,39 @@
+<resources>
+    <string name="connections_backlinks">קישורים נכנסים</string>
+    <string name="connections_no_backlinks">אין קישורים נכנסים</string>
+    <string name="connections_empty">עדיין אין פתקים או ימי יומן שמקשרים לכאן.</string>
+    <string name="connections_journal_hint">פותח את היום ביומן</string>
+    <string name="connections_order">מיון הקישורים הנכנסים</string>
+    <string name="connections_recent">האחרונים</string>
+    <string name="connections_oldest">הישן ביותר</string>
+    <string name="connections_linked_from">מקושר מתוך</string>
+    <string name="connections_review_action">סקירה</string>
+    <string name="connections_hide">הסתרה</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">קישור</string>
+    <string name="connections_link_label">קישור „%1$s”</string>
+    <string name="connections_changed">האזכור הזה השתנה. הרשימה מעודכנת עכשיו.</string>
+    <string name="connections_tasks">משימות מקושרות</string>
+    <string name="connections_written">נכתב בפתק הזה</string>
+    <string name="connections_mentions">מאזכר את הפתק הזה</string>
+    <string name="connections_written_due">נכתב בפתק הזה · לביצוע %1$s</string>
+    <string name="connections_mentions_due">מאזכר את הפתק הזה · לביצוע %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">פתיחה במשימות</string>
+    <string name="connections_review">הערות</string>
+    <string name="connections_addition">הצעה להוספה</string>
+    <string name="connections_deletion">הצעה למחיקה</string>
+    <string name="connections_substitution">הצעה להחלפה</string>
+    <string name="connections_comment">הערה</string>
+    <string name="connections_readwise_start">Readwise · מסתנכרן אוטומטית</string>
+    <string name="connections_readwise_end">סוף מקטע Readwise</string>
+    <string name="connections_day_start">Readwise · ההדגשות של היום</string>
+    <string name="connections_day_end">סוף Readwise</string>
+    <string name="connections_new_template">חדש מתבנית</string>
+    <string name="connections_new_title">כותרת לפתק החדש</string>
+    <plurals name="connections_unlinked">
+        <item quantity="one">%1$d אזכור לא מקושר</item>
+        <item quantity="other">%1$d אזכורים לא מקושרים</item>
+        <item quantity="two">%1$d אזכורים לא מקושרים</item>
+    </plurals>
+</resources>

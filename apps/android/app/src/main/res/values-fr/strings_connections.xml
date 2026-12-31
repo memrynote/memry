@@ -1,0 +1,39 @@
+<resources>
+    <string name="connections_backlinks">Rétroliens</string>
+    <string name="connections_no_backlinks">Aucun rétrolien</string>
+    <string name="connections_empty">Aucune note ni aucun jour de journal ne renvoie ici pour l\'instant.</string>
+    <string name="connections_journal_hint">Ouvre le jour dans Journal</string>
+    <string name="connections_order">Trier les rétroliens</string>
+    <string name="connections_recent">Plus récents</string>
+    <string name="connections_oldest">Plus anciens</string>
+    <string name="connections_linked_from">Lié depuis</string>
+    <string name="connections_review_action">Vérifier</string>
+    <string name="connections_hide">Masquer</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Lien</string>
+    <string name="connections_link_label">Lier « %1$s »</string>
+    <string name="connections_changed">Cette mention a changé. La liste est maintenant à jour.</string>
+    <string name="connections_tasks">Tâches liées</string>
+    <string name="connections_written">Écrite dans cette note</string>
+    <string name="connections_mentions">Mentionne cette note</string>
+    <string name="connections_written_due">Écrite dans cette note · échéance %1$s</string>
+    <string name="connections_mentions_due">Mentionne cette note · échéance %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">Ouvrir dans Tâches</string>
+    <string name="connections_review">Revue</string>
+    <string name="connections_addition">Insertion suggérée</string>
+    <string name="connections_deletion">Suppression suggérée</string>
+    <string name="connections_substitution">Remplacement suggéré</string>
+    <string name="connections_comment">Commenter</string>
+    <string name="connections_readwise_start">Readwise · se synchronise automatiquement</string>
+    <string name="connections_readwise_end">Fin de la section Readwise</string>
+    <string name="connections_day_start">Readwise · surlignages du jour</string>
+    <string name="connections_day_end">Fin de Readwise</string>
+    <string name="connections_new_template">Nouveau depuis un modèle</string>
+    <string name="connections_new_title">Titre de la nouvelle note</string>
+    <plurals name="connections_unlinked">
+        <item quantity="many">%1$d mentions non liées</item>
+        <item quantity="one">%1$d mention non liée</item>
+        <item quantity="other">%1$d mentions non liées</item>
+    </plurals>
+</resources>

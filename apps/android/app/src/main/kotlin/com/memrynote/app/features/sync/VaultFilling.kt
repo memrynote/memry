@@ -18,8 +18,13 @@ import com.memrynote.core.VaultSyncInterface
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 interface VaultRealtimeSession {
     suspend fun run(): Boolean
@@ -36,7 +41,30 @@ class CoreVaultRealtimeSession(private val realtime: VaultRealtime, private val 
     }
 }
 
+// Pulls may overlap each other, but not a local edit that validated a byte range
+// in a separate core read. CoreExecutor serializes only the blocking calls.
+class VaultBodyAccess {
+    private val admission = Mutex()
+    private val pulls = MutableStateFlow(0)
+
+    suspend fun <T> pull(block: suspend () -> T): T {
+        admission.withLock { pulls.update { it + 1 } }
+        return try {
+            block()
+        } finally {
+            pulls.update { it - 1 }
+        }
+    }
+
+    suspend fun <T> edit(block: suspend () -> T): T = admission.withLock {
+        pulls.first { it == 0 }
+        block()
+    }
+}
+
 class VaultSignals {
+    val bodies = VaultBodyAccess()
+
     private val _bodyLanded = signalFlow()
     val bodyLanded: SharedFlow<Unit> = _bodyLanded.asSharedFlow()
 
@@ -128,14 +156,16 @@ class CoreVaultFilling(
 ) : VaultFilling {
     override suspend fun isFirstSyncComplete(): Boolean = executor.run { sync.isFirstSyncComplete() }
 
-    override suspend fun firstSync(progress: (SyncProgress) -> Unit): FirstSyncSummary = executor.await {
-        sync.firstSync(SyncProgressRelay(receive = progress, dispatch = progressDispatch))
+    override suspend fun firstSync(progress: (SyncProgress) -> Unit): FirstSyncSummary = signals.bodies.pull {
+        executor.await { sync.firstSync(SyncProgressRelay(receive = progress, dispatch = progressDispatch)) }
     }
 
     override suspend fun drainBodies(progress: (SyncProgress) -> Unit): BodyDrainSummary {
         val round =
-            executor.await {
-                sync.drainBodies(SyncProgressRelay(receive = progress, dispatch = progressDispatch))
+            signals.bodies.pull {
+                executor.await {
+                    sync.drainBodies(SyncProgressRelay(receive = progress, dispatch = progressDispatch))
+                }
             }
         if (round.documents > 0u) {
             signals.emitBodyLanded()
@@ -144,7 +174,7 @@ class CoreVaultFilling(
     }
 
     override suspend fun fetchNoteBody(noteId: String): BodyFetchSummary {
-        val summary = executor.await { sync.fetchNoteBody(noteId) }
+        val summary = signals.bodies.pull { executor.await { sync.fetchNoteBody(noteId) } }
         if (summary.updates > 0u || summary.baselines > 0u) {
             signals.emitBodyLanded()
         }
@@ -183,7 +213,7 @@ class CoreVaultFilling(
     override suspend fun syncNow(): SyncPassSummary {
         val started = elapsedMs()
         return try {
-            val pass = executor.await { sync.syncNow() }
+            val pass = signals.bodies.pull { executor.await { sync.syncNow() } }
             telemetry.passCompleted(pass, durationMs = elapsedMs() - started)
             refusals.absorb(pass.attachments, vaultId)
             signals.emitSyncPassSucceeded()

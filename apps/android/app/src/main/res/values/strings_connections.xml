@@ -1,0 +1,38 @@
+<resources>
+    <string name="connections_backlinks">Backlinks</string>
+    <string name="connections_no_backlinks">No backlinks</string>
+    <string name="connections_empty">No note or journal day links here yet.</string>
+    <string name="connections_journal_hint">Opens the day in Journal</string>
+    <string name="connections_order">Order backlinks</string>
+    <string name="connections_recent">Recent</string>
+    <string name="connections_oldest">Oldest</string>
+    <string name="connections_linked_from">Linked from</string>
+    <string name="connections_review_action">Review</string>
+    <string name="connections_hide">Hide</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Link</string>
+    <string name="connections_link_label">Link “%1$s”</string>
+    <string name="connections_changed">That mention changed. The list is up to date now.</string>
+    <string name="connections_tasks">Linked Tasks</string>
+    <string name="connections_written">Written in this note</string>
+    <string name="connections_mentions">Mentions this note</string>
+    <string name="connections_written_due">Written in this note · due %1$s</string>
+    <string name="connections_mentions_due">Mentions this note · due %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">Open in Tasks</string>
+    <string name="connections_review">Review</string>
+    <string name="connections_addition">Suggested insertion</string>
+    <string name="connections_deletion">Suggested deletion</string>
+    <string name="connections_substitution">Suggested replacement</string>
+    <string name="connections_comment">Comment</string>
+    <string name="connections_readwise_start">Readwise · syncs automatically</string>
+    <string name="connections_readwise_end">End of Readwise section</string>
+    <string name="connections_day_start">Readwise · today\'s highlights</string>
+    <string name="connections_day_end">End of Readwise</string>
+    <string name="connections_new_template">New from template</string>
+    <string name="connections_new_title">Title for the new note</string>
+    <plurals name="connections_unlinked">
+        <item quantity="other">%1$d unlinked mentions</item>
+        <item quantity="one">%1$d unlinked mention</item>
+    </plurals>
+</resources>

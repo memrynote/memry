@@ -1,0 +1,38 @@
+<resources>
+    <string name="connections_backlinks">Backlinks</string>
+    <string name="connections_no_backlinks">Geen backlinks</string>
+    <string name="connections_empty">Hier linkt nog geen notitie of dagboekdag naar.</string>
+    <string name="connections_journal_hint">Opent de dag in Dagboek</string>
+    <string name="connections_order">Backlinks sorteren</string>
+    <string name="connections_recent">Nieuwste</string>
+    <string name="connections_oldest">Oudste</string>
+    <string name="connections_linked_from">Gelinkt vanuit</string>
+    <string name="connections_review_action">Bekijken</string>
+    <string name="connections_hide">Verberg</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Link</string>
+    <string name="connections_link_label">“%1$s” koppelen</string>
+    <string name="connections_changed">Die vermelding is gewijzigd. De lijst is nu bijgewerkt.</string>
+    <string name="connections_tasks">Gekoppelde taken</string>
+    <string name="connections_written">Geschreven in deze notitie</string>
+    <string name="connections_mentions">Vermeldt deze notitie</string>
+    <string name="connections_written_due">Geschreven in deze notitie · vervalt %1$s</string>
+    <string name="connections_mentions_due">Vermeldt deze notitie · vervalt %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">Openen in Taken</string>
+    <string name="connections_review">Review</string>
+    <string name="connections_addition">Voorgestelde invoeging</string>
+    <string name="connections_deletion">Voorgestelde verwijdering</string>
+    <string name="connections_substitution">Voorgestelde vervanging</string>
+    <string name="connections_comment">Opmerking</string>
+    <string name="connections_readwise_start">Readwise · synchroniseert automatisch</string>
+    <string name="connections_readwise_end">Einde van Readwise-gedeelte</string>
+    <string name="connections_day_start">Readwise · highlights van vandaag</string>
+    <string name="connections_day_end">Einde van Readwise</string>
+    <string name="connections_new_template">Nieuw vanuit sjabloon</string>
+    <string name="connections_new_title">Titel van de nieuwe notitie</string>
+    <plurals name="connections_unlinked">
+        <item quantity="one">%1$d ongekoppelde vermelding</item>
+        <item quantity="other">%1$d ongekoppelde vermeldingen</item>
+    </plurals>
+</resources>

@@ -1,0 +1,38 @@
+<resources>
+    <string name="connections_backlinks">Bakåtlänkar</string>
+    <string name="connections_no_backlinks">Inga bakåtlänkar</string>
+    <string name="connections_empty">Inga anteckningar eller journaldagar länkar hit än.</string>
+    <string name="connections_journal_hint">Öppnar dagen i Journal</string>
+    <string name="connections_order">Sortera bakåtlänkar</string>
+    <string name="connections_recent">Senaste</string>
+    <string name="connections_oldest">Äldst</string>
+    <string name="connections_linked_from">Länkad från</string>
+    <string name="connections_review_action">Granska</string>
+    <string name="connections_hide">Dölj</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Länk</string>
+    <string name="connections_link_label">Länka ”%1$s”</string>
+    <string name="connections_changed">Omnämnandet har ändrats. Listan är uppdaterad nu.</string>
+    <string name="connections_tasks">Länkade uppgifter</string>
+    <string name="connections_written">Skriven i den här anteckningen</string>
+    <string name="connections_mentions">Nämner den här anteckningen</string>
+    <string name="connections_written_due">Skriven i den här anteckningen · förfaller %1$s</string>
+    <string name="connections_mentions_due">Nämner den här anteckningen · förfaller %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">Öppna i Uppgifter</string>
+    <string name="connections_review">Granskning</string>
+    <string name="connections_addition">Föreslagen infogning</string>
+    <string name="connections_deletion">Föreslagen borttagning</string>
+    <string name="connections_substitution">Föreslagen ersättning</string>
+    <string name="connections_comment">Kommentar</string>
+    <string name="connections_readwise_start">Readwise · synkas automatiskt</string>
+    <string name="connections_readwise_end">Slut på Readwise-avsnittet</string>
+    <string name="connections_day_start">Readwise · dagens markeringar</string>
+    <string name="connections_day_end">Slut på Readwise</string>
+    <string name="connections_new_template">Ny från mall</string>
+    <string name="connections_new_title">Titel för den nya anteckningen</string>
+    <plurals name="connections_unlinked">
+        <item quantity="one">%1$d olänkat omnämnande</item>
+        <item quantity="other">%1$d olänkade omnämnanden</item>
+    </plurals>
+</resources>
