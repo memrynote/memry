@@ -9,7 +9,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::api::auth::AuthSession;
+use crate::api::auth::{AuthSession, LocalDevice};
 use crate::api::errors::{StorageError, SyncError};
 use crate::domain::reminders::fire::FIRE_ACTOR;
 use crate::protocol::account_admin::segment;
@@ -65,7 +65,10 @@ pub(crate) struct PrivateBinding {
 
 #[derive(Clone)]
 pub(crate) enum Target {
-    Cloud(Option<String>),
+    Cloud {
+        owner: Option<String>,
+        devices: Vec<String>,
+    },
     Private(PrivateBinding),
 }
 
@@ -79,7 +82,17 @@ impl Target {
     pub(crate) fn for_session(session: &AuthSession, id: &str) -> Result<Self, SyncError> {
         let user = session.account_user_id();
         let Some(server) = session.private_server() else {
-            return Ok(Self::Cloud(user));
+            let mut devices = Vec::new();
+            if let Ok(registered) = session.registered_device_id() {
+                devices.push(registered);
+                if let Ok(local) = LocalDevice::from_store(session.store.as_ref()) {
+                    devices.push(local.device_id().to_owned());
+                }
+            }
+            return Ok(Self::Cloud {
+                owner: user,
+                devices,
+            });
         };
         let owner = user.ok_or(SyncError::Locked)?;
         session.registered_device_id()?;
@@ -227,13 +240,14 @@ pub(crate) fn decide(
     {
         return Ok(Uncertain);
     }
-    if let Target::Cloud(owner) = target {
+    if let Target::Cloud { owner, devices } = target {
         return Ok(match legacy {
             Some(b) if b.mode == BindingMode::Sync && Some(&b.user_id) != owner.as_ref() => Foreign,
             Some(b) if b.mode == BindingMode::Local => Uncertain,
             _ if bound.as_deref().is_some_and(|v| v != id) => Foreign,
             _ if read_meta(conn, LOCAL)?.is_some() => Uncertain,
-            None if history::missing_owner(conn, bound.is_some())? => Uncertain,
+            None if bound.is_some() && has_checkpoints(db) => Uncertain,
+            None if history::missing_owner(conn, bound.is_some(), devices)? => Uncertain,
             _ => LegacyCloud,
         });
     }
@@ -250,18 +264,20 @@ pub(crate) fn decide(
         || creation.device.is_empty()
         || history::prior_sync(conn)?
         || has_foreign_history(conn, &[creation.device])?
+        || has_checkpoints(db)
     {
         return Ok(Uncertain);
     }
-    for name in ["upload-resume", "images/.partial", "pack-spill"] {
-        let Some(dir) = db.path().and_then(|p| p.parent()) else {
-            return Ok(Uncertain);
-        };
-        if dir.join(name).try_exists().unwrap_or(true) {
-            return Ok(Uncertain);
-        }
-    }
     Ok(NeedsConsent)
+}
+
+fn has_checkpoints(db: &Db) -> bool {
+    let Some(dir) = db.path().and_then(|p| p.parent()) else {
+        return true;
+    };
+    ["upload-resume", "images/.partial", "pack-spill"]
+        .iter()
+        .any(|name| dir.join(name).try_exists().unwrap_or(true))
 }
 
 pub(crate) fn authorized_vault(db: &Db, session: &AuthSession) -> Result<String, SyncError> {

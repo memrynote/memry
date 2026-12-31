@@ -118,8 +118,8 @@ fn auth_over(
 
 fn bind(core: &Vault, auth: &Arc<AuthSession>) {
     core.set_at_rest_key(Some(Zeroizing::new(AT_REST))).unwrap();
-    core.bind_server_vault(VAULT).unwrap();
     harness_server::bind_cloud_owner(core, auth);
+    core.bind_server_vault(VAULT).unwrap();
 }
 
 async fn driver(
