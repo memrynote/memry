@@ -122,10 +122,18 @@ enum class ColdActionOutcome {
 }
 
 interface ColdVaultActionExecutor {
+    suspend fun lastVaultId(): String?
+
     suspend fun applyReminderAction(item: PendingNotificationAction): ColdActionOutcome
 }
 
 class CoreColdVaultActionExecutor(private val app: AppGraph, private val log: Log = Log.app) : ColdVaultActionExecutor {
+    override suspend fun lastVaultId(): String? {
+        app.prefs.loaded.await()
+        app.launchSnapshot.reload()
+        return app.launchSnapshot.lastVault
+    }
+
     @Suppress("TooGenericExceptionCaught")
     override suspend fun applyReminderAction(item: PendingNotificationAction): ColdActionOutcome {
         val (action, tap) = item
@@ -169,10 +177,14 @@ class ColdNotificationActions(
         sourceNotification: ArmedNotification?,
         openVault: () -> VaultGraph?
     ) {
+        if (tap is NotificationTap.Reminder) {
+            if (matchesVault(tap, openVault())) handleReminder(action, tap)
+            return
+        }
         mutex.withLock {
             val live = openVault()
-            if (live != null && tap.vaultId != null && tap.vaultId != live.vaultId) return
-            if (live != null && tap !is NotificationTap.Reminder) {
+            if (!matchesVault(tap, live)) return
+            if (live != null) {
                 NotificationResponseRouter.handleAction(
                     action = action,
                     tap = tap,
@@ -180,8 +192,8 @@ class ColdNotificationActions(
                     scheduler = live.reminderScheduler,
                     center = center
                 )
-            } else {
-                handleColdLocked(action, tap, sourceNotification)
+            } else if (tap is NotificationTap.CalendarAlert) {
+                handleColdCalendar(action, tap, sourceNotification)
             }
         }
     }
@@ -208,36 +220,34 @@ class ColdNotificationActions(
         }
     }
 
-    private suspend fun handleColdLocked(action: String, tap: NotificationTap, sourceNotification: ArmedNotification?) {
-        when (tap) {
-            is NotificationTap.Reminder -> {
-                if (tap.reminderId == ReminderScheduler.TEST_REMINDER_ID || tap.reminderId.isEmpty()) return
-                val item = PendingNotificationAction(action, tap, clock.millis())
-                pending.enqueue(item)
-                val ids = ReminderNotificationIds.allReminderIdentifiers(tap.reminderId)
-                center.cancel(ids)
-                center.removeDelivered(ids)
-                val outcome = coldExecutor.applyReminderAction(item)
-                if (outcome == ColdActionOutcome.APPLIED) pending.acknowledge(item)
-            }
+    private suspend fun matchesVault(tap: NotificationTap, live: VaultGraph?): Boolean =
+        tap.vaultId == null || tap.vaultId == (live?.vaultId ?: coldExecutor.lastVaultId())
 
-            is NotificationTap.CalendarAlert -> {
-                if (action == AndroidNotificationCenter.ACTION_SNOOZE_CALENDAR) {
-                    NotificationResponseRouter.snoozeCalendarCold(
-                        tap = tap,
-                        source = sourceNotification,
-                        center = center,
-                        access = access,
-                        nowMs = clock.millis()
-                    )
-                } else {
-                    val ids = ReminderNotificationIds.allCalendarIdentifiers(tap.alertId)
-                    center.cancel(ids)
-                    center.removeDelivered(ids)
-                }
-            }
+    private suspend fun handleReminder(action: String, tap: NotificationTap.Reminder) {
+        if (tap.reminderId == ReminderScheduler.TEST_REMINDER_ID || tap.reminderId.isEmpty()) return
+        val item = PendingNotificationAction(action, tap, clock.millis())
+        pending.enqueue(item)
+        mutex.withLock {
+            // A drain may have acknowledged this action while the receiver waited for replay.
+            if (item !in pending.readAll()) return
+            val ids = ReminderNotificationIds.allReminderIdentifiers(tap.reminderId)
+            center.cancel(ids)
+            center.removeDelivered(ids)
+            if (coldExecutor.applyReminderAction(item) == ColdActionOutcome.APPLIED) pending.acknowledge(item)
+        }
+    }
 
-            is NotificationTap.Inbox -> Unit
+    private suspend fun handleColdCalendar(
+        action: String,
+        tap: NotificationTap.CalendarAlert,
+        source: ArmedNotification?
+    ) {
+        if (action == AndroidNotificationCenter.ACTION_SNOOZE_CALENDAR) {
+            NotificationResponseRouter.snoozeCalendarCold(tap, source, center, access, clock.millis())
+        } else {
+            val ids = ReminderNotificationIds.allCalendarIdentifiers(tap.alertId)
+            center.cancel(ids)
+            center.removeDelivered(ids)
         }
     }
 }

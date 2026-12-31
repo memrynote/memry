@@ -410,14 +410,21 @@ class AppGraph(
         tap: NotificationTap,
         sourceNotification: ArmedNotification? = null
     ) {
-        withTimeoutOrNull(ACTION_BUDGET_MS) {
+        // A queued CoreExecutor call may outlive cancellation. The broadcast cannot wait for it to unwind.
+        val handling = scope.async(ioDispatcher) {
             coldNotificationActions.handle(
                 action = action,
                 tap = tap,
                 sourceNotification = sourceNotification,
                 openVault = { openVault.value }
             )
-        } ?: Log.app.notice("notification action exceeded the receiver deadline")
+        }
+        try {
+            withTimeoutOrNull(ACTION_BUDGET_MS) { handling.await() }
+                ?: Log.app.notice("notification action exceeded the receiver deadline")
+        } finally {
+            handling.cancel()
+        }
     }
 
     fun fillerMint(): VaultFillerMinting? {

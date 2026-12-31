@@ -101,6 +101,8 @@ class ColdNotificationActionsTest {
             val applied = ArrayList<Pair<String, String>>()
             val executor =
                 object : ColdVaultActionExecutor {
+                    override suspend fun lastVaultId() = "vault-a"
+
                     override suspend fun applyReminderAction(item: PendingNotificationAction): ColdActionOutcome {
                         val (action, tap) = item
                         applied.add(action to tap.reminderId)
@@ -153,8 +155,11 @@ class ColdNotificationActionsTest {
             val center = FakeCenter()
             val access = FakeAccess()
             val pending = PendingNotificationActions(File(dir, "pending.json"), StandardTestDispatcher(testScheduler))
+            var current = "vault-a"
             val deferringExecutor =
                 object : ColdVaultActionExecutor {
+                    override suspend fun lastVaultId() = current
+
                     override suspend fun applyReminderAction(item: PendingNotificationAction) =
                         ColdActionOutcome.DEFERRED
                 }
@@ -170,6 +175,7 @@ class ColdNotificationActionsTest {
             val tapB = NotificationTap.Reminder("rem-b", "note", "note-b", "vault-b")
 
             actions.handle(AndroidNotificationCenter.ACTION_SNOOZE_REMINDER, tapA, null) { null }
+            current = "vault-b"
             actions.handle(AndroidNotificationCenter.ACTION_DISMISS, tapB, null) { null }
             assertEquals(2, pending.readAll().size)
 
@@ -199,6 +205,8 @@ class ColdNotificationActionsTest {
                 FakeAccess(),
                 pending,
                 object : ColdVaultActionExecutor {
+                    override suspend fun lastVaultId() = "vault"
+
                     override suspend fun applyReminderAction(item: PendingNotificationAction) =
                         ColdActionOutcome.DEFERRED
                 },
@@ -241,6 +249,8 @@ class ColdNotificationActionsTest {
             FakeAccess(),
             pending,
             object : ColdVaultActionExecutor {
+                override suspend fun lastVaultId() = "vault"
+
                 override suspend fun applyReminderAction(item: PendingNotificationAction) = ColdActionOutcome.DEFERRED
             }
         )
@@ -285,6 +295,8 @@ class ColdNotificationActionsTest {
             val pending = PendingNotificationActions(File(dir, "pending.json"), StandardTestDispatcher(testScheduler))
             val noopExecutor =
                 object : ColdVaultActionExecutor {
+                    override suspend fun lastVaultId() = "vault-a"
+
                     override suspend fun applyReminderAction(item: PendingNotificationAction) =
                         ColdActionOutcome.APPLIED
                 }

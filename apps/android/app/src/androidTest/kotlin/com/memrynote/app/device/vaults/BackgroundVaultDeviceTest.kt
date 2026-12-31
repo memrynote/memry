@@ -14,8 +14,9 @@ import com.memrynote.app.features.auth.AuthComposition
 import com.memrynote.app.features.auth.CLIENT_PLATFORM
 import com.memrynote.app.features.reminders.ColdNotificationActions
 import com.memrynote.app.features.reminders.CoreColdVaultActionExecutor
-import com.memrynote.app.features.reminders.ReminderActionStore
+import com.memrynote.app.features.reminders.ReminderPresets
 import com.memrynote.app.features.sync.VaultBackgroundRunner
+import com.memrynote.app.features.tasks.store.TaskDraft
 import com.memrynote.app.features.vaults.BackgroundVault
 import com.memrynote.app.features.vaults.CoreVaultOpener
 import com.memrynote.app.features.vaults.IdentityEnsuringOpener
@@ -228,17 +229,39 @@ class BackgroundVaultDeviceTest {
         assertEquals(0, server.requestCount)
     }
 
-    private suspend fun replayDismissals(id: String): List<String> {
-        val dismissed = mutableListOf<String>()
-        val store = object : ReminderActionStore {
-            override val vaultId = id
-            override fun now(): Instant = Instant.now()
-            override suspend fun isReminderActionable(reminderId: String) = true
-            override suspend fun snoozeReminder(reminderId: String, untilIso: String): Boolean = error("not snoozing")
-            override suspend fun dismissReminder(reminderId: String): Boolean = dismissed.add(reminderId)
+    private suspend fun seedReminders(id: String, count: Int): List<NotificationTap.Reminder> =
+        app.vaultOpener.open(id).vault.use { vault ->
+            app.executor.run {
+                vault.tasks(app.secureStore).use { tasks ->
+                    tasks.ensureInbox()
+                    val inbox = tasks.projects(includeArchived = false).first { it.isInbox }.id
+                    val due = ReminderPresets.iso(Instant.now().plusSeconds(60))
+                    List(count) { index ->
+                        val draft = TaskDraft(title = "[agent] reminder $index", projectId = inbox)
+                        val task = tasks.create(draft.toInput(inbox)).created.first()
+                        val reminder = tasks.addTaskReminder(task, due, null, null)
+                        NotificationTap.Reminder(reminder, "task", task, id)
+                    }
+                }
+            }
         }
-        repeat(2) { app.coldNotificationActions.drainPendingForVault(id, store, null) }
-        return dismissed.sorted()
+
+    private suspend fun replayDismissals(id: String, taps: List<NotificationTap.Reminder>) {
+        val expected = taps.map { it.reminderId }.sorted()
+        assertEquals(expected, app.pendingNotificationActions.readAll().map { it.tap.reminderId }.sorted())
+        assertTrue(
+            app.withBackgroundVault(id) { graph ->
+                val store = checkNotNull(graph.reminderActionStore)
+                for (tap in taps) assertEquals(true, store.isReminderActionable(tap.reminderId))
+                repeat(2) { app.coldNotificationActions.drainPendingForVault(id, store, null) }
+            }
+        )
+        assertTrue(app.pendingNotificationActions.readAll().isEmpty())
+        app.vaultOpener.open(id).vault.use { vault ->
+            val due = app.executor.run { vault.tasks(app.secureStore).use { it.dueReminders(null) } }
+            assertTrue(due.isEmpty())
+        }
+        assertNull(app.openVault.value)
     }
 
     @Test
@@ -246,6 +269,7 @@ class BackgroundVaultDeviceTest {
         val id = app.localVaultStore.create()
         app.launchSnapshot.vaultOpened(id)
         app.runtimeHost.await()
+        val taps = seedReminders(id, 2)
         val release = CountDownLatch(1)
         val entered = CompletableDeferred<Unit>()
         app.executor.enqueue {
@@ -253,23 +277,18 @@ class BackgroundVaultDeviceTest {
             release.await(30, TimeUnit.SECONDS)
         }
         entered.await()
-        val ids = listOf("dismiss-one", "dismiss-two")
-        val receivers = ids.map { reminder ->
+        val receivers = taps.map { tap ->
             launch(Dispatchers.IO) {
-                val tap = NotificationTap.Reminder(reminder, "task", reminder, id)
                 app.handleNotificationAction(AndroidNotificationCenter.ACTION_DISMISS, tap)
             }
         }
-        val saved = try {
-            withTimeoutOrNull(9_500) { receivers.joinAll() }
-            val queued = app.pendingNotificationActions.readAll().map { it.tap.reminderId }.sorted()
-            assertTrue("still running, saved=$queued", receivers.all { it.isCompleted })
-            queued
+        try {
+            assertTrue("receiver timed out", withTimeoutOrNull(9_500) { receivers.joinAll() } != null)
+            assertEquals(2, app.pendingNotificationActions.readAll().size)
         } finally {
             release.countDown()
         }
-        assertEquals(ids, saved)
-        assertEquals(ids, replayDismissals(id))
+        replayDismissals(id, taps)
     }
 
     @Test
@@ -308,12 +327,18 @@ class BackgroundVaultDeviceTest {
         actions.handle(AndroidNotificationCenter.ACTION_DISMISS, stale, null) { app.openVault.value }
         assertEquals(0 to 0, armed.size to app.pendingNotificationActions.readAll().size)
 
+        val current = seedReminders(id, 1).single()
+        app.handleNotificationAction(AndroidNotificationCenter.ACTION_SNOOZE_REMINDER, current)
+        assertTrue(app.pendingNotificationActions.readAll().isEmpty())
+        app.vaultOpener.open(id).vault.use { vault ->
+            val due = app.executor.run { vault.tasks(app.secureStore).use { it.dueReminders(null) } }
+            assertEquals("snoozed", due.single().reminder.status)
+        }
         unlocked = false
         assertFalse(app.userUnlocked())
-        val current = stale.copy(reminderId = "current", vaultId = id)
         app.handleNotificationAction(AndroidNotificationCenter.ACTION_DISMISS, current)
         unlocked = true
-        assertEquals(listOf("current"), replayDismissals(id))
+        replayDismissals(id, listOf(current))
         assertEquals(0, server.requestCount)
     }
 

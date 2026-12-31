@@ -300,6 +300,8 @@ class RemindersStoreIntegrationTest {
 
             val coldExecutor =
                 object : ColdVaultActionExecutor {
+                    override suspend fun lastVaultId() = ScratchVault.VAULT_ID
+
                     override suspend fun applyReminderAction(item: PendingNotificationAction): ColdActionOutcome {
                         val (action, tap) = item
                         val vault = executor.run { Vault.open(ScratchVault.VAULT_ID, scratch.directory.path) }
