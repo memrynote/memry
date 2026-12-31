@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Odjava uspješna",
       "signOutFailed": "Odjava nije uspjela",
-      "deviceLinked": "Uređaj uspješno povezan"
+      "linkApproved": "Odobreno. Dovršite povezivanje na drugom uređaju."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "Poveži uređaj",
       "failed": "Povezivanje nije uspjelo",
       "deviceFailed": "Povezivanje uređaja nije uspjelo",
-      "pendingSuccess": "Uređaj uspješno povezan",
+      "finishing": "Dovršavanje povezivanja uređaja…",
       "goBack": "Natrag",
       "waitingTitle": "Čeka se odobrenje",
       "waitingDescription": "Otvorite memrynote na svom drugom uređaju i odobrite zahtjev za povezivanje.",

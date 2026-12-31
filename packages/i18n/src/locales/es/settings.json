@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Sesión cerrada correctamente",
       "signOutFailed": "No se pudo cerrar sesión",
-      "deviceLinked": "Dispositivo vinculado correctamente"
+      "linkApproved": "Aprobado. Termina de vincular en el otro dispositivo."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "Vincular dispositivo",
       "failed": "Error al vincular",
       "deviceFailed": "No se pudo vincular el dispositivo",
-      "pendingSuccess": "Dispositivo vinculado correctamente",
+      "finishing": "Finalizando la vinculación del dispositivo…",
       "goBack": "Volver",
       "waitingTitle": "Esperando aprobación",
       "waitingDescription": "Abre memrynote en tu otro dispositivo y aprueba la solicitud de vinculación.",

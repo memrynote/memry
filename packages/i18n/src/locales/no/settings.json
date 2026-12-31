@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Du er logget ut",
       "signOutFailed": "Kunne ikke logge ut",
-      "deviceLinked": "Enheten er tilkoblet"
+      "linkApproved": "Godkjent. Fullfør koblingen på den andre enheten."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "Koble til enhet",
       "failed": "Tilkobling mislyktes",
       "deviceFailed": "Kunne ikke koble til enheten",
-      "pendingSuccess": "Enheten er tilkoblet",
+      "finishing": "Fullfører koblingen av enheten…",
       "goBack": "Gå tilbake",
       "waitingTitle": "Venter på godkjenning",
       "waitingDescription": "Åpne memrynote på den andre enheten din og godkjenn tilkoblingsforespørselen.",

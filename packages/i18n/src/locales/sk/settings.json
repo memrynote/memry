@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Odhlásenie bolo úspešné",
       "signOutFailed": "Nepodarilo sa odhlásiť",
-      "deviceLinked": "Zariadenie bolo úspešne prepojené"
+      "linkApproved": "Schválené. Dokončite prepojenie na druhom zariadení."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "Prepojiť zariadenie",
       "failed": "Prepojenie zlyhalo",
       "deviceFailed": "Nepodarilo sa prepojiť zariadenie",
-      "pendingSuccess": "Zariadenie bolo úspešne prepojené",
+      "finishing": "Dokončuje sa prepojenie zariadenia…",
       "goBack": "Späť",
       "waitingTitle": "Čaká sa na schválenie",
       "waitingDescription": "Otvorte memrynote na druhom zariadení a schváľte žiadosť o prepojenie.",

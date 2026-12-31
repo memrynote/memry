@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "サインアウトしました",
       "signOutFailed": "サインアウトできませんでした",
-      "deviceLinked": "デバイスをリンクしました"
+      "linkApproved": "承認しました。もう一方のデバイスで連携を完了してください。"
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "デバイスをリンク",
       "failed": "リンクできませんでした",
       "deviceFailed": "デバイスをリンクできませんでした",
-      "pendingSuccess": "デバイスをリンクしました",
+      "finishing": "デバイスの連携を完了しています…",
       "goBack": "戻る",
       "waitingTitle": "承認待ち",
       "waitingDescription": "他のデバイスで memrynote を開き、リンク要求を承認してください。",

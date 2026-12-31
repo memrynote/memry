@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Berjaya log keluar",
       "signOutFailed": "Gagal log keluar",
-      "deviceLinked": "Peranti berjaya dipautkan"
+      "linkApproved": "Diluluskan. Selesaikan pemautan pada peranti lain."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "Pautkan peranti",
       "failed": "Pemautan gagal",
       "deviceFailed": "Gagal memautkan peranti",
-      "pendingSuccess": "Peranti berjaya dipautkan",
+      "finishing": "Sedang menyelesaikan pemautan peranti…",
       "goBack": "Kembali",
       "waitingTitle": "Menunggu kelulusan",
       "waitingDescription": "Buka memrynote pada peranti anda yang lain dan luluskan permintaan pemautan.",

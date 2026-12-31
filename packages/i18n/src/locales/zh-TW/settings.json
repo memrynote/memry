@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "登出成功",
       "signOutFailed": "無法登出",
-      "deviceLinked": "裝置已成功連結"
+      "linkApproved": "已核准。請在另一部裝置上完成連結。"
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "連結裝置",
       "failed": "連結失敗",
       "deviceFailed": "無法連結裝置",
-      "pendingSuccess": "裝置已成功連結",
+      "finishing": "正在完成裝置連結…",
       "goBack": "返回",
       "waitingTitle": "等待核准",
       "waitingDescription": "在另一部裝置上開啟 memrynote，並核准連結要求。",

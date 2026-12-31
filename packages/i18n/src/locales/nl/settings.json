@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Uitgelogd",
       "signOutFailed": "Uitloggen mislukt",
-      "deviceLinked": "Apparaat gekoppeld"
+      "linkApproved": "Goedgekeurd. Rond de koppeling af op het andere apparaat."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "Apparaat koppelen",
       "failed": "Het koppelen is mislukt",
       "deviceFailed": "Kan het apparaat niet koppelen",
-      "pendingSuccess": "Apparaat gekoppeld",
+      "finishing": "Apparaatkoppeling wordt afgerond…",
       "goBack": "Terug",
       "waitingTitle": "Wachten op goedkeuring",
       "waitingDescription": "Open memrynote op je andere apparaat en keur het koppelverzoek goed.",

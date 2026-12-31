@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Sikeresen kijelentkezett",
       "signOutFailed": "Nem sikerült kijelentkezni",
-      "deviceLinked": "Eszköz társítva"
+      "linkApproved": "Jóváhagyva. Fejezd be az összekapcsolást a másik eszközön."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "Eszköz társítása",
       "failed": "A társítás sikertelen",
       "deviceFailed": "Nem sikerült társítani az eszközt",
-      "pendingSuccess": "Eszköz társítva",
+      "finishing": "Az eszköz összekapcsolásának befejezése…",
       "goBack": "Vissza",
       "waitingTitle": "Jóváhagyásra vár",
       "waitingDescription": "Nyissa meg a memrynote-ot a másik eszközén, és hagyja jóvá a társítási kérelmet.",

@@ -232,8 +232,10 @@ describe('medium cold renderer surfaces', () => {
 
     expect(screen.getByText('123 456')).toBeInTheDocument()
     await act(async () => {
-      await vi.runOnlyPendingTimersAsync()
+      await vi.advanceTimersByTimeAsync(0)
     })
+    expect(onError).not.toHaveBeenCalled()
+    expect(onComplete).not.toHaveBeenCalled()
     expect(linking.completeLinkingQr).toHaveBeenCalledWith({
       sessionId: 'session-1'
     })
@@ -243,7 +245,12 @@ describe('medium cold renderer surfaces', () => {
       await vi.advanceTimersByTimeAsync(3000)
     })
     expect(onComplete).toHaveBeenCalled()
-    expect(screen.getByText('setup.linking.pendingSuccess')).toBeInTheDocument()
+    expect(screen.getByText('setup.linking.finishing')).toBeInTheDocument()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000)
+    })
+    expect(linking.completeLinkingQr).toHaveBeenCalledOnce()
+    expect(onComplete).toHaveBeenCalledOnce()
 
     vi.useRealTimers()
 

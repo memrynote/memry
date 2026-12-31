@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Du har loggats ut",
       "signOutFailed": "Det gick inte att logga ut",
-      "deviceLinked": "Enheten är kopplad"
+      "linkApproved": "Godkänt. Slutför länkningen på den andra enheten."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "Koppla enhet",
       "failed": "Kopplingen misslyckades",
       "deviceFailed": "Det gick inte att koppla enheten",
-      "pendingSuccess": "Enheten är kopplad",
+      "finishing": "Slutför länkningen av enheten…",
       "goBack": "Gå tillbaka",
       "waitingTitle": "Väntar på godkännande",
       "waitingDescription": "Öppna memrynote på din andra enhet och godkänn kopplingsbegäran.",

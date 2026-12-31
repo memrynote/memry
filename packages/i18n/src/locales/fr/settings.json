@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Déconnexion réussie",
       "signOutFailed": "Impossible de se déconnecter",
-      "deviceLinked": "Appareil associé"
+      "linkApproved": "Demande approuvée. Terminez l’association sur l’autre appareil."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "Associer l'appareil",
       "failed": "Échec de l'association",
       "deviceFailed": "Impossible d'associer l'appareil",
-      "pendingSuccess": "Appareil associé",
+      "finishing": "Finalisation de l’association de l’appareil…",
       "goBack": "Retour",
       "waitingTitle": "En attente d'approbation",
       "waitingDescription": "Ouvrez memrynote sur votre autre appareil et approuvez la demande d'association.",

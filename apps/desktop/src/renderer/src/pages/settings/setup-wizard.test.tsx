@@ -138,30 +138,8 @@ vi.mock('@/components/sync/linking-code-entry', () => ({
   )
 }))
 
-vi.mock('@/components/sync/linking-pending', () => ({
-  LinkingPending: ({
-    sessionId,
-    verificationCode,
-    onComplete,
-    onError,
-    onCancel
-  }: {
-    sessionId: string
-    verificationCode?: string
-    onComplete: () => void
-    onError: (error: string) => void
-    onCancel: () => void
-  }) => (
-    <div>
-      <span>
-        pending:{sessionId}:{verificationCode}
-      </span>
-      <button onClick={onComplete}>complete link</button>
-      <button onClick={() => onError('link failed')}>pending error</button>
-      <button onClick={onCancel}>cancel link</button>
-    </div>
-  )
-}))
+const linking = vi.hoisted(() => ({ completeLinkingQr: vi.fn() }))
+vi.mock('@/services/linking-service', () => ({ linkingService: linking }))
 
 const baseAuthState = {
   status: 'unauthenticated',
@@ -202,7 +180,6 @@ function mockAuth(
     setupFirstDevice: vi.fn().mockResolvedValue(null),
     confirmRecoveryPhrase: vi.fn().mockResolvedValue(undefined),
     linkViaRecovery: vi.fn().mockResolvedValue({ deviceId: 'device-1' }),
-    linkingCompleted: vi.fn(),
     logout: vi.fn().mockResolvedValue(undefined),
     clearError: vi.fn(),
     resetAuthState: vi.fn(),
@@ -381,12 +358,10 @@ describe('SetupWizard', () => {
         wizardVerificationCode: '654321'
       }
     })
+    linking.completeLinkingQr.mockResolvedValue({ success: false, error: 'link failed' })
     rerender(<SetupWizard />)
-    expect(screen.getByText('pending:session-1:654321')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'complete link' }))
-    await user.click(screen.getByRole('button', { name: 'pending error' }))
-    await user.click(screen.getByRole('button', { name: 'cancel link' }))
-    expect(auth.linkingCompleted).toHaveBeenCalled()
+    expect(screen.getByText('654 321')).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'setup.linking.goBack' }))
     expect(auth.setWizardError).toHaveBeenCalledWith('link failed')
     expect(auth.setWizardStep).toHaveBeenCalledWith('linking-choice')
 
@@ -399,6 +374,23 @@ describe('SetupWizard', () => {
     await waitFor(() => expect(auth.linkViaRecovery).toHaveBeenCalledWith('word one two'))
     await user.click(screen.getByRole('button', { name: 'back to link choice' }))
     expect(auth.setWizardStep).toHaveBeenCalledWith('linking-choice')
+  })
+
+  it('waits for finalization when the QR poll succeeds without a vault picker', async () => {
+    const auth = mockAuth({ wizardStep: 'linking-pending', wizardLinkingSessionId: 'session-1' })
+    linking.completeLinkingQr.mockResolvedValue({ success: true })
+    render(<SetupWizard />)
+    expect(await screen.findByText('setup.linking.finishing')).toBeVisible()
+    expect(auth.setWizardStep).not.toHaveBeenCalled()
+    expect(auth.setWizardError).not.toHaveBeenCalled()
+  })
+
+  it('shows the finalization failure and lets the user start another scan', async () => {
+    const auth = mockAuth({ wizardStep: 'linking-choice', wizardError: 'keychain locked' })
+    render(<SetupWizard />)
+    expect(screen.getByRole('alert')).toHaveTextContent('keychain locked')
+    await userEvent.click(screen.getByRole('button', { name: /setup.linking.qrChoice/ }))
+    expect(auth.setWizardStep).toHaveBeenCalledWith('linking-scan')
   })
 
   it('creates an empty cloud vault only after the explicit action, without a local vault id', async () => {

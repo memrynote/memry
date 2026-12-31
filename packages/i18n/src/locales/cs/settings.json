@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Úspěšně jste odhlášeni",
       "signOutFailed": "Odhlášení se nezdařilo",
-      "deviceLinked": "Zařízení bylo úspěšně propojeno"
+      "linkApproved": "Schváleno. Dokončete propojení na druhém zařízení."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "Propojit zařízení",
       "failed": "Propojení se nezdařilo",
       "deviceFailed": "Zařízení se nepodařilo propojit",
-      "pendingSuccess": "Zařízení bylo úspěšně propojeno",
+      "finishing": "Dokončuje se propojení zařízení…",
       "goBack": "Zpět",
       "waitingTitle": "Čeká na schválení",
       "waitingDescription": "Otevřete memrynote na svém druhém zařízení a schvalte žádost o propojení.",

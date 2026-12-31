@@ -69,7 +69,6 @@ export function SetupWizard({
     cancelOAuth,
     confirmRecoveryPhrase,
     linkViaRecovery,
-    linkingCompleted,
     logout,
     setWizardStep,
     setWizardError,
@@ -390,6 +389,11 @@ export function SetupWizard({
         </div>
       )}
 
+      {wizardStep === 'linking-choice' && wizardError && (
+        <p role="alert" className="mb-3 text-sm text-destructive">
+          {wizardError}
+        </p>
+      )}
       {wizardStep === 'linking-choice' && (
         <LinkingChoiceStep
           onChooseQr={() => setWizardStep('linking-scan')}
@@ -414,9 +418,6 @@ export function SetupWizard({
         <LinkingPending
           sessionId={wizardLinkingSessionId}
           verificationCode={wizardVerificationCode ?? undefined}
-          onComplete={() => {
-            linkingCompleted()
-          }}
           onPickVaults={(vaults) => setWizardStep('linking-vault-picker', { vaults })}
           onError={(error) => setWizardError(error)}
           onCancel={() => setWizardStep('linking-choice')}

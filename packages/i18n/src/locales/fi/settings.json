@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Uloskirjautuminen onnistui",
       "signOutFailed": "Uloskirjautuminen epäonnistui",
-      "deviceLinked": "Laitteen linkitys onnistui"
+      "linkApproved": "Hyväksytty. Viimeistele yhdistäminen toisella laitteella."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "Linkitä laite",
       "failed": "Linkittäminen epäonnistui",
       "deviceFailed": "Laitteen linkittäminen epäonnistui",
-      "pendingSuccess": "Laitteen linkitys onnistui",
+      "finishing": "Viimeistellään laitteen yhdistämistä…",
       "goBack": "Takaisin",
       "waitingTitle": "Odotetaan hyväksyntää",
       "waitingDescription": "Avaa memrynote toisella laitteellasi ja hyväksy linkityspyyntö.",

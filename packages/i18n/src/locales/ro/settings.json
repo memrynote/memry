@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Deconectat cu succes",
       "signOutFailed": "Nu s-a putut deconecta",
-      "deviceLinked": "Dispozitiv asociat cu succes"
+      "linkApproved": "Aprobat. Finalizează asocierea pe celălalt dispozitiv."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "Asociază dispozitivul",
       "failed": "Asocierea a eșuat",
       "deviceFailed": "Nu s-a putut asocia dispozitivul",
-      "pendingSuccess": "Dispozitiv asociat cu succes",
+      "finishing": "Se finalizează asocierea dispozitivului…",
       "goBack": "Înapoi",
       "waitingTitle": "În așteptarea aprobării",
       "waitingDescription": "Deschideți memrynote pe celălalt dispozitiv și aprobați solicitarea de asociere.",

@@ -2,7 +2,7 @@ import { useEffect, useRef, useCallback, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { linkingService } from '@/services/linking-service'
-import { Loader2, X, CheckCircle, AlertCircle } from '@/lib/icons'
+import { Loader2, X, AlertCircle } from '@/lib/icons'
 import { useT } from '@memry/i18n/renderer'
 
 const POLL_INTERVAL_MS = 3000
@@ -20,7 +20,7 @@ interface LinkingVaultSummary {
 interface LinkingPendingProps {
   sessionId: string
   verificationCode?: string
-  onComplete: () => void
+  onComplete?: () => void
   onPickVaults: (vaults: LinkingVaultSummary[]) => void
   onError: (error: string) => void
   onCancel: () => void
@@ -56,7 +56,7 @@ export function LinkingPending({
           return
         }
         setStatus('completing')
-        onComplete()
+        onComplete?.()
         return
       }
 
@@ -79,6 +79,7 @@ export function LinkingPending({
   }, [sessionId, onComplete, onPickVaults, onError, t])
 
   useEffect(() => {
+    if (status !== 'waiting') return undefined
     cancelledRef.current = false
 
     const initialTimer = setTimeout(() => void poll(), 0)
@@ -89,18 +90,19 @@ export function LinkingPending({
       clearTimeout(initialTimer)
       if (intervalRef.current) clearInterval(intervalRef.current)
     }
-  }, [poll])
+  }, [poll, status])
 
   if (status === 'completing') {
     return (
-      <div className="wizard-step-enter flex flex-col items-center justify-center py-12 gap-4">
-        <div className="w-14 h-14 rounded-2xl bg-green-500/10 dark:bg-green-400/10 flex items-center justify-center">
-          <CheckCircle className="w-7 h-7 text-green-600 dark:text-green-400" />
-        </div>
+      <output className="wizard-step-enter flex flex-col items-center justify-center py-12 gap-4">
+        <Loader2
+          className="size-8 animate-spin text-[var(--tint)] motion-reduce:animate-none"
+          aria-hidden="true"
+        />
         <p className="font-serif text-[15px] text-muted-foreground">
-          {t('setup.linking.pendingSuccess')}
+          {t('setup.linking.finishing')}
         </p>
-      </div>
+      </output>
     )
   }
 

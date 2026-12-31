@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Erfolgreich abgemeldet",
       "signOutFailed": "Abmelden fehlgeschlagen",
-      "deviceLinked": "Gerät erfolgreich gekoppelt"
+      "linkApproved": "Bestätigt. Schließe die Verknüpfung auf dem anderen Gerät ab."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "Gerät koppeln",
       "failed": "Kopplung fehlgeschlagen",
       "deviceFailed": "Gerät konnte nicht gekoppelt werden",
-      "pendingSuccess": "Gerät erfolgreich gekoppelt",
+      "finishing": "Geräteverknüpfung wird abgeschlossen…",
       "goBack": "Zurück",
       "waitingTitle": "Warten auf Bestätigung",
       "waitingDescription": "Öffne memrynote auf deinem anderen Gerät und bestätige die Kopplungsanfrage.",

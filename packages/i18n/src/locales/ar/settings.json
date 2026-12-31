@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "تم تسجيل الخروج بنجاح",
       "signOutFailed": "تعذّر تسجيل الخروج",
-      "deviceLinked": "تم ربط الجهاز بنجاح"
+      "linkApproved": "تمت الموافقة. أكمل الربط على الجهاز الآخر."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "ربط الجهاز",
       "failed": "فشل الربط",
       "deviceFailed": "تعذّر ربط الجهاز",
-      "pendingSuccess": "تم ربط الجهاز بنجاح",
+      "finishing": "جارٍ إكمال ربط الجهاز…",
       "goBack": "رجوع",
       "waitingTitle": "بانتظار الموافقة",
       "waitingDescription": "افتح memrynote على جهازك الآخر ووافق على طلب الربط.",

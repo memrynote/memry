@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Matagumpay na naka-sign out",
       "signOutFailed": "Hindi makapag-sign out",
-      "deviceLinked": "Matagumpay na na-link ang device"
+      "linkApproved": "Naaprubahan. Tapusin ang pag-link sa kabilang device."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "I-link ang device",
       "failed": "Nabigo ang pag-link",
       "deviceFailed": "Hindi ma-link ang device",
-      "pendingSuccess": "Matagumpay na na-link ang device",
+      "finishing": "Tinatapos ang pag-link ng device…",
       "goBack": "Bumalik",
       "waitingTitle": "Naghihintay ng pag-apruba",
       "waitingDescription": "Buksan ang memrynote sa iyong iba pang device at aprubahan ang kahilingan sa pag-link.",

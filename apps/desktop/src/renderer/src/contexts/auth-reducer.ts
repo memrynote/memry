@@ -97,7 +97,7 @@ export type AuthAction =
     }
   | { type: 'RECOVERY_CONFIRMED' }
   | { type: 'RECOVERY_LINKED'; deviceId: string }
-  | { type: 'LINKING_COMPLETED'; deviceId?: string }
+  | { type: 'LINKING_COMPLETED'; deviceId: string }
   | { type: 'LINKING_FAILED'; error: string }
   | {
       type: 'ENCRYPTION_STATE_SYNCED'
@@ -204,6 +204,7 @@ export const authReducer = (state: AuthState, action: AuthAction): AuthState => 
         ...WIZARD_IDLE_FIELDS
       }
     case 'RECOVERY_LINKED':
+    case 'LINKING_COMPLETED':
       return {
         ...state,
         status: 'authenticated',
@@ -215,19 +216,15 @@ export const authReducer = (state: AuthState, action: AuthAction): AuthState => 
         error: null,
         ...WIZARD_IDLE_FIELDS
       }
-    case 'LINKING_COMPLETED':
-      return {
-        ...state,
-        status: 'authenticated',
-        deviceId: action.deviceId ?? state.deviceId,
-        needsRecoverySetup: false,
-        encryptionState: 'ready',
-        encryptionPromptOpen: false,
-        encryptionPromptDismissedForSession: false,
-        error: null,
-        ...WIZARD_IDLE_FIELDS
-      }
     case 'LINKING_FAILED':
+      if (state.wizardStep === 'linking-pending' || state.wizardStep === 'linking-vault-picker') {
+        return {
+          ...state,
+          ...WIZARD_IDLE_FIELDS,
+          wizardStep: 'linking-choice',
+          wizardError: action.error
+        }
+      }
       return state.status === 'authenticated'
         ? { ...state, error: action.error }
         : { ...state, error: action.error, status: 'error' }

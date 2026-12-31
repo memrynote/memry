@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Oturum başarıyla kapatıldı",
       "signOutFailed": "Oturum kapatılamadı",
-      "deviceLinked": "Cihaz başarıyla bağlandı"
+      "linkApproved": "Onaylandı. Bağlantıyı diğer cihazda tamamla."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "Cihazı bağla",
       "failed": "Bağlama tamamlanamadı",
       "deviceFailed": "Cihaz bağlanamadı",
-      "pendingSuccess": "Cihaz başarıyla bağlandı",
+      "finishing": "Cihaz bağlantısı tamamlanıyor…",
       "goBack": "Geri dön",
       "waitingTitle": "Onay bekleniyor",
       "waitingDescription": "Diğer cihazınızda memrynote'u açın ve bağlama isteğini onaylayın.",

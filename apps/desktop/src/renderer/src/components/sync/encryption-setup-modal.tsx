@@ -435,7 +435,7 @@ export function EncryptionSetupModal(): React.JSX.Element {
                   className="size-8 animate-spin text-[var(--tint)] motion-reduce:animate-none"
                   aria-hidden="true"
                 />
-                <p className="text-sm text-text-secondary">{t('setup.linking.pendingSuccess')}</p>
+                <p className="text-sm text-text-secondary">{t('setup.linking.finishing')}</p>
               </output>
             )}
           </div>

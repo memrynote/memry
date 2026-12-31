@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Đã đăng xuất thành công",
       "signOutFailed": "Không thể đăng xuất",
-      "deviceLinked": "Đã liên kết thiết bị"
+      "linkApproved": "Đã phê duyệt. Hoàn tất liên kết trên thiết bị kia."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "Liên kết thiết bị",
       "failed": "Không thể liên kết",
       "deviceFailed": "Không thể liên kết thiết bị",
-      "pendingSuccess": "Đã liên kết thiết bị",
+      "finishing": "Đang hoàn tất liên kết thiết bị…",
       "goBack": "Quay lại",
       "waitingTitle": "Đang chờ phê duyệt",
       "waitingDescription": "Mở memrynote trên thiết bị khác của bạn và phê duyệt yêu cầu liên kết.",

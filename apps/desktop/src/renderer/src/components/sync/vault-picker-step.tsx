@@ -100,7 +100,7 @@ export function VaultPickerStep({
       >
         <Loader2 className="w-10 h-10 animate-spin text-[var(--tint)]" aria-hidden="true" />
         <p className="font-serif text-[15px] text-muted-foreground">
-          {t('setup.linking.pendingSuccess')}
+          {t('setup.linking.finishing')}
         </p>
       </output>
     )

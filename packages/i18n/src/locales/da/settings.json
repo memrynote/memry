@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Logget ud",
       "signOutFailed": "Kunne ikke logge ud",
-      "deviceLinked": "Enhed tilknyttet"
+      "linkApproved": "Godkendt. Afslut tilknytningen på den anden enhed."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "Tilknyt enhed",
       "failed": "Tilknytning mislykkedes",
       "deviceFailed": "Kunne ikke tilknytte enheden",
-      "pendingSuccess": "Enhed tilknyttet",
+      "finishing": "Afslutter tilknytning af enheden…",
       "goBack": "Gå tilbage",
       "waitingTitle": "Venter på godkendelse",
       "waitingDescription": "Åbn memrynote på din anden enhed, og godkend tilknytningsanmodningen.",

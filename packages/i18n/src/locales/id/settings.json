@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Berhasil keluar",
       "signOutFailed": "Gagal keluar",
-      "deviceLinked": "Perangkat berhasil ditautkan"
+      "linkApproved": "Disetujui. Selesaikan penautan di perangkat lain."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "Tautkan perangkat",
       "failed": "Penautan gagal",
       "deviceFailed": "Gagal menautkan perangkat",
-      "pendingSuccess": "Perangkat berhasil ditautkan",
+      "finishing": "Menyelesaikan penautan perangkat…",
       "goBack": "Kembali",
       "waitingTitle": "Menunggu persetujuan",
       "waitingDescription": "Buka memrynote di perangkat Anda yang lain dan setujui permintaan penautan.",

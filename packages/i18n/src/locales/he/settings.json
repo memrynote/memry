@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "ההתנתקות הצליחה",
       "signOutFailed": "ההתנתקות נכשלה",
-      "deviceLinked": "המכשיר קושר בהצלחה"
+      "linkApproved": "הבקשה אושרה. יש להשלים את הקישור במכשיר השני."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "קישור מכשיר",
       "failed": "הקישור נכשל",
       "deviceFailed": "קישור המכשיר נכשל",
-      "pendingSuccess": "המכשיר קושר בהצלחה",
+      "finishing": "קישור המכשיר בשלבי סיום…",
       "goBack": "חזרה",
       "waitingTitle": "ממתין לאישור",
       "waitingDescription": "יש לפתוח את memrynote במכשיר השני שלך ולאשר את בקשת הקישור.",

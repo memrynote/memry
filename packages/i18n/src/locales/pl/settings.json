@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Wylogowano się pomyślnie",
       "signOutFailed": "Nie udało się wylogować",
-      "deviceLinked": "Urządzenie zostało pomyślnie połączone"
+      "linkApproved": "Zatwierdzono. Dokończ łączenie na drugim urządzeniu."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "Połącz urządzenie",
       "failed": "Łączenie nie powiodło się",
       "deviceFailed": "Nie udało się połączyć urządzenia",
-      "pendingSuccess": "Urządzenie zostało pomyślnie połączone",
+      "finishing": "Kończenie łączenia urządzenia…",
       "goBack": "Wróć",
       "waitingTitle": "Oczekiwanie na zatwierdzenie",
       "waitingDescription": "Otwórz memrynote na drugim urządzeniu i zatwierdź prośbę o połączenie.",

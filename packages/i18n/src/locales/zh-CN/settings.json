@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "已退出登录",
       "signOutFailed": "无法退出登录",
-      "deviceLinked": "设备已成功关联"
+      "linkApproved": "已批准。请在另一台设备上完成关联。"
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "关联设备",
       "failed": "关联失败",
       "deviceFailed": "无法关联设备",
-      "pendingSuccess": "设备已成功关联",
+      "finishing": "正在完成设备关联…",
       "goBack": "返回",
       "waitingTitle": "正在等待批准",
       "waitingDescription": "在其他设备上打开 memrynote 并批准关联请求。",

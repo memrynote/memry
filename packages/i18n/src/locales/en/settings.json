@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "Signed out successfully",
       "signOutFailed": "Failed to sign out",
-      "deviceLinked": "Device linked successfully"
+      "linkApproved": "Approved. Finish linking on the other device."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "Link device",
       "failed": "Linking failed",
       "deviceFailed": "Failed to link device",
-      "pendingSuccess": "Device linked successfully",
+      "finishing": "Finishing device linking…",
       "goBack": "Go back",
       "waitingTitle": "Waiting for approval",
       "waitingDescription": "Open memrynote on your other device and approve the linking request.",

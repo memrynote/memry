@@ -1124,7 +1124,7 @@
     "toasts": {
       "signedOut": "로그아웃했습니다.",
       "signOutFailed": "로그아웃하지 못했습니다.",
-      "deviceLinked": "기기를 연결했습니다."
+      "linkApproved": "승인했습니다. 다른 기기에서 연결을 완료하세요."
     },
     "v2": {
       "stats": {
@@ -1287,7 +1287,7 @@
       "linkDevice": "기기 연결",
       "failed": "연결 실패",
       "deviceFailed": "기기를 연결하지 못했습니다.",
-      "pendingSuccess": "기기를 연결했습니다.",
+      "finishing": "기기 연결을 마무리하는 중…",
       "goBack": "돌아가기",
       "waitingTitle": "승인 대기 중",
       "waitingDescription": "다른 기기에서 memrynote를 열고 연결 요청을 승인하세요.",
