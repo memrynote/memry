@@ -151,7 +151,7 @@ class VaultOpenDeviceTest {
         // Blocked merge leaves both vaults' items and contents untouched.
         val blockedMerge = LocalVaultMerge(files = files, hasPending = { true })
         try {
-            blockedMerge.run(localId = localId, into = accountSummary)
+            blockedMerge.run(localId = localId, into = accountSummary, isOfflineCopy = { false })
             fail("expected LocalVaultMergeBlocked")
         } catch (_: LocalVaultMergeBlocked) {
             // Expected
@@ -165,7 +165,7 @@ class VaultOpenDeviceTest {
 
         // Retry after pending changes clear merges local database into account vault id.
         val cleanMerge = LocalVaultMerge(files = files, hasPending = { false })
-        cleanMerge.run(localId = localId, into = accountSummary)
+        cleanMerge.run(localId = localId, into = accountSummary, isOfflineCopy = { false })
         assertFalse(files.vaultDirectory(localId).exists())
 
         val merged = opener.open(accountId)

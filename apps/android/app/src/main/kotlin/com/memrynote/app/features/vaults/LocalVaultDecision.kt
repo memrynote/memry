@@ -52,6 +52,7 @@ data class LocalVaultPrompt(val local: VaultSummary, val target: VaultSummary, v
 
     companion object {
         fun of(opened: VaultSummary, local: LocalVaultStore): LocalVaultPrompt? {
+            if (local.isOfflineCopy(opened.id)) return null
             val summary = local.summary
             val eligible = summary != null && summary.id == waitingId(local) && opened.id != summary.id
             return if (eligible) {
@@ -72,7 +73,7 @@ data class LocalVaultPrompt(val local: VaultSummary, val target: VaultSummary, v
     }
 }
 
-class LocalVaultMergeBlocked(val targetName: String) : Exception("Target vault has pending changes")
+class LocalVaultMergeBlocked(val targetName: String) : Exception("Cannot replace an offline or unsynced vault")
 
 class LocalVaultMerge(
     private val files: VaultFiles,
@@ -81,18 +82,15 @@ class LocalVaultMerge(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val log: Log = Log.storage
 ) {
-    suspend fun run(localId: String, into: VaultSummary) {
+    suspend fun run(localId: String, into: VaultSummary, isOfflineCopy: (String) -> Boolean) {
         val source = files.vaultDirectory(localId)
         val destination = files.vaultDirectory(into.id)
         if (!source.exists()) {
             throw StorageException.NotFound("the local vault folder was not found")
         }
-        if (destination.exists()) {
-            if (hasPending(into.id)) {
-                throw LocalVaultMergeBlocked(labelText(into))
-            }
-        }
+        val pending = destination.exists() && hasPending(into.id)
         withContext(ioDispatcher) {
+            if (pending || isOfflineCopy(into.id)) throw LocalVaultMergeBlocked(labelText(into))
             if (destination.exists()) {
                 val aside = File(files.vaultsDirectory(), ".replaced-${UUID.randomUUID()}")
                 moveDirectory(destination, aside)
@@ -128,7 +126,7 @@ internal suspend fun VaultSelectionStore.runLocalVaultMerge(prompt: LocalVaultPr
     try {
         dropVault()
         vaultOwner.select(prompt.local.id) {
-            merge.run(localId = prompt.local.id, into = prompt.target)
+            merge.run(localId = prompt.local.id, into = prompt.target, isOfflineCopy = local::isOfflineCopy)
             local.forget()
         }
         refreshCanAskAboutLocalVault()
@@ -151,5 +149,7 @@ private suspend fun VaultSelectionStore.reopenPromptAfterMergeFailure(
     storageLogger.error("the local vault could not be merged", LogDetail.Code(mapped.code))
     setMergingLocalVault(false)
     load()
-    updateLocalPrompt((localPrompt.value ?: prompt).copy(failure = mapped))
+    if (!local.isOfflineCopy(prompt.target.id)) {
+        updateLocalPrompt((localPrompt.value ?: prompt).copy(failure = mapped))
+    }
 }

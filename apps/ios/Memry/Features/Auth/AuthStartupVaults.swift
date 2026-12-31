@@ -58,7 +58,7 @@ extension AuthStartup {
             syncable: { !local.isUnattached($0) && !local.isOfflineCopy($0) },
             local: local,
             localMerge: content.map { content in
-                LocalVaultMerge(files: vaultFiles) { try await !content.isEmpty($0) }
+                LocalVaultMerge(files: vaultFiles, store: local) { try await !content.isEmpty($0) }
             }
         )
     }

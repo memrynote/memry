@@ -500,6 +500,36 @@ class VaultSelectionStoreTest {
         }
 
     @Test
+    fun resetCopyCannotBeReplacedByAWaitingPhoneVaultEvenWithAnOldPrompt() = runTest(mainDispatcherRule.dispatcher) {
+        val fx = buildFixtures()
+        val id = fx.local.create()
+        fx.local.markRefusedByLimit()
+        val target = VaultSummary(id = "old", name = "Work")
+        val files = VaultFiles(CoreEventEmitter {}, StoragePaths(fx.noBackup), FakeFileAttributes(), testLog)
+        val source = File(files.prepareVault(id), "data.db").apply { writeText("phone") }
+        val copy = File(files.prepareVault(target.id), "data.db").apply { writeText("only remaining copy") }
+        val store = makeStore(
+            fx = fx,
+            registry = ScriptedRegistry(result = { listOf(target, requireNotNull(fx.local.summary)) }),
+            account = VaultAccountSupport(
+                session = StubSession(),
+                syncablePredicate = { !fx.local.isOfflineCopy(it) },
+                localMerge = LocalVaultMerge(files, hasPending = { false }, log = testLog)
+            )
+        )
+        store.load()
+        val prompt = requireNotNull(store.localPrompt.value)
+        fx.prefs.set(DevicePrefs.Keys.offlineCopies, setOf(target.id))
+        store.mergeLocalVault(prompt)
+
+        assertEquals("only remaining copy", copy.readText())
+        assertEquals("phone", source.readText())
+        assertEquals(id, fx.local.id)
+        assertNull(store.localPrompt.value)
+        store.close()
+    }
+
+    @Test
     fun fullQuotaOpensAccountVaultOffersPromptKeepsFailedMergeRetryableAndMergesOnSuccess() =
         runTest(mainDispatcherRule.dispatcher) {
             val fx = buildFixtures()

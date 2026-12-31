@@ -104,7 +104,7 @@ class LocalVaultDecisionTest {
         // Pending changes in target block merge without moving anything.
         val blockedMerge = LocalVaultMerge(files = files, hasPending = { true }, log = testLog)
         try {
-            blockedMerge.run(localId = "local-1", into = targetSummary)
+            blockedMerge.run(localId = "local-1", into = targetSummary, isOfflineCopy = { false })
             fail("expected LocalVaultMergeBlocked")
         } catch (blocked: LocalVaultMergeBlocked) {
             assertEquals("Work", blocked.targetName)
@@ -114,7 +114,7 @@ class LocalVaultDecisionTest {
 
         // Once target has no pending changes, merge replaces target with local folder intact.
         val cleanMerge = LocalVaultMerge(files = files, hasPending = { false }, log = testLog)
-        cleanMerge.run(localId = "local-1", into = targetSummary)
+        cleanMerge.run(localId = "local-1", into = targetSummary, isOfflineCopy = { false })
 
         assertFalse(localDir.exists())
         assertTrue(targetDir.exists())
