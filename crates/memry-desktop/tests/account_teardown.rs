@@ -621,9 +621,23 @@ async fn a_fired_reminder_does_not_make_an_unbound_vault_foreign() {
     );
 }
 
+fn signed_in_empty() -> Signed {
+    let s = signed_in();
+    s.open
+        .vault
+        .db_handle()
+        .call_blocking(|conn| {
+            conn.execute_batch("DELETE FROM outbox; DELETE FROM sync_history;")
+                .unwrap();
+            Ok(())
+        })
+        .unwrap();
+    s
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_empty_unbound_vault_binds_to_its_own_id_and_mirrors_the_registry() {
-    let s = signed_in();
+    let s = signed_in_empty();
     s.open.vault.set_account_binding("not json").unwrap();
     let registry = VaultRegistry::new(s.config.clone());
 
@@ -699,16 +713,8 @@ async fn a_clear_that_fails_once_signs_out_without_a_warning() {
 /// would otherwise find the vault bound to this one's server vault.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_sign_out_during_adoption_binds_nothing() {
-    let s = signed_in();
+    let s = signed_in_empty();
     let open = &s.open;
-    open.vault
-        .db_handle()
-        .call_blocking(|conn| {
-            conn.execute_batch("DELETE FROM outbox; DELETE FROM sync_history;")
-                .unwrap();
-            Ok(())
-        })
-        .unwrap();
     let held = s.script.held_answer(
         200,
         json!({ "vaults": [{ "vaultUuid": "server-vault-a", "itemCount": 3, "createdAt": 1 }] }),
@@ -927,16 +933,8 @@ async fn a_refused_delete_in_a_repair_stays_signed_out_after_a_relaunch() {
 /// nothing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_repair_that_signs_out_during_adoption_binds_nothing() {
-    let s = signed_in();
+    let s = signed_in_empty();
     let open = &s.open;
-    open.vault
-        .db_handle()
-        .call_blocking(|conn| {
-            conn.execute_batch("DELETE FROM outbox; DELETE FROM sync_history;")
-                .unwrap();
-            Ok(())
-        })
-        .unwrap();
     let held = s.script.held_answer(
         200,
         json!({ "vaults": [{ "vaultUuid": "server-vault-a", "itemCount": 3, "createdAt": 1 }] }),

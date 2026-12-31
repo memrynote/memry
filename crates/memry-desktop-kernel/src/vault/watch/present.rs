@@ -203,6 +203,8 @@ impl Reconciler {
         stat: (u64, i64),
         now: Instant,
     ) {
+        // A folder walk may already be holding this path when the rename pair arrives.
+        self.held_adds.retain(|a| a.path != rel);
         // Only markdown pairs: Electron's non-markdown add path never looks for a rename.
         if let Some(hash) = &hash
             && let Some(from) = self.tracker.claim(hash, rel)
@@ -211,7 +213,6 @@ impl Reconciler {
             return;
         }
         if hash.is_some() && self.held_adds.len() < MAX_HELD_ADDS {
-            self.held_adds.retain(|a| a.path != rel);
             self.held_adds.push(HeldAdd {
                 path: rel.to_owned(),
                 file_type,
