@@ -2,6 +2,23 @@
 
 API 37 used an isolated local vault. API 31 used the staging test account and a separate Tauri desktop installation. The captures show synthetic records only. The notes list and desktop window are cropped to exclude unrelated records.
 
+## API 37 property sheet
+
+Open Tag, type and confirm a new tag, remove it, then repeatedly open Add a property and tap a type. The unfixed test timed out in the full run and in the focused run at `NoteMetadataTest.kt:189`. The tag input kept focus behind the modal. On dismissal the keyboard reopened, so the next sheet changed position as the keyboard hid. Even when all ten taps landed, the compact Tag action never came back.
+
+Both property buttons now clear the previous field's focus before opening the sheet. The same test still taps all ten types, checks each write within five seconds, verifies stored order and counts 12 sync requests. It also requires the compact Tag action to return. The added assertion failed before the fix and passed afterwards. These API 37 frames show the same ten additions in the instrumented Compose screen using a scratch vault.
+
+| Before: tag input still active                                       | After: compact Tag action, no keyboard                 |
+| -------------------------------------------------------------------- | ------------------------------------------------------ |
+| ![Tag input and keyboard after adding ten fields](37-before-ime.png) | ![Ten fields and compact Tag action](37-after-ime.png) |
+
+## Separate observations on base `0eefcae5b38b`
+
+- **Desktop order:** Sync Date and Number to an existing desktop note. Move Number above Date on Android, sync and reopen both. Android kept the new order, but the desktop file kept Date first. The receiving desktop and core were unchanged from base. First delivery of already-reordered fields worked. Related: [#5309](https://github.com/memrynote/memry/issues/5309) and its merged [#5316](https://github.com/memrynote/memry/pull/5316), not a dedicated reorder report.
+- **Android session:** On a cached account vault, restore Registered, then expire the session on the first billing check. On API 31 the core reported SessionExpired while the UI still reported Registered. The vault opened without sync or the reconnect prompt. A temporary JVM probe against the base Android sources reproduced the stale UI state after foregrounding, using a simulated 401 rather than changing a real session. Related: [#4595](https://github.com/memrynote/memry/issues/4595) and [#4560](https://github.com/memrynote/memry/issues/4560).
+
+Neither observation is fixed in this Android metadata patch.
+
 ## What the checks establish
 
 - **Title and drafts:** On API 31, the input method still reported its old view as visible while it had no served input connection. Injecting keys then lost the prefix. Sending `Instant4575` in one burst on the first `mInputShown=true` kept all 11 characters. After Home, process death and relaunch, the page, list and desktop all had the complete title. On API 37, rotation retained a partial title.
