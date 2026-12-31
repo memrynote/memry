@@ -85,14 +85,14 @@ export const BulkDueDatePicker = ({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col items-center gap-4 py-4">
+        <div className="flex flex-col items-center gap-4">
           <DatePickerCalendar
             selected={selectedDate}
             onSelect={(d) => setSelectedDate(d)}
             disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
           />
 
-          <div className="flex w-full items-center justify-between gap-4 px-2">
+          <div className="flex w-full items-center justify-between gap-4">
             <div className="flex items-center gap-2">
               <Switch id="include-time" checked={includeTime} onCheckedChange={setIncludeTime} />
               <Label htmlFor="include-time" className="text-sm">
@@ -112,7 +112,7 @@ export const BulkDueDatePicker = ({
           </div>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             {tPhaseF('phaseF.componentsTasksBulkActionsBulkDueDatePicker.cancel')}
           </Button>

@@ -14,6 +14,7 @@ import {
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
+  AlertDialogHeader,
   AlertDialogTitle
 } from '@/components/ui/alert-dialog'
 import { buttonVariants } from '@/components/ui/button-variants'
@@ -47,7 +48,6 @@ export function PortalDeleteDialog({ request, onChoose }: PortalDeleteDialogProp
       {request ? (
         <AlertDialogContent
           data-testid="portal-delete-dialog"
-          className="max-w-[540px] gap-3 rounded-xl p-5"
           onOpenAutoFocus={(event) => {
             // The safe answer is the focused one: hiding the block, else cancel.
             if (!request.canRemoveHere) return
@@ -55,26 +55,27 @@ export function PortalDeleteDialog({ request, onChoose }: PortalDeleteDialogProp
             removeRef.current?.focus()
           }}
         >
-          <AlertDialogTitle className="text-base font-semibold leading-[22px]">
-            {t(`portalFlows.deleteGuard.title.${request.subject}`)}
-          </AlertDialogTitle>
-          <AlertDialogDescription className="text-start text-[13px] leading-[19px]">
-            {t(`portalFlows.deleteGuard.description.${request.subject}`, {
-              title: request.title,
-              count: request.hosts.length
-            })}
-          </AlertDialogDescription>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-base font-semibold leading-[22px]">
+              {t(`portalFlows.deleteGuard.title.${request.subject}`)}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-start text-[13px] leading-[19px]">
+              {t(`portalFlows.deleteGuard.description.${request.subject}`, {
+                title: request.title,
+                count: request.hosts.length
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
           <ul className="flex flex-col gap-1.5 rounded-md bg-surface px-3 py-2.5">
             <HostRow>{t('portalFlows.deleteGuard.source', { title: request.sourceTitle })}</HostRow>
             {request.hosts.map((host) => (
               <HostRow key={host.noteId}>{host.title}</HostRow>
             ))}
           </ul>
-          <AlertDialogFooter className="mt-1 gap-2 sm:space-x-0">
+          <AlertDialogFooter>
             {request.canRemoveHere ? (
               <AlertDialogCancel
                 ref={removeRef}
-                className="mt-0"
                 onClick={(event) => {
                   event.preventDefault()
                   onChoose('here')
@@ -83,9 +84,7 @@ export function PortalDeleteDialog({ request, onChoose }: PortalDeleteDialogProp
                 {t('portalFlows.deleteGuard.removeHere')}
               </AlertDialogCancel>
             ) : null}
-            <AlertDialogCancel className="mt-0">
-              {t('portalFlows.deleteGuard.cancel')}
-            </AlertDialogCancel>
+            <AlertDialogCancel>{t('portalFlows.deleteGuard.cancel')}</AlertDialogCancel>
             <AlertDialogAction
               className={buttonVariants({ variant: 'destructive' })}
               onClick={() => onChoose('everywhere')}

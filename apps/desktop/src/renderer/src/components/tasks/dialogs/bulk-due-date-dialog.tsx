@@ -85,7 +85,7 @@ export const BulkDueDateDialog = ({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="py-4">
+        <div>
           {/* Calendar */}
           <div className="flex justify-center">
             <DatePickerCalendar selected={selectedDate} onSelect={(d) => setSelectedDate(d)} />
@@ -112,7 +112,7 @@ export const BulkDueDateDialog = ({
           )}
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button variant="ghost" onClick={handleClearDate}>
             {tPhaseF('phaseF.componentsTasksDialogsBulkDueDateDialog.clearDate')}
           </Button>

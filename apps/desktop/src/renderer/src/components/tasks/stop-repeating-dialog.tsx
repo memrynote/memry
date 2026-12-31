@@ -70,7 +70,7 @@ export const StopRepeatingDialog = ({
           </AlertDialogDescription>
         </AlertDialogHeader>
 
-        <div className="flex flex-col gap-3 py-4">
+        <div className="flex flex-col gap-3">
           {/* Keep this task option */}
           {/* oxlint-disable-next-line jsx-a11y/label-has-associated-control -- control is a custom Radix/ARIA widget the rule cannot resolve */}
           <label

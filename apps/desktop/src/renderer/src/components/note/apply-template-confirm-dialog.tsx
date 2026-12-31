@@ -33,7 +33,7 @@ export function ApplyTemplateConfirmDialog({
             {t('applyTemplateConfirm.description', { name: templateName })}
           </DialogDescription>
         </DialogHeader>
-        <DialogFooter className="flex-col gap-2 sm:flex-col sm:items-stretch">
+        <DialogFooter className="flex-col">
           <Button onClick={() => onConfirm('full')}>{t('applyTemplateConfirm.full')}</Button>
           <Button variant="outline" onClick={() => onConfirm('body')}>
             {t('applyTemplateConfirm.body')}

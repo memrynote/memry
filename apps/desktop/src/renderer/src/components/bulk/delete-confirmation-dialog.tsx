@@ -1,5 +1,6 @@
 import { useEffect, useCallback } from 'react'
 import { AlertTriangle } from '@/lib/icons'
+import { buttonVariants } from '@/components/ui/button-variants'
 import { useT } from '@memry/i18n/renderer'
 
 import {
@@ -71,7 +72,10 @@ const DeleteConfirmationDialog = ({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel onClick={onCancel}>{t('button.cancel')}</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm} className="bg-red-500 text-white hover:bg-red-600">
+          <AlertDialogAction
+            onClick={onConfirm}
+            className={buttonVariants({ variant: 'destructive' })}
+          >
             {t('count.itemDelete', { count: itemCount })}
           </AlertDialogAction>
         </AlertDialogFooter>
