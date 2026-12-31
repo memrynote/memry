@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memrynote.app.R
 import com.memrynote.app.design.ChoiceRow
 import com.memrynote.app.design.MemryIcons
@@ -54,7 +55,9 @@ fun UnlockRouteScreen(
     var route by rememberSaveable { mutableStateOf<UnlockRoute?>(null) }
     val resolvedRoute = if (link == null) UnlockRoute.PHRASE else route
 
-    BackHandler(enabled = route != null && link != null) {
+    val recovering by phrase.isWorking.collectAsStateWithLifecycle()
+    BackHandler(enabled = recovering || (route != null && link != null)) {
+        if (phrase.isWorking.value) return@BackHandler
         if (route == UnlockRoute.LINK) link?.requestStop()
         route = null
     }

@@ -42,6 +42,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -108,10 +109,11 @@ class UnlockScreensUiTest {
         val executor = CoreExecutor(threadName = "ui-test-chooser")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val confirmation = AccountKeyConfirmationStore(MemoryConfirmationStorage())
+        val material = CompletableDeferred<AccountKeyMaterial>()
         val phraseStore =
             RecoveryPhraseStore(
                 executor = executor,
-                source = { AccountKeyMaterial(ByteArray(16), "v") },
+                source = { material.await() },
                 secureStore = MemorySecureStore(),
                 keyConfirmation = confirmation,
                 mapping = mapping,
@@ -146,7 +148,7 @@ class UnlockScreensUiTest {
             compose.onNodeWithTag("unlock.chooser.phrase").performScrollTo().performClick()
             compose.waitForIdle()
             compose.onNodeWithTag("unlock.phrase").assertIsDisplayed()
-            Espresso.closeSoftKeyboard()
+            backDuringPhraseVerification(executor, material, phraseStore)
             compose.onNodeWithTag("unlock.phrase.backToLink")
                 .performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
             compose.waitForIdle()
@@ -157,6 +159,26 @@ class UnlockScreensUiTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    private fun backDuringPhraseVerification(
+        executor: CoreExecutor,
+        material: CompletableDeferred<AccountKeyMaterial>,
+        phraseStore: RecoveryPhraseStore
+    ) {
+        val words = runBlocking { executor.run { CoreRecoveryCrypto.generatePhrase() } }
+        val field = compose.onNodeWithTag("unlock.phrase.field")
+        field.performTextInput(words)
+        field.performImeAction()
+        Espresso.closeSoftKeyboard()
+        compose.waitForIdle()
+        compose.onNodeWithTag("unlock.phrase.working").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("unlock.phrase.working").assertIsDisplayed()
+        compose.onNodeWithTag("unlock.chooser").assertDoesNotExist()
+        material.completeExceptionally(java.io.IOException("offline"))
+        compose.waitUntil { !phraseStore.isWorking.value }
     }
 
     private fun leaveDuringSubmission(link: DummyLink, linkStore: DeviceLinkingStore) {
@@ -205,35 +227,6 @@ class UnlockScreensUiTest {
         } finally {
             scope.cancel()
         }
-    }
-
-    @Test
-    fun phraseCounterAndUnknownWordReviewSemanticsRenderCorrectly() {
-        var phrase by mutableStateOf("abandon blorp about")
-        compose.setContent {
-            MemryTheme {
-                val words = phrase.split(Regex("\\s+")).filter(String::isNotEmpty)
-                RecoveryPhraseScreen(
-                    phrase = phrase,
-                    typedWords = words,
-                    typedWordCount = words.size,
-                    isWorking = false,
-                    canSubmit = words.isNotEmpty(),
-                    error = null,
-                    visibleCode = null,
-                    highlightedWord = 1,
-                    onPhraseChange = { phrase = it },
-                    onSubmit = {}
-                )
-            }
-        }
-
-        compose.onNodeWithTag("unlock.phrase.counter")
-            .assertIsDisplayed()
-            .assertContentDescriptionEquals("3 of 24 words entered")
-        compose.onNodeWithTag("unlock.phrase.word.2")
-            .assertIsDisplayed()
-            .assertContentDescriptionEquals("Word 2, blorp, not in the word list")
     }
 
     @Test

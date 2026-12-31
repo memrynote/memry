@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -32,6 +33,37 @@ class RecoveryPhraseKeyboardUiTest {
                 (compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0
         }
         return set
+    }
+
+    @Test
+    fun phraseCounterAndUnknownWordReviewSemanticsRenderCorrectly() {
+        var phrase by mutableStateOf("abandon blorp about")
+        compose.setContent {
+            MemryTheme {
+                val words = phrase.split(Regex("\\s+")).filter(String::isNotEmpty)
+                RecoveryPhraseScreen(
+                    phrase = phrase,
+                    typedWords = words,
+                    typedWordCount = words.size,
+                    isWorking = false,
+                    canSubmit = words.isNotEmpty(),
+                    error = null,
+                    visibleCode = null,
+                    highlightedWord = 1,
+                    onPhraseChange = { phrase = it },
+                    onSubmit = {}
+                )
+            }
+        }
+
+        compose.onNodeWithTag("unlock.phrase.counter")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("3 of 24 words entered")
+        compose.onNodeWithTag("unlock.phrase.word.2")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("Word 2, blorp, not in the word list")
     }
 
     @Test
