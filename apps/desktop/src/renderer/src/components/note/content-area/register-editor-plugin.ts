@@ -36,6 +36,7 @@ interface UndoManagerInternals {
 }
 
 interface TiptapEditorLike {
+  isDestroyed?: boolean
   state?: EditorState
   registerPlugin?: (
     plugin: Plugin,
@@ -61,9 +62,10 @@ export function hasEditorPlugin(editor: unknown, key: PluginKey): boolean {
   return Boolean(typeof key?.get === 'function' && key.get(state))
 }
 
-function rearmEditorUndoManager(tiptap: TiptapEditorLike): void {
-  const state = tiptap.state
-  if (!state) return
+export function rearmEditorUndoManager(tiptap: TiptapEditorLike | undefined): void {
+  // Tiptap keeps the last state after unmount. That view must not capture another pane's edits.
+  const state = tiptap?.state
+  if (!state || tiptap.isDestroyed) return
   rearmUndoManager(yUndoPluginKey.getState(state)?.undoManager)
 }
 
