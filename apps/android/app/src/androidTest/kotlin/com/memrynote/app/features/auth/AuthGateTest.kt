@@ -22,12 +22,14 @@ import com.memrynote.app.core.telemetry.TelemetryQueueStorage
 import com.memrynote.app.design.MemryTheme
 import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
 import com.memrynote.app.features.unlock.CloudResetStore
+import com.memrynote.app.features.unlock.CoreRecoveryCrypto
 import com.memrynote.app.features.unlock.EncryptionGateCoordinator
 import com.memrynote.app.features.unlock.KeyConfirmationStorage
 import com.memrynote.app.features.unlock.UnlockFlow
 import com.memrynote.app.features.unlock.UnlockGate
 import com.memrynote.app.testing.MemorySecureStore
 import com.memrynote.core.AccountDevice
+import com.memrynote.core.ApiException
 import com.memrynote.core.AuthProvider
 import com.memrynote.core.AuthSessionInterface
 import com.memrynote.core.AuthState
@@ -38,8 +40,10 @@ import com.memrynote.core.DeviceApprover
 import com.memrynote.core.EncryptionKeyState
 import com.memrynote.core.KeyMaterial
 import com.memrynote.core.ProviderSignInOutcome
+import com.memrynote.core.SecureStoreKey
 import com.memrynote.core.StorageUsage
 import com.memrynote.core.TelemetryDelivery
+import com.memrynote.core.TransportException
 import com.memrynote.core.VaultSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -146,17 +150,65 @@ class AuthGateTest {
         override fun save(events: List<TelemetryEvent>) = Unit
     }
 
+    private class Confirmation : KeyConfirmationStorage {
+        override var isConfirmed = false
+        override var confirmedVerifier: String? = null
+        override var confirmedAccountEmail: String? = null
+        override var requiresLiveCheck = false
+    }
+
+    @Test
+    fun legacyConfirmationRequiresLiveVerificationBeforeOpeningVaults() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val executor = CoreExecutor(threadName = "ui-test-legacy-key")
+        val key = ByteArray(32) { 7 }
+        val keys = MemorySecureStore().apply { set(SecureStoreKey.MASTER_KEY, key) }
+        val confirmation = AccountKeyConfirmationStore(Confirmation()).apply { markConfirmed() }
+        var offline = true
+        val gate = EncryptionGateCoordinator(
+            fetchBilling = {
+                BillingStatus(
+                    "test@example.com", "pro", "active", null, 0L, 0L, 0L, 0L, 0L,
+                    null, null, null, null, null, null, EncryptionKeyState.CONFIGURED
+                )
+            },
+            fetchKeyMaterial = {
+                if (offline) throw ApiException.Transport(TransportException.Offline())
+                KeyMaterial("salt", executor.run { CoreRecoveryCrypto.verifier(key) }, EncryptionKeyState.CONFIGURED)
+            },
+            secureStore = keys,
+            keyConfirmation = confirmation,
+            executor = executor,
+            mapping = ErrorMapping(AndroidErrorStrings(context)),
+            scope = scope
+        )
+        val flow = UnlockFlow(gate, { error("no setup") }, { error("no recovery") }, { null }, scope)
+        try {
+            compose.runOnIdle { flow.start() }
+            compose.setContent {
+                MemryTheme {
+                    UnlockGate(flow, unlocked = { sync, _, _ -> check(sync) })
+                }
+            }
+            val title = "Connect to the internet to load your vaults"
+            compose.waitUntil { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(title).assertIsDisplayed()
+            compose.runOnIdle { offline = false }
+            compose.onNodeWithText("Try again").assertIsDisplayed().performClick()
+            compose.waitUntil { gate.allowsSync }
+            compose.onNodeWithText(title).assertDoesNotExist()
+        } finally {
+            compose.runOnIdle { flow.close() }
+        }
+    }
+
     @Test
     fun freePlanCanStillCancelScheduledDeletionWithoutEnablingSync() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val executor = CoreExecutor(threadName = "ui-test-free-reset")
-        val confirmation = object : KeyConfirmationStorage {
-            override var isConfirmed = false
-            override var confirmedVerifier: String? = null
-            override var confirmedAccountEmail: String? = null
-            override var requiresLiveCheck = false
-        }
+        val confirmation = Confirmation()
         val gate = EncryptionGateCoordinator(
             fetchBilling = {
                 BillingStatus(

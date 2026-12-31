@@ -67,9 +67,25 @@ class AccountKeyConfirmationStore(
     val confirmedAccountEmail: String?
         get() = storage.confirmedAccountEmail
 
-    fun matchesConfirmedAccount(masterKey: ByteArray, accountEmail: String?): Boolean {
-        if (accountEmail.isNullOrEmpty() || confirmedAccountEmail == null || confirmedVerifier == null) return false
-        return isConfirmed(masterKey, accountEmail)
+    val awaitingVerification: Boolean
+        get() = requiresLiveCheck && !isConfirmed
+
+    fun requireVerification() {
+        requiresLiveCheck = true
+        storage.isConfirmed = false
+    }
+
+    fun verificationFallback(masterKey: ByteArray, accountEmail: String?): EncryptionGateState = when {
+        awaitingVerification -> EncryptionGateState.VerificationRequired
+
+        !isConfirmed -> EncryptionGateState.NotRequired
+
+        accountEmail.isNullOrBlank() || confirmedAccountEmail.isNullOrBlank() || confirmedVerifier == null ->
+            EncryptionGateState.VerificationRequired
+
+        isConfirmed(masterKey, accountEmail) -> EncryptionGateState.OfflineConfirmed
+
+        else -> EncryptionGateState.NotRequired
     }
 
     fun isConfirmed(masterKey: ByteArray, accountEmail: String? = null): Boolean {

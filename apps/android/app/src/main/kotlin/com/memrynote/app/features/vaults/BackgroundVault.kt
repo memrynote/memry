@@ -60,6 +60,7 @@ internal class BackgroundVault(
         currentCoroutineContext().ensureActive()
         return permitted && generation == owner.generation && snapshot.lastVault == id &&
             local.isUnattached(id) == (target.session == null) && unlocked() &&
+            (target.session == null || !confirmation.awaitingVerification) &&
             (target.mint == null || (!local.isOfflineCopy(id) && confirmation.isConfirmed && gateAllowsSync()))
     }
 
@@ -68,7 +69,7 @@ internal class BackgroundVault(
         val key = executor.run { store.get(SecureStoreKey.MASTER_KEY) }
         try {
             if (local.isUnattached(last.id)) return Target(last)
-            if (key == null) return null
+            if (key == null || confirmation.awaitingVerification) return null
             val session = restore() ?: return null
             val verified = executor.run {
                 if (session.state() is AuthState.Registered) snapshot.accountVault(store) else null

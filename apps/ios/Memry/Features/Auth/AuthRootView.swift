@@ -121,7 +121,9 @@ struct AuthRootView: View {
 
     @ViewBuilder
     private func registeredContent(for model: SignInViewModel) -> some View {
-        if let setup {
+        if let gate, gate.presentation == .verificationRequired {
+            VerificationRetryView(gate: gate)
+        } else if let setup {
             AccountSetupView(
                 model: setup,
                 onEstablished: { gate?.markSetupCompleted() },
@@ -267,6 +269,12 @@ struct AuthRootView: View {
             link = nil
             vaults = nil
             vaultsAllowSync = nil
+        case .verificationRequired:
+            setup = nil
+            unlock = nil
+            link = nil
+            vaults = nil
+            vaultsAllowSync = false
         case let .setup(planName):
             unlock = nil
             link = nil
@@ -295,6 +303,21 @@ struct AuthRootView: View {
                 vaults?.preferCachedVault = cached
                 vaultsAllowSync = allowsSync
             }
+        }
+    }
+}
+
+struct VerificationRetryView: View {
+    let gate: EncryptionGateCoordinator
+
+    var body: some View {
+        NoticeScreen(
+            symbol: "wifi.exclamationmark",
+            title: String(localized: "Connect to the internet to load your vaults"),
+            detail: String(localized: "Nothing was changed on your account. Try again when you have a connection.")
+        ) {
+            Button("Try again") { Task { await gate.refreshIfNeeded(force: true) } }
+                .memryPrimaryAction()
         }
     }
 }

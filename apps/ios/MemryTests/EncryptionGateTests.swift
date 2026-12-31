@@ -1,5 +1,6 @@
 import Foundation
 import MemryCore
+import SwiftUI
 import Synchronization
 import Testing
 
@@ -504,6 +505,48 @@ struct EncryptionGateCoordinatorTests {
         await coordinator.applyBilling(billing)
         #expect(coordinator.allowsSync)
         #expect(!phone.keyConfirmation.requiresLiveCheck)
+    }
+
+    @Test("a legacy confirmation without account identity cannot restart sync after a verifier outage")
+    func legacyConfirmationStaysOnHold() async throws {
+        let key = Data(repeating: 0x55, count: 32)
+        let keys = KeyBox(key)
+        let confirmation = isolatedConfirmation()
+        let verifier = try accountKeyVerifier(masterKey: key)
+        confirmation.markConfirmed(keyVerifier: verifier)
+        let billing = makeBilling(plan: "pro", status: "active", encryptionKeyState: .configured)
+        let outage = ApiError.Transport(source: .Offline)
+        let lookup = ScriptedKeyMaterial(.failure(outage))
+        let coordinator = makeCoordinator(
+            billing: ScriptedBilling(.success(billing)), keyMaterial: lookup, keys: keys, confirmation: confirmation
+        )
+        await coordinator.checkInitial()
+        #expect(!coordinator.allowsSync)
+        #expect(confirmation.requiresLiveCheck)
+        #expect(coordinator.presentation == .verificationRequired)
+        let offline = ScriptedBilling(.failure(outage))
+        let restart = makeCoordinator(
+            billing: offline, keyMaterial: lookup, keys: keys, confirmation: confirmation
+        )
+        await restart.checkInitial()
+        #expect(!restart.allowsSync)
+        #expect(restart.presentation == .verificationRequired)
+        #expect(keys.masterKey == key)
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: VerificationRetryView(gate: restart))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        Attachment.record(try #require(image.pngData()), named: "verification-retry.png")
+        lookup.set(.success(KeyMaterial(kdfSalt: "salt", keyVerifier: verifier, encryptionKeyState: .configured)))
+        offline.set(.success(billing))
+        await restart.refreshIfNeeded(force: true)
+        #expect(restart.allowsSync)
+        #expect(confirmation.accountEmail == billing.email)
+        #expect(!confirmation.requiresLiveCheck)
     }
 
     @Test("C2: billing.encryptionKeyState == .unconfigured clears any persisted confirmation marker")

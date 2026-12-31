@@ -22,6 +22,7 @@ final class EncryptionGateCoordinator {
         case checking
         case setup(planName: String?)
         case unlock
+        case verificationRequired
         case vaults(allowsSync: Bool)
     }
 
@@ -79,6 +80,8 @@ final class EncryptionGateCoordinator {
             return .checking
         case let .resolved(gate):
             switch gate {
+            case .verificationRequired:
+                return .verificationRequired
             case .notRequired, .offlineConfirmed:
                 return .vaults(allowsSync: false)
             case .ready:
@@ -109,6 +112,10 @@ final class EncryptionGateCoordinator {
             Log.auth.error("could not check billing for encryption gate", .code(mapped.code))
             resolutionGeneration += 1
             let masterKey = readMasterKey()
+            if keyConfirmation.awaitingVerification {
+                phase = .resolved(.verificationRequired)
+                return
+            }
             let confirmed = masterKey.map { keyConfirmation.isConfirmed(for: $0) } ?? false
             let resolved = EncryptionGateState.resolve(
                 billing: nil,
@@ -295,12 +302,8 @@ final class EncryptionGateCoordinator {
             } catch {
                 let mapped = ErrorMapping.userFacing(error)
                 Log.auth.error("could not verify local master key against server", .code(mapped.code))
-                guard VaultSelectionViewModel.localFirstCodes.contains(mapped.code),
-                      let email = billing.email, !email.isEmpty,
-                      keyConfirmation.accountEmail?.caseInsensitiveCompare(email) == .orderedSame,
-                      keyConfirmation.confirmedVerifier != nil, keyConfirmation.isConfirmed(for: masterKey)
-                else { return .notRequired }
-                return .offlineConfirmed
+                guard VaultSelectionViewModel.localFirstCodes.contains(mapped.code) else { return .notRequired }
+                return keyConfirmation.verificationFallback(for: masterKey, email: billing.email)
             }
         }
         // Older sync-server (`billing.encryptionKeyState == nil`) with no local key:
@@ -328,6 +331,7 @@ final class EncryptionGateCoordinator {
             setupDismissedForSession = false
         }
         if resolved == .offlineConfirmed { keyConfirmation.requiresLiveCheck = true }
+        if resolved == .verificationRequired { keyConfirmation.requireVerification() }
         if !resolved.isPending {
             setupDismissedForSession = false
             userRequestedGate = false

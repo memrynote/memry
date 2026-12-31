@@ -539,6 +539,47 @@ class AppFlowTest {
     }
 
     @Test
+    fun verifierOutageHoldsLegacySyncAcrossOfflineRestart() = runTest(mainDispatcherRule.dispatcher) {
+        val fx = buildFixtures(initialAuth = AuthState.Registered)
+        val factory = CountingFactory(fx, this)
+        val key = ByteArray(32) { 7 }
+        val crypto = FakeRecoveryCrypto()
+        val billing = paidUnconfiguredBilling().copy(encryptionKeyState = EncryptionKeyState.CONFIGURED)
+        AccountKeyConfirmationStore(fx.prefs, crypto).markConfirmed(crypto.verifier(key))
+        factory.keys.set(SecureStoreKey.MASTER_KEY, key)
+        fx.snapshot.vaultOpened(VaultSummary("known", "Work"), verifier = "7-known")
+        val outage = ApiException.Transport(TransportException.Offline())
+        val childScope = CoroutineScope(SupervisorJob(backgroundScope.coroutineContext[Job]) + fx.dispatcher)
+        fun coordinator(fetch: suspend () -> BillingStatus) = EncryptionGateCoordinator(
+            fetchBilling = fetch,
+            fetchKeyMaterial = { throw outage },
+            secureStore = factory.keys,
+            keyConfirmation = AccountKeyConfirmationStore(fx.prefs, crypto),
+            executor = fx.executor,
+            mapping = fx.mapping,
+            crypto = crypto,
+            scope = childScope,
+            ioDispatcher = fx.dispatcher,
+            authLog = testLog
+        )
+        val flow = makeAppFlow(fx, factory)
+        flow.start()
+        val gate = coordinator { billing }
+        gate.checkInitial()
+        val unlock = UnlockFlow(gate, { error("no setup") }, { error("no unlock") }, { null }, childScope)
+        fx.unlockFlow.value = unlock
+        unlock.start()
+        advanceUntilIdle()
+        flow.accountVaults.value?.load()
+        val restart = coordinator { throw outage }
+        restart.checkInitial()
+        assertFalse(restart.allowsSync)
+        assertNull(flow.accountVaults.value)
+        assertEquals("known", fx.snapshot.lastVault)
+        assertEquals(0, factory.syncedCreated)
+    }
+
+    @Test
     fun expiryDuringColdStartBillingReturnsToSignInWithoutACachedVault() = runTest(mainDispatcherRule.dispatcher) {
         val fx = buildFixtures(initialAuth = AuthState.Registered)
         val session = StubSession(AuthState.Registered).apply { expireOnBilling = true }

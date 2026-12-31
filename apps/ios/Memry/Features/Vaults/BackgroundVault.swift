@@ -74,7 +74,8 @@ struct BackgroundVaultOpen {
             // before opening or syncing in the background (matching
             // `VaultSelectionViewModel.cachedVault`). Never mutate unverified
             // cache state here.
-            guard let verified = snapshot.accountVault(store: secureStore) else {
+            guard !keyConfirmation.awaitingVerification,
+                  let verified = snapshot.accountVault(store: secureStore) else {
                 Log.auth.notice("cached vault ownership is unverified, no vault opened in the background")
                 return nil
             }

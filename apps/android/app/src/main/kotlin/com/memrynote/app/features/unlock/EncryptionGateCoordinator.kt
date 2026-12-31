@@ -93,6 +93,8 @@ class EncryptionGateCoordinator(
             val resolved =
                 try {
                     when {
+                        keyConfirmation.awaitingVerification -> EncryptionGateState.VerificationRequired
+
                         masterKey == null || !executor.run { keyConfirmation.isConfirmed(masterKey) } ->
                             EncryptionGateState.NotRequired
 
@@ -320,10 +322,8 @@ class EncryptionGateCoordinator(
     } catch (t: Throwable) {
         val mapped = mapping.userFacing(t)
         authLog.error("could not verify local master key against server", LogDetail.Code(mapped.code))
-        if (mapped.code in VaultRegistryFaults.LOCAL_FIRST_CODES &&
-            executor.run { keyConfirmation.matchesConfirmedAccount(masterKey, billing.email) }
-        ) {
-            EncryptionGateState.OfflineConfirmed
+        if (mapped.code in VaultRegistryFaults.LOCAL_FIRST_CODES) {
+            executor.run { keyConfirmation.verificationFallback(masterKey, billing.email) }
         } else {
             EncryptionGateState.NotRequired
         }
@@ -364,6 +364,7 @@ class EncryptionGateCoordinator(
             _setupDismissedForSession.value = false
         }
         if (resolved is EncryptionGateState.OfflineConfirmed) keyConfirmation.requiresLiveCheck = true
+        if (resolved is EncryptionGateState.VerificationRequired) keyConfirmation.requireVerification()
         if (!resolved.isPending) {
             _setupDismissedForSession.value = false
             _userRequestedGate.value = false

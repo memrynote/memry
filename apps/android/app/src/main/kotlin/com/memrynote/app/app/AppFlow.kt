@@ -338,6 +338,7 @@ class AppFlow internal constructor(
     }
 
     private suspend fun switchAccountVaults(phase: UnlockPhase.Vaults, preferred: String?) {
+        if (phase.gateState is EncryptionGateState.VerificationRequired) return clearAccountVaults()
         if (_accountVaults.value != null && accountVaultsGate == phase.gateState) return
         val created =
             if (phase.allowsSync) {

@@ -1,12 +1,21 @@
 package com.memrynote.app.features.unlock
 
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.memrynote.app.R
+import com.memrynote.app.design.MemryButton
+import com.memrynote.app.design.MemryButtonKind
+import com.memrynote.app.design.MemryIcons
+import com.memrynote.app.design.NoticeScreen
 import com.memrynote.app.features.auth.LaunchScreen
 import com.memrynote.app.features.unlock.CloudResetStore.Step
+import kotlinx.coroutines.launch
 
 private fun CloudResetStore.shownFor(vaults: UnlockPhase.Vaults): Boolean {
     val localNotice = step == Step.WAITING || step == Step.DELETING || step == Step.CANCELED
@@ -28,6 +37,23 @@ fun UnlockGate(
     }
     if (vaults != null && notice != null && notice.shownFor(vaults)) {
         CloudResetScreen(notice, onLink = null)
+        return
+    }
+    if (vaults?.gateState is EncryptionGateState.VerificationRequired) {
+        val scope = rememberCoroutineScope()
+        NoticeScreen(
+            icon = MemryIcons.warning,
+            title = stringResource(R.string.vaults_offline_title),
+            detail = stringResource(R.string.unlock_setup_failed_fallback_detail),
+            modifier = modifier
+        ) {
+            MemryButton(
+                kind = MemryButtonKind.PRIMARY,
+                onClick = { scope.launch { flow.gate.refreshIfNeeded(force = true) } }
+            ) {
+                Text(stringResource(R.string.vaults_try_again))
+            }
+        }
         return
     }
     UnlockPhaseContent(
