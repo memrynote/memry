@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -19,11 +20,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.memrynote.app.app.LaunchSnapshot
 import com.memrynote.app.app.LocalLaunchSnapshot
 import com.memrynote.app.app.ScrollAnchor
+import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.DevicePrefs
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.ErrorStrings
 import com.memrynote.app.core.Log
 import com.memrynote.app.design.MemryTheme
+import com.memrynote.app.features.notes.CoreNotesReader
 import com.memrynote.app.features.notes.NoteRoute
 import com.memrynote.app.features.notes.NotesReading
 import com.memrynote.app.features.notes.NotesWriting
@@ -35,11 +38,14 @@ import com.memrynote.app.features.notes.page.SearchFindRequests
 import com.memrynote.app.features.sync.VaultFilling
 import com.memrynote.app.features.sync.VaultSignals
 import com.memrynote.app.seams.StoragePaths
+import com.memrynote.app.testing.MemorySecureStore
 import com.memrynote.app.testing.ScratchDir
+import com.memrynote.app.testing.ScratchVault
 import com.memrynote.core.AttachmentFetchSummary
 import com.memrynote.core.AttachmentRedriveSummary
 import com.memrynote.core.Block
 import com.memrynote.core.BlockAttachment
+import com.memrynote.core.BlockEdit
 import com.memrynote.core.BlockProp
 import com.memrynote.core.BodyDrainSummary
 import com.memrynote.core.BodyFetchSummary
@@ -57,6 +63,7 @@ import com.memrynote.core.NoteSummary
 import com.memrynote.core.Reachable
 import com.memrynote.core.SyncPassSummary
 import com.memrynote.core.SyncProgress
+import com.memrynote.core.Vault
 import java.io.File
 import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
@@ -449,6 +456,29 @@ class NotePageTest {
         val restored = snapshot.scroll("note.n-slow")
         assertEquals(14, restored?.index)
         assertTrue("expected offset near 40, got $restored", restored != null && abs(restored.offset - 40) <= 4)
+    }
+
+    @Test
+    fun pythonCodeKeepsLiteralXorWhileProseHidesItsAnchor() {
+        Vault.open(ScratchVault.VAULT_ID, scratch.root.path).use { vault ->
+            val code = "return bits ^mask"
+            val writer = vault.notesWriter(MemorySecureStore.withDeviceSigningKey())
+            val id = writer.create("Bit masks", null)
+            assertTrue(writer.editBlock(id, BlockEdit.InsertBlock("codeBlock", null, code, "code")))
+            assertTrue(writer.editBlock(id, BlockEdit.SetProp("code", "language", "python")))
+            assertTrue(writer.editBlock(id, BlockEdit.InsertParagraph("code", "Explanation ^mask", "prose")))
+
+            val s = testScope()
+            val reader = CoreNotesReader(vault, CoreExecutor())
+            val store = NotePageStore(NoteRoute(id), reader = reader, mapping = ::testMapping, scope = s)
+            setPage(store, NotePageActions(id, writer = null, mapping = ::testMapping, scope = s))
+
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithTag("note.block.prose").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("Explanation").assertIsDisplayed()
+            compose.onNodeWithText("return bits", substring = true).assertIsDisplayed().assertTextEquals(code)
+        }
     }
 
     @Test

@@ -19,7 +19,6 @@ import com.memrynote.app.design.Tokens
 import com.memrynote.app.design.readingColumn
 import com.memrynote.app.features.notes.portal.PortalBlock
 import com.memrynote.app.features.notes.portal.PortalFence
-import com.memrynote.app.features.notes.portal.strippedAnchor
 import com.memrynote.core.Block
 import com.memrynote.core.BlockAttachment
 
@@ -232,7 +231,7 @@ fun registerDefaultBlockRenderers(renderers: BlockRenderers) {
                 CodeRow(
                     row = row,
                     language = language,
-                    text = strippedAnchor(row.block.inline).joinToString("") { it.text },
+                    text = row.block.plainText,
                     ctx = ctx
                 )
         }
