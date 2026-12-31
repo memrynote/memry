@@ -46,6 +46,38 @@ async fn leaving_during_key_verification_does_not_cancel_the_reset() {
     assert!(store.get(SecureStoreKey::MasterKey).unwrap().is_none());
 }
 
+#[tokio::test(start_paused = true)]
+async fn back_then_rescan_polls_the_displayed_code_even_if_the_first_scan_returns_last() {
+    let transport = FakeTransport::slow(
+        vec![
+            response(200, r#"{"success":true}"#),
+            response(200, r#"{"success":true}"#),
+            not_yet_approved(),
+        ],
+        100,
+    );
+    let link = link_over(transport.clone(), FakeSecureStore::new());
+    let mut abandoned = std::pin::pin!(link.scan(Desktop::new().qr()));
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(50), &mut abandoned)
+            .await
+            .is_err()
+    );
+    assert_eq!(transport.calls_to("/auth/linking/scan").len(), 1);
+    link.cancel();
+
+    let second = "3f2504e0-4f89-41d3-9a0c-0305e82c3302";
+    let displayed = link
+        .scan(Desktop::new().qr().replace(SESSION, second))
+        .await
+        .unwrap();
+    let late = abandoned.await;
+    assert_eq!(link.poll_once().await, Ok(LinkingPoll::AwaitingApproval));
+    let calls = transport.calls_to("/auth/linking/complete");
+    assert_eq!(body_json(&calls[0])["sessionId"], displayed.session_id);
+    assert!(matches!(late, Err(LinkingError::NotScanned)));
+}
+
 #[tokio::test]
 async fn interrupted_cancellation_leaves_no_linked_key_for_the_next_launch() {
     let transport = FakeTransport::new(vec![response(200, r#"{"success":true}"#)]);

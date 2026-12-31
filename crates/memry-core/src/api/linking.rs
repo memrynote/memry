@@ -86,6 +86,12 @@ pub enum LinkingPoll {
     Linked { vaults: Vec<VaultSummary> },
 }
 
+#[derive(Default)]
+struct ScanState {
+    generation: u64,
+    pending: Option<Pending>,
+}
+
 /// What one pending link holds between `scan` and the poll that completes it.
 struct Pending {
     session_id: String,
@@ -140,7 +146,7 @@ pub struct DeviceLink {
     /// `client_platform` the `HttpClient` already holds.
     device_name: String,
     device_platform: DevicePlatform,
-    pending: Mutex<Option<Pending>>,
+    scans: Mutex<ScanState>,
     /// Whether the shell can use §3.10's provider-auth block: only a desktop can, because the
     /// tokens are bound to its OAuth client. Off unless [`DeviceLink::accept_provider_auth`].
     accepts_provider_auth: AtomicBool,
@@ -212,7 +218,7 @@ impl DeviceLink {
             store: secure_store,
             device_name: truncate_chars(&device_name, DEVICE_NAME_MAX_CHARS),
             device_platform,
-            pending: Mutex::new(None),
+            scans: Mutex::default(),
             accepts_provider_auth: AtomicBool::new(false),
             provider_auth: Mutex::new(None),
         })
@@ -230,8 +236,9 @@ impl DeviceLink {
     /// and `newDeviceConfirm` on the confirm channel under `memrymac` — and
     /// `scanProof` and `newDeviceConfirm` cover **identical** CBOR bytes.
     pub async fn scan(&self, qr_payload: String) -> Result<LinkingScan, LinkingError> {
-        {
-            let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        let generation = {
+            let mut scans = self.scans.lock().unwrap_or_else(|e| e.into_inner());
+            let pending = &mut scans.pending;
             // A session whose window closed can never complete (§3.4), so a
             // new code replaces it. Refusing here stranded a phone whose poll
             // stopped before the window closed: nothing else ever cleared it,
@@ -244,7 +251,9 @@ impl DeviceLink {
             if pending.is_some() {
                 return Err(LinkingError::AlreadyScanned);
             }
-        }
+            scans.generation += 1;
+            scans.generation
+        };
 
         // A block an earlier link left behind is not this link's.
         self.take_provider_auth();
@@ -297,7 +306,11 @@ impl DeviceLink {
             sas_code,
             expires_at: invitation.expires_at_s as i64,
         };
-        *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = Some(Pending {
+        let mut scans = self.scans.lock().unwrap_or_else(|e| e.into_inner());
+        if scans.generation != generation {
+            return Err(LinkingError::NotScanned);
+        }
+        scans.pending = Some(Pending {
             session_id: invitation.session_id,
             expires_at_s: invitation.expires_at_s,
             subkeys,
@@ -333,14 +346,17 @@ impl DeviceLink {
     /// Blocking, and safe to call with nothing pending: a user who backs out of
     /// the screen is not an error.
     pub fn cancel(&self) {
-        *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        let mut scans = self.scans.lock().unwrap_or_else(|e| e.into_inner());
+        scans.generation += 1;
+        scans.pending = None;
     }
 
     /// Whether a scanned session is still pending. Blocking.
     pub fn is_pending(&self) -> bool {
-        self.pending
+        self.scans
             .lock()
             .unwrap_or_else(|e| e.into_inner())
+            .pending
             .is_some()
     }
 }
@@ -351,12 +367,12 @@ impl DeviceLink {
     /// stays as iOS reads it.
     pub async fn poll_transfer(&self) -> Result<Option<Vec<TransferredVault>>, LinkingError> {
         let (session_id, subkeys) = {
-            let mut guard = self.pending.lock().unwrap_or_else(|e| e.into_inner());
-            let pending = guard.as_mut().ok_or(LinkingError::NotScanned)?;
+            let mut guard = self.scans.lock().unwrap_or_else(|e| e.into_inner());
+            let pending = guard.pending.as_mut().ok_or(LinkingError::NotScanned)?;
             if linking::assert_not_expired(pending.expires_at_s, now_epoch_s()).is_err() {
                 // The window is gone and no poll will ever complete. Dropping
                 // the pending session here zeroes all three subkeys.
-                *guard = None;
+                guard.pending = None;
                 return Err(LinkingError::SessionExpired);
             }
             pending.charge_poll(Instant::now())?;
@@ -374,9 +390,10 @@ impl DeviceLink {
                     // a transport failure is worth polling through. Describing
                     // a permanent refusal as transient is what burns the rest
                     // of a 300 s window on a session the server has forgotten.
-                    self.pending
+                    self.scans
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
+                        .pending
                         .take_if(|p| p.session_id == session_id);
                 }
                 return Err(error);
@@ -390,7 +407,8 @@ impl DeviceLink {
         // Everything below fails the link rather than half-completing it, so
         // the session is cleared on the way out either way.
         let result = self.open_approval(&session_id, &link, &subkeys).await;
-        let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        let mut scans = self.scans.lock().unwrap_or_else(|e| e.into_inner());
+        let pending = &mut scans.pending;
         if pending.as_ref().is_none_or(|p| p.session_id != session_id) {
             return Err(LinkingError::NotScanned);
         }

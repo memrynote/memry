@@ -40,9 +40,10 @@ pub(super) async fn confirm_link(
     if let Some(id) = material.pending_reset_id {
         // The user can leave the scanner while key_material is in flight.
         if link
-            .pending
+            .scans
             .lock()
             .unwrap_or_else(|e| e.into_inner())
+            .pending
             .as_ref()
             .is_none_or(|p| p.session_id != session_id)
         {
