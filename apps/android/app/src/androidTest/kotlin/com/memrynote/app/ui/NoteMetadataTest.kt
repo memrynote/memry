@@ -188,6 +188,7 @@ class NoteMetadataTest {
             compose.onNodeWithText(label, useUnmergedTree = true).performScrollTo().performClick()
             compose.waitUntil(5000) { page.metadata.value?.properties?.size == index + 1 }
         }
+        compose.onNodeWithText("Tag").performScrollTo().assertIsDisplayed()
         val saved = runBlocking { page.reader.metadata(page.route.id) }
         assertEquals(labels.dropLast(1) + "project", saved?.properties?.map { it.name })
         assertEquals(12, syncs)

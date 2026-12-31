@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +51,12 @@ internal fun NoteMetadataSection(model: NoteMetadataModel, metadata: NoteMetadat
     val properties = metadata.properties.filterNot { it.name in fields }
     val quiet = metadata.tags.isEmpty() && !tagOpen
     val row = PropertyContext(model, index.notes, projects, kinds)
+    val focus = LocalFocusManager.current
+    fun openPropertySheet() {
+        focus.clearFocus()
+        adding = true
+    }
+
     LaunchedEffect(metadata) {
         if (metadata.properties.any { it.name == NotePropertyKind.PROJECT.wire }) model.loadProjects()
     }
@@ -60,9 +67,11 @@ internal fun NoteMetadataSection(model: NoteMetadataModel, metadata: NoteMetadat
             FlowRow {
                 QuickAction(R.string.notes_metadata_quick_tag, R.string.notes_metadata_tag_add) { tagOpen = true }
                 if (properties.isEmpty()) {
-                    QuickAction(R.string.notes_metadata_quick_property, R.string.notes_metadata_property_add) {
-                        adding = true
-                    }
+                    QuickAction(
+                        R.string.notes_metadata_quick_property,
+                        R.string.notes_metadata_property_add,
+                        ::openPropertySheet
+                    )
                 }
                 if (properties.isEmpty() && metadata.aliases.isEmpty()) {
                     QuickAction(R.string.notes_metadata_quick_name, R.string.notes_metadata_name_add) { alias = "" }
@@ -79,9 +88,11 @@ internal fun NoteMetadataSection(model: NoteMetadataModel, metadata: NoteMetadat
         val showAdd = if (properties.isEmpty()) !quiet else expanded
         if (showAdd) {
             FlowRow {
-                QuickAction(R.string.notes_metadata_property_add, R.string.notes_metadata_property_add) {
-                    adding = true
-                }
+                QuickAction(
+                    R.string.notes_metadata_property_add,
+                    R.string.notes_metadata_property_add,
+                    ::openPropertySheet
+                )
                 QuickAction(R.string.notes_metadata_quick_name, R.string.notes_metadata_name_add) { alias = "" }
             }
         } else if (quiet && properties.isEmpty() && metadata.aliases.isNotEmpty()) {
