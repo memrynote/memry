@@ -116,6 +116,10 @@
     "more-events": "{count, plural, other {อีก # รายการ}}"
   },
   "form": {
+    "unsaved-changes": "การเปลี่ยนแปลงที่ยังไม่ได้บันทึก",
+    "save-before-closing": "บันทึกการเปลี่ยนแปลงกิจกรรมนี้ก่อนปิดไหม",
+    "keep-editing": "แก้ไขต่อ",
+    "discard": "ละทิ้ง",
     "create-calendar-event": "สร้างกิจกรรมปฏิทิน",
     "edit-calendar-event": "แก้ไขกิจกรรมปฏิทิน",
     "quick-create-description": "กรอกชื่อเรื่องและบันทึกเพื่อสร้างกิจกรรมในช่วงเวลาที่เลือก",

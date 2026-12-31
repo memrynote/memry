@@ -116,6 +116,10 @@
     "more-events": "{count, plural, one {# autre événement} other {# autres événements}}"
   },
   "form": {
+    "unsaved-changes": "Modifications non enregistrées",
+    "save-before-closing": "Enregistrer les modifications de cet événement avant de fermer ?",
+    "keep-editing": "Continuer la modification",
+    "discard": "Ignorer",
     "create-calendar-event": "Créer un événement de calendrier",
     "edit-calendar-event": "Modifier un événement de calendrier",
     "quick-create-description": "Saisissez un titre et enregistrez pour créer un événement pour la plage horaire sélectionnée.",

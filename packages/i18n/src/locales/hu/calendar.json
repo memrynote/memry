@@ -116,6 +116,10 @@
     "more-events": "{count, plural, one {# további esemény} other {# további esemény}}"
   },
   "form": {
+    "unsaved-changes": "Nem mentett módosítások",
+    "save-before-closing": "Mented az esemény módosításait bezárás előtt?",
+    "keep-editing": "Szerkesztés folytatása",
+    "discard": "Elvetés",
     "create-calendar-event": "Naptáresemény létrehozása",
     "edit-calendar-event": "Naptáresemény szerkesztése",
     "quick-create-description": "Adja meg a címet, és mentse el az esemény létrehozásához a kiválasztott időtartományban.",

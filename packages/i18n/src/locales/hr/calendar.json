@@ -116,6 +116,10 @@
     "more-events": "{count, plural, one {Još # događaj} few {Još # događaja} other {Još # događaja}}"
   },
   "form": {
+    "unsaved-changes": "Nespremljene promjene",
+    "save-before-closing": "Spremiti promjene ovog događaja prije zatvaranja?",
+    "keep-editing": "Nastavi uređivati",
+    "discard": "Odbaci",
     "create-calendar-event": "Stvori događaj u kalendaru",
     "edit-calendar-event": "Uredi događaj u kalendaru",
     "quick-create-description": "Unesite naslov i spremite za stvaranje događaja u odabranom vremenskom rasponu.",

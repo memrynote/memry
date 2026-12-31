@@ -116,6 +116,10 @@
     "more-events": "{count, plural, one {# händelse till} other {# händelser till}}"
   },
   "form": {
+    "unsaved-changes": "Osparade ändringar",
+    "save-before-closing": "Vill du spara ändringarna i den här händelsen innan du stänger?",
+    "keep-editing": "Fortsätt redigera",
+    "discard": "Förkasta",
     "create-calendar-event": "Skapa kalenderhändelse",
     "edit-calendar-event": "Redigera kalenderhändelse",
     "quick-create-description": "Ange en titel och spara för att skapa en händelse under den valda tidsperioden.",

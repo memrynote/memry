@@ -116,6 +116,10 @@
     "more-events": "{count, plural, one {nog # afspraak} other {nog # afspraken}}"
   },
   "form": {
+    "unsaved-changes": "Niet-opgeslagen wijzigingen",
+    "save-before-closing": "Wil je de wijzigingen in deze afspraak opslaan voordat je sluit?",
+    "keep-editing": "Verder bewerken",
+    "discard": "Negeren",
     "create-calendar-event": "Agenda-afspraak maken",
     "edit-calendar-event": "Agenda-afspraak bewerken",
     "quick-create-description": "Voer een titel in en sla op om een afspraak te maken in het geselecteerde tijdsbereik.",

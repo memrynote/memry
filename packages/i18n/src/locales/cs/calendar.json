@@ -116,6 +116,10 @@
     "more-events": "{count, plural, one {# další událost} few {# další události} other {# dalších událostí}}"
   },
   "form": {
+    "unsaved-changes": "Neuložené změny",
+    "save-before-closing": "Uložit změny této události před zavřením?",
+    "keep-editing": "Pokračovat v úpravách",
+    "discard": "Zahodit",
     "create-calendar-event": "Vytvořit událost kalendáře",
     "edit-calendar-event": "Upravit událost kalendáře",
     "quick-create-description": "Zadejte název a uložením vytvoříte událost ve vybraném časovém rozsahu.",

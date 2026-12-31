@@ -116,6 +116,10 @@
     "more-events": "{count, plural, one {# muu tapahtuma} other {# muuta tapahtumaa}}"
   },
   "form": {
+    "unsaved-changes": "Tallentamattomia muutoksia",
+    "save-before-closing": "Tallennetaanko tapahtuman muutokset ennen sulkemista?",
+    "keep-editing": "Jatka muokkaamista",
+    "discard": "Hylkää",
     "create-calendar-event": "Luo kalenteritapahtuma",
     "edit-calendar-event": "Muokkaa kalenteritapahtumaa",
     "quick-create-description": "Kirjoita otsikko ja tallenna luodaksesi tapahtuman valitulla aikavälillä.",
