@@ -28,21 +28,17 @@ pub fn write(conn: &Connection, json: &str) -> Result<(), StorageError> {
     write_meta(conn, META_ACCOUNT_BINDING, json)
 }
 
-/// Records can exist before they are queued, and the outbox also holds document updates.
-/// Only the untouched Inbox and its automatic create are safe to adopt without asking.
+/// Record queue entries only reference `sync_items`. Document updates carry their own
+/// payload in the outbox. Only an untouched Inbox is automatic.
 pub fn has_local_rows(conn: &Connection) -> Result<bool, StorageError> {
     let tx = nested_tx::begin_read(conn).map_err(failed)?;
     let seed = projects::inbox_is_seed(&tx)?;
     let found = tx
         .query_row(
             "SELECT EXISTS (SELECT 1 FROM tasks) OR EXISTS (SELECT 1 FROM inbox_items)
-                 OR EXISTS (
-                     SELECT 1 FROM (
-                         SELECT item_type, item_id FROM sync_items
-                         UNION ALL
-                         SELECT item_type, item_id FROM outbox
-                     ) WHERE NOT (?1 AND item_type = ?2 AND item_id = ?3)
-                 )",
+                 OR EXISTS (SELECT 1 FROM outbox WHERE payload IS NOT NULL)
+                 OR EXISTS (SELECT 1 FROM sync_items
+                             WHERE NOT (?1 AND item_type = ?2 AND item_id = ?3))",
             params![seed, projects::ITEM_TYPE, projects::INBOX_ID],
             |row| row.get(0),
         )
