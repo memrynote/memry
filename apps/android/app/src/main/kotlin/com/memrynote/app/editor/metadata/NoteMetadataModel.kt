@@ -1,0 +1,265 @@
+package com.memrynote.app.editor.metadata
+
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.memrynote.app.core.LogDetail
+import com.memrynote.app.core.UserFacingError
+import com.memrynote.app.features.notes.page.NotePageStore
+import com.memrynote.core.AppPhase
+import com.memrynote.core.NoteMetadata
+import com.memrynote.core.NoteProperty
+import com.memrynote.core.ProjectItem
+import com.memrynote.core.StorageException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+@Suppress("TooManyFunctions")
+class NoteMetadataModel(
+    private val page: NotePageStore,
+    private val writer: NoteMetadataWriting?,
+    private val onWrite: () -> Unit,
+    phase: StateFlow<AppPhase>? = null
+) : AutoCloseable {
+    private val id = page.route.id
+    private val writes = Mutex()
+    private val _failure = MutableStateFlow<UserFacingError?>(null)
+    val failure = _failure.asStateFlow()
+    private val _kinds = MutableStateFlow<Map<String, NotePropertyKind>>(emptyMap())
+    val kinds = _kinds.asStateFlow()
+    private val _projects = MutableStateFlow<List<ProjectItem>>(emptyList())
+    val projects = _projects.asStateFlow()
+    val canEdit = writer != null
+    private val drafts = mutableMapOf<String, MetadataDraft>()
+    private val propertyKinds = mutableMapOf<String, NotePropertyKind>()
+    val title by lazy { MetadataDraft(page.title) }
+
+    private val lifecycle = phase?.let {
+        page.scope.launch {
+            it.collect { state -> if (state == AppPhase.BACKGROUND) flush(keepFocus = true) }
+        }
+    }
+
+    override fun close() {
+        lifecycle?.cancel()
+        flush(keepFocus = false)
+    }
+
+    private fun flush(keepFocus: Boolean) {
+        commitTitle(keepFocus)
+        drafts.keys.toList().forEach { commitProperty(it, keepFocus) }
+    }
+
+    fun dismissFailure() {
+        _failure.value = null
+    }
+
+    fun propertyDraft(property: NoteProperty, kind: NotePropertyKind): MetadataDraft {
+        propertyKinds[property.name] = kind
+        return drafts.getOrPut(property.name) { MetadataDraft(NotePropertyJson.decode(property.valueJson)) }
+    }
+
+    fun rename(titleText: String) {
+        if (titleText == title.text) return
+        title.focus()
+        title.field.edit { replace(0, length, titleText) }
+        commitTitle()
+    }
+
+    internal var returnLine by mutableStateOf<String?>(null)
+        private set
+
+    fun pressReturn(line: String = title.text) {
+        if (title.field.composition == null && returnLine == null) returnLine = line
+    }
+
+    fun takeKeys(moved: Boolean): String {
+        val line = returnLine ?: return ""
+        val input = title.text
+        val taken = moved && input.startsWith(line)
+        if (taken) title.field.setTextAndPlaceCursorAtEnd(line)
+        commitTitle()
+        return if (taken) input.drop(line.length).removePrefix("\r\n").removePrefix("\n").removePrefix("\r") else ""
+    }
+
+    fun commitTitle(keepFocus: Boolean = false) {
+        returnLine = null
+        val input = title.text
+        if (input.any { it == '\n' || it == '\r' }) {
+            title.field.setTextAndPlaceCursorAtEnd(input.replace(Regex("[\\r\\n]+"), " ").trimEnd())
+        }
+        val attempt = title.take(keepFocus) ?: return
+        submit({ title.landed(attempt, it, page.title) }) {
+            if (attempt == page.title) return@submit false
+            rename(id, attempt)
+            true
+        }
+    }
+
+    fun commitProperty(name: String, keepFocus: Boolean = false) {
+        val draft = drafts[name] ?: return
+        val attempt = draft.take(keepFocus) ?: return
+        val kind = propertyKinds.getValue(name)
+        submit({ ok ->
+            val stored = page.metadata.value?.properties?.find { it.name == name }?.valueJson
+            draft.landed(attempt, ok, stored?.let(NotePropertyJson::decode).orEmpty())
+        }) {
+            if (kind == NotePropertyKind.NUMBER && attempt.isBlank()) {
+                clearProperty(id, name)
+                rememberKind(name, kind)
+            } else {
+                val json = NotePropertyJson.encode(attempt, kind)
+                if (json == null) {
+                    _failure.value = page.mapping().invalidProperty()
+                    return@submit false
+                }
+                setProperty(id, name, json)
+            }
+            true
+        }
+    }
+
+    fun setIcon(icon: String?, color: String?) = submit {
+        setIcon(id, icon, color)
+        true
+    }
+
+    fun setTags(tags: List<String>) = submit {
+        if (current().tags == tags) return@submit false
+        setTags(id, tags)
+        true
+    }
+
+    fun tag(name: String, add: Boolean) = submit {
+        val tags = current().tags
+        val trimmed = name.trim()
+        if (trimmed.isEmpty() || (trimmed in tags) == add) return@submit false
+        setTags(id, if (add) tags + trimmed else tags - trimmed)
+        true
+    }
+
+    fun editName(old: String?, typed: String) = submit {
+        val names = current().aliases
+        val next = NoteNames.replacing(old, typed, names)
+        if (next == names) return@submit false
+        setAliases(id, next)
+        true
+    }
+
+    fun addProperty(typed: String, kind: NotePropertyKind) = submit {
+        val name = kind.newName(typed, current().properties.map { it.name }) ?: return@submit false
+        if (kind.needsDefinition) ensurePropertyDefinition(name, kind.wire)
+        setProperty(id, name, kind.defaultJson())
+        rememberKind(name, kind)
+        true
+    }
+
+    fun renameProperty(name: String, typed: String) {
+        val next = typed.trim()
+        if (next.isEmpty() || next == name) return
+        commitProperty(name)
+        submit {
+            if (current().properties.any { it.name == next }) {
+                _failure.value = page.mapping().propertyNameTaken(next)
+                return@submit false
+            }
+            renameProperty(id, name, next)
+            _kinds.value[name]?.let { _kinds.value = (_kinds.value - name) + (next to it) }
+            drafts.remove(name)?.let { drafts[next] = it }
+            true
+        }
+    }
+
+    fun reorderProperties(order: List<String>) = submit {
+        val names = current().properties.map { it.name }
+        val next = order.filter { it in names } + (names - order.toSet())
+        if (next == names) return@submit false
+        reorderProperties(id, next)
+        true
+    }
+
+    fun clear(name: String, kind: NotePropertyKind) = submit {
+        clearProperty(id, name)
+        rememberKind(name, kind)
+        drafts.remove(name)
+        true
+    }
+
+    fun choose(name: String, value: String) = submit {
+        val json = NotePropertyJson.encode(value, NotePropertyKind.TEXT) ?: return@submit false
+        if (current().properties.any { it.name == name && it.valueJson == json }) return@submit false
+        setProperty(id, name, json)
+        true
+    }
+
+    fun toggleCheck(name: String) = submit {
+        val checked = current().properties.find { it.name == name }?.valueJson == "true"
+        setProperty(id, name, (!checked).toString())
+        true
+    }
+
+    fun changeList(name: String, kind: NotePropertyKind, value: String, add: Boolean? = null) = submit {
+        val raw = current().properties.find { it.name == name }?.valueJson
+        val values = raw?.let(NotePropertyJson::strings).orEmpty()
+        val matches = { item: String -> item.equals(value, ignoreCase = kind == NotePropertyKind.PROJECT) }
+        val present = values.any(matches)
+        if (add == present) return@submit false
+        val next = if (present) values.filterNot(matches) else values + value
+        setProperty(id, name, NotePropertyJson.array(next.distinct()))
+        rememberKind(name, kind)
+        true
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    suspend fun loadProjects() {
+        try {
+            _projects.value = writer?.projects().orEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            fail(error)
+        }
+    }
+
+    private suspend fun current(): NoteMetadata = page.reader.metadata(id) ?: throw StorageException.NotFound("note")
+
+    private fun rememberKind(name: String, kind: NotePropertyKind) {
+        _kinds.value += name to kind
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun submit(completed: (Boolean) -> Unit = {}, write: suspend NoteMetadataWriting.() -> Boolean) {
+        val active = writer ?: return
+        page.scope.launch {
+            writes.withLock {
+                val changed = try {
+                    active.write()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    fail(error)
+                    page.reload()
+                    completed(false)
+                    return@withLock
+                }
+                if (changed) {
+                    onWrite()
+                    page.reload(refreshVault = true)
+                }
+                completed(changed)
+            }
+        }
+    }
+
+    private fun fail(error: Exception) {
+        val mapped = page.mapping().userFacing(error)
+        page.storageLog.error("a metadata write did not land", LogDetail.Code(mapped.code))
+        _failure.value = mapped
+    }
+}

@@ -80,7 +80,7 @@ fun LazyListScope.notePageContent(
         readingItem(key = "__note_meta__", contentType = "note_meta", bottomSpacing = Tokens.Space.small) {
             val customMeta = slots.metadata
             if (customMeta != null) {
-                customMeta(store, metadata)
+                customMeta(store, metadata, onOpenTag)
             } else {
                 NoteMetaView(metadata = metadata, onOpenTag = onOpenTag)
             }

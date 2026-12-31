@@ -11,6 +11,8 @@ import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.Log
 import com.memrynote.app.core.LogDetail
 import com.memrynote.app.core.UserFacingError
+import com.memrynote.app.editor.metadata.CoreNoteMetadataWriter
+import com.memrynote.app.editor.metadata.NoteMetadataWriting
 import com.memrynote.app.features.notes.CoreNotesReader
 import com.memrynote.app.features.notes.CoreNotesWriter
 import com.memrynote.app.features.notes.CoreTagAdmin
@@ -216,6 +218,10 @@ class VaultGraph(
 
     val notesWriter: NotesWriting? by lazy {
         CoreNotesWriter(vault = vault, store = app.secureStore, executor = app.executor)
+    }
+
+    val noteMetadataWriter: NoteMetadataWriting? by lazy {
+        notesWriter?.let { CoreNoteMetadataWriter(vault, app.secureStore, app.executor, notesTelemetry) }
     }
 
     val tagAdmin: TagAdmin? by lazy {

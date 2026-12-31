@@ -15,6 +15,7 @@ import com.memrynote.core.CrdtException
 import com.memrynote.core.CryptoException
 import com.memrynote.core.LinkingException
 import com.memrynote.core.NotificationException
+import com.memrynote.core.PropertyWriteException
 import com.memrynote.core.RecoveryException
 import com.memrynote.core.SecureStoreException
 import com.memrynote.core.StorageException
@@ -166,6 +167,7 @@ class ErrorMapping(internal val strings: ErrorStrings, private val log: Log = Lo
     private fun mappedSeamError(error: Throwable): UserFacingError? = when (error) {
         is SecureStoreException -> userFacing(error)
         is StorageException -> userFacing(error)
+        is PropertyWriteException -> userFacing(error)
         is TransportException -> userFacing(error)
         is CaptureException -> userFacing(error)
         is NotificationException -> userFacing(error)
@@ -484,6 +486,25 @@ class ErrorMapping(internal val strings: ErrorStrings, private val log: Log = Lo
     }
 
     fun userFacing(error: SecureStoreException): UserFacingError = mapSecureStoreError(error)
+
+    fun userFacing(error: PropertyWriteException): UserFacingError = when (error) {
+        is PropertyWriteException.Retyped -> invalidProperty()
+        is PropertyWriteException.Storage -> userFacing(error.source)
+    }
+
+    fun invalidProperty(): UserFacingError = copy(
+        ErrorCode("property.unrepresentable"),
+        strings.get(R.string.notes_metadata_error_unrepresentable_title),
+        strings.get(R.string.notes_metadata_error_unrepresentable_guidance),
+        UserFacingError.Recourse.RETRY
+    )
+
+    fun propertyNameTaken(name: String): UserFacingError = copy(
+        ErrorCode("property.nameTaken"),
+        strings.get(R.string.notes_metadata_error_name_taken_title, name),
+        strings.get(R.string.notes_metadata_error_name_taken_guidance),
+        UserFacingError.Recourse.RETRY
+    )
 
     fun userFacing(error: StorageException): UserFacingError = mapStorageError(error)
 
