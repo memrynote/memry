@@ -29,6 +29,7 @@ use crate::canvas::asset_sync::CanvasHolds;
 use crate::canvas::mirror::{CanvasMirror, CanvasSyncedHook};
 use crate::canvas::service::CanvasService;
 use crate::registry::VaultRegistry;
+use crate::session::at_rest_key::KeyMismatch;
 use crate::session::{OpenVault, SupervisorFactory, lock};
 use crate::shell::power::PowerEvent;
 use crate::sync::attachments::AttachmentSync;
@@ -291,15 +292,23 @@ impl SyncWiring {
         let account = Arc::downgrade(&self.account);
         self.account.at_rest_keys().confirm_with(
             self.runtime.clone(),
-            Arc::new(move |local: String| -> BoxFuture<'static, bool> {
+            Arc::new(move |local: String| -> BoxFuture<'static, KeyMismatch> {
                 let account = account.clone();
                 Box::pin(async move {
-                    match account.upgrade() {
-                        Some(account) => {
-                            account.check_key_against_account(&local).await
-                                == AccountKeyCheck::Match
+                    let Some(account) = account.upgrade() else {
+                        return KeyMismatch::Recover;
+                    };
+                    if account.check_key_against_account(&local).await != AccountKeyCheck::Match {
+                        return KeyMismatch::Recover;
+                    }
+                    // Rebinding deletes sealed records. After a reset there is no cloud copy to pull.
+                    match account.session.mobile_vaults(None).await {
+                        Ok(directory) if !directory.after_reset => KeyMismatch::Rebind,
+                        Ok(_) => KeyMismatch::Preserve,
+                        Err(error) => {
+                            tracing::warn!(%error, "cannot check reset history; preserving local records");
+                            KeyMismatch::Preserve
                         }
-                        None => false,
                     }
                 })
             }),

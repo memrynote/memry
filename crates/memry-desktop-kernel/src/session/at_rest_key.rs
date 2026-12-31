@@ -16,8 +16,8 @@
 //! another key never opens this vault's records. A verifier no one can restore the key of is
 //! rebound first, as Electron's `getOrInitializeLocalVaultKey` does
 //! (`crypto/vault-key-state.ts:136-174`): with no account on this device, or once the account
-//! confirms the key this install read is its own ([`AtRestKeys::confirm_with`]). Otherwise the refusal
-//! stands and the caller asks for recovery.
+//! confirms this key and has not reset its cloud data ([`AtRestKeys::confirm_with`]). After a
+//! reset, the new phrase cannot open the old history, so keep it without asking for recovery.
 
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -68,9 +68,14 @@ impl From<KeyError> for SyncError {
     }
 }
 
-/// Whether the account confirms the master key named by its account key verifier (the argument)
-/// is its own (`checkLocalKeyAgainstAccount() === 'match'`). Any other answer is `false`.
-pub type ConfirmKey = Arc<dyn Fn(String) -> BoxFuture<'static, bool> + Send + Sync>;
+/// What to do when the device key differs from a vault's stored verifier.
+pub enum KeyMismatch {
+    Recover,
+    Rebind,
+    Preserve,
+}
+
+pub type ConfirmKey = Arc<dyn Fn(String) -> BoxFuture<'static, KeyMismatch> + Send + Sync>;
 
 /// Whether the last sign-out was the `integrity` one (`account::teardown::SIGNED_OUT_BY_INTEGRITY`).
 pub type IntegrityMark = Arc<dyn Fn() -> bool + Send + Sync>;
@@ -281,10 +286,18 @@ impl AtRestKeys {
         let candidate = local_vault_key_verifier(key, &vault.id())?;
         let db = vault.db_handle();
         let stored = candidate.clone();
-        if !db.read_blocking(move |conn| agent_records::verifier_differs(conn, &stored))?
-            || self.restorable(master)
-        {
+        if !db.read_blocking(move |conn| agent_records::verifier_differs(conn, &stored))? {
             return Ok(());
+        }
+        match self.key_mismatch(master) {
+            KeyMismatch::Recover => return Ok(()),
+            KeyMismatch::Preserve => {
+                return Err(StorageError::Invalid {
+                    what: "keeping local agent history sealed under its previous key".into(),
+                }
+                .into());
+            }
+            KeyMismatch::Rebind => {}
         }
         let now_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -314,27 +327,26 @@ impl AtRestKeys {
     /// `getOrInitializeLocalVaultKey` read it (`crypto/vault-key-state.ts:85`), so a recovery phrase
     /// saved between the two reads confirms the new key while the stale one rebinds the vault,
     /// deleting the agent records that phrase restores.
-    fn restorable(&self, master: &[u8]) -> bool {
+    fn key_mismatch(&self, master: &[u8]) -> KeyMismatch {
         match self.has_sync_credentials() {
-            Ok(false) => return (self.integrity_signed_out)(),
+            Ok(false) if !(self.integrity_signed_out)() => return KeyMismatch::Rebind,
             Ok(true) => {}
-            Err(_) => return true,
+            Ok(false) | Err(_) => return KeyMismatch::Recover,
         }
         let Some((runtime, confirm)) = crate::session::lock(&self.confirm).clone() else {
-            return true;
+            return KeyMismatch::Recover;
         };
         let Ok(local) = account_key_verifier(master) else {
-            return true;
+            return KeyMismatch::Recover;
         };
         // On a thread of its own: `block_on` panics on a thread that runs async tasks, and an
         // acquire may come from one. The account check reads the keychain and may ask the server.
-        let confirmed = std::thread::scope(|scope| {
+        std::thread::scope(|scope| {
             scope
                 .spawn(|| runtime.block_on(confirm(local)))
                 .join()
-                .unwrap_or(false)
-        });
-        !confirmed
+                .unwrap_or(KeyMismatch::Recover)
+        })
     }
 }
 
