@@ -36,6 +36,9 @@ pub struct AuthOauthErrorEvent {
 #[derive(Debug, Clone, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event)]
 pub struct AuthSessionRefreshedEvent {}
 
+#[derive(Debug, Clone, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event)]
+pub struct AccountResumedEvent {}
+
 /// The device saved its key but could not confirm that cloud deletion stopped.
 #[derive(Debug, Clone, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event)]
 pub struct ResetCancellationUnconfirmedEvent {

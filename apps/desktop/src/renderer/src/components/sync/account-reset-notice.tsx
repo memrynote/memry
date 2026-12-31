@@ -43,21 +43,24 @@ export function AccountResetNotice({
   const { t } = useT('settings')
   const [status, setStatus] = useState<ResetView | null>(null)
   useEffect(() => {
-    let active = true
+    let generation = 0
     async function loadStatus() {
+      const request = ++generation
       try {
         const current = await commands.cloudResetStatus()
-        if (active) setStatus(current.state === 'none' ? null : current)
+        if (request === generation) setStatus(current.state === 'none' ? null : current)
       } catch (error) {
         log.warn('Could not check cloud reset status', error)
       }
     }
     void loadStatus()
     const check = () => void loadStatus()
+    const unsubscribe = subscribeToEvent(events.accountResumedEvent, check)
     window.addEventListener('online', check)
     window.addEventListener('focus', check)
     return () => {
-      active = false
+      generation++
+      unsubscribe()
       window.removeEventListener('online', check)
       window.removeEventListener('focus', check)
     }

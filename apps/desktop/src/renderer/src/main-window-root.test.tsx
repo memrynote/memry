@@ -109,6 +109,40 @@ describe('MainWindowRoot', () => {
     expect(await screen.findByText('setup.cloudReset.canceled')).toBeVisible()
   })
 
+  it('lets a signed-in user cancel during first-run onboarding without opening setup', async () => {
+    act(() => startFirstRunWizard())
+    vi.spyOn(commands, 'cloudResetStatus').mockResolvedValue({
+      state: 'scheduled',
+      requestId: 'first-run',
+      deleteAt: Math.floor(Date.now() / 1000) + 3600
+    })
+    const cancel = vi.spyOn(commands, 'cancelCloudReset').mockResolvedValue({ state: 'none' })
+    render(<MainWindowRoot />)
+    await userEvent.click(await screen.findByRole('button', { name: 'setup.cloudReset.cancel' }))
+    expect(cancel).toHaveBeenCalledWith('first-run')
+    expect(await screen.findByText('setup.cloudReset.canceled')).toBeVisible()
+    expect(screen.queryByTestId('encryption-setup-modal-stub')).not.toBeInTheDocument()
+  })
+
+  it('discovers another device’s reset on native resume without a focus change', async () => {
+    authState.encryptionPromptOpen = false
+    authState.encryptionState = 'not-required'
+    const resume = vi.spyOn(events.accountResumedEvent, 'listen').mockResolvedValue(() => {})
+    vi.spyOn(commands, 'cloudResetStatus')
+      .mockResolvedValueOnce({ state: 'none' })
+      .mockResolvedValue({
+        state: 'scheduled',
+        requestId: 'other-device',
+        deleteAt: Math.floor(Date.now() / 1000) + 3600
+      })
+    render(<MainWindowRoot />)
+    await act(async () => {
+      for (const [receive] of resume.mock.calls)
+        receive({ event: 'account-resumed-event', id: 1, payload: {} })
+    })
+    expect(await screen.findByRole('button', { name: 'setup.cloudReset.cancel' })).toBeVisible()
+  })
+
   it('mounts EncryptionSetupModal inside SyncProvider and suppresses it during first-run onboarding', () => {
     const { rerender } = render(<MainWindowRoot />)
 

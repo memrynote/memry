@@ -71,7 +71,10 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         power.subscribe(),
         Arc::new(PowerBridge {
             reachability: reachability.clone(),
-            on_resume: Arc::new(move || billing::on_focus(&power_app)),
+            on_resume: Arc::new(move || {
+                broadcast(&power_app, crate::events::AccountResumedEvent {});
+                billing::on_focus(&power_app);
+            }),
         }),
     );
     let recovery_app = app.clone();

@@ -34,6 +34,7 @@ macro_rules! account {
             crate::events::AuthOtpDetectedEvent,
             crate::events::AuthSessionExpiredEvent,
             crate::events::AuthSessionRefreshedEvent,
+            crate::events::AccountResumedEvent,
             crate::events::ResetCancellationUnconfirmedEvent,
         ] $($chain)*)
     };

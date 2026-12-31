@@ -1760,6 +1760,7 @@ export const commands = {
 
 /** Events */
 export const events = {
+	accountResumedEvent: makeEvent<AccountResumedEvent, AccountResumedEvent>("account-resumed-event"),
 	agentConversationUpdatedEvent: makeEvent<AgentConversationUpdatedEvent, AgentConversationUpdatedEvent>("agent-conversation-updated-event"),
 	agentConversationsChangedEvent: makeEvent<AgentConversationsChangedEvent, AgentConversationsChangedEvent>("agent-conversations-changed-event"),
 	agentEventEmittedEvent: makeEvent<AgentEventEmittedEvent, AgentEventEmittedEvent>("agent-event-emitted-event"),
@@ -1922,6 +1923,8 @@ export type AccountInfoView = {
 	encryptionState: EncryptionState,
 	plan: string | null,
 };
+
+export type AccountResumedEvent = Record<string, never>;
 
 /**  `CalendarProviderAccountStatus`. */
 export type AccountStatus = {

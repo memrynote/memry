@@ -416,6 +416,7 @@ export const events = {
   bookmarkDeletedEvent: event(),
   bookmarksReorderedEvent: event(),
   vaultListChangedEvent: event(),
+  accountResumedEvent: event(),
   resetCancellationUnconfirmedEvent: event(),
   syncLinkingFinalizedEvent: event(),
   vaultConfigChangedEvent: event(),

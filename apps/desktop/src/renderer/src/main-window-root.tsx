@@ -10,13 +10,19 @@ import { OptionRenameUnfinishedNotice } from './components/option-rename-unfinis
 function EncryptionSetupGate(): React.JSX.Element | null {
   const { state: authState } = useAuth()
   const firstRunActive = useFirstRunWizardActive()
-  if (authState.status !== 'authenticated' || firstRunActive) return null
-  if (authState.encryptionPromptOpen) return <EncryptionSetupModal />
+  if (authState.status !== 'authenticated') return null
   return (
-    <AccountResetNotice
-      key={authState.deviceId}
-      canCreateVault={authState.encryptionState === 'ready'}
-    />
+    <>
+      {!firstRunActive && authState.encryptionPromptOpen && <EncryptionSetupModal />}
+      <AccountResetNotice
+        key={authState.deviceId}
+        canCreateVault={
+          !firstRunActive &&
+          !authState.encryptionPromptOpen &&
+          authState.encryptionState === 'ready'
+        }
+      />
+    </>
   )
 }
 
