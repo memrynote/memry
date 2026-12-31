@@ -32,6 +32,8 @@ use crate::{Server, VAULT_ID, Wire};
 
 #[path = "enrolled/ownership.rs"]
 mod ownership;
+#[path = "enrolled/publication.rs"]
+mod publication;
 #[path = "enrolled/queue.rs"]
 pub(super) mod queue;
 #[path = "enrolled/restore.rs"]

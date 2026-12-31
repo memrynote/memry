@@ -1,7 +1,7 @@
 use super::*;
 use memry_core::storage::OpenOptions;
 
-fn restart(root: &Path) -> Server {
+pub(super) fn restart(root: &Path) -> Server {
     let file = root.join("data/instance.json");
     let mut state: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
     state["identity"]["generation"] = Value::String(uuid::Uuid::new_v4().to_string());
@@ -9,7 +9,7 @@ fn restart(root: &Path) -> Server {
     Server::launch_with(SCRIPT, &[root.to_str().unwrap(), "0"])
 }
 
-fn copy_volume(from: &Path, to: &Path) {
+pub(super) fn copy_volume(from: &Path, to: &Path) {
     fs::create_dir(to).unwrap();
     fs::set_permissions(to, fs::metadata(from).unwrap().permissions()).unwrap();
     for entry in fs::read_dir(from).unwrap() {
