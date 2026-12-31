@@ -92,7 +92,7 @@ internal class BackgroundVault(
         return if (confirmed) Target(summary, session, if (permission.allowsSync) app.fillerMint() else null) else null
     }
 
-    private fun gateAllowsSync(): Boolean = when (app.authStartup.phase.value) {
+    private fun gateAllowsSync(): Boolean = !confirmation.requiresLiveCheck && when (app.authStartup.phase.value) {
         AuthPhase.Starting -> true
         is AuthPhase.Ready -> app.authStartup.unlock.value?.gate?.allowsSync == true
         is AuthPhase.Unavailable -> false

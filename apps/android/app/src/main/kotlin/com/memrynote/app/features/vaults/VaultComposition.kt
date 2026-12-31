@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 interface VaultStoreFactory {
     suspend fun accountSelection(state: AuthState): VaultSelectionStore?
 
-    fun signedInLocalSelection(state: AuthState): VaultSelectionStore?
+    fun signedInLocalSelection(state: AuthState, preferCachedVault: Boolean): VaultSelectionStore?
 
     fun localSelection(): VaultSelectionStore
 }
@@ -34,11 +34,12 @@ class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: 
         }
     }
 
-    override fun signedInLocalSelection(state: AuthState): VaultSelectionStore? {
+    override fun signedInLocalSelection(state: AuthState, preferCachedVault: Boolean): VaultSelectionStore? {
         val session = app.authStartup.session
         return if (state is AuthState.Registered && session != null) {
             VaultSelectionStore(
                 registry = EnsuringLocalVaultRegistry(store = app.localVaultStore),
+                preferCachedVault = preferCachedVault,
                 opener = opener,
                 openVaultHost = app,
                 snapshot = app.launchSnapshot,

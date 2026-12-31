@@ -21,6 +21,7 @@ import com.memrynote.app.features.sync.VaultFilling
 import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
 import com.memrynote.app.features.unlock.EncryptionGateCoordinator
 import com.memrynote.app.features.unlock.FakeQrScanner
+import com.memrynote.app.features.unlock.FakeRecoveryCrypto
 import com.memrynote.app.features.unlock.UnlockFlow
 import com.memrynote.app.seams.StoragePaths
 import com.memrynote.app.testing.MainDispatcherRule
@@ -227,6 +228,7 @@ class AppFlowTest {
         var syncedCreated = 0
         var signedInLocalCreated = 0
         var registryRechecks = 0
+        val keys = MemorySecureStore()
 
         override suspend fun accountSelection(state: AuthState): VaultSelectionStore {
             syncedCreated += 1
@@ -256,12 +258,14 @@ class AppFlowTest {
             )
         }
 
-        override fun signedInLocalSelection(state: AuthState): VaultSelectionStore {
+        override fun signedInLocalSelection(state: AuthState, preferCachedVault: Boolean): VaultSelectionStore {
             signedInLocalCreated += 1
-            return localSelection()
+            return localSelection(StubSession(state), preferCachedVault)
         }
 
-        override fun localSelection(): VaultSelectionStore = VaultSelectionStore(
+        override fun localSelection() = localSelection(null, false)
+
+        private fun localSelection(session: StubSession?, preferCachedVault: Boolean) = VaultSelectionStore(
             registry = EnsuringLocalVaultRegistry(fx.local),
             opener = object : VaultOpening {
                 override suspend fun open(vaultId: String): OpenedVault =
@@ -272,7 +276,19 @@ class AppFlowTest {
             telemetry = fx.telemetry,
             mapping = fx.mapping,
             local = fx.local,
-            account = VaultAccountSupport(syncablePredicate = { false }),
+            preferCachedVault = preferCachedVault,
+            account = VaultAccountSupport(
+                session = session,
+                executor = fx.executor,
+                syncablePredicate = { false },
+                lookupAccountVault = {
+                    fx.snapshot.accountVault(
+                        keys,
+                        deriveVerifier = { key, id -> "${key.first()}-$id" },
+                        verifierMatches = { a, b -> a == b }
+                    )
+                }
+            ),
             parentScope = scope.backgroundScope,
             ioDispatcher = fx.dispatcher,
             syncLog = testLog,
@@ -475,6 +491,52 @@ class AppFlowTest {
             assertNull(syncedStore.registryNotice.value)
             assertEquals(2, factory.registryRechecks)
         }
+
+    @Test
+    fun confirmedVaultSurvivesKeyCheckTimeoutAfterSuccessfulBilling() = runTest(mainDispatcherRule.dispatcher) {
+        val fx = buildFixtures(initialAuth = AuthState.Registered)
+        val key = ByteArray(32) { 7 }
+        val crypto = FakeRecoveryCrypto()
+        val billing = paidUnconfiguredBilling().copy(encryptionKeyState = EncryptionKeyState.CONFIGURED)
+        val confirmed = AccountKeyConfirmationStore(fx.prefs, crypto)
+        confirmed.markConfirmed(crypto.verifier(key), billing.email)
+        fx.snapshot.vaultOpened(VaultSummary("known", "Work"), verifier = "7-known")
+        val factory = CountingFactory(fx, this)
+        factory.keys.set(SecureStoreKey.MASTER_KEY, key)
+        val flow = makeAppFlow(fx, factory)
+        flow.start()
+        val childScope = CoroutineScope(SupervisorJob(backgroundScope.coroutineContext[Job]) + fx.dispatcher)
+        val gate = EncryptionGateCoordinator(
+            fetchBilling = { billing },
+            fetchKeyMaterial = { throw ApiException.Transport(TransportException.Offline()) },
+            secureStore = factory.keys,
+            keyConfirmation = confirmed,
+            executor = fx.executor,
+            mapping = fx.mapping,
+            crypto = crypto,
+            scope = childScope,
+            ioDispatcher = fx.dispatcher,
+            authLog = testLog
+        )
+        gate.checkInitial()
+        val unlock = UnlockFlow(gate, { error("no setup") }, { error("no unlock") }, { null }, childScope)
+        fx.unlockFlow.value = unlock
+        unlock.start()
+        advanceUntilIdle()
+        val picker = requireNotNull(flow.accountVaults.value)
+        picker.load()
+        assertEquals("known", (picker.phase.value as VaultSelectionPhase.Opened).vault.id)
+        assertEquals("known", fx.snapshot.lastVault)
+        assertFalse(picker.syncable("known"))
+        assertEquals(0, factory.syncedCreated)
+        assertTrue(AccountKeyConfirmationStore(fx.prefs, crypto).requiresLiveCheck)
+        gate.applyBilling(billing.copy(email = "other@example.com"))
+        advanceUntilIdle()
+        val other = requireNotNull(flow.accountVaults.value)
+        other.load()
+        assertFalse(fx.snapshot.lastVault == "known")
+        assertFalse(other.syncable("known"))
+    }
 
     @Test
     fun expiryDuringColdStartBillingReturnsToSignInWithoutACachedVault() = runTest(mainDispatcherRule.dispatcher) {

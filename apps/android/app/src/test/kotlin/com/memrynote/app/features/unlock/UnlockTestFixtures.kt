@@ -56,6 +56,7 @@ internal class FakeKeyConfirmationStorage : KeyConfirmationStorage {
     override var isConfirmed: Boolean = false
     override var confirmedVerifier: String? = null
     override var confirmedAccountEmail: String? = null
+    override var requiresLiveCheck = false
 }
 
 internal class FakeRecoveryCrypto(

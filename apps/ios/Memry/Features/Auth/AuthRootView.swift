@@ -70,6 +70,9 @@ struct AuthRootView: View {
                 .onChange(of: gate?.presentation) { _, _ in
                     syncPresentation(for: model.state)
                 }
+                .onChange(of: gate?.state == .offlineConfirmed) { _, _ in
+                    syncPresentation(for: model.state)
+                }
                 .task(id: model.state == .registered) {
                     guard model.state == .registered else { return }
                     ensureGate(for: model.state)
@@ -284,10 +287,12 @@ struct AuthRootView: View {
             setup = nil
             unlock = nil
             link = nil
-            if vaults == nil || vaultsAllowSync != allowsSync {
+            let cached = gate.state == .offlineConfirmed
+            if vaults?.preferCachedVault != cached || vaultsAllowSync != allowsSync {
                 vaults = allowsSync
                     ? startup.vaultModel(for: state)
                     : startup.signedInLocalVaultModel(for: state)
+                vaults?.preferCachedVault = cached
                 vaultsAllowSync = allowsSync
             }
         }

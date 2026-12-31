@@ -155,6 +155,7 @@ class AuthGateTest {
             override var isConfirmed = false
             override var confirmedVerifier: String? = null
             override var confirmedAccountEmail: String? = null
+            override var requiresLiveCheck = false
         }
         val gate = EncryptionGateCoordinator(
             fetchBilling = {

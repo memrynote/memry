@@ -444,6 +444,68 @@ struct EncryptionGateCoordinatorTests {
         #expect(coordinator.allowsSync == false)
     }
 
+    @Test("a verifier outage after billing keeps the confirmed vault available without sync")
+    func verifiedVaultSurvivesLookupFailure() async throws {
+        let phone = OpenerFixture()
+        defer {
+            phone.defaults.removePersistentDomain(forName: phone.suite)
+            do { try FileManager.default.removeItem(at: phone.root) }
+            catch { Issue.record("Could not remove the test vault: \(error)") }
+        }
+        let opened = try await phone.shared.open(phone.id, named: "Work", mint: nil)
+        phone.shared.release(opened.lease)
+        phone.recordVerifiedLastVault()
+        let store = testKeychain(phone.items)
+        let key = try #require(try store.get(key: .masterKey))
+        let billing = makeBilling(plan: "pro", status: "active", encryptionKeyState: .configured)
+        let verifier = try accountKeyVerifier(masterKey: key)
+        let material = KeyMaterial(kdfSalt: "salt", keyVerifier: verifier, encryptionKeyState: .configured)
+        let probe = ScriptedKeyMaterial(.success(material))
+        let previous = makeCoordinator(
+            billing: ScriptedBilling(.success(billing)), keyMaterial: probe,
+            keys: KeyBox(key), confirmation: phone.keyConfirmation
+        )
+        await previous.checkInitial()
+        try #require(previous.allowsSync)
+        probe.set(.failure(ApiError.Transport(source: .Offline)))
+        let coordinator = makeCoordinator(
+            billing: ScriptedBilling(.success(billing)), keyMaterial: probe,
+            keys: KeyBox(key), confirmation: phone.keyConfirmation
+        )
+        await coordinator.checkInitial()
+        try #require(!coordinator.allowsSync)
+        let selection = VaultSelectionViewModel(
+            registry: EnsuringLocalVaultRegistry(store: phone.local),
+            opener: phone.shared, secureStore: store, session: FakeAuthSession(from: .registered),
+            snapshot: phone.snapshot, syncable: { _ in false }, local: phone.local
+        )
+        defer { selection.dropVault() }
+        selection.preferCachedVault = coordinator.state == .offlineConfirmed
+        await selection.load()
+        guard case let .opened(vault) = selection.phase else {
+            Issue.record("The downloaded vault should open offline")
+            return
+        }
+        #expect(vault.id == phone.id)
+        #expect(selection.filler == nil)
+        #expect(LaunchSnapshot(defaults: phone.defaults).accountVault(store: store)?.id == phone.id)
+        let restart = makeCoordinator(
+            billing: ScriptedBilling(.failure(ApiError.Transport(source: .Offline))),
+            keys: KeyBox(key), confirmation: AccountKeyConfirmationStore(defaults: phone.defaults)
+        )
+        await restart.checkInitial()
+        #expect(restart.state == .offlineConfirmed)
+        #expect(!restart.allowsSync)
+        var other = billing
+        other.email = "other@example.com"
+        await coordinator.applyBilling(other)
+        #expect(coordinator.state == .notRequired)
+        probe.set(.success(material))
+        await coordinator.applyBilling(billing)
+        #expect(coordinator.allowsSync)
+        #expect(!phone.keyConfirmation.requiresLiveCheck)
+    }
+
     @Test("C2: billing.encryptionKeyState == .unconfigured clears any persisted confirmation marker")
     func unconfiguredBillingClearsConfirmationMarker() async throws {
         let key = Data(repeating: 0x55, count: 32)

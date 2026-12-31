@@ -10,6 +10,7 @@ import com.memrynote.app.core.telemetry.TelemetrySurface
 import com.memrynote.app.features.sync.SyncTelemetry
 import com.memrynote.app.features.sync.VaultFillerMinting
 import com.memrynote.core.AuthSessionInterface
+import com.memrynote.core.AuthState
 import com.memrynote.core.SecureStore
 import com.memrynote.core.VaultSummary
 
@@ -68,7 +69,12 @@ data class VaultAccountSupport(
     val lookupAccountVault: (suspend () -> VaultSummary?)? = null,
     val fillerMint: VaultFillerMinting? = null,
     val syncTelemetry: SyncTelemetry? = null
-)
+) {
+    suspend fun currentAuthState(): AuthState? {
+        val current = session ?: return null
+        return if (executor == null) current.state() else executor.run { current.state() }
+    }
+}
 
 internal object VaultRegistryFaults {
     val OFFLINE_CODE: ErrorCode = ErrorCode("transport.offline")

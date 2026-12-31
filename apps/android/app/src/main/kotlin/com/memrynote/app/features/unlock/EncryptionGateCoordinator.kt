@@ -4,6 +4,7 @@ import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.Log
 import com.memrynote.app.core.LogDetail
+import com.memrynote.app.features.vaults.VaultRegistryFaults
 import com.memrynote.core.BillingStatus
 import com.memrynote.core.EncryptionKeyState
 import com.memrynote.core.KeyMaterial
@@ -91,18 +92,14 @@ class EncryptionGateCoordinator(
             val masterKey = readMasterKey()
             val resolved =
                 try {
-                    val confirmed =
-                        if (masterKey != null) {
-                            executor.run { keyConfirmation.isConfirmed(masterKey) }
-                        } else {
-                            false
-                        }
-                    EncryptionGateState.resolve(
-                        billing = null,
-                        hasMasterKey = masterKey != null,
-                        isMasterKeyConfirmed = confirmed,
-                        now = clock()
-                    )
+                    when {
+                        masterKey == null || !executor.run { keyConfirmation.isConfirmed(masterKey) } ->
+                            EncryptionGateState.NotRequired
+
+                        keyConfirmation.requiresLiveCheck -> EncryptionGateState.OfflineConfirmed
+
+                        else -> EncryptionGateState.Ready
+                    }
                 } finally {
                     masterKey?.fill(0)
                 }
@@ -323,7 +320,13 @@ class EncryptionGateCoordinator(
     } catch (t: Throwable) {
         val mapped = mapping.userFacing(t)
         authLog.error("could not verify local master key against server", LogDetail.Code(mapped.code))
-        EncryptionGateState.NotRequired
+        if (mapped.code in VaultRegistryFaults.LOCAL_FIRST_CODES &&
+            executor.run { keyConfirmation.matchesConfirmedAccount(masterKey, billing.email) }
+        ) {
+            EncryptionGateState.OfflineConfirmed
+        } else {
+            EncryptionGateState.NotRequired
+        }
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -360,7 +363,8 @@ class EncryptionGateCoordinator(
         if (previous is EncryptionGateState.NotRequired && resolved.isPending) {
             _setupDismissedForSession.value = false
         }
-        if (resolved is EncryptionGateState.Ready || resolved is EncryptionGateState.NotRequired) {
+        if (resolved is EncryptionGateState.OfflineConfirmed) keyConfirmation.requiresLiveCheck = true
+        if (!resolved.isPending) {
             _setupDismissedForSession.value = false
             _userRequestedGate.value = false
         }

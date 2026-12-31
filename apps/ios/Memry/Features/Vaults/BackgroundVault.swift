@@ -81,7 +81,8 @@ struct BackgroundVaultOpen {
             target = verified
         }
         let eligible = !unattached && !local.isOfflineCopy(target.id)
-        let allowsSync = eligible && masterKey.map { keyConfirmation.isConfirmed(for: $0) } == true
+        let allowsSync = eligible && !keyConfirmation.requiresLiveCheck
+            && masterKey.map { keyConfirmation.isConfirmed(for: $0) } == true
         if eligible, !allowsSync {
             Log.auth.notice("local master key is unconfirmed; background vault opened without sync")
         }

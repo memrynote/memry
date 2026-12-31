@@ -6,8 +6,7 @@ import MemryCore
 // recovery phrase unlock, device linking, or a live `GET /auth/key-verifier`
 // check).
 //
-// Stored in `UserDefaults`, not Keychain: it holds at most the non-secret
-// base64 account key verifier and a boolean flag. Cleared on sign-out,
+// Device-local confirmation metadata, never the key itself. Cleared on sign-out,
 // revocation, key mismatch, HTTP 409 setup conflict, and whenever
 // `billing.encryptionKeyState == .unconfigured`.
 struct AccountKeyConfirmationStore: @unchecked Sendable {
@@ -44,7 +43,19 @@ struct AccountKeyConfirmationStore: @unchecked Sendable {
         return accountKeyVerifierMatches(local: local, server: stored)
     }
 
-    func markConfirmed(keyVerifier: String? = nil) {
+    var accountEmail: String? {
+        get { defaults.string(forKey: Key.email) }
+        nonmutating set { defaults.set(newValue, forKey: Key.email) }
+    }
+
+    var requiresLiveCheck: Bool {
+        get { defaults.bool(forKey: Key.requiresLiveCheck) }
+        nonmutating set { defaults.set(newValue, forKey: Key.requiresLiveCheck) }
+    }
+
+    func markConfirmed(keyVerifier: String? = nil, accountEmail: String? = nil) {
+        self.accountEmail = accountEmail
+        requiresLiveCheck = false
         // Write verifier before the boolean flag so an observer reading `true`
         // sees the matching verifier.
         if let keyVerifier {
@@ -58,9 +69,13 @@ struct AccountKeyConfirmationStore: @unchecked Sendable {
     func clear() {
         defaults.removeObject(forKey: Key.confirmed)
         defaults.removeObject(forKey: Key.verifier)
+        defaults.removeObject(forKey: Key.email)
+        defaults.removeObject(forKey: Key.requiresLiveCheck)
     }
 
     private enum Key {
+        static let email = "encryptionKey.accountEmail"
+        static let requiresLiveCheck = "encryptionKey.requiresLiveCheck"
         static let confirmed = "encryptionKey.confirmed"
         static let verifier = "encryptionKey.verifier"
     }

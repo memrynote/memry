@@ -8,6 +8,7 @@ import com.memrynote.app.core.telemetry.TelemetrySurface
 import com.memrynote.app.features.auth.AuthPhase
 import com.memrynote.app.features.auth.SignInAction
 import com.memrynote.app.features.auth.SignInStore
+import com.memrynote.app.features.unlock.EncryptionGateState
 import com.memrynote.app.features.unlock.UnlockFlow
 import com.memrynote.app.features.unlock.UnlockPhase
 import com.memrynote.app.features.vaults.AppVaultStoreFactory
@@ -99,7 +100,7 @@ class AppFlow internal constructor(
     private val _localVaults = MutableStateFlow<VaultSelectionStore?>(null)
     val localVaults: StateFlow<VaultSelectionStore?> = _localVaults.asStateFlow()
 
-    private var accountVaultsAllowSync: Boolean? = null
+    private var accountVaultsGate: EncryptionGateState? = null
     private var started = false
     private var signInWatchJob: Job? = null
     private var unlockPhaseWatchJob: Job? = null
@@ -303,7 +304,7 @@ class AppFlow internal constructor(
     }
 
     private suspend fun handleSessionExpired() {
-        accountVaultsAllowSync = null
+        accountVaultsGate = null
         val existing = _accountVaults.value
         if (existing != null) {
             existing.pauseSync()
@@ -337,12 +338,15 @@ class AppFlow internal constructor(
     }
 
     private suspend fun switchAccountVaults(phase: UnlockPhase.Vaults, preferred: String?) {
-        if (_accountVaults.value != null && accountVaultsAllowSync == phase.allowsSync) return
+        if (_accountVaults.value != null && accountVaultsGate == phase.gateState) return
         val created =
             if (phase.allowsSync) {
                 vaultFactory.accountSelection(AuthState.Registered)
             } else {
-                vaultFactory.signedInLocalSelection(AuthState.Registered)
+                vaultFactory.signedInLocalSelection(
+                    AuthState.Registered,
+                    preferCachedVault = phase.gateState is EncryptionGateState.OfflineConfirmed
+                )
             }
         if (preferred != null) created?.load(preferred)
         if (latestRootState !is AuthState.Registered || latestUnlockPhase != phase) {
@@ -350,7 +354,7 @@ class AppFlow internal constructor(
         } else {
             val previous = _accountVaults.value
             _accountVaults.value = created
-            accountVaultsAllowSync = if (created != null) phase.allowsSync else null
+            accountVaultsGate = if (created != null) phase.gateState else null
             previous?.close()
         }
     }
@@ -358,7 +362,7 @@ class AppFlow internal constructor(
     private fun clearAccountVaults() {
         val previous = _accountVaults.value
         _accountVaults.value = null
-        accountVaultsAllowSync = null
+        accountVaultsGate = null
         previous?.close()
         if (_localVaults.value == null) {
             openVaultHost.closeVaultGraph()

@@ -37,6 +37,7 @@ class VaultSelectionStore(
     private val mapping: ErrorMapping,
     val local: LocalVaultStore,
     private val account: VaultAccountSupport = VaultAccountSupport(),
+    val preferCachedVault: Boolean = false,
     parentScope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val syncLog: Log = Log.sync,
@@ -111,10 +112,10 @@ class VaultSelectionStore(
             if (_phase.value !is VaultSelectionPhase.Loading) dropVault()
             _phase.value = VaultSelectionPhase.Loading
             if (currentAuthState() is AuthState.SessionExpired) {
-                if (!reopenAfterExpiry()) {
+                if (!reopenLocalCopy()) {
                     _phase.value = VaultSelectionPhase.Unreadable(mapping.userFacing(AuthException.SessionExpired()))
                 }
-            } else {
+            } else if (!preferCachedVault || !reopenLocalCopy()) {
                 loadFromRegistry(preferredId)
             }
         } finally {
@@ -175,7 +176,11 @@ class VaultSelectionStore(
                     hasOpenFiller = filler != null
                     _phase.value = VaultSelectionPhase.Opened(summary)
                     _localPrompt.value =
-                        if (state is AuthState.SessionExpired) null else LocalVaultPrompt.of(summary, local)
+                        if (preferCachedVault || state is AuthState.SessionExpired) {
+                            null
+                        } else {
+                            LocalVaultPrompt.of(summary, local)
+                        }
                     _canAskAboutLocalVault.value = computeCanAskAboutLocalVault()
                     storageLog.notice("a vault was opened")
                     telemetry.trackVaultOpened(source)
@@ -246,7 +251,7 @@ class VaultSelectionStore(
 
     internal suspend fun readRegistrySerialized(): List<VaultSummary> = registryMutex.withLock { registry.vaults() }
 
-    internal suspend fun readCurrentAuthState(): AuthState? = currentAuthState()
+    internal suspend fun currentAuthState(): AuthState? = account.currentAuthState()
 
     internal suspend fun applyRecheckSuccess(opened: VaultSummary, summaries: List<VaultSummary>) {
         snapshot.prune(keeping = summaries.mapTo(HashSet(summaries.size)) { it.id })
@@ -331,7 +336,7 @@ class VaultSelectionStore(
     private suspend fun handleLoadFailure(error: Throwable) {
         val mapped = mapping.userFacing(error)
         syncLog.error("the vault registry could not be read", LogDetail.Code(mapped.code))
-        if (currentAuthState() is AuthState.SessionExpired && reopenAfterExpiry()) return
+        if (currentAuthState() is AuthState.SessionExpired && reopenLocalCopy()) return
         val cached = cachedVault()
         if (mapped.code in VaultRegistryFaults.LOCAL_FIRST_CODES && cached != null) {
             open(registry.named(cached), source = VaultOpenSource.AUTO)
@@ -366,7 +371,7 @@ class VaultSelectionStore(
         }
     }
 
-    private suspend fun reopenAfterExpiry(): Boolean {
+    private suspend fun reopenLocalCopy(): Boolean {
         val last = cachedVault()
         val hasLocalCopy = last != null && withContext(ioDispatcher) { opener.hasLocalData(last.id) }
         return if (last != null && hasLocalCopy) {
@@ -380,16 +385,6 @@ class VaultSelectionStore(
             } else {
                 false
             }
-        }
-    }
-
-    private suspend fun currentAuthState(): AuthState? {
-        val currentSession = account.session
-        val currentExecutor = account.executor
-        return when {
-            currentSession == null -> null
-            currentExecutor == null -> currentSession.state()
-            else -> currentExecutor.run { currentSession.state() }
         }
     }
 

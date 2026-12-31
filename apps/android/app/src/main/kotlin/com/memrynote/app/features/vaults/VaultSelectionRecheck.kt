@@ -29,7 +29,7 @@ internal suspend fun VaultSelectionStore.runRegistryRecheck() {
     val openedPhase = phase.value as? VaultSelectionPhase.Opened
     val eligible =
         openedPhase != null &&
-            readCurrentAuthState() !is AuthState.SessionExpired &&
+            currentAuthState() !is AuthState.SessionExpired &&
             !isRecheckingRegistry.value &&
             registryNotice.value != null
     if (!eligible) return

@@ -4,6 +4,7 @@ import com.memrynote.app.core.DevicePrefs
 
 interface KeyConfirmationStorage {
     var isConfirmed: Boolean
+    var requiresLiveCheck: Boolean
     var confirmedVerifier: String?
     var confirmedAccountEmail: String?
 }
@@ -13,6 +14,12 @@ class DevicePrefsKeyConfirmationStorage(private val prefs: DevicePrefs) : KeyCon
         get() = prefs.get(DevicePrefs.Keys.encryptionKeyConfirmed) == true
         set(value) {
             prefs.set(DevicePrefs.Keys.encryptionKeyConfirmed, if (value) true else null)
+        }
+
+    override var requiresLiveCheck: Boolean
+        get() = prefs.get(DevicePrefs.Keys.encryptionKeyRequiresLiveCheck) == true
+        set(value) {
+            prefs.set(DevicePrefs.Keys.encryptionKeyRequiresLiveCheck, if (value) true else null)
         }
 
     override var confirmedVerifier: String?
@@ -52,13 +59,19 @@ class AccountKeyConfirmationStore(
     val isConfirmed: Boolean
         get() = storage.isConfirmed
 
+    var requiresLiveCheck: Boolean by storage::requiresLiveCheck
+
     val confirmedVerifier: String?
         get() = storage.confirmedVerifier
 
     val confirmedAccountEmail: String?
         get() = storage.confirmedAccountEmail
 
-    @Suppress("TooGenericExceptionCaught")
+    fun matchesConfirmedAccount(masterKey: ByteArray, accountEmail: String?): Boolean {
+        if (accountEmail.isNullOrEmpty() || confirmedAccountEmail == null || confirmedVerifier == null) return false
+        return isConfirmed(masterKey, accountEmail)
+    }
+
     fun isConfirmed(masterKey: ByteArray, accountEmail: String? = null): Boolean {
         val storedEmail = confirmedAccountEmail
         val emailMatches =
@@ -88,10 +101,12 @@ class AccountKeyConfirmationStore(
             storage.confirmedAccountEmail = accountEmail
         }
         storage.isConfirmed = true
+        requiresLiveCheck = false
     }
 
     fun clear() {
         storage.isConfirmed = false
+        requiresLiveCheck = false
         storage.confirmedVerifier = null
         storage.confirmedAccountEmail = null
     }
