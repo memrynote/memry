@@ -1,3 +1,4 @@
+use super::DeviceLink;
 use crate::api::auth::{AuthSession, AuthState, CloudResetStatus};
 use crate::api::errors::{ApiError, AuthError};
 use crate::crypto::keys;
@@ -5,7 +6,12 @@ use crate::protocol::linking::LinkingError;
 
 // A restart trusts a matching key in the secure store. Until reset cancellation
 // succeeds the linked key must live only in the approval future.
-pub(super) async fn confirm_link(session: &AuthSession, key: &[u8]) -> Result<(), LinkingError> {
+pub(super) async fn confirm_link(
+    link: &DeviceLink,
+    session_id: &str,
+    session: &AuthSession,
+    key: &[u8],
+) -> Result<(), LinkingError> {
     let owner = session
         .account_user_id()
         .ok_or(LinkingError::SessionExpired)?;
@@ -32,6 +38,16 @@ pub(super) async fn confirm_link(session: &AuthSession, key: &[u8]) -> Result<()
         .into());
     }
     if let Some(id) = material.pending_reset_id {
+        // The user can leave the scanner while key_material is in flight.
+        if link
+            .pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .is_none_or(|p| p.session_id != session_id)
+        {
+            return Err(LinkingError::NotScanned);
+        }
         let status = session
             .cancel_cloud_reset(id)
             .await

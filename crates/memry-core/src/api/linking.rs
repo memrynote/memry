@@ -374,7 +374,10 @@ impl DeviceLink {
                     // a transport failure is worth polling through. Describing
                     // a permanent refusal as transient is what burns the rest
                     // of a 300 s window on a session the server has forgotten.
-                    *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                    self.pending
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .take_if(|p| p.session_id == session_id);
                 }
                 return Err(error);
             }
@@ -472,7 +475,7 @@ impl DeviceLink {
             DevicePlatform::Ios | DevicePlatform::Android
         ) && let Some(session) = &self.session
         {
-            confirm_link(session, &master_key).await?;
+            confirm_link(self, session_id, session, &master_key).await?;
         }
         Ok((master_key, vaults))
     }

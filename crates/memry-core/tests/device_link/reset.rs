@@ -24,6 +24,28 @@ async fn approved_phone(
     link
 }
 
+#[tokio::test(start_paused = true)]
+async fn leaving_during_key_verification_does_not_cancel_the_reset() {
+    let transport = FakeTransport::slow(vec![response(200, r#"{"success":true}"#)], 100);
+    let store = FakeSecureStore::new();
+    let link = approved_phone(&transport, &store, &MASTER_KEY).await;
+    transport.push(response(200, r#"{"state":"none"}"#));
+
+    let mut poll = std::pin::pin!(link.poll_once());
+    // The approval has arrived but the verifier response is still in flight.
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(150), &mut poll)
+            .await
+            .is_err()
+    );
+    assert_eq!(transport.calls_to("/auth/key-verifier").len(), 1);
+    link.cancel();
+
+    assert_eq!(poll.await, Err(LinkingError::NotScanned));
+    assert!(transport.calls_to("/auth/reset/cancel").is_empty());
+    assert!(store.get(SecureStoreKey::MasterKey).unwrap().is_none());
+}
+
 #[tokio::test]
 async fn interrupted_cancellation_leaves_no_linked_key_for_the_next_launch() {
     let transport = FakeTransport::new(vec![response(200, r#"{"success":true}"#)]);
