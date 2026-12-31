@@ -66,6 +66,34 @@ func summary(_ id: String, _ name: String?) -> VaultSummary {
 @MainActor
 @Suite("T155 vault selection")
 struct VaultSelectionTests {
+    @Test("after reset the new vault opens first and only downloaded account copies stay available offline")
+    func resetKeepsVerifiedDownloads() async throws {
+        let local = LocalVaultStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let copies = ResetVaultCopies(local: local) { ["old", "unverified"].contains($0) }
+        let fresh = summary("fresh", "New")
+        let session = FakeAuthSession(from: .registered, directory: MobileVaultDirectory(
+            vaults: [fresh], localOnlyIds: ["old", "missing"], history: "membership", afterReset: true
+        ))
+        let snapshot = isolatedSnapshot()
+        snapshot.vaultOpened(summary("old", nil))
+        let selection = VaultSelectionViewModel(
+            registry: CoreVaultRegistry(session: session, copies: copies),
+            opener: SharedVaultOpener(inner: ScriptedOpener()),
+            snapshot: snapshot,
+            syncable: { !copies.isLocalOnly($0) }
+        )
+        selection.preferredVaultID = fresh.id
+        await selection.load()
+        #expect(selection.phase == .opened(fresh))
+        let rows = try await selection.accountVaults()
+        #expect(rows.map(\.id) == ["fresh", "old"])
+        let old = try #require(rows.last)
+        await selection.open(old)
+        #expect(selection.phase == .opened(old))
+        #expect(copies.isLocalOnly(old.id))
+        #expect(!copies.isLocalOnly(fresh.id))
+    }
+
     private func model(
         _ answer: Result<[VaultSummary], any Error>,
         opener: ScriptedOpener = ScriptedOpener(),

@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Nem sikerült megerősíteni az alaphelyzetbe állítást. Ellenőrizd a kódot, vagy lépj vissza, és ellenőrizd az állapotot.</string>
     <string name="cloud_reset_cancel_error">Nem sikerült visszavonni az alaphelyzetbe állítást. Ellenőrizd az állapotot, majd próbáld újra.</string>
     <string name="cloud_reset_create_vault">Új széf létrehozása</string>
+    <string name="cloud_reset_offline">Offline</string>
 </resources>

@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">De reset kon niet worden bevestigd. Controleer je code of ga terug om de status te bekijken.</string>
     <string name="cloud_reset_cancel_error">De reset kon niet worden geannuleerd. Controleer de status en probeer het opnieuw.</string>
     <string name="cloud_reset_create_vault">Nieuwe kluis maken</string>
+    <string name="cloud_reset_offline">Offline</string>
 </resources>

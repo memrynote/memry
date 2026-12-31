@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Не вдалося підтвердити скидання. Перевірте код або поверніться, щоб перевірити стан скидання.</string>
     <string name="cloud_reset_cancel_error">Не вдалося скасувати скидання. Перевірте стан і повторіть спробу.</string>
     <string name="cloud_reset_create_vault">Створити нове сховище</string>
+    <string name="cloud_reset_offline">Офлайн</string>
 </resources>

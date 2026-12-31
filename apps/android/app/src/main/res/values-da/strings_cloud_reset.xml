@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Kunne ikke bekræfte nulstillingen. Tjek koden, eller gå tilbage for at tjekke status.</string>
     <string name="cloud_reset_cancel_error">Kunne ikke annullere nulstillingen. Tjek status, og prøv igen.</string>
     <string name="cloud_reset_create_vault">Opret ny boks</string>
+    <string name="cloud_reset_offline">Offline</string>
 </resources>

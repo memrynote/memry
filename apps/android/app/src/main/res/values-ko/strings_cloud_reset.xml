@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">초기화를 확정할 수 없습니다. 코드를 확인하거나 이전 화면으로 돌아가 초기화 상태를 확인해 주세요.</string>
     <string name="cloud_reset_cancel_error">초기화를 취소할 수 없습니다. 상태를 확인한 후 다시 시도해 주세요.</string>
     <string name="cloud_reset_create_vault">새 볼트 만들기</string>
+    <string name="cloud_reset_offline">오프라인</string>
 </resources>

@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">無法確認重設。請核對重設碼，或返回上一頁查看重設狀態。</string>
     <string name="cloud_reset_cancel_error">無法取消重設。請查看重設狀態後再試一次。</string>
     <string name="cloud_reset_create_vault">建立新儲存庫</string>
+    <string name="cloud_reset_offline">離線</string>
 </resources>

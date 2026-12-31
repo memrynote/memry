@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">无法确认重置。请核对重置码，或返回上一页查看重置状态。</string>
     <string name="cloud_reset_cancel_error">无法取消重置。请查看重置状态后重试。</string>
     <string name="cloud_reset_create_vault">创建新仓库</string>
+    <string name="cloud_reset_offline">离线</string>
 </resources>

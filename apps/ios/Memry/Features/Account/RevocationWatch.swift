@@ -165,6 +165,10 @@ final class RevocationWatch: AuthSessionProtocol, @unchecked Sendable {
         }
     }
 
+    func mobileVaults(history: String?) async throws -> MobileVaultDirectory {
+        try await watching { try await session.mobileVaults(history: history) }
+    }
+
     func vaults() async throws -> [VaultSummary] {
         try await watching { try await session.vaults() }
     }

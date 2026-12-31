@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">リセットを確定できませんでした。コードを確認するか、前の画面に戻ってリセットの状況を確認してください。</string>
     <string name="cloud_reset_cancel_error">リセットをキャンセルできませんでした。状況を確認してからもう一度お試しください。</string>
     <string name="cloud_reset_create_vault">新しい保管庫を作成</string>
+    <string name="cloud_reset_offline">オフライン</string>
 </resources>

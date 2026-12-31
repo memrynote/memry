@@ -4,7 +4,7 @@ import SwiftUI
 struct CloudResetView: View {
     let session: any AuthSessionProtocol
     let onLink: (() -> Void)?
-    var onVaultCreated: (() -> Void)?
+    var onVaultCreated: ((String) -> Void)?
     @Environment(\.dismiss) private var dismiss
 
     private enum Step {
@@ -127,8 +127,8 @@ struct CloudResetView: View {
                     busy = true
                     defer { busy = false }
                     do {
-                        _ = try await session.createFreshVault()
-                        onVaultCreated?()
+                        let id = try await session.createFreshVault()
+                        onVaultCreated?(id)
                         dismiss()
                     } catch {
                         failure = "Could not check your reset status. Reconnect or sign in again."

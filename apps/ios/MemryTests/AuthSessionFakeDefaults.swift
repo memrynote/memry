@@ -9,6 +9,10 @@ import MemryCore
 struct UnscriptedSettingsCall: Error {}
 
 extension AuthSessionProtocol {
+    func mobileVaults(history: String?) async throws -> MobileVaultDirectory {
+        MobileVaultDirectory(vaults: try await vaults(), localOnlyIds: [], history: history, afterReset: false)
+    }
+
     func createFreshVault() async throws -> String {
         throw UnscriptedSettingsCall()
     }

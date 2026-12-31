@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Impossibile confermare il ripristino. Controlla il codice o torna indietro per verificare lo stato.</string>
     <string name="cloud_reset_cancel_error">Impossibile annullare il ripristino. Verifica lo stato e riprova.</string>
     <string name="cloud_reset_create_vault">Crea un nuovo vault</string>
+    <string name="cloud_reset_offline">Non in linea</string>
 </resources>

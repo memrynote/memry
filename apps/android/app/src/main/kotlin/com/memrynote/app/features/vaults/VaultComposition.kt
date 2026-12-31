@@ -104,7 +104,8 @@ class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: 
         val local = app.localVaultStore
         val coreSession: AuthSession? = app.authStartup.coreSession
         val content = coreSession?.let { LocalVaultContent(app.vaultFiles, it, app.executor) }
-        val registry = buildAccountRegistry(session, local, content)
+        val copies = ResetVaultCopies(app.prefs, opener, app.appContext.getString(R.string.cloud_reset_offline))
+        val registry = buildAccountRegistry(session, local, content, copies)
         val merge = content?.let { buildLocalMerge(it) }
         return VaultSelectionStore(
             registry = registry,
@@ -119,7 +120,7 @@ class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: 
                     session = session,
                     executor = app.executor,
                     secureStore = app.secureStore,
-                    syncablePredicate = { vaultId -> !local.isUnattached(vaultId) },
+                    syncablePredicate = { vaultId -> !local.isUnattached(vaultId) && !copies.isLocalOnly(vaultId) },
                     localMerge = merge,
                     fillerMint = app.fillerMint(),
                     syncTelemetry = app.syncTelemetry
@@ -132,12 +133,14 @@ class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: 
     private fun buildAccountRegistry(
         session: AuthSessionInterface,
         local: LocalVaultStore,
-        content: LocalVaultContent?
+        content: LocalVaultContent?,
+        copies: ResetVaultCopies
     ): VaultRegistry {
         val coreRegistry =
             CoreVaultRegistry(
                 session = session,
                 executor = app.executor,
+                copies = copies,
                 readMasterKey = ::readMasterKey
             )
         val attach =
@@ -152,7 +155,7 @@ class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: 
                 },
                 isEmpty = { vaultId -> content?.isEmpty(vaultId) ?: false }
             )
-        return AttachingVaultRegistry(inner = coreRegistry, attach = attach)
+        return AttachingVaultRegistry(inner = coreRegistry, attach = attach, copies = copies)
     }
 
     private fun buildLocalMerge(content: LocalVaultContent): LocalVaultMerge = LocalVaultMerge(

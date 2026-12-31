@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Sıfırlama onaylanamadı. Kodunuzu kontrol edin veya durumu kontrol etmek için geri dönün.</string>
     <string name="cloud_reset_cancel_error">Sıfırlama iptal edilemedi. Durumu kontrol edip tekrar deneyin.</string>
     <string name="cloud_reset_create_vault">Yeni kasa oluştur</string>
+    <string name="cloud_reset_offline">Çevrimdışı</string>
 </resources>

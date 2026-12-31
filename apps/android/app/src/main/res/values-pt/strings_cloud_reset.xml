@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Não foi possível confirmar a redefinição. Confira o código ou volte para verificar o status.</string>
     <string name="cloud_reset_cancel_error">Não foi possível cancelar a redefinição. Verifique o status e tente novamente.</string>
     <string name="cloud_reset_create_vault">Criar novo cofre</string>
+    <string name="cloud_reset_offline">Offline</string>
 </resources>

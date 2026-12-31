@@ -728,6 +728,11 @@ public protocol AuthSessionProtocol: AnyObject, Sendable {
     func keyMaterialIfConfigured() async throws  -> KeyMaterial?
     
     /**
+     * The device keeps account membership locally and never sends old ids back to sync.
+     */
+    func mobileVaults(history: String?) async throws  -> MobileVaultDirectory
+    
+    /**
      * `PATCH /devices/:id`. The name is trimmed; empty is refused, longer
      * than 100 characters is cut on a character boundary.
      */
@@ -1203,6 +1208,25 @@ open func keyMaterialIfConfigured()async throws  -> KeyMaterial?  {
             completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
             liftFunc: FfiConverterOptionTypeKeyMaterial.lift,
+            errorHandler: FfiConverterTypeApiError_lift
+        )
+}
+    
+    /**
+     * The device keeps account membership locally and never sends old ids back to sync.
+     */
+open func mobileVaults(history: String?)async throws  -> MobileVaultDirectory  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_authsession_mobile_vaults(
+                        self.uniffiCloneHandle(),FfiConverterOptionString.lower(history)
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeMobileVaultDirectory_lift,
             errorHandler: FfiConverterTypeApiError_lift
         )
 }
@@ -24849,6 +24873,68 @@ public func FfiConverterTypeLocalNotification_lower(_ value: LocalNotification) 
 }
 
 
+public struct MobileVaultDirectory: Equatable, Hashable {
+    public var vaults: [VaultSummary]
+    public var localOnlyIds: [String]
+    public var history: String?
+    public var afterReset: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(vaults: [VaultSummary], localOnlyIds: [String], history: String?, afterReset: Bool) {
+        self.vaults = vaults
+        self.localOnlyIds = localOnlyIds
+        self.history = history
+        self.afterReset = afterReset
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MobileVaultDirectory: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileVaultDirectory: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileVaultDirectory {
+        return
+            try MobileVaultDirectory(
+                vaults: FfiConverterSequenceTypeVaultSummary.read(from: &buf), 
+                localOnlyIds: FfiConverterSequenceString.read(from: &buf), 
+                history: FfiConverterOptionString.read(from: &buf), 
+                afterReset: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileVaultDirectory, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeVaultSummary.write(value.vaults, into: &buf)
+        FfiConverterSequenceString.write(value.localOnlyIds, into: &buf)
+        FfiConverterOptionString.write(value.history, into: &buf)
+        FfiConverterBool.write(value.afterReset, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileVaultDirectory_lift(_ buf: RustBuffer) throws -> MobileVaultDirectory {
+    return try FfiConverterTypeMobileVaultDirectory.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileVaultDirectory_lower(_ value: MobileVaultDirectory) -> RustBuffer {
+    return FfiConverterTypeMobileVaultDirectory.lower(value)
+}
+
+
 /**
  * Epoch milliseconds, both ends inclusive. The shell computes it from the
  * device's local day.
@@ -44342,6 +44428,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_key_material_if_configured() != 45395) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_authsession_mobile_vaults() != 33073) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_rename_device() != 2502) {

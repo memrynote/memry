@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Impossible de confirmer la réinitialisation. Vérifiez votre code ou revenez en arrière pour consulter l’état de la réinitialisation.</string>
     <string name="cloud_reset_cancel_error">Impossible d’annuler la réinitialisation. Vérifiez son état et réessayez.</string>
     <string name="cloud_reset_create_vault">Créer un nouveau coffre</string>
+    <string name="cloud_reset_offline">Hors ligne</string>
 </resources>

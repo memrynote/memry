@@ -91,7 +91,10 @@ final class FakeAuthSession: AuthSessionProtocol, @unchecked Sendable {
 
     private let tape: Mutex<Tape>
 
-    init(from state: AuthState, replies: [AuthReply] = []) {
+    private let directory: MobileVaultDirectory?
+
+    init(from state: AuthState, replies: [AuthReply] = [], directory: MobileVaultDirectory? = nil) {
+        self.directory = directory
         tape = Mutex(Tape(current: state, replies: replies))
     }
 
@@ -169,6 +172,11 @@ final class FakeAuthSession: AuthSessionProtocol, @unchecked Sendable {
     }
 
     func vaults() async throws -> [VaultSummary] { try trap(.vaults) }
+
+    func mobileVaults(history: String?) async throws -> MobileVaultDirectory {
+        guard let directory else { throw UnscriptedCall() }
+        return directory
+    }
 
     /// What `registerVault` throws; `nil` answers success.
     private let registerVaultError = Mutex<(any Error)?>(nil)

@@ -31,6 +31,11 @@ struct LocalVaultStore: @unchecked Sendable {
     /// "iPhone", and keeps that name.
     var name: String { defaults.string(forKey: Key.name) ?? "iPhone" }
 
+    var membership: String? {
+        get { defaults.string(forKey: "vaultMembership.v1") }
+        nonmutating set { defaults.set(newValue, forKey: "vaultMembership.v1") }
+    }
+
     /// The vault's id, once the user chose to start on this device.
     var id: String? { defaults.string(forKey: Key.id) }
 
@@ -251,11 +256,13 @@ struct LocalVaultAttach: Sendable {
 struct AttachingVaultRegistry: VaultRegistry {
     let inner: any VaultRegistry
     let attach: LocalVaultAttach
+    var copies: ResetVaultCopies?
 
     func vaults() async throws -> [VaultSummary] {
         var rows = try await inner.vaults()
-        if rows.isEmpty { attach.store.create() }
-        let outcome = await attach.run(accountVaults: rows)
+        let afterReset = copies?.afterReset == true
+        if rows.isEmpty && !afterReset { attach.store.create() }
+        let outcome: LocalVaultAttachOutcome = afterReset ? .none : await attach.run(accountVaults: rows)
         // A previous attachment may belong to another account. Only this registration
         // can add an attached vault missing from the server's list.
         if let local = attach.store.summary, !rows.contains(where: { $0.id == local.id }),

@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Nu s-a putut confirma resetarea. Verifică dacă ai introdus codul corect sau revino la pasul anterior pentru a verifica starea resetării.</string>
     <string name="cloud_reset_cancel_error">Nu s-a putut anula resetarea. Verifică starea resetării și încearcă din nou.</string>
     <string name="cloud_reset_create_vault">Creează un seif nou</string>
+    <string name="cloud_reset_offline">Offline</string>
 </resources>

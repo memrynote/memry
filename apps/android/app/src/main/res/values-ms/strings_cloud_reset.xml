@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Penetapan semula tidak dapat disahkan. Semak kod anda atau kembali untuk menyemak status.</string>
     <string name="cloud_reset_cancel_error">Penetapan semula tidak dapat dibatalkan. Semak status dan cuba lagi.</string>
     <string name="cloud_reset_create_vault">Buat bilik kebal baharu</string>
+    <string name="cloud_reset_offline">Luar talian</string>
 </resources>

@@ -163,6 +163,8 @@ class AppFlowTest {
 
         override suspend fun createFreshVault(): Nothing = error("unexpected createFreshVault")
 
+        override suspend fun mobileVaults(history: String?): Nothing = error("unexpected mobileVaults")
+
         override suspend fun cloudResetStatus(): Nothing = error("unexpected cloudResetStatus")
 
         override suspend fun requestCloudResetCode(): Nothing = error("unexpected requestCloudResetCode")

@@ -97,6 +97,7 @@ class DevicePrefs(
         val encryptionKeyAccountEmail: Preferences.Key<String> = stringPreferencesKey("encryptionKey.accountEmail")
         val onboardingWelcomeSeen: Preferences.Key<Boolean> = booleanPreferencesKey("onboarding.welcomeSeen")
         val accountEverSignedIn: Preferences.Key<Boolean> = booleanPreferencesKey("account.everSignedIn")
+        val vaultMembership: Preferences.Key<String> = stringPreferencesKey("vaultMembership.v1")
         val localVaultId: Preferences.Key<String> = stringPreferencesKey("localVault.id")
         val localVaultName: Preferences.Key<String> = stringPreferencesKey("localVault.name")
         val localVaultAttached: Preferences.Key<Boolean> = booleanPreferencesKey("localVault.attached")

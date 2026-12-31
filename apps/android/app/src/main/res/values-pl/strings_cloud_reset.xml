@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Nie udało się potwierdzić resetowania. Sprawdź kod lub wróć, aby sprawdzić stan resetowania.</string>
     <string name="cloud_reset_cancel_error">Nie udało się anulować resetowania. Sprawdź stan i spróbuj ponownie.</string>
     <string name="cloud_reset_create_vault">Utwórz nowy sejf</string>
+    <string name="cloud_reset_offline">Offline</string>
 </resources>

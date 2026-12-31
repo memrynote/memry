@@ -3,6 +3,7 @@ package com.memrynote.app.features.vaults
 import com.memrynote.app.app.LaunchSnapshot
 import com.memrynote.app.app.VaultGraph
 import com.memrynote.app.core.CoreEventEmitter
+import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.DevicePrefs
 import com.memrynote.app.core.ErrorCode
 import com.memrynote.app.core.ErrorMapping
@@ -30,6 +31,7 @@ import com.memrynote.core.BillingStatus
 import com.memrynote.core.CheckoutToken
 import com.memrynote.core.DeviceApprover
 import com.memrynote.core.KeyMaterial
+import com.memrynote.core.MobileVaultDirectory
 import com.memrynote.core.NoHandle
 import com.memrynote.core.ProviderSignInOutcome
 import com.memrynote.core.StorageException
@@ -188,6 +190,10 @@ class VaultSelectionStoreTest {
 
         override suspend fun createFreshVault(): Nothing = error("unexpected createFreshVault")
 
+        var directory: MobileVaultDirectory? = null
+
+        override suspend fun mobileVaults(history: String?): MobileVaultDirectory = checkNotNull(directory)
+
         override suspend fun cloudResetStatus(): Nothing = error("unexpected cloudResetStatus")
 
         override suspend fun requestCloudResetCode(): Nothing = error("unexpected requestCloudResetCode")
@@ -224,6 +230,7 @@ class VaultSelectionStoreTest {
 
     private data class Fixtures(
         val noBackup: File,
+        val prefs: DevicePrefs,
         val telemetry: Telemetry,
         val snapshot: LaunchSnapshot,
         val local: LocalVaultStore,
@@ -261,6 +268,7 @@ class VaultSelectionStoreTest {
         }
         return Fixtures(
             noBackup = noBackup,
+            prefs = prefs,
             telemetry = telemetry,
             snapshot = LaunchSnapshot(prefs),
             local = LocalVaultStore(prefs, telemetry),
@@ -342,14 +350,25 @@ class VaultSelectionStoreTest {
         val old = VaultSummary(id = "old", name = "Local")
         val fresh = VaultSummary(id = "fresh", name = "New")
         fx.snapshot.vaultOpened(old)
+        val opener = ScriptedOpener(fx.noBackup, localDataIds = setOf(old.id, "unverified"))
+        val copies = ResetVaultCopies(fx.prefs, opener, "Offline")
+        val session = StubSession()
+        session.directory = MobileVaultDirectory(listOf(fresh), listOf(old.id, "missing"), "membership", true)
         val store = makeStore(
             fx = fx,
-            registry = ScriptedRegistry(result = { listOf(old, fresh) }),
-            opener = ScriptedOpener(fx.noBackup) { id -> OpenedVault(Vault(NoHandle), File(fx.noBackup, id)) }
+            registry = CoreVaultRegistry(session, CoreExecutor(), copies = copies),
+            opener = opener,
+            account = VaultAccountSupport(syncablePredicate = { !copies.isLocalOnly(it) })
         )
         store.load(preferredId = fresh.id)
         assertEquals(VaultSelectionPhase.Opened(fresh), store.phase.value)
         assertEquals(fresh.id, fx.snapshot.lastVault)
+        val rows = store.accountVaults()
+        assertEquals(listOf(fresh.id, old.id), rows.map { it.id })
+        store.open(rows.last())
+        assertEquals(VaultSelectionPhase.Opened(rows.last()), store.phase.value)
+        assertFalse(store.syncable(old.id))
+        assertTrue(store.syncable(fresh.id))
         store.close()
     }
 

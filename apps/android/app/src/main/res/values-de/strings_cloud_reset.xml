@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Das Zurücksetzen konnte nicht bestätigt werden. Prüfe deinen Code oder gehe zurück, um den Status zu prüfen.</string>
     <string name="cloud_reset_cancel_error">Das Zurücksetzen konnte nicht abgebrochen werden. Prüfe den Status und versuche es erneut.</string>
     <string name="cloud_reset_create_vault">Neuen Tresor erstellen</string>
+    <string name="cloud_reset_offline">Offline</string>
 </resources>

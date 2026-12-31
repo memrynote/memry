@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">No se pudo confirmar el restablecimiento. Comprueba el código o vuelve atrás para consultar el estado.</string>
     <string name="cloud_reset_cancel_error">No se pudo cancelar el restablecimiento. Comprueba el estado y vuelve a intentarlo.</string>
     <string name="cloud_reset_create_vault">Crear nueva bóveda</string>
+    <string name="cloud_reset_offline">Sin conexión</string>
 </resources>

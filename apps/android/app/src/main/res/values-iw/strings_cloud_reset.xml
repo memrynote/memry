@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">לא ניתן היה לאשר את האיפוס. יש לבדוק את הקוד או לחזור למסך הקודם כדי לבדוק את מצב האיפוס.</string>
     <string name="cloud_reset_cancel_error">לא ניתן היה לבטל את האיפוס. יש לבדוק את מצב האיפוס ולנסות שוב.</string>
     <string name="cloud_reset_create_vault">יצירת כספת חדשה</string>
+    <string name="cloud_reset_offline">לא מקוון</string>
 </resources>

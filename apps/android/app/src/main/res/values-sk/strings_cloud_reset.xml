@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Resetovanie sa nepodarilo potvrdiť. Skontrolujte kód alebo sa vráťte a overte stav.</string>
     <string name="cloud_reset_cancel_error">Resetovanie sa nepodarilo zrušiť. Overte stav a skúste to znova.</string>
     <string name="cloud_reset_create_vault">Vytvoriť nový trezor</string>
+    <string name="cloud_reset_offline">Offline</string>
 </resources>

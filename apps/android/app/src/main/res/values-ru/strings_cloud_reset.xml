@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Не удалось подтвердить сброс. Проверьте код или вернитесь назад, чтобы проверить статус сброса.</string>
     <string name="cloud_reset_cancel_error">Не удалось отменить сброс. Проверьте статус и попробуйте снова.</string>
     <string name="cloud_reset_create_vault">Создать новое хранилище</string>
+    <string name="cloud_reset_offline">Офлайн</string>
 </resources>

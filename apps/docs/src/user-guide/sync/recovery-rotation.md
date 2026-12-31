@@ -86,6 +86,11 @@ this option. Old vaults no longer use storage or vault slots. For example, if yo
 three vaults, you have all three slots available before you create your first new vault.
 Local copies stay on your devices and do not upload automatically.
 
+On iOS and Android, open the vault picker to find downloaded copies labeled **Offline**.
+The app lists only copies it verified on that device for your account before the reset.
+If an older version didn't record which account a folder belonged to, the folder stays on
+the device but doesn't appear in the picker.
+
 ## If You Think Your Key Leaked
 
 If a device is lost or stolen, or someone may have seen your recovery phrase, cut off access to

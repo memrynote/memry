@@ -165,6 +165,7 @@ final class VaultSelectionViewModel {
     /// Whether a second vault exists to switch to. The switch is offered only
     /// when it would do something.
     private(set) var isSwitchable = false
+    var preferredVaultID: String?
 
     /// Reads the registry unless the account session has already ended.
     func load() async {
@@ -206,9 +207,9 @@ final class VaultSelectionViewModel {
             return
         }
         snapshot.prune(keeping: Set(summaries.map(\.id)))
-        // The vault open when the app was last used opens again without
-        // asking. "Switch vault" clears it, so the list still shows then.
-        guard let pick = VaultAutoOpen.pick(summaries, last: snapshot.lastVault, local: local) else {
+        let preferred = preferredVaultID ?? snapshot.lastVault
+        preferredVaultID = nil
+        guard let pick = VaultAutoOpen.pick(summaries, last: preferred, local: local) else {
             phase = .choosing(summaries)
             return
         }

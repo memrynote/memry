@@ -73,8 +73,9 @@ struct AuthRootView: View {
                 }
                 .sheet(isPresented: $showCloudReset) {
                     if let session = startup.session {
-                        CloudResetView(session: session, onLink: nil) {
+                        CloudResetView(session: session, onLink: nil) { id in
                             vaults = startup.vaultModel(for: model.state)
+                            vaults?.preferredVaultID = id
                         }
                     }
                 }

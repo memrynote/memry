@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Hindi makumpirma ang pag-reset. Suriin ang code mo o bumalik para tingnan ang status.</string>
     <string name="cloud_reset_cancel_error">Hindi makansela ang pag-reset. Tingnan ang status at subukan ulit.</string>
     <string name="cloud_reset_create_vault">Gumawa ng bagong vault</string>
+    <string name="cloud_reset_offline">Offline</string>
 </resources>

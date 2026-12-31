@@ -37,7 +37,10 @@ use crate::sync::pull::RecordCipher;
 
 pub use crate::protocol::account_admin::EncryptionKeyState;
 
+mod mobile;
 mod seal;
+
+pub use mobile::{MobileVaultDirectory, mobile_vaults};
 
 pub use seal::{
     AccountSealer, DeviceSigner, MAX_UPDATE_BASE64_BYTES, MAX_UPDATE_BYTES, RandomEntropy,
@@ -316,7 +319,6 @@ fn rows<'a>(body: &'a Json, key: &str) -> Option<&'a Vec<Json>> {
         .or_else(|| body.get(key).and_then(Json::as_array))
 }
 
-#[cfg(test)]
 fn read_vaults(body: &Json) -> Option<Vec<VaultSummary>> {
     Some(
         read_vault_rows(body)?

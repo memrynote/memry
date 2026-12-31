@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">تعذّر تأكيد إعادة الضبط. تحقّق من الرمز أو ارجع للتحقق من الحالة.</string>
     <string name="cloud_reset_cancel_error">تعذّر إلغاء إعادة الضبط. تحقّق من الحالة ثم حاول مجددًا.</string>
     <string name="cloud_reset_create_vault">إنشاء خزنة جديدة</string>
+    <string name="cloud_reset_offline">غير متصل</string>
 </resources>

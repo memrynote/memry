@@ -101,6 +101,12 @@ const vaultsRateLimit = createRateLimiter({
 const handleListVaults = async (c: Context<AppContext>): Promise<Response> => {
   const userId = c.get('userId')!
   const vaults = await listUserVaults(c.env.DB, userId)
+  if (c.req.query('includeReset') === '1') {
+    const resetAt = await c.env.DB.prepare('SELECT sync_reset_at FROM users WHERE id = ?')
+      .bind(userId)
+      .first<number>('sync_reset_at')
+    return c.json({ vaults, owner: userId, resetAt: resetAt ?? 0 })
+  }
   return c.json({ vaults })
 }
 

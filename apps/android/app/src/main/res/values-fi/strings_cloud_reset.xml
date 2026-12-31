@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Nollausta ei voitu vahvistaa. Tarkista koodi tai palaa takaisin tarkistamaan nollauksen tila.</string>
     <string name="cloud_reset_cancel_error">Nollausta ei voitu perua. Tarkista tila ja yritä uudelleen.</string>
     <string name="cloud_reset_create_vault">Luo uusi holvi</string>
+    <string name="cloud_reset_offline">Ei yhteyttä</string>
 </resources>

@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Δεν ήταν δυνατή η επιβεβαίωση της επαναφοράς. Ελέγξτε τον κωδικό ή επιστρέψτε για να ελέγξετε την κατάσταση.</string>
     <string name="cloud_reset_cancel_error">Δεν ήταν δυνατή η ακύρωση της επαναφοράς. Ελέγξτε την κατάσταση και δοκιμάστε ξανά.</string>
     <string name="cloud_reset_create_vault">Δημιουργία νέου θησαυροφυλακίου</string>
+    <string name="cloud_reset_offline">Εκτός σύνδεσης</string>
 </resources>

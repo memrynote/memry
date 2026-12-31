@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Không thể xác nhận yêu cầu đặt lại. Hãy kiểm tra mã hoặc quay lại để xem trạng thái.</string>
     <string name="cloud_reset_cancel_error">Không thể hủy yêu cầu đặt lại. Hãy kiểm tra trạng thái rồi thử lại.</string>
     <string name="cloud_reset_create_vault">Tạo kho mới</string>
+    <string name="cloud_reset_offline">Ngoại tuyến</string>
 </resources>

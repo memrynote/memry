@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Potvrda poništavanja nije uspjela. Provjerite kod ili se vratite i provjerite status.</string>
     <string name="cloud_reset_cancel_error">Otkazivanje poništavanja nije uspjelo. Provjerite status i pokušajte ponovno.</string>
     <string name="cloud_reset_create_vault">Stvori novi trezor</string>
+    <string name="cloud_reset_offline">Izvan mreže</string>
 </resources>

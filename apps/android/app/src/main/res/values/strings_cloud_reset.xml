@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Could not confirm the reset. Check your code or go back to check the status.</string>
     <string name="cloud_reset_cancel_error">Could not cancel the reset. Check the status and try again.</string>
     <string name="cloud_reset_create_vault">Create new vault</string>
+    <string name="cloud_reset_offline">Offline</string>
 </resources>

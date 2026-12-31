@@ -151,6 +151,11 @@ describe('recovery without the old vault key', () => {
       state: 'none',
       newVaultOnly: true
     })
+    expect(await (await call('/sync/vaults?includeReset=1', device)).json()).toMatchObject({
+      owner: 'one',
+      resetAt: 1,
+      vaults: [{ vaultUuid: fresh.vaultUuid, itemCount: 0 }]
+    })
     expect(await (await call('/sync/vaults', device)).json()).toMatchObject({
       vaults: [{ vaultUuid: fresh.vaultUuid, itemCount: 0 }]
     })

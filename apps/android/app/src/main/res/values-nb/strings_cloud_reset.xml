@@ -33,4 +33,5 @@
     <string name="cloud_reset_confirm_error">Kunne ikke bekrefte tilbakestillingen. Sjekk koden eller gå tilbake for å sjekke status.</string>
     <string name="cloud_reset_cancel_error">Kunne ikke avbryte tilbakestillingen. Sjekk status og prøv igjen.</string>
     <string name="cloud_reset_create_vault">Opprett nytt hvelv</string>
+    <string name="cloud_reset_offline">Frakoblet</string>
 </resources>

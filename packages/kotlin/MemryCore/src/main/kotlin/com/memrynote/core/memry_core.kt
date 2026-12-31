@@ -1230,6 +1230,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_memry_core_checksum_method_authsession_key_material_if_configured(
     ): Int
+    external fun uniffi_memry_core_checksum_method_authsession_mobile_vaults(
+    ): Int
     external fun uniffi_memry_core_checksum_method_authsession_rename_device(
     ): Int
     external fun uniffi_memry_core_checksum_method_authsession_revoke_device(
@@ -2213,6 +2215,8 @@ internal object UniffiLib {
     external fun uniffi_memry_core_fn_method_authsession_key_material(`ptr`: Long,
     ): Long
     external fun uniffi_memry_core_fn_method_authsession_key_material_if_configured(`ptr`: Long,
+    ): Long
+    external fun uniffi_memry_core_fn_method_authsession_mobile_vaults(`ptr`: Long,`history`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_memry_core_fn_method_authsession_rename_device(`ptr`: Long,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,
     ): Long
@@ -3647,6 +3651,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_authsession_key_material_if_configured() and 0xFFFF) != 45395) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_authsession_mobile_vaults() and 0xFFFF) != 33073) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_authsession_rename_device() and 0xFFFF) != 2502) {
@@ -5781,6 +5788,11 @@ public interface AuthSessionInterface {
     suspend fun `keyMaterialIfConfigured`(): KeyMaterial?
 
     /**
+     * The device keeps account membership locally and never sends old ids back to sync.
+     */
+    suspend fun `mobileVaults`(`history`: kotlin.String?): MobileVaultDirectory
+
+    /**
      * `PATCH /devices/:id`. The name is trimmed; empty is refused, longer
      * than 100 characters is cut on a character boundary.
      */
@@ -6340,6 +6352,31 @@ open class AuthSession: Disposable, AutoCloseable, AuthSessionInterface
         { future -> UniffiLib.ffi_memry_core_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterOptionalTypeKeyMaterial.lift(it) },
+        // Error FFI converter
+        ApiException.ErrorHandler,
+    )
+    }
+
+
+    /**
+     * The device keeps account membership locally and never sends old ids back to sync.
+     */
+    @Throws(ApiException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `mobileVaults`(`history`: kotlin.String?) : MobileVaultDirectory {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_authsession_mobile_vaults(
+                uniffiHandle,
+
+        FfiConverterOptionalString.lower(`history`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeMobileVaultDirectory.lift(it) },
         // Error FFI converter
         ApiException.ErrorHandler,
     )
@@ -34238,6 +34275,54 @@ public object FfiConverterTypeLocalNotification: FfiConverterRustBuffer<LocalNot
             FfiConverterString.write(value.`body`, buf)
             FfiConverterLong.write(value.`fireAtEpochMs`, buf)
             FfiConverterString.write(value.`deepLink`, buf)
+    }
+}
+
+
+
+data class MobileVaultDirectory (
+    val `vaults`: List<VaultSummary>
+    ,
+    val `localOnlyIds`: List<kotlin.String>
+    ,
+    val `history`: kotlin.String?
+    ,
+    val `afterReset`: kotlin.Boolean
+
+){
+
+
+
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMobileVaultDirectory: FfiConverterRustBuffer<MobileVaultDirectory> {
+    override fun read(buf: ByteBuffer): MobileVaultDirectory {
+        return MobileVaultDirectory(
+            FfiConverterSequenceTypeVaultSummary.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MobileVaultDirectory) = (
+            FfiConverterSequenceTypeVaultSummary.allocationSize(value.`vaults`) +
+            FfiConverterSequenceString.allocationSize(value.`localOnlyIds`) +
+            FfiConverterOptionalString.allocationSize(value.`history`) +
+            FfiConverterBoolean.allocationSize(value.`afterReset`)
+    )
+
+    override fun write(value: MobileVaultDirectory, buf: ByteBuffer) {
+            FfiConverterSequenceTypeVaultSummary.write(value.`vaults`, buf)
+            FfiConverterSequenceString.write(value.`localOnlyIds`, buf)
+            FfiConverterOptionalString.write(value.`history`, buf)
+            FfiConverterBoolean.write(value.`afterReset`, buf)
     }
 }
 
