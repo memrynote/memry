@@ -413,6 +413,7 @@ async fn a_linked_device_holds_the_approvers_google_account_without_a_consent() 
     let (_b_dir, b, b_store, session) = new_device(&mut server, true).await;
     // The account's rows are in the new device's vault (synced, or written by an earlier link).
     let b_open = session.current().unwrap();
+    b_open.vault.bind_server_vault(HOME).unwrap();
     write_google_account(&b_open, b_store.clone());
     let (b_auth, b_runner) = google_runner(&session, b_store);
     assert!(!b_auth.has_local_auth(GOOGLE).await.unwrap());

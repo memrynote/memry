@@ -19,6 +19,7 @@ import { chunkHeldSql, holdChunks, releaseHolds } from '../services/chunk-holds'
 import { assertFileSizeAllowed } from '../services/entitlements'
 import { reclaimUnusedPresignedChunks } from '../services/presigned-chunk-reclaim'
 import { adjustStorageUsed, reserveStorage } from '../services/quota'
+import { isRetiredVault } from '../services/retired-vault'
 import {
   collectReleasableSessionChunkKeys,
   deleteReleasableSessionChunkObjects
@@ -1137,17 +1138,7 @@ async function rejectRetiredUpload(
   vaultId: string,
   key: string | null
 ): Promise<void> {
-  // Other sessions may still reference the same chunk. Only a reset retires
-  // the entire old namespace, including PUTs already in flight at the sweep.
-  const retired = await env.DB.prepare(
-    `SELECT 1 FROM users WHERE id = ? AND (
-       EXISTS (SELECT 1 FROM encrypted_data_resets WHERE user_id = users.id AND started_at IS NOT NULL AND completed_at IS NULL)
-       OR (sync_reset_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sync_vaults WHERE user_id = users.id AND vault_id = ?))
-     )`
-  )
-    .bind(userId, vaultId)
-    .first()
-  if (retired) {
+  if (await isRetiredVault(env.DB, userId, vaultId)) {
     if (key) await deleteBlob(env.STORAGE, key, userId)
     throw new AppError(ErrorCodes.ATTACHMENT_NOT_FOUND, 'Attachment not found', 404)
   }

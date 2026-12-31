@@ -428,6 +428,47 @@ describe('R2 put concurrency bound', () => {
     expect(maxInFlight).toBeLessThanOrEqual(25)
   })
 
+  function resetDuringWrite() {
+    let lateKey = ''
+    const delayed = {
+      // oxlint-disable-next-line typescript/no-misused-spread -- retain the in-memory bucket and intercept its write
+      ...storage,
+      put: async (key: string, value: ArrayBuffer) => {
+        lateKey = key
+        harness.raw.exec(`
+          DELETE FROM devices;
+          DELETE FROM sync_vaults;
+          UPDATE users SET sync_reset_at = 10, storage_used = 4096;
+        `)
+        return storage.put(key, value)
+      }
+    } as unknown as R2Bucket
+    return { delayed, key: () => lateKey }
+  }
+
+  it('removes a record written after reset without refunding the new vault', async () => {
+    const { delayed, key } = resetDuringWrite()
+    const item = await buildItem({ id: 'late', clock: { [DEVICE_A]: 1 } })
+    const result = await processRecordPushBatch(harness.db, delayed, USER_ID, DEVICE_A, [item])
+    expect(result.accepted).toHaveLength(0)
+    expect(itemRows()).toEqual([])
+    expect(key()).not.toBe('')
+    expect(await storage.get(key())).toBeNull()
+    expect(storageUsed()).toBe(4096)
+  })
+
+  it('removes a snapshot written after reset without refunding the new vault', async () => {
+    const { delayed, key } = resetDuringWrite()
+    const bytes = new Uint8Array([1, 2, 3]).buffer
+    await expect(
+      storeSnapshot(harness.db, delayed, USER_ID, 'default', 'note_late', DEVICE_A, bytes)
+    ).rejects.toMatchObject({ code: ErrorCodes.SYNC_VAULT_NOT_FOUND })
+    expect(harness.raw.prepare('SELECT id FROM crdt_snapshots').all()).toEqual([])
+    expect(key()).not.toBe('')
+    expect(await storage.get(key())).toBeNull()
+    expect(storageUsed()).toBe(4096)
+  })
+
   it('isolates partial R2 put failures inside a 25-wide wave and refunds only failed bytes', async () => {
     const failingIds = new Set(['pf-03', 'pf-19', 'pf-28'])
     const instrumented = {

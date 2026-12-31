@@ -8,6 +8,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use memry_core::api::calendar_records::CalendarEventDraft;
 use memry_core::api::projects::ProjectDraft;
 use memry_core::api::tasks_write::NewTaskInput;
 use memry_core::domain::canvas::{self, NewCanvas};
@@ -316,6 +317,28 @@ async fn after_sign_in_an_empty_vault_adopts_the_accounts_vault_and_one_with_not
             .needs_recovery_input
     );
     b.link_via_recovery(phrase).await.expect("linked");
+
+    let calendar_dir = tempfile::tempdir().unwrap();
+    let calendar_only = open_session(&calendar_dir);
+    let open = calendar_only.current().unwrap();
+    open.vault
+        .calendar(b_store.clone())
+        .unwrap()
+        .create_event(CalendarEventDraft {
+            title: "Private appointment".into(),
+            start_at: "2026-12-01T12:00:00Z".into(),
+            end_at: Some("2026-12-01T13:00:00Z".into()),
+            timezone: "UTC".into(),
+            is_all_day: false,
+            description: None,
+            location: None,
+            target_calendar_id: None,
+            color: None,
+            reminders_json: None,
+        })
+        .unwrap();
+    assert_eq!(b.adopt_account_vault_if_absent(&open).await.unwrap(), None);
+    assert_eq!(open.vault.server_vault_id().unwrap(), None);
 
     let with_notes = tempfile::tempdir().unwrap();
     let kept = open_session(&with_notes);

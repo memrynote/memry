@@ -1,5 +1,6 @@
 import { CRDT_SNAPSHOT_NOT_COVERED } from '@memry/contracts/sync-api'
 import { deleteBlobs, generateCrdtSnapshotKey, putBlob } from './blob'
+import { isRetiredVault } from './retired-vault'
 import { reserveCursors, type CursorReservation } from './cursor'
 import { markPackKindDirty } from './pack-dirty'
 import { adjustStorageUsed, reserveStorage } from './quota'
@@ -406,6 +407,14 @@ const writeSnapshots = async (
         }
       })
     )
+  }
+  if (planned.length > 0 && (await isRetiredVault(db, userId, vaultId))) {
+    await deleteBlobs(
+      storage,
+      planned.map((entry) => entry.blobKey),
+      userId
+    )
+    throw new AppError(ErrorCodes.SYNC_VAULT_NOT_FOUND, 'Vault no longer exists', 403)
   }
   const stored = planned.filter((entry) => results[entry.index] === undefined)
 

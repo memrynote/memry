@@ -44,6 +44,7 @@ import { getDevice, type Device } from './device'
 import { DOCUMENT_ITEM_TYPES, purgeDeletedDocumentBodies } from './document-body-purge'
 import { markPackKindDirty } from './pack-dirty'
 import { adjustStorageUsed, reserveStorage } from './quota'
+import { isRetiredVault } from './retired-vault'
 
 const logger = createLogger('SyncService')
 
@@ -932,6 +933,17 @@ const processPushWave = async (
     )
   }
   let stored = prepared.filter((entry) => outcomes[entry.index] === undefined)
+
+  if (prepared.length > 0 && (await isRetiredVault(db, userId, vaultId))) {
+    await deleteBlobs(
+      storage,
+      prepared.map((entry) => entry.blobKey),
+      userId
+    )
+    for (const entry of stored) reject(entry.index, ErrorCodes.SYNC_VAULT_NOT_FOUND)
+    // The old reservation was erased by reset; a refund would debit the new vault.
+    return { outcomes, purgeRetry: false }
+  }
 
   // Stage 7: cursor range, upserts and storage shrinks, one transactional
   // db.batch. The range is reserved inside the commit so cursor order equals
