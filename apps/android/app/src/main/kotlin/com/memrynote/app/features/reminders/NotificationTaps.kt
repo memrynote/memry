@@ -19,7 +19,7 @@ interface ReminderActionStore {
 
     fun now(): Instant
 
-    suspend fun isReminderActionable(reminderId: String): Boolean
+    suspend fun isReminderActionable(reminderId: String): Boolean?
 
     suspend fun dismissReminder(reminderId: String): Boolean
 
@@ -101,26 +101,29 @@ object NotificationResponseRouter {
         action: String,
         tap: NotificationTap.Reminder,
         store: ReminderActionStore?,
-        center: LocalNotificationCenter
-    ): Boolean {
+        center: LocalNotificationCenter,
+        requestedAt: Instant? = null
+    ): Boolean? {
         if (tap.reminderId == ReminderScheduler.TEST_REMINDER_ID || tap.reminderId.isEmpty()) return false
         val ids = ReminderNotificationIds.allReminderIdentifiers(tap.reminderId)
         center.cancel(ids)
         center.removeDelivered(ids)
         val activeStore = store?.takeIf { tap.vaultId == null || tap.vaultId == it.vaultId }
-        return when {
-            activeStore == null -> false
+        return when (activeStore?.isReminderActionable(tap.reminderId)) {
+            null -> if (activeStore == null) false else null
 
-            action == AndroidNotificationCenter.ACTION_DISMISS ->
-                activeStore.isReminderActionable(tap.reminderId) && activeStore.dismissReminder(tap.reminderId)
+            false -> false
 
-            action == AndroidNotificationCenter.ACTION_SNOOZE_REMINDER &&
-                activeStore.isReminderActionable(tap.reminderId) -> {
-                val untilIso = ReminderPresets.iso(activeStore.now().plusSeconds(REMINDER_SNOOZE_SECONDS))
-                activeStore.snoozeReminder(tap.reminderId, untilIso)
+            true -> when (action) {
+                AndroidNotificationCenter.ACTION_DISMISS -> activeStore.dismissReminder(tap.reminderId).takeIf { it }
+
+                AndroidNotificationCenter.ACTION_SNOOZE_REMINDER -> {
+                    val until = (requestedAt ?: activeStore.now()).plusSeconds(REMINDER_SNOOZE_SECONDS)
+                    activeStore.snoozeReminder(tap.reminderId, ReminderPresets.iso(until)).takeIf { it }
+                }
+
+                else -> false
             }
-
-            else -> false
         }
     }
 
@@ -193,7 +196,7 @@ object NotificationResponseRouter {
         scheduler: ReminderScheduler?,
         center: LocalNotificationCenter
     ) {
-        if (applyReminderAction(action, tap, store, center)) {
+        if (applyReminderAction(action, tap, store, center) == true) {
             scheduler?.scheduleRefill()
         }
     }

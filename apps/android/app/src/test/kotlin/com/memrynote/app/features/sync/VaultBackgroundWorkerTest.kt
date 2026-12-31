@@ -55,7 +55,7 @@ class VaultBackgroundWorkerTest {
     fun noOpenVaultSucceedsWithoutWork() = runTest(mainDispatcherRule.dispatcher) {
         val runner =
             VaultBackgroundRunner(
-                vaultProvider = { null },
+                withVault = {},
                 reachability = { Reachable.WIFI },
                 mapping = { testErrorMapping() },
                 notifyExpiring = {}
@@ -89,7 +89,7 @@ class VaultBackgroundWorkerTest {
             var currentReachable = Reachable.WIFI
             val runner =
                 VaultBackgroundRunner(
-                    vaultProvider = { graph },
+                    withVault = { it(graph) },
                     reachability = { currentReachable },
                     mapping = { testErrorMapping() },
                     notifyExpiring = {},
@@ -161,7 +161,7 @@ class VaultBackgroundWorkerTest {
         var expiringCalls = 0
         val runner =
             VaultBackgroundRunner(
-                vaultProvider = { graph },
+                withVault = { it(graph) },
                 reachability = { Reachable.WIFI },
                 mapping = { testErrorMapping() },
                 notifyExpiring = { expiringCalls += 1 }

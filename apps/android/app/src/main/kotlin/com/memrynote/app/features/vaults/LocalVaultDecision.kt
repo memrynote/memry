@@ -121,8 +121,10 @@ internal suspend fun VaultSelectionStore.runLocalVaultMerge(prompt: LocalVaultPr
     setMergingLocalVault(true)
     try {
         dropVault()
-        merge.run(localId = prompt.local.id, into = prompt.target)
-        local.forget()
+        vaultOwner.select(prompt.local.id) {
+            merge.run(localId = prompt.local.id, into = prompt.target)
+            local.forget()
+        }
         refreshCanAskAboutLocalVault()
         setMergingLocalVault(false)
         load()

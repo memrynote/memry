@@ -6,6 +6,7 @@ import com.memrynote.app.features.settings.AttachmentDownload
 import com.memrynote.app.features.sync.FakeVaultFilling
 import com.memrynote.app.features.sync.SyncTelemetry
 import com.memrynote.app.features.sync.VaultWorkScheduler
+import com.memrynote.app.features.sync.emptyDrainSummary
 import com.memrynote.app.features.sync.emptyFirstSyncSummary
 import com.memrynote.app.features.sync.emptySyncPassSummary
 import com.memrynote.app.features.sync.silentLog
@@ -353,12 +354,48 @@ class VaultGraphTest {
         assertNull(graph.vaultLinkIndex.state.value.titleExists)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun promotionAfterForegroundDrainsBodiesWithoutAnotherWake() = runTest(mainDispatcherRule.dispatcher) {
+        val phase = MutableStateFlow(AppPhase.BACKGROUND)
+        var drains = 0
+        val filler = FakeVaultFilling().apply {
+            drainBodiesFn = {
+                drains++
+                emptyDrainSummary()
+            }
+        }
+        val graph = buildWiredSyncGraph(
+            CountingWorkScheduler(),
+            filler,
+            phase,
+            MutableStateFlow(Reachable.WIFI),
+            backgroundScope,
+            headless = true
+        )
+        try {
+            phase.value = AppPhase.FOREGROUND
+            graph.startForeground()
+            graph.fill?.begin()
+            advanceUntilIdle()
+            assertEquals(1, drains)
+            phase.value = AppPhase.BACKGROUND
+            runCurrent()
+            phase.value = AppPhase.FOREGROUND
+            advanceUntilIdle()
+            assertEquals(1, drains)
+        } finally {
+            graph.close()
+        }
+    }
+
     private suspend fun buildWiredSyncGraph(
         scheduler: CountingWorkScheduler,
         filler: FakeVaultFilling,
         phase: MutableStateFlow<AppPhase>,
         reach: MutableStateFlow<Reachable>,
-        bgScope: CoroutineScope
+        bgScope: CoroutineScope,
+        headless: Boolean = false
     ): VaultGraph {
         val appGraph = AppGraph(FakeApplication(), workSchedulerOverride = scheduler)
         val telemetry = startedTestTelemetry(bgScope, mainDispatcherRule.dispatcher)
@@ -377,7 +414,8 @@ class VaultGraphTest {
             syncTelemetryProvider = { syncTelemetry },
             syncLog = silentLog(),
             coreLog = silentLog(),
-            wireLifecycleTriggers = true
+            wireLifecycleTriggers = true,
+            headless = headless
         )
     }
 }

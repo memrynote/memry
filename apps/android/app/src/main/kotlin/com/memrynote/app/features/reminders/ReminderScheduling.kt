@@ -18,26 +18,26 @@ internal class TasksStoreReminderActionStore(private val store: TasksStore) : Re
 
     override fun now(): Instant = store.clock().toInstant()
 
-    override suspend fun isReminderActionable(reminderId: String): Boolean {
-        val due = store.read { it.dueReminders(null) } ?: return false
+    override suspend fun isReminderActionable(reminderId: String): Boolean? {
+        val due = store.read { it.dueReminders(null) } ?: return null
         return due.any { it.reminder.id == reminderId && it.targetExists && !it.targetCompleted }
     }
 
     override suspend fun dismissReminder(reminderId: String): Boolean =
         store.run { it.dismissReminder(reminderId) } != null
 
-    override suspend fun snoozeReminder(reminderId: String, untilIso: String): Boolean =
-        store.run { it.snoozeReminder(reminderId, untilIso) } != null
+    override suspend fun snoozeReminder(reminderId: String, untilIso: String): Boolean = store.run { tasks ->
+        val current = tasks.dueReminders(null).firstOrNull { it.reminder.id == reminderId }
+        if (current != null && current.reminder.snoozedUntil != untilIso) {
+            tasks.snoozeReminder(reminderId, untilIso)
+        }
+    } != null
 }
 
 fun startReminderScheduling(graph: VaultGraph) {
     val scheduler = graph.reminderScheduler
     val inbox = graph.inboxNotifications
     val appScope = graph.app.scope
-
-    graph.backgroundTasks.register(REMINDER_REFILL_TASK_NAME) { activeGraph ->
-        activeGraph.reminderScheduler.refill()
-    }
 
     graph.shell.onClose {
         appScope.launch {
@@ -128,5 +128,3 @@ private fun observeModuleToggles(graph: VaultGraph, scheduler: ReminderScheduler
         }
     }
 }
-
-private const val REMINDER_REFILL_TASK_NAME = "reminder-refill"

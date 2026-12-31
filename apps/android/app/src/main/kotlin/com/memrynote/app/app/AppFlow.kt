@@ -261,6 +261,7 @@ class AppFlow internal constructor(
     }
 
     private suspend fun handleRootState(rootState: AuthState) {
+        val previousRoot = latestRootState
         latestRootState = rootState
         when (rootState) {
             is AuthState.Registered -> {
@@ -289,7 +290,7 @@ class AppFlow internal constructor(
                 if (rootState is AuthState.Revoked || rootState is AuthState.SignedOut) {
                     _reconnecting.value = false
                 }
-                clearAccountVaults()
+                if (previousRoot != null || rootState is AuthState.Revoked) clearAccountVaults()
             }
         }
     }
@@ -320,7 +321,8 @@ class AppFlow internal constructor(
     private suspend fun reconcileRegisteredPresentation(phase: UnlockPhase) {
         if (latestRootState !is AuthState.Registered) return
         when (phase) {
-            UnlockPhase.Checking,
+            UnlockPhase.Checking -> if (_accountVaults.value != null) clearAccountVaults()
+
             is UnlockPhase.Setup,
             is UnlockPhase.Unlock -> clearAccountVaults()
 
