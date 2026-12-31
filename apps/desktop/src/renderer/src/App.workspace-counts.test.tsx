@@ -165,6 +165,7 @@ vi.mock('@/lib/telemetry', () => ({
 
 vi.mock('@/services/tasks-service', () => ({
   tasksService: { reorderProjects: vi.fn() },
+  onProjectChange: () => () => {},
   onTaskChange: () => () => {}
 }))
 
@@ -173,6 +174,7 @@ vi.mock('@/services/notes-service', () => ({
     create: (...args: unknown[]) => createNote(...args),
     getFolderConfig: vi.fn().mockResolvedValue(null)
   },
+  onNoteDeleted: () => () => {},
   onNoteUpdated: () => () => {},
   onFolderConfigUpdated: () => () => {}
 }))

@@ -361,29 +361,26 @@ export function CalendarEventForm({
       </div>
 
       <CalendarCardSection className="flex flex-col gap-0.5 px-1.5 py-1.5">
-        {/* EventProjectField renders nothing for an unsaved edit (canvas cards
-            mount the form without an id), so skip its row too. */}
         {(mode === 'create' || eventId) && (
-          <DetailRow icon={<Folder />}>
-            <EventProjectField
-              mode={mode}
-              eventId={eventId}
-              value={draft.projectId}
-              onChange={(projectId) => onDraftChange({ ...draft, projectId })}
-              disabled={isSaving}
-              hideLabel
-            />
-          </DetailRow>
-        )}
-
-        {(mode === 'create' || eventId) && (
-          <DetailRow icon={<Tag />} align="start">
-            <CalendarTagPicker
-              values={draft.tags ?? []}
-              disabled={isSaving}
-              onChange={(tags) => onDraftChange({ ...draft, tags, tagsChanged: true })}
-            />
-          </DetailRow>
+          <>
+            <DetailRow icon={<Folder />}>
+              <EventProjectField
+                mode={mode}
+                eventId={eventId}
+                value={draft.projectId}
+                onChange={(projectId) => onDraftChange({ ...draft, projectId })}
+                disabled={isSaving}
+                hideLabel
+              />
+            </DetailRow>
+            <DetailRow icon={<Tag />} align="start">
+              <CalendarTagPicker
+                values={draft.tags ?? []}
+                disabled={isSaving}
+                onChange={(tags) => onDraftChange({ ...draft, tags, tagsChanged: true })}
+              />
+            </DetailRow>
+          </>
         )}
         <DetailRow icon={<RefreshCw />} align="start">
           <EventRepeatField

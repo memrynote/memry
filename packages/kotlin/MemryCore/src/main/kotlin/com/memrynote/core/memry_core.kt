@@ -3748,7 +3748,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_memry_core_checksum_method_vaultcalendar_range_with_task_occurrences() and 0xFFFF) != 50469) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_memry_core_checksum_method_vaultcalendar_search() and 0xFFFF) != 5769) {
+    if ((lib.uniffi_memry_core_checksum_method_vaultcalendar_search() and 0xFFFF) != 23958) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_vaultcalendar_series_timezones() and 0xFFFF) != 28376) {
@@ -25065,7 +25065,7 @@ public interface VaultCalendarInterface {
 
     /**
      * `CalendarSearch`: the range (unselected sources included) filtered by
-     * title or preview, nearest to `now_ms` first, at most 20.
+     * title or preview, nearest first. The shell limits results after applying its saved view.
      */
     fun `search`(`query`: kotlin.String, `request`: CalendarRangeRequest, `zone`: CalendarZone, `nowMs`: kotlin.Long): List<CalendarItem>
 
@@ -25533,7 +25533,7 @@ open class VaultCalendar: Disposable, AutoCloseable, VaultCalendarInterface
 
     /**
      * `CalendarSearch`: the range (unselected sources included) filtered by
-     * title or preview, nearest to `now_ms` first, at most 20.
+     * title or preview, nearest first. The shell limits results after applying its saved view.
      */
     @Throws(StorageException::class)override fun `search`(`query`: kotlin.String, `request`: CalendarRangeRequest, `zone`: CalendarZone, `nowMs`: kotlin.Long): List<CalendarItem> {
             return FfiConverterSequenceTypeCalendarItem.lift(

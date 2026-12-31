@@ -64,7 +64,11 @@ export function useCalendarChangeEvents(): void {
         if (items.some((item) => item.type === 'task')) invalidateTasks()
         else invalidateRanges()
       },
-      invalidateTasks
+      () => {
+        // Listener readiness is not a write. Reuse an in-flight first read.
+        void queryClient.invalidateQueries({ queryKey: calendarRangeKeys.all() })
+        void queryClient.invalidateQueries({ queryKey: ['journal-day-panel'] })
+      }
     )
 
     const unsubscribeProjects = onProjectChange(['updated', 'deleted'], invalidateRanges)

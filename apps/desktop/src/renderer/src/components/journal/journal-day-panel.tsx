@@ -61,10 +61,56 @@ interface JournalDayPanelProps {
   onHoverColor?: (color: string | null) => void
 }
 
+function useDayTasks(date: string, isToday: boolean, scope?: Scope) {
+  const { isEnabled } = useFeatureFlags()
+  const showTimeline = isEnabled('calendar')
+  const showTasks = isEnabled('tasks') && (!scope || (scope.native && scope.types.includes('task')))
+  const { data: tasks = [] } = useQuery({
+    queryKey: ['journal-day-panel', 'tasks', date],
+    queryFn: async (): Promise<TaskListItem[]> => {
+      try {
+        const result = await tasksService.list({
+          dueAfter: date,
+          dueBefore: date,
+          includeCompleted: true,
+          sortBy: 'priority',
+          sortOrder: 'desc'
+        })
+        return result.tasks
+      } catch (err) {
+        log.error('Failed to fetch tasks for date', date, err)
+        return []
+      }
+    },
+    enabled: showTasks
+  })
+
+  const { data: overdueCount = 0 } = useQuery({
+    queryKey: ['journal-day-panel', 'overdue-count'],
+    queryFn: async (): Promise<number> => {
+      try {
+        const stats = await tasksService.getStats()
+        return stats.overdue
+      } catch (err) {
+        log.error('Failed to fetch overdue count', err)
+        return 0
+      }
+    },
+    enabled: showTasks && isToday && !scope
+  })
+
+  const listedTasks = tasks.filter(
+    (task) =>
+      (!showTimeline || (!task.dueTime && !task.completedAt)) &&
+      (!scope || matchesFacets(scope, [task.projectId], task.tags))
+  )
+
+  return { showTimeline, showTasks, listedTasks, overdueCount }
+}
+
 export function JournalDayPanel({ date, className, onHoverColor, scope }: JournalDayPanelProps) {
   const { t, i18n } = useT('journal')
   const { t: tErrors } = useT('errors')
-  const { isEnabled } = useFeatureFlags()
   const [isCollapsed, setIsCollapsed] = useState(false)
   const { projects, tasks: workspaceTasks } = useTasksContext()
   const { openTab } = useTabActions()
@@ -86,45 +132,12 @@ export function JournalDayPanel({ date, className, onHoverColor, scope }: Journa
   const today = useToday()
 
   const isToday = date === today
+  const { showTimeline, showTasks, listedTasks, overdueCount } = useDayTasks(date, isToday, scope)
 
   useEffect(() => {
     onHoverColor?.(null)
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- hover colour resets whenever the schedule items change
   }, [schedule, onHoverColor])
-
-  const { data: tasks = [] } = useQuery({
-    queryKey: ['journal-day-panel', 'tasks', date],
-    queryFn: async (): Promise<TaskListItem[]> => {
-      try {
-        const result = await tasksService.list({
-          dueAfter: date,
-          dueBefore: date,
-          includeCompleted: true,
-          sortBy: 'priority',
-          sortOrder: 'desc'
-        })
-        return result.tasks
-      } catch (err) {
-        log.error('Failed to fetch tasks for date', date, err)
-        return []
-      }
-    },
-    enabled: isEnabled('tasks')
-  })
-
-  const { data: overdueCount = 0 } = useQuery({
-    queryKey: ['journal-day-panel', 'overdue-count'],
-    queryFn: async (): Promise<number> => {
-      try {
-        const stats = await tasksService.getStats()
-        return stats.overdue
-      } catch (err) {
-        log.error('Failed to fetch overdue count', err)
-        return 0
-      }
-    },
-    enabled: isToday && isEnabled('tasks')
-  })
 
   const handleToggleComplete = useCallback(
     (id: string, isCompleted: boolean) =>
@@ -237,13 +250,6 @@ export function JournalDayPanel({ date, className, onHoverColor, scope }: Journa
     [date, tErrors]
   )
 
-  const showTimeline = isEnabled('calendar')
-  const showTasks = isEnabled('tasks') && (!scope || (scope.native && scope.types.includes('task')))
-  const listedTasks = tasks.filter(
-    (task) =>
-      (!showTimeline || (!task.dueTime && !task.completedAt)) &&
-      (!scope || matchesFacets(scope, [task.projectId], task.tags))
-  )
   const statusesFor = useCallback(
     (projectId: string) => projectMap.get(projectId)?.statuses ?? [],
     [projectMap]
@@ -261,7 +267,7 @@ export function JournalDayPanel({ date, className, onHoverColor, scope }: Journa
     [handleScheduleTask]
   )
 
-  if (!showTimeline && !(showTasks && tasks.length > 0)) return null
+  if (!showTimeline && !(showTasks && listedTasks.length > 0)) return null
 
   return (
     <div className={cn('[font-synthesis:none] flex flex-col gap-2.5 antialiased', className)}>

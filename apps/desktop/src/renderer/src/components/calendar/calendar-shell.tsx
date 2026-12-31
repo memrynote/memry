@@ -117,6 +117,40 @@ const PERIOD_KEY: Record<CalendarWorkspaceView, (anchorDate: string) => string> 
   timeline: () => 'timeline'
 }
 
+function RefreshCalendarButton() {
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const { t } = useT('calendar')
+  const handleRefreshGoogle = async (): Promise<void> => {
+    if (isRefreshing) return
+    setIsRefreshing(true)
+    try {
+      const result = await refreshGoogleCalendarProvider()
+      if (!result.success && result.error) {
+        log.warn('Google Calendar refresh failed', { error: result.error })
+      }
+    } catch (error) {
+      log.warn('Google Calendar refresh threw', { error })
+    } finally {
+      setIsRefreshing(false)
+    }
+  }
+
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="size-9 rounded-lg"
+      aria-label={t('filter.refresh-google-calendars')}
+      disabled={isRefreshing}
+      onClick={() => {
+        void handleRefreshGoogle()
+      }}
+    >
+      <RefreshCw className={`size-5${isRefreshing ? ' animate-spin' : ''}`} />
+    </Button>
+  )
+}
+
 export function CalendarShell({
   view,
   anchorDate,
@@ -167,10 +201,8 @@ export function CalendarShell({
 }: CalendarShellProps): React.JSX.Element {
   const viewProps = { anchorDate, items, selectedItemId, onSelectItem }
   const chipViewProps = { ...viewProps, onDeleteItem, onAddToProject }
-  const [isRefreshing, setIsRefreshing] = useState(false)
   const { t } = useT('calendar')
   const groupLabel = useProviderGroupLabel()
-  const hasGoogleCalendars = importedSources.length > 0
 
   // Scroll-edge state for the floating chrome: true once content is beneath it.
   // Views own their scroll containers (marked data-calendar-scroll); capture-phase
@@ -189,36 +221,6 @@ export function CalendarShell({
     setIsScrolled(false)
     setRenderedKey(viewKey)
   }
-
-  const handleRefreshGoogle = async (): Promise<void> => {
-    if (isRefreshing) return
-    setIsRefreshing(true)
-    try {
-      const result = await refreshGoogleCalendarProvider()
-      if (!result.success && result.error) {
-        log.warn('Google Calendar refresh failed', { error: result.error })
-      }
-    } catch (error) {
-      log.warn('Google Calendar refresh threw', { error })
-    } finally {
-      setIsRefreshing(false)
-    }
-  }
-
-  const refreshButton = hasGoogleCalendars ? (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="size-9 rounded-lg"
-      aria-label={t('filter.refresh-google-calendars')}
-      disabled={isRefreshing}
-      onClick={() => {
-        void handleRefreshGoogle()
-      }}
-    >
-      <RefreshCw className={`size-5${isRefreshing ? ' animate-spin' : ''}`} />
-    </Button>
-  ) : null
 
   const [filterOpen, setFilterOpen] = useState(false)
   const [editName, setEditName] = useState<string>()
@@ -366,7 +368,7 @@ export function CalendarShell({
 
   const toolbarActions = (
     <>
-      {view !== 'timeline' && refreshButton}
+      {view !== 'timeline' && importedSources.length > 0 && <RefreshCalendarButton />}
       {filterPopover}
     </>
   )
