@@ -1,8 +1,9 @@
+import { useQuery } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createWrapper } from '@tests/utils/render'
 import { useCalendarChangeEvents } from './use-calendar-change-events'
-import { useCalendarRange } from './use-calendar-range'
+import { calendarRangeKeys, useCalendarRange } from './use-calendar-range'
 
 const { mockGetRange, mockOnCalendarChanged, state } = vi.hoisted(() => ({
   mockGetRange: vi.fn(),
@@ -30,22 +31,45 @@ describe('useCalendarRange', () => {
     })
   })
 
-  it('refetches the range when calendar data changes', async () => {
-    mockGetRange.mockResolvedValue({ items: [] })
-
-    // The listener that turns a change into a refetch lives in
-    // `useCalendarChangeEvents`, mounted once at app level, so it is part of the
-    // system under test here.
+  it.each([
+    {
+      name: 'calendar',
+      queryKey: calendarRangeKeys.range({
+        startAt: '2026-04-12T00:00:00.000Z',
+        endAt: '2026-04-19T00:00:00.000Z'
+      })
+    },
+    { name: 'day panel', queryKey: ['journal-day-panel', 'tasks', '2026-04-12'] }
+  ])('replaces a $name read started before the sync listener was ready', async ({ queryKey }) => {
+    const initial = Promise.withResolvers<string[]>()
+    const queryFn = vi.fn().mockReturnValueOnce(initial.promise).mockResolvedValue(['after sync'])
     const { result } = renderHook(
       () => {
         useCalendarChangeEvents()
-        return useCalendarRange({
+        return useQuery({ queryKey, queryFn })
+      },
+      { wrapper: createWrapper() }
+    )
+
+    await act(async () => initial.resolve(['before sync']))
+    await waitFor(() => expect(result.current.data).toEqual(['after sync']))
+  })
+
+  it('refetches the range when calendar data changes', async () => {
+    mockGetRange.mockResolvedValue({ items: [] })
+
+    const wrapper = createWrapper()
+    await act(async () => {
+      renderHook(useCalendarChangeEvents, { wrapper })
+    })
+    const { result } = renderHook(
+      () =>
+        useCalendarRange({
           startAt: '2026-04-12T00:00:00.000Z',
           endAt: '2026-04-19T00:00:00.000Z',
           includeUnselectedSources: true
-        })
-      },
-      { wrapper: createWrapper() }
+        }),
+      { wrapper }
     )
 
     await waitFor(() => {
