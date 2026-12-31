@@ -40,9 +40,11 @@ async function daysFromToday(page: Page, offsets: number[]): Promise<string[]> {
 const monthName = (date: string): string =>
   new Date(2000, Number(date.slice(5, 7)) - 1, 1).toLocaleString('en-US', { month: 'long' })
 
-/** The breadcrumb's text for a day: year / month / day, and the Today badge on today. */
-const dayCrumbs = (date: string, isToday: boolean): string =>
-  `${date.slice(0, 4)}/${monthName(date)}/${Number(date.slice(8))}${isToday ? 'Today' : ''}`
+const dayCrumbs = (date: string, isToday: boolean): string => {
+  // The test vault's journal/2025-01-01.md adds a year jump after the Today badge on January 1.
+  const yearJump = date.endsWith('-01-01') && date !== '2025-01-01' ? '2025' : ''
+  return `${date.slice(0, 4)}/${monthName(date)}/${Number(date.slice(8))}${isToday ? 'Today' : ''}${yearJump}`
+}
 
 const entry = (page: Page, date: string) =>
   invoke<Entry | null>(page, 'journal_get_entry', { date })
