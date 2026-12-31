@@ -4,6 +4,7 @@ import SwiftUI
 struct CloudResetView: View {
     let session: any AuthSessionProtocol
     let onLink: (() -> Void)?
+    var allowsSync = true
     var onVaultCreated: ((String) -> Void)?
     @Environment(\.dismiss) private var dismiss
 
@@ -119,6 +120,8 @@ struct CloudResetView: View {
         case .canceled:
             heading("Reset canceled", "Your encrypted cloud data is safe. No devices were disconnected.")
             Button("Back to recovery") { dismiss() }.memryPrimaryAction()
+        case .needsVault where !allowsSync, .completed where !allowsSync:
+            Text("Your cloud data was reset").font(Tokens.Typography.screenTitle.font)
         case .needsVault:
             Text("Your cloud data was reset").font(Tokens.Typography.screenTitle.font)
             Button("Create new vault") {
@@ -186,7 +189,13 @@ struct CloudResetView: View {
             input = ""
             switch status {
             case .none:
-                if case .waiting = step { step = .canceled } else { step = .options }
+                if case .waiting = step {
+                    step = .canceled
+                } else if allowsSync {
+                    step = .options
+                } else {
+                    dismiss()
+                }
             case let .scheduled(id, deleteAt):
                 step = .waiting(id, Date(timeIntervalSince1970: TimeInterval(deleteAt)))
             case .deleting: step = .deleting

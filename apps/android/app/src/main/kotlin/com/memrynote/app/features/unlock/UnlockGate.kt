@@ -6,6 +6,12 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memrynote.app.features.auth.LaunchScreen
+import com.memrynote.app.features.unlock.CloudResetStore.Step
+
+private fun CloudResetStore.shownFor(vaults: UnlockPhase.Vaults): Boolean {
+    val localNotice = step == Step.WAITING || step == Step.DELETING || step == Step.CANCELED
+    return visible && (vaults.allowsSync || localNotice)
+}
 
 @Composable
 fun UnlockGate(
@@ -15,12 +21,12 @@ fun UnlockGate(
 ) {
     val phase by flow.phase.collectAsStateWithLifecycle()
     val notice = flow.resetNotice
-    val synced = (phase as? UnlockPhase.Vaults)?.allowsSync == true
-    LifecycleResumeEffect(synced, notice) {
-        if (synced && notice?.visible == false) notice.checkStatus(notifyOnly = true)
+    val vaults = phase as? UnlockPhase.Vaults
+    LifecycleResumeEffect(vaults?.allowsSync, notice) {
+        if (vaults != null && notice != null && !notice.shownFor(vaults)) notice.checkStatus(notifyOnly = true)
         onPauseOrDispose {}
     }
-    if (synced && notice?.visible == true) {
+    if (vaults != null && notice != null && notice.shownFor(vaults)) {
         CloudResetScreen(notice, onLink = null)
         return
     }

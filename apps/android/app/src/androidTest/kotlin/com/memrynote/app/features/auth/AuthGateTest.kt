@@ -5,8 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.memrynote.app.core.AndroidErrorStrings
@@ -18,13 +20,22 @@ import com.memrynote.app.core.telemetry.Telemetry
 import com.memrynote.app.core.telemetry.TelemetryEvent
 import com.memrynote.app.core.telemetry.TelemetryQueueStorage
 import com.memrynote.app.design.MemryTheme
+import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
+import com.memrynote.app.features.unlock.CloudResetStore
+import com.memrynote.app.features.unlock.EncryptionGateCoordinator
+import com.memrynote.app.features.unlock.KeyConfirmationStorage
+import com.memrynote.app.features.unlock.UnlockFlow
+import com.memrynote.app.features.unlock.UnlockGate
+import com.memrynote.app.testing.MemorySecureStore
 import com.memrynote.core.AccountDevice
 import com.memrynote.core.AuthProvider
 import com.memrynote.core.AuthSessionInterface
 import com.memrynote.core.AuthState
 import com.memrynote.core.BillingStatus
 import com.memrynote.core.CheckoutToken
+import com.memrynote.core.CloudResetStatus
 import com.memrynote.core.DeviceApprover
+import com.memrynote.core.EncryptionKeyState
 import com.memrynote.core.KeyMaterial
 import com.memrynote.core.ProviderSignInOutcome
 import com.memrynote.core.StorageUsage
@@ -34,6 +45,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -90,14 +102,18 @@ class AuthGateTest {
 
         override suspend fun mobileVaults(history: String?): Nothing = error("unexpected mobileVaults")
 
-        override suspend fun cloudResetStatus(): Nothing = error("unexpected cloudResetStatus")
+        override suspend fun cloudResetStatus(): CloudResetStatus =
+            CloudResetStatus.Scheduled("pending", 4_102_444_800L)
 
         override suspend fun requestCloudResetCode(): Nothing = error("unexpected requestCloudResetCode")
 
         override suspend fun scheduleCloudReset(challengeId: String, code: String, confirmation: String): Nothing =
             error("unexpected scheduleCloudReset")
 
-        override suspend fun cancelCloudReset(requestId: String): Nothing = error("unexpected cancelCloudReset")
+        override suspend fun cancelCloudReset(requestId: String): CloudResetStatus {
+            check(requestId == "pending")
+            return CloudResetStatus.None
+        }
 
         override suspend fun renameDevice(id: String, name: String) = error("unused")
 
@@ -128,6 +144,54 @@ class AuthGateTest {
         override fun load(): List<TelemetryEvent> = emptyList()
 
         override fun save(events: List<TelemetryEvent>) = Unit
+    }
+
+    @Test
+    fun freePlanCanStillCancelScheduledDeletionWithoutEnablingSync() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val executor = CoreExecutor(threadName = "ui-test-free-reset")
+        val confirmation = object : KeyConfirmationStorage {
+            override var isConfirmed = false
+            override var confirmedVerifier: String? = null
+            override var confirmedAccountEmail: String? = null
+        }
+        val gate = EncryptionGateCoordinator(
+            fetchBilling = {
+                BillingStatus(
+                    "free@example.com", "free", "active", null, 0L, 0L, 0L, 0L, 0L,
+                    null, null, null, null, null, null, EncryptionKeyState.UNCONFIGURED
+                )
+            },
+            fetchKeyMaterial = { null },
+            secureStore = MemorySecureStore(),
+            keyConfirmation = AccountKeyConfirmationStore(confirmation),
+            executor = executor,
+            mapping = ErrorMapping(AndroidErrorStrings(context)),
+            scope = scope
+        )
+        val flow = UnlockFlow(
+            gate = gate,
+            createSetupStore = { error("unexpected setup") },
+            createPhraseStore = { error("unexpected recovery") },
+            createLinkStore = { null },
+            flowScope = scope,
+            resetNotice = CloudResetStore(NoopSession(), executor, scope) { error("unexpected expiry") }
+        )
+        try {
+            compose.runOnIdle { flow.start() }
+            compose.setContent {
+                MemryTheme {
+                    UnlockGate(flow, unlocked = { sync, _, _ -> assertFalse(sync) })
+                }
+            }
+            compose.waitUntil { compose.onAllNodesWithText("Cancel reset").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Cancel reset").performClick()
+            compose.waitUntil { compose.onAllNodesWithText("Reset canceled").fetchSemanticsNodes().isNotEmpty() }
+            assertFalse(gate.allowsSync)
+        } finally {
+            compose.runOnIdle { flow.close() }
+        }
     }
 
     @Test

@@ -35,7 +35,6 @@ struct AuthRootView: View {
     /// The user asked to sign in from a screen that has something behind it.
     @State private var wantsSignIn = false
     @State private var reconnecting = false
-    @State private var showCloudReset = false
     /// This install has been signed in. Signed out again with no local vault,
     /// it opens on sign-in, not on the choice that starts a local vault: a
     /// returning user who took that choice ended up with a vault their plan
@@ -58,29 +57,13 @@ struct AuthRootView: View {
                         .interactiveDismissDisabled(model.isWorking)
                 }
                 .environment(\.encryptionGate, gate)
-                .task(id: scenePhase == .active && vaultsAllowSync == true) {
-                    guard vaultsAllowSync == true, let session = startup.session else {
-                        showCloudReset = false
-                        return
-                    }
-                    do {
-                        guard scenePhase == .active, !showCloudReset else { return }
-                        let status = try await session.cloudResetStatus()
-                        guard !Task.isCancelled else { return }
-                        if case .none = status { return }
-                        showCloudReset = true
-                    } catch {
-                        Log.auth.notice("cloud reset status unavailable")
-                    }
-                }
-                .sheet(isPresented: $showCloudReset) {
-                    if let session = startup.session {
-                        CloudResetView(session: session, onLink: nil) { id in
-                            vaults = startup.vaultModel(for: model.state)
-                            vaults?.preferredVaultID = id
-                        }
-                    }
-                }
+                .modifier(AccountResetNotice(
+                    session: startup.session,
+                    vaultsAllowSync: model.state == .registered ? vaultsAllowSync : nil
+                ) { id in
+                    vaults = startup.vaultModel(for: model.state)
+                    vaults?.preferredVaultID = id
+                })
                 .onChange(of: model.rootState, initial: true) { _, state in
                     route(for: state)
                 }
@@ -308,6 +291,43 @@ struct AuthRootView: View {
                 vaultsAllowSync = allowsSync
             }
         }
+    }
+}
+
+struct AccountResetNotice: ViewModifier {
+    let session: (any AuthSessionProtocol)?
+    let vaultsAllowSync: Bool?
+    let onVaultCreated: (String) -> Void
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var showCloudReset = false
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: scenePhase == .active ? vaultsAllowSync : nil) {
+                guard let vaultsAllowSync, let session else {
+                    showCloudReset = false
+                    return
+                }
+                do {
+                    guard scenePhase == .active, !showCloudReset else { return }
+                    let status = try await session.cloudResetStatus()
+                    guard !Task.isCancelled else { return }
+                    switch status {
+                    case .scheduled, .deleting: showCloudReset = true
+                    case .needsVault, .completed: showCloudReset = vaultsAllowSync
+                    case .none: break
+                    }
+                } catch {
+                    Log.auth.notice("cloud reset status unavailable")
+                }
+            }
+            .sheet(isPresented: $showCloudReset) {
+                if let session, let vaultsAllowSync {
+                    CloudResetView(
+                        session: session, onLink: nil, allowsSync: vaultsAllowSync, onVaultCreated: onVaultCreated
+                    )
+                }
+            }
     }
 }
 
