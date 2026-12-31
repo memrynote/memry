@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
@@ -148,6 +149,46 @@ class NoteMetadataTest {
     @Test
     fun doneInsideTitleKeepsSuffixAndHandsOffOnlyNewKeys() {
         midTitleReturn { performEditorAction(EditorInfo.IME_ACTION_DONE) }
+    }
+
+    @Test
+    fun newlineConfirmingCompositionKeepsTheComposingTitle() {
+        val connection = openTitle { true }
+        compose.runOnIdle {
+            assertTrue(connection.setComposingText("東京", 1))
+            assertTrue(connection.commitText("\n", 1))
+        }
+        compose.onNodeWithTag("note.title").assertTextContains("東京").assertIsFocused()
+        compose.runOnIdle {
+            assertTrue(received.isEmpty())
+            assertEquals(0, syncs)
+            model.close()
+        }
+        compose.waitUntil(5000) { page.title.isNotEmpty() }
+        assertEquals("東京", runBlocking { page.reader.list().single().title })
+    }
+
+    @Test
+    fun compositionImmediatelyAfterNewlineGoesToBodyOnceAndNeverEntersSavedTitle() {
+        var ready by mutableStateOf(false)
+        val connection = openTitle { ready }
+        compose.runOnIdle {
+            assertTrue(connection.commitText("F1 paragraph", 1))
+            assertTrue(connection.setSelection(7, 7))
+            assertTrue(connection.commitText("\n", 1))
+            assertTrue(connection.setComposingText("x", 1))
+            assertTrue(connection.setComposingText("xy", 1))
+            assertTrue(connection.finishComposingText())
+        }
+        compose.runOnIdle {
+            assertTrue(received.isEmpty())
+            ready = true
+        }
+        val field = compose.onNodeWithTag("note.title").fetchSemanticsNode().config[SemanticsProperties.EditableText]
+        compose.runOnIdle { model.close() }
+        compose.waitUntil(5000) { page.title.isNotEmpty() }
+        val saved = runBlocking { page.reader.list().single().title }
+        assertEquals(Triple("F1 paragraph", listOf("xy"), "F1 paragraph"), Triple(field.text, received, saved))
     }
 
     private fun midTitleReturn(submit: InputConnection.() -> Boolean) {
