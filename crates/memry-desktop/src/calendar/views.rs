@@ -189,6 +189,8 @@ pub struct CalendarProjectionItemView {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub display_color: Option<String>,
+    pub tags: Vec<String>,
+    pub project_ids: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub response_status: Option<CalendarResponseStatus>,
@@ -265,6 +267,8 @@ impl CalendarProjectionItemView {
             is_occurrence: item.is_occurrence.then_some(true),
             color: item.color.as_deref().and_then(parse),
             display_color: item.display_color,
+            tags: item.tags,
+            project_ids: item.project_ids,
             response_status: item.response_status.as_deref().and_then(parse),
             task: item.task.map(|t| CalendarTaskMetaView {
                 project_id: t.project_id,

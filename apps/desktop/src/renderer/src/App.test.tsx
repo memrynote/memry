@@ -92,7 +92,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactQuery>()
   return {
     ...actual,
-    useQueryClient: () => ({ clear: vi.fn(), invalidateQueries: vi.fn() }),
+    useQueryClient: () => ({ clear: vi.fn(), cancelQueries: vi.fn(), invalidateQueries: vi.fn() }),
     // App keeps one real client per vault workspace (VaultStack); recorded so
     // tests can drive each vault's cache directly.
     QueryClient: class extends actual.QueryClient {
@@ -163,6 +163,7 @@ vi.mock('@/services/tasks-service', () => ({
   tasksService: {
     reorderProjects: (...args: unknown[]) => reorderProjects(...args)
   },
+  onProjectChange: () => () => {},
   onTaskChange: () => () => {}
 }))
 
@@ -171,6 +172,7 @@ vi.mock('@/services/notes-service', () => ({
     create: (...args: unknown[]) => createNote(...args),
     getFolderConfig: vi.fn().mockResolvedValue(null)
   },
+  onNoteDeleted: () => () => {},
   onNoteUpdated: () => () => {},
   onFolderConfigUpdated: () => () => {}
 }))

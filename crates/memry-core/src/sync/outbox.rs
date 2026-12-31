@@ -275,10 +275,9 @@ pub fn enqueue(tx: &Connection, change: &Change, now_ms: i64) -> Result<Option<i
     insert(tx, change, now_ms, true)
 }
 
-/// [`enqueue`] of a merged row's upsert (§6.5.2 P3,
-/// [`super::hardening::requeue`]). A merge is not a local edit, so it queues
-/// no calendar provider push.
-pub(crate) fn enqueue_merged(
+/// Merged records and private calendar annotations sync between devices but
+/// must not request a provider write.
+pub(crate) fn enqueue_without_provider(
     tx: &Connection,
     item_type: &str,
     item_id: &str,

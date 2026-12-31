@@ -94,7 +94,7 @@ class AppFlowTest {
         }
     }
 
-    private class RecordingHost : OpenVaultHost {
+    private class RecordingHost : OpenVaultHost() {
         var closeCount = 0
 
         override fun openVaultGraph(

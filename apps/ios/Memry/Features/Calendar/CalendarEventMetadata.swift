@@ -215,6 +215,7 @@ struct CalendarReadOnlySheet: View {
                         .padding(.top, Tokens.Space.tight)
                         .accessibilityIdentifier("calendar.sheet.readOnly")
                 }
+                CalendarPrivateTags(store: store, item: item)
                 if failed {
                     Text(CalendarCopy.detailsFailed)
                         .font(Tokens.Typography.caption.font)

@@ -1,10 +1,8 @@
 package com.memrynote.app.features.vaults
 
 import com.memrynote.app.core.LogDetail
-import com.memrynote.app.features.sync.VaultFilling
 import com.memrynote.core.AuthState
 import com.memrynote.core.BillingStatus
-import com.memrynote.core.VaultSummary
 import kotlinx.coroutines.CancellationException
 
 @Suppress("TooGenericExceptionCaught")
@@ -22,34 +20,6 @@ internal suspend fun VaultSelectionStore.runFetchBillingForPrompt(): BillingStat
             val mapped = errorMapping.userFacing(t)
             syncLogger.error("the plan could not be read for the vault prompt", LogDetail.Code(mapped.code))
             null
-        }
-    }
-}
-
-internal suspend fun VaultSelectionStore.mintFillerFor(
-    opened: OpenedVault,
-    summary: VaultSummary,
-    canSync: Boolean
-): VaultFilling? {
-    val mint = if (canSync) fillerMint else null
-    return if (mint == null) {
-        null
-    } else {
-        try {
-            mint.filler(
-                vault = opened.vault,
-                vaultId = summary.id,
-                vaultName = VaultLabel.of(summary).fallbackText
-            )
-        } catch (cancelled: CancellationException) {
-            opened.vault.close()
-            throw cancelled
-        } catch (
-            @Suppress("TooGenericExceptionCaught")
-            error: Throwable
-        ) {
-            opened.vault.close()
-            throw error
         }
     }
 }

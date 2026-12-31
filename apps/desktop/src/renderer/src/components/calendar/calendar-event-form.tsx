@@ -13,7 +13,17 @@ import {
 } from '@memry/contracts/calendar-colors'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { inkOnCalendarColor } from '@/lib/calendar-colors'
-import { AlignLeft, Bell, Calendar2, Check, Folder, Palette, RefreshCw } from '@/lib/icons'
+import {
+  AlignLeft,
+  Bell,
+  Calendar2,
+  Check,
+  ChevronDown,
+  Folder,
+  Palette,
+  RefreshCw,
+  Tag
+} from '@/lib/icons'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { type ClockFormat, formatTimeString } from '@/lib/time-format'
 import { cn } from '@/lib/utils'
@@ -21,6 +31,7 @@ import { cn } from '@/lib/utils'
 import { toLocalDateString } from './date-utils'
 import { CalendarPicker, type CalendarPickerGroup } from './calendar-picker'
 import { CalendarEventMetadata } from './calendar-event-metadata'
+import { CalendarTagPicker } from './calendar-tag-picker'
 import { EventProjectField } from './event-project-field'
 import { EventRemindersField } from './event-reminders-field'
 import { EventRepeatField } from './event-repeat-field'
@@ -28,6 +39,7 @@ import {
   CalendarCardAction,
   CalendarCardActionBar,
   CalendarCardSection,
+  EVENT_FIELD_TRIGGER_CLASS,
   MOD_KEY_LABEL,
   isModEnter
 } from './calendar-card'
@@ -192,26 +204,16 @@ function DateTimeField({
 /** A detail row: a fixed 16px icon lane, then the control. */
 function DetailRow({
   icon,
-  children,
-  align = 'center'
+  children
 }: {
   icon: ReactNode
   children: ReactNode
-  align?: 'center' | 'start'
 }): React.JSX.Element {
   return (
-    <div
-      className={cn(
-        'flex min-h-8 gap-2.5 px-2',
-        align === 'center' ? 'items-center' : 'items-start py-1.5'
-      )}
-    >
+    <div className="flex items-start gap-2.5">
       <span
         aria-hidden
-        className={cn(
-          'flex w-4 shrink-0 justify-center text-muted-foreground [&_svg]:size-4',
-          align === 'start' && 'pt-0.5'
-        )}
+        className="flex h-8 w-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4"
       >
         {icon}
       </span>
@@ -359,23 +361,29 @@ export function CalendarEventForm({
         </label>
       </div>
 
-      <CalendarCardSection className="flex flex-col gap-0.5 px-1.5 py-1.5">
-        {/* EventProjectField renders nothing for an unsaved edit (canvas cards
-            mount the form without an id), so skip its row too. */}
+      <CalendarCardSection className="flex flex-col gap-1 px-3.5 py-2">
         {(mode === 'create' || eventId) && (
-          <DetailRow icon={<Folder />}>
-            <EventProjectField
-              mode={mode}
-              eventId={eventId}
-              value={draft.projectId}
-              onChange={(projectId) => onDraftChange({ ...draft, projectId })}
-              disabled={isSaving}
-              hideLabel
-            />
-          </DetailRow>
+          <>
+            <DetailRow icon={<Folder />}>
+              <EventProjectField
+                mode={mode}
+                eventId={eventId}
+                value={draft.projectId}
+                onChange={(projectId) => onDraftChange({ ...draft, projectId })}
+                disabled={isSaving}
+                hideLabel
+              />
+            </DetailRow>
+            <DetailRow icon={<Tag />}>
+              <CalendarTagPicker
+                values={draft.tags ?? []}
+                disabled={isSaving}
+                onChange={(tags) => onDraftChange({ ...draft, tags, tagsChanged: true })}
+              />
+            </DetailRow>
+          </>
         )}
-
-        <DetailRow icon={<RefreshCw />} align="start">
+        <DetailRow icon={<RefreshCw />}>
           <EventRepeatField
             value={draft.recurrenceRule ?? null}
             onChange={(recurrenceRule) => onDraftChange({ ...draft, recurrenceRule })}
@@ -385,7 +393,7 @@ export function CalendarEventForm({
           />
         </DetailRow>
 
-        <DetailRow icon={<Bell />} align="start">
+        <DetailRow icon={<Bell />}>
           <EventRemindersField
             value={draft.reminders ?? null}
             onChange={(reminders) => onDraftChange({ ...draft, reminders })}
@@ -407,14 +415,14 @@ export function CalendarEventForm({
           />
         </DetailRow>
 
-        <DetailRow icon={<AlignLeft />} align="start">
+        <DetailRow icon={<AlignLeft />}>
           <Textarea
             placeholder={t('form.notes-url-placeholder')}
             value={draft.description}
             onChange={(e) => onDraftChange({ ...draft, description: e.target.value })}
             disabled={isSaving}
             rows={2}
-            className="min-h-0 resize-none border-0 bg-transparent p-0 text-[13px] shadow-none focus-visible:ring-0"
+            className="min-h-0 resize-none border-0 bg-transparent px-0 py-1.5 text-[13px] leading-5 shadow-none focus-visible:ring-1"
           />
         </DetailRow>
       </CalendarCardSection>
@@ -482,7 +490,7 @@ function EventColorField({ value, onChange, disabled }: EventColorFieldProps) {
   const defaultLabel = t('form.default-color')
 
   return (
-    <div className="flex items-center">
+    <div className="flex min-h-8 items-center">
       <span id={labelId} className="sr-only">
         {t('form.color')}
       </span>
@@ -562,7 +570,7 @@ function TargetCalendarField({ value, onChange, disabled }: TargetCalendarFieldP
 
   return (
     <DetailRow icon={<Calendar2 />}>
-      <label className="flex flex-col text-sm">
+      <label className="relative flex items-center text-sm">
         <span className="sr-only">{t('form.google-calendar')}</span>
         <CalendarPicker
           calendars={calendars}
@@ -572,7 +580,15 @@ function TargetCalendarField({ value, onChange, disabled }: TargetCalendarFieldP
           isLoading={isLoading}
           disabled={disabled}
           defaultOptionLabel={defaultLabel}
-          className="h-7 -ms-1.5 border-0 bg-transparent px-1.5 text-[13px] shadow-none hover:bg-accent"
+          className={cn(
+            EVENT_FIELD_TRIGGER_CLASS,
+            'appearance-none truncate pe-6',
+            !value && 'text-muted-foreground'
+          )}
+        />
+        <ChevronDown
+          aria-hidden
+          className="pointer-events-none absolute end-0 size-4 text-muted-foreground"
         />
       </label>
     </DetailRow>

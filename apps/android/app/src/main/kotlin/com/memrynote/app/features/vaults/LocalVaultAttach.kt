@@ -6,12 +6,10 @@ import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.Log
 import com.memrynote.app.core.LogDetail
 import com.memrynote.app.core.UserFacingError
-import com.memrynote.app.seams.VaultFiles
 import com.memrynote.core.ApiException
 import com.memrynote.core.AuthException
 import com.memrynote.core.AuthSession
 import com.memrynote.core.AuthSessionInterface
-import com.memrynote.core.Vault
 import com.memrynote.core.VaultSummary
 import kotlinx.coroutines.CancellationException
 
@@ -27,19 +25,14 @@ sealed interface LocalVaultAttachOutcome {
     data class Failed(val error: UserFacingError) : LocalVaultAttachOutcome
 }
 
-class LocalVaultContent(
-    private val files: VaultFiles,
+internal class LocalVaultContent(
+    private val owner: VaultOwner,
+    private val opener: VaultOpening,
     private val session: AuthSession,
     private val executor: CoreExecutor
 ) {
-    suspend fun isEmpty(vaultId: String): Boolean = files.openingVault(vaultId) { directory ->
-        executor.run {
-            Vault.open(vaultId = vaultId, directory = directory.path).use { vault ->
-                vault.sync(session = session).use { sync ->
-                    sync.pendingChanges() == 0u
-                }
-            }
-        }
+    suspend fun isEmpty(vaultId: String): Boolean = owner.inspect(opener, vaultId) { opened ->
+        executor.run { opened.vault.sync(session).use { it.pendingChanges() == 0u } }
     }
 }
 

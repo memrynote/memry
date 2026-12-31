@@ -132,10 +132,17 @@ class CoreVaultOpener(private val files: VaultFiles, private val executor: CoreE
     }
 }
 
-interface OpenVaultHost {
-    fun openVaultGraph(summary: VaultSummary, vault: Vault, directory: File, filler: VaultFilling? = null): VaultGraph?
+abstract class OpenVaultHost {
+    internal val vaultOwner = VaultOwner()
 
-    fun pauseVaultSync() = Unit
+    abstract fun openVaultGraph(
+        summary: VaultSummary,
+        vault: Vault,
+        directory: File,
+        filler: VaultFilling? = null
+    ): VaultGraph?
 
-    fun closeVaultGraph()
+    open fun pauseVaultSync() = Unit
+
+    abstract fun closeVaultGraph()
 }

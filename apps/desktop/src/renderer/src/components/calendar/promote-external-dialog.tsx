@@ -9,6 +9,7 @@ export interface PromoteExternalDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onConfirm: (dontAskAgain: boolean) => void | Promise<void>
+  onTags?: () => void
   isWorking?: boolean
   errorMessage?: string | null
   /**
@@ -23,6 +24,7 @@ export function PromoteExternalDialog({
   open,
   onOpenChange,
   onConfirm,
+  onTags,
   isWorking = false,
   errorMessage = null,
   agentAccessOff = false
@@ -58,6 +60,17 @@ export function PromoteExternalDialog({
             </p>
           )}
 
+          {onTags && (
+            <Button
+              className="mb-3"
+              variant="outline"
+              size="sm"
+              onClick={onTags}
+              disabled={isWorking}
+            >
+              {t('scope.tags')}
+            </Button>
+          )}
           <label className="flex items-center gap-2 text-sm">
             <Checkbox
               checked={dontAskAgain}

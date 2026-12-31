@@ -4,7 +4,7 @@ import { CalendarAllDayCell } from './calendar-allday-cell'
 import { CalendarItemChip } from './calendar-item-chip'
 import { CalendarTimedColumnDroppable } from './calendar-timed-column-droppable'
 import { DraggableTaskChip } from './draggable-task-chip'
-import { getSpanBounds, isToday } from './date-utils'
+import { getSpanBounds, isToday, parseLocalDate } from './date-utils'
 import { CalendarTimedEvents, layoutTimedItems } from './calendar-timed-events'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { formatHour } from '@/lib/time-format'
@@ -52,7 +52,8 @@ export function CalendarDayView({
   const {
     settings: { clockFormat }
   } = useGeneralSettings()
-  const { t } = useT('calendar')
+  const { t, i18n } = useT('calendar')
+  const day = parseLocalDate(anchorDate)
   const isTaskDragInFlight = useOptionalDragContext()?.dragState.isDragging ?? false
   const gridRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -117,10 +118,22 @@ export function CalendarDayView({
 
   return (
     <div className="flex h-full flex-col" data-testid="calendar-view" data-view="day">
+      <div className="flex h-10 shrink-0 items-center gap-1 border-b ps-12 text-xs font-medium text-muted-foreground @xl:ps-[72px]">
+        {day.toLocaleDateString(i18n?.language, { weekday: 'long' })}
+        <span
+          className={
+            today
+              ? 'inline-flex size-6 items-center justify-center rounded-full bg-tint font-semibold text-tint-foreground'
+              : 'font-semibold text-foreground'
+          }
+        >
+          {day.getDate()}
+        </span>
+      </div>
       {(allDayItems.length > 0 || isTaskDragInFlight) && (
         <div
           data-testid="day-all-day-strip"
-          className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2"
+          className="flex shrink-0 items-center border-b border-border pe-3 py-2"
         >
           <span className="w-[48px] shrink-0 text-xs font-medium text-muted-foreground @xl:w-[72px] pe-3 text-end">
             {t('time.all-day')}

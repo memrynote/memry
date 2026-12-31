@@ -24,6 +24,7 @@ interface RepeatPickerProps {
   onChange: (config: RepeatConfig | null) => void
   onOpenCustomDialog?: () => void
   disabled?: boolean
+  showTriggerIcon?: boolean
   className?: string
 }
 
@@ -37,6 +38,7 @@ export const RepeatPicker = ({
   onChange,
   onOpenCustomDialog,
   disabled = false,
+  showTriggerIcon = true,
   className
 }: RepeatPickerProps): React.JSX.Element => {
   const { t: tPhaseF } = useT('tasks')
@@ -93,13 +95,15 @@ export const RepeatPicker = ({
           )}
         >
           <div className="flex items-center gap-2 truncate">
-            <RefreshCw
-              className={cn(
-                'size-4 shrink-0',
-                value ? 'text-task-repeat' : 'text-muted-foreground'
-              )}
-              aria-hidden="true"
-            />
+            {showTriggerIcon && (
+              <RefreshCw
+                className={cn(
+                  'size-4 shrink-0',
+                  value ? 'text-task-repeat' : 'text-muted-foreground'
+                )}
+                aria-hidden="true"
+              />
+            )}
             <span className="truncate">{displayText}</span>
           </div>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

@@ -38,6 +38,7 @@ import {
   toStartOfLocalDayIso
 } from '@/components/calendar/date-utils'
 import { CalendarInvitation } from '@/components/calendar/calendar-invitation'
+import { dayPanelScope, matchesScope } from '@/components/calendar/calendar-scope'
 import { buildDayDots } from '@/components/calendar/day-dots'
 import { buildDaySummaries } from '@/components/calendar/day-summary'
 import { formatDateToISO, parseISODate, getTodayString } from '@/lib/journal-utils'
@@ -224,6 +225,9 @@ function GlobalDayPanelContent(): React.JSX.Element {
   const { isEnabled } = useFeatureFlags()
   const isCalendarTabActive = activeTab?.type === 'calendar'
 
+  const viewState = isCalendarTabActive ? activeTab.viewState : undefined
+  const scope = useMemo(() => dayPanelScope(viewState), [viewState])
+
   const [hoveredEvent, setHoveredEvent] = useState<{ date: string; color: string | null }>({
     date: selectedDate,
     color: null
@@ -256,11 +260,15 @@ function GlobalDayPanelContent(): React.JSX.Element {
     return {
       startAt: toStartOfLocalDayIso(first),
       endAt: toStartOfLocalDayIso(addLocalDays(last, 1)),
-      includeUnselectedSources: true
+      includeUnselectedSources: !isCalendarTabActive
     }
-  }, [selectedDate])
+  }, [selectedDate, isCalendarTabActive])
 
-  const { items: eventItems } = useCalendarRange(monthRangeInput)
+  const { items } = useCalendarRange(monthRangeInput)
+  const eventItems = useMemo(
+    () => (scope ? items.filter((item) => matchesScope(item, scope)) : items),
+    [items, scope]
+  )
 
   const journalActivityData = useMemo(() => {
     const map: Record<string, number> = {}
@@ -277,8 +285,9 @@ function GlobalDayPanelContent(): React.JSX.Element {
 
   // Per-day rollup for the day-cell hover summary (notes/journal/tasks/events/reminders).
   const daySummaryData = useMemo(
-    () => (isEnabled('calendar') ? buildDaySummaries(eventItems, journalActivityData) : {}),
-    [isEnabled, eventItems, journalActivityData]
+    () =>
+      isEnabled('calendar') ? buildDaySummaries(eventItems, scope ? {} : journalActivityData) : {},
+    [isEnabled, eventItems, journalActivityData, scope]
   )
 
   const navigateToJournal = useCallback(
@@ -386,7 +395,11 @@ function GlobalDayPanelContent(): React.JSX.Element {
               <div className="mx-4 h-px bg-border" />
               <div className="p-4">
                 {!isCalendarTabActive && isEnabled('calendar') && <CalendarInvitation compact />}
-                <JournalDayPanel date={selectedDate} onHoverColor={handleHoverColor} />
+                <JournalDayPanel
+                  date={selectedDate}
+                  onHoverColor={handleHoverColor}
+                  scope={scope}
+                />
               </div>
             </div>
           ),

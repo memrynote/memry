@@ -38,9 +38,6 @@ use crate::domain::calendar_items::zone::FixedZone;
 use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 
-/// Desktop's `MAX_SEARCH_RESULTS`.
-const MAX_SEARCH_RESULTS: usize = 20;
-
 /// Named `VaultCalendar`, not `Calendar`: the generated Swift type would
 /// shadow `Foundation.Calendar` across the whole app.
 #[derive(uniffi::Object)]
@@ -314,7 +311,7 @@ impl VaultCalendar {
     }
 
     /// `CalendarSearch`: the range (unselected sources included) filtered by
-    /// title or preview, nearest to `now_ms` first, at most 20.
+    /// title or preview, nearest first. The shell limits results after applying its saved view.
     pub fn search(
         &self,
         query: String,
@@ -326,7 +323,7 @@ impl VaultCalendar {
             let mut input = range_input(request, &zone);
             input.include_unselected_sources = true;
             Ok(
-                projection::search(conn, &zone, &input, &query, now_ms, MAX_SEARCH_RESULTS)?
+                projection::search(conn, &zone, &input, &query, now_ms, usize::MAX)?
                     .into_iter()
                     .map(CalendarItem::from)
                     .collect(),
@@ -483,6 +480,28 @@ impl VaultCalendar {
                     Err(invalid("only calendars can be shown or hidden"))
                 }
             }
+        })
+    }
+
+    /// Private annotations never change the provider's event, even for read-only calendars.
+    pub fn set_event_tags(
+        &self,
+        id: String,
+        external: bool,
+        tags: Vec<String>,
+    ) -> Result<(), StorageError> {
+        self.write(move |conn, device, now| {
+            crate::domain::calendar_items::facets::set_tags(conn, &id, external, tags, device, now)
+        })
+    }
+
+    /// EventKit on iOS is read directly rather than through the SQLite mirror.
+    pub fn device_event_tags(
+        &self,
+        ids: Vec<String>,
+    ) -> Result<HashMap<String, Vec<String>>, StorageError> {
+        self.db.read_blocking(move |conn| {
+            crate::domain::calendar_items::facets::device_tags(conn, ids)
         })
     }
 

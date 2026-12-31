@@ -31,6 +31,7 @@ pub mod colors;
 pub mod device_sources;
 pub mod event_search;
 pub mod event_series;
+pub mod facets;
 pub mod ical;
 pub mod ics;
 pub(crate) mod ics_url;

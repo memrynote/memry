@@ -27,6 +27,7 @@ struct SeriesRow {
     due_date: String,
     due_time: Option<String>,
     repeat_config: String,
+    project_id: String,
     repeat_from: Option<String>,
     /// `durationMinutes`, which has no column: read from the record's payload.
     duration_minutes: Option<f64>,
@@ -53,7 +54,7 @@ pub(crate) fn task_occurrences(
     let mut stmt = conn
         .prepare(
             "SELECT t.id, t.title, t.description, t.due_date, t.due_time, t.repeat_config,
-                    t.repeat_from, json_extract(s.payload, '$.durationMinutes')
+                    t.repeat_from, json_extract(s.payload, '$.durationMinutes'), t.project_id
                FROM tasks t
                LEFT JOIN sync_items s ON s.item_type = 'task' AND s.item_id = t.id
               WHERE t.deleted_at IS NULL AND t.repeat_config IS NOT NULL
@@ -71,6 +72,7 @@ pub(crate) fn task_occurrences(
                 due_time: row.get(4)?,
                 repeat_config: row.get(5)?,
                 repeat_from: row.get(6)?,
+                project_id: row.get(8)?,
                 duration_minutes: row.get::<_, Option<f64>>(7).unwrap_or(None),
             })
         })
@@ -122,6 +124,8 @@ pub(crate) fn task_occurrences(
                 snooze_offset_minutes: None,
                 color: None,
                 display_color: None,
+                tags: Vec::new(),
+                project_ids: vec![row.project_id.clone()],
                 response_status: None,
                 note_id: None,
                 anchor_id: None,

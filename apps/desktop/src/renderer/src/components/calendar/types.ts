@@ -11,6 +11,8 @@ export interface CalendarEventDraft {
   targetCalendarId: string | null
   /** Create mode only: project to link the event to once it has an id. */
   projectId: string | null
+  tags?: string[]
+  tagsChanged?: boolean
   color: CalendarEventColor | null
   /** The RRULE body a repeating event carries (#7731); absent or null for a single event. */
   recurrenceRule?: string | null

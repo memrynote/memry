@@ -180,6 +180,9 @@ const icsRefused = (error: string): IcsCalendarMutationResponse => ({
 
 /** Calendar operations over their Rust commands (#3546). */
 export const calendarService = {
+  setEventTags: async (id: string, external: boolean, tags: string[]): Promise<void> => {
+    await commands.calendarSetEventTags(id, external, tags)
+  },
   getRange: async (input: GetCalendarRangeInput): Promise<CalendarRangeResponse> =>
     (await commands.calendarGetRange(input)) as CalendarRangeResponse,
 

@@ -225,6 +225,11 @@ struct CalendarPromoteAlert: ViewModifier {
                                 .accessibilityIdentifier("calendar.promote.dontAsk")
                         }
                         Section {
+                            NavigationLink {
+                                CalendarReadOnlySheet(store: store, item: target)
+                            } label: {
+                                Label("Tags", systemImage: "tag")
+                            }
                             Button(CalendarCopy.promoteConfirm) {
                                 Task {
                                     let id = await store.promote(target, dontAskAgain: dontAsk)

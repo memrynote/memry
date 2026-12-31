@@ -43,8 +43,12 @@ import com.memrynote.app.features.sync.VaultSignals
 import com.memrynote.app.features.sync.VaultWorkScheduler
 import com.memrynote.app.features.sync.WorkManagerVaultWorkScheduler
 import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
+import com.memrynote.app.features.vaults.BackgroundVault
+import com.memrynote.app.features.vaults.CoreVaultOpener
+import com.memrynote.app.features.vaults.IdentityEnsuringOpener
 import com.memrynote.app.features.vaults.LocalVaultStore
 import com.memrynote.app.features.vaults.OpenVaultHost
+import com.memrynote.app.features.vaults.OpenedVault
 import com.memrynote.app.seams.AndroidNotificationCenter
 import com.memrynote.app.seams.ArmedNotification
 import com.memrynote.app.seams.ArmedNotifications
@@ -69,6 +73,7 @@ import com.memrynote.app.seams.SystemFileAttributes
 import com.memrynote.app.seams.VaultFiles
 import com.memrynote.app.seams.WebFetching
 import com.memrynote.core.RuntimeHost
+import com.memrynote.core.SecureStoreException
 import com.memrynote.core.Vault
 import com.memrynote.core.VaultSummary
 import java.io.File
@@ -80,16 +85,17 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+private const val ACTION_BUDGET_MS = 8_000L
 
 class AppGraph(
     application: Application,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     workSchedulerOverride: VaultWorkScheduler? = null
-) : OpenVaultHost {
+) : OpenVaultHost() {
     val appContext: Context = application.applicationContext
     val syncEnvironmentName: String = BuildConfig.MEMRY_SYNC_ENVIRONMENT
 
@@ -142,7 +148,7 @@ class AppGraph(
 
     private val secretBox: SecretBox by lazy { KeystoreSecretBox() }
     private val secretFiles: SecretFiles by lazy { AtomicSecretFiles(paths.secureStore) }
-    private val userUnlocked: () -> Boolean = {
+    internal val userUnlocked: () -> Boolean = {
         appContext.getSystemService(UserManager::class.java)?.isUserUnlocked ?: false
     }
 
@@ -272,9 +278,10 @@ class AppGraph(
     }
     val appFlow: AppFlow by lazy { AppFlow(this) }
 
-    private val openVaultLock = Any()
-    private val _openVault = MutableStateFlow<VaultGraph?>(null)
-    val openVault: StateFlow<VaultGraph?> = _openVault.asStateFlow()
+    val vaultOpener by lazy {
+        IdentityEnsuringOpener(CoreVaultOpener(vaultFiles, executor), secureStore, executor)
+    }
+    val openVault: StateFlow<VaultGraph?> = vaultOwner.published
 
     private val started = AtomicBoolean(false)
 
@@ -361,7 +368,27 @@ class AppGraph(
         )
     }
 
-    fun backgroundVault(): VaultGraph? = openVault.value
+    private val backgroundVault by lazy {
+        BackgroundVault(
+            this,
+            vaultOpener,
+            launchSnapshot,
+            localVaultStore,
+            secureStore,
+            keyConfirmation,
+            userUnlocked,
+            authStartup::restoredSession
+        )
+    }
+
+    internal suspend fun withBackgroundVault(expectedId: String? = null, work: suspend (VaultGraph) -> Unit): Boolean {
+        if (!userUnlocked()) throw SecureStoreException.Locked()
+        runtimeHost.await()
+        prefs.loaded.await()
+        launchSnapshot.reload()
+        localSettings.reload()
+        return backgroundVault.use(expectedId, work)
+    }
 
     fun launchIo(block: suspend CoroutineScope.() -> Unit) {
         scope.launch(ioDispatcher) { block() }
@@ -383,12 +410,21 @@ class AppGraph(
         tap: NotificationTap,
         sourceNotification: ArmedNotification? = null
     ) {
-        coldNotificationActions.handle(
-            action = action,
-            tap = tap,
-            sourceNotification = sourceNotification,
-            openVault = { openVault.value }
-        )
+        // A queued CoreExecutor call may outlive cancellation. The broadcast cannot wait for it to unwind.
+        val handling = scope.async(ioDispatcher) {
+            coldNotificationActions.handle(
+                action = action,
+                tap = tap,
+                sourceNotification = sourceNotification,
+                openVault = { openVault.value }
+            )
+        }
+        try {
+            withTimeoutOrNull(ACTION_BUDGET_MS) { handling.await() }
+                ?: Log.app.notice("notification action exceeded the receiver deadline")
+        } finally {
+            handling.cancel()
+        }
     }
 
     fun fillerMint(): VaultFillerMinting? {
@@ -414,33 +450,12 @@ class AppGraph(
         vault: Vault,
         directory: File,
         filler: VaultFilling?
-    ): VaultGraph {
-        closeVaultGraph()
-        val next =
-            VaultGraph(
-                app = this,
-                summary = summary,
-                vault = vault,
-                directory = directory,
-                filler = filler
-            )
-        synchronized(openVaultLock) {
-            _openVault.value = next
-        }
-        return next
-    }
+    ): VaultGraph = vaultOwner.publish(this, summary, OpenedVault(vault, directory), filler)
 
     override fun pauseVaultSync() {
+        vaultOwner.invalidate()
         openVault.value?.pauseSync()
     }
 
-    override fun closeVaultGraph() {
-        val previous =
-            synchronized(openVaultLock) {
-                val held = _openVault.value
-                _openVault.value = null
-                held
-            }
-        previous?.close()
-    }
+    override fun closeVaultGraph() = vaultOwner.close()
 }

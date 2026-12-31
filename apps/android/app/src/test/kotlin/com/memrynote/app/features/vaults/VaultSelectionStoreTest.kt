@@ -88,7 +88,7 @@ class VaultSelectionStoreTest {
         override fun allocatableBytes(file: File): Long = 100_000_000L
     }
 
-    private class RecordingHost : OpenVaultHost {
+    private class RecordingHost : OpenVaultHost() {
         val events = mutableListOf<String>()
         var openedVault: Vault? = null
         var openedSummary: VaultSummary? = null
@@ -310,7 +310,7 @@ class VaultSelectionStoreTest {
                 fx = fx,
                 registry = ScriptedRegistry(result = { listOf(vaultRow) }),
                 openVaultHost =
-                    object : OpenVaultHost {
+                    object : OpenVaultHost() {
                         override fun openVaultGraph(
                             summary: VaultSummary,
                             vault: Vault,
@@ -594,6 +594,31 @@ class VaultSelectionStoreTest {
         assertFalse(secondVault.uniffiIsDestroyed)
         assertEquals(VaultSelectionPhase.Opened(v2), store.phase.value)
         assertEquals(listOf("open:v2"), fx.host.events)
+        store.close()
+    }
+
+    @Test
+    fun expiryWhileOpeningStillShowsTheVaultWithoutSync() = runTest(mainDispatcherRule.dispatcher) {
+        val fx = buildFixtures()
+        val session = StubSession()
+        val row = VaultSummary(id = "v1", name = "Work")
+        val mint = object : VaultFillerMinting {
+            override suspend fun filler(vault: Vault, vaultId: String, vaultName: String): VaultFilling {
+                session.authState = AuthState.SessionExpired
+                return FakeVaultFilling()
+            }
+        }
+        val store = makeStore(
+            fx = fx,
+            registry = ScriptedRegistry(result = { listOf(row) }),
+            account = VaultAccountSupport(session = session, syncablePredicate = { true }, fillerMint = mint)
+        )
+
+        store.load()
+
+        assertEquals(VaultSelectionPhase.Opened(row), store.phase.value)
+        assertEquals(row, fx.host.openedSummary)
+        assertNull(fx.host.openedFiller)
         store.close()
     }
 

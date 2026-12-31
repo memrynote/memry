@@ -16,11 +16,15 @@ import com.memrynote.app.app.VaultGraph
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.Log
 import com.memrynote.app.core.LogDetail
+import com.memrynote.core.AuthState
 import com.memrynote.core.Reachable
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class BackgroundTasks {
     private val lock = Any()
@@ -88,32 +92,51 @@ class WorkManagerVaultWorkScheduler(private val context: Context) : VaultWorkSch
 }
 
 internal class VaultBackgroundRunner(
-    private val vaultProvider: () -> VaultGraph?,
+    private val withVault: suspend (suspend (VaultGraph) -> Unit) -> Unit,
     private val reachability: () -> Reachable,
     private val mapping: () -> ErrorMapping?,
     private val notifyExpiring: suspend () -> Unit,
     private val log: Log = Log.sync
 ) {
     @Suppress("TooGenericExceptionCaught")
-    suspend fun run(kind: String?): ListenableWorker.Result {
-        val graph = vaultProvider()
-        if (graph != null) {
-            if (kind == WorkManagerVaultWorkScheduler.KIND_FINISH) {
-                graph.sync.drain()
-            } else {
-                runPeriodic(graph)
+    suspend fun run(kind: String?): ListenableWorker.Result = try {
+        val completed = withTimeoutOrNull(WORK_BUDGET_MS) {
+            withVault { graph ->
+                val finish = kind == WorkManagerVaultWorkScheduler.KIND_FINISH
+                val ready = graph.isHeadless || !graph.isFirstSyncPending.value
+                if (finish && !graph.isHeadless) {
+                    graph.sync.drain()
+                } else if (ready && graph.filler != null && reachability() != Reachable.OFFLINE) {
+                    graph.sync.syncNow()
+                }
+                if (!finish && graph.canContinue()) runPeriodic(graph)
             }
         }
-        return ListenableWorker.Result.success()
+        if (completed == null) {
+            onExpiring()
+            ListenableWorker.Result.retry()
+        } else {
+            ListenableWorker.Result.success()
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        val mapped = mapping()?.userFacing(error)
+        if (mapped != null) log.notice("background vault work deferred", LogDetail.Code(mapped.code))
+        ListenableWorker.Result.retry()
+    }
+
+    private suspend fun VaultGraph.canContinue(): Boolean {
+        currentCoroutineContext().ensureActive()
+        if (!app.isStarted || filler == null) return true
+        return app.executor.run { app.authStartup.coreSession?.state() is AuthState.Registered }
     }
 
     @Suppress("TooGenericExceptionCaught")
     private suspend fun runPeriodic(graph: VaultGraph) {
-        if (graph.filler != null && reachability() != Reachable.OFFLINE && !graph.isFirstSyncPending.value) {
-            graph.sync.syncNow()
-        }
         for ((_, task) in graph.backgroundTasks.snapshot()) {
             try {
+                currentCoroutineContext().ensureActive()
                 task(graph)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -126,6 +149,10 @@ internal class VaultBackgroundRunner(
                 }
             }
         }
+    }
+
+    private companion object {
+        const val WORK_BUDGET_MS = 8 * 60 * 1000L
     }
 
     suspend fun onExpiring() {
@@ -164,14 +191,14 @@ class VaultBackgroundWorker private constructor(
         val app = (applicationContext as? MemryApplication)?.graph
         return if (app == null) {
             VaultBackgroundRunner(
-                vaultProvider = { null },
+                withVault = {},
                 reachability = { Reachable.OFFLINE },
                 mapping = { null },
                 notifyExpiring = {}
             )
         } else {
             VaultBackgroundRunner(
-                vaultProvider = { app.backgroundVault() },
+                withVault = { app.withBackgroundVault(work = it) },
                 reachability = { app.reachability.current() },
                 mapping = { app.errorMapping },
                 notifyExpiring = {

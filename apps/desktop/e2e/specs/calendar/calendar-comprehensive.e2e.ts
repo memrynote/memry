@@ -131,6 +131,7 @@ async function createEvent(
 /** Unchecks one source in the toolbar's filter popover, then closes the popover. */
 async function hideSource(page: Page, source: 'memrynote items' | 'Imported calendars') {
   await root(page).getByRole('button', { name: 'Filter calendars' }).click()
+  await page.getByText('Sources', { exact: true }).click()
   await page.getByRole('checkbox', { name: source }).uncheck()
   await page.keyboard.press('Escape')
 }

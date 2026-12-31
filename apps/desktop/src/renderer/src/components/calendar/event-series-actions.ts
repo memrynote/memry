@@ -1,6 +1,7 @@
 import { getI18n } from 'react-i18next'
 
 import {
+  calendarService,
   deleteCalendarOccurrence,
   updateCalendarOccurrence,
   type CalendarProjectionItem,
@@ -14,7 +15,7 @@ import type { ScopeOptions } from './use-event-series-scope'
 /**
  * The calendar page's writes to repeating events (#7731). An occurrence carries its series and
  * original start (`item.eventOccurrence`); each change to one asks for its scope first, then
- * goes to the series owner in one call. Each answers `false` when the user cancels the scope
+ * goes to the series owner in one call. Each returns a falsy value on cancellation
  * and throws when the write fails.
  */
 
@@ -47,22 +48,32 @@ export function repeatChange(
   return { recurrenceRule: next ? { rrule: next } : null }
 }
 
-/** Saves the editor's fields to one occurrence, in the scope the user picks. */
+/** Write tags with the chosen override or split, never against the pre-edit series id. */
 export async function saveOccurrenceEdit(
   occurrence: Occurrence,
-  fields: EventFields,
-  askScope: AskScope
+  fields: EventFields | null,
+  askScope: AskScope,
+  tags?: string[]
 ): Promise<boolean> {
   // A new repeat is the series' rule, which one occurrence cannot carry.
   const scope = await askScope('edit', {
-    thisUnavailable: fields.recurrenceRule !== undefined ? 'repeatChanged' : onProvider(occurrence)
+    thisUnavailable:
+      !fields && occurrence.writesToProvider
+        ? 'privateTags'
+        : fields?.recurrenceRule !== undefined
+          ? 'repeatChanged'
+          : onProvider(occurrence)
   })
   if (!scope) return false
+  if (!fields && tags && scope === 'all') {
+    await calendarService.setEventTags(occurrence.seriesId, false, tags)
+    return true
+  }
   // The series keeps its own zone: an occurrence edit never rewrites it.
-  const { timezone: _zone, ...rest } = fields
+  const { timezone: _zone, ...rest } = fields ?? {}
   const result = await updateCalendarOccurrence(
     { id: occurrence.seriesId, ...rest },
-    { originalStartTime: occurrence.originalStartTime, scope }
+    { originalStartTime: occurrence.originalStartTime, scope, ...(tags ? { tags } : {}) }
   )
   if (!result.success) throw new Error(result.error ?? failure('saveFailed'))
   return true

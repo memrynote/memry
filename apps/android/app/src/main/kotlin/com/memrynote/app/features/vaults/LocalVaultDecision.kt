@@ -18,7 +18,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 object VaultAutoOpen {
-    fun pick(rows: List<VaultSummary>, last: String?, local: LocalVaultStore): VaultSummary? {
+    fun pick(
+        rows: List<VaultSummary>,
+        last: String?,
+        local: LocalVaultStore,
+        preferredId: String? = null
+    ): VaultSummary? {
+        if (preferredId != null) return rows.find { it.id == preferredId }
         val waiting = LocalVaultPrompt.waitingId(local)
         val remembered =
             if (last != null && last != waiting) {
@@ -121,8 +127,10 @@ internal suspend fun VaultSelectionStore.runLocalVaultMerge(prompt: LocalVaultPr
     setMergingLocalVault(true)
     try {
         dropVault()
-        merge.run(localId = prompt.local.id, into = prompt.target)
-        local.forget()
+        vaultOwner.select(prompt.local.id) {
+            merge.run(localId = prompt.local.id, into = prompt.target)
+            local.forget()
+        }
         refreshCanAskAboutLocalVault()
         setMergingLocalVault(false)
         load()

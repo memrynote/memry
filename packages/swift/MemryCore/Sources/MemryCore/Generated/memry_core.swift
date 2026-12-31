@@ -14575,6 +14575,11 @@ public protocol VaultCalendarProtocol: AnyObject, Sendable {
     func deleteEvent(id: String) throws 
     
     /**
+     * EventKit on iOS is read directly rather than through the SQLite mirror.
+     */
+    func deviceEventTags(ids: [String]) throws  -> [String: [String]]
+    
+    /**
      * `GET_EVENT`, with its live binding.
      */
     func event(id: String) throws  -> CalendarEventRecord?
@@ -14606,7 +14611,7 @@ public protocol VaultCalendarProtocol: AnyObject, Sendable {
     
     /**
      * `CalendarSearch`: the range (unselected sources included) filtered by
-     * title or preview, nearest to `now_ms` first, at most 20.
+     * title or preview, nearest first. The shell limits results after applying its saved view.
      */
     func search(query: String, request: CalendarRangeRequest, zone: CalendarZone, nowMs: Int64) throws  -> [CalendarItem]
     
@@ -14614,6 +14619,11 @@ public protocol VaultCalendarProtocol: AnyObject, Sendable {
      * The time zones of live series, for the shell to resolve.
      */
     func seriesTimezones() throws  -> [String]
+    
+    /**
+     * Private annotations never change the provider's event, even for read-only calendars.
+     */
+    func setEventTags(id: String, external: Bool, tags: [String]) throws 
     
     /**
      * Writes one synced calendar setting (D3a), its own field clock ticked.
@@ -14874,6 +14884,19 @@ open func deleteEvent(id: String)throws   {try rustCallWithError(FfiConverterTyp
 }
     
     /**
+     * EventKit on iOS is read directly rather than through the SQLite mirror.
+     */
+open func deviceEventTags(ids: [String])throws  -> [String: [String]]  {
+    return try  FfiConverterDictionaryStringSequenceString.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_vaultcalendar_device_event_tags(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(ids),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * `GET_EVENT`, with its live binding.
      */
 open func event(id: String)throws  -> CalendarEventRecord?  {
@@ -14955,7 +14978,7 @@ open func rangeWithTaskOccurrences(request: CalendarRangeRequest, zone: Calendar
     
     /**
      * `CalendarSearch`: the range (unselected sources included) filtered by
-     * title or preview, nearest to `now_ms` first, at most 20.
+     * title or preview, nearest first. The shell limits results after applying its saved view.
      */
 open func search(query: String, request: CalendarRangeRequest, zone: CalendarZone, nowMs: Int64)throws  -> [CalendarItem]  {
     return try  FfiConverterSequenceTypeCalendarItem.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
@@ -14980,6 +15003,20 @@ open func seriesTimezones()throws  -> [String]  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Private annotations never change the provider's event, even for read-only calendars.
+     */
+open func setEventTags(id: String, external: Bool, tags: [String])throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_vaultcalendar_set_event_tags(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterBool.lower(external),
+        FfiConverterSequenceString.lower(tags),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -19210,6 +19247,8 @@ public struct CalendarItem: Equatable, Hashable {
      * `isOccurrence`: a later due date of a repeating task, read-only.
      */
     public var isOccurrence: Bool
+    public var tags: [String]
+    public var projectIds: [String]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -19222,7 +19261,7 @@ public struct CalendarItem: Equatable, Hashable {
          */visualType: String, editability: CalendarEditability, source: CalendarItemSource, binding: CalendarItemBinding?, snoozeOffsetMinutes: Int64?, color: String?, displayColor: String?, noteId: String?, anchorId: String?, isTriggered: Bool?, 
         /**
          * `isOccurrence`: a later due date of a repeating task, read-only.
-         */isOccurrence: Bool = false) {
+         */isOccurrence: Bool = false, tags: [String] = [], projectIds: [String] = []) {
         self.projectionId = projectionId
         self.sourceType = sourceType
         self.sourceId = sourceId
@@ -19243,6 +19282,8 @@ public struct CalendarItem: Equatable, Hashable {
         self.anchorId = anchorId
         self.isTriggered = isTriggered
         self.isOccurrence = isOccurrence
+        self.tags = tags
+        self.projectIds = projectIds
     }
 
     
@@ -19280,7 +19321,9 @@ public struct FfiConverterTypeCalendarItem: FfiConverterRustBuffer {
                 noteId: FfiConverterOptionString.read(from: &buf), 
                 anchorId: FfiConverterOptionString.read(from: &buf), 
                 isTriggered: FfiConverterOptionBool.read(from: &buf), 
-                isOccurrence: FfiConverterBool.read(from: &buf)
+                isOccurrence: FfiConverterBool.read(from: &buf), 
+                tags: FfiConverterSequenceString.read(from: &buf), 
+                projectIds: FfiConverterSequenceString.read(from: &buf)
         )
     }
 
@@ -19305,6 +19348,8 @@ public struct FfiConverterTypeCalendarItem: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.anchorId, into: &buf)
         FfiConverterOptionBool.write(value.isTriggered, into: &buf)
         FfiConverterBool.write(value.isOccurrence, into: &buf)
+        FfiConverterSequenceString.write(value.tags, into: &buf)
+        FfiConverterSequenceString.write(value.projectIds, into: &buf)
     }
 }
 
@@ -43552,6 +43597,32 @@ fileprivate struct FfiConverterDictionaryStringTypeBlockAttachment: FfiConverter
         return dict
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDictionaryStringSequenceString: FfiConverterRustBuffer {
+    public static func write(_ value: [String: [String]], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterString.write(key, into: &buf)
+            FfiConverterSequenceString.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: [String]] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [String: [String]]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterString.read(from: &buf)
+            let value = try FfiConverterSequenceString.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
+    }
+}
 private let UNIFFI_RUST_FUTURE_POLL_READY: Int8 = 0
 private let UNIFFI_RUST_FUTURE_POLL_WAKE: Int8 = 1
 
@@ -44524,6 +44595,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_vaultcalendar_delete_event() != 1150) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_vaultcalendar_device_event_tags() != 45582) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_vaultcalendar_event() != 17117) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -44542,10 +44616,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_vaultcalendar_range_with_task_occurrences() != 50469) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_vaultcalendar_search() != 5769) {
+    if (uniffi_memry_core_checksum_method_vaultcalendar_search() != 23958) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vaultcalendar_series_timezones() != 28376) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_vaultcalendar_set_event_tags() != 59851) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vaultcalendar_set_setting() != 42815) {

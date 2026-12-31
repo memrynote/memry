@@ -57,6 +57,9 @@ struct CalendarViewState: Codable, Equatable, Sendable {
         set { pickedView = newValue }
     }
     var anchorDate: String?
+    var projects: [String] = []
+    var tags: [String] = []
+    var savedViews: [SavedCalendarView] = []
     var showMemryItems = true
     var showImportedCalendars = true
     /// `nil` = "has not picked a subset" (every synced source shows).
@@ -81,11 +84,14 @@ struct CalendarViewState: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case pickedView = "view"
         case anchorDate, showMemryItems, showImportedCalendars, importedSourceIds, visualTypes, timeline
-        case calendarProperties, connectPromptDismissed
+        case calendarProperties, connectPromptDismissed, projects, tags, savedViews
     }
 
     init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        projects = try values.decodeIfPresent([String].self, forKey: .projects) ?? []
+        tags = try values.decodeIfPresent([String].self, forKey: .tags) ?? []
+        savedViews = try values.decodeIfPresent([SavedCalendarView].self, forKey: .savedViews) ?? []
         pickedView = try? values.decodeIfPresent(CalendarViewMode.self, forKey: .pickedView)
         anchorDate = try? values.decodeIfPresent(String.self, forKey: .anchorDate)
         showMemryItems = (try? values.decodeIfPresent(Bool.self, forKey: .showMemryItems)) ?? true

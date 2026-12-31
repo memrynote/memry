@@ -116,7 +116,7 @@ const openSettings = vi.fn()
 const createNote = vi.fn()
 
 vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ clear: vi.fn(), invalidateQueries: vi.fn() }),
+  useQueryClient: () => ({ clear: vi.fn(), cancelQueries: vi.fn(), invalidateQueries: vi.fn() }),
   // App keeps one client per vault workspace (VaultStack).
   QueryClient: class {
     clear = vi.fn()
@@ -165,6 +165,7 @@ vi.mock('@/lib/telemetry', () => ({
 
 vi.mock('@/services/tasks-service', () => ({
   tasksService: { reorderProjects: vi.fn() },
+  onProjectChange: () => () => {},
   onTaskChange: () => () => {}
 }))
 
@@ -173,6 +174,7 @@ vi.mock('@/services/notes-service', () => ({
     create: (...args: unknown[]) => createNote(...args),
     getFolderConfig: vi.fn().mockResolvedValue(null)
   },
+  onNoteDeleted: () => () => {},
   onNoteUpdated: () => () => {},
   onFolderConfigUpdated: () => () => {}
 }))

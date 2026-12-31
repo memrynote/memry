@@ -59,7 +59,7 @@ export function CalendarToolbar({
   const yearStr = String(anchorParsed.getFullYear())
 
   return (
-    <div className="flex h-12 items-center gap-1.5 px-3 @xl:gap-2.5 @xl:px-6">
+    <div className="flex h-12 items-center gap-1 px-3 @3xl:px-6 @5xl:gap-2">
       <h2 className="min-w-0 truncate text-base font-bold tracking-tight text-foreground @xl:text-lg">
         {view === 'year' ? (
           yearStr
@@ -76,7 +76,7 @@ export function CalendarToolbar({
 
       {/* View switcher — the active pill springs between options instead of teleporting */}
       <LayoutGroup id={layoutGroupId}>
-        <div className={SEGMENT_TRACK}>
+        <div className={cn(SEGMENT_TRACK, 'rounded-full')}>
           {VIEW_OPTIONS.map((option) => {
             const isActive = view === option
             return (
@@ -87,9 +87,9 @@ export function CalendarToolbar({
                 onClick={() => onViewChange(option)}
                 className={cn(
                   SEGMENT_BUTTON,
-                  'px-2.5 py-1 text-xs font-medium',
-                  'transition-colors duration-150 ease-out active:scale-[0.97] @xl:px-3',
-                  isActive && 'text-foreground'
+                  'rounded-full px-2 py-1 text-xs font-medium',
+                  'transition-colors duration-150 ease-out active:scale-[0.97] @5xl:px-3',
+                  isActive && 'text-tint-foreground'
                 )}
               >
                 {isActive && (
@@ -101,7 +101,7 @@ export function CalendarToolbar({
                         ? { duration: 0 }
                         : { type: 'spring', bounce: 0, duration: 0.35 }
                     }
-                    className={SEGMENT_INDICATOR}
+                    className={cn(SEGMENT_INDICATOR, 'rounded-full bg-tint shadow-none')}
                   />
                 )}
                 <span className="relative z-10">{t(VIEW_LABEL_KEYS[option])}</span>
@@ -111,7 +111,7 @@ export function CalendarToolbar({
         </div>
       </LayoutGroup>
 
-      <div className="flex shrink-0 items-center rounded-md border border-border bg-background">
+      <div className="flex shrink-0 items-center rounded-full bg-surface-active">
         <Button
           type="button"
           variant="ghost"
@@ -125,7 +125,7 @@ export function CalendarToolbar({
         <button
           type="button"
           onClick={onToday}
-          className="px-2 py-1 text-xs font-medium text-muted-foreground transition-all duration-150 ease-out hover:text-foreground active:scale-95 @xl:px-3 @xl:text-sm"
+          className="px-2 py-1 text-xs font-medium text-muted-foreground transition-all duration-150 ease-out hover:text-foreground active:scale-95 @5xl:px-3 @5xl:text-sm"
         >
           {t('toolbar.today')}
         </button>
@@ -141,7 +141,7 @@ export function CalendarToolbar({
         </Button>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1 @xl:gap-1.5">
+      <div className="flex shrink-0 items-center gap-1 @5xl:gap-1.5">
         {extraActions}
         <CalendarSearch onJump={onSearchJump} />
         <button

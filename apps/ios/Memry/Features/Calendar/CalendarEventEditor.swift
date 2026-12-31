@@ -20,6 +20,8 @@ struct CalendarEditorRequest: Identifiable, Equatable {
     var targetCalendarId: String?
     var color: String?
     var projectId: String?
+    var tags: [String] = []
+    var originalTags: [String] = []
     var reminders: CalendarEventRemindersValue?
 
     /// `createDraftFromAnchor` / a grid selection.
@@ -31,7 +33,7 @@ struct CalendarEditorRequest: Identifiable, Equatable {
     }
 
     /// `createDraftFromItem` + the record's own fields.
-    static func edit(_ record: CalendarEventRecord) -> Self {
+    static func edit(_ record: CalendarEventRecord, tags: [String] = []) -> Self {
         let start = CalendarDates.date(record.startAt) ?? Date()
         var end = record.endAt.flatMap(CalendarDates.date) ?? start.addingTimeInterval(3_600)
         // All-day ends are exclusive midnights; the form shows the last day.
@@ -40,6 +42,7 @@ struct CalendarEditorRequest: Identifiable, Equatable {
             eventId: record.id, title: record.title, notes: record.description ?? "",
             location: record.location, isAllDay: record.isAllDay, start: start, end: end,
             targetCalendarId: record.targetCalendarId, color: record.color,
+            tags: tags, originalTags: tags,
             reminders: CalendarEventRemindersValue(json: record.remindersJson)
         )
     }
@@ -64,6 +67,7 @@ struct CalendarEventEditor: View {
     @State private var saving = false
     @State private var error: String?
     @State private var initialProject: String?
+    @State private var initialDraft: CalendarEditorRequest?
     @State private var didPrefillReminders = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.settingsContext) private var settingsContext
@@ -107,6 +111,7 @@ struct CalendarEventEditor: View {
                 Section {
                     CalendarTargetPicker(store: store, selection: $request.targetCalendarId)
                     CalendarEditorProjectRow(store: store, projectId: $request.projectId)
+                    CalendarTagsRow(store: store, tags: $request.tags)
                     CalendarColorPicker(selection: $request.color)
                 }
                 .tint(Tokens.Text.secondary.color)
@@ -140,7 +145,10 @@ struct CalendarEventEditor: View {
         .presentationDetents([.large])
         .onAppear {
             if request.title.isEmpty { titleFocused = true }
-            initialProject = request.projectId
+            if initialDraft == nil {
+                initialDraft = request
+                initialProject = request.projectId
+            }
         }
         .task {
             await loadProject()
@@ -188,6 +196,18 @@ struct CalendarEventEditor: View {
         saving = true
         defer { saving = false }
         let draft = request
+        if let id = draft.eventId, var original = initialDraft, draft.tags != draft.originalTags {
+            original.tags = draft.tags
+            original.projectId = initialProject
+            if original == draft {
+                if await store.write({ try $0.setEventTags(id: id, external: false, tags: draft.tags) }) != nil {
+                    dismiss()
+                } else {
+                    error = CalendarCopy.couldNotSave
+                }
+                return
+            }
+        }
         let title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let notes = draft.notes.trimmingCharacters(in: .whitespacesAndNewlines)
         let record: CalendarEventRecord?
@@ -220,6 +240,14 @@ struct CalendarEventEditor: View {
             error = draft.eventId == nil ? CalendarCopy.couldNotCreate : CalendarCopy.couldNotSave
             store.clearFailure()
             return
+        }
+        if draft.tags != draft.originalTags {
+            let id = record.id
+            if await store.write({ try $0.setEventTags(id: id, external: false, tags: draft.tags) }) == nil {
+                request.eventId = id
+                error = CalendarCopy.couldNotSave
+                return
+            }
         }
         // The event is saved; a project link that fails keeps it and says so.
         if draft.projectId != initialProject, !(await store.relink(eventId: record.id, from: initialProject, to: draft.projectId)) {

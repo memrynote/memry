@@ -99,6 +99,7 @@
           "calendar_retry_source_sync",
           "calendar_search_events",
           "calendar_set_default_provider_calendar",
+          "calendar_set_event_tags",
           "calendar_snooze_event_alert",
           "calendar_subscribe_ics",
           "calendar_unsubscribe_ics",
