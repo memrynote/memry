@@ -321,11 +321,41 @@ describe('recovery without the old vault key', () => {
     expect(harness.raw.prepare('SELECT vault_id FROM sync_vaults').all()).toHaveLength(2)
   })
 
+  // #8722: a terminated Worker never reaches a catch block to undo scheduling.
+  it('does not arm deletion until the notice is accepted and gives a full day after that', async () => {
+    const challenge = await request()
+    const submit = () => call('schedule', setup, { ...challenge, confirmation: 'RESET' })
+    const now = Date.now()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      let duringDelivery: unknown
+      vi.mocked(sendEmail).mockImplementationOnce(async () => {
+        duringDelivery = await (await call('status', device)).json()
+        vi.setSystemTime(now + 30_000)
+      })
+      const result = await submit()
+      expect(duringDelivery).toEqual({ state: 'none' })
+      expect(await result.json()).toMatchObject({
+        state: 'scheduled',
+        deleteAt: Math.floor(now / 1000) + 30 + 86400
+      })
+      expect((await submit()).status).toBe(409)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('does not leave a deletion scheduled when the notice cannot be sent', async () => {
     const challenge = await request()
     vi.mocked(sendEmail).mockRejectedValueOnce(new Error('delivery failed'))
     const response = await call('schedule', setup, { ...challenge, confirmation: 'RESET' })
     expect(response.status).toBe(500)
     expect(await (await call('status', device)).json()).toEqual({ state: 'none' })
+    expect((await call('schedule', setup, { ...challenge, confirmation: 'RESET' })).status).toBe(
+      409
+    )
+    expect(
+      (await call('schedule', setup, { ...(await request()), confirmation: 'RESET' })).status
+    ).toBe(200)
   })
 })

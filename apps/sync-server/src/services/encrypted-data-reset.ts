@@ -51,54 +51,78 @@ export async function scheduleReset(
     .first<{ email: string }>()
   if (!user) throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Account unavailable', 401)
   const digest = await hmacOtp(`reset:${challengeId}:${user.email}:${code}`, env.OTP_HMAC_KEY)
-  const now = Math.floor(Date.now() / 1000)
-  const deleteAt = now + DAY
-  const requestId = crypto.randomUUID()
   const db = env.DB
-  const [scheduled] = await db.batch([
+  const requestId = crypto.randomUUID()
+  // Consume the code without creating an executable reset. A new code supersedes
+  // this reservation, even if the previous Worker resumes after sending mail.
+  const [claimed] = await db.batch([
     db
       .prepare(
-        `INSERT INTO encrypted_data_resets (user_id, request_id, scheduled_at, delete_at)
-       SELECT c.user_id, ?, ?, ? FROM encrypted_data_reset_challenges c
-       JOIN users u ON u.id = c.user_id
-       WHERE c.user_id = ? AND c.challenge_id = ? AND c.digest = ? AND c.expires_at > ?
-         AND c.attempts < ? AND u.email = ? AND u.email_verified = 1 AND u.kdf_salt IS NOT NULL
-       ON CONFLICT(user_id) DO UPDATE SET request_id = excluded.request_id,
-         scheduled_at = excluded.scheduled_at, delete_at = excluded.delete_at,
-         started_at = NULL, completed_at = NULL
-       WHERE encrypted_data_resets.completed_at IS NOT NULL`
+        `UPDATE encrypted_data_reset_challenges SET challenge_id = ?, attempts = ?
+       WHERE user_id = ? AND challenge_id = ? AND digest = ? AND expires_at > ? AND attempts < ?
+       AND EXISTS (SELECT 1 FROM users WHERE id = ? AND email = ? AND email_verified = 1 AND kdf_salt IS NOT NULL)
+       AND NOT EXISTS (SELECT 1 FROM encrypted_data_resets WHERE user_id = ? AND completed_at IS NULL)`
       )
-      .bind(requestId, now, deleteAt, userId, challengeId, digest, now, MAX_ATTEMPTS, user.email),
+      .bind(
+        requestId,
+        MAX_ATTEMPTS,
+        userId,
+        challengeId,
+        digest,
+        Math.floor(Date.now() / 1000),
+        MAX_ATTEMPTS,
+        userId,
+        user.email,
+        userId
+      ),
     db
       .prepare(
         'UPDATE encrypted_data_reset_challenges SET attempts = attempts + 1 WHERE user_id = ? AND challenge_id = ?'
       )
-      .bind(userId, challengeId),
-    db
-      .prepare(
-        'DELETE FROM encrypted_data_reset_challenges WHERE user_id = ? AND challenge_id = ? AND digest = ?'
-      )
-      .bind(userId, challengeId, digest)
+      .bind(userId, challengeId)
   ])
-  if (!scheduled.meta.changes) {
+  if (!claimed.meta.changes) {
     throw new AppError(
       ErrorCodes.AUTH_INVALID_OTP,
       'Invalid or expired reset code, or reset already pending',
       409
     )
   }
-  try {
-    await sendEmail(
-      user.email,
-      'Your MemryNote cloud data reset is scheduled',
-      `<p>Your encrypted cloud data will be permanently deleted on ${new Date(deleteAt * 1000).toUTCString()}.</p>
-       <p>To stop this, open MemryNote before that time and choose Cancel reset.
-       Your account, subscription and local files will be kept.</p>`,
-      env.RESEND_API_KEY
+
+  await sendEmail(
+    user.email,
+    'Your MemryNote cloud data reset was requested',
+    `<p>A reset of your encrypted cloud data was requested. Deletion cannot start for at least 24 hours.</p>
+     <p>Open MemryNote to check the exact deadline and choose Cancel reset to stop deletion.
+     Your account, subscription and local files will be kept.</p>`,
+    env.RESEND_API_KEY
+  )
+  const now = Math.floor(Date.now() / 1000)
+  const deleteAt = now + DAY
+  const [scheduled] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO encrypted_data_resets (user_id, request_id, scheduled_at, delete_at)
+       SELECT c.user_id, c.challenge_id, ?, ? FROM encrypted_data_reset_challenges c
+       JOIN users u ON u.id = c.user_id
+       WHERE c.user_id = ? AND c.challenge_id = ? AND c.expires_at > ?
+         AND u.email = ? AND u.email_verified = 1 AND u.kdf_salt IS NOT NULL
+       ON CONFLICT(user_id) DO UPDATE SET request_id = excluded.request_id,
+         scheduled_at = excluded.scheduled_at, delete_at = excluded.delete_at,
+         started_at = NULL, completed_at = NULL
+       WHERE encrypted_data_resets.completed_at IS NOT NULL`
+      )
+      .bind(now, deleteAt, userId, requestId, now, user.email),
+    db
+      .prepare('DELETE FROM encrypted_data_reset_challenges WHERE user_id = ? AND challenge_id = ?')
+      .bind(userId, requestId)
+  ])
+  if (!scheduled.meta.changes) {
+    throw new AppError(
+      ErrorCodes.AUTH_INVALID_OTP,
+      'Reset request expired or replaced. Request a new code.',
+      409
     )
-  } catch (error) {
-    await cancelReset(db, userId, requestId)
-    throw error
   }
   return { requestId, deleteAt }
 }
