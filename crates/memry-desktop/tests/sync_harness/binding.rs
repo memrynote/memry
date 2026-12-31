@@ -327,6 +327,25 @@ async fn after_sign_in_an_empty_vault_adopts_the_accounts_vault_and_one_with_not
     let empty = tempfile::tempdir().unwrap();
     let session = open_session(&empty);
     let open = session.current().unwrap();
+    let db = open.vault.db_handle();
+    db.call_blocking(|conn| {
+        conn.execute_batch(
+            "CREATE TEMP TRIGGER refuse_owner BEFORE INSERT ON meta
+             WHEN NEW.key = 'sync.account-binding.v1'
+             BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
+        )
+        .unwrap();
+        Ok(())
+    })
+    .unwrap();
+    assert!(b.adopt_account_vault_if_absent(&open).await.is_err());
+    assert_eq!(open.vault.server_vault_id().unwrap(), None);
+    assert_eq!(open.vault.account_binding().unwrap(), None);
+    db.call_blocking(|conn| {
+        conn.execute_batch("DROP TRIGGER refuse_owner").unwrap();
+        Ok(())
+    })
+    .unwrap();
     assert_eq!(
         b.adopt_account_vault_if_absent(&open)
             .await
