@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useT } from '@memry/i18n/renderer'
 
+import { EVENT_FIELD_TRIGGER_CLASS } from './calendar-card'
 import { ProjectPicker } from '@/components/tasks/project-picker'
 import { useTasksOptional } from '@/contexts/tasks'
 import { extractErrorMessage } from '@/lib/ipc-error'
@@ -279,11 +280,8 @@ export function EventProjectField({
           searchable
           allowCreate={false}
           disabled={disabled}
-          className={
-            hideLabel
-              ? '-ms-1.5 h-7 min-w-0 border-0 bg-transparent px-1.5 text-[13px] shadow-none hover:bg-accent'
-              : 'min-w-[160px]'
-          }
+          showTriggerIcon={!hideLabel}
+          className={hideLabel ? EVENT_FIELD_TRIGGER_CLASS : 'min-w-[160px]'}
         />
         {extraLinks.map((project) => (
           <span

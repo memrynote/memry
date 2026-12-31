@@ -9,7 +9,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
-import { cn } from '@/lib/utils'
+import { EVENT_FIELD_TRIGGER_CLASS } from './calendar-card'
 
 const NO_REMINDER_VALUE = 'none'
 const MAX_POPUP_REMINDERS = 5
@@ -96,10 +96,6 @@ export function EventRemindersField({
     commitPopups([...popupMinutes, candidate])
   }
 
-  const triggerClass = cn(
-    'h-7 -ms-1.5 border-0 bg-transparent px-1.5 text-[13px] shadow-none hover:bg-accent'
-  )
-
   if (popupMinutes.length === 0) {
     return (
       <div className="flex items-center" data-testid="event-reminders-field">
@@ -108,7 +104,7 @@ export function EventRemindersField({
           <SelectTrigger
             data-testid="event-reminder-select-0"
             aria-label={t('form.reminders')}
-            className={triggerClass}
+            className={`${EVENT_FIELD_TRIGGER_CLASS} text-muted-foreground`}
           >
             <SelectValue />
           </SelectTrigger>
@@ -147,7 +143,7 @@ export function EventRemindersField({
               <SelectTrigger
                 data-testid={`event-reminder-select-${index}`}
                 aria-label={t('form.reminders')}
-                className={triggerClass}
+                className={EVENT_FIELD_TRIGGER_CLASS}
               >
                 <SelectValue />
               </SelectTrigger>

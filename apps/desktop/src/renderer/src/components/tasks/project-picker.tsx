@@ -60,6 +60,7 @@ export interface ProjectPickerProps {
   onDefaultProjectChange?: (projectId: string | null) => void
   /** 'button' = bordered button+chevron; 'badge' = compact inline color badge (task rows). */
   triggerVariant?: 'button' | 'badge'
+  showTriggerIcon?: boolean
   /** Dropdown content width. Defaults to 'auto' for badge, 'trigger' for button. */
   contentWidth?: 'auto' | 'trigger' | number
   /** Trigger text when nothing selected (button variant). */
@@ -483,6 +484,7 @@ export const ProjectPicker = ({
   defaultProjectId,
   onDefaultProjectChange,
   triggerVariant = 'button',
+  showTriggerIcon = true,
   contentWidth,
   placeholder,
   disabled,
@@ -554,12 +556,14 @@ export const ProjectPicker = ({
           >
             {currentProject ? (
               <span className="flex items-center gap-2 min-w-0">
-                <ProjectIndicator project={currentProject} />
+                {showTriggerIcon && <ProjectIndicator project={currentProject} />}
                 <span className="truncate">{currentProject.name}</span>
               </span>
             ) : includeAllOption ? (
               <span className="flex items-center gap-2 min-w-0">
-                <span className="size-2.5 shrink-0 rounded-full border-[1.2px] border-solid border-border" />
+                {showTriggerIcon && (
+                  <span className="size-2.5 shrink-0 rounded-full border-[1.2px] border-solid border-border" />
+                )}
                 <span className="truncate text-muted-foreground">{resolvedAllLabel}</span>
               </span>
             ) : (

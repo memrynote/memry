@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { foldTag } from '@memry/shared/tag-fold'
 import { useT } from '@memry/i18n/renderer'
@@ -7,7 +7,10 @@ import { ChevronDown } from '@/lib/icons'
 import { useNoteTagsQuery } from '@/hooks/use-notes-query'
 import { useTasksOptional } from '@/contexts/tasks'
 import { calendarService, type CalendarProjectionItem } from '@/services/calendar-service'
+import { TagChip } from '@/components/note/tags-row/TagChip'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { EVENT_FIELD_TRIGGER_CLASS } from './calendar-card'
 import { toggleChoice, useActiveCalendarScope } from './calendar-scope'
 
 interface TagPickerProps {
@@ -15,6 +18,36 @@ interface TagPickerProps {
   available?: string[]
   onChange: (tags: string[]) => void
   disabled?: boolean
+}
+
+function useTagDefinitions() {
+  const { tags } = useNoteTagsQuery()
+  return useMemo(() => new Map(tags.map((tag) => [foldTag(tag.tag), tag])), [tags])
+}
+
+function CalendarTag({
+  name,
+  definitions
+}: {
+  name: string
+  definitions: ReturnType<typeof useTagDefinitions>
+}) {
+  const tag = definitions.get(foldTag(name))
+  return <TagChip inline tag={{ id: name, name, color: tag?.color ?? '', icon: tag?.icon }} />
+}
+
+function SelectedTags({ values }: { values: string[] }) {
+  const definitions = useTagDefinitions()
+  return (
+    <span className="ms-auto flex min-w-0 items-center gap-1">
+      {values.slice(0, 2).map((name) => (
+        <CalendarTag key={name} name={name} definitions={definitions} />
+      ))}
+      {values.length > 2 && (
+        <span className="shrink-0 text-xs text-muted-foreground">+{values.length - 2}</span>
+      )}
+    </span>
+  )
 }
 
 export function CalendarTagPicker(props: TagPickerProps) {
@@ -27,14 +60,26 @@ export function CalendarTagPicker(props: TagPickerProps) {
         type="button"
         disabled={disabled}
         aria-expanded={open}
-        className="flex min-h-7 w-full items-center gap-2 text-start"
+        className={
+          props.available
+            ? 'flex min-h-7 w-full items-center gap-2 text-start'
+            : EVENT_FIELD_TRIGGER_CLASS
+        }
         onClick={() => setOpen(!open)}
       >
-        {t('scope.tags')}
-        <span className="ms-auto truncate text-xs text-tint">
-          {values.map((v) => '#' + v).join(' ') || (props.available ? t('scope.any') : null)}
+        <span
+          className={
+            values.length || props.available ? 'shrink-0' : 'shrink-0 text-muted-foreground'
+          }
+        >
+          {t('scope.tags')}
         </span>
-        <ChevronDown className="size-3 shrink-0" />
+        {values.length > 0 ? (
+          <SelectedTags values={values} />
+        ) : (
+          props.available && <span className="ms-auto text-xs text-tint">{t('scope.any')}</span>
+        )}
+        <ChevronDown className={open ? 'size-3 shrink-0 rotate-180' : 'size-3 shrink-0'} />
       </button>
       {open && <TagChoices {...props} close={() => setOpen(false)} />}
     </div>
@@ -50,7 +95,8 @@ function TagChoices({
 }: TagPickerProps & { close: () => void }) {
   const { t } = useT('calendar')
   const [query, setQuery] = useState('')
-  const { tags } = useNoteTagsQuery()
+  const groupId = useId()
+  const definitions = useTagDefinitions()
   const tasks = useTasksOptional()
   const scope = useActiveCalendarScope()
   const search = query.trim().replace(/^#+/, '').trim()
@@ -58,7 +104,7 @@ function TagChoices({
   for (const tag of [
     ...values,
     ...(available ?? scope?.items.flatMap((i) => i.tags ?? []) ?? []),
-    ...tags.map((entry) => entry.tag),
+    ...Array.from(definitions.values(), (entry) => entry.tag),
     ...(tasks?.tasks.flatMap((task) => task.tags) ?? []),
     search
   ]) {
@@ -87,20 +133,25 @@ function TagChoices({
           if (e.key === 'Escape') close()
         }}
       />
-      <div className="max-h-36 overflow-y-auto">
-        {shown.map((tag) => (
-          <label key={tag} className="flex h-8 items-center justify-between gap-2">
-            <span className="truncate">#{tag}</span>
-            <input
-              type="checkbox"
+      <div className="max-h-32 overflow-y-auto overscroll-contain">
+        {shown.map((tag, index) => (
+          <label
+            key={tag}
+            htmlFor={`${groupId}-${index}`}
+            className="flex h-8 cursor-pointer items-center justify-between gap-2 rounded-md pe-1 hover:bg-accent"
+          >
+            <CalendarTag name={tag} definitions={definitions} />
+            <Checkbox
+              id={`${groupId}-${index}`}
+              aria-label={`#${tag}`}
               disabled={disabled}
               checked={values.includes(tag)}
-              onChange={() => toggle(tag)}
+              onCheckedChange={() => toggle(tag)}
             />
           </label>
         ))}
       </div>
-      <Button size="sm" type="button" variant="ghost" onClick={() => close()}>
+      <Button size="sm" type="button" variant="ghost" className="ms-auto flex" onClick={close}>
         {t('scope.done')}
       </Button>
     </div>

@@ -18,6 +18,9 @@ import { cn } from '@/lib/utils'
 export const CALENDAR_CARD_CLASS =
   'fixed z-50 flex flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-[0_1px_2px_rgba(0,0,0,0.06),0_12px_32px_rgba(0,0,0,0.12)] outline-none dark:shadow-[0_0_0_1px_rgba(0,0,0,0.4),0_16px_40px_rgba(0,0,0,0.55)]'
 
+export const EVENT_FIELD_TRIGGER_CLASS =
+  'flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md border-0 bg-transparent p-0 text-start text-[13px] font-normal shadow-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring dark:bg-transparent dark:hover:bg-accent [&>svg:last-child]:size-4 [&>svg:last-child]:shrink-0 [&>svg:last-child]:text-muted-foreground [&>svg:last-child]:opacity-100'
+
 export const MOD_KEY_LABEL = isMac ? '⌘' : 'Ctrl'
 
 /** True for ⌘↵ on macOS and Ctrl+↵ elsewhere. */
