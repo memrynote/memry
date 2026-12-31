@@ -9,6 +9,7 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::api::errors::StorageError;
+use crate::domain::projects;
 use crate::domain::reminders::fire::FIRE_ACTOR;
 use crate::storage::nested_tx;
 
@@ -27,15 +28,27 @@ pub fn write(conn: &Connection, json: &str) -> Result<(), StorageError> {
     write_meta(conn, META_ACCOUNT_BINDING, json)
 }
 
-/// A task or an inbox item exists (`vaultHasLocalContent`'s database half; the shell checks the
-/// folder for files).
+/// Records can exist before they are queued, and the outbox also holds document updates.
+/// Only the untouched Inbox and its automatic create are safe to adopt without asking.
 pub fn has_local_rows(conn: &Connection) -> Result<bool, StorageError> {
-    conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM tasks) OR EXISTS (SELECT 1 FROM inbox_items)",
-        [],
-        |row| row.get::<_, bool>(0),
-    )
-    .map_err(failed)
+    let tx = nested_tx::begin_read(conn).map_err(failed)?;
+    let seed = projects::inbox_is_seed(&tx)?;
+    let found = tx
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM tasks) OR EXISTS (SELECT 1 FROM inbox_items)
+                 OR EXISTS (
+                     SELECT 1 FROM (
+                         SELECT item_type, item_id FROM sync_items
+                         UNION ALL
+                         SELECT item_type, item_id FROM outbox
+                     ) WHERE NOT (?1 AND item_type = ?2 AND item_id = ?3)
+                 )",
+            params![seed, projects::ITEM_TYPE, projects::INBOX_ID],
+            |row| row.get(0),
+        )
+        .map_err(failed)?;
+    tx.commit().map_err(failed)?;
+    Ok(found)
 }
 
 /// A synced record carries a clock tick from a device other than `own`, the offline
@@ -81,7 +94,7 @@ fn failed(error: rusqlite::Error) -> StorageError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::{projects, saved_filters};
+    use crate::domain::saved_filters;
     use crate::storage::{open_data, test_support::temp_dir};
     use crate::sync::outbox;
 
