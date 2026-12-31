@@ -20,7 +20,7 @@ use zeroize::Zeroizing;
 
 use super::linking::is_vault_id;
 use super::{AccountError, AccountService};
-use crate::registry::{VaultRegistry, vault_icon};
+use crate::registry::{StoredVault, VaultRegistry, vault_icon};
 use crate::session::{Session, SessionError, lock};
 use crate::shell::file_open::is_reserved_device_name;
 
@@ -130,33 +130,8 @@ impl AccountService {
             let Some(uuid) = local.vault_uuid.as_deref() else {
                 continue;
             };
-            // Only vaults this account syncs: the registry also lists another account's vaults
-            // left behind by a sign-out, and registering those would hand their names and a
-            // vault slot to whoever signed in next (`vault-directory.ts:105-110`).
-            if !local
-                .account_binding
-                .as_ref()
-                .is_some_and(|b| b.mode == "sync" && b.user_id == user_id)
-            {
+            if !cloud_copy(&local, &user_id, uuid) {
                 continue;
-            }
-            let db = Path::new(&local.path).join(".memry/core/data.db");
-            match account_binding::matches_cloud_mirror(&db, &user_id, uuid) {
-                Ok(true) => (),
-                Ok(false) => {
-                    tracing::warn!(
-                        scope = "VaultDirectory",
-                        "registry and folder bindings disagree"
-                    );
-                    continue;
-                }
-                Err(error) => {
-                    tracing::warn!(
-                        scope = "VaultDirectory",
-                        "cannot verify folder binding: {error}"
-                    );
-                    continue;
-                }
             }
             let remote_name = remote
                 .iter()
@@ -302,12 +277,16 @@ impl AccountService {
         parent: &Path,
     ) -> Vec<AccountVaultInfo> {
         let local = registry.stored();
+        let user = self.session.account_user_id();
         self.cached_vaults()
             .into_iter()
             .map(|v| AccountVaultInfo {
                 local_path: local
                     .iter()
-                    .find(|l| l.vault_uuid.as_deref() == Some(v.vault_uuid.as_str()))
+                    .find(|l| {
+                        user.as_ref()
+                            .is_some_and(|user| cloud_copy(l, user, &v.vault_uuid))
+                    })
                     .map(|l| l.path.clone()),
                 suggested_path: suggest_vault_folder(&v.vault_uuid, v.name.as_deref(), parent)
                     .to_string_lossy()
@@ -351,11 +330,15 @@ impl AccountService {
             return Err(AccountError::InvalidVaultId);
         }
         let _download = lock(&self.downloads);
+        let owner = self
+            .session
+            .account_user_id()
+            .ok_or_else(|| AccountError::VaultDownload("Sign in to download this vault.".into()))?;
         if let Some(local) = session
             .registry()
             .stored()
             .into_iter()
-            .find(|v| v.vault_uuid.as_deref() == Some(vault_uuid))
+            .find(|v| cloud_copy(v, &owner, vault_uuid))
         {
             return Ok(DownloadTarget::Existing(PathBuf::from(local.path)));
         }
@@ -370,7 +353,7 @@ impl AccountService {
             // Endless: each refused name is an entry of `parent`, the open vault or a held vault,
             // and those run out.
             let folder = names.next().expect("folder names never run out");
-            match session.provision_new_dormant(&folder, vault_uuid, name.as_deref()) {
+            match session.provision_new_dormant(&folder, vault_uuid, &owner, name.as_deref()) {
                 Ok(()) => break folder,
                 Err(SessionError::FolderExists(_)) => {}
                 Err(e) => return Err(AccountError::VaultDownload(e.to_string())),
@@ -392,20 +375,24 @@ impl AccountService {
         vault_uuid: &str,
     ) -> Result<(), AccountError> {
         let _directory = self.directory.lock().await;
-        let local = session
-            .registry()
-            .stored()
-            .into_iter()
-            .find(|v| v.vault_uuid.as_deref() == Some(vault_uuid));
-        let open = session.current().map(|open| open.path);
-        if let (Some(local), Some(open)) = (&local, open)
-            && Path::new(&local.path) == open
+        let entries = session.registry().stored();
+        if let Some(open) = session.current()
+            && entries.iter().any(|v| {
+                v.vault_uuid.as_deref() == Some(vault_uuid) && Path::new(&v.path) == open.path
+            })
         {
             return Err(AccountError::DeleteOpenVault);
         }
         if !matches!(self.session.valid_access_token().await, Ok(Some(_))) {
             return Err(AccountError::DeleteSignedOut);
         }
+        let owner = self
+            .session
+            .account_user_id()
+            .ok_or(AccountError::DeleteSignedOut)?;
+        let local = entries
+            .into_iter()
+            .find(|v| cloud_copy(v, &owner, vault_uuid));
         self.session.delete_vault(vault_uuid.to_owned()).await?;
         if let Some(local) = &local {
             session
@@ -418,6 +405,35 @@ impl AccountService {
             "vault deleted from account"
         );
         Ok(())
+    }
+}
+
+fn cloud_copy(local: &StoredVault, user: &str, id: &str) -> bool {
+    if local.vault_uuid.as_deref() != Some(id)
+        || !local
+            .account_binding
+            .as_ref()
+            .is_some_and(|b| b.mode == "sync" && b.user_id == user)
+    {
+        return false;
+    }
+    let db = Path::new(&local.path).join(".memry/core/data.db");
+    match account_binding::matches_cloud_mirror(&db, user, id) {
+        Ok(true) => true,
+        Ok(false) => {
+            tracing::warn!(
+                scope = "VaultDirectory",
+                "registry and folder bindings disagree"
+            );
+            false
+        }
+        Err(error) => {
+            tracing::warn!(
+                scope = "VaultDirectory",
+                "cannot verify folder binding: {error}"
+            );
+            false
+        }
     }
 }
 

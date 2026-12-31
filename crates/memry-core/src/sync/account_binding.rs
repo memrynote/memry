@@ -21,6 +21,10 @@ use super::first_sync_store::{read_meta, write_meta};
 use super::pause::META_SYNC_PAUSED;
 use super::server_vault;
 
+pub(crate) mod history;
+pub(crate) use history::no_pending_work;
+
+const REGISTERING: &str = "sync.private-registering.v1";
 const PRIVATE: &str = "sync.private-binding.v1";
 const LOCAL: &str = "vault.local-creation.v1";
 const RESERVED: &str = "private:";
@@ -174,7 +178,9 @@ pub(crate) fn created(db: &Db, vault: String, device: String) -> Result<(), Stor
         vault,
     };
     db.call_blocking(move |conn| {
-        conn.execute(
+        let tx = nested_tx::begin(conn).map_err(failed)?;
+        crate::storage::vault_identity::record_creation(&tx, &creation.vault)?;
+        tx.execute(
             "INSERT INTO meta(key, value) VALUES (?1, ?2)",
             params![
                 LOCAL,
@@ -182,34 +188,8 @@ pub(crate) fn created(db: &Db, vault: String, device: String) -> Result<(), Stor
             ],
         )
         .map_err(failed)?;
-        Ok(())
+        tx.commit().map_err(failed)
     })
-}
-
-fn prior_sync(conn: &Connection) -> Result<bool, StorageError> {
-    conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM sync_cursors)
-         OR EXISTS (SELECT 1 FROM sync_history)
-         OR EXISTS (SELECT 1 FROM meta WHERE key GLOB 'first_sync.*' OR key GLOB 'policy.*'
-                    OR (key GLOB 'sync.*' AND key NOT GLOB 'sync.fresh_body:*')
-                    OR key IN ('vault.crypto.verifier.v1', 'schema.account_id')
-                    OR (key='vault.origin.v1' AND value <> 'native'))
-         OR EXISTS (SELECT 1 FROM sync_items WHERE server_cursor IS NOT NULL
-                    OR signer_device_id IS NOT NULL OR payload_state <> 'full'
-                    OR (clock IS NOT NULL AND CASE WHEN json_valid(clock) THEN json_type(clock) <> 'object' ELSE 1 END))
-         OR EXISTS (SELECT 1 FROM sync_tombstone_clocks)
-         OR EXISTS (SELECT 1 FROM note_body_sync)
-         OR EXISTS (SELECT 1 FROM yjs_updates WHERE doc_id NOT GLOB 'local.*')
-         OR EXISTS (SELECT 1 FROM yjs_snapshots WHERE server_revision IS NOT NULL OR doc_id NOT GLOB 'local.*')
-         OR EXISTS (SELECT 1 FROM outbox WHERE attempt_count <> 0 OR last_error IS NOT NULL)
-         OR EXISTS (SELECT 1 FROM attachments WHERE manifest IS NOT NULL OR downloaded_at IS NOT NULL)
-         OR EXISTS (SELECT 1 FROM attachment_upload_queue WHERE attempts <> 0)
-         OR EXISTS (SELECT 1 FROM deleted_asset_releases)
-         OR EXISTS (SELECT 1 FROM inbox_attachment_releases)
-         OR EXISTS (SELECT 1 FROM attachment_download_failures)
-         OR EXISTS (SELECT 1 FROM sync_refused_items)
-         OR EXISTS (SELECT 1 FROM sync_quarantine)",
-        [], |row| row.get(0)).map_err(failed)
 }
 
 pub(crate) fn decide(
@@ -219,6 +199,9 @@ pub(crate) fn decide(
     db: &Db,
 ) -> Result<VaultEligibility, StorageError> {
     use VaultEligibility::*;
+    if id.trim().is_empty() {
+        return Ok(Uncertain);
+    }
     let legacy = stored(conn)?;
     let bound = server_vault::bound(conn)?;
     if let Some(record) = private(conn)? {
@@ -232,6 +215,8 @@ pub(crate) fn decide(
             Foreign
         } else if record.generation != want.generation || record.reconciling.is_some() {
             ReconciliationRequired
+        } else if read_meta(conn, REGISTERING)?.is_some() {
+            NeedsConsent
         } else {
             Current
         });
@@ -248,6 +233,7 @@ pub(crate) fn decide(
             Some(b) if b.mode == BindingMode::Local => Uncertain,
             _ if bound.as_deref().is_some_and(|v| v != id) => Foreign,
             _ if read_meta(conn, LOCAL)?.is_some() => Uncertain,
+            None if history::missing_owner(conn, bound.is_some())? => Uncertain,
             _ => LegacyCloud,
         });
     }
@@ -262,7 +248,7 @@ pub(crate) fn decide(
     if creation.vault != id
         || creation.folder != folder(db)?
         || creation.device.is_empty()
-        || prior_sync(conn)?
+        || history::prior_sync(conn)?
         || has_foreign_history(conn, &[creation.device])?
     {
         return Ok(Uncertain);
@@ -319,12 +305,29 @@ pub(crate) fn attach(db: &Db, session: &AuthSession, id: &str) -> Result<(), Syn
         }
         server_vault::bind(&tx, id)?;
         want.save(&tx)?;
+        write_meta(&tx, REGISTERING, "1")?;
         write_meta(
             &tx,
             META_ACCOUNT_BINDING,
             &serde_json::to_string(&want.guard()).expect("guard serializes"),
         )?;
         tx.execute("DELETE FROM meta WHERE key=?1", [LOCAL])
+            .map_err(failed)?;
+        tx.commit().map_err(failed)
+    })?;
+    Ok(())
+}
+
+pub(crate) fn registered(db: &Db, session: &AuthSession, id: &str) -> Result<(), SyncError> {
+    let Target::Private(want) = Target::for_session(session, id)? else {
+        return Err(refused("Select a private server first.").into());
+    };
+    db.call_blocking(|conn| {
+        let tx = nested_tx::begin(conn).map_err(failed)?;
+        if private(&tx)?.as_ref() != Some(&want) {
+            return Err(refused("The vault binding changed during registration."));
+        }
+        tx.execute("DELETE FROM meta WHERE key=?1", [REGISTERING])
             .map_err(failed)?;
         tx.commit().map_err(failed)
     })?;

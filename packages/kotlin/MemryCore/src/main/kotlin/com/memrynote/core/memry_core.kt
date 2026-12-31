@@ -5081,7 +5081,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_memry_core_checksum_method_vault_settings() and 0xFFFF) != 29573) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_memry_core_checksum_method_vault_sync() and 0xFFFF) != 39035) {
+    if ((lib.uniffi_memry_core_checksum_method_vault_sync() and 0xFFFF) != 11540) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_vault_tasks() and 0xFFFF) != 49091) {
@@ -26267,7 +26267,7 @@ public interface VaultInterface {
      * local, offline, blocking open. The session supplies the authenticated
      * client and the master key; nothing of either crosses the FFI.
      *
-     * Building this makes no request and takes no lock.
+     * Building this reads the folder's server ID but makes no request.
      */
     fun `sync`(`session`: AuthSession): VaultSync
 
@@ -26669,7 +26669,7 @@ open class Vault: Disposable, AutoCloseable, VaultInterface
      * local, offline, blocking open. The session supplies the authenticated
      * client and the master key; nothing of either crosses the FFI.
      *
-     * Building this makes no request and takes no lock.
+     * Building this reads the folder's server ID but makes no request.
      */override fun `sync`(`session`: AuthSession): VaultSync {
             return FfiConverterTypeVaultSync.lift(
     callWithHandle {

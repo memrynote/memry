@@ -152,14 +152,20 @@ async fn a_registry_only_binding_cannot_start_sync_or_rename_a_download() {
     };
     session.switch(&folder).unwrap();
     let path = folder.to_string_lossy();
-    let binding = AccountBinding {
-        user_id: "u".into(),
-        mode: "sync".into(),
-    };
-    f.registry
-        .set_account_binding(&path, &binding, Some("uuid-phone"))
-        .unwrap();
     let open = session.current().unwrap();
+    let db = rusqlite::Connection::open(folder.join(".memry/core/data.db")).unwrap();
+    assert_eq!(
+        db.execute("DELETE FROM meta WHERE key='sync.account-binding.v1'", [])
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        f.registry.get(&path).unwrap().account_binding,
+        Some(AccountBinding {
+            user_id: "u".into(),
+            mode: "sync".into(),
+        })
+    );
     assert_eq!(
         f.account
             .apply_open_vault_binding(&open, &f.registry)

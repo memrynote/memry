@@ -34,7 +34,7 @@ impl BodyPull {
     /// running at [`MANIFEST_READ_DEADLINE`] stops short too, so a server
     /// that rate-limits every page cannot hold it for a window per page.
     /// The `Err` is the reason the read stopped short.
-    pub(in crate::sync) async fn read_body_manifest(
+    pub(crate) async fn read_body_manifest(
         &self,
         requests: &mut usize,
     ) -> Result<Result<HashMap<String, BodyCheck>, &'static str>, BodyPullError> {

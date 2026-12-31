@@ -49,10 +49,7 @@ impl Vault {
                 account_binding::refused("This folder cannot join the Cloud account.").into(),
             );
         }
-        Ok(self
-            .db
-            .call_blocking(|conn| crate::sync::outbox::depth(conn))?
-            == 0)
+        Ok(self.db.read_blocking(account_binding::no_pending_work)?)
     }
 
     /// After re-enrollment and unlock, restart a restored generation from the beginning.
@@ -73,10 +70,14 @@ impl Vault {
         session: Arc<AuthSession>,
         name: String,
     ) -> Result<(), SyncError> {
-        let _gate = crate::api::sync::pass_gate(&self.id).lock_owned().await;
-        account_binding::attach(&self.db, &session, &self.id)?;
+        let _gate = crate::api::sync::pass_gate(&self.directory)
+            .lock_owned()
+            .await;
+        let id = self.server_vault_id()?.unwrap_or_else(|| self.id.clone());
+        account_binding::attach(&self.db, &session, &id)?;
         let key = zeroize::Zeroizing::new(session.master_key()?.ok_or(SyncError::Locked)?);
-        crate::protocol::billing::register_vault(&session.http(), &key, &self.id, &name).await?;
+        crate::protocol::billing::register_vault(&session.http(), &key, &id, &name).await?;
+        account_binding::registered(&self.db, &session, &id)?;
         Ok(())
     }
 }
@@ -192,7 +193,7 @@ impl Vault {
             reachability,
             config,
             seeds,
-            pass_gate: crate::api::sync::pass_gate(&self.id),
+            pass_gate: crate::api::sync::pass_gate(&self.directory),
             observers,
             // Beside `data.db`, as `VaultSync::first_sync` holds it.
             spill_dir: Some(std::path::Path::new(&self.directory).join("pack-spill")),

@@ -40,10 +40,32 @@ const MASTER_KEY: [u8; 32] = [9u8; 32];
 
 /// The Electron vault under `dir`, signed in on `device` and owing every row of
 /// [`electron_owed`], imported and installed as the first launch does. Returns its core folder.
-fn import_owed_vault(dir: &Path, device: &str) -> std::path::PathBuf {
+fn import_owed_vault(dir: &Path, device: &str, user: &str) -> std::path::PathBuf {
     let root = dir.join("vault");
     let pair = electron_db::create_pair(&root.join(".memry"));
-    seed_owed(&Connection::open(&pair.data).unwrap(), &root, device);
+    let data = Connection::open(&pair.data).unwrap();
+    seed_owed(&data, &root, device);
+    electron_db::seed(
+        &data,
+        "vault_metadata",
+        &[
+            ("id", "singleton".to_owned().into()),
+            ("vault_uuid", peers::SERVER_VAULT.to_owned().into()),
+        ],
+    );
+    electron_db::seed(
+        &data,
+        "settings",
+        &[
+            ("key", "sync.account-binding.v1".to_owned().into()),
+            (
+                "value",
+                json!({"userId":user,"mode":"sync"}).to_string().into(),
+            ),
+            ("modified_at", "2026-12-02T10:00:00.000Z".to_owned().into()),
+        ],
+    );
+    drop(data);
     let profile = ElectronProfile {
         dir: dir.join("electron-profile"),
         host: HostOs::current(),
@@ -88,7 +110,11 @@ fn import_owed_vault(dir: &Path, device: &str) -> std::path::PathBuf {
 async fn imported_peer(server: &Server) -> Peer {
     let boot = &server.devices[0];
     let dir = tempfile::tempdir().unwrap();
-    let core = import_owed_vault(dir.path(), boot["deviceId"].as_str().unwrap());
+    let core = import_owed_vault(
+        dir.path(),
+        boot["deviceId"].as_str().unwrap(),
+        server.boot["userId"].as_str().unwrap(),
+    );
     Peer::over(server, boot, "imported", dir, core).await
 }
 

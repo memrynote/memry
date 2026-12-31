@@ -606,7 +606,7 @@ async fn an_icon_change_during_the_push_stays_pending() {
 #[tokio::test]
 async fn the_list_joins_the_cache_with_local_copies_and_works_offline() {
     let f = fixture();
-    let alpha = f.local("Alpha", Some("uuid-a"), None);
+    let alpha = f.local("Alpha", Some("uuid-a"), Some(("u", "sync")));
     f.script.answer(
         200,
         json!({ "vaults": [server_vault("uuid-a", Some("Alpha"), 12), server_vault("uuid-b", Some("My Notes"), 4)] }),

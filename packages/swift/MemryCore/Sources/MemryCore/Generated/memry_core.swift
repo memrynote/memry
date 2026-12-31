@@ -14979,7 +14979,7 @@ public protocol VaultProtocol: AnyObject, Sendable {
      * local, offline, blocking open. The session supplies the authenticated
      * client and the master key; nothing of either crosses the FFI.
      *
-     * Building this makes no request and takes no lock.
+     * Building this reads the folder's server ID but makes no request.
      */
     func sync(session: AuthSession)  -> VaultSync
     
@@ -15314,7 +15314,7 @@ open func settings(store: SecureStore)throws  -> Settings  {
      * local, offline, blocking open. The session supplies the authenticated
      * client and the master key; nothing of either crosses the FFI.
      *
-     * Building this makes no request and takes no lock.
+     * Building this reads the folder's server ID but makes no request.
      */
 open func sync(session: AuthSession) -> VaultSync  {
     return try!  FfiConverterTypeVaultSync_lift(try! rustCall() {
@@ -47027,7 +47027,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_vault_settings() != 29573) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_vault_sync() != 39035) {
+    if (uniffi_memry_core_checksum_method_vault_sync() != 11540) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vault_tasks() != 49091) {

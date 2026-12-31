@@ -440,15 +440,15 @@ impl VaultSync {
         &self,
         progress: Option<Arc<dyn SyncProgressListener>>,
     ) -> Result<FirstSyncSummary, SyncError> {
-        self.authorize()?;
         // A first sync is a pass over this vault, and passes run one at a
         // time. A shell browses the vault while this runs, so a write or a
         // foreground asks for `sync_now` meanwhile; run alongside, both page
         // the one record cursor and spend the same rate-limit buckets. Both
         // also settle body debts, and a pass's feed page may owe a document
         // this run is pulling.
-        let gate = pass::pass_gate(&self.vault_id);
+        let gate = pass::pass_gate(&self.directory);
         let _held = gate.lock().await;
+        self.authorize()?;
         self.seed_vault_locks().await?;
         // Before the first apply: a fresh device has no notes to heal, and the
         // notes this run applies get their attachment rows on apply (#5675).

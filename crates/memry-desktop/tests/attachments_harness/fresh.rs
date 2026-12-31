@@ -112,6 +112,9 @@ impl Fresh {
         let core = env.core();
         core.bind_server_vault(VAULT_ID).unwrap();
         let session = session(server, 1, &store);
+        if server.boot["private"] != true {
+            super::harness_server::bind_cloud_owner(&core, &session);
+        }
         let network = Arc::new(Network::default());
         let auto = Arc::new(AtomicBool::new(true));
         let reads = Arc::clone(&auto);

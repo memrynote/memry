@@ -69,6 +69,7 @@ async fn a_pulled_canvas_reaches_its_document() {
     peer.set_at_rest_key(Some(Zeroizing::new([5u8; 32])))
         .unwrap();
     peer.bind_server_vault(&vault_id).unwrap();
+    super::harness_server::bind_cloud_owner(&peer, &a.shared_session());
     let canvas = peer
         .canvases(a_store.clone())
         .unwrap()

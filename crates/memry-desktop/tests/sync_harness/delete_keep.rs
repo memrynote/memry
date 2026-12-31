@@ -127,6 +127,7 @@ async fn a_pulled_delete_over_a_bad_blob_keeps_the_text_of_the_vault_file() {
     peer.set_at_rest_key(Some(Zeroizing::new([5u8; 32])))
         .unwrap();
     peer.bind_server_vault(&vault_id).unwrap();
+    super::harness_server::bind_cloud_owner(&peer, &a.shared_session());
     let driver: SyncDriver = peer
         .sync_driver(
             a.shared_session(),

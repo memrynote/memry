@@ -18,9 +18,12 @@ mod electron_db;
 mod electron_profile;
 #[path = "harness_server/mod.rs"]
 mod harness_server;
+#[path = "electron_first_launch_sync/instance.rs"]
+mod instance;
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
@@ -77,11 +80,13 @@ impl MigrationTelemetry for NoTelemetry {
 struct Recording {
     inner: Arc<dyn Transport>,
     probes: Mutex<Vec<(String, i64)>>,
+    requests: AtomicUsize,
 }
 
 #[async_trait::async_trait]
 impl Transport for Recording {
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+        self.requests.fetch_add(1, Ordering::SeqCst);
         if request.method == "POST" && request.url.ends_with("/sync/crdt/updates/batch") {
             let body: Value = serde_json::from_slice(request.body.as_deref().unwrap()).unwrap();
             let mut probes = self.probes.lock().unwrap();
@@ -107,6 +112,7 @@ impl Recording {
         Arc::new(Self {
             inner: app_transport(&["127.0.0.1".to_owned()], Arc::new(NoPins)),
             probes: Mutex::new(Vec::new()),
+            requests: AtomicUsize::new(0),
         })
     }
 
@@ -176,6 +182,7 @@ enum Profile {
 fn migrate(
     data_root: &tempfile::TempDir,
     profile: Profile,
+    owner: Option<&str>,
 ) -> (ElectronProfileFixture, Arc<DeviceIdentityStore>) {
     let fixture = ElectronProfileFixture::install();
     let clock = json!({ &fixture.expected.device_id: 1 }).to_string();
@@ -187,6 +194,20 @@ fn migrate(
         )
         .unwrap();
     upgrade(&fixture);
+    // The capture has a registry mirror only. A signed-in Electron sync also wrote
+    // its account setting in the source database, which the importer must carry.
+    if let Some(user) = owner {
+        let config = fixture.profile.join("memry-config.json");
+        let mut registry: Value = serde_json::from_slice(&fs::read(&config).unwrap()).unwrap();
+        let binding = &mut registry["vaults"][0]["accountBinding"];
+        assert_eq!(binding["mode"], "sync");
+        binding["userId"] = json!(user);
+        rusqlite::Connection::open(fixture.data_db()).unwrap().execute(
+            "INSERT INTO settings(key,value,modified_at) VALUES ('sync.account-binding.v1',?1,'2026-12-02T10:00:00.000Z')",
+            [binding.to_string()],
+        ).unwrap();
+        fs::write(config, serde_json::to_vec(&registry).unwrap()).unwrap();
+    }
     let pending = fixture.profile.join("crdt-pending-notes.json");
     let owed: Vec<String> = match profile {
         Profile::Captured => serde_json::from_slice(&fs::read(&pending).unwrap()).unwrap(),
@@ -275,62 +296,6 @@ struct Instance {
 }
 
 impl Instance {
-    async fn open(
-        label: &'static str,
-        server: &Server,
-        vault_id: &str,
-        core_dir: &std::path::Path,
-        store: Arc<dyn SecureStore>,
-        transport: Arc<dyn Transport>,
-    ) -> Self {
-        let vault = Vault::open(vault_id.into(), core_dir.to_string_lossy().into_owned()).unwrap();
-        let master = Zeroizing::new(store.get(SecureStoreKey::MasterKey).unwrap().unwrap());
-        let key: [u8; 32] = derive_vault_key(&master)
-            .unwrap()
-            .as_slice()
-            .try_into()
-            .unwrap();
-        vault.set_at_rest_key(Some(Zeroizing::new(key))).unwrap();
-        let session = Arc::new(
-            AuthSession::new(
-                transport,
-                store,
-                server.url.clone(),
-                "desktop".into(),
-                DeviceDescriptor {
-                    name: format!("harness-{label}"),
-                    platform: DevicePlatform::Macos,
-                    form_factor: None,
-                    os_version: None,
-                    app_version: "1.0.0".into(),
-                    vault_id: None,
-                },
-                None,
-            )
-            .unwrap(),
-        );
-        session
-            .register_vault(vault_id.into(), "Fixture Vault".into())
-            .await
-            .expect("the vault is on the account");
-        vault.bind_server_vault(vault_id).unwrap();
-        let driver = vault
-            .sync_driver(
-                session,
-                Arc::new(Online),
-                DriverConfig::desktop(),
-                Vec::new(),
-                Vec::new(),
-            )
-            .await
-            .expect("the driver");
-        Self {
-            label,
-            vault,
-            driver,
-        }
-    }
-
     async fn sync(&self) -> PassReport {
         let report = self
             .driver
@@ -446,7 +411,8 @@ async fn the_migrated_vault_syncs_everything_it_owed_to_a_clean_second_instance(
 
     // The Electron install's own pushes, up to its watermark, from the same device.
     let past_root = tempfile::tempdir().unwrap();
-    let (past, past_keys) = migrate(&past_root, Profile::BeforeTheOfflineEdit);
+    let user = server.boot["userId"].as_str().unwrap().to_owned();
+    let (past, past_keys) = migrate(&past_root, Profile::BeforeTheOfflineEdit, Some(&user));
     let expected = &past.expected;
     let signing = past_keys
         .get(SecureStoreKey::DeviceSigningKey)
@@ -488,7 +454,7 @@ async fn the_migrated_vault_syncs_everything_it_owed_to_a_clean_second_instance(
     }
 
     let data_root = tempfile::tempdir().unwrap();
-    let (fixture, keyring) = migrate(&data_root, Profile::Captured);
+    let (fixture, keyring) = migrate(&data_root, Profile::Captured, Some(&user));
     keyring
         .set(SecureStoreKey::AccessToken, token.into_bytes())
         .unwrap();

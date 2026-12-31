@@ -30,6 +30,13 @@ use serde_json::Value;
 use super::{CONTENT, NAME, SCRIPT, check_markers};
 use crate::{Server, VAULT_ID, Wire};
 
+#[path = "enrolled/ownership.rs"]
+mod ownership;
+#[path = "enrolled/queue.rs"]
+pub(super) mod queue;
+#[path = "enrolled/restore.rs"]
+mod restore;
+
 const ORIGIN: &str = "https://attachments.example.test";
 
 #[derive(Default)]
@@ -70,7 +77,12 @@ impl Transport for Loopback {
             check_markers(request.body.as_deref().unwrap_or_default());
         }
         request.url = format!("{}{path}", self.0.origin);
-        self.0.send(request).await
+        let response = self.0.send(request).await?;
+        assert_ne!(
+            response.status, 429,
+            "synthetic fixture exhausted the request quota"
+        );
+        Ok(response)
     }
 
     fn open_socket(
@@ -82,32 +94,34 @@ impl Transport for Loopback {
     }
 }
 
-async fn enroll(
+fn connect(server: &Server, wire: Arc<Wire>, store: Arc<Store>) -> PrivateSyncConnection {
+    let origin = server.boot["origin"].as_str().unwrap().to_owned();
+    PrivateSyncConnection::new(
+        Arc::new(Loopback(wire, origin)),
+        store,
+        "desktop".into(),
+        DeviceDescriptor {
+            name: "Synthetic".into(),
+            platform: DevicePlatform::Macos,
+            form_factor: None,
+            os_version: None,
+            app_version: "1.1.0".into(),
+            vault_id: None,
+        },
+    )
+    .unwrap()
+}
+
+async fn sign_in(
     server: &mut Server,
     wire: Arc<Wire>,
     root: &Path,
     phrase: &str,
     first: bool,
 ) -> (PrivateSyncConnection, Arc<AuthSession>, Arc<Store>) {
-    let origin = server.boot["origin"].as_str().unwrap().to_owned();
     let store = Arc::new(Store::default());
-    let connect = || {
-        PrivateSyncConnection::new(
-            Arc::new(Loopback(wire.clone(), origin.clone())),
-            store.clone(),
-            "desktop".into(),
-            DeviceDescriptor {
-                name: "Synthetic".into(),
-                platform: DevicePlatform::Macos,
-                form_factor: None,
-                os_version: None,
-                app_version: "1.1.0".into(),
-                vault_id: None,
-            },
-        )
-        .unwrap()
-    };
-    let connection = connect();
+    let connection = connect(server, wire, store.clone());
+    let origin = server.boot["origin"].as_str().unwrap().to_owned();
     let probe = connection
         .probe(connection.propose(origin.clone()).unwrap())
         .await
@@ -134,9 +148,20 @@ async fn enroll(
         auth.register_device().await.unwrap();
     }
     assert_eq!(owner.access().await.unwrap().key, OwnerKeyState::Verified);
+    (connection, auth, store)
+}
+
+async fn enroll(
+    server: &mut Server,
+    wire: Arc<Wire>,
+    root: &Path,
+    phrase: &str,
+    first: bool,
+) -> (PrivateSyncConnection, Arc<AuthSession>, Arc<Store>) {
+    let (connection, auth, store) = sign_in(server, wire.clone(), root, phrase, first).await;
     let device = auth.registered_device_id().unwrap();
-    drop((owner, auth, connection));
-    let reopened = connect();
+    drop((auth, connection));
+    let reopened = connect(server, wire, store.clone());
     let restored = reopened.restore().await.unwrap();
     assert_eq!(restored.registered_device_id().unwrap(), device);
     let owner = PrivateOwnerSession::new(restored.clone()).unwrap();
@@ -417,6 +442,8 @@ async fn enrolled_private_peers_transfer_without_cloud_access() {
     store.1.store(false, Ordering::SeqCst);
     assert_eq!(a.server_vault_id().unwrap().as_deref(), Some(VAULT_ID));
     check_old_desktop(&a, &user);
+    assert!(a.sync(auth.clone()).sync_now().await.is_err());
+    assert!(wire.sent().is_empty(), "registration must be retried first");
     attach(&a, &auth).await.unwrap();
     attach(&b, &peer).await.unwrap();
     let sync = a.bound_sync(auth.clone(), Declaration::desktop()).unwrap();
@@ -497,104 +524,4 @@ async fn enrolled_private_peers_transfer_without_cloud_access() {
     assert!(auth.registered_device_id().is_err());
     assert!(connection.restore().await.is_err());
     assert!(wire.sent().is_empty());
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn restored_private_server_pulls_below_an_old_cursor_before_it_writes() {
-    let root = tempfile::tempdir().unwrap();
-    let path = root.path().to_str().unwrap();
-    let mut server = Server::launch_with(SCRIPT, &[path, "0"]);
-    let wire = Wire::new(&server);
-    let phrase = generate_recovery_phrase();
-    let (connection, auth, _) = enroll(&mut server, wire.clone(), root.path(), &phrase, true).await;
-    let local = root.path().join("local");
-    let vault = create(&local, &auth);
-    attach(&vault, &auth).await.unwrap();
-    let other = create(&root.path().join("author"), &auth);
-    attach(&other, &auth).await.unwrap();
-    note(&other, &auth, "remote");
-    assert!(other.sync(auth.clone()).sync_now().await.unwrap().pushed > 0);
-    // This folder saw a later version of the same record than the restored server has.
-    seed(
-        &other,
-        "UPDATE sync_items SET server_cursor=900 WHERE item_id='remote'",
-    );
-    note(&vault, &auth, "offline");
-    let pending = vault.sync(auth.clone()).pending_changes().unwrap();
-    assert!(pending > 0);
-    seed(
-        &vault,
-        "INSERT OR REPLACE INTO sync_cursors(scope,cursor,updated_at) VALUES('record','90',1);
-        INSERT OR REPLACE INTO meta(key,value) VALUES('first_sync.completed','1');",
-    );
-    connection.disconnect().await.unwrap();
-    drop((vault, other));
-    server.crash();
-    // A new activation of this synthetic volume, not a test of the backup command (#8594).
-    let file = root.path().join("data/instance.json");
-    let mut state: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
-    state["identity"]["generation"] = Value::String(uuid::Uuid::new_v4().to_string());
-    fs::write(&file, serde_json::to_vec(&state).unwrap()).unwrap();
-    let mut server = Server::launch_with(SCRIPT, &[path, "0"]);
-    let wire = Wire::new(&server);
-    let (_connection, fresh, _) =
-        enroll(&mut server, wire.clone(), root.path(), &phrase, false).await;
-    let divergent = open(&root.path().join("author"));
-    let error = divergent
-        .reconcile_restored_server(fresh.clone())
-        .await
-        .unwrap_err();
-    assert!(error.to_string().contains("history is incomplete"));
-    assert!(divergent.sync(fresh.clone()).sync_now().await.is_err());
-    let vault = open(&local);
-    assert_eq!(
-        vault.sync_eligibility(fresh.clone()).unwrap(),
-        VaultEligibility::ReconciliationRequired
-    );
-    let sync = vault.sync(fresh.clone());
-    wire.clear();
-    assert!(sync.sync_now().await.is_err());
-    assert!(attach(&vault, &fresh).await.is_err());
-    assert!(wire.sent().is_empty());
-    wire.cut(|request| request.url.contains("/sync/manifest?"));
-    assert!(
-        vault
-            .reconcile_restored_server(fresh.clone())
-            .await
-            .is_err()
-    );
-    assert_eq!(sync.pending_changes().unwrap(), pending);
-    drop((vault, sync));
-    wire.cut(|_| false);
-    let vault = open(&local);
-    let sync = vault.sync(fresh.clone());
-    assert!(sync.sync_now().await.is_err());
-    vault
-        .reconcile_restored_server(fresh.clone())
-        .await
-        .unwrap();
-    assert_eq!(
-        vault.sync_eligibility(fresh).unwrap(),
-        VaultEligibility::Current
-    );
-    assert!(
-        !wire
-            .sent()
-            .iter()
-            .any(|request| request.path == "/sync/push")
-    );
-    let notes: i64 = vault
-        .db_handle()
-        .call_blocking(|conn| {
-            Ok(conn
-                .query_row(
-                    "SELECT count(*) FROM notes WHERE id IN ('remote','offline')",
-                    [],
-                    |row| row.get(0),
-                )
-                .unwrap())
-        })
-        .unwrap();
-    assert_eq!(notes, 2);
-    assert!(sync.sync_now().await.unwrap().pushed > 0);
 }

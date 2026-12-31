@@ -453,9 +453,11 @@ impl PushCoordinator {
 
         report.accepted += acked.len();
         report.rejected += deferred.len();
+        let accepted_count = accepted.len();
         self.db
             .call(move |conn| {
                 let tx = nested_tx::begin(conn).map_err(failed)?;
+                super::account_binding::history::record_accepted(&tx, &sealed, &accepted)?;
                 outbox::ack(&tx, &acked)?;
                 for (ids, reason, at) in &deferred {
                     outbox::defer(&tx, ids, reason, Some(*at))?;
@@ -469,7 +471,7 @@ impl PushCoordinator {
             })
             .await?;
         if let Some(tracker) = &self.self_pushed {
-            tracker.note_record_push(accepted.len(), max_cursor, accepted_non_delete);
+            tracker.note_record_push(accepted_count, max_cursor, accepted_non_delete);
         }
         self.settle_delete_wins(lost, report).await
     }

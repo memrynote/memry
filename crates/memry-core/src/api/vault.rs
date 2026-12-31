@@ -116,8 +116,15 @@ impl Vault {
         session: Arc<AuthSession>,
         declaration: Declaration,
     ) -> Arc<VaultSync> {
+        let id = match self.server_vault_id() {
+            Ok(id) => id.unwrap_or_else(|| self.id.clone()),
+            Err(error) => {
+                eprintln!("memry-core: cannot read vault routing: {error}");
+                String::new()
+            }
+        };
         Arc::new(VaultSync::over(
-            self.id.clone(),
+            id,
             self.db.clone(),
             session,
             self.directory.clone(),
@@ -481,7 +488,7 @@ impl Vault {
     /// local, offline, blocking open. The session supplies the authenticated
     /// client and the master key; nothing of either crosses the FFI.
     ///
-    /// Building this makes no request and takes no lock.
+    /// Building this reads the folder's server ID but makes no request.
     pub fn sync(&self, session: Arc<AuthSession>) -> Arc<VaultSync> {
         self.sync_with_declaration(session, Declaration::subscribed())
     }

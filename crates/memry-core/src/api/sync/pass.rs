@@ -93,13 +93,13 @@ impl From<PullError> for SyncError {
 static PASS_GATES: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-pub(crate) fn pass_gate(vault_id: &str) -> Arc<tokio::sync::Mutex<()>> {
+pub(crate) fn pass_gate(directory: &str) -> Arc<tokio::sync::Mutex<()>> {
     // A poisoned map only means another thread panicked while inserting; the
     // map itself is still a valid set of locks.
     let mut gates = PASS_GATES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    Arc::clone(gates.entry(vault_id.to_owned()).or_default())
+    Arc::clone(gates.entry(directory.to_owned()).or_default())
 }
 
 impl VaultSync {
@@ -149,9 +149,9 @@ impl VaultSync {
     /// first and then runs its own pass. It waits for a running
     /// [`VaultSync::first_sync`] the same way.
     pub async fn sync_now(&self) -> Result<SyncPassSummary, SyncError> {
-        self.authorize()?;
-        let gate = pass_gate(&self.vault_id);
+        let gate = pass_gate(&self.directory);
         let _held = gate.lock().await;
+        self.authorize()?;
         self.seed_vault_locks().await?;
         // Notes applied before #5675 get their attachment rows, once.
         self.db

@@ -26,6 +26,8 @@ mod device_key;
 mod harness_server;
 #[path = "sync_driver_harness/repair_resync.rs"]
 mod repair_resync;
+#[path = "sync_driver_harness/serialization.rs"]
+mod serialization;
 #[path = "sync_driver_harness/too_large.rs"]
 mod too_large;
 
@@ -91,11 +93,13 @@ struct Local {
 impl Local {
     /// A vault signed in as the server's device `boot` (the bootstrap's device shape).
     fn new(url: &str, boot: &Value) -> Self {
-        Self::over(
+        let local = Self::over(
             url,
             boot,
             app_transport(&["127.0.0.1".to_owned()], Arc::new(NoPins)),
-        )
+        );
+        harness_server::bind_cloud_owner(&local.core, &local.session);
+        local
     }
 
     /// [`Local::new`] whose session talks over `transport`.
@@ -193,6 +197,7 @@ impl Device {
     /// [`Device::new`] whose session talks over `transport`.
     async fn over(server: &Server, at: usize, transport: Arc<dyn Transport>) -> Self {
         let local = Local::over(&server.url, &server.devices[at], transport);
+        harness_server::bind_cloud_owner(&local.core, &local.session);
         Self::from_local(local, VAULT, Vec::new()).await
     }
 
@@ -667,78 +672,18 @@ async fn a_new_signers_record_held_corrupt_when_the_driver_dropped_applies_on_re
     assert!(a.stored("note", &note).is_some(), "applied on reopen");
 }
 
-/// Tries `pass` from inside the outer pass, the first time it runs, and records whether it was
-/// still waiting when the outer pass gave up on it.
-struct Probe {
-    attempts: std::sync::Mutex<Option<Attempts>>,
-    blocked: std::sync::Mutex<Vec<&'static str>>,
-}
-
-struct Attempts {
-    driver: Arc<SyncDriver>,
-    vault_sync: Arc<memry_core::api::sync::VaultSync>,
-}
-
-#[async_trait::async_trait]
-impl PassSeed for Probe {
-    async fn seed(&self) -> Result<(), StorageError> {
-        let Some(attempts) = self.attempts.lock().unwrap().take() else {
-            return Ok(());
-        };
-        let wait = std::time::Duration::from_secs(5);
-        let driver = tokio::time::timeout(wait, attempts.driver.run_pass(PassTrigger::Explicit));
-        if driver.await.is_err() {
-            self.blocked.lock().unwrap().push("driver");
-        }
-        if tokio::time::timeout(wait, attempts.vault_sync.sync_now())
-            .await
-            .is_err()
-        {
-            self.blocked.lock().unwrap().push("sync_now");
-        }
-        Ok(())
-    }
-}
-
-/// A second driver over the same vault, and `VaultSync::sync_now`, wait for a running pass: two
-/// overlapping passes would push the same outbox rows twice.
-#[tokio::test(flavor = "multi_thread")]
-async fn passes_over_one_vault_serialize() {
-    let server = Server::start();
-    let probe = Arc::new(Probe {
-        attempts: std::sync::Mutex::default(),
-        blocked: std::sync::Mutex::default(),
-    });
-    let a = Device::bound(&server.url, &server.devices[0], VAULT, vec![probe.clone()]).await;
-    let second = a
-        .core
-        .sync_driver(
-            Arc::clone(&a.session),
-            Arc::new(Online),
-            DriverConfig::desktop(),
-            Vec::new(),
-            Vec::new(),
-        )
-        .await
-        .map(Arc::new)
-        .expect("a second driver");
-    *probe.attempts.lock().unwrap() = Some(Attempts {
-        driver: Arc::clone(&second),
-        vault_sync: a.core.sync(Arc::clone(&a.session)),
-    });
-
-    a.sync().await;
-    assert_eq!(*probe.blocked.lock().unwrap(), ["driver", "sync_now"]);
-    assert!(second.run_pass(PassTrigger::Explicit).await.is_some());
-}
-
 /// Decision K1: the driver of a desktop vault sends the bound server vault id on every request.
 /// An unbound vault gets no driver (the server would route it to the account's only vault), and
 /// a bound vault cannot be rebound to another id.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_driver_sends_the_bound_vault_id() {
     let mut server = Server::start();
-    let unbound = Local::new(&server.url, &server.devices[0]);
+    let unbound = Local::over(
+        &server.url,
+        &server.devices[0],
+        app_transport(&["127.0.0.1".to_owned()], Arc::new(NoPins)),
+    );
+    assert_eq!(unbound.core.account_binding().unwrap(), None);
     assert!(unbound.driver(Vec::new()).await.is_err(), "unbound refused");
     unbound.core.bind_server_vault("vault-a").unwrap();
     assert!(unbound.core.bind_server_vault("vault-b").is_err());

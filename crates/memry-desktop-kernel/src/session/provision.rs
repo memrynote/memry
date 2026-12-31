@@ -10,7 +10,7 @@ use memry_core::api::vault::Vault;
 use memry_core::storage::OpenOptions;
 
 use super::{Session, SessionError, canonical, lock};
-use crate::registry::vaults::{StoredVault, basename, iso_millis};
+use crate::registry::vaults::{AccountBinding, StoredVault, basename, iso_millis};
 
 impl Session {
     /// Creates `folder` (and any missing parent), initialises it as a vault, binds its core to
@@ -23,7 +23,7 @@ impl Session {
         folder: &Path,
         server_vault_id: &str,
     ) -> Result<(), SessionError> {
-        self.provision(folder, server_vault_id, false, None)
+        self.provision(folder, server_vault_id, None, None)
     }
 
     /// [`Self::provision_dormant`] into a folder this call makes with `create_dir`: a folder that
@@ -34,18 +34,20 @@ impl Session {
         &self,
         folder: &Path,
         server_vault_id: &str,
+        owner: &str,
         name: Option<&str>,
     ) -> Result<(), SessionError> {
-        self.provision(folder, server_vault_id, true, name)
+        self.provision(folder, server_vault_id, Some(owner), name)
     }
 
     fn provision(
         &self,
         folder: &Path,
         server_vault_id: &str,
-        new_folder: bool,
+        owner: Option<&str>,
         name: Option<&str>,
     ) -> Result<(), SessionError> {
+        let new_folder = owner.is_some();
         let server_vault_id = server_vault_id.trim();
         if server_vault_id.is_empty() {
             return Err(SessionError::Invalid("the account vault has no id".into()));
@@ -72,7 +74,8 @@ impl Session {
             self.ensure_not_held(folder)?;
             std::fs::create_dir_all(folder).map_err(|e| not_created(folder, &e))
         };
-        let provisioned = made.and_then(|()| self.provision_in(folder, server_vault_id, name));
+        let provisioned =
+            made.and_then(|()| self.provision_in(folder, server_vault_id, owner, name));
         if let (Err(error), Some(first)) = (&provisioned, created)
             && !matches!(error, SessionError::FolderExists(_))
         {
@@ -86,11 +89,19 @@ impl Session {
         &self,
         folder: &Path,
         server_vault_id: &str,
+        owner: Option<&str>,
         name: Option<&str>,
     ) -> Result<(), SessionError> {
         let core = super::open::prepare_core_dir(folder, self.vault_migrator().as_ref())?;
         let vault = Vault::open_with(core.to_string_lossy().into_owned(), OpenOptions::default())?;
         vault.bind_server_vault(server_vault_id)?;
+        let account_binding = owner.map(|user| AccountBinding {
+            user_id: user.to_owned(),
+            mode: "sync".into(),
+        });
+        if let Some(binding) = &account_binding {
+            vault.set_account_binding(&serde_json::json!(binding).to_string())?;
+        }
         drop(vault);
         let path = folder.to_string_lossy().into_owned();
         let now = SystemTime::now()
@@ -104,7 +115,7 @@ impl Session {
             last_opened: iso_millis(now),
             is_default: false,
             vault_uuid: Some(server_vault_id.to_owned()),
-            account_binding: None,
+            account_binding,
             account_name: name.map(str::to_owned),
         })?;
         tracing::info!("provisioned a dormant vault");
@@ -297,7 +308,7 @@ mod tests {
 
         let error = f
             .session
-            .provision_new_dormant(&taken, "server-vault-uuid", None)
+            .provision_new_dormant(&taken, "server-vault-uuid", "owner", None)
             .unwrap_err();
 
         assert!(matches!(error, SessionError::FolderExists(_)), "{error:?}");
@@ -321,7 +332,7 @@ mod tests {
 
         let error = f
             .session
-            .provision_new_dormant(&taken, "server-vault-uuid", None)
+            .provision_new_dormant(&taken, "server-vault-uuid", "owner", None)
             .unwrap_err();
 
         assert!(matches!(error, SessionError::FolderExists(_)), "{error:?}");
@@ -343,7 +354,7 @@ mod tests {
 
         let error = f
             .session
-            .provision_new_dormant(&path, "server-vault-uuid", None)
+            .provision_new_dormant(&path, "server-vault-uuid", "owner", None)
             .unwrap_err();
 
         assert!(matches!(error, SessionError::FolderExists(_)), "{error:?}");
@@ -358,9 +369,9 @@ mod tests {
         let user_data = f.session.registry().config().path().parent().unwrap();
         let sandbox = crate::sandbox::marker::sandbox_path(user_data);
 
-        let download = f
-            .session
-            .provision_new_dormant(&sandbox, "server-vault-uuid", None);
+        let download =
+            f.session
+                .provision_new_dormant(&sandbox, "server-vault-uuid", "owner", None);
         let linked = f.session.provision_dormant(&sandbox, "server-vault-uuid");
 
         assert!(

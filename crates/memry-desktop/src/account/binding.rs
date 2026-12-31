@@ -281,6 +281,8 @@ impl AccountService {
             .and_then(|e| e.vault_uuid.as_ref())
             .zip(server_id.as_ref())
             && mirrored != actual
+            && !(entry.as_ref().is_some_and(|e| e.account_binding.is_none())
+                && mirrored == &open.vault.id())
         {
             return Ok(Applied::Held(BindingState::Foreign));
         }
@@ -348,6 +350,21 @@ impl AccountService {
         match decision {
             Decision::Hold(state) => Ok(Applied::Held(state)),
             Decision::Start { bind: false } => {
+                if entry
+                    .as_ref()
+                    .is_some_and(|e| e.account_binding.is_none() || e.vault_uuid != server_id)
+                {
+                    registry
+                        .set_account_binding(
+                            &path,
+                            &AccountBinding {
+                                user_id,
+                                mode: "sync".into(),
+                            },
+                            server_id.as_deref(),
+                        )
+                        .map_err(|e| AccountError::VaultChoice(e.to_string()))?;
+                }
                 self.restamp_records(&open.vault);
                 Ok(Applied::Start)
             }
