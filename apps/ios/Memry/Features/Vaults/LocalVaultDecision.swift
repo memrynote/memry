@@ -71,6 +71,11 @@ extension VaultSelectionViewModel {
         dropVault()
         opener.releaseAll()
         do {
+            // The picker includes local copies and can predate a reset on another device.
+            guard let session, try await session.vaults().contains(where: { $0.id == prompt.target.id }),
+                  try await session.cloudResetStatus() == .none else {
+                throw LocalVaultMergeBlocked(targetName: VaultLabel(prompt.target).text)
+            }
             try await localMerge.run(local: prompt.local.id, into: prompt.target)
             local.forget()
             await load()

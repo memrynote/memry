@@ -30,6 +30,7 @@ import com.memrynote.core.AuthSessionInterface
 import com.memrynote.core.AuthState
 import com.memrynote.core.BillingStatus
 import com.memrynote.core.CheckoutToken
+import com.memrynote.core.CloudResetStatus
 import com.memrynote.core.DeviceApprover
 import com.memrynote.core.KeyMaterial
 import com.memrynote.core.MobileVaultDirectory
@@ -196,7 +197,9 @@ class VaultSelectionStoreTest {
 
         override suspend fun mobileVaults(history: String?): MobileVaultDirectory = checkNotNull(directory)
 
-        override suspend fun cloudResetStatus(): Nothing = error("unexpected cloudResetStatus")
+        var resetStatus: CloudResetStatus? = null
+
+        override suspend fun cloudResetStatus(): CloudResetStatus = checkNotNull(resetStatus)
 
         override suspend fun requestCloudResetCode(): Nothing = error("unexpected requestCloudResetCode")
 
@@ -211,7 +214,9 @@ class VaultSelectionStoreTest {
 
         override suspend fun storage(): StorageUsage = error("unused")
 
-        override suspend fun vaults(): List<VaultSummary> = emptyList()
+        var cloudVaults: () -> List<VaultSummary> = { emptyList() }
+
+        override suspend fun vaults(): List<VaultSummary> = cloudVaults()
 
         override suspend fun billingPortalUrl(): String = error("unused")
 
@@ -508,17 +513,40 @@ class VaultSelectionStoreTest {
         val files = VaultFiles(CoreEventEmitter {}, StoragePaths(fx.noBackup), FakeFileAttributes(), testLog)
         val source = File(files.prepareVault(id), "data.db").apply { writeText("phone") }
         val copy = File(files.prepareVault(target.id), "data.db").apply { writeText("only remaining copy") }
+        val session = StubSession().apply {
+            cloudVaults = { listOf(target) }
+            resetStatus = CloudResetStatus.None
+        }
         val store = makeStore(
             fx = fx,
             registry = ScriptedRegistry(result = { listOf(target, requireNotNull(fx.local.summary)) }),
             account = VaultAccountSupport(
-                session = StubSession(),
+                session = session,
+                executor = CoreExecutor(),
                 syncablePredicate = { !fx.local.isOfflineCopy(it) },
                 localMerge = LocalVaultMerge(files, hasPending = { false }, log = testLog)
             )
         )
         store.load()
         val prompt = requireNotNull(store.localPrompt.value)
+        session.cloudVaults = { throw TransportException.Offline() }
+        store.mergeLocalVault(prompt)
+        assertEquals("only remaining copy", copy.readText())
+        assertEquals("phone", source.readText())
+        assertNotNull(store.localPrompt.value?.failure)
+
+        session.cloudVaults = { emptyList() }
+        store.mergeLocalVault(prompt)
+        assertEquals("only remaining copy", copy.readText())
+        assertEquals("phone", source.readText())
+
+        session.cloudVaults = { listOf(target) }
+        session.resetStatus = CloudResetStatus.Scheduled("pending", 1234L)
+        store.mergeLocalVault(prompt)
+        assertEquals("only remaining copy", copy.readText())
+        assertEquals("phone", source.readText())
+
+        session.resetStatus = CloudResetStatus.None
         fx.prefs.set(DevicePrefs.Keys.offlineCopies, setOf(target.id))
         store.mergeLocalVault(prompt)
 
@@ -556,7 +584,11 @@ class VaultSelectionStoreTest {
                     registry = registry,
                     account =
                         VaultAccountSupport(
-                            session = StubSession(AuthState.Registered),
+                            session = StubSession().apply {
+                                cloudVaults = { listOf(accountSummary) }
+                                resetStatus = CloudResetStatus.None
+                            },
+                            executor = CoreExecutor(),
                             syncablePredicate = { !fx.local.isUnattached(it) },
                             localMerge = merge
                         )

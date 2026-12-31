@@ -171,7 +171,24 @@ final class FakeAuthSession: AuthSessionProtocol, @unchecked Sendable {
         let _: KeyMaterial = try trap(.keyMaterial)
     }
 
-    func vaults() async throws -> [VaultSummary] { try trap(.vaults) }
+    private let vaultReply = Mutex<Result<[VaultSummary], ApiError>?>(nil)
+
+    private let resetReply = Mutex<CloudResetStatus?>(nil)
+
+    func scriptVaults(_ result: Result<[VaultSummary], ApiError>, reset: CloudResetStatus = .none) {
+        vaultReply.withLock { $0 = result }
+        resetReply.withLock { $0 = reset }
+    }
+
+    func cloudResetStatus() async throws -> CloudResetStatus {
+        guard let status = resetReply.withLock({ $0 }) else { throw UnscriptedSettingsCall() }
+        return status
+    }
+
+    func vaults() async throws -> [VaultSummary] {
+        guard let reply = vaultReply.withLock({ $0 }) else { return try trap(.vaults) }
+        return try reply.get()
+    }
 
     func mobileVaults(history: String?) async throws -> MobileVaultDirectory {
         guard let directory else { throw UnscriptedCall() }

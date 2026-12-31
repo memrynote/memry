@@ -4,6 +4,7 @@ import com.memrynote.app.core.Log
 import com.memrynote.app.core.LogDetail
 import com.memrynote.app.core.UserFacingError
 import com.memrynote.app.seams.VaultFiles
+import com.memrynote.core.CloudResetStatus
 import com.memrynote.core.StorageException
 import com.memrynote.core.VaultSummary
 import java.io.File
@@ -124,6 +125,13 @@ internal suspend fun VaultSelectionStore.runLocalVaultMerge(prompt: LocalVaultPr
     if (isMergingLocalVault.value) return
     setMergingLocalVault(true)
     try {
+        // The picker includes local copies and can predate a reset on another device.
+        val session = accountSupport.session
+        val executor = accountSupport.executor
+        val active = session != null && executor != null && executor.await {
+            session.vaults().any { it.id == prompt.target.id } && session.cloudResetStatus() is CloudResetStatus.None
+        }
+        if (!active) throw LocalVaultMergeBlocked(VaultLabel.of(prompt.target).fallbackText)
         dropVault()
         vaultOwner.select(prompt.local.id) {
             merge.run(localId = prompt.local.id, into = prompt.target, isOfflineCopy = local::isOfflineCopy)
