@@ -4,6 +4,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
 import com.memrynote.app.core.LogDetail
 import com.memrynote.app.core.UserFacingError
 import com.memrynote.app.features.notes.page.NotePageStore
@@ -83,11 +84,9 @@ class NoteMetadataModel(
     private var pendingReturn by mutableStateOf<TitleReturn?>(null)
     internal val returnPending: Boolean get() = pendingReturn != null
 
-    fun pressReturn(at: Int = title.field.selection.end) {
+    fun pressReturn(input: CharSequence = title.field.text, split: TextRange = TextRange(title.field.selection.end)) {
         if (title.field.composition != null || returnPending) return
-        val input = title.text
-        // A newline and the first body keys can arrive together, before the original title suffix.
-        pendingReturn = TitleReturn(input.take(at), input.substring(title.field.selection.end))
+        pendingReturn = TitleReturn(input.substring(0, split.start), input.substring(split.end))
     }
 
     fun takeKeys(moved: Boolean): String {

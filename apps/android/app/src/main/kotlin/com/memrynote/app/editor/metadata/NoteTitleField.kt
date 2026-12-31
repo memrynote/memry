@@ -1,5 +1,6 @@
 package com.memrynote.app.editor.metadata
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +19,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -84,11 +85,7 @@ internal fun NoteTitleField(
                 imeAction = ImeAction.Done
             ),
             onKeyboardAction = { model.pressReturn() },
-            inputTransformation = InputTransformation {
-                if (draft.field.composition != null && asCharSequence().contains('\n')) {
-                    for (i in length - 1 downTo 0) if (asCharSequence()[i] == '\n') replace(i, i + 1, "")
-                }
-            },
+            inputTransformation = titleInput(model),
             modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
                 .testTag("note.title").semantics { contentDescription = label }
                 .focusRequester(requester)
@@ -123,6 +120,23 @@ internal fun NoteTitleField(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
+private fun titleInput(model: NoteMetadataModel) = InputTransformation {
+    if (model.returnPending) return@InputTransformation
+    val text = asCharSequence()
+    for (i in 0 until changes.changeCount) {
+        val edit = changes.getRange(i)
+        val newline = (edit.start until edit.end).firstOrNull { text[it] == '\n' || text[it] == '\r' } ?: continue
+        if (model.title.field.composition == null) {
+            model.pressReturn(text, TextRange(newline, edit.end))
+        } else {
+            val candidate = text.substring(edit.start, edit.end).filterNot { it == '\n' || it == '\r' }
+            if (candidate.isEmpty()) revertAllChanges() else replace(edit.start, edit.end, candidate)
+        }
+        return@InputTransformation
+    }
+}
+
 @Composable
 private fun TitleReturnEffect(
     model: NoteMetadataModel,
@@ -130,13 +144,6 @@ private fun TitleReturnEffect(
     returnToBody: (((Boolean) -> String) -> Unit)?
 ) {
     val focus = LocalFocusManager.current
-    val draft = model.title
-    LaunchedEffect(draft) {
-        snapshotFlow { draft.text }.collect { value ->
-            val first = value.indexOfAny(charArrayOf('\n', '\r'))
-            if (first >= 0) model.pressReturn(first)
-        }
-    }
     val pending = model.returnPending
     LaunchedEffect(pending, ready) {
         if (pending) {
