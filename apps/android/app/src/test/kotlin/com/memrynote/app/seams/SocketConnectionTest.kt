@@ -108,7 +108,12 @@ class SocketConnectionTest {
         )
 
         val events = CopyOnWriteArrayList<CoreEvent>()
-        val transport = OkHttpTransport(CoreEventEmitter { events.add(it) }, log = Log.capturing { _, _ -> })
+        val eventsRecorded = CountDownLatch(3)
+        val emitter = CoreEventEmitter {
+            events.add(it)
+            eventsRecorded.countDown()
+        }
+        val transport = OkHttpTransport(emitter, log = Log.capturing { _, _ -> })
         val listener = RecordingListener()
         val handle =
             transport.openSocket(
@@ -147,6 +152,7 @@ class SocketConnectionTest {
             assertEquals(1000.toUShort(), e.code)
         }
 
+        assertTrue("expected open, message and close events", eventsRecorded.await(5, TimeUnit.SECONDS))
         assertTrue(events.all { it == CoreEvent(CoreEventTopic.REALTIME_SOCKET) })
         assertTrue(events.size >= 3)
     }
