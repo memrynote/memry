@@ -219,7 +219,7 @@ class AppFlow internal constructor(
     }
 
     fun ensureLocalVaults() {
-        if (_localVaults.value == null && localVaultStore.id != null) {
+        if (_localVaults.value == null && localVaultId.value != null) {
             _localVaults.value = vaultFactory.localSelection()
         }
     }
@@ -291,7 +291,7 @@ class AppFlow internal constructor(
             is AuthState.SetupExpired,
             is AuthState.Refreshing -> {
                 val everSignedIn = prefs.get(DevicePrefs.Keys.accountEverSignedIn) == true
-                if (everSignedIn && localVaultStore.id == null) {
+                if (everSignedIn && localVaultId.value == null) {
                     _wantsSignIn.value = true
                 }
                 if (rootState is AuthState.Revoked || rootState is AuthState.SignedOut) {
@@ -315,8 +315,7 @@ class AppFlow internal constructor(
                 reopened.pauseSync()
                 _accountVaults.value = reopened
             } else {
-                val localId = localVaultStore.id
-                if (localId != null && localVaultStore.isUnattached(localId)) {
+                if (localVaultId.value != null) {
                     val localOnly = vaultFactory.localSelection()
                     localOnly.pauseSync()
                     _accountVaults.value = localOnly

@@ -235,6 +235,25 @@ class LocalVaultAttachTest {
     }
 
     @Test
+    fun localOnlyStartupCannotReopenThePreviousAccountsAttachedVault() = runTest {
+        val fx = buildFixtures("switch")
+        val previous = fx.store.create()
+        fx.snapshot.vaultOpened(previous)
+        fx.store.membership = "account-a"
+        assertEquals(LocalVaultAttachOutcome.Attached, fx.makeAttach { false }.run(emptyList()))
+
+        assertNull(fx.store.idFlow.value)
+        val signedOut = LocalVaultRegistry(fx.store).vaults()
+        val registry = EnsuringLocalVaultRegistry(fx.store)
+        val opened = requireNotNull(VaultAutoOpen.pick(registry.vaults(), fx.snapshot.lastVault, fx.store))
+        assertFalse(opened.id == previous)
+        assertTrue(signedOut.isEmpty())
+        assertTrue(fx.store.isUnattached(opened.id))
+        assertEquals(listOf(opened), registry.vaults())
+        assertEquals("account-a:$previous", fx.store.membership)
+    }
+
+    @Test
     fun attachingRegistryCreatesVaultForEmptyAccountAndAppendsLocalOnlyWhenEligible() = runTest {
         val fx = buildFixtures("attaching-registry")
         fx.store.membership = "before"

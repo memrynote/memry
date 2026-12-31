@@ -56,10 +56,11 @@ struct LocalVaultStore: @unchecked Sendable {
         vaultId == id && !isAttached
     }
 
-    /// Mints the id the first time and returns the existing one after that, so
-    /// a second tap never strands the first vault.
+    /// Reuse only a device-only vault. An attached vault lives in the account
+    /// directory; freeing its device slot leaves the folder and membership intact.
     @discardableResult
     func create() -> String {
+        if isAttached { forget() }
         if let id { return id }
         let minted = UUID().uuidString.lowercased()
         // The name lands first: whatever observes the id reads the name.
@@ -91,9 +92,7 @@ struct LocalVaultStore: @unchecked Sendable {
         defaults.set(kept, forKey: Key.keptLocal)
     }
 
-    /// Forgets the vault. Only after its content went with an account
-    /// sign-out, or when it is empty and the account has vaults of its own;
-    /// an unattached vault with content is never forgotten.
+    /// Clears the device slot. Never forget an unattached vault with content.
     func forget() {
         defaults.removeObject(forKey: Key.id)
         defaults.removeObject(forKey: Key.attached)
@@ -121,7 +120,7 @@ struct LocalVaultRegistry: VaultRegistry {
     let store: LocalVaultStore
 
     func vaults() async throws -> [VaultSummary] {
-        store.summary.map { [$0] } ?? []
+        store.isAttached ? [] : store.summary.map { [$0] } ?? []
     }
 }
 
@@ -132,7 +131,7 @@ struct EnsuringLocalVaultRegistry: VaultRegistry {
     let store: LocalVaultStore
 
     func vaults() async throws -> [VaultSummary] {
-        if store.id == nil { store.create() }
+        store.create()
         return store.summary.map { [$0] } ?? []
     }
 }
@@ -271,7 +270,7 @@ struct AttachingVaultRegistry: VaultRegistry {
     func vaults() async throws -> [VaultSummary] {
         var rows = try await inner.vaults()
         let afterReset = copies?.afterReset == true
-        if rows.isEmpty && !afterReset { attach.store.create() }
+        if rows.isEmpty && !afterReset && attach.store.id == nil { attach.store.create() }
         let outcome: LocalVaultAttachOutcome = afterReset ? .none : await attach.run(accountVaults: rows)
         // A previous attachment may belong to another account. Only this registration
         // can add an attached vault missing from the server's list.

@@ -29,7 +29,9 @@ struct AuthRootView: View {
     @AppStorage("onboarding.welcomeSeen") private var welcomeSeen = false
     /// The free path's vault id, observed so choosing it re-renders. Owned by
     /// `LocalVaultStore`; the key is the same.
-    @AppStorage("localVault.id") private var localVaultId: String?
+    @AppStorage("localVault.id") private var storedVaultId: String?
+    @AppStorage("localVault.attached") private var attached = false
+    private var localVaultId: String? { attached ? nil : storedVaultId }
     /// The user asked to sign in from a screen that has something behind it.
     @State private var wantsSignIn = false
     @State private var reconnecting = false
@@ -179,7 +181,7 @@ struct AuthRootView: View {
         case .choice:
             StartChoiceView(
                 onLocal: {
-                    localVaultId = LocalVaultStore().create()
+                    LocalVaultStore().create()
                     Telemetry.shared.track(.onboardingCompleted, surface: .onboarding, action: "new", result: .success)
                 },
                 onSync: {
@@ -227,7 +229,7 @@ struct AuthRootView: View {
             link = nil
             if state == .sessionExpired {
                 if vaults == nil { vaults = startup.vaultModel(for: state) }
-                if vaults == nil, let localVaultId, LocalVaultStore().isUnattached(localVaultId) {
+                if vaults == nil, localVaultId != nil {
                     vaults = startup.localVaultModel()
                 }
                 vaults?.pauseSync()

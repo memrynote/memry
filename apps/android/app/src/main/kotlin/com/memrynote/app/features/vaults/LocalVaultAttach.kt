@@ -138,7 +138,7 @@ class AttachingVaultRegistry(
     override suspend fun vaults(): List<VaultSummary> {
         val rows = inner.vaults().toMutableList()
         val afterReset = copies?.afterReset == true
-        if (rows.isEmpty() && !afterReset) {
+        if (rows.isEmpty() && !afterReset && attach.store.id == null) {
             attach.store.create()
         }
         val outcome = if (afterReset) LocalVaultAttachOutcome.None else attach.run(accountVaults = rows)
