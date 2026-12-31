@@ -119,9 +119,10 @@ class LocalVaultAttachTest {
 
         override suspend fun refreshBilling(): BillingStatus = error("unused")
 
-        override suspend fun registerVault(vaultId: String, name: String) {
+        override suspend fun registerMobileVault(vaultId: String, name: String, history: String?): String {
             registerError?.let { throw it }
             registered.add(vaultId to name)
+            return "$history:$vaultId"
         }
 
         override suspend fun submitAppStoreTransaction(signedTransactionInfo: String): BillingStatus = error("unused")
@@ -236,6 +237,7 @@ class LocalVaultAttachTest {
     @Test
     fun attachingRegistryCreatesVaultForEmptyAccountAndAppendsLocalOnlyWhenEligible() = runTest {
         val fx = buildFixtures("attaching-registry")
+        fx.store.membership = "before"
         val inner =
             object : VaultRegistry {
                 var rows: List<VaultSummary> = emptyList()
@@ -249,6 +251,7 @@ class LocalVaultAttachTest {
         assertEquals(1, firstRows.size)
         val createdId = requireNotNull(fx.store.id)
         assertEquals(createdId, firstRows.single().id)
+        assertEquals("before:$createdId", fx.store.membership)
         assertTrue(fx.store.isAttached)
 
         // Stale attached vault missing from server list on a subsequent read is NOT appended.

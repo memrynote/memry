@@ -40,6 +40,7 @@ pub use crate::protocol::account_admin::EncryptionKeyState;
 mod mobile;
 mod seal;
 
+pub(crate) use mobile::registered_history;
 pub use mobile::{MobileVaultDirectory, mobile_vaults};
 
 pub use seal::{

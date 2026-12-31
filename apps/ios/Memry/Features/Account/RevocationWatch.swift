@@ -214,8 +214,8 @@ final class RevocationWatch: AuthSessionProtocol, @unchecked Sendable {
 
     // The free path and billing.
 
-    func registerVault(vaultId: String, name: String) async throws {
-        try await watching { try await session.registerVault(vaultId: vaultId, name: name) }
+    func registerMobileVault(vaultId: String, name: String, history: String?) async throws -> String? {
+        try await watching { try await session.registerMobileVault(vaultId: vaultId, name: name, history: history) }
     }
 
     func submitAppStoreTransaction(signedTransactionInfo: String) async throws -> BillingStatus {

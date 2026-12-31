@@ -27,6 +27,10 @@ class LocalVaultStore(private val prefs: DevicePrefs, private val telemetry: Tel
     val name: String
         get() = prefs.get(DevicePrefs.Keys.localVaultName) ?: PHONE_DEFAULT_NAME
 
+    var membership: String?
+        get() = prefs.get(DevicePrefs.Keys.vaultMembership)
+        set(value) = prefs.set(DevicePrefs.Keys.vaultMembership, value)
+
     val isAttached: Boolean
         get() = prefs.get(DevicePrefs.Keys.localVaultAttached) == true
 

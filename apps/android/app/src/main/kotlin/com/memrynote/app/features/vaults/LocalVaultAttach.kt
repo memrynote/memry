@@ -85,7 +85,9 @@ class LocalVaultAttach(
     @Suppress("TooGenericExceptionCaught")
     private suspend fun registerLocal(id: String): LocalVaultAttachOutcome = try {
         val verifier = deriveVerifier(id)
-        executor.await { session.registerVault(vaultId = id, name = store.name) }
+        store.membership = executor.await {
+            session.registerMobileVault(vaultId = id, name = store.name, history = store.membership)
+        }
         if (verifier != null) {
             snapshot.vaultRegistered(id, verifier)
         }

@@ -9,7 +9,7 @@ import MemryCore
 // chose the free path has neither, and reads as "no local vault".
 //
 // **Attaching never merges.** Signing in registers this vault on the account
-// as a vault of its own (`AuthSession.registerVault`), unless it is empty and
+// as a vault of its own (`AuthSession.registerMobileVault`), unless it is empty and
 // the account already has vaults: then it is forgotten (#4158). Until the
 // register succeeds the vault stays local: listed beside the account's vaults, opened with no sync,
 // and kept through a sign-out. Only the user merges it, from the prompt a
@@ -47,7 +47,7 @@ struct LocalVaultStore: @unchecked Sendable {
     /// The vault's id, once the user chose to start on this device.
     var id: String? { defaults.string(forKey: Key.id) }
 
-    /// `true` once `registerVault` succeeded for this id.
+    /// `true` once `registerMobileVault` succeeded for this id.
     var isAttached: Bool { defaults.bool(forKey: Key.attached) }
 
     /// Whether this id is the local vault and the account does not hold it, so
@@ -221,7 +221,9 @@ struct LocalVaultAttach: Sendable {
         do {
             // Reconnect can replace the key while registration is in flight.
             let verifier = LaunchSnapshot.verifier(for: id, store: secureStore)
-            try await session.registerVault(vaultId: id, name: store.name)
+            store.membership = try await session.registerMobileVault(
+                vaultId: id, name: store.name, history: store.membership
+            )
             if let verifier { snapshot.vaultRegistered(id, verifier: verifier) }
             store.markAttached()
             Log.sync.notice("the local vault was added to the account")

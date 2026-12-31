@@ -188,7 +188,7 @@ class AppFlowTest {
 
         override suspend fun refreshBilling(): BillingStatus = freeBilling()
 
-        override suspend fun registerVault(vaultId: String, name: String) = Unit
+        override suspend fun registerMobileVault(vaultId: String, name: String, history: String?) = history
 
         override suspend fun submitAppStoreTransaction(signedTransactionInfo: String): BillingStatus = error("unused")
 

@@ -185,9 +185,10 @@ final class FakeAuthSession: AuthSessionProtocol, @unchecked Sendable {
         registerVaultError.withLock { $0 = error }
     }
 
-    func registerVault(vaultId: String, name: String) async throws {
+    func registerMobileVault(vaultId: String, name: String, history: String?) async throws -> String? {
         tape.withLock { $0.calls.append(.registerVault(vaultId, name)) }
         if let error = registerVaultError.withLock({ $0 }) { throw error }
+        return history.map { "\($0):\(vaultId)" }
     }
 
     /// What `billing` answers; `nil` traps like any unscripted call.

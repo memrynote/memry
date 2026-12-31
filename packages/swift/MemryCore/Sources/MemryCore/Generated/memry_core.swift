@@ -944,17 +944,10 @@ public protocol AuthSessionProtocol: AnyObject, Sendable {
     func refreshBilling() async throws  -> BillingStatus
     
     /**
-     * `POST /sync/vaults`: adds a vault this device created locally to the
-     * account, as a vault of its own, under `name` sealed with the vault key
-     * as desktop seals it. Registering a vault already on the account is a
-     * success.
-     *
-     * `ApiError::PaymentRequired` when the account has no sync plan or no
-     * free vault slot; `ApiError::NoMasterKey` before the recovery phrase has
-     * unlocked this device. `vault_id` is the id the vault was opened under:
-     * 1 to 128 of `[A-Za-z0-9_-]`, a lowercase UUID in practice.
+     * Record the just-attached vault before a reset can retire the account's
+     * directory. Never attribute an in-flight registration to a new sign-in.
      */
-    func registerVault(vaultId: String, name: String) async throws 
+    func registerMobileVault(vaultId: String, name: String, history: String?) async throws  -> String?
     
     /**
      * Hands a StoreKit 2 transaction (`jwsRepresentation`) to the server,
@@ -1773,28 +1766,21 @@ open func refreshBilling()async throws  -> BillingStatus  {
 }
     
     /**
-     * `POST /sync/vaults`: adds a vault this device created locally to the
-     * account, as a vault of its own, under `name` sealed with the vault key
-     * as desktop seals it. Registering a vault already on the account is a
-     * success.
-     *
-     * `ApiError::PaymentRequired` when the account has no sync plan or no
-     * free vault slot; `ApiError::NoMasterKey` before the recovery phrase has
-     * unlocked this device. `vault_id` is the id the vault was opened under:
-     * 1 to 128 of `[A-Za-z0-9_-]`, a lowercase UUID in practice.
+     * Record the just-attached vault before a reset can retire the account's
+     * directory. Never attribute an in-flight registration to a new sign-in.
      */
-open func registerVault(vaultId: String, name: String)async throws   {
+open func registerMobileVault(vaultId: String, name: String, history: String?)async throws  -> String?  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
-                uniffi_memry_core_fn_method_authsession_register_vault(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(vaultId),FfiConverterString.lower(name)
+                uniffi_memry_core_fn_method_authsession_register_mobile_vault(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(vaultId),FfiConverterString.lower(name),FfiConverterOptionString.lower(history)
                 )
             },
-            pollFunc: ffi_memry_core_rust_future_poll_void,
-            completeFunc: ffi_memry_core_rust_future_complete_void,
-            freeFunc: ffi_memry_core_rust_future_free_void,
-            liftFunc: { $0 },
+            pollFunc: ffi_memry_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterOptionString.lift,
             errorHandler: FfiConverterTypeApiError_lift
         )
 }
@@ -44514,7 +44500,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_authsession_refresh_billing() != 12761) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_register_vault() != 27838) {
+    if (uniffi_memry_core_checksum_method_authsession_register_mobile_vault() != 53200) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_submit_app_store_transaction() != 52828) {

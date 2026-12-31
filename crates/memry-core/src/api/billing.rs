@@ -6,12 +6,12 @@ use zeroize::Zeroizing;
 
 use crate::api::auth::AuthSession;
 use crate::api::errors::ApiError;
+use crate::protocol::account::registered_history;
 use crate::protocol::account_admin::BillingStatus;
 use crate::protocol::billing::{
     self, BillingSnapshot, CheckoutToken, PlanChangePreview, PlanChangeTarget,
 };
 
-#[uniffi::export(async_runtime = "tokio")]
 impl AuthSession {
     /// `POST /sync/vaults`: adds a vault this device created locally to the
     /// account, as a vault of its own, under `name` sealed with the vault key
@@ -31,6 +31,27 @@ impl AuthSession {
             .map(Zeroizing::new)
             .ok_or(ApiError::NoMasterKey)?;
         billing::register_vault(&self.http(), &master, &vault_id, &name).await
+    }
+}
+
+#[uniffi::export(async_runtime = "tokio")]
+impl AuthSession {
+    /// Record the just-attached vault before a reset can retire the account's
+    /// directory. Never attribute an in-flight registration to a new sign-in.
+    pub async fn register_mobile_vault(
+        &self,
+        vault_id: String,
+        name: String,
+        history: Option<String>,
+    ) -> Result<Option<String>, ApiError> {
+        let owner = self.account_user_id();
+        self.register_vault(vault_id.clone(), name).await?;
+        match owner {
+            Some(id) if self.account_user_id().as_ref() == Some(&id) => {
+                registered_history(history, &id, vault_id)
+            }
+            _ => Ok(history),
+        }
     }
 
     /// Hands a StoreKit 2 transaction (`jwsRepresentation`) to the server,

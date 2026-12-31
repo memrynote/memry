@@ -30,6 +30,28 @@ pub async fn mobile_vaults(
     reconcile(&body, history)
 }
 
+/// Only an account identified by a previous directory response can gain a
+/// verified local copy. A registration alone on an older server lacks that proof.
+pub(crate) fn registered_history(
+    history: Option<String>,
+    owner: &str,
+    vault_id: String,
+) -> Result<Option<String>, ApiError> {
+    let Some(history) = history else {
+        return Ok(None);
+    };
+    let storage = |error: serde_json::Error| ApiError::Storage {
+        what: format!("mobile vault membership: {error}"),
+    };
+    let mut accounts: BTreeMap<String, Membership> =
+        serde_json::from_str(&history).map_err(storage)?;
+    let Some(entry) = accounts.get_mut(owner) else {
+        return Ok(Some(history));
+    };
+    entry.active.insert(vault_id);
+    serde_json::to_string(&accounts).map(Some).map_err(storage)
+}
+
 fn reconcile(body: &Json, history: Option<String>) -> Result<MobileVaultDirectory, ApiError> {
     let malformed = || ApiError::MalformedResponse {
         path: VAULTS_PATH.into(),

@@ -41,7 +41,9 @@ extension AuthSessionProtocol {
     func storage() async throws -> StorageUsage { throw UnscriptedSettingsCall() }
     func billing() async throws -> BillingStatus { throw UnscriptedSettingsCall() }
     func deleteVault(vaultId _: String) async throws { throw UnscriptedSettingsCall() }
-    func registerVault(vaultId _: String, name _: String) async throws { throw UnscriptedSettingsCall() }
+    func registerMobileVault(vaultId _: String, name _: String, history _: String?) async throws -> String? {
+        throw UnscriptedSettingsCall()
+    }
     func submitAppStoreTransaction(signedTransactionInfo _: String) async throws -> BillingStatus {
         throw UnscriptedSettingsCall()
     }

@@ -146,6 +146,7 @@ struct FreeLocalVaultTests {
     @Test("an account with no vaults gets a local vault: registered with a plan, listed and local without one", arguments: [true, false])
     func emptyAccountGetsLocalVault(hasPlan: Bool) async throws {
         let store = isolatedStore()
+        store.membership = "before"
         let session = FakeAuthSession(from: .registered)
         if !hasPlan {
             session.failRegisterVault(with: ApiError.PaymentRequired(code: nil, message: "no plan"))
@@ -162,6 +163,7 @@ struct FreeLocalVaultTests {
         #expect(session.calls.filter { if case .registerVault = $0 { true } else { false } }
             == [.registerVault(id, store.name)])
         #expect(store.isAttached == hasPlan)
+        #expect(store.membership == (hasPlan ? "before:\(id)" : "before"))
     }
 
     @Test("no plan keeps the vault local and listed, and nothing is lost")

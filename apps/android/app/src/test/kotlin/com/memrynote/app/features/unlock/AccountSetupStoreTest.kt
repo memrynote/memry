@@ -399,7 +399,7 @@ class AccountSetupStoreTest {
 
         override suspend fun refreshBilling(): BillingStatus = error("unused")
 
-        override suspend fun registerVault(vaultId: String, name: String) = error("unused")
+        override suspend fun registerMobileVault(vaultId: String, name: String, history: String?) = error("unused")
 
         override suspend fun submitAppStoreTransaction(signedTransactionInfo: String): BillingStatus = error("unused")
 

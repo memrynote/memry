@@ -1286,7 +1286,7 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_memry_core_checksum_method_authsession_refresh_billing(
     ): Int
-    external fun uniffi_memry_core_checksum_method_authsession_register_vault(
+    external fun uniffi_memry_core_checksum_method_authsession_register_mobile_vault(
     ): Int
     external fun uniffi_memry_core_checksum_method_authsession_submit_app_store_transaction(
     ): Int
@@ -2272,7 +2272,7 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_memry_core_fn_method_authsession_refresh_billing(`ptr`: Long,
     ): Long
-    external fun uniffi_memry_core_fn_method_authsession_register_vault(`ptr`: Long,`vaultId`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,
+    external fun uniffi_memry_core_fn_method_authsession_register_mobile_vault(`ptr`: Long,`vaultId`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`history`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_memry_core_fn_method_authsession_submit_app_store_transaction(`ptr`: Long,`signedTransactionInfo`: RustBuffer.ByValue,
     ): Long
@@ -3737,7 +3737,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_memry_core_checksum_method_authsession_refresh_billing() and 0xFFFF) != 12761) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_memry_core_checksum_method_authsession_register_vault() and 0xFFFF) != 27838) {
+    if ((lib.uniffi_memry_core_checksum_method_authsession_register_mobile_vault() and 0xFFFF) != 53200) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_authsession_submit_app_store_transaction() and 0xFFFF) != 52828) {
@@ -6004,17 +6004,10 @@ public interface AuthSessionInterface {
     suspend fun `refreshBilling`(): BillingStatus
 
     /**
-     * `POST /sync/vaults`: adds a vault this device created locally to the
-     * account, as a vault of its own, under `name` sealed with the vault key
-     * as desktop seals it. Registering a vault already on the account is a
-     * success.
-     *
-     * `ApiError::PaymentRequired` when the account has no sync plan or no
-     * free vault slot; `ApiError::NoMasterKey` before the recovery phrase has
-     * unlocked this device. `vault_id` is the id the vault was opened under:
-     * 1 to 128 of `[A-Za-z0-9_-]`, a lowercase UUID in practice.
+     * Record the just-attached vault before a reset can retire the account's
+     * directory. Never attribute an in-flight registration to a new sign-in.
      */
-    suspend fun `registerVault`(`vaultId`: kotlin.String, `name`: kotlin.String)
+    suspend fun `registerMobileVault`(`vaultId`: kotlin.String, `name`: kotlin.String, `history`: kotlin.String?): kotlin.String?
 
     /**
      * Hands a StoreKit 2 transaction (`jwsRepresentation`) to the server,
@@ -7072,34 +7065,27 @@ open class AuthSession: Disposable, AutoCloseable, AuthSessionInterface
 
 
     /**
-     * `POST /sync/vaults`: adds a vault this device created locally to the
-     * account, as a vault of its own, under `name` sealed with the vault key
-     * as desktop seals it. Registering a vault already on the account is a
-     * success.
-     *
-     * `ApiError::PaymentRequired` when the account has no sync plan or no
-     * free vault slot; `ApiError::NoMasterKey` before the recovery phrase has
-     * unlocked this device. `vault_id` is the id the vault was opened under:
-     * 1 to 128 of `[A-Za-z0-9_-]`, a lowercase UUID in practice.
+     * Record the just-attached vault before a reset can retire the account's
+     * directory. Never attribute an in-flight registration to a new sign-in.
      */
     @Throws(ApiException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `registerVault`(`vaultId`: kotlin.String, `name`: kotlin.String) {
+    override suspend fun `registerMobileVault`(`vaultId`: kotlin.String, `name`: kotlin.String, `history`: kotlin.String?) : kotlin.String? {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_memry_core_fn_method_authsession_register_vault(
+            UniffiLib.uniffi_memry_core_fn_method_authsession_register_mobile_vault(
                 uniffiHandle,
 
         FfiConverterString.lower(`vaultId`),
         FfiConverterString.lower(`name`),
+        FfiConverterOptionalString.lower(`history`),
             )
         },
-        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_memry_core_rust_future_free_void(future) },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_rust_buffer(future) },
         // lift function
-        { Unit },
-
+        { FfiConverterOptionalString.lift(it) },
         // Error FFI converter
         ApiException.ErrorHandler,
     )
