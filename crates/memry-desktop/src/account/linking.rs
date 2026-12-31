@@ -12,11 +12,10 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use memry_core::api::auth::{AuthState, EncryptionKeyState};
-use memry_core::api::errors::{ApiError, SecureStoreError};
+use memry_core::api::auth::{AuthSession, AuthState, EncryptionKeyState};
+use memry_core::api::errors::{ApiError, SecureStoreError, SyncError};
 use memry_core::api::linking::{DeviceLink, ProviderAuthOutcome};
 use memry_core::api::linking_approver::DeviceApprover;
-use memry_core::api::vault::Vault;
 use memry_core::crypto::keys;
 use memry_core::protocol::linking::LinkingError;
 use memry_core::protocol::linking::transfer::{self, TransferredVault};
@@ -24,11 +23,12 @@ use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use serde_json::Value;
 use zeroize::Zeroizing;
 
+use super::adopt::can_adopt;
 use super::linking_issuer::Issuer;
 use super::recovery::setup_expired;
 use super::{AccountError, AccountService};
 use crate::calendar_providers::google_sync::GoogleRunner;
-use crate::session::Session;
+use crate::session::{OpenVault, Session};
 
 /// The approver's code, as the QR screen shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -277,7 +277,7 @@ impl AccountService {
     }
 
     /// `COMPLETE_LINKING_QR` (`linking-service.ts:309-552`), one poll. With no vault open the
-    /// device registers on its own; with one account vault the open vault is bound to it first;
+    /// device registers on its own; one account vault can be adopted by an empty open vault;
     /// with two or more the key waits in memory for the user's pick. The approver's Google tokens
     /// are imported through `google`'s keychain once the device is registered, and its runner
     /// starts on them, before `on_finalized`, which gets the background finalize's device id or
@@ -321,7 +321,7 @@ impl AccountService {
         let master = pending.key.take().ok_or(AccountError::Derive)?;
         let provider_auth = received_provider_auth(pending.link.take_provider_auth());
         let ids: Vec<String> = vaults.iter().map(|v| v.summary.id.clone()).collect();
-        let open = session.current().map(|open| open.vault);
+        let open = session.current();
         // Before the choice: a wrong key must not provision, bind or open a vault.
         let checked = self.check_linked_key(&master).await;
         let outcome = if checked.is_ok() && open.is_some() && ids.len() >= 2 {
@@ -444,7 +444,7 @@ impl AccountService {
         Ok(self
             .finalize_link(
                 master,
-                Some((opened.vault.vault, choice.primary)),
+                Some((opened.vault, choice.primary)),
                 provider_auth,
                 google,
             )
@@ -453,23 +453,23 @@ impl AccountService {
 
     /// `finalizeLinking` (`linking-service.ts:494-552`): the key is checked against the account's
     /// verifier before anything is registered (Electron trusts the SAS alone; a key of another
-    /// account fails here instead of being stored under this one), the open vault is bound to the
-    /// account's vault, the device registered, and the key stored. Then the approver's Google
+    /// account fails here instead of being stored under this one), the device registered,
+    /// and the key stored. Then the approver's Google
     /// tokens go into the keychain (`linking-service.ts:537-546`), before the caller attaches sync,
     /// and the Google runner starts on them (`device-registration.ts:272`); a failed finalize
     /// imports none.
     async fn finalize_link(
         &self,
         master: Zeroizing<Vec<u8>>,
-        adopt: Option<(Arc<Vault>, String)>,
+        adopt: Option<(OpenVault, String)>,
         provider_auth: Option<Zeroizing<Vec<u8>>>,
         google: Option<Arc<GoogleRunner>>,
     ) -> Result<String, AccountError> {
         let result = async {
             let _key_op = self.key_op.lock().await;
             let verifier = self.check_linked_key(&master).await?;
-            if let Some((vault, server_id)) = adopt {
-                bind(vault, server_id).await;
+            if let Some((open, server_id)) = adopt {
+                bind(open, server_id, self.session.clone()).await;
             }
             let device_id = if self.is_registered_session() {
                 self.session.registered_device_id()?
@@ -529,10 +529,16 @@ impl AccountService {
     }
 }
 
-/// `adoptVaultLocally` on the open vault. A vault already bound to another server vault keeps
-/// its binding (the account binding decides about it, lane A4); the device still registers.
-async fn bind(vault: Arc<Vault>, server_id: String) {
-    match tokio::task::spawn_blocking(move || vault.bind_server_vault(&server_id)).await {
+/// An early server ID would make local work look like an account vault at binding time.
+async fn bind(open: OpenVault, server_id: String, session: Arc<AuthSession>) {
+    match tokio::task::spawn_blocking(move || {
+        if can_adopt(&open, session)? {
+            open.vault.bind_server_vault(&server_id)?;
+        }
+        Ok::<_, SyncError>(())
+    })
+    .await
+    {
         Ok(Ok(())) => {}
         Ok(Err(error)) => tracing::warn!(
             scope = "DeviceLinking",

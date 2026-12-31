@@ -209,6 +209,19 @@ fn the_stored_json_is_electrons() {
 }
 
 #[test]
+fn an_incomplete_folder_scan_cannot_prove_a_vault_is_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let limit = dir.path().join("one/two/three/four/five/six");
+    assert!(folder_has_files(&limit), "the directory cannot be read");
+    std::fs::create_dir_all(limit.join(".hidden")).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(dir.path(), limit.join("link")).unwrap();
+    assert!(!folder_has_files(dir.path()));
+    std::fs::create_dir(limit.join("seven")).unwrap();
+    assert!(folder_has_files(dir.path()), "the subtree was not scanned");
+}
+
+#[test]
 fn folders_and_app_state_are_empty_and_a_nested_note_is_content() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join(".memry/core")).unwrap();

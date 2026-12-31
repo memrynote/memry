@@ -3,9 +3,24 @@
 //! becoming a new one. Registration does not spend a vault slot, so this is the last moment the
 //! open vault's identity can still change before its first push.
 
+use std::sync::Arc;
+
+use memry_core::api::auth::AuthSession;
+use memry_core::api::errors::SyncError;
+use memry_core::sync::account_binding::VaultEligibility;
+
 use super::binding::{folder_has_files, local_vault_uuid};
 use super::{AccountError, AccountService};
 use crate::session::OpenVault;
+
+pub(super) fn can_adopt(open: &OpenVault, session: Arc<AuthSession>) -> Result<bool, SyncError> {
+    Ok(
+        open.vault.sync_eligibility(session)? == VaultEligibility::LegacyCloud
+            && open.vault.server_vault_id()?.is_none()
+            && !open.vault.has_local_rows()?
+            && !folder_has_files(&open.path),
+    )
+}
 
 impl AccountService {
     /// Binds the open vault to the account's first vault (the server lists them by item count)
@@ -19,29 +34,13 @@ impl AccountService {
         let Some(epoch) = self.signed_in_epoch() else {
             return Ok(None);
         };
-        if open
-            .vault
-            .sync_eligibility(self.session.clone())
+        let candidate = open.clone();
+        let session = self.session.clone();
+        let eligible = tokio::task::spawn_blocking(move || can_adopt(&candidate, session))
+            .await
             .map_err(|error| AccountError::VaultChoice(error.to_string()))?
-            != memry_core::sync::account_binding::VaultEligibility::LegacyCloud
-        {
-            return Ok(None);
-        }
-        let vault = open.vault.clone();
-        let path = open.path.clone();
-        let (bound, has_content) = tokio::task::spawn_blocking(move || {
-            let bound = vault
-                .server_vault_id()
-                .map(|id| id.is_some())
-                .unwrap_or(true);
-            (
-                bound,
-                vault.has_local_rows().unwrap_or(true) || folder_has_files(&path),
-            )
-        })
-        .await
-        .unwrap_or((true, true));
-        if bound || has_content {
+            .map_err(|error| AccountError::VaultChoice(error.to_string()))?;
+        if !eligible {
             return Ok(None);
         }
         let vaults = match self.session.vaults().await {

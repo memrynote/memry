@@ -208,20 +208,23 @@ const CONTENT_SCAN_MAX_DEPTH: usize = 6;
 const CONTENT_SCAN_MAX_ENTRIES: usize = 5_000;
 
 /// A file a user could lose or leak in the vault folder (`folderHasFiles`). Dot entries are app
-/// state. Past the scan budget it answers yes: a false "empty" binds without asking.
+/// state. An incomplete scan counts as content: a false "empty" binds without asking.
 pub fn folder_has_files(root: &Path) -> bool {
     let mut stack = vec![(root.to_path_buf(), 0usize)];
     let mut seen = 0usize;
     while let Some((dir, depth)) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
+            return true;
         };
-        for entry in entries.flatten() {
+        for entry in entries {
+            let Ok(entry) = entry else {
+                return true;
+            };
             if entry.file_name().to_string_lossy().starts_with('.') {
                 continue;
             }
             let Ok(kind) = entry.file_type() else {
-                continue;
+                return true;
             };
             if kind.is_file() {
                 return true;
@@ -230,7 +233,10 @@ pub fn folder_has_files(root: &Path) -> bool {
             if seen > CONTENT_SCAN_MAX_ENTRIES {
                 return true;
             }
-            if kind.is_dir() && depth < CONTENT_SCAN_MAX_DEPTH {
+            if kind.is_dir() {
+                if depth >= CONTENT_SCAN_MAX_DEPTH {
+                    return true;
+                }
                 stack.push((entry.path(), depth + 1));
             }
         }

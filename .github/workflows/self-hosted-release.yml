@@ -1,0 +1,82 @@
+name: Self-hosted sync delivery
+run-name: Server ${{ inputs.operation }} ${{ inputs.version }} at ${{ inputs.revision }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Build a signed pair or recommend an existing pair
+        required: true
+        type: choice
+        options: [build, promote]
+      version:
+        description: Server version (X.Y.Z)
+        required: true
+        type: string
+      revision:
+        description: Full source commit SHA
+        required: true
+        type: string
+      build_id:
+        description: Promotion only. Successful build run ID
+        type: string
+      index:
+        description: Promotion only. Image index digest including sha256 prefix
+        type: string
+      kit:
+        description: Promotion only. Kit digest including sha256 prefix
+        type: string
+
+permissions: {}
+concurrency:
+  group: self-hosted-sync-delivery
+  cancel-in-progress: false
+
+jobs:
+  deliver:
+    if: github.repository == 'memrynote/memry' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    environment: self-hosted-${{ inputs.operation }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.16.0
+          package-manager-cache: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+      - uses: docker/setup-qemu-action@4e005d4aff3f8fde818f58aee49284bda3a755ad
+        with:
+          image: tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          platforms: arm64
+      - uses: docker/setup-buildx-action@3f5ea3913cb64e6277fd69354f5ed14f01d62efd
+        with:
+          version: v0.39.1
+          driver-opts: image=moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+      - uses: oras-project/setup-oras@f8437e57871fde02720f8de36587423d6500626f
+        with:
+          version: 1.5.0
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+        with:
+          cosign-release: v3.1.5
+      - name: Check approval and deliver the pinned artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWER_ID: ${{ vars.SELF_HOSTED_REVIEWER_ID }}
+          OPERATION: ${{ inputs.operation }}
+          VERSION: ${{ inputs.version }}
+          REVISION: ${{ inputs.revision }}
+          BUILD_ID: ${{ inputs.build_id }}
+          INDEX: ${{ inputs.index }}
+          KIT: ${{ inputs.kit }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          python3 self-hosted/release/deliver.py
