@@ -132,7 +132,15 @@
     <string name="notes_block_placeholder_diagram">Diagramm</string>
     <string name="notes_block_placeholder_whiteboard">Whiteboard</string>
     <string name="notes_block_placeholder_view">Ansicht</string>
-    <string name="notes_block_placeholder_portal">Portal</string>
+    <string name="notes_portal_open">Quelle öffnen</string>
+    <string name="notes_portal_loading">Quelle wird geöffnet…</string>
+    <string name="notes_portal_missing_note">Die Quellnotiz wurde gelöscht. Der Verweis bleibt erhalten.</string>
+    <string name="notes_portal_missing_block">Der Block wurde in %1$s gelöscht.</string>
+    <string name="notes_portal_cycle">Dieses Portal führt zu sich selbst zurück.</string>
+    <string name="notes_portal_too_deep">Portale lassen sich %1$s Ebenen tief verschachteln. Dieses öffnet sich als Link.</string>
+    <string name="notes_portal_invalid">Die Definition dieses Portals konnte nicht gelesen werden. Sie bleibt unverändert erhalten.</string>
+    <string name="notes_portal_search">Suchportal: %1$s. Wird auf deinen anderen Geräten angezeigt.</string>
+    <string name="notes_portal_failed">Dieses Portal konnte nicht geöffnet werden. Öffne stattdessen die Quellnotiz.</string>
     <string name="notes_cover_wash_sage">Salbei</string>
     <string name="notes_cover_wash_sand">Sand</string>
     <string name="notes_cover_wash_lilac">Flieder</string>

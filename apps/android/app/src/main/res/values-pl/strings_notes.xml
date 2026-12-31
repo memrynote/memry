@@ -140,7 +140,15 @@
     <string name="notes_block_placeholder_diagram">Diagram</string>
     <string name="notes_block_placeholder_whiteboard">Tablica</string>
     <string name="notes_block_placeholder_view">Widok</string>
-    <string name="notes_block_placeholder_portal">Portal</string>
+    <string name="notes_portal_open">Otwórz źródło</string>
+    <string name="notes_portal_loading">Otwieranie źródła…</string>
+    <string name="notes_portal_missing_note">Notatka źródłowa została usunięta. Odwołanie zostaje zachowane.</string>
+    <string name="notes_portal_missing_block">Blok został usunięty w: %1$s.</string>
+    <string name="notes_portal_cycle">Ten portal prowadzi z powrotem do siebie.</string>
+    <string name="notes_portal_too_deep">Portale zagnieżdżają się do poziomu %1$s. Ten otworzy się jako link.</string>
+    <string name="notes_portal_invalid">Nie udało się odczytać definicji tego portalu. Zachowano ją w obecnej postaci.</string>
+    <string name="notes_portal_search">Portal wyszukiwania: %1$s. Wyświetlany na innych urządzeniach.</string>
+    <string name="notes_portal_failed">Nie udało się otworzyć tego portalu. Otwórz zamiast tego notatkę źródłową.</string>
     <string name="notes_cover_wash_sage">Szałwiowy</string>
     <string name="notes_cover_wash_sand">Piaskowy</string>
     <string name="notes_cover_wash_lilac">Liliowy</string>

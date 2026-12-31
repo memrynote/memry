@@ -100,6 +100,7 @@ internal fun rememberNoteBlockContext(
             layout = layout,
             textSlot = textSlot,
             rowDecorator = rowDecorator,
+            openNote = { currentOnOpenNote(it) },
             openWikiTarget = openWikiTarget,
             openTag = openTagCallback,
             openUrl = openUrl,

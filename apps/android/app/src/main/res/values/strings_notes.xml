@@ -143,7 +143,15 @@
     <string name="notes_block_placeholder_diagram">Diagram</string>
     <string name="notes_block_placeholder_whiteboard">Whiteboard</string>
     <string name="notes_block_placeholder_view">View</string>
-    <string name="notes_block_placeholder_portal">Portal</string>
+    <string name="notes_portal_open">Open source</string>
+    <string name="notes_portal_loading">Opening the source…</string>
+    <string name="notes_portal_missing_note">The source note was deleted. The reference is kept.</string>
+    <string name="notes_portal_missing_block">The block was deleted in %1$s.</string>
+    <string name="notes_portal_cycle">This portal leads back to itself.</string>
+    <string name="notes_portal_too_deep">Portals nest %1$s deep. This one opens as a link.</string>
+    <string name="notes_portal_invalid">This portal’s definition could not be read. It is kept as written.</string>
+    <string name="notes_portal_search">Search portal: %1$s. Shown on your other devices.</string>
+    <string name="notes_portal_failed">This portal could not be opened. Open the source note instead.</string>
     <string name="notes_cover_wash_sage">Sage</string>
     <string name="notes_cover_wash_sand">Sand</string>
     <string name="notes_cover_wash_lilac">Lilac</string>

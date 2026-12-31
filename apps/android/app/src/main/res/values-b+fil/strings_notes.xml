@@ -132,7 +132,15 @@
     <string name="notes_block_placeholder_diagram">Diagram</string>
     <string name="notes_block_placeholder_whiteboard">Whiteboard</string>
     <string name="notes_block_placeholder_view">View</string>
-    <string name="notes_block_placeholder_portal">Portal</string>
+    <string name="notes_portal_open">Buksan ang pinagmulan</string>
+    <string name="notes_portal_loading">Binubuksan ang source…</string>
+    <string name="notes_portal_missing_note">Natanggal ang pinagmulang tala. Nananatili ang reference.</string>
+    <string name="notes_portal_missing_block">Natanggal ang block sa %1$s.</string>
+    <string name="notes_portal_cycle">Bumabalik sa sarili ang portal na ito.</string>
+    <string name="notes_portal_too_deep">Hanggang %1$s antas ang lalim ng mga portal. Magbubukas na lang ito bilang link.</string>
+    <string name="notes_portal_invalid">Hindi mabasa ang depinisyon ng portal na ito. Pinananatili ito gaya ng pagkakasulat.</string>
+    <string name="notes_portal_search">Search portal: %1$s. Ipinapakita sa iyong ibang device.</string>
+    <string name="notes_portal_failed">Hindi mabuksan ang portal na ito. Buksan na lang ang pinagmulang tala.</string>
     <string name="notes_cover_wash_sage">Sage</string>
     <string name="notes_cover_wash_sand">Buhangin</string>
     <string name="notes_cover_wash_lilac">Lila</string>

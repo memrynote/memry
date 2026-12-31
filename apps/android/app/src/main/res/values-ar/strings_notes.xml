@@ -148,7 +148,15 @@
     <string name="notes_block_placeholder_diagram">رسم تخطيطي</string>
     <string name="notes_block_placeholder_whiteboard">سبورة بيضاء</string>
     <string name="notes_block_placeholder_view">عرض</string>
-    <string name="notes_block_placeholder_portal">بوابة</string>
+    <string name="notes_portal_open">فتح المصدر</string>
+    <string name="notes_portal_loading">جارٍ فتح المصدر…</string>
+    <string name="notes_portal_missing_note">تم حذف الملاحظة المصدر. المرجع محفوظ.</string>
+    <string name="notes_portal_missing_block">تم حذف الكتلة في %1$s.</string>
+    <string name="notes_portal_cycle">تعود هذه البوابة إلى نفسها.</string>
+    <string name="notes_portal_too_deep">تتداخل البوابات حتى %1$s مستويات. تُفتح هذه كرابط.</string>
+    <string name="notes_portal_invalid">تعذّرت قراءة تعريف هذه البوابة. يُحتفظ به كما كُتب.</string>
+    <string name="notes_portal_search">بوابة بحث: %1$s. تُعرض على أجهزتك الأخرى.</string>
+    <string name="notes_portal_failed">تعذّر فتح هذه البوابة. افتح الملاحظة المصدر بدلًا من ذلك.</string>
     <string name="notes_cover_wash_sage">مريمي</string>
     <string name="notes_cover_wash_sand">رملي</string>
     <string name="notes_cover_wash_lilac">ليلكي</string>

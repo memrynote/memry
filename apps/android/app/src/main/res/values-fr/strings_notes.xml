@@ -136,7 +136,15 @@
     <string name="notes_block_placeholder_diagram">Diagramme</string>
     <string name="notes_block_placeholder_whiteboard">Tableau blanc</string>
     <string name="notes_block_placeholder_view">Vue</string>
-    <string name="notes_block_placeholder_portal">Portail</string>
+    <string name="notes_portal_open">Ouvrir la source</string>
+    <string name="notes_portal_loading">Ouverture de la source…</string>
+    <string name="notes_portal_missing_note">La note source a été supprimée. La référence est conservée.</string>
+    <string name="notes_portal_missing_block">Le bloc a été supprimé dans %1$s.</string>
+    <string name="notes_portal_cycle">Ce portail renvoie à lui-même.</string>
+    <string name="notes_portal_too_deep">Les portails s\'imbriquent sur %1$s niveaux. Celui-ci s\'ouvre comme un lien.</string>
+    <string name="notes_portal_invalid">La définition de ce portail n\'a pas pu être lue. Elle est conservée telle quelle.</string>
+    <string name="notes_portal_search">Portail de recherche : %1$s. Affiché sur vos autres appareils.</string>
+    <string name="notes_portal_failed">Impossible d\'ouvrir ce portail. Ouvrez plutôt la note source.</string>
     <string name="notes_cover_wash_sage">Sauge</string>
     <string name="notes_cover_wash_sand">Sable</string>
     <string name="notes_cover_wash_lilac">Lilas</string>

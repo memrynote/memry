@@ -140,7 +140,15 @@
     <string name="notes_block_placeholder_diagram">Diagram</string>
     <string name="notes_block_placeholder_whiteboard">Tabule</string>
     <string name="notes_block_placeholder_view">Zobrazení</string>
-    <string name="notes_block_placeholder_portal">Portál</string>
+    <string name="notes_portal_open">Otevřít zdroj</string>
+    <string name="notes_portal_loading">Otevírání zdroje…</string>
+    <string name="notes_portal_missing_note">Zdrojová poznámka byla smazána. Odkaz zůstává zachován.</string>
+    <string name="notes_portal_missing_block">Blok byl smazán v poznámce %1$s.</string>
+    <string name="notes_portal_cycle">Tento portál vede zpět sám na sebe.</string>
+    <string name="notes_portal_too_deep">Portály lze vnořit do hloubky %1$s. Tento se otevře jako odkaz.</string>
+    <string name="notes_portal_invalid">Definici tohoto portálu nelze přečíst. Ponechává se tak, jak byla zapsána.</string>
+    <string name="notes_portal_search">Vyhledávací portál: %1$s. Zobrazuje se na vašich dalších zařízeních.</string>
+    <string name="notes_portal_failed">Tento portál se nepodařilo otevřít. Otevřete místo něj zdrojovou poznámku.</string>
     <string name="notes_cover_wash_sage">Šalvějová</string>
     <string name="notes_cover_wash_sand">Písková</string>
     <string name="notes_cover_wash_lilac">Šeřík</string>

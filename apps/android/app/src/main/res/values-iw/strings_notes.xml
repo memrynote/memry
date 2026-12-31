@@ -136,7 +136,15 @@
     <string name="notes_block_placeholder_diagram">תרשים</string>
     <string name="notes_block_placeholder_whiteboard">לוח לבן</string>
     <string name="notes_block_placeholder_view">תצוגה</string>
-    <string name="notes_block_placeholder_portal">פורטל</string>
+    <string name="notes_portal_open">פתיחת המקור</string>
+    <string name="notes_portal_loading">פותח את המקור…</string>
+    <string name="notes_portal_missing_note">פתק המקור נמחק. ההפניה נשמרה.</string>
+    <string name="notes_portal_missing_block">הבלוק נמחק ב-%1$s.</string>
+    <string name="notes_portal_cycle">הפורטל הזה מוביל חזרה לעצמו.</string>
+    <string name="notes_portal_too_deep">פורטלים מקוננים עד עומק %1$s. הפורטל הזה נפתח כקישור.</string>
+    <string name="notes_portal_invalid">לא ניתן היה לקרוא את ההגדרה של הפורטל הזה. היא נשמרת כפי שנכתבה.</string>
+    <string name="notes_portal_search">פורטל חיפוש: %1$s. מוצג במכשירים האחרים שלך.</string>
+    <string name="notes_portal_failed">לא ניתן לפתוח את הפורטל הזה. אפשר לפתוח את פתק המקור במקום.</string>
     <string name="notes_cover_wash_sage">מרווה</string>
     <string name="notes_cover_wash_sand">חול</string>
     <string name="notes_cover_wash_lilac">לילך</string>

@@ -132,7 +132,15 @@
     <string name="notes_block_placeholder_diagram">Diagram</string>
     <string name="notes_block_placeholder_whiteboard">Whiteboard</string>
     <string name="notes_block_placeholder_view">Weergave</string>
-    <string name="notes_block_placeholder_portal">Portaal</string>
+    <string name="notes_portal_open">Bron openen</string>
+    <string name="notes_portal_loading">Bron openen…</string>
+    <string name="notes_portal_missing_note">De bronnotitie is verwijderd. De verwijzing blijft bewaard.</string>
+    <string name="notes_portal_missing_block">Het blok is verwijderd in %1$s.</string>
+    <string name="notes_portal_cycle">Dit portaal verwijst naar zichzelf terug.</string>
+    <string name="notes_portal_too_deep">Portalen worden maximaal %1$s niveaus diep genest. Dit portaal opent als link.</string>
+    <string name="notes_portal_invalid">De definitie van dit portaal kon niet worden gelezen. Hij blijft zoals hij is geschreven.</string>
+    <string name="notes_portal_search">Zoekportaal: %1$s. Getoond op je andere apparaten.</string>
+    <string name="notes_portal_failed">Dit portaal kan niet worden geopend. Open in plaats daarvan de bronnotitie.</string>
     <string name="notes_cover_wash_sage">Salie</string>
     <string name="notes_cover_wash_sand">Zand</string>
     <string name="notes_cover_wash_lilac">Lila</string>

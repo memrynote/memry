@@ -128,7 +128,15 @@
     <string name="notes_block_placeholder_diagram">Sơ đồ</string>
     <string name="notes_block_placeholder_whiteboard">Bảng trắng</string>
     <string name="notes_block_placeholder_view">Chế độ xem</string>
-    <string name="notes_block_placeholder_portal">Portal</string>
+    <string name="notes_portal_open">Mở nguồn</string>
+    <string name="notes_portal_loading">Đang mở nguồn…</string>
+    <string name="notes_portal_missing_note">Ghi chú nguồn đã bị xóa. Tham chiếu vẫn được giữ lại.</string>
+    <string name="notes_portal_missing_block">Khối đã bị xóa trong %1$s.</string>
+    <string name="notes_portal_cycle">Portal này dẫn ngược về chính nó.</string>
+    <string name="notes_portal_too_deep">Portal chỉ lồng nhau tối đa %1$s cấp. Portal này sẽ mở dưới dạng liên kết.</string>
+    <string name="notes_portal_invalid">Không thể đọc định nghĩa của cổng này. Nội dung được giữ nguyên như đã viết.</string>
+    <string name="notes_portal_search">Cổng tìm kiếm: %1$s. Hiển thị trên các thiết bị khác của bạn.</string>
+    <string name="notes_portal_failed">Không thể mở portal này. Hãy mở ghi chú nguồn thay thế.</string>
     <string name="notes_cover_wash_sage">Xanh xô thơm</string>
     <string name="notes_cover_wash_sand">Cát</string>
     <string name="notes_cover_wash_lilac">Tử đinh hương</string>

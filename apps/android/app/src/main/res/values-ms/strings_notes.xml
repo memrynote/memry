@@ -128,7 +128,15 @@
     <string name="notes_block_placeholder_diagram">Rajah</string>
     <string name="notes_block_placeholder_whiteboard">Papan putih</string>
     <string name="notes_block_placeholder_view">Paparan</string>
-    <string name="notes_block_placeholder_portal">Portal</string>
+    <string name="notes_portal_open">Buka sumber</string>
+    <string name="notes_portal_loading">Membuka sumber…</string>
+    <string name="notes_portal_missing_note">Nota sumber telah dipadamkan. Rujukan dikekalkan.</string>
+    <string name="notes_portal_missing_block">Blok telah dipadamkan dalam %1$s.</string>
+    <string name="notes_portal_cycle">Portal ini kembali kepada dirinya sendiri.</string>
+    <string name="notes_portal_too_deep">Portal bersarang sedalam %1$s peringkat. Yang ini dibuka sebagai pautan.</string>
+    <string name="notes_portal_invalid">Takrifan portal ini tidak dapat dibaca. Ia disimpan seperti yang ditulis.</string>
+    <string name="notes_portal_search">Portal carian: %1$s. Ditunjukkan pada peranti anda yang lain.</string>
+    <string name="notes_portal_failed">Portal ini tidak dapat dibuka. Buka nota sumber sebaliknya.</string>
     <string name="notes_cover_wash_sage">Sage</string>
     <string name="notes_cover_wash_sand">Pasir</string>
     <string name="notes_cover_wash_lilac">Ungu lila</string>

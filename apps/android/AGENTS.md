@@ -145,6 +145,10 @@ The S09 editor architecture spike outcome is `undecided`: Candidate A (`BasicTex
 - `NotePageSlots` (`title`, `metadata`, `belowBody`, `afterBody`, `renderers`, `layout`, `textSlot`, `rowDecorator`, `inlineTransform`, and menu groups) is the single extension surface for Steps 17–33 so later features plug in without rewiring `NotePageScreen`.
 - `DefaultNoteBodyLayout` keys every rendered block row by `"b:<block.id>"` when unique (falling back to `"i:<index>"`) with `contentType = block.kind`, keeping `LazyColumn` scroll offsets and focus pinning stable when blocks are inserted above.
 
+## Portals
+
+- `PortalFence` names the target and `PortalAncestry` guards cycles and the three-window limit. Only the core's `Notes.portalSlice` resolves the original fence. Keep portals read-only, bind tables and attachments to the source note, and strip anchors only from displayed runs. Never rebuild the fence or save a portal's content into its host.
+
 ## Tasks
 
 - `TasksStore` (`features/tasks/store/`, owned by `VaultGraph`) is the single owner for task snapshots, view state (`tasks.preferences_pb` DataStore), undo/toast state, prompts, and mutations. Every write runs on `TasksStore.scope` (`VaultGraph.scope`) — never `rememberCoroutineScope()` — and calls `VaultGraph.requestSync()`.
