@@ -1236,17 +1236,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
             selectedImportedSourceIds={selectedImportedSourceIds}
             selectedVisualTypes={selectedVisualTypes}
             selectedItemId={selectedItemId}
-            popoverState={
-              popoverState
-                ? {
-                    mode: popoverState.mode,
-                    eventId: popoverState.eventId,
-                    draft: popoverState.draft,
-                    anchorRect: popoverState.anchorRect,
-                    readOnlyMetadata: popoverState.readOnlyMetadata
-                  }
-                : null
-            }
+            popoverState={popoverState}
             isSaving={isSaving}
             onViewChange={setView}
             onPrevious={handlePrevious}

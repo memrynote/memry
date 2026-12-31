@@ -1,6 +1,6 @@
 import { DndContext } from '@dnd-kit/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { renderWithProviders, userEvent } from '@tests/utils/render'
 import { CalendarPage } from '@/pages/calendar'
 import type { CalendarProjectionItem } from '@/services/calendar-service'
@@ -80,6 +80,21 @@ const standup: CalendarProjectionItem = {
   snoozeOffsetMinutes: null
 }
 
+function occurrence(hour: number): CalendarProjectionItem {
+  const startAt = todayAt(hour)
+  return {
+    ...standup,
+    projectionId: `event:event-1:${startAt}`,
+    startAt,
+    endAt: todayAt(hour + 1),
+    eventOccurrence: {
+      seriesId: standup.sourceId,
+      originalStartTime: startAt,
+      writesToProvider: false
+    }
+  }
+}
+
 function showItems(items: CalendarProjectionItem[]): void {
   mockUseCalendarRange.mockReturnValue({
     data: { items },
@@ -119,7 +134,8 @@ describe('CalendarPage event popover', () => {
     mockGetEvent.mockResolvedValue({
       reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 10 }] }
     })
-    mockUpdateEvent.mockResolvedValue({ success: false, error: 'Could not update reminders' })
+    const update = Promise.withResolvers<{ success: false; error: string }>()
+    mockUpdateEvent.mockReturnValueOnce(update.promise)
     showItems([standup])
     const user = userEvent.setup()
     renderWithProviders(<CalendarPageInDndContext />)
@@ -135,9 +151,47 @@ describe('CalendarPage event popover', () => {
       within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Save' })
     )
 
+    await waitFor(() => expect(screen.getByTestId('event-edit-save')).toBeDisabled())
+    update.resolve({ success: false, error: 'Could not update reminders' })
     expect(await screen.findByText('Could not update reminders')).toBeVisible()
+    await waitFor(() => expect(screen.getByPlaceholderText('New Event')).toHaveFocus())
     expect(screen.getByText('15 minutes before')).toBeVisible()
     expect(screen.getByText('Unsaved changes')).toBeVisible()
+  })
+
+  it('does not treat a second occurrence loading as an edit', async () => {
+    const first = Promise.withResolvers<null>()
+    const second = Promise.withResolvers<null>()
+    mockGetEvent.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    showItems([occurrence(10), { ...occurrence(14), title: 'Later standup' }])
+    const user = userEvent.setup()
+    renderWithProviders(<CalendarPageInDndContext />)
+    await user.click(await screen.findByRole('button', { name: /Standup/ }))
+    await user.click(screen.getByRole('button', { name: /Later standup/ }))
+    first.resolve(null)
+    await screen.findByDisplayValue('Standup')
+    second.resolve(null)
+    await screen.findByDisplayValue('Later standup')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('event-edit-popover')).not.toBeInTheDocument()
+  })
+
+  it('returns focus to the draft after cancelling the repeat scope', async () => {
+    showItems([occurrence(10)])
+    const user = userEvent.setup()
+    renderWithProviders(<CalendarPageInDndContext />)
+    await user.click(await screen.findByRole('button', { name: /Standup/ }))
+    const title = await screen.findByPlaceholderText('New Event')
+    await user.type(title, '!')
+    await user.keyboard('{Escape}')
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Save' })
+    )
+    const scope = await screen.findByTestId('event-series-scope-dialog')
+    await user.click(within(scope).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(title).toHaveFocus())
+    expect(title).toHaveValue('Standup!')
   })
 
   it('closes without asking after the last edit is undone', async () => {

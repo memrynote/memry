@@ -254,15 +254,15 @@ export function CalendarEventForm({
   const { t, i18n } = useT('calendar')
   const { t: tCommon } = useT('common')
 
+  const canSave = !isSaving && Boolean(draft.title.trim())
+
   useEffect(() => {
-    // Focus once on mount, mirroring the popover's onOpenAutoFocus behavior.
-    if (autoFocus) {
-      titleRef.current?.focus()
-    }
-  }, [autoFocus])
+    // A failed save or cancelled series scope re-enables the still-open editor.
+    if (autoFocus && !isSaving) titleRef.current?.focus()
+  }, [autoFocus, isSaving])
 
   async function submit(): Promise<void> {
-    if (!draft.title.trim() || isSaving) return
+    if (!canSave) return
     setErrorMessage(null)
     try {
       await onSave()
@@ -308,7 +308,7 @@ export function CalendarEventForm({
       onKeyDown={(e) => {
         // ⌘↵ saves from any field, including the notes textarea where a plain
         // ↵ has to stay a newline.
-        if (!dismissConfirmation && isModEnter(e) && draft.title.trim()) {
+        if (!dismissConfirmation && isModEnter(e)) {
           e.preventDefault()
           void submit()
         }
@@ -321,7 +321,7 @@ export function CalendarEventForm({
           value={draft.title}
           onChange={(e) => onDraftChange({ ...draft, title: e.target.value })}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !isModEnter(e) && draft.title.trim()) {
+            if (e.key === 'Enter' && !isModEnter(e) && canSave) {
               e.preventDefault()
               void submit()
             }
@@ -475,10 +475,7 @@ export function CalendarEventForm({
                 {t('form.discard')}
               </Button>
               <AlertDialogCancel className="mt-0">{t('form.keep-editing')}</AlertDialogCancel>
-              <AlertDialogAction
-                disabled={!draft.title.trim() || isSaving}
-                onClick={() => void submit()}
-              >
+              <AlertDialogAction disabled={!canSave} onClick={() => void submit()}>
                 {saveLabel}
               </AlertDialogAction>
             </AlertDialogFooter>
@@ -493,7 +490,7 @@ export function CalendarEventForm({
             data-testid="event-edit-save"
             label={saveLabel}
             keys={[MOD_KEY_LABEL, '↵']}
-            disabled={!draft.title.trim() || isSaving}
+            disabled={!canSave}
             onPointerDown={(e) => {
               if (e.button !== 0) return
               e.preventDefault()

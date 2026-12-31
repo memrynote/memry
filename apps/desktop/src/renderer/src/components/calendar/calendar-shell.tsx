@@ -59,6 +59,7 @@ interface CalendarShellProps extends SourceAndTypeFiltersProps {
   popoverState: {
     mode: 'create' | 'edit'
     eventId?: string | null
+    occurrence?: CalendarProjectionItem['eventOccurrence']
     draft: CalendarEventDraft
     anchorRect: AnchorRect
     /** M5: rich read-only metadata surfaced below the editor in edit mode. */
@@ -482,7 +483,7 @@ export function CalendarShell({
 
       {popoverState && (
         <CalendarEventPopover
-          key={popoverState.eventId}
+          key={`${popoverState.eventId}:${popoverState.occurrence?.originalStartTime ?? ''}`}
           anchorRect={popoverState.anchorRect}
           mode={popoverState.mode}
           eventId={popoverState.eventId}

@@ -345,6 +345,11 @@ test.describe('Calendar comprehensive e2e', () => {
     await chip(page, title).first().click()
     await popover(page).getByTestId('event-reminder-select-0').click()
     await page.getByRole('option', { name: '15 minutes before', exact: true }).click()
+    const create = await root(page).getByRole('button', { name: 'Create event' }).boundingBox()
+    if (!create) throw new Error('Create event button is not visible')
+    await page.mouse.click(create.x + create.width / 2, create.y + create.height / 2)
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Keep editing' }).click()
+    await expect(titleInput(page)).toHaveValue(title)
     await popover(page).getByRole('button', { name: 'Close', exact: true }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Save', exact: true }).click()
 
