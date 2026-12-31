@@ -373,9 +373,11 @@ const transitionToCompleted = async (
       `UPDATE linking_sessions
        SET status = 'completed', completed_at = ?
        WHERE id = ? AND status = 'approved'
-       AND (? = 1 OR NOT EXISTS (
+       AND (? = 1 OR (NOT EXISTS (
          SELECT 1 FROM encrypted_data_resets WHERE user_id = linking_sessions.user_id AND completed_at IS NULL
-       ))
+       ) AND NOT EXISTS (
+         SELECT 1 FROM users WHERE id = linking_sessions.user_id AND sync_reset_at IS NOT NULL
+       )))
        RETURNING *`
     )
     .bind(now, sessionId, resetAware ? 1 : 0)
@@ -393,7 +395,7 @@ const transitionToCompleted = async (
     if (!resetAware && session.status === 'approved' && current.status === 'approved') {
       throw new AppError(
         ErrorCodes.CLIENT_UPGRADE_REQUIRED,
-        'Update MemryNote to link while a cloud reset is pending.',
+        'Update MemryNote to link during or after a cloud reset.',
         426
       )
     }

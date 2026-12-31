@@ -126,8 +126,8 @@ afterEach(() => {
   harness.close()
 })
 
-it.each(['ios', 'android'])(
-  'requires %s to recheck its cached key after a reset',
+it.each(['ios', 'android', 'macos', 'windows', 'linux'])(
+  'requires a reset-aware %s client to register after a reset',
   async (platform) => {
     const key = await deviceKey()
     harness.raw.exec('UPDATE users SET sync_reset_at = 1')

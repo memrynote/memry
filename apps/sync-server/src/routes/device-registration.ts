@@ -74,8 +74,8 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
   }
 
   const resetAware = c.req.header('X-Memry-Reset-Aware') === '1'
-  // Older mobile builds reuse local key confirmation across registrations.
-  const legacyMobile = !resetAware && (platform === 'ios' || platform === 'android')
+  // Older native apps can reuse a stale key or adopt a fresh vault without consent.
+  const legacyApp = !resetAware && platform !== 'web'
   const candidateDeviceId = crypto.randomUUID()
   const now = Math.floor(Date.now() / 1000)
 
@@ -130,7 +130,7 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
       now,
       userId,
       c.get('setupIssuedAt') ?? 0,
-      legacyMobile ? 1 : 0,
+      legacyApp ? 1 : 0,
       userId,
       resetAware ? 1 : 0,
       userId,
@@ -151,7 +151,7 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
            )
          )`
       )
-        .bind(userId, legacyMobile ? 1 : 0)
+        .bind(userId, legacyApp ? 1 : 0)
         .first())
     ) {
       throw new AppError(

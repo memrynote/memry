@@ -91,21 +91,30 @@ describe('recovery without the old vault key', () => {
     return { challengeId: challenge.challengeId, code }
   }
 
-  it('leaves approval unspent when an old scanner cannot cancel the pending reset', async () => {
-    harness.raw.exec(`
-      INSERT INTO encrypted_data_resets(user_id, request_id, scheduled_at, delete_at)
-        VALUES ('one', 'pending', 1, 4102444800);
+  it.each(['pending', 'completed'])(
+    'leaves approval unspent for a legacy scanner with a %s reset',
+    async (state) => {
+      if (state === 'completed') {
+        await startOver()
+      } else {
+        harness.raw.exec(`
+        INSERT INTO encrypted_data_resets(user_id, request_id, scheduled_at, delete_at)
+          VALUES ('one', 'pending', 1, 4102444800)
+      `)
+      }
+      harness.raw.exec(`
       INSERT INTO linking_sessions(id,user_id,initiator_device_id,ephemeral_public_key,linking_secret_hash,
         encrypted_master_key,encrypted_key_nonce,key_confirm,status,expires_at,created_at)
-        VALUES ('link','one','d','ephemeral','hash','sealed','nonce','confirm','approved',4102444800,1)
+        VALUES ('link','one','${state === 'completed' ? 'fresh' : 'd'}','ephemeral','hash','sealed','nonce','confirm','approved',4102444800,1)
     `)
-    await expect(transitionToCompleted(harness.db, 'link', false)).rejects.toMatchObject({
-      code: 'CLIENT_UPGRADE_REQUIRED'
-    })
-    await expect(transitionToCompleted(harness.db, 'link', true)).resolves.toMatchObject({
-      encryptedMasterKey: 'sealed'
-    })
-  })
+      await expect(transitionToCompleted(harness.db, 'link', false)).rejects.toMatchObject({
+        code: 'CLIENT_UPGRADE_REQUIRED'
+      })
+      await expect(transitionToCompleted(harness.db, 'link', true)).resolves.toMatchObject({
+        encryptedMasterKey: 'sealed'
+      })
+    }
+  )
 
   it('requires sign-in, typed consent and a reset code, and lets an existing device cancel', async () => {
     expect((await call('request', '', {})).status).toBe(401)
