@@ -2,6 +2,29 @@
 
 API 37 used an isolated local vault. API 31 used the staging test account and a separate Tauri desktop installation. The captures show synthetic records only. The notes list and desktop window are cropped to exclude unrelated records.
 
+## Return inside the title
+
+In a scratch vault, the two new `NoteMetadataTest` cases use the Android input connection to type `F1 paragraph`, put the caret at offset 7, send a newline or IME Done, then type `xy` before the receiver is ready. Both API 31 and 37 reproduced the same failures at `c67f88e8415a`:
+
+| Return   | Saved title before fix | Keys taken before fix |
+| -------- | ---------------------- | --------------------- |
+| Newline  | `F1 para`              | `xygraph`             |
+| IME Done | `F1 paraxygraph`       | None                  |
+
+The assertions check no early delivery, a single `xy` when ready, an empty second take, and the complete `F1 paragraph` in the field and the vault list. This is the callback boundary, not the live body editor.
+
+## Property rename action
+
+API 37, property named F1. Long-pressing the property opened its real menu. These captures show the action in Czech, Finnish, Polish and Turkish.
+
+![Czech property rename](4575-r1-cs.png)
+
+![Finnish property rename](4575-r1-fi.png)
+
+![Polish property rename](4575-r1-pl.png)
+
+![Turkish property rename](4575-r1-tr.png)
+
 ## API 37 property sheet
 
 Open Tag, type and confirm a new tag, remove it, then repeatedly open Add a property and tap a type. The unfixed test timed out in the full run and in the focused run at `NoteMetadataTest.kt:189`. The tag input kept focus behind the modal. On dismissal the keyboard reopened, so the next sheet changed position as the keyboard hid. Even when all ten taps landed, the compact Tag action never came back.
@@ -14,7 +37,7 @@ Both property buttons now clear the previous field's focus before opening the sh
 
 ## Separate observations on base `0eefcae5b38b`
 
-- **Desktop order:** Sync Date and Number to an existing desktop note. Move Number above Date on Android, sync and reopen both. Android kept the new order, but the desktop file kept Date first. The receiving desktop and core were unchanged from base. First delivery of already-reordered fields worked. Related: [#5309](https://github.com/memrynote/memry/issues/5309) and its merged [#5316](https://github.com/memrynote/memry/pull/5316), not a dedicated reorder report.
+- **Desktop order:** Sync Date and Number to an existing desktop note. Move Number above Date on Android, sync and reopen both. Android kept the new order, but the desktop file kept Date first. The receiving desktop and core were unchanged from base. First delivery of already-reordered fields worked. Tracked separately in [#8740](https://github.com/memrynote/memry/issues/8740).
 - **Android session:** On a cached account vault, restore Registered, then expire the session on the first billing check. On API 31 the core reported SessionExpired while the UI still reported Registered. The vault opened without sync or the reconnect prompt. A temporary JVM probe against the base Android sources reproduced the stale UI state after foregrounding, using a simulated 401 rather than changing a real session. Related: [#4595](https://github.com/memrynote/memry/issues/4595) and [#4560](https://github.com/memrynote/memry/issues/4560).
 
 Neither observation is fixed in this Android metadata patch.
