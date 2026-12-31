@@ -1,13 +1,21 @@
 //! Recovery is pull-only. The old generation remains in force, with a durable hold,
-//! until the inventory, record feed and body logs all agree.
+//! until the attachment publications, inventory, record feed and body logs all agree.
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rusqlite::Connection;
 use serde::Deserialize;
+use zeroize::Zeroizing;
 
-use super::{BodyPull, PullLoop, StorageError, SyncError, VaultSync, now_ms, pass_gate};
+use super::{
+    BodyPull, DirectorySigners, PullLoop, StorageError, SyncError, VaultSync, attachment_error,
+    now_ms, pass_gate,
+};
+use crate::api::errors::ApiError;
 use crate::crdt::{Document, update_log};
+use crate::crypto::keys;
+use crate::protocol::attachment_manifest::AttachmentManifest;
+use crate::protocol::{account, attachments};
 use crate::storage::nested_tx;
 use crate::sync::account_binding::{self, Target, VaultEligibility, refused};
 use crate::sync::clock::{self, ClockOrder, VectorClock};
@@ -160,6 +168,64 @@ fn verify_positions(
 }
 
 impl VaultSync {
+    async fn verify_publications(&self) -> Result<(), SyncError> {
+        // A live reference requires a published manifest even before its record is pushed.
+        // A queued local upload has a cache row but no reference yet.
+        let required = self.db.call_blocking(|conn| {
+            let mut stmt = conn.prepare(
+                "WITH live(id) AS (
+                    SELECT ref.value FROM notes n, json_each(n.attachment_references) ref
+                    WHERE n.deleted_at IS NULL
+                    UNION SELECT attachment_id FROM notes WHERE deleted_at IS NULL
+                    UNION SELECT attachment_id FROM inbox_view WHERE deleted_at IS NULL AND filed_at IS NULL
+                )
+                SELECT live.id, a.manifest FROM live LEFT JOIN attachments a ON a.attachment_id = live.id
+                WHERE live.id <> ''",
+            ).map_err(failed)?;
+            stmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)))
+                .map_err(failed)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(failed)
+        })?;
+        if required.is_empty() {
+            return Ok(());
+        }
+        let http = self.session.http();
+        let master = Zeroizing::new(self.session.master_key()?.ok_or(SyncError::Locked)?);
+        let key = keys::derive_vault_key(&master)?;
+        let signers = DirectorySigners(account::device_directory(&http).await?);
+        for group in required.chunks(attachments::MANIFEST_BATCH_CAP) {
+            let ids = group.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>();
+            let batch = attachments::fetch_manifests_batch(&http, &self.vault_id, &ids)
+                .await
+                .map_err(attachment_error)?;
+            for (id, cached) in group {
+                let (manifest, _) = match &batch {
+                    Some(found) => {
+                        let envelope = found.get(id).ok_or_else(divergent)?;
+                        attachments::open_manifest(envelope, id, &key, &signers)
+                    }
+                    None => {
+                        attachments::fetch_manifest(&http, &self.vault_id, id, &key, &signers).await
+                    }
+                }
+                .map_err(|error| match error {
+                    attachments::AttachmentError::Api(ApiError::Status { status: 404, .. }) => {
+                        divergent().into()
+                    }
+                    other => attachment_error(other),
+                })?;
+                if let Some(json) = cached
+                    && serde_json::from_str::<AttachmentManifest>(json).map_err(|_| divergent())?
+                        != manifest
+                {
+                    return Err(divergent().into());
+                }
+            }
+        }
+        Ok(())
+    }
+
     async fn inventory(&self, pull: &PullLoop) -> Result<RecordCursors, SyncError> {
         let mut keys = RecordCursors::new();
         let mut cursor = 0;
@@ -327,6 +393,7 @@ impl VaultSync {
         {
             return Err(divergent().into());
         }
+        self.verify_publications().await?;
         let cipher = self.cipher().await?;
         let http = self.session.http();
         let pull = PullLoop::new(
