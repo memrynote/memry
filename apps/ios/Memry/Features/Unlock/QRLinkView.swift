@@ -28,7 +28,7 @@ struct QRLinkView: View {
     let onUsePhrase: () -> Void
 
     var body: some View {
-        Group {
+        ZStack {
             switch model.phase {
             case .confirming, .expired, .linked:
                 SASConfirmView(model: model)
@@ -40,7 +40,10 @@ struct QRLinkView: View {
         }
         .calmAnimation(.normal, value: model.phase)
         .task { model.begin() }
-        .onDisappear { model.stopScanning() }
+        .onDisappear {
+            model.stopScanning()
+            if model.phase == .submitting || model.phase == .confirming { model.stop() }
+        }
     }
 
     private var scanScreen: some View {

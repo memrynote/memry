@@ -83,7 +83,7 @@ struct SASConfirmView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Tokens.Canvas.surface.color, in: .rect(cornerRadius: Tokens.Radius.panel))
 
-            Button("Stop") { Task { await model.stop() } }
+            Button("Stop") { model.stop() }
                 .memrySecondaryAction()
         }
     }

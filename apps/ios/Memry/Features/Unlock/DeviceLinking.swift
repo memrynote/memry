@@ -315,7 +315,9 @@ final class DeviceLinkingViewModel {
     func pollTick() async -> Duration? {
         guard phase == .confirming else { return nil }
         do {
-            switch try await link.pollOnce() {
+            let answer = try await link.pollOnce()
+            guard !Task.isCancelled, phase == .confirming else { return nil }
+            switch answer {
             case .awaitingApproval:
                 return Self.pollInterval
             case let .linked(vaults):
@@ -330,8 +332,10 @@ final class DeviceLinkingViewModel {
                 return nil
             }
         } catch let raised as LinkingError {
+            guard !Task.isCancelled, phase == .confirming else { return nil }
             return waitAfter(raised)
         } catch {
+            guard !Task.isCancelled, phase == .confirming else { return nil }
             record(error, phase: .failed)
             return nil
         }
@@ -362,22 +366,26 @@ final class DeviceLinkingViewModel {
     /// flight: `rust_future_cancel` appears zero times in the bindings, so a
     /// `pollOnce` already suspended runs to completion and its answer lands on
     /// a session this has already cleared.
-    func stop() async {
+    @discardableResult
+    func stop() -> Task<Void, Never> {
+        submission += 1
         pollTask?.cancel()
         pollTask = nil
-        // Blocking, so the executor, not the main actor (spec-defect 90).
-        try? await executor.run { [link] in link.cancel() }
         sasCode = nil
         expiresAt = nil
         phase = .idle
         Log.auth.notice("device linking abandoned")
+        return Task { [executor, link] in
+            do { try await executor.run { link.cancel() } }
+            catch { Log.auth.error("could not cancel linking", .code(ErrorMapping.userFacing(error).code)) }
+        }
     }
 
     /// Back to a scannable state after a refusal or an expiry, with the reason
     /// cleared. The session, if any, is dropped rather than left pending.
     func startOver() async {
         error = nil
-        await stop()
+        await stop().value
     }
 
     private func record(_ raised: any Error, phase next: Phase) {

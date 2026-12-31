@@ -38,6 +38,7 @@ private final class ScriptedDeviceLink: DeviceLinkProtocol, @unchecked Sendable 
     let cancels = Mutex<Int>(0)
     private let scanAnswer: @Sendable () throws -> LinkingScan
     private let store: MemoryStore?
+    var beforePoll: (@Sendable () async -> Void)?
     private let pollAnswers: Mutex<[Result<LinkingPoll, LinkingError>]>
 
     init(
@@ -58,6 +59,7 @@ private final class ScriptedDeviceLink: DeviceLinkProtocol, @unchecked Sendable 
     }
 
     func pollOnce() async throws -> LinkingPoll {
+        await beforePoll?()
         let next = pollAnswers.withLock { answers -> Result<LinkingPoll, LinkingError> in
             answers.count > 1 ? answers.removeFirst() : (answers.first ?? .success(.awaitingApproval))
         }
@@ -411,13 +413,45 @@ struct DeviceLinkingTests {
         await model.submitTypedPayload()
         #expect(model.phase == .confirming)
 
-        await model.stop()
+        await model.stop().value
 
         #expect(link.cancels.withLock { $0 } == 1)
         #expect(model.phase == .idle)
         #expect(model.sasCode == nil)
         // And a poll after a stop makes no request at all.
         #expect(await model.pollTick() == nil)
+    }
+
+    @Test("removing the QR screen while approval is pending abandons the session", .timeLimit(.minutes(1)))
+    @MainActor
+    func dismissedDuringApproval() async throws {
+        let polling = AsyncGate()
+        let answer = AsyncGate()
+        let link = ScriptedDeviceLink()
+        link.beforePoll = {
+            polling.open()
+            await answer.wait()
+        }
+        let model = makeModel(link: link)
+        let host = UIHostingController(rootView: AnyView(QRLinkView(model: model, onUsePhrase: {})))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true; answer.open() }
+        window.layoutIfNeeded()
+        model.typedPayload = "payload"
+        await model.submitTypedPayload()
+        await polling.wait()
+        host.view.layoutIfNeeded()
+        #expect(model.phase == .confirming)
+        #expect(link.cancels.withLock { $0 } == 0)
+        host.rootView = AnyView(EmptyView())
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+        try await wait { link.cancels.withLock { $0 } == 1 && model.phase == .idle }
+        #expect(link.cancels.withLock { $0 } == 1)
+        #expect(model.phase == .idle)
+        #expect(model.sasCode == nil)
     }
 
     // MARK: - The camera, and the fallback that is not one
