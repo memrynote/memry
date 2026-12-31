@@ -120,6 +120,36 @@ fn a_google_pull_on_a_source_turned_off_meanwhile_takes_nothing() {
 }
 
 #[test]
+fn a_reselected_google_calendar_keeps_private_tags_on_the_same_event() {
+    let db = open();
+    connect(&db);
+    pull(&db, "confirmed", NOW + 1);
+    db.call_blocking(|conn| {
+        memry_core::domain::calendar_items::facets::set_tags(
+            conn,
+            &format!("calendar_external_event:{PRIMARY}:ev1"),
+            true,
+            vec!["team".into()],
+            "phone",
+            NOW + 2,
+        )?;
+        for selected in [false, true] {
+            set_source_selection(conn, PRIMARY, selected, "phone", NOW + 3)?
+                .expect("toggle source");
+        }
+        Ok(())
+    })
+    .expect("annotate and reselect");
+    pull(&db, "confirmed", NOW + 4);
+    assert_eq!(live_mirrors(&db), 1);
+    let tag: Option<String> = query(
+        &db,
+        "SELECT json_extract(payload, '$.tags[0]') FROM sync_items WHERE item_type='calendar_external_event'",
+    );
+    assert_eq!(tag.as_deref(), Some("team"));
+}
+
+#[test]
 fn a_google_cancelled_event_already_archived_keeps_its_archive_time_and_is_not_resent() {
     let db = open();
     connect(&db);

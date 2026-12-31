@@ -62,6 +62,7 @@ import {
 } from './timeline-virtual'
 import type { AnchorRect } from './types'
 import { useTimelineDrag } from './use-timeline-drag'
+import { allItems, matchesFacets, useActiveCalendarScope } from './calendar-scope'
 import { useTimelineTaskActions } from './use-timeline-task-actions'
 import type { Task } from '@/data/task-model'
 
@@ -102,6 +103,8 @@ export function CalendarTimelineView({
 }: CalendarTimelineViewProps): React.JSX.Element {
   const { t } = useT('calendar')
   const actions = useTimelineTaskActions()
+  const active = useActiveCalendarScope()
+  const scope = active?.scope
   const tabActions = useTabActionsOptional()
   // oxlint-disable-next-line react/purity -- today is the wall clock on each render so day rollover shows up on the next render
   const today = toLocalDateString(new Date())
@@ -119,14 +122,21 @@ export function CalendarTimelineView({
   const groups = useMemo(
     () =>
       buildTimelineGroups({
-        tasks: actions.tasks,
+        tasks: scope
+          ? actions.tasks.filter(
+              (task) =>
+                scope.native &&
+                scope.types.includes('task') &&
+                matchesFacets(scope, [task.projectId], task.tags)
+            )
+          : actions.tasks,
         projects: actions.projects,
         events: items,
         window: timelineWindow,
         today,
         settings
       }),
-    [actions.tasks, actions.projects, items, timelineWindow, today, settings]
+    [actions.tasks, actions.projects, items, timelineWindow, today, settings, scope]
   )
 
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
@@ -686,8 +696,27 @@ export function CalendarTimelineView({
                 style={{ width: 'min(100%, 40rem)' }}
               >
                 <CalendarDays className="size-5 text-text-tertiary" aria-hidden="true" />
-                <p className="text-sm font-medium text-foreground">{t('timeline.empty-title')}</p>
-                <p className="max-w-sm text-xs text-text-secondary">{t('timeline.empty-body')}</p>
+                {active && !active.isAll ? (
+                  <>
+                    <p className="text-sm font-medium text-foreground">{t('scope.none')}</p>
+                    <button
+                      type="button"
+                      className="text-sm text-tint"
+                      onClick={() => active.apply(allItems)}
+                    >
+                      {t('scope.show')}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-sm font-medium text-foreground">
+                      {t('timeline.empty-title')}
+                    </p>
+                    <p className="max-w-sm text-xs text-text-secondary">
+                      {t('timeline.empty-body')}
+                    </p>
+                  </>
+                )}
               </div>
             ) : (
               <div style={{ paddingTop: topSpacerHeight, paddingBottom: bottomSpacerHeight }}>

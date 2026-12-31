@@ -129,7 +129,18 @@ export async function answerDesktopApiRequest(
     // Electron's text for a domain method that is not a function (`desktop-api-handler.ts:28`).
     if (!fn) throw new Error(`Desktop API operation is not callable: ${operation}`)
     const args = await normalizeDesktopApiArgs(operation, parsed.data.args)
-    return { ok: true, data: await fn(...args) }
+    const data = await fn(...args)
+    if (operation === 'calendar.getRange') {
+      // Provider consent covers event details, not the vault's private annotations.
+      const range = objectArg(data)
+      if (!Array.isArray(range?.items)) throw new Error('Invalid calendar range')
+      const items = range.items.map((item: unknown) => {
+        const { tags: _tags, projectIds: _projects, ...visible } = objectArg(item) ?? {}
+        return visible
+      })
+      return { ok: true, data: { ...range, items } }
+    }
+    return { ok: true, data }
   } catch (error) {
     const message =
       getVaultLockRefusal(error) ??

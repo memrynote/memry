@@ -519,6 +519,7 @@ export const StickyDraftSyncPayloadSchema = z.object({
 })
 
 export const CalendarEventSyncPayloadSchema = z.object({
+  tags: z.array(z.string()).optional(),
   title: z.string().optional(),
   description: z.string().nullable().optional(),
   location: z.string().nullable().optional(),
@@ -595,6 +596,8 @@ export const CalendarBindingSyncPayloadSchema = z.object({
 })
 
 export const CalendarExternalEventSyncPayloadSchema = z.object({
+  tags: z.array(z.string()).optional(),
+  fieldClocks: FieldClocksSchema.nullable().optional(),
   sourceId: z.string().optional(),
   remoteEventId: z.string().optional(),
   remoteEtag: z.string().nullable().optional(),

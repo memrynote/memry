@@ -154,10 +154,10 @@ export function CalendarYearView({
         data-testid="calendar-view"
         data-view="year"
       >
-        <div className="grid grid-cols-1 gap-5 @sm:grid-cols-2 @2xl:grid-cols-3 @4xl:grid-cols-4 @4xl:gap-x-8">
+        <div className="grid grid-cols-1 gap-6 @sm:grid-cols-2 @2xl:grid-cols-3 @4xl:grid-cols-4 @4xl:gap-x-8">
           {months.map((month) => (
             <div key={month.monthAnchor}>
-              <h3 className="mb-1 text-sm font-semibold tracking-tight text-foreground">
+              <h3 className="mb-2 text-sm font-semibold tracking-tight text-foreground">
                 {month.label}
               </h3>
 
@@ -197,14 +197,12 @@ export function CalendarYearView({
                           'flex size-5 items-center justify-center rounded-full text-[10px] @lg:size-7 @lg:text-xs',
                           today && 'bg-tint font-semibold text-tint-foreground',
                           !today && 'text-foreground hover:bg-surface-active',
+                          hasEvents && !today && 'bg-tint/10 font-medium',
                           isActive && 'ring-1 ring-foreground'
                         )}
                       >
                         {dayNum}
                       </span>
-                      {hasEvents && !today && (
-                        <span className="absolute bottom-0 size-1 rounded-full bg-tint" />
-                      )}
                     </button>
                   )
 

@@ -5,17 +5,21 @@ import MemryCore
 // re-evaluations (day taps, selection changes, header summary + body) hit O(1)
 // lookups instead of re-filtering and re-scanning all window items.
 
-struct CalendarFilterKey: Equatable, Hashable, Sendable {
+struct CalendarFilterKey: Codable, Equatable, Hashable, Sendable {
+    let projects: [String]
+    let tags: [String]
     let showMemryItems: Bool
     let showImportedCalendars: Bool
     let importedSourceIds: [String]?
     let visualTypes: [CalendarVisualType]
 
     init(_ state: CalendarViewState) {
+        projects = state.projects.sorted()
+        tags = state.tags.sorted()
         showMemryItems = state.showMemryItems
         showImportedCalendars = state.showImportedCalendars
-        importedSourceIds = state.importedSourceIds
-        visualTypes = state.visualTypes
+        importedSourceIds = state.importedSourceIds?.sorted()
+        visualTypes = state.visualTypes.sorted { $0.rawValue < $1.rawValue }
     }
 }
 

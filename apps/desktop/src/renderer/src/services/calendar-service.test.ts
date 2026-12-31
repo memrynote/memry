@@ -554,6 +554,7 @@ describe('calendar-service', () => {
       'searchEvents',
       'setDefaultGoogleCalendar',
       'setDefaultProviderCalendar',
+      'setEventTags',
       'snoozeEventAlert',
       'subscribeIcsCalendar',
       'unsubscribeIcsCalendar',

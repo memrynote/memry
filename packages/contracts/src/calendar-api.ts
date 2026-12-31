@@ -612,6 +612,8 @@ export interface CalendarProjectionItem {
    * item-type colour.
    */
   displayColor?: string | null
+  tags?: string[]
+  projectIds?: string[]
   /**
    * For `event` and `external_event` items: the user's own reply to the
    * invite, from the attendee the provider marks as `self`. Null when the user

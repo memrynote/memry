@@ -113,6 +113,7 @@ test('an ICS subscription updates the open calendar and journal day panel once p
     expect(await changes()).toEqual([change, change])
 
     await calendar.getByRole('button', { name: 'Filter calendars' }).click()
+    await page.getByText('Sources', { exact: true }).click()
     const source = page.getByTestId(`calendar-filter-source-${sourceId}`)
     await expect(source).toContainText('Fixture subscription')
     const rename = await invoke<IcsMutationView>(page, 'calendar_update_ics', {

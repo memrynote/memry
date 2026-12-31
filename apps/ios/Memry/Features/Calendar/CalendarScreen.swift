@@ -30,6 +30,8 @@ enum CalendarSheet: Identifiable {
     case item(CalendarItem)
     case editor(CalendarEditorRequest)
     case filter
+    case views
+    case newView
     case search
     case goToDate
     case yearPeek(String)
@@ -40,6 +42,8 @@ enum CalendarSheet: Identifiable {
         case let .item(item): "item.\(item.projectionId)"
         case let .editor(request): "editor.\(request.id)"
         case .filter: "filter"
+        case .views: "views"
+        case .newView: "newView"
         case .search: "search"
         case .goToDate: "goto"
         case let .yearPeek(day): "peek.\(day)"
@@ -73,14 +77,19 @@ struct CalendarScreen: View {
                         .scrollClipDisabled()
                         .pullToQuickOpenOnStrip()
                 }
-            if composer == nil {
-                FloatingAddButton(
-                    label: CalendarCopy.createEvent,
-                    hint: CalendarCopy.createEventHint,
-                    identifier: "calendar.add"
-                ) { newEvent() }
-                .padding(.trailing, Tokens.Space.inset + Tokens.Space.tight)
-                .padding(.bottom, Tokens.Space.inset)
+            if store.state.isFiltered, store.windows[currentWindow] != nil,
+               store.items(in: currentWindow).isEmpty, store.state.view != .timeline {
+                VStack {
+                    Text("No items match this filter")
+                    HStack {
+                        Button("Filter") { sheet = .filter }
+                        Button("Clear filters") { store.state.apply(.all) }
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .padding(Tokens.Space.inset)
+                .background(.regularMaterial, in: .rect(cornerRadius: 12))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .overlay(alignment: .bottom) { toast }
@@ -138,21 +147,37 @@ struct CalendarScreen: View {
     }
 
     private var header: some View {
-        TitleMenuHeader(
-            title: CalendarPeriods.title(store.state.view, anchor: store.anchor),
-            subtitle: store.state.view == .timeline
-                ? CalendarTimelineView.summary(store)
-                : CalendarPeriods.subtitle(store.state.view, anchor: store.anchor, weekStartsOn: store.weekStartsOn),
-            menuHint: CalendarCopy.titleMenuHint,
-            identifier: "calendar"
-        ) { titleMenu }
+        HStack(alignment: .top, spacing: Tokens.Space.small) {
+            TitleMenuHeader(
+                title: CalendarPeriods.title(store.state.view, anchor: store.anchor),
+                subtitle: store.state.view == .timeline
+                    ? CalendarTimelineView.summary(store)
+                    : CalendarPeriods.subtitle(store.state.view, anchor: store.anchor, weekStartsOn: store.weekStartsOn),
+                menuHint: CalendarCopy.titleMenuHint,
+                identifier: "calendar"
+            ) { titleMenu }
+            Button { sheet = .views } label: {
+                HStack(spacing: Tokens.Space.tight) {
+                    Image(systemName: "bookmark")
+                    Text(store.state.scopeName).lineLimit(1)
+                    Image(systemName: "chevron.down")
+                }
+                .font(Tokens.Typography.supporting.font.weight(.medium))
+                .foregroundStyle(store.state.isFiltered ? Tokens.Text.tint.color : Tokens.Text.primary.color)
+                .padding(.horizontal, Tokens.Space.medium)
+                .padding(.vertical, Tokens.Space.small)
+                .background(Tokens.Canvas.surfaceActive.color, in: .rect(cornerRadius: 8))
+                .frame(minHeight: Tokens.Size.minimumHitArea)
+            }
+            .accessibilityIdentifier("calendar.views")
+        }
         .safeAreaInset(edge: .bottom, spacing: Tokens.Space.small) {
             if store.googleNeedsSignInHere, !store.state.connectPromptDismissed {
                 CalendarConnectPill { connectingGoogle = true }
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.horizontal, Tokens.Space.inset + Tokens.Space.tight)
+        .padding(.horizontal, Tokens.Space.inset)
         .padding(.top, Tokens.Space.tight)
         .padding(.bottom, Tokens.Space.small)
         .background(Tokens.Canvas.background.color)

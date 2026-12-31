@@ -21,7 +21,7 @@ export type EventSeriesAction = 'edit' | 'move' | 'delete'
  * carry, or the series is on a Google or CalDAV calendar, where one occurrence cannot change
  * on its own.
  */
-export type ThisUnavailable = 'repeatChanged' | 'provider'
+export type ThisUnavailable = 'repeatChanged' | 'provider' | 'privateTags'
 
 interface EventSeriesScopeDialogProps {
   open: boolean
@@ -46,9 +46,11 @@ export function EventSeriesScopeDialog({
 }: EventSeriesScopeDialogProps): React.JSX.Element {
   const { t } = useT('calendar')
   const { t: tCommon } = useT('common')
-  const enabled = (scope: CalendarSeriesScope) => scope !== 'this' || thisUnavailable === null
-  const [picked, setPicked] = useState<CalendarSeriesScope>(thisUnavailable ? 'following' : 'this')
-  const selected = enabled(picked) ? picked : 'following'
+  const seriesOnly = thisUnavailable === 'privateTags'
+  const enabled = (scope: CalendarSeriesScope) =>
+    seriesOnly ? scope === 'all' : scope !== 'this' || thisUnavailable === null
+  const [picked, setPicked] = useState<CalendarSeriesScope>('this')
+  const selected = enabled(picked) ? picked : seriesOnly ? 'all' : 'following'
   const title = t(`series.scope.${action}Title`)
 
   return (

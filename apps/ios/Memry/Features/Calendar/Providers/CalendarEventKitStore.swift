@@ -29,6 +29,7 @@ final class CalendarEventKitStore {
     private(set) var access: Access = .notDetermined
     private(set) var calendars: [LocalCalendar] = []
     private(set) var events: [String: CalendarExternalEventRecord] = [:]
+    @ObservationIgnored private(set) var annotationIds: [String: String] = [:]
     private let store = EKEventStore()
     private let defaults: UserDefaults
     nonisolated private static let enabledKey = "calendar.eventkit.enabled"
@@ -110,6 +111,7 @@ final class CalendarEventKitStore {
         let predicate = store.predicateForEvents(withStart: from, end: to, calendars: enabled)
         return store.events(matching: predicate).map { event in
             let id = Self.itemId(event)
+            annotationIds[id] = Self.annotationId(event)
             events[id] = record(event, id: id)
             return Self.item(event, id: id, zone: zone)
         }
@@ -158,15 +160,42 @@ final class CalendarEventKitStore {
     /// The window's events for the widget snapshot, read off the main actor
     /// with the same switches as the Calendar page.
     nonisolated static func savedItems(
-        from: Date, to: Date, zone: String, synced: [CalendarSourceRecord], defaults: UserDefaults = .standard
-    ) -> [CalendarItem] {
+        from: Date, to: Date, zone: String, synced: [CalendarSourceRecord],
+        core: any VaultCalendarProtocol, defaults: UserDefaults = .standard
+    ) throws -> [CalendarItem] {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess, defaults.bool(forKey: enabledKey)
         else { return [] }
         let store = EKEventStore()
         let enabled = shown(store.calendars(for: .event), defaults: defaults, synced: synced)
         guard !enabled.isEmpty else { return [] }
         let predicate = store.predicateForEvents(withStart: from, end: to, calendars: enabled)
-        return store.events(matching: predicate).map { item($0, id: itemId($0), zone: zone) }
+        var ids: [String: String] = [:]
+        let items = store.events(matching: predicate).map { event in
+            let id = itemId(event)
+            ids[id] = annotationId(event)
+            return item(event, id: id, zone: zone)
+        }
+        return try annotated(items, ids: ids, core: core)
+    }
+
+    // Keep the shipped alert and deep-link ids. A move changes startDate but not
+    // the identity of the event or the original occurrence of a series.
+    nonisolated private static func annotationId(_ event: EKEvent) -> String {
+        let base = "eventkit:\(event.calendarItemIdentifier)"
+        guard event.hasRecurrenceRules || event.isDetached else { return base }
+        guard let original = event.occurrenceDate ?? event.startDate else { return base }
+        return "\(base):\(Int(original.timeIntervalSince1970))"
+    }
+
+    nonisolated static func annotated(
+        _ items: [CalendarItem], ids: [String: String], core: any VaultCalendarProtocol
+    ) throws -> [CalendarItem] {
+        guard !items.isEmpty else { return [] }
+        let keys = items.map { ids[$0.sourceId] ?? $0.sourceId }
+        let tags = try core.deviceEventTags(ids: keys)
+        var result = items
+        for i in result.indices { result[i].tags = tags[keys[i]] ?? [] }
+        return result
     }
 
     /// The one rule for which of this iPhone's calendars show, on the page

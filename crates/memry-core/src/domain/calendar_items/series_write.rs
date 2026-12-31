@@ -19,6 +19,7 @@ use serde_json::{Map, Value, json};
 
 use crate::api::errors::StorageError;
 use crate::domain::notes::failed;
+use crate::domain::projects::{self, LinkItemType};
 use crate::storage::nested_tx;
 
 use super::EVENT_TYPE;
@@ -35,7 +36,8 @@ pub enum SeriesScope {
 }
 
 /// The series fields an override or a split series starts from.
-const COPIED: [&str; 11] = [
+const COPIED: [&str; 12] = [
+    "tags",
     "title",
     "description",
     "location",
@@ -220,6 +222,9 @@ pub fn edit_occurrence(
             edit_following(&tx, book, &series, &at, patch, device_id, now_ms)?
         }
     };
+    if let Some(tags) = &patch.occurrence_tags {
+        super::facets::set_tags(&tx, &id, false, tags.clone(), device_id, now_ms)?;
+    }
     tx.commit().map_err(failed)?;
     Ok(id)
 }
@@ -252,6 +257,29 @@ fn edit_this(
         }
     };
     write::update_event(tx, &id, &without_rule(patch), device_id, now_ms)?;
+    Ok(id)
+}
+
+fn insert_split_series(
+    tx: &Connection,
+    series: &str,
+    fields: Map<String, Value>,
+    device: &str,
+    now: i64,
+) -> Result<String, StorageError> {
+    let id = write::insert_event(tx, fields, device, now)?;
+    for project in super::reads::linked_projects(tx, series)? {
+        if let Some(change) = projects::link(
+            tx,
+            &project.id,
+            LinkItemType::CalendarEvent,
+            &id,
+            device,
+            now,
+        )? {
+            change.acknowledge();
+        }
+    }
     Ok(id)
 }
 
@@ -443,7 +471,26 @@ fn edit_following(
     fields.insert("endAt".into(), json!(at.end_ms.map(iso)));
     fields.insert("recurrenceRule".into(), json!({ "rrule": split.after }));
     fields.insert("recurrenceExceptions".into(), strings(&after));
-    let new_id = write::insert_event(tx, fields, device_id, now_ms)?;
+    let new_id = insert_split_series(tx, &series.id, fields, device_id, now_ms)?;
+    // A private annotation changes no dates. Move the affected overrides to
+    // the new series before end_before removes the old series' tail.
+    if let Some(tags) = &patch.occurrence_tags
+        && patch
+            == &(EventPatch {
+                occurrence_tags: Some(tags.clone()),
+                ..Default::default()
+            })
+    {
+        for (id, original) in overrides(tx, &series.id)? {
+            if clock.wall_of(&original).is_some_and(|wall| wall >= at.wall) {
+                let reparent = EventPatch {
+                    parent_event_id: Some(new_id.clone()),
+                    ..Default::default()
+                };
+                write::update_event(tx, &id, &reparent, device_id, now_ms)?;
+            }
+        }
+    }
     end_before(
         tx,
         series,

@@ -51,28 +51,28 @@ extension CalendarScreen {
 
     @ToolbarContentBuilder
     var toolbarItems: some ToolbarContent {
-        // Ink glyphs on the glass (00 rule 6: the tint fills, never carries).
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            if store.state.view == .timeline {
-                CalendarTimelineDisplayMenu(settings: $store.state.timeline)
-            } else {
-                Button { sheet = .filter } label: {
-                    Image(systemName: isFiltered ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
-                        .foregroundStyle(Tokens.Text.primary.color)
-                }
-                .accessibilityLabel(CalendarCopy.filterButton)
-                .accessibilityIdentifier("calendar.filter")
-            }
-        }
-        // The vault-wide search keeps the magnifier's slot on every page;
-        // the calendar's own search is in the title menu.
         GlobalSearchToolbarItem()
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button { sheet = .filter } label: {
+                Image(systemName: isFiltered ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+                    .foregroundStyle(Tokens.Text.primary.color)
+            }
+            .accessibilityLabel(CalendarCopy.filterButton)
+            .accessibilityIdentifier("calendar.filter")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button { newEvent() } label: { Image(systemName: "plus") }
+                .buttonStyle(.glassProminent)
+                .tint(Tokens.Tint.base.color)
+                .accessibilityLabel(CalendarCopy.createEvent)
+                .accessibilityHint(CalendarCopy.createEventHint)
+                .accessibilityIdentifier("calendar.add")
+                .disabled(composer != nil)
+        }
     }
 
     private var isFiltered: Bool {
-        !store.state.showMemryItems || !store.state.showImportedCalendars
-            || store.state.importedSourceIds != nil
-            || store.state.visualTypes.count != CalendarVisualType.allCases.count
+        store.state.isFiltered
     }
 
     // MARK: Grid actions
@@ -103,6 +103,11 @@ extension CalendarScreen {
         if item.isCompletableTask {
             Button { Task { await store.completeTask(item) } } label: {
                 Label(CalendarCopy.completeTask(item.title), systemImage: "checkmark.circle")
+            }
+        }
+        if item.sourceType == "external_event" {
+            Button { sheet = .item(item) } label: {
+                Label("Tags", systemImage: "tag")
             }
         }
         if item.sourceType == "event" {
@@ -203,8 +208,10 @@ extension CalendarScreen {
             CalendarItemSheet(store: store, item: item, browse: browse, delete: { deleting = $0 }, addToProject: { self.sheet = .project($0) })
         case let .editor(request):
             CalendarEventEditor(store: store, request: request)
-        case .filter:
-            CalendarFilterSheet(store: store) {
+        case .views:
+            CalendarSavedViewsMenu(store: store) { self.sheet = $0 }
+        case .filter, .newView:
+            CalendarFilterSheet(store: store, creating: sheet.id == "newView") {
                 self.sheet = nil
                 router.calendarPath.append(CalendarRoute.settings)
             }

@@ -30,6 +30,7 @@ import {
   splitLinks,
   stripConferenceBoilerplate
 } from '@/lib/calendar-event-text'
+import { ImportedEventTags } from './calendar-tag-picker'
 import { calendarService, type CalendarProjectionItem } from '@/services/calendar-service'
 
 import type { AnchorRect } from './types'
@@ -428,6 +429,7 @@ function SubscribedEventPopover({
         onOpenNote={onOpenNote}
       />
 
+      <ImportedEventTags key={item.sourceId} item={item} close={onDismiss} />
       {description && (
         <CalendarCardSection className="py-1.5">
           <Row icon={<AlignLeft />}>

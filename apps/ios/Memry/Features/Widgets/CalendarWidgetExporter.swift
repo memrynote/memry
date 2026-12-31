@@ -72,7 +72,7 @@ struct CalendarWidgetExporter: WidgetSnapshotExporter {
         let ranged = try core.range(
             request: CalendarStore.rangeRequest(window, state: state, showNotesOnCalendar: showNotes), zone: zone
         )
-        let local = CalendarEventKitStore.savedItems(from: start, to: end, zone: zone.identifier, synced: sources)
+        let local = try CalendarEventKitStore.savedItems(from: start, to: end, zone: zone.identifier, synced: sources, core: core)
         let visible = CalendarStore.visible(CalendarStore.merged(ranged, local: local), state: state, sources: sources)
         let schedule = Self.snapshotSchedule(
             visible: visible,

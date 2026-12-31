@@ -90,6 +90,10 @@ pub struct CalendarItem {
     /// `isOccurrence`: a later due date of a repeating task, read-only.
     #[uniffi(default = false)]
     pub is_occurrence: bool,
+    #[uniffi(default = [])]
+    pub tags: Vec<String>,
+    #[uniffi(default = [])]
+    pub project_ids: Vec<String>,
 }
 
 impl From<SourceMeta> for CalendarItemSource {
@@ -145,6 +149,8 @@ impl From<ProjectionItem> for CalendarItem {
             anchor_id: item.anchor_id,
             is_triggered: item.is_triggered,
             is_occurrence: item.is_occurrence,
+            tags: item.tags,
+            project_ids: item.project_ids,
         }
     }
 }

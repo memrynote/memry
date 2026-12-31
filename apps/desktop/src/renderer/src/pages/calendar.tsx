@@ -17,6 +17,11 @@ import {
   type CalendarEventDraft,
   type CalendarWorkspaceView
 } from '@/components/calendar'
+import {
+  CalendarScopeContext,
+  ImportedTagsContext,
+  useCalendarScope
+} from '@/components/calendar/calendar-scope'
 import { VISUAL_TYPE_ORDER } from '@/components/calendar/visual-type-meta'
 import {
   DEFAULT_TIMELINE_SETTINGS,
@@ -200,6 +205,7 @@ function createDraftFromItem(item: CalendarProjectionItem): CalendarEventDraft {
       : '',
     targetCalendarId: item.binding?.remoteCalendarId ?? null,
     projectId: null,
+    tags: item.tags,
     color: item.color ?? null
   }
 }
@@ -217,31 +223,6 @@ function toCreatePayload(draft: CalendarEventDraft) {
     ...(draft.recurrenceRule ? { recurrenceRule: { rrule: draft.recurrenceRule } } : {}),
     ...(draft.reminders !== undefined ? { reminders: draft.reminders } : {})
   }
-}
-
-function filterItems(
-  items: CalendarProjectionItem[],
-  options: {
-    showMemryItems: boolean
-    showImportedCalendars: boolean
-    selectedImportedSourceIds: string[]
-    selectedVisualTypes: CalendarProjectionVisualType[]
-  }
-): CalendarProjectionItem[] {
-  return items.filter((item) => {
-    if (!options.selectedVisualTypes.includes(item.visualType)) return false
-
-    const isImported = item.source.provider !== null && !item.source.isMemryManaged
-
-    if (isImported) {
-      if (!options.showImportedCalendars) return false
-      return item.source.calendarSourceId
-        ? options.selectedImportedSourceIds.includes(item.source.calendarSourceId)
-        : true
-    }
-
-    return options.showMemryItems
-  })
 }
 
 function dueDateTimeFromDate(date: Date): { dueDate: string; dueTime: string } {
@@ -323,6 +304,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
     mode: 'create' | 'edit'
     eventId: string | null
     draft: CalendarEventDraft
+    changedDetails?: boolean
     anchorRect: AnchorRect
     readOnlyMetadata?: CalendarEventReadOnlyMetadata
     /** The occurrence of a repeating event being edited, and the rule the series had. */
@@ -517,22 +499,23 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
     [selectedImportedSourceIds, setChosenImportedSourceIds, importedSources, enableSourceMutation]
   )
 
-  const filteredItems = useMemo(
-    () =>
-      filterItems(rangeQuery.items, {
-        showMemryItems,
-        showImportedCalendars,
-        selectedImportedSourceIds,
-        selectedVisualTypes
-      }),
-    [
-      rangeQuery.items,
-      selectedImportedSourceIds,
-      selectedVisualTypes,
-      showImportedCalendars,
-      showMemryItems
-    ]
+  const scope = useCalendarScope(
+    {
+      native: showMemryItems,
+      imported: showImportedCalendars,
+      sources: chosenImportedSourceIds,
+      types: selectedVisualTypes
+    },
+    selectedImportedSourceIds,
+    rangeQuery.items,
+    (next) => {
+      setShowMemryItems(next.native)
+      setShowImportedCalendars(next.imported)
+      setChosenImportedSourceIds(next.sources)
+      setSelectedVisualTypes(next.types)
+    }
   )
+  const filteredItems = scope.filtered
 
   // Agent Chat links arrive as tab view state; bridge that external navigation signal
   // into Calendar's local view and popover state.
@@ -640,6 +623,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
             : '',
           targetCalendarId: record.targetCalendarId,
           projectId: null,
+          tags: source.tags,
           color: record.color,
           reminders: record.reminders
         } satisfies CalendarEventDraft)
@@ -963,12 +947,14 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
 
     setIsSaving(true)
     try {
+      let savedId = popoverState.eventId
       if (popoverState.mode === 'create') {
         const result = await calendarService.createEvent(toCreatePayload(popoverState.draft))
         if (!result.success) {
           throw new Error(result.error ?? 'Could not create event.')
         }
         const createdId = result.event?.id
+        savedId = createdId ?? null
         const projectId = popoverState.draft.projectId
         // The link needs an event id, which only exists after the create. A
         // failed link must not discard a successfully created event.
@@ -991,6 +977,8 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
           }
         }
       } else if (popoverState.eventId) {
+        const tags = popoverState.draft.tagsChanged ? (popoverState.draft.tags ?? []) : undefined
+        const tagOnly = tags !== undefined && !popoverState.changedDetails
         const { recurrenceRule: _rule, ...fields } = toCreatePayload(popoverState.draft)
         const payload = {
           ...fields,
@@ -998,8 +986,16 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
         }
         if (popoverState.occurrence) {
           // The scope dialog's cancel leaves the editor open with the draft.
-          if (!(await saveOccurrenceEdit(popoverState.occurrence, payload, askScope))) return
-        } else {
+          if (
+            !(await saveOccurrenceEdit(
+              popoverState.occurrence,
+              tagOnly ? null : payload,
+              askScope,
+              tags
+            ))
+          )
+            return
+        } else if (!tagOnly) {
           const result = await calendarService.updateEvent({ id: popoverState.eventId, ...payload })
           if (!result.success) {
             throw new Error(result.error ?? 'Could not update event.')
@@ -1007,6 +1003,13 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
         }
       }
 
+      if (savedId && !popoverState.occurrence && popoverState.draft.tagsChanged) {
+        try {
+          await calendarService.setEventTags(savedId, false, popoverState.draft.tags ?? [])
+        } catch {
+          toast.error(getI18n().getFixedT(null, 'calendar')('scope.tagsFailed'))
+        }
+      }
       await queryClient.invalidateQueries({ queryKey: ['calendar', 'range'] })
       setPopoverState(null)
     } finally {
@@ -1201,6 +1204,11 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
       <PromoteExternalDialog
         open={pendingPromote !== null}
         isWorking={isPromoting}
+        onTags={() => {
+          if (!pendingPromote) return
+          setSubscribedPopoverState(pendingPromote)
+          setPendingPromote(null)
+        }}
         errorMessage={promoteError}
         agentAccessOff={pendingPromote?.agentAccessOff ?? false}
         onOpenChange={(open) => {
@@ -1213,81 +1221,95 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
           void runPromote(pendingPromote, { dontAskAgain, fromDialog: true })
         }}
       />
-      <CalendarShell
-        view={view}
-        anchorDate={anchorDate}
-        items={filteredItems}
-        importedSources={importedSources}
-        // Timeline draws tasks from the workspace, which is already loaded; its
-        // events fill in when the range arrives rather than blanking the view.
-        isLoading={view === 'timeline' ? false : rangeQuery.isLoading || sourcesIsLoading}
-        showMemryItems={showMemryItems}
-        showImportedCalendars={showImportedCalendars}
-        selectedImportedSourceIds={selectedImportedSourceIds}
-        selectedVisualTypes={selectedVisualTypes}
-        selectedItemId={selectedItemId}
-        popoverState={
-          popoverState
-            ? {
-                mode: popoverState.mode,
-                eventId: popoverState.eventId,
-                draft: popoverState.draft,
-                anchorRect: popoverState.anchorRect,
-                readOnlyMetadata: popoverState.readOnlyMetadata
-              }
-            : null
-        }
-        isSaving={isSaving}
-        onViewChange={setView}
-        onPrevious={handlePrevious}
-        onNext={handleNext}
-        onToday={handleToday}
-        onSearchJump={handleSearchJump}
-        todayRequestKey={todayRequestKey}
-        onCreateEvent={(anchorRect) =>
-          setPopoverState({
-            mode: 'create',
-            eventId: null,
-            draft: createDraftFromAnchor(anchorDate, calendarSettings.defaultEventReminderMinutes),
-            anchorRect
-          })
-        }
-        onToggleMemryItems={() => setShowMemryItems((current) => !current)}
-        onToggleImportedCalendars={() => setShowImportedCalendars((current) => !current)}
-        onToggleImportedSource={(sourceId) => handleToggleImportedSource(sourceId)}
-        onToggleVisualType={(visualType) =>
-          setSelectedVisualTypes((current) =>
-            current.includes(visualType)
-              ? current.filter((type) => type !== visualType)
-              : [...current, visualType]
-          )
-        }
-        onSelectItem={(...args) => void handleSelectItem(...args)}
-        onSelectTask={handleSelectTask}
-        weekStartsOn={weekStartsOn}
-        timelineSettings={timelineSettings}
-        onTimelineSettingsChange={setTimelineSettings}
-        onDeleteItem={handleDeleteItem}
-        onAddToProject={setAddToProjectEventId}
-        onMoveEvent={handleMoveItem}
-        inboxSnoozePopoverState={inboxSnoozePopoverState}
-        onInboxSnoozeOpenInInbox={handleInboxSnoozeOpenInInbox}
-        onInboxSnoozeUnsnooze={handleInboxSnoozeUnsnooze}
-        onInboxSnoozeReschedule={handleInboxSnoozeReschedule}
-        onInboxSnoozePopoverDismiss={() => setInboxSnoozePopoverState(null)}
-        notePopoverState={notePopoverState}
-        onNoteOpen={handleNoteOpen}
-        onNotePopoverDismiss={() => setNotePopoverState(null)}
-        onPopoverDismiss={() => setPopoverState(null)}
-        onPopoverDraftChange={(draft) =>
-          setPopoverState((current) => (current ? { ...current, draft } : current))
-        }
-        onAnchorChange={(date) => setAnchorDate(date)}
-        onWeekVisibleRangeChange={(startDate) => setAnchorDate(startDate)}
-        onPopoverSave={handlePopoverSave}
-        onQuickSave={handleQuickSave}
-        invitation={<CalendarInvitation />}
-      />
+      <ImportedTagsContext.Provider value={setSubscribedPopoverState}>
+        <CalendarScopeContext.Provider value={scope}>
+          <CalendarShell
+            view={view}
+            anchorDate={anchorDate}
+            items={filteredItems}
+            importedSources={importedSources}
+            // Timeline draws tasks from the workspace, which is already loaded; its
+            // events fill in when the range arrives rather than blanking the view.
+            isLoading={view === 'timeline' ? false : rangeQuery.isLoading || sourcesIsLoading}
+            showMemryItems={showMemryItems}
+            showImportedCalendars={showImportedCalendars}
+            selectedImportedSourceIds={selectedImportedSourceIds}
+            selectedVisualTypes={selectedVisualTypes}
+            selectedItemId={selectedItemId}
+            popoverState={
+              popoverState
+                ? {
+                    mode: popoverState.mode,
+                    eventId: popoverState.eventId,
+                    draft: popoverState.draft,
+                    anchorRect: popoverState.anchorRect,
+                    readOnlyMetadata: popoverState.readOnlyMetadata
+                  }
+                : null
+            }
+            isSaving={isSaving}
+            onViewChange={setView}
+            onPrevious={handlePrevious}
+            onNext={handleNext}
+            onToday={handleToday}
+            onSearchJump={handleSearchJump}
+            todayRequestKey={todayRequestKey}
+            onCreateEvent={(anchorRect) =>
+              setPopoverState({
+                mode: 'create',
+                eventId: null,
+                draft: createDraftFromAnchor(
+                  anchorDate,
+                  calendarSettings.defaultEventReminderMinutes
+                ),
+                anchorRect
+              })
+            }
+            onToggleMemryItems={() => setShowMemryItems((current) => !current)}
+            onToggleImportedCalendars={() => setShowImportedCalendars((current) => !current)}
+            onToggleImportedSource={(sourceId) => handleToggleImportedSource(sourceId)}
+            onToggleVisualType={(visualType) =>
+              setSelectedVisualTypes((current) =>
+                current.includes(visualType)
+                  ? current.filter((type) => type !== visualType)
+                  : [...current, visualType]
+              )
+            }
+            onSelectItem={(...args) => void handleSelectItem(...args)}
+            onSelectTask={handleSelectTask}
+            weekStartsOn={weekStartsOn}
+            timelineSettings={timelineSettings}
+            onTimelineSettingsChange={setTimelineSettings}
+            onDeleteItem={handleDeleteItem}
+            onAddToProject={setAddToProjectEventId}
+            onMoveEvent={handleMoveItem}
+            inboxSnoozePopoverState={inboxSnoozePopoverState}
+            onInboxSnoozeOpenInInbox={handleInboxSnoozeOpenInInbox}
+            onInboxSnoozeUnsnooze={handleInboxSnoozeUnsnooze}
+            onInboxSnoozeReschedule={handleInboxSnoozeReschedule}
+            onInboxSnoozePopoverDismiss={() => setInboxSnoozePopoverState(null)}
+            notePopoverState={notePopoverState}
+            onNoteOpen={handleNoteOpen}
+            onNotePopoverDismiss={() => setNotePopoverState(null)}
+            onPopoverDismiss={() => setPopoverState(null)}
+            onPopoverDraftChange={(draft) =>
+              setPopoverState(
+                (current) =>
+                  current && {
+                    ...current,
+                    draft,
+                    changedDetails: current.changedDetails || current.draft.tags === draft.tags
+                  }
+              )
+            }
+            onAnchorChange={(date) => setAnchorDate(date)}
+            onWeekVisibleRangeChange={(startDate) => setAnchorDate(startDate)}
+            onPopoverSave={handlePopoverSave}
+            onQuickSave={handleQuickSave}
+            invitation={<CalendarInvitation />}
+          />
+        </CalendarScopeContext.Provider>
+      </ImportedTagsContext.Provider>
       <CalendarSubscribedEventPopover
         target={subscribedPopoverState}
         onDismiss={() => setSubscribedPopoverState(null)}

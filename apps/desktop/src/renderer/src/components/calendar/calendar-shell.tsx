@@ -4,7 +4,13 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { RefreshCw, SlidersHorizontal } from '@/lib/icons'
+import { Calendar2, ChevronDown, Folder, RefreshCw } from '@/lib/icons'
+import {
+  CalendarViewPicker,
+  CalendarFilters,
+  CalendarNoMatches,
+  ListFilter
+} from './calendar-view-picker'
 import { CalendarDayView } from './calendar-day-view'
 import { CalendarEventPopover, type CalendarEventReadOnlyMetadata } from './calendar-event-popover'
 import { CalendarInboxSnoozePopover } from './calendar-inbox-snooze-popover'
@@ -214,8 +220,20 @@ export function CalendarShell({
     </Button>
   ) : null
 
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [editName, setEditName] = useState<string>()
+  const edit = (name?: string) => {
+    setEditName(name)
+    setFilterOpen(true)
+  }
   const filterPopover = (
-    <Popover>
+    <Popover
+      open={filterOpen}
+      onOpenChange={(value) => {
+        setEditName(undefined)
+        setFilterOpen(value)
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
@@ -223,111 +241,135 @@ export function CalendarShell({
           className="size-9 rounded-lg"
           aria-label={t('filter.filter-calendars')}
         >
-          <SlidersHorizontal className="size-5" />
+          <ListFilter />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80">
-        <div className="space-y-5">
-          <div className="space-y-3">
-            <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              {t('filter.sources')}
-            </h2>
-            <label className="flex items-center justify-between gap-3 text-sm text-foreground">
-              <span>{t('filter.memry-items')}</span>
-              <Checkbox
-                aria-label={t('filter.memry-items')}
-                checked={showMemryItems}
-                onCheckedChange={onToggleMemryItems}
-              />
-            </label>
-            <label className="flex items-center justify-between gap-3 text-sm text-foreground">
-              <span>{t('filter.imported-calendars')}</span>
-              <Checkbox
-                aria-label={t('filter.imported-calendars')}
-                checked={showImportedCalendars}
-                onCheckedChange={onToggleImportedCalendars}
-              />
-            </label>
-          </div>
-
-          <div className="space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              {t('filter.event-types')}
-            </h3>
-            {VISUAL_TYPE_ORDER.map((visualType) => {
-              const meta = VISUAL_TYPE_META[visualType]
-              const label = t(meta.labelKey)
-              return (
-                <label
-                  key={visualType}
-                  className="flex items-center justify-between gap-3 text-sm text-foreground"
-                >
-                  <span className="flex items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="size-3 rounded-full ring-1 ring-border"
-                      style={meta.swatchStyle}
+      <PopoverContent
+        align="end"
+        className="max-h-[min(80vh,var(--radix-popover-content-available-height))] w-96 overflow-y-auto rounded-xl p-5"
+      >
+        <CalendarFilters initialName={editName} close={() => setFilterOpen(false)}>
+          <div className="text-sm">
+            <details className="border-b">
+              <summary className="flex cursor-pointer items-center gap-2 py-2">
+                <Folder className="size-4" />
+                <span>{t('filter.sources')}</span>
+                <span className="ms-auto text-tint">
+                  {showMemryItems &&
+                  showImportedCalendars &&
+                  importedSources.length === selectedImportedSourceIds.length
+                    ? t('scope.any')
+                    : Number(showMemryItems) +
+                      (showImportedCalendars ? selectedImportedSourceIds.length : 0)}
+                </span>
+                <ChevronDown className="size-3" />
+              </summary>
+              <div className="space-y-3 pb-3">
+                <div className="space-y-3">
+                  <label className="flex items-center justify-between gap-3 text-sm text-foreground">
+                    <span>{t('filter.memry-items')}</span>
+                    <Checkbox
+                      aria-label={t('filter.memry-items')}
+                      checked={showMemryItems}
+                      onCheckedChange={onToggleMemryItems}
                     />
-                    {label}
-                  </span>
-                  <Checkbox
-                    aria-label={label}
-                    checked={selectedVisualTypes.includes(visualType)}
-                    onCheckedChange={() => onToggleVisualType(visualType)}
-                  />
-                </label>
-              )
-            })}
-          </div>
+                  </label>
+                  <label className="flex items-center justify-between gap-3 text-sm text-foreground">
+                    <span>{t('filter.imported-calendars')}</span>
+                    <Checkbox
+                      aria-label={t('filter.imported-calendars')}
+                      checked={showImportedCalendars}
+                      onCheckedChange={onToggleImportedCalendars}
+                    />
+                  </label>
+                </div>
 
-          {groupSourcesByProvider(importedSources).map((group) => (
-            <div
-              key={group.provider}
-              className="space-y-3"
-              data-testid={`calendar-filter-provider-${group.provider}`}
-            >
-              <h3 className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                {groupLabel(group.provider)}
-              </h3>
-              {group.sources.map((source) => (
-                <label
-                  key={source.id}
-                  data-testid={`calendar-filter-source-${source.id}`}
-                  className="flex items-center justify-between gap-3 text-sm text-foreground"
-                >
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate">{source.title}</span>
-                    {!source.isSelected && (
-                      <span className="text-xs text-muted-foreground">
-                        {t('filter.not-syncing')}
+                {groupSourcesByProvider(importedSources).map((group) => (
+                  <div
+                    key={group.provider}
+                    className="space-y-3"
+                    data-testid={`calendar-filter-provider-${group.provider}`}
+                  >
+                    <h3 className="text-xs font-medium text-muted-foreground">
+                      {groupLabel(group.provider)}
+                    </h3>
+                    {group.sources.map((source) => (
+                      <label
+                        key={source.id}
+                        data-testid={`calendar-filter-source-${source.id}`}
+                        className="flex items-center justify-between gap-3 text-sm text-foreground"
+                      >
+                        <span className="flex min-w-0 flex-col">
+                          <span className="truncate">{source.title}</span>
+                          {!source.isSelected && (
+                            <span className="text-xs text-muted-foreground">
+                              {t('filter.not-syncing')}
+                            </span>
+                          )}
+                        </span>
+                        <Checkbox
+                          className="shrink-0"
+                          aria-label={source.title}
+                          checked={selectedImportedSourceIds.includes(source.id)}
+                          disabled={!showImportedCalendars}
+                          onCheckedChange={() => onToggleImportedSource(source.id)}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </details>
+            <details>
+              <summary className="flex cursor-pointer items-center gap-2 py-2">
+                <Calendar2 className="size-4" />
+                {t('filter.event-types')}
+                <span className="ms-auto text-tint">
+                  {selectedVisualTypes.length === VISUAL_TYPE_ORDER.length
+                    ? t('scope.any')
+                    : selectedVisualTypes.length}
+                </span>
+                <ChevronDown className="size-3" />
+              </summary>
+              <div className="space-y-3">
+                {VISUAL_TYPE_ORDER.map((visualType) => {
+                  const meta = VISUAL_TYPE_META[visualType]
+                  const label = t(meta.labelKey)
+                  return (
+                    <label
+                      key={visualType}
+                      className="flex items-center justify-between gap-3 text-sm text-foreground"
+                    >
+                      <span className="flex items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className="size-3 rounded-full ring-1 ring-border"
+                          style={meta.swatchStyle}
+                        />
+                        {label}
                       </span>
-                    )}
-                  </span>
-                  <Checkbox
-                    className="shrink-0"
-                    aria-label={source.title}
-                    checked={selectedImportedSourceIds.includes(source.id)}
-                    disabled={!showImportedCalendars}
-                    onCheckedChange={() => onToggleImportedSource(source.id)}
-                  />
-                </label>
-              ))}
-            </div>
-          ))}
-        </div>
+                      <Checkbox
+                        aria-label={label}
+                        checked={selectedVisualTypes.includes(visualType)}
+                        onCheckedChange={() => onToggleVisualType(visualType)}
+                      />
+                    </label>
+                  )
+                })}
+              </div>
+            </details>
+          </div>
+        </CalendarFilters>
       </PopoverContent>
     </Popover>
   )
 
-  const toolbarActions =
-    view === 'timeline' ? (
-      <TimelineDisplayPopover settings={timelineSettings} onChange={onTimelineSettingsChange} />
-    ) : (
-      <>
-        {refreshButton}
-        {filterPopover}
-      </>
-    )
+  const toolbarActions = (
+    <>
+      {view !== 'timeline' && refreshButton}
+      {filterPopover}
+    </>
+  )
 
   const viewElements: Record<CalendarWorkspaceView, React.JSX.Element> = {
     day: <CalendarDayView {...chipViewProps} onMoveEvent={onMoveEvent} onQuickSave={onQuickSave} />,
@@ -385,18 +427,12 @@ export function CalendarShell({
           onToday={onToday}
           onCreateEvent={onCreateEvent}
           onSearchJump={onSearchJump}
-          leadingActions={
-            view === 'timeline' ? (
-              <TimelineZoomControl
-                zoom={timelineSettings.zoom}
-                onChange={(zoom) => onTimelineSettingsChange((current) => ({ ...current, zoom }))}
-              />
-            ) : null
-          }
+          leadingActions={<CalendarViewPicker edit={edit} />}
           extraActions={toolbarActions}
         />
       </div>
 
+      {!isLoading && !items.length && view !== 'timeline' && <CalendarNoMatches edit={edit} />}
       {/* Year owns its offset inside the scroller so months pass under the chrome */}
       <div className={cn('min-h-0 flex-1 overflow-x-clip', view !== 'year' && 'pt-12')}>
         {isLoading ? (
@@ -404,8 +440,20 @@ export function CalendarShell({
             {t('state.loading-calendar')}
           </div>
         ) : (
-          <div key={viewKey} className="h-full">
-            {viewElements[view]}
+          <div key={viewKey} className="flex h-full min-h-0 flex-col">
+            {view === 'timeline' && (
+              <div className="flex h-12 shrink-0 items-center justify-between border-y px-6">
+                <TimelineZoomControl
+                  zoom={timelineSettings.zoom}
+                  onChange={(zoom) => onTimelineSettingsChange((current) => ({ ...current, zoom }))}
+                />
+                <TimelineDisplayPopover
+                  settings={timelineSettings}
+                  onChange={onTimelineSettingsChange}
+                />
+              </div>
+            )}
+            <div className="min-h-0 flex-1">{viewElements[view]}</div>
           </div>
         )}
       </div>

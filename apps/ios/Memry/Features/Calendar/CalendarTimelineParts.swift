@@ -226,7 +226,10 @@ struct CalendarTimelineDisplayMenu: View {
                 Toggle(CalendarCopy.showSubtasks, isOn: $settings.showSubtasks)
             }
         } label: {
-            Image(systemName: "slider.horizontal.3").foregroundStyle(Tokens.Text.primary.color)
+            Label(CalendarCopy.display, systemImage: "slider.horizontal.3")
+                .font(Tokens.Typography.supporting.font)
+                .foregroundStyle(Tokens.Text.primary.color)
+                .frame(minHeight: Tokens.Size.minimumHitArea)
         }
         .accessibilityLabel(CalendarCopy.display)
         .accessibilityIdentifier("calendar.timeline.display")

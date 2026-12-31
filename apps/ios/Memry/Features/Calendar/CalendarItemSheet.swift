@@ -225,10 +225,17 @@ struct CalendarEventSheet: View {
         .padding(.bottom, Tokens.Space.small)
     }
 
+    private var currentTags: [String] {
+        store.windows.values.lazy.compactMap { items in
+            items.first { $0.sourceId == item.sourceId }?.tags
+        }.first ?? item.tags
+    }
+
     /// Calendar, project, colour and place, each only when set (Paper 14).
     private var pills: [(text: String, color: Color?)] {
         var result: [(text: String, color: Color?)] = []
         if !item.source.title.isEmpty { result.append((item.source.title, CalendarItemStyle.hue(item).rail.color)) }
+        result += currentTags.map { ("#" + $0, Tokens.Text.secondary.color) }
         if let project = projects.first {
             result.append((project.name, project.color.flatMap { Tokens.Calendar.hue(hex: $0)?.rail.color } ?? Tokens.Text.tertiary.color))
         }
@@ -245,7 +252,7 @@ struct CalendarEventSheet: View {
     }
 
     private func openEditor() {
-        if let record { editing = .edit(record) }
+        if let record { editing = .edit(record, tags: currentTags) }
     }
 
     private func load() async {

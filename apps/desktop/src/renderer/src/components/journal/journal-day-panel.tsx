@@ -1,11 +1,10 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { useCalendarRange } from '@/hooks/use-calendar-range'
 import { useToday } from '@/hooks/use-today'
-import { tasksService, onTaskChange, type TaskListItem } from '@/services/tasks-service'
-import { doesTaskEventAffectCalendar } from '@/features/tasks/use-task-queries'
+import { tasksService, type TaskListItem } from '@/services/tasks-service'
 import { useTasksContext } from '@/contexts/tasks'
 import { useTabActions } from '@/contexts/tabs'
 import type { Priority } from '@/data/task-model'
@@ -21,6 +20,7 @@ import { useT } from '@memry/i18n/renderer'
 import { DayTimeline } from '@/components/day-panel/day-timeline/day-timeline'
 import { DayTaskList } from '@/components/day-panel/day-timeline/unscheduled-task-list'
 import { DEFAULT_BLOCK_MINUTES } from '@/components/day-panel/day-timeline/timeline-layout'
+import { matchesFacets, matchesScope, type Scope } from '@/components/calendar/calendar-scope'
 import { droppedDuration } from '@/components/calendar/drop-time'
 
 const log = createLogger('JournalDayPanel')
@@ -55,23 +55,27 @@ async function taskWrite(
 }
 
 interface JournalDayPanelProps {
+  scope?: Scope
   date: string
   className?: string
   onHoverColor?: (color: string | null) => void
 }
 
-export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPanelProps) {
+export function JournalDayPanel({ date, className, onHoverColor, scope }: JournalDayPanelProps) {
   const { t, i18n } = useT('journal')
   const { t: tErrors } = useT('errors')
   const { isEnabled } = useFeatureFlags()
   const [isCollapsed, setIsCollapsed] = useState(false)
   const { projects, tasks: workspaceTasks } = useTasksContext()
   const { openTab } = useTabActions()
-  const queryClient = useQueryClient()
   const { settings } = useGeneralSettings()
   const clockFormat = settings.clockFormat
   const scheduleRange = useMemo(() => localDayRange(date), [date])
-  const scheduleQuery = useCalendarRange(scheduleRange)
+  const { items } = useCalendarRange(scheduleRange)
+  const schedule = useMemo(
+    () => (scope ? items.filter((item) => matchesScope(item, scope)) : items),
+    [items, scope]
+  )
 
   const projectMap = useMemo(() => {
     const map = new Map<string, Project>()
@@ -86,7 +90,7 @@ export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPan
   useEffect(() => {
     onHoverColor?.(null)
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- hover colour resets whenever the schedule items change
-  }, [scheduleQuery.items, onHoverColor])
+  }, [schedule, onHoverColor])
 
   const { data: tasks = [] } = useQuery({
     queryKey: ['journal-day-panel', 'tasks', date],
@@ -121,17 +125,6 @@ export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPan
     },
     enabled: isToday && isEnabled('tasks')
   })
-
-  useEffect(() => {
-    const refresh = (change?: Parameters<Parameters<typeof onTaskChange>[1]>[0], id?: string) => {
-      if (!doesTaskEventAffectCalendar(queryClient, change, id)) return
-      void queryClient.invalidateQueries({ queryKey: ['journal-day-panel', 'tasks', date] })
-      if (isToday) {
-        void queryClient.invalidateQueries({ queryKey: ['journal-day-panel', 'overdue-count'] })
-      }
-    }
-    return onTaskChange(['created', 'updated', 'deleted', 'completed'], refresh)
-  }, [date, isToday, queryClient])
 
   const handleToggleComplete = useCallback(
     (id: string, isCompleted: boolean) =>
@@ -245,10 +238,12 @@ export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPan
   )
 
   const showTimeline = isEnabled('calendar')
-  const showTasks = isEnabled('tasks')
-  const listedTasks = showTimeline
-    ? tasks.filter((task) => !task.dueTime && !task.completedAt)
-    : tasks
+  const showTasks = isEnabled('tasks') && (!scope || (scope.native && scope.types.includes('task')))
+  const listedTasks = tasks.filter(
+    (task) =>
+      (!showTimeline || (!task.dueTime && !task.completedAt)) &&
+      (!scope || matchesFacets(scope, [task.projectId], task.tags))
+  )
   const statusesFor = useCallback(
     (projectId: string) => projectMap.get(projectId)?.statuses ?? [],
     [projectMap]
@@ -291,7 +286,7 @@ export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPan
           {showTimeline && (
             <DayTimeline
               date={date}
-              items={scheduleQuery.items}
+              items={schedule}
               includeTasks={showTasks}
               clockFormat={clockFormat}
               onCompleteTask={handleCompleteTimelineTask}
@@ -310,6 +305,7 @@ export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPan
               statusesFor={statusesFor}
               schedulable={showTimeline}
               headerAccessory={
+                !scope &&
                 overdueCount > 0 &&
                 isToday && (
                   <button

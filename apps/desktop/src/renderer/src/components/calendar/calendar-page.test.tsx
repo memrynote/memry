@@ -3,6 +3,7 @@ import { DndContext } from '@dnd-kit/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithProviders, userEvent } from '@tests/utils/render'
+import { VaultScopeProvider } from '@/contexts/vault-scope'
 import { CalendarPage } from '@/pages/calendar'
 import type {
   CalendarProjectionItem,
@@ -155,6 +156,8 @@ const SAMPLE_ITEMS: CalendarProjectionItem[] = [
     sourceType: 'event',
     sourceId: 'event-1',
     title: 'Planning block',
+    tags: ['Team'],
+    projectIds: ['launch'],
     descriptionPreview: 'Write the launch brief',
     startAt: isoAtLocalTime(9),
     endAt: isoAtLocalTime(10),
@@ -449,7 +452,7 @@ describe('CalendarPage', () => {
     expect(screen.getByTestId('calendar-view')).toHaveAttribute('data-view', 'timeline')
   })
 
-  it('restores the timeline view without calendar filters', async () => {
+  it('restores the timeline view with calendar filters beside Display', async () => {
     localStorage.setItem('calendar-view', 'timeline')
 
     renderWithProviders(<CalendarPageInDndContext />)
@@ -457,7 +460,7 @@ describe('CalendarPage', () => {
     await waitFor(() =>
       expect(screen.getByTestId('calendar-view')).toHaveAttribute('data-view', 'timeline')
     )
-    expect(screen.queryByRole('button', { name: 'Filter calendars' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Filter calendars' })).toBeInTheDocument()
   })
 
   // Each "today" is a day the neighbouring month lacks. A step that lets the day
@@ -534,6 +537,33 @@ describe('CalendarPage', () => {
     await user.click(screen.getByRole('button', { name: /today/i }))
 
     expect(mockUseCalendarRange).toHaveBeenCalled()
+  })
+
+  it('keeps a tag view across layouts, hides unrelated imports, and restores its saved filters', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <VaultScopeProvider vaultPath="test-calendar">
+        <CalendarPageInDndContext />
+      </VaultScopeProvider>
+    )
+    await screen.findByText('Customer call')
+    await user.click(screen.getByLabelText('Filter calendars'))
+    await user.click(screen.getByRole('button', { name: /^Tags/ }))
+    await user.click(await screen.findByLabelText('#Team'))
+    await user.click(screen.getByText('Save as new view'))
+    await user.type(screen.getByLabelText('View name'), 'Launch team')
+    await user.click(screen.getByText('Save view'))
+    await user.click(screen.getByRole('button', { name: 'Day' }))
+    expect(screen.queryByText('Customer call')).not.toBeInTheDocument()
+    expect(screen.getByText('Planning block')).toBeInTheDocument()
+    await user.click(screen.getByLabelText('Filter calendars'))
+    await user.click(screen.getByText('Reset'))
+    await user.click(screen.getByText('Apply filters'))
+    await user.click(screen.getByRole('button', { name: 'Month' }))
+    expect(screen.getByText('Customer call')).toBeInTheDocument()
+    await user.click(screen.getByLabelText('Calendar views'))
+    await user.click(screen.getByText('Launch team'))
+    expect(screen.queryByText('Customer call')).not.toBeInTheDocument()
   })
 
   it('filters imported Google calendars separately from memrynote items', async () => {
