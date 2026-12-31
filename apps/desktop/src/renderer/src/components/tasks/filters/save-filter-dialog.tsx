@@ -172,7 +172,7 @@ export const SaveFilterDialog = ({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-4">
+        <div className="space-y-4">
           {/* Filter name input */}
           <div className="space-y-2">
             <Label htmlFor="filter-name">

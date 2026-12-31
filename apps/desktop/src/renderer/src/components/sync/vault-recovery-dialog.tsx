@@ -91,7 +91,7 @@ export function VaultRecoveryDialog({
                 }
               </AlertDialogDescription>
             </AlertDialogHeader>
-            <AlertDialogFooter className="gap-2 sm:gap-0">
+            <AlertDialogFooter>
               <Button variant="outline" onClick={onDismiss}>
                 {'Later'}
               </Button>

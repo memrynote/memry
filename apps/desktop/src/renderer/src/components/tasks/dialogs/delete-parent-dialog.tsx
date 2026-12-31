@@ -76,7 +76,7 @@ export const DeleteParentDialog = ({
         </AlertDialogHeader>
         <AlertDialogFooter className="sm:justify-between">
           <AlertDialogCancel>{t('subtaskTree.deleteParent.cancel')}</AlertDialogCancel>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button
               variant="outline"
               className="text-destructive hover:text-destructive"

@@ -1,7 +1,14 @@
 import { useCallback, useState } from 'react'
 import type { AppUpdateState } from '@memry/contracts/ipc-updater'
 import { useT } from '@memry/i18n/renderer'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Download } from '@/lib/icons'
 import { useAppUpdater } from '@/hooks/use-app-updater'
@@ -84,15 +91,17 @@ export function UpdateInstallFailedDialog(): React.JSX.Element | null {
         if (!open) dismissInstallFailed()
       }}
     >
-      <DialogContent className="max-w-lg">
-        <DialogTitle className="text-base">
-          {failedVersion
-            ? t('update.installFailed.title', { version: failedVersion })
-            : t('update.installFailed.titleUnknownVersion')}
-        </DialogTitle>
-        <DialogDescription>
-          {t('update.installFailed.body', { current: state.currentVersion })}
-        </DialogDescription>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="text-base">
+            {failedVersion
+              ? t('update.installFailed.title', { version: failedVersion })
+              : t('update.installFailed.titleUnknownVersion')}
+          </DialogTitle>
+          <DialogDescription>
+            {t('update.installFailed.body', { current: state.currentVersion })}
+          </DialogDescription>
+        </DialogHeader>
 
         {state.error && (
           <div>
@@ -105,7 +114,7 @@ export function UpdateInstallFailedDialog(): React.JSX.Element | null {
           </div>
         )}
 
-        <div className="flex items-center gap-2 pt-1">
+        <DialogFooter>
           <Button
             size="sm"
             onClick={handleDownload}
@@ -129,7 +138,7 @@ export function UpdateInstallFailedDialog(): React.JSX.Element | null {
           <Button variant="ghost" size="sm" onClick={handleCopyDetails} disabled={!state.error}>
             {t('update.installFailed.copyDetails')}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

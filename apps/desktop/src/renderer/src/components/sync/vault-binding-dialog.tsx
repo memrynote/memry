@@ -56,7 +56,7 @@ export function VaultBindingDialog({
               : t('vault.binding.dialog.description')}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter className="flex-col gap-2 sm:flex-col sm:gap-2">
+        <AlertDialogFooter className="flex-col">
           <Button disabled={pending !== null} onClick={() => void choose('sync')}>
             {t('vault.binding.dialog.addAsNew')}
           </Button>
