@@ -55,6 +55,7 @@ fun UnlockRouteScreen(
     val resolvedRoute = if (link == null) UnlockRoute.PHRASE else route
 
     BackHandler(enabled = route != null && link != null) {
+        if (route == UnlockRoute.LINK) link?.requestStop()
         route = null
     }
 

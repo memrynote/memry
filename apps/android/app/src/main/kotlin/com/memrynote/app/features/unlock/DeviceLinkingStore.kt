@@ -328,14 +328,8 @@ class DeviceLinkingStore(
 
     @Suppress("TooGenericExceptionCaught")
     suspend fun stop() {
-        pollJob?.cancel()
-        pollJob = null
-        scanJob?.cancel()
-        scanJob = null
-        submitJob?.cancel()
-        submitJob = null
-        submissionGeneration += 1
-        capture.cancel()
+        // Let executeScan discard a late answer from the non-cancellable core call.
+        stopJobs(cancelSubmission = _phase.value != LinkPhase.SUBMITTING)
         try {
             executor.run { link.cancel() }
         } catch (cancelled: CancellationException) {
@@ -359,21 +353,27 @@ class DeviceLinkingStore(
         closed.set(true)
         val shouldCancelSession =
             _phase.value == LinkPhase.CONFIRMING || _phase.value == LinkPhase.SUBMITTING
-        pollJob?.cancel()
-        pollJob = null
-        scanJob?.cancel()
-        scanJob = null
-        submitJob?.cancel()
-        submitJob = null
+        stopJobs(cancelSubmission = true)
         beginJob?.cancel()
         beginJob = null
-        submissionGeneration += 1
-        capture.cancel()
         if (shouldCancelSession) {
             executor.enqueue {
                 runCatching { link.cancel() }
             }
         }
+    }
+
+    private fun stopJobs(cancelSubmission: Boolean) {
+        submissionGeneration += 1
+        pollJob?.cancel()
+        pollJob = null
+        if (cancelSubmission) {
+            scanJob?.cancel()
+            submitJob?.cancel()
+        }
+        scanJob = null
+        submitJob = null
+        capture.cancel()
     }
 
     private fun setPhase(next: LinkPhase) {

@@ -16,9 +16,11 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.memrynote.app.core.AndroidErrorStrings
 import com.memrynote.app.core.CoreExecutor
@@ -32,6 +34,7 @@ import com.memrynote.core.CapturePermission
 import com.memrynote.core.DeviceLinkInterface
 import com.memrynote.core.LinkingPoll
 import com.memrynote.core.LinkingScan
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -65,13 +68,31 @@ class UnlockScreensUiTest {
     }
 
     private class DummyLink : DeviceLinkInterface {
-        override suspend fun scan(qrPayload: String): LinkingScan = LinkingScan("s", "246801", 4_102_444_800L)
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val settled = CompletableDeferred<Unit>()
 
-        override suspend fun pollOnce(): LinkingPoll = LinkingPoll.AwaitingApproval
+        @Volatile private var pending = false
 
-        override fun cancel() = Unit
+        override suspend fun scan(qrPayload: String): LinkingScan {
+            started.complete(Unit)
+            release.await()
+            pending = true
+            return LinkingScan("s", "246801", 4_102_444_800L)
+        }
 
-        override fun isPending(): Boolean = false
+        override suspend fun pollOnce(): LinkingPoll {
+            settled.complete(Unit)
+            return LinkingPoll.AwaitingApproval
+        }
+
+        override fun cancel() {
+            if (!pending) return
+            pending = false
+            settled.complete(Unit)
+        }
+
+        override fun isPending(): Boolean = pending
     }
 
     private class MemoryConfirmationStorage : KeyConfirmationStorage {
@@ -82,9 +103,7 @@ class UnlockScreensUiTest {
 
     @Test
     fun chooserRoutesToScanAndPhraseWithBackAndNotNowAndSkipsChooserWithoutLink() {
-        val context = compose.activity
-        val strings = AndroidErrorStrings(context)
-        val mapping = ErrorMapping(strings)
+        val mapping = ErrorMapping(AndroidErrorStrings(compose.activity))
         val executor = CoreExecutor(threadName = "ui-test-chooser")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val confirmation = AccountKeyConfirmationStore(MemoryConfirmationStorage())
@@ -97,9 +116,10 @@ class UnlockScreensUiTest {
                 mapping = mapping,
                 scope = scope
             )
+        val link = DummyLink()
         val linkStore =
             DeviceLinkingStore(
-                link = DummyLink(),
+                link = link,
                 capture = DummyScanner(),
                 secureStore = MemorySecureStore(),
                 keyConfirmation = confirmation,
@@ -112,11 +132,7 @@ class UnlockScreensUiTest {
         try {
             compose.setContent {
                 MemryTheme {
-                    UnlockRouteScreen(
-                        phrase = phraseStore,
-                        link = linkStore,
-                        onDismiss = { dismissed += 1 }
-                    )
+                    UnlockRouteScreen(phrase = phraseStore, link = linkStore, onDismiss = { dismissed += 1 })
                 }
             }
 
@@ -124,15 +140,14 @@ class UnlockScreensUiTest {
             compose.onNodeWithTag("unlock.chooser.scan").assertIsDisplayed().performClick()
             compose.waitForIdle()
             compose.onNodeWithTag("unlock.link").assertIsDisplayed()
-
-            compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-            compose.waitForIdle()
-            compose.onNodeWithTag("unlock.chooser").assertIsDisplayed()
+            leaveDuringSubmission(link, linkStore)
 
             compose.onNodeWithTag("unlock.chooser.phrase").performScrollTo().performClick()
             compose.waitForIdle()
             compose.onNodeWithTag("unlock.phrase").assertIsDisplayed()
-            compose.onNodeWithTag("unlock.phrase.backToLink").performScrollTo().performClick()
+            Espresso.closeSoftKeyboard()
+            compose.onNodeWithTag("unlock.phrase.backToLink")
+                .performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
             compose.waitForIdle()
             compose.onNodeWithTag("unlock.chooser").assertIsDisplayed()
 
@@ -141,6 +156,20 @@ class UnlockScreensUiTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    private fun leaveDuringSubmission(link: DummyLink, linkStore: DeviceLinkingStore) {
+        compose.onNodeWithTag("unlock.link.codeField").performScrollTo().performTextInput("payload")
+        compose.onNodeWithTag("unlock.link.continue").assertIsEnabled()
+        compose.onNodeWithTag("unlock.link.codeField").performImeAction()
+        compose.waitUntil { link.started.isCompleted }
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("unlock.chooser").assertIsDisplayed()
+        link.release.complete(Unit)
+        compose.waitUntil { link.settled.isCompleted }
+        assertEquals(LinkPhase.IDLE, linkStore.phase.value)
+        assertEquals(false, link.isPending())
     }
 
     @Test
