@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { finishReset } from '../__tests__/finish-reset'
+import { createMemoryR2, createSqliteD1 } from '../__tests__/d1-sqlite'
+import { reserveStorage } from './quota'
 import { deleteVaultData, vaultExistsForUser } from './vault-deletion'
 
 interface FakeStmt {
@@ -190,6 +193,38 @@ describe('deleteVaultData with open upload sessions', () => {
     const decrement = await decrementFor([{ total_size: 900, uploaded_chunks: '{"i":0}' }])
     expect(decrement).toBe(-(BASE + 900))
   })
+})
+
+it('does not refund a deleted vault against storage charged after reset (#8722)', async () => {
+  const { db, raw, close } = createSqliteD1()
+  const storage = createMemoryR2()
+  try {
+    raw.exec(`
+      INSERT INTO users (id, email, email_verified, auth_method, storage_used, created_at, updated_at)
+        VALUES ('u', 'test@example.com', 1, 'otp', 100, 1, 1);
+      INSERT INTO sync_entitlements (user_id, plan, status, storage_limit, updated_at)
+        VALUES ('u', 'plus', 'active', 1000, 1);
+      INSERT INTO sync_vaults (id, user_id, vault_id, created_at, updated_at) VALUES ('v', 'u', 'old', 1, 1);
+      INSERT INTO blob_chunks (id, hash, user_id, vault_id, r2_key, size_bytes, created_at)
+        VALUES ('c', 'hash', 'u', 'old', 'u/vaults/old/c', 100, 1)
+    `)
+    await storage.put('u/vaults/old/c', new ArrayBuffer(100))
+    const remove = storage.delete.bind(storage)
+    vi.spyOn(storage, 'delete').mockImplementationOnce(async (keys) => {
+      await finishReset(db, storage, 'u')
+      raw.exec(
+        `INSERT INTO sync_vaults (id, user_id, vault_id, created_at, updated_at) VALUES ('v2', 'u', 'new', 2, 2)`
+      )
+      await reserveStorage(db, 'u', 'new', 100)
+      await remove(keys)
+    })
+
+    await deleteVaultData(db, storage, 'u', 'old')
+    expect(raw.prepare('SELECT storage_used FROM users').get()).toEqual({ storage_used: 100 })
+    expect(await vaultExistsForUser(db, 'u', 'new')).toBe(true)
+  } finally {
+    close()
+  }
 })
 
 describe('deleteVaultData ordering', () => {

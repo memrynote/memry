@@ -1,7 +1,9 @@
 import { Hono } from 'hono'
 import { exportPKCS8, exportSPKI, generateKeyPair } from 'jose'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createSqliteD1, type SqliteD1 } from '../__tests__/d1-sqlite'
+import { finishReset } from '../__tests__/finish-reset'
+import { openBootstrapSession } from '../services/bootstrap-session'
+import { createMemoryR2, createSqliteD1, type SqliteD1 } from '../__tests__/d1-sqlite'
 import { errorHandler } from '../lib/errors'
 import { issueTokens, signSetupToken } from '../services/auth'
 import { sendEmail } from '../services/email'
@@ -129,6 +131,60 @@ describe('recovery without the old vault key', () => {
       'pendingResetId'
     )
     expect(await (await call('status', setup)).json()).toEqual({ state: 'none' })
+  })
+
+  async function startOver() {
+    await finishReset(harness.db, createMemoryR2(), 'one')
+    harness.raw.exec(`
+      UPDATE users SET kdf_salt = 'new', key_confirmed_at = 2 WHERE id = 'one';
+      INSERT INTO devices (id, user_id, name, platform, app_version, auth_public_key, created_at, updated_at)
+        VALUES ('fresh', 'one', 'Phone', 'ios', '1', 'new', 2, 2);
+      INSERT INTO sync_entitlements (user_id, plan, status, updated_at) VALUES ('one', 'believer', 'active', 1)
+    `)
+  }
+
+  it('does not grant a new vault to an old device waiting to submit its creation (#8722)', async () => {
+    const read = Request.prototype.text
+    const spy = vi.spyOn(Request.prototype, 'text').mockImplementationOnce(async function (
+      this: Request
+    ) {
+      await startOver()
+      return read.call(this)
+    })
+    const response = await call('new-vault', device, { creationId: crypto.randomUUID() })
+    spy.mockRestore()
+    expect(response.status).toBe(409)
+    expect(harness.raw.prepare('SELECT vault_id FROM sync_vaults').all()).toEqual([])
+  })
+
+  function resetBeforeBatch() {
+    const batch = harness.db.batch.bind(harness.db)
+    harness.db.batch = async <T>(statements: D1PreparedStatement[]) => {
+      harness.db.batch = batch
+      await startOver()
+      return batch<T>(statements)
+    }
+  }
+
+  it('does not grant an old bootstrap session a fresh slot (#8722)', async () => {
+    resetBeforeBatch()
+    await expect(
+      openBootstrapSession(harness.db, 'test-only', {
+        userId: 'one',
+        deviceId: 'd',
+        vaultId: 'old-vault'
+      })
+    ).rejects.toMatchObject({ statusCode: 401 })
+    expect(harness.raw.prepare('SELECT jti FROM bootstrap_sessions').all()).toEqual([])
+  })
+
+  it('does not revoke fresh devices on a delayed logout-all (#8722)', async () => {
+    resetBeforeBatch()
+    const response = await call('/auth/logout-all', device, {})
+    expect(response.status).toBe(200)
+    expect(harness.raw.prepare('SELECT id, revoked_at FROM devices').all()).toEqual([
+      { id: 'fresh', revoked_at: null }
+    ])
   })
 
   it('refuses a registration that read its plan before the reset committed', async () => {

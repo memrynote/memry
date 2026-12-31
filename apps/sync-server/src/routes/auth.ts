@@ -30,6 +30,7 @@ import {
   signSetupToken,
   verifyRenewableSetupToken
 } from '../services/auth'
+import { revokeAllDevices } from '../services/active-device'
 import { isActiveDeviceKey, listDeviceSigningKeys } from '../services/device'
 import { sendEmail } from '../services/email'
 import {
@@ -674,13 +675,10 @@ auth.post('/setup', authMiddleware, async (c) => {
   }
 
   const userId = c.get('userId')!
-  const { kdfSalt, keyVerifier, confirmed } = parsed.data
-
   const updated = await setupUserEncryptionKey(c.env.DB, {
+    ...parsed.data,
     userId,
-    kdfSalt,
-    keyVerifier,
-    confirmed
+    deviceId: c.get('deviceId')!
   })
 
   if (!updated) {
@@ -967,16 +965,7 @@ auth.post('/email/change/verify', authMiddleware, async (c) => {
 
 // POST /logout-all — revoke all devices and refresh tokens for the authenticated user
 auth.post('/logout-all', authMiddleware, async (c) => {
-  const userId = c.get('userId')!
-  const now = Math.floor(Date.now() / 1000)
-  await c.env.DB.batch([
-    c.env.DB.prepare(
-      'UPDATE devices SET revoked_at = ?, updated_at = ? WHERE user_id = ? AND revoked_at IS NULL'
-    ).bind(now, now, userId),
-    c.env.DB.prepare(
-      'UPDATE refresh_tokens SET revoked = 1 WHERE user_id = ? AND revoked = 0'
-    ).bind(userId)
-  ])
+  await revokeAllDevices(c.env.DB, c.get('userId')!, c.get('deviceId')!)
   return c.json({ success: true })
 })
 

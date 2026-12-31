@@ -1,5 +1,7 @@
 import { AppError, ErrorCodes } from '../lib/errors'
 
+import { ACTIVE_DEVICE_USER_SQL } from './active-device'
+
 const MIB = 1024 * 1024
 const GIB = 1024 * 1024 * 1024
 
@@ -249,6 +251,7 @@ export async function ensureSyncVaultAllowed(
 export async function createFreshVault(
   db: D1Database,
   userId: string,
+  deviceId: string,
   creationId?: string
 ): Promise<string> {
   const entitlement = await assertPaidSyncAccess(db, userId)
@@ -266,18 +269,28 @@ export async function createFreshVault(
     db
       .prepare(
         `INSERT INTO sync_vaults (id, user_id, vault_id, created_at, updated_at)
-       SELECT ?, id, ?, ?, ? FROM users WHERE id = ? AND sync_reset_at = ?
+       SELECT ?, id, ?, ?, ? FROM users WHERE id = ? AND sync_reset_at = ? AND id = ${ACTIVE_DEVICE_USER_SQL}
        AND kdf_salt IS NOT NULL AND key_confirmed_at IS NOT NULL
        AND (? IS NULL OR (SELECT COUNT(*) FROM sync_vaults WHERE user_id = users.id) < ?)
        AND NOT EXISTS (SELECT 1 FROM encrypted_data_resets WHERE user_id = users.id AND completed_at IS NULL)
        ON CONFLICT(id) DO NOTHING`
       )
-      .bind(id, crypto.randomUUID(), now, now, userId, entitlement.sync_reset_at, limit, limit),
+      .bind(
+        id,
+        crypto.randomUUID(),
+        now,
+        now,
+        userId,
+        entitlement.sync_reset_at,
+        deviceId,
+        limit,
+        limit
+      ),
     db
       .prepare(
-        'SELECT vault_id FROM sync_vaults WHERE user_id = ? AND (? IS NULL OR id = ?) ORDER BY created_at, rowid LIMIT 1'
+        `SELECT vault_id FROM sync_vaults WHERE user_id = ? AND user_id = ${ACTIVE_DEVICE_USER_SQL} AND (? IS NULL OR id = ?) ORDER BY created_at, rowid LIMIT 1`
       )
-      .bind(userId, creationId ?? null, id)
+      .bind(userId, deviceId, creationId ?? null, id)
   ])
   const vault = selected.results[0]
   if (!vault && creationId && limit !== null) {

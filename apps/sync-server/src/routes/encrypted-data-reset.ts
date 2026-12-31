@@ -49,14 +49,16 @@ encryptedDataReset.post('/request', requestLimit, async (c) => {
 })
 
 encryptedDataReset.post('/new-vault', requestLimit, async (c) => {
-  if (!c.get('deviceId'))
-    throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Register a device first', 401)
+  const deviceId = c.get('deviceId')
+  if (!deviceId) throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Register a device first', 401)
   const userId = c.get('userId')!
   const body = c.req.raw.body ? await c.req.json().catch(() => null) : {}
   const parsed = z.object({ creationId: z.uuid().optional() }).safeParse(body)
   if (!parsed.success)
     throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Invalid vault creation request', 400)
-  return c.json({ vaultUuid: await createFreshVault(c.env.DB, userId, parsed.data.creationId) })
+  return c.json({
+    vaultUuid: await createFreshVault(c.env.DB, userId, deviceId, parsed.data.creationId)
+  })
 })
 
 const confirmation = z.object({

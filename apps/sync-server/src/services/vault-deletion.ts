@@ -144,13 +144,14 @@ export async function deleteVaultData(
     scoped('DELETE FROM pack_bootstrap_enqueues WHERE user_id = ? AND vault_id = ?'),
     scoped('DELETE FROM pack_backfill_dirty WHERE user_id = ? AND vault_id = ?'),
     scoped('UPDATE devices SET vault_id = NULL WHERE user_id = ? AND vault_id = ?'),
-    scoped('DELETE FROM sync_vaults WHERE user_id = ? AND vault_id = ?'),
-    // Inlined rather than calling adjustStorageUsed(): that helper runs its own
-    // statement, which would land outside this batch's atomicity.
+    // Refund only the batch that still owns the vault. A reset or another
+    // deletion may have removed it while the R2 purge was in flight.
     db
       .prepare(
-        'UPDATE users SET storage_used = MAX(0, storage_used + ?), updated_at = ? WHERE id = ?'
+        `UPDATE users SET storage_used = MAX(0, storage_used + ?), updated_at = ?
+         WHERE id = ? AND EXISTS (SELECT 1 FROM sync_vaults WHERE user_id = users.id AND vault_id = ?)`
       )
-      .bind(-bytes, now, userId)
+      .bind(-bytes, now, userId, vaultId),
+    scoped('DELETE FROM sync_vaults WHERE user_id = ? AND vault_id = ?')
   ])
 }

@@ -1,4 +1,5 @@
 import type { EncryptionKeyState } from '@memry/contracts/auth-api'
+import { ACTIVE_DEVICE_USER_SQL } from './active-device'
 import type { User } from './user'
 
 /**
@@ -61,7 +62,7 @@ const HAS_ANY_SYNCED_CLOUD_DATA_SQL = `SELECT 1 AS found WHERE ${SYNCED_CLOUD_DA
 
 const CONFIRMED_SETUP_SQL = `UPDATE users
 SET kdf_salt = ?, key_verifier = ?, key_confirmed_at = ?, updated_at = ?
-WHERE id = ?
+WHERE id = ? AND id = ${ACTIVE_DEVICE_USER_SQL}
   AND (
     kdf_salt IS NULL
     OR (
@@ -72,8 +73,7 @@ WHERE id = ?
     )
   )`
 
-const LEGACY_SETUP_SQL =
-  'UPDATE users SET kdf_salt = ?, key_verifier = ?, updated_at = ? WHERE id = ? AND kdf_salt IS NULL'
+const LEGACY_SETUP_SQL = `UPDATE users SET kdf_salt = ?, key_verifier = ?, updated_at = ? WHERE id = ? AND id = ${ACTIVE_DEVICE_USER_SQL} AND kdf_salt IS NULL`
 
 export async function hasAnySyncedCloudData(db: D1Database, userId: string): Promise<boolean> {
   const row = await db
@@ -94,6 +94,7 @@ export async function resolveEncryptionKeyState(
 
 export interface SetupEncryptionKeyParams {
   userId: string
+  deviceId: string
   kdfSalt: string
   keyVerifier: string
   confirmed?: boolean
@@ -115,12 +116,13 @@ export async function setupUserEncryptionKey(
             now,
             now,
             params.userId,
+            params.deviceId,
             ...SYNCED_CLOUD_DATA_TABLES.map(() => params.userId)
           )
           .run()
       : await db
           .prepare(LEGACY_SETUP_SQL)
-          .bind(params.kdfSalt, params.keyVerifier, now, params.userId)
+          .bind(params.kdfSalt, params.keyVerifier, now, params.userId, params.deviceId)
           .run()
 
   return (result.meta.changes ?? 0) > 0
