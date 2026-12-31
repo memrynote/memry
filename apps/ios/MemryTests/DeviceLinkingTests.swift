@@ -37,14 +37,17 @@ private final class ScriptedDeviceLink: DeviceLinkProtocol, @unchecked Sendable 
     let scans = Mutex<[Scanned]>([])
     let cancels = Mutex<Int>(0)
     private let scanAnswer: @Sendable () throws -> LinkingScan
+    private let store: MemoryStore?
     private let pollAnswers: Mutex<[Result<LinkingPoll, LinkingError>]>
 
     init(
         scan: @escaping @Sendable () throws -> LinkingScan = {
             LinkingScan(sessionId: "session", sasCode: "246801", expiresAt: 4_102_444_800)
         },
+        store: MemoryStore? = nil,
         polls: [Result<LinkingPoll, LinkingError>] = [.success(.awaitingApproval)]
     ) {
+        self.store = store
         scanAnswer = scan
         pollAnswers = Mutex(polls)
     }
@@ -58,7 +61,11 @@ private final class ScriptedDeviceLink: DeviceLinkProtocol, @unchecked Sendable 
         let next = pollAnswers.withLock { answers -> Result<LinkingPoll, LinkingError> in
             answers.count > 1 ? answers.removeFirst() : (answers.first ?? .success(.awaitingApproval))
         }
-        return try next.get()
+        let result = try next.get()
+        if case .linked = result {
+            try store?.set(key: .masterKey, value: Data(repeating: 7, count: 32))
+        }
+        return result
     }
 
     func cancel() { cancels.withLock { $0 += 1 } }
@@ -261,11 +268,12 @@ struct DeviceLinkingTests {
     @MainActor
     func anApprovalEndsTheFlow() async throws {
         let vault = VaultSummary(id: "v1", name: "Work")
-        let link = ScriptedDeviceLink(polls: [.success(.linked(vaults: [vault]))])
+        let store = MemoryStore()
+        let link = ScriptedDeviceLink(store: store, polls: [.success(.linked(vaults: [vault]))])
         let confirmation = AccountKeyConfirmationStore(
             defaults: try #require(UserDefaults(suiteName: "link-confirm-\(UUID().uuidString)"))
         )
-        let model = makeModel(link: link, keyConfirmation: confirmation)
+        let model = makeModel(link: link, store: store, keyConfirmation: confirmation)
         model.typedPayload = "payload"
         await model.submitTypedPayload()
 

@@ -14,6 +14,9 @@
 #[allow(unused_imports)]
 use crate::http_fakes;
 
+#[path = "device_link/reset.rs"]
+mod reset;
+
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -112,8 +115,11 @@ fn link_named(
 }
 
 /// A link built beside a signed-in session, as the phone builds it (#6319).
-fn link_signed_in(transport: Arc<FakeTransport>) -> Arc<DeviceLink> {
-    let store = FakeSecureStore::new();
+fn link_signed_in(transport: Arc<FakeTransport>, store: Arc<FakeSecureStore>) -> Arc<DeviceLink> {
+    let refresh = http_fakes::jwt(serde_json::json!({
+        "sub": "user-1", "exp": 4_102_444_800u64, "type": "refresh"
+    }));
+    store.put_text(SecureStoreKey::RefreshToken, &refresh);
     store.put_text(SecureStoreKey::AccessToken, "access-1");
     let session = AuthSession::new(
         transport.clone(),
@@ -131,6 +137,7 @@ fn link_signed_in(transport: Arc<FakeTransport>) -> Arc<DeviceLink> {
         None,
     )
     .expect("a session");
+    session.restore().expect("restore the signed-in phone");
     Arc::new(
         DeviceLink::new(
             transport,
@@ -317,7 +324,7 @@ async fn scan_carries_the_session_token_and_complete_does_not() {
         response(200, r#"{"success":true}"#),
         not_yet_approved(),
     ]);
-    let link = link_signed_in(transport.clone());
+    let link = link_signed_in(transport.clone(), FakeSecureStore::new());
 
     link.scan(desktop.qr()).await.expect("scan");
     link.poll_once().await.expect("poll");
@@ -447,7 +454,7 @@ async fn an_account_mismatch_leaves_no_session_pending() {
         "LINKING_ACCOUNT_MISMATCH",
         "different account",
     )]);
-    let link = link_signed_in(transport);
+    let link = link_signed_in(transport, FakeSecureStore::new());
 
     let refused = link.scan(Desktop::new().qr()).await;
 

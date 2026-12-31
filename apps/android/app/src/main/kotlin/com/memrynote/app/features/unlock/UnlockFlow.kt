@@ -280,7 +280,6 @@ class UnlockFlow internal constructor(
                 DeviceLinkingStore(
                     link = link,
                     capture = scanner,
-                    account = CoreAccountKeyMaterial(deps.session, deps.executor),
                     secureStore = deps.secureStore,
                     keyConfirmation = deps.keyConfirmation,
                     executor = deps.executor,

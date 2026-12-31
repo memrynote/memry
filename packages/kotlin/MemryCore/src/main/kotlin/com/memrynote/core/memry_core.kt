@@ -4189,7 +4189,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_memry_core_checksum_method_devicelink_is_pending() and 0xFFFF) != 24754) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_memry_core_checksum_method_devicelink_poll_once() and 0xFFFF) != 25938) {
+    if ((lib.uniffi_memry_core_checksum_method_devicelink_poll_once() and 0xFFFF) != 14239) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_devicelink_scan() and 0xFFFF) != 64888) {
@@ -9048,19 +9048,9 @@ public object FfiConverterTypeDeviceApprover: FfiConverter<DeviceApprover, Long>
 /**
  * The new device's side of chapter 03.
  *
- * **Which methods suspend is contract** (spec-defect 90). `new`, `cancel` and
- * `is_pending` **block** and do no I/O at all; `scan` and `poll_once` are
- * **`async`** and each makes **exactly one** HTTP request. Nothing here loops,
- * and nothing here sleeps.
- *
- * That shape is the direct answer to spec-defect 108: an async core call
- * cannot be cancelled from Swift, because `rust_future_cancel` does not appear
- * in the bindings. A linking flow has a human in the middle and a 300 s
- * window, so a poll loop *inside* one async call would be unabandonable — the
- * user who walks away could not stop it, and the shell could not either. The
- * loop therefore belongs to the shell's timer, where a cancelled `Task` is an
- * ordinary thing, and each core call is one round trip the shell can simply
- * stop repeating.
+ * The shell owns the poll timer. Each poll makes one completion request.
+ * On approval, a signed-in phone checks the account key and cancels any
+ * pending reset before storing the key.
  */
 public interface DeviceLinkInterface {
 
@@ -9078,8 +9068,7 @@ public interface DeviceLinkInterface {
     fun `isPending`(): kotlin.Boolean
 
     /**
-     * **One** `POST /auth/linking/complete`. The shell repeats it; this makes
-     * no second request and never sleeps.
+     * Poll once. Only an approved link needs the account checks.
      *
      * Three things happen before a request is sent, in this order: there must
      * be a pending session, §3.4's window must still be open against the
@@ -9116,19 +9105,9 @@ public interface DeviceLinkInterface {
 /**
  * The new device's side of chapter 03.
  *
- * **Which methods suspend is contract** (spec-defect 90). `new`, `cancel` and
- * `is_pending` **block** and do no I/O at all; `scan` and `poll_once` are
- * **`async`** and each makes **exactly one** HTTP request. Nothing here loops,
- * and nothing here sleeps.
- *
- * That shape is the direct answer to spec-defect 108: an async core call
- * cannot be cancelled from Swift, because `rust_future_cancel` does not appear
- * in the bindings. A linking flow has a human in the middle and a 300 s
- * window, so a poll loop *inside* one async call would be unabandonable — the
- * user who walks away could not stop it, and the shell could not either. The
- * loop therefore belongs to the shell's timer, where a cancelled `Task` is an
- * ordinary thing, and each core call is one round trip the shell can simply
- * stop repeating.
+ * The shell owns the poll timer. Each poll makes one completion request.
+ * On approval, a signed-in phone checks the account key and cancels any
+ * pending reset before storing the key.
  */
 open class DeviceLink: Disposable, AutoCloseable, DeviceLinkInterface
 {
@@ -9318,8 +9297,7 @@ open class DeviceLink: Disposable, AutoCloseable, DeviceLinkInterface
 
 
     /**
-     * **One** `POST /auth/linking/complete`. The shell repeats it; this makes
-     * no second request and never sleeps.
+     * Poll once. Only an approved link needs the account checks.
      *
      * Three things happen before a request is sent, in this order: there must
      * be a pending session, §3.4's window must still be open against the

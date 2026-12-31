@@ -1,43 +1,19 @@
 //! Device linking's **new-device half**: the phone scans the desktop's code
 //! (chapter 03, spec-defect 114).
 //!
-//! ## What this object is, and what it deliberately is not
-//!
-//! §3.1 lists five routes. Two are the new device's — `POST
-//! /auth/linking/scan` and `POST /auth/linking/complete`, both unauthenticated
-//! — and three are the already-unlocked device's. Only the two are here. A
-//! phone that could call `approve` would be approving its own link, and the
-//! desktop already implements all three.
-//!
-//! **A separate object rather than methods on [`AuthSession`].** The two share
-//! no state machine: `complete` carries no `Authorization` header (§3.1), and
-//! `scan` borrows the session's credential only to name the device's account
-//! (#6319), so the state linking needs — one
-//! ephemeral X25519 secret, three subkeys and a poll ledger — is the session's
-//! business in no way. `AuthSession`'s reason for refusing a sibling does not
-//! reach here either: that reason is that a second `TokenManager` over the same
-//! keychain entries is a chapter 02 §2.9 device revocation, and this object
-//! holds no token manager. The narrower gain is real too — widening
-//! `AuthSessionProtocol` breaks every Swift conformance to it, test fakes
-//! included, and nothing about linking earns that.
-//!
-//! ## Linking replaces the recovery phrase, not the sign-in
-//!
-//! Worth stating because the flow reads as if it should replace both. The
-//! phone still signs in (chapter 02: OTP or Google) and still registers its own
-//! device with the setup token that sign-in issued. What linking supplies is
-//! the **master key**, which the recovery-phrase path otherwise derives from 24
-//! words. So the order is: sign in, `DeviceLink::scan`, poll to `Linked`, then
-//! `AuthSession::register_device` exactly as before. Nothing in
-//! `AuthState`/`AuthEvent` changes, and nothing needed to.
+//! The phone registers before linking. Its AuthSession authenticates the scan
+//! and verifies the approved key before it reaches the keychain. Linking
+//! replaces the recovery phrase, not sign-in.
 //!
 //! ## No key crosses the FFI
 //!
-//! The master key arrives sealed, is opened here, and goes straight into the
+//! The master key arrives sealed. Only a verified link reaches the
 //! [`SecureStore`] seam under [`SecureStoreKey::MasterKey`]. It is never in a
 //! return type. The **SAS is the deliberate exception** and is a `String`: six
 //! decimal digits that exist to be read aloud (§3.6). It is not key material —
 //! it is a 19.93-bit fingerprint of a shared secret that is itself discarded.
+
+mod confirmation;
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -48,6 +24,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use zeroize::Zeroizing;
 
+use self::confirmation::confirm_link;
 use crate::api::auth::{AuthSession, AuthState};
 use crate::api::errors::{ApiError, AuthError};
 use crate::protocol::account::VaultSummary;
@@ -148,19 +125,9 @@ impl Pending {
 
 /// The new device's side of chapter 03.
 ///
-/// **Which methods suspend is contract** (spec-defect 90). `new`, `cancel` and
-/// `is_pending` **block** and do no I/O at all; `scan` and `poll_once` are
-/// **`async`** and each makes **exactly one** HTTP request. Nothing here loops,
-/// and nothing here sleeps.
-///
-/// That shape is the direct answer to spec-defect 108: an async core call
-/// cannot be cancelled from Swift, because `rust_future_cancel` does not appear
-/// in the bindings. A linking flow has a human in the middle and a 300 s
-/// window, so a poll loop *inside* one async call would be unabandonable — the
-/// user who walks away could not stop it, and the shell could not either. The
-/// loop therefore belongs to the shell's timer, where a cancelled `Task` is an
-/// ordinary thing, and each core call is one round trip the shell can simply
-/// stop repeating.
+/// The shell owns the poll timer. Each poll makes one completion request.
+/// On approval, a signed-in phone checks the account key and cancels any
+/// pending reset before storing the key.
 #[derive(uniffi::Object)]
 pub struct DeviceLink {
     http: Arc<HttpClient>,
@@ -339,8 +306,7 @@ impl DeviceLink {
         Ok(scanned)
     }
 
-    /// **One** `POST /auth/linking/complete`. The shell repeats it; this makes
-    /// no second request and never sleeps.
+    /// Poll once. Only an approved link needs the account checks.
     ///
     /// Three things happen before a request is sent, in this order: there must
     /// be a pending session, §3.4's window must still be open against the
@@ -420,9 +386,15 @@ impl DeviceLink {
 
         // Everything below fails the link rather than half-completing it, so
         // the session is cleared on the way out either way.
-        let result = self.adopt(&session_id, &link, &subkeys).map(Some);
-        *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        result
+        let result = self.open_approval(&session_id, &link, &subkeys).await;
+        let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        if pending.as_ref().is_none_or(|p| p.session_id != session_id) {
+            return Err(LinkingError::NotScanned);
+        }
+        *pending = None;
+        let (key, vaults) = result?;
+        self.store.set(SecureStoreKey::MasterKey, key.to_vec())?;
+        Ok(Some(vaults))
     }
 
     /// Opens §3.10's provider-auth block on the next approval. Rust-only: the desktop shell uses
@@ -465,12 +437,12 @@ impl DeviceLink {
     }
 
     /// §3.9 and §3.10, in the one order that never touches unverified material.
-    fn adopt(
+    async fn open_approval(
         &self,
         session_id: &str,
         link: &routes::ApprovedLink,
         subkeys: &LinkingSubkeys,
-    ) -> Result<Vec<TransferredVault>, LinkingError> {
+    ) -> Result<(Zeroizing<Vec<u8>>, Vec<TransferredVault>), LinkingError> {
         let master_key = linking::receive_master_key(
             session_id,
             &link.master_key,
@@ -494,11 +466,15 @@ impl DeviceLink {
                 Some(open_provider_auth(session_id, block, subkeys));
         }
 
-        // The last step, and the only one that leaves a trace: a key stored
-        // before the transfer was checked would survive a link that failed.
-        self.store
-            .set(SecureStoreKey::MasterKey, master_key.to_vec())?;
-        Ok(vaults)
+        // Desktop uses an in-memory store and verifies the key in finalize_link.
+        if matches!(
+            self.device_platform,
+            DevicePlatform::Ios | DevicePlatform::Android
+        ) && let Some(session) = &self.session
+        {
+            confirm_link(session, &master_key).await?;
+        }
+        Ok((master_key, vaults))
     }
 }
 
