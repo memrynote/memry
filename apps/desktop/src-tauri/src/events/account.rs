@@ -36,8 +36,13 @@ pub struct AuthOauthErrorEvent {
 #[derive(Debug, Clone, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event)]
 pub struct AuthSessionRefreshedEvent {}
 
-/// A linked device finished registering, or failed to (`sync:linking-finalized`). The new device's
-/// link finalizes in the background after the approval; `error` is the failure's message.
+/// The device saved its key but could not confirm that cloud deletion stopped.
+#[derive(Debug, Clone, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event)]
+pub struct ResetCancellationUnconfirmedEvent {
+    pub message: String,
+}
+
+/// A linked device finished registering, or failed to (`sync:linking-finalized`).
 #[derive(Debug, Clone, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncLinkingFinalizedEvent {

@@ -35,7 +35,7 @@ async fn an_unpicked_choice_is_forgotten_when_it_expires() {
         session_id: id.into(),
         master: Zeroizing::new(vec![1; 32]),
         provider_auth: None,
-        vaults: vec![],
+        target: LinkTarget::Pick(vec![]),
         expires_at: now_s() + ttl,
     };
     hold_choice(&slot, choice("first", 60));
@@ -62,7 +62,7 @@ async fn a_failed_choice_comes_back_only_while_its_session_lives() {
         session_id: "s".into(),
         master: Zeroizing::new(vec![1; 32]),
         provider_auth: None,
-        vaults: vec![],
+        target: LinkTarget::Pick(vec![]),
         expires_at,
     };
     restore_choice(&slot, choice(now_s() - 1));
@@ -92,7 +92,7 @@ async fn a_new_sign_in_forgets_the_pending_choice() {
             session_id: "s".into(),
             master: Zeroizing::new(vec![1; 32]),
             provider_auth: None,
-            vaults: vec!["v".into()],
+            target: LinkTarget::Pick(vec!["v".into()]),
             expires_at: now_s() + 600,
         },
     );

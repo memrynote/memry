@@ -27,7 +27,7 @@ use memry_desktop::sync::gate::{
     VaultBinding, evaluate,
 };
 use serde_json::{Value, json};
-use tokio::sync::{broadcast, mpsc, oneshot, watch};
+use tokio::sync::{broadcast, mpsc, watch};
 
 use crate::account_key_check::{listen, set_sync, verifier};
 use crate::account_service::{Keychain, MASTER, Script, access_token, setup_token};
@@ -881,51 +881,7 @@ async fn c3_atomic_set_billing_and_cold_cache_attach_gate_hold_pending() {
     );
 }
 
-/// H1: an already-registered (`AuthState::Registered`) device in `UnlockNeeded` with NO setup
-/// token can scan a linking QR code, verify the transferred master key via `GET /auth/key-verifier`
-/// (never `/auth/recovery-info` or `POST /auth/devices`), store `MasterKey`, clear `AtRestKeys`,
-/// and flip `SyncStartGate` + `BillingStatusChangedEvent` to `Configured`.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn h1_registered_device_qr_linking_succeeds_without_setup_token() {
-    let s = signed_in();
-    // Simulate a registered paid device awaiting unlock: no MasterKey, no SetupToken.
-    s.keychain.delete(SecureStoreKey::MasterKey).unwrap();
-    s.keychain.delete(SecureStoreKey::SetupToken).unwrap();
-    set_sync(
-        &s,
-        json!({
-            "email": "a@b.c",
-            "deviceId": "server-device",
-            "entitlement": {
-                "isPaid": true,
-                "plan": "plus",
-                "status": "active",
-                "encryptionKeyState": "configured",
-            },
-        }),
-    );
-    assert_eq!(s.account.session().state(), AuthState::Registered);
-    assert_eq!(
-        s.account.info().encryption_state,
-        EncryptionState::UnlockNeeded
-    );
-
-    let billing = billing_for(&s);
-    let mut events = watch_billing(&billing);
-    let gate = Arc::new(SyncStartGate::default());
-    gate.set_binding(VaultBinding::Bound);
-    // Attach gate and populate `last_status` under this term so the observer updates both `gate`
-    // and emits `BillingStatusChangedEvent` when QR linking finalizes.
-    s.script
-        .answer(200, billing_payload("plus", "active", Some("unconfigured")));
-    billing.attach_gate(&gate);
-    let initial = events.recv().await.expect("initial billing status");
-    assert_eq!(
-        initial.encryption_key_state,
-        Some(EncryptionKeyStateDto::Unconfigured)
-    );
-    assert_eq!(gate.key_setup_state(), KeySetupState::Unconfigured);
-
+async fn approved_qr(s: &Signed, reset: Option<&str>) -> &'static str {
     // Build an approver's ephemeral keypair + QR payload.
     let (approver_pub, approver_sec) = linking::ephemeral_keypair().unwrap();
     let session_id = "2b2ad7c7-c177-4c89-bae7-8d01ec853224";
@@ -974,6 +930,7 @@ async fn h1_registered_device_qr_linking_succeeds_without_setup_token() {
     let key_material = json!({
         "kdfSalt": BASE64.encode([7u8; 16]),
         "keyVerifier": verifier(MASTER),
+        "pendingResetId": reset,
         "encryptionKeyState": "configured",
     });
     s.script.answer(
@@ -987,17 +944,113 @@ async fn h1_registered_device_qr_linking_succeeds_without_setup_token() {
     s.script.answer(200, key_material.clone());
     s.script.answer(200, key_material);
 
-    let (tx, rx) = oneshot::channel();
+    session_id
+}
+
+#[tokio::test]
+async fn abandoning_a_qr_poll_before_the_screen_accepts_it_keeps_the_reset() {
+    let s = signed_in();
+    s.keychain.delete(SecureStoreKey::MasterKey).unwrap();
+    let session_id = approved_qr(&s, Some("pending")).await;
+    s.script.answer(200, json!({ "state": "none" }));
     let poll = s
         .account
-        .complete_linking_qr(&s.session, session_id, None, move |outcome| {
-            let _ = tx.send(outcome);
-        })
+        .complete_linking_qr(&s.session, session_id)
         .await
         .unwrap();
     assert_eq!(poll, LinkPoll::Linked { vaults: None });
+    s.account.cancel_linking_qr(session_id).await;
+    assert!(
+        s.account
+            .finalize_linking_qr(session_id, None)
+            .await
+            .is_err()
+    );
+    assert!(!s.script.called("/auth/reset/cancel"));
+    assert!(!s.keychain.has(SecureStoreKey::MasterKey));
+}
 
-    let device_id = rx.await.unwrap().unwrap();
+#[tokio::test]
+async fn qr_key_storage_failure_leaves_the_reset_scheduled() {
+    let s = signed_in();
+    s.keychain.delete(SecureStoreKey::MasterKey).unwrap();
+    s.keychain.refuse_set(&[SecureStoreKey::MasterKey]);
+    let session_id = approved_qr(&s, Some("pending")).await;
+    s.script.answer(200, json!({ "state": "none" }));
+    let poll = s
+        .account
+        .complete_linking_qr(&s.session, session_id)
+        .await
+        .unwrap();
+    assert_eq!(poll, LinkPoll::Linked { vaults: None });
+    assert!(
+        s.account
+            .finalize_linking_qr(session_id, None)
+            .await
+            .is_err()
+    );
+    assert!(!s.script.called("/auth/reset/cancel"));
+    assert!(!s.keychain.has(SecureStoreKey::MasterKey));
+}
+
+/// H1: an already-registered (`AuthState::Registered`) device in `UnlockNeeded` with NO setup
+/// token can scan a linking QR code, verify the transferred master key via `GET /auth/key-verifier`
+/// (never `/auth/recovery-info` or `POST /auth/devices`), store `MasterKey`, clear `AtRestKeys`,
+/// and flip `SyncStartGate` + `BillingStatusChangedEvent` to `Configured`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn h1_registered_device_qr_linking_succeeds_without_setup_token() {
+    let s = signed_in();
+    // Simulate a registered paid device awaiting unlock: no MasterKey, no SetupToken.
+    s.keychain.delete(SecureStoreKey::MasterKey).unwrap();
+    s.keychain.delete(SecureStoreKey::SetupToken).unwrap();
+    set_sync(
+        &s,
+        json!({
+            "email": "a@b.c",
+            "deviceId": "server-device",
+            "entitlement": {
+                "isPaid": true,
+                "plan": "plus",
+                "status": "active",
+                "encryptionKeyState": "configured",
+            },
+        }),
+    );
+    assert_eq!(s.account.session().state(), AuthState::Registered);
+    assert_eq!(
+        s.account.info().encryption_state,
+        EncryptionState::UnlockNeeded
+    );
+
+    let billing = billing_for(&s);
+    let mut events = watch_billing(&billing);
+    let gate = Arc::new(SyncStartGate::default());
+    gate.set_binding(VaultBinding::Bound);
+    // Attach gate and populate `last_status` under this term so the observer updates both `gate`
+    // and emits `BillingStatusChangedEvent` when QR linking finalizes.
+    s.script
+        .answer(200, billing_payload("plus", "active", Some("unconfigured")));
+    billing.attach_gate(&gate);
+    let initial = events.recv().await.expect("initial billing status");
+    assert_eq!(
+        initial.encryption_key_state,
+        Some(EncryptionKeyStateDto::Unconfigured)
+    );
+    assert_eq!(gate.key_setup_state(), KeySetupState::Unconfigured);
+
+    let session_id = approved_qr(&s, None).await;
+    let poll = s
+        .account
+        .complete_linking_qr(&s.session, session_id)
+        .await
+        .unwrap();
+    assert_eq!(poll, LinkPoll::Linked { vaults: None });
+    assert!(!s.keychain.has(SecureStoreKey::MasterKey));
+    let device_id = s
+        .account
+        .finalize_linking_qr(session_id, None)
+        .await
+        .unwrap();
     assert_eq!(device_id, "server-device");
     assert!(!s.script.called("/auth/recovery-info"));
     assert!(!s.script.called("/auth/devices"));

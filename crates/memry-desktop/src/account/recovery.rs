@@ -10,7 +10,7 @@ use memry_core::seams::secure_store::SecureStoreKey;
 use serde_json::Value;
 use zeroize::Zeroizing;
 
-use super::{AccountError, AccountService};
+use super::{AccountError, AccountService, CloudResetStatus};
 use crate::billing::entitlement::{ACCOUNT_KEY_CONFIRMED, EntitlementCache};
 
 impl AccountService {
@@ -274,14 +274,9 @@ impl AccountService {
         if !keys::account_key_verifier_matches(&verifier, &current.key_verifier) {
             return Err(AccountError::PhraseMismatch);
         }
-        if let Some(request_id) = current.pending_reset_id {
-            self.session.cancel_cloud_reset(request_id).await?;
-        }
-        let device_id = match registered {
-            Some(device_id) => device_id,
-            None => self.register().await?,
-        };
-        self.keep_master_key(&master, &verifier, &device_id, true)?;
+        let device_id = self
+            .keep_recovered_key(&master, &verifier, registered, current.pending_reset_id)
+            .await?;
         // The user typed the account's phrase, so an unconfirmed-phrase flag left by a setup
         // that crashed before `/auth/setup` reached the server is stale. Electron never meets
         // one: it records the flag only after `/auth/setup` answers
@@ -297,6 +292,34 @@ impl AccountService {
         self.at_rest_keys.clear();
         self.at_rest_keys.notify_key_changed();
         self.publish_encryption_key_state(EncryptionKeyState::Configured);
+        Ok(device_id)
+    }
+
+    pub(super) async fn keep_recovered_key(
+        &self,
+        master: &[u8],
+        verifier: &str,
+        registered: Option<String>,
+        pending_reset_id: Option<String>,
+    ) -> Result<String, AccountError> {
+        let device_id = match registered {
+            Some(device_id) => device_id,
+            None => self.register().await?,
+        };
+        self.keep_master_key(master, verifier, &device_id, true)?;
+        if let Some(request_id) = pending_reset_id {
+            match self.session.cancel_cloud_reset(request_id).await {
+                Ok(CloudResetStatus::None) => {}
+                Ok(_) => return Err(AccountError::ResetCancellationUnconfirmed),
+                Err(error) => {
+                    tracing::warn!(
+                        scope = "Account",
+                        "reset cancellation after recovery failed: {error}"
+                    );
+                    return Err(AccountError::ResetCancellationUnconfirmed);
+                }
+            }
+        }
         Ok(device_id)
     }
 

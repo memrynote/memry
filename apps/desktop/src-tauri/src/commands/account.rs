@@ -407,6 +407,17 @@ pub async fn sync_confirm_recovery_phrase(
     Ok(())
 }
 
+pub(super) fn warn_if_reset_pending(app: &AppHandle<Wry>, error: &AccountError) {
+    if matches!(error, AccountError::ResetCancellationUnconfirmed) {
+        broadcast(
+            app,
+            crate::events::ResetCancellationUnconfirmedEvent {
+                message: error.to_string(),
+            },
+        );
+    }
+}
+
 /// `sync:link-via-recovery`.
 #[tauri::command]
 #[specta::specta]
@@ -417,7 +428,10 @@ pub async fn sync_link_via_recovery(
     let device_id = account(&app)
         .link_via_recovery(recovery_phrase)
         .await
-        .map_err(|e| map_error(&app, "sync_link_via_recovery", &e))?;
+        .map_err(|e| {
+            warn_if_reset_pending(&app, &e);
+            map_error(&app, "sync_link_via_recovery", &e)
+        })?;
     after_sign_in(app);
     Ok(AccountDevice { device_id })
 }

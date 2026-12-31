@@ -85,6 +85,10 @@ pub enum AccountError {
     InvalidPhrase,
     #[error("the recovery phrase does not match this account")]
     PhraseMismatch,
+    #[error(
+        "Your key is saved, but cloud deletion may still be scheduled. Reconnect and retry cancellation before the deadline."
+    )]
+    ResetCancellationUnconfirmed,
     /// Another device published the account's key material first: the phrase this device made
     /// is not the account's, so it is dropped before the user writes it down.
     #[error("another device set up this account first")]
@@ -150,6 +154,9 @@ impl CoreError for AccountError {
             Self::SetupSessionExpired => (FailureKind::Auth, "setup_session_expired"),
             Self::InvalidPhrase => (FailureKind::Invalid, "invalid_recovery_phrase"),
             Self::PhraseMismatch => (FailureKind::Auth, "recovery_phrase_mismatch"),
+            Self::ResetCancellationUnconfirmed => {
+                (FailureKind::Api, "reset_cancellation_unconfirmed")
+            }
             Self::SetupConflict => (FailureKind::Auth, "account_setup_conflict"),
             Self::Derive => (FailureKind::Crypto, "key_derivation_failed"),
             Self::Linking(LinkingError::Api { source }) => {

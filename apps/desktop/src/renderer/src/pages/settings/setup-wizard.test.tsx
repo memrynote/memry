@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -138,7 +138,11 @@ vi.mock('@/components/sync/linking-code-entry', () => ({
   )
 }))
 
-const linking = vi.hoisted(() => ({ completeLinkingQr: vi.fn() }))
+const linking = vi.hoisted(() => ({
+  completeLinkingQr: vi.fn(),
+  finalizeLinkingQr: vi.fn().mockResolvedValue(undefined),
+  cancelLinkingQr: vi.fn()
+}))
 vi.mock('@/services/linking-service', () => ({ linkingService: linking }))
 
 const baseAuthState = {
@@ -376,11 +380,27 @@ describe('SetupWizard', () => {
     expect(auth.setWizardStep).toHaveBeenCalledWith('linking-choice')
   })
 
+  it('abandons the receiver before an outstanding approval can finalize', async () => {
+    const auth = mockAuth({ wizardStep: 'linking-pending', wizardLinkingSessionId: 'abandoned' })
+    const approval = Promise.withResolvers<{ success: true }>()
+    linking.completeLinkingQr.mockReturnValue(approval.promise)
+    const view = render(<SetupWizard />)
+    await waitFor(() => expect(linking.completeLinkingQr).toHaveBeenCalled())
+    await userEvent.click(screen.getByRole('button', { name: 'button.cancel' }))
+    expect(auth.setWizardStep).toHaveBeenCalledWith('linking-choice')
+    view.unmount()
+    await act(async () => approval.resolve({ success: true }))
+    expect(linking.cancelLinkingQr).toHaveBeenCalledWith('abandoned')
+    expect(linking.finalizeLinkingQr).not.toHaveBeenCalled()
+  })
+
   it('waits for finalization when the QR poll succeeds without a vault picker', async () => {
     const auth = mockAuth({ wizardStep: 'linking-pending', wizardLinkingSessionId: 'session-1' })
     linking.completeLinkingQr.mockResolvedValue({ success: true })
     render(<SetupWizard />)
     expect(await screen.findByText('setup.linking.finishing')).toBeVisible()
+    expect(linking.finalizeLinkingQr).toHaveBeenCalledWith('session-1')
+    expect(screen.queryByRole('button', { name: 'button.cancel' })).not.toBeInTheDocument()
     expect(auth.setWizardStep).not.toHaveBeenCalled()
     expect(auth.setWizardError).not.toHaveBeenCalled()
   })

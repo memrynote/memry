@@ -1,7 +1,7 @@
 import App from './App'
 import { AuthProvider, useAuth } from './contexts/auth-context'
 import { SyncProvider } from './contexts/sync-context'
-import { AccountResetNotice } from './components/sync/account-reset-notice'
+import { AccountResetNotice, RecoveryResetWarning } from './components/sync/account-reset-notice'
 import { EncryptionSetupModal } from './components/sync/encryption-setup-modal'
 import { useFirstRunWizardActive } from './components/onboarding-wizard/first-run-store'
 import { WritebackFailureNotice } from './components/writeback-failure-notice'
@@ -12,9 +12,12 @@ function EncryptionSetupGate(): React.JSX.Element | null {
   const firstRunActive = useFirstRunWizardActive()
   if (authState.status !== 'authenticated' || firstRunActive) return null
   if (authState.encryptionPromptOpen) return <EncryptionSetupModal />
-  return authState.encryptionState === 'ready' ? (
-    <AccountResetNotice key={authState.deviceId} />
-  ) : null
+  return (
+    <AccountResetNotice
+      key={authState.deviceId}
+      canCreateVault={authState.encryptionState === 'ready'}
+    />
+  )
 }
 
 /**
@@ -28,6 +31,7 @@ export function MainWindowRoot(): React.JSX.Element {
       <SyncProvider>
         <App />
         <EncryptionSetupGate />
+        <RecoveryResetWarning />
         {/* After <App />, so the Toaster it renders is already mounted. */}
         <WritebackFailureNotice />
         <OptionRenameUnfinishedNotice />

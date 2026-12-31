@@ -587,6 +587,7 @@ export const commands = {
 	syncCancelLinkingQr: (sessionId: string) => __TAURI_INVOKE<void>("sync_cancel_linking_qr", { sessionId }),
 	/**  `sync:complete-linking-qr`, one poll (the renderer polls every 3 s). */
 	syncCompleteLinkingQr: (sessionId: string) => __TAURI_INVOKE<LinkPollView>("sync_complete_linking_qr", { sessionId }),
+	syncFinalizeLinkingQr: (sessionId: string) => __TAURI_INVOKE<void>("sync_finalize_linking_qr", { sessionId }),
 	/**
 	 *  `sync:finalize-vault-choice`: opens the picked account vault, then registers the device. A
 	 *  failure before the registration throws and keeps the choice; the registration's outcome goes
@@ -1844,6 +1845,7 @@ export const events = {
 	reminderDueEvent: makeEvent<ReminderDueEvent, ReminderDueEvent>("reminder-due-event"),
 	reminderSnoozedEvent: makeEvent<ReminderSnoozedEvent, ReminderSnoozedEvent>("reminder-snoozed-event"),
 	reminderUpdatedEvent: makeEvent<ReminderUpdatedEvent, ReminderUpdatedEvent>("reminder-updated-event"),
+	resetCancellationUnconfirmedEvent: makeEvent<ResetCancellationUnconfirmedEvent, ResetCancellationUnconfirmedEvent>("reset-cancellation-unconfirmed-event"),
 	savedFilterCreatedEvent: makeEvent<SavedFilterCreatedEvent, SavedFilterCreatedEvent>("saved-filter-created-event"),
 	savedFilterDeletedEvent: makeEvent<SavedFilterDeletedEvent, SavedFilterDeletedEvent>("saved-filter-deleted-event"),
 	savedFilterUpdatedEvent: makeEvent<SavedFilterUpdatedEvent, SavedFilterUpdatedEvent>("saved-filter-updated-event"),
@@ -5323,7 +5325,7 @@ export type LevelWords = {
  *  One poll of the new device's link. `waiting`: not approved yet, poll again. `rateLimited`: the
  *  server refused the poll for its rate limit, poll again later. `linked`: approved; `vaults`
  *  lists the account's vaults when the user picks one (`sync_finalize_vault_choice`), otherwise
- *  the finalize reports through `SyncLinkingFinalizedEvent`.
+ *  the receiver continues with `sync_finalize_linking_qr`.
  */
 export type LinkPollView = { status: "waiting" } | { status: "rateLimited" } | { status: "linked"; vaults: LinkVaultView[] | null };
 
@@ -7072,6 +7074,11 @@ export type ReorderInput = {
 /**  `RepairDeviceKeysResult` (`ipc-sync-ops.ts`). */
 export type RepairDeviceKeysResult = { status: "repaired" } | { status: "sync-not-started"; reason: SyncNotStartedReason } | { status: "sign-in-required" };
 
+/**  The device saved its key but could not confirm that cloud deletion stopped. */
+export type ResetCancellationUnconfirmedEvent = {
+	message: string,
+};
+
 export type ResetView = { state: "none" } | { state: "scheduled"; requestId: string; deleteAt: number } | { state: "deleting" } | { state: "completed" } | { state: "needsVault" };
 
 /**  `ResolveVaultBindingResult`. */
@@ -7903,10 +7910,7 @@ export type SyncLinkingApprovedEvent = {
 	sessionId: string,
 };
 
-/**
- *  A linked device finished registering, or failed to (`sync:linking-finalized`). The new device's
- *  link finalizes in the background after the approval; `error` is the failure's message.
- */
+/**  A linked device finished registering, or failed to (`sync:linking-finalized`). */
 export type SyncLinkingFinalizedEvent = {
 	deviceId: string | null,
 	error: string | null,

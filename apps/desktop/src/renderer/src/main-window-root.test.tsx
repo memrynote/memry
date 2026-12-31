@@ -1,6 +1,12 @@
 import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { commands, events } from '../../generated/bindings'
+
+vi.mock('@memry/i18n/renderer', () => ({ useT: () => ({ t: (key: string) => key }) }))
+vi.mock('@/hooks/use-vault', () => ({ useVault: () => ({ downloadVault: vi.fn() }) }))
 
 const authState = vi.hoisted(() => ({
   status: 'authenticated' as 'unauthenticated' | 'authenticated',
@@ -49,7 +55,58 @@ describe('MainWindowRoot', () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     act(() => finishFirstRunWizard())
+  })
+
+  it('still offers cancellation after the paid plan expires without opening sync setup', async () => {
+    authState.encryptionPromptOpen = false
+    authState.encryptionState = 'not-required'
+    vi.spyOn(commands, 'cloudResetStatus').mockResolvedValue({
+      state: 'scheduled',
+      requestId: 'pending',
+      deleteAt: Math.floor(Date.now() / 1000) + 3600
+    })
+    const cancel = vi
+      .spyOn(commands, 'cancelCloudReset')
+      .mockResolvedValueOnce({ state: 'deleting' })
+    render(<MainWindowRoot />)
+    await userEvent.click(await screen.findByRole('button', { name: 'setup.cloudReset.cancel' }))
+    expect(cancel).toHaveBeenCalledWith('pending')
+    expect(await screen.findByText('setup.cloudReset.progress')).toBeVisible()
+    expect(screen.queryByText('setup.cloudReset.canceled')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('encryption-setup-modal-stub')).not.toBeInTheDocument()
+  })
+
+  it('offers a status check and retries cancellation even during first-run recovery', async () => {
+    act(() => startFirstRunWizard())
+    authState.status = 'unauthenticated'
+    const listen = vi
+      .spyOn(events.resetCancellationUnconfirmedEvent, 'listen')
+      .mockResolvedValue(() => {})
+    const pending = {
+      state: 'scheduled' as const,
+      requestId: 'pending',
+      deleteAt: Math.floor(Date.now() / 1000) + 3600
+    }
+    vi.spyOn(commands, 'cloudResetStatus').mockResolvedValue(pending)
+    const cancel = vi
+      .spyOn(commands, 'cancelCloudReset')
+      .mockResolvedValueOnce(pending)
+      .mockResolvedValueOnce({ state: 'none' })
+    render(<MainWindowRoot />)
+    const message = 'Your key is saved, but cloud deletion may still be scheduled.'
+    act(() => {
+      for (const [receive] of listen.mock.calls)
+        receive({ event: 'reset-cancellation-unconfirmed-event', id: 1, payload: { message } })
+    })
+    expect(screen.getByRole('alert')).toHaveTextContent(message)
+    await userEvent.click(screen.getByRole('button', { name: 'setup.cloudReset.check' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'setup.cloudReset.cancel' }))
+    expect(cancel).toHaveBeenCalledWith('pending')
+    expect(screen.queryByText('setup.cloudReset.canceled')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'setup.cloudReset.cancel' }))
+    expect(await screen.findByText('setup.cloudReset.canceled')).toBeVisible()
   })
 
   it('mounts EncryptionSetupModal inside SyncProvider and suppresses it during first-run onboarding', () => {

@@ -28,7 +28,7 @@ use memry_desktop::registry::config::AppConfig;
 use memry_desktop::registry::vaults::VaultRegistry;
 use memry_desktop::seams::secure_store::GenericSecrets;
 use memry_desktop::session::{OpenVault, Session};
-use tokio::sync::{broadcast, mpsc, oneshot};
+use tokio::sync::{broadcast, mpsc};
 use zeroize::Zeroizing;
 
 use super::account::{EMAIL, install, sign_in, sign_in_as};
@@ -93,33 +93,24 @@ async fn new_device(
 }
 
 /// Scans the approver's code, compares the six digits on both sides, approves, and polls until
-/// the link is approved. Returns the poll's answer and the background finalize's outcome.
+/// the link is approved. The active receiver then accepts the result or chooses a folder.
 async fn link(
     approver: &AccountService,
     approver_open: Option<&OpenVault>,
     device: &Arc<AccountService>,
     session: &Session,
-) -> (
-    String,
-    LinkPoll,
-    oneshot::Receiver<Result<String, AccountError>>,
-) {
-    link_with(approver, approver_open, None, device, session, None).await
+) -> (String, LinkPoll) {
+    let (id, poll) = link_with(approver, approver_open, None, device, session).await;
+    (id, poll.expect("the approval"))
 }
 
-/// [`link`], with the approver's Google tokens and the new device's Google runner.
 async fn link_with(
     approver: &AccountService,
     approver_open: Option<&OpenVault>,
     tokens: Option<Zeroizing<Vec<u8>>>,
     device: &Arc<AccountService>,
     session: &Session,
-    google: Option<Arc<GoogleRunner>>,
-) -> (
-    String,
-    LinkPoll,
-    oneshot::Receiver<Result<String, AccountError>>,
-) {
+) -> (String, Result<LinkPoll, AccountError>) {
     let qr = approver.generate_linking_qr().await.expect("a code");
     let scan = device.link_via_qr(qr.qr_data).await.expect("the scan");
     assert_eq!(scan.session_id, qr.session_id);
@@ -134,18 +125,11 @@ async fn link_with(
         .expect("the approval");
 
     for _ in 0..40 {
-        let (sender, finalized) = oneshot::channel();
-        let poll = device
-            .complete_linking_qr(session, &qr.session_id, google.clone(), move |outcome| {
-                let _ = sender.send(outcome);
-            })
-            .await
-            .expect("a poll");
-        match poll {
-            LinkPoll::Waiting | LinkPoll::RateLimited => {
+        match device.complete_linking_qr(session, &qr.session_id).await {
+            Ok(LinkPoll::Waiting | LinkPoll::RateLimited) => {
                 tokio::time::sleep(Duration::from_millis(250)).await;
             }
-            linked @ LinkPoll::Linked { .. } => return (qr.session_id, linked, finalized),
+            result => return (qr.session_id, result),
         }
     }
     panic!("the link was never approved");
@@ -169,7 +153,7 @@ async fn linking_one_cloud_vault_does_not_adopt_a_populated_local_folder() {
     let (b_dir, b, store, session) = new_device(&mut server, true).await;
     let note = session.current().unwrap().path.join("private.md");
     std::fs::write(&note, "local only").unwrap();
-    let (session_id, poll, _) = link(&a, None, &b, &session).await;
+    let (session_id, poll) = link(&a, None, &b, &session).await;
     assert!(matches!(poll, LinkPoll::Linked { vaults: Some(rows) } if rows.len() == 1));
     assert_eq!(bound(&session), None);
     assert!(master(&store).is_none());
@@ -209,14 +193,16 @@ async fn a_scanned_code_brings_the_accounts_key_and_vault_and_a_removed_device_i
     let (_a_dir, a, a_store) = approver(&mut server, &[HOME]).await;
     let (_b_dir, b, b_store, session) = new_device(&mut server, true).await;
 
-    let (_, poll, finalized) = link(&a, None, &b, &session).await;
+    let (session_id, poll) = link(&a, None, &b, &session).await;
 
     assert_eq!(poll, LinkPoll::Linked { vaults: None });
-    let device_id = tokio::time::timeout(Duration::from_secs(30), finalized)
-        .await
-        .expect("the finalize ends")
-        .expect("it reports")
-        .expect("the device registers");
+    let device_id = tokio::time::timeout(
+        Duration::from_secs(30),
+        b.finalize_linking_qr(&session_id, None),
+    )
+    .await
+    .expect("the finalize ends")
+    .expect("the device registers");
     assert_eq!(master(&b_store), master(&a_store), "the account's key");
     assert_eq!(bound(&session).as_deref(), Some(HOME), "the open vault");
     let info = b.info();
@@ -260,14 +246,8 @@ async fn a_key_that_is_not_the_accounts_is_refused_and_nothing_is_registered() {
         .unwrap();
     let (_b_dir, b, b_store, session) = new_device(&mut server, false).await;
 
-    let (_, poll, finalized) = link(&a, None, &b, &session).await;
-
-    assert_eq!(poll, LinkPoll::Linked { vaults: None });
-    let error = tokio::time::timeout(Duration::from_secs(30), finalized)
-        .await
-        .expect("the finalize ends")
-        .expect("it reports")
-        .unwrap_err();
+    let (_, poll) = link_with(&a, None, None, &b, &session).await;
+    let error = poll.unwrap_err();
     assert!(
         matches!(error, AccountError::LinkedKeyMismatch),
         "{error:?}"
@@ -292,14 +272,16 @@ async fn an_account_with_no_vault_listed_sends_the_approvers_open_vault() {
     a_open.vault.bind_server_vault(WORK).unwrap();
     let (_b_dir, b, _b_store, session) = new_device(&mut server, true).await;
 
-    let (_, poll, finalized) = link(&a, Some(&a_open), &b, &session).await;
+    let (session_id, poll) = link(&a, Some(&a_open), &b, &session).await;
 
     assert_eq!(poll, LinkPoll::Linked { vaults: None });
-    tokio::time::timeout(Duration::from_secs(30), finalized)
-        .await
-        .expect("the finalize ends")
-        .expect("it reports")
-        .expect("the device registers");
+    tokio::time::timeout(
+        Duration::from_secs(30),
+        b.finalize_linking_qr(&session_id, None),
+    )
+    .await
+    .expect("the finalize ends")
+    .expect("the device registers");
     assert_eq!(bound(&session).as_deref(), Some(WORK));
 }
 
@@ -448,22 +430,16 @@ async fn a_linked_device_holds_the_approvers_google_account_without_a_consent() 
     b_runner.start(&b_open);
     eventually(|| !b_runner.is_running()).await;
 
-    let (_, poll, finalized) = link_with(
-        &a,
-        Some(&a_open),
-        tokens,
-        &b,
-        &session,
-        Some(b_runner.clone()),
-    )
-    .await;
-
+    let (session_id, poll) = link_with(&a, Some(&a_open), tokens, &b, &session).await;
+    let poll = poll.expect("the approval");
     assert_eq!(poll, LinkPoll::Linked { vaults: None });
-    tokio::time::timeout(Duration::from_secs(30), finalized)
-        .await
-        .expect("the finalize ends")
-        .expect("it reports")
-        .expect("the device registers");
+    tokio::time::timeout(
+        Duration::from_secs(30),
+        b.finalize_linking_qr(&session_id, Some(b_runner.clone())),
+    )
+    .await
+    .expect("the finalize ends")
+    .expect("the device registers");
     let held = b_auth.tokens(GOOGLE).await.unwrap();
     assert_eq!(
         held.refresh.as_deref().map(String::as_str),
@@ -491,13 +467,16 @@ async fn an_approver_without_google_sends_no_tokens() {
 
     let (_b_dir, b, b_store, session) = new_device(&mut server, true).await;
     let (b_auth, b_runner) = google_runner(&session, b_store);
-    let (_, _, finalized) =
-        link_with(&a, Some(&a_open), tokens, &b, &session, Some(b_runner)).await;
-    tokio::time::timeout(Duration::from_secs(30), finalized)
-        .await
-        .expect("the finalize ends")
-        .expect("it reports")
-        .expect("the device registers");
+    let (session_id, poll) = link_with(&a, Some(&a_open), tokens, &b, &session).await;
+    let poll = poll.expect("the approval");
+    assert_eq!(poll, LinkPoll::Linked { vaults: None });
+    tokio::time::timeout(
+        Duration::from_secs(30),
+        b.finalize_linking_qr(&session_id, Some(b_runner)),
+    )
+    .await
+    .expect("the finalize ends")
+    .expect("the device registers");
     assert!(!b_auth.has_local_auth(GOOGLE).await.unwrap());
 }
 
@@ -511,7 +490,7 @@ async fn a_vault_choice_waits_for_a_valid_pick_and_opens_the_primary_bound() {
     let (b_dir, b, b_store, session) = new_device(&mut server, true).await;
     let mine = session.current().expect("its own vault").path;
 
-    let (session_id, poll, _finalized) = link(&a, None, &b, &session).await;
+    let (session_id, poll) = link(&a, None, &b, &session).await;
 
     let LinkPoll::Linked { vaults: Some(rows) } = poll else {
         panic!("a choice: {poll:?}");
@@ -589,7 +568,7 @@ async fn a_linked_vault_keeps_its_account_name_when_its_folder_name_differs() {
         .await
         .expect("named on the account");
     let (b_dir, b, b_store, session) = new_device(&mut server, true).await;
-    let (session_id, _poll, _finalized) = link(&a, None, &b, &session).await;
+    let (session_id, _poll) = link(&a, None, &b, &session).await;
     let parent = b_dir.path().join("linked");
     b.finalize_vault_choice(
         &session,
@@ -640,14 +619,8 @@ async fn a_wrong_key_never_reaches_the_vault_choice() {
     let (b_dir, b, b_store, session) = new_device(&mut server, true).await;
     let mine = session.current().expect("its own vault").path;
 
-    let (session_id, poll, finalized) = link(&a, None, &b, &session).await;
-
-    assert_eq!(poll, LinkPoll::Linked { vaults: None }, "no choice offered");
-    let error = tokio::time::timeout(Duration::from_secs(30), finalized)
-        .await
-        .expect("the finalize ends")
-        .expect("it reports")
-        .unwrap_err();
+    let (session_id, poll) = link_with(&a, None, None, &b, &session).await;
+    let error = poll.unwrap_err();
     assert!(
         matches!(error, AccountError::LinkedKeyMismatch),
         "{error:?}"
@@ -687,7 +660,7 @@ async fn a_vault_id_that_leaves_the_picked_folder_is_refused() {
     let (b_dir, b, _b_store, session) = new_device(&mut server, true).await;
     let mine = session.current().expect("its own vault").path;
 
-    let (session_id, poll, _finalized) = link(&a, None, &b, &session).await;
+    let (session_id, poll) = link(&a, None, &b, &session).await;
 
     assert!(
         matches!(poll, LinkPoll::Linked { vaults: Some(_) }),

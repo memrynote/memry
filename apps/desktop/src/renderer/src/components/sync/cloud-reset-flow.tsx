@@ -8,8 +8,10 @@ import { Input } from '@/components/ui/input'
 import { AlertTriangle, KeyRound } from '@/lib/icons'
 import { commands, type ResetView } from '../../../../generated/bindings'
 
+type InitialStatus = ResetView | { state: 'unconfirmed'; warning: string }
+
 type Step =
-  | ResetView
+  | InitialStatus
   | { state: 'unavailable' }
   | { state: 'review' }
   | { state: 'code'; challengeId: string }
@@ -17,7 +19,8 @@ type Step =
   | { state: 'canceled' }
 
 interface Props {
-  initialStatus?: ResetView
+  initialStatus?: InitialStatus
+  canCreateVault?: boolean
   onBack: () => void
   onLink?: () => void
   onOffline: () => void
@@ -27,6 +30,7 @@ export function CloudResetFlow({
   onBack,
   onLink,
   onOffline,
+  canCreateVault = true,
   initialStatus
 }: Props): React.JSX.Element {
   const { t } = useT('settings')
@@ -126,6 +130,26 @@ export function CloudResetFlow({
   }
 
   switch (step.state) {
+    case 'unconfirmed':
+      return (
+        <div className="flex flex-col gap-4 text-start">
+          <p role="alert" className="text-sm text-destructive">
+            {step.warning}
+          </p>
+          {error && <p className="text-sm">{error}</p>}
+          <Button
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                const status = await commands.cloudResetStatus()
+                return status.state === 'none' ? { state: 'canceled' } : status
+              }, t('setup.cloudReset.checkError'))
+            }
+          >
+            {t('setup.cloudReset.check')}
+          </Button>
+        </div>
+      )
     case 'unavailable':
       return screen(
         t('setup.cloudReset.optionsTitle'),
@@ -243,8 +267,9 @@ export function CloudResetFlow({
             <Button
               onClick={() =>
                 void run(async () => {
-                  await commands.cancelCloudReset(step.requestId)
-                  return { state: 'canceled' }
+                  const status = await commands.cancelCloudReset(step.requestId)
+                  if (status.state === 'scheduled') setError(t('setup.cloudReset.cancelError'))
+                  return status.state === 'none' ? { state: 'canceled' } : status
                 }, t('setup.cloudReset.cancelError'))
               }
             >
@@ -264,6 +289,9 @@ export function CloudResetFlow({
     case 'deleting':
       break
     case 'needsVault':
+      if (!canCreateVault) {
+        return screen(t('setup.cloudReset.complete'), t('setup.cloudReset.completeDetail'), null)
+      }
       return screen(
         t('setup.cloudReset.complete'),
         common('phaseF.componentsVaultOnboarding.flow.createSubtitle'),

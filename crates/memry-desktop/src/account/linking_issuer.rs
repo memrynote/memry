@@ -185,6 +185,7 @@ impl AccountService {
     }
 
     pub async fn cancel_linking_qr(&self, session_id: &str) {
+        self.linking.abandon(session_id).await;
         let issuer = &self.linking.issuer;
         let _operation = issuer.operation.lock().await;
         issuer.retire(session_id);

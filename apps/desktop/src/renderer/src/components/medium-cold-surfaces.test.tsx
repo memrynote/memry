@@ -206,7 +206,11 @@ describe('medium cold renderer surfaces', () => {
       value: ResizeObserverStub
     })
 
-    Object.assign(linking, { completeLinkingQr: vi.fn() })
+    Object.assign(linking, {
+      completeLinkingQr: vi.fn(),
+      finalizeLinkingQr: vi.fn().mockResolvedValue(undefined),
+      cancelLinkingQr: vi.fn()
+    })
   })
 
   it('polls linking sessions, formats verification code, completes, and handles failures', async () => {

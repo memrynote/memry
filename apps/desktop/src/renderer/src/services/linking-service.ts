@@ -48,6 +48,8 @@ export const linkingService = {
     }
   },
 
+  finalizeLinkingQr: (sessionId: string) => commands.syncFinalizeLinkingQr(sessionId),
+
   finalizeVaultChoice: (input: {
     sessionId: string
     parentFolderPath: string

@@ -6,6 +6,7 @@ macro_rules! linking {
             crate::commands::linking::sync_approve_linking,
             crate::commands::linking::sync_cancel_linking_qr,
             crate::commands::linking::sync_complete_linking_qr,
+            crate::commands::linking::sync_finalize_linking_qr,
             crate::commands::linking::sync_finalize_vault_choice,
             crate::commands::linking::sync_generate_linking_qr,
             crate::commands::linking::sync_get_linking_sas,

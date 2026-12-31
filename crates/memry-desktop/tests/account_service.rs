@@ -951,24 +951,69 @@ async fn linking_with_the_accounts_phrase_clears_a_stale_unconfirmed_flag() {
 }
 
 #[tokio::test]
-async fn a_reset_scheduled_during_phrase_derivation_is_canceled_before_registration() {
+async fn failed_phrase_registration_or_key_storage_leaves_the_reset_scheduled() {
+    let (phrase, mut material) = account_phrase();
+    material["pendingResetId"] = json!("pending");
+    for device_limit in [true, false] {
+        let f = fixture(Keychain::default());
+        f.verify(json!({ "needsSetup": false })).await.unwrap();
+        f.script.answer(200, material.clone());
+        if device_limit {
+            f.script
+                .answer(403, json!({ "error": "DEVICE_LIMIT_REACHED" }));
+        } else {
+            f.answer_registration("new-device");
+            f.keychain.refuse_set(&[SecureStoreKey::MasterKey]);
+        }
+        assert!(f.service.link_via_recovery(phrase.clone()).await.is_err());
+        assert!(!f.script.called("/auth/reset/cancel"));
+        assert!(f.script.called("/auth/devices"));
+        assert!(!f.keychain.has(SecureStoreKey::MasterKey));
+    }
+}
+
+#[tokio::test]
+async fn unconfirmed_phrase_reset_cancellation_preserves_the_key_and_allows_retry() {
+    let f = fixture(Keychain::default());
+    f.verify(json!({ "needsSetup": false })).await.unwrap();
+    let (phrase, mut material) = account_phrase();
+    material["pendingResetId"] = json!("pending");
+    f.script.answer(200, material);
+    f.answer_registration("new-device");
+    f.script.answer(409, json!({ "error": "RESET_CONFLICT" }));
+    assert!(matches!(
+        f.service.link_via_recovery(phrase).await,
+        Err(AccountError::ResetCancellationUnconfirmed)
+    ));
+    assert!(f.keychain.has(SecureStoreKey::MasterKey));
+    assert!(f.script.called("/auth/reset/cancel"));
+    f.script.answer(200, json!({ "state": "none" }));
+    f.service
+        .session()
+        .cancel_cloud_reset("pending".into())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_reset_scheduled_during_phrase_derivation_is_canceled_after_registration() {
     let f = fixture(Keychain::default());
     f.verify(json!({ "needsSetup": false })).await.unwrap();
     let (phrase, mut material) = account_phrase();
     f.script.answer(200, material.clone());
     material["pendingResetId"] = json!("scheduled-during-recovery");
     f.script.answer(200, material);
-    f.script.answer(200, json!({ "state": "none" }));
     f.answer_registration("new-device");
+    f.script.answer(200, json!({ "state": "none" }));
     f.service.link_via_recovery(phrase).await.unwrap();
     let requests = f.script.requests();
-    let (_, path, body) = &requests[requests.len() - 2];
+    let (_, path, body) = &requests[requests.len() - 1];
     assert_eq!(path, "/auth/reset/cancel");
     assert_eq!(body["requestId"], "scheduled-during-recovery");
 }
 
 #[tokio::test]
-async fn only_the_matching_phrase_cancels_the_observed_reset_before_registration() {
+async fn only_the_matching_phrase_cancels_the_observed_reset_after_registration() {
     let f = fixture(Keychain::default());
     f.verify(json!({ "needsSetup": false })).await.unwrap();
     let (phrase, mut material) = account_phrase();
@@ -982,14 +1027,14 @@ async fn only_the_matching_phrase_cancels_the_observed_reset_before_registration
     assert!(!f.script.called("/auth/reset/cancel"));
 
     f.script.answer(200, material);
-    f.script.answer(200, json!({ "state": "none" }));
     f.answer_registration("new-device");
+    f.script.answer(200, json!({ "state": "none" }));
     assert_eq!(
         f.service.link_via_recovery(phrase).await.unwrap(),
         "new-device"
     );
     let requests = f.script.requests();
-    let (_, path, body) = &requests[requests.len() - 2];
+    let (_, path, body) = &requests[requests.len() - 1];
     assert_eq!(path, "/auth/reset/cancel");
     assert_eq!(body, &json!({ "requestId": "observed" }));
 }
