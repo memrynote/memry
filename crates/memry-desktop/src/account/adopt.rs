@@ -31,7 +31,8 @@ impl AccountService {
         &self,
         open: &OpenVault,
     ) -> Result<Option<String>, AccountError> {
-        let Some(epoch) = self.signed_in_epoch() else {
+        let (Some(epoch), Some(user)) = (self.signed_in_epoch(), self.session.account_user_id())
+        else {
             return Ok(None);
         };
         let candidate = open.clone();
@@ -64,7 +65,7 @@ impl AccountService {
         let id = target.clone();
         let account = self.epoch.clone();
         let bound = tokio::task::spawn_blocking(move || {
-            account.write_if(epoch, || vault.bind_server_vault(&id))
+            account.write_if(epoch, || vault.bind_cloud_vault(&id, &user))
         })
         .await
         .map_err(|e| AccountError::VaultChoice(e.to_string()))?;

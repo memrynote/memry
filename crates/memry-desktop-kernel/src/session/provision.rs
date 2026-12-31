@@ -22,8 +22,9 @@ impl Session {
         &self,
         folder: &Path,
         server_vault_id: &str,
+        owner: &str,
     ) -> Result<(), SessionError> {
-        self.provision(folder, server_vault_id, None, None)
+        self.provision(folder, server_vault_id, owner, None, false)
     }
 
     /// [`Self::provision_dormant`] into a folder this call makes with `create_dir`: a folder that
@@ -37,17 +38,17 @@ impl Session {
         owner: &str,
         name: Option<&str>,
     ) -> Result<(), SessionError> {
-        self.provision(folder, server_vault_id, Some(owner), name)
+        self.provision(folder, server_vault_id, owner, name, true)
     }
 
     fn provision(
         &self,
         folder: &Path,
         server_vault_id: &str,
-        owner: Option<&str>,
+        owner: &str,
         name: Option<&str>,
+        new_folder: bool,
     ) -> Result<(), SessionError> {
-        let new_folder = owner.is_some();
         let server_vault_id = server_vault_id.trim();
         if server_vault_id.is_empty() {
             return Err(SessionError::Invalid("the account vault has no id".into()));
@@ -64,7 +65,7 @@ impl Session {
         }
         let _queue = lock(&self.inner.lifecycle);
         if !new_folder && let Some(open) = self.current().filter(|open| open.path == folder) {
-            open.vault.bind_server_vault(server_vault_id)?;
+            open.vault.bind_cloud_vault(server_vault_id, owner)?;
             return Ok(());
         }
         let created = first_missing(folder);
@@ -89,19 +90,16 @@ impl Session {
         &self,
         folder: &Path,
         server_vault_id: &str,
-        owner: Option<&str>,
+        owner: &str,
         name: Option<&str>,
     ) -> Result<(), SessionError> {
         let core = super::open::prepare_core_dir(folder, self.vault_migrator().as_ref())?;
         let vault = Vault::open_with(core.to_string_lossy().into_owned(), OpenOptions::default())?;
-        vault.bind_server_vault(server_vault_id)?;
-        let account_binding = owner.map(|user| AccountBinding {
-            user_id: user.to_owned(),
+        vault.bind_cloud_vault(server_vault_id, owner)?;
+        let account_binding = Some(AccountBinding {
+            user_id: owner.to_owned(),
             mode: "sync".into(),
         });
-        if let Some(binding) = &account_binding {
-            vault.set_account_binding(&serde_json::json!(binding).to_string())?;
-        }
         drop(vault);
         let path = folder.to_string_lossy().into_owned();
         let now = SystemTime::now()
@@ -214,7 +212,7 @@ mod tests {
         let target = f.dir.path().join("parent").join("memry-vault-server-v");
 
         f.session
-            .provision_dormant(&target, "server-vault-uuid")
+            .provision_dormant(&target, "server-vault-uuid", "owner")
             .expect("provision");
 
         let current = f.session.current().expect("still open");
@@ -262,7 +260,7 @@ mod tests {
 
         let error = f
             .session
-            .provision_dormant(&target, "server-vault-uuid")
+            .provision_dormant(&target, "server-vault-uuid", "owner")
             .unwrap_err();
 
         assert!(matches!(error, SessionError::Registry(_)), "{error:?}");
@@ -275,7 +273,7 @@ mod tests {
 
         set_vaults(serde_json::json!([]));
         f.session
-            .provision_dormant(&target, "server-vault-uuid")
+            .provision_dormant(&target, "server-vault-uuid", "owner")
             .expect("the retry");
         assert!(target.join("attachments").is_dir());
         assert!(target.join("journal").is_dir());
@@ -372,7 +370,9 @@ mod tests {
         let download =
             f.session
                 .provision_new_dormant(&sandbox, "server-vault-uuid", "owner", None);
-        let linked = f.session.provision_dormant(&sandbox, "server-vault-uuid");
+        let linked = f
+            .session
+            .provision_dormant(&sandbox, "server-vault-uuid", "owner");
 
         assert!(
             matches!(download, Err(SessionError::FolderExists(_))),
@@ -390,7 +390,7 @@ mod tests {
     fn an_empty_server_id_creates_nothing() {
         let f = fixture();
         let target = f.dir.path().join("x");
-        assert!(f.session.provision_dormant(&target, " ").is_err());
+        assert!(f.session.provision_dormant(&target, " ", "owner").is_err());
         assert!(!target.exists());
     }
 }

@@ -141,8 +141,8 @@ impl Peer {
         let fresh = !data.join("data.db").try_exists().unwrap();
         let vault = open_vault(label, &data);
         if fresh {
-            vault.bind_server_vault(SERVER_VAULT).unwrap();
             super::harness_server::bind_cloud_owner(&vault, &session);
+            vault.bind_server_vault(SERVER_VAULT).unwrap();
         } else {
             assert_eq!(
                 vault.server_vault_id().unwrap().as_deref(),

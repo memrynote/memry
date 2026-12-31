@@ -3,10 +3,11 @@
 
 use std::sync::Arc;
 
-use crate::api::auth::AuthSession;
-use crate::api::errors::{StorageError, SyncError};
+use crate::api::auth::{AuthSession, AuthState};
+use crate::api::errors::{AuthError, StorageError, SyncError};
 use crate::api::sync::VaultSync;
 use crate::api::vault::Vault;
+use crate::protocol::auth::TokenClaims;
 use crate::protocol::types::Declaration;
 use crate::seams::reachability::Reachability;
 use crate::sync::driver::{ApplyObserver, DriverConfig, DriverParts, SyncDriver};
@@ -82,6 +83,19 @@ impl Vault {
     }
 }
 
+impl AuthSession {
+    /// The verified QR choice provisions its folder before device registration.
+    #[doc(hidden)]
+    pub fn linking_account_id(&self) -> Result<String, AuthError> {
+        if self.state() == AuthState::SetupPending {
+            let setup = self.tokens.setup_token()?.ok_or(AuthError::NoSetupToken)?;
+            Ok(TokenClaims::parse(&setup)?.sub)
+        } else {
+            self.account_user_id().ok_or(AuthError::NoSetupToken)
+        }
+    }
+}
+
 impl Vault {
     /// Binds this vault to the server's vault `id` (decision K1 of #3534): the
     /// one op the sign-in binding calls, and the id every later request and
@@ -92,6 +106,13 @@ impl Vault {
         let id = id.to_owned();
         self.db
             .call_blocking(move |conn| account_binding::bind_cloud_id(conn, &id))
+    }
+
+    /// Desktop's Cloud adoption writes the verified account and the server ID together.
+    #[doc(hidden)]
+    pub fn bind_cloud_vault(&self, id: &str, user: &str) -> Result<(), StorageError> {
+        self.db
+            .call_blocking(|conn| account_binding::bind_cloud(conn, id, user))
     }
 
     /// Makes the records this vault stated its local id in state the bound server id, once

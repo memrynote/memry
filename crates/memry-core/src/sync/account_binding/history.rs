@@ -1,10 +1,7 @@
 //! Evidence owned by the folder, not its registry entry.
 use rusqlite::Connection;
 
-use super::{
-    OFFLINE_CLOCK_DEVICE_ID, StorageError, failed, has_foreign_history, read_meta, write_meta,
-};
-use crate::storage::import::IMPORT_MARKER_KEY;
+use super::{StorageError, failed, read_meta, write_meta};
 
 pub(crate) fn no_pending_work(conn: &Connection) -> Result<bool, StorageError> {
     conn.query_row(
@@ -20,44 +17,10 @@ pub(crate) fn no_pending_work(conn: &Connection) -> Result<bool, StorageError> {
     .map_err(failed)
 }
 
-pub(super) fn missing_owner(
-    conn: &Connection,
-    bound: bool,
-    devices: &[String],
-) -> Result<bool, StorageError> {
-    // Registration can precede the first push. A matching server ID cannot
-    // claim an unattempted private queue, even without cursor history.
-    if bound && !no_pending_work(conn)? {
-        // Electron ticks the registered device; subsequent local edits tick
-        // its key-derived ID. Neither can establish ownership outside an import.
-        // Never-signed-in creates carry only the reserved _offline clock.
-        let own = if read_meta(conn, IMPORT_MARKER_KEY)?.is_some() {
-            devices
-        } else {
-            &[]
-        };
-        if has_foreign_history(conn, own)? {
-            return Ok(true);
-        }
-        let legacy_records: bool = conn
-            .query_row(
-                "SELECT EXISTS (SELECT 1 FROM outbox)
-             AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.op = 'crdt-update'
-               OR NOT EXISTS (SELECT 1 FROM sync_items s, json_each(s.clock) c
-                 WHERE s.item_type = o.item_type AND s.item_id = o.item_id
-                   AND json_valid(s.clock) AND c.value > 0
-                   AND (c.key = ?1 OR c.key IN (SELECT value FROM json_each(?2)))))",
-                rusqlite::params![OFFLINE_CLOCK_DEVICE_ID, serde_json::json!(own).to_string()],
-                |r| r.get(0),
-            )
-            .map_err(failed)?;
-        if !legacy_records {
-            return Ok(true);
-        }
-    }
+pub(super) fn missing_owner(conn: &Connection) -> Result<bool, StorageError> {
     // Legacy mobile Cloud databases have neither a desktop UUID nor a server
     // binding. A private attachment always writes a server ID and guard.
-    if !bound && crate::storage::vault_identity::read(conn)?.is_none() {
+    if crate::storage::vault_identity::read(conn)?.is_none() {
         return conn
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM meta WHERE key GLOB 'sync.private-*')",

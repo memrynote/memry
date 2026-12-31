@@ -35,7 +35,6 @@ impl Device {
             .unwrap();
         core.set_at_rest_key(Some(Zeroizing::new(vault_key)))
             .unwrap();
-        core.bind_server_vault(VAULT).unwrap();
         let records = core.property_definition_records(store.clone()).unwrap();
         let definitions = Arc::new(PropertyDefinitions::new(
             vault,
@@ -63,6 +62,7 @@ impl Device {
             .unwrap(),
         );
         harness_server::bind_cloud_owner(&core, &session);
+        core.bind_server_vault(VAULT).unwrap();
         Self {
             _dir: dir,
             core: Arc::new(core),

@@ -50,8 +50,8 @@ impl Instance {
             .await
             .expect("the vault is on the account");
         if fresh {
-            vault.bind_server_vault(vault_id).unwrap();
             harness_server::bind_cloud_owner(&vault, &session);
+            vault.bind_server_vault(vault_id).unwrap();
         } else {
             assert_eq!(vault.server_vault_id().unwrap().as_deref(), Some(vault_id));
             let owner = memry_desktop::account::binding::read_binding(&vault)

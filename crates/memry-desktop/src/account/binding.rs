@@ -169,9 +169,15 @@ pub fn write_binding(
     binding: &StoredBinding,
     server_vault: Option<&str>,
 ) -> Result<(), AccountError> {
-    let json =
-        serde_json::to_string(binding).map_err(|e| AccountError::VaultChoice(e.to_string()))?;
-    open.vault.set_account_binding(&json).map_err(storage)?;
+    if let Some(id) = server_vault {
+        open.vault
+            .bind_cloud_vault(id, &binding.user_id)
+            .map_err(storage)?;
+    } else {
+        let json =
+            serde_json::to_string(binding).map_err(|e| AccountError::VaultChoice(e.to_string()))?;
+        open.vault.set_account_binding(&json).map_err(storage)?;
+    }
     let mirror = AccountBinding {
         user_id: binding.user_id.clone(),
         mode: match binding.mode {
@@ -430,8 +436,7 @@ impl AccountService {
         }
     }
 
-    /// `bindVaultForSync` (and `adoptVaultLocally` for a merge): the server vault id first, so a
-    /// refused rebind (bound to another server vault) records no binding, then the binding.
+    /// `bindVaultForSync` (and `adoptVaultLocally` for a merge).
     pub(super) fn bind_for_sync(
         &self,
         open: &OpenVault,
@@ -443,7 +448,6 @@ impl AccountService {
             Some(id) => id.to_owned(),
             None => local_vault_uuid(&open.vault)?,
         };
-        open.vault.bind_server_vault(&id).map_err(storage)?;
         write_binding(
             open,
             registry,

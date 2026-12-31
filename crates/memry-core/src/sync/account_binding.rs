@@ -9,7 +9,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::api::auth::{AuthSession, LocalDevice};
+use crate::api::auth::AuthSession;
 use crate::api::errors::{StorageError, SyncError};
 use crate::domain::projects;
 use crate::domain::reminders::fire::FIRE_ACTOR;
@@ -66,10 +66,7 @@ pub(crate) struct PrivateBinding {
 
 #[derive(Clone)]
 pub(crate) enum Target {
-    Cloud {
-        owner: Option<String>,
-        devices: Vec<String>,
-    },
+    Cloud { owner: Option<String> },
     Private(PrivateBinding),
 }
 
@@ -83,17 +80,7 @@ impl Target {
     pub(crate) fn for_session(session: &AuthSession, id: &str) -> Result<Self, SyncError> {
         let user = session.account_user_id();
         let Some(server) = session.private_server() else {
-            let mut devices = Vec::new();
-            if let Ok(registered) = session.registered_device_id() {
-                devices.push(registered);
-                if let Ok(local) = LocalDevice::from_store(session.store.as_ref()) {
-                    devices.push(local.device_id().to_owned());
-                }
-            }
-            return Ok(Self::Cloud {
-                owner: user,
-                devices,
-            });
+            return Ok(Self::Cloud { owner: user });
         };
         let owner = user.ok_or(SyncError::Locked)?;
         session.registered_device_id()?;
@@ -241,14 +228,15 @@ pub(crate) fn decide(
     {
         return Ok(Uncertain);
     }
-    if let Target::Cloud { owner, devices } = target {
+    if let Target::Cloud { owner } = target {
         return Ok(match legacy {
             Some(b) if b.mode == BindingMode::Sync && Some(&b.user_id) != owner.as_ref() => Foreign,
             Some(b) if b.mode == BindingMode::Local => Uncertain,
             _ if bound.as_deref().is_some_and(|v| v != id) => Foreign,
             _ if read_meta(conn, LOCAL)?.is_some() => Uncertain,
-            None if bound.is_some() && has_checkpoints(db) => Uncertain,
-            None if history::missing_owner(conn, bound.is_some(), devices)? => Uncertain,
+            // A server ID routes requests. It does not identify the account or origin,
+            // even before the first pass or the first scan of offline files.
+            None if bound.is_some() || history::missing_owner(conn)? => Uncertain,
             _ => LegacyCloud,
         });
     }
@@ -388,6 +376,35 @@ pub fn matches_cloud_mirror(
 pub(crate) fn bind_cloud_id(conn: &Connection, id: &str) -> Result<(), StorageError> {
     require_cloud(conn)?;
     server_vault::bind(conn, id)
+}
+
+/// A Cloud selection is one write: a crash must not leave a registered ID without its owner.
+pub fn bind_cloud(conn: &Connection, id: &str, user: &str) -> Result<(), StorageError> {
+    if user.trim().is_empty() || user.starts_with(RESERVED) {
+        return Err(refused("A Cloud account is required."));
+    }
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    require_cloud(&tx)?;
+    match stored(&tx)? {
+        None if server_vault::bound(&tx)?.is_some() || history::missing_owner(&tx)? => {
+            return Err(refused("This vault has no verified Cloud owner."));
+        }
+        Some(b) if b.user_id != user => {
+            return Err(refused("This vault belongs to another account."));
+        }
+        _ => (),
+    }
+    server_vault::bind(&tx, id)?;
+    let binding = StoredBinding {
+        user_id: user.to_owned(),
+        mode: BindingMode::Sync,
+    };
+    write_meta(
+        &tx,
+        META_ACCOUNT_BINDING,
+        &serde_json::to_string(&binding).expect("binding serializes"),
+    )?;
+    tx.commit().map_err(failed)
 }
 
 pub fn write(conn: &Connection, json: &str) -> Result<(), StorageError> {
