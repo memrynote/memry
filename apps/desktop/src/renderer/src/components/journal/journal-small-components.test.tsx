@@ -114,6 +114,8 @@ describe('journal small components', () => {
   })
 
   it('renders date display variants', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 4, 10, 12))
     const { rerender } = render(
       <JournalDateDisplay
         viewState={{ type: 'day', date: '2026-05-10' }}
