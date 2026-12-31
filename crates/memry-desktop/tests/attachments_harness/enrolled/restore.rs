@@ -188,6 +188,83 @@ async fn restoration_uses_the_server_id_after_a_desktop_reopen() {
     assert!(vault.sync(auth).sync_now().await.unwrap().pushed > 0);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn coherent_restore_finishes_across_discovery_windows_before_pushing() {
+    let root = tempfile::tempdir().unwrap();
+    let mut server = Server::launch_with(SCRIPT, &[root.path().to_str().unwrap(), "0"]);
+    let wire = Wire::new(&server);
+    let phrase = generate_recovery_phrase();
+    let (connection, auth, _) = enroll(&mut server, wire, root.path(), &phrase, true).await;
+    let path = root.path().join("author");
+    let vault = create(&path, &auth);
+    attach(&vault, &auth).await.unwrap();
+    let sync = vault.sync(auth.clone());
+    for n in 0..35 {
+        note(&vault, &auth, &format!("known-{n}"));
+    }
+    assert_eq!(sync.sync_now().await.unwrap().pushed, 70);
+    assert_eq!(sync.pending_changes().unwrap(), 0);
+    note(&vault, &auth, "offline");
+    assert_eq!(sync.pending_changes().unwrap(), 2);
+    drop((sync, vault));
+    connection.disconnect().await.unwrap();
+    server.crash();
+
+    let mut server = restart(root.path());
+    let mut wire = Wire::new(&server);
+    Arc::get_mut(&mut wire).unwrap().discovery_limited = Some(AtomicBool::new(false));
+    let (_connection, auth, _) =
+        enroll(&mut server, wire.clone(), root.path(), &phrase, false).await;
+    let vault = open(&path);
+    assert_eq!(
+        vault.sync_eligibility(auth.clone()).unwrap(),
+        VaultEligibility::ReconciliationRequired
+    );
+    let sync = vault.sync(auth.clone());
+    wire.clear();
+    assert!(sync.sync_now().await.is_err());
+    let result = vault.reconcile_restored_server(auth.clone()).await;
+    assert_eq!(sync.pending_changes().unwrap(), 2);
+    assert!(wire.sent().iter().all(|r| r.method == "GET"
+        || matches!(
+            r.path.as_str(),
+            "/sync/pull" | "/sync/crdt/updates/batch" | "/sync/crdt/snapshots/batch"
+        )));
+    assert!(
+        wire.discovery_limited
+            .as_ref()
+            .unwrap()
+            .load(Ordering::SeqCst)
+    );
+    result.unwrap();
+    drop((sync, vault));
+    let vault = open(&path);
+    assert_eq!(
+        vault.sync_eligibility(auth.clone()).unwrap(),
+        VaultEligibility::Current
+    );
+    let sync = vault.sync(auth);
+    assert_eq!(sync.pending_changes().unwrap(), 2);
+    assert_eq!(sync.sync_now().await.unwrap().pushed, 2);
+    assert_eq!(sync.pending_changes().unwrap(), 0);
+
+    let (_peer, peer, _) = enroll(&mut server, wire, root.path(), &phrase, false).await;
+    let reader = create(&root.path().join("reader"), &peer);
+    attach(&reader, &peer).await.unwrap();
+    let sync = reader.sync(peer);
+    sync.first_sync(None).await.unwrap();
+    // The fixture's epoch-dated notes are outside the recent-body window.
+    assert_eq!(sync.drain_bodies(None).await.unwrap().remaining, 0);
+    for id in (0..35)
+        .map(|n| format!("known-{n}"))
+        .chain(["offline".to_owned()])
+    {
+        let note = reader.notes().read(id.clone()).unwrap().unwrap();
+        assert_eq!(note.summary.title, id);
+        assert_eq!(note.body.text, "Offline", "{id}");
+    }
+}
+
 enum Change {
     Rename,
     Append,

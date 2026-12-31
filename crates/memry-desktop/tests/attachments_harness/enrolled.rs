@@ -74,12 +74,23 @@ impl Transport for Loopback {
             .strip_prefix('/')
             .unwrap();
         if path.starts_with("sync/attachments/") {
-            assert_eq!(request.headers.get("x-memry-vault-id").unwrap(), VAULT_ID);
+            assert_eq!(
+                request.headers.get(VAULT_ID_HEADER).unwrap(),
+                &self.0.attachment_vault
+            );
             assert!(request.headers.contains_key("authorization"));
             check_markers(request.body.as_deref().unwrap_or_default());
         }
+        let discovery = path == "auth/instance";
         request.url = format!("{}{path}", self.0.origin);
         let response = self.0.send(request).await?;
+        if discovery
+            && response.status == 429
+            && let Some(limited) = &self.0.discovery_limited
+        {
+            limited.store(true, Ordering::SeqCst);
+            return Ok(response);
+        }
         assert_ne!(
             response.status, 429,
             "synthetic fixture exhausted the request quota"

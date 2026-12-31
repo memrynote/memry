@@ -157,6 +157,8 @@ struct Wire {
     sent: Mutex<Vec<Sent>>,
     cut: Mutex<Option<Cut>>,
     unmount_batch: std::sync::atomic::AtomicBool,
+    attachment_vault: String,
+    discovery_limited: Option<std::sync::atomic::AtomicBool>,
     held: Mutex<Option<(Cut, Arc<Gate>)>>,
 }
 
@@ -168,6 +170,8 @@ impl Wire {
             sent: Mutex::new(Vec::new()),
             cut: Mutex::new(None),
             unmount_batch: Default::default(),
+            attachment_vault: VAULT_ID.into(),
+            discovery_limited: None,
             held: Mutex::new(None),
         })
     }
