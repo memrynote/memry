@@ -144,6 +144,20 @@ const paidSync =
       entitlement = await assertPaidSyncAccess(c.env.DB, userId)
     }
 
+    // A legacy writer may still hold the pre-reset vault. Never infer that
+    // its contents belong to the only vault created since the reset.
+    if (
+      headerVaultId === undefined &&
+      entitlement.sync_reset_at != null &&
+      !isReadRequest(c.req.method, c.req.path)
+    ) {
+      throw new AppError(
+        ErrorCodes.SYNC_VAULT_NOT_FOUND,
+        'X-Memry-Vault-Id is required to write after a cloud reset.',
+        403
+      )
+    }
+
     if (vaultAlreadyExists !== true) {
       // A header-less request on an empty account resolves to `default`. Only a
       // write may create it, because a legacy build's first push needs it. A read

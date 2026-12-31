@@ -4,7 +4,7 @@ import Observation
 import SwiftUI
 
 /// Owns the signed-in account's encryption gate for the current app session:
-/// resolves billing + key state, verifies unconfirmed local keys live against
+/// resolves billing + key state, verifies local keys each session against
 /// `/auth/key-verifier`, throttles foreground re-checks, tracks session-scoped
 /// "Not now" dismissal, and handles StoreKit entitlement updates.
 @MainActor
@@ -147,7 +147,7 @@ final class EncryptionGateCoordinator {
 
     /// Applies a fresh `BillingStatus` from initial check, foreground refresh,
     /// or Settings account refresh. Performs live server key verification when
-    /// local key material is unconfirmed or an older server omits `encryptionKeyState`.
+    /// this session has not verified the local key or an older server omits `encryptionKeyState`.
     func applyBilling(_ billing: BillingStatus) async {
         verificationTask?.cancel()
         verificationTask = nil
@@ -248,8 +248,7 @@ final class EncryptionGateCoordinator {
     }
 
     /// Resolves cases that require no `/auth/key-verifier` round trip; returns
-    /// `nil` when live verification (unconfirmed local key or older server
-    /// omitting `encryptionKeyState` without a local key) is required.
+    /// `nil` when the session needs live verification.
     private func resolveImmediate(_ billing: BillingStatus) -> EncryptionGateState? {
         if billing.encryptionKeyState == .unconfigured {
             keyConfirmation.clear()
@@ -261,6 +260,8 @@ final class EncryptionGateCoordinator {
             return .setupNeeded(planName: EncryptionGateState.displayPlanName(billing.plan))
         }
         if let masterKey = readMasterKey() {
+            // Another device may have reset the account since the last session.
+            guard state == .ready, lastBilling != nil else { return nil }
             return keyConfirmation.isConfirmed(for: masterKey) ? .ready : nil
         }
         return billing.encryptionKeyState == .configured ? .unlockNeeded : nil

@@ -137,6 +137,7 @@ class AuthStartup internal constructor(
                 initial = state,
                 google = googleFlow,
                 telemetry = telemetry,
+                clearKeyConfirmation = clearKeyConfirmation,
                 scope = scope
             )
         _phase.value = AuthPhase.Ready(signIn)

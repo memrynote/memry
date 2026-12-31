@@ -80,9 +80,12 @@ recovering with your phrase or linking another device during this window also ca
 If you use an older version, update it before you recover or link. Updating alone does not
 cancel the reset.
 
-After the deadline, your devices disconnect. Wait for deletion to finish, then sign in again,
-save your new recovery phrase and choose **Create new vault**. Update the app if you don't see
-this option. Old vaults no longer use storage or vault slots. For example, if your plan allows
+After the deadline, your devices disconnect. Wait for deletion to finish. On iOS and Android,
+update older versions of the app before you sign in again. Sign in on one device, save your
+new recovery phrase and choose **Create new vault**. On other devices, use the new phrase
+or link to that device. The old phrase no longer works.
+
+Old vaults no longer use storage or vault slots. For example, if your plan allows
 three vaults, you have all three slots available before you create your first new vault.
 Local copies stay on your devices and do not upload automatically.
 

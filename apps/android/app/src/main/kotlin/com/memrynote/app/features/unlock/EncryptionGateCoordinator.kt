@@ -245,7 +245,10 @@ class EncryptionGateCoordinator(
         val masterKey = readMasterKey()
         return if (masterKey != null) {
             try {
-                val confirmed = executor.run { keyConfirmation.isConfirmed(masterKey, billing.email) }
+                // A different device may have reset the account since the last session.
+                val confirmed =
+                    state is EncryptionGateState.Ready && _lastBilling.value != null &&
+                        executor.run { keyConfirmation.isConfirmed(masterKey, billing.email) }
                 if (confirmed) EncryptionGateState.Ready else null
             } finally {
                 masterKey.fill(0)

@@ -240,6 +240,7 @@ class SignInStoreTest {
         session: FakeSession,
         google: GoogleSignInFlow? = null,
         telemetry: Telemetry? = null,
+        clearKeyConfirmation: () -> Unit = {},
         logs: MutableList<Pair<LogLevel, String>> = mutableListOf()
     ): SignInStore {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -252,6 +253,7 @@ class SignInStoreTest {
             initial = session.currentState,
             google = google,
             telemetry = actualTelemetry,
+            clearKeyConfirmation = clearKeyConfirmation,
             scope = this,
             log = Log.capturing { level, line -> logs.add(level to line) }
         )
@@ -328,15 +330,18 @@ class SignInStoreTest {
     fun renewSetupAutoRegistersAndFailedRegisterStaysOnSetupPending() = runTest {
         val session = FakeSession(AuthState.SetupExpired)
         session.onRegisterDevice = { throw ApiException.Transport(TransportException.Offline()) }
-        val store = makeStore(session)
+        var confirmed = true
+        val store = makeStore(session, clearKeyConfirmation = { confirmed = false })
 
         store.execute(SignInAction.RENEW_SETUP)
+        assertTrue(confirmed)
         assertEquals(AuthState.SetupPending, store.state.value)
         assertEquals(ErrorCode("transport.offline"), store.error.value?.code)
 
         session.onRegisterDevice = { AuthState.Registered.also { session.currentState = it } }
         store.execute(SignInAction.REGISTER_DEVICE)
         assertEquals(AuthState.Registered, store.state.value)
+        assertFalse(confirmed)
         assertNull(store.error.value)
     }
 

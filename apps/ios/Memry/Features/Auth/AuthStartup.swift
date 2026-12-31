@@ -228,7 +228,9 @@ final class AuthStartup {
         guard let session else { return }
         let telemetryState = TelemetryAuthState(state)
         Task { await Telemetry.shared.setAuthState(telemetryState) }
-        phase = .ready(SignInViewModel(session: session, executor: executor, state: state, google: google))
+        phase = .ready(SignInViewModel(
+            session: session, executor: executor, state: state, google: google, keyConfirmation: keyConfirmation
+        ))
     }
 
     /// `RevocationWatch`'s handler for a session the core ended. Published

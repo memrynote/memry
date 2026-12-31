@@ -59,6 +59,7 @@ final class SignInViewModel {
     private var requestedAddress: String?
 
     private let startedExpired: Bool
+    private let keyConfirmation: AccountKeyConfirmationStore
     private let session: any AuthSessionProtocol
     private let executor: CoreExecutor
     /// T165. The shell's half of a Google sign-in: the consent sheet and the
@@ -74,13 +75,15 @@ final class SignInViewModel {
         session: any AuthSessionProtocol,
         executor: CoreExecutor,
         state: AuthState,
-        google: GoogleSignInFlow? = nil
+        google: GoogleSignInFlow? = nil,
+        keyConfirmation: AccountKeyConfirmationStore = .shared
     ) {
         startedExpired = state == .sessionExpired
         self.session = session
         self.executor = executor
         self.state = state
         self.google = google
+        self.keyConfirmation = keyConfirmation
     }
 
     // MARK: - What the screen shows
@@ -210,7 +213,11 @@ final class SignInViewModel {
     }
 
     private func registerDevice() async {
-        await perform(.registerDevice) { _ = try await $0.registerDevice() }
+        await perform(.registerDevice) {
+            _ = try await $0.registerDevice()
+            // Offline billing must not authorize a new registration with an old confirmation.
+            keyConfirmation.clear()
+        }
     }
 
     private func renewSetup() async {

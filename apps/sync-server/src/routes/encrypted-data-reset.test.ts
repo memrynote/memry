@@ -10,6 +10,7 @@ import { sendEmail } from '../services/email'
 import { transitionToCompleted } from '../services/linking'
 import type { AppContext } from '../types'
 import { auth } from './auth'
+import { blob } from './blob'
 import { sync } from './sync'
 import { encryptedDataReset } from './encrypted-data-reset'
 
@@ -20,12 +21,14 @@ app.onError(errorHandler)
 app.route('/auth/reset', encryptedDataReset)
 app.route('/auth', auth)
 app.route('/sync', sync)
+app.route('/sync', blob)
 
 describe('recovery without the old vault key', () => {
   let harness: SqliteD1
   let setup: string
   let device: string
   let publicKey: string
+  let secret: string
 
   beforeEach(async () => {
     harness = createSqliteD1()
@@ -36,7 +39,7 @@ describe('recovery without the old vault key', () => {
         VALUES ('d', 'one', 'Phone', 'ios', '1', 'test', 1, 1)
     `)
     const keys = await generateKeyPair('EdDSA', { crv: 'Ed25519', extractable: true })
-    const secret = await exportPKCS8(keys.privateKey)
+    secret = await exportPKCS8(keys.privateKey)
     publicKey = await exportSPKI(keys.publicKey)
     setup = await signSetupToken('one', secret)
     device = (await issueTokens(harness.db, 'one', 'd', secret)).accessToken
@@ -60,20 +63,23 @@ describe('recovery without the old vault key', () => {
         },
         body: body ? JSON.stringify(body) : undefined
       },
-      {
-        DB: harness.db,
-        JWT_PUBLIC_KEY: publicKey,
-        RATE_LIMITER: {
-          idFromName: (name: string) => name,
-          get: () => ({
-            fetch: async () =>
-              Response.json({ count: 1, windowStart: Math.floor(Date.now() / 1000) })
-          })
-        },
-        OTP_HMAC_KEY: 'test-only',
-        RESEND_API_KEY: 'test-resend-key'
-      }
+      environment()
     )
+  }
+
+  function environment() {
+    return {
+      DB: harness.db,
+      JWT_PUBLIC_KEY: publicKey,
+      RATE_LIMITER: {
+        idFromName: (name: string) => name,
+        get: () => ({
+          fetch: async () => Response.json({ count: 1, windowStart: Math.floor(Date.now() / 1000) })
+        })
+      },
+      OTP_HMAC_KEY: 'test-only',
+      RESEND_API_KEY: 'test-resend-key'
+    }
   }
 
   async function request() {
@@ -244,6 +250,30 @@ describe('recovery without the old vault key', () => {
     expect(
       (await call('/sync/vaults', device, { ...old, vaultUuid: fresh.vaultUuid })).status
     ).toBe(200)
+  })
+
+  it('requires an explicit vault for a manifest write even with just one fresh vault', async () => {
+    await startOver()
+    harness.raw.exec('UPDATE sync_entitlements SET storage_limit = 1000, max_file_size = 1000')
+    const token = (await issueTokens(harness.db, 'one', 'fresh', secret)).accessToken
+    const fresh: { vaultUuid: string } = await (await call('new-vault', token, {})).json()
+    const storage = createMemoryR2()
+    const put = (headers: Record<string, string>) =>
+      app.request(
+        '/sync/attachments/att-1/manifest',
+        {
+          method: 'PUT',
+          headers: { Authorization: 'Bearer ' + token, ...headers },
+          body: 'manifest'
+        },
+        { ...environment(), STORAGE: storage }
+      )
+
+    expect((await put({})).status).toBe(403)
+    expect((await storage.list()).objects).toEqual([])
+    expect(harness.raw.prepare('SELECT storage_used FROM users').get()).toEqual({ storage_used: 0 })
+    expect((await put({ 'X-Memry-Vault-Id': fresh.vaultUuid })).status).toBe(200)
+    expect((await storage.list()).objects).toHaveLength(1)
   })
 
   it('admits additional new vaults once per user action within the paid plan limit', async () => {

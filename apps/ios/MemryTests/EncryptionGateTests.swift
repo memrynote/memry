@@ -332,6 +332,7 @@ struct EncryptionGateCoordinatorTests {
         )
         let keys = KeyBox(staleKey)
         let confirmation = isolatedConfirmation()
+        confirmation.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: staleKey))
         let coordinator = makeCoordinator(
             billing: billing,
             keyMaterial: keyMaterial,

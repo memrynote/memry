@@ -238,6 +238,7 @@ class EncryptionGateTest {
 
         val mismatchStore = RecordingSecureStore(seed = mapOf(SecureStoreKey.MASTER_KEY to staleKey))
         val mismatchConfirm = confirmation()
+        mismatchConfirm.markConfirmed(crypto.verifier(staleKey), paidConfigured.email)
         val mismatchGate =
             makeCoordinator(
                 scope = this,
