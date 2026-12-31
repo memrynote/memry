@@ -22,13 +22,7 @@ interface VaultStoreFactory {
 
 class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO) :
     VaultStoreFactory {
-    private val opener: VaultOpening by lazy {
-        IdentityEnsuringOpener(
-            inner = CoreVaultOpener(files = app.vaultFiles, executor = app.executor),
-            secureStore = app.secureStore,
-            executor = app.executor
-        )
-    }
+    private val opener: VaultOpening get() = app.vaultOpener
 
     override suspend fun accountSelection(state: AuthState): VaultSelectionStore? {
         val session = app.authStartup.session
@@ -103,7 +97,7 @@ class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: 
     private fun buildAccountSelection(session: AuthSessionInterface): VaultSelectionStore {
         val local = app.localVaultStore
         val coreSession: AuthSession? = app.authStartup.coreSession
-        val content = coreSession?.let { LocalVaultContent(app.vaultFiles, it, app.executor) }
+        val content = coreSession?.let { LocalVaultContent(app.vaultOwner, opener, it, app.executor) }
         val registry = buildAccountRegistry(session, local, content)
         val merge = content?.let { buildLocalMerge(it) }
         return VaultSelectionStore(

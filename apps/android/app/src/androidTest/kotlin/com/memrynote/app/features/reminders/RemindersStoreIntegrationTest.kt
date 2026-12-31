@@ -300,10 +300,8 @@ class RemindersStoreIntegrationTest {
 
             val coldExecutor =
                 object : ColdVaultActionExecutor {
-                    override suspend fun applyReminderAction(
-                        action: String,
-                        tap: NotificationTap.Reminder
-                    ): ColdActionOutcome {
+                    override suspend fun applyReminderAction(item: PendingNotificationAction): ColdActionOutcome {
+                        val (action, tap) = item
                         val vault = executor.run { Vault.open(ScratchVault.VAULT_ID, scratch.directory.path) }
                         vault.use { opened ->
                             val tasks = executor.run { opened.tasks(scratch.secureStore) }
@@ -334,7 +332,7 @@ class RemindersStoreIntegrationTest {
                                     }
                                 val mutated =
                                     NotificationResponseRouter.applyReminderAction(action, tap, store, center)
-                                if (mutated) {
+                                if (requireNotNull(mutated)) {
                                     val scheduler =
                                         ReminderScheduler(
                                             due = { executor.run { handle.dueReminders(null) } },

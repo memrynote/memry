@@ -13,6 +13,7 @@ import java.nio.file.Files
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -97,10 +98,8 @@ class ColdNotificationActionsTest {
             val applied = ArrayList<Pair<String, String>>()
             val executor =
                 object : ColdVaultActionExecutor {
-                    override suspend fun applyReminderAction(
-                        action: String,
-                        tap: NotificationTap.Reminder
-                    ): ColdActionOutcome {
+                    override suspend fun applyReminderAction(item: PendingNotificationAction): ColdActionOutcome {
+                        val (action, tap) = item
                         applied.add(action to tap.reminderId)
                         return ColdActionOutcome.APPLIED
                     }
@@ -153,10 +152,8 @@ class ColdNotificationActionsTest {
             val pending = PendingNotificationActions(File(dir, "pending.json"), StandardTestDispatcher(testScheduler))
             val deferringExecutor =
                 object : ColdVaultActionExecutor {
-                    override suspend fun applyReminderAction(
-                        action: String,
-                        tap: NotificationTap.Reminder
-                    ): ColdActionOutcome = ColdActionOutcome.DEFERRED
+                    override suspend fun applyReminderAction(item: PendingNotificationAction) =
+                        ColdActionOutcome.DEFERRED
                 }
             val actions =
                 ColdNotificationActions(
@@ -190,6 +187,46 @@ class ColdNotificationActionsTest {
     }
 
     @Test
+    fun interruptedReplayKeepsOnlyUnfinishedActionsAndRetryDoesNotMoveSnooze() = runTest {
+        val dir = Files.createTempDirectory("cold-retry-test").toFile()
+        try {
+            val pending = PendingNotificationActions(File(dir, "pending.json"), StandardTestDispatcher(testScheduler))
+            val actions = ColdNotificationActions(
+                FakeCenter(),
+                FakeAccess(),
+                pending,
+                object : ColdVaultActionExecutor {
+                    override suspend fun applyReminderAction(item: PendingNotificationAction) =
+                        ColdActionOutcome.DEFERRED
+                },
+                Clock.fixed(baseNow, ZoneOffset.UTC)
+            )
+            for (id in listOf("first", "second")) {
+                val tap = NotificationTap.Reminder(id, "task", "target", "vault")
+                actions.handle(AndroidNotificationCenter.ACTION_SNOOZE_REMINDER, tap, null) { null }
+            }
+            val store = RecordingActionStore("vault", baseNow.plusSeconds(60), mutableSetOf("first", "second"))
+            val interrupted = object : ReminderActionStore by store {
+                override suspend fun isReminderActionable(reminderId: String): Boolean {
+                    if (reminderId == "second") throw CancellationException()
+                    return true
+                }
+            }
+            try {
+                actions.drainPendingForVault("vault", interrupted, null)
+            } catch (_: CancellationException) {
+                assertEquals(listOf("second"), pending.readAll().map { it.tap.reminderId })
+            }
+            actions.drainPendingForVault("vault", store, null)
+            val until = ReminderPresets.iso(baseNow.plusSeconds(15 * 60))
+            assertEquals(listOf("first" to until, "second" to until), store.snoozed)
+            assertTrue(pending.readAll().isEmpty())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun coldCalendarSnoozeRearmsWhenBeforeEndAndSkipsWhenPastEnd() = runTest {
         val dir = Files.createTempDirectory("cold-cal-test").toFile()
         try {
@@ -198,10 +235,8 @@ class ColdNotificationActionsTest {
             val pending = PendingNotificationActions(File(dir, "pending.json"), StandardTestDispatcher(testScheduler))
             val noopExecutor =
                 object : ColdVaultActionExecutor {
-                    override suspend fun applyReminderAction(
-                        action: String,
-                        tap: NotificationTap.Reminder
-                    ): ColdActionOutcome = ColdActionOutcome.APPLIED
+                    override suspend fun applyReminderAction(item: PendingNotificationAction) =
+                        ColdActionOutcome.APPLIED
                 }
             val actions =
                 ColdNotificationActions(

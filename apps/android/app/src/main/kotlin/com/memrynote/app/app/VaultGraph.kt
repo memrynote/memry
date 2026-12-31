@@ -95,7 +95,8 @@ class VaultGraph(
     syncLog: Log = Log.sync,
     coreLog: Log = Log.core,
     private val wireLifecycleTriggers: Boolean = filler != null || phaseFlow != null || reachabilityFlow != null,
-    private val wireReminderScheduling: Boolean = app.isStarted
+    private val wireReminderScheduling: Boolean = app.isStarted,
+    headless: Boolean = false
 ) : AutoCloseable {
     val vaultId: String
         get() = summary.id
@@ -345,7 +346,21 @@ class VaultGraph(
         }
     }
 
+    var isHeadless: Boolean = headless
+        private set
+
     init {
+        if (wireReminderScheduling) {
+            backgroundTasks.register("reminder-refill") { graph ->
+                app.coldNotificationActions.drainPendingForVault(graph.vaultId, graph.reminderActionStore, null)
+                graph.reminderScheduler.refill()
+            }
+        }
+        if (!headless) startForeground()
+    }
+
+    internal fun startForeground() {
+        isHeadless = false
         registerNotesFeature(this)
         registerNoteRemindersSlots(this)
         registerTasksFeature(this)
@@ -454,7 +469,7 @@ class VaultGraph(
         realtime?.close()
         fill?.close()
         sync.close()
-        workScheduler?.cancelAll()
+        if (!isHeadless) workScheduler?.cancelAll()
         try {
             shell.runCloseActions()
         } catch (

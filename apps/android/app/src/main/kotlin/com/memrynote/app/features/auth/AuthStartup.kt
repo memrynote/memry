@@ -175,20 +175,33 @@ class AuthStartup internal constructor(
         existing.close()
     }
 
+    suspend fun restoredSession(): AuthSession? = beginMutex.withLock {
+        val choice = resolveEnvironment() as? SyncEnvironmentChoice.Resolved ?: return@withLock null
+        val current = sessionGraph(choice.env).session
+        if (_phase.value is AuthPhase.Starting) executor.run { current.restore() }
+        current
+    }
+
+    private suspend fun sessionGraph(environment: SyncEnvironment): AuthGraph {
+        graph?.let { return it }
+        val device = buildDevice()
+        val built = executor.run { buildGraph(environment, device) }
+        graph = built
+        coreSession = built.session
+        session = built.session
+        return built
+    }
+
     @Suppress("TooGenericExceptionCaught")
     private suspend fun start(env: SyncEnvironment) {
         try {
-            val device = buildDevice()
-            val built = executor.run { buildGraph(env, device) }
-            graph = built
-            coreSession = built.session
-            session = built.session
+            val built = sessionGraph(env)
+            val state = executor.run { built.session.restore() }
             telemetry.attach(
                 TelemetrySending { batch ->
                     executor.await { built.session.sendTelemetry(batch) }
                 }
             )
-            val state = executor.run { built.session.restore() }
             log.notice("auth session constructed")
             googleFlow = google()
             publish(state)

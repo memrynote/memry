@@ -6,6 +6,7 @@ import com.memrynote.app.core.Log
 import com.memrynote.app.core.LogDetail
 import com.memrynote.app.core.UserFacingError
 import com.memrynote.app.core.telemetry.Telemetry
+import com.memrynote.app.features.sync.VaultFilling
 import com.memrynote.core.AuthException
 import com.memrynote.core.AuthState
 import com.memrynote.core.BillingStatus
@@ -108,7 +109,7 @@ class VaultSelectionStore(
         try {
             loadGeneration += 1
             dismissRemovedVaultNotice()
-            dropVault()
+            if (_phase.value !is VaultSelectionPhase.Loading) dropVault()
             _phase.value = VaultSelectionPhase.Loading
             if (currentAuthState() is AuthState.SessionExpired) {
                 if (!reopenAfterExpiry()) {
@@ -137,10 +138,12 @@ class VaultSelectionStore(
         _isSwitchable.value = summaries.size > 1
         _canAskAboutLocalVault.value = computeCanAskAboutLocalVault()
         syncLog.info("read the vault registry", LogDetail.Count(summaries.size))
+        val last = snapshot.lastVault
+        snapshot.prune(keeping = summaries.mapTo(HashSet(summaries.size)) { it.id })
+        if (last != null && snapshot.lastVault == null) openVaultHost.closeVaultGraph()
         if (summaries.isEmpty()) {
             _phase.value = VaultSelectionPhase.Empty
         } else {
-            snapshot.prune(keeping = summaries.mapTo(HashSet(summaries.size)) { it.id })
             val pick = VaultAutoOpen.pick(rows = summaries, last = snapshot.lastVault, local = local)
             if (pick == null) {
                 _phase.value = VaultSelectionPhase.Choosing(summaries)
@@ -156,41 +159,33 @@ class VaultSelectionStore(
         _phase.value = VaultSelectionPhase.Opening(summary)
         try {
             val authState = currentAuthState()
-            val canSync = authState !is AuthState.SessionExpired && syncable(summary.id)
-            val verifier =
-                if (canSync && authState is AuthState.Registered) {
-                    deriveVaultVerifier(summary.id)
-                } else {
-                    null
+            val canSync = authState is AuthState.Registered && syncable(summary.id)
+            val verifier = if (canSync) deriveVaultVerifier(summary.id) else null
+            val owner = vaultOwner
+            val mint = if (canSync) account.fillerMint else null
+            owner.select(summary.id) {
+                if (!isOpening(generation)) return@select
+                var retryOffline = false
+                suspend fun accept(opened: OpenedVault, filler: VaultFilling?): Boolean {
+                    val epoch = owner.generation
+                    val state = currentAuthState()
+                    retryOffline = filler != null && state is AuthState.SessionExpired
+                    if (!canPublish(generation, epoch, state, retryOffline)) return false
+                    snapshot.vaultOpened(summary, verifier = verifier)
+                    openVaultHost.openVaultGraph(summary, opened.vault, opened.directory, filler)
+                    hasOpenFiller = filler != null
+                    _phase.value = VaultSelectionPhase.Opened(summary)
+                    _localPrompt.value =
+                        if (state is AuthState.SessionExpired) null else LocalVaultPrompt.of(summary, local)
+                    _canAskAboutLocalVault.value = computeCanAskAboutLocalVault()
+                    storageLog.notice("a vault was opened")
+                    telemetry.trackVaultOpened(source)
+                    account.syncTelemetry?.vaultOpened(syncs = hasOpenFiller)
+                    return true
                 }
-            val opened = opener.open(summary.id)
-            val minted = mintFillerFor(opened = opened, summary = summary, canSync = canSync)
-            if (generation != loadGeneration || !storeScope.isActive) {
-                minted?.close()
-                opened.vault.close()
-                return
+                owner.acquire(opener, summary, mint, ::accept)
+                if (retryOffline && isOpening(generation)) owner.acquire(opener, summary, null, ::accept)
             }
-            val expiredAfterOpen = currentAuthState() is AuthState.SessionExpired
-            val activeFiller = if (expiredAfterOpen) {
-                minted?.close()
-                null
-            } else {
-                minted
-            }
-            snapshot.vaultOpened(summary, verifier = verifier)
-            openVaultHost.openVaultGraph(
-                summary = summary,
-                vault = opened.vault,
-                directory = opened.directory,
-                filler = activeFiller
-            )
-            hasOpenFiller = activeFiller != null
-            _phase.value = VaultSelectionPhase.Opened(summary)
-            _localPrompt.value = if (expiredAfterOpen) null else LocalVaultPrompt.of(opened = summary, local = local)
-            _canAskAboutLocalVault.value = computeCanAskAboutLocalVault()
-            storageLog.notice("a vault was opened")
-            telemetry.trackVaultOpened(source)
-            account.syncTelemetry?.vaultOpened(syncs = activeFiller != null)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (t: Throwable) {
@@ -200,6 +195,14 @@ class VaultSelectionStore(
             dropVault()
             _phase.value = VaultSelectionPhase.FailedToOpen(summary, mapped)
         }
+    }
+
+    private fun isOpening(generation: Int) = generation == loadGeneration && storeScope.isActive
+
+    private fun canPublish(generation: Int, epoch: Long, state: AuthState?, retryOffline: Boolean): Boolean {
+        val eligible = state == null || state is AuthState.Registered || state is AuthState.SessionExpired
+        val current = epoch == vaultOwner.generation && isOpening(generation)
+        return eligible && !retryOffline && current
     }
 
     internal val errorMapping: ErrorMapping
@@ -217,8 +220,8 @@ class VaultSelectionStore(
     internal val accountSupport: VaultAccountSupport
         get() = account
 
-    internal val fillerMint
-        get() = account.fillerMint
+    internal val vaultOwner: VaultOwner
+        get() = openVaultHost.vaultOwner
 
     internal fun setMergingLocalVault(value: Boolean) {
         _isMergingLocalVault.value = value
@@ -315,13 +318,13 @@ class VaultSelectionStore(
     suspend fun mergeLocalVault(prompt: LocalVaultPrompt) = runLocalVaultMerge(prompt)
 
     fun dropVault() {
+        loadGeneration += 1
         hasOpenFiller = false
         _localPrompt.value = null
         openVaultHost.closeVaultGraph()
     }
 
     override fun close() {
-        loadGeneration += 1
         storeScope.cancel()
         dropVault()
     }
