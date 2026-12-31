@@ -132,7 +132,15 @@
     <string name="notes_block_placeholder_diagram">Διάγραμμα</string>
     <string name="notes_block_placeholder_whiteboard">Λευκός πίνακας</string>
     <string name="notes_block_placeholder_view">Προβολή</string>
-    <string name="notes_block_placeholder_portal">Πύλη</string>
+    <string name="notes_portal_open">Άνοιγμα προέλευσης</string>
+    <string name="notes_portal_loading">Άνοιγμα της πηγής…</string>
+    <string name="notes_portal_missing_note">Η σημείωση προέλευσης διαγράφηκε. Η αναφορά διατηρείται.</string>
+    <string name="notes_portal_missing_block">Το μπλοκ διαγράφηκε στο %1$s.</string>
+    <string name="notes_portal_cycle">Αυτή η πύλη οδηγεί πίσω στον εαυτό της.</string>
+    <string name="notes_portal_too_deep">Οι πύλες φωλιάζουν σε βάθος %1$s. Αυτή ανοίγει ως σύνδεσμος.</string>
+    <string name="notes_portal_invalid">Δεν ήταν δυνατή η ανάγνωση του ορισμού αυτής της πύλης. Διατηρείται όπως γράφτηκε.</string>
+    <string name="notes_portal_search">Πύλη αναζήτησης: %1$s. Εμφανίζεται στις άλλες συσκευές σας.</string>
+    <string name="notes_portal_failed">Δεν ήταν δυνατό το άνοιγμα αυτής της πύλης. Ανοίξτε αντ\' αυτού τη σημείωση προέλευσης.</string>
     <string name="notes_cover_wash_sage">Φασκομηλιά</string>
     <string name="notes_cover_wash_sand">Άμμος</string>
     <string name="notes_cover_wash_lilac">Πασχαλιά</string>

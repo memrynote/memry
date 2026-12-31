@@ -132,7 +132,15 @@
     <string name="notes_block_placeholder_diagram">Kaavio</string>
     <string name="notes_block_placeholder_whiteboard">Valkotaulu</string>
     <string name="notes_block_placeholder_view">Näkymä</string>
-    <string name="notes_block_placeholder_portal">Portaali</string>
+    <string name="notes_portal_open">Avaa lähde</string>
+    <string name="notes_portal_loading">Avataan lähdettä…</string>
+    <string name="notes_portal_missing_note">Lähdemuistiinpano poistettiin. Viittaus säilytetään.</string>
+    <string name="notes_portal_missing_block">Lohko poistettiin kohteessa %1$s.</string>
+    <string name="notes_portal_cycle">Tämä portaali johtaa takaisin itseensä.</string>
+    <string name="notes_portal_too_deep">Portaaleja voi sisentää %1$s tasoa. Tämä avautuu linkkinä.</string>
+    <string name="notes_portal_invalid">Portaalin määritystä ei voitu lukea. Se säilytetään sellaisenaan.</string>
+    <string name="notes_portal_search">Hakuportaali: %1$s. Näytetään muilla laitteillasi.</string>
+    <string name="notes_portal_failed">Tätä portaalia ei voitu avata. Avaa sen sijaan lähdemuistiinpano.</string>
     <string name="notes_cover_wash_sage">Salvia</string>
     <string name="notes_cover_wash_sand">Hiekka</string>
     <string name="notes_cover_wash_lilac">Lila</string>

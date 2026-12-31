@@ -136,7 +136,15 @@
     <string name="notes_block_placeholder_diagram">Diagrama</string>
     <string name="notes_block_placeholder_whiteboard">Quadro branco</string>
     <string name="notes_block_placeholder_view">Visualização</string>
-    <string name="notes_block_placeholder_portal">Portal</string>
+    <string name="notes_portal_open">Abrir origem</string>
+    <string name="notes_portal_loading">Abrindo a origem…</string>
+    <string name="notes_portal_missing_note">A nota de origem foi excluída. A referência foi mantida.</string>
+    <string name="notes_portal_missing_block">O bloco foi excluído em %1$s.</string>
+    <string name="notes_portal_cycle">Este portal leva de volta a ele mesmo.</string>
+    <string name="notes_portal_too_deep">Portais podem ter %1$s níveis de aninhamento. Este abre como link.</string>
+    <string name="notes_portal_invalid">Não foi possível ler a definição deste portal. Ela é mantida como escrita.</string>
+    <string name="notes_portal_search">Portal de pesquisa: %1$s. Exibido nos seus outros dispositivos.</string>
+    <string name="notes_portal_failed">Não foi possível abrir este portal. Abra a nota de origem.</string>
     <string name="notes_cover_wash_sage">Sálvia</string>
     <string name="notes_cover_wash_sand">Areia</string>
     <string name="notes_cover_wash_lilac">Lilás</string>

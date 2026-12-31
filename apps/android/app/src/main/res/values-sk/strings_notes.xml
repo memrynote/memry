@@ -140,7 +140,15 @@
     <string name="notes_block_placeholder_diagram">Diagram</string>
     <string name="notes_block_placeholder_whiteboard">Biela tabuľa</string>
     <string name="notes_block_placeholder_view">Zobrazenie</string>
-    <string name="notes_block_placeholder_portal">Portál</string>
+    <string name="notes_portal_open">Otvoriť zdroj</string>
+    <string name="notes_portal_loading">Otvára sa zdroj…</string>
+    <string name="notes_portal_missing_note">Zdrojová poznámka bola odstránená. Odkaz sa zachoval.</string>
+    <string name="notes_portal_missing_block">Blok bol odstránený v poznámke %1$s.</string>
+    <string name="notes_portal_cycle">Tento portál vedie späť na seba.</string>
+    <string name="notes_portal_too_deep">Portály sa vnárajú najviac do hĺbky %1$s. Tento sa otvorí ako odkaz.</string>
+    <string name="notes_portal_invalid">Definíciu tohto portálu sa nepodarilo prečítať. Ponecháva sa tak, ako bola zapísaná.</string>
+    <string name="notes_portal_search">Portál vyhľadávania: %1$s. Zobrazuje sa na ostatných zariadeniach.</string>
+    <string name="notes_portal_failed">Tento portál sa nepodarilo otvoriť. Otvorte radšej zdrojovú poznámku.</string>
     <string name="notes_cover_wash_sage">Šalviová</string>
     <string name="notes_cover_wash_sand">Piesok</string>
     <string name="notes_cover_wash_lilac">Orgován</string>

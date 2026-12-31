@@ -17,6 +17,9 @@ import androidx.compose.ui.text.TextStyle
 import com.memrynote.app.R
 import com.memrynote.app.design.Tokens
 import com.memrynote.app.design.readingColumn
+import com.memrynote.app.features.notes.portal.PortalBlock
+import com.memrynote.app.features.notes.portal.PortalFence
+import com.memrynote.app.features.notes.portal.strippedAnchor
 import com.memrynote.core.Block
 import com.memrynote.core.BlockAttachment
 
@@ -215,17 +218,21 @@ fun registerDefaultBlockRenderers(renderers: BlockRenderers) {
         )
     }
 
+    renderers.register(
+        kind = "codeBlock",
+        priority = 10,
+        applies = { it.propValue("language") == PortalFence.LANGUAGE }
+    ) { row, ctx -> PortalBlock(row, ctx) }
+
     renderers.register(kind = "codeBlock") { row, ctx ->
         when (val language = row.block.propValue("language")) {
             "memry-view" -> BlockPlaceholderRow(label = stringResource(R.string.notes_block_placeholder_view))
-
-            "memry-portal" -> BlockPlaceholderRow(label = stringResource(R.string.notes_block_placeholder_portal))
 
             else ->
                 CodeRow(
                     row = row,
                     language = language,
-                    text = row.block.plainText,
+                    text = strippedAnchor(row.block.inline).joinToString("") { it.text },
                     ctx = ctx
                 )
         }

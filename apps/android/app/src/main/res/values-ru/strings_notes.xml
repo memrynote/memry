@@ -140,7 +140,15 @@
     <string name="notes_block_placeholder_diagram">Диаграмма</string>
     <string name="notes_block_placeholder_whiteboard">Доска</string>
     <string name="notes_block_placeholder_view">Представление</string>
-    <string name="notes_block_placeholder_portal">Портал</string>
+    <string name="notes_portal_open">Открыть источник</string>
+    <string name="notes_portal_loading">Открытие источника…</string>
+    <string name="notes_portal_missing_note">Исходная заметка удалена. Ссылка сохранена.</string>
+    <string name="notes_portal_missing_block">Блок удалён в %1$s.</string>
+    <string name="notes_portal_cycle">Этот портал ведёт обратно на себя.</string>
+    <string name="notes_portal_too_deep">Порталы вкладываются на глубину %1$s. Этот откроется как ссылка.</string>
+    <string name="notes_portal_invalid">Не удалось прочитать определение портала. Он сохранён как есть.</string>
+    <string name="notes_portal_search">Поисковый портал: %1$s. Показывается на других ваших устройствах.</string>
+    <string name="notes_portal_failed">Не удалось открыть этот портал. Откройте исходную заметку.</string>
     <string name="notes_cover_wash_sage">Шалфейный</string>
     <string name="notes_cover_wash_sand">Песочный</string>
     <string name="notes_cover_wash_lilac">Сирень</string>

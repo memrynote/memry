@@ -136,7 +136,15 @@
     <string name="notes_block_placeholder_diagram">Diagrama</string>
     <string name="notes_block_placeholder_whiteboard">Pizarra</string>
     <string name="notes_block_placeholder_view">Vista</string>
-    <string name="notes_block_placeholder_portal">Portal</string>
+    <string name="notes_portal_open">Abrir origen</string>
+    <string name="notes_portal_loading">Abriendo el origen…</string>
+    <string name="notes_portal_missing_note">La nota de origen se eliminó. La referencia se conserva.</string>
+    <string name="notes_portal_missing_block">El bloque se eliminó en %1$s.</string>
+    <string name="notes_portal_cycle">Este portal vuelve a sí mismo.</string>
+    <string name="notes_portal_too_deep">Los portales se anidan hasta %1$s niveles. Este se abre como enlace.</string>
+    <string name="notes_portal_invalid">No se pudo leer la definición de este portal. Se conserva tal como está escrita.</string>
+    <string name="notes_portal_search">Portal de búsqueda: %1$s. Se muestra en tus otros dispositivos.</string>
+    <string name="notes_portal_failed">No se pudo abrir este portal. Abre la nota de origen en su lugar.</string>
     <string name="notes_cover_wash_sage">Salvia</string>
     <string name="notes_cover_wash_sand">Arena</string>
     <string name="notes_cover_wash_lilac">Lila</string>

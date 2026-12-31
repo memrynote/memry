@@ -132,7 +132,15 @@
     <string name="notes_block_placeholder_diagram">Diyagram</string>
     <string name="notes_block_placeholder_whiteboard">Beyaz tahta</string>
     <string name="notes_block_placeholder_view">Görünüm</string>
-    <string name="notes_block_placeholder_portal">Portal</string>
+    <string name="notes_portal_open">Kaynağı aç</string>
+    <string name="notes_portal_loading">Kaynak açılıyor…</string>
+    <string name="notes_portal_missing_note">Kaynak not silindi. Referans korundu.</string>
+    <string name="notes_portal_missing_block">Blok %1$s içinde silindi.</string>
+    <string name="notes_portal_cycle">Bu portal kendisine geri dönüyor.</string>
+    <string name="notes_portal_too_deep">Portallar en fazla %1$s seviye iç içe geçer. Bu portal bağlantı olarak açılır.</string>
+    <string name="notes_portal_invalid">Bu portalın tanımı okunamadı. Yazıldığı gibi korunuyor.</string>
+    <string name="notes_portal_search">Arama portalı: %1$s. Diğer cihazlarınızda gösterilir.</string>
+    <string name="notes_portal_failed">Bu portal açılamadı. Bunun yerine kaynak notu açın.</string>
     <string name="notes_cover_wash_sage">Adaçayı</string>
     <string name="notes_cover_wash_sand">Kum</string>
     <string name="notes_cover_wash_lilac">Leylak</string>

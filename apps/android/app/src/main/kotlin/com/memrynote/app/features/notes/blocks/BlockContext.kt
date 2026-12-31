@@ -6,7 +6,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import com.memrynote.app.features.notes.DateMentionStrings
+import com.memrynote.app.features.notes.NoteRoute
 import com.memrynote.app.features.notes.NotesReading
+import com.memrynote.app.features.notes.portal.PortalAncestry
 import com.memrynote.app.features.sync.AttachmentFetchState
 import com.memrynote.app.features.sync.VaultFilling
 import com.memrynote.core.Block
@@ -82,6 +84,8 @@ data class BlockContext(
     val layout: NoteBodyLayout = DefaultNoteBodyLayout,
     val textSlot: BlockTextSlot = BlockTextSlot.Default,
     val rowDecorator: RowDecorator = RowDecorator.Default,
+    val portalAncestry: PortalAncestry = PortalAncestry(),
+    val openNote: ((NoteRoute) -> Unit)? = null,
     val openWikiTarget: ((String) -> Unit)? = null,
     val openTag: ((String) -> Unit)? = null,
     val openUrl: (String) -> Unit = {},

@@ -128,7 +128,15 @@
     <string name="notes_block_placeholder_diagram">图表</string>
     <string name="notes_block_placeholder_whiteboard">白板</string>
     <string name="notes_block_placeholder_view">视图</string>
-    <string name="notes_block_placeholder_portal">传送门</string>
+    <string name="notes_portal_open">打开源笔记</string>
+    <string name="notes_portal_loading">正在打开来源…</string>
+    <string name="notes_portal_missing_note">源笔记已被删除。引用已保留。</string>
+    <string name="notes_portal_missing_block">该块已在 %1$s 中被删除。</string>
+    <string name="notes_portal_cycle">此传送门指回了它自身。</string>
+    <string name="notes_portal_too_deep">传送门最多嵌套 %1$s 层。此传送门将以链接形式打开。</string>
+    <string name="notes_portal_invalid">无法读取此传送门的定义。已按原样保留。</string>
+    <string name="notes_portal_search">搜索传送门：%1$s。显示在你的其他设备上。</string>
+    <string name="notes_portal_failed">无法打开此传送门。请改为打开源笔记。</string>
     <string name="notes_cover_wash_sage">鼠尾草绿</string>
     <string name="notes_cover_wash_sand">沙色</string>
     <string name="notes_cover_wash_lilac">丁香紫</string>

@@ -452,7 +452,7 @@ class NotePageTest {
     }
 
     @Test
-    fun memryViewAndPortalFencesRenderPlaceholderRows() {
+    fun memryViewKeepsPlaceholderAndUnreadablePortalExplainsWhy() {
         val s = testScope()
         val reader =
             PageFakeReader(
@@ -494,7 +494,7 @@ class NotePageTest {
         setPage(store, NotePageActions("n-fence", writer = null, mapping = ::testMapping, scope = s))
         compose.waitForIdle()
         compose.onNodeWithText("View").assertIsDisplayed()
-        compose.onNodeWithText("Portal").assertIsDisplayed()
+        compose.onNodeWithText("This portal’s definition could not be read. It is kept as written.").assertIsDisplayed()
     }
 
     private fun sampleDetail(title: String, present: Boolean = true): NoteDetail = NoteDetail(

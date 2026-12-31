@@ -136,7 +136,15 @@
     <string name="notes_block_placeholder_diagram">Dijagram</string>
     <string name="notes_block_placeholder_whiteboard">Bijela ploča</string>
     <string name="notes_block_placeholder_view">Prikaz</string>
-    <string name="notes_block_placeholder_portal">Portal</string>
+    <string name="notes_portal_open">Otvori izvor</string>
+    <string name="notes_portal_loading">Otvaranje izvora…</string>
+    <string name="notes_portal_missing_note">Izvorna bilješka je izbrisana. Referenca je zadržana.</string>
+    <string name="notes_portal_missing_block">Blok je izbrisan u bilješci %1$s.</string>
+    <string name="notes_portal_cycle">Ovaj portal vodi natrag na samog sebe.</string>
+    <string name="notes_portal_too_deep">Portali se ugniježđuju do dubine %1$s. Ovaj se otvara kao poveznica.</string>
+    <string name="notes_portal_invalid">Definiciju ovog portala nije bilo moguće pročitati. Ostaje kako je napisana.</string>
+    <string name="notes_portal_search">Portal pretraživanja: %1$s. Prikazuje se na vašim drugim uređajima.</string>
+    <string name="notes_portal_failed">Ovaj portal nije moguće otvoriti. Umjesto toga otvorite izvornu bilješku.</string>
     <string name="notes_cover_wash_sage">Kadulja</string>
     <string name="notes_cover_wash_sand">Pijesak</string>
     <string name="notes_cover_wash_lilac">Lila</string>

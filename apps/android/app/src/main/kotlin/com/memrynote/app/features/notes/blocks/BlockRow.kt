@@ -22,6 +22,7 @@ import com.memrynote.app.design.Tokens
 import com.memrynote.app.design.paneBreakout
 import com.memrynote.app.design.readingColumn
 import com.memrynote.app.features.notes.DateMentionStrings
+import com.memrynote.app.features.notes.portal.strippedAnchor
 import com.memrynote.core.InlineRun
 import java.time.Instant
 import java.time.LocalDate
@@ -179,7 +180,7 @@ internal fun computeRowAnnotated(
 ): AnnotatedString {
     val raw =
         NoteInline.annotated(
-            runs = row.block.inline,
+            runs = strippedAnchor(row.block.inline),
             dark = dark,
             accent = accent,
             callbacks =
