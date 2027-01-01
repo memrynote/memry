@@ -86,31 +86,37 @@ private fun BulkAction.accepts(task: TaskItem): Boolean = when (this) {
     is BulkAction.Due -> true
 }
 
-// Each time group commits independently. Keep the successful prefix undoable if a later group fails.
-@Suppress("ReturnCount")
-suspend fun TasksStore.bulk(selection: Set<String>, action: BulkAction): Set<String> {
-    val current = read { tasks -> selection.mapNotNull(tasks::get) } ?: return emptySet()
+private suspend fun TasksStore.bulkTargets(ids: Set<String>, action: BulkAction): List<TaskItem> {
+    val current = read { tasks -> ids.mapNotNull(tasks::get) } ?: return emptyList()
     val targets = current.filter(action::accepts)
     if (targets.isEmpty()) {
         if (current.isNotEmpty() && action == BulkAction.Complete) {
             showPlainToast(UiText.Resource(R.string.tasks_already_complete))
         }
         refresh()
-        return emptySet()
     }
+    return targets
+}
+
+// Each time group commits independently. Keep the successful prefix undoable if a later group fails.
+suspend fun TasksStore.bulk(selection: Set<String>, action: BulkAction): Set<String> {
     val preset = action as? BulkAction.Preset
     val day = preset?.phrase?.let { phrase ->
         read { parsing.parseDate(phrase, localNow())?.date } ?: return emptySet()
     }
-    val groups = targets.groupBy { if (day == null) null else it.dueTime }
     val written = mutableSetOf<String>()
     var undo: TaskChange? = null
-    for ((time, group) in groups) {
-        val ids = group.map { it.id }
+    var targets = bulkTargets(selection, action)
+    while (targets.isNotEmpty()) {
+        val time = if (day == null) null else targets.first().dueTime
+        val ids = targets.filter { day == null || it.dueTime == time }.map { it.id }
         val operation = if (preset == null) action else BulkAction.Due(day, time)
         val change = perform(null) { operation.apply(it, ids) } ?: break
         written.addAll(ids)
         undo = TasksStore.merge(undo, change)
+        // A peer can change times or delete rows while the preceding group commits.
+        val remaining = targets.mapTo(mutableSetOf()) { it.id } - written
+        targets = if (remaining.isEmpty()) emptyList() else bulkTargets(remaining, action)
     }
     undo?.let { recordToast(action.message(written.size), it) }
     return written

@@ -37,7 +37,6 @@ import com.memrynote.app.features.tasks.dates.TaskDateSheet
 import com.memrynote.app.features.tasks.store.BulkAction
 import com.memrynote.app.features.tasks.store.TaskListRules
 import com.memrynote.app.features.tasks.store.TasksStore
-import com.memrynote.app.features.tasks.store.TasksTab
 import com.memrynote.app.features.tasks.store.rowMoveTargets
 import com.memrynote.app.features.tasks.store.rowStatuses
 
@@ -142,7 +141,7 @@ private fun SelectionMenu(id: Int, selection: TaskSelection, store: TasksStore, 
     val project = tasks.map { it.projectId }.distinct().singleOrNull()
     val statuses = if (project != null) store.rowStatuses(tasks.first()) else emptyList()
     val view by store.view.collectAsStateWithLifecycle()
-    val restore = view.tab == TasksTab.ARCHIVED
+    val restore = view.isArchivedScope
     val archive = stringResource(if (restore) R.string.tasks_row_unarchive else R.string.tasks_row_archive)
     val delete = stringResource(R.string.tasks_row_delete)
     val priority = stringResource(R.string.tasks_detail_field_priority)
