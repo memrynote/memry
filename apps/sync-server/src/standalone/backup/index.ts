@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { constants, createReadStream } from 'node:fs'
 import {
+  chmod,
   copyFile,
   mkdir,
   open,
@@ -47,9 +48,9 @@ async function directory(path: string, readOnly = false) {
   checkPrivate(path, true, readOnly)
 }
 
-async function objectNames(root: string) {
+async function objectNames(root: string, readOnly = false) {
   const objects = join(root, 'objects')
-  await directory(objects, true)
+  await directory(objects, readOnly)
   const names = (await readdir(objects)).toSorted()
   if (names.shift() !== '.index-v1' || names.some((name) => !/^v1-[a-f0-9]{64}$/.test(name)))
     throw new Error('Unexpected object directory')
@@ -61,6 +62,7 @@ async function copy(root: string, dest: string, name: string, target = name) {
   const path = join(dest, target)
   checkPrivate(source, false, true)
   await copyFile(source, path, constants.COPYFILE_EXCL)
+  if (target === database) await chmod(path, 0o600)
   await sync(path)
 }
 
@@ -78,11 +80,11 @@ async function inspect(host: Host, root: string, marker?: string, expected?: str
   const layout = [database, secret, 'objects', ...(marker ? [marker] : [])]
   if (entries.length !== layout.length || entries.some((name) => !layout.includes(name)))
     throw new Error('Incomplete snapshot')
-  const names = await objectNames(root)
+  const names = await objectNames(root, marker !== staged)
   const files = []
   for (const name of [database, secret, ...names]) {
     const path = join(root, name)
-    checkPrivate(path, false, true)
+    checkPrivate(path, false, marker !== staged || name !== database)
     const hash = createHash('sha256')
     for await (const bytes of createReadStream(path)) hash.update(bytes)
     files.push([name, hash.digest('hex')])

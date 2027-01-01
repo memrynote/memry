@@ -2,7 +2,13 @@ import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
 import type { SelfHostedIdentity } from '@memry/contracts/self-hosted'
-import { generateAttachmentChunkKey } from '../../services/blob'
+import {
+  generateAttachmentChunkKey,
+  generateBlobKey,
+  generateCrdtKey,
+  generateCrdtSnapshotKey,
+  generateItemBlobKey
+} from '../../services/blob'
 import { openDirectory } from '../objects/directory'
 import { metadata, verify, type Metadata } from '../objects/format'
 import { readKey } from '../owner/store'
@@ -55,16 +61,43 @@ export async function verifyState(root: string, db: DatabaseSync, identity: Self
     }
   }
   for (const row of db
-    .prepare(`SELECT blob_key AS key, size_bytes, signer_device_id AS signer
-    FROM sync_items WHERE deleted_at IS NULL OR blob_key <> ''
-    UNION ALL SELECT blob_key, size_bytes, signer_device_id FROM crdt_snapshots`)
+    .prepare(`SELECT user_id, vault_id, item_type, item_id, blob_key, content_hash, size_bytes, signer_device_id
+    FROM sync_items WHERE deleted_at IS NULL OR blob_key <> ''`)
     .iterate()) {
+    const vault = String(row.vault_id)
+    const type = String(row.item_type)
+    const id = String(row.item_id)
+    const key = row.blob_key
+    const object = objects.get(String(key))
     if (
-      typeof row.key !== 'string' ||
-      objects.get(row.key)?.size !== row.size_bytes ||
-      !signer.get(owner, row.signer)
+      row.user_id !== owner ||
+      !object ||
+      object.size !== row.size_bytes ||
+      object.etag !== row.content_hash ||
+      !signer.get(owner, row.signer_device_id) ||
+      // Before items-v3, typed and untyped keys did not include the payload hash.
+      (key !== generateItemBlobKey(owner, type, id, vault, object.etag) &&
+        key !== `${owner}/vaults/${vault}/items-v2/${type}/${id}` &&
+        key !== generateBlobKey(owner, id, vault))
     )
-      throw new Error('Missing record, snapshot or signer')
+      throw new Error('Missing or mismatched record')
+  }
+  for (const row of db
+    .prepare(`SELECT user_id, vault_id, note_id, revision, blob_key, size_bytes, signer_device_id
+    FROM crdt_snapshots`)
+    .iterate()) {
+    const vault = String(row.vault_id)
+    const note = String(row.note_id)
+    const key = row.blob_key
+    if (
+      row.user_id !== owner ||
+      (key !== generateCrdtKey(owner, note, vault) &&
+        (!row.revision ||
+          key !== generateCrdtSnapshotKey(owner, note, vault, String(row.revision)))) ||
+      objects.get(key)?.size !== row.size_bytes ||
+      !signer.get(owner, row.signer_device_id)
+    )
+      throw new Error('Missing or mismatched snapshot')
   }
   const ledger = new Map<string, number>()
   for (const row of db
