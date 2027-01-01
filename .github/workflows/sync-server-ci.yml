@@ -111,8 +111,13 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Install server tools and native SQLite bindings
+        if: matrix.suite == 'server'
+        run: pnpm install --frozen-lockfile
+
+      - name: Install protocol dependencies
+        if: matrix.suite == 'protocol'
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter '@memry/sync-harness...' --filter '@memry/sync-server...'
 
       - name: Typecheck shared packages
         if: matrix.suite == 'server'
