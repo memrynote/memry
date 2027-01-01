@@ -217,7 +217,7 @@ async fn desktop_reconnect_requires_fresh_discovery_after_transient_refusals() {
     let run = desktop.clone();
     let mut running = tokio::spawn(async move { run.run().await });
     timeout(DEADLINE, connected.notified()).await.unwrap();
-    for status in [503, 408, 500, 502, 504, 429] {
+    for status in [503, 408, 425, 500, 502, 504, 429] {
         *refusals.pending.lock().unwrap() = vec![status; if status == 429 { 2 } else { 1 }];
         let valid = tls.hold(|request| request.url.ends_with("/auth/instance"));
         interrupt.notify_waiters();
