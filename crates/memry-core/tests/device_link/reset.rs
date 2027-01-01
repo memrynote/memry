@@ -196,6 +196,50 @@ async fn a_restart_after_a_lost_cancel_reply_requires_live_proof_before_unlockin
 }
 
 #[tokio::test]
+async fn a_rebuilt_cloud_vault_releases_the_old_recovery_without_activating_its_key() {
+    let transport = FakeTransport::new(vec![response(200, r#"{"success":true}"#)]);
+    let store = FakeSecureStore::new();
+    let link = approved_phone(&transport, &store, &MASTER_KEY).await;
+    transport.push(Err(TransportError::Cancelled));
+    assert!(accept_approval(&link).await.is_err());
+    drop(link);
+
+    let phone = restored_phone(transport.clone(), store.clone());
+    let replacement = account_key_verifier(&[0x55; 32]).unwrap();
+    let material = |verifier: &str| {
+        response(
+            200,
+            &serde_json::json!({"kdfSalt":"new", "keyVerifier":verifier}).to_string(),
+        )
+    };
+    let rebuilt = r#"{"state":"none","newVaultOnly":true}"#;
+    for (status, verifier) in [(r#"{"state":"none"}"#, replacement.as_str()), (rebuilt, "")] {
+        transport.push(response(200, status));
+        transport.push(material(verifier));
+        assert!(phone.retry_pending_recovery().await.is_err());
+        assert!(
+            store
+                .get(SecureStoreKey::PendingRecovery)
+                .unwrap()
+                .is_some()
+        );
+        assert!(store.get(SecureStoreKey::MasterKey).unwrap().is_none());
+    }
+
+    transport.push(response(200, rebuilt));
+    transport.push(material(&replacement));
+    phone.retry_pending_recovery().await.unwrap();
+    assert!(
+        store
+            .get(SecureStoreKey::PendingRecovery)
+            .unwrap()
+            .is_none()
+    );
+    assert!(store.get(SecureStoreKey::MasterKey).unwrap().is_none());
+    assert_eq!(transport.calls_to("/auth/reset/cancel").len(), 1);
+}
+
+#[tokio::test]
 async fn phrase_retry_never_cancels_a_replacement_reset() {
     let transport = FakeTransport::new(vec![]);
     let store = FakeSecureStore::new();

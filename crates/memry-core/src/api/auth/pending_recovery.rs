@@ -1,5 +1,6 @@
 //! A reset can be canceled even if its response never reaches the phone.
 //! Keep the verified key recoverable across that gap, but outside MasterKey.
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, Zeroizing};
 
@@ -122,15 +123,27 @@ impl AuthSession {
         if self.recovery_owner()? != recovery.owner {
             return Err(unconfirmed());
         }
-        let status = self.cloud_reset_status().await?;
+        let retire = || {
+            let _guard = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+            if self.recovery_owner()? != recovery.owner
+                || self
+                    .store
+                    .get(SecureStoreKey::PendingRecovery)?
+                    .map(Zeroizing::new)
+                    .as_ref()
+                    != Some(&bytes)
+            {
+                return Err(unconfirmed());
+            }
+            self.store.delete(SecureStoreKey::PendingRecovery)?;
+            Ok(())
+        };
+        let response = self.reset_status_response().await?;
         if self.recovery_owner()? != recovery.owner {
             return Err(unconfirmed());
         }
-        match status {
-            CloudResetStatus::Completed | CloudResetStatus::NeedsVault => {
-                self.store.delete(SecureStoreKey::PendingRecovery)?;
-                return Ok(());
-            }
+        match response.status {
+            CloudResetStatus::Completed | CloudResetStatus::NeedsVault => return retire(),
             CloudResetStatus::None | CloudResetStatus::Scheduled { .. } => {}
             CloudResetStatus::Deleting => return Err(unconfirmed()),
         }
@@ -139,9 +152,20 @@ impl AuthSession {
             &keys::account_key_verifier(&recovery.key)?,
             &current.key_verifier,
         ) {
+            // After the first new vault, status is "none" again. A different valid
+            // verifier plus the server's reset marker distinguishes that from cancellation.
+            if matches!(response.status, CloudResetStatus::None)
+                && response.new_vault_only
+                && current.pending_reset_id.is_none()
+                && STANDARD
+                    .decode(&current.key_verifier)
+                    .is_ok_and(|key| key.len() == keys::SUBKEY_LEN)
+            {
+                return retire();
+            }
             return Err(unconfirmed());
         }
-        let cancel = match (status, current.pending_reset_id) {
+        let cancel = match (response.status, current.pending_reset_id) {
             (CloudResetStatus::None, None) => false,
             (CloudResetStatus::Scheduled { request_id, .. }, Some(id))
                 if request_id == recovery.request_id && id == request_id =>

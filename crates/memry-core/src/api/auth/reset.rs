@@ -26,6 +26,14 @@ pub enum CloudResetStatus {
     NeedsVault,
 }
 
+#[derive(Deserialize)]
+pub(super) struct ResetStatusResponse {
+    #[serde(flatten)]
+    pub status: CloudResetStatus,
+    #[serde(default, rename = "newVaultOnly")]
+    pub new_vault_only: bool,
+}
+
 impl AuthSession {
     async fn reset_auth(&self) -> Result<Auth, AuthError> {
         match self.live_setup_token().await? {
@@ -37,15 +45,13 @@ impl AuthSession {
         }
     }
 
-    pub async fn new_vault_only(&self) -> Result<bool, AuthError> {
-        #[derive(Deserialize)]
-        struct Policy {
-            #[serde(default, rename = "newVaultOnly")]
-            new_vault_only: bool,
-        }
+    pub(super) async fn reset_status_response(&self) -> Result<ResetStatusResponse, AuthError> {
         let req = ApiRequest::get("/auth/reset/status").auth(self.reset_auth().await?);
-        let policy: Policy = self.http.send_json(req).await?;
-        Ok(policy.new_vault_only)
+        Ok(self.http.send_json(req).await?)
+    }
+
+    pub async fn new_vault_only(&self) -> Result<bool, AuthError> {
+        Ok(self.reset_status_response().await?.new_vault_only)
     }
 
     pub async fn additional_vault_id(&self, creation_id: &str) -> Result<String, AuthError> {
@@ -66,8 +72,7 @@ struct CreatedVault {
 #[uniffi::export(async_runtime = "tokio")]
 impl AuthSession {
     pub async fn cloud_reset_status(&self) -> Result<CloudResetStatus, AuthError> {
-        let req = ApiRequest::get("/auth/reset/status").auth(self.reset_auth().await?);
-        Ok(self.http.send_json(req).await?)
+        Ok(self.reset_status_response().await?.status)
     }
 
     pub async fn create_fresh_vault(&self) -> Result<String, AuthError> {
