@@ -1,12 +1,4 @@
-import {
-  createContext,
-  useContext,
-  useState,
-  useCallback,
-  useMemo,
-  useRef,
-  useLayoutEffect
-} from 'react'
+import { createContext, useContext, useState, useCallback, useMemo, useRef } from 'react'
 import {
   SETTINGS_SECTIONS,
   settingsCommandId,
@@ -15,6 +7,7 @@ import {
 } from '@memry/contracts/commands'
 import { toSafeToken } from '@memry/contracts/telemetry-api'
 import { useAppCommands } from '@/commands/use-command-impls'
+import { LinkingNavigationLock } from './linking-navigation'
 import { trackTelemetry } from '@/lib/telemetry'
 
 export type { SettingsSection }
@@ -44,7 +37,6 @@ interface SettingsModalContextValue {
    * in the content through this ref.
    */
   contentRef: React.RefObject<HTMLDivElement | null>
-  lockNavigation: () => () => void
 }
 
 const SettingsModalContext = createContext<SettingsModalContextValue | null>(null)
@@ -170,8 +162,7 @@ export function SettingsModalProvider({ children }: { children: React.ReactNode 
       close,
       requestVoicePack,
       voicePackReady,
-      contentRef,
-      lockNavigation
+      contentRef
     }),
     [
       isOpen,
@@ -182,17 +173,15 @@ export function SettingsModalProvider({ children }: { children: React.ReactNode 
       open,
       close,
       requestVoicePack,
-      voicePackReady,
-      lockNavigation
+      voicePackReady
     ]
   )
 
-  return <SettingsModalContext.Provider value={value}>{children}</SettingsModalContext.Provider>
-}
-
-export function useSettingsNavigationLock(locked: boolean): void {
-  const lock = useContext(SettingsModalContext)?.lockNavigation
-  useLayoutEffect(() => (locked ? lock?.() : undefined), [locked, lock])
+  return (
+    <SettingsModalContext.Provider value={value}>
+      <LinkingNavigationLock value={lockNavigation}>{children}</LinkingNavigationLock>
+    </SettingsModalContext.Provider>
+  )
 }
 
 export function useSettingsModal(): SettingsModalContextValue {

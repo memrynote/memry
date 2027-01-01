@@ -1,5 +1,6 @@
-import { useEffect, useReducer, useState } from 'react'
+import { useCallback, useEffect, useReducer, useState } from 'react'
 import { useT } from '@memry/i18n/renderer'
+import { LinkingNavigationLock } from '@/contexts/linking-navigation'
 import { useAuth } from '@/contexts/auth-context'
 import { StagePreview, type StageFocus } from './stage-preview'
 import { AccountStep } from './steps/account-step'
@@ -123,13 +124,17 @@ export function OnboardingWizard(): React.JSX.Element {
     draft: initialDraft(true)
   }))
   const [focusedModule, setFocusedModule] = useState<ModuleKey>('journal')
-  const [recoveryBusy, setRecoveryBusy] = useState(false)
+  const [stepBusy, setStepBusy] = useState(false)
+  const lockNavigation = useCallback(() => {
+    setStepBusy(true)
+    return () => setStepBusy(false)
+  }, [])
 
   const back = (): void => {
-    if (recoveryBusy) return
+    if (stepBusy) return
     dispatch({ type: 'back' })
   }
-  useWizardKeys(state, back, recoveryBusy)
+  useWizardKeys(state, back, stepBusy)
 
   const progress = progressFor(state)
   const props = { state, dispatch }
@@ -151,7 +156,7 @@ export function OnboardingWizard(): React.JSX.Element {
     label: key(label)
   }))
   const hints: KeyHint[] =
-    state.step === 'welcome' || state.step === 'recovery'
+    stepBusy || state.step === 'welcome' || state.step === 'recovery'
       ? []
       : SELF_KEYED.has(state.step)
         ? [backHint]
@@ -209,9 +214,13 @@ export function OnboardingWizard(): React.JSX.Element {
         {state.step === 'import' && <ImportStep {...props} />}
         {state.step === 'agent' && <AgentStep {...props} />}
         {state.step === 'storage' && <StorageStep {...props} />}
-        {state.step === 'account' && <AccountStep {...props} />}
+        {state.step === 'account' && (
+          <LinkingNavigationLock value={lockNavigation}>
+            <AccountStep {...props} />
+          </LinkingNavigationLock>
+        )}
         {state.step === 'plan' && <PlanStep {...props} />}
-        {state.step === 'recovery' && <RecoveryStep {...props} onBusyChange={setRecoveryBusy} />}
+        {state.step === 'recovery' && <RecoveryStep {...props} onBusyChange={setStepBusy} />}
         {state.step === 'ready' && <ReadyStep {...props} />}
         {state.step === 'vault' && <VaultStep {...props} />}
       </div>

@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react'
-import { useSettingsNavigationLock } from '@/contexts/settings-modal-context'
+import { useLinkingNavigationLock } from '@/contexts/linking-navigation'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { getActiveLocale } from '@/lib/active-locale'
@@ -39,7 +39,7 @@ export function VaultPickerStep({
     vaults.length > 0 ? [vaults[0].vaultUuid] : []
   )
   const [submitting, setSubmitting] = useState(false)
-  useSettingsNavigationLock(submitting)
+  useLinkingNavigationLock(submitting)
   // The wizard only renders `wizardError` on the sign-in/OTP/recovery steps, so
   // this step keeps its own copy — otherwise a failed pull looks like a dead
   // button (the error reached onError and was never shown).
