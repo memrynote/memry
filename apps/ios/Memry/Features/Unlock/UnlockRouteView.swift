@@ -54,6 +54,10 @@ struct UnlockRouteView: View {
             }
         }
         .calmAnimation(.normal, value: route)
+        .modifier(AccountResetNotice(
+            session: session,
+            vaultsAllowSync: route == nil && !phrase.isWorking && !showingReset ? false : nil
+        ))
         .sheet(isPresented: $showingReset) {
             if let session {
                 CloudResetView(session: session, onLink: link == nil ? nil : {

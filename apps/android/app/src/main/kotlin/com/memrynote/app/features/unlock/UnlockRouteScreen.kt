@@ -72,6 +72,7 @@ fun UnlockRouteScreen(
         when (current) {
             null ->
                 UnlockChooserScreen(
+                    reset = phrase.reset,
                     onScanDevice = { route = UnlockRoute.LINK },
                     onEnterPhrase = { route = UnlockRoute.PHRASE },
                     onDismiss = onDismiss
@@ -97,11 +98,16 @@ fun UnlockRouteScreen(
 
 @Composable
 fun UnlockChooserScreen(
+    reset: CloudResetStore?,
     onScanDevice: () -> Unit,
     onEnterPhrase: () -> Unit,
     modifier: Modifier = Modifier,
     onDismiss: (() -> Unit)? = null
 ) {
+    if (reset != null && reset.visible) {
+        CloudResetScreen(reset, onLink = null)
+        return
+    }
     Scaffold(
         modifier = modifier.fillMaxSize().testTag("unlock.chooser"),
         containerColor = Tokens.Canvas.background.color,

@@ -22,6 +22,8 @@ class CloudResetStore(
 ) {
     enum class Step { CHECKING, OPTIONS, REVIEW, CODE, CONFIRM, WAITING, DELETING, CANCELED, COMPLETED, NEEDS_VAULT }
 
+    enum class Check { MANUAL, UNLOCK, VAULTS }
+
     var visible by mutableStateOf(false)
         private set
     var busy by mutableStateOf(false)
@@ -59,11 +61,16 @@ class CloudResetStore(
         step = Step.REVIEW
     }
 
-    fun checkStatus(reconnect: Boolean = false, notifyOnly: Boolean = false) = run(R.string.cloud_reset_status_error) {
-        if (reconnect) executor.await { session.refresh() }
-        val status = executor.await { session.cloudResetStatus() }
-        accept(status)
-        if (notifyOnly) visible = status != CloudResetStatus.None
+    fun checkStatus(check: Check = Check.MANUAL, reconnect: Boolean = false) {
+        if (check == Check.UNLOCK && visible) return
+        run(R.string.cloud_reset_status_error) {
+            if (reconnect) executor.await { session.refresh() }
+            val status = executor.await { session.cloudResetStatus() }
+            val pending = status is CloudResetStatus.Scheduled || status == CloudResetStatus.Deleting
+            if (check == Check.UNLOCK && !visible && !pending) return@run
+            accept(status)
+            visible = check != Check.VAULTS || status != CloudResetStatus.None
+        }
     }
 
     fun send() = run(R.string.cloud_reset_send_error) {

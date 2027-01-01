@@ -351,15 +351,37 @@ struct DeviceLinkingTests {
 
     /// An expiry reported by the poll rather than by the scan: still its own
     /// state, and still not a failure of the user's eyesight.
-    @Test("a session that expires while waiting reaches its own state")
+    @Test("a session that expires while waiting reaches its own state", .timeLimit(.minutes(1)))
     @MainActor
-    func anExpiryWhileWaitingIsItsOwnState() async {
+    func anExpiryWhileWaitingIsItsOwnState() async throws {
         let link = ScriptedDeviceLink(polls: [.failure(.SessionExpired)])
+        let timerStarted = AsyncGate()
+        let overlap = AsyncGate()
+        let releaseLatePoll = AsyncGate()
+        let calls = Mutex(0)
+        link.beforePoll = {
+            let number = calls.withLock { count in
+                count += 1
+                return count
+            }
+            if number == 1 {
+                timerStarted.open()
+                await overlap.wait()
+            } else {
+                overlap.open()
+                await releaseLatePoll.wait()
+            }
+        }
         let model = makeModel(link: link)
         model.typedPayload = "payload"
         await model.submitTypedPayload()
-
-        #expect(await model.pollTick() == nil)
+        await timerStarted.wait()
+        let latePoll = Task { await model.pollTick() }
+        try await wait { model.phase != .confirming }
+        #expect(model.phase == .expired)
+        releaseLatePoll.open()
+        let next = await latePoll.value
+        #expect(next == nil)
         #expect(model.phase == .expired)
         #expect(model.error?.code == "linking.sessionExpired")
     }
@@ -452,6 +474,25 @@ struct DeviceLinkingTests {
         finish.open()
         try await wait { model.isLinked }
         #expect(model.phase == .linked)
+    }
+
+    @Test("a locked phone shows scheduled deletion before the user chooses how to unlock", .timeLimit(.minutes(1)))
+    @MainActor
+    func lockedResetNotice() async throws {
+        let session = FakeAuthSession(from: .registered)
+        session.scriptVaults(.success([]), reset: .scheduled(requestId: "pending", deleteAt: 4_102_444_800))
+        let phrase = RecoveryPhraseUnlockTests.model(store: RecordingSecureStore())
+        let link = makeModel()
+        let screen = UnlockRouteView(phrase: phrase, session: session, link: link)
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        let host = UIHostingController(rootView: screen.environment(\.scenePhase, .active))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await wait { host.presentedViewController != nil }
+        #expect(host.presentedViewController != nil)
+        #expect(!phrase.isUnlocked && !link.isLinked)
     }
 
     @Test("removing the QR screen while approval is pending abandons the session", .timeLimit(.minutes(1)))

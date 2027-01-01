@@ -71,6 +71,7 @@ class UnlockFlow internal constructor(
 
     fun onForeground() {
         if (phraseStore?.isWorking?.value == true || linkStore?.phase?.value == LinkPhase.FINALIZING) return
+        phraseStore?.reset?.checkStatus(CloudResetStore.Check.UNLOCK)
         flowScope.launch {
             gate.refreshIfNeeded()
         }
@@ -108,6 +109,7 @@ class UnlockFlow internal constructor(
                 val activePhrase =
                     phraseStore ?: createPhraseStore().also { created ->
                         phraseStore = created
+                        created.reset?.checkStatus(CloudResetStore.Check.UNLOCK)
                         linkStore = createLinkStore(flowScope)
                         watchUnlockCompletion(created, linkStore)
                     }

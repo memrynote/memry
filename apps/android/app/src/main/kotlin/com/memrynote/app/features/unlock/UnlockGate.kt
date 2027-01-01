@@ -32,7 +32,9 @@ fun UnlockGate(
     val notice = flow.resetNotice
     val vaults = phase as? UnlockPhase.Vaults
     LifecycleResumeEffect(vaults?.allowsSync, notice) {
-        if (vaults != null && notice != null && !notice.shownFor(vaults)) notice.checkStatus(notifyOnly = true)
+        if (vaults != null && notice != null && !notice.shownFor(vaults)) {
+            notice.checkStatus(CloudResetStore.Check.VAULTS)
+        }
         onPauseOrDispose {}
     }
     if (vaults != null && notice != null && notice.shownFor(vaults)) {

@@ -59,7 +59,7 @@ class AuthGateTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private class NoopSession : AuthSessionInterface {
+    internal class NoopSession(private val plan: BillingStatus? = null) : AuthSessionInterface {
         override fun state(): AuthState = AuthState.SignedOut
 
         override fun restore(): AuthState = AuthState.SignedOut
@@ -90,7 +90,7 @@ class AuthGateTest {
 
         override suspend fun completeProviderSignIn(idToken: String): ProviderSignInOutcome = error("unused")
 
-        override suspend fun billing(): BillingStatus = error("unused")
+        override suspend fun billing(): BillingStatus = checkNotNull(plan)
 
         override suspend fun completeAccountSetup(kdfSaltBase64: String, keyVerifier: String) = error("unused")
 

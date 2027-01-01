@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -26,12 +27,15 @@ import com.memrynote.app.core.AndroidErrorStrings
 import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.design.MemryTheme
+import com.memrynote.app.features.auth.AuthGateTest.NoopSession
 import com.memrynote.app.seams.CameraInterruption
 import com.memrynote.app.seams.QrScanner
 import com.memrynote.app.testing.MemorySecureStore
+import com.memrynote.core.BillingStatus
 import com.memrynote.core.CaptureException
 import com.memrynote.core.CapturePermission
 import com.memrynote.core.DeviceLinkInterface
+import com.memrynote.core.EncryptionKeyState
 import com.memrynote.core.LinkingPoll
 import com.memrynote.core.LinkingScan
 import kotlinx.coroutines.CompletableDeferred
@@ -103,6 +107,42 @@ class UnlockScreensUiTest {
         override var confirmedVerifier: String? = null
         override var confirmedAccountEmail: String? = null
         override var requiresLiveCheck = false
+    }
+
+    @Test
+    fun lockedAccountCanCancelDeletionBeforeChoosingAnUnlockMethod() {
+        val plan = BillingStatus(
+            "test@example.com", "pro", "active", null, 0L, 0L, 0L, 0L, 0L,
+            null, null, null, null, null, null, EncryptionKeyState.CONFIGURED
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val flow = UnlockFlow.create(
+            session = NoopSession(plan),
+            deviceLink = DummyLink(),
+            secureStore = MemorySecureStore(),
+            keyConfirmation = AccountKeyConfirmationStore(MemoryConfirmationStorage()),
+            scanner = DummyScanner(),
+            executor = CoreExecutor(threadName = "ui-test-locked-reset"),
+            mapping = ErrorMapping(AndroidErrorStrings(compose.activity)),
+            parentScope = scope,
+            onSessionEnded = { error("unexpected session end") }
+        )
+        try {
+            compose.runOnIdle { flow.start() }
+            compose.setContent {
+                MemryTheme {
+                    UnlockGate(flow, unlocked = { _, _, _ -> error("still locked") })
+                }
+            }
+            compose.waitUntil { compose.onAllNodesWithText("Cancel reset").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Cancel reset").performScrollTo().performClick()
+            compose.waitUntil { compose.onAllNodesWithText("Reset canceled").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Back to recovery").performScrollTo().performClick()
+            compose.onNodeWithTag("unlock.chooser").assertIsDisplayed()
+        } finally {
+            compose.runOnIdle { flow.close() }
+            scope.cancel()
+        }
     }
 
     @Test

@@ -333,7 +333,7 @@ struct VerificationRetryView: View {
 struct AccountResetNotice: ViewModifier {
     let session: (any AuthSessionProtocol)?
     let vaultsAllowSync: Bool?
-    let onVaultCreated: (String) -> Void
+    var onVaultCreated: ((String) -> Void)?
     @Environment(\.scenePhase) private var scenePhase
     @State private var showCloudReset = false
 

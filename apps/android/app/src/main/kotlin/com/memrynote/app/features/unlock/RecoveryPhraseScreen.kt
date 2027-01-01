@@ -62,7 +62,7 @@ fun RecoveryPhraseRoute(
     val highlightedWord by store.highlightedWord.collectAsStateWithLifecycle()
 
     val reset = store.reset
-    if (reset != null && reset.visible) {
+    if (!isWorking && reset != null && reset.visible) {
         CloudResetScreen(reset, onBack)
         return
     }

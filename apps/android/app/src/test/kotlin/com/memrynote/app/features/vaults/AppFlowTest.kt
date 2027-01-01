@@ -19,10 +19,12 @@ import com.memrynote.app.features.auth.SignInAction
 import com.memrynote.app.features.auth.SignInStore
 import com.memrynote.app.features.sync.VaultFilling
 import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
+import com.memrynote.app.features.unlock.CloudResetStore
 import com.memrynote.app.features.unlock.EncryptionGateCoordinator
 import com.memrynote.app.features.unlock.FakeQrScanner
 import com.memrynote.app.features.unlock.FakeRecoveryCrypto
 import com.memrynote.app.features.unlock.UnlockFlow
+import com.memrynote.app.features.unlock.UnlockPhase
 import com.memrynote.app.features.unlock.hasPendingRecovery
 import com.memrynote.app.seams.StoragePaths
 import com.memrynote.app.testing.MainDispatcherRule
@@ -33,6 +35,7 @@ import com.memrynote.core.AuthSessionInterface
 import com.memrynote.core.AuthState
 import com.memrynote.core.BillingStatus
 import com.memrynote.core.CheckoutToken
+import com.memrynote.core.CloudResetStatus
 import com.memrynote.core.DeviceApprover
 import com.memrynote.core.EncryptionKeyState
 import com.memrynote.core.KeyMaterial
@@ -154,13 +157,15 @@ class AppFlowTest {
         override suspend fun completeProviderSignIn(idToken: String): ProviderSignInOutcome = error("unused")
 
         var expireOnBilling = false
+        var plan = freeBilling()
+        var resetStatus: CloudResetStatus? = null
 
         override suspend fun billing(): BillingStatus {
             if (expireOnBilling) {
                 currentState = AuthState.SessionExpired
                 throw ApiException.Unauthorized("AUTH_INVALID_TOKEN", "Session expired")
             }
-            return freeBilling()
+            return plan
         }
 
         override suspend fun completeAccountSetup(kdfSaltBase64: String, keyVerifier: String) = Unit
@@ -177,7 +182,7 @@ class AppFlowTest {
 
         override suspend fun mobileVaults(history: String?): Nothing = error("unexpected mobileVaults")
 
-        override suspend fun cloudResetStatus(): Nothing = error("unexpected cloudResetStatus")
+        override suspend fun cloudResetStatus(): CloudResetStatus = checkNotNull(resetStatus)
 
         override suspend fun requestCloudResetCode(): Nothing = error("unexpected requestCloudResetCode")
 
@@ -625,6 +630,45 @@ class AppFlowTest {
         assertNull(flow.accountVaults.value)
         assertEquals("known", fx.snapshot.lastVault)
         assertEquals(0, factory.syncedCreated)
+    }
+
+    @Test
+    fun lockedPhoneDiscoversScheduledDeletionAtLaunchAndOnReturn() = runTest(mainDispatcherRule.dispatcher) {
+        val fx = buildFixtures(initialAuth = AuthState.Registered)
+        val session = StubSession(AuthState.Registered).apply {
+            plan = paidUnconfiguredBilling().copy(encryptionKeyState = EncryptionKeyState.CONFIGURED)
+            resetStatus = CloudResetStatus.Scheduled("pending", 4_102_444_800L)
+        }
+        val unlock = UnlockFlow.create(
+            session = session,
+            deviceLink = null,
+            secureStore = MemorySecureStore(),
+            keyConfirmation = AccountKeyConfirmationStore(fx.prefs),
+            scanner = FakeQrScanner(),
+            executor = CoreExecutor(awaitDispatcher = fx.dispatcher),
+            mapping = fx.mapping,
+            parentScope = backgroundScope,
+            onSessionEnded = { error("unexpected session end") },
+            ioDispatcher = fx.dispatcher
+        )
+        try {
+            unlock.start()
+            val locked = unlock.phase.first { it is UnlockPhase.Unlock } as UnlockPhase.Unlock
+            advanceUntilIdle()
+            val notice = requireNotNull(locked.phrase.reset)
+            assertTrue(notice.visible)
+            assertEquals(CloudResetStore.Step.WAITING, notice.step)
+            assertEquals(4_102_444_800L, notice.deadline)
+            notice.close()
+            session.resetStatus = CloudResetStatus.Deleting
+            unlock.onForeground()
+            advanceUntilIdle()
+            assertTrue(notice.visible)
+            assertEquals(CloudResetStore.Step.DELETING, notice.step)
+            assertFalse(unlock.gate.allowsSync)
+        } finally {
+            unlock.close()
+        }
     }
 
     @Test

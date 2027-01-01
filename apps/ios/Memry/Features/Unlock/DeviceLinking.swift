@@ -312,9 +312,15 @@ final class DeviceLinkingViewModel {
     func pollTick() async -> Duration? {
         guard phase == .confirming else { return nil }
         let attempt = submission
-        do {
-            let answer = try await link.pollOnce()
+        let answer: LinkingPoll
+        do { answer = try await link.pollOnce() } catch {
             guard !Task.isCancelled, phase == .confirming, submission == attempt else { return nil }
+            if let raised = error as? LinkingError { return waitAfter(raised) }
+            record(error, phase: .failed)
+            return nil
+        }
+        guard !Task.isCancelled, phase == .confirming, submission == attempt else { return nil }
+        do {
             let rows: [VaultSummary]
             switch answer {
             case .awaitingApproval: return Self.pollInterval
@@ -332,17 +338,14 @@ final class DeviceLinkingViewModel {
             Log.auth.notice("vault unlocked by device linking", .count(rows.count))
         } catch {
             guard !Task.isCancelled, submission == attempt else { return nil }
-            if phase == .confirming, let raised = error as? LinkingError { return waitAfter(raised) }
             if phase == .finalizing { onRecoveryFailure?() }
             record(error, phase: .failed)
         }
         return nil
     }
 
-    /// §3.4's budget refusal waits what the core computed. A rate limit or a
-    /// dropped connection keeps the core's session (`is_terminal`), so the poll
-    /// goes on: ending it left a session no screen showed, and the core refused
-    /// every later code. Not failures, so logged, not shown. The rest end it.
+    /// Rate limits and transport failures leave the core session pending.
+    /// Keep polling so an invisible session cannot block the next scan.
     private func waitAfter(_ raised: LinkingError) -> Duration? {
         let wait: Duration
         switch raised {
