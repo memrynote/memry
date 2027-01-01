@@ -12,13 +12,16 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -99,6 +102,27 @@ class TasksUiTest {
             )
         runBlocking { store.load() }
         return store
+    }
+
+    @Test
+    fun successiveColumnAddsStartWithAnEmptyTitle() {
+        val store = buildStore()
+        compose.setContent {
+            MemryTheme { TaskListScreen(store, null, {}, {}, {}, { _, _ -> }) }
+        }
+        compose.onNodeWithTag("tasks.more").performClick()
+        compose.onNodeWithTag("tasks.more.board").performClick()
+        val todo = compose.activity.getString(R.string.tasks_status_todo)
+        val add = compose.activity.getString(R.string.tasks_board_add, todo)
+        val titles = listOf("Alpha", "Beta")
+        for ((index, title) in titles.withIndex()) {
+            compose.onNodeWithContentDescription(add).performClick()
+            val field = compose.onNode(hasSetTextAction())
+            field.performTextInput(title)
+            field.performImeAction()
+            compose.waitUntil(timeoutMillis = 5_000L) { store.data.value.items.size == index + 1 }
+        }
+        assertEquals(titles, store.data.value.items.values.map { it.title }.sorted())
     }
 
     @Test
