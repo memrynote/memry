@@ -184,8 +184,7 @@ impl PrivateLocalDevice {
 
     #[cfg(feature = "markdown")]
     pub fn editor(&self, vault: &Vault) -> Result<Arc<crate::api::editor::Editor>, SyncError> {
-        self.for_vault(vault)?;
-        Ok(vault.editor(self.scope.clone())?)
+        Ok(vault.editor_for(self.for_vault(vault)?)?)
     }
 }
 
