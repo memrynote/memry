@@ -121,7 +121,7 @@ class TasksUiTest {
             MemryTheme { TaskDetailScreen(id, store, {}, {}, {}, null) }
         }
         compose.onNodeWithTag("tasks.detail.dueDate").performClick()
-        val summary = compose.activity.getString(R.string.tasks_repeat_weeks_weekends, 2)
+        val summary = compose.activity.resources.getQuantityString(R.plurals.tasks_repeat_weeks_weekends, 2, 2)
         compose.onNodeWithTag("tasks.when.menu.repeat").assertTextContains(summary, substring = true).performClick()
         compose.onNodeWithText(compose.activity.getString(R.string.tasks_repeat_weekdays)).assertIsDisplayed()
     }

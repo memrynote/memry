@@ -2,10 +2,6 @@ package com.memrynote.app.device.tasks
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.memrynote.app.core.CoreExecutor
-import com.memrynote.app.core.ErrorMapping
-import com.memrynote.app.core.ErrorStrings
-import com.memrynote.app.core.Log
-import com.memrynote.app.core.UserFacingError
 import com.memrynote.app.features.tasks.composer.TaskComposerDraft
 import com.memrynote.app.features.tasks.composer.TaskComposerRequest
 import com.memrynote.app.features.tasks.composer.TaskComposerValues
@@ -20,7 +16,6 @@ import com.memrynote.app.features.tasks.store.TaskListSection
 import com.memrynote.app.features.tasks.store.TaskRescheduleOption
 import com.memrynote.app.features.tasks.store.TasksPrompt
 import com.memrynote.app.features.tasks.store.TasksStore
-import com.memrynote.app.features.tasks.store.TasksSync
 import com.memrynote.app.features.tasks.store.TasksTab
 import com.memrynote.app.features.tasks.store.TasksViewState
 import com.memrynote.app.features.tasks.store.TasksViewStateStorage
@@ -87,10 +82,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -99,76 +90,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
-class TasksStoreDeviceTest {
-    @get:Rule
-    val scratch = ScratchVault()
-
-    private class FakeSync : TasksSync {
-        val passesFlow = MutableStateFlow(0)
-        override val passes: StateFlow<Int> = passesFlow
-        override val isSyncing: StateFlow<Boolean> = MutableStateFlow(false)
-        override val failures: SharedFlow<UserFacingError> = MutableSharedFlow()
-        var requestCount = 0
-        var syncNowCount = 0
-
-        override fun request() {
-            requestCount += 1
-        }
-
-        override suspend fun syncNow() {
-            syncNowCount += 1
-        }
-    }
-
-    private class MemoryStorage : TasksViewStateStorage {
-        private val map = HashMap<String, TasksViewState>()
-
-        override suspend fun read(vaultId: String): TasksViewState? = map[vaultId]
-
-        override suspend fun write(vaultId: String, state: TasksViewState) {
-            map[vaultId] = state
-        }
-    }
-
-    private fun testMapping(): ErrorMapping = ErrorMapping(
-        strings = ErrorStrings { id, _ -> "res:$id" },
-        log = Log.capturing { _, _ -> }
-    )
-
-    private fun withStore(
-        initialNow: ZonedDateTime = ZonedDateTime.of(2026, 1, 14, 12, 0, 0, 0, ZoneId.of("UTC")),
-        block: suspend (TasksStore, Tasks, FakeSync, MemoryStorage, (ZonedDateTime) -> Unit) -> Unit
-    ) = runTest {
-        val core = scratch.vault.tasks(scratch.secureStore)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        val sync = FakeSync()
-        val storage = MemoryStorage()
-        var currentNow = initialNow
-        val store =
-            TasksStore(
-                core = core,
-                executor = CoreExecutor(),
-                sync = sync,
-                storage = storage,
-                vaultId = ScratchVault.VAULT_ID,
-                scope = scope,
-                mapping = ::testMapping,
-                clock = { currentNow }
-            )
-        try {
-            store.load()
-            block(store, core, sync, storage) { nextNow -> currentNow = nextNow }
-        } finally {
-            scope.cancel()
-            core.close()
-        }
-    }
-
+class TasksStoreDeviceTest : TasksStoreFixture() {
     @Test
     fun projectRenamePreservesStatusAndDeletionMovesTasksToInbox() = withStore { store, _, _, _, _ ->
         val form = ProjectForm.from(null).copy(name = "Draft")

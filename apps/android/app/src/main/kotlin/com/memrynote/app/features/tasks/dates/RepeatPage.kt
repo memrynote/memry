@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memrynote.app.R
@@ -75,13 +76,13 @@ private fun weeklySummary(days: List<Long>, count: Long, base: String): String =
     days == workdays -> if (count == 1L) {
         stringResource(R.string.tasks_repeat_weekday)
     } else {
-        stringResource(R.string.tasks_repeat_weeks_weekdays, count)
+        pluralStringResource(R.plurals.tasks_repeat_weeks_weekdays, count.toInt(), count)
     }
 
     days == weekend -> if (count == 1L) {
         stringResource(R.string.tasks_repeat_weekend)
     } else {
-        stringResource(R.string.tasks_repeat_weeks_weekends, count)
+        pluralStringResource(R.plurals.tasks_repeat_weeks_weekends, count.toInt(), count)
     }
 
     else -> {
@@ -91,7 +92,7 @@ private fun weeklySummary(days: List<Long>, count: Long, base: String): String =
         if (count == 1L) {
             stringResource(R.string.tasks_repeat_week_on, list)
         } else {
-            stringResource(R.string.tasks_repeat_weeks_on, count, list)
+            pluralStringResource(R.plurals.tasks_repeat_weeks_on, count.toInt(), count, list)
         }
     }
 }
@@ -106,19 +107,19 @@ private fun monthlySummary(rule: RepeatRule, base: String): String {
         rule.monthlyType == "dayOfMonth" && day != null && day > 0 -> {
             val locale = LocalLocale.current.platformLocale
             val number = remember(locale, day) {
-                MessageFormat("{0,ordinal}", locale).format(arrayOf(day))
+                MessageFormat("{0,ordinal}", locale).format(arrayOf<Any>(day))
             }
             if (count == 1L) {
                 stringResource(R.string.tasks_repeat_month, number)
             } else {
-                stringResource(R.string.tasks_repeat_months_day, count, number)
+                pluralStringResource(R.plurals.tasks_repeat_months_day, count.toInt(), count, number)
             }
         }
 
         rule.monthlyType == "weekPattern" && ordinal != null && weekday != null -> if (count == 1L) {
             stringResource(R.string.tasks_repeat_month_pattern, ordinal, weekday)
         } else {
-            stringResource(R.string.tasks_repeat_months_pattern, count, ordinal, weekday)
+            pluralStringResource(R.plurals.tasks_repeat_months_pattern, count.toInt(), count, ordinal, weekday)
         }
 
         count == 1L -> stringResource(R.string.tasks_repeat_month_plain)
@@ -151,7 +152,9 @@ private fun RepeatInfo(rule: RepeatRule, from: String?) {
         ).joinToString(" | ")
     )
     if (rule.endType == "count") {
-        rule.endCount?.let { Text(stringResource(R.string.tasks_repeat_progress, rule.completedCount, it)) }
+        rule.endCount?.let {
+            Text(pluralStringResource(R.plurals.tasks_repeat_progress, it.toInt(), rule.completedCount, it))
+        }
     }
 }
 

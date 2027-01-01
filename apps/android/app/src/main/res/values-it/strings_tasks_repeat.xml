@@ -31,18 +31,42 @@
     <string name="tasks_repeat_weekday">Ogni giorno feriale</string>
     <string name="tasks_repeat_weekend">Ogni fine settimana</string>
     <string name="tasks_repeat_week_on">Ogni settimana il %1$s</string>
-    <string name="tasks_repeat_weeks_on">Ogni %1$d settimane: %2$s</string>
-    <string name="tasks_repeat_weeks_weekdays">Ogni %1$d settimane nei giorni feriali</string>
-    <string name="tasks_repeat_weeks_weekends">Ogni %1$d settimane nel fine settimana</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">Ogni %1$d settimane: %2$s</item>
+        <item quantity="many">Ogni %1$d settimane: %2$s</item>
+        <item quantity="other">Ogni %1$d settimane: %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">Ogni %1$d settimana nei giorni feriali</item>
+        <item quantity="many">Ogni %1$d settimane nei giorni feriali</item>
+        <item quantity="other">Ogni %1$d settimane nei giorni feriali</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">Ogni %1$d settimana nel fine settimana</item>
+        <item quantity="many">Ogni %1$d settimane nel fine settimana</item>
+        <item quantity="other">Ogni %1$d settimane nel fine settimana</item>
+    </plurals>
     <string name="tasks_repeat_month_plain">Ogni mese</string>
-    <string name="tasks_repeat_months_day">Ogni %1$d mesi il %2$s</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">Ogni %1$d mese il %2$s</item>
+        <item quantity="many">Ogni %1$d mesi il %2$s</item>
+        <item quantity="other">Ogni %1$d mesi il %2$s</item>
+    </plurals>
     <string name="tasks_repeat_month_pattern">Ogni mese il %1$s %2$s</string>
-    <string name="tasks_repeat_months_pattern">Ogni %1$d mesi il %2$s %3$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">Ogni %1$d mese il %2$s %3$s</item>
+        <item quantity="many">Ogni %1$d mesi il %2$s %3$s</item>
+        <item quantity="other">Ogni %1$d mesi il %2$s %3$s</item>
+    </plurals>
     <string name="tasks_repeat_year_plain">Ogni anno</string>
     <string name="tasks_repeat_from_value">Da: %1$s</string>
     <string name="tasks_repeat_ends_never">Fine: mai</string>
     <string name="tasks_repeat_ends_date">Termina: %1$s</string>
     <string name="tasks_repeat_ends_count">Fine: dopo %1$d volte</string>
     <string name="tasks_repeat_done_count">Completata: %1$d volte</string>
-    <string name="tasks_repeat_progress">%1$d di %2$d completate</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">%1$d di %2$d completate</item>
+        <item quantity="many">%1$d di %2$d completate</item>
+        <item quantity="other">%1$d di %2$d completate</item>
+    </plurals>
 </resources>

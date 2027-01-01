@@ -31,18 +31,30 @@
     <string name="tasks_repeat_weekday">每个工作日</string>
     <string name="tasks_repeat_weekend">每个周末</string>
     <string name="tasks_repeat_week_on">每周%1$s</string>
-    <string name="tasks_repeat_weeks_on">每 %1$d 周的%2$s</string>
-    <string name="tasks_repeat_weeks_weekdays">每 %1$d 周的工作日</string>
-    <string name="tasks_repeat_weeks_weekends">每 %1$d 周的周末</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="other">每 %1$d 周的%2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="other">每 %1$d 周的工作日</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="other">每 %1$d 周的周末</item>
+    </plurals>
     <string name="tasks_repeat_month_plain">每月</string>
-    <string name="tasks_repeat_months_day">每 %1$d 个月的%2$s</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="other">每 %1$d 个月的%2$s</item>
+    </plurals>
     <string name="tasks_repeat_month_pattern">每月的%1$s%2$s</string>
-    <string name="tasks_repeat_months_pattern">每 %1$d 个月的%2$s%3$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="other">每 %1$d 个月的%2$s%3$s</item>
+    </plurals>
     <string name="tasks_repeat_year_plain">每年</string>
     <string name="tasks_repeat_from_value">来自：%1$s</string>
     <string name="tasks_repeat_ends_never">结束：永不</string>
     <string name="tasks_repeat_ends_date">结束：%1$s</string>
     <string name="tasks_repeat_ends_count">结束：%1$d 次后</string>
     <string name="tasks_repeat_done_count">完成：%1$d 次</string>
-    <string name="tasks_repeat_progress">已完成 %1$d / %2$d</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="other">已完成 %1$d / %2$d</item>
+    </plurals>
 </resources>

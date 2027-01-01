@@ -31,18 +31,36 @@
     <string name="tasks_repeat_weekday">Joka arkipäivä</string>
     <string name="tasks_repeat_weekend">Joka viikonloppu</string>
     <string name="tasks_repeat_week_on">Joka viikko: %1$s</string>
-    <string name="tasks_repeat_weeks_on">%1$d viikon välein: %2$s</string>
-    <string name="tasks_repeat_weeks_weekdays">%1$d viikon välein arkipäivinä</string>
-    <string name="tasks_repeat_weeks_weekends">%1$d viikon välein viikonloppuisin</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">%1$d viikon välein: %2$s</item>
+        <item quantity="other">%1$d viikon välein: %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">%1$d viikon välein arkipäivinä</item>
+        <item quantity="other">%1$d viikon välein arkipäivinä</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">%1$d viikon välein viikonloppuisin</item>
+        <item quantity="other">%1$d viikon välein viikonloppuisin</item>
+    </plurals>
     <string name="tasks_repeat_month_plain">Joka kuukausi</string>
-    <string name="tasks_repeat_months_day">%1$d kuukauden välein, %2$s päivä</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">%1$d kuukauden välein, %2$s päivä</item>
+        <item quantity="other">%1$d kuukauden välein, %2$s päivä</item>
+    </plurals>
     <string name="tasks_repeat_month_pattern">Joka kuukausi: %1$s %2$s</string>
-    <string name="tasks_repeat_months_pattern">%1$d kuukauden välein: %2$s %3$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">%1$d kuukauden välein: %2$s %3$s</item>
+        <item quantity="other">%1$d kuukauden välein: %2$s %3$s</item>
+    </plurals>
     <string name="tasks_repeat_year_plain">Joka vuosi</string>
     <string name="tasks_repeat_from_value">Lähettäjä: %1$s</string>
     <string name="tasks_repeat_ends_never">Päättyy: ei koskaan</string>
     <string name="tasks_repeat_ends_date">Päättyy: %1$s</string>
     <string name="tasks_repeat_ends_count">Päättyy: %1$d kerran jälkeen</string>
     <string name="tasks_repeat_done_count">Tehty: %1$d×</string>
-    <string name="tasks_repeat_progress">%1$d/%2$d valmiina</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">%1$d/%2$d valmiina</item>
+        <item quantity="other">%1$d/%2$d valmiina</item>
+    </plurals>
 </resources>

@@ -31,18 +31,48 @@
     <string name="tasks_repeat_weekday">Každý pracovný deň</string>
     <string name="tasks_repeat_weekend">Každý víkend</string>
     <string name="tasks_repeat_week_on">Každý týždeň v %1$s</string>
-    <string name="tasks_repeat_weeks_on">Každých %1$d týždňov v %2$s</string>
-    <string name="tasks_repeat_weeks_weekdays">Každých %1$d týždňov v pracovné dni</string>
-    <string name="tasks_repeat_weeks_weekends">Každých %1$d týždňov cez víkendy</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">Každý %1$d týždeň v %2$s</item>
+        <item quantity="few">Každé %1$d týždne v %2$s</item>
+        <item quantity="many">Každých %1$d týždňov v %2$s</item>
+        <item quantity="other">Každých %1$d týždňov v %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">Každý %1$d týždeň v pracovné dni</item>
+        <item quantity="few">Každé %1$d týždne v pracovné dni</item>
+        <item quantity="many">Každých %1$d týždňov v pracovné dni</item>
+        <item quantity="other">Každých %1$d týždňov v pracovné dni</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">Každý %1$d týždeň cez víkendy</item>
+        <item quantity="few">Každé %1$d týždne cez víkendy</item>
+        <item quantity="many">Každých %1$d týždňov cez víkendy</item>
+        <item quantity="other">Každých %1$d týždňov cez víkendy</item>
+    </plurals>
     <string name="tasks_repeat_month_plain">Každý mesiac</string>
-    <string name="tasks_repeat_months_day">Každých %1$d mesiacov, %2$s</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">Každý %1$d mesiac, %2$s</item>
+        <item quantity="few">Každé %1$d mesiace, %2$s</item>
+        <item quantity="many">Každých %1$d mesiacov, %2$s</item>
+        <item quantity="other">Každých %1$d mesiacov, %2$s</item>
+    </plurals>
     <string name="tasks_repeat_month_pattern">Každý mesiac, %1$s %2$s</string>
-    <string name="tasks_repeat_months_pattern">Každých %1$d mesiacov, %2$s %3$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">Každý %1$d mesiac, %2$s %3$s</item>
+        <item quantity="few">Každé %1$d mesiace, %2$s %3$s</item>
+        <item quantity="many">Každých %1$d mesiacov, %2$s %3$s</item>
+        <item quantity="other">Každých %1$d mesiacov, %2$s %3$s</item>
+    </plurals>
     <string name="tasks_repeat_year_plain">Každý rok</string>
     <string name="tasks_repeat_from_value">Od: %1$s</string>
     <string name="tasks_repeat_ends_never">Koniec: nikdy</string>
     <string name="tasks_repeat_ends_date">Koniec: %1$s</string>
     <string name="tasks_repeat_ends_count">Koniec: po %1$d×</string>
     <string name="tasks_repeat_done_count">Hotovo: %1$d×</string>
-    <string name="tasks_repeat_progress">Dokončené: %1$d z %2$d</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">Dokončené: %1$d z %2$d</item>
+        <item quantity="few">Dokončené: %1$d z %2$d</item>
+        <item quantity="many">Dokončené: %1$d z %2$d</item>
+        <item quantity="other">Dokončené: %1$d z %2$d</item>
+    </plurals>
 </resources>

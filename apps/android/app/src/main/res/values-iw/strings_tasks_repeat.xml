@@ -31,18 +31,42 @@
     <string name="tasks_repeat_weekday">כל יום חול</string>
     <string name="tasks_repeat_weekend">כל סוף שבוע</string>
     <string name="tasks_repeat_week_on">כל שבוע ב-%1$s</string>
-    <string name="tasks_repeat_weeks_on">כל %1$d שבועות ב-%2$s</string>
-    <string name="tasks_repeat_weeks_weekdays">כל %1$d שבועות בימי חול</string>
-    <string name="tasks_repeat_weeks_weekends">כל %1$d שבועות בסופי שבוע</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">כל %1$d שבועות ב-%2$s</item>
+        <item quantity="two">כל %1$d שבועות ב-%2$s</item>
+        <item quantity="other">כל %1$d שבועות ב-%2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">כל %1$d שבועות בימי חול</item>
+        <item quantity="two">כל %1$d שבועות בימי חול</item>
+        <item quantity="other">כל %1$d שבועות בימי חול</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">כל %1$d שבועות בסופי שבוע</item>
+        <item quantity="two">כל %1$d שבועות בסופי שבוע</item>
+        <item quantity="other">כל %1$d שבועות בסופי שבוע</item>
+    </plurals>
     <string name="tasks_repeat_month_plain">כל חודש</string>
-    <string name="tasks_repeat_months_day">כל %1$d חודשים ב-%2$s</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">כל %1$d חודשים ב-%2$s</item>
+        <item quantity="two">כל %1$d חודשים ב-%2$s</item>
+        <item quantity="other">כל %1$d חודשים ב-%2$s</item>
+    </plurals>
     <string name="tasks_repeat_month_pattern">כל חודש ב-%1$s %2$s</string>
-    <string name="tasks_repeat_months_pattern">כל %1$d חודשים ב-%2$s %3$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">כל %1$d חודשים ב-%2$s %3$s</item>
+        <item quantity="two">כל %1$d חודשים ב-%2$s %3$s</item>
+        <item quantity="other">כל %1$d חודשים ב-%2$s %3$s</item>
+    </plurals>
     <string name="tasks_repeat_year_plain">כל שנה</string>
     <string name="tasks_repeat_from_value">מאת: %1$s</string>
     <string name="tasks_repeat_ends_never">סיום: אף פעם</string>
     <string name="tasks_repeat_ends_date">מסתיים: %1$s</string>
     <string name="tasks_repeat_ends_count">סיום: אחרי %1$d פעמים</string>
     <string name="tasks_repeat_done_count">בוצע: %1$d פעמים</string>
-    <string name="tasks_repeat_progress">%1$d מתוך %2$d הושלמו</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">%1$d מתוך %2$d הושלמו</item>
+        <item quantity="two">%1$d מתוך %2$d הושלמו</item>
+        <item quantity="other">%1$d מתוך %2$d הושלמו</item>
+    </plurals>
 </resources>

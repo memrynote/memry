@@ -31,18 +31,36 @@
     <string name="tasks_repeat_weekday">Tuwing weekday</string>
     <string name="tasks_repeat_weekend">Tuwing weekend</string>
     <string name="tasks_repeat_week_on">Linggo-linggo tuwing %1$s</string>
-    <string name="tasks_repeat_weeks_on">Bawat %1$d linggo tuwing %2$s</string>
-    <string name="tasks_repeat_weeks_weekdays">Tuwing %1$d linggo sa mga weekday</string>
-    <string name="tasks_repeat_weeks_weekends">Tuwing %1$d linggo sa mga weekend</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">Bawat %1$d linggo tuwing %2$s</item>
+        <item quantity="other">Bawat %1$d linggo tuwing %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">Tuwing %1$d linggo sa mga weekday</item>
+        <item quantity="other">Tuwing %1$d linggo sa mga weekday</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">Tuwing %1$d linggo sa mga weekend</item>
+        <item quantity="other">Tuwing %1$d linggo sa mga weekend</item>
+    </plurals>
     <string name="tasks_repeat_month_plain">Buwan-buwan</string>
-    <string name="tasks_repeat_months_day">Tuwing %1$d buwan sa ika-%2$s</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">Tuwing %1$d buwan sa ika-%2$s</item>
+        <item quantity="other">Tuwing %1$d buwan sa ika-%2$s</item>
+    </plurals>
     <string name="tasks_repeat_month_pattern">Buwan-buwan sa %1$s na %2$s</string>
-    <string name="tasks_repeat_months_pattern">Tuwing %1$d buwan sa %2$s na %3$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">Tuwing %1$d buwan sa %2$s na %3$s</item>
+        <item quantity="other">Tuwing %1$d buwan sa %2$s na %3$s</item>
+    </plurals>
     <string name="tasks_repeat_year_plain">Taon-taon</string>
     <string name="tasks_repeat_from_value">Mula: %1$s</string>
     <string name="tasks_repeat_ends_never">Magtatapos: Hindi kailanman</string>
     <string name="tasks_repeat_ends_date">Magtatapos: %1$s</string>
     <string name="tasks_repeat_ends_count">Magtatapos: Pagkatapos ng %1$d×</string>
     <string name="tasks_repeat_done_count">Natapos: %1$d×</string>
-    <string name="tasks_repeat_progress">%1$d sa %2$d ang tapos</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">%1$d sa %2$d ang tapos</item>
+        <item quantity="other">%1$d sa %2$d ang tapos</item>
+    </plurals>
 </resources>

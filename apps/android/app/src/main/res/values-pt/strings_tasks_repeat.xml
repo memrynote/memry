@@ -31,18 +31,42 @@
     <string name="tasks_repeat_weekday">Todo dia útil</string>
     <string name="tasks_repeat_weekend">Todo fim de semana</string>
     <string name="tasks_repeat_week_on">Toda semana em %1$s</string>
-    <string name="tasks_repeat_weeks_on">A cada %1$d semanas: %2$s</string>
-    <string name="tasks_repeat_weeks_weekdays">A cada %1$d semanas nos dias úteis</string>
-    <string name="tasks_repeat_weeks_weekends">A cada %1$d semanas nos fins de semana</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">A cada %1$d semanas: %2$s</item>
+        <item quantity="many">A cada %1$d semanas: %2$s</item>
+        <item quantity="other">A cada %1$d semanas: %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">A cada %1$d semana nos dias úteis</item>
+        <item quantity="many">A cada %1$d semanas nos dias úteis</item>
+        <item quantity="other">A cada %1$d semanas nos dias úteis</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">A cada %1$d semana nos fins de semana</item>
+        <item quantity="many">A cada %1$d semanas nos fins de semana</item>
+        <item quantity="other">A cada %1$d semanas nos fins de semana</item>
+    </plurals>
     <string name="tasks_repeat_month_plain">Todo mês</string>
-    <string name="tasks_repeat_months_day">A cada %1$d meses no dia %2$s</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">A cada %1$d meses no dia %2$s</item>
+        <item quantity="many">A cada %1$d meses no dia %2$s</item>
+        <item quantity="other">A cada %1$d meses no dia %2$s</item>
+    </plurals>
     <string name="tasks_repeat_month_pattern">Todo mês na %1$s %2$s</string>
-    <string name="tasks_repeat_months_pattern">A cada %1$d meses na %2$s %3$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">A cada %1$d meses na %2$s %3$s</item>
+        <item quantity="many">A cada %1$d meses na %2$s %3$s</item>
+        <item quantity="other">A cada %1$d meses na %2$s %3$s</item>
+    </plurals>
     <string name="tasks_repeat_year_plain">Todo ano</string>
     <string name="tasks_repeat_from_value">De: %1$s</string>
     <string name="tasks_repeat_ends_never">Termina: nunca</string>
     <string name="tasks_repeat_ends_date">Termina: %1$s</string>
     <string name="tasks_repeat_ends_count">Termina: após %1$d×</string>
     <string name="tasks_repeat_done_count">Concluída: %1$d×</string>
-    <string name="tasks_repeat_progress">%1$d de %2$d concluídas</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">%1$d de %2$d concluídas</item>
+        <item quantity="many">%1$d de %2$d concluídas</item>
+        <item quantity="other">%1$d de %2$d concluídas</item>
+    </plurals>
 </resources>

@@ -1,7 +1,10 @@
 package com.memrynote.app.features.tasks
 
+import com.memrynote.app.features.tasks.filters.FilterLabels
+import com.memrynote.app.features.tasks.filters.toggled
 import com.memrynote.app.features.tasks.store.DueDateFilterSpec
 import com.memrynote.app.features.tasks.store.FilterPreset
+import com.memrynote.app.features.tasks.store.SavedFilterConfig
 import com.memrynote.app.features.tasks.store.TaskFilterNode
 import com.memrynote.app.features.tasks.store.TaskFilterSpec
 import com.memrynote.app.features.tasks.store.TasksTab
@@ -47,6 +50,50 @@ class TaskFiltersTest {
         )
         assertEquals(TaskFilterSpec(search = "archive", completion = "all", expression = rules), seeded)
         assertEquals(seeded, seeded.seededWithRules())
+    }
+
+    @Test
+    fun desktopSavedFilterKeepsLocationAndSortAndReadsBothRangeSpellings() {
+        val desktop = """{"filters":{"search":"review","projectIds":["orbit"],"priorities":["urgent"],
+            "tags":["team"],"dueDate":{"type":"custom","customStart":"2026-01-14T00:00:00.000Z",
+            "customEnd":"2026-01-15T00:00:00.000Z"},"statusIds":["open"],"completion":"all",
+            "repeatType":"repeating","hasTime":"with-time","folderPaths":["Work"],"noteIds":["brief"]},
+            "sort":{"field":"priority","direction":"desc"},"starred":false}"""
+        for (sample in listOf(desktop, desktop.replace("T00:00:00.000Z", ""))) {
+            val config = SavedFilterConfig.decode(sample)
+            assertEquals(Json.parseToJsonElement(sample), Json.parseToJsonElement(config.toJson()))
+            val expression = config.filters.seededWithRules().expression
+            val due = TaskFilterNode(requireNotNull(expression)).rules.single { it.field == "due" }
+            assertEquals("2026-01-14", due.text("dueStart"))
+            assertEquals("2026-01-15", due.text("dueEnd"))
+        }
+    }
+
+    @Test
+    fun summaryGroupsAlternativesAndSkipsUnreadableLeavesWithoutEditingThem() {
+        val labels = FilterLabels(
+            fields = mapOf("priority" to "Priority", "tags" to "Tags"),
+            choices = mapOf("priority" to mapOf("urgent" to "Urgent")),
+            operators = emptyMap(),
+            matches = emptyMap(),
+            and = "and",
+            or = "or",
+            not = "not %1\$s"
+        )
+        val group = TaskFilterNode.group("any")
+            .append(TaskFilterNode.rule("tags").withValues("values", listOf("home")))
+            .append(TaskFilterNode.rule("tags").withValues("values", listOf("work")))
+        val root = TaskFilterNode.group()
+            .append(TaskFilterNode.rule("priority").withValues("values", listOf("urgent")))
+            .append(group)
+            .append(TaskFilterNode(Json.parseToJsonElement("""{"field":"unknown","values":[true]}""")))
+        assertEquals("Priority Urgent and ( Tags home or Tags work )", labels.summary(root))
+    }
+
+    @Test
+    fun tagTogglesIgnoreCaseAndLeaveStaleSelectionsAvailable() {
+        assertEquals(listOf("old"), listOf("Work", "old").toggled("work", ignoreCase = true))
+        assertEquals(listOf("old", "Work"), listOf("old").toggled("Work", ignoreCase = true))
     }
 
     @Test

@@ -31,18 +31,36 @@
     <string name="tasks_repeat_weekday">Every weekday</string>
     <string name="tasks_repeat_weekend">Every weekend</string>
     <string name="tasks_repeat_week_on">Every week on %1$s</string>
-    <string name="tasks_repeat_weeks_on">Every %1$d weeks on %2$s</string>
-    <string name="tasks_repeat_weeks_weekdays">Every %1$d weeks on weekdays</string>
-    <string name="tasks_repeat_weeks_weekends">Every %1$d weeks on weekends</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">Every %1$d week on %2$s</item>
+        <item quantity="other">Every %1$d weeks on %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">Every %1$d week on weekdays</item>
+        <item quantity="other">Every %1$d weeks on weekdays</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">Every %1$d week on weekends</item>
+        <item quantity="other">Every %1$d weeks on weekends</item>
+    </plurals>
     <string name="tasks_repeat_month_plain">Every month</string>
-    <string name="tasks_repeat_months_day">Every %1$d months on the %2$s</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">Every %1$d month on the %2$s</item>
+        <item quantity="other">Every %1$d months on the %2$s</item>
+    </plurals>
     <string name="tasks_repeat_month_pattern">Every month on the %1$s %2$s</string>
-    <string name="tasks_repeat_months_pattern">Every %1$d months on the %2$s %3$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">Every %1$d month on the %2$s %3$s</item>
+        <item quantity="other">Every %1$d months on the %2$s %3$s</item>
+    </plurals>
     <string name="tasks_repeat_year_plain">Every year</string>
     <string name="tasks_repeat_from_value">From: %1$s</string>
     <string name="tasks_repeat_ends_never">Ends: Never</string>
     <string name="tasks_repeat_ends_date">Ends: %1$s</string>
     <string name="tasks_repeat_ends_count">Ends: After %1$d×</string>
     <string name="tasks_repeat_done_count">Done: %1$d×</string>
-    <string name="tasks_repeat_progress">%1$d of %2$d completed</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">%1$d of %2$d completed</item>
+        <item quantity="other">%1$d of %2$d completed</item>
+    </plurals>
 </resources>

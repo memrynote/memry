@@ -31,18 +31,36 @@
     <string name="tasks_repeat_weekday">Varje vardag</string>
     <string name="tasks_repeat_weekend">Varje helg</string>
     <string name="tasks_repeat_week_on">Varje vecka på %1$s</string>
-    <string name="tasks_repeat_weeks_on">Var %1$d:e vecka på %2$s</string>
-    <string name="tasks_repeat_weeks_weekdays">Var %1$d:e vecka på vardagar</string>
-    <string name="tasks_repeat_weeks_weekends">Var %1$d:e vecka på helger</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">Var %1$d:e vecka på %2$s</item>
+        <item quantity="other">Var %1$d:e vecka på %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">Var %1$d:e vecka på vardagar</item>
+        <item quantity="other">Var %1$d:e vecka på vardagar</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">Var %1$d:e vecka på helger</item>
+        <item quantity="other">Var %1$d:e vecka på helger</item>
+    </plurals>
     <string name="tasks_repeat_month_plain">Varje månad</string>
-    <string name="tasks_repeat_months_day">Var %1$d:e månad den %2$s</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">Var %1$d:e månad den %2$s</item>
+        <item quantity="other">Var %1$d:e månad den %2$s</item>
+    </plurals>
     <string name="tasks_repeat_month_pattern">Varje månad den %1$s %2$s</string>
-    <string name="tasks_repeat_months_pattern">Var %1$d:e månad den %2$s %3$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">Var %1$d:e månad den %2$s %3$s</item>
+        <item quantity="other">Var %1$d:e månad den %2$s %3$s</item>
+    </plurals>
     <string name="tasks_repeat_year_plain">Varje år</string>
     <string name="tasks_repeat_from_value">Från: %1$s</string>
     <string name="tasks_repeat_ends_never">Slutar: aldrig</string>
     <string name="tasks_repeat_ends_date">Slutar: %1$s</string>
     <string name="tasks_repeat_ends_count">Slutar: efter %1$d gånger</string>
     <string name="tasks_repeat_done_count">Klar: %1$d ggr</string>
-    <string name="tasks_repeat_progress">%1$d av %2$d klara</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">%1$d av %2$d klara</item>
+        <item quantity="other">%1$d av %2$d klara</item>
+    </plurals>
 </resources>

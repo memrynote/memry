@@ -31,18 +31,42 @@
     <string name="tasks_repeat_weekday">Svaki radni dan</string>
     <string name="tasks_repeat_weekend">Svaki vikend</string>
     <string name="tasks_repeat_week_on">Svaki tjedan: %1$s</string>
-    <string name="tasks_repeat_weeks_on">Svakih %1$d tjedana: %2$s</string>
-    <string name="tasks_repeat_weeks_weekdays">Svakih %1$d tjedana radnim danima</string>
-    <string name="tasks_repeat_weeks_weekends">Svakih %1$d tjedana vikendom</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">Svaki %1$d tjedan: %2$s</item>
+        <item quantity="few">Svaka %1$d tjedna: %2$s</item>
+        <item quantity="other">Svakih %1$d tjedana: %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">Svakih %1$d tjedan radnim danom</item>
+        <item quantity="few">Svaka %1$d tjedna radnim danima</item>
+        <item quantity="other">Svakih %1$d tjedana radnim danima</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">Svakih %1$d tjedan vikendom</item>
+        <item quantity="few">Svaka %1$d tjedna vikendom</item>
+        <item quantity="other">Svakih %1$d tjedana vikendom</item>
+    </plurals>
     <string name="tasks_repeat_month_plain">Svaki mjesec</string>
-    <string name="tasks_repeat_months_day">Svakih %1$d mjeseci, %2$s</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">Svaki %1$d mjesec, %2$s</item>
+        <item quantity="few">Svaka %1$d mjeseca, %2$s</item>
+        <item quantity="other">Svakih %1$d mjeseci, %2$s</item>
+    </plurals>
     <string name="tasks_repeat_month_pattern">Svaki mjesec, %1$s %2$s</string>
-    <string name="tasks_repeat_months_pattern">Svakih %1$d mjeseci, %2$s %3$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">Svaki %1$d mjesec, %2$s %3$s</item>
+        <item quantity="few">Svaka %1$d mjeseca, %2$s %3$s</item>
+        <item quantity="other">Svakih %1$d mjeseci, %2$s %3$s</item>
+    </plurals>
     <string name="tasks_repeat_year_plain">Svake godine</string>
     <string name="tasks_repeat_from_value">Od: %1$s</string>
     <string name="tasks_repeat_ends_never">Završava: nikad</string>
     <string name="tasks_repeat_ends_date">Završava: %1$s</string>
     <string name="tasks_repeat_ends_count">Završava: nakon %1$d×</string>
     <string name="tasks_repeat_done_count">Gotovo: %1$d×</string>
-    <string name="tasks_repeat_progress">Dovršeno: %1$d od %2$d</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">Dovršeno: %1$d od %2$d</item>
+        <item quantity="few">Dovršeno: %1$d od %2$d</item>
+        <item quantity="other">Dovršeno: %1$d od %2$d</item>
+    </plurals>
 </resources>

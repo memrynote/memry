@@ -31,18 +31,30 @@
     <string name="tasks_repeat_weekday">Mỗi ngày làm việc</string>
     <string name="tasks_repeat_weekend">Mỗi cuối tuần</string>
     <string name="tasks_repeat_week_on">Hằng tuần vào %1$s</string>
-    <string name="tasks_repeat_weeks_on">Mỗi %1$d tuần vào %2$s</string>
-    <string name="tasks_repeat_weeks_weekdays">%1$d tuần một lần vào các ngày trong tuần</string>
-    <string name="tasks_repeat_weeks_weekends">%1$d tuần một lần vào cuối tuần</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="other">Mỗi %1$d tuần vào %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="other">%1$d tuần một lần vào các ngày trong tuần</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="other">%1$d tuần một lần vào cuối tuần</item>
+    </plurals>
     <string name="tasks_repeat_month_plain">Hằng tháng</string>
-    <string name="tasks_repeat_months_day">%1$d tháng một lần vào %2$s</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="other">%1$d tháng một lần vào %2$s</item>
+    </plurals>
     <string name="tasks_repeat_month_pattern">Hằng tháng vào %1$s %2$s</string>
-    <string name="tasks_repeat_months_pattern">%1$d tháng một lần vào %2$s %3$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="other">%1$d tháng một lần vào %2$s %3$s</item>
+    </plurals>
     <string name="tasks_repeat_year_plain">Hằng năm</string>
     <string name="tasks_repeat_from_value">Từ: %1$s</string>
     <string name="tasks_repeat_ends_never">Kết thúc: Không bao giờ</string>
     <string name="tasks_repeat_ends_date">Kết thúc: %1$s</string>
     <string name="tasks_repeat_ends_count">Kết thúc: Sau %1$d lần</string>
     <string name="tasks_repeat_done_count">Xong: %1$d lần</string>
-    <string name="tasks_repeat_progress">Đã hoàn thành %1$d / %2$d</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="other">Đã hoàn thành %1$d / %2$d</item>
+    </plurals>
 </resources>

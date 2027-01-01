@@ -31,18 +31,36 @@
     <string name="tasks_repeat_weekday">Hver hverdag</string>
     <string name="tasks_repeat_weekend">Hver weekend</string>
     <string name="tasks_repeat_week_on">Hver uge om %1$s</string>
-    <string name="tasks_repeat_weeks_on">Hver %1$d. uge om %2$s</string>
-    <string name="tasks_repeat_weeks_weekdays">Hver %1$d. uge på hverdage</string>
-    <string name="tasks_repeat_weeks_weekends">Hver %1$d. uge i weekenden</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">Hver %1$d. uge om %2$s</item>
+        <item quantity="other">Hver %1$d. uge om %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">Hver %1$d. uge på hverdage</item>
+        <item quantity="other">Hver %1$d. uge på hverdage</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">Hver %1$d. uge i weekenden</item>
+        <item quantity="other">Hver %1$d. uge i weekenden</item>
+    </plurals>
     <string name="tasks_repeat_month_plain">Hver måned</string>
-    <string name="tasks_repeat_months_day">Hver %1$d. måned den %2$s</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">Hver %1$d. måned den %2$s</item>
+        <item quantity="other">Hver %1$d. måned den %2$s</item>
+    </plurals>
     <string name="tasks_repeat_month_pattern">Hver måned den %1$s %2$s</string>
-    <string name="tasks_repeat_months_pattern">Hver %1$d. måned den %2$s %3$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">Hver %1$d. måned den %2$s %3$s</item>
+        <item quantity="other">Hver %1$d. måned den %2$s %3$s</item>
+    </plurals>
     <string name="tasks_repeat_year_plain">Hvert år</string>
     <string name="tasks_repeat_from_value">Fra: %1$s</string>
     <string name="tasks_repeat_ends_never">Slutter: Aldrig</string>
     <string name="tasks_repeat_ends_date">Slutter: %1$s</string>
     <string name="tasks_repeat_ends_count">Slutter: Efter %1$d gange</string>
     <string name="tasks_repeat_done_count">Færdig: %1$d×</string>
-    <string name="tasks_repeat_progress">%1$d af %2$d fuldført</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">%1$d af %2$d fuldført</item>
+        <item quantity="other">%1$d af %2$d fuldført</item>
+    </plurals>
 </resources>

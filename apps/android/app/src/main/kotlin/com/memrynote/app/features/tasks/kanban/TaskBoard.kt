@@ -6,6 +6,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +54,7 @@ import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -256,7 +260,9 @@ private fun AddCard(submit: (String) -> Unit) {
     fun finish() {
         if (focused) {
             focused = false
-            submit(title)
+            val submitted = title
+            title = ""
+            submit(submitted)
         }
     }
     OutlinedTextField(
@@ -294,6 +300,20 @@ private fun BoardCard(
             .clickable { open(task.id) }
             .dragAndDropSource { _ ->
                 DragAndDropTransferData(ClipData.newPlainText("task", task.id), localState = DragCard(task.id))
+            }
+            // The platform drag detector consumes taps too. Observe a short release before it,
+            // without consuming the press needed to start a long-press drag.
+            .pointerInput(task.id) {
+                awaitEachGesture {
+                    awaitFirstDown()
+                    val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        waitForUpOrCancellation()
+                    }
+                    if (up != null) {
+                        up.consume()
+                        open(task.id)
+                    }
+                }
             }
             .semantics { customActions = actions }
     ) {

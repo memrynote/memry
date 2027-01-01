@@ -31,18 +31,48 @@
     <string name="tasks_repeat_weekday">Кожного буднього дня</string>
     <string name="tasks_repeat_weekend">Кожних вихідних</string>
     <string name="tasks_repeat_week_on">Щотижня: %1$s</string>
-    <string name="tasks_repeat_weeks_on">Кожні %1$d тиж. у: %2$s</string>
-    <string name="tasks_repeat_weeks_weekdays">Кожні %1$d тижня в будні</string>
-    <string name="tasks_repeat_weeks_weekends">Кожні %1$d тижня у вихідні</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">Кожні %1$d тиж. у: %2$s</item>
+        <item quantity="few">Кожні %1$d тиж. у: %2$s</item>
+        <item quantity="many">Кожні %1$d тиж. у: %2$s</item>
+        <item quantity="other">Кожні %1$d тиж. у: %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">Кожен %1$d тиждень у будні</item>
+        <item quantity="few">Кожні %1$d тижні в будні</item>
+        <item quantity="many">Кожні %1$d тижнів у будні</item>
+        <item quantity="other">Кожні %1$d тижня в будні</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">Кожен %1$d тиждень у вихідні</item>
+        <item quantity="few">Кожні %1$d тижні у вихідні</item>
+        <item quantity="many">Кожні %1$d тижнів у вихідні</item>
+        <item quantity="other">Кожні %1$d тижня у вихідні</item>
+    </plurals>
     <string name="tasks_repeat_month_plain">Щомісяця</string>
-    <string name="tasks_repeat_months_day">Кожні %1$d міс. %2$s числа</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">Кожні %1$d міс. %2$s числа</item>
+        <item quantity="few">Кожні %1$d міс. %2$s числа</item>
+        <item quantity="many">Кожні %1$d міс. %2$s числа</item>
+        <item quantity="other">Кожні %1$d міс. %2$s числа</item>
+    </plurals>
     <string name="tasks_repeat_month_pattern">Щомісяця в %1$s %2$s</string>
-    <string name="tasks_repeat_months_pattern">Кожні %1$d міс. у %2$s %3$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">Кожні %1$d міс. у %2$s %3$s</item>
+        <item quantity="few">Кожні %1$d міс. у %2$s %3$s</item>
+        <item quantity="many">Кожні %1$d міс. у %2$s %3$s</item>
+        <item quantity="other">Кожні %1$d міс. у %2$s %3$s</item>
+    </plurals>
     <string name="tasks_repeat_year_plain">Щороку</string>
     <string name="tasks_repeat_from_value">Від: %1$s</string>
     <string name="tasks_repeat_ends_never">Завершення: ніколи</string>
     <string name="tasks_repeat_ends_date">Закінчується: %1$s</string>
     <string name="tasks_repeat_ends_count">Завершення: після %1$d раз</string>
     <string name="tasks_repeat_done_count">Виконано: %1$d×</string>
-    <string name="tasks_repeat_progress">Виконано %1$d з %2$d</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">Виконано %1$d з %2$d</item>
+        <item quantity="few">Виконано %1$d з %2$d</item>
+        <item quantity="many">Виконано %1$d з %2$d</item>
+        <item quantity="other">Виконано %1$d з %2$d</item>
+    </plurals>
 </resources>
