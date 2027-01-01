@@ -56,8 +56,12 @@ const OWN_GROUP = process.platform !== 'win32'
 
 function launch(binary, env, xvfb) {
   if (xvfb) {
-    // A runner has no display; xvfb-run provides one.
-    return spawn('xvfb-run', ['-a', binary], { env, stdio: 'inherit', detached: OWN_GROUP })
+    // Start the session bus inside Xvfb so GTK portals inherit DISPLAY instead of timing out.
+    return spawn('xvfb-run', ['-a', 'dbus-run-session', '--', binary], {
+      env,
+      stdio: 'inherit',
+      detached: OWN_GROUP
+    })
   }
   return spawn(binary, [], { env, stdio: 'inherit', detached: OWN_GROUP })
 }

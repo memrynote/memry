@@ -280,6 +280,9 @@ jobs:
           node --test scripts/check-renderer-no-sync-host.test.mjs
           node scripts/check-renderer-no-sync-host.mjs
 
+      - name: Script tests
+        run: pnpm --filter @memry/desktop test:scripts
+
       - name: Test repo scripts
         run: node --test scripts/*.test.mjs scripts/release/*.test.mjs scripts/rehearsal/*.test.mjs scripts/perf/*.test.mjs scripts/bootstrap-bench/*.test.mjs
 
@@ -327,10 +330,6 @@ jobs:
 
       - name: Test (shard ${{ matrix.shard }}/3)
         run: pnpm --filter @memry/desktop test --shard=${{ matrix.shard }}/3
-
-      - name: Script tests
-        if: matrix.shard == 1
-        run: pnpm --filter @memry/desktop test:scripts
 
       # The library icon table the note export reads (crates/memry-desktop/resources) is
       # generated from @hugeicons/core-free-icons; a bump of the package without a regenerate fails.
@@ -455,7 +454,7 @@ jobs:
         timeout-minutes: 12
         with:
           packages: >-
-            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf xvfb gnome-keyring dbus-x11 python3-gi
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf xvfb gnome-keyring libsecret-tools dbus-x11 python3-gi
 
       - name: Install mold (Linux x64)
         if: runner.os == 'Linux' && runner.arch == 'X64'
@@ -789,9 +788,9 @@ jobs:
           # -noreset: by default Xvfb resets when its last client disconnects and closes every
           # client still in connection setup. An app connecting then panics in GTK init with exit
           # 101; each wdio run hit this when `onPrepare` killed its probe app (#3947).
-          dbus-run-session -- bash -c "
+          xvfb-run -a -s '-screen 0 1920x1080x24 -noreset' dbus-run-session -- bash -ec "
             echo '' | gnome-keyring-daemon --unlock --components=secrets >/dev/null
-            xvfb-run -a -s '-screen 0 1920x1080x24 -noreset' bash -c '$specs'
+            $specs
           "
 
       - &purge-keychain
@@ -981,15 +980,10 @@ jobs:
         shell: bash
     steps: *e2e-steps
 
-  # The specs that need the real models (#3540, #3541): semantic search and similar notes on the
-  # embedding model, and local transcription on TinyASR. Its own job, so the 8 Linux shards keep
-  # their time: it builds the e2e app and a memry-ml-worker with `embed` and `transcribe` beside it,
-  # and seeds the models from e2e/models.lock (pinned revisions, sha256 checked; cached under the
-  # lock's hash). It also runs the ignored real-model test of tests/transcribe.rs on that model. The
-  # tier runs it for a diff that can change search, embeddings or voice (tier.sh `e2e_models`), and
-  # on the 6-hourly schedule of main.
-  e2e-models:
-    name: E2E model specs (linux-x64)
+  # The model specs use the same versioned Linux app as the sharded specs. Only their
+  # worker differs. Build it alongside the app, before the native test builds another worker.
+  e2e-model-worker:
+    name: Build and test the model worker (linux-x64)
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.paths == 'true' && needs.plan.outputs.e2e_models == 'true' }}
     runs-on: ubuntu-22.04
@@ -1005,27 +999,9 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with: *lean-checkout
-
-      - name: Free disk space
-        uses: ./.github/actions/free-disk
-
-      - name: Setup pnpm
-        uses: ./.github/actions/setup-pnpm
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-
-      - name: Install Linux system libraries
-        uses: ./.github/actions/apt-install
-        timeout-minutes: 12
-        with:
-          packages: >-
-            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf xvfb gnome-keyring dbus-x11 python3-gi
+      - *checkout
+      - *setup-node
+      - *apt-install
 
       - name: Install mold
         uses: taiki-e/install-action@v2
@@ -1055,44 +1031,21 @@ jobs:
         with:
           write: 'false'
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop..."
+      - name: Build the model worker
+        working-directory: crates
+        run: cargo build -p memry-ml-worker --bin memry-ml-worker --no-default-features --features pdf,embed,transcribe
 
-      # As in the build legs (`e2e-version`): the release version, not 0.0.0.
-      - name: Release version for the e2e build
-        id: e2e-version
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft,createdAt > "$RUNNER_TEMP/releases.json"
-          node scripts/resolve-release-version.mjs --releases-file "$RUNNER_TEMP/releases.json"
-          node scripts/release/version-config.mjs "$(sed -n 's/^app_version=//p' "$GITHUB_OUTPUT")" "$RUNNER_TEMP/version.conf.json"
+      - name: Upload the model worker
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-model-worker
+          path: crates/target/debug/memry-ml-worker
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
 
-      - name: Build (e2e)
-        env:
-          VITE_MEMRY_E2E: '1'
-        run: pnpm --filter @memry/desktop exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --config "$RUNNER_TEMP/version.conf.json"
-
-      # The other half of `No e2e command in the binary`: the string that step must not find is in
-      # an e2e build, so that step would see it if the override leaked into a build without `e2e`.
-      - name: The e2e build carries the model host override
-        run: grep -q MEMRY_MODEL_BASE_URL crates/target/debug/memrynote
-
-      - name: The e2e build carries the release version
-        env:
-          APP_VERSION: ${{ steps.e2e-version.outputs.app_version }}
-        run: grep -q -F -- "${APP_VERSION:?}" crates/target/debug/memrynote && echo "the e2e build reports $APP_VERSION"
-
-      # Built from crates/; it lands beside
-      # the app in crates/target/debug, where a dev build looks for it. pdfium for the `pdf` feature
-      # the binary requires goes under the checkout's resources (`resource_dir`, ml_worker.rs).
-      - name: Build memry-ml-worker (embed, transcribe) and fetch pdfium
-        run: |
-          (cd crates && cargo build -p memry-ml-worker --bin memry-ml-worker --no-default-features --features pdf,embed,transcribe)
-          node scripts/fetch-pdfium.mjs --target linux-x64
-
-      - name: Restore the models
+      - &restore-models
+        name: Restore the models
         id: models-cache
         uses: actions/cache/restore@v4
         with:
@@ -1100,7 +1053,8 @@ jobs:
           key: e2e-models-${{ hashFiles('apps/desktop/e2e/models.lock') }}
 
       # Downloads only on a cache miss; checks every file against its pin either way.
-      - name: Fetch and check the models
+      - &check-models
+        name: Fetch and check the models
         working-directory: ${{ runner.temp }}/
         run: |
           grep -v '^#' "$GITHUB_WORKSPACE/apps/desktop/e2e/models.lock" | while read -r sum size repo revision file; do
@@ -1145,9 +1099,44 @@ jobs:
             exit 1
           fi
 
+  e2e-models:
+    name: E2E model specs (linux-x64)
+    needs: [e2e-build-linux, e2e-model-worker]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - *checkout
+      - *setup-pnpm
+      - *setup-node
+      - *apt-install
+      - *install
+      - *restore-models
+      - *check-models
+
+      - name: Download the tested Linux app
+        uses: actions/download-artifact@v4
+        with:
+          name: memry-tauri-e2e-linux-x64
+          path: e2e-app
+
+      - name: Replace the PDF-only worker with the model worker
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-model-worker
+          path: e2e-app
+
+      - name: Check the model host override and place pdfium
+        run: |
+          chmod +x e2e-app/memrynote e2e-app/memry-ml-worker
+          grep -q MEMRY_MODEL_BASE_URL e2e-app/memrynote
+          cp -R e2e-app/resources/pdfium apps/desktop/src-tauri/resources/
+
       - name: E2E model specs
         env:
-          MEMRY_E2E_BINARY: ${{ github.workspace }}/crates/target/debug/memrynote
+          MEMRY_E2E_BINARY: ${{ github.workspace }}/e2e-app/memrynote
           MEMRY_E2E_WORKERS: '2'
           MEMRY_E2E_DISPLAY_PER_APP: '1'
           # A missing worker or model fails the semantic specs instead of skipping them.
@@ -1164,9 +1153,9 @@ jobs:
             fi
             specs="$specs --spec $spec"
           done
-          dbus-run-session -- bash -c "
+          xvfb-run -a -s '-screen 0 1920x1080x24 -noreset' dbus-run-session -- bash -ec "
             echo '' | gnome-keyring-daemon --unlock --components=secrets >/dev/null
-            xvfb-run -a -s '-screen 0 1920x1080x24 -noreset' pnpm --filter @memry/desktop test:e2e $specs
+            pnpm --filter @memry/desktop test:e2e $specs
           "
 
       # A model case that skipped would pass the step above: each must have run and passed.
@@ -1222,6 +1211,7 @@ jobs:
         e2e-windows-arm64,
         e2e-build-macos,
         e2e-macos,
+        e2e-model-worker,
         e2e-models
       ]
     # The PR run is the only gate before a merge (#7681). A noop run (a label other than `full-ci`)
@@ -1257,6 +1247,12 @@ jobs:
           PATHS: ${{ needs.plan.outputs.paths }}
           POST_MERGE: ${{ needs.plan.outputs.post_merge }}
           IPC_BINDINGS_RESULT: ${{ needs.ipc-bindings.result }}
+          MODELS_PLANNED: ${{ needs.plan.outputs.e2e_models }}
+          MODELS_RESULT: ${{ needs.e2e-models.result }}
+          E2E_LINUX_PLANNED: ${{ needs.plan.outputs.e2e_linux_any }}
+          E2E_WINDOWS_PLANNED: ${{ needs.plan.outputs.e2e_windows_any }}
+          E2E_WINDOWS_ARM64_PLANNED: ${{ needs.plan.outputs.e2e_windows_arm64_any }}
+          E2E_MACOS_PLANNED: ${{ needs.plan.outputs.e2e_macos_any }}
           E2E_BUILD_LINUX_RESULT: ${{ needs.e2e-build-linux.result }}
           E2E_LINUX_RESULT: ${{ needs.e2e-linux.result }}
           E2E_BUILD_WINDOWS_RESULT: ${{ needs.e2e-build-windows.result }}
@@ -1277,14 +1273,20 @@ jobs:
             echo "::error::IPC bindings result was $IPC_BINDINGS_RESULT"
             exit 1
           fi
-          bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_LINUX_RESULT" "$E2E_LINUX_RESULT"
-          bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_WINDOWS_RESULT" "$E2E_WINDOWS_RESULT"
+          if [ "$PATHS" = true ] && [ "$POST_MERGE" != covered ]; then
+            if [ "$MODELS_PLANNED" = true ] && [ "$MODELS_RESULT" != success ]; then
+              echo "::error::Planned model specs did not run and pass ($MODELS_RESULT)"
+              exit 1
+            fi
+            bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_LINUX_RESULT" "$E2E_LINUX_RESULT" "$E2E_LINUX_PLANNED"
+            bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_WINDOWS_RESULT" "$E2E_WINDOWS_RESULT" "$E2E_WINDOWS_PLANNED"
+            bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_WINDOWS_ARM64_RESULT" "$E2E_WINDOWS_ARM64_RESULT" "$E2E_WINDOWS_ARM64_PLANNED"
+            bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_MACOS_RESULT" "$E2E_MACOS_RESULT" "$E2E_MACOS_PLANNED"
+          fi
           if [ "$POST_MERGE" = true ] && [ "$E2E_BUILD_WINDOWS_ARM64_RESULT:$E2E_WINDOWS_ARM64_RESULT" != success:success ]; then
             echo "::error::Windows ARM64 e2e did not pass on the full post-merge run"
             exit 1
           fi
-          bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_WINDOWS_ARM64_RESULT" "$E2E_WINDOWS_ARM64_RESULT"
-          bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_MACOS_RESULT" "$E2E_MACOS_RESULT"
 
   # Report failed promoted main pushes and schedules. No checkout with the issue-write token.
   report:
