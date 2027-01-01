@@ -119,7 +119,7 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "date-fns": "^4.1.0",
-    "diff": "^8.0.3",
+    "diff": "^8.0.4",
     "driver.js": "^1.6.0",
     "graphology": "^0.26.0",
     "graphology-layout-forceatlas2": "^0.10.1",
