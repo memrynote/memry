@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
@@ -179,7 +180,8 @@ class UnlockScreensUiTest {
 
     @Test
     fun phraseCounterAndUnknownWordReviewSemanticsRenderCorrectly() {
-        var phrase by mutableStateOf("abandon blorp about")
+        var phrase by mutableStateOf("")
+        var highlightedWord by mutableStateOf<Int?>(null)
         compose.setContent {
             MemryTheme {
                 val words = phrase.split(Regex("\\s+")).filter(String::isNotEmpty)
@@ -191,13 +193,16 @@ class UnlockScreensUiTest {
                     canSubmit = words.isNotEmpty(),
                     error = null,
                     visibleCode = null,
-                    highlightedWord = 1,
+                    highlightedWord = highlightedWord,
                     onPhraseChange = { phrase = it },
-                    onSubmit = {}
+                    onSubmit = { highlightedWord = 1 }
                 )
             }
         }
 
+        compose.onNodeWithTag("unlock.phrase.field")
+            .performTextInput("abandon blorp about")
+            .performImeAction()
         compose.onNodeWithTag("unlock.phrase.counter")
             .performScrollTo()
             .assertIsDisplayed()
