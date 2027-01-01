@@ -72,7 +72,7 @@ overrides:
   '@vercel/python-analysis@0.11.0>minimatch': 11.0.10
   '@vercel/python-analysis@0.11.1>minimatch': 11.0.10
   'glob@14.0.8>minimatch': 11.0.10
-  'readdir-glob@4.0.1>minimatch': 11.0.10
+  'readdir-glob@4.0.1>minimatch': 11.0.25
   undici: '>=7.28.0 <8'
   flatted: '>=3.4.2'
   lodash: '>=4.18.1'
