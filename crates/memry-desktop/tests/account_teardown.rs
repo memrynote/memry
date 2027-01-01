@@ -709,6 +709,36 @@ async fn a_clear_that_fails_once_signs_out_without_a_warning() {
     assert_eq!(result.keychain_warning(), None);
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_note_saved_during_adoption_requires_a_binding_choice() {
+    let s = signed_in_empty();
+    let open = &s.open;
+    let vaults =
+        json!({ "vaults": [{ "vaultUuid": "server-vault-a", "itemCount": 3, "createdAt": 1 }] });
+    let held = s.script.held_answer(200, vaults.clone());
+    let capture = async {
+        while !s.script.called("/sync/vaults") {
+            tokio::task::yield_now().await;
+        }
+        std::fs::write(open.path.join("capture.md"), "# private\n").unwrap();
+        held.notify_one();
+    };
+    let (adopted, ()) = tokio::join!(s.account.adopt_account_vault_if_absent(open), capture);
+    adopted.unwrap();
+
+    s.script.answer(200, vaults);
+    let applied = s
+        .account
+        .apply_open_vault_binding(open, s.session.registry())
+        .await
+        .unwrap();
+    assert!(
+        matches!(applied, Applied::Held(BindingState::NeedsDecision { .. })),
+        "{applied:?}"
+    );
+    assert_eq!(open.vault.server_vault_id().unwrap(), None);
+}
+
 /// A sign-out while adoption waits on the account's vault list binds nothing: the next account
 /// would otherwise find the vault bound to this one's server vault.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
