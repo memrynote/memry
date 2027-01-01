@@ -390,8 +390,8 @@ jobs:
 
       # memry-ml links ONNX Runtime statically. macOS x64, Windows and Linux x64 link the archive
       # of build-ort-static.yml (ORT_LIB_LOCATION); macOS arm64 downloads ort-sys's prebuilt one.
-      # test-archive needs it too: on Windows every memry-tauri test links memry-ml (tests/ml_link.rs).
       - name: ONNX Runtime static library
+        if: matrix.lint || matrix.seams || matrix.models
         uses: ./.github/actions/ort-static
         with:
           token: ${{ github.token }}
@@ -401,7 +401,7 @@ jobs:
       # `native` feature, so the cmake build runs once there and the worker steps below reuse it.
       # test-archive builds no worker.
       - name: Tesseract sources
-        if: matrix.lint || matrix.seams || matrix.harness || matrix.models || matrix.perf || matrix.budget
+        if: matrix.lint || matrix.seams || matrix.models
         uses: ./.github/actions/tesseract-sources
         with:
           save: ${{ github.ref == 'refs/heads/main' }}
@@ -1068,9 +1068,8 @@ jobs:
       # The Rust core against the real Worker (miniflare, the D1 migrations): two desktop vaults
       # sync through the engine (crates/memry-desktop/tests/sync_harness.rs, cargo feature
       # `harness`, served by tests/sync-harness/scripts/serve.ts). The workspace clippy above
-      # builds the file without the feature, so it is linted here. The Linux `harness` leg runs it
-      # (8 of seams' 17 minutes, #7745); the warm `seams` leg runs it too, so the checks entry holds
-      # its build. The agent MCP client stays in `seams`, which installs Node for it.
+      # builds the file without the feature. A full run tests it in the harness leg; its Linux
+      # checks writer only needs the compiled dependencies on a cache miss.
       - name: Setup pnpm (sync harness)
         if: (matrix.seams || matrix.harness) && runner.os == 'Linux'
         uses: ./.github/actions/setup-pnpm
@@ -1087,10 +1086,17 @@ jobs:
         run: pnpm install --frozen-lockfile --filter "@memry/sync-harness..." --filter "@memry/sync-server..." --filter "@memry/agent-mcp-client"
 
       - name: Sync harness (memry-desktop)
-        if: matrix.harness && runner.os == 'Linux'
+        if: runner.os == 'Linux' && (matrix.harness || (matrix.seams && matrix.writer && steps.cargo-cache.outputs.cache-hit != 'true'))
+        env:
+          RUN_TESTS: ${{ matrix.harness == true }}
         run: |
-          cargo clippy -p memry-desktop --features harness --test sync_harness --test sync_driver_harness --test sync_supervisor_harness --test attachments_harness --test attachment_holds_harness --test sync_disk_harness --test electron_first_launch_sync --test electron_first_launch_owed_sync -- -D warnings
-          cargo nextest run -p memry-desktop --features harness --test sync_harness --test sync_driver_harness --test sync_supervisor_harness --test attachments_harness --test attachment_holds_harness --test sync_disk_harness --test electron_first_launch_sync --test electron_first_launch_owed_sync --no-fail-fast
+          targets=(-p memry-desktop --features harness --test sync_harness --test sync_driver_harness --test sync_supervisor_harness --test attachments_harness --test attachment_holds_harness --test sync_disk_harness --test electron_first_launch_sync --test electron_first_launch_owed_sync)
+          cargo clippy "${targets[@]}" -- -D warnings
+          if [ "$RUN_TESTS" != true ]; then
+            cargo nextest run "${targets[@]}" --no-run
+            exit 0
+          fi
+          cargo nextest run "${targets[@]}" --no-fail-fast
           [ "$NEXTEST_PROFILE" != scheduled ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/scheduled/junit.xml "$RUNNER_TEMP/nextest-junit/sync-harness.xml"; }
 
       # The official TypeScript MCP client (tests/agent-mcp-client) against the agent MCP server
@@ -1136,7 +1142,7 @@ jobs:
       # feature set and, off Linux, the doctests' libraries (doctests cannot be built without running).
       # Each OS runs its lint leg's commands. A failure here is lint's to report, not this leg's.
       - name: Fill the checks entry with lint's builds
-        if: ${{ !cancelled() && matrix.seams && matrix.writer && needs.plan.outputs.warm == 'true' }}
+        if: ${{ !cancelled() && matrix.seams && matrix.writer && needs.plan.outputs.warm == 'true' && steps.cargo-cache.outputs.cache-hit != 'true' }}
         timeout-minutes: 40
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
@@ -1234,11 +1240,6 @@ jobs:
       - name: libsodium archives
         uses: ./.github/actions/libsodium-dist
 
-      - name: ONNX Runtime static library
-        uses: ./.github/actions/ort-static
-        with:
-          token: ${{ github.token }}
-
       - name: Install mold (Linux)
         uses: taiki-e/install-action@v2
         with:
@@ -1295,7 +1296,7 @@ jobs:
       # The writer's entry serves every leg: the core and desktop groups' builds at their features
       # (`matrix.fill`). A failure here is that group's leg to report, not the writer's.
       - name: Fill the tests entry with the other groups' builds
-        if: ${{ !cancelled() && matrix.writer && needs.plan.outputs.warm == 'true' }}
+        if: ${{ !cancelled() && matrix.writer && needs.plan.outputs.warm == 'true' && steps.cargo-cache.outputs.cache-hit != 'true' }}
         timeout-minutes: 40
         env:
           FILL: ${{ toJSON(matrix.fill) }}
@@ -1380,6 +1381,7 @@ jobs:
 
       # On Windows every memry-tauri test links memry-ml (tests/ml_link.rs).
       - name: ONNX Runtime static library
+        if: runner.os == 'Windows'
         uses: ./.github/actions/ort-static
         with:
           token: ${{ github.token }}
@@ -2182,6 +2184,10 @@ jobs:
           RUST_RESULTS: ${{ needs.lint-and-test.result }} ${{ needs.rust-tests-linux.result }}
           WINDOWS_RESULTS: ${{ needs.test-archive-windows.result }} ${{ needs.test-partitions-windows.result }}
           WINDOWS_ARM_RESULTS: ${{ needs.test-archive-windows-arm.result }} ${{ needs.test-partitions-windows-arm.result }}
+          MACOS_RESULTS: ${{ needs.test-archive-macos.result }} ${{ needs.test-partitions-macos.result }}
+          WINDOWS_PLANNED: ${{ needs.plan.outputs.partitions_windows != '[]' }}
+          WINDOWS_ARM_PLANNED: ${{ needs.plan.outputs.partitions_windows_arm != '[]' }}
+          MACOS_PLANNED: ${{ needs.plan.outputs.partitions_macos != '[]' }}
           ARCHIVE_PAIRS: ${{ needs.test-archive-windows.result }}:${{ needs.test-partitions-windows.result }} ${{ needs.test-archive-windows-arm.result }}:${{ needs.test-partitions-windows-arm.result }} ${{ needs.test-archive-macos.result }}:${{ needs.test-partitions-macos.result }}
         run: |
           if [ "$MIRROR" = true ]; then exec bash .github/actions/ci-tier/noop-mirror.sh; fi
@@ -2197,13 +2203,28 @@ jobs:
               exit 1
             fi
           done
-          # A matching PR needs Linux. A full post-merge run also needs both Windows suites.
+          # A skipped build and skipped partitions also look green. Check the plan independently.
+          if [ "$CHANGED" = true ]; then
+            if [ "$WINDOWS_PLANNED" = true ] && [ "$WINDOWS_RESULTS" != 'success success' ]; then
+              echo "::error::Planned Windows partitions did not pass ($WINDOWS_RESULTS)."
+              exit 1
+            fi
+            if [ "$WINDOWS_ARM_PLANNED" = true ] && [ "$WINDOWS_ARM_RESULTS" != 'success success' ]; then
+              echo "::error::Planned Windows ARM partitions did not pass ($WINDOWS_ARM_RESULTS)."
+              exit 1
+            fi
+            if [ "$MACOS_PLANNED" = true ] && [ "$MACOS_RESULTS" != 'success success' ]; then
+              echo "::error::Planned macOS partitions did not pass ($MACOS_RESULTS)."
+              exit 1
+            fi
+          fi
+          # A matching PR needs Linux. A full post-merge run also needs both Windows suites and macOS.
           if [ "$EVENT" = pull_request ] && [ "$CHANGED" = true ] && [ "$RUST_RESULTS" != 'success success' ]; then
             echo "::error::A Rust CI path changed but the Rust legs did not pass ($RUST_RESULTS)."
             exit 1
           fi
-          if [ "$POST_MERGE" = true ] && [ "$RUST_RESULTS $WINDOWS_RESULTS $WINDOWS_ARM_RESULTS" != 'success success success success success success' ]; then
-            echo "::error::A full-matrix run of this SHA did not pass the Linux and Windows legs ($RUST_RESULTS $WINDOWS_RESULTS $WINDOWS_ARM_RESULTS)."
+          if [ "$POST_MERGE" = true ] && [ "$RUST_RESULTS $WINDOWS_RESULTS $WINDOWS_ARM_RESULTS $MACOS_RESULTS" != 'success success success success success success success success' ]; then
+            echo "::error::A full-matrix run of this SHA did not pass the Linux, Windows and macOS legs ($RUST_RESULTS $WINDOWS_RESULTS $WINDOWS_ARM_RESULTS $MACOS_RESULTS)."
             exit 1
           fi
 

@@ -160,6 +160,16 @@ describe('Rust CI gate', () => {
     // The tier skips the legs a diff cannot break.
     const tiered = 'success success success skipped skipped success'
     assert.equal(runGate({ ...pr, RUST_RESULTS: rustPassed, RESULTS: tiered }), 0)
+    for (const os of ['WINDOWS', 'WINDOWS_ARM', 'MACOS']) {
+      const selected = {
+        ...pr,
+        RUST_RESULTS: rustPassed,
+        RESULTS: tiered,
+        [`${os}_PLANNED`]: 'true'
+      }
+      assert.equal(runGate({ ...selected, [`${os}_RESULTS`]: 'skipped skipped' }), 1)
+      assert.equal(runGate({ ...selected, [`${os}_RESULTS`]: 'success success' }), 0)
+    }
     // A main push that holds the clock skips tests unless it needs cache writers.
     const covered = {
       ...pr,
@@ -183,7 +193,8 @@ describe('Rust CI gate', () => {
       CHANGED: 'true',
       WINDOWS_RESULTS: 'success success',
       WINDOWS_ARM_RESULTS: 'success success',
-      ARCHIVE_PAIRS: 'success:success success:success skipped:skipped'
+      MACOS_RESULTS: 'success success',
+      ARCHIVE_PAIRS: 'success:success success:success success:success'
     }
     assert.equal(
       runGate({
@@ -216,6 +227,15 @@ describe('Rust CI gate', () => {
       1
     )
     assert.equal(runGate({ ...scheduled, RUST_RESULTS: rustPassed, RESULTS: passed }), 0)
+    assert.equal(
+      runGate({
+        ...scheduled,
+        RUST_RESULTS: rustPassed,
+        MACOS_RESULTS: 'skipped skipped',
+        RESULTS: passed
+      }),
+      1
+    )
     // A promoted main push is held to the same rule, including native Windows ARM.
     const push = { ...scheduled, EVENT: 'push' }
     assert.equal(runGate({ ...push, RUST_RESULTS: rustSkipped, RESULTS: skipped }), 1)
