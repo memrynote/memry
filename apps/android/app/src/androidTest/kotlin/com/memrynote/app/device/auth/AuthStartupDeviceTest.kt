@@ -105,19 +105,27 @@ class AuthStartupDeviceTest {
     }
 
     @Test
-    fun refusedInitialBillingRefreshShowsReconnect() = checkBillingExpiry(offlineFirst = false)
+    fun billingFailurePublishesTheTerminalSessionOnStartupAndAfterOfflineRestore() {
+        for (failure in BillingFailure.entries) {
+            checkBilling(failure, offlineFirst = false)
+            checkBilling(failure, offlineFirst = true)
+        }
+    }
 
-    @Test
-    fun offlineRestoreStaysRegisteredUntilForegroundRefreshIsRefused() = checkBillingExpiry(offlineFirst = true)
+    private enum class BillingFailure(val expected: AuthState) {
+        EXPIRED(AuthState.SessionExpired),
+        BILLING_REVOKED(AuthState.Revoked),
+        REFRESH_REVOKED(AuthState.Revoked)
+    }
 
-    private fun checkBillingExpiry(offlineFirst: Boolean) = runBlocking {
+    private fun checkBilling(failure: BillingFailure, offlineFirst: Boolean) = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val store = MemorySecureStore.withDeviceSigningKey()
         store.set(SecureStoreKey.REFRESH_TOKEN, "synthetic".toByteArray())
         store.set(SecureStoreKey.ACCESS_TOKEN, "synthetic".toByteArray())
         store.set(SecureStoreKey.MASTER_KEY, ByteArray(32))
-        val transport = BillingStub(offlineFirst)
+        val transport = BillingStub(failure, offlineFirst)
         val executor = CoreExecutor()
         var now = Instant.now()
         val startup = buildStartup(context, store, scope, transport, executor) { now }
@@ -133,10 +141,11 @@ class AuthStartupDeviceTest {
                     now = now.plusSeconds(60)
                     withContext(Dispatchers.Main) { startup.onForeground() }
                 }
-                startup.phase.first { (it as? AuthPhase.Ready)?.signIn?.rootState?.value == AuthState.SessionExpired }
-                assertEquals(AuthState.SessionExpired, executor.run { session.state() })
-                assertEquals(AuthState.SessionExpired, (startup.phase.value as AuthPhase.Ready).signIn.state.value)
-                assertTrue(store.get(SecureStoreKey.MASTER_KEY) != null)
+                val expected = failure.expected
+                startup.phase.first { (it as? AuthPhase.Ready)?.signIn?.rootState?.value == expected }
+                assertEquals(expected, executor.run { session.state() })
+                assertEquals(expected, (startup.phase.value as AuthPhase.Ready).signIn.state.value)
+                assertEquals(expected == AuthState.SessionExpired, store.get(SecureStoreKey.MASTER_KEY) != null)
             }
         } finally {
             scope.cancel()
@@ -144,10 +153,19 @@ class AuthStartupDeviceTest {
         }
     }
 
-    private class BillingStub(@Volatile var offline: Boolean) : Transport by OkHttpTransport(CoreEventEmitter { }) {
+    private class BillingStub(
+        val failure: BillingFailure,
+        @Volatile var offline: Boolean
+    ) : Transport by OkHttpTransport(CoreEventEmitter { }) {
         override suspend fun send(request: HttpRequest): HttpResponse {
-            val authRequest = request.url.endsWith("/auth/billing") || request.url.endsWith("/auth/refresh")
-            if (offline || !authRequest) throw TransportException.Offline()
+            val billing = request.url.endsWith("/auth/billing")
+            val refresh = request.url.endsWith("/auth/refresh")
+            if (offline || !(billing || refresh)) throw TransportException.Offline()
+            if ((billing && failure == BillingFailure.BILLING_REVOKED) ||
+                (refresh && failure == BillingFailure.REFRESH_REVOKED)
+            ) {
+                return HttpResponse(403u, emptyMap(), """{"error":{"code":"AUTH_DEVICE_REVOKED"}}""".toByteArray())
+            }
             return HttpResponse(401u, emptyMap(), """{"error":{"code":"AUTH_TOKEN_EXPIRED"}}""".toByteArray())
         }
     }
