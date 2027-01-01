@@ -202,11 +202,12 @@ class AuthGateTest {
                     UnlockGate(flow, unlocked = { sync, _, _ -> check(sync) })
                 }
             }
-            val title = if (recovering) "Checking cloud deletion" else "Connect to the internet to load your vaults"
+            val title = if (recovering) "Check status" else "Connect to the internet to load your vaults"
             compose.waitUntil { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(title).assertIsDisplayed()
             assertFalse(gate.allowsSync)
             if (recovering) {
+                compose.onNodeWithText("Checking cloud deletion").assertDoesNotExist()
                 val detail = "Could not cancel the reset. Check the status and try again."
                 compose.onNodeWithText(detail).assertIsDisplayed()
             }

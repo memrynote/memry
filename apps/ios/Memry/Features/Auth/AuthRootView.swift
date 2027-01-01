@@ -318,7 +318,7 @@ struct VerificationRetryView: View {
         NoticeScreen(
             symbol: "wifi.exclamationmark",
             title: recovery
-                ? String(localized: "Checking cloud deletion")
+                ? String(localized: "Check status")
                 : String(localized: "Connect to the internet to load your vaults"),
             detail: recovery
                 ? String(localized: "Could not cancel the reset. Check the status and try again.")

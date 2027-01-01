@@ -46,7 +46,7 @@ fun UnlockGate(
         val scope = rememberCoroutineScope()
         NoticeScreen(
             icon = MemryIcons.warning,
-            title = stringResource(if (recovery) R.string.cloud_reset_progress else R.string.vaults_offline_title),
+            title = stringResource(if (recovery) R.string.cloud_reset_check else R.string.vaults_offline_title),
             detail = stringResource(
                 if (recovery) R.string.cloud_reset_cancel_error else R.string.unlock_setup_failed_fallback_detail
             ),
