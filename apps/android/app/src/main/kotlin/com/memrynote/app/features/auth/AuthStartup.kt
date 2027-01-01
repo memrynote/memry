@@ -174,12 +174,20 @@ class AuthStartup internal constructor(
 
     private suspend fun fetchBilling(currentSession: AuthSessionInterface): BillingStatus = try {
         executor.await { currentSession.billing() }
+    } catch (revoked: ApiException.DeviceRevoked) {
+        reconcileBillingFailure(currentSession, revoked = true)
+        throw revoked
     } catch (failure: ApiException) {
+        reconcileBillingFailure(currentSession, revoked = false)
+        throw failure
+    }
+
+    private suspend fun reconcileBillingFailure(currentSession: AuthSessionInterface, revoked: Boolean) {
         currentCoroutineContext().ensureActive()
         val state = executor.run {
             // A refused refresh latches expiry, but either endpoint can report revocation without changing state.
             val current = currentSession.state()
-            if (failure is ApiException.DeviceRevoked && current is AuthState.Registered) {
+            if (revoked && current is AuthState.Registered) {
                 currentSession.markRevoked()
             } else {
                 current
@@ -189,7 +197,6 @@ class AuthStartup internal constructor(
         if (state is AuthState.SessionExpired || state is AuthState.Revoked || state is AuthState.SignedOut) {
             publish(state)
         }
-        throw failure
     }
 
     private fun closeUnlockFlow() {

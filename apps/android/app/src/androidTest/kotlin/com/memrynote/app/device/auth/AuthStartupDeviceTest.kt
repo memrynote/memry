@@ -153,10 +153,8 @@ class AuthStartupDeviceTest {
         }
     }
 
-    private class BillingStub(
-        val failure: BillingFailure,
-        @Volatile var offline: Boolean
-    ) : Transport by OkHttpTransport(CoreEventEmitter { }) {
+    private class BillingStub(val failure: BillingFailure, @Volatile var offline: Boolean) :
+        Transport by OkHttpTransport(CoreEventEmitter { }) {
         override suspend fun send(request: HttpRequest): HttpResponse {
             val billing = request.url.endsWith("/auth/billing")
             val refresh = request.url.endsWith("/auth/refresh")
