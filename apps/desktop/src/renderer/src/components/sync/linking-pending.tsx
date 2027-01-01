@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useSettingsNavigationLock } from '@/contexts/settings-modal-context'
 import { Button } from '@/components/ui/button'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { linkingService } from '@/services/linking-service'
@@ -38,6 +39,7 @@ export function LinkingPending({
   const { t: tCommon } = useT('common')
   const [status, setStatus] = useState<'waiting' | 'completing' | 'error'>('waiting')
   const [error, setError] = useState<string | null>(null)
+  useSettingsNavigationLock(status === 'completing')
   const cancelPoll = useRef<() => void>(() => {})
   const accept = useEffectEvent((vaults?: LinkingVaultSummary[]) => {
     if (vaults?.length) {

@@ -150,8 +150,10 @@ export function SetupWizard({
       requestOtp(submittedEmail)
         .then((result) => {
           setIsLoading(false)
+          const receivedAt = Date.now()
+          setNow(receivedAt)
           setWizardStep('otp-verification', {
-            expiresAt: Date.now() + (result.expiresIn ?? 60) * 1000
+            expiresAt: receivedAt + (result.expiresIn ?? 60) * 1000
           })
         })
         .catch((err: unknown) => {
@@ -428,7 +430,10 @@ export function SetupWizard({
         <VaultPickerStep
           sessionId={wizardLinkingSessionId}
           vaults={wizardVaults ?? []}
-          onError={(error) => setWizardError(error)}
+          onError={(error, expired) => {
+            if (expired) setWizardStep('linking-choice')
+            setWizardError(error)
+          }}
         />
       )}
 

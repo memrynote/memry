@@ -1,4 +1,12 @@
-import { createContext, useContext, useState, useCallback, useMemo, useRef } from 'react'
+import {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  useMemo,
+  useRef,
+  useLayoutEffect
+} from 'react'
 import {
   SETTINGS_SECTIONS,
   settingsCommandId,
@@ -36,6 +44,7 @@ interface SettingsModalContextValue {
    * in the content through this ref.
    */
   contentRef: React.RefObject<HTMLDivElement | null>
+  lockNavigation: () => () => void
 }
 
 const SettingsModalContext = createContext<SettingsModalContextValue | null>(null)
@@ -73,9 +82,17 @@ export function SettingsModalProvider({ children }: { children: React.ReactNode 
     pendingVoice.current = null
   }, [])
   const contentRef = useRef<HTMLDivElement>(null)
+  const navigationLocks = useRef(0)
+  const lockNavigation = useCallback(() => {
+    navigationLocks.current += 1
+    return () => {
+      navigationLocks.current -= 1
+    }
+  }, [])
 
   const setActiveSection = useCallback(
     (section: SettingsSection, nextFocusTarget: SettingsFocusTarget | null = null) => {
+      if (navigationLocks.current > 0) return
       finishVoice(false)
       setActiveSectionState(section)
       setFocusTarget(nextFocusTarget)
@@ -88,6 +105,7 @@ export function SettingsModalProvider({ children }: { children: React.ReactNode 
 
   const open = useCallback(
     (section?: string) => {
+      if (navigationLocks.current > 0) return
       const target = parseSettingsTarget(section)
       setActiveSection(target.section, target.focusTarget)
       setIsOpen(true)
@@ -105,6 +123,7 @@ export function SettingsModalProvider({ children }: { children: React.ReactNode 
   const requestVoicePack = useCallback(
     () =>
       new Promise<boolean>((resolve) => {
+        if (navigationLocks.current > 0) return resolve(false)
         open('ai:voice-local-model')
         pendingVoice.current = resolve
       }),
@@ -112,6 +131,7 @@ export function SettingsModalProvider({ children }: { children: React.ReactNode 
   )
 
   const close = useCallback(() => {
+    if (navigationLocks.current > 0) return
     finishVoice(false)
     setIsOpen(false)
     setFocusTarget(null)
@@ -150,7 +170,8 @@ export function SettingsModalProvider({ children }: { children: React.ReactNode 
       close,
       requestVoicePack,
       voicePackReady,
-      contentRef
+      contentRef,
+      lockNavigation
     }),
     [
       isOpen,
@@ -161,11 +182,17 @@ export function SettingsModalProvider({ children }: { children: React.ReactNode 
       open,
       close,
       requestVoicePack,
-      voicePackReady
+      voicePackReady,
+      lockNavigation
     ]
   )
 
   return <SettingsModalContext.Provider value={value}>{children}</SettingsModalContext.Provider>
+}
+
+export function useSettingsNavigationLock(locked: boolean): void {
+  const lock = useContext(SettingsModalContext)?.lockNavigation
+  useLayoutEffect(() => (locked ? lock?.() : undefined), [locked, lock])
 }
 
 export function useSettingsModal(): SettingsModalContextValue {

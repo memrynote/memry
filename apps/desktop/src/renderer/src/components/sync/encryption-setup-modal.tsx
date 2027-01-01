@@ -452,7 +452,13 @@ export function EncryptionSetupModal(): React.JSX.Element {
               sessionId={linkingSession.sessionId}
               vaults={linkingVaults}
               onSubmit={() => setIsUnlocking(true)}
-              onError={() => setIsUnlocking(false)}
+              onError={(error, expired) => {
+                setIsUnlocking(false)
+                if (expired) {
+                  setUnlockError(error)
+                  setStep('unlock-qr-finalizing')
+                }
+              }}
             />
           </div>
         )}

@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react'
+import { useSettingsNavigationLock } from '@/contexts/settings-modal-context'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { getActiveLocale } from '@/lib/active-locale'
@@ -13,7 +14,7 @@ interface VaultPickerStepProps {
   sessionId: string
   vaults: WizardVaultSummary[]
   onSubmit?: () => void
-  onError: (error: string) => void
+  onError: (error: string, expired?: boolean) => void
 }
 
 const formatDate = (createdAt?: number | null): string =>
@@ -38,6 +39,7 @@ export function VaultPickerStep({
     vaults.length > 0 ? [vaults[0].vaultUuid] : []
   )
   const [submitting, setSubmitting] = useState(false)
+  useSettingsNavigationLock(submitting)
   // The wizard only renders `wizardError` on the sign-in/OTP/recovery steps, so
   // this step keeps its own copy — otherwise a failed pull looks like a dead
   // button (the error reached onError and was never shown).
@@ -85,7 +87,8 @@ export function VaultPickerStep({
         const message = result.error ?? t('setup.linking.deviceFailed')
         setSubmitting(false)
         setError(message)
-        onError(message)
+        if (result.errorCode === 'linking_session_expired') onError(message, true)
+        else onError(message)
       }
     } catch (err) {
       const message = extractErrorMessage(err, t('setup.linking.deviceFailed'))
