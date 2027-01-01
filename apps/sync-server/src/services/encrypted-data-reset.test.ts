@@ -140,6 +140,36 @@ describe('encrypted cloud data reset', () => {
     })
   })
 
+  // #8722: a PUT accepted before URL expiry can finish after the final empty listing.
+  it('reclaims a late chunk after reset without touching a fresh vault or a different user', async () => {
+    const { challengeId, code } = await challenge()
+    const { deleteAt } = await scheduleReset(env(), 'one', challengeId, code)
+    const storage = createMemoryR2()
+    const worker = {
+      DB: harness.db,
+      STORAGE: storage,
+      USER_SYNC_STATE: {
+        idFromName: vi.fn(),
+        get: () => ({ fetch: async () => new Response() })
+      } as unknown as DurableObjectNamespace
+    }
+    vi.setSystemTime(deleteAt * 1000)
+    await executeDueReset(worker)
+    vi.setSystemTime((deleteAt + 301) * 1000)
+    await executeDueReset(worker)
+    harness.raw.exec(
+      "INSERT INTO sync_vaults (id, user_id, vault_id, created_at, updated_at) VALUES ('v', 'one', 'fresh', 1, 1)"
+    )
+    const late = 'one/vaults/old/chunks/hash'
+    const fresh = 'one/vaults/fresh/chunks/hash'
+    const other = 'two/vaults/old/chunks/hash'
+    for (const key of [late, fresh, other]) await storage.put(key, new ArrayBuffer(4))
+    await executeDueReset(worker)
+    expect(await storage.head(late)).toBeNull()
+    expect(await storage.head(fresh)).not.toBeNull()
+    expect(await storage.head(other)).not.toBeNull()
+  })
+
   it('rejects an expired code and cancellation at the deletion deadline', async () => {
     const old = await challenge()
     vi.setSystemTime(Date.now() + 600_000)
