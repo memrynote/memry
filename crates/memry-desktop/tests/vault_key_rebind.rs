@@ -508,12 +508,13 @@ async fn the_same_account_signs_back_in_and_the_agent_store_reopens_with_its_rec
         json!({ "success": true, "setupToken": setup_token(), "needsSetup": false }),
     );
     s.script.answer(200, material.clone());
-    s.script.answer(200, material);
+    s.script.answer(200, material.clone());
     s.script.answer(
         200,
         json!({ "success": true, "deviceId": "server-device-2",
                 "accessToken": access_token("server-device-2"), "refreshToken": "refresh-2" }),
     );
+    s.script.answer(200, material);
 
     s.account.request_otp("a@b.c".into()).await.unwrap();
     s.account.verify_otp("123456".into()).await.unwrap();

@@ -606,8 +606,9 @@ async fn a_verifier_cache_the_config_refuses_keeps_the_master_key() {
     f.verify(json!({ "needsSetup": false })).await.unwrap();
     let (phrase, material) = account_phrase();
     f.script.answer(200, material.clone());
-    f.script.answer(200, material);
+    f.script.answer(200, material.clone());
     f.answer_registration("server-device-1");
+    f.script.answer(200, material);
     std::fs::write(f._dir.path().join("memry-config.json"), "[]").unwrap();
 
     let device = f.service.link_via_recovery(phrase).await.unwrap();
@@ -856,8 +857,9 @@ async fn a_setup_token_that_aged_out_is_renewed_before_the_phrase_is_checked() {
     f.script
         .answer(200, json!({ "success": true, "setupToken": setup_token() }));
     f.script.answer(200, material.clone());
-    f.script.answer(200, material);
+    f.script.answer(200, material.clone());
     f.answer_registration("server-device-1");
+    f.script.answer(200, material);
 
     let device = f.service.link_via_recovery(phrase).await.unwrap();
 
@@ -869,7 +871,8 @@ async fn a_setup_token_that_aged_out_is_renewed_before_the_phrase_is_checked() {
             "/auth/setup-token/renew",
             "/auth/recovery-info",
             "/auth/recovery-info",
-            "/auth/devices"
+            "/auth/devices",
+            "/auth/key-verifier"
         ]
     );
 }
@@ -939,8 +942,9 @@ async fn linking_with_the_accounts_phrase_clears_a_stale_unconfirmed_flag() {
     f.verify(json!({ "needsSetup": false })).await.unwrap();
     let (phrase, material) = account_phrase();
     f.script.answer(200, material.clone());
-    f.script.answer(200, material);
+    f.script.answer(200, material.clone());
     f.answer_registration("server-device-1");
+    f.script.answer(200, material);
 
     f.service.link_via_recovery(phrase).await.unwrap();
 
@@ -1010,6 +1014,26 @@ async fn a_reset_scheduled_during_phrase_derivation_is_canceled_after_registrati
     let (_, path, body) = &requests[requests.len() - 1];
     assert_eq!(path, "/auth/reset/cancel");
     assert_eq!(body["requestId"], "scheduled-during-recovery");
+}
+
+#[tokio::test]
+async fn recovery_cancels_a_reset_scheduled_while_device_registration_was_in_flight() {
+    let f = fixture(Keychain::default());
+    f.verify(json!({ "needsSetup": false })).await.unwrap();
+    let (phrase, mut material) = account_phrase();
+    f.script.answer(200, material.clone());
+    f.script.answer(200, material.clone());
+    f.answer_registration("new-device");
+    material["pendingResetId"] = json!("during-registration");
+    f.script.answer(200, material);
+    f.script.answer(200, json!({ "state": "none" }));
+
+    f.service.link_via_recovery(phrase).await.unwrap();
+
+    let requests = f.script.requests();
+    let (_, path, body) = requests.last().unwrap();
+    assert_eq!(path, "/auth/reset/cancel");
+    assert_eq!(body["requestId"], "during-registration");
 }
 
 #[tokio::test]

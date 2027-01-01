@@ -104,7 +104,8 @@ fn report_finalized(app: &AppHandle<Wry>, session_id: &str, outcome: Result<Stri
     let event = match outcome {
         Ok(device_id) => {
             telemetry_hooks::track_pairing_completed(app, session_id, "complete");
-            crate::shell::account_sync::after_sign_in(app.clone());
+            // QR linking already resolved the destination. Never adopt a different open folder.
+            crate::shell::account_sync::attach_if_signed_in(app.clone());
             SyncLinkingFinalizedEvent {
                 device_id: Some(device_id),
                 error: None,

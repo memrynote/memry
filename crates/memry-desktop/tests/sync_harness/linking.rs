@@ -272,6 +272,31 @@ async fn a_key_that_is_not_the_accounts_is_refused_and_nothing_is_registered() {
     assert!(b.session().registered_device_id().is_err());
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_missing_vault_transfer_cannot_adopt_an_unbound_folder() {
+    let mut server = Server::start();
+    let (_a_dir, a, _) = approver(&mut server, &[]).await;
+    let (_b_dir, b, store, session) = new_device(&mut server, true).await;
+    let local = session.current().unwrap();
+
+    let (id, poll) = link(&a, None, &b, &session).await;
+    assert_eq!(poll, LinkPoll::Linked { vaults: None });
+    a.session()
+        .register_vault(HOME.to_owned(), "Home".to_owned())
+        .await
+        .unwrap();
+    b.finalize_linking_qr(&id, None).await.unwrap();
+    assert!(master(&store).is_some());
+    let capture = local.path.join("capture.md");
+    std::fs::write(&capture, "local only").unwrap();
+    let (wiring, changes) = binding::wiring(&b, &store, &session);
+    binding::attach(&session, &wiring).await;
+    binding::wait_for_binding(&changes, &BindingState::LocalOnly).await;
+    binding::detach(&session).await;
+    assert_eq!(bound(&session), None);
+    assert_eq!(std::fs::read_to_string(capture).unwrap(), "local only");
+}
+
 /// An account that lists no vault: the approver sends its open vault's server id instead
 /// (`collectVaultTransfer`), and the new device downloads it separately.
 #[tokio::test(flavor = "multi_thread")]

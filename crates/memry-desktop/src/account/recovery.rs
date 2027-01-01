@@ -274,8 +274,10 @@ impl AccountService {
         if !keys::account_key_verifier_matches(&verifier, &current.key_verifier) {
             return Err(AccountError::PhraseMismatch);
         }
-        let device_id = self
-            .keep_recovered_key(&master, &verifier, registered, current.pending_reset_id)
+        let (device_id, pending) = self
+            .recovery_device(&verifier, registered, current.pending_reset_id)
+            .await?;
+        self.keep_recovered_key(&master, &verifier, &device_id, pending)
             .await?;
         // The user typed the account's phrase, so an unconfirmed-phrase flag left by a setup
         // that crashed before `/auth/setup` reached the server is stale. Electron never meets
@@ -295,18 +297,36 @@ impl AccountService {
         Ok(device_id)
     }
 
+    pub(super) async fn recovery_device(
+        &self,
+        verifier: &str,
+        registered: Option<String>,
+        pending_reset_id: Option<String>,
+    ) -> Result<(String, Option<String>), AccountError> {
+        if let Some(device_id) = registered {
+            return Ok((device_id, pending_reset_id));
+        }
+        let device_id = self.register().await?;
+        // Registration can overlap a new reset. Never substitute a later
+        // request for one the user already observed.
+        if pending_reset_id.is_some() {
+            return Ok((device_id, pending_reset_id));
+        }
+        let current = self.session.key_material().await?;
+        if !keys::account_key_verifier_matches(verifier, &current.key_verifier) {
+            return Err(AccountError::LinkedKeyMismatch);
+        }
+        Ok((device_id, current.pending_reset_id))
+    }
+
     pub(super) async fn keep_recovered_key(
         &self,
         master: &[u8],
         verifier: &str,
-        registered: Option<String>,
+        device_id: &str,
         pending_reset_id: Option<String>,
-    ) -> Result<String, AccountError> {
-        let device_id = match registered {
-            Some(device_id) => device_id,
-            None => self.register().await?,
-        };
-        self.keep_master_key(master, verifier, &device_id, true)?;
+    ) -> Result<(), AccountError> {
+        self.keep_master_key(master, verifier, device_id, true)?;
         if let Some(request_id) = pending_reset_id {
             match self.session.cancel_cloud_reset(request_id).await {
                 Ok(CloudResetStatus::None) => {}
@@ -320,7 +340,7 @@ impl AccountService {
                 }
             }
         }
-        Ok(device_id)
+        Ok(())
     }
 
     /// `signInKnownDevice` (`sync/device-registration.ts:285-327`): the device keeps its keys and

@@ -23,6 +23,7 @@ use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use serde_json::Value;
 use zeroize::Zeroizing;
 
+use super::binding::{BindingMode, StoredBinding, read_binding, write_binding};
 use super::linking_issuer::Issuer;
 use super::recovery::setup_expired;
 use super::{AccountError, AccountService};
@@ -126,6 +127,7 @@ struct PendingChoice {
 enum LinkTarget {
     Pick(Vec<String>),
     Automatic,
+    AccountOnly(Session),
 }
 
 pub(super) struct Linking {
@@ -351,6 +353,8 @@ impl AccountService {
                 );
             }
             (LinkTarget::Pick(ids), Some(vaults))
+        } else if ids.is_empty() {
+            (LinkTarget::AccountOnly(session.clone()), None)
         } else {
             (LinkTarget::Automatic, None)
         };
@@ -375,13 +379,12 @@ impl AccountService {
         google: Option<Arc<GoogleRunner>>,
     ) -> Result<String, AccountError> {
         let pending = lock(&self.linking.choice)
-            .take_if(|p| p.session_id == session_id && matches!(p.target, LinkTarget::Automatic))
+            .take_if(|p| p.session_id == session_id && !matches!(p.target, LinkTarget::Pick(_)))
             .ok_or(AccountError::NoPendingLink)?;
         if now_s() > pending.expires_at {
             return Err(AccountError::LinkSessionExpired);
         }
-        self.finalize_link(pending.master, pending.provider_auth, google)
-            .await
+        self.finalize_link(pending, google).await
     }
 
     /// `FINALIZE_VAULT_CHOICE` (`linking-service.ts:579-647`): provisions the primary vault in
@@ -440,17 +443,20 @@ impl AccountService {
             restore_choice(&self.linking.choice, pending);
             return Err(AccountError::VaultChoice(error));
         }
-        Ok(self
-            .finalize_link(pending.master, pending.provider_auth, google)
-            .await)
+        Ok(self.finalize_link(pending, google).await)
     }
 
     async fn finalize_link(
         &self,
-        master: Zeroizing<Vec<u8>>,
-        provider_auth: Option<Zeroizing<Vec<u8>>>,
+        pending: PendingChoice,
         google: Option<Arc<GoogleRunner>>,
     ) -> Result<String, AccountError> {
+        let PendingChoice {
+            master,
+            provider_auth,
+            target,
+            ..
+        } = pending;
         let result = async {
             let _key_op = self.key_op.lock().await;
             let (verifier, pending_reset_id) = self.check_linked_key(&master).await?;
@@ -458,8 +464,39 @@ impl AccountService {
                 .is_registered_session()
                 .then(|| self.session.registered_device_id())
                 .transpose()?;
-            let device_id = self
-                .keep_recovered_key(&master, &verifier, registered, pending_reset_id)
+            let (device_id, pending) = self
+                .recovery_device(&verifier, registered, pending_reset_id)
+                .await?;
+            if let LinkTarget::AccountOnly(session) = target {
+                // An omitted directory is not permission to upload the open folder.
+                let user_id = self
+                    .session
+                    .account_user_id()
+                    .ok_or(AccountError::SetupSessionExpired)?;
+                tokio::task::spawn_blocking(move || {
+                    session
+                        .with_current(|open| {
+                            if read_binding(&open.vault)?
+                                .is_some_and(|binding| binding.mode == BindingMode::Sync)
+                            {
+                                return Ok(());
+                            }
+                            write_binding(
+                                open,
+                                session.registry(),
+                                &StoredBinding {
+                                    user_id,
+                                    mode: BindingMode::Local,
+                                },
+                                None,
+                            )
+                        })
+                        .transpose()
+                })
+                .await
+                .map_err(|e| AccountError::VaultChoice(e.to_string()))??;
+            }
+            self.keep_recovered_key(&master, &verifier, &device_id, pending)
                 .await?;
             if let Err(error) = self.write_sync(|sync| {
                 sync.insert("recoveryPhraseConfirmed".into(), Value::Bool(true));
