@@ -1054,16 +1054,20 @@ const warmed = [
 
 function assertWarmFull(out) {
   const entries = rustLegEntries(out, true)
-  assert.deepEqual(entries.map(legName), [
-    ...scheduledRust,
-    ...warmed.filter((name) => !name.startsWith('macos-15 '))
-  ])
-  const mac = entries.filter((leg) => leg.os === 'macos-15')
-  assert.deepEqual(mac.filter((leg) => leg.writer).map(legName), [
-    'macos-15 seams',
-    'macos-15 tests 1/4'
-  ])
-  assert.deepEqual(mac.filter((leg) => leg.models).map(legName), ['macos-15 seams'])
+  assert.deepEqual(entries.map(legName), scheduledRust)
+  assert.deepEqual(
+    entries
+      .filter((leg) => leg.writer)
+      .map(legName)
+      .toSorted(),
+    warmed.toSorted()
+  )
+  assert.deepEqual(entries.filter((leg) => leg.harness).map(legName), ['ubuntu-22.04 harness'])
+  assert.deepEqual(entries.filter((leg) => leg.models).map(legName), modelLegs(out))
+  assert.deepEqual(
+    entries.find((leg) => leg.group === 'app').fill,
+    rustLegEntries(scheduled(true), true).find((leg) => leg.group === 'app').fill
+  )
 }
 
 describe('ci matrices', () => {
@@ -2509,7 +2513,7 @@ describe('ci rust-cache saves', () => {
 // exact hit saves nothing). The app leg is the tests entry's writer and also builds the core and
 // desktop groups (`fill`), so its entry serves all seven Linux test legs.
 describe('ci tier cache-warm legs', () => {
-  it('runs the warm legs on a scheduled SHA that already passed, and beside the full matrix otherwise', () => {
+  it('runs the warm legs on a covered SHA and reuses full-matrix legs otherwise', () => {
     const covered = scheduled(true)
     assert.equal(covered.post_merge, 'covered')
     assert.deepEqual(rustLegs(covered, true), warmed)
