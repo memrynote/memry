@@ -347,4 +347,57 @@
         <item quantity="one">“%1$s” öğesinde %2$d tamamlanmamış alt görev var:</item>
         <item quantity="other">“%1$s” öğesinde %2$d tamamlanmamış alt görev var:</item>
     </plurals>
+    <string name="tasks_select_all">Tümünü seç</string>
+    <string name="tasks_deselect_all">Tümünün seçimini kaldır</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">%1$d seçildi</string>
+    <string name="tasks_done_selecting">Seçim bitti</string>
+    <string name="tasks_tap_select">Seçmek için görevlere dokunun</string>
+    <string name="tasks_drag_one">Taşımak için seçili satırı sürükleyin</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="one">%1$d satırın tümünü taşımak için seçili bir satırı sürükleyin</item>
+        <item quantity="other">%1$d satırın tümünü taşımak için seçili bir satırı sürükleyin</item>
+    </plurals>
+    <string name="tasks_move">Taşı</string>
+    <string name="tasks_pick_date">Tarih seç…</string>
+    <string name="tasks_remove_due">Son tarihi kaldır</string>
+    <string name="tasks_remove_priority">Önceliği kaldır</string>
+    <string name="tasks_set_due_for">%1$s için son tarih ayarla</string>
+    <string name="tasks_delete_title">%1$s silinsin mi?</string>
+    <string name="tasks_delete_confirm">%1$s öğeyi sil</string>
+    <string name="tasks_undo_hint">Bu işlem, silme işleminden sonra kısa bir süre için geri alınabilir.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="one">… ve %1$d görev daha</item>
+        <item quantity="other">… ve %1$d görev daha</item>
+    </plurals>
+    <string name="tasks_one_more">… ve 1 görev daha</string>
+    <string name="tasks_already_complete">Seçilen görevlerin tümü zaten tamamlandı</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="one">%1$d görev tamamlandı</item>
+        <item quantity="other">%1$d görev tamamlandı</item>
+    </plurals>
+    <string name="tasks_bulk_due">%1$s için son tarih ayarlandı</string>
+    <string name="tasks_bulk_clear">%1$s için son tarih kaldırıldı</string>
+    <string name="tasks_bulk_move">%1$s, %2$s konumuna taşındı</string>
+    <string name="tasks_bulk_archive">%1$s arşivlendi</string>
+    <string name="tasks_bulk_unarchive">%1$s arşivden geri yüklendi</string>
+    <string name="tasks_bulk_delete">%1$s silindi</string>
+    <string name="tasks_bulk_priority">%2$s için öncelik %1$s olarak ayarlandı</string>
+    <string name="tasks_bulk_unpriority">%1$s için öncelik kaldırıldı</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">%1$d görev %2$s tarihine ertelendi</string>
+    <string name="tasks_no_reminder">Hatırlatıcı yok</string>
+    <string name="tasks_reminder_set">Hatırlatıcı ayarlandı</string>
+    <string name="tasks_reminder_deleted">Hatırlatıcı silindi</string>
+    <string name="tasks_reminder_updated">Hatırlatıcı güncellendi</string>
+    <string name="tasks_reminder_snoozed">Hatırlatıcı ertelendi</string>
+    <string name="tasks_reminder_dismissed">Hatırlatıcı kapatıldı</string>
+    <string name="tasks_delete_reminder">Hatırlatıcıyı sil</string>
+    <string name="tasks_past_due">Vadesi geçmiş</string>
+    <string name="tasks_snoozed">Ertelendi</string>
+    <string name="tasks_snooze">Ertele</string>
+    <string name="tasks_reminder_actions">Hatırlatıcı işlemleri</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="one">%1$d ayarlı</item>
+        <item quantity="other">%1$d ayarlı</item>
+    </plurals>
+    <string name="tasks_custom">Özel…</string>
 </resources>

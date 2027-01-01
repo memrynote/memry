@@ -74,7 +74,7 @@ private val PRIORITY_LEVELS = listOf(4L, 3L, 2L, 1L, 0L)
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("LongMethod")
 @Composable
-fun TaskRowSheet(task: TaskItem, store: TasksStore, onDismiss: () -> Unit) {
+fun TaskRowSheet(task: TaskItem, store: TasksStore, onDismiss: () -> Unit, onSelect: (() -> Unit)? = null) {
     val locale = LocalLocale.current.platformLocale
     var page by remember(task.id) { mutableStateOf(RowSheetPage.ROOT) }
     var showDateSheet by remember(task.id) { mutableStateOf(false) }
@@ -107,6 +107,7 @@ fun TaskRowSheet(task: TaskItem, store: TasksStore, onDismiss: () -> Unit) {
                         task = task,
                         store = store,
                         onDismiss = onDismiss,
+                        onSelect = onSelect,
                         onPickDate = { showDateSheet = true },
                         onOpenPage = { page = it }
                     )
@@ -188,12 +189,13 @@ fun TaskRowSheet(task: TaskItem, store: TasksStore, onDismiss: () -> Unit) {
     }
 }
 
-@Suppress("LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
 @Composable
 private fun RowSheetRootContent(
     task: TaskItem,
     store: TasksStore,
     onDismiss: () -> Unit,
+    onSelect: (() -> Unit)?,
     onPickDate: () -> Unit,
     onOpenPage: (RowSheetPage) -> Unit
 ) {
@@ -276,6 +278,16 @@ private fun RowSheetRootContent(
         onClick = { onOpenPage(RowSheetPage.MOVE_TO) }
     )
 
+    if (onSelect != null) {
+        SheetActionRow(
+            label = stringResource(R.string.tasks_date_natural_select),
+            icon = MemryIcons.checkCircle,
+            onClick = {
+                onDismiss()
+                onSelect()
+            }
+        )
+    }
     val hasTreeActions = indentTarget != null || hasOutdent || task.parentId != null || canMoveUnder
     if (hasTreeActions) {
         HorizontalDivider(color = Tokens.Line.border.color)

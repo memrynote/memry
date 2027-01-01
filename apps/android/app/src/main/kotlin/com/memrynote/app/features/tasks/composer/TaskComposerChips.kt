@@ -33,6 +33,7 @@ import com.memrynote.app.design.MemryIcons
 import com.memrynote.app.design.Tokens
 import com.memrynote.app.features.tasks.dates.TaskWhenActions
 import com.memrynote.app.features.tasks.dates.TaskWhenMenuContent
+import com.memrynote.app.features.tasks.store.DraftReminder
 import com.memrynote.app.features.tasks.store.TaskDueLabel
 import com.memrynote.app.features.tasks.store.TaskListRules
 import com.memrynote.app.features.tasks.store.TasksStore
@@ -52,8 +53,9 @@ private val PRIORITY_LEVELS = listOf(4L, 3L, 2L, 1L, 0L)
 fun TaskComposerChips(
     store: TasksStore,
     values: TaskComposerValues,
+    onReminder: (DraftReminder?) -> Unit,
     onSetDueDate: (String?) -> Unit,
-    onOpenWhenSheet: () -> Unit,
+    onOpenWhenSheet: (Boolean) -> Unit,
     onSetPriority: (Long) -> Unit,
     onSelectProject: (String) -> Unit,
     onSelectStatus: (String) -> Unit,
@@ -95,6 +97,8 @@ fun TaskComposerChips(
                 dueDate = values.dueDate,
                 dueLabel = dueLabel,
                 hasRepeat = values.rule != null,
+                reminder = values.reminder,
+                onReminder = onReminder,
                 onSetDueDate = onSetDueDate,
                 onOpenWhenSheet = onOpenWhenSheet
             )
@@ -126,6 +130,8 @@ fun TaskComposerChips(
                 currentStatusId = currentStatus?.id,
                 parentTitle = parentTitle,
                 startDate = values.startDate,
+                reminder = values.reminder,
+                onReminder = onReminder,
                 onSelectStatus = onSelectStatus,
                 onOpenParentPicker = onOpenParentPicker,
                 onOpenStartDate = onOpenStartDate,
@@ -143,8 +149,10 @@ private fun DateChip(
     dueDate: String?,
     dueLabel: TaskDueLabel?,
     hasRepeat: Boolean,
+    reminder: DraftReminder?,
+    onReminder: (DraftReminder?) -> Unit,
     onSetDueDate: (String?) -> Unit,
-    onOpenWhenSheet: () -> Unit
+    onOpenWhenSheet: (Boolean) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     val dateText =
@@ -171,6 +179,7 @@ private fun DateChip(
                     .testTag("tasks.addTask.date")
         ) {
             TaskPillIcon(icon = MemryIcons.calendar, tint = if (dueLabel != null) tone.foreground() else null)
+            if (reminder != null) TaskPillIcon(icon = MemryIcons.notifications)
             if (hasRepeat) {
                 Icon(
                     imageVector = MemryIcons.repeat,
@@ -192,7 +201,9 @@ private fun DateChip(
                         date = dueDate,
                         setDate = { picked -> onSetDueDate(picked) },
                         removeDate = { onSetDueDate(null) },
-                        pickDateTime = onOpenWhenSheet
+                        setReminder = onReminder,
+                        customReminder = { onOpenWhenSheet(true) },
+                        pickDateTime = { onOpenWhenSheet(false) }
                     ),
                 onDismiss = { expanded = false }
             )

@@ -347,4 +347,57 @@
         <item quantity="one">Η εργασία «%1$s» έχει %2$d μη ολοκληρωμένες υποεργασίες:</item>
         <item quantity="other">Η εργασία «%1$s» έχει %2$d μη ολοκληρωμένες υποεργασίες:</item>
     </plurals>
+    <string name="tasks_select_all">Επιλογή όλων</string>
+    <string name="tasks_deselect_all">Αποεπιλογή όλων</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">%1$d επιλέχθηκαν</string>
+    <string name="tasks_done_selecting">Τέλος επιλογής</string>
+    <string name="tasks_tap_select">Πατήστε εργασίες για να τις επιλέξετε</string>
+    <string name="tasks_drag_one">Σύρετε την επιλεγμένη γραμμή για να τη μετακινήσετε</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Σύρετε μια επιλεγμένη γραμμή για να μετακινήσετε %1$d</item>
+        <item quantity="other">Σύρετε μια επιλεγμένη γραμμή για να μετακινήσετε και τις %1$d</item>
+    </plurals>
+    <string name="tasks_move">Μετακίνηση</string>
+    <string name="tasks_pick_date">Επιλογή ημερομηνίας…</string>
+    <string name="tasks_remove_due">Κατάργηση ημερομηνίας λήξης</string>
+    <string name="tasks_remove_priority">Αφαίρεση προτεραιότητας</string>
+    <string name="tasks_set_due_for">Ορισμός ημερομηνίας λήξης για «%1$s»</string>
+    <string name="tasks_delete_title">Διαγραφή του «%1$s»;</string>
+    <string name="tasks_delete_confirm">Διαγραφή %1$s</string>
+    <string name="tasks_undo_hint">Αυτή η ενέργεια μπορεί να αναιρεθεί για σύντομο χρονικό διάστημα μετά τη διαγραφή.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="one">… και %1$d ακόμα εργασία</item>
+        <item quantity="other">… και %1$d ακόμα εργασίες</item>
+    </plurals>
+    <string name="tasks_one_more">… και 1 ακόμα εργασία</string>
+    <string name="tasks_already_complete">Όλες οι επιλεγμένες εργασίες έχουν ήδη ολοκληρωθεί</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Ολοκληρώθηκε %1$d εργασία</item>
+        <item quantity="other">Ολοκληρώθηκαν %1$d εργασίες</item>
+    </plurals>
+    <string name="tasks_bulk_due">Ορίστηκε ημερομηνία λήξης για «%1$s»</string>
+    <string name="tasks_bulk_clear">Η ημερομηνία λήξης αφαιρέθηκε από «%1$s»</string>
+    <string name="tasks_bulk_move">%1$s μετακινήθηκε σε %2$s</string>
+    <string name="tasks_bulk_archive">Το %1$s αρχειοθετήθηκε</string>
+    <string name="tasks_bulk_unarchive">Το «%1$s» επαναφέρθηκε από το αρχείο</string>
+    <string name="tasks_bulk_delete">Το %1$s διαγράφηκε</string>
+    <string name="tasks_bulk_priority">Η προτεραιότητα ορίστηκε σε %1$s για «%2$s»</string>
+    <string name="tasks_bulk_unpriority">Η προτεραιότητα αφαιρέθηκε για «%1$s»</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">%1$d εργασίες μετατέθηκαν για %2$s</string>
+    <string name="tasks_no_reminder">Χωρίς υπενθύμιση</string>
+    <string name="tasks_reminder_set">Ορίστηκε υπενθύμιση</string>
+    <string name="tasks_reminder_deleted">Η υπενθύμιση διαγράφηκε</string>
+    <string name="tasks_reminder_updated">Η υπενθύμιση ενημερώθηκε</string>
+    <string name="tasks_reminder_snoozed">Η υπενθύμιση αναβλήθηκε</string>
+    <string name="tasks_reminder_dismissed">Η υπενθύμιση απορρίφθηκε</string>
+    <string name="tasks_delete_reminder">Διαγραφή υπενθύμισης</string>
+    <string name="tasks_past_due">Εκπρόθεσμη πληρωμή</string>
+    <string name="tasks_snoozed">Σε αναβολή</string>
+    <string name="tasks_snooze">Αναβολή</string>
+    <string name="tasks_reminder_actions">Ενέργειες υπενθύμισης</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="one">%1$d ορισμένη</item>
+        <item quantity="other">%1$d ορισμένες</item>
+    </plurals>
+    <string name="tasks_custom">Προσαρμογή…</string>
 </resources>

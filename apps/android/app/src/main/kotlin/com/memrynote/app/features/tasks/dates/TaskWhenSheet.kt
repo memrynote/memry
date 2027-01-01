@@ -26,6 +26,7 @@ import com.memrynote.app.features.tasks.store.TasksStore
 
 private enum class WhenSheetPage {
     ROOT,
+    REMINDERS,
     START
 }
 
@@ -36,6 +37,7 @@ fun TaskWhenSheet(
     store: TasksStore,
     target: TaskWhenTarget,
     onDismiss: () -> Unit,
+    reminderPage: Boolean = false,
     onCommitDraft: (draft: TaskWhenDraft, original: TaskWhenDraft) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
@@ -49,8 +51,12 @@ fun TaskWhenSheet(
                 is TaskWhenTarget.Task -> TaskWhenDraft.from(target.task)
             }
         }
+    val taskId = (target as? TaskWhenTarget.Task)?.task?.id
+    val reminders = activeTaskReminders(store, taskId)
     var draft by remember(original) { mutableStateOf(original) }
-    var page by remember { mutableStateOf(WhenSheetPage.ROOT) }
+    var page by remember {
+        mutableStateOf(if (reminderPage) WhenSheetPage.REMINDERS else WhenSheetPage.ROOT)
+    }
     var showTimePicker by remember { mutableStateOf(false) }
 
     fun applyReading(reading: TaskWhenReading) {
@@ -88,6 +94,7 @@ fun TaskWhenSheet(
     val sheetTitle =
         when (page) {
             WhenSheetPage.ROOT -> stringResource(R.string.tasks_when_title)
+            WhenSheetPage.REMINDERS -> stringResource(R.string.reminders_remind_me)
             WhenSheetPage.START -> stringResource(R.string.tasks_detail_field_start_date)
         }
 
@@ -96,7 +103,7 @@ fun TaskWhenSheet(
         title = sheetTitle,
         skipPartiallyExpanded = true,
         confirm = {
-            if (page == WhenSheetPage.START) {
+            if (page != WhenSheetPage.ROOT) {
                 TextButton(
                     onClick = { page = WhenSheetPage.ROOT },
                     modifier =
@@ -151,8 +158,21 @@ fun TaskWhenSheet(
                     onPickTime = { showTimePicker = true },
                     onClearTime = { draft = draft.copy(time = null) },
                     onOpenStart = { page = WhenSheetPage.START },
+                    reminder = reminderSummary(reminders, draft.reminder),
+                    onRemind = { page = WhenSheetPage.REMINDERS },
                     onRemoveDate = { draft = draft.copy(date = null, time = null) }
                 )
+            }
+
+            WhenSheetPage.REMINDERS -> {
+                if (taskId != null) {
+                    TaskRemindersSection(store, taskId, reminders)
+                } else {
+                    DraftRemindersPage(draft.reminder) {
+                        draft = draft.copy(reminder = it)
+                        page = WhenSheetPage.ROOT
+                    }
+                }
             }
 
             WhenSheetPage.START -> {

@@ -367,4 +367,61 @@
         <item quantity="many">“%1$s” tiene %2$d subtareas sin completar:</item>
         <item quantity="other">“%1$s” tiene %2$d subtareas sin completar:</item>
     </plurals>
+    <string name="tasks_select_all">Seleccionar todo</string>
+    <string name="tasks_deselect_all">Deseleccionar todo</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">%1$d seleccionada(s)</string>
+    <string name="tasks_done_selecting">Terminar selección</string>
+    <string name="tasks_tap_select">Toca tareas para seleccionarlas</string>
+    <string name="tasks_drag_one">Arrastra la fila seleccionada para moverla</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="many">Arrastra una fila seleccionada para mover las %1$d</item>
+        <item quantity="one">Arrastra una fila seleccionada para mover %1$d</item>
+        <item quantity="other">Arrastra una fila seleccionada para mover las %1$d</item>
+    </plurals>
+    <string name="tasks_move">Mover</string>
+    <string name="tasks_pick_date">Elegir una fecha…</string>
+    <string name="tasks_remove_due">Quitar fecha de vencimiento</string>
+    <string name="tasks_remove_priority">Quitar prioridad</string>
+    <string name="tasks_set_due_for">Establecer fecha de vencimiento para %1$s</string>
+    <string name="tasks_delete_title">¿Eliminar %1$s?</string>
+    <string name="tasks_delete_confirm">Eliminar %1$s</string>
+    <string name="tasks_undo_hint">Esta acción se puede deshacer durante un breve periodo de tiempo después de la eliminación.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="many">… y %1$d tareas más</item>
+        <item quantity="one">… y %1$d tarea más</item>
+        <item quantity="other">… y %1$d tareas más</item>
+    </plurals>
+    <string name="tasks_one_more">… y 1 tarea más</string>
+    <string name="tasks_already_complete">Todas las tareas seleccionadas ya están completadas</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="many">%1$d tareas completadas</item>
+        <item quantity="one">%1$d tarea completada</item>
+        <item quantity="other">%1$d tareas completadas</item>
+    </plurals>
+    <string name="tasks_bulk_due">Fecha de vencimiento establecida para %1$s</string>
+    <string name="tasks_bulk_clear">Fecha de vencimiento quitada de %1$s</string>
+    <string name="tasks_bulk_move">%1$s se movió a %2$s</string>
+    <string name="tasks_bulk_archive">%1$s archivado</string>
+    <string name="tasks_bulk_unarchive">%1$s restaurado del archivo</string>
+    <string name="tasks_bulk_delete">%1$s eliminado</string>
+    <string name="tasks_bulk_priority">Prioridad establecida en %1$s para %2$s</string>
+    <string name="tasks_bulk_unpriority">Prioridad quitada de %1$s</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">%1$d tareas reprogramadas para %2$s</string>
+    <string name="tasks_no_reminder">Sin recordatorio</string>
+    <string name="tasks_reminder_set">Recordatorio establecido</string>
+    <string name="tasks_reminder_deleted">Recordatorio eliminado</string>
+    <string name="tasks_reminder_updated">Recordatorio actualizado</string>
+    <string name="tasks_reminder_snoozed">Recordatorio pospuesto</string>
+    <string name="tasks_reminder_dismissed">Recordatorio descartado</string>
+    <string name="tasks_delete_reminder">Eliminar recordatorio</string>
+    <string name="tasks_past_due">Pago vencido</string>
+    <string name="tasks_snoozed">Pospuesto</string>
+    <string name="tasks_snooze">Posponer</string>
+    <string name="tasks_reminder_actions">Acciones del recordatorio</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="many">%1$d configurados</item>
+        <item quantity="one">%1$d configurado</item>
+        <item quantity="other">%1$d configurados</item>
+    </plurals>
+    <string name="tasks_custom">Personalizar…</string>
 </resources>

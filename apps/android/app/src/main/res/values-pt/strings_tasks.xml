@@ -367,4 +367,61 @@
         <item quantity="many">“%1$s” tem %2$d subtarefas incompletas:</item>
         <item quantity="other">“%1$s” tem %2$d subtarefas incompletas:</item>
     </plurals>
+    <string name="tasks_select_all">Selecionar tudo</string>
+    <string name="tasks_deselect_all">Desmarcar tudo</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">%1$d selecionados</string>
+    <string name="tasks_done_selecting">Concluir seleção</string>
+    <string name="tasks_tap_select">Toque nas tarefas para selecioná-las</string>
+    <string name="tasks_drag_one">Arraste a linha selecionada para movê-la</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="many">Arraste uma linha selecionada para mover todas as %1$d</item>
+        <item quantity="one">Arraste uma linha selecionada para mover %1$d</item>
+        <item quantity="other">Arraste uma linha selecionada para mover todas as %1$d</item>
+    </plurals>
+    <string name="tasks_move">Mover</string>
+    <string name="tasks_pick_date">Escolher uma data…</string>
+    <string name="tasks_remove_due">Remover prazo</string>
+    <string name="tasks_remove_priority">Remover prioridade</string>
+    <string name="tasks_set_due_for">Definir prazo para %1$s</string>
+    <string name="tasks_delete_title">Excluir %1$s?</string>
+    <string name="tasks_delete_confirm">Excluir %1$s</string>
+    <string name="tasks_undo_hint">Esta ação pode ser desfeita por um curto período após a exclusão.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="many">… e mais %1$d tarefas</item>
+        <item quantity="one">… e mais %1$d tarefa</item>
+        <item quantity="other">… e mais %1$d tarefas</item>
+    </plurals>
+    <string name="tasks_one_more">… e mais 1 tarefa</string>
+    <string name="tasks_already_complete">Todas as tarefas selecionadas já foram concluídas</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="many">%1$d tarefas concluídas</item>
+        <item quantity="one">%1$d tarefa concluída</item>
+        <item quantity="other">%1$d tarefas concluídas</item>
+    </plurals>
+    <string name="tasks_bulk_due">Prazo definido para %1$s</string>
+    <string name="tasks_bulk_clear">Prazo removido de %1$s</string>
+    <string name="tasks_bulk_move">%1$s movido para %2$s</string>
+    <string name="tasks_bulk_archive">%1$s arquivado</string>
+    <string name="tasks_bulk_unarchive">%1$s restaurada do arquivo</string>
+    <string name="tasks_bulk_delete">%1$s excluído</string>
+    <string name="tasks_bulk_priority">Prioridade definida como %1$s para %2$s</string>
+    <string name="tasks_bulk_unpriority">Prioridade removida de %1$s</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">%1$d tarefas reagendadas para %2$s</string>
+    <string name="tasks_no_reminder">Sem lembrete</string>
+    <string name="tasks_reminder_set">Lembrete definido</string>
+    <string name="tasks_reminder_deleted">Lembrete excluído</string>
+    <string name="tasks_reminder_updated">Lembrete atualizado</string>
+    <string name="tasks_reminder_snoozed">Lembrete adiado</string>
+    <string name="tasks_reminder_dismissed">Lembrete dispensado</string>
+    <string name="tasks_delete_reminder">Excluir lembrete</string>
+    <string name="tasks_past_due">Em atraso</string>
+    <string name="tasks_snoozed">Adiado</string>
+    <string name="tasks_snooze">Adiar</string>
+    <string name="tasks_reminder_actions">Ações do lembrete</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="one">%1$d definidos</item>
+        <item quantity="many">%1$d definidos</item>
+        <item quantity="other">%1$d definidos</item>
+    </plurals>
+    <string name="tasks_custom">Personalizado…</string>
 </resources>

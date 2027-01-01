@@ -367,4 +367,61 @@
         <item quantity="few">„%1$s” ima nedovršenih podzadataka: %2$d</item>
         <item quantity="other">„%1$s” ima nedovršenih podzadataka: %2$d</item>
     </plurals>
+    <string name="tasks_select_all">Odaberi sve</string>
+    <string name="tasks_deselect_all">Poništi odabir</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">Odabrano: %1$d</string>
+    <string name="tasks_done_selecting">Odabir gotov</string>
+    <string name="tasks_tap_select">Dodirnite zadatke da ih odaberete</string>
+    <string name="tasks_drag_one">Povucite odabrani redak da ga premjestite</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Povucite odabrani redak da premjestite sve (%1$d)</item>
+        <item quantity="few">Povucite odabrani redak da premjestite sve (%1$d)</item>
+        <item quantity="other">Povucite odabrani redak da premjestite sve (%1$d)</item>
+    </plurals>
+    <string name="tasks_move">Premjesti</string>
+    <string name="tasks_pick_date">Odaberi datum…</string>
+    <string name="tasks_remove_due">Ukloni rok</string>
+    <string name="tasks_remove_priority">Ukloni prioritet</string>
+    <string name="tasks_set_due_for">Postavi rok za %1$s</string>
+    <string name="tasks_delete_title">Izbrisati kategoriju „%1$s”?</string>
+    <string name="tasks_delete_confirm">Izbriši %1$s</string>
+    <string name="tasks_undo_hint">Ova se radnja može poništiti kratko vrijeme nakon brisanja.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="few">… i još %1$d zadatka</item>
+        <item quantity="one">… i još %1$d zadatak</item>
+        <item quantity="other">… i još %1$d zadataka</item>
+    </plurals>
+    <string name="tasks_one_more">… i još 1 zadatak</string>
+    <string name="tasks_already_complete">Svi odabrani zadaci već su dovršeni</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="few">%1$d zadatka dovršena</item>
+        <item quantity="one">%1$d zadatak dovršen</item>
+        <item quantity="other">%1$d zadataka dovršeno</item>
+    </plurals>
+    <string name="tasks_bulk_due">Rok postavljen za %1$s</string>
+    <string name="tasks_bulk_clear">Rok uklonjen za %1$s</string>
+    <string name="tasks_bulk_move">%1$s premješteno u: %2$s</string>
+    <string name="tasks_bulk_archive">%1$s arhivirano</string>
+    <string name="tasks_bulk_unarchive">%1$s vraćeno iz arhive</string>
+    <string name="tasks_bulk_delete">%1$s izbrisano</string>
+    <string name="tasks_bulk_priority">Prioritet postavljen na %1$s za %2$s</string>
+    <string name="tasks_bulk_unpriority">Prioritet uklonjen za %1$s</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">Premješteno na %2$s: %1$d</string>
+    <string name="tasks_no_reminder">Bez podsjetnika</string>
+    <string name="tasks_reminder_set">Podsjetnik postavljen</string>
+    <string name="tasks_reminder_deleted">Podsjetnik izbrisan</string>
+    <string name="tasks_reminder_updated">Podsjetnik ažuriran</string>
+    <string name="tasks_reminder_snoozed">Podsjetnik odgođen</string>
+    <string name="tasks_reminder_dismissed">Podsjetnik odbačen</string>
+    <string name="tasks_delete_reminder">Izbriši podsjetnik</string>
+    <string name="tasks_past_due">Plaćanje kasni</string>
+    <string name="tasks_snoozed">Odgođeno</string>
+    <string name="tasks_snooze">Odgodi</string>
+    <string name="tasks_reminder_actions">Radnje podsjetnika</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="few">Postavljeno: %1$d</item>
+        <item quantity="one">Postavljeno: %1$d</item>
+        <item quantity="other">Postavljeno: %1$d</item>
+    </plurals>
+    <string name="tasks_custom">Prilagođeno…</string>
 </resources>

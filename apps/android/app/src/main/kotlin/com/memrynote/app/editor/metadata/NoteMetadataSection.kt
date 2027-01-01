@@ -168,7 +168,7 @@ private fun SectionHeader(count: Int, expanded: Boolean, fields: Boolean, toggle
 }
 
 @Composable
-private fun TagFields(groups: List<TagFieldGroup>, row: PropertyContext) {
+internal fun TagFields(groups: List<TagFieldGroup>, row: PropertyContext) {
     var expanded by rememberSaveable { mutableStateOf(true) }
     SectionHeader(groups.sumOf { it.fields.size }, expanded, true) { expanded = !expanded }
     if (!expanded) return

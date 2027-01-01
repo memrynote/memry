@@ -347,4 +347,57 @@
         <item quantity="one">„%1$s” %2$d befejezetlen részfeladattal rendelkezik:</item>
         <item quantity="other">„%1$s” %2$d befejezetlen részfeladattal rendelkezik:</item>
     </plurals>
+    <string name="tasks_select_all">Összes kijelölése</string>
+    <string name="tasks_deselect_all">Kijelölés megszüntetése</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">%1$d kiválasztva</string>
+    <string name="tasks_done_selecting">Kijelölés kész</string>
+    <string name="tasks_tap_select">Koppintson a feladatokra a kijelölésükhöz</string>
+    <string name="tasks_drag_one">Húzza a kijelölt sort az áthelyezéséhez</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Húzzon egy kijelölt sort mind a(z) %1$d áthelyezéséhez</item>
+        <item quantity="other">Húzzon egy kijelölt sort mind a(z) %1$d áthelyezéséhez</item>
+    </plurals>
+    <string name="tasks_move">Áthelyezés</string>
+    <string name="tasks_pick_date">Dátum kiválasztása…</string>
+    <string name="tasks_remove_due">Határidő eltávolítása</string>
+    <string name="tasks_remove_priority">Prioritás eltávolítása</string>
+    <string name="tasks_set_due_for">Határidő beállítása: %1$s</string>
+    <string name="tasks_delete_title">Törli a(z) „%1$s” kategóriát?</string>
+    <string name="tasks_delete_confirm">%1$s törlése</string>
+    <string name="tasks_undo_hint">Ez a művelet a törlés után rövid ideig visszavonható.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="one">… és még %1$d feladat</item>
+        <item quantity="other">… és még %1$d feladat</item>
+    </plurals>
+    <string name="tasks_one_more">… és még 1 feladat</string>
+    <string name="tasks_already_complete">Az összes kiválasztott feladat már be van fejezve</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="one">%1$d feladat befejezve</item>
+        <item quantity="other">%1$d feladat befejezve</item>
+    </plurals>
+    <string name="tasks_bulk_due">Határidő beállítva: %1$s</string>
+    <string name="tasks_bulk_clear">Határidő eltávolítva: %1$s</string>
+    <string name="tasks_bulk_move">%1$s áthelyezve ide: %2$s</string>
+    <string name="tasks_bulk_archive">%1$s archiválva</string>
+    <string name="tasks_bulk_unarchive">%1$s visszaállítva az archívumból</string>
+    <string name="tasks_bulk_delete">%1$s törölve</string>
+    <string name="tasks_bulk_priority">Prioritás beállítva erre: %1$s – %2$s</string>
+    <string name="tasks_bulk_unpriority">Prioritás eltávolítva: %1$s</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">%1$d feladat átütemezve erre: %2$s</string>
+    <string name="tasks_no_reminder">Nincs emlékeztető</string>
+    <string name="tasks_reminder_set">Emlékeztető beállítva</string>
+    <string name="tasks_reminder_deleted">Emlékeztető törölve</string>
+    <string name="tasks_reminder_updated">Emlékeztető frissítve</string>
+    <string name="tasks_reminder_snoozed">Emlékeztető elhalasztva</string>
+    <string name="tasks_reminder_dismissed">Emlékeztető elvetve</string>
+    <string name="tasks_delete_reminder">Emlékeztető törlése</string>
+    <string name="tasks_past_due">Fizetés elmaradt</string>
+    <string name="tasks_snoozed">Elhalasztva</string>
+    <string name="tasks_snooze">Elhalasztás</string>
+    <string name="tasks_reminder_actions">Emlékeztető-műveletek</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="one">%1$d beállítva</item>
+        <item quantity="other">%1$d beállítva</item>
+    </plurals>
+    <string name="tasks_custom">Egyéni…</string>
 </resources>

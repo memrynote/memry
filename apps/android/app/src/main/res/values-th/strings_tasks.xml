@@ -327,4 +327,53 @@
     <plurals name="tasks_subtask_complete_parent_header">
         <item quantity="other">“%1$s” มีงานย่อยที่ยังไม่เสร็จ %2$d รายการ:</item>
     </plurals>
+    <string name="tasks_select_all">เลือกทั้งหมด</string>
+    <string name="tasks_deselect_all">ยกเลิกการเลือกทั้งหมด</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">เลือกแล้ว %1$d</string>
+    <string name="tasks_done_selecting">เลือกเสร็จแล้ว</string>
+    <string name="tasks_tap_select">แตะงานเพื่อเลือก</string>
+    <string name="tasks_drag_one">ลากแถวที่เลือกเพื่อย้าย</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="other">ลากแถวที่เลือกเพื่อย้ายทั้ง %1$d รายการ</item>
+    </plurals>
+    <string name="tasks_move">ย้าย</string>
+    <string name="tasks_pick_date">เลือกวันที่…</string>
+    <string name="tasks_remove_due">ลบวันครบกำหนด</string>
+    <string name="tasks_remove_priority">นำลำดับความสำคัญออก</string>
+    <string name="tasks_set_due_for">ตั้งวันครบกำหนดให้ %1$s</string>
+    <string name="tasks_delete_title">ลบ %1$s หรือไม่?</string>
+    <string name="tasks_delete_confirm">ลบ %1$s</string>
+    <string name="tasks_undo_hint">หลังจากลบแล้ว จะเลิกทำได้ในช่วงเวลาสั้น ๆ</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="other">… และงานอีก %1$d รายการ</item>
+    </plurals>
+    <string name="tasks_one_more">… และงานอีก 1 รายการ</string>
+    <string name="tasks_already_complete">งานที่เลือกทั้งหมดเสร็จแล้ว</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="other">ทำงานเสร็จ %1$d รายการ</item>
+    </plurals>
+    <string name="tasks_bulk_due">ตั้งวันครบกำหนดให้ %1$s แล้ว</string>
+    <string name="tasks_bulk_clear">ลบวันครบกำหนดออกจาก %1$s แล้ว</string>
+    <string name="tasks_bulk_move">ย้าย %1$s ไปที่ %2$s แล้ว</string>
+    <string name="tasks_bulk_archive">เก็บถาวร %1$s แล้ว</string>
+    <string name="tasks_bulk_unarchive">กู้คืน %1$s จากที่เก็บถาวรแล้ว</string>
+    <string name="tasks_bulk_delete">ลบ %1$s แล้ว</string>
+    <string name="tasks_bulk_priority">ตั้งลำดับความสำคัญเป็น %1$s ให้ %2$s แล้ว</string>
+    <string name="tasks_bulk_unpriority">นำลำดับความสำคัญออกจาก %1$s แล้ว</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">เลื่อนงาน %1$d รายการไปที่ %2$s แล้ว</string>
+    <string name="tasks_no_reminder">ไม่มีการเตือน</string>
+    <string name="tasks_reminder_set">ตั้งการเตือนแล้ว</string>
+    <string name="tasks_reminder_deleted">ลบการเตือนแล้ว</string>
+    <string name="tasks_reminder_updated">อัปเดตการเตือนแล้ว</string>
+    <string name="tasks_reminder_snoozed">เลื่อนการเตือนแล้ว</string>
+    <string name="tasks_reminder_dismissed">ปิดการเตือนแล้ว</string>
+    <string name="tasks_delete_reminder">ลบการเตือน</string>
+    <string name="tasks_past_due">เลยกำหนดชำระ</string>
+    <string name="tasks_snoozed">เลื่อนเตือนแล้ว</string>
+    <string name="tasks_snooze">เลื่อน</string>
+    <string name="tasks_reminder_actions">การดำเนินการกับการเตือน</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="other">ตั้งไว้ %1$d</item>
+    </plurals>
+    <string name="tasks_custom">กำหนดเอง…</string>
 </resources>
