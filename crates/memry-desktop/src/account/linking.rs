@@ -476,9 +476,7 @@ impl AccountService {
                 tokio::task::spawn_blocking(move || {
                     session
                         .with_current(|open| {
-                            if read_binding(&open.vault)?
-                                .is_some_and(|binding| binding.mode == BindingMode::Sync)
-                            {
+                            if read_binding(&open.vault)?.is_some() {
                                 return Ok(());
                             }
                             write_binding(

@@ -13,7 +13,9 @@ use memry_core::api::calendar_provider_sync::CalendarGoogleCalendar;
 use memry_core::api::errors::{ApiError, AuthError, SecureStoreError};
 use memry_core::protocol::linking::LinkingError;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
-use memry_desktop::account::binding::BindingState;
+use memry_desktop::account::binding::{
+    BindingMode, BindingState, StoredBinding, read_binding, write_binding,
+};
 use memry_desktop::account::session_events::{self, AccountEvent};
 use memry_desktop::account::{
     AccountError, AccountService, LinkPoll, VaultChoice, device, dormant_vault_folder_name,
@@ -270,6 +272,35 @@ async fn a_key_that_is_not_the_accounts_is_refused_and_nothing_is_registered() {
     let info = b.info();
     assert!(!info.signed_in && info.device_id.is_none(), "{info:?}");
     assert!(b.session().registered_device_id().is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_missing_vault_transfer_preserves_another_accounts_local_binding() {
+    let mut server = Server::start();
+    let (_a_dir, a, _) = approver(&mut server, &[]).await;
+    let (_b_dir, b, store, session) = new_device(&mut server, true).await;
+    let local = session.current().unwrap();
+    let owner = StoredBinding {
+        user_id: "previous-account".into(),
+        mode: BindingMode::Local,
+    };
+    write_binding(&local, session.registry(), &owner, None).unwrap();
+
+    let (id, poll) = link(&a, None, &b, &session).await;
+    assert_eq!(poll, LinkPoll::Linked { vaults: None });
+    b.finalize_linking_qr(&id, None).await.unwrap();
+    assert!(master(&store).is_some());
+    a.session()
+        .register_vault(HOME.to_owned(), "Home".to_owned())
+        .await
+        .unwrap();
+    assert_eq!(b.adopt_account_vault_if_absent(&local).await.unwrap(), None);
+    let (wiring, changes) = binding::wiring(&b, &store, &session);
+    binding::attach(&session, &wiring).await;
+    binding::wait_for_binding(&changes, &BindingState::Foreign).await;
+    binding::detach(&session).await;
+    assert_eq!(read_binding(&local.vault).unwrap(), Some(owner));
+    assert_eq!(bound(&session), None);
 }
 
 #[tokio::test(flavor = "multi_thread")]
