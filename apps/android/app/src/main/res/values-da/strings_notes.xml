@@ -132,7 +132,15 @@
     <string name="notes_block_placeholder_diagram">Diagram</string>
     <string name="notes_block_placeholder_whiteboard">Whiteboard</string>
     <string name="notes_block_placeholder_view">Visning</string>
-    <string name="notes_block_placeholder_portal">Portal</string>
+    <string name="notes_portal_open">Åbn kilde</string>
+    <string name="notes_portal_loading">Åbner kilden…</string>
+    <string name="notes_portal_missing_note">Kildenoten blev slettet. Henvisningen bevares.</string>
+    <string name="notes_portal_missing_block">Blokken blev slettet i %1$s.</string>
+    <string name="notes_portal_cycle">Denne portal fører tilbage til sig selv.</string>
+    <string name="notes_portal_too_deep">Portaler kan indlejres %1$s niveauer. Denne åbnes som et link.</string>
+    <string name="notes_portal_invalid">Denne portals definition kunne ikke læses. Den bevares, som den er skrevet.</string>
+    <string name="notes_portal_search">Søgeportal: %1$s. Vises på dine andre enheder.</string>
+    <string name="notes_portal_failed">Denne portal kunne ikke åbnes. Åbn kildenoten i stedet.</string>
     <string name="notes_cover_wash_sage">Salvie</string>
     <string name="notes_cover_wash_sand">Sand</string>
     <string name="notes_cover_wash_lilac">Syren</string>

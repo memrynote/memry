@@ -11,6 +11,8 @@ import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.Log
 import com.memrynote.app.core.LogDetail
 import com.memrynote.app.core.UserFacingError
+import com.memrynote.app.editor.metadata.CoreNoteMetadataWriter
+import com.memrynote.app.editor.metadata.NoteMetadataWriting
 import com.memrynote.app.features.notes.CoreNotesReader
 import com.memrynote.app.features.notes.CoreNotesWriter
 import com.memrynote.app.features.notes.CoreTagAdmin
@@ -38,6 +40,8 @@ import com.memrynote.app.features.reminders.ReminderScheduler
 import com.memrynote.app.features.reminders.ReminderSettingsSource
 import com.memrynote.app.features.reminders.TasksStoreReminderActionStore
 import com.memrynote.app.features.reminders.startReminderScheduling
+import com.memrynote.app.features.search.CoreVaultSearch
+import com.memrynote.app.features.search.VaultSearchIndex
 import com.memrynote.app.features.settings.AppFeature
 import com.memrynote.app.features.settings.AttachmentDownload
 import com.memrynote.app.features.sync.AttachmentRedriver
@@ -59,6 +63,7 @@ import com.memrynote.app.features.tasks.store.TasksTelemetry
 import com.memrynote.app.seams.VaultFiles
 import com.memrynote.core.AppPhase
 import com.memrynote.core.Reachable
+import com.memrynote.core.StorageException
 import com.memrynote.core.Vault
 import com.memrynote.core.VaultSummary
 import java.io.File
@@ -165,6 +170,9 @@ class VaultGraph(
             )
         }
 
+    private val _searchIndex = MutableStateFlow<VaultSearchIndex?>(null)
+    val searchIndex: StateFlow<VaultSearchIndex?> = _searchIndex.asStateFlow()
+
     val vaultLinkIndex: VaultLinkIndexStore = VaultLinkIndexStore(vaultId = vaultId, scope = scope)
 
     val sync: VaultSyncScheduler =
@@ -210,6 +218,10 @@ class VaultGraph(
 
     val notesWriter: NotesWriting? by lazy {
         CoreNotesWriter(vault = vault, store = app.secureStore, executor = app.executor)
+    }
+
+    val noteMetadataWriter: NoteMetadataWriting? by lazy {
+        notesWriter?.let { CoreNoteMetadataWriter(vault, app.secureStore, app.executor, notesTelemetry) }
     }
 
     val tagAdmin: TagAdmin? by lazy {
@@ -362,6 +374,7 @@ class VaultGraph(
 
     internal fun startForeground() {
         isHeadless = false
+        if (app.isStarted) scope.launch { openSearchIndex() }
         registerNotesFeature(this)
         registerNoteRemindersSlots(this)
         registerTasksFeature(this)
@@ -371,6 +384,21 @@ class VaultGraph(
         workScheduler?.enqueuePeriodic()
         if (wireLifecycleTriggers) {
             startVaultSyncWiring()
+        }
+    }
+
+    private suspend fun openSearchIndex() {
+        try {
+            val handle = app.executor.run { vault.search(null) }
+            scope.coroutineContext[Job]?.invokeOnCompletion { app.executor.enqueue { handle.close() } }
+            val owner = VaultSearchIndex(CoreVaultSearch(handle, app.executor), scope, app.errorMapping)
+            _searchIndex.value = owner
+            owner.start(indexRequested, firstSyncLanded)
+        } catch (error: StorageException) {
+            Log.storage.error(
+                "the search index could not open",
+                LogDetail.Code(app.errorMapping.userFacing(error).code)
+            )
         }
     }
 

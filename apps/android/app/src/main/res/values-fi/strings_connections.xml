@@ -1,0 +1,38 @@
+<resources>
+    <string name="connections_backlinks">Takaisinlinkit</string>
+    <string name="connections_no_backlinks">Ei takaisinlinkkejä</string>
+    <string name="connections_empty">Mikään muistiinpano tai päiväkirjan päivä ei vielä linkitä tänne.</string>
+    <string name="connections_journal_hint">Avaa päivän Päiväkirjassa</string>
+    <string name="connections_order">Järjestä takaisinlinkit</string>
+    <string name="connections_recent">Uusimmat</string>
+    <string name="connections_oldest">Vanhin ensin</string>
+    <string name="connections_linked_from">Linkitetty kohteista</string>
+    <string name="connections_review_action">Tarkista</string>
+    <string name="connections_hide">Piilota</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Linkki</string>
+    <string name="connections_link_label">Linkitä ”%1$s”</string>
+    <string name="connections_changed">Maininta muuttui. Luettelo on nyt ajan tasalla.</string>
+    <string name="connections_tasks">Linkitetyt tehtävät</string>
+    <string name="connections_written">Kirjoitettu tähän muistiinpanoon</string>
+    <string name="connections_mentions">Mainitsee tämän muistiinpanon</string>
+    <string name="connections_written_due">Kirjoitettu tähän muistiinpanoon · erääntyy %1$s</string>
+    <string name="connections_mentions_due">Mainitsee tämän muistiinpanon · erääntyy %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">Avaa Tehtävissä</string>
+    <string name="connections_review">Katselmointi</string>
+    <string name="connections_addition">Ehdotettu lisäys</string>
+    <string name="connections_deletion">Ehdotettu poisto</string>
+    <string name="connections_substitution">Ehdotettu korvaus</string>
+    <string name="connections_comment">Kommentti</string>
+    <string name="connections_readwise_start">Readwise · synkronoituu automaattisesti</string>
+    <string name="connections_readwise_end">Readwise-osion loppu</string>
+    <string name="connections_day_start">Readwise · tämän päivän korostukset</string>
+    <string name="connections_day_end">Readwisen loppu</string>
+    <string name="connections_new_template">Uusi pohjasta</string>
+    <string name="connections_new_title">Uuden muistiinpanon otsikko</string>
+    <plurals name="connections_unlinked">
+        <item quantity="one">%1$d linkittämätön maininta</item>
+        <item quantity="other">%1$d linkittämätöntä mainintaa</item>
+    </plurals>
+</resources>

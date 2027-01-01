@@ -1,0 +1,37 @@
+<resources>
+    <string name="connections_backlinks">Pautan balik</string>
+    <string name="connections_no_backlinks">Tiada pautan balik</string>
+    <string name="connections_empty">Belum ada nota atau hari jurnal yang memaut ke sini.</string>
+    <string name="connections_journal_hint">Membuka hari dalam Jurnal</string>
+    <string name="connections_order">Susun pautan balik</string>
+    <string name="connections_recent">Terkini</string>
+    <string name="connections_oldest">Terlama</string>
+    <string name="connections_linked_from">Dipautkan daripada</string>
+    <string name="connections_review_action">Semak</string>
+    <string name="connections_hide">Sembunyikan</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Pautan</string>
+    <string name="connections_link_label">Pautkan “%1$s”</string>
+    <string name="connections_changed">Sebutan itu telah berubah. Senarai kini dikemas kini.</string>
+    <string name="connections_tasks">Tugas terpaut</string>
+    <string name="connections_written">Ditulis dalam nota ini</string>
+    <string name="connections_mentions">Menyebut nota ini</string>
+    <string name="connections_written_due">Ditulis dalam nota ini · tamat tempoh %1$s</string>
+    <string name="connections_mentions_due">Menyebut nota ini · tamat tempoh %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">Buka dalam Tugas</string>
+    <string name="connections_review">Semakan</string>
+    <string name="connections_addition">Cadangan sisipan</string>
+    <string name="connections_deletion">Cadangan pemadaman</string>
+    <string name="connections_substitution">Cadangan penggantian</string>
+    <string name="connections_comment">Komen</string>
+    <string name="connections_readwise_start">Readwise · disegerakkan secara automatik</string>
+    <string name="connections_readwise_end">Penghujung bahagian Readwise</string>
+    <string name="connections_day_start">Readwise · sorotan hari ini</string>
+    <string name="connections_day_end">Penghujung Readwise</string>
+    <string name="connections_new_template">Baharu daripada templat</string>
+    <string name="connections_new_title">Tajuk untuk nota baharu</string>
+    <plurals name="connections_unlinked">
+        <item quantity="other">%1$d sebutan tidak berpaut</item>
+    </plurals>
+</resources>

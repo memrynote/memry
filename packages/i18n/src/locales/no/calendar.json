@@ -116,6 +116,10 @@
     "more-events": "{count, plural, one {# hendelse til} other {# hendelser til}}"
   },
   "form": {
+    "unsaved-changes": "Ulagrede endringer",
+    "save-before-closing": "Vil du lagre endringene i denne hendelsen før du lukker?",
+    "keep-editing": "Fortsett å redigere",
+    "discard": "Forkast",
     "create-calendar-event": "Opprett kalenderhendelse",
     "edit-calendar-event": "Rediger kalenderhendelse",
     "quick-create-description": "Skriv inn en tittel og lagre for å opprette en hendelse i det valgte tidsrommet.",

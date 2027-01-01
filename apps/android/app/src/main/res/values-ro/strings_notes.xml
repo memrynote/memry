@@ -136,7 +136,15 @@
     <string name="notes_block_placeholder_diagram">Diagramă</string>
     <string name="notes_block_placeholder_whiteboard">Tablă albă</string>
     <string name="notes_block_placeholder_view">Vizualizare</string>
-    <string name="notes_block_placeholder_portal">Portal</string>
+    <string name="notes_portal_open">Deschide sursa</string>
+    <string name="notes_portal_loading">Se deschide sursa…</string>
+    <string name="notes_portal_missing_note">Notița sursă a fost ștearsă. Referința este păstrată.</string>
+    <string name="notes_portal_missing_block">Blocul a fost șters din %1$s.</string>
+    <string name="notes_portal_cycle">Acest portal duce înapoi la sine.</string>
+    <string name="notes_portal_too_deep">Portalurile se pot imbrica pe %1$s niveluri. Acesta se deschide ca legătură.</string>
+    <string name="notes_portal_invalid">Definiția acestui portal nu a putut fi citită. Este păstrată așa cum a fost scrisă.</string>
+    <string name="notes_portal_search">Portal de căutare: %1$s. Afișat pe celelalte dispozitive.</string>
+    <string name="notes_portal_failed">Acest portal nu a putut fi deschis. Deschide în schimb notița sursă.</string>
     <string name="notes_cover_wash_sage">Salvie</string>
     <string name="notes_cover_wash_sand">Nisip</string>
     <string name="notes_cover_wash_lilac">Liliac</string>

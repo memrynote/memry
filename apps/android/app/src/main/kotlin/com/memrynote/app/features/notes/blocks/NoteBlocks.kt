@@ -17,6 +17,8 @@ import androidx.compose.ui.text.TextStyle
 import com.memrynote.app.R
 import com.memrynote.app.design.Tokens
 import com.memrynote.app.design.readingColumn
+import com.memrynote.app.features.notes.portal.PortalBlock
+import com.memrynote.app.features.notes.portal.PortalFence
 import com.memrynote.core.Block
 import com.memrynote.core.BlockAttachment
 
@@ -138,6 +140,9 @@ internal val DefaultParagraphRenderer =
 
 @Suppress("LongMethod")
 fun registerDefaultBlockRenderers(renderers: BlockRenderers) {
+    renderers.register(kind = "paragraph", priority = 20, applies = { ReadwiseMarker.of(it) != null }) { row, _ ->
+        ReadwiseDivider(requireNotNull(ReadwiseMarker.of(row.block)))
+    }
     renderers.register(kind = "heading") { row, ctx ->
         val role = Tokens.Typography.bodyHeading(row.block.headingLevel)
         val style = rowTextStyle(row.block, role.style, ctx.inheritsInk)
@@ -215,11 +220,15 @@ fun registerDefaultBlockRenderers(renderers: BlockRenderers) {
         )
     }
 
+    renderers.register(
+        kind = "codeBlock",
+        priority = 10,
+        applies = { it.propValue("language") == PortalFence.LANGUAGE }
+    ) { row, ctx -> PortalBlock(row, ctx) }
+
     renderers.register(kind = "codeBlock") { row, ctx ->
         when (val language = row.block.propValue("language")) {
             "memry-view" -> BlockPlaceholderRow(label = stringResource(R.string.notes_block_placeholder_view))
-
-            "memry-portal" -> BlockPlaceholderRow(label = stringResource(R.string.notes_block_placeholder_portal))
 
             else ->
                 CodeRow(

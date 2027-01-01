@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.espresso.Espresso
@@ -38,7 +39,8 @@ class RecoveryPhraseKeyboardUiTest {
 
     @Test
     fun phraseCounterAndUnknownWordReviewSemanticsRenderCorrectly() {
-        var phrase by mutableStateOf("abandon blorp about")
+        var phrase by mutableStateOf("")
+        var highlightedWord by mutableStateOf<Int?>(null)
         compose.setContent {
             MemryTheme {
                 val words = phrase.split(Regex("\\s+")).filter(String::isNotEmpty)
@@ -50,13 +52,16 @@ class RecoveryPhraseKeyboardUiTest {
                     canSubmit = words.isNotEmpty(),
                     error = null,
                     visibleCode = null,
-                    highlightedWord = 1,
+                    highlightedWord = highlightedWord,
                     onPhraseChange = { phrase = it },
-                    onSubmit = {}
+                    onSubmit = { highlightedWord = 1 }
                 )
             }
         }
 
+        val field = compose.onNodeWithTag("unlock.phrase.field")
+        field.performTextInput("abandon blorp about")
+        field.performImeAction()
         Espresso.closeSoftKeyboard()
         compose.waitForIdle()
         compose.onNodeWithTag("unlock.phrase.counter")

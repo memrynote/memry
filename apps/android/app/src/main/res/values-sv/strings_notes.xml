@@ -132,7 +132,15 @@
     <string name="notes_block_placeholder_diagram">Diagram</string>
     <string name="notes_block_placeholder_whiteboard">Whiteboard</string>
     <string name="notes_block_placeholder_view">Vy</string>
-    <string name="notes_block_placeholder_portal">Portal</string>
+    <string name="notes_portal_open">Öppna källa</string>
+    <string name="notes_portal_loading">Öppnar källan…</string>
+    <string name="notes_portal_missing_note">Källanteckningen raderades. Referensen behålls.</string>
+    <string name="notes_portal_missing_block">Blocket raderades i %1$s.</string>
+    <string name="notes_portal_cycle">Den här portalen leder tillbaka till sig själv.</string>
+    <string name="notes_portal_too_deep">Portaler kan ligga i varandra %1$s nivåer djupt. Den här öppnas som en länk.</string>
+    <string name="notes_portal_invalid">Portalens definition kunde inte läsas. Den behålls som den skrevs.</string>
+    <string name="notes_portal_search">Sökportal: %1$s. Visas på dina andra enheter.</string>
+    <string name="notes_portal_failed">Den här portalen kunde inte öppnas. Öppna källanteckningen i stället.</string>
     <string name="notes_cover_wash_sage">Salvia</string>
     <string name="notes_cover_wash_sand">Sand</string>
     <string name="notes_cover_wash_lilac">Syren</string>

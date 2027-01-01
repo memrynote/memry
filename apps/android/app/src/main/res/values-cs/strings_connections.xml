@@ -1,0 +1,40 @@
+<resources>
+    <string name="connections_backlinks">Zpětné odkazy</string>
+    <string name="connections_no_backlinks">Žádné zpětné odkazy</string>
+    <string name="connections_empty">Sem zatím neodkazuje žádná poznámka ani den v deníku.</string>
+    <string name="connections_journal_hint">Otevře den v Deníku</string>
+    <string name="connections_order">Seřadit zpětné odkazy</string>
+    <string name="connections_recent">Nejnovější</string>
+    <string name="connections_oldest">Nejstarší</string>
+    <string name="connections_linked_from">Odkazuje sem</string>
+    <string name="connections_review_action">Zkontrolovat</string>
+    <string name="connections_hide">Skrýt</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Odkaz</string>
+    <string name="connections_link_label">Propojit „%1$s“</string>
+    <string name="connections_changed">Tato zmínka se změnila. Seznam je nyní aktuální.</string>
+    <string name="connections_tasks">Propojené úkoly</string>
+    <string name="connections_written">Zapsáno v této poznámce</string>
+    <string name="connections_mentions">Zmiňuje tuto poznámku</string>
+    <string name="connections_written_due">Zapsáno v této poznámce · termín %1$s</string>
+    <string name="connections_mentions_due">Zmiňuje tuto poznámku · termín %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">Otevřít v Úkolech</string>
+    <string name="connections_review">Kontrola</string>
+    <string name="connections_addition">Navržené vložení</string>
+    <string name="connections_deletion">Navržené smazání</string>
+    <string name="connections_substitution">Navržené nahrazení</string>
+    <string name="connections_comment">Komentář</string>
+    <string name="connections_readwise_start">Readwise · synchronizuje se automaticky</string>
+    <string name="connections_readwise_end">Konec sekce Readwise</string>
+    <string name="connections_day_start">Readwise · dnešní zvýraznění</string>
+    <string name="connections_day_end">Konec Readwise</string>
+    <string name="connections_new_template">Nová ze šablony</string>
+    <string name="connections_new_title">Název nové poznámky</string>
+    <plurals name="connections_unlinked">
+        <item quantity="few">%1$d nepropojené zmínky</item>
+        <item quantity="many">%1$d nepropojených zmínek</item>
+        <item quantity="one">%1$d nepropojená zmínka</item>
+        <item quantity="other">%1$d nepropojených zmínek</item>
+    </plurals>
+</resources>

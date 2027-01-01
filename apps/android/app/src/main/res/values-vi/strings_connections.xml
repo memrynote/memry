@@ -1,0 +1,37 @@
+<resources>
+    <string name="connections_backlinks">Liên kết ngược</string>
+    <string name="connections_no_backlinks">Không có liên kết ngược</string>
+    <string name="connections_empty">Chưa có ghi chú hay ngày nhật ký nào liên kết tới đây.</string>
+    <string name="connections_journal_hint">Mở ngày trong Nhật ký</string>
+    <string name="connections_order">Sắp xếp liên kết ngược</string>
+    <string name="connections_recent">Mới nhất</string>
+    <string name="connections_oldest">Cũ nhất</string>
+    <string name="connections_linked_from">Được liên kết từ</string>
+    <string name="connections_review_action">Xem lại</string>
+    <string name="connections_hide">Ẩn</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Liên kết</string>
+    <string name="connections_link_label">Liên kết “%1$s”</string>
+    <string name="connections_changed">Lượt nhắc đó đã thay đổi. Danh sách hiện đã được cập nhật.</string>
+    <string name="connections_tasks">Công việc liên kết</string>
+    <string name="connections_written">Được viết trong ghi chú này</string>
+    <string name="connections_mentions">Nhắc đến ghi chú này</string>
+    <string name="connections_written_due">Được viết trong ghi chú này · đến hạn %1$s</string>
+    <string name="connections_mentions_due">Nhắc đến ghi chú này · đến hạn %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">Mở trong Công việc</string>
+    <string name="connections_review">Xem lại</string>
+    <string name="connections_addition">Đề xuất chèn</string>
+    <string name="connections_deletion">Đề xuất xóa</string>
+    <string name="connections_substitution">Đề xuất thay thế</string>
+    <string name="connections_comment">Bình luận</string>
+    <string name="connections_readwise_start">Readwise · tự động đồng bộ</string>
+    <string name="connections_readwise_end">Hết phần Readwise</string>
+    <string name="connections_day_start">Readwise · các đoạn nổi bật hôm nay</string>
+    <string name="connections_day_end">Hết Readwise</string>
+    <string name="connections_new_template">Mới từ mẫu</string>
+    <string name="connections_new_title">Tiêu đề cho ghi chú mới</string>
+    <plurals name="connections_unlinked">
+        <item quantity="other">%1$d lượt nhắc chưa liên kết</item>
+    </plurals>
+</resources>

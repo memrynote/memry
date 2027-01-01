@@ -1,0 +1,38 @@
+<resources>
+    <string name="connections_backlinks">Mga backlink</string>
+    <string name="connections_no_backlinks">Walang backlink</string>
+    <string name="connections_empty">Wala pang link mula sa tala o araw sa talaarawan dito.</string>
+    <string name="connections_journal_hint">Binubuksan ang araw sa Talaarawan</string>
+    <string name="connections_order">Ayusin ang mga backlink</string>
+    <string name="connections_recent">Pinakabago</string>
+    <string name="connections_oldest">Pinakaluma</string>
+    <string name="connections_linked_from">Naka-link mula sa</string>
+    <string name="connections_review_action">Suriin</string>
+    <string name="connections_hide">Itago</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Link</string>
+    <string name="connections_link_label">I-link ang “%1$s”</string>
+    <string name="connections_changed">Nagbago ang banggit na iyon. Updated na ngayon ang listahan.</string>
+    <string name="connections_tasks">Mga naka-link na gawain</string>
+    <string name="connections_written">Isinulat sa talang ito</string>
+    <string name="connections_mentions">Binabanggit ang talang ito</string>
+    <string name="connections_written_due">Isinulat sa talang ito · takda %1$s</string>
+    <string name="connections_mentions_due">Binabanggit ang talang ito · takda %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">Buksan sa Mga gawain</string>
+    <string name="connections_review">Pagsusuri</string>
+    <string name="connections_addition">Iminungkahing pagsingit</string>
+    <string name="connections_deletion">Iminungkahing pagtanggal</string>
+    <string name="connections_substitution">Iminungkahing pagpapalit</string>
+    <string name="connections_comment">Magkomento</string>
+    <string name="connections_readwise_start">Readwise · kusang nagsi-sync</string>
+    <string name="connections_readwise_end">Katapusan ng seksyong Readwise</string>
+    <string name="connections_day_start">Readwise · mga highlight ngayong araw</string>
+    <string name="connections_day_end">Katapusan ng Readwise</string>
+    <string name="connections_new_template">Bago mula sa template</string>
+    <string name="connections_new_title">Pamagat ng bagong tala</string>
+    <plurals name="connections_unlinked">
+        <item quantity="other">%1$d hindi naka-link na banggit</item>
+        <item quantity="one">%1$d hindi naka-link na banggit</item>
+    </plurals>
+</resources>

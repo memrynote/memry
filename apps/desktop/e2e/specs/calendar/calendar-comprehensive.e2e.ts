@@ -324,16 +324,40 @@ test.describe('Calendar comprehensive e2e', () => {
     await expect(chip(page, title).first()).toBeVisible()
   })
 
-  test('discards the draft when the drawer is closed', async ({ page }) => {
+  test('discards a new event only after confirmation', async ({ page }) => {
     const title = `Discarded ${Date.now()}`
     await openCalendar(page)
     await openCreateDrawer(page)
 
     await titleInput(page).fill(title)
     await page.keyboard.press('Escape')
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Discard' }).click()
 
     await expect(popover(page)).toHaveCount(0)
     await expect(chip(page, title)).toHaveCount(0)
+  })
+
+  test('saves a reminder from the close prompt and shows it when reopened', async ({ page }) => {
+    const title = `Reminder ${Date.now()}`
+    await openCalendar(page)
+    await switchView(page, 'Day')
+    await createEvent(page, { title })
+    await chip(page, title).first().click()
+    await popover(page).getByTestId('event-reminder-select-0').click()
+    await page.getByRole('option', { name: '15 minutes before', exact: true }).click()
+    const create = await root(page).getByRole('button', { name: 'Create event' }).boundingBox()
+    if (!create) throw new Error('Create event button is not visible')
+    await page.mouse.click(create.x + create.width / 2, create.y + create.height / 2)
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Keep editing' }).click()
+    await expect(titleInput(page)).toHaveValue(title)
+    await popover(page).getByRole('button', { name: 'Close', exact: true }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Save', exact: true }).click()
+
+    await expect(popover(page)).toHaveCount(0)
+    await chip(page, title).first().click()
+    await expect(popover(page).getByTestId('event-reminder-select-0')).toHaveText(
+      '15 minutes before'
+    )
   })
 
   test('Create is disabled while the title is empty', async ({ page }) => {

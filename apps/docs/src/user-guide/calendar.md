@@ -204,7 +204,11 @@ the event popover sits low in the grid there may not be room for the whole picke
 calendar scroll and the time row stays pinned below them.
 
 The bar at the bottom shows the keys: press **Enter** in the title, or **⌘ Enter** (Ctrl Enter
-on Windows and Linux) from any field, to save. **Esc** closes the card without saving.
+on Windows and Linux) from any field, to save. A new reminder takes effect only after you save the event.
+
+The card shows **Unsaved changes** while edits are pending. If you press **Esc**, click **Cancel**,
+close the card, or click outside it, choose **Save** (**Create** for a new event), **Discard**, or
+**Keep editing**. If you undo your edits first, the card closes without asking.
 
 Click a reminder to open what it is for: its note, task, or journal day. If that item no longer
 exists, a message says so.

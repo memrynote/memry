@@ -128,7 +128,15 @@
     <string name="notes_block_placeholder_diagram">ダイアグラム</string>
     <string name="notes_block_placeholder_whiteboard">ホワイトボード</string>
     <string name="notes_block_placeholder_view">ビュー</string>
-    <string name="notes_block_placeholder_portal">ポータル</string>
+    <string name="notes_portal_open">元を開く</string>
+    <string name="notes_portal_loading">ソースを開いています…</string>
+    <string name="notes_portal_missing_note">元のノートが削除されました。参照は保持されています。</string>
+    <string name="notes_portal_missing_block">このブロックは %1$s で削除されました。</string>
+    <string name="notes_portal_cycle">このポータルは自分自身に戻っています。</string>
+    <string name="notes_portal_too_deep">ポータルは %1$s 階層までネストできます。これはリンクとして開きます。</string>
+    <string name="notes_portal_invalid">このポータルの定義を読み取れませんでした。記述どおりに保持されます。</string>
+    <string name="notes_portal_search">検索ポータル：%1$s。ほかのデバイスで表示されます。</string>
+    <string name="notes_portal_failed">このポータルを開けませんでした。代わりに元のノートを開いてください。</string>
     <string name="notes_cover_wash_sage">セージ</string>
     <string name="notes_cover_wash_sand">サンド</string>
     <string name="notes_cover_wash_lilac">ライラック</string>

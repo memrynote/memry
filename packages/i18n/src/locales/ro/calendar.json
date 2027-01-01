@@ -116,6 +116,10 @@
     "more-events": "{count, plural, one {încă # eveniment} few {încă # evenimente} other {încă # de evenimente}}"
   },
   "form": {
+    "unsaved-changes": "Modificări nesalvate",
+    "save-before-closing": "Salvezi modificările aduse acestui eveniment înainte de închidere?",
+    "keep-editing": "Continuă editarea",
+    "discard": "Renunță la modificări",
     "create-calendar-event": "Creați un eveniment în calendar",
     "edit-calendar-event": "Editați evenimentul din calendar",
     "quick-create-description": "Introduceți un titlu și salvați pentru a crea un eveniment în intervalul de timp selectat.",

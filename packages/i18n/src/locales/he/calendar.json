@@ -116,6 +116,10 @@
     "more-events": "{count, plural, one {אירוע אחד נוסף} other {# אירועים נוספים}}"
   },
   "form": {
+    "unsaved-changes": "שינויים שלא נשמרו",
+    "save-before-closing": "לשמור את השינויים באירוע הזה לפני הסגירה?",
+    "keep-editing": "המשך עריכה",
+    "discard": "ביטול השינויים",
     "create-calendar-event": "יצירת אירוע בלוח השנה",
     "edit-calendar-event": "עריכת אירוע בלוח השנה",
     "quick-create-description": "יש להזין כותרת ולשמור כדי ליצור אירוע בטווח הזמן שנבחר.",

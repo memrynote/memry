@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -14,8 +15,10 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import sh.calvin.reorderable.ReorderableCollectionItemScope
+import sh.calvin.reorderable.ReorderableColumn
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableLazyListState
+import sh.calvin.reorderable.ReorderableListItemScope
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /**
@@ -105,6 +108,47 @@ fun LazyItemScope.ReorderItem(
     ReorderableItem(state.delegate, key = key, enabled = enabled) { isDragging ->
         val scope = remember(this, state, enabled) { ReorderItemScope(this, state, enabled) }
         scope.content(isDragging)
+    }
+}
+
+class ReorderColumnItem internal constructor(
+    private val delegate: ReorderableListItemScope,
+    private val haptic: HapticFeedback,
+    private val moved: BooleanArray
+) {
+    fun Modifier.reorderOnLongPress(onLongPressWithoutMove: () -> Unit): Modifier = with(delegate) {
+        this@reorderOnLongPress.longPressDraggableHandle(
+            onDragStarted = {
+                moved[0] = false
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            },
+            onDragStopped = { if (!moved[0]) onLongPressWithoutMove() }
+        )
+    }
+}
+
+@Composable
+fun <T> ReorderColumn(
+    items: List<T>,
+    itemKey: (T) -> String,
+    onSettle: (Int, Int) -> Unit,
+    content: @Composable ReorderColumnItem.(Int, T, Boolean) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val moved = remember { booleanArrayOf(false) }
+    ReorderableColumn(
+        list = items,
+        onSettle = onSettle,
+        onMove = {
+            moved[0] = true
+            haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+        }
+    ) { index, item, dragging ->
+        key(itemKey(item)) {
+            ReorderableItem {
+                ReorderColumnItem(this, haptic, moved).content(index, item, dragging)
+            }
+        }
     }
 }
 

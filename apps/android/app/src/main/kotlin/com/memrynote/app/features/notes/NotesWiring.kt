@@ -8,9 +8,13 @@ import com.memrynote.app.app.shell.ShellDestination
 import com.memrynote.app.app.shell.ShellNavigator
 import com.memrynote.app.app.shell.VaultTab
 import com.memrynote.app.features.folders.FolderScreen
+import com.memrynote.app.features.notes.extras.rememberFromTemplate
+import com.memrynote.app.features.notes.links.ConnectionEffects
+import com.memrynote.app.features.notes.links.registerConnections
 import com.memrynote.app.features.notes.page.NotePageActions
 import com.memrynote.app.features.notes.page.NotePageScreen
 import com.memrynote.app.features.notes.page.NotePageStore
+import com.memrynote.app.features.notes.page.registerNoteMetadata
 import com.memrynote.app.features.notes.tags.TagListScreen
 import com.memrynote.app.features.notes.tags.TaggedNotesScreen
 import com.memrynote.app.features.notes.tags.TaggedNotesStore
@@ -18,6 +22,8 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 fun registerNotesFeature(graph: VaultGraph) {
+    registerNoteMetadata(graph)
+    registerConnections(graph)
     registerNotesRoot(graph)
     registerNotesEntries(graph)
     registerNotesNewNote(graph)
@@ -37,6 +43,7 @@ private fun registerNotesRoot(graph: VaultGraph) {
             onOpenBookmarkList = { nav.push(BookmarkListRoute) },
             onOpenJournalDay = { date -> nav.openJournalDay(date) },
             onOpenTask = { id -> nav.openTask(id) },
+            onFromTemplate = rememberFromTemplate(browseStore, null) { nav.push(NoteRoute(it)) },
             onOpenSearch = shell.search?.let { factory -> { nav.present(factory()) } }
         )
     }
@@ -73,6 +80,7 @@ private fun registerNotesEntries(graph: VaultGraph) {
                         scope = graph.scope
                     )
                 }
+            ConnectionEffects(graph, pageStore)
             NotePageScreen(
                 store = pageStore,
                 actions = pageActions,
@@ -95,6 +103,9 @@ private fun registerNotesEntries(graph: VaultGraph) {
         entry<FolderRoute> { route ->
             FolderScreen(
                 folderPath = route.path,
+                onFromTemplate = rememberFromTemplate(graph.notesBrowseStore, route.path) {
+                    navigator.push(NoteRoute(it))
+                },
                 store = graph.notesBrowseStore,
                 onBack = { navigator.back() },
                 onOpenFolder = { path -> navigator.push(FolderRoute(path)) },

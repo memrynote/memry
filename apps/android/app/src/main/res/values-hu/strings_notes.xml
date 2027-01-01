@@ -132,7 +132,15 @@
     <string name="notes_block_placeholder_diagram">Diagram</string>
     <string name="notes_block_placeholder_whiteboard">Rajztábla</string>
     <string name="notes_block_placeholder_view">Nézet</string>
-    <string name="notes_block_placeholder_portal">Portál</string>
+    <string name="notes_portal_open">Forrás megnyitása</string>
+    <string name="notes_portal_loading">Forrás megnyitása…</string>
+    <string name="notes_portal_missing_note">A forrásjegyzetet törölték. A hivatkozás megmarad.</string>
+    <string name="notes_portal_missing_block">A blokkot törölték itt: %1$s.</string>
+    <string name="notes_portal_cycle">Ez a portál önmagára mutat vissza.</string>
+    <string name="notes_portal_too_deep">A portálok legfeljebb %1$s szintig ágyazhatók egymásba. Ez hivatkozásként nyílik meg.</string>
+    <string name="notes_portal_invalid">A portál definícióját nem sikerült beolvasni. A leírt formában megmarad.</string>
+    <string name="notes_portal_search">Keresőportál: %1$s. A többi eszközén jelenik meg.</string>
+    <string name="notes_portal_failed">Ezt a portált nem sikerült megnyitni. Nyissa meg inkább a forrásjegyzetet.</string>
     <string name="notes_cover_wash_sage">Zsálya</string>
     <string name="notes_cover_wash_sand">Homok</string>
     <string name="notes_cover_wash_lilac">Orgona</string>

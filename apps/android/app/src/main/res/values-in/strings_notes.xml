@@ -128,7 +128,15 @@
     <string name="notes_block_placeholder_diagram">Diagram</string>
     <string name="notes_block_placeholder_whiteboard">Papan tulis</string>
     <string name="notes_block_placeholder_view">Tampilan</string>
-    <string name="notes_block_placeholder_portal">Portal</string>
+    <string name="notes_portal_open">Buka sumber</string>
+    <string name="notes_portal_loading">Membuka sumber…</string>
+    <string name="notes_portal_missing_note">Catatan sumber telah dihapus. Referensinya tetap disimpan.</string>
+    <string name="notes_portal_missing_block">Blok ini telah dihapus di %1$s.</string>
+    <string name="notes_portal_cycle">Portal ini mengarah kembali ke dirinya sendiri.</string>
+    <string name="notes_portal_too_deep">Portal bersarang hingga %1$s tingkat. Yang ini dibuka sebagai tautan.</string>
+    <string name="notes_portal_invalid">Definisi portal ini tidak dapat dibaca. Disimpan sesuai yang tertulis.</string>
+    <string name="notes_portal_search">Portal pencarian: %1$s. Ditampilkan di perangkat Anda yang lain.</string>
+    <string name="notes_portal_failed">Portal ini tidak dapat dibuka. Buka catatan sumbernya.</string>
     <string name="notes_cover_wash_sage">Sage</string>
     <string name="notes_cover_wash_sand">Pasir</string>
     <string name="notes_cover_wash_lilac">Lila</string>

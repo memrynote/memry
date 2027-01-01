@@ -63,7 +63,7 @@ export function DeviceRevokedDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
 
-        <AlertDialogFooter className="gap-2 sm:gap-0">
+        <AlertDialogFooter>
           {hasUnsynced && (
             <Button
               variant="outline"

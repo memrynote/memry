@@ -1,0 +1,40 @@
+<resources>
+    <string name="connections_backlinks">Linki zwrotne</string>
+    <string name="connections_no_backlinks">Brak linków zwrotnych</string>
+    <string name="connections_empty">Nie ma tu jeszcze linków z notatek ani dni dziennika.</string>
+    <string name="connections_journal_hint">Otwiera dzień w Dzienniku</string>
+    <string name="connections_order">Sortuj linki zwrotne</string>
+    <string name="connections_recent">Najnowsze</string>
+    <string name="connections_oldest">Najstarsze</string>
+    <string name="connections_linked_from">Linki z</string>
+    <string name="connections_review_action">Przejrzyj</string>
+    <string name="connections_hide">Ukryj</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Link</string>
+    <string name="connections_link_label">Połącz „%1$s”</string>
+    <string name="connections_changed">Ta wzmianka się zmieniła. Lista jest już aktualna.</string>
+    <string name="connections_tasks">Połączone zadania</string>
+    <string name="connections_written">Zapisane w tej notatce</string>
+    <string name="connections_mentions">Wspomina tę notatkę</string>
+    <string name="connections_written_due">Zapisane w tej notatce · termin %1$s</string>
+    <string name="connections_mentions_due">Wspomina tę notatkę · termin %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">Otwórz w Zadaniach</string>
+    <string name="connections_review">Przegląd</string>
+    <string name="connections_addition">Sugerowane wstawienie</string>
+    <string name="connections_deletion">Sugerowane usunięcie</string>
+    <string name="connections_substitution">Sugerowana zamiana</string>
+    <string name="connections_comment">Komentarz</string>
+    <string name="connections_readwise_start">Readwise · synchronizuje się automatycznie</string>
+    <string name="connections_readwise_end">Koniec sekcji Readwise</string>
+    <string name="connections_day_start">Readwise · dzisiejsze zakreślenia</string>
+    <string name="connections_day_end">Koniec Readwise</string>
+    <string name="connections_new_template">Nowa z szablonu</string>
+    <string name="connections_new_title">Tytuł nowej notatki</string>
+    <plurals name="connections_unlinked">
+        <item quantity="few">%1$d niepołączone wzmianki</item>
+        <item quantity="many">%1$d niepołączonych wzmianek</item>
+        <item quantity="one">%1$d niepołączona wzmianka</item>
+        <item quantity="other">%1$d niepołączonych wzmianek</item>
+    </plurals>
+</resources>

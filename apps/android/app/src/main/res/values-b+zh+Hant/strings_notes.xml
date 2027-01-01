@@ -128,7 +128,15 @@
     <string name="notes_block_placeholder_diagram">圖表</string>
     <string name="notes_block_placeholder_whiteboard">白板</string>
     <string name="notes_block_placeholder_view">檢視</string>
-    <string name="notes_block_placeholder_portal">傳送門</string>
+    <string name="notes_portal_open">開啟來源</string>
+    <string name="notes_portal_loading">正在開啟來源…</string>
+    <string name="notes_portal_missing_note">來源筆記已被刪除。參照仍會保留。</string>
+    <string name="notes_portal_missing_block">該區塊已在 %1$s 中被刪除。</string>
+    <string name="notes_portal_cycle">此傳送門會指回它自己。</string>
+    <string name="notes_portal_too_deep">傳送門最多可巢狀 %1$s 層。此傳送門會以連結開啟。</string>
+    <string name="notes_portal_invalid">無法讀取此入口的定義。已依原樣保留。</string>
+    <string name="notes_portal_search">搜尋入口：%1$s。會顯示在你的其他裝置上。</string>
+    <string name="notes_portal_failed">無法開啟此傳送門。請改為開啟來源筆記。</string>
     <string name="notes_cover_wash_sage">鼠尾草綠</string>
     <string name="notes_cover_wash_sand">沙色</string>
     <string name="notes_cover_wash_lilac">丁香紫</string>

@@ -3,6 +3,7 @@ package com.memrynote.app.features.notes.page
 import com.memrynote.app.core.LogDetail
 import com.memrynote.app.core.UserFacingError
 import com.memrynote.app.features.notes.NoteRoute
+import com.memrynote.app.features.notes.NotesReading
 import com.memrynote.app.features.settings.AttachmentDownload
 import com.memrynote.app.features.sync.AttachmentFetchState
 import com.memrynote.app.features.sync.VaultFilling
@@ -83,42 +84,62 @@ object NotePageReads {
         }
         return seen.toList()
     }
-}
 
-@Suppress("TooGenericExceptionCaught")
-internal suspend fun NotePageStore.readTables(currentBlocks: List<Block>): Map<String, TableContent> {
-    val loaded = LinkedHashMap<String, TableContent>()
-    for (block in currentBlocks) {
-        val blockId = if (block.kind == "table") block.id else null
-        if (blockId != null) {
+    @Suppress("TooGenericExceptionCaught")
+    internal suspend fun tables(
+        reader: NotesReading,
+        noteId: String,
+        currentBlocks: List<Block>,
+        onError: (Throwable) -> Unit
+    ): Map<String, TableContent> {
+        val loaded = LinkedHashMap<String, TableContent>()
+        for (block in currentBlocks) {
+            val blockId = if (block.kind == "table") block.id else null
+            if (blockId != null) {
+                try {
+                    reader.table(id = noteId, blockId = blockId)?.let { loaded[blockId] = it }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Throwable) {
+                    onError(error)
+                }
+            }
+        }
+        return loaded
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    internal suspend fun attachments(
+        reader: NotesReading,
+        noteId: String,
+        currentBlocks: List<Block>,
+        onError: (Throwable) -> Unit
+    ): Map<String, BlockAttachment> {
+        val bound = LinkedHashMap<String, BlockAttachment>()
+        for (url in attachmentUrls(currentBlocks)) {
             try {
-                reader.table(id = route.id, blockId = blockId)?.let { loaded[blockId] = it }
+                bound[url] = reader.attachmentForBlock(id = noteId, url = url)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
-                val mapped = mapping().userFacing(error)
-                storageLog.error("a table in this note could not be read", LogDetail.Code(mapped.code))
+                onError(error)
             }
         }
+        return bound
     }
-    return loaded
 }
 
-@Suppress("TooGenericExceptionCaught")
-internal suspend fun NotePageStore.readAttachments(currentBlocks: List<Block>): Map<String, BlockAttachment> {
-    val bound = LinkedHashMap<String, BlockAttachment>()
-    for (url in NotePageReads.attachmentUrls(currentBlocks)) {
-        try {
-            bound[url] = reader.attachmentForBlock(id = route.id, url = url)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Throwable) {
-            val mapped = mapping().userFacing(error)
-            storageLog.error("an attachment could not be resolved", LogDetail.Code(mapped.code))
-        }
+internal suspend fun NotePageStore.readTables(currentBlocks: List<Block>): Map<String, TableContent> =
+    NotePageReads.tables(reader, route.id, currentBlocks) { error ->
+        val mapped = mapping().userFacing(error)
+        storageLog.error("a table in this note could not be read", LogDetail.Code(mapped.code))
     }
-    return bound
-}
+
+internal suspend fun NotePageStore.readAttachments(currentBlocks: List<Block>): Map<String, BlockAttachment> =
+    NotePageReads.attachments(reader, route.id, currentBlocks) { error ->
+        val mapped = mapping().userFacing(error)
+        storageLog.error("an attachment could not be resolved", LogDetail.Code(mapped.code))
+    }
 
 @Suppress("TooGenericExceptionCaught")
 internal suspend fun NotePageStore.readComments(): List<ReviewComment> = try {

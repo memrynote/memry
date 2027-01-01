@@ -116,6 +116,10 @@
     "more-events": "{count, plural, other {還有 # 個活動}}"
   },
   "form": {
+    "unsaved-changes": "有未儲存的變更",
+    "save-before-closing": "關閉前要儲存此行程的變更嗎？",
+    "keep-editing": "繼續編輯",
+    "discard": "捨棄變更",
     "create-calendar-event": "建立行事曆活動",
     "edit-calendar-event": "編輯行事曆活動",
     "quick-create-description": "輸入標題並儲存，即可在所選時段建立活動。",

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { DateBreadcrumb } from './date-breadcrumb'
 import { DefaultTemplateIndicator } from './default-template-indicator'
@@ -58,12 +58,15 @@ vi.mock('@/components/ui/tooltip', () => ({
 describe('journal small components', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.useRealTimers()
     mocks.reminderState = {
       hasActiveReminder: false,
       nextReminder: null,
       activeReminderCount: 0
     }
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('renders and navigates day, month, and year breadcrumbs', () => {
@@ -113,9 +116,9 @@ describe('journal small components', () => {
     expect(screen.getByText('2026')).toBeInTheDocument()
   })
 
-  it('renders date display variants', () => {
+  it('renders day, month and year headings across New Year', () => {
     vi.useFakeTimers()
-    vi.setSystemTime(new Date(2026, 4, 10, 12))
+    vi.setSystemTime(new Date(2026, 11, 31, 23, 59, 59))
     const { rerender } = render(
       <JournalDateDisplay
         viewState={{ type: 'day', date: '2026-05-10' }}
@@ -123,6 +126,11 @@ describe('journal small components', () => {
       />
     )
     expect(screen.getByText('Sunday, May 10')).toBeInTheDocument()
+
+    act(() => {
+      vi.advanceTimersByTime(1_000)
+    })
+    expect(screen.getByText('Sunday, May 10, 2026')).toBeInTheDocument()
 
     rerender(
       <JournalDateDisplay viewState={{ type: 'month', year: 2026, month: 4 }} dateParts={null} />

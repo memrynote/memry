@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { AIExtension } from '@blocknote/xl-ai'
 import { usePortalAncestry } from '../portal/portal-context'
+import { rearmEditorUndoManager } from '../register-editor-plugin'
 import type { HighlightInfo } from '../types'
 import { scrollToAnchor } from '../scroll-to-anchor'
 import { openClickedLink } from '../editor-links'
@@ -51,6 +52,7 @@ export function useBlockNoteSetup({
     if (!editor.getExtension('ai')) {
       const aiExtension = AIExtension({ transport: new TauriChatTransport() })
       editor.registerExtension(aiExtension)
+      rearmEditorUndoManager(editor._tiptapEditor)
     }
 
     const readyTimer = window.setTimeout(() => {
@@ -75,6 +77,7 @@ export function useBlockNoteSetup({
       window.clearTimeout(readyTimer)
       document.removeEventListener('keydown', handleKeyDown)
       editor.unregisterExtension('ai')
+      rearmEditorUndoManager(editor._tiptapEditor)
       // The editor can outlive this cleanup: a vault workspace kept mounted
       // while hidden runs it on hide and the setup again on reveal. Drop the
       // flag with the extension, so the reveal's setup flips it back and

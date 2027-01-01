@@ -130,6 +130,10 @@ The S09 editor architecture spike outcome is `undecided`: Candidate A (`BasicTex
 - First sync keeps the vault browsable behind `VaultFillContainer` and `FirstSyncStrip` (no full-screen setup gate), resumes incomplete body drains in bounded foreground rounds, and logs unopened rows (`first sync partial`) to diagnostics without showing a false retry banner.
 - Background work registers on `VaultGraph.backgroundTasks` (`BackgroundTasks`) rather than scheduling a second periodic WorkManager job; `WorkManagerVaultWorkScheduler` owns `vault-background` and `vault-sync-finish`.
 
+## Search index
+
+Search, backlinks, link targets and unlinked mentions read the search index. `VaultSearchIndex` (`VaultGraph.searchIndex`) owns reindexing: it runs after each sync pass and local write, one at a time. A screen that reads the index re-reads when its `completed` changes and never reindexes itself. After content arrives outside a sync pass, such as a body pull, call its `schedule()`.
+
 ## Notes
 
 - `NotesBrowseStore` owns the vault outline, bookmarks, tags, detailed preview cache (`NoteRowDetailCache`), and note/folder mutations. Run mutations on the vault/store `CoroutineScope` (never `rememberCoroutineScope()` in composables), call `requestSync()` on every write, and refresh after Back, `firstSyncLanded`, `bodyLanded`, and `syncPasses`.
@@ -139,11 +143,16 @@ The S09 editor architecture spike outcome is `undecided`: Candidate A (`BasicTex
 
 ## Note page
 
-- `NotePageStore` (`features/notes/page/`) owns note reads, body pulls, binary file reads (`NoteFileView`), attachment bindings, and cover resolution; `NotePageActions` owns note-page mutations (`rename`, `move`, `duplicate`, `delete`, `toggleFavorite`, `toggleFullWidth`, `setIcon`) on the vault/store `CoroutineScope`.
+- `NotePageStore` (`features/notes/page/`) owns note reads, body pulls, binary file reads (`NoteFileView`), attachment bindings, and cover resolution. `NotePageActions` handles move, duplicate, delete, favorite and full width.
+- `NoteMetadataModel` (`editor/metadata/`) serializes title, icon, alias, tag and property writes on the page scope. Both title and property fields use `MetadataDraft` with `DraftCommits`. Route Rename and Change icon through the same model. The body editor supplies `NotePageSlots.titleFocus` and `returnToBody`; without a receiver, Return commits the title and clears focus.
 - Opening a note calls `store.open()` and `store.refreshFromRemote()` on appear and on every `syncPasses`, pulling both windowed-out bodies and body-only peer edits through `VaultFilling.fetchNoteBody`, and reloads on `bodyLanded`, `attachmentLanded`, and `firstSyncLanded`. Cold process-death restores directly onto `NoteRoute` without `NotesRootScreen` composed first.
 - Opening a note is explicit for attachment downloads (`AttachmentDownload.openedPath` maps cellular to `Reachable.WIFI` while keeping offline `Reachable.OFFLINE`). Unbound attachments ask `fetchNoteManifests`, deferred images stay in the waiting state ("Not downloaded yet") instead of failing, and shared-folder covers provisionally rebind across sync passes.
 - `NotePageSlots` (`title`, `metadata`, `belowBody`, `afterBody`, `renderers`, `layout`, `textSlot`, `rowDecorator`, `inlineTransform`, and menu groups) is the single extension surface for Steps 17–33 so later features plug in without rewiring `NotePageScreen`.
 - `DefaultNoteBodyLayout` keys every rendered block row by `"b:<block.id>"` when unique (falling back to `"i:<index>"`) with `contentType = block.kind`, keeping `LazyColumn` scroll offsets and focus pinning stable when blocks are inserted above.
+
+## Portals
+
+- `PortalFence` names the target and `PortalAncestry` guards cycles and the three-window limit. Only the core's `Notes.portalSlice` resolves the original fence. Keep portals read-only, bind tables and attachments to the source note, and strip anchors only from displayed runs. Never rebuild the fence or save a portal's content into its host.
 
 ## Tasks
 

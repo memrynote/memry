@@ -45,20 +45,34 @@ test('renames a tag via overflow menu', async ({ page }) => {
   expect(note?.content).toContain(`#${renamed}`)
 })
 
-test('deletes a tag via overflow menu', async ({ page }) => {
+test('deletes a long tag from a centered RTL confirmation via the overflow menu', async ({
+  page
+}) => {
   await vaultOpen(page)
-  const tag = `deletecandidate${unique()}`
+  const tag = `${'w'.repeat(36)}${unique()}`
   const { id } = await createNote(page, {
     title: `Tag Test ${tag}`,
     content: 'Note body',
     tags: [tag]
   })
   await openTagTab(page, tag)
+  await page.evaluate(() => {
+    document.documentElement.dir = 'rtl'
+  })
 
   await page.locator('button[aria-label="Tag actions"]').click()
   await page.getByRole('menuitem', { name: 'Delete tag' }).click()
   const dialog = page.getByRole('alertdialog')
   await expect(dialog.getByText(`Delete tag #${tag}?`)).toBeVisible()
+  await expect
+    .poll(() =>
+      dialog.evaluate((el: HTMLElement) => {
+        const { left, right } = el.getBoundingClientRect()
+        return Math.abs(left - (window.innerWidth - right))
+      })
+    )
+    .toBeLessThanOrEqual(1)
+  expect(await dialog.evaluate((el: HTMLElement) => el.scrollWidth - el.clientWidth)).toBe(0)
   await dialog.getByRole('button', { name: 'Delete tag' }).click()
 
   // The tag's tab closes on the delete, as on a rename.

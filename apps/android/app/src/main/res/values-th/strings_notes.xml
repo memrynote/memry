@@ -128,7 +128,15 @@
     <string name="notes_block_placeholder_diagram">ไดอะแกรม</string>
     <string name="notes_block_placeholder_whiteboard">ไวต์บอร์ด</string>
     <string name="notes_block_placeholder_view">มุมมอง</string>
-    <string name="notes_block_placeholder_portal">พอร์ทัล</string>
+    <string name="notes_portal_open">เปิดต้นทาง</string>
+    <string name="notes_portal_loading">กำลังเปิดต้นทาง…</string>
+    <string name="notes_portal_missing_note">โน้ตต้นทางถูกลบแล้ว ยังเก็บการอ้างอิงไว้</string>
+    <string name="notes_portal_missing_block">บล็อกถูกลบใน %1$s แล้ว</string>
+    <string name="notes_portal_cycle">พอร์ทัลนี้วนกลับมาที่ตัวเอง</string>
+    <string name="notes_portal_too_deep">พอร์ทัลซ้อนกันได้ลึก %1$s ชั้น อันนี้จะเปิดเป็นลิงก์</string>
+    <string name="notes_portal_invalid">อ่านคำจำกัดความของพอร์ทัลนี้ไม่ได้ จึงเก็บไว้ตามที่เขียน</string>
+    <string name="notes_portal_search">พอร์ทัลการค้นหา: %1$s แสดงบนอุปกรณ์อื่นของคุณ</string>
+    <string name="notes_portal_failed">เปิดพอร์ทัลนี้ไม่สำเร็จ ให้เปิดโน้ตต้นทางแทน</string>
     <string name="notes_cover_wash_sage">สีเสจ</string>
     <string name="notes_cover_wash_sand">สีทราย</string>
     <string name="notes_cover_wash_lilac">สีม่วงไลแลก</string>

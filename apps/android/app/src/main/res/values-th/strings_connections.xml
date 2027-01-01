@@ -1,0 +1,37 @@
+<resources>
+    <string name="connections_backlinks">ลิงก์ย้อนกลับ</string>
+    <string name="connections_no_backlinks">ไม่มีลิงก์ย้อนกลับ</string>
+    <string name="connections_empty">ยังไม่มีลิงก์จากโน้ตหรือวันในบันทึกประจำวันที่นี่</string>
+    <string name="connections_journal_hint">เปิดวันนี้ในบันทึกประจำวัน</string>
+    <string name="connections_order">เรียงลำดับลิงก์ย้อนกลับ</string>
+    <string name="connections_recent">ล่าสุด</string>
+    <string name="connections_oldest">เก่าที่สุด</string>
+    <string name="connections_linked_from">ลิงก์จาก</string>
+    <string name="connections_review_action">ตรวจทาน</string>
+    <string name="connections_hide">ซ่อน</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">ลิงก์</string>
+    <string name="connections_link_label">ลิงก์ “%1$s”</string>
+    <string name="connections_changed">การกล่าวถึงนั้นเปลี่ยนไปแล้ว ตอนนี้รายการเป็นปัจจุบันแล้ว</string>
+    <string name="connections_tasks">งานที่เชื่อมโยง</string>
+    <string name="connections_written">เขียนในโน้ตนี้</string>
+    <string name="connections_mentions">กล่าวถึงโน้ตนี้</string>
+    <string name="connections_written_due">เขียนในโน้ตนี้ · ครบกำหนด %1$s</string>
+    <string name="connections_mentions_due">กล่าวถึงโน้ตนี้ · ครบกำหนด %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">เปิดในหน้างาน</string>
+    <string name="connections_review">การทบทวน</string>
+    <string name="connections_addition">คำแนะนำให้แทรก</string>
+    <string name="connections_deletion">คำแนะนำให้ลบ</string>
+    <string name="connections_substitution">คำแนะนำให้แทนที่</string>
+    <string name="connections_comment">แสดงความคิดเห็น</string>
+    <string name="connections_readwise_start">Readwise · ซิงค์อัตโนมัติ</string>
+    <string name="connections_readwise_end">จบส่วน Readwise</string>
+    <string name="connections_day_start">Readwise · ไฮไลต์ของวันนี้</string>
+    <string name="connections_day_end">จบ Readwise</string>
+    <string name="connections_new_template">สร้างใหม่จากเทมเพลต</string>
+    <string name="connections_new_title">ชื่อของโน้ตใหม่</string>
+    <plurals name="connections_unlinked">
+        <item quantity="other">การกล่าวถึงที่ไม่ได้ลิงก์ %1$d รายการ</item>
+    </plurals>
+</resources>

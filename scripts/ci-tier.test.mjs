@@ -1054,16 +1054,20 @@ const warmed = [
 
 function assertWarmFull(out) {
   const entries = rustLegEntries(out, true)
-  assert.deepEqual(entries.map(legName), [
-    ...scheduledRust,
-    ...warmed.filter((name) => !name.startsWith('macos-15 '))
-  ])
-  const mac = entries.filter((leg) => leg.os === 'macos-15')
-  assert.deepEqual(mac.filter((leg) => leg.writer).map(legName), [
-    'macos-15 seams',
-    'macos-15 tests 1/4'
-  ])
-  assert.deepEqual(mac.filter((leg) => leg.models).map(legName), ['macos-15 seams'])
+  assert.deepEqual(entries.map(legName), scheduledRust)
+  assert.deepEqual(
+    entries
+      .filter((leg) => leg.writer)
+      .map(legName)
+      .toSorted(),
+    warmed.toSorted()
+  )
+  assert.deepEqual(entries.filter((leg) => leg.harness).map(legName), ['ubuntu-22.04 harness'])
+  assert.deepEqual(entries.filter((leg) => leg.models).map(legName), modelLegs(out))
+  assert.deepEqual(
+    entries.find((leg) => leg.group === 'app').fill,
+    rustLegEntries(scheduled(true), true).find((leg) => leg.group === 'app').fill
+  )
 }
 
 describe('ci matrices', () => {
@@ -1800,9 +1804,29 @@ jq -r "$4" <<<"$body"
 `,
     { mode: 0o755 }
   )
+  // Expire the real timeout against the sleeping gh stub, without spending the production
+  // 30 + 20 + 15 seconds. Require a bounded deadline and an actual timeout, not just an API error.
+  const blocked = responses.find(([, response]) => response.sleep)?.[0]
+  if (blocked) {
+    writeFileSync(
+      join(dir, 'timeout'),
+      `#!/usr/bin/env bash
+real=$(PATH="\${PATH#*:}" command -v timeout)
+if [[ "$4" != *"$BLOCKED"* ]]; then exec "$real" "$@"; fi
+limit=$1
+shift
+"$real" 1 "$@"
+status=$?
+if [ "$status" = 124 ]; then echo "$limit" > '${dir}/expired'; fi
+exit "$status"
+`,
+      { mode: 0o755 }
+    )
+  }
   const result = spawnSync('bash', [postMergeScript], {
     env: {
       PATH: `${dir}:${process.env.PATH}`,
+      BLOCKED: blocked ?? '',
       EVENT: 'push',
       REF: 'refs/heads/main',
       REPO: 'memrynote/memry',
@@ -1826,6 +1850,10 @@ jq -r "$4" <<<"$body"
       .split('\n')
       .map((line) => line.split('='))
   )
+  if (blocked) {
+    const seconds = Number(readFileSync(join(dir, 'expired'), 'utf8'))
+    assert.ok(seconds > 0 && seconds <= 30, `unbounded gh deadline for ${blocked}: ${seconds}`)
+  }
   const calls = join(dir, 'calls')
   return {
     ...out,
@@ -2057,7 +2085,6 @@ esac
   })
 
   it('counts a hung cache lookup as a missing entry', () => {
-    // The stub sleeps past post-merge.sh's 30 s limit; the plan job's 5-minute timeout must not fire.
     const out = lookUp(warmKeys, [earlier, entries(archive, 1), [`key=${checks}`, { sleep: 600 }]])
     assert.equal(out.cache_missing, 'true')
   })
@@ -2509,7 +2536,7 @@ describe('ci rust-cache saves', () => {
 // exact hit saves nothing). The app leg is the tests entry's writer and also builds the core and
 // desktop groups (`fill`), so its entry serves all seven Linux test legs.
 describe('ci tier cache-warm legs', () => {
-  it('runs the warm legs on a scheduled SHA that already passed, and beside the full matrix otherwise', () => {
+  it('runs the warm legs on a covered SHA and reuses full-matrix legs otherwise', () => {
     const covered = scheduled(true)
     assert.equal(covered.post_merge, 'covered')
     assert.deepEqual(rustLegs(covered, true), warmed)

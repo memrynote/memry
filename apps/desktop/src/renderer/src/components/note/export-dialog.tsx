@@ -184,7 +184,7 @@ function ExportForm({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-6 py-4">
+        <div className="space-y-6">
           {/* Format Selection */}
           <div className="space-y-3">
             <Label className="text-sm font-medium">{t('exportDialog.format')}</Label>

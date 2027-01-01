@@ -1,0 +1,40 @@
+<resources>
+    <string name="connections_backlinks">Зворотні посилання</string>
+    <string name="connections_no_backlinks">Немає зворотних посилань</string>
+    <string name="connections_empty">Тут ще немає посилань на нотатки чи дні щоденника.</string>
+    <string name="connections_journal_hint">Відкриває день у Щоденнику</string>
+    <string name="connections_order">Упорядкувати зворотні посилання</string>
+    <string name="connections_recent">Спочатку нові</string>
+    <string name="connections_oldest">Найстаріші</string>
+    <string name="connections_linked_from">Посилання з</string>
+    <string name="connections_review_action">Переглянути</string>
+    <string name="connections_hide">Приховати</string>
+    <string name="connections_quote">“%1$s”</string>
+    <string name="connections_link">Посилання</string>
+    <string name="connections_link_label">Зв’язати «%1$s»</string>
+    <string name="connections_changed">Ця згадка змінилася. Тепер список актуальний.</string>
+    <string name="connections_tasks">Пов’язані завдання</string>
+    <string name="connections_written">Записано в цій нотатці</string>
+    <string name="connections_mentions">Згадує цю нотатку</string>
+    <string name="connections_written_due">Записано в цій нотатці · термін %1$s</string>
+    <string name="connections_mentions_due">Згадує цю нотатку · термін %1$s</string>
+    <string name="connections_task_label">%1$s, %2$s, %3$s</string>
+    <string name="connections_open_task">Відкрити на сторінці завдань</string>
+    <string name="connections_review">Огляд</string>
+    <string name="connections_addition">Запропонована вставка</string>
+    <string name="connections_deletion">Запропоноване видалення</string>
+    <string name="connections_substitution">Запропонована заміна</string>
+    <string name="connections_comment">Коментар</string>
+    <string name="connections_readwise_start">Readwise · синхронізується автоматично</string>
+    <string name="connections_readwise_end">Кінець розділу Readwise</string>
+    <string name="connections_day_start">Readwise · виділення за сьогодні</string>
+    <string name="connections_day_end">Кінець Readwise</string>
+    <string name="connections_new_template">Нова із шаблону</string>
+    <string name="connections_new_title">Назва нової нотатки</string>
+    <plurals name="connections_unlinked">
+        <item quantity="few">%1$d незв’язані згадки</item>
+        <item quantity="many">%1$d незв’язаних згадок</item>
+        <item quantity="one">%1$d незв’язана згадка</item>
+        <item quantity="other">%1$d незв’язаної згадки</item>
+    </plurals>
+</resources>

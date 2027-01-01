@@ -69,6 +69,7 @@ fun NotePageScreen(
     onOpenTag: ((String) -> Unit)? = null,
     onOpenJournalDay: ((String) -> Unit)? = null
 ) {
+    val editor = slots.editor?.invoke(store)?.takeIf { it.canEdit }
     val context = LocalContext.current
     val density = LocalDensity.current
     val reduceMotion = rememberReduceMotion()
@@ -276,7 +277,7 @@ fun NotePageScreen(
             snackbarHostState = snackbarHostState,
             onFind = { finding = true },
             onStartRename = {
-                renameDraft = store.title
+                renameDraft = editor?.title?.text ?: store.title
                 renaming = true
             },
             onStartMove = { moving = true },
@@ -345,6 +346,7 @@ fun NotePageScreen(
         }
     }
 
+    for (overlay in slots.pageOverlays) overlay(store)
     NotePageDialogs(
         renaming = renaming,
         renameDraft = renameDraft,
@@ -353,7 +355,9 @@ fun NotePageScreen(
         onConfirmRename = {
             val nextTitle = renameDraft
             renaming = false
-            if (nextTitle != store.title) {
+            if (editor != null) {
+                editor.rename(nextTitle)
+            } else if (nextTitle != store.title) {
                 actions.launch { if (rename(nextTitle)) store.reload(refreshVault = true) }
             }
         },
@@ -377,7 +381,11 @@ fun NotePageScreen(
         currentIconColor = metadata?.iconColor,
         onSelectIcon = { icon, color ->
             choosingIcon = false
-            actions.launch { if (setIcon(icon, color)) store.reload(refreshVault = true) }
+            if (editor != null) {
+                editor.setIcon(icon, color)
+            } else {
+                actions.launch { if (setIcon(icon, color)) store.reload(refreshVault = true) }
+            }
         },
         onDismissIcon = { choosingIcon = false },
         actionFailure = (actionStatus as? NoteActionStatus.Failed)?.error,

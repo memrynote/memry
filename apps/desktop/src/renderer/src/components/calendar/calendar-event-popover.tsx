@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { useT } from '@memry/i18n/renderer'
 import { calendarColorHex } from '@memry/contracts/calendar-colors'
@@ -41,6 +42,26 @@ interface CalendarEventPopoverProps {
 
 const EVENT_POPOVER_WIDTH = 320
 
+// Compare what would be saved, not the history of edits (e.g. tagsChanged).
+function draftKey({
+  tags,
+  tagsChanged: _changed,
+  reminders,
+  recurrenceRule,
+  ...fields
+}: CalendarEventDraft): string {
+  return JSON.stringify({
+    ...fields,
+    title: fields.title.trim(),
+    description: fields.description.trim(),
+    recurrenceRule: recurrenceRule ?? null,
+    tags: tags?.toSorted() ?? [],
+    useDefault: reminders?.useDefault ?? false,
+    overrides:
+      reminders?.overrides.map(({ method, minutes }) => `${method}:${minutes}`).toSorted() ?? []
+  })
+}
+
 /**
  * A save of a repeating event's occurrence asks for its scope in an alert dialog, and custom
  * repeat opens a dialog; interacting with either is not a click away from the editor, which
@@ -67,6 +88,16 @@ export function CalendarEventPopover({
 }: CalendarEventPopoverProps): React.JSX.Element {
   const { t } = useT('calendar')
 
+  const [initialDraft] = useState(() => draftKey(draft))
+  const [confirming, setConfirming] = useState(false)
+  const dirty = draftKey(draft) !== initialDraft
+
+  function requestDismiss(): void {
+    if (isSaving) return
+    if (dirty) setConfirming(true)
+    else onDismiss()
+  }
+
   const position = useAnchoredPopoverPosition(anchorRect, {
     width: EVENT_POPOVER_WIDTH,
     estimatedHeight: 420
@@ -78,11 +109,13 @@ export function CalendarEventPopover({
     <DialogPrimitive.Root
       open
       onOpenChange={(open) => {
-        if (!open) onDismiss()
+        if (!open) requestDismiss()
       }}
       modal={false}
     >
       <DialogPrimitive.Portal>
+        {/* Keep a click away from also opening another event over the pending draft. */}
+        <div aria-hidden hidden={!dirty && !isSaving} className="fixed inset-0 z-50" />
         <DialogPrimitive.Content
           data-testid="event-edit-popover"
           aria-label={title}
@@ -119,13 +152,19 @@ export function CalendarEventPopover({
             dotStyle={{ backgroundColor: dotColor }}
             label={mode === 'create' ? t('time.new-event') : t('event-card.kind')}
             actions={
-              <DialogPrimitive.Close
-                className={CARD_ICON_BUTTON_CLASS}
-                aria-label={t('event-card.close')}
-                title={t('event-card.close')}
-              >
-                <X className="size-3.5" />
-              </DialogPrimitive.Close>
+              <>
+                <output className="truncate text-xs text-foreground">
+                  {dirty && !isSaving && t('form.unsaved-changes')}
+                </output>
+                <DialogPrimitive.Close
+                  disabled={isSaving}
+                  className={CARD_ICON_BUTTON_CLASS}
+                  aria-label={t('event-card.close')}
+                  title={t('event-card.close')}
+                >
+                  <X className="size-3.5" />
+                </DialogPrimitive.Close>
+              </>
             }
           />
 
@@ -136,7 +175,15 @@ export function CalendarEventPopover({
             isSaving={isSaving}
             onDraftChange={onDraftChange}
             onSave={onSave}
-            onDismiss={onDismiss}
+            onDismiss={requestDismiss}
+            dismissConfirmation={
+              confirming
+                ? {
+                    onKeepEditing: () => setConfirming(false),
+                    onDiscard: onDismiss
+                  }
+                : undefined
+            }
             readOnlyMetadata={readOnlyMetadata}
           />
 

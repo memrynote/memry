@@ -121,6 +121,8 @@ class ErrorMappingTest {
             VariantExpectation(StorageException.Failed("w"), "storage.failed", r),
             VariantExpectation(StorageException.NotFound("w"), "storage.notFound", b),
             VariantExpectation(StorageException.Invalid("w"), "storage.invalid", b),
+            VariantExpectation(PropertyWriteException.Retyped("name", "text", "number"), "property.unrepresentable", r),
+            VariantExpectation(PropertyWriteException.Storage(StorageException.NotFound("n")), "storage.notFound", b),
             VariantExpectation(TransportException.Offline(), "transport.offline", l),
             VariantExpectation(TransportException.Timeout(5000UL), "transport.timeout", r),
             VariantExpectation(TransportException.Tls("w"), "transport.tls", b),
@@ -253,11 +255,11 @@ class ErrorMappingTest {
     @Test
     fun funnelLogsFaultAndReturnsUnrecognisedForUnknownAndUnmappedErrors() {
         val plain = mapping.userFacing(IllegalStateException("secret-state"))
-        val propWrite = mapping.userFacing(PropertyWriteException.Retyped("name", "text", "number"))
+        val invalid = mapping.userFacing(IllegalArgumentException("secret-input"))
         val manifest = mapping.userFacing(ManifestException.BadSignature("dev-1"))
         val semantic = mapping.userFacing(SemanticException.Unavailable())
 
-        for (mapped in listOf(plain, propWrite, manifest, semantic)) {
+        for (mapped in listOf(plain, invalid, manifest, semantic)) {
             assertEquals(ErrorCode("shell.unrecognised"), mapped.code)
             assertEquals(UserFacingError.Recourse.RETRY, mapped.recourse)
             assertTrue(mapped.isUserVisible)

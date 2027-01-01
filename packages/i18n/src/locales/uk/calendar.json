@@ -116,6 +116,10 @@
     "more-events": "{count, plural, one {ще # подія} few {ще # події} many {ще # подій} other {ще # події}}"
   },
   "form": {
+    "unsaved-changes": "Незбережені зміни",
+    "save-before-closing": "Зберегти зміни цієї події перед закриттям?",
+    "keep-editing": "Продовжити редагування",
+    "discard": "Відхилити",
     "create-calendar-event": "Створити подію календаря",
     "edit-calendar-event": "Редагувати подію календаря",
     "quick-create-description": "Введіть назву й збережіть, щоб створити подію у вибраному проміжку часу.",

@@ -116,6 +116,10 @@
     "more-events": "{count, plural, other {# sự kiện khác}}"
   },
   "form": {
+    "unsaved-changes": "Thay đổi chưa lưu",
+    "save-before-closing": "Lưu thay đổi cho sự kiện này trước khi đóng?",
+    "keep-editing": "Tiếp tục chỉnh sửa",
+    "discard": "Bỏ thay đổi",
     "create-calendar-event": "Tạo sự kiện lịch",
     "edit-calendar-event": "Chỉnh sửa sự kiện lịch",
     "quick-create-description": "Nhập tiêu đề và lưu để tạo sự kiện trong khoảng thời gian được chọn.",

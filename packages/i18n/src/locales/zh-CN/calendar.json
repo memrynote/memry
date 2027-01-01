@@ -116,6 +116,10 @@
     "more-events": "{count, plural, other {还有 # 个日程}}"
   },
   "form": {
+    "unsaved-changes": "有未保存的更改",
+    "save-before-closing": "关闭前要保存对此日程的更改吗？",
+    "keep-editing": "继续编辑",
+    "discard": "放弃更改",
     "create-calendar-event": "创建日程",
     "edit-calendar-event": "编辑日程",
     "quick-create-description": "输入标题并保存，即可在所选时间段创建日程。",

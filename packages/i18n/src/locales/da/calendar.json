@@ -116,6 +116,10 @@
     "more-events": "{count, plural, one {# begivenhed mere} other {# begivenheder mere}}"
   },
   "form": {
+    "unsaved-changes": "Ikke-gemte ændringer",
+    "save-before-closing": "Vil du gemme ændringerne til denne begivenhed, før du lukker?",
+    "keep-editing": "Fortsæt redigering",
+    "discard": "Kassér",
     "create-calendar-event": "Opret kalenderbegivenhed",
     "edit-calendar-event": "Redigér kalenderbegivenhed",
     "quick-create-description": "Indtast en titel og gem for at oprette en begivenhed i det valgte tidsinterval.",

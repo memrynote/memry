@@ -94,7 +94,7 @@ fun NotePageDialogs(
 }
 
 @Composable
-private fun ActionFailureDialog(error: UserFacingError, onDismiss: () -> Unit) {
+internal fun ActionFailureDialog(error: UserFacingError, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Tokens.Canvas.background.color,

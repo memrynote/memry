@@ -65,7 +65,7 @@ export const BulkDeleteDialog = ({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-w-0 py-4">
+        <div className="min-w-0">
           <ul className="min-w-0 space-y-1 text-sm">
             {visibleTasks.map((task) => (
               // `min-w-0` on both the row and the title: a flex item refuses to
@@ -95,7 +95,7 @@ export const BulkDeleteDialog = ({
           </p>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             {tPhaseF('phaseF.componentsTasksBulkActionsBulkDeleteDialog.cancel')}
           </Button>

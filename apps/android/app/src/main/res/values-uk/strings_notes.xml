@@ -140,7 +140,15 @@
     <string name="notes_block_placeholder_diagram">Діаграма</string>
     <string name="notes_block_placeholder_whiteboard">Дошка для малювання</string>
     <string name="notes_block_placeholder_view">Подання</string>
-    <string name="notes_block_placeholder_portal">Портал</string>
+    <string name="notes_portal_open">Відкрити джерело</string>
+    <string name="notes_portal_loading">Відкриття джерела…</string>
+    <string name="notes_portal_missing_note">Вихідну нотатку видалено. Посилання збережено.</string>
+    <string name="notes_portal_missing_block">Блок видалено в %1$s.</string>
+    <string name="notes_portal_cycle">Цей портал веде назад до самого себе.</string>
+    <string name="notes_portal_too_deep">Портали вкладаються максимум на %1$s рівнів. Цей відкриється як посилання.</string>
+    <string name="notes_portal_invalid">Не вдалося прочитати визначення цього порталу. Його збережено як є.</string>
+    <string name="notes_portal_search">Пошуковий портал: %1$s. Показується на інших ваших пристроях.</string>
+    <string name="notes_portal_failed">Не вдалося відкрити цей портал. Натомість відкрийте вихідну нотатку.</string>
     <string name="notes_cover_wash_sage">Шавлієвий</string>
     <string name="notes_cover_wash_sand">Пісочний</string>
     <string name="notes_cover_wash_lilac">Бузок</string>

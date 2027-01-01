@@ -100,50 +100,48 @@ export const CompleteParentDialog = ({
           </AlertDialogDescription>
         </AlertDialogHeader>
 
-        <div className="py-4">
-          <RadioGroup
-            value={option}
-            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- radio values come from the closed CompleteOption list rendered below
-            onValueChange={(value) => setOption(value as CompleteOption)}
-            className="space-y-3"
-          >
-            <div className="flex items-start space-x-3 rounded-sm border p-4 cursor-pointer hover:bg-accent/50 transition-colors">
-              <RadioGroupItem value="complete-all" id="complete-all" className="mt-0.5" />
-              <Label htmlFor="complete-all" className="cursor-pointer flex-1">
-                <div className="font-medium">
-                  {tPhaseF(
-                    'phaseF.componentsTasksDialogsCompleteParentDialog.completeAllParentSubtasks'
-                  )}
-                </div>
-                <div className="text-sm text-muted-foreground mt-1">
-                  {tPhaseF(
-                    'phaseF.componentsTasksDialogsCompleteParentDialog.markTheParentAndAllSubtasksAsComplete'
-                  )}
-                </div>
-              </Label>
-            </div>
+        <RadioGroup
+          value={option}
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- radio values come from the closed CompleteOption list rendered below
+          onValueChange={(value) => setOption(value as CompleteOption)}
+          className="gap-3"
+        >
+          <div className="flex items-start space-x-3 rounded-sm border p-4 cursor-pointer hover:bg-accent/50 transition-colors">
+            <RadioGroupItem value="complete-all" id="complete-all" className="mt-0.5" />
+            <Label htmlFor="complete-all" className="cursor-pointer flex-1">
+              <div className="font-medium">
+                {tPhaseF(
+                  'phaseF.componentsTasksDialogsCompleteParentDialog.completeAllParentSubtasks'
+                )}
+              </div>
+              <div className="text-sm text-muted-foreground mt-1">
+                {tPhaseF(
+                  'phaseF.componentsTasksDialogsCompleteParentDialog.markTheParentAndAllSubtasksAsComplete'
+                )}
+              </div>
+            </Label>
+          </div>
 
-            <div className="flex items-start space-x-3 rounded-sm border p-4 cursor-pointer hover:bg-accent/50 transition-colors">
-              <RadioGroupItem
-                value="complete-parent-only"
-                id="complete-parent-only"
-                className="mt-0.5"
-              />
-              <Label htmlFor="complete-parent-only" className="cursor-pointer flex-1">
-                <div className="font-medium">
-                  {tPhaseF(
-                    'phaseF.componentsTasksDialogsCompleteParentDialog.completeParentOnlyKeepSubtasksIncomplete'
-                  )}
-                </div>
-                <div className="text-sm text-muted-foreground mt-1">
-                  {tPhaseF(
-                    'phaseF.componentsTasksDialogsCompleteParentDialog.onlyMarkTheParentTaskAsComplete'
-                  )}
-                </div>
-              </Label>
-            </div>
-          </RadioGroup>
-        </div>
+          <div className="flex items-start space-x-3 rounded-sm border p-4 cursor-pointer hover:bg-accent/50 transition-colors">
+            <RadioGroupItem
+              value="complete-parent-only"
+              id="complete-parent-only"
+              className="mt-0.5"
+            />
+            <Label htmlFor="complete-parent-only" className="cursor-pointer flex-1">
+              <div className="font-medium">
+                {tPhaseF(
+                  'phaseF.componentsTasksDialogsCompleteParentDialog.completeParentOnlyKeepSubtasksIncomplete'
+                )}
+              </div>
+              <div className="text-sm text-muted-foreground mt-1">
+                {tPhaseF(
+                  'phaseF.componentsTasksDialogsCompleteParentDialog.onlyMarkTheParentTaskAsComplete'
+                )}
+              </div>
+            </Label>
+          </div>
+        </RadioGroup>
 
         <AlertDialogFooter>
           <AlertDialogCancel onClick={handleCancel}>

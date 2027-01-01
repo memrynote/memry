@@ -3,8 +3,8 @@
 # --arg budget. scripts/ci-tier.test.mjs runs it for each event.
 # The optional --arg warm (daily cache-warm run, warm dispatch, or main push after a cache-key
 # change or eviction) adds the legs that save a cargo entry PRs restore (#7682), marked `writer`:
-# - ubuntu-22.04 `seams` (the Linux checks entry), marked `harness` too so the entry also holds the
-#   `harness` leg's build;
+# - ubuntu-22.04 `seams` (the Linux checks entry), also building the sync harness. On a full
+#   run the independent harness leg runs its tests; a warm-only writer runs them itself;
 # - ubuntu-22.04 `budget` (the budget entry: its release build shares nothing with the checks entry's
 #   debug one, #7745);
 # - the ubuntu-22.04 `app` test leg, which also builds the core and desktop groups so its entry
@@ -116,7 +116,8 @@ else
 end
 ) | if $ARGS.named.warm != "true" then .
 elif $post_merge == "true" then
-  # Reuse the full run's seams (including models) and first partition instead of running them twice.
-  map(if .os == "macos-15" and (.seams or .partition == "1/4") then . + {writer: true} else . end)
-  + (warm_legs | map(select(.os != "macos-15")))
+  # A full run already owns all seven writers. Keep its models and separate harness job.
+  (warm_legs | map(del(.harness))) as $writers
+  | map(. as $leg | . + (first($writers[] | select(.os == $leg.os and .part == $leg.part
+      and .group == $leg.group and .partition == $leg.partition)) // {}))
 else . + warm_legs end

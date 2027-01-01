@@ -143,7 +143,7 @@ function SaveNoteAsTemplateDialogActive({
             </p>
           </div>
         )}
-        <DialogFooter className="flex-col gap-2 sm:flex-col sm:items-stretch">
+        <DialogFooter className="flex-col">
           <Button onClick={() => void submit()} disabled={source === null || !trimmedName}>
             {t('saveNoteAsTemplate.save')}
           </Button>

@@ -128,7 +128,15 @@
     <string name="notes_block_placeholder_diagram">다이어그램</string>
     <string name="notes_block_placeholder_whiteboard">화이트보드</string>
     <string name="notes_block_placeholder_view">보기</string>
-    <string name="notes_block_placeholder_portal">포털</string>
+    <string name="notes_portal_open">원본 열기</string>
+    <string name="notes_portal_loading">원본 여는 중…</string>
+    <string name="notes_portal_missing_note">원본 노트가 삭제되었습니다. 참조는 유지됩니다.</string>
+    <string name="notes_portal_missing_block">%1$s에서 블록이 삭제되었습니다.</string>
+    <string name="notes_portal_cycle">이 포털이 자기 자신으로 되돌아옵니다.</string>
+    <string name="notes_portal_too_deep">포털은 %1$s단계까지 중첩됩니다. 이 포털은 링크로 열립니다.</string>
+    <string name="notes_portal_invalid">이 포털의 정의를 읽을 수 없습니다. 작성된 그대로 유지됩니다.</string>
+    <string name="notes_portal_search">검색 포털: %1$s. 다른 기기에서 표시됩니다.</string>
+    <string name="notes_portal_failed">이 포털을 열 수 없습니다. 대신 원본 노트를 여세요.</string>
     <string name="notes_cover_wash_sage">세이지</string>
     <string name="notes_cover_wash_sand">모래</string>
     <string name="notes_cover_wash_lilac">라일락</string>

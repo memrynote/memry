@@ -116,6 +116,10 @@
     "more-events": "{count, plural, other {他 # 件の予定}}"
   },
   "form": {
+    "unsaved-changes": "未保存の変更",
+    "save-before-closing": "閉じる前にこの予定の変更を保存しますか？",
+    "keep-editing": "編集を続ける",
+    "discard": "破棄",
     "create-calendar-event": "予定を作成",
     "edit-calendar-event": "予定を編集",
     "quick-create-description": "タイトルを入力して保存すると、選択した時間帯に予定が作成されます。",

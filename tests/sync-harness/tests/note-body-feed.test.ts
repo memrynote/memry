@@ -137,6 +137,6 @@ describe('Sync Harness — note bodies in the change feed (#2295)', () => {
       .first<{ n: number }>()
     expect(rows?.n).toBe(1)
     const bodies = await changes(identity, 'note_body')
-    expect(bodies.noteBodies?.map((body) => body.sequenceNum)).toEqual([1])
+    expect(bodies.noteBodies).toMatchObject([{ sequenceNum: 1 }])
   })
 })
