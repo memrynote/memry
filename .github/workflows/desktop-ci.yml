@@ -454,7 +454,7 @@ jobs:
         timeout-minutes: 12
         with:
           packages: >-
-            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf xvfb gnome-keyring dbus-x11 python3-gi
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf xvfb gnome-keyring libsecret-tools dbus-x11 python3-gi
 
       - name: Install mold (Linux x64)
         if: runner.os == 'Linux' && runner.arch == 'X64'
@@ -788,9 +788,9 @@ jobs:
           # -noreset: by default Xvfb resets when its last client disconnects and closes every
           # client still in connection setup. An app connecting then panics in GTK init with exit
           # 101; each wdio run hit this when `onPrepare` killed its probe app (#3947).
-          dbus-run-session -- bash -c "
+          xvfb-run -a -s '-screen 0 1920x1080x24 -noreset' dbus-run-session -- bash -ec "
             echo '' | gnome-keyring-daemon --unlock --components=secrets >/dev/null
-            xvfb-run -a -s '-screen 0 1920x1080x24 -noreset' bash -c '$specs'
+            $specs
           "
 
       - &purge-keychain
@@ -1153,9 +1153,9 @@ jobs:
             fi
             specs="$specs --spec $spec"
           done
-          dbus-run-session -- bash -c "
+          xvfb-run -a -s '-screen 0 1920x1080x24 -noreset' dbus-run-session -- bash -ec "
             echo '' | gnome-keyring-daemon --unlock --components=secrets >/dev/null
-            xvfb-run -a -s '-screen 0 1920x1080x24 -noreset' pnpm --filter @memry/desktop test:e2e $specs
+            pnpm --filter @memry/desktop test:e2e $specs
           "
 
       # A model case that skipped would pass the step above: each must have run and passed.
