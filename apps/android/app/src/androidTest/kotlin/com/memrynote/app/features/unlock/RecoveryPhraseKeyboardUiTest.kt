@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.memrynote.app.design.MemryTheme
 import org.junit.Assert.assertEquals
@@ -56,6 +57,8 @@ class RecoveryPhraseKeyboardUiTest {
             }
         }
 
+        Espresso.closeSoftKeyboard()
+        compose.waitForIdle()
         compose.onNodeWithTag("unlock.phrase.counter")
             .performScrollTo()
             .assertIsDisplayed()
