@@ -677,7 +677,7 @@ jobs:
           # Counts before a guarded launch; it must add a halt and a splash, never a main window.
           counts() {
             shown="$(logs | grep -c 'main window shown' || true)"
-            halted="$(logs | grep -c 'boot halted' || true)"
+            halted="$(logs | grep -cF 'boot stopped stage=Guards name=updater relaunch guard' || true)"
             splashes="$(logs | grep -c 'installing splash shown' || true)"
           }
           # The guarded launch exits 2 s after its splash is on screen, and at most 8 s after its
@@ -687,7 +687,7 @@ jobs:
           guarded_exit() {
             while pgrep -x MemryNote >/dev/null && [ $(($(date +%s) - $1)) -lt 12 ]; do sleep 0.1; done
             if pgrep -x MemryNote >/dev/null; then ps -o pid,command -p "$(pgrep -d, -x MemryNote)"; echo "::error::the guarded launch is still running"; exit 1; fi
-            [ "$(logs | grep -c 'boot halted')" -gt "$halted" ] || { echo "::error::the guarded launch did not halt its boot"; exit 1; }
+            [ "$(logs | grep -cF 'boot stopped stage=Guards name=updater relaunch guard')" -gt "$halted" ] || { echo "::error::the guarded launch did not halt its boot"; exit 1; }
             [ "$(logs | grep -c 'main window shown')" -eq "$shown" ] || { echo "::error::the guarded launch showed the main window"; exit 1; }
             [ "$(logs | grep -c 'installing splash shown')" -gt "$splashes" ] || { echo "::error::the guarded launch showed no splash"; exit 1; }
           }
@@ -871,7 +871,7 @@ jobs:
 
           echo "::group::Relaunch mid-install: the open-again splash, then exit"
           shown="$(count 'main window shown')"
-          halted="$(count 'boot halted')"
+          halted="$(count 'boot stopped stage=Guards name=updater relaunch guard')"
           splashes="$(count 'installing splash shown')"
           guarded="$(count 'pending update install in flight on launch')"
           old_boots="$(count "velopack: current=$TAURI_BASE")"
@@ -887,14 +887,14 @@ jobs:
             sleep 12
           fi
           [ "$(count 'pending update install in flight on launch')" -gt "$guarded" ] || { echo "::error::the relaunch was not guarded, so this run missed the timing it proves; rerun the job"; exit 1; }
-          [ "$(count 'boot halted')" -gt "$halted" ] || { echo "::error::the guarded launch did not halt its boot"; exit 1; }
+          [ "$(count 'boot stopped stage=Guards name=updater relaunch guard')" -gt "$halted" ] || { echo "::error::the guarded launch did not halt its boot"; exit 1; }
           [ "$(count 'installing splash shown')" -gt "$splashes" ] || { echo "::error::the guarded launch showed no splash"; exit 1; }
           if [ "$TIMING" = held ]; then
             [ "$(count 'main window shown')" -eq "$shown" ] || { echo "::error::the guarded launch showed the main window"; exit 1; }
             wait_log "pending update install in flight on launch (updater running, started as $TAURI_BASE); showing the open-again splash" 10
             installed | grep -F "$TAURI_BASE"
           fi
-          logs | grep -E 'UpdaterGuard|boot halted' | tail -10
+          logs | grep -E 'UpdaterGuard|boot stopped stage=Guards name=updater relaunch guard' | tail -10
           echo "::endgroup::"
 
           echo "::group::The updater swaps the bundle and the new build runs, with no second click"
