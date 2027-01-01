@@ -7,9 +7,10 @@ use std::time::Duration;
 
 use memry_desktop::fold::queue::{FoldLastRun, LastRunStatus};
 use memry_desktop::fold::{FoldLimits, FoldStatus, PauseReason};
+use memry_desktop::session::OpenSource;
 use serde_json::json;
 
-use crate::note_fold_service::{Reply, sectioned, world, world_with};
+use crate::note_fold_service::{Reply, WAIT, sectioned, world, world_with};
 
 const IDLE: Duration = Duration::from_secs(30);
 
@@ -132,6 +133,76 @@ fn closing_before_the_settings_worker_runs_preserves_the_observed_pause() {
             w.e.open();
             assert_eq!(w.get(&id).await.status, FoldStatus::Paused);
         });
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_late_close_preserves_the_old_pause_and_leaves_the_new_vault_usable() {
+    let mut results = Vec::new();
+    for switch in [true, false] {
+        let mut w = world(&[("a.md", &sectioned(4, "late-close"))], IDLE);
+        let id = w.id_of("a.md");
+        w.summarize(true);
+        w.hold_runs();
+        w.fake.reply([Reply::Err("quota exhausted".into())]);
+        assert_eq!(w.get(&id).await.status, FoldStatus::Writing);
+        w.next_start().await;
+
+        // Keep A's settings write in flight past the session's close-hook deadline.
+        let db = w.e.core().db_handle();
+        let old = Arc::downgrade(&w.e.core.take().unwrap());
+        let (held, ready) = tokio::sync::oneshot::channel();
+        let (release, gate) = std::sync::mpsc::channel();
+        let writer = std::thread::spawn({
+            let db = db.clone();
+            move || {
+                db.call_blocking(|_| {
+                    held.send(()).unwrap();
+                    gate.recv().unwrap();
+                    Ok(())
+                })
+            }
+        });
+        ready.await.unwrap();
+        w.release(1);
+        tokio::time::timeout(WAIT, async {
+            while db.writers_waiting() == 0 {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("pause write queued");
+        assert_eq!(w.fold.last_run().status, LastRunStatus::Paused);
+        drop(db);
+
+        let b = w.e._dir.path().join("b");
+        std::fs::create_dir(&b).unwrap();
+        if switch {
+            w.e.session.switch(&b).unwrap();
+        } else {
+            w.e.close();
+            w.e.session.open(&b, OpenSource::Select).unwrap();
+        }
+        release.send(()).unwrap();
+        writer.join().unwrap().unwrap();
+        tokio::time::timeout(WAIT, async {
+            while old.strong_count() != 0 {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("A's close hook released its vault");
+        assert_eq!(w.fold.last_run().status, LastRunStatus::Idle);
+        results.push(w.fold.get("missing").await.map(|layers| layers.status));
+        w.e.close();
+        w.e.open();
+        assert_eq!(w.get(&id).await.pause_reason, Some(PauseReason::RateLimit));
+    }
+    for result in &results {
+        assert!(
+            matches!(result, Ok(FoldStatus::Short)),
+            "switch and close/open: {results:?}"
+        );
+    }
 }
 
 /// A quota/rate-limit/auth error trips the circuit breaker on the very first failure.
