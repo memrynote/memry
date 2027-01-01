@@ -145,7 +145,7 @@ impl FoldService {
             }),
         );
         let service = self.clone();
-        session.on_close("note-fold-stop", Arc::new(move |_| service.stop()));
+        session.on_close("note-fold-stop", Arc::new(move |vault| service.stop(vault)));
     }
 
     /// `startNoteFold`: binds the service to `vault`, forgets the agent detection, restores any
@@ -164,16 +164,23 @@ impl FoldService {
     }
 
     /// `stopNoteFold`: lets go of the vault, so its databases close with it.
-    pub fn stop(&self) {
-        // Wait for an active writer, then claim any work still queued for this vault.
-        let _persist = lock(&self.persist_lock);
+    fn stop(&self, closing: &OpenVault) {
+        // The hook can outlive its deadline. Detach only this open before waiting on a writer.
         let snapshot = {
             let mut state = lock(&self.state);
+            if state
+                .open
+                .as_ref()
+                .is_none_or(|open| !Arc::ptr_eq(&open.vault, &closing.vault))
+            {
+                return;
+            }
             let generation = state.generation;
             let snapshot = state.take_pending(generation);
             state.reset(None, None, Default::default());
             snapshot
         };
+        let _persist = lock(&self.persist_lock);
         if let Some(snapshot) = snapshot {
             snapshot.write(&self.settings);
         }
