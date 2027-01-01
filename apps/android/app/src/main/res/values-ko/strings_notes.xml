@@ -125,7 +125,13 @@
     <string name="notes_file_downloading">다운로드 중</string>
     <string name="notes_block_placeholder_table">표</string>
     <string name="notes_block_placeholder_task">작업</string>
-    <string name="notes_block_placeholder_diagram">다이어그램</string>
+    <string name="notes_add_equation">수식 추가</string>
+    <string name="notes_add_diagram">다이어그램 추가</string>
+    <string name="notes_equation">수식</string>
+    <string name="notes_diagram">다이어그램</string>
+    <string name="notes_source_empty">비어 있음</string>
+    <string name="notes_edit_latex">LaTeX 소스를 편집합니다</string>
+    <string name="notes_edit_mermaid">Mermaid 소스를 편집합니다</string>
     <string name="notes_block_placeholder_whiteboard">화이트보드</string>
     <string name="notes_block_placeholder_view">보기</string>
     <string name="notes_portal_open">원본 열기</string>
@@ -179,7 +185,6 @@
     <string name="notes_body_empty_body">이 노트는 이 기기에 있으며 본문이 비어 있습니다.</string>
     <string name="notes_body_incomplete">이 기기에서 이 노트 본문의 일부를 열지 못했습니다. 손실된 내용은 없으며 Memry가 멈춘 위치부터 이어서 진행합니다.</string>
     <string name="notes_text_preview_caption">일반 텍스트 미리보기입니다. 제목, 목록, 인용구에는 표시 기호가 남으며 굵게, 링크, 이미지, 코드 블록은 일반 텍스트로 표시됩니다.</string>
-    <string name="notes_block_placeholder_math">수식</string>
     <string name="notes_find_previous">이전 일치 항목</string>
     <string name="notes_find_next">다음 일치 항목</string>
     <string name="notes_export_failed">노트를 내보낼 수 없습니다.</string>

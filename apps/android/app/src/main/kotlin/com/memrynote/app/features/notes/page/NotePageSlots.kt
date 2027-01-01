@@ -5,6 +5,7 @@ import androidx.compose.ui.text.AnnotatedString
 import com.memrynote.app.features.notes.blocks.BlockContext
 import com.memrynote.app.features.notes.blocks.BlockRenderers
 import com.memrynote.app.features.notes.blocks.BlockTextSlot
+import com.memrynote.app.features.notes.blocks.CodeStyler
 import com.memrynote.app.features.notes.blocks.DefaultNoteBodyLayout
 import com.memrynote.app.features.notes.blocks.NoteBlockRow
 import com.memrynote.app.features.notes.blocks.NoteBodyLayout
@@ -30,6 +31,7 @@ class NotePageSlots {
     var title: (@Composable (store: NotePageStore, detail: NoteDetail) -> Unit)? = null
     var metadata: (@Composable (store: NotePageStore, metadata: NoteMetadata) -> Unit)? = null
     var textSlot: BlockTextSlot = BlockTextSlot.Default
+    var codeStyler: CodeStyler = BlockContext.PlainCode
     var belowBody: (@Composable (store: NotePageStore, detail: NoteDetail) -> Unit)? = null
     var rowDecorator: RowDecorator = RowDecorator.Default
     var layout: NoteBodyLayout = DefaultNoteBodyLayout

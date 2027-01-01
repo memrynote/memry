@@ -129,7 +129,13 @@
     <string name="notes_file_downloading">Letöltés</string>
     <string name="notes_block_placeholder_table">Táblázat</string>
     <string name="notes_block_placeholder_task">Feladat</string>
-    <string name="notes_block_placeholder_diagram">Diagram</string>
+    <string name="notes_add_equation">Egyenlet hozzáadása</string>
+    <string name="notes_add_diagram">Diagram hozzáadása</string>
+    <string name="notes_equation">Egyenlet</string>
+    <string name="notes_diagram">Diagram</string>
+    <string name="notes_source_empty">Üres</string>
+    <string name="notes_edit_latex">Szerkeszti a LaTeX-forrást</string>
+    <string name="notes_edit_mermaid">Szerkeszti a Mermaid-forrást</string>
     <string name="notes_block_placeholder_whiteboard">Rajztábla</string>
     <string name="notes_block_placeholder_view">Nézet</string>
     <string name="notes_portal_open">Forrás megnyitása</string>
@@ -183,7 +189,6 @@
     <string name="notes_body_empty_body">A jegyzet ezen az eszközön van, és a szövege üres.</string>
     <string name="notes_body_incomplete">Ennek a jegyzetnek a szövegének egy részét nem sikerült megnyitni ezen az eszközön. Semmi sem veszett el, és a Memry onnan folytatja, ahol abbahagyta.</string>
     <string name="notes_text_preview_caption">Egyszerű szöveges előnézet. A címsorok, listák és idézetek megtartják a jelölésüket; a félkövér szöveg, a hivatkozások, a képek és a kódblokkok egyszerű szövegként jelennek meg.</string>
-    <string name="notes_block_placeholder_math">Képlet</string>
     <string name="notes_find_previous">Előző találat</string>
     <string name="notes_find_next">Következő találat</string>
     <string name="notes_export_failed">A jegyzetet nem sikerült exportálni.</string>

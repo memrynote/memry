@@ -129,7 +129,13 @@
     <string name="notes_file_downloading">Nagda-download</string>
     <string name="notes_block_placeholder_table">Talahanayan</string>
     <string name="notes_block_placeholder_task">Gawain</string>
-    <string name="notes_block_placeholder_diagram">Diagram</string>
+    <string name="notes_add_equation">Magdagdag ng ekwasyon</string>
+    <string name="notes_add_diagram">Magdagdag ng diagram</string>
+    <string name="notes_equation">Ekwasyon</string>
+    <string name="notes_diagram">Diagram</string>
+    <string name="notes_source_empty">Walang laman</string>
+    <string name="notes_edit_latex">Ine-edit ang source ng LaTeX</string>
+    <string name="notes_edit_mermaid">Ine-edit ang source ng Mermaid</string>
     <string name="notes_block_placeholder_whiteboard">Whiteboard</string>
     <string name="notes_block_placeholder_view">View</string>
     <string name="notes_portal_open">Buksan ang pinagmulan</string>
@@ -183,7 +189,6 @@
     <string name="notes_body_empty_body">Nasa device na ito ang tala at walang laman ang teksto nito.</string>
     <string name="notes_body_incomplete">Hindi mabuksan sa device na ito ang bahagi ng teksto ng talang ito. Walang nawala, at nagpapatuloy ang Memry mula sa pinaghintuan nito.</string>
     <string name="notes_text_preview_caption">Preview na plain text. Nananatili ang pananda ng mga heading, listahan, at sipi; lalabas bilang plain text ang bold, mga link, larawan, at code block.</string>
-    <string name="notes_block_placeholder_math">Matematika</string>
     <string name="notes_find_previous">Nakaraang tugma</string>
     <string name="notes_find_next">Susunod na tugma</string>
     <string name="notes_export_failed">Hindi ma-export ang tala.</string>

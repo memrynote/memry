@@ -133,7 +133,13 @@
     <string name="notes_file_downloading">Download in corso</string>
     <string name="notes_block_placeholder_table">Tabella</string>
     <string name="notes_block_placeholder_task">Attività</string>
-    <string name="notes_block_placeholder_diagram">Diagramma</string>
+    <string name="notes_add_equation">Aggiungi un\'equazione</string>
+    <string name="notes_add_diagram">Aggiungi un diagramma</string>
+    <string name="notes_equation">Equazione</string>
+    <string name="notes_diagram">Diagramma</string>
+    <string name="notes_source_empty">Vuoto</string>
+    <string name="notes_edit_latex">Modifica il sorgente LaTeX</string>
+    <string name="notes_edit_mermaid">Modifica il sorgente Mermaid</string>
     <string name="notes_block_placeholder_whiteboard">Lavagna</string>
     <string name="notes_block_placeholder_view">Vista</string>
     <string name="notes_portal_open">Apri origine</string>
@@ -187,7 +193,6 @@
     <string name="notes_body_empty_body">La nota è su questo dispositivo e il suo testo è vuoto.</string>
     <string name="notes_body_incomplete">Non è stato possibile aprire parte del testo di questa nota su questo dispositivo. Non è andato perso nulla e Memry riprende da dove si era fermato.</string>
     <string name="notes_text_preview_caption">Anteprima in testo semplice. Titoli, elenchi e citazioni mantengono un marcatore; grassetto, link, immagini e blocchi di codice appaiono come testo semplice.</string>
-    <string name="notes_block_placeholder_math">Formula</string>
     <string name="notes_find_previous">Corrispondenza precedente</string>
     <string name="notes_find_next">Corrispondenza successiva</string>
     <string name="notes_export_failed">Non è stato possibile esportare la nota.</string>

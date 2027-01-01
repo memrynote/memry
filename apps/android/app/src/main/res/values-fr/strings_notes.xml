@@ -133,7 +133,13 @@
     <string name="notes_file_downloading">Téléchargement</string>
     <string name="notes_block_placeholder_table">Tableau</string>
     <string name="notes_block_placeholder_task">Tâche</string>
-    <string name="notes_block_placeholder_diagram">Diagramme</string>
+    <string name="notes_add_equation">Ajouter une équation</string>
+    <string name="notes_add_diagram">Ajouter un diagramme</string>
+    <string name="notes_equation">Équation</string>
+    <string name="notes_diagram">Diagramme</string>
+    <string name="notes_source_empty">Vide</string>
+    <string name="notes_edit_latex">Modifie la source LaTeX</string>
+    <string name="notes_edit_mermaid">Modifie la source Mermaid</string>
     <string name="notes_block_placeholder_whiteboard">Tableau blanc</string>
     <string name="notes_block_placeholder_view">Vue</string>
     <string name="notes_portal_open">Ouvrir la source</string>
@@ -187,7 +193,6 @@
     <string name="notes_body_empty_body">La note est sur cet appareil et son texte est vide.</string>
     <string name="notes_body_incomplete">Une partie du texte de cette note n\'a pas pu être ouverte sur cet appareil. Rien n\'a été perdu, et Memry reprend là où il s\'est arrêté.</string>
     <string name="notes_text_preview_caption">Aperçu en texte brut. Les titres, listes et citations conservent un marqueur ; le gras, les liens, les images et les blocs de code apparaissent en texte brut.</string>
-    <string name="notes_block_placeholder_math">Formule</string>
     <string name="notes_find_previous">Occurrence précédente</string>
     <string name="notes_find_next">Occurrence suivante</string>
     <string name="notes_export_failed">La note n\'a pas pu être exportée.</string>

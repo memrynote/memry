@@ -137,7 +137,13 @@
     <string name="notes_file_downloading">Завантаження</string>
     <string name="notes_block_placeholder_table">Таблиця</string>
     <string name="notes_block_placeholder_task">Завдання</string>
-    <string name="notes_block_placeholder_diagram">Діаграма</string>
+    <string name="notes_add_equation">Додати рівняння</string>
+    <string name="notes_add_diagram">Додати діаграму</string>
+    <string name="notes_equation">Рівняння</string>
+    <string name="notes_diagram">Діаграма</string>
+    <string name="notes_source_empty">Порожньо</string>
+    <string name="notes_edit_latex">Редагує код LaTeX</string>
+    <string name="notes_edit_mermaid">Редагує код Mermaid</string>
     <string name="notes_block_placeholder_whiteboard">Дошка для малювання</string>
     <string name="notes_block_placeholder_view">Подання</string>
     <string name="notes_portal_open">Відкрити джерело</string>
@@ -191,7 +197,6 @@
     <string name="notes_body_empty_body">Нотатка є на цьому пристрої, і її текст порожній.</string>
     <string name="notes_body_incomplete">Частину тексту цієї нотатки не вдалося відкрити на цьому пристрої. Нічого не втрачено, і Memry продовжує з місця зупинки.</string>
     <string name="notes_text_preview_caption">Попередній перегляд звичайного тексту. Заголовки, списки та цитати зберігають маркер; жирний текст, посилання, зображення та блоки коду відображаються як звичайний текст.</string>
-    <string name="notes_block_placeholder_math">Формула</string>
     <string name="notes_find_previous">Попередній збіг</string>
     <string name="notes_find_next">Наступний збіг</string>
     <string name="notes_export_failed">Не вдалося експортувати нотатку.</string>

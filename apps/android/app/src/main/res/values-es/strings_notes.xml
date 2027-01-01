@@ -133,7 +133,13 @@
     <string name="notes_file_downloading">Descargando</string>
     <string name="notes_block_placeholder_table">Tabla</string>
     <string name="notes_block_placeholder_task">Tarea</string>
-    <string name="notes_block_placeholder_diagram">Diagrama</string>
+    <string name="notes_add_equation">Añadir una ecuación</string>
+    <string name="notes_add_diagram">Añadir un diagrama</string>
+    <string name="notes_equation">Ecuación</string>
+    <string name="notes_diagram">Diagrama</string>
+    <string name="notes_source_empty">Vacío</string>
+    <string name="notes_edit_latex">Edita el código LaTeX</string>
+    <string name="notes_edit_mermaid">Edita el código Mermaid</string>
     <string name="notes_block_placeholder_whiteboard">Pizarra</string>
     <string name="notes_block_placeholder_view">Vista</string>
     <string name="notes_portal_open">Abrir origen</string>
@@ -187,7 +193,6 @@
     <string name="notes_body_empty_body">La nota está en este dispositivo y su texto está vacío.</string>
     <string name="notes_body_incomplete">No se pudo abrir parte del texto de esta nota en este dispositivo. No se perdió nada y Memry continúa donde se detuvo.</string>
     <string name="notes_text_preview_caption">Vista previa de texto sin formato. Los encabezados, listas y citas conservan un marcador; la negrita, los enlaces, las imágenes y los bloques de código aparecen como texto sin formato.</string>
-    <string name="notes_block_placeholder_math">Fórmula</string>
     <string name="notes_find_previous">Coincidencia anterior</string>
     <string name="notes_find_next">Siguiente coincidencia</string>
     <string name="notes_export_failed">No se pudo exportar la nota.</string>

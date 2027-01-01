@@ -140,7 +140,13 @@
     <string name="notes_file_downloading">Downloading</string>
     <string name="notes_block_placeholder_table">Table</string>
     <string name="notes_block_placeholder_task">Task</string>
-    <string name="notes_block_placeholder_diagram">Diagram</string>
+    <string name="notes_add_equation">Add an equation</string>
+    <string name="notes_add_diagram">Add a diagram</string>
+    <string name="notes_equation">Equation</string>
+    <string name="notes_diagram">Diagram</string>
+    <string name="notes_source_empty">Empty</string>
+    <string name="notes_edit_latex">Edits the LaTeX source</string>
+    <string name="notes_edit_mermaid">Edits the Mermaid source</string>
     <string name="notes_block_placeholder_whiteboard">Whiteboard</string>
     <string name="notes_block_placeholder_view">View</string>
     <string name="notes_portal_open">Open source</string>
@@ -194,7 +200,6 @@
     <string name="notes_body_empty_body">The note is on this device and its text is empty.</string>
     <string name="notes_body_incomplete">Part of this note\'s text could not be opened on this device. Nothing was lost, and Memry carries on from where it stopped.</string>
     <string name="notes_text_preview_caption">A plain-text preview. Headings, lists and quotes keep a marker; bold, links, images and code blocks appear as plain text.</string>
-    <string name="notes_block_placeholder_math">Math</string>
     <string name="notes_find_previous">Previous match</string>
     <string name="notes_find_next">Next match</string>
     <string name="notes_export_failed">The note could not be exported.</string>

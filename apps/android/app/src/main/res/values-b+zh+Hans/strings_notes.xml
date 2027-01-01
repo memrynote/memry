@@ -125,7 +125,13 @@
     <string name="notes_file_downloading">正在下载</string>
     <string name="notes_block_placeholder_table">表格</string>
     <string name="notes_block_placeholder_task">任务</string>
-    <string name="notes_block_placeholder_diagram">图表</string>
+    <string name="notes_add_equation">添加公式</string>
+    <string name="notes_add_diagram">添加图表</string>
+    <string name="notes_equation">公式</string>
+    <string name="notes_diagram">图表</string>
+    <string name="notes_source_empty">空</string>
+    <string name="notes_edit_latex">编辑 LaTeX 源代码</string>
+    <string name="notes_edit_mermaid">编辑 Mermaid 源代码</string>
     <string name="notes_block_placeholder_whiteboard">白板</string>
     <string name="notes_block_placeholder_view">视图</string>
     <string name="notes_portal_open">打开源笔记</string>
@@ -179,7 +185,6 @@
     <string name="notes_body_empty_body">该笔记位于当前设备上，其正文为空。</string>
     <string name="notes_body_incomplete">此笔记的部分正文无法在当前设备上打开。没有内容丢失，Memry 会从上次停止的位置继续。</string>
     <string name="notes_text_preview_caption">纯文本预览。标题、列表和引用会保留标记；粗体、链接、图片和代码块将以纯文本显示。</string>
-    <string name="notes_block_placeholder_math">数学公式</string>
     <string name="notes_find_previous">上一个匹配项</string>
     <string name="notes_find_next">下一个匹配项</string>
     <string name="notes_export_failed">无法导出此笔记。</string>

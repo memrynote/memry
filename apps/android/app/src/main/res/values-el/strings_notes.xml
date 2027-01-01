@@ -129,7 +129,13 @@
     <string name="notes_file_downloading">Λήψη</string>
     <string name="notes_block_placeholder_table">Πίνακας</string>
     <string name="notes_block_placeholder_task">Εργασία</string>
-    <string name="notes_block_placeholder_diagram">Διάγραμμα</string>
+    <string name="notes_add_equation">Προσθήκη εξίσωσης</string>
+    <string name="notes_add_diagram">Προσθήκη διαγράμματος</string>
+    <string name="notes_equation">Εξίσωση</string>
+    <string name="notes_diagram">Διάγραμμα</string>
+    <string name="notes_source_empty">Κενό</string>
+    <string name="notes_edit_latex">Επεξεργάζεται τον κώδικα LaTeX</string>
+    <string name="notes_edit_mermaid">Επεξεργάζεται τον κώδικα Mermaid</string>
     <string name="notes_block_placeholder_whiteboard">Λευκός πίνακας</string>
     <string name="notes_block_placeholder_view">Προβολή</string>
     <string name="notes_portal_open">Άνοιγμα προέλευσης</string>
@@ -183,7 +189,6 @@
     <string name="notes_body_empty_body">Η σημείωση βρίσκεται σε αυτήν τη συσκευή και το κείμενό της είναι κενό.</string>
     <string name="notes_body_incomplete">Δεν ήταν δυνατό να ανοιχτεί μέρος του κειμένου αυτής της σημείωσης σε αυτήν τη συσκευή. Τίποτα δεν χάθηκε και το Memry συνεχίζει από εκεί που σταμάτησε.</string>
     <string name="notes_text_preview_caption">Προεπισκόπηση απλού κειμένου. Οι επικεφαλίδες, οι λίστες και τα παραθέματα διατηρούν ένα σύμβολο· τα έντονα, οι σύνδεσμοι, οι εικόνες και τα μπλοκ κώδικα εμφανίζονται ως απλό κείμενο.</string>
-    <string name="notes_block_placeholder_math">Μαθηματικά</string>
     <string name="notes_find_previous">Προηγούμενη αντιστοιχία</string>
     <string name="notes_find_next">Επόμενη αντιστοιχία</string>
     <string name="notes_export_failed">Δεν ήταν δυνατή η εξαγωγή της σημείωσης.</string>

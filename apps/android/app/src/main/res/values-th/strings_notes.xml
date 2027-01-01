@@ -125,7 +125,13 @@
     <string name="notes_file_downloading">กำลังดาวน์โหลด</string>
     <string name="notes_block_placeholder_table">ตาราง</string>
     <string name="notes_block_placeholder_task">งาน</string>
-    <string name="notes_block_placeholder_diagram">ไดอะแกรม</string>
+    <string name="notes_add_equation">เพิ่มสมการ</string>
+    <string name="notes_add_diagram">เพิ่มไดอะแกรม</string>
+    <string name="notes_equation">สมการ</string>
+    <string name="notes_diagram">ไดอะแกรม</string>
+    <string name="notes_source_empty">ว่าง</string>
+    <string name="notes_edit_latex">แก้ไขโค้ด LaTeX</string>
+    <string name="notes_edit_mermaid">แก้ไขซอร์ส Mermaid</string>
     <string name="notes_block_placeholder_whiteboard">ไวต์บอร์ด</string>
     <string name="notes_block_placeholder_view">มุมมอง</string>
     <string name="notes_portal_open">เปิดต้นทาง</string>
@@ -179,7 +185,6 @@
     <string name="notes_body_empty_body">บันทึกนี้อยู่ในอุปกรณ์นี้และไม่มีข้อความ</string>
     <string name="notes_body_incomplete">ไม่สามารถเปิดข้อความบางส่วนของบันทึกนี้บนอุปกรณ์นี้ได้ ไม่มีข้อมูลสูญหาย และ Memry จะดำเนินการต่อจากจุดที่หยุดไว้</string>
     <string name="notes_text_preview_caption">ตัวอย่างข้อความธรรมดา หัวเรื่อง รายการ และข้อความอ้างอิงจะยังคงมีเครื่องหมายกำกับ ส่วนตัวหนา ลิงก์ รูปภาพ และบล็อกโค้ดจะแสดงเป็นข้อความธรรมดา</string>
-    <string name="notes_block_placeholder_math">คณิตศาสตร์</string>
     <string name="notes_find_previous">รายการที่ตรงกันก่อนหน้า</string>
     <string name="notes_find_next">รายการที่ตรงกันถัดไป</string>
     <string name="notes_export_failed">ไม่สามารถส่งออกบันทึกได้</string>

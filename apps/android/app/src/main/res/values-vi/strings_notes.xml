@@ -125,7 +125,13 @@
     <string name="notes_file_downloading">Đang tải xuống</string>
     <string name="notes_block_placeholder_table">Bảng</string>
     <string name="notes_block_placeholder_task">Công việc</string>
-    <string name="notes_block_placeholder_diagram">Sơ đồ</string>
+    <string name="notes_add_equation">Thêm phương trình</string>
+    <string name="notes_add_diagram">Thêm sơ đồ</string>
+    <string name="notes_equation">Phương trình</string>
+    <string name="notes_diagram">Sơ đồ</string>
+    <string name="notes_source_empty">Trống</string>
+    <string name="notes_edit_latex">Chỉnh sửa mã nguồn LaTeX</string>
+    <string name="notes_edit_mermaid">Chỉnh sửa mã nguồn Mermaid</string>
     <string name="notes_block_placeholder_whiteboard">Bảng trắng</string>
     <string name="notes_block_placeholder_view">Chế độ xem</string>
     <string name="notes_portal_open">Mở nguồn</string>
@@ -179,7 +185,6 @@
     <string name="notes_body_empty_body">Ghi chú đang có trên thiết bị này và nội dung đang trống.</string>
     <string name="notes_body_incomplete">Không thể mở một phần nội dung của ghi chú này trên thiết bị này. Không có gì bị mất và Memry sẽ tiếp tục từ chỗ đã dừng.</string>
     <string name="notes_text_preview_caption">Bản xem trước văn bản thuần. Tiêu đề, danh sách và trích dẫn vẫn giữ dấu đánh dấu; chữ đậm, liên kết, hình ảnh và khối mã hiển thị dưới dạng văn bản thuần.</string>
-    <string name="notes_block_placeholder_math">Toán học</string>
     <string name="notes_find_previous">Kết quả trước</string>
     <string name="notes_find_next">Kết quả tiếp theo</string>
     <string name="notes_export_failed">Không thể xuất ghi chú.</string>

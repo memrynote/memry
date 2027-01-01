@@ -145,7 +145,13 @@
     <string name="notes_file_downloading">جارٍ التنزيل</string>
     <string name="notes_block_placeholder_table">جدول</string>
     <string name="notes_block_placeholder_task">مهمة</string>
-    <string name="notes_block_placeholder_diagram">رسم تخطيطي</string>
+    <string name="notes_add_equation">إضافة معادلة</string>
+    <string name="notes_add_diagram">إضافة رسم تخطيطي</string>
+    <string name="notes_equation">معادلة</string>
+    <string name="notes_diagram">رسم تخطيطي</string>
+    <string name="notes_source_empty">فارغ</string>
+    <string name="notes_edit_latex">يحرر مصدر LaTeX</string>
+    <string name="notes_edit_mermaid">يحرر مصدر Mermaid</string>
     <string name="notes_block_placeholder_whiteboard">سبورة بيضاء</string>
     <string name="notes_block_placeholder_view">عرض</string>
     <string name="notes_portal_open">فتح المصدر</string>
@@ -199,7 +205,6 @@
     <string name="notes_body_empty_body">الملاحظة موجودة على هذا الجهاز ونصها فارغ.</string>
     <string name="notes_body_incomplete">تعذّر فتح جزء من نص هذه الملاحظة على هذا الجهاز. لم يُفقد شيء، وسيكمل Memry من حيث توقف.</string>
     <string name="notes_text_preview_caption">معاينة نص عادي. تحتفظ العناوين والقوائم والاقتباسات بعلامة؛ ويظهر الخط العريض والروابط والصور وكتل الشيفرة كنص عادي.</string>
-    <string name="notes_block_placeholder_math">معادلة رياضية</string>
     <string name="notes_find_previous">النتيجة السابقة</string>
     <string name="notes_find_next">النتيجة التالية</string>
     <string name="notes_export_failed">تعذّر تصدير الملاحظة.</string>

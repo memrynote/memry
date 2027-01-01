@@ -125,7 +125,13 @@
     <string name="notes_file_downloading">Memuat turun</string>
     <string name="notes_block_placeholder_table">Jadual</string>
     <string name="notes_block_placeholder_task">Tugas</string>
-    <string name="notes_block_placeholder_diagram">Rajah</string>
+    <string name="notes_add_equation">Tambah persamaan</string>
+    <string name="notes_add_diagram">Tambah rajah</string>
+    <string name="notes_equation">Persamaan</string>
+    <string name="notes_diagram">Rajah</string>
+    <string name="notes_source_empty">Kosong</string>
+    <string name="notes_edit_latex">Mengedit sumber LaTeX</string>
+    <string name="notes_edit_mermaid">Mengedit sumber Mermaid</string>
     <string name="notes_block_placeholder_whiteboard">Papan putih</string>
     <string name="notes_block_placeholder_view">Paparan</string>
     <string name="notes_portal_open">Buka sumber</string>
@@ -179,7 +185,6 @@
     <string name="notes_body_empty_body">Nota ini ada pada peranti ini dan teksnya kosong.</string>
     <string name="notes_body_incomplete">Sebahagian teks nota ini tidak dapat dibuka pada peranti ini. Tiada apa-apa yang hilang, dan Memry menyambung dari tempat ia berhenti.</string>
     <string name="notes_text_preview_caption">Pratonton teks biasa. Tajuk, senarai dan petikan mengekalkan penanda; tebal, pautan, imej dan blok kod dipaparkan sebagai teks biasa.</string>
-    <string name="notes_block_placeholder_math">Matematik</string>
     <string name="notes_find_previous">Padanan sebelumnya</string>
     <string name="notes_find_next">Padanan seterusnya</string>
     <string name="notes_export_failed">Nota tidak dapat dieksport.</string>

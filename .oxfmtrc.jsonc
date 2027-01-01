@@ -103,6 +103,7 @@
 
     // Vendored KaTeX and mermaid, copied as-is by apps/ios/scripts/generate-block-render.mjs.
     "apps/ios/Memry/Resources/BlockRender.bundle/vendor/",
+    "apps/android/app/src/main/assets/blockrender/",
 
     // Excalidraw bundled by apps/ios/scripts/generate-whiteboard.mjs; a formatter would
     // reflow 8 MB of minified JS into 240k lines.

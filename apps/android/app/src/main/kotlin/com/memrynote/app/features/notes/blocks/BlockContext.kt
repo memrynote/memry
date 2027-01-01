@@ -78,11 +78,14 @@ fun interface RowDecorator {
     }
 }
 
+typealias CodeStyler = (code: String, language: String?, dark: Boolean) -> AnnotatedString
+
 data class BlockContext(
     val noteId: String,
     val renderers: BlockRenderers,
     val layout: NoteBodyLayout = DefaultNoteBodyLayout,
     val textSlot: BlockTextSlot = BlockTextSlot.Default,
+    val codeStyler: CodeStyler = PlainCode,
     val rowDecorator: RowDecorator = RowDecorator.Default,
     val portalAncestry: PortalAncestry = PortalAncestry(),
     val openNote: ((NoteRoute) -> Unit)? = null,
@@ -113,6 +116,7 @@ data class BlockContext(
     val dateStrings: DateMentionStrings? = null
 ) {
     companion object {
+        val PlainCode: CodeStyler = { code, _, _ -> AnnotatedString(code) }
         val IdentityInlineTransform: (NoteBlockRow, AnnotatedString) -> AnnotatedString = { _, text -> text }
     }
 }

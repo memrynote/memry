@@ -28,6 +28,7 @@ import com.memrynote.app.core.telemetry.TelemetryQueueStore
 import com.memrynote.app.design.AppearanceState
 import com.memrynote.app.features.auth.AuthStartup
 import com.memrynote.app.features.auth.ShellErrors
+import com.memrynote.app.features.notes.render.BlockWebRenderer
 import com.memrynote.app.features.reminders.ColdNotificationActions
 import com.memrynote.app.features.reminders.CoreColdVaultActionExecutor
 import com.memrynote.app.features.reminders.NotificationResponseRouter
@@ -111,6 +112,8 @@ class AppGraph(
     val shellErrors: ShellErrors by lazy { ShellErrors(AndroidErrorStrings(appContext)) }
     val exceptionHandler: CoroutineExceptionHandler = coreExceptionHandler(mapping = { errorMapping })
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + exceptionHandler)
+
+    internal val blockRenderer = BlockWebRenderer(appContext, scope)
 
     val paths: StoragePaths by lazy { StoragePaths(appContext) }
     val prefs: DevicePrefs by lazy { DevicePrefs.create(paths, scope) }

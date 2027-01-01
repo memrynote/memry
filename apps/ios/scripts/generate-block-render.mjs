@@ -3,7 +3,15 @@
 //
 //   node apps/ios/scripts/generate-block-render.mjs
 import { createRequire } from 'node:module'
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  cpSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
@@ -78,7 +86,11 @@ writeFileSync(
   licenses.join('\n\n---\n\n') + '\n'
 )
 
+const android = path.join(root, 'apps/android/app/src/main/assets/blockrender')
+rmSync(android, { recursive: true, force: true })
+cpSync(out, android, { recursive: true })
+
 const version = (dir) => desktop(path.join(dir, 'package.json')).version
 console.log(
-  `katex ${version(katex)} (${fonts.length} fonts), mermaid ${version(mermaid)} -> ${out}`
+  `katex ${version(katex)} (${fonts.length} fonts), mermaid ${version(mermaid)} -> ${out}, ${android}`
 )

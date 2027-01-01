@@ -73,6 +73,7 @@ internal fun rememberNoteBlockContext(
     val renderers = slots.renderers
     val layout = slots.layout
     val textSlot = slots.textSlot
+    val codeStyler = slots.codeStyler
     val rowDecorator = slots.rowDecorator
     val comments by store.comments.collectAsStateWithLifecycle()
     val phase by store.phase.collectAsStateWithLifecycle()
@@ -88,6 +89,7 @@ internal fun rememberNoteBlockContext(
         renderers,
         layout,
         textSlot,
+        codeStyler,
         rowDecorator,
         inlineTransform,
         openWikiTarget,
@@ -110,6 +112,7 @@ internal fun rememberNoteBlockContext(
             renderers = renderers,
             layout = layout,
             textSlot = textSlot,
+            codeStyler = codeStyler,
             rowDecorator = rowDecorator,
             openNote = { currentOnOpenNote(it) },
             openWikiTarget = openWikiTarget,

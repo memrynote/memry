@@ -137,7 +137,13 @@
     <string name="notes_file_downloading">Stahování</string>
     <string name="notes_block_placeholder_table">Tabulka</string>
     <string name="notes_block_placeholder_task">Úkol</string>
-    <string name="notes_block_placeholder_diagram">Diagram</string>
+    <string name="notes_add_equation">Přidat rovnici</string>
+    <string name="notes_add_diagram">Přidat diagram</string>
+    <string name="notes_equation">Rovnice</string>
+    <string name="notes_diagram">Diagram</string>
+    <string name="notes_source_empty">Prázdné</string>
+    <string name="notes_edit_latex">Upraví zdrojový kód LaTeX</string>
+    <string name="notes_edit_mermaid">Upraví zdrojový kód Mermaid</string>
     <string name="notes_block_placeholder_whiteboard">Tabule</string>
     <string name="notes_block_placeholder_view">Zobrazení</string>
     <string name="notes_portal_open">Otevřít zdroj</string>
@@ -191,7 +197,6 @@
     <string name="notes_body_empty_body">Poznámka je v tomto zařízení a její text je prázdný.</string>
     <string name="notes_body_incomplete">Část textu této poznámky se na tomto zařízení nepodařilo otevřít. Nic se neztratilo a Memry pokračuje tam, kde skončil.</string>
     <string name="notes_text_preview_caption">Náhled prostého textu. Nadpisy, seznamy a citace si ponechávají značku; tučné písmo, odkazy, obrázky a bloky kódu se zobrazují jako prostý text.</string>
-    <string name="notes_block_placeholder_math">Matematika</string>
     <string name="notes_find_previous">Předchozí výskyt</string>
     <string name="notes_find_next">Další výskyt</string>
     <string name="notes_export_failed">Poznámku se nepodařilo exportovat.</string>

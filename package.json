@@ -17,6 +17,7 @@
     "dev:mobile": "bash scripts/dev-mobile.sh",
     "dev:android": "bash scripts/dev-android.sh",
     "android:check": "node apps/android/scripts/check-strings.mjs && cd apps/android && ./gradlew ktlintCheck detekt :app:lintDebug :app:testDebugUnitTest",
+    "android:assets:check": "git diff --exit-code -- apps/android/app/src/main/assets/blockrender apps/ios/Memry/Resources/BlockRender.bundle && node apps/ios/scripts/generate-block-render.mjs && git diff --exit-code -- apps/android/app/src/main/assets/blockrender apps/ios/Memry/Resources/BlockRender.bundle && test -z \"$(git ls-files --others --exclude-standard -- apps/android/app/src/main/assets/blockrender apps/ios/Memry/Resources/BlockRender.bundle)\"",
     "android:test": "cd apps/android && ./gradlew :app:testDebugUnitTest",
     "android:conformance": "bash apps/android/scripts/connected.sh conformance",
     "android:ui": "bash apps/android/scripts/connected.sh ui",

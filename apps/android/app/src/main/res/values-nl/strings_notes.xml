@@ -129,7 +129,13 @@
     <string name="notes_file_downloading">Downloaden</string>
     <string name="notes_block_placeholder_table">Tabel</string>
     <string name="notes_block_placeholder_task">Taak</string>
-    <string name="notes_block_placeholder_diagram">Diagram</string>
+    <string name="notes_add_equation">Formule toevoegen</string>
+    <string name="notes_add_diagram">Voeg een diagram toe</string>
+    <string name="notes_equation">Formule</string>
+    <string name="notes_diagram">Diagram</string>
+    <string name="notes_source_empty">Leeg</string>
+    <string name="notes_edit_latex">Bewerkt de LaTeX-bron</string>
+    <string name="notes_edit_mermaid">Bewerkt de Mermaid-bron</string>
     <string name="notes_block_placeholder_whiteboard">Whiteboard</string>
     <string name="notes_block_placeholder_view">Weergave</string>
     <string name="notes_portal_open">Bron openen</string>
@@ -183,7 +189,6 @@
     <string name="notes_body_empty_body">De notitie staat op dit apparaat en de tekst is leeg.</string>
     <string name="notes_body_incomplete">Een deel van de tekst van deze notitie kon niet op dit apparaat worden geopend. Er is niets verloren gegaan en Memry gaat verder waar het was gebleven.</string>
     <string name="notes_text_preview_caption">Voorbeeldweergave in platte tekst. Koppen, lijsten en citaten behouden een markering; vet, links, afbeeldingen en codeblokken worden als platte tekst weergegeven.</string>
-    <string name="notes_block_placeholder_math">Formule</string>
     <string name="notes_find_previous">Vorige overeenkomst</string>
     <string name="notes_find_next">Volgende overeenkomst</string>
     <string name="notes_export_failed">De notitie kon niet worden geëxporteerd.</string>
