@@ -198,20 +198,20 @@ jobs:
           token: ${{ github.token }}
           include: '^(crates/|\.cargo/|(.*/)?rust-toolchain(\.toml)?$|apps/desktop/(src-tauri|scripts)/|tests/sync-harness/scripts/serve\.ts$|tests/sync-harness/src/|apps/sync-server/|pnpm-lock\.yaml$|packages/swift/|packages/kotlin/|apps/android/gradle/libs\.versions\.toml$|packages/contracts/test-vectors/|packages/article-extract/|scripts/check-line-ceilings\.mjs$|scripts/(report-flaky-tests|check-quarantine)(\.test)?\.mjs$|scripts/check-test-timing(\.test)?\.mjs$|scripts/check-uniffi-not-gated\.mjs$|scripts/check-rust-toolchain-pin(\.test)?\.mjs$|scripts/fetch-pdfium\.mjs$|scripts/fetch-tesseract-sources\.mjs$|\.github/workflows/(rust-ci|android-native)\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|setup-pnpm|tesseract-sources)/)'
 
-      # The tier already fetched PR paths, including both sides of renames. On main compare this
-      # push, not the wider cache-warming range. An unavailable diff runs the app checks.
+      # The tier fetched PR paths, including both sides of renames. Compare main with the last
+      # passing push: an unrelated push can replace a pending Android run in the concurrency group.
       - name: Detect Android inputs
         id: android
         if: github.event_name == 'pull_request' || github.event_name == 'push'
         env:
           INCLUDE: '^(apps/android/|packages/kotlin/|crates/memry-core/(build-android\.sh|uniffi\.toml)$|scripts/dev-android\.sh$|\.github/workflows/android-(app|ci|native)\.yml$|packages/contracts/test-vectors/(bip39-unlock|compression|crypto-vectors|embedding-input|note-blocks|record-envelope|task-filtering|task-parsing)\.json$)'
           EXCLUDE: '^$'
-          BEFORE: ${{ github.event.before }}
+          BEFORE: ${{ steps.tier.outputs.push_base }}
         run: |
           files="$RUNNER_TEMP/ci-tier-pr-files.jsonl"
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             files="$RUNNER_TEMP/android-push.jsonl"
-            if ! git fetch --no-tags --depth=1 --filter=blob:none origin "$BEFORE" ||
+            if [ -z "$BEFORE" ] ||
                ! git diff --name-only --no-renames -z "$BEFORE" "$GITHUB_SHA" | jq -Rsc 'split("\u0000")[] | {filename: .}' > "$files"; then
               echo "::warning::Could not list this push; running Android checks"
               echo "changed=true" >> "$GITHUB_OUTPUT"

@@ -39,6 +39,9 @@ outputs:
   marker:
     description: Artifact name for the workflow's full post-merge run
     value: ${{ steps.tier.outputs.marker }}
+  push_base:
+    description: Last successful main push fetched for this range, empty if unknown
+    value: ${{ steps.tier.outputs.push_base }}
   push_paths:
     description: Whether a push matches this workflow's paths or is due the full matrix
     value: ${{ steps.tier.outputs.push_paths }}
@@ -160,6 +163,7 @@ runs:
           if [[ ! "$from" =~ ^0*$ ]] && git fetch --no-tags --depth=1 --filter=blob:none origin "$from" "$to" \
             && files=$(git diff --name-only --no-renames "$from" "$to"); then listed=true; fi
         fi
+        if [ "$kind" = range ] && [ "$listed" = true ]; then echo "push_base=$saved" >> "$GITHUB_OUTPUT"; fi
         if [ "$kind" != none ] && [ "$listed" != true ]; then
           echo "::warning::could not list the changed files; running the path-gated jobs"
         fi

@@ -15,7 +15,7 @@ const step = rust.jobs.plan.steps.find(({ id }) => id === 'android')
 const cli = 'crates/memry-cli/examples/private_recovery.rs'
 const android = 'apps/android/app/src/test/kotlin/com/memrynote/app/seams/SocketConnectionTest.kt'
 
-function matches(files) {
+function matches(files, event = 'pull_request') {
   const dir = mkdtempSync(join(tmpdir(), 'android-paths-'))
   const output = join(dir, 'output')
   try {
@@ -33,7 +33,8 @@ function matches(files) {
         ...step.env,
         RUNNER_TEMP: dir,
         GITHUB_OUTPUT: output,
-        GITHUB_EVENT_NAME: 'pull_request'
+        BEFORE: '',
+        GITHUB_EVENT_NAME: event
       }
     })
     return readFileSync(output, 'utf8').trim() === 'changed=true'
@@ -77,6 +78,11 @@ test(`Android CI runs for Android inputs, including mixed changes`, () => {
 test('a rename out of Android or a missing file list still runs app checks', () => {
   assert.ok(matches([{ filename: cli, previous_filename: android }]))
   assert.ok(matches())
+})
+
+test('a push replacing pending Android work compares against the last passing push', () => {
+  assert.equal(step.env.BEFORE, '${{ steps.tier.outputs.push_base }}')
+  assert.ok(matches(undefined, 'push'))
 })
 
 test('Android CI limits pushes to main and keeps nightly and manual coverage on both APIs', () => {
