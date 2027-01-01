@@ -16,6 +16,8 @@ use super::private_connection::ConnectionError;
 use super::private_store::PrivateScope;
 use super::server_identity::{IdentityChange, ServerIdentity, uuid_v4};
 
+mod socket;
+
 const IDENTITY_PATH: &str = "/auth/instance";
 const TIMEOUT_MS: u64 = 10_000;
 
@@ -86,6 +88,7 @@ pub(super) async fn logout(
         .is_ok_and(|response| (200..300).contains(&response.status))
 }
 
+#[derive(Clone)]
 pub(super) struct PrivateTransport {
     pub transport: Arc<dyn Transport>,
     pub scope: Arc<PrivateScope>,
@@ -348,9 +351,9 @@ impl Transport for PrivateTransport {
 
     fn open_socket(
         &self,
-        _request: SocketRequest,
-        _listener: Arc<dyn SocketListener>,
+        request: SocketRequest,
+        listener: Arc<dyn SocketListener>,
     ) -> Result<Arc<dyn SocketHandle>, TransportError> {
-        Err(TransportError::Cancelled)
+        self.open_current(request, listener)
     }
 }

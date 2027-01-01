@@ -239,8 +239,19 @@ async fn stop_and_restore_fence_pending_opens_and_late_callbacks() {
         .await
         .expect("pending native open closed");
 
+    let (socket, running) = start();
+    let (abandoned, closed) = timeout(DEADLINE, attempts.recv()).await.unwrap().unwrap();
+    running.abort();
+    assert!(running.await.unwrap_err().is_cancelled());
+    timeout(DEADLINE, closed.0.notified())
+        .await
+        .expect("dropped run closed");
+    drop(socket);
+
     let (_socket, running) = start();
     let (active, _closed) = timeout(DEADLINE, attempts.recv()).await.unwrap().unwrap();
+    abandoned.on_open();
+    abandoned.on_message(br#"{"type":"changes_available","payload":{"cursor":1}}"#.to_vec());
     old.on_open();
     old.on_message(br#"{"type":"changes_available","payload":{"cursor":1}}"#.to_vec());
     old.on_closed(4004, String::new());

@@ -7,8 +7,8 @@
 //! broadcasts sent while no socket was open are gone and the caller MUST pull
 //! (§9.1).
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tokio::sync::Notify;
@@ -64,19 +64,30 @@ impl TerminalLatch {
 
 /// The shell's off switch. Latched: a stop before [`run`] starts still stops it.
 #[derive(Default)]
-pub struct StopSignal {
+pub struct StopSignal(Arc<Stop>);
+
+#[derive(Default)]
+struct Stop {
     stopped: AtomicBool,
     wake: Notify,
 }
 
+// The synchronous transport seam cannot take a Rust-only run handle. A private
+// transport captures this run's stop at open, before spawning identity discovery.
+tokio::task_local! { static OPENING: Arc<Stop>; }
+
 impl StopSignal {
+    pub(crate) fn opening() -> Option<Self> {
+        OPENING.try_with(|stop| Self(stop.clone())).ok()
+    }
+
     pub fn stop(&self) {
-        self.stopped.store(true, Ordering::SeqCst);
-        self.wake.notify_one();
+        self.0.stopped.store(true, Ordering::SeqCst);
+        self.0.wake.notify_one();
     }
 
     pub fn is_stopped(&self) -> bool {
-        self.stopped.load(Ordering::SeqCst)
+        self.0.stopped.load(Ordering::SeqCst)
     }
 
     /// Sleeps `ms`, or less when stopped. Answers whether it was stopped.
@@ -85,10 +96,18 @@ impl StopSignal {
             return true;
         }
         tokio::select! {
-            () = self.wake.notified() => {}
+            () = self.0.wake.notified() => {}
             () = tokio::time::sleep(Duration::from_millis(ms)) => {}
         }
         self.is_stopped()
+    }
+}
+
+struct DisconnectOnDrop<'a>(&'a RealtimeClient);
+
+impl Drop for DisconnectOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.disconnect();
     }
 }
 
@@ -102,9 +121,9 @@ pub async fn run(
     if latch.get().is_some() {
         return RunEnd::Terminal;
     }
+    let _disconnect = DisconnectOnDrop(client);
     loop {
         if stop.is_stopped() {
-            client.disconnect();
             return RunEnd::Stopped;
         }
         // A handshake with an expired token is a 401 that looks like any
@@ -112,11 +131,10 @@ pub async fn run(
         refresh_if_expired(tokens).await;
         // A stop that came during the refresh opens nothing.
         if stop.is_stopped() {
-            client.disconnect();
             return RunEnd::Stopped;
         }
-        if client.connect().await.is_ok() && hold(client, stop, on_connected).await {
-            client.disconnect();
+        let opened = OPENING.scope(stop.0.clone(), client.connect()).await;
+        if opened.is_ok() && hold(client, stop, on_connected).await {
             return RunEnd::Stopped;
         }
         let pause = match client.note_closed() {
@@ -137,7 +155,6 @@ pub async fn run(
             Reconnect::Stopped => return RunEnd::Stopped,
         };
         if stop.sleep(pause).await {
-            client.disconnect();
             return RunEnd::Stopped;
         }
     }
@@ -166,7 +183,7 @@ async fn hold(
             on_connected();
         }
         tokio::select! {
-            () = stop.wake.notified() => {}
+            () = stop.0.wake.notified() => {}
             () = client.changed() => {}
             () = tokio::time::sleep_until(handshake_deadline), if !announced => {
                 // The open or close may have landed in the same turn as the
