@@ -40,6 +40,50 @@ fn baseline(f: &Fixture, rel: &str) -> Option<String> {
 }
 
 #[test]
+fn a_delayed_change_cannot_move_a_note_back_to_its_old_path() {
+    for (old, new) in [("Scan.pdf", "Receipt.pdf"), ("Scan.md", "Receipt.md")] {
+        let mut f = fixture();
+        let id = if old.ends_with(".pdf") {
+            f.write(old, "");
+            added(&f, old)
+        } else {
+            f.write(old, "landed");
+            assert_eq!(f.added(old), Step::Done);
+            only_note(&f, old)
+        };
+        f.write(old, "landed");
+        let delayed = VaultEvent::Changed {
+            note_id: id.clone(),
+            path: old.into(),
+            content_hash: None,
+            size: 6,
+            modified_ms: TICK_MS,
+        };
+        std::fs::rename(f.root.join(old), f.root.join(new)).unwrap();
+        assert!(f.rows.rename(f.session(), &id, new).unwrap());
+        if old.ends_with(".md") {
+            // A copy at the old path matches the read-back fast path.
+            f.write(old, "landed");
+        }
+        f.facts();
+        assert_eq!(f.applier.apply(delayed), Step::Done);
+        assert!(f.row(old).is_none(), "stale change reclaimed {old}");
+        assert_eq!(only_note(&f, new), id);
+        assert!(f.facts().is_empty());
+        {
+            let lane = f.rows.lane_of(f.session()).unwrap();
+            lane.check_free(old).unwrap();
+            assert_eq!(lane.check_free(new).unwrap_err().existing_note_id, id);
+        }
+
+        f.write(new, "edited locally");
+        changed_in_tick(&f, &id, new);
+        assert_eq!(f.row(new).unwrap().file_size, Some(14));
+        assert!(matches!(f.facts().as_slice(), [Applied::Changed { path, .. }] if path == new));
+    }
+}
+
+#[test]
 fn a_whole_second_binary_is_read_only_at_a_kept_size_under_the_cap() {
     let mut f = fixture();
     f.write("doc.pdf", "first");
