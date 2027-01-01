@@ -1,0 +1,21 @@
+<resources>
+    <string name="notes_cover_change">Schimbă coperta</string>
+    <string name="notes_cover_reposition_menu">Repoziționează coperta</string>
+    <string name="notes_cover_title">Coperta notiței</string>
+    <string name="notes_cover_photos">Alege din Poze</string>
+    <string name="notes_cover_files">Alege din Fișiere</string>
+    <string name="notes_cover_uploading">Se încarcă coperta</string>
+    <string name="notes_cover_unreadable">Fișierul nu este o imagine pe care Memry o poate folosi drept copertă.</string>
+    <string name="notes_cover_washes">Nuanțe</string>
+    <string name="notes_cover_wash">Nuanță %1$s</string>
+    <string name="notes_cover_remove">Elimină coperta</string>
+    <string name="notes_cover_reposition">Repoziționează</string>
+    <string name="notes_cover_position">Poziția verticală a copertei</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">%1$d la sută de sus</item>
+        <item quantity="few">%1$d la sută de sus</item>
+        <item quantity="other">%1$d la sută de sus</item>
+    </plurals>
+    <string name="notes_cover_top">Sus</string>
+    <string name="notes_cover_bottom">Jos</string>
+</resources>

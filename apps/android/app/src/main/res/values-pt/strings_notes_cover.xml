@@ -1,0 +1,21 @@
+<resources>
+    <string name="notes_cover_change">Alterar capa</string>
+    <string name="notes_cover_reposition_menu">Reposicionar capa</string>
+    <string name="notes_cover_title">Capa da nota</string>
+    <string name="notes_cover_photos">Escolher em Fotos</string>
+    <string name="notes_cover_files">Escolher em Arquivos</string>
+    <string name="notes_cover_uploading">Enviando a capa</string>
+    <string name="notes_cover_unreadable">Esse arquivo não é uma imagem que o Memry possa usar como capa.</string>
+    <string name="notes_cover_washes">Tons</string>
+    <string name="notes_cover_wash">Tom %1$s</string>
+    <string name="notes_cover_remove">Remover capa</string>
+    <string name="notes_cover_reposition">Reposicionar</string>
+    <string name="notes_cover_position">Posição vertical da capa</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">%1$d por cento a partir do topo</item>
+        <item quantity="many">%1$d por cento a partir do topo</item>
+        <item quantity="other">%1$d por cento a partir do topo</item>
+    </plurals>
+    <string name="notes_cover_top">Topo</string>
+    <string name="notes_cover_bottom">Base</string>
+</resources>

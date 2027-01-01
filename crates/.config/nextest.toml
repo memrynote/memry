@@ -50,3 +50,11 @@ path = "junit.xml"
 [[profile.default.overrides]]
 filter = 'test(/_in_linear_time$/)'
 threads-required = "num-test-threads"
+
+# Start the worker before the crash-loop and large-log tests compete for the macOS runner.
+# The supervisor's 15 s startup deadline stays the same.
+[[profile.default.overrides]]
+platform = 'cfg(target_os = "macos")'
+filter = 'test(/^embedding_worker::recording_handles_never_repeat_across_reloaded_engines$/)'
+priority = 1
+threads-required = "num-test-threads"

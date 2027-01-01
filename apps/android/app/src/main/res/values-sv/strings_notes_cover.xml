@@ -1,0 +1,20 @@
+<resources>
+    <string name="notes_cover_change">Ändra omslag</string>
+    <string name="notes_cover_reposition_menu">Flytta omslaget</string>
+    <string name="notes_cover_title">Anteckningsomslag</string>
+    <string name="notes_cover_photos">Välj från Bilder</string>
+    <string name="notes_cover_files">Välj från Filer</string>
+    <string name="notes_cover_uploading">Laddar upp omslaget</string>
+    <string name="notes_cover_unreadable">Den filen är ingen bild som Memry kan använda som omslag.</string>
+    <string name="notes_cover_washes">Toner</string>
+    <string name="notes_cover_wash">%1$s-ton</string>
+    <string name="notes_cover_remove">Ta bort omslag</string>
+    <string name="notes_cover_reposition">Placera om</string>
+    <string name="notes_cover_position">Omslagets vertikala position</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">%1$d procent från toppen</item>
+        <item quantity="other">%1$d procent från toppen</item>
+    </plurals>
+    <string name="notes_cover_top">Överst</string>
+    <string name="notes_cover_bottom">Nederst</string>
+</resources>

@@ -640,9 +640,9 @@ class AppFlowTest {
             executor = fx.executor,
             mapping = fx.mapping,
             parentScope = backgroundScope,
-            onSessionExpired = {
+            onSessionEnded = { state ->
                 fx.authPhase.value = AuthPhase.Ready(
-                    makeSignIn(AuthState.SessionExpired, fx.executor, fx.mapping, fx.telemetry)
+                    makeSignIn(state, fx.executor, fx.mapping, fx.telemetry)
                 )
             },
             ioDispatcher = fx.dispatcher

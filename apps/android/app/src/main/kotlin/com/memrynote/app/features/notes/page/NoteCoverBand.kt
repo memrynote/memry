@@ -15,11 +15,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -53,7 +53,6 @@ import kotlin.math.roundToInt
 
 private const val CREDIT_SCRIM_ALPHA = 0.82f
 private const val PERCENT_MAX = 100f
-private const val CENTER_FOCUS = 50
 
 @Suppress("LongParameterList")
 @Composable
@@ -141,43 +140,27 @@ private fun CoverPictureLoadEffects(
     onClearTone: () -> Unit
 ) {
     var provisional by remember(cover.ref, noteId) { mutableStateOf<NoteCoverBinding?>(null) }
-    var generation by remember(cover.ref, noteId) { mutableIntStateOf(0) }
-    var reloadKey by remember(cover.ref, noteId) { mutableIntStateOf(0) }
-    var keptOnReload by remember(cover.ref, noteId) { mutableStateOf<NoteCoverPicture?>(null) }
-
-    LaunchedEffect(cover.ref, noteId, reloadKey) {
-        val currentGen = generation + 1
-        generation = currentGen
-        val resolved =
-            NoteCoverLoader.loadPicture(
-                cover,
-                noteId,
-                reader,
-                filler,
-                reachability,
-                imagesDir,
-                integrityCache,
-                mapping,
-                keptOnReload,
-                provisional
-            )
-        if (currentGen == generation) {
-            onPictureChanged(resolved.picture)
-            provisional = resolved.provisional
-            if (resolved.clearTone) onClearTone()
+    LaunchedEffect(cover.ref, noteId, syncPasses) {
+        if (picture !is NoteCoverPicture.Pending &&
+            !NoteCoverSource.reloadsAfterPass(picture, provisional, cover.ref, noteId, reader, mapping)
+        ) {
+            return@LaunchedEffect
         }
-    }
-
-    LaunchedEffect(syncPasses) {
-        if (syncPasses <= 0) return@LaunchedEffect
-        val shouldReload = NoteCoverSource.reloadsAfterPass(picture, provisional, cover.ref, noteId, reader, mapping)
-        if (shouldReload) {
-            keptOnReload = picture
-            if (picture is NoteCoverPicture.Waiting || picture is NoteCoverPicture.Unbound) {
-                onPictureChanged(NoteCoverPicture.Pending)
-            }
-            reloadKey += 1
-        }
+        val resolved = NoteCoverLoader.loadPicture(
+            cover,
+            noteId,
+            reader,
+            filler,
+            reachability,
+            imagesDir,
+            integrityCache,
+            mapping,
+            picture.takeUnless { it is NoteCoverPicture.Pending },
+            provisional
+        )
+        onPictureChanged(resolved.picture)
+        provisional = resolved.provisional
+        if (resolved.clearTone) onClearTone()
     }
 }
 
@@ -196,7 +179,7 @@ private fun computeCoverToneSample(
             when (picture) {
                 is NoteCoverPicture.Local -> pictureTone?.let { NoteCoverToneSample(it, focus) }
 
-                is NoteCoverPicture.Remote -> pictureTone?.let { NoteCoverToneSample(it, CENTER_FOCUS) } ?: seed
+                is NoteCoverPicture.Remote -> pictureTone?.let { NoteCoverToneSample(it, focus) } ?: seed
 
                 NoteCoverPicture.Pending,
                 NoteCoverPicture.Waiting,
@@ -234,6 +217,7 @@ private fun CoverPictureLayer(
                 is NoteCoverPicture.Remote -> {
                     RemoteCoverImage(
                         url = picture.url,
+                        focus = focus,
                         seedWash = seedWash,
                         sampleTone = sampleTone,
                         onSampledTone = onSampledTone
@@ -251,6 +235,7 @@ private fun CoverPictureLayer(
 @Composable
 private fun RemoteCoverImage(
     url: String,
+    focus: Int,
     seedWash: NoteCoverWash,
     sampleTone: Boolean,
     onSampledTone: (NoteCoverTone?) -> Unit
@@ -266,6 +251,7 @@ private fun RemoteCoverImage(
         url = url,
         contentDescription = null,
         contentScale = ContentScale.Crop,
+        alignment = BiasAlignment(0f, 2f * focus / PERCENT_MAX - 1f),
         modifier = Modifier.fillMaxSize(),
         onBitmapLoaded = { remoteBitmap = it },
         placeholder = { CoverWashFill(seedWash) }
@@ -318,7 +304,7 @@ private fun coverAccessibilityLabel(kind: NoteCoverValue.Kind, picture: NoteCove
 }
 
 @Composable
-private fun CoverWashFill(wash: NoteCoverWash) {
+internal fun CoverWashFill(wash: NoteCoverWash) {
     val stops = wash.stops
     Box(
         modifier =

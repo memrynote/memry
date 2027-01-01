@@ -1,0 +1,20 @@
+<resources>
+    <string name="notes_cover_change">Titelbild ändern</string>
+    <string name="notes_cover_reposition_menu">Titelbild verschieben</string>
+    <string name="notes_cover_title">Titelbild der Notiz</string>
+    <string name="notes_cover_photos">Aus Fotos auswählen</string>
+    <string name="notes_cover_files">Aus Dateien auswählen</string>
+    <string name="notes_cover_uploading">Titelbild wird hochgeladen</string>
+    <string name="notes_cover_unreadable">Diese Datei ist kein Bild, das Memry als Titelbild verwenden kann.</string>
+    <string name="notes_cover_washes">Farbtöne</string>
+    <string name="notes_cover_wash">%1$s-Tönung</string>
+    <string name="notes_cover_remove">Titelbild entfernen</string>
+    <string name="notes_cover_reposition">Neu positionieren</string>
+    <string name="notes_cover_position">Vertikale Position des Titelbilds</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">%1$d Prozent von oben</item>
+        <item quantity="other">%1$d Prozent von oben</item>
+    </plurals>
+    <string name="notes_cover_top">Oben</string>
+    <string name="notes_cover_bottom">Unten</string>
+</resources>

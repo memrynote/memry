@@ -49,7 +49,10 @@ describe('Desktop CI gate', () => {
   })
 
   const script = gate.match(/ {8}run: \|\n((?: {10}.*\n|\n)+)/)[1].replace(/^ {10}/gm, '')
-  const run = (results, { detect = 'success', paths = 'true', postMerge = 'false' } = {}) =>
+  const run = (
+    results,
+    { detect = 'success', paths = 'true', postMerge = 'false', planned } = {}
+  ) =>
     spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
       cwd: repo,
       env: {
@@ -60,14 +63,18 @@ describe('Desktop CI gate', () => {
         POST_MERGE: postMerge,
         RESULTS: needs.map((id) => results[id] ?? 'success').join(' '),
         IPC_BINDINGS_RESULT: results['ipc-bindings'] ?? 'success',
-        E2E_BUILD_LINUX_RESULT: 'skipped',
-        E2E_LINUX_RESULT: 'skipped',
-        E2E_BUILD_WINDOWS_RESULT: 'skipped',
-        E2E_WINDOWS_RESULT: 'skipped',
-        E2E_BUILD_WINDOWS_ARM64_RESULT: results['e2e-build-windows-arm64'] ?? 'skipped',
-        E2E_WINDOWS_ARM64_RESULT: results['e2e-windows-arm64'] ?? 'skipped',
-        E2E_BUILD_MACOS_RESULT: 'skipped',
-        E2E_MACOS_RESULT: 'skipped'
+        MODELS_PLANNED: String(planned === 'models'),
+        MODELS_RESULT: results['e2e-models'] ?? 'skipped',
+        ...Object.fromEntries(
+          ['linux', 'windows', 'windows-arm64', 'macos'].flatMap((os) => {
+            const key = os.toUpperCase().replaceAll('-', '_')
+            return [
+              [`E2E_${key}_PLANNED`, String(planned === os)],
+              [`E2E_BUILD_${key}_RESULT`, results[`e2e-build-${os}`] ?? 'skipped'],
+              [`E2E_${key}_RESULT`, results[`e2e-${os}`] ?? 'skipped']
+            ]
+          })
+        )
       },
       encoding: 'utf8'
     }).status
@@ -93,6 +100,16 @@ describe('Desktop CI gate', () => {
     assert.equal(run({ 'ipc-bindings': 'skipped' }, { paths: 'false' }), 0)
     assert.equal(run({ 'ipc-bindings': 'skipped' }, { postMerge: 'covered' }), 0)
   })
+
+  for (const planned of ['linux', 'windows', 'windows-arm64', 'macos', 'models']) {
+    it(`rejects skipped ${planned} specs when the plan selects them`, () => {
+      assert.equal(run({}, { planned }), 1)
+      assert.equal(run({}, { planned, paths: 'false' }), 0)
+      assert.equal(run({}, { planned, postMerge: 'covered' }), 0)
+      const passed = { [`e2e-build-${planned}`]: 'success', [`e2e-${planned}`]: 'success' }
+      assert.equal(run(passed, { planned }), 0)
+    })
+  }
 
   it('requires Windows ARM e2e on a full post-merge run even if its build was skipped', () => {
     const results = { 'e2e-build-windows-arm64': 'success', 'e2e-windows-arm64': 'success' }

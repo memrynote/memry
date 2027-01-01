@@ -3,6 +3,7 @@ package com.memrynote.app.features.unlock
 import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.seams.QrScanner
+import com.memrynote.core.ApiException
 import com.memrynote.core.AuthSessionInterface
 import com.memrynote.core.AuthState
 import com.memrynote.core.DeviceLinkInterface
@@ -14,6 +15,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -192,7 +195,7 @@ class UnlockFlow internal constructor(
             executor: CoreExecutor,
             mapping: ErrorMapping,
             parentScope: CoroutineScope,
-            onSessionExpired: () -> Unit,
+            onSessionEnded: (AuthState) -> Unit,
             crypto: RecoveryCrypto = CoreRecoveryCrypto,
             clock: () -> Instant = { Instant.now() },
             ioDispatcher: CoroutineDispatcher = Dispatchers.IO
@@ -201,14 +204,13 @@ class UnlockFlow internal constructor(
                 CoroutineScope(
                     SupervisorJob(parentScope.coroutineContext[Job]) + Dispatchers.Main.immediate
                 )
+            val onSessionExpired = { onSessionEnded(AuthState.SessionExpired) }
             val gate =
                 EncryptionGateCoordinator(
                     fetchBilling = { executor.await { session.billing() } },
                     retryRecovery = { executor.await { session.retryPendingRecovery() } },
-                    reconnectIfExpired = {
-                        val expired = executor.run { session.state() } is AuthState.SessionExpired
-                        if (expired) onSessionExpired()
-                        expired
+                    reconcileSessionFailure = { failure ->
+                        reconcileSessionFailure(session, executor, failure, onSessionEnded)
                     },
                     fetchKeyMaterial = { executor.await { session.keyMaterialIfConfigured() } },
                     secureStore = secureStore,
@@ -243,6 +245,30 @@ class UnlockFlow internal constructor(
                 flowScope = childScope,
                 resetNotice = CloudResetStore(session, executor, childScope, onSessionExpired)
             )
+        }
+
+        private suspend fun reconcileSessionFailure(
+            session: AuthSessionInterface,
+            executor: CoreExecutor,
+            failure: Throwable,
+            onSessionEnded: (AuthState) -> Unit
+        ): Boolean {
+            currentCoroutineContext().ensureActive()
+            val state = executor.run {
+                // Refresh latches expiry, but billing and refresh can report revocation without changing state.
+                val current = session.state()
+                if (failure is ApiException.DeviceRevoked && current is AuthState.Registered) {
+                    session.markRevoked()
+                } else {
+                    current
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            if (state !is AuthState.SessionExpired && state !is AuthState.Revoked && state !is AuthState.SignedOut) {
+                return false
+            }
+            onSessionEnded(state)
+            return true
         }
 
         private fun createSetupFactory(deps: UnlockDeps): (String?) -> AccountSetupStore {

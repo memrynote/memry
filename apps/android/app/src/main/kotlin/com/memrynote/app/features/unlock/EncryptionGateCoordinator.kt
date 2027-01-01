@@ -43,7 +43,7 @@ class EncryptionGateCoordinator(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val authLog: Log = Log.auth,
     private val secureStoreLog: Log = Log.secureStore,
-    private val reconnectIfExpired: suspend () -> Boolean = { false },
+    private val reconcileSessionFailure: suspend (Throwable) -> Boolean = { false },
     private val retryRecovery: suspend () -> Unit = {}
 ) {
     private val _phase = MutableStateFlow<GatePhase>(GatePhase.Checking)
@@ -85,7 +85,7 @@ class EncryptionGateCoordinator(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (t: Throwable) {
-            if (reconnectIfExpired() || checkRecovery()) return
+            if (reconcileSessionFailure(t) || checkRecovery()) return
             val mapped = mapping.userFacing(t)
             authLog.error("could not check billing for encryption gate", LogDetail.Code(mapped.code))
             resolutionGeneration += 1
@@ -126,7 +126,7 @@ class EncryptionGateCoordinator(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (t: Throwable) {
-            if (!reconnectIfExpired()) {
+            if (!reconcileSessionFailure(t)) {
                 val mapped = mapping.userFacing(t)
                 authLog.info("foreground encryption gate refresh did not reach server", LogDetail.Code(mapped.code))
             }

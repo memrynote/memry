@@ -1,0 +1,20 @@
+<resources>
+    <string name="notes_cover_change">Kapağı değiştir</string>
+    <string name="notes_cover_reposition_menu">Kapağı yeniden konumlandır</string>
+    <string name="notes_cover_title">Not kapağı</string>
+    <string name="notes_cover_photos">Fotoğraflar\'dan seç</string>
+    <string name="notes_cover_files">Dosyalar\'dan seç</string>
+    <string name="notes_cover_uploading">Kapak yükleniyor</string>
+    <string name="notes_cover_unreadable">Bu dosya, Memry\'nin kapak olarak kullanabileceği bir resim değil.</string>
+    <string name="notes_cover_washes">Tonlar</string>
+    <string name="notes_cover_wash">%1$s tonu</string>
+    <string name="notes_cover_remove">Kapağı kaldır</string>
+    <string name="notes_cover_reposition">Yeniden konumlandır</string>
+    <string name="notes_cover_position">Kapağın dikey konumu</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">Üstten yüzde %1$d</item>
+        <item quantity="other">Üstten yüzde %1$d</item>
+    </plurals>
+    <string name="notes_cover_top">Üst</string>
+    <string name="notes_cover_bottom">Alt</string>
+</resources>

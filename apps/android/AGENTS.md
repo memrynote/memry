@@ -69,7 +69,7 @@ The S09 editor architecture spike outcome is `undecided`: Candidate A (`BasicTex
 - `@StagingAccount` marks UI tests that require the staging test account. CI excludes them with `notAnnotation`; locally they skip through `org.junit.Assume` when the app lands on sign-in. A skip is not a pass. Test data created by staging UI tests uses titles starting with `[agent] ui-<run>` and is deleted after the test.
 - Each conformance test writes one `@Test` method per vector section through `assertEveryCase`, plus a `caseCount` test that pins `meta.caseCount`. `app/build.gradle.kts` reads `packages/contracts/test-vectors` in place as `androidTest` assets; never copy vector files into `apps/android`.
 - `MainActivity` sets `testTagsAsResourceId = true` on its root semantics modifier. Every `testTag` matches the iOS `accessibilityIdentifier` of the same element, or uses `<feature>.<element>` in lowercase dotted form when iOS has no identifier.
-- PR CI (`.github/workflows/android-ci.yml`) runs conformance, non-staging UI tests, and the staging launch smoke on API 37 (x86_64, 16 KB pages). The nightly schedule and manual dispatches also run API 31 (`emulator-min`).
+- Rust CI calls `.github/workflows/android-app.yml` for Android changes. PRs run conformance, non-staging UI tests and the staging launch smoke on API 37 (x86_64, 16 KB pages). Nightly and manual runs of `android-ci.yml` also cover API 31.
 
 ## Kotlin
 

@@ -10,14 +10,12 @@ import com.memrynote.app.core.UserFacingError
 import com.memrynote.app.core.telemetry.Telemetry
 import com.memrynote.app.core.telemetry.TelemetryAuthState
 import com.memrynote.app.core.telemetry.TelemetrySending
-import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
 import com.memrynote.app.features.unlock.UnlockFlow
 import com.memrynote.app.seams.GoogleSignInFlow
 import com.memrynote.core.AuthSession
 import com.memrynote.core.AuthSessionInterface
 import com.memrynote.core.AuthState
 import com.memrynote.core.DeviceDescriptor
-import com.memrynote.core.DeviceLinkInterface
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -49,7 +47,7 @@ class AuthStartup internal constructor(
     private val google: () -> GoogleSignInFlow?,
     private val awaitPrefsLoaded: suspend () -> Unit = {},
     private val clearKeyConfirmation: () -> Unit = {},
-    private val createUnlockFlow: ((AuthSessionInterface, DeviceLinkInterface?, () -> Unit) -> UnlockFlow)? = null,
+    private val createUnlockFlow: ((AuthGraph, (AuthState) -> Unit) -> UnlockFlow)? = null,
     private val log: Log = Log.app
 ) {
     constructor(app: AppGraph, google: () -> GoogleSignInFlow?) : this(
@@ -70,17 +68,17 @@ class AuthStartup internal constructor(
         google = google,
         awaitPrefsLoaded = { app.prefs.loaded.await() },
         clearKeyConfirmation = { app.keyConfirmation.clear() },
-        createUnlockFlow = { currentSession, currentLink, expired ->
+        createUnlockFlow = { graph, onSessionEnded ->
             UnlockFlow.create(
-                session = currentSession,
-                deviceLink = currentLink,
-                secureStore = app.secureStore,
+                session = graph.session,
+                deviceLink = graph.deviceLink,
+                secureStore = graph.secureStore,
                 keyConfirmation = app.keyConfirmation,
                 scanner = app.qrScanner,
                 executor = app.executor,
                 mapping = app.errorMapping,
                 parentScope = app.scope,
-                onSessionExpired = expired
+                onSessionEnded = onSessionEnded
             )
         }
     )
@@ -125,12 +123,12 @@ class AuthStartup internal constructor(
     }
 
     fun publish(state: AuthState) {
-        val currentSession = session ?: return
+        val currentGraph = graph ?: return
         val reported = TelemetryAuthState.from(state)
         scope.launch { telemetry.setAuthState(reported) }
         val signIn =
             SignInStore(
-                session = currentSession,
+                session = currentGraph.session,
                 executor = executor,
                 mapping = errorMapping,
                 errors = shellErrors,
@@ -141,26 +139,26 @@ class AuthStartup internal constructor(
                 scope = scope
             )
         _phase.value = AuthPhase.Ready(signIn)
-        watchSignInState(signIn, currentSession)
+        watchSignInState(signIn, currentGraph)
     }
 
-    private fun watchSignInState(signIn: SignInStore, currentSession: AuthSessionInterface) {
+    private fun watchSignInState(signIn: SignInStore, currentGraph: AuthGraph) {
         signInStateJob?.cancel()
-        handleAuthState(signIn.state.value, currentSession)
+        handleAuthState(signIn.state.value, currentGraph)
         signInStateJob =
             scope.launch {
                 signIn.state.collect { nextState ->
-                    handleAuthState(nextState, currentSession)
+                    handleAuthState(nextState, currentGraph)
                 }
             }
     }
 
-    private fun handleAuthState(state: AuthState, currentSession: AuthSessionInterface) {
+    private fun handleAuthState(state: AuthState, currentGraph: AuthGraph) {
         if (state is AuthState.Registered) {
             if (_unlock.value == null) {
                 val factory = createUnlockFlow ?: return
-                val created = factory(currentSession, graph?.deviceLink) {
-                    if (currentSession === session) publish(AuthState.SessionExpired)
+                val created = factory(currentGraph) { terminal ->
+                    if (currentGraph === graph) publish(terminal)
                 }
                 _unlock.value = created
                 created.start()
