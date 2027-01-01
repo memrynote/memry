@@ -194,23 +194,25 @@ async fn a_broadcast_while_open_asks_for_a_pass_at_once() {
 
 #[tokio::test(start_paused = true)]
 async fn a_dropped_socket_reconnects_and_pulls_again() {
-    let h = start();
-    settle().await;
-    h.socket.latest().on_open();
-    settle().await;
+    for error in [TransportError::Offline, TransportError::Cancelled] {
+        let h = start();
+        settle().await;
+        h.socket.latest().on_open();
+        settle().await;
 
-    h.socket.latest().on_error(TransportError::Offline);
-    settle().await;
-    assert_eq!(h.socket.opened(), 1, "the ladder waits before reconnecting");
-    tokio::time::sleep(Duration::from_millis(1_600)).await;
-    assert_eq!(h.socket.opened(), 2, "reconnected after the first rung");
+        h.socket.latest().on_error(error);
+        settle().await;
+        assert_eq!(h.socket.opened(), 1, "the ladder waits before reconnecting");
+        tokio::time::sleep(Duration::from_millis(1_600)).await;
+        assert_eq!(h.socket.opened(), 2, "reconnected after the first rung");
 
-    h.socket.latest().on_open();
-    settle().await;
-    assert_eq!(h.passes.count(), 2, "every reconnect asks for a pass");
+        h.socket.latest().on_open();
+        settle().await;
+        assert_eq!(h.passes.count(), 2, "every reconnect asks for a pass");
 
-    h.stop.stop();
-    assert_eq!(h.running.await.unwrap(), RunEnd::Stopped);
+        h.stop.stop();
+        assert_eq!(h.running.await.unwrap(), RunEnd::Stopped);
+    }
 }
 
 #[tokio::test(start_paused = true)]

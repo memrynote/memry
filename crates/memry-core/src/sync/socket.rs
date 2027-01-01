@@ -510,7 +510,7 @@ impl SocketListener for Bridge {
 }
 
 /// `http` → `ws`, `https` → `wss`, plus §9.2's path.
-fn socket_url(base_url: &str) -> String {
+pub(crate) fn socket_url(base_url: &str) -> String {
     let base = base_url.trim_end_matches('/');
     let mapped = match base.split_once("://") {
         Some(("http", rest)) => format!("ws://{rest}"),
