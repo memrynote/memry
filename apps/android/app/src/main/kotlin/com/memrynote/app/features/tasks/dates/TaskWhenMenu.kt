@@ -70,7 +70,7 @@ fun TaskWhenMenuContent(
             actions.setRule(null)
         })
         for (rule in presets) {
-            DropdownMenuItem(text = { Text(repeatSummary(rule)) }, onClick = {
+            DropdownMenuItem(text = { Text(presetLabel(rule, anchor)) }, onClick = {
                 onDismiss()
                 actions.setRule(actions.rule?.takeIf { it.matchesPreset(rule) } ?: rule)
             })

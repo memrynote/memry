@@ -27,4 +27,22 @@
     <string name="tasks_repeat_year">매년 %1$s</string>
     <string name="tasks_repeat_on_days">반복 요일</string>
     <string name="tasks_repeat_repeat_on">반복</string>
+    <string name="tasks_repeat_week">매주</string>
+    <string name="tasks_repeat_weekday">매 평일</string>
+    <string name="tasks_repeat_weekend">매 주말</string>
+    <string name="tasks_repeat_week_on">매주 %1$s</string>
+    <string name="tasks_repeat_weeks_on">%1$d주마다 %2$s</string>
+    <string name="tasks_repeat_weeks_weekdays">%1$d주마다 평일</string>
+    <string name="tasks_repeat_weeks_weekends">%1$d주마다 주말</string>
+    <string name="tasks_repeat_month_plain">매월</string>
+    <string name="tasks_repeat_months_day">%1$d개월마다 %2$s</string>
+    <string name="tasks_repeat_month_pattern">매월 %1$s %2$s</string>
+    <string name="tasks_repeat_months_pattern">%1$d개월마다 %2$s %3$s</string>
+    <string name="tasks_repeat_year_plain">매년</string>
+    <string name="tasks_repeat_from_value">시작: %1$s</string>
+    <string name="tasks_repeat_ends_never">종료: 안 함</string>
+    <string name="tasks_repeat_ends_date">종료: %1$s</string>
+    <string name="tasks_repeat_ends_count">종료: %1$d회 후</string>
+    <string name="tasks_repeat_done_count">완료: %1$d회</string>
+    <string name="tasks_repeat_progress">%2$d개 중 %1$d개 완료</string>
 </resources>

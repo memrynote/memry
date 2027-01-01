@@ -27,4 +27,22 @@
     <string name="tasks_repeat_year">Щороку %1$s</string>
     <string name="tasks_repeat_on_days">У ці дні</string>
     <string name="tasks_repeat_repeat_on">Повторювати</string>
+    <string name="tasks_repeat_week">Щотижня</string>
+    <string name="tasks_repeat_weekday">Кожного буднього дня</string>
+    <string name="tasks_repeat_weekend">Кожних вихідних</string>
+    <string name="tasks_repeat_week_on">Щотижня: %1$s</string>
+    <string name="tasks_repeat_weeks_on">Кожні %1$d тиж. у: %2$s</string>
+    <string name="tasks_repeat_weeks_weekdays">Кожні %1$d тижня в будні</string>
+    <string name="tasks_repeat_weeks_weekends">Кожні %1$d тижня у вихідні</string>
+    <string name="tasks_repeat_month_plain">Щомісяця</string>
+    <string name="tasks_repeat_months_day">Кожні %1$d міс. %2$s числа</string>
+    <string name="tasks_repeat_month_pattern">Щомісяця в %1$s %2$s</string>
+    <string name="tasks_repeat_months_pattern">Кожні %1$d міс. у %2$s %3$s</string>
+    <string name="tasks_repeat_year_plain">Щороку</string>
+    <string name="tasks_repeat_from_value">Від: %1$s</string>
+    <string name="tasks_repeat_ends_never">Завершення: ніколи</string>
+    <string name="tasks_repeat_ends_date">Закінчується: %1$s</string>
+    <string name="tasks_repeat_ends_count">Завершення: після %1$d раз</string>
+    <string name="tasks_repeat_done_count">Виконано: %1$d×</string>
+    <string name="tasks_repeat_progress">Виконано %1$d з %2$d</string>
 </resources>

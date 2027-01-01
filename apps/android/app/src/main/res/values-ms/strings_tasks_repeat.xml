@@ -27,4 +27,22 @@
     <string name="tasks_repeat_year">Setiap tahun pada %1$s</string>
     <string name="tasks_repeat_on_days">Pada hari berikut</string>
     <string name="tasks_repeat_repeat_on">Ulang pada</string>
+    <string name="tasks_repeat_week">Setiap minggu</string>
+    <string name="tasks_repeat_weekday">Setiap hari bekerja</string>
+    <string name="tasks_repeat_weekend">Setiap hujung minggu</string>
+    <string name="tasks_repeat_week_on">Setiap minggu pada %1$s</string>
+    <string name="tasks_repeat_weeks_on">Setiap %1$d minggu pada %2$s</string>
+    <string name="tasks_repeat_weeks_weekdays">Setiap %1$d minggu pada hari bekerja</string>
+    <string name="tasks_repeat_weeks_weekends">Setiap %1$d minggu pada hujung minggu</string>
+    <string name="tasks_repeat_month_plain">Setiap bulan</string>
+    <string name="tasks_repeat_months_day">Setiap %1$d bulan pada %2$s</string>
+    <string name="tasks_repeat_month_pattern">Setiap bulan pada %2$s %1$s</string>
+    <string name="tasks_repeat_months_pattern">Setiap %1$d bulan pada %3$s %2$s</string>
+    <string name="tasks_repeat_year_plain">Setiap tahun</string>
+    <string name="tasks_repeat_from_value">Daripada: %1$s</string>
+    <string name="tasks_repeat_ends_never">Berakhir: Tidak pernah</string>
+    <string name="tasks_repeat_ends_date">Tamat: %1$s</string>
+    <string name="tasks_repeat_ends_count">Berakhir: Selepas %1$d kali</string>
+    <string name="tasks_repeat_done_count">Selesai: %1$d×</string>
+    <string name="tasks_repeat_progress">%1$d daripada %2$d selesai</string>
 </resources>

@@ -12,7 +12,10 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -26,6 +29,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -36,8 +40,10 @@ import com.memrynote.app.core.ErrorStrings
 import com.memrynote.app.core.Log
 import com.memrynote.app.design.MemryTheme
 import com.memrynote.app.features.tasks.dates.TaskMonthCalendar
+import com.memrynote.app.features.tasks.dates.repeatPresets
 import com.memrynote.app.features.tasks.detail.TaskDetailScreen
 import com.memrynote.app.features.tasks.list.TaskListScreen
+import com.memrynote.app.features.tasks.settings.TaskSettingsScreen
 import com.memrynote.app.features.tasks.store.TaskDraft
 import com.memrynote.app.features.tasks.store.TasksStore
 import com.memrynote.app.features.tasks.store.addSubtask
@@ -105,6 +111,62 @@ class TasksUiTest {
     }
 
     @Test
+    fun repeatMenuDistinguishesTheStoredWeekendRuleFromWeekdayPresets() {
+        val store = buildStore()
+        val weekends = repeatPresets(store.clock().toLocalDate())[3].copy(daysOfWeek = listOf(0, 6))
+        val id = runBlocking {
+            store.createTask(TaskDraft(title = "Saturday", dueDate = "2026-01-17", rule = weekends))!!
+        }
+        compose.setContent {
+            MemryTheme { TaskDetailScreen(id, store, {}, {}, {}, null) }
+        }
+        compose.onNodeWithTag("tasks.detail.dueDate").performClick()
+        val summary = compose.activity.getString(R.string.tasks_repeat_weeks_weekends, 2)
+        compose.onNodeWithTag("tasks.when.menu.repeat").assertTextContains(summary, substring = true).performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.tasks_repeat_weekdays)).assertIsDisplayed()
+    }
+
+    @Test
+    fun activityMenuShowsPriorityLabelsAndFiltersOutUpdates() {
+        val store = buildStore()
+        val id = runBlocking { store.createTask(TaskDraft(title = "Release"))!! }
+        store.core.setPriority(id, 3)
+        compose.setContent {
+            MemryTheme { TaskDetailScreen(id, store, {}, {}, {}, null) }
+        }
+        compose.onNodeWithTag("tasks.detail.more").performClick()
+        compose.onNodeWithTag("tasks.detail.menu.activity").performClick()
+        val high = "→ " + compose.activity.getString(R.string.tasks_priority_high)
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            compose.onAllNodesWithText(high).fetchSemanticsNodes().isNotEmpty()
+        }
+        val filter = compose.activity.getString(R.string.tasks_activity_filter)
+        compose.onNodeWithText(filter, substring = true).performClick()
+        val created = compose.activity.getString(R.string.tasks_activity_created)
+        compose.onNode(hasText(created) and hasClickAction()).performClick()
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            compose.onAllNodesWithText(high).fetchSemanticsNodes().isEmpty() &&
+                compose.onAllNodesWithText("→ Release").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun settingsControlsPersistNestedSubtasksAndTheFinalStaleThreshold() {
+        val store = buildStore()
+        val initial = requireNotNull(store.data.value.settings)
+        compose.setContent { MemryTheme { TaskSettingsScreen(store) {} } }
+        compose.onNodeWithTag("tasks.settings.nestedSubtasks").performClick()
+        compose.onNodeWithText("+").performClick().performClick()
+        val expected = initial.copy(
+            nestedSubtasks = !initial.nestedSubtasks,
+            staleInboxDays =
+                initial.staleInboxDays + 2
+        )
+        compose.waitUntil(timeoutMillis = 5_000L) { store.data.value.settings == expected }
+        assertEquals(expected, store.core.taskSettings())
+    }
+
+    @Test
     fun successiveColumnAddsStartWithAnEmptyTitle() {
         val store = buildStore()
         compose.setContent {
@@ -123,6 +185,20 @@ class TasksUiTest {
             compose.waitUntil(timeoutMillis = 5_000L) { store.data.value.items.size == index + 1 }
         }
         assertEquals(titles, store.data.value.items.values.map { it.title }.sorted())
+    }
+
+    @Test
+    fun tappingTheCardBodyOpensItsTaskWithoutDragging() {
+        val store = buildStore()
+        val id = runBlocking { store.createTask(TaskDraft(title = "Open me"))!! }
+        var opened: String? = null
+        compose.setContent {
+            MemryTheme { TaskListScreen(store, null, {}, { opened = it }, {}, { _, _ -> }) }
+        }
+        compose.onNodeWithTag("tasks.more").performClick()
+        compose.onNodeWithTag("tasks.more.board").performClick()
+        compose.onNodeWithTag("tasks.kanban.card.$id").performTouchInput { click() }
+        compose.runOnIdle { assertEquals(id, opened) }
     }
 
     @Test

@@ -27,4 +27,22 @@
     <string name="tasks_repeat_year">Her yıl %1$s tarihinde</string>
     <string name="tasks_repeat_on_days">Şu günlerde</string>
     <string name="tasks_repeat_repeat_on">Tekrar günü</string>
+    <string name="tasks_repeat_week">Her hafta</string>
+    <string name="tasks_repeat_weekday">Her hafta içi</string>
+    <string name="tasks_repeat_weekend">Her hafta sonu</string>
+    <string name="tasks_repeat_week_on">Her hafta %1$s</string>
+    <string name="tasks_repeat_weeks_on">Her %1$d haftada bir, %2$s</string>
+    <string name="tasks_repeat_weeks_weekdays">%1$d haftada bir, hafta içi günlerde</string>
+    <string name="tasks_repeat_weeks_weekends">%1$d haftada bir, hafta sonlarında</string>
+    <string name="tasks_repeat_month_plain">Her ay</string>
+    <string name="tasks_repeat_months_day">%1$d ayda bir, ayın %2$s günü</string>
+    <string name="tasks_repeat_month_pattern">Her ay, ayın %1$s %2$s günü</string>
+    <string name="tasks_repeat_months_pattern">%1$d ayda bir, ayın %2$s %3$s günü</string>
+    <string name="tasks_repeat_year_plain">Her yıl</string>
+    <string name="tasks_repeat_from_value">Kimden: %1$s</string>
+    <string name="tasks_repeat_ends_never">Bitiş: Hiçbir zaman</string>
+    <string name="tasks_repeat_ends_date">Bitiş: %1$s</string>
+    <string name="tasks_repeat_ends_count">Bitiş: %1$d tekrardan sonra</string>
+    <string name="tasks_repeat_done_count">Tamamlanan: %1$d×</string>
+    <string name="tasks_repeat_progress">%1$d / %2$d tamamlandı</string>
 </resources>

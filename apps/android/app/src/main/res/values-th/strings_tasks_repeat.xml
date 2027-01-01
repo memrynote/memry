@@ -27,4 +27,22 @@
     <string name="tasks_repeat_year">ทุกปีในวันที่ %1$s</string>
     <string name="tasks_repeat_on_days">ในวันเหล่านี้</string>
     <string name="tasks_repeat_repeat_on">ทำซ้ำใน</string>
+    <string name="tasks_repeat_week">ทุกสัปดาห์</string>
+    <string name="tasks_repeat_weekday">ทุกวันธรรมดา</string>
+    <string name="tasks_repeat_weekend">ทุกวันหยุดสุดสัปดาห์</string>
+    <string name="tasks_repeat_week_on">ทุกสัปดาห์ ใน%1$s</string>
+    <string name="tasks_repeat_weeks_on">ทุก %1$d สัปดาห์ ในวัน%2$s</string>
+    <string name="tasks_repeat_weeks_weekdays">ทุก %1$d สัปดาห์ ในวันธรรมดา</string>
+    <string name="tasks_repeat_weeks_weekends">ทุก %1$d สัปดาห์ ในวันหยุดสุดสัปดาห์</string>
+    <string name="tasks_repeat_month_plain">ทุกเดือน</string>
+    <string name="tasks_repeat_months_day">ทุก %1$d เดือน ในวันที่ %2$s</string>
+    <string name="tasks_repeat_month_pattern">ทุกเดือน ใน%2$s%1$s</string>
+    <string name="tasks_repeat_months_pattern">ทุก %1$d เดือน ใน%3$s%2$s</string>
+    <string name="tasks_repeat_year_plain">ทุกปี</string>
+    <string name="tasks_repeat_from_value">จาก: %1$s</string>
+    <string name="tasks_repeat_ends_never">สิ้นสุด: ไม่มี</string>
+    <string name="tasks_repeat_ends_date">สิ้นสุด: %1$s</string>
+    <string name="tasks_repeat_ends_count">สิ้นสุด: หลังจาก %1$d ครั้ง</string>
+    <string name="tasks_repeat_done_count">เสร็จแล้ว: %1$d ครั้ง</string>
+    <string name="tasks_repeat_progress">เสร็จแล้ว %1$d จาก %2$d</string>
 </resources>

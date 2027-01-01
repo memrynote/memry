@@ -1,5 +1,6 @@
 package com.memrynote.app.features.tasks.dates
 
+import android.icu.text.MessageFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -38,7 +39,8 @@ import java.time.LocalDate
 private const val INTERVAL_MAX = 99L
 private const val COUNT_MAX = 999L
 private const val PREVIEW_SIZE = 5u
-private const val FRIDAY = 5L
+private val workdays = (1L..5L).toList()
+private val weekend = listOf(0L, 6L)
 private const val MAX_DAY = 31
 
 @Composable
@@ -55,29 +57,101 @@ private fun ordinals(): List<String> = listOf(
 
 @Composable
 internal fun repeatSummary(rule: RepeatRule): String {
-    val base = TaskListRules.repeatSummary(rule.frequency, rule.interval).resolve()
-    val days = weekdays()
+    val count = rule.interval
+    val base = TaskListRules.repeatSummary(rule.frequency, count).resolve()
     return when (rule.frequency) {
-        "daily" -> if (rule.interval == 1L) stringResource(R.string.tasks_repeat_day) else base
+        "daily" -> if (count == 1L) stringResource(R.string.tasks_repeat_day) else base
+        "weekly" -> weeklySummary(rule.daysOfWeek.orEmpty().sorted(), count, base)
+        "monthly" -> monthlySummary(rule, base)
+        "yearly" -> if (count == 1L) stringResource(R.string.tasks_repeat_year_plain) else base
+        else -> stringResource(R.string.tasks_row_repeats)
+    }
+}
 
-        "weekly" -> {
-            val selected = rule.daysOfWeek.orEmpty()
-            if (rule.interval == 1L && selected == (1L..FRIDAY).toList()) {
-                stringResource(R.string.tasks_repeat_weekdays)
+@Composable
+private fun weeklySummary(days: List<Long>, count: Long, base: String): String = when {
+    days.isEmpty() -> if (count == 1L) stringResource(R.string.tasks_repeat_week) else base
+
+    days == workdays -> if (count == 1L) {
+        stringResource(R.string.tasks_repeat_weekday)
+    } else {
+        stringResource(R.string.tasks_repeat_weeks_weekdays, count)
+    }
+
+    days == weekend -> if (count == 1L) {
+        stringResource(R.string.tasks_repeat_weekend)
+    } else {
+        stringResource(R.string.tasks_repeat_weeks_weekends, count)
+    }
+
+    else -> {
+        val symbols = DateFormatSymbols(LocalLocale.current.platformLocale)
+        val names = if (days.size > 2) symbols.shortWeekdays else symbols.weekdays
+        val list = days.mapNotNull { names.getOrNull(it.toInt() + 1) }.joinToString()
+        if (count == 1L) {
+            stringResource(R.string.tasks_repeat_week_on, list)
+        } else {
+            stringResource(R.string.tasks_repeat_weeks_on, count, list)
+        }
+    }
+}
+
+@Composable
+private fun monthlySummary(rule: RepeatRule, base: String): String {
+    val count = rule.interval
+    val day = rule.dayOfMonth
+    val ordinal = rule.weekOfMonth?.let { ordinals().getOrNull(it.toInt() - 1) }
+    val weekday = rule.dayOfWeekForMonth?.let { weekdays().getOrNull(it.toInt()) }
+    return when {
+        rule.monthlyType == "dayOfMonth" && day != null && day > 0 -> {
+            val locale = LocalLocale.current.platformLocale
+            val number = remember(locale, day) {
+                MessageFormat("{0,ordinal}", locale).format(arrayOf(day))
+            }
+            if (count == 1L) {
+                stringResource(R.string.tasks_repeat_month, number)
             } else {
-                listOf(base, selected.mapNotNull { days.getOrNull(it.toInt()) }.joinToString())
-                    .filter { it.isNotEmpty() }.joinToString(" · ")
+                stringResource(R.string.tasks_repeat_months_day, count, number)
             }
         }
 
-        "monthly" -> {
-            val ordinal = rule.weekOfMonth?.toInt()?.let { ordinals().getOrNull(it - 1) }
-            val day = rule.dayOfWeekForMonth?.toInt()?.let { days.getOrNull(it) }
-            val value = rule.dayOfMonth?.toString() ?: listOfNotNull(ordinal, day).joinToString(" ")
-            if (rule.interval == 1L) stringResource(R.string.tasks_repeat_month, value) else "$base · $value"
+        rule.monthlyType == "weekPattern" && ordinal != null && weekday != null -> if (count == 1L) {
+            stringResource(R.string.tasks_repeat_month_pattern, ordinal, weekday)
+        } else {
+            stringResource(R.string.tasks_repeat_months_pattern, count, ordinal, weekday)
         }
 
+        count == 1L -> stringResource(R.string.tasks_repeat_month_plain)
+
         else -> base
+    }
+}
+
+@Composable
+internal fun presetLabel(rule: RepeatRule, anchor: LocalDate): String = when {
+    rule.frequency == "yearly" -> stringResource(R.string.tasks_repeat_year, TaskDates.shortDate(anchor.toString()))
+    rule.daysOfWeek == workdays -> stringResource(R.string.tasks_repeat_weekdays)
+    else -> repeatSummary(rule)
+}
+
+@Composable
+private fun RepeatInfo(rule: RepeatRule, from: String?) {
+    val source = if (from == "completion") R.string.tasks_repeat_completion else R.string.tasks_sort_field_due_date
+    val end = when (rule.endType) {
+        "count" -> rule.endCount?.let { stringResource(R.string.tasks_repeat_ends_count, it) }
+        "date" -> rule.endDate?.let { stringResource(R.string.tasks_repeat_ends_date, TaskDates.shortDate(it)) }
+        else -> stringResource(R.string.tasks_repeat_ends_never)
+    }
+    Text(repeatSummary(rule))
+    Text(
+        listOfNotNull(
+            stringResource(R.string.tasks_repeat_from_value, stringResource(source)),
+            end,
+            stringResource(R.string.tasks_repeat_done_count, rule.completedCount)
+        ).joinToString(" | ")
+    )
+    if (rule.endType == "count") {
+        rule.endCount?.let { Text(stringResource(R.string.tasks_repeat_progress, rule.completedCount, it)) }
     }
 }
 
@@ -99,18 +173,13 @@ internal fun RepeatPage(
     }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Tokens.Space.screenInline)) {
         original.rule?.let { rule ->
-            Text(repeatSummary(rule))
-            Text(stringResource(R.string.tasks_filter_completed) + ": " + rule.completedCount)
+            RepeatInfo(rule, original.repeatFrom)
         }
         TextButton(onClick = { change(draft.copy(rule = null, repeatFrom = null)) }) {
             Text(stringResource(R.string.tasks_repeat_never))
         }
         for (preset in repeatPresets(anchor)) {
-            val title = if (preset.frequency == "yearly") {
-                stringResource(R.string.tasks_repeat_year, TaskDates.shortDate(anchor.toString()))
-            } else {
-                repeatSummary(preset)
-            }
+            val title = presetLabel(preset, anchor)
             FilterChip(
                 selected = draft.rule?.matchesPreset(preset) == true,
                 onClick = {

@@ -27,4 +27,22 @@
     <string name="tasks_repeat_year">În fiecare an pe %1$s</string>
     <string name="tasks_repeat_on_days">În aceste zile</string>
     <string name="tasks_repeat_repeat_on">Repetă în</string>
+    <string name="tasks_repeat_week">Săptămânal</string>
+    <string name="tasks_repeat_weekday">În fiecare zi lucrătoare</string>
+    <string name="tasks_repeat_weekend">În fiecare weekend</string>
+    <string name="tasks_repeat_week_on">Săptămânal, %1$s</string>
+    <string name="tasks_repeat_weeks_on">La fiecare %1$d săptămâni, %2$s</string>
+    <string name="tasks_repeat_weeks_weekdays">La fiecare %1$d de săptămâni, în zilele lucrătoare</string>
+    <string name="tasks_repeat_weeks_weekends">La fiecare %1$d de săptămâni, în weekend</string>
+    <string name="tasks_repeat_month_plain">Lunar</string>
+    <string name="tasks_repeat_months_day">La fiecare %1$d luni, pe %2$s</string>
+    <string name="tasks_repeat_month_pattern">Lunar, în %1$s %2$s</string>
+    <string name="tasks_repeat_months_pattern">La fiecare %1$d luni, în %2$s %3$s</string>
+    <string name="tasks_repeat_year_plain">Anual</string>
+    <string name="tasks_repeat_from_value">De la: %1$s</string>
+    <string name="tasks_repeat_ends_never">Se încheie: niciodată</string>
+    <string name="tasks_repeat_ends_date">Se termină: %1$s</string>
+    <string name="tasks_repeat_ends_count">Se încheie: după %1$d ori</string>
+    <string name="tasks_repeat_done_count">Finalizat: %1$d×</string>
+    <string name="tasks_repeat_progress">%1$d din %2$d finalizate</string>
 </resources>

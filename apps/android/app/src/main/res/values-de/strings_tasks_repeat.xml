@@ -27,4 +27,22 @@
     <string name="tasks_repeat_year">Jedes Jahr am %1$s</string>
     <string name="tasks_repeat_on_days">An diesen Tagen</string>
     <string name="tasks_repeat_repeat_on">Wiederholen am</string>
+    <string name="tasks_repeat_week">Jede Woche</string>
+    <string name="tasks_repeat_weekday">Jeden Wochentag</string>
+    <string name="tasks_repeat_weekend">Jedes Wochenende</string>
+    <string name="tasks_repeat_week_on">Jede Woche am %1$s</string>
+    <string name="tasks_repeat_weeks_on">Alle %1$d Wochen am %2$s</string>
+    <string name="tasks_repeat_weeks_weekdays">Alle %1$d Wochen an Wochentagen</string>
+    <string name="tasks_repeat_weeks_weekends">Alle %1$d Wochen am Wochenende</string>
+    <string name="tasks_repeat_month_plain">Jeden Monat</string>
+    <string name="tasks_repeat_months_day">Alle %1$d Monate am %2$s</string>
+    <string name="tasks_repeat_month_pattern">Jeden Monat am %1$s %2$s</string>
+    <string name="tasks_repeat_months_pattern">Alle %1$d Monate am %2$s %3$s</string>
+    <string name="tasks_repeat_year_plain">Jedes Jahr</string>
+    <string name="tasks_repeat_from_value">Von: %1$s</string>
+    <string name="tasks_repeat_ends_never">Endet: nie</string>
+    <string name="tasks_repeat_ends_date">Endet: %1$s</string>
+    <string name="tasks_repeat_ends_count">Endet: nach %1$d×</string>
+    <string name="tasks_repeat_done_count">Erledigt: %1$d×</string>
+    <string name="tasks_repeat_progress">%1$d von %2$d erledigt</string>
 </resources>

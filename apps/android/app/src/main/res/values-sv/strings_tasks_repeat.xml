@@ -27,4 +27,22 @@
     <string name="tasks_repeat_year">Varje år den %1$s</string>
     <string name="tasks_repeat_on_days">På de här dagarna</string>
     <string name="tasks_repeat_repeat_on">Upprepa på</string>
+    <string name="tasks_repeat_week">Varje vecka</string>
+    <string name="tasks_repeat_weekday">Varje vardag</string>
+    <string name="tasks_repeat_weekend">Varje helg</string>
+    <string name="tasks_repeat_week_on">Varje vecka på %1$s</string>
+    <string name="tasks_repeat_weeks_on">Var %1$d:e vecka på %2$s</string>
+    <string name="tasks_repeat_weeks_weekdays">Var %1$d:e vecka på vardagar</string>
+    <string name="tasks_repeat_weeks_weekends">Var %1$d:e vecka på helger</string>
+    <string name="tasks_repeat_month_plain">Varje månad</string>
+    <string name="tasks_repeat_months_day">Var %1$d:e månad den %2$s</string>
+    <string name="tasks_repeat_month_pattern">Varje månad den %1$s %2$s</string>
+    <string name="tasks_repeat_months_pattern">Var %1$d:e månad den %2$s %3$s</string>
+    <string name="tasks_repeat_year_plain">Varje år</string>
+    <string name="tasks_repeat_from_value">Från: %1$s</string>
+    <string name="tasks_repeat_ends_never">Slutar: aldrig</string>
+    <string name="tasks_repeat_ends_date">Slutar: %1$s</string>
+    <string name="tasks_repeat_ends_count">Slutar: efter %1$d gånger</string>
+    <string name="tasks_repeat_done_count">Klar: %1$d ggr</string>
+    <string name="tasks_repeat_progress">%1$d av %2$d klara</string>
 </resources>

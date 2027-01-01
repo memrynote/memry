@@ -27,4 +27,22 @@
     <string name="tasks_repeat_year">Každý rok dňa %1$s</string>
     <string name="tasks_repeat_on_days">V týchto dňoch</string>
     <string name="tasks_repeat_repeat_on">Opakovať v</string>
+    <string name="tasks_repeat_week">Každý týždeň</string>
+    <string name="tasks_repeat_weekday">Každý pracovný deň</string>
+    <string name="tasks_repeat_weekend">Každý víkend</string>
+    <string name="tasks_repeat_week_on">Každý týždeň v %1$s</string>
+    <string name="tasks_repeat_weeks_on">Každých %1$d týždňov v %2$s</string>
+    <string name="tasks_repeat_weeks_weekdays">Každých %1$d týždňov v pracovné dni</string>
+    <string name="tasks_repeat_weeks_weekends">Každých %1$d týždňov cez víkendy</string>
+    <string name="tasks_repeat_month_plain">Každý mesiac</string>
+    <string name="tasks_repeat_months_day">Každých %1$d mesiacov, %2$s</string>
+    <string name="tasks_repeat_month_pattern">Každý mesiac, %1$s %2$s</string>
+    <string name="tasks_repeat_months_pattern">Každých %1$d mesiacov, %2$s %3$s</string>
+    <string name="tasks_repeat_year_plain">Každý rok</string>
+    <string name="tasks_repeat_from_value">Od: %1$s</string>
+    <string name="tasks_repeat_ends_never">Koniec: nikdy</string>
+    <string name="tasks_repeat_ends_date">Koniec: %1$s</string>
+    <string name="tasks_repeat_ends_count">Koniec: po %1$d×</string>
+    <string name="tasks_repeat_done_count">Hotovo: %1$d×</string>
+    <string name="tasks_repeat_progress">Dokončené: %1$d z %2$d</string>
 </resources>

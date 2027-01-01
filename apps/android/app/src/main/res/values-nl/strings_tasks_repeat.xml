@@ -27,4 +27,22 @@
     <string name="tasks_repeat_year">Elk jaar op %1$s</string>
     <string name="tasks_repeat_on_days">Op deze dagen</string>
     <string name="tasks_repeat_repeat_on">Herhalen op</string>
+    <string name="tasks_repeat_week">Elke week</string>
+    <string name="tasks_repeat_weekday">Elke weekdag</string>
+    <string name="tasks_repeat_weekend">Elk weekend</string>
+    <string name="tasks_repeat_week_on">Elke week op %1$s</string>
+    <string name="tasks_repeat_weeks_on">Elke %1$d weken op %2$s</string>
+    <string name="tasks_repeat_weeks_weekdays">Elke %1$d weken op weekdagen</string>
+    <string name="tasks_repeat_weeks_weekends">Elke %1$d weken in het weekend</string>
+    <string name="tasks_repeat_month_plain">Elke maand</string>
+    <string name="tasks_repeat_months_day">Elke %1$d maanden op de %2$s</string>
+    <string name="tasks_repeat_month_pattern">Elke maand op de %1$s %2$s</string>
+    <string name="tasks_repeat_months_pattern">Elke %1$d maanden op de %2$s %3$s</string>
+    <string name="tasks_repeat_year_plain">Elk jaar</string>
+    <string name="tasks_repeat_from_value">Van: %1$s</string>
+    <string name="tasks_repeat_ends_never">Eindigt: nooit</string>
+    <string name="tasks_repeat_ends_date">Eindigt: %1$s</string>
+    <string name="tasks_repeat_ends_count">Eindigt: na %1$d keer</string>
+    <string name="tasks_repeat_done_count">Klaar: %1$d×</string>
+    <string name="tasks_repeat_progress">%1$d van %2$d voltooid</string>
 </resources>

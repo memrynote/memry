@@ -27,4 +27,22 @@
     <string name="tasks_repeat_year">Svake godine %1$s</string>
     <string name="tasks_repeat_on_days">U ove dane</string>
     <string name="tasks_repeat_repeat_on">Ponavljaj</string>
+    <string name="tasks_repeat_week">Svaki tjedan</string>
+    <string name="tasks_repeat_weekday">Svaki radni dan</string>
+    <string name="tasks_repeat_weekend">Svaki vikend</string>
+    <string name="tasks_repeat_week_on">Svaki tjedan: %1$s</string>
+    <string name="tasks_repeat_weeks_on">Svakih %1$d tjedana: %2$s</string>
+    <string name="tasks_repeat_weeks_weekdays">Svakih %1$d tjedana radnim danima</string>
+    <string name="tasks_repeat_weeks_weekends">Svakih %1$d tjedana vikendom</string>
+    <string name="tasks_repeat_month_plain">Svaki mjesec</string>
+    <string name="tasks_repeat_months_day">Svakih %1$d mjeseci, %2$s</string>
+    <string name="tasks_repeat_month_pattern">Svaki mjesec, %1$s %2$s</string>
+    <string name="tasks_repeat_months_pattern">Svakih %1$d mjeseci, %2$s %3$s</string>
+    <string name="tasks_repeat_year_plain">Svake godine</string>
+    <string name="tasks_repeat_from_value">Od: %1$s</string>
+    <string name="tasks_repeat_ends_never">Završava: nikad</string>
+    <string name="tasks_repeat_ends_date">Završava: %1$s</string>
+    <string name="tasks_repeat_ends_count">Završava: nakon %1$d×</string>
+    <string name="tasks_repeat_done_count">Gotovo: %1$d×</string>
+    <string name="tasks_repeat_progress">Dovršeno: %1$d od %2$d</string>
 </resources>

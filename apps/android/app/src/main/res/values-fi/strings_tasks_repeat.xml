@@ -27,4 +27,22 @@
     <string name="tasks_repeat_year">Joka vuosi %1$s</string>
     <string name="tasks_repeat_on_days">Näinä päivinä</string>
     <string name="tasks_repeat_repeat_on">Toistopäivät</string>
+    <string name="tasks_repeat_week">Joka viikko</string>
+    <string name="tasks_repeat_weekday">Joka arkipäivä</string>
+    <string name="tasks_repeat_weekend">Joka viikonloppu</string>
+    <string name="tasks_repeat_week_on">Joka viikko: %1$s</string>
+    <string name="tasks_repeat_weeks_on">%1$d viikon välein: %2$s</string>
+    <string name="tasks_repeat_weeks_weekdays">%1$d viikon välein arkipäivinä</string>
+    <string name="tasks_repeat_weeks_weekends">%1$d viikon välein viikonloppuisin</string>
+    <string name="tasks_repeat_month_plain">Joka kuukausi</string>
+    <string name="tasks_repeat_months_day">%1$d kuukauden välein, %2$s päivä</string>
+    <string name="tasks_repeat_month_pattern">Joka kuukausi: %1$s %2$s</string>
+    <string name="tasks_repeat_months_pattern">%1$d kuukauden välein: %2$s %3$s</string>
+    <string name="tasks_repeat_year_plain">Joka vuosi</string>
+    <string name="tasks_repeat_from_value">Lähettäjä: %1$s</string>
+    <string name="tasks_repeat_ends_never">Päättyy: ei koskaan</string>
+    <string name="tasks_repeat_ends_date">Päättyy: %1$s</string>
+    <string name="tasks_repeat_ends_count">Päättyy: %1$d kerran jälkeen</string>
+    <string name="tasks_repeat_done_count">Tehty: %1$d×</string>
+    <string name="tasks_repeat_progress">%1$d/%2$d valmiina</string>
 </resources>

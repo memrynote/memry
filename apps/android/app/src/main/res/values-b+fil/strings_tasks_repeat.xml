@@ -27,4 +27,22 @@
     <string name="tasks_repeat_year">Taun-taon tuwing %1$s</string>
     <string name="tasks_repeat_on_days">Sa mga araw na ito</string>
     <string name="tasks_repeat_repeat_on">Ulitin sa</string>
+    <string name="tasks_repeat_week">Linggo-linggo</string>
+    <string name="tasks_repeat_weekday">Tuwing weekday</string>
+    <string name="tasks_repeat_weekend">Tuwing weekend</string>
+    <string name="tasks_repeat_week_on">Linggo-linggo tuwing %1$s</string>
+    <string name="tasks_repeat_weeks_on">Bawat %1$d linggo tuwing %2$s</string>
+    <string name="tasks_repeat_weeks_weekdays">Tuwing %1$d linggo sa mga weekday</string>
+    <string name="tasks_repeat_weeks_weekends">Tuwing %1$d linggo sa mga weekend</string>
+    <string name="tasks_repeat_month_plain">Buwan-buwan</string>
+    <string name="tasks_repeat_months_day">Tuwing %1$d buwan sa ika-%2$s</string>
+    <string name="tasks_repeat_month_pattern">Buwan-buwan sa %1$s na %2$s</string>
+    <string name="tasks_repeat_months_pattern">Tuwing %1$d buwan sa %2$s na %3$s</string>
+    <string name="tasks_repeat_year_plain">Taon-taon</string>
+    <string name="tasks_repeat_from_value">Mula: %1$s</string>
+    <string name="tasks_repeat_ends_never">Magtatapos: Hindi kailanman</string>
+    <string name="tasks_repeat_ends_date">Magtatapos: %1$s</string>
+    <string name="tasks_repeat_ends_count">Magtatapos: Pagkatapos ng %1$d×</string>
+    <string name="tasks_repeat_done_count">Natapos: %1$d×</string>
+    <string name="tasks_repeat_progress">%1$d sa %2$d ang tapos</string>
 </resources>

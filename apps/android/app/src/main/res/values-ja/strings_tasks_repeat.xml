@@ -27,4 +27,22 @@
     <string name="tasks_repeat_year">毎年 %1$s</string>
     <string name="tasks_repeat_on_days">繰り返す曜日</string>
     <string name="tasks_repeat_repeat_on">繰り返す日</string>
+    <string name="tasks_repeat_week">毎週</string>
+    <string name="tasks_repeat_weekday">毎平日</string>
+    <string name="tasks_repeat_weekend">毎週末</string>
+    <string name="tasks_repeat_week_on">毎週 %1$s</string>
+    <string name="tasks_repeat_weeks_on">%1$d 週間ごとの%2$s</string>
+    <string name="tasks_repeat_weeks_weekdays">%1$d 週ごとの平日</string>
+    <string name="tasks_repeat_weeks_weekends">%1$d 週ごとの週末</string>
+    <string name="tasks_repeat_month_plain">毎月</string>
+    <string name="tasks_repeat_months_day">%1$d か月ごとの %2$s</string>
+    <string name="tasks_repeat_month_pattern">毎月 %1$s %2$s</string>
+    <string name="tasks_repeat_months_pattern">%1$d か月ごとの %2$s %3$s</string>
+    <string name="tasks_repeat_year_plain">毎年</string>
+    <string name="tasks_repeat_from_value">開始：%1$s</string>
+    <string name="tasks_repeat_ends_never">終了：なし</string>
+    <string name="tasks_repeat_ends_date">終了：%1$s</string>
+    <string name="tasks_repeat_ends_count">終了：%1$d 回後</string>
+    <string name="tasks_repeat_done_count">完了：%1$d回</string>
+    <string name="tasks_repeat_progress">%2$d 件中 %1$d 件完了</string>
 </resources>

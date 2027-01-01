@@ -27,4 +27,22 @@
     <string name="tasks_repeat_year">كل عام في %1$s</string>
     <string name="tasks_repeat_on_days">في هذه الأيام</string>
     <string name="tasks_repeat_repeat_on">التكرار في</string>
+    <string name="tasks_repeat_week">كل أسبوع</string>
+    <string name="tasks_repeat_weekday">كل يوم عمل</string>
+    <string name="tasks_repeat_weekend">كل عطلة نهاية أسبوع</string>
+    <string name="tasks_repeat_week_on">كل أسبوع يوم %1$s</string>
+    <string name="tasks_repeat_weeks_on">كل %1$d أسبوع في %2$s</string>
+    <string name="tasks_repeat_weeks_weekdays">كل %1$d أسبوع في أيام العمل</string>
+    <string name="tasks_repeat_weeks_weekends">كل %1$d أسبوع في عطلات نهاية الأسبوع</string>
+    <string name="tasks_repeat_month_plain">كل شهر</string>
+    <string name="tasks_repeat_months_day">كل %1$d شهر في %2$s</string>
+    <string name="tasks_repeat_month_pattern">كل شهر في %1$s %2$s</string>
+    <string name="tasks_repeat_months_pattern">كل %1$d شهر في %2$s %3$s</string>
+    <string name="tasks_repeat_year_plain">كل سنة</string>
+    <string name="tasks_repeat_from_value">من: %1$s</string>
+    <string name="tasks_repeat_ends_never">ينتهي: أبدًا</string>
+    <string name="tasks_repeat_ends_date">ينتهي: %1$s</string>
+    <string name="tasks_repeat_ends_count">ينتهي: بعد %1$d مرة</string>
+    <string name="tasks_repeat_done_count">منجزة: %1$d مرة</string>
+    <string name="tasks_repeat_progress">اكتمل %1$d من %2$d</string>
 </resources>

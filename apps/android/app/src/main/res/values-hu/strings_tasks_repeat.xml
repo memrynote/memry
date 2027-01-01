@@ -27,4 +27,22 @@
     <string name="tasks_repeat_year">Minden évben ekkor: %1$s</string>
     <string name="tasks_repeat_on_days">Ezeken a napokon</string>
     <string name="tasks_repeat_repeat_on">Ismétlés napja</string>
+    <string name="tasks_repeat_week">Minden héten</string>
+    <string name="tasks_repeat_weekday">Minden hétköznap</string>
+    <string name="tasks_repeat_weekend">Minden hétvégén</string>
+    <string name="tasks_repeat_week_on">Minden héten: %1$s</string>
+    <string name="tasks_repeat_weeks_on">%1$d hetente, ezeken a napokon: %2$s</string>
+    <string name="tasks_repeat_weeks_weekdays">%1$d hetente hétköznap</string>
+    <string name="tasks_repeat_weeks_weekends">%1$d hetente hétvégén</string>
+    <string name="tasks_repeat_month_plain">Minden hónapban</string>
+    <string name="tasks_repeat_months_day">%1$d havonta, a(z) %2$s napon</string>
+    <string name="tasks_repeat_month_pattern">Minden hónapban a(z) %1$s %2$s</string>
+    <string name="tasks_repeat_months_pattern">%1$d havonta, a(z) %2$s %3$s</string>
+    <string name="tasks_repeat_year_plain">Minden évben</string>
+    <string name="tasks_repeat_from_value">Feladó: %1$s</string>
+    <string name="tasks_repeat_ends_never">Vége: soha</string>
+    <string name="tasks_repeat_ends_date">Vége: %1$s</string>
+    <string name="tasks_repeat_ends_count">Vége: %1$d alkalom után</string>
+    <string name="tasks_repeat_done_count">Kész: %1$d×</string>
+    <string name="tasks_repeat_progress">%1$d / %2$d befejezve</string>
 </resources>
