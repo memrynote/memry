@@ -4,6 +4,7 @@ import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.seams.QrScanner
 import com.memrynote.core.AuthSessionInterface
+import com.memrynote.core.BillingStatus
 import com.memrynote.core.DeviceLinkInterface
 import com.memrynote.core.SecureStore
 import java.time.Instant
@@ -181,6 +182,7 @@ class UnlockFlow internal constructor(
         fun create(
             session: AuthSessionInterface,
             deviceLink: DeviceLinkInterface?,
+            fetchBilling: suspend () -> BillingStatus,
             secureStore: SecureStore,
             keyConfirmation: AccountKeyConfirmationStore,
             scanner: QrScanner,
@@ -197,7 +199,7 @@ class UnlockFlow internal constructor(
                 )
             val gate =
                 EncryptionGateCoordinator(
-                    fetchBilling = { executor.await { session.billing() } },
+                    fetchBilling = fetchBilling,
                     fetchKeyMaterial = { executor.await { session.keyMaterialIfConfigured() } },
                     secureStore = secureStore,
                     keyConfirmation = keyConfirmation,

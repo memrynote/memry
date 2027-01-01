@@ -40,7 +40,6 @@ import com.memrynote.core.Transport
 import com.memrynote.core.TransportException
 import java.time.Instant
 import java.util.UUID
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,7 +48,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 import mockwebserver3.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -119,7 +117,7 @@ class AuthStartupDeviceTest {
         store.set(SecureStoreKey.REFRESH_TOKEN, "synthetic".toByteArray())
         store.set(SecureStoreKey.ACCESS_TOKEN, "synthetic".toByteArray())
         store.set(SecureStoreKey.MASTER_KEY, ByteArray(32))
-        val transport = BillingTransport(offlineFirst)
+        val transport = BillingStub(offlineFirst)
         val executor = CoreExecutor()
         var now = Instant.now()
         val startup = buildStartup(context, store, scope, transport, executor) { now }
@@ -135,12 +133,9 @@ class AuthStartupDeviceTest {
                     now = now.plusSeconds(60)
                     withContext(Dispatchers.Main) { startup.onForeground() }
                 }
-                transport.refused.await()
-                withTimeoutOrNull(3_000) {
-                    startup.phase.first { (it as? AuthPhase.Ready)?.signIn?.rootState?.value == AuthState.SessionExpired }
-                }
+                startup.phase.first { (it as? AuthPhase.Ready)?.signIn?.rootState?.value == AuthState.SessionExpired }
                 assertEquals(AuthState.SessionExpired, executor.run { session.state() })
-                assertEquals(AuthState.SessionExpired, (startup.phase.value as AuthPhase.Ready).signIn.rootState.value)
+                assertEquals(AuthState.SessionExpired, (startup.phase.value as AuthPhase.Ready).signIn.state.value)
                 assertTrue(store.get(SecureStoreKey.MASTER_KEY) != null)
             }
         } finally {
@@ -149,12 +144,10 @@ class AuthStartupDeviceTest {
         }
     }
 
-    private class BillingTransport(@Volatile var offline: Boolean) : Transport by OkHttpTransport(CoreEventEmitter { }) {
-        val refused = CompletableDeferred<Unit>()
-
+    private class BillingStub(@Volatile var offline: Boolean) : Transport by OkHttpTransport(CoreEventEmitter { }) {
         override suspend fun send(request: HttpRequest): HttpResponse {
-            if (offline) throw TransportException.Offline()
-            if (request.url.endsWith("/auth/refresh")) refused.complete(Unit)
+            val authRequest = request.url.endsWith("/auth/billing") || request.url.endsWith("/auth/refresh")
+            if (offline || !authRequest) throw TransportException.Offline()
             return HttpResponse(401u, emptyMap(), """{"error":{"code":"AUTH_TOKEN_EXPIRED"}}""".toByteArray())
         }
     }
@@ -192,11 +185,18 @@ class AuthStartupDeviceTest {
             telemetry = Telemetry(store = MemoryQueue(), scope = scope),
             scope = scope,
             google = { null },
-            createUnlockFlow = { session, link ->
+            createUnlockFlow = { graph, fetchBilling ->
                 UnlockFlow.create(
-                    session, link, secureStore, AccountKeyConfirmationStore(confirmation),
-                    (context.applicationContext as MemryApplication).graph.qrScanner,
-                    executor, ErrorMapping(strings), scope, clock = clock
+                    session = graph.session,
+                    deviceLink = graph.deviceLink,
+                    fetchBilling = fetchBilling,
+                    secureStore = graph.secureStore,
+                    keyConfirmation = AccountKeyConfirmationStore(confirmation),
+                    scanner = (context.applicationContext as MemryApplication).graph.qrScanner,
+                    executor = executor,
+                    mapping = ErrorMapping(strings),
+                    parentScope = scope,
+                    clock = clock
                 )
             }
         )

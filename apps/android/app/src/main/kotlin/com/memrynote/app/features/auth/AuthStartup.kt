@@ -10,17 +10,19 @@ import com.memrynote.app.core.UserFacingError
 import com.memrynote.app.core.telemetry.Telemetry
 import com.memrynote.app.core.telemetry.TelemetryAuthState
 import com.memrynote.app.core.telemetry.TelemetrySending
-import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
 import com.memrynote.app.features.unlock.UnlockFlow
 import com.memrynote.app.seams.GoogleSignInFlow
+import com.memrynote.core.ApiException
 import com.memrynote.core.AuthSession
 import com.memrynote.core.AuthSessionInterface
 import com.memrynote.core.AuthState
+import com.memrynote.core.BillingStatus
 import com.memrynote.core.DeviceDescriptor
-import com.memrynote.core.DeviceLinkInterface
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,7 +51,7 @@ class AuthStartup internal constructor(
     private val google: () -> GoogleSignInFlow?,
     private val awaitPrefsLoaded: suspend () -> Unit = {},
     private val clearKeyConfirmation: () -> Unit = {},
-    private val createUnlockFlow: ((AuthSessionInterface, DeviceLinkInterface?) -> UnlockFlow)? = null,
+    private val createUnlockFlow: ((AuthGraph, suspend () -> BillingStatus) -> UnlockFlow)? = null,
     private val log: Log = Log.app
 ) {
     constructor(app: AppGraph, google: () -> GoogleSignInFlow?) : this(
@@ -70,11 +72,12 @@ class AuthStartup internal constructor(
         google = google,
         awaitPrefsLoaded = { app.prefs.loaded.await() },
         clearKeyConfirmation = { app.keyConfirmation.clear() },
-        createUnlockFlow = { currentSession, currentLink ->
+        createUnlockFlow = { graph, fetchBilling ->
             UnlockFlow.create(
-                session = currentSession,
-                deviceLink = currentLink,
-                secureStore = app.secureStore,
+                session = graph.session,
+                deviceLink = graph.deviceLink,
+                fetchBilling = fetchBilling,
+                secureStore = graph.secureStore,
                 keyConfirmation = app.keyConfirmation,
                 scanner = app.qrScanner,
                 executor = app.executor,
@@ -124,12 +127,12 @@ class AuthStartup internal constructor(
     }
 
     fun publish(state: AuthState) {
-        val currentSession = session ?: return
+        val currentGraph = graph ?: return
         val reported = TelemetryAuthState.from(state)
         scope.launch { telemetry.setAuthState(reported) }
         val signIn =
             SignInStore(
-                session = currentSession,
+                session = currentGraph.session,
                 executor = executor,
                 mapping = errorMapping,
                 errors = shellErrors,
@@ -139,25 +142,25 @@ class AuthStartup internal constructor(
                 scope = scope
             )
         _phase.value = AuthPhase.Ready(signIn)
-        watchSignInState(signIn, currentSession)
+        watchSignInState(signIn, currentGraph)
     }
 
-    private fun watchSignInState(signIn: SignInStore, currentSession: AuthSessionInterface) {
+    private fun watchSignInState(signIn: SignInStore, currentGraph: AuthGraph) {
         signInStateJob?.cancel()
-        handleAuthState(signIn.state.value, currentSession)
+        handleAuthState(signIn.state.value, currentGraph)
         signInStateJob =
             scope.launch {
                 signIn.state.collect { nextState ->
-                    handleAuthState(nextState, currentSession)
+                    handleAuthState(nextState, currentGraph)
                 }
             }
     }
 
-    private fun handleAuthState(state: AuthState, currentSession: AuthSessionInterface) {
+    private fun handleAuthState(state: AuthState, currentGraph: AuthGraph) {
         if (state is AuthState.Registered) {
             if (_unlock.value == null) {
                 val factory = createUnlockFlow ?: return
-                val created = factory(currentSession, graph?.deviceLink)
+                val created = factory(currentGraph) { fetchBilling(currentGraph.session) }
                 _unlock.value = created
                 created.start()
             }
@@ -167,6 +170,18 @@ class AuthStartup internal constructor(
         if (state is AuthState.SignedOut || state is AuthState.Revoked) {
             clearKeyConfirmation()
         }
+    }
+
+    private suspend fun fetchBilling(currentSession: AuthSessionInterface): BillingStatus = try {
+        executor.await { currentSession.billing() }
+    } catch (failure: ApiException) {
+        // A demand-driven refresh can end the session inside the billing call.
+        val state = executor.run { currentSession.state() }
+        currentCoroutineContext().ensureActive()
+        if (state is AuthState.SessionExpired || state is AuthState.Revoked || state is AuthState.SignedOut) {
+            publish(state)
+        }
+        throw failure
     }
 
     private fun closeUnlockFlow() {
