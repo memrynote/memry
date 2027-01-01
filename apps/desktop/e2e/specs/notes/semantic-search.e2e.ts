@@ -66,8 +66,8 @@ test('a note is found by meaning with no shared word', async ({ app, page }) => 
   test.slow()
   await withSeededModel(app, page)
 
-  const suffix = Math.random().toString(36).slice(2, 8)
-  const title = `Evening ${suffix}`
+  // The title is embedded too. Keep the model input identical on each fresh vault.
+  const title = 'Evening'
   const note = await createNote(page, {
     title,
     content: 'The little kitten drank its milk and fell asleep on the sofa.'
