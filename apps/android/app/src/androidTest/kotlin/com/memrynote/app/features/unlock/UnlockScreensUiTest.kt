@@ -200,9 +200,9 @@ class UnlockScreensUiTest {
             }
         }
 
-        compose.onNodeWithTag("unlock.phrase.field")
-            .performTextInput("abandon blorp about")
-            .performImeAction()
+        val field = compose.onNodeWithTag("unlock.phrase.field")
+        field.performTextInput("abandon blorp about")
+        field.performImeAction()
         compose.onNodeWithTag("unlock.phrase.counter")
             .performScrollTo()
             .assertIsDisplayed()
