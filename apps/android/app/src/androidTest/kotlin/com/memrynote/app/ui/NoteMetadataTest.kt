@@ -221,29 +221,38 @@ class NoteMetadataTest {
             MemryTheme { NoteTitleField(model, stored, null, null, false, {}, true, null) }
         }
         val title = compose.onNodeWithTag("note.title")
-        fun submit(offset: Int, separator: String, edit: String = "") {
+        fun submit(offset: Int, action: InputConnection.() -> Unit) {
             title.performClick().assertIsFocused()
             compose.runOnIdle {
                 val connection = requireNotNull(host.onCreateInputConnection(EditorInfo()))
                 assertTrue(connection.setSelection(offset, offset))
-                if (edit.isNotEmpty()) assertTrue(connection.commitText(edit, 1))
-                assertTrue(connection.commitText(separator, 1))
+                connection.action()
             }
             title.assertIsNotFocused()
         }
 
-        for (separator in listOf("\n", "\r", "\r\n")) {
+        for (separator in listOf("\n", "\r", "\r\n", null)) {
             for (offset in listOf(7, 0, stored.length)) {
-                submit(offset, separator)
+                submit(offset) {
+                    if (separator == null) {
+                        assertTrue(performEditorAction(EditorInfo.IME_ACTION_DONE))
+                    } else {
+                        assertTrue(commitText(separator, 1))
+                    }
+                }
                 val saved = runBlocking { page.reader.list().single().title }
                 assertEquals(stored to 0, saved to compose.runOnIdle { syncs })
                 title.assertTextContains(stored)
             }
         }
-        submit(7, "\r\n", "X")
+        submit(7) {
+            assertTrue(commitText("X", 1))
+            assertTrue(commitText("\r\n", 1))
+            assertTrue(commitText("Y", 1))
+        }
         compose.runOnIdle { model.close() }
-        compose.waitUntil(5000) { page.title == "F1 paraXgraph" }
-        assertEquals("F1 paraXgraph", runBlocking { page.reader.list().single().title })
+        compose.waitUntil(5000) { page.title == "F1 paraXYgraph" }
+        assertEquals("F1 paraXYgraph", runBlocking { page.reader.list().single().title })
         assertEquals(1, syncs)
     }
 

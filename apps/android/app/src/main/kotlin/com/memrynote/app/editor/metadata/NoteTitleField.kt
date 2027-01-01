@@ -85,7 +85,7 @@ internal fun NoteTitleField(
                 imeAction = ImeAction.Done
             ),
             onKeyboardAction = { model.pressReturn() },
-            inputTransformation = titleInput(model),
+            inputTransformation = titleInput(model, hasReceiver = returnToBody != null),
             modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
                 .testTag("note.title").semantics { contentDescription = label }
                 .focusRequester(requester)
@@ -121,15 +121,15 @@ internal fun NoteTitleField(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-private fun titleInput(model: NoteMetadataModel) = InputTransformation {
-    if (model.returnPending) return@InputTransformation
+private fun titleInput(model: NoteMetadataModel, hasReceiver: Boolean) = InputTransformation {
+    if (hasReceiver && model.returnPending) return@InputTransformation
     val text = asCharSequence()
     for (i in 0 until changes.changeCount) {
         val edit = changes.getRange(i)
         val newline = (edit.start until edit.end).firstOrNull { text[it] == '\n' || text[it] == '\r' } ?: continue
-        if (model.title.field.composition == null) {
-            model.pressReturn(text, TextRange(newline, edit.end))
-        } else {
+        val composing = model.title.field.composition != null
+        if (!composing) model.pressReturn(text, TextRange(newline, edit.end))
+        if (composing || !hasReceiver) {
             val candidate = text.substring(edit.start, edit.end).filterNot { it == '\n' || it == '\r' }
             if (candidate.isEmpty()) revertAllChanges() else replace(edit.start, edit.end, candidate)
         }
