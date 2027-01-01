@@ -1,0 +1,21 @@
+<resources>
+    <string name="notes_cover_change">Cambia copertina</string>
+    <string name="notes_cover_reposition_menu">Riposiziona copertina</string>
+    <string name="notes_cover_title">Copertina della nota</string>
+    <string name="notes_cover_photos">Scegli da Foto</string>
+    <string name="notes_cover_files">Scegli da File</string>
+    <string name="notes_cover_uploading">Caricamento della copertina</string>
+    <string name="notes_cover_unreadable">Quel file non è un\'immagine che Memry può usare come copertina.</string>
+    <string name="notes_cover_washes">Tinte</string>
+    <string name="notes_cover_wash">Sfumatura %1$s</string>
+    <string name="notes_cover_remove">Rimuovi copertina</string>
+    <string name="notes_cover_reposition">Riposiziona</string>
+    <string name="notes_cover_position">Posizione verticale della copertina</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">%1$d percento dall\'alto</item>
+        <item quantity="many">%1$d percento dall\'alto</item>
+        <item quantity="other">%1$d percento dall\'alto</item>
+    </plurals>
+    <string name="notes_cover_top">In alto</string>
+    <string name="notes_cover_bottom">In basso</string>
+</resources>

@@ -1,0 +1,22 @@
+<resources>
+    <string name="notes_cover_change">Змінити обкладинку</string>
+    <string name="notes_cover_reposition_menu">Змінити положення обкладинки</string>
+    <string name="notes_cover_title">Обкладинка нотатки</string>
+    <string name="notes_cover_photos">Вибрати з Фото</string>
+    <string name="notes_cover_files">Вибрати з Файлів</string>
+    <string name="notes_cover_uploading">Завантаження обкладинки</string>
+    <string name="notes_cover_unreadable">Цей файл не є зображенням, яке Memry може використати як обкладинку.</string>
+    <string name="notes_cover_washes">Відтінки</string>
+    <string name="notes_cover_wash">Відтінок %1$s</string>
+    <string name="notes_cover_remove">Прибрати обкладинку</string>
+    <string name="notes_cover_reposition">Перемістити</string>
+    <string name="notes_cover_position">Вертикальне положення обкладинки</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">%1$d відсоток від верху</item>
+        <item quantity="few">%1$d відсотки від верху</item>
+        <item quantity="many">%1$d відсотків від верху</item>
+        <item quantity="other">%1$d відсотка від верху</item>
+    </plurals>
+    <string name="notes_cover_top">Угорі</string>
+    <string name="notes_cover_bottom">Унизу</string>
+</resources>

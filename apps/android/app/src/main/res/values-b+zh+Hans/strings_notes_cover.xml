@@ -1,0 +1,19 @@
+<resources>
+    <string name="notes_cover_change">更换封面</string>
+    <string name="notes_cover_reposition_menu">调整封面位置</string>
+    <string name="notes_cover_title">笔记封面</string>
+    <string name="notes_cover_photos">从照片中选择</string>
+    <string name="notes_cover_files">从“文件”中选择</string>
+    <string name="notes_cover_uploading">正在上传封面</string>
+    <string name="notes_cover_unreadable">该文件不是 Memry 可用作封面的图片。</string>
+    <string name="notes_cover_washes">纯色</string>
+    <string name="notes_cover_wash">%1$s 色调</string>
+    <string name="notes_cover_remove">移除封面</string>
+    <string name="notes_cover_reposition">调整位置</string>
+    <string name="notes_cover_position">封面的垂直位置</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="other">距顶部 %1$d%%</item>
+    </plurals>
+    <string name="notes_cover_top">顶部</string>
+    <string name="notes_cover_bottom">底部</string>
+</resources>

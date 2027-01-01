@@ -1,0 +1,22 @@
+<resources>
+    <string name="notes_cover_change">Изменить обложку</string>
+    <string name="notes_cover_reposition_menu">Переместить обложку</string>
+    <string name="notes_cover_title">Обложка заметки</string>
+    <string name="notes_cover_photos">Выбрать из Фото</string>
+    <string name="notes_cover_files">Выбрать в Файлах</string>
+    <string name="notes_cover_uploading">Загрузка обложки</string>
+    <string name="notes_cover_unreadable">Этот файл не является изображением, которое Memry может использовать как обложку.</string>
+    <string name="notes_cover_washes">Оттенки</string>
+    <string name="notes_cover_wash">%1$s оттенок</string>
+    <string name="notes_cover_remove">Убрать обложку</string>
+    <string name="notes_cover_reposition">Изменить положение</string>
+    <string name="notes_cover_position">Положение обложки по вертикали</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">%1$d процент от верха</item>
+        <item quantity="few">%1$d процента от верха</item>
+        <item quantity="many">%1$d процентов от верха</item>
+        <item quantity="other">%1$d процента от верха</item>
+    </plurals>
+    <string name="notes_cover_top">Вверху</string>
+    <string name="notes_cover_bottom">Внизу</string>
+</resources>

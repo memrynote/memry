@@ -1,0 +1,20 @@
+<resources>
+    <string name="notes_cover_change">Omslag wijzigen</string>
+    <string name="notes_cover_reposition_menu">Omslag verplaatsen</string>
+    <string name="notes_cover_title">Notitieomslag</string>
+    <string name="notes_cover_photos">Kies uit Foto\'s</string>
+    <string name="notes_cover_files">Kies uit Bestanden</string>
+    <string name="notes_cover_uploading">Omslag uploaden</string>
+    <string name="notes_cover_unreadable">Dat bestand is geen afbeelding die Memry als omslag kan gebruiken.</string>
+    <string name="notes_cover_washes">Tinten</string>
+    <string name="notes_cover_wash">%1$s-waas</string>
+    <string name="notes_cover_remove">Omslag verwijderen</string>
+    <string name="notes_cover_reposition">Verplaatsen</string>
+    <string name="notes_cover_position">Verticale positie van de omslag</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">%1$d procent van boven</item>
+        <item quantity="other">%1$d procent van boven</item>
+    </plurals>
+    <string name="notes_cover_top">Boven</string>
+    <string name="notes_cover_bottom">Onder</string>
+</resources>

@@ -1,0 +1,19 @@
+<resources>
+    <string name="notes_cover_change">カバー画像を変更</string>
+    <string name="notes_cover_reposition_menu">カバーの位置を調整</string>
+    <string name="notes_cover_title">ノートのカバー画像</string>
+    <string name="notes_cover_photos">写真から選択</string>
+    <string name="notes_cover_files">ファイルから選択</string>
+    <string name="notes_cover_uploading">カバーをアップロード中</string>
+    <string name="notes_cover_unreadable">このファイルはMemryでカバーに使える画像ではありません。</string>
+    <string name="notes_cover_washes">カラー</string>
+    <string name="notes_cover_wash">%1$s ウォッシュ</string>
+    <string name="notes_cover_remove">カバー画像を削除</string>
+    <string name="notes_cover_reposition">位置を調整</string>
+    <string name="notes_cover_position">カバーの垂直位置</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="other">上から %1$d パーセント</item>
+    </plurals>
+    <string name="notes_cover_top">上部</string>
+    <string name="notes_cover_bottom">下部</string>
+</resources>

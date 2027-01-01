@@ -1,0 +1,21 @@
+<resources>
+    <string name="notes_cover_change">Promijeni naslovnu sliku</string>
+    <string name="notes_cover_reposition_menu">Premjesti naslovnu sliku</string>
+    <string name="notes_cover_title">Naslovna slika bilješke</string>
+    <string name="notes_cover_photos">Odaberi iz Fotografija</string>
+    <string name="notes_cover_files">Odaberi iz Datoteka</string>
+    <string name="notes_cover_uploading">Prijenos naslovne slike</string>
+    <string name="notes_cover_unreadable">Ta datoteka nije slika koju Memry može koristiti kao naslovnu.</string>
+    <string name="notes_cover_washes">Tonovi</string>
+    <string name="notes_cover_wash">Prelijev: %1$s</string>
+    <string name="notes_cover_remove">Ukloni naslovnu sliku</string>
+    <string name="notes_cover_reposition">Promijeni položaj</string>
+    <string name="notes_cover_position">Okomit položaj naslovnice</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">%1$d posto od vrha</item>
+        <item quantity="few">%1$d posto od vrha</item>
+        <item quantity="other">%1$d posto od vrha</item>
+    </plurals>
+    <string name="notes_cover_top">Vrh</string>
+    <string name="notes_cover_bottom">Dolje</string>
+</resources>

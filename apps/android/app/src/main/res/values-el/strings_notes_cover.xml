@@ -1,0 +1,20 @@
+<resources>
+    <string name="notes_cover_change">Αλλαγή εξωφύλλου</string>
+    <string name="notes_cover_reposition_menu">Επανατοποθέτηση εξωφύλλου</string>
+    <string name="notes_cover_title">Εξώφυλλο σημείωσης</string>
+    <string name="notes_cover_photos">Επιλογή από τις Φωτογραφίες</string>
+    <string name="notes_cover_files">Επιλογή από τα Αρχεία</string>
+    <string name="notes_cover_uploading">Μεταφόρτωση του εξωφύλλου</string>
+    <string name="notes_cover_unreadable">Αυτό το αρχείο δεν είναι εικόνα που μπορεί να χρησιμοποιήσει το Memry ως εξώφυλλο.</string>
+    <string name="notes_cover_washes">Αποχρώσεις</string>
+    <string name="notes_cover_wash">Απόχρωση %1$s</string>
+    <string name="notes_cover_remove">Αφαίρεση εξωφύλλου</string>
+    <string name="notes_cover_reposition">Επανατοποθέτηση</string>
+    <string name="notes_cover_position">Κατακόρυφη θέση του εξωφύλλου</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">%1$d τοις εκατό από την κορυφή</item>
+        <item quantity="other">%1$d τοις εκατό από την κορυφή</item>
+    </plurals>
+    <string name="notes_cover_top">Πάνω</string>
+    <string name="notes_cover_bottom">Κάτω</string>
+</resources>

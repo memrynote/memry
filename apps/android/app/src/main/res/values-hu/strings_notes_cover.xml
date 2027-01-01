@@ -1,0 +1,20 @@
+<resources>
+    <string name="notes_cover_change">Borítókép módosítása</string>
+    <string name="notes_cover_reposition_menu">Borító áthelyezése</string>
+    <string name="notes_cover_title">Jegyzet borítóképe</string>
+    <string name="notes_cover_photos">Választás a Fotókból</string>
+    <string name="notes_cover_files">Választás a Fájlokból</string>
+    <string name="notes_cover_uploading">Borító feltöltése</string>
+    <string name="notes_cover_unreadable">Ez a fájl nem olyan kép, amelyet a Memry borítóként használhat.</string>
+    <string name="notes_cover_washes">Színek</string>
+    <string name="notes_cover_wash">%1$s színezés</string>
+    <string name="notes_cover_remove">Borítókép eltávolítása</string>
+    <string name="notes_cover_reposition">Igazítás</string>
+    <string name="notes_cover_position">A borító függőleges pozíciója</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">%1$d százalék felülről</item>
+        <item quantity="other">%1$d százalék felülről</item>
+    </plurals>
+    <string name="notes_cover_top">Felül</string>
+    <string name="notes_cover_bottom">Alul</string>
+</resources>

@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import com.memrynote.app.core.LogDetail
 import com.memrynote.app.core.UserFacingError
+import com.memrynote.app.features.notes.cover.NoteCoverUpload
+import com.memrynote.app.features.notes.cover.NoteCoverUploader
 import com.memrynote.app.features.notes.page.NotePageStore
 import com.memrynote.core.AppPhase
 import com.memrynote.core.NoteMetadata
@@ -131,6 +133,59 @@ class NoteMetadataModel(
                 setProperty(id, name, json)
             }
             true
+        }
+    }
+
+    enum class CoverSheet { Picker, Reposition }
+
+    private val _coverSheet = MutableStateFlow<CoverSheet?>(null)
+    val coverSheet = _coverSheet.asStateFlow()
+    private val _coverUnreadable = MutableStateFlow(false)
+    val coverUnreadable = _coverUnreadable.asStateFlow()
+    private val _pickingCover = MutableStateFlow(false)
+    val pickingCover = _pickingCover.asStateFlow()
+
+    fun showCoverPicker() {
+        _coverUnreadable.value = false
+        _coverSheet.value = CoverSheet.Picker
+    }
+
+    fun showCoverReposition() {
+        _coverSheet.value = CoverSheet.Reposition
+    }
+
+    fun closeCoverSheet() {
+        _coverSheet.value = null
+    }
+
+    fun setCover(ref: String?, offsetY: Double = 0.5) {
+        closeCoverSheet()
+        submit {
+            setCover(id, ref, offsetY)
+            true
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    fun pickCover(uploader: NoteCoverUploader, read: suspend () -> NoteCoverUpload.Prepared?) {
+        if (!canEdit || !_pickingCover.compareAndSet(false, true)) return
+        _coverUnreadable.value = false
+        page.scope.launch {
+            try {
+                val prepared = read()
+                if (prepared == null) {
+                    _coverUnreadable.value = true
+                } else {
+                    val stored = uploader.upload(prepared) ?: return@launch
+                    setCover(NoteCoverUpload.ref(id, stored))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                fail(error)
+            } finally {
+                _pickingCover.value = false
+            }
         }
     }
 

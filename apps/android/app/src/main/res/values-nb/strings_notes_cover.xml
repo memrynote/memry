@@ -1,0 +1,20 @@
+<resources>
+    <string name="notes_cover_change">Endre omslag</string>
+    <string name="notes_cover_reposition_menu">Flytt omslaget</string>
+    <string name="notes_cover_title">Notatomslag</string>
+    <string name="notes_cover_photos">Velg fra Bilder</string>
+    <string name="notes_cover_files">Velg fra Filer</string>
+    <string name="notes_cover_uploading">Laster opp omslaget</string>
+    <string name="notes_cover_unreadable">Den filen er ikke et bilde Memry kan bruke som omslag.</string>
+    <string name="notes_cover_washes">Fargetoner</string>
+    <string name="notes_cover_wash">%1$s-tone</string>
+    <string name="notes_cover_remove">Fjern omslag</string>
+    <string name="notes_cover_reposition">Flytt</string>
+    <string name="notes_cover_position">Vertikal posisjon for forsidebildet</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">%1$d prosent fra toppen</item>
+        <item quantity="other">%1$d prosent fra toppen</item>
+    </plurals>
+    <string name="notes_cover_top">Topp</string>
+    <string name="notes_cover_bottom">Bunn</string>
+</resources>

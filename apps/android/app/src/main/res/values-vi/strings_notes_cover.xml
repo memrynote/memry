@@ -1,0 +1,19 @@
+<resources>
+    <string name="notes_cover_change">Đổi ảnh bìa</string>
+    <string name="notes_cover_reposition_menu">Đặt lại vị trí ảnh bìa</string>
+    <string name="notes_cover_title">Ảnh bìa ghi chú</string>
+    <string name="notes_cover_photos">Chọn từ Ảnh</string>
+    <string name="notes_cover_files">Chọn từ Tệp</string>
+    <string name="notes_cover_uploading">Đang tải ảnh bìa lên</string>
+    <string name="notes_cover_unreadable">Tệp đó không phải là ảnh mà Memry có thể dùng làm ảnh bìa.</string>
+    <string name="notes_cover_washes">Màu nền</string>
+    <string name="notes_cover_wash">Phủ màu %1$s</string>
+    <string name="notes_cover_remove">Gỡ ảnh bìa</string>
+    <string name="notes_cover_reposition">Đặt lại vị trí</string>
+    <string name="notes_cover_position">Vị trí dọc của ảnh bìa</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="other">Cách đỉnh %1$d phần trăm</item>
+    </plurals>
+    <string name="notes_cover_top">Trên cùng</string>
+    <string name="notes_cover_bottom">Dưới cùng</string>
+</resources>

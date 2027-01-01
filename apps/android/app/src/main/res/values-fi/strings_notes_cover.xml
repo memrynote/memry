@@ -1,0 +1,20 @@
+<resources>
+    <string name="notes_cover_change">Vaihda kansikuva</string>
+    <string name="notes_cover_reposition_menu">Siirrä kansikuvaa</string>
+    <string name="notes_cover_title">Muistiinpanon kansikuva</string>
+    <string name="notes_cover_photos">Valitse Kuvista</string>
+    <string name="notes_cover_files">Valitse Tiedostoista</string>
+    <string name="notes_cover_uploading">Ladataan kansikuvaa</string>
+    <string name="notes_cover_unreadable">Tiedosto ei ole kuva, jota Memry voi käyttää kansikuvana.</string>
+    <string name="notes_cover_washes">Sävyt</string>
+    <string name="notes_cover_wash">%1$s-sävy</string>
+    <string name="notes_cover_remove">Poista kansikuva</string>
+    <string name="notes_cover_reposition">Siirrä</string>
+    <string name="notes_cover_position">Kansikuvan pystysijainti</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">%1$d prosentti ylhäältä</item>
+        <item quantity="other">%1$d prosenttia ylhäältä</item>
+    </plurals>
+    <string name="notes_cover_top">Ylös</string>
+    <string name="notes_cover_bottom">Alas</string>
+</resources>

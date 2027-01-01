@@ -1,0 +1,22 @@
+<resources>
+    <string name="notes_cover_change">Změnit obálku</string>
+    <string name="notes_cover_reposition_menu">Změnit pozici obálky</string>
+    <string name="notes_cover_title">Obálka poznámky</string>
+    <string name="notes_cover_photos">Vybrat z Fotek</string>
+    <string name="notes_cover_files">Vybrat ze Souborů</string>
+    <string name="notes_cover_uploading">Nahrávání obálky</string>
+    <string name="notes_cover_unreadable">Tento soubor není obrázek, který může Memry použít jako obálku.</string>
+    <string name="notes_cover_washes">Odstíny</string>
+    <string name="notes_cover_wash">Nádech %1$s</string>
+    <string name="notes_cover_remove">Odebrat obálku</string>
+    <string name="notes_cover_reposition">Upravit pozici</string>
+    <string name="notes_cover_position">Svislá poloha obálky</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">%1$d procento od horního okraje</item>
+        <item quantity="few">%1$d procenta od horního okraje</item>
+        <item quantity="many">%1$d procenta od horního okraje</item>
+        <item quantity="other">%1$d procent od horního okraje</item>
+    </plurals>
+    <string name="notes_cover_top">Nahoře</string>
+    <string name="notes_cover_bottom">Dole</string>
+</resources>

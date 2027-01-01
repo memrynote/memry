@@ -1,0 +1,24 @@
+<resources>
+    <string name="notes_cover_change">تغيير صورة الغلاف</string>
+    <string name="notes_cover_reposition_menu">تغيير موضع الغلاف</string>
+    <string name="notes_cover_title">غلاف الملاحظة</string>
+    <string name="notes_cover_photos">الاختيار من الصور</string>
+    <string name="notes_cover_files">الاختيار من الملفات</string>
+    <string name="notes_cover_uploading">جارٍ رفع الغلاف</string>
+    <string name="notes_cover_unreadable">هذا الملف ليس صورة يمكن لـ Memry استخدامها كغلاف.</string>
+    <string name="notes_cover_washes">درجات لونية</string>
+    <string name="notes_cover_wash">تدرّج %1$s</string>
+    <string name="notes_cover_remove">إزالة صورة الغلاف</string>
+    <string name="notes_cover_reposition">تغيير الموضع</string>
+    <string name="notes_cover_position">الموضع الرأسي للغلاف</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="zero">%1$d بالمئة من الأعلى</item>
+        <item quantity="one">%1$d بالمئة من الأعلى</item>
+        <item quantity="two">%1$d بالمئة من الأعلى</item>
+        <item quantity="few">%1$d بالمئة من الأعلى</item>
+        <item quantity="many">%1$d بالمئة من الأعلى</item>
+        <item quantity="other">%1$d بالمئة من الأعلى</item>
+    </plurals>
+    <string name="notes_cover_top">أعلى</string>
+    <string name="notes_cover_bottom">أسفل</string>
+</resources>

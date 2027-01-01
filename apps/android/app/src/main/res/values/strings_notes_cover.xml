@@ -1,0 +1,20 @@
+<resources>
+    <string name="notes_cover_change">Change cover</string>
+    <string name="notes_cover_reposition_menu">Reposition cover</string>
+    <string name="notes_cover_title">Note cover</string>
+    <string name="notes_cover_photos">Choose from Photos</string>
+    <string name="notes_cover_files">Choose from Files</string>
+    <string name="notes_cover_uploading">Uploading the cover</string>
+    <string name="notes_cover_unreadable">That file is not a picture Memry can use as a cover.</string>
+    <string name="notes_cover_washes">Washes</string>
+    <string name="notes_cover_wash">%1$s wash</string>
+    <string name="notes_cover_remove">Remove cover</string>
+    <string name="notes_cover_reposition">Reposition</string>
+    <string name="notes_cover_position">Vertical position of the cover</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">%1$d percent from the top</item>
+        <item quantity="other">%1$d percent from the top</item>
+    </plurals>
+    <string name="notes_cover_top">Top</string>
+    <string name="notes_cover_bottom">Bottom</string>
+</resources>

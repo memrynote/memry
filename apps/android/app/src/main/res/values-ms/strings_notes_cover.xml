@@ -1,0 +1,19 @@
+<resources>
+    <string name="notes_cover_change">Tukar kulit</string>
+    <string name="notes_cover_reposition_menu">Laraskan kedudukan kulit</string>
+    <string name="notes_cover_title">Kulit nota</string>
+    <string name="notes_cover_photos">Pilih daripada Foto</string>
+    <string name="notes_cover_files">Pilih daripada Fail</string>
+    <string name="notes_cover_uploading">Memuat naik kulit</string>
+    <string name="notes_cover_unreadable">Fail itu bukan gambar yang boleh digunakan oleh Memry sebagai kulit.</string>
+    <string name="notes_cover_washes">Sapuan warna</string>
+    <string name="notes_cover_wash">Warna lembut %1$s</string>
+    <string name="notes_cover_remove">Alih keluar kulit</string>
+    <string name="notes_cover_reposition">Ubah kedudukan</string>
+    <string name="notes_cover_position">Kedudukan menegak kulit</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="other">%1$d peratus dari atas</item>
+    </plurals>
+    <string name="notes_cover_top">Atas</string>
+    <string name="notes_cover_bottom">Bawah</string>
+</resources>
