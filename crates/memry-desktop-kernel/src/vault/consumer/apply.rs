@@ -321,8 +321,10 @@ impl Applier {
             return Step::Done;
         };
         let row = match lane.files().by_id(note_id) {
-            Ok(Some(row)) => row,
-            Ok(None) => return Step::Done,
+            // The note may have moved while the watcher waited for the lane. Only a
+            // rename can change its path, never a delayed stat or body.
+            Ok(Some(row)) if row.path == path => row,
+            Ok(_) => return Step::Done,
             Err(error) => {
                 tracing::error!(
                     scope = SCOPE,
