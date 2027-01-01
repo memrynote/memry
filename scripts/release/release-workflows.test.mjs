@@ -305,6 +305,31 @@ it('allows a cold 100-minute Intel sidecar build before the rehearsal bundle (#7
   assert.ok(minutes > 100, `sidecars time out after ${minutes} minutes`)
 })
 
+for (const name of [
+  'Fail an install, then relaunch mid-install',
+  'Restart to install, then relaunch mid-install'
+]) {
+  it(`${name}: requires a new boot stop at the updater guard`, { skip }, () => {
+    const step = stepRun(workflow('update-bridge-rehearsal.yml'), name).split('\n')
+    const before = step.filter((line) => /^\s*(?:count\(\)|halted=)/.test(line)).join('\n')
+    const check = step.find((line) => line.includes('the guarded launch did not halt its boot'))
+    assert.ok(check)
+    const guard = 'boot stopped stage=Guards name=updater relaunch guard'
+    const run = (next) =>
+      bash(`logs() { echo "$lines"; }
+lines='${guard}'
+${before}
+lines="$lines
+${next}"
+${check}`)
+    const guarded = run(guard)
+    assert.equal(guarded.status, 0, guarded.stdout + guarded.stderr)
+    const suspended = run('boot stopped stage=Handlers name=manage account')
+    assert.equal(suspended.status, 1)
+    assert.match(suspended.stdout, /the guarded launch did not halt its boot/)
+  })
+}
+
 describe('the rehearsal installer size check', { skip }, () => {
   const version = '2099.101.1'
   const limit = 180 * 1024 * 1024
