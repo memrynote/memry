@@ -4,6 +4,162 @@ use memry_core::api::vault::Vault;
 
 use super::*;
 
+#[cfg(feature = "markdown")]
+mod editor {
+    use std::sync::Barrier;
+
+    use memry_core::crdt::client_id_from_device_id;
+    use yrs::updates::decoder::Decode as _;
+    use yrs::{ClientID, StateVector};
+
+    use super::*;
+
+    struct PausedRead {
+        store: Arc<DeviceStore>,
+        gate: Barrier,
+    }
+
+    impl SecureStore for PausedRead {
+        fn get(&self, key: SecureStoreKey) -> Result<Option<Vec<u8>>, SecureStoreError> {
+            let result = self.store.get(key);
+            self.gate.wait();
+            self.gate.wait();
+            result
+        }
+        fn set(&self, _: SecureStoreKey, _: Vec<u8>) -> Result<(), SecureStoreError> {
+            unreachable!()
+        }
+        fn delete(&self, _: SecureStoreKey) -> Result<(), SecureStoreError> {
+            unreachable!()
+        }
+        fn clear(&self) -> Result<(), SecureStoreError> {
+            unreachable!()
+        }
+    }
+
+    #[tokio::test]
+    async fn one_editor_author_survives_activation_order_and_concurrent_initialization() {
+        let server = Server::start().await;
+        let store = Arc::new(DeviceStore::default());
+        ensure_device_identity(store.clone()).unwrap();
+        let connection = connection(store.clone(), &[&server]);
+        let private = confirm(&connection, &server)
+            .await
+            .local_device_id()
+            .unwrap();
+        let local = connection.local_device().unwrap();
+        let vectors: Value = serde_json::from_str(include_str!(
+            "../../../../../packages/contracts/test-vectors/markdown-convert/serialize-doc.json"
+        ))
+        .unwrap();
+        let case = vectors["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|case| case["id"] == "serialize-repair/doc-repair-ids/empty-ids")
+            .unwrap();
+        let update = hex::decode(case["input"]["updateHex"].as_str().unwrap()).unwrap();
+        let mut outcomes = Vec::new();
+        for order in [
+            "ordinary first",
+            "private first",
+            "ordinary read in flight",
+            "same author race",
+        ] {
+            let dir = tempfile::Builder::new()
+                .prefix("editor-owner")
+                .tempdir()
+                .unwrap();
+            let path = dir.path().join("vault").display().to_string();
+            let vault = Arc::new(
+                Vault::create_local("vault".into(), path.clone(), private.clone()).unwrap(),
+            );
+            let ordinary = vault.notes_writer(store.clone()).unwrap().device_id();
+            assert_ne!(ordinary, private);
+            let id = local
+                .notes_writer(vault.clone())
+                .unwrap()
+                .create("Older note".into(), None)
+                .unwrap();
+            let ordinary_editor = || vault.editor(store.clone()).map_err(SyncError::from);
+            let private_editor = || local.editor(&vault);
+            let (first, second) = match order {
+                "ordinary first" => (ordinary_editor().unwrap(), private_editor()),
+                "private first" => (private_editor().unwrap(), ordinary_editor()),
+                _ => std::thread::scope(|scope| {
+                    let paused = Arc::new(PausedRead {
+                        store: store.clone(),
+                        gate: Barrier::new(2),
+                    });
+                    let reader = paused.clone();
+                    let vault = &vault;
+                    let pending = scope.spawn(move || vault.editor(reader));
+                    paused.gate.wait();
+                    let first = if order == "same author race" {
+                        ordinary_editor()
+                    } else {
+                        private_editor()
+                    };
+                    paused.gate.wait();
+                    (
+                        first.unwrap(),
+                        pending.join().unwrap().map_err(SyncError::from),
+                    )
+                }),
+            };
+            let ordinary_first = matches!(order, "ordinary first" | "same author race");
+            let again = if ordinary_first {
+                ordinary_editor()
+            } else {
+                private_editor()
+            }
+            .unwrap();
+            assert!(Arc::ptr_eq(&first, &again));
+            let refused = matches!(
+                second,
+                Err(SyncError::Auth {
+                    source: AuthError::InvalidState { .. }
+                })
+            );
+            if order == "same author race" {
+                assert!(Arc::ptr_eq(&first, &second.unwrap()));
+            }
+            let editor = again;
+            editor.open(&id, "window").unwrap();
+            editor
+                .apply_update(&id, &update, "window")
+                .unwrap()
+                .unwrap();
+            editor.purge(&id);
+            let repaired = editor.open(&id, "window").unwrap();
+            drop((first, editor, vault));
+            let reopened = Vault::open("vault".into(), path).unwrap();
+            let opened = reopened
+                .editor(store.clone())
+                .unwrap()
+                .open(&id, "window")
+                .unwrap();
+            let vector = StateVector::decode_v1(&opened.state_vector).unwrap();
+            assert_eq!(
+                vector,
+                StateVector::decode_v1(&repaired.state_vector).unwrap()
+            );
+            let wrote =
+                |device: &str| vector.get(&ClientID::new(client_id_from_device_id(device))) > 0;
+            outcomes.push((order, refused, wrote(&ordinary), wrote(&private)));
+        }
+        assert_eq!(
+            outcomes,
+            [
+                ("ordinary first", true, true, false),
+                ("private first", true, false, true),
+                ("ordinary read in flight", true, false, true),
+                ("same author race", false, true, false),
+            ]
+        );
+    }
+}
+
 #[tokio::test]
 async fn cold_private_writer_uses_the_selected_identity_without_restoring_a_session() {
     let root = tempfile::Builder::new()
