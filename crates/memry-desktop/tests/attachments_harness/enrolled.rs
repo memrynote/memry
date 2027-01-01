@@ -36,6 +36,8 @@ mod ownership;
 mod publication;
 #[path = "enrolled/queue.rs"]
 pub(super) mod queue;
+#[path = "enrolled/realtime.rs"]
+mod realtime;
 #[path = "enrolled/restore.rs"]
 mod restore;
 
@@ -100,10 +102,22 @@ impl Transport for Loopback {
 
     fn open_socket(
         &self,
-        _: SocketRequest,
-        _: Arc<dyn SocketListener>,
+        mut request: SocketRequest,
+        listener: Arc<dyn SocketListener>,
     ) -> Result<Arc<dyn SocketHandle>, TransportError> {
-        unreachable!()
+        assert_eq!(
+            request.url,
+            format!("{}/sync/ws", self.1.replace("https://", "wss://"))
+        );
+        assert_eq!(request.headers[VAULT_ID_HEADER], VAULT_ID);
+        assert!(request.headers.contains_key("authorization"));
+        let address = self
+            .0
+            .origin
+            .strip_prefix("https://")
+            .expect("loopback TLS");
+        request.url = format!("wss://{address}sync/ws");
+        self.0.open_socket(request, listener)
     }
 }
 
