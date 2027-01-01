@@ -4,9 +4,9 @@
 // nobody wrote. A written day's cell opens that day in the Journal tab with its text, Today
 // returns to today, and stepping a month back and forward again keeps the dots.
 import { ensureDayPanelOpen, navigateTo, waitForAppReady } from '../../harness/app-helpers'
+import { test, expect } from '../../harness/empty-vault'
 import { vaultOpen } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
-import { test, expect } from '../../harness/test'
 import { invoke } from '../../harness/vault-commands'
 
 interface Day {
@@ -102,6 +102,9 @@ test('the day panel calendar marks today and written days, and opens a day in th
   await cell(days.written[1]).click()
   await expect(nav).toHaveText(days.written[1].crumbs)
   await expect(editor).toContainText(text[1])
+
+  // Leave the written day so its summary card doesn't cover Today in the first week.
+  await editor.click()
 
   // Today returns the panel and the Journal tab to today.
   await panel.getByRole('button', { name: 'Go to today', exact: true }).click()
