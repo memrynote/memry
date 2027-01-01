@@ -1,5 +1,11 @@
+use std::process::Command;
+
 use super::*;
+use memry_core::crdt::{DocumentRegistry, body_edit::BlockEdit, extract_text, update_log};
+use memry_core::domain::journal_ops::body;
 use memry_core::storage::OpenOptions;
+use memry_core::sync::state::PassTrigger;
+use memry_core::sync::store::{RECORD_CURSOR_SCOPE, read_cursor};
 
 pub(super) fn restart(root: &Path) -> Server {
     let file = root.join("data/instance.json");
@@ -263,6 +269,176 @@ async fn coherent_restore_finishes_across_discovery_windows_before_pushing() {
         assert_eq!(note.summary.title, id);
         assert_eq!(note.body.text, "Offline", "{id}");
     }
+}
+
+fn record_cursor(vault: &Vault) -> i64 {
+    vault
+        .db_handle()
+        .call_blocking(|conn| read_cursor(conn, RECORD_CURSOR_SCOPE))
+        .unwrap()
+        .unwrap()
+        .parse()
+        .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cold_backup_recovers_documents_and_file_below_the_old_feed_cursor() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let kit = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/sync-server");
+    let entry = root.join("dist/standalone.mjs");
+    let build = Command::new(kit.join("node_modules/.bin/esbuild"))
+        .current_dir(&kit)
+        .args(["src/standalone/index.ts", "--bundle", "--platform=node", "--target=node24", "--format=esm"])
+        .arg("--banner:js=import {createRequire} from 'node:module'; const require=createRequire(import.meta.url);")
+        .arg(format!("--outfile={}", entry.display()))
+        .status().unwrap();
+    assert!(build.success());
+    copy_volume(&kit.join("migrations"), &root.join("migrations"));
+    let command = |base: &Path, args: &[&str]| {
+        let result = Command::new("node")
+            .arg(&entry)
+            .args(args)
+            .current_dir(&root)
+            .env("MEMRY_SYNC_ORIGIN", ORIGIN)
+            .env("MEMRY_SYNC_DATA_DIR", base.join("data"))
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{} failed", args[0]);
+        String::from_utf8(result.stdout).unwrap().trim().to_owned()
+    };
+    let path = root.to_str().unwrap();
+    let mut server = Server::launch_with(SCRIPT, &[path, "0"]);
+    let wire = Wire::new(&server);
+    let phrase = generate_recovery_phrase();
+    let (_owner, auth, _) = sign_in(&mut server, wire.clone(), &root, &phrase, true).await;
+    let author = create(&root.join("author"), &auth);
+    attach(&author, &auth).await.unwrap();
+    let sender = driver(&author, &auth).await.unwrap();
+    note(&author, &auth, "base-one");
+    let device = auth.local_device_id().unwrap();
+    author
+        .db_handle()
+        .call_blocking(|conn| {
+            notes::rename(conn, "base-one", NAME, &device, 4)?;
+            for day in ["2026-05-01", "2026-05-02", "2026-05-03"] {
+                body::edit_day(
+                    conn,
+                    day,
+                    &BlockEdit::InsertParagraph {
+                        after_block_id: None,
+                        text: CONTENT.into(),
+                        new_block_id: "paragraph".into(),
+                    },
+                    &device,
+                    3,
+                )
+                .unwrap();
+            }
+            Ok(())
+        })
+        .unwrap();
+    let sync = author.sync(auth.clone());
+    let file = sync
+        .upload_attachment(
+            "base-one".into(),
+            NAME.into(),
+            "text/plain".into(),
+            CONTENT.as_bytes().to_vec(),
+        )
+        .await
+        .unwrap();
+    assert!(sender.run_pass(PassTrigger::Explicit).await.unwrap().pushed);
+    assert_eq!(sync.pending_changes().unwrap(), 0);
+    let port = server.url.rsplit_once(':').unwrap().1.to_owned();
+    drop(server);
+    let private = fs::metadata(root.join("data")).unwrap().permissions();
+    fs::set_permissions(&root, private.clone()).unwrap();
+    let checksum = command(&root, &["backup", "archive"]);
+    super::super::scan(&root.join("archive"));
+
+    // Compaction advances the feed without introducing acknowledged edits absent from the backup.
+    let mut server = Server::launch_with(SCRIPT, &[path, &port]);
+    sender.push_due_snapshots(i64::MAX).await;
+    let (_client, peer, _) = sign_in(&mut server, wire, &root, &phrase, false).await;
+    let local = root.join("local");
+    let reader = create(&local, &peer);
+    attach(&reader, &peer).await.unwrap();
+    reader.sync(peer.clone()).sync_now().await.unwrap();
+    let high = record_cursor(&reader);
+    note(&reader, &peer, "queued");
+    assert_eq!(reader.sync(peer).pending_changes().unwrap(), 2);
+    drop((reader, server));
+
+    let recover = |name: &str| {
+        let restored = root.join(name);
+        fs::create_dir_all(restored.join("data")).unwrap();
+        fs::set_permissions(restored.join("data"), private.clone()).unwrap();
+        command(&restored, &["restore", "archive", &checksum]);
+        command(&restored, &["activate", &checksum, "--old-writer-fenced"]);
+        let server = Server::launch_with(SCRIPT, &[restored.to_str().unwrap(), "0"]);
+        (restored, server)
+    };
+    let (restored, mut server) = recover("drill");
+    let wire = Wire::new(&server);
+    let (_drill, fresh, _) = sign_in(&mut server, wire, &restored, &phrase, false).await;
+    let clean = create(&root.join("clean"), &fresh);
+    attach(&clean, &fresh).await.unwrap();
+    let sync = clean.sync(fresh);
+    sync.sync_now().await.unwrap();
+    let recovered = clean.notes().read("base-one".into()).unwrap().unwrap();
+    assert_eq!(recovered.summary.title, NAME);
+    assert_eq!(recovered.body.text, "Offline");
+    clean
+        .db_handle()
+        .call_blocking(|conn| {
+            let id = "j2026-05-03";
+            let docs = DocumentRegistry::new("reader", Arc::new(|_, _| {}));
+            let doc = docs.get_or_open(id).unwrap();
+            let plan = update_log::load_plan(conn, id).unwrap();
+            doc.apply_durable_updates(plan.blobs()).unwrap();
+            assert_eq!(extract_text(&doc).unwrap(), CONTENT);
+            Ok(())
+        })
+        .unwrap();
+    let landed = sync.fetch_attachment(file, Reachable::Wifi).await.unwrap();
+    assert!(landed.downloaded);
+    assert_eq!(
+        fs::read(root.join("clean/images").join(landed.local_path.unwrap())).unwrap(),
+        CONTENT.as_bytes()
+    );
+    drop((sync, clean, server));
+
+    let (restored, mut server) = recover("restored");
+    let wire = Wire::new(&server);
+    let (_writer, fresh, _) = sign_in(&mut server, wire.clone(), &restored, &phrase, false).await;
+    let writer = create(&root.join("writer"), &fresh);
+    attach(&writer, &fresh).await.unwrap();
+    note(&writer, &fresh, "after-restore");
+    assert_eq!(
+        writer.sync(fresh.clone()).sync_now().await.unwrap().pushed,
+        2
+    );
+    let reader = open(&local);
+    let pending = reader.sync(fresh.clone());
+    wire.clear();
+    assert!(pending.sync_now().await.is_err());
+    reader.reconcile_restored_server(fresh).await.unwrap();
+    assert!(!wire.sent().iter().any(|r| r.path == "/sync/push"));
+    let new_cursor = record_cursor(&reader);
+    assert!(
+        new_cursor < high,
+        "new cursor {new_cursor}, previous {high}"
+    );
+    let pulled = reader
+        .notes()
+        .read("after-restore".into())
+        .unwrap()
+        .unwrap();
+    assert_eq!(pulled.body.text, "Offline");
+    assert_eq!(pending.pending_changes().unwrap(), 2);
+    assert_eq!(pending.sync_now().await.unwrap().pushed, 2);
+    assert_eq!(pending.pending_changes().unwrap(), 0);
 }
 
 enum Change {

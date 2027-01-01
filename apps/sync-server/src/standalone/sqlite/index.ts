@@ -36,7 +36,7 @@ const LAST_MIGRATION = '0035_paddle_event_order.sql'
 
 interface StoreOptions {
   file: string
-  mode: 'create' | 'open'
+  mode: 'create' | 'open' | 'cold'
   migrationsDir: string
 }
 
@@ -92,6 +92,17 @@ function verify(db: DatabaseSync, scripts: string[]) {
   return version
 }
 
+export function openSnapshot(file: string, migrationsDir: string) {
+  const db = new DatabaseSync(file, { readOnly: true })
+  try {
+    if (verify(db, migrations(migrationsDir)) !== VERSION) throw new Error('Wrong snapshot version')
+    return db
+  } catch (error) {
+    db.close()
+    throw error
+  }
+}
+
 export function openSqliteStore({ file, mode, migrationsDir }: StoreOptions) {
   const scripts = migrations(migrationsDir)
   if (mode === 'create') {
@@ -117,6 +128,7 @@ export function openSqliteStore({ file, mode, migrationsDir }: StoreOptions) {
     transaction(db, () => {
       const version = mode === 'create' ? 0 : verify(db, scripts)
       if (version === VERSION) return
+      if (mode === 'cold') throw new Error('Upgrade the server before backup')
       for (const sql of scripts.slice(version)) db.exec(sql)
       db.exec(`PRAGMA application_id = ${APPLICATION_ID}; PRAGMA user_version = ${VERSION}`)
     })

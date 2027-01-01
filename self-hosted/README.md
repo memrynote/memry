@@ -71,6 +71,7 @@ secret. Use local storage with SQLite locking and durable writes. Never run
 two writers, copy a live database, remove the volume, or use `down -v` on
 an installation. An interrupted purge needs the same or a compatible newer
 build. A retired volume cannot be reused. See the [protocol](protocol.md).
+Follow [Back up and restore](backup/BACKUP.md) before an upgrade or a host change.
 
 ## Build and test the image
 
