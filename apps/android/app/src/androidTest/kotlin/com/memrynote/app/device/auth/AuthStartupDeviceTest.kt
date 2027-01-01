@@ -5,6 +5,7 @@ import android.os.UserManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.memrynote.app.BuildConfig
+import com.memrynote.app.MemryApplication
 import com.memrynote.app.core.AndroidErrorStrings
 import com.memrynote.app.core.CoreEventEmitter
 import com.memrynote.app.core.CoreExecutor
@@ -20,19 +21,35 @@ import com.memrynote.app.features.auth.AuthStartup
 import com.memrynote.app.features.auth.ShellErrors
 import com.memrynote.app.features.auth.SyncEnvironment
 import com.memrynote.app.features.auth.SyncEnvironmentChoice
+import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
+import com.memrynote.app.features.unlock.KeyConfirmationStorage
+import com.memrynote.app.features.unlock.UnlockFlow
+import com.memrynote.app.features.unlock.UnlockPhase
 import com.memrynote.app.seams.AtomicSecretFiles
 import com.memrynote.app.seams.KeystoreSecretBox
 import com.memrynote.app.seams.KeystoreSecureStore
 import com.memrynote.app.seams.OkHttpTransport
+import com.memrynote.app.testing.MemorySecureStore
 import com.memrynote.app.testing.ScratchDir
 import com.memrynote.core.AuthState
+import com.memrynote.core.HttpRequest
+import com.memrynote.core.HttpResponse
+import com.memrynote.core.SecureStore
 import com.memrynote.core.SecureStoreKey
+import com.memrynote.core.Transport
+import com.memrynote.core.TransportException
+import java.time.Instant
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import mockwebserver3.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -52,7 +69,7 @@ class AuthStartupDeviceTest {
     }
 
     @Test
-    fun emptyStoreRestoresSignedOutWithZeroRequestsAndUnreadableStorePublishesUnavailable() = runBlocking {
+    fun emptyStoreRestoresSignedOutWithZeroRequestsAndUnreadableStorePublishesUnavailable() = runBlocking<Unit> {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val box = KeystoreSecretBox("test.auth-startup.${UUID.randomUUID()}")
         val files = AtomicSecretFiles(scratch.root)
@@ -89,8 +106,72 @@ class AuthStartupDeviceTest {
         }
     }
 
-    private fun buildStartup(context: Context, secureStore: KeystoreSecureStore, scope: CoroutineScope): AuthStartup {
-        val transport = OkHttpTransport(emitter = CoreEventEmitter { })
+    @Test
+    fun refusedInitialBillingRefreshShowsReconnect() = checkBillingExpiry(offlineFirst = false)
+
+    @Test
+    fun offlineRestoreStaysRegisteredUntilForegroundRefreshIsRefused() = checkBillingExpiry(offlineFirst = true)
+
+    private fun checkBillingExpiry(offlineFirst: Boolean) = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val store = MemorySecureStore.withDeviceSigningKey()
+        store.set(SecureStoreKey.REFRESH_TOKEN, "synthetic".toByteArray())
+        store.set(SecureStoreKey.ACCESS_TOKEN, "synthetic".toByteArray())
+        store.set(SecureStoreKey.MASTER_KEY, ByteArray(32))
+        val transport = BillingTransport(offlineFirst)
+        val executor = CoreExecutor()
+        var now = Instant.now()
+        val startup = buildStartup(context, store, scope, transport, executor) { now }
+        try {
+            withTimeout(45_000) {
+                withContext(Dispatchers.Main) { startup.begin() }
+                val session = requireNotNull(startup.coreSession)
+                if (offlineFirst) {
+                    val unlock = requireNotNull(startup.unlock.value)
+                    unlock.phase.first { it is UnlockPhase.Vaults }
+                    assertEquals(AuthState.Registered, (startup.phase.value as AuthPhase.Ready).signIn.rootState.value)
+                    transport.offline = false
+                    now = now.plusSeconds(60)
+                    withContext(Dispatchers.Main) { startup.onForeground() }
+                }
+                transport.refused.await()
+                withTimeoutOrNull(3_000) {
+                    startup.phase.first { (it as? AuthPhase.Ready)?.signIn?.rootState?.value == AuthState.SessionExpired }
+                }
+                assertEquals(AuthState.SessionExpired, executor.run { session.state() })
+                assertEquals(AuthState.SessionExpired, (startup.phase.value as AuthPhase.Ready).signIn.rootState.value)
+                assertTrue(store.get(SecureStoreKey.MASTER_KEY) != null)
+            }
+        } finally {
+            scope.cancel()
+            startup.coreSession?.close()
+        }
+    }
+
+    private class BillingTransport(@Volatile var offline: Boolean) : Transport by OkHttpTransport(CoreEventEmitter { }) {
+        val refused = CompletableDeferred<Unit>()
+
+        override suspend fun send(request: HttpRequest): HttpResponse {
+            if (offline) throw TransportException.Offline()
+            if (request.url.endsWith("/auth/refresh")) refused.complete(Unit)
+            return HttpResponse(401u, emptyMap(), """{"error":{"code":"AUTH_TOKEN_EXPIRED"}}""".toByteArray())
+        }
+    }
+
+    private fun buildStartup(
+        context: Context,
+        secureStore: SecureStore,
+        scope: CoroutineScope,
+        transport: Transport = OkHttpTransport(emitter = CoreEventEmitter { }),
+        executor: CoreExecutor = CoreExecutor(threadName = "device-test-auth-startup"),
+        clock: () -> Instant = { Instant.now() }
+    ): AuthStartup {
+        val confirmation = object : KeyConfirmationStorage {
+            override var isConfirmed = true
+            override var confirmedVerifier: String? = null
+            override var confirmedAccountEmail: String? = null
+        }
         val thisDevice = ThisDevice(context)
         val strings = AndroidErrorStrings(context)
         return AuthStartup(
@@ -105,12 +186,19 @@ class AuthStartupDeviceTest {
                     signOutMarker = null
                 )
             },
-            executor = CoreExecutor(threadName = "device-test-auth-startup"),
+            executor = executor,
             errorMapping = ErrorMapping(strings),
             shellErrors = ShellErrors(strings),
             telemetry = Telemetry(store = MemoryQueue(), scope = scope),
             scope = scope,
-            google = { null }
+            google = { null },
+            createUnlockFlow = { session, link ->
+                UnlockFlow.create(
+                    session, link, secureStore, AccountKeyConfirmationStore(confirmation),
+                    (context.applicationContext as MemryApplication).graph.qrScanner,
+                    executor, ErrorMapping(strings), scope, clock = clock
+                )
+            }
         )
     }
 }
