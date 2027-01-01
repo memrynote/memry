@@ -75,8 +75,9 @@ If something looks wrong, **deny** and start over.
 ## Choosing What to Pull
 
 If the account holds **two or more vaults**, the new device asks which ones to pull before it
-finishes linking. On desktop, you also choose a folder for a single cloud vault if the open
-folder already contains local data. Linking does not merge those files into the cloud vault.
+finishes linking. On desktop, even a single cloud vault needs a new folder unless the open
+folder is already linked to that vault. An empty folder is no exception. Linking does not
+merge local files into the cloud vault.
 
 1. Pick a **parent folder** — each vault is created as its own folder inside it
 2. Check the vaults you want on this device
@@ -88,8 +89,6 @@ switcher, where you can download them on demand.
 
 If the pull fails — an unwritable folder, for example — the reason appears under the list and the
 choice stays available, so you can pick a different folder and try again without redoing the link.
-
-If the open folder is empty and the account has only one vault, linking skips this step.
 
 ## Signing In Without Linking
 
