@@ -14,6 +14,7 @@ import com.memrynote.app.features.notes.links.registerConnections
 import com.memrynote.app.features.notes.page.NotePageActions
 import com.memrynote.app.features.notes.page.NotePageScreen
 import com.memrynote.app.features.notes.page.NotePageStore
+import com.memrynote.app.features.notes.page.registerNoteMetadata
 import com.memrynote.app.features.notes.tags.TagListScreen
 import com.memrynote.app.features.notes.tags.TaggedNotesScreen
 import com.memrynote.app.features.notes.tags.TaggedNotesStore
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 fun registerNotesFeature(graph: VaultGraph) {
+    registerNoteMetadata(graph)
     registerConnections(graph)
     registerNotesRoot(graph)
     registerNotesEntries(graph)
