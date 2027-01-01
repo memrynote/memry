@@ -118,6 +118,9 @@ impl Applier {
         let Ok(Some(row)) = lane.files().by_id(note_id) else {
             return false;
         };
+        if row.path != path {
+            return false;
+        }
         let Some(file_type) = file_type_of_extension(&extension(path)) else {
             return false;
         };
