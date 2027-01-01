@@ -175,8 +175,16 @@ class AuthStartup internal constructor(
     private suspend fun fetchBilling(currentSession: AuthSessionInterface): BillingStatus = try {
         executor.await { currentSession.billing() }
     } catch (failure: ApiException) {
-        // A demand-driven refresh can end the session inside the billing call.
-        val state = executor.run { currentSession.state() }
+        currentCoroutineContext().ensureActive()
+        val state = executor.run {
+            // A refused refresh latches expiry, but either endpoint can report revocation without changing state.
+            val current = currentSession.state()
+            if (failure is ApiException.DeviceRevoked && current is AuthState.Registered) {
+                currentSession.markRevoked()
+            } else {
+                current
+            }
+        }
         currentCoroutineContext().ensureActive()
         if (state is AuthState.SessionExpired || state is AuthState.Revoked || state is AuthState.SignedOut) {
             publish(state)
