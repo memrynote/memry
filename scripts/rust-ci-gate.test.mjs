@@ -34,10 +34,10 @@ const gateEnd = jobs.slice(gateStart + 1).search(/\n {2}[a-z0-9-]+:\n/)
 const gate = jobs.slice(gateStart, gateEnd === -1 ? undefined : gateStart + 1 + gateEnd)
 // Noop `labeled` and `opened` events mirror the latest real check regardless of the base.
 const noop = workflow.match(/^ {2}group: rust-ci-.*?\$\{\{ (\(\(.*?\)\)\)) && format\('-noop-/m)[1]
-// Not gate dependencies, each for the reason rust-ci.yml gives: the iOS unit plan (intermittent tests
+// Android app checks keep their independent status. Other exclusions: the iOS unit plan (intermittent tests
 // on the shared macOS pool), the flaky-test report (logging a flake never ejects a PR) and the
 // scheduled-failure report (it needs the gate).
-const notGated = ['ios-unit-build', 'ios-unit-tests', 'flaky-report', 'report']
+const notGated = ['android-app', 'ios-unit-build', 'ios-unit-tests', 'flaky-report', 'report']
 
 // `files` are paths, or `{ filename, previous_filename }` for a rename. They go through the files
 // API's entry shape and the action's own jq filter, as the action lists them.

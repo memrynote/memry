@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# Run the Android CI emulator checks: conformance, non-staging UI tests, and
-# staging APK launch smoke. Runs all three even when one fails.
+# Run both connected suites even if the first fails. Staging smoke uses the assembled APK in its own job.
 set -uo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 android_dir="$(cd "$script_dir/.." && pwd)"
-repo_root="$(cd "$android_dir/../.." && pwd)"
 avd="${MEMRY_ANDROID_AVD:-memry-agent}"
 
 resolve_adb() {
@@ -57,11 +55,5 @@ bash "$script_dir/connected.sh" ui \
   -Pandroid.testInstrumentationRunnerArguments.notAnnotation=com.memrynote.app.testing.StagingAccount \
   || overall=1
 preserve_app_results ui
-
-bash "$script_dir/launch-smoke.sh" \
-  "$repo_root/apps/android/app/build/outputs/apk/staging/app-staging.apk" \
-  com.memrynote.app.staging \
-  --expect-text 'Get started' \
-  || overall=1
 
 exit "$overall"
