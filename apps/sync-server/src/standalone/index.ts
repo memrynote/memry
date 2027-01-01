@@ -17,6 +17,7 @@ import { createRateLimiter } from '../middleware/rate-limit'
 import { createRouter } from '../routes/router'
 import type { AppContext, Bindings } from '../types'
 import { ownerAccess, standaloneDatabase } from './access'
+import { runBackup } from './backup'
 import { connectionPage, pagePolicy } from './connection-page'
 import { address, httpServer } from './http'
 import { localRateLimits } from './limits'
@@ -216,7 +217,24 @@ const config = z.object({
     .pipe(z.number().max(65535))
 })
 
-if (import.meta.main && process.argv.length === 3 && process.argv[2] === 'remove-owner') {
+if (import.meta.main && ['backup', 'verify', 'restore', 'activate'].includes(process.argv[2])) {
+  redactStandaloneLogs()
+  try {
+    await runBackup(
+      {
+        root: z.string().min(1).parse(process.env.MEMRY_SYNC_DATA_DIR),
+        origin: SelfHostedOriginSchema.parse(process.env.MEMRY_SYNC_ORIGIN),
+        migrations: resolve(import.meta.dirname, '../migrations')
+      },
+      process.argv.slice(2)
+    )
+  } catch {
+    console.error(
+      'Operation failed. Stop the writer. Check the command, private paths, origin, owner, backup integrity and free space. Retry a failed restore or activation on a new empty volume.'
+    )
+    process.exitCode = 1
+  }
+} else if (import.meta.main && process.argv.length === 3 && process.argv[2] === 'remove-owner') {
   try {
     await removeOwner(
       z.string().min(1).parse(process.env.MEMRY_SYNC_DATA_DIR),
