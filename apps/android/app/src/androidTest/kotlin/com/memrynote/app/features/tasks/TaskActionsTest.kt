@@ -1,6 +1,5 @@
 package com.memrynote.app.features.tasks
 
-import android.database.sqlite.SQLiteDatabase
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -36,6 +35,12 @@ import com.memrynote.app.features.tasks.store.DraftReminder
 import com.memrynote.app.features.tasks.store.TaskDraft
 import com.memrynote.app.features.tasks.store.TaskListMove
 import com.memrynote.app.features.tasks.store.TasksStore
+import com.memrynote.app.features.tasks.store.TasksTab
+import com.memrynote.app.features.tasks.store.SavedFilterConfig
+import com.memrynote.app.features.tasks.store.TaskFilterSpec
+import com.memrynote.app.features.tasks.store.openSavedFilterLink
+import com.memrynote.app.features.tasks.store.openTabLink
+import com.memrynote.app.features.tasks.list.TaskSelectionBar
 import com.memrynote.app.features.tasks.store.activeReminders
 import com.memrynote.app.features.tasks.store.addReminder
 import com.memrynote.app.features.tasks.store.bulk
@@ -50,7 +55,6 @@ import com.memrynote.app.testing.ScratchVault
 import com.memrynote.core.ProjectDraft
 import com.memrynote.core.TaskChange
 import com.memrynote.core.TasksInterface
-import com.memrynote.core.Vault
 import java.io.File
 import java.time.Clock
 import java.time.Instant
@@ -109,6 +113,30 @@ class TaskActionsTest {
 
     private suspend fun TasksStore.create(title: String, time: String? = null): String =
         requireNotNull(createTask(TaskDraft(title = title, dueDate = today(), dueTime = time, tags = listOf("keep"))))
+
+    @Test
+    fun archiveActionFollowsTabAndSavedFilter() {
+        val config = SavedFilterConfig(TaskFilterSpec(completion = "archived"))
+        val filter = core.createSavedFilter("Stored", config.toJson(), null)
+        val store = runBlocking { open() }
+        val id = runBlocking { store.create("Review") }
+        val selection = TaskSelection(store.vaultId, setOf(id), true)
+        compose.setContent { MemryTheme { TaskSelectionBar(selection, store) } }
+        fun choose(label: Int) {
+            compose.onNodeWithText(compose.activity.getString(R.string.tasks_more)).performClick()
+            compose.onNodeWithText(compose.activity.getString(label)).performClick()
+            compose.waitUntil(5_000L) { selection.ids.isEmpty() }
+            compose.runOnIdle { selection.begin(id) }
+        }
+        choose(R.string.tasks_row_archive)
+        runBlocking { store.openTabLink(TasksTab.ARCHIVED) }
+        choose(R.string.tasks_row_unarchive)
+        runBlocking { store.openTabLink(TasksTab.ALL) }
+        choose(R.string.tasks_row_archive)
+        runBlocking { store.openSavedFilterLink(filter) }
+        choose(R.string.tasks_row_unarchive)
+        assertNull(core.get(id)?.archivedAt)
+    }
 
     @Test
     fun completeThreeRowsIsOneUndo() {
@@ -235,13 +263,21 @@ class TaskActionsTest {
 
     @Test
     fun presetReadsPeerTimeAndSkipsVanishedRowsWithoutUndoingPeerChanges() = runBlocking {
-        val store = open()
-        val first = store.create("Early", "09:00")
-        val second = store.create("Late", "11:00")
-        val gone = store.create("Removed")
-        core.setDue(second, store.today(), "16:30")
-        core.setTags(second, listOf("keep", "peer"))
-        core.delete(gone, false)
+        val seed = open()
+        val first = seed.create("Early", "09:00")
+        val second = seed.create("Late", "11:00")
+        val gone = seed.create("Removed", "11:00")
+        val store = open(object : TasksInterface by core {
+            override fun bulkSetDue(ids: List<String>, date: String?, time: String?): TaskChange {
+                val result = core.bulkSetDue(ids, date, time)
+                if (first in ids) {
+                    core.setDue(second, seed.today(), "16:30")
+                    core.setTags(second, listOf("keep", "peer"))
+                    core.delete(gone, false)
+                }
+                return result
+            }
+        })
         val edited = store.bulk(setOf(first, second, gone), BulkAction.Preset("tomorrow"))
         assertEquals(setOf(first, second), edited)
         val reopened = open()
@@ -341,27 +377,7 @@ class TaskActionsTest {
 
     @Test
     fun desktopDefinedFieldAndLinkedNoteSurviveBulkRescheduling() = runBlocking {
-        // Only desktop authors schemas. Seed the two tables before Rust migrates the fixture:
-        // API 31's system SQLite cannot compile the migrated JSON1 indexes and triggers.
-        scratch.vault.close()
-        val source = File(scratch.directory, "data.db")
-        val seeded = File(scratch.directory, "desktop").apply { mkdir() }
-        SQLiteDatabase.openOrCreateDatabase(File(seeded, "data.db"), null).use { db ->
-            SQLiteDatabase.openDatabase(source.path, null, SQLiteDatabase.OPEN_READONLY).use { schema ->
-                val tables = "SELECT sql FROM sqlite_master WHERE type='table' " +
-                    "AND name IN ('sync_items','tag_definitions')"
-                schema.rawQuery(tables, null).use { rows ->
-                    while (rows.moveToNext()) db.execSQL(rows.getString(0))
-                }
-            }
-            db.execSQL("INSERT INTO tag_definitions(name,color) VALUES('keep','#3b82f6')")
-            db.execSQL(
-                """INSERT INTO sync_items(item_type,item_id,payload,payload_state,updated_at)
-                   VALUES('tag_definition','keep',?,'full',1)""",
-                arrayOf("""{"name":"keep","schema":{"t":1,"fields":[{"name":"Office"}]}}""")
-            )
-        }
-        scratch.vault = Vault.open(ScratchVault.VAULT_ID, seeded.path)
+        scratch.seedDesktopTaskField()
         val store = open()
         val note = CoreNotesWriter(scratch.vault, scratch.secureStore, executor).create("Contact", null)
         val id =
