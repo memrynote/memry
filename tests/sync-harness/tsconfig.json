@@ -5,7 +5,7 @@
     "rootDir": "../..",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "target": "ES2022",
+    "target": "ES2023",
     "types": ["node", "vitest/globals", "@cloudflare/workers-types/2023-07-01"]
   },
   "include": ["src/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts", "vitest.config.ts"]
