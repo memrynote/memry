@@ -135,8 +135,10 @@ jobs:
           overwrite: true
           retention-days: 1
 
-  emulator:
-    name: Emulator tests (API ${{ matrix.api }})
+  ui:
+    name: UI tests (API ${{ matrix.api }})
+    env:
+      MEMRY_ANDROID_SUITE: ui
     needs: native
     if: *jni-ready
     runs-on: ubuntu-latest
@@ -145,10 +147,9 @@ jobs:
       fail-fast: false
       matrix:
         api: ${{ fromJSON(inputs.minimum && '["37.0","31"]' || '["37.0"]') }}
-    steps:
+    steps: &emulator-steps
       - *checkout
-      - &kvm
-        name: Enable KVM
+      - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
@@ -165,7 +166,13 @@ jobs:
 
       - *jni
 
-      - name: Run conformance and UI tests
+      - name: Download staging APK
+        if: env.MEMRY_ANDROID_SUITE == 'conformance'
+        uses: actions/download-artifact@v4
+        with:
+          name: android-ci-build
+
+      - name: Run emulator checks
         uses: reactivecircus/android-emulator-runner@v2
         env:
           MEMRY_ANDROID_AVD: memry-ci
@@ -179,57 +186,31 @@ jobs:
           disk-size: 8G
           avd-name: memry-ci
           disable-animations: true
-          script: bash apps/android/scripts/ci-emulator.sh
+          script: bash apps/android/scripts/ci-emulator.sh "$MEMRY_ANDROID_SUITE"
 
       - name: Upload emulator test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: emulator-api${{ matrix.api == '31' && '31' || '37' }}
+          name: ${{ env.MEMRY_ANDROID_SUITE }}-api${{ matrix.api }}
           path: |
             apps/android/app/build/outputs/androidTest-results/
             apps/android/app/build/reports/androidTests/
             packages/kotlin/MemryCore/build/outputs/androidTest-results/
             packages/kotlin/MemryCore/build/reports/androidTests/
-          if-no-files-found: ignore
+            apps/android/build/smoke/
+          if-no-files-found: error
           retention-days: 7
 
-  smoke:
-    name: Staging launch (API ${{ matrix.api }})
+  # UI runs during assembly. The shorter conformance suite lets first-boot system dialogs
+  # settle before the welcome-screen check on the same emulator.
+  conformance:
+    name: Conformance and staging launch (API ${{ matrix.api }})
     needs: build
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
+    env:
+      MEMRY_ANDROID_SUITE: conformance
     strategy: *devices
-    steps:
-      - *checkout
-      - *kvm
-      - name: Download staging APK
-        uses: actions/download-artifact@v4
-        with:
-          name: android-ci-build
-
-      - name: Launch staging and check the welcome screen
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          MEMRY_ANDROID_AVD: memry-ci
-        with:
-          api-level: ${{ matrix.api }}
-          target: ${{ matrix.api == '31' && 'google_apis' || 'google_apis_ps16k' }}
-          arch: x86_64
-          profile: medium_phone
-          cores: 4
-          ram-size: 4096M
-          disk-size: 8G
-          avd-name: memry-ci
-          disable-animations: true
-          script: bash apps/android/scripts/launch-smoke.sh app-staging.apk com.memrynote.app.staging --expect-text 'Get started'
-
-      - name: Upload smoke artifacts
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: staging-smoke-api${{ matrix.api }}
-          path: apps/android/build/smoke/
-          if-no-files-found: ignore
-          retention-days: 7
+    steps: *emulator-steps
