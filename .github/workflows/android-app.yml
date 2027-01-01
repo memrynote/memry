@@ -1,0 +1,216 @@
+name: Android app
+
+on:
+  workflow_call:
+    inputs:
+      native-ready:
+        type: boolean
+        default: false
+      minimum:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Static checks and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - &checkout
+        name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/marketing/**
+
+      - &jdk
+        name: Setup JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - &gradle
+        name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Run Android static checks and unit tests
+        working-directory: apps/android
+        run: ./gradlew ktlintCheck detekt :app:lintDebug :app:testDebugUnitTest
+
+      - name: Upload lint and detekt reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-check-reports
+          path: |
+            apps/android/app/build/reports/lint-results-debug.*
+            apps/android/app/build/reports/detekt/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Check architecture boundaries
+        run: node scripts/check-architecture-boundaries.js
+
+      - name: Check Android strings and locales
+        run: |
+          node apps/android/scripts/check-strings.mjs
+          node --test apps/android/scripts/check-strings.test.mjs
+
+      - name: Check line ceilings
+        run: node scripts/check-line-ceilings.mjs
+
+  native:
+    if: ${{ !inputs.native-ready }}
+    uses: ./.github/workflows/android-native.yml
+
+  build:
+    name: Assemble
+    needs: native
+    if: &jni-ready ${{ !cancelled() && (inputs.native-ready || needs.native.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - *checkout
+
+      - name: Install Android NDK 30.0.16248370 and Build Tools 36.0.0
+        run: |
+          yes 2>/dev/null | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" "build-tools;36.0.0"
+          test -f "$ANDROID_HOME/ndk/30.0.16248370/source.properties"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/zipalign"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      # Assemble with the committed Kotlin that Rust CI checks for drift.
+      - &jni
+        name: Download Android JNI libraries
+        uses: actions/download-artifact@v4
+        with:
+          name: memry-core-android-jnilibs
+          path: packages/kotlin/MemryCore/src/main/jniLibs
+
+      - *jdk
+      - *gradle
+
+      - name: Assemble debug, staging, and release APKs
+        working-directory: apps/android
+        run: ./gradlew :app:assembleDebug :app:assembleStaging :app:assembleRelease
+
+      - name: Verify 16 KB APK alignment
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 apps/android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 apps/android/app/build/outputs/apk/staging/app-staging.apk
+
+      - name: Upload debug APK and staging R8 mapping
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-assemble-outputs
+          path: |
+            apps/android/app/build/outputs/apk/debug/app-debug.apk
+            apps/android/app/build/outputs/mapping/staging/mapping.txt
+          retention-days: 7
+
+      - name: Upload staging APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-ci-build
+          path: apps/android/app/build/outputs/apk/staging/app-staging.apk
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  ui:
+    name: UI tests (API ${{ matrix.api }})
+    env:
+      MEMRY_ANDROID_SUITE: ui
+    needs: native
+    if: *jni-ready
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy: &devices
+      fail-fast: false
+      matrix:
+        api: ${{ fromJSON(inputs.minimum && '["37.0","31"]' || '["37.0"]') }}
+    steps: &emulator-steps
+      - *checkout
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - *jdk
+      - *gradle
+      - name: Install Android NDK 30.0.16248370
+        run: |
+          yes 2>/dev/null | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370"
+          test -f "$ANDROID_HOME/ndk/30.0.16248370/source.properties"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - *jni
+
+      - name: Download staging APK
+        if: env.MEMRY_ANDROID_SUITE == 'conformance'
+        uses: actions/download-artifact@v4
+        with:
+          name: android-ci-build
+
+      - name: Run emulator checks
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          MEMRY_ANDROID_AVD: memry-ci
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.api == '31' && 'google_apis' || 'google_apis_ps16k' }}
+          arch: x86_64
+          profile: medium_phone
+          cores: 4
+          ram-size: 4096M
+          disk-size: 8G
+          avd-name: memry-ci
+          disable-animations: true
+          script: bash apps/android/scripts/ci-emulator.sh "$MEMRY_ANDROID_SUITE"
+
+      - name: Upload emulator test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.MEMRY_ANDROID_SUITE }}-api${{ matrix.api }}
+          path: |
+            apps/android/app/build/outputs/androidTest-results/
+            apps/android/app/build/reports/androidTests/
+            packages/kotlin/MemryCore/build/outputs/androidTest-results/
+            packages/kotlin/MemryCore/build/reports/androidTests/
+            apps/android/build/smoke/
+          if-no-files-found: error
+          retention-days: 7
+
+  # UI runs during assembly. The shorter conformance suite lets first-boot system dialogs
+  # settle before the welcome-screen check on the same emulator.
+  conformance:
+    name: Conformance and staging launch (API ${{ matrix.api }})
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MEMRY_ANDROID_SUITE: conformance
+    strategy: *devices
+    steps: *emulator-steps

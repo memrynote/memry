@@ -75,6 +75,7 @@ jobs:
       partitions_windows_arm: ${{ steps.matrix.outputs.partitions_windows_arm }}
       partitions_macos: ${{ steps.matrix.outputs.partitions_macos }}
       warm: ${{ steps.matrix.outputs.warm }}
+      android: ${{ steps.android.outputs.changed }}
       paths: ${{ steps.tier.outputs.push_paths == 'false' && 'false' || steps.paths.outputs.changed }}
     steps:
       # The CI definitions and the Rust sources, whose `#[cfg(<os>)] mod` declarations tell the tier
@@ -196,6 +197,30 @@ jobs:
         with:
           token: ${{ github.token }}
           include: '^(crates/|\.cargo/|(.*/)?rust-toolchain(\.toml)?$|apps/desktop/(src-tauri|scripts)/|tests/sync-harness/scripts/serve\.ts$|tests/sync-harness/src/|apps/sync-server/|pnpm-lock\.yaml$|packages/swift/|packages/kotlin/|apps/android/gradle/libs\.versions\.toml$|packages/contracts/test-vectors/|packages/article-extract/|scripts/check-line-ceilings\.mjs$|scripts/(report-flaky-tests|check-quarantine)(\.test)?\.mjs$|scripts/check-test-timing(\.test)?\.mjs$|scripts/check-uniffi-not-gated\.mjs$|scripts/check-rust-toolchain-pin(\.test)?\.mjs$|scripts/fetch-pdfium\.mjs$|scripts/fetch-tesseract-sources\.mjs$|\.github/workflows/(rust-ci|android-native)\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|setup-pnpm|tesseract-sources)/)'
+
+      # The tier fetched PR paths, including both sides of renames. Compare main with the last
+      # passing push: an unrelated push can replace a pending Android run in the concurrency group.
+      - name: Detect Android inputs
+        id: android
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        env:
+          INCLUDE: '^(apps/android/|packages/kotlin/|crates/memry-core/(build-android\.sh|uniffi\.toml)$|scripts/dev-android\.sh$|\.github/workflows/android-(app|ci|native)\.yml$|packages/contracts/test-vectors/(bip39-unlock|compression|crypto-vectors|embedding-input|note-blocks|record-envelope|task-filtering|task-parsing)\.json$)'
+          EXCLUDE: '^$'
+          BEFORE: ${{ steps.tier.outputs.push_base }}
+        run: |
+          files="$RUNNER_TEMP/ci-tier-pr-files.jsonl"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            files="$RUNNER_TEMP/android-push.jsonl"
+            if [ -z "$BEFORE" ] ||
+               ! git diff --name-only --no-renames -z "$BEFORE" "$GITHUB_SHA" | jq -Rsc 'split("\u0000")[] | {filename: .}' > "$files"; then
+              echo "::warning::Could not list this push; running Android checks"
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          changed=true
+          if [ -s "$files" ]; then changed=$(bash .github/actions/paths-changed/changed.sh < "$files"); fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
   lint-and-test:
     name: Rust ${{ matrix.part }} (${{ matrix.os }})
@@ -1722,30 +1747,22 @@ jobs:
   swift-bindings-fresh:
     name: Generated Swift bindings are current
     needs: plan
-    # Fast tier: only when the UniFFI surface or the iOS app can have changed. Never on a covered run
-    # (macos=false): this is a macOS-only check (the XCFramework needs the iOS SDK), so a UniFFI drift
-    # is caught on the PR when the diff touches the surface and on the schedule after the merge.
-    # `paths` omits apps/ios on purpose (an iOS-only PR must not start the Rust legs), so a tiered PR
-    # (base not main) relies on the tier's `swift` output alone, which covers crates/memry-core,
-    # apps/ios and packages/swift. PRs into main and pushes keep the `paths` check.
-    if: ${{ !cancelled() && needs.plan.outputs.macos != 'false' && (needs.plan.result == 'failure' || (needs.plan.outputs.swift == 'true' && (needs.plan.outputs.paths == 'true' || (github.event_name == 'pull_request')))) }}
-    # macOS: the XCFramework needs the iOS SDK. Bindgen first reads the UniFFI metadata out of the
-    # iOS device library built without `semantic` (#5536): no UniFFI export sits behind it, so an
-    # ONNX Runtime download outage (#5531) cannot hide drift. The XCFramework is then built with
-    # `semantic`, linking ONNX Runtime as the app does, and uploaded for the iOS unit tests.
+    # iOS-only PRs select Swift without selecting the Linux Rust legs. Check drift without semantic
+    # so an ONNX outage cannot hide it (#5536). Build the app's semantic slices independently.
+    if: &swift-needed ${{ !cancelled() && needs.plan.outputs.macos != 'false' && (needs.plan.result == 'failure' || (needs.plan.outputs.swift == 'true' && (needs.plan.outputs.paths == 'true' || (github.event_name == 'pull_request')))) }}
     runs-on: macos-26
-    # 60: the drift check adds one memry-core build (aarch64-apple-ios, without `semantic`) to the
-    # XCFramework build that had 45.
-    timeout-minutes: 60
+    timeout-minutes: 30
     env:
       IPHONEOS_DEPLOYMENT_TARGET: '26.0'
 
     steps:
-      - name: Checkout
+      - &ios-checkout
+        name: Checkout
         uses: actions/checkout@v6
         with: *lean-checkout
 
-      - name: Setup Rust
+      - &ios-rust
+        name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: '1.98.1'
@@ -1757,7 +1774,8 @@ jobs:
       # Glob, not a fixed path: the runner image names it Xcode_26.x.app and the
       # patch version moves. Failing loudly with the available list beats a bare
       # "invalid developer directory".
-      - name: Select Xcode 26
+      - &ios-xcode
+        name: Select Xcode 26
         run: |
           app=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
           if [ -z "$app" ]; then
@@ -1795,6 +1813,19 @@ jobs:
             echo "::error::Generated Swift bindings are stale. Run crates/memry-core/build-xcframework.sh and commit the result."
             exit 1
           fi
+
+  ios-framework:
+    name: Build iOS XCFramework
+    needs: plan
+    if: *swift-needed
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: '26.0'
+    steps:
+      - *ios-checkout
+      - *ios-rust
+      - *ios-xcode
 
       # Saved only on refs/heads/main, like the cargo cache; every other ref restores.
       - name: Restore the ONNX Runtime archive
@@ -1859,20 +1890,26 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.event.label.name == 'full-ci')) }}
     uses: ./.github/workflows/android-native.yml
 
+  # App checks remain outside the Rust gate. When Rust didn't select JNI (Android-only PR or
+  # ordinary main push), the app workflow builds it. Never substitute a failed Rust build.
+  android-app:
+    needs: [plan, android-native]
+    if: ${{ !cancelled() && needs.plan.outputs.android == 'true' && (needs.android-native.result == 'success' || needs.android-native.result == 'skipped') }}
+    uses: ./.github/workflows/android-app.yml
+    with:
+      native-ready: ${{ needs.android-native.result == 'success' }}
+
   # The iOS unit plan (apps/ios/TestPlans/Unit.xctestplan). Not in `gate.needs`: a core Rust PR must not
   # wait on an app build and the full MemryTests on the shared macOS pool, and the plan still has
   # intermittent tests (InboxSyncTests redrive, GlobalSearchSheetTests reindex, the WebView render
-  # tests in BlockSourceSheetTests). Add it to the gate once those are root-cause fixed. It runs where
-  # the bindings job runs, on the XCFramework that job uploaded, so there is no second Rust build. A
-  # push to main starts the workflow only for the `paths` above (no apps/ios), so an iOS-only
-  # change is covered on its PR, not after the merge.
+  # tests in BlockSourceSheetTests). Add it to the gate once those are root-cause fixed.
+  # Both jobs start on the same framework upload, including on iOS-only PRs into main.
   # This job builds the app and MemryTests once, and ios-unit-tests runs them in shards. A build in
   # each shard took 8 to 17 minutes with four building at once, longer than this build plus the
   # download.
   ios-unit-build:
     name: iOS unit tests build
-    needs: [plan, swift-bindings-fresh]
-    if: ${{ !cancelled() && needs.swift-bindings-fresh.result == 'success' && needs.plan.outputs.macos != 'false' && (needs.plan.result == 'failure' || (needs.plan.outputs.swift == 'true' && (needs.plan.outputs.paths == 'true' || (github.event_name == 'pull_request')))) }}
+    needs: ios-framework
     runs-on: macos-26
     timeout-minutes: 30
 
@@ -1953,8 +1990,7 @@ jobs:
     name: iOS unit tests (${{ matrix.shard }}/4)
     # Not `needs: ios-unit-build`: a shard starts with the build and boots its simulator (3 to 5
     # minutes) while the app builds, then waits for the products the build uploads.
-    needs: [plan, swift-bindings-fresh]
-    if: ${{ !cancelled() && needs.swift-bindings-fresh.result == 'success' && needs.plan.outputs.macos != 'false' && (needs.plan.result == 'failure' || (needs.plan.outputs.swift == 'true' && (needs.plan.outputs.paths == 'true' || (github.event_name == 'pull_request' && github.base_ref != 'main')))) }}
+    needs: ios-framework
     runs-on: macos-26
     timeout-minutes: 40
     permissions:
@@ -2142,6 +2178,7 @@ jobs:
         ml-worker-linux-arm64,
         article-extract-oracle-fresh,
         swift-bindings-fresh,
+        ios-framework,
         kotlin-bindings-fresh,
         android-native
       ]
