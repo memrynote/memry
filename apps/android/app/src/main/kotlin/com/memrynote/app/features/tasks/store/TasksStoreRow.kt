@@ -75,11 +75,8 @@ fun TasksStore.meta(task: TaskItem, context: TaskMeta.Context, is24Hour: Boolean
 }
 
 suspend fun TasksStore.rowReschedule(task: TaskItem, option: TaskRescheduleOption) {
-    val id = task.id
     if (option.phrase == null) {
-        perform(UiText.Resource(R.string.tasks_row_due_date_removed)) {
-            it.setDue(id = id, date = null, time = null)
-        }
+        requestDue(task, null, null, UiText.Resource(R.string.tasks_row_due_date_removed))
         return
     }
     val date = rowRescheduleDate(option)
@@ -87,22 +84,15 @@ suspend fun TasksStore.rowReschedule(task: TaskItem, option: TaskRescheduleOptio
         Log.`interface`.error("a reschedule phrase did not resolve")
         return
     }
-    val time = task.dueTime
-    perform(UiText.Resource(R.string.tasks_row_rescheduled_to, option.title)) {
-        it.setDue(id = id, date = date, time = time)
-    }
+    requestDue(task, date, task.dueTime, UiText.Resource(R.string.tasks_row_rescheduled_to, option.title))
 }
 
 suspend fun TasksStore.rowSetDue(task: TaskItem, date: String, locale: Locale = Locale.getDefault()) {
     if (date == task.dueDate?.take(DAY_KEY_LENGTH)) return
-    val id = task.id
-    val time = task.dueTime
     val label =
         TaskDueLabel.make(date = date, time = null, today = today(), isDone = false, locale = locale)?.day
             ?: UiText.Literal(date)
-    perform(UiText.Resource(R.string.tasks_row_rescheduled_to, label)) {
-        it.setDue(id = id, date = date, time = time)
-    }
+    requestDue(task, date, task.dueTime, UiText.Resource(R.string.tasks_row_rescheduled_to, label))
 }
 
 suspend fun TasksStore.rowMove(task: TaskItem, target: ProjectItem) {

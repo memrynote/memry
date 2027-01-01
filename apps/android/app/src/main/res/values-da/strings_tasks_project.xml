@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_project_projects_title">Projekter</string>
+    <string name="tasks_project_new_project">Nyt projekt</string>
+    <string name="tasks_project_reorder_projects">Skift rækkefølge</string>
+    <string name="tasks_project_edit_project">Redigér projekt</string>
+    <string name="tasks_project_inbox_locked">Indbakken kan ikke arkiveres eller slettes</string>
+    <string name="tasks_project_create">Opret</string>
+    <string name="tasks_project_remove_icon">Fjern ikon</string>
+    <string name="tasks_project_emoji_field">Emoji</string>
+    <string name="tasks_project_project_name">Projektnavn</string>
+    <string name="tasks_project_color">Farve</string>
+    <string name="tasks_project_description_optional">Beskrivelse (valgfrit)</string>
+    <string name="tasks_project_statuses">Statusser</string>
+    <string name="tasks_project_statuses_hint">Konfigurér arbejdsgangens trin for dette projekt.</string>
+    <string name="tasks_project_delete_project">Slet projekt</string>
+    <string name="tasks_project_unsaved_changes">Ikke-gemte ændringer</string>
+    <string name="tasks_project_discard">Kassér</string>
+    <string name="tasks_project_status_name">Statusnavn</string>
+    <string name="tasks_project_status_type">Statustype</string>
+    <string name="tasks_project_add_status">Tilføj status</string>
+    <string name="tasks_project_delete_status">Slet status</string>
+    <string name="tasks_project_name_required">Projektnavn er påkrævet</string>
+    <string name="tasks_project_min_statuses">Projekter skal have mindst 2 statusser</string>
+    <string name="tasks_project_status_name_required">Alle statusser skal have et navn</string>
+    <string name="tasks_project_status_names_unique">Statusnavne skal være unikke</string>
+    <string name="tasks_project_needs_todo_status">Projekter skal have mindst én »At gøre«-status</string>
+    <string name="tasks_project_needs_done_status">Projekter skal have mindst én »Færdig«-status</string>
+    <string name="tasks_project_move_tasks_to_inbox">Flyt opgaver til Indbakke</string>
+    <string name="tasks_project_delete_all_tasks">Slet alle opgaver permanent</string>
+    <string name="tasks_project_project_has_no_tasks">Dette projekt har ingen opgaver og vil blive slettet permanent.</string>
+    <string name="tasks_project_cannot_be_undone">Denne handling kan ikke fortrydes.</string>
+    <string name="tasks_project_project_created">Projekt oprettet</string>
+    <string name="tasks_project_project_updated">Projekt opdateret</string>
+    <string name="tasks_project_project_archived">Projekt arkiveret</string>
+    <string name="tasks_project_project_unarchived">Projekt gendannet</string>
+    <string name="tasks_project_project_deleted">Projekt slettet</string>
+    <string name="tasks_project_project_actions">Projekthandlinger</string>
+    <string name="tasks_project_hub_tasks">Opgaver</string>
+    <string name="tasks_project_overview_note">Oversigt</string>
+    <string name="tasks_project_choose_overview_note">Vælg oversigtsnote</string>
+    <string name="tasks_project_clear_overview">Ryd oversigt</string>
+    <string name="tasks_project_add_note">Tilføj note</string>
+    <string name="tasks_project_add_file">Tilføj fil</string>
+    <string name="tasks_project_pin">Fastgør til oversigt</string>
+    <string name="tasks_project_unpin">Frigør</string>
+    <string name="tasks_project_unlink">Fjern fra projekt</string>
+    <string name="tasks_project_calendar_event">Kalenderbegivenhed</string>
+    <string name="tasks_project_item_missing">Ikke på denne enhed</string>
+    <string name="tasks_project_search_notes">Søg i noter</string>
+    <string name="tasks_project_no_results">Ingen resultater</string>
+    <plurals name="tasks_project_count">
+        <item quantity="one">Dette projekt har %1$d opgave.</item>
+        <item quantity="other">Dette projekt har %1$d opgaver.</item>
+    </plurals>
+    <string name="tasks_project_linked">Linket</string>
+</resources>

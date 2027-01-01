@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">הגדרות משימות</string>
+    <string name="tasks_settings_loading">טוען הגדרות…</string>
+    <string name="tasks_settings_project">פרויקט ברירת מחדל</string>
+    <string name="tasks_settings_missing">הפרויקט לא נמצא</string>
+    <string name="tasks_settings_none">ללא ברירת מחדל (שימוש ב-%1$s)</string>
+    <string name="tasks_settings_archived">%1$s (בארכיון)</string>
+    <string name="tasks_settings_sort">סדר מיון ברירת מחדל</string>
+    <string name="tasks_settings_manual">ידני (גרירה ושחרור)</string>
+    <string name="tasks_settings_created">תאריך יצירה</string>
+    <string name="tasks_settings_view">תצוגת ברירת מחדל</string>
+    <string name="tasks_settings_nested">תת-משימות בתוך תת-משימות</string>
+    <string name="tasks_settings_nested_help">קינון תת-משימות בכל עומק. מכשירים בגרסאות ישנות יותר מציגים רק את הרמה הראשונה עד שיתעדכנו.</string>
+    <string name="tasks_settings_stale">סף למשימות ישנות בתיבת הנכנסים</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d ימים</item>
+        <item quantity="two">%1$d ימים</item>
+        <item quantity="other">%1$d ימים</item>
+    </plurals>
+    <string name="tasks_settings_footnote">מכשירים אחרים שומרים על הגדרות משימות משלהם, ולכן שינויים כאן לא יופיעו שם. „תצוגת ברירת מחדל” חלה על המכשיר הזה בלבד.</string>
+</resources>

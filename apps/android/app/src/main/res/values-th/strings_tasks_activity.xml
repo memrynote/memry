@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">ความเคลื่อนไหว</string>
+    <string name="tasks_activity_empty">ยังไม่มีความเคลื่อนไหว การแก้ไขงานนี้จะแสดงที่นี่</string>
+    <string name="tasks_activity_loading">กำลังโหลดความเคลื่อนไหว…</string>
+    <string name="tasks_activity_error">โหลดความเคลื่อนไหวไม่สำเร็จ</string>
+    <string name="tasks_activity_more">โหลดเพิ่ม</string>
+    <string name="tasks_activity_filter">กรองตามประเภทการเปลี่ยนแปลง</string>
+    <string name="tasks_activity_all">การเปลี่ยนแปลงทั้งหมด</string>
+    <string name="tasks_activity_you">คุณ</string>
+    <string name="tasks_activity_another">อุปกรณ์อื่น</string>
+    <string name="tasks_activity_superseded">แทนที่โดยอุปกรณ์อื่น</string>
+    <string name="tasks_activity_same">เรียบเรียงใหม่</string>
+    <string name="tasks_activity_blank">ว่าง</string>
+    <string name="tasks_activity_changed">เปลี่ยนแปลงแล้ว</string>
+    <string name="tasks_activity_undated">ไม่มีวันที่</string>
+    <string name="tasks_activity_created">สร้างเมื่อ</string>
+    <string name="tasks_activity_updated">อัปเดต</string>
+    <string name="tasks_activity_reopened">เปิดอีกครั้ง</string>
+    <string name="tasks_activity_moved">ย้าย</string>
+    <string name="tasks_activity_deleted">ลบแล้ว</string>
+    <string name="tasks_activity_replaced">แทนที่แล้ว</string>
+    <string name="tasks_activity_time">เวลาครบกำหนด</string>
+    <string name="tasks_activity_related">รายการที่เกี่ยวข้อง</string>
+    <string name="tasks_activity_completion">วันที่ทำเสร็จ</string>
+    <string name="tasks_activity_source">โน้ตต้นทาง</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="other">ระบบจะลบความเคลื่อนไหวที่เก่ากว่า %1$d วัน</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="other">ตัวอักษร %1$d</item>
+    </plurals>
+</resources>

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">필터</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="other">활성 필터 %1$d개</item>
+    </plurals>
+    <string name="tasks_filter_save">보기로 저장</string>
+    <string name="tasks_filter_saved">저장된 필터</string>
+    <string name="tasks_filter_rename">필터 이름 바꾸기</string>
+    <string name="tasks_filter_name">필터 이름</string>
+    <string name="tasks_filter_rule">필터 이름은 1~100자여야 합니다.</string>
+    <string name="tasks_filter_confirm">저장</string>
+    <string name="tasks_filter_star">%1$s 별표</string>
+    <string name="tasks_filter_unstar">%1$s 별표 해제</string>
+    <string name="tasks_filter_cleared">필터를 지웠습니다.</string>
+    <string name="tasks_filter_deleted">필터를 삭제했습니다.</string>
+    <string name="tasks_filter_created">필터를 저장했습니다.</string>
+    <string name="tasks_filter_applied">“%1$s”을(를) 적용했습니다</string>
+    <string name="tasks_filter_high">높은 우선순위</string>
+    <string name="tasks_filter_week">이번 주 마감</string>
+    <string name="tasks_filter_repeating">반복</string>
+    <string name="tasks_filter_any">하나 이상</string>
+    <string name="tasks_filter_month">이번 달</string>
+    <string name="tasks_filter_custom">사용자 지정 기간</string>
+    <string name="tasks_filter_once">일회성</string>
+    <string name="tasks_filter_time">시간</string>
+    <string name="tasks_filter_timed">시간 설정됨</string>
+    <string name="tasks_filter_untimed">시간 설정 안 됨</string>
+    <string name="tasks_filter_show">표시 항목</string>
+    <string name="tasks_filter_active">활성</string>
+    <string name="tasks_filter_completed">완료됨</string>
+    <string name="tasks_filter_location">위치</string>
+    <string name="tasks_filter_locations">폴더 및 노트 검색</string>
+    <string name="tasks_filter_empty_location">아직 작업이 있는 폴더나 노트가 없습니다</string>
+    <string name="tasks_filter_advanced">고급 필터</string>
+    <string name="tasks_filter_match">일치 조건</string>
+    <string name="tasks_filter_add_rule">규칙 추가</string>
+    <string name="tasks_filter_add_group">그룹 추가</string>
+    <string name="tasks_filter_clear_rules">규칙 지우기</string>
+    <string name="tasks_filter_remove">규칙 제거</string>
+    <string name="tasks_filter_unknown">최신 버전의 규칙</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="other">일치하는 작업 %1$d개</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="other">건너뛴 규칙 %1$d개</item>
+    </plurals>
+    <string name="tasks_filter_all">모두</string>
+    <string name="tasks_filter_any_match">하나 이상</string>
+    <string name="tasks_filter_none">없음</string>
+    <string name="tasks_filter_contains">포함</string>
+    <string name="tasks_filter_not_contains">포함하지 않음</string>
+    <string name="tasks_filter_is_any">다음 중 하나</string>
+    <string name="tasks_filter_is_none">다음 중 어느 것도 아님</string>
+    <string name="tasks_filter_has_all">모두 포함</string>
+    <string name="tasks_filter_empty">비어 있음</string>
+    <string name="tasks_filter_not_empty">비어 있지 않음</string>
+    <string name="tasks_filter_is">일치</string>
+    <string name="tasks_filter_is_not">같지 않음</string>
+    <string name="tasks_filter_reorder">저장된 필터 순서 변경</string>
+    <string name="tasks_filter_tags">검색…</string>
+    <string name="tasks_filter_repeat">반복</string>
+    <string name="tasks_filter_and">및</string>
+    <string name="tasks_filter_or">또는</string>
+    <string name="tasks_filter_not">%1$s 아님</string>
+</resources>

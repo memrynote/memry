@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Tehtävien asetukset</string>
+    <string name="tasks_settings_loading">Ladataan asetuksia…</string>
+    <string name="tasks_settings_project">Oletusprojekti</string>
+    <string name="tasks_settings_missing">Projektia ei löydy</string>
+    <string name="tasks_settings_none">Ei oletusta (käytä: %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (arkistoitu)</string>
+    <string name="tasks_settings_sort">Oletuslajittelujärjestys</string>
+    <string name="tasks_settings_manual">Manuaalinen (vedä ja pudota)</string>
+    <string name="tasks_settings_created">Luontipäivämäärä</string>
+    <string name="tasks_settings_view">Oletusnäkymä</string>
+    <string name="tasks_settings_nested">Alitehtävät alitehtävien sisällä</string>
+    <string name="tasks_settings_nested_help">Sisennä alitehtäviä mille tahansa syvyydelle. Vanhempia versioita käyttävillä laitteilla näkyy vain ensimmäinen taso, kunnes ne päivittyvät.</string>
+    <string name="tasks_settings_stale">Saapuneiden vanhentumisraja</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d päivää</item>
+        <item quantity="other">%1$d päivää</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Muilla laitteilla on omat tehtäväasetuksensa, joten täällä tehdyt muutokset eivät näy niissä. Oletusnäkymä koskee vain tätä laitetta.</string>
+</resources>

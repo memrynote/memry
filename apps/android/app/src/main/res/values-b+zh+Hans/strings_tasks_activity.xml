@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">活动</string>
+    <string name="tasks_activity_empty">还没有记录。对此任务的编辑会显示在这里。</string>
+    <string name="tasks_activity_loading">正在加载动态…</string>
+    <string name="tasks_activity_error">无法加载动态。</string>
+    <string name="tasks_activity_more">加载更多</string>
+    <string name="tasks_activity_filter">按更改类型筛选</string>
+    <string name="tasks_activity_all">完整更新日志</string>
+    <string name="tasks_activity_you">你</string>
+    <string name="tasks_activity_another">另一台设备</string>
+    <string name="tasks_activity_superseded">已被另一台设备上的更改替换</string>
+    <string name="tasks_activity_same">已改写</string>
+    <string name="tasks_activity_blank">空</string>
+    <string name="tasks_activity_changed">已更改</string>
+    <string name="tasks_activity_undated">无日期</string>
+    <string name="tasks_activity_created">创建时间</string>
+    <string name="tasks_activity_updated">已更新</string>
+    <string name="tasks_activity_reopened">已重新打开</string>
+    <string name="tasks_activity_moved">已移动</string>
+    <string name="tasks_activity_deleted">已删除</string>
+    <string name="tasks_activity_replaced">已替换</string>
+    <string name="tasks_activity_time">截止时间</string>
+    <string name="tasks_activity_related">相关条目</string>
+    <string name="tasks_activity_completion">完成状态</string>
+    <string name="tasks_activity_source">来源笔记</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="other">超过 %1$d 天的动态会被移除。</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="other">%1$d 字符</item>
+    </plurals>
+</resources>

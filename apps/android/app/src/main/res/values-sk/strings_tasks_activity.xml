@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Aktivita</string>
+    <string name="tasks_activity_empty">Zatiaľ nič nezaznamenané. Tu sa zobrazia úpravy tejto úlohy.</string>
+    <string name="tasks_activity_loading">Načítava sa aktivita…</string>
+    <string name="tasks_activity_error">Aktivitu sa nepodarilo načítať.</string>
+    <string name="tasks_activity_more">Načítať ďalšie</string>
+    <string name="tasks_activity_filter">Filtrovať podľa typu zmeny</string>
+    <string name="tasks_activity_all">Všetky zmeny</string>
+    <string name="tasks_activity_you">Vy</string>
+    <string name="tasks_activity_another">Iné zariadenie</string>
+    <string name="tasks_activity_superseded">Nahradené iným zariadením</string>
+    <string name="tasks_activity_same">preformulované</string>
+    <string name="tasks_activity_blank">prázdne</string>
+    <string name="tasks_activity_changed">zmenené</string>
+    <string name="tasks_activity_undated">Bez dátumu</string>
+    <string name="tasks_activity_created">Vytvorené</string>
+    <string name="tasks_activity_updated">Aktualizované</string>
+    <string name="tasks_activity_reopened">Znova otvorené</string>
+    <string name="tasks_activity_moved">Presunuté</string>
+    <string name="tasks_activity_deleted">Odstránené</string>
+    <string name="tasks_activity_replaced">Nahradené</string>
+    <string name="tasks_activity_time">Čas termínu</string>
+    <string name="tasks_activity_related">Súvisiace položky</string>
+    <string name="tasks_activity_completion">Dokončenie</string>
+    <string name="tasks_activity_source">Zdrojová poznámka</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">Aktivita staršia ako %1$d deň sa odstraňuje.</item>
+        <item quantity="few">Aktivita staršia ako %1$d dni sa odstraňuje.</item>
+        <item quantity="many">Aktivita staršia ako %1$d dní sa odstraňuje.</item>
+        <item quantity="other">Aktivita staršia ako %1$d dní sa odstraňuje.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d znak</item>
+        <item quantity="few">%1$d znaky</item>
+        <item quantity="many">%1$d znakov</item>
+        <item quantity="other">%1$d znakov</item>
+    </plurals>
+</resources>

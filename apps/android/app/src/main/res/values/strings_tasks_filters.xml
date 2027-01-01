@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Filter</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="one">%1$d active filter</item>
+        <item quantity="other">%1$d active filters</item>
+    </plurals>
+    <string name="tasks_filter_save">Save as view</string>
+    <string name="tasks_filter_saved">Saved filters</string>
+    <string name="tasks_filter_rename">Rename Filter</string>
+    <string name="tasks_filter_name">Filter Name</string>
+    <string name="tasks_filter_rule">A filter name is 1 to 100 characters.</string>
+    <string name="tasks_filter_confirm">Save</string>
+    <string name="tasks_filter_star">Star %1$s</string>
+    <string name="tasks_filter_unstar">Unstar %1$s</string>
+    <string name="tasks_filter_cleared">Filters cleared</string>
+    <string name="tasks_filter_deleted">Filter deleted</string>
+    <string name="tasks_filter_created">Filter saved</string>
+    <string name="tasks_filter_applied">Applied \"%1$s\"</string>
+    <string name="tasks_filter_high">High Priority</string>
+    <string name="tasks_filter_week">Due This Week</string>
+    <string name="tasks_filter_repeating">Repeating</string>
+    <string name="tasks_filter_any">Any</string>
+    <string name="tasks_filter_month">This month</string>
+    <string name="tasks_filter_custom">Custom range</string>
+    <string name="tasks_filter_once">One-time</string>
+    <string name="tasks_filter_time">Time</string>
+    <string name="tasks_filter_timed">Has time set</string>
+    <string name="tasks_filter_untimed">No time set</string>
+    <string name="tasks_filter_show">Show</string>
+    <string name="tasks_filter_active">Active</string>
+    <string name="tasks_filter_completed">Completed</string>
+    <string name="tasks_filter_location">Location</string>
+    <string name="tasks_filter_locations">Search folders and notes</string>
+    <string name="tasks_filter_empty_location">No folders or notes hold tasks yet</string>
+    <string name="tasks_filter_advanced">Advanced filter</string>
+    <string name="tasks_filter_match">Match</string>
+    <string name="tasks_filter_add_rule">Add rule</string>
+    <string name="tasks_filter_add_group">Add group</string>
+    <string name="tasks_filter_clear_rules">Clear rules</string>
+    <string name="tasks_filter_remove">Remove rule</string>
+    <string name="tasks_filter_unknown">Rule from a newer version</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="one">%1$d task matches</item>
+        <item quantity="other">%1$d tasks match</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="one">%1$d rule skipped</item>
+        <item quantity="other">%1$d rules skipped</item>
+    </plurals>
+    <string name="tasks_filter_all">all</string>
+    <string name="tasks_filter_any_match">any</string>
+    <string name="tasks_filter_none">none</string>
+    <string name="tasks_filter_contains">contains</string>
+    <string name="tasks_filter_not_contains">does not contain</string>
+    <string name="tasks_filter_is_any">is any of</string>
+    <string name="tasks_filter_is_none">is none of</string>
+    <string name="tasks_filter_has_all">has all of</string>
+    <string name="tasks_filter_empty">is empty</string>
+    <string name="tasks_filter_not_empty">is not empty</string>
+    <string name="tasks_filter_is">is</string>
+    <string name="tasks_filter_is_not">is not</string>
+    <string name="tasks_filter_reorder">Reorder saved filters</string>
+    <string name="tasks_filter_tags">Search…</string>
+    <string name="tasks_filter_repeat">Repeat</string>
+    <string name="tasks_filter_and">and</string>
+    <string name="tasks_filter_or">or</string>
+    <string name="tasks_filter_not">not %1$s</string>
+</resources>

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Filtar</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="one">%1$d aktivan filtar</item>
+        <item quantity="few">%1$d aktivna filtra</item>
+        <item quantity="other">%1$d aktivnih filtara</item>
+    </plurals>
+    <string name="tasks_filter_save">Spremi kao prikaz</string>
+    <string name="tasks_filter_saved">Spremljeni filtri</string>
+    <string name="tasks_filter_rename">Preimenuj filtar</string>
+    <string name="tasks_filter_name">Naziv filtra</string>
+    <string name="tasks_filter_rule">Naziv filtra ima od 1 do 100 znakova.</string>
+    <string name="tasks_filter_confirm">Spremi</string>
+    <string name="tasks_filter_star">Označi zvjezdicom: %1$s</string>
+    <string name="tasks_filter_unstar">Ukloni zvjezdicu s filtra „%1$s”</string>
+    <string name="tasks_filter_cleared">Filtri očišćeni</string>
+    <string name="tasks_filter_deleted">Filtar izbrisan</string>
+    <string name="tasks_filter_created">Filtar spremljen</string>
+    <string name="tasks_filter_applied">Filtar „%1$s” primijenjen</string>
+    <string name="tasks_filter_high">Visoki prioritet</string>
+    <string name="tasks_filter_week">Rok ovaj tjedan</string>
+    <string name="tasks_filter_repeating">Ponavljajući</string>
+    <string name="tasks_filter_any">bilo koji</string>
+    <string name="tasks_filter_month">Ovaj mjesec</string>
+    <string name="tasks_filter_custom">Prilagođeni raspon</string>
+    <string name="tasks_filter_once">Jednokratni</string>
+    <string name="tasks_filter_time">Vrijeme</string>
+    <string name="tasks_filter_timed">Ima postavljeno vrijeme</string>
+    <string name="tasks_filter_untimed">Nema postavljenog vremena</string>
+    <string name="tasks_filter_show">Prikaži</string>
+    <string name="tasks_filter_active">Aktivno</string>
+    <string name="tasks_filter_completed">Dovršeno</string>
+    <string name="tasks_filter_location">Lokacija</string>
+    <string name="tasks_filter_locations">Pretraži mape i bilješke</string>
+    <string name="tasks_filter_empty_location">Nijedna mapa ni bilješka još nema zadataka</string>
+    <string name="tasks_filter_advanced">Napredni filtar</string>
+    <string name="tasks_filter_match">Podudaranje</string>
+    <string name="tasks_filter_add_rule">Dodaj pravilo</string>
+    <string name="tasks_filter_add_group">Dodaj grupu</string>
+    <string name="tasks_filter_clear_rules">Očisti pravila</string>
+    <string name="tasks_filter_remove">Ukloni pravilo</string>
+    <string name="tasks_filter_unknown">Pravilo iz novije verzije</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="one">Odgovara %1$d zadatak</item>
+        <item quantity="few">Odgovaraju %1$d zadatka</item>
+        <item quantity="other">Odgovara %1$d zadataka</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="one">%1$d pravilo preskočeno</item>
+        <item quantity="few">%1$d pravila preskočena</item>
+        <item quantity="other">%1$d pravila preskočeno</item>
+    </plurals>
+    <string name="tasks_filter_all">sva</string>
+    <string name="tasks_filter_any_match">bilo koje</string>
+    <string name="tasks_filter_none">nijedno</string>
+    <string name="tasks_filter_contains">sadrži</string>
+    <string name="tasks_filter_not_contains">ne sadrži</string>
+    <string name="tasks_filter_is_any">je bilo koje od</string>
+    <string name="tasks_filter_is_none">nije nijedno od</string>
+    <string name="tasks_filter_has_all">ima sve od</string>
+    <string name="tasks_filter_empty">je prazno</string>
+    <string name="tasks_filter_not_empty">nije prazno</string>
+    <string name="tasks_filter_is">je</string>
+    <string name="tasks_filter_is_not">nije</string>
+    <string name="tasks_filter_reorder">Promijeni redoslijed spremljenih filtara</string>
+    <string name="tasks_filter_tags">Pretraži…</string>
+    <string name="tasks_filter_repeat">Ponavljanje</string>
+    <string name="tasks_filter_and">i</string>
+    <string name="tasks_filter_or">ili</string>
+    <string name="tasks_filter_not">nije %1$s</string>
+</resources>

@@ -21,16 +21,24 @@ import com.memrynote.app.design.Tokens
 import com.memrynote.app.features.tasks.store.TaskFilterOptions
 import com.memrynote.app.features.tasks.store.TaskListRules
 import com.memrynote.app.features.tasks.store.TasksStore
+import com.memrynote.app.features.tasks.store.boardModes
 import com.memrynote.app.features.tasks.store.setShowsCompleted
 import com.memrynote.app.features.tasks.store.setSortDirection
 import com.memrynote.app.features.tasks.store.setSortField
+import com.memrynote.app.features.tasks.store.showBoard
+import com.memrynote.app.features.tasks.store.showsBoard
 
 @Suppress("LongMethod")
 @Composable
-fun TaskListMoreMenu(store: TasksStore, modifier: Modifier = Modifier) {
+fun TaskListMoreMenu(store: TasksStore, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     val view by store.view.collectAsStateWithLifecycle()
     var expanded by remember { mutableStateOf(false) }
 
+    val settings = stringResource(R.string.tasks_settings_title)
+    val listLabel = stringResource(R.string.tasks_board_list)
+    val boardLabel = stringResource(R.string.tasks_board_board)
+    val columnsLabel = stringResource(R.string.tasks_board_columns)
+    val mode = view.kanbanColumns.takeIf { it in boardModes } ?: "status"
     val groupByLabel = stringResource(R.string.tasks_more_group_by)
     val sortLabel = stringResource(R.string.tasks_more_sort)
     val showCompletedLabel = stringResource(R.string.tasks_more_show_completed)
@@ -62,26 +70,60 @@ fun TaskListMoreMenu(store: TasksStore, modifier: Modifier = Modifier) {
         ) {
             page("root") {
                 item(
-                    label = groupByLabel,
-                    value = currentGroupLabel,
-                    icon = groupIcon,
-                    opens = "group",
-                    testTag = "tasks.more.group"
+                    label = listLabel,
+                    selected = !view.showsBoard,
+                    testTag = "tasks.more.list",
+                    onClick = { store.launchAction { showBoard(false) } }
                 )
                 item(
-                    label = sortLabel,
-                    value = currentDirectionLabel,
-                    icon = sortIcon,
-                    opens = "sort",
-                    testTag = "tasks.more.sort"
+                    label = boardLabel,
+                    selected = view.showsBoard,
+                    testTag = "tasks.more.board",
+                    onClick = { store.launchAction { showBoard(true) } }
                 )
                 divider()
-                toggle(
-                    label = showCompletedLabel,
-                    checked = view.showsCompleted,
-                    testTag = "tasks.more.showCompleted",
-                    onCheckedChange = { checked -> store.setShowsCompleted(checked) }
-                )
+                if (view.showsBoard) {
+                    item(
+                        label = columnsLabel,
+                        value = groupLabels[mode],
+                        opens = "columns",
+                        testTag = "tasks.kanban.columnMode"
+                    )
+                } else {
+                    item(
+                        label = groupByLabel,
+                        value = currentGroupLabel,
+                        icon = groupIcon,
+                        opens = "group",
+                        testTag = "tasks.more.group"
+                    )
+                    item(
+                        label = sortLabel,
+                        value = currentDirectionLabel,
+                        icon = sortIcon,
+                        opens = "sort",
+                        testTag = "tasks.more.sort"
+                    )
+                    divider()
+                    toggle(
+                        label = showCompletedLabel,
+                        checked = view.showsCompleted,
+                        testTag = "tasks.more.showCompleted",
+                        onCheckedChange = { checked -> store.setShowsCompleted(checked) }
+                    )
+                }
+                divider()
+                item(label = settings, testTag = "tasks.more.settings", onClick = onOpenSettings)
+            }
+            page("columns", title = columnsLabel) {
+                for (field in boardModes) {
+                    item(
+                        label = groupLabels.getValue(field),
+                        selected = mode == field,
+                        testTag = "tasks.columns.$field",
+                        onClick = { store.updateLocal { it.copy(kanbanColumns = field) } }
+                    )
+                }
             }
             page("group", title = groupByLabel) {
                 for (field in TaskFilterOptions.groupFields) {

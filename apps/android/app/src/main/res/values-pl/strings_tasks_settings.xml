@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Ustawienia zadań</string>
+    <string name="tasks_settings_loading">Wczytywanie ustawień…</string>
+    <string name="tasks_settings_project">Domyślny projekt</string>
+    <string name="tasks_settings_missing">Nie znaleziono projektu</string>
+    <string name="tasks_settings_none">Brak domyślnego (użyj %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (zarchiwizowany)</string>
+    <string name="tasks_settings_sort">Domyślna kolejność sortowania</string>
+    <string name="tasks_settings_manual">Ręczna (przeciągnij i upuść)</string>
+    <string name="tasks_settings_created">Data utworzenia</string>
+    <string name="tasks_settings_view">Widok domyślny</string>
+    <string name="tasks_settings_nested">Podzadania w podzadaniach</string>
+    <string name="tasks_settings_nested_help">Zagnieżdżaj podzadania na dowolną głębokość. Urządzenia ze starszymi wersjami pokażą tylko pierwszy poziom do czasu aktualizacji.</string>
+    <string name="tasks_settings_stale">Próg nieruszanych elementów</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d dni</item>
+        <item quantity="few">%1$d dni</item>
+        <item quantity="many">%1$d dni</item>
+        <item quantity="other">%1$d dni</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Inne urządzenia mają własne ustawienia zadań, więc zmiany tutaj się tam nie pojawią. Widok domyślny dotyczy tylko tego urządzenia.</string>
+</resources>

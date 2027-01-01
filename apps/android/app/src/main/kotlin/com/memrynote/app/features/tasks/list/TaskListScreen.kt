@@ -33,8 +33,11 @@ import com.memrynote.app.design.Tokens
 import com.memrynote.app.design.UndoSnackbarHost
 import com.memrynote.app.features.tasks.composer.TaskComposerRequest
 import com.memrynote.app.features.tasks.composer.TaskComposerSheet
+import com.memrynote.app.features.tasks.filters.TaskFilterButton
+import com.memrynote.app.features.tasks.kanban.TaskBoard
 import com.memrynote.app.features.tasks.store.TasksStore
 import com.memrynote.app.features.tasks.store.emptyStateDue
+import com.memrynote.app.features.tasks.store.showsBoard
 import com.memrynote.app.features.tasks.subtasks.TasksPrompts
 import com.memrynote.app.features.tasks.ui.TasksToastEffect
 import com.memrynote.app.features.tasks.ui.isUndoKeyEvent
@@ -50,8 +53,11 @@ fun TaskListScreen(
     onExternalComposerConsumed: () -> Unit,
     onOpenTask: (String) -> Unit,
     onOpenBranch: (String) -> Unit,
-    onOpenPathTask: (parentId: String, taskId: String) -> Unit
+    onOpenPathTask: (parentId: String, taskId: String) -> Unit,
+    onOpenProjects: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
+    val view by store.view.collectAsStateWithLifecycle()
     val hasLoaded by store.hasLoaded.collectAsStateWithLifecycle()
     val listState = rememberRestoredLazyListState(name = "tasks.list", ready = hasLoaded)
     val density = LocalDensity.current
@@ -96,9 +102,10 @@ fun TaskListScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    if (collapsed) {
+                    if (collapsed && !view.showsBoard) {
                         TaskListCollapsedTitle(
                             store = store,
+                            onOpenProjects = onOpenProjects,
                             onOpenScopeSheet = { showScopeSheet = true }
                         )
                     }
@@ -106,7 +113,8 @@ fun TaskListScreen(
                 navigationIcon = { SwitchVaultToolbarButton() },
                 actions = {
                     QuickCaptureToolbarButton()
-                    TaskListMoreMenu(store = store)
+                    TaskFilterButton(store)
+                    TaskListMoreMenu(store = store, onOpenSettings = onOpenSettings)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Tokens.Canvas.background.color)
             )
@@ -125,18 +133,23 @@ fun TaskListScreen(
             }
         }
     ) { padding ->
-        TaskListBody(
-            store = store,
-            listState = listState,
-            onOpenScopeSheet = { showScopeSheet = true },
-            onOpenTask = onOpenTask,
-            onOpenBranch = onOpenBranch,
-            onOpenPathTask = onOpenPathTask,
-            onAddTaskFromEmpty = {
-                composerRequest = TaskComposerRequest(dueDate = store.emptyStateDue())
-            },
-            modifier = Modifier.padding(padding)
-        )
+        if (view.showsBoard) {
+            TaskBoard(store, { showScopeSheet = true }, onOpenProjects, onOpenTask, Modifier.padding(padding))
+        } else {
+            TaskListBody(
+                store = store,
+                listState = listState,
+                onOpenProjects = onOpenProjects,
+                onOpenScopeSheet = { showScopeSheet = true },
+                onOpenTask = onOpenTask,
+                onOpenBranch = onOpenBranch,
+                onOpenPathTask = onOpenPathTask,
+                onAddTaskFromEmpty = {
+                    composerRequest = TaskComposerRequest(dueDate = store.emptyStateDue())
+                },
+                modifier = Modifier.padding(padding)
+            )
+        }
     }
 
     val activeComposer = composerRequest

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Aktywność</string>
+    <string name="tasks_activity_empty">Nic jeszcze nie zapisano. Tutaj pojawią się zmiany w tym zadaniu.</string>
+    <string name="tasks_activity_loading">Ładowanie aktywności…</string>
+    <string name="tasks_activity_error">Nie udało się załadować aktywności.</string>
+    <string name="tasks_activity_more">Załaduj więcej</string>
+    <string name="tasks_activity_filter">Filtruj według typu zmiany</string>
+    <string name="tasks_activity_all">Wszystkie zmiany</string>
+    <string name="tasks_activity_you">Ty</string>
+    <string name="tasks_activity_another">Inne urządzenie</string>
+    <string name="tasks_activity_superseded">Zastąpiono na innym urządzeniu</string>
+    <string name="tasks_activity_same">przeredagowano</string>
+    <string name="tasks_activity_blank">brak</string>
+    <string name="tasks_activity_changed">zmieniono</string>
+    <string name="tasks_activity_undated">Bez daty</string>
+    <string name="tasks_activity_created">Utworzono</string>
+    <string name="tasks_activity_updated">Zaktualizowano</string>
+    <string name="tasks_activity_reopened">Otwarto ponownie</string>
+    <string name="tasks_activity_moved">Przeniesiono</string>
+    <string name="tasks_activity_deleted">Usunięte</string>
+    <string name="tasks_activity_replaced">Zastąpiono</string>
+    <string name="tasks_activity_time">Godzina terminu</string>
+    <string name="tasks_activity_related">Powiązane elementy</string>
+    <string name="tasks_activity_completion">Ukończenie</string>
+    <string name="tasks_activity_source">Notatka źródłowa</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">Aktywność starsza niż %1$d dzień jest usuwana.</item>
+        <item quantity="few">Aktywność starsza niż %1$d dni jest usuwana.</item>
+        <item quantity="many">Aktywność starsza niż %1$d dni jest usuwana.</item>
+        <item quantity="other">Aktywność starsza niż %1$d dni jest usuwana.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d zn.</item>
+        <item quantity="few">%1$d zn.</item>
+        <item quantity="many">%1$d zn.</item>
+        <item quantity="other">%1$d zn.</item>
+    </plurals>
+</resources>

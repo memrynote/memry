@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">繰り返しを停止</string>
+    <string name="tasks_repeat_keep">このタスクは残し、今後の繰り返しを停止</string>
+    <string name="tasks_repeat_delete">この回と今後のすべての回を削除</string>
+    <string name="tasks_repeat_edit">繰り返しタスクの編集</string>
+    <string name="tasks_repeat_message">繰り返しタスクを編集しています。変更の適用先：</string>
+    <string name="tasks_repeat_one">この回のみ</string>
+    <string name="tasks_repeat_future">この回と今後のすべての回</string>
+    <string name="tasks_repeat_never">しない</string>
+    <string name="tasks_repeat_custom">カスタム…</string>
+    <string name="tasks_repeat_from">繰り返しの基準</string>
+    <string name="tasks_repeat_completion">完了日</string>
+    <string name="tasks_repeat_freq">頻度</string>
+    <string name="tasks_repeat_ends">終了</string>
+    <string name="tasks_repeat_on">指定日</string>
+    <string name="tasks_repeat_after">繰り返し回数</string>
+    <string name="tasks_repeat_preview">プレビュー</string>
+    <string name="tasks_repeat_weekdays">毎週平日（月〜金）</string>
+    <string name="tasks_repeat_day">毎日</string>
+    <string name="tasks_repeat_last">最終</string>
+    <string name="tasks_repeat_first">第1</string>
+    <string name="tasks_repeat_second">第2</string>
+    <string name="tasks_repeat_third">第3</string>
+    <string name="tasks_repeat_fourth">第4</string>
+    <string name="tasks_repeat_month">毎月 %1$s</string>
+    <string name="tasks_repeat_year">毎年 %1$s</string>
+    <string name="tasks_repeat_on_days">繰り返す曜日</string>
+    <string name="tasks_repeat_repeat_on">繰り返す日</string>
+</resources>

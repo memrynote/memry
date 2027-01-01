@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_project_projects_title">專案</string>
+    <string name="tasks_project_new_project">新增專案</string>
+    <string name="tasks_project_reorder_projects">重新排序</string>
+    <string name="tasks_project_edit_project">編輯專案</string>
+    <string name="tasks_project_inbox_locked">收件匣無法封存或刪除</string>
+    <string name="tasks_project_create">建立</string>
+    <string name="tasks_project_remove_icon">移除圖示</string>
+    <string name="tasks_project_emoji_field">表情符號</string>
+    <string name="tasks_project_project_name">專案名稱</string>
+    <string name="tasks_project_color">顏色</string>
+    <string name="tasks_project_description_optional">描述（選填）</string>
+    <string name="tasks_project_statuses">狀態</string>
+    <string name="tasks_project_statuses_hint">設定此專案的工作流程階段。</string>
+    <string name="tasks_project_delete_project">刪除專案</string>
+    <string name="tasks_project_unsaved_changes">未儲存的變更</string>
+    <string name="tasks_project_discard">捨棄</string>
+    <string name="tasks_project_status_name">狀態名稱</string>
+    <string name="tasks_project_status_type">狀態類型</string>
+    <string name="tasks_project_add_status">新增狀態</string>
+    <string name="tasks_project_delete_status">刪除狀態</string>
+    <string name="tasks_project_name_required">請輸入專案名稱</string>
+    <string name="tasks_project_min_statuses">專案至少需要 2 個狀態</string>
+    <string name="tasks_project_status_name_required">所有狀態都必須有名稱</string>
+    <string name="tasks_project_status_names_unique">狀態名稱不可重複</string>
+    <string name="tasks_project_needs_todo_status">專案至少需要一個「待辦」狀態</string>
+    <string name="tasks_project_needs_done_status">專案至少需要一個「已完成」狀態</string>
+    <string name="tasks_project_move_tasks_to_inbox">將任務移至收件匣</string>
+    <string name="tasks_project_delete_all_tasks">永久刪除所有任務</string>
+    <string name="tasks_project_project_has_no_tasks">此專案沒有任何任務，將被永久刪除。</string>
+    <string name="tasks_project_cannot_be_undone">此動作無法復原。</string>
+    <string name="tasks_project_project_created">專案已建立</string>
+    <string name="tasks_project_project_updated">專案已更新</string>
+    <string name="tasks_project_project_archived">專案已封存</string>
+    <string name="tasks_project_project_unarchived">專案已還原</string>
+    <string name="tasks_project_project_deleted">專案已刪除</string>
+    <string name="tasks_project_project_actions">專案操作</string>
+    <string name="tasks_project_hub_tasks">任務</string>
+    <string name="tasks_project_overview_note">總覽</string>
+    <string name="tasks_project_choose_overview_note">選擇總覽筆記</string>
+    <string name="tasks_project_clear_overview">清除總覽</string>
+    <string name="tasks_project_add_note">新增筆記</string>
+    <string name="tasks_project_add_file">新增檔案</string>
+    <string name="tasks_project_pin">釘選到總覽</string>
+    <string name="tasks_project_unpin">取消釘選</string>
+    <string name="tasks_project_unlink">從專案中移除</string>
+    <string name="tasks_project_calendar_event">行事曆行程</string>
+    <string name="tasks_project_item_missing">不在這部裝置上</string>
+    <string name="tasks_project_search_notes">搜尋筆記</string>
+    <string name="tasks_project_no_results">沒有符合的項目</string>
+    <plurals name="tasks_project_count">
+        <item quantity="other">此專案有 %1$d 項任務。</item>
+    </plurals>
+    <string name="tasks_project_linked">已連結</string>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Zastaviť opakovanie</string>
+    <string name="tasks_repeat_keep">Ponechať túto úlohu, zastaviť budúce výskyty</string>
+    <string name="tasks_repeat_delete">Odstrániť tento a všetky budúce výskyty</string>
+    <string name="tasks_repeat_edit">Upraviť opakujúcu sa úlohu</string>
+    <string name="tasks_repeat_message">Upravujete opakujúcu sa úlohu. Použiť zmeny na:</string>
+    <string name="tasks_repeat_one">Len tento výskyt</string>
+    <string name="tasks_repeat_future">Tento a všetky budúce výskyty</string>
+    <string name="tasks_repeat_never">Nikdy</string>
+    <string name="tasks_repeat_custom">Vlastné…</string>
+    <string name="tasks_repeat_from">Opakovať od</string>
+    <string name="tasks_repeat_completion">Dátum dokončenia</string>
+    <string name="tasks_repeat_freq">Frekvencia</string>
+    <string name="tasks_repeat_ends">Končí</string>
+    <string name="tasks_repeat_on">V deň</string>
+    <string name="tasks_repeat_after">Po</string>
+    <string name="tasks_repeat_preview">Náhľad</string>
+    <string name="tasks_repeat_weekdays">Každý pracovný deň (po–pi)</string>
+    <string name="tasks_repeat_day">Každý deň</string>
+    <string name="tasks_repeat_last">posledný</string>
+    <string name="tasks_repeat_first">prvý</string>
+    <string name="tasks_repeat_second">druhý</string>
+    <string name="tasks_repeat_third">tretí</string>
+    <string name="tasks_repeat_fourth">štvrtý</string>
+    <string name="tasks_repeat_month">Každý mesiac, %1$s</string>
+    <string name="tasks_repeat_year">Každý rok dňa %1$s</string>
+    <string name="tasks_repeat_on_days">V týchto dňoch</string>
+    <string name="tasks_repeat_repeat_on">Opakovať v</string>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Ngừng lặp lại</string>
+    <string name="tasks_repeat_keep">Giữ công việc này, dừng các lần lặp sau</string>
+    <string name="tasks_repeat_delete">Xóa lần này và tất cả các lần sau</string>
+    <string name="tasks_repeat_edit">Chỉnh sửa công việc định kỳ</string>
+    <string name="tasks_repeat_message">Bạn đang chỉnh sửa một công việc định kỳ. Áp dụng thay đổi cho:</string>
+    <string name="tasks_repeat_one">Chỉ lần này</string>
+    <string name="tasks_repeat_future">Lần này và tất cả các lần sau</string>
+    <string name="tasks_repeat_never">Không bao giờ</string>
+    <string name="tasks_repeat_custom">Tùy chỉnh…</string>
+    <string name="tasks_repeat_from">Lặp lại từ</string>
+    <string name="tasks_repeat_completion">Ngày hoàn thành</string>
+    <string name="tasks_repeat_freq">Tần suất</string>
+    <string name="tasks_repeat_ends">Kết thúc</string>
+    <string name="tasks_repeat_on">Vào ngày</string>
+    <string name="tasks_repeat_after">Sau</string>
+    <string name="tasks_repeat_preview">Xem trước</string>
+    <string name="tasks_repeat_weekdays">Mỗi ngày làm việc (T2-T6)</string>
+    <string name="tasks_repeat_day">Hằng ngày</string>
+    <string name="tasks_repeat_last">cuối cùng</string>
+    <string name="tasks_repeat_first">đầu tiên</string>
+    <string name="tasks_repeat_second">thứ hai</string>
+    <string name="tasks_repeat_third">thứ ba</string>
+    <string name="tasks_repeat_fourth">thứ tư</string>
+    <string name="tasks_repeat_month">Hằng tháng vào %1$s</string>
+    <string name="tasks_repeat_year">Hằng năm vào %1$s</string>
+    <string name="tasks_repeat_on_days">Vào những ngày này</string>
+    <string name="tasks_repeat_repeat_on">Lặp lại vào</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">การตั้งค่างาน</string>
+    <string name="tasks_settings_loading">กำลังโหลดการตั้งค่า…</string>
+    <string name="tasks_settings_project">โปรเจกต์เริ่มต้น</string>
+    <string name="tasks_settings_missing">ไม่พบโปรเจกต์</string>
+    <string name="tasks_settings_none">ไม่มีค่าเริ่มต้น (ใช้ %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (เก็บถาวร)</string>
+    <string name="tasks_settings_sort">การเรียงลำดับเริ่มต้น</string>
+    <string name="tasks_settings_manual">ด้วยตนเอง (ลากและวาง)</string>
+    <string name="tasks_settings_created">วันที่สร้าง</string>
+    <string name="tasks_settings_view">มุมมองเริ่มต้น</string>
+    <string name="tasks_settings_nested">งานย่อยซ้อนในงานย่อย</string>
+    <string name="tasks_settings_nested_help">ซ้อนงานย่อยได้ทุกระดับ อุปกรณ์ที่ใช้เวอร์ชันเก่ากว่าจะเห็นแค่ระดับแรกจนกว่าจะอัปเดต</string>
+    <string name="tasks_settings_stale">เกณฑ์รายการค้างนานในกล่องขาเข้า</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="other">%1$d วัน</item>
+    </plurals>
+    <string name="tasks_settings_footnote">อุปกรณ์เครื่องอื่นมีการตั้งค่างานของตัวเอง การเปลี่ยนแปลงที่นี่จึงไม่ปรากฏบนเครื่องนั้น มุมมองเริ่มต้นใช้กับอุปกรณ์เครื่องนี้เท่านั้น</string>
+</resources>

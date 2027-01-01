@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Stop Repeating</string>
+    <string name="tasks_repeat_keep">Keep this task, stop future occurrences</string>
+    <string name="tasks_repeat_delete">Delete this and all future occurrences</string>
+    <string name="tasks_repeat_edit">Edit Repeating Task</string>
+    <string name="tasks_repeat_message">You\'re editing a repeating task. Apply changes to:</string>
+    <string name="tasks_repeat_one">Only this occurrence</string>
+    <string name="tasks_repeat_future">This and all future occurrences</string>
+    <string name="tasks_repeat_never">Never</string>
+    <string name="tasks_repeat_custom">Custom…</string>
+    <string name="tasks_repeat_from">Repeat from</string>
+    <string name="tasks_repeat_completion">Completion date</string>
+    <string name="tasks_repeat_freq">Frequency</string>
+    <string name="tasks_repeat_ends">Ends</string>
+    <string name="tasks_repeat_on">On date</string>
+    <string name="tasks_repeat_after">After</string>
+    <string name="tasks_repeat_preview">Preview</string>
+    <string name="tasks_repeat_weekdays">Every weekday (Mon-Fri)</string>
+    <string name="tasks_repeat_day">Every day</string>
+    <string name="tasks_repeat_last">last</string>
+    <string name="tasks_repeat_first">first</string>
+    <string name="tasks_repeat_second">second</string>
+    <string name="tasks_repeat_third">third</string>
+    <string name="tasks_repeat_fourth">fourth</string>
+    <string name="tasks_repeat_month">Every month on the %1$s</string>
+    <string name="tasks_repeat_year">Every year on %1$s</string>
+    <string name="tasks_repeat_on_days">On these days</string>
+    <string name="tasks_repeat_repeat_on">Repeat on</string>
+</resources>

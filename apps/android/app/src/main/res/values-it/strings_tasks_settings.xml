@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Impostazioni attività</string>
+    <string name="tasks_settings_loading">Caricamento impostazioni…</string>
+    <string name="tasks_settings_project">Progetto predefinito</string>
+    <string name="tasks_settings_missing">Progetto non trovato</string>
+    <string name="tasks_settings_none">Nessun predefinito (usa %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (archiviato)</string>
+    <string name="tasks_settings_sort">Ordinamento predefinito</string>
+    <string name="tasks_settings_manual">Manuale (trascina e rilascia)</string>
+    <string name="tasks_settings_created">Data di creazione</string>
+    <string name="tasks_settings_view">Vista predefinita</string>
+    <string name="tasks_settings_nested">Sottoattività dentro sottoattività</string>
+    <string name="tasks_settings_nested_help">Annida le sottoattività a qualsiasi profondità. I dispositivi con versioni precedenti mostrano solo il primo livello finché non si aggiornano.</string>
+    <string name="tasks_settings_stale">Soglia di anzianità nella posta in arrivo</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d giorni</item>
+        <item quantity="many">%1$d giorni</item>
+        <item quantity="other">%1$d giorni</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Gli altri dispositivi mantengono le proprie impostazioni delle attività, quindi le modifiche qui non appaiono lì. La vista predefinita vale solo per questo dispositivo.</string>
+</resources>

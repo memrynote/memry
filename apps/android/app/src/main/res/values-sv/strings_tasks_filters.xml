@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Filter</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="one">%1$d aktivt filter</item>
+        <item quantity="other">%1$d aktiva filter</item>
+    </plurals>
+    <string name="tasks_filter_save">Spara som vy</string>
+    <string name="tasks_filter_saved">Sparade filter</string>
+    <string name="tasks_filter_rename">Byt namn på filter</string>
+    <string name="tasks_filter_name">Filternamn</string>
+    <string name="tasks_filter_rule">Ett filternamn har 1 till 100 tecken.</string>
+    <string name="tasks_filter_confirm">Spara</string>
+    <string name="tasks_filter_star">Stjärnmärk %1$s</string>
+    <string name="tasks_filter_unstar">Ta bort stjärna från %1$s</string>
+    <string name="tasks_filter_cleared">Filter rensade</string>
+    <string name="tasks_filter_deleted">Filter raderat</string>
+    <string name="tasks_filter_created">Filter sparat</string>
+    <string name="tasks_filter_applied">”%1$s” används</string>
+    <string name="tasks_filter_high">Hög prioritet</string>
+    <string name="tasks_filter_week">Förfaller den här veckan</string>
+    <string name="tasks_filter_repeating">Återkommande</string>
+    <string name="tasks_filter_any">Någon</string>
+    <string name="tasks_filter_month">Den här månaden</string>
+    <string name="tasks_filter_custom">Eget intervall</string>
+    <string name="tasks_filter_once">Engångsuppgifter</string>
+    <string name="tasks_filter_time">Tid</string>
+    <string name="tasks_filter_timed">Har tid angiven</string>
+    <string name="tasks_filter_untimed">Ingen tid angiven</string>
+    <string name="tasks_filter_show">Visa</string>
+    <string name="tasks_filter_active">Aktiv</string>
+    <string name="tasks_filter_completed">Slutförd</string>
+    <string name="tasks_filter_location">Plats</string>
+    <string name="tasks_filter_locations">Sök mappar och anteckningar</string>
+    <string name="tasks_filter_empty_location">Inga mappar eller anteckningar innehåller uppgifter än</string>
+    <string name="tasks_filter_advanced">Avancerat filter</string>
+    <string name="tasks_filter_match">Matcha</string>
+    <string name="tasks_filter_add_rule">Lägg till regel</string>
+    <string name="tasks_filter_add_group">Lägg till grupp</string>
+    <string name="tasks_filter_clear_rules">Rensa regler</string>
+    <string name="tasks_filter_remove">Ta bort regel</string>
+    <string name="tasks_filter_unknown">Regel från en nyare version</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="one">%1$d uppgift matchar</item>
+        <item quantity="other">%1$d uppgifter matchar</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="one">%1$d regel hoppades över</item>
+        <item quantity="other">%1$d regler hoppades över</item>
+    </plurals>
+    <string name="tasks_filter_all">alla</string>
+    <string name="tasks_filter_any_match">någon</string>
+    <string name="tasks_filter_none">ingen</string>
+    <string name="tasks_filter_contains">innehåller</string>
+    <string name="tasks_filter_not_contains">innehåller inte</string>
+    <string name="tasks_filter_is_any">är någon av</string>
+    <string name="tasks_filter_is_none">är ingen av</string>
+    <string name="tasks_filter_has_all">har alla</string>
+    <string name="tasks_filter_empty">är tom</string>
+    <string name="tasks_filter_not_empty">är inte tom</string>
+    <string name="tasks_filter_is">är</string>
+    <string name="tasks_filter_is_not">är inte</string>
+    <string name="tasks_filter_reorder">Ändra ordning på sparade filter</string>
+    <string name="tasks_filter_tags">Sök…</string>
+    <string name="tasks_filter_repeat">Upprepa</string>
+    <string name="tasks_filter_and">och</string>
+    <string name="tasks_filter_or">eller</string>
+    <string name="tasks_filter_not">inte %1$s</string>
+</resources>

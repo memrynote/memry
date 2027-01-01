@@ -14,6 +14,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -35,6 +39,7 @@ import com.memrynote.app.features.tasks.store.TaskRescheduleOption
 import com.memrynote.app.features.tasks.store.TasksStore
 import com.memrynote.app.features.tasks.store.dateSuggestions
 import com.memrynote.app.features.tasks.store.rowRescheduleDate
+import com.memrynote.core.RepeatRule
 
 private val QUICK_ICON_SIZE = 20.dp
 
@@ -42,6 +47,8 @@ data class TaskWhenActions(
     val date: String?,
     val setDate: (String) -> Unit,
     val removeDate: () -> Unit,
+    val rule: RepeatRule?,
+    val setRule: (RepeatRule?) -> Unit,
     val pickDateTime: () -> Unit
 )
 
@@ -54,6 +61,26 @@ fun TaskWhenMenuContent(
     modifier: Modifier = Modifier
 ) {
     val locale = LocalLocale.current.platformLocale
+    var repeating by rememberSaveable { mutableStateOf(false) }
+    if (repeating) {
+        val anchor = TaskDates.parseDay(actions.date) ?: store.clock().toLocalDate()
+        val presets = repeatPresets(anchor)
+        DropdownMenuItem(text = { Text(stringResource(R.string.tasks_repeat_never)) }, onClick = {
+            onDismiss()
+            actions.setRule(null)
+        })
+        for (rule in presets) {
+            DropdownMenuItem(text = { Text(repeatSummary(rule)) }, onClick = {
+                onDismiss()
+                actions.setRule(actions.rule?.takeIf { it.matchesPreset(rule) } ?: rule)
+            })
+        }
+        DropdownMenuItem(text = { Text(stringResource(R.string.tasks_repeat_custom)) }, onClick = {
+            onDismiss()
+            actions.pickDateTime()
+        })
+        return
+    }
     val quickTargets =
         listOf(
             TaskRescheduleOption.TODAY,
@@ -152,6 +179,14 @@ fun TaskWhenMenuContent(
                 actions.pickDateTime()
             },
             modifier = Modifier.testTag("tasks.when.pick")
+        )
+        DropdownMenuItem(
+            text = {
+                val label = actions.rule?.let { repeatSummary(it) } ?: stringResource(R.string.tasks_repeat_never)
+                Text(stringResource(R.string.tasks_filter_repeat) + " · " + label)
+            },
+            onClick = { repeating = true },
+            modifier = Modifier.testTag("tasks.when.menu.repeat")
         )
         if (actions.date != null) {
             HorizontalDivider(color = Tokens.Line.border.color)

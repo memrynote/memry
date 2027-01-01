@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_project_projects_title">Έργα</string>
+    <string name="tasks_project_new_project">Νέο έργο</string>
+    <string name="tasks_project_reorder_projects">Αναδιάταξη</string>
+    <string name="tasks_project_edit_project">Επεξεργασία έργου</string>
+    <string name="tasks_project_inbox_locked">Τα Εισερχόμενα δεν μπορούν να αρχειοθετηθούν ή να διαγραφούν</string>
+    <string name="tasks_project_create">Δημιουργία</string>
+    <string name="tasks_project_remove_icon">Αφαίρεση εικονιδίου</string>
+    <string name="tasks_project_emoji_field">Emoji</string>
+    <string name="tasks_project_project_name">Όνομα έργου</string>
+    <string name="tasks_project_color">Χρώμα</string>
+    <string name="tasks_project_description_optional">Περιγραφή (προαιρετική)</string>
+    <string name="tasks_project_statuses">Καταστάσεις</string>
+    <string name="tasks_project_statuses_hint">Διαμορφώστε τα στάδια ροής εργασίας για αυτό το έργο.</string>
+    <string name="tasks_project_delete_project">Διαγραφή έργου</string>
+    <string name="tasks_project_unsaved_changes">Μη αποθηκευμένες αλλαγές</string>
+    <string name="tasks_project_discard">Απόρριψη</string>
+    <string name="tasks_project_status_name">Όνομα κατάστασης</string>
+    <string name="tasks_project_status_type">Τύπος κατάστασης</string>
+    <string name="tasks_project_add_status">Προσθήκη κατάστασης</string>
+    <string name="tasks_project_delete_status">Διαγραφή κατάστασης</string>
+    <string name="tasks_project_name_required">Το όνομα του έργου είναι υποχρεωτικό</string>
+    <string name="tasks_project_min_statuses">Τα έργα χρειάζονται τουλάχιστον 2 καταστάσεις</string>
+    <string name="tasks_project_status_name_required">Όλες οι καταστάσεις πρέπει να έχουν όνομα</string>
+    <string name="tasks_project_status_names_unique">Τα ονόματα των καταστάσεων πρέπει να είναι μοναδικά</string>
+    <string name="tasks_project_needs_todo_status">Τα έργα χρειάζονται τουλάχιστον μία κατάσταση «Προς εκτέλεση»</string>
+    <string name="tasks_project_needs_done_status">Τα έργα χρειάζονται τουλάχιστον μία κατάσταση «Ολοκληρώθηκε»</string>
+    <string name="tasks_project_move_tasks_to_inbox">Μετακίνηση εργασιών στα Εισερχόμενα</string>
+    <string name="tasks_project_delete_all_tasks">Οριστική διαγραφή όλων των εργασιών</string>
+    <string name="tasks_project_project_has_no_tasks">Αυτό το έργο δεν έχει εργασίες και θα διαγραφεί οριστικά.</string>
+    <string name="tasks_project_cannot_be_undone">Αυτή η ενέργεια δεν μπορεί να αναιρεθεί.</string>
+    <string name="tasks_project_project_created">Το έργο δημιουργήθηκε</string>
+    <string name="tasks_project_project_updated">Το έργο ενημερώθηκε</string>
+    <string name="tasks_project_project_archived">Το έργο αρχειοθετήθηκε</string>
+    <string name="tasks_project_project_unarchived">Το έργο επαναφέρθηκε</string>
+    <string name="tasks_project_project_deleted">Το έργο διαγράφηκε</string>
+    <string name="tasks_project_project_actions">Ενέργειες έργου</string>
+    <string name="tasks_project_hub_tasks">Εργασίες</string>
+    <string name="tasks_project_overview_note">Επισκόπηση</string>
+    <string name="tasks_project_choose_overview_note">Επιλογή σημείωσης επισκόπησης</string>
+    <string name="tasks_project_clear_overview">Καθαρισμός επισκόπησης</string>
+    <string name="tasks_project_add_note">Προσθήκη σημείωσης</string>
+    <string name="tasks_project_add_file">Προσθήκη αρχείου</string>
+    <string name="tasks_project_pin">Καρφίτσωμα στην επισκόπηση</string>
+    <string name="tasks_project_unpin">Ξεκαρφίτσωμα</string>
+    <string name="tasks_project_unlink">Αφαίρεση από το έργο</string>
+    <string name="tasks_project_calendar_event">Συμβάν ημερολογίου</string>
+    <string name="tasks_project_item_missing">Όχι σε αυτήν τη συσκευή</string>
+    <string name="tasks_project_search_notes">Αναζήτηση σημειώσεων</string>
+    <string name="tasks_project_no_results">Δεν υπάρχουν αντιστοιχίες</string>
+    <plurals name="tasks_project_count">
+        <item quantity="one">Αυτό το έργο έχει %1$d εργασία.</item>
+        <item quantity="other">Αυτό το έργο έχει %1$d εργασίες.</item>
+    </plurals>
+    <string name="tasks_project_linked">Συνδεδεμένο</string>
+</resources>

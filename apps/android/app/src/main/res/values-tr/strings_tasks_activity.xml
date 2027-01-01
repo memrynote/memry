@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Etkinlik</string>
+    <string name="tasks_activity_empty">Henüz kaydedilen bir şey yok. Bu görevde yapılan değişiklikler burada görünür.</string>
+    <string name="tasks_activity_loading">Geçmiş yükleniyor…</string>
+    <string name="tasks_activity_error">Geçmiş yüklenemedi.</string>
+    <string name="tasks_activity_more">Daha fazla yükle</string>
+    <string name="tasks_activity_filter">Değişiklik türüne göre filtrele</string>
+    <string name="tasks_activity_all">Tüm değişiklikler</string>
+    <string name="tasks_activity_you">Siz</string>
+    <string name="tasks_activity_another">Başka bir cihaz</string>
+    <string name="tasks_activity_superseded">Başka bir cihaz tarafından üzerine yazıldı</string>
+    <string name="tasks_activity_same">yeniden yazıldı</string>
+    <string name="tasks_activity_blank">boş</string>
+    <string name="tasks_activity_changed">değişti</string>
+    <string name="tasks_activity_undated">Tarihsiz</string>
+    <string name="tasks_activity_created">Oluşturulma</string>
+    <string name="tasks_activity_updated">Güncellendi</string>
+    <string name="tasks_activity_reopened">Yeniden açıldı</string>
+    <string name="tasks_activity_moved">Taşındı</string>
+    <string name="tasks_activity_deleted">Silindi</string>
+    <string name="tasks_activity_replaced">Üzerine yazıldı</string>
+    <string name="tasks_activity_time">Son tarih saati</string>
+    <string name="tasks_activity_related">İlgili öğeler</string>
+    <string name="tasks_activity_completion">Tamamlanma</string>
+    <string name="tasks_activity_source">Kaynak not</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">%1$d günden eski değişiklikler silinir.</item>
+        <item quantity="other">%1$d günden eski değişiklikler silinir.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d karakter</item>
+        <item quantity="other">%1$d karakter</item>
+    </plurals>
+</resources>

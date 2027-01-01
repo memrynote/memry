@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">筛选器</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="other">%1$d 个生效的筛选</item>
+    </plurals>
+    <string name="tasks_filter_save">存储为视图</string>
+    <string name="tasks_filter_saved">已存储的筛选</string>
+    <string name="tasks_filter_rename">重命名筛选</string>
+    <string name="tasks_filter_name">筛选名称</string>
+    <string name="tasks_filter_rule">筛选名称需为 1 到 100 个字符。</string>
+    <string name="tasks_filter_confirm">保存</string>
+    <string name="tasks_filter_star">收藏 %1$s</string>
+    <string name="tasks_filter_unstar">取消星标 %1$s</string>
+    <string name="tasks_filter_cleared">已清除筛选条件</string>
+    <string name="tasks_filter_deleted">已删除筛选</string>
+    <string name="tasks_filter_created">已保存筛选</string>
+    <string name="tasks_filter_applied">已应用“%1$s”</string>
+    <string name="tasks_filter_high">高优先级</string>
+    <string name="tasks_filter_week">本周到期</string>
+    <string name="tasks_filter_repeating">重复</string>
+    <string name="tasks_filter_any">任意</string>
+    <string name="tasks_filter_month">本月</string>
+    <string name="tasks_filter_custom">自定义范围</string>
+    <string name="tasks_filter_once">一次性</string>
+    <string name="tasks_filter_time">时间</string>
+    <string name="tasks_filter_timed">已设置时间</string>
+    <string name="tasks_filter_untimed">未设置时间</string>
+    <string name="tasks_filter_show">显示</string>
+    <string name="tasks_filter_active">已激活</string>
+    <string name="tasks_filter_completed">已完成</string>
+    <string name="tasks_filter_location">位置</string>
+    <string name="tasks_filter_locations">搜索文件夹和笔记</string>
+    <string name="tasks_filter_empty_location">还没有文件夹或笔记包含任务</string>
+    <string name="tasks_filter_advanced">高级筛选</string>
+    <string name="tasks_filter_match">匹配</string>
+    <string name="tasks_filter_add_rule">添加规则</string>
+    <string name="tasks_filter_add_group">添加分组</string>
+    <string name="tasks_filter_clear_rules">清除规则</string>
+    <string name="tasks_filter_remove">移除规则</string>
+    <string name="tasks_filter_unknown">来自较新版本的规则</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="other">%1$d 个任务匹配</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="other">已跳过 %1$d 条规则</item>
+    </plurals>
+    <string name="tasks_filter_all">全部</string>
+    <string name="tasks_filter_any_match">任一</string>
+    <string name="tasks_filter_none">无</string>
+    <string name="tasks_filter_contains">包含</string>
+    <string name="tasks_filter_not_contains">不包含</string>
+    <string name="tasks_filter_is_any">是以下任一</string>
+    <string name="tasks_filter_is_none">不是以下任何</string>
+    <string name="tasks_filter_has_all">包含全部</string>
+    <string name="tasks_filter_empty">为空</string>
+    <string name="tasks_filter_not_empty">不为空</string>
+    <string name="tasks_filter_is">是</string>
+    <string name="tasks_filter_is_not">不是</string>
+    <string name="tasks_filter_reorder">重新排序已存储的筛选</string>
+    <string name="tasks_filter_tags">搜索…</string>
+    <string name="tasks_filter_repeat">重复</string>
+    <string name="tasks_filter_and">且</string>
+    <string name="tasks_filter_or">或</string>
+    <string name="tasks_filter_not">非 %1$s</string>
+</resources>

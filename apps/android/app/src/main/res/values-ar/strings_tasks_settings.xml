@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">إعدادات المهام</string>
+    <string name="tasks_settings_loading">جارٍ تحميل الإعدادات…</string>
+    <string name="tasks_settings_project">المشروع الافتراضي</string>
+    <string name="tasks_settings_missing">لم يتم العثور على المشروع</string>
+    <string name="tasks_settings_none">بلا افتراضي (استخدام %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (مؤرشف)</string>
+    <string name="tasks_settings_sort">الترتيب الافتراضي</string>
+    <string name="tasks_settings_manual">يدوي (السحب والإفلات)</string>
+    <string name="tasks_settings_created">تاريخ الإنشاء</string>
+    <string name="tasks_settings_view">العرض الافتراضي</string>
+    <string name="tasks_settings_nested">مهام فرعية داخل مهام فرعية</string>
+    <string name="tasks_settings_nested_help">تداخل المهام الفرعية بأي عمق. تعرض الأجهزة ذات الإصدارات الأقدم المستوى الأول فقط حتى تُحدَّث.</string>
+    <string name="tasks_settings_stale">مهلة الركود في صندوق الوارد</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="zero">%1$d يوم</item>
+        <item quantity="one">%1$d يوم</item>
+        <item quantity="two">%1$d يوم</item>
+        <item quantity="few">%1$d أيام</item>
+        <item quantity="many">%1$d يومًا</item>
+        <item quantity="other">%1$d يوم</item>
+    </plurals>
+    <string name="tasks_settings_footnote">تحتفظ الأجهزة الأخرى بإعدادات المهام الخاصة بها، لذا لا تظهر التغييرات هنا هناك. يُطبَّق العرض الافتراضي على هذا الجهاز فقط.</string>
+</resources>

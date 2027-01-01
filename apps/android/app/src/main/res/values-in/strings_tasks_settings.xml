@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Pengaturan tugas</string>
+    <string name="tasks_settings_loading">Memuat pengaturan…</string>
+    <string name="tasks_settings_project">Proyek default</string>
+    <string name="tasks_settings_missing">Proyek tidak ditemukan</string>
+    <string name="tasks_settings_none">Tanpa default (gunakan %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (diarsipkan)</string>
+    <string name="tasks_settings_sort">Urutan default</string>
+    <string name="tasks_settings_manual">Manual (seret &amp; lepas)</string>
+    <string name="tasks_settings_created">Tanggal dibuat</string>
+    <string name="tasks_settings_view">Tampilan default</string>
+    <string name="tasks_settings_nested">Subtugas di dalam subtugas</string>
+    <string name="tasks_settings_nested_help">Sarangkan subtugas pada kedalaman berapa pun. Perangkat dengan versi lama hanya menampilkan tingkat pertama sampai diperbarui.</string>
+    <string name="tasks_settings_stale">Ambang batas kotak masuk usang</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="other">%1$d hari</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Perangkat lain menyimpan pengaturan tugasnya sendiri, jadi perubahan di sini tidak muncul di sana. Tampilan Default hanya berlaku untuk perangkat ini.</string>
+</resources>

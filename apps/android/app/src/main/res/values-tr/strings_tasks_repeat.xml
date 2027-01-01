@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Tekrarlamayı durdur</string>
+    <string name="tasks_repeat_keep">Bu görevi koru, sonraki tekrarları durdur</string>
+    <string name="tasks_repeat_delete">Bu ve sonraki tüm tekrarları sil</string>
+    <string name="tasks_repeat_edit">Tekrarlanan görevi düzenle</string>
+    <string name="tasks_repeat_message">Tekrarlanan bir görevi düzenliyorsunuz. Değişiklikler şunlara uygulansın:</string>
+    <string name="tasks_repeat_one">Yalnızca bu görev</string>
+    <string name="tasks_repeat_future">Bu ve sonraki tüm görevler</string>
+    <string name="tasks_repeat_never">Hiçbir zaman</string>
+    <string name="tasks_repeat_custom">Özel…</string>
+    <string name="tasks_repeat_from">Tekrar ölçütü</string>
+    <string name="tasks_repeat_completion">Tamamlanma tarihi</string>
+    <string name="tasks_repeat_freq">Sıklık</string>
+    <string name="tasks_repeat_ends">Bitiş</string>
+    <string name="tasks_repeat_on">Tarihte</string>
+    <string name="tasks_repeat_after">Toplam</string>
+    <string name="tasks_repeat_preview">Önizleme</string>
+    <string name="tasks_repeat_weekdays">Her hafta içi (Pzt-Cum)</string>
+    <string name="tasks_repeat_day">Her gün</string>
+    <string name="tasks_repeat_last">son</string>
+    <string name="tasks_repeat_first">ilk</string>
+    <string name="tasks_repeat_second">ikinci</string>
+    <string name="tasks_repeat_third">üçüncü</string>
+    <string name="tasks_repeat_fourth">dördüncü</string>
+    <string name="tasks_repeat_month">Her ay, ayın %1$s günü</string>
+    <string name="tasks_repeat_year">Her yıl %1$s tarihinde</string>
+    <string name="tasks_repeat_on_days">Şu günlerde</string>
+    <string name="tasks_repeat_repeat_on">Tekrar günü</string>
+</resources>

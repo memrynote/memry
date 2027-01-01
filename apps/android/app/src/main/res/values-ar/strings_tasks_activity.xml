@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">الأنشطة</string>
+    <string name="tasks_activity_empty">لا يوجد شيء مسجل بعد. تظهر هنا التعديلات على هذه المهمة.</string>
+    <string name="tasks_activity_loading">جارٍ تحميل النشاط…</string>
+    <string name="tasks_activity_error">تعذّر تحميل النشاط.</string>
+    <string name="tasks_activity_more">تحميل المزيد</string>
+    <string name="tasks_activity_filter">تصفية حسب نوع التغيير</string>
+    <string name="tasks_activity_all">كل التغييرات</string>
+    <string name="tasks_activity_you">أنت</string>
+    <string name="tasks_activity_another">جهاز آخر</string>
+    <string name="tasks_activity_superseded">تم استبدالها من جهاز آخر</string>
+    <string name="tasks_activity_same">تمّت إعادة الصياغة</string>
+    <string name="tasks_activity_blank">فارغ</string>
+    <string name="tasks_activity_changed">تم التغيير</string>
+    <string name="tasks_activity_undated">بلا تاريخ</string>
+    <string name="tasks_activity_created">تاريخ الإنشاء</string>
+    <string name="tasks_activity_updated">تم التحديث</string>
+    <string name="tasks_activity_reopened">تمّت إعادة الفتح</string>
+    <string name="tasks_activity_moved">تم النقل</string>
+    <string name="tasks_activity_deleted">محذوف</string>
+    <string name="tasks_activity_replaced">تم الاستبدال</string>
+    <string name="tasks_activity_time">وقت الاستحقاق</string>
+    <string name="tasks_activity_related">العناصر ذات الصلة</string>
+    <string name="tasks_activity_completion">الإكمال</string>
+    <string name="tasks_activity_source">الملاحظة المصدر</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="zero">تتم إزالة النشاط الأقدم من %1$d يومًا.</item>
+        <item quantity="one">تتم إزالة النشاط الأقدم من %1$d يومًا.</item>
+        <item quantity="two">تتم إزالة النشاط الأقدم من %1$d يومًا.</item>
+        <item quantity="few">تتم إزالة النشاط الأقدم من %1$d يومًا.</item>
+        <item quantity="many">تتم إزالة النشاط الأقدم من %1$d يومًا.</item>
+        <item quantity="other">تتم إزالة النشاط الأقدم من %1$d يومًا.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="zero">الأحرف: %1$d</item>
+        <item quantity="one">الأحرف: %1$d</item>
+        <item quantity="two">الأحرف: %1$d</item>
+        <item quantity="few">الأحرف: %1$d</item>
+        <item quantity="many">الأحرف: %1$d</item>
+        <item quantity="other">الأحرف: %1$d</item>
+    </plurals>
+</resources>

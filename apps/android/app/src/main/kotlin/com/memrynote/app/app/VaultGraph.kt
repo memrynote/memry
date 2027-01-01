@@ -58,6 +58,7 @@ import com.memrynote.app.features.tasks.observeTasksSignals
 import com.memrynote.app.features.tasks.registerTasksFeature
 import com.memrynote.app.features.tasks.registerTasksNavigatorDestinations
 import com.memrynote.app.features.tasks.store.DataStoreTasksViewStateStorage
+import com.memrynote.app.features.tasks.store.ProjectEventLinks
 import com.memrynote.app.features.tasks.store.TasksStore
 import com.memrynote.app.features.tasks.store.TasksTelemetry
 import com.memrynote.app.seams.VaultFiles
@@ -295,6 +296,8 @@ class VaultGraph(
             null to mapped
         }
     }
+
+    val projectEventLinks: ProjectEventLinks? = null
 
     val tasksStore: TasksStore?
         get() = tasksHandle.first

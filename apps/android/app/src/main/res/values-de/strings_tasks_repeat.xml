@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Wiederholung beenden</string>
+    <string name="tasks_repeat_keep">Diese Aufgabe behalten, künftige Vorkommen beenden</string>
+    <string name="tasks_repeat_delete">Dieses und alle künftigen Vorkommen löschen</string>
+    <string name="tasks_repeat_edit">Wiederkehrende Aufgabe bearbeiten</string>
+    <string name="tasks_repeat_message">Du bearbeitest eine wiederkehrende Aufgabe. Änderungen anwenden auf:</string>
+    <string name="tasks_repeat_one">Nur dieses Vorkommen</string>
+    <string name="tasks_repeat_future">Dieses und alle künftigen Vorkommen</string>
+    <string name="tasks_repeat_never">Nie</string>
+    <string name="tasks_repeat_custom">Benutzerdefiniert…</string>
+    <string name="tasks_repeat_from">Wiederholen ab</string>
+    <string name="tasks_repeat_completion">Erledigungsdatum</string>
+    <string name="tasks_repeat_freq">Häufigkeit</string>
+    <string name="tasks_repeat_ends">Endet</string>
+    <string name="tasks_repeat_on">Am Datum</string>
+    <string name="tasks_repeat_after">Nach</string>
+    <string name="tasks_repeat_preview">Vorschau</string>
+    <string name="tasks_repeat_weekdays">Jeden Wochentag (Mo.–Fr.)</string>
+    <string name="tasks_repeat_day">Jeden Tag</string>
+    <string name="tasks_repeat_last">letzten</string>
+    <string name="tasks_repeat_first">ersten</string>
+    <string name="tasks_repeat_second">zweiten</string>
+    <string name="tasks_repeat_third">dritten</string>
+    <string name="tasks_repeat_fourth">vierten</string>
+    <string name="tasks_repeat_month">Jeden Monat am %1$s</string>
+    <string name="tasks_repeat_year">Jedes Jahr am %1$s</string>
+    <string name="tasks_repeat_on_days">An diesen Tagen</string>
+    <string name="tasks_repeat_repeat_on">Wiederholen am</string>
+</resources>

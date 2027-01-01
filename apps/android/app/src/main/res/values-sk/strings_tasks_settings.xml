@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Nastavenia úloh</string>
+    <string name="tasks_settings_loading">Načítavajú sa nastavenia…</string>
+    <string name="tasks_settings_project">Predvolený projekt</string>
+    <string name="tasks_settings_missing">Projekt sa nenašiel</string>
+    <string name="tasks_settings_none">Bez predvoleného (použiť %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (archivované)</string>
+    <string name="tasks_settings_sort">Predvolené zoradenie</string>
+    <string name="tasks_settings_manual">Ručne (presúvaním myšou)</string>
+    <string name="tasks_settings_created">Dátum vytvorenia</string>
+    <string name="tasks_settings_view">Predvolené zobrazenie</string>
+    <string name="tasks_settings_nested">Podúlohy v podúlohách</string>
+    <string name="tasks_settings_nested_help">Vnárajte podúlohy do ľubovoľnej hĺbky. Zariadenia so staršími verziami zobrazia len prvú úroveň, kým sa neaktualizujú.</string>
+    <string name="tasks_settings_stale">Prah pre dlho neriešené úlohy</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d deň</item>
+        <item quantity="few">%1$d dni</item>
+        <item quantity="many">%1$d dní</item>
+        <item quantity="other">%1$d dní</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Ostatné zariadenia majú vlastné nastavenia úloh, takže zmeny sa tam neprejavia. Predvolené zobrazenie platí iba pre toto zariadenie.</string>
+</resources>

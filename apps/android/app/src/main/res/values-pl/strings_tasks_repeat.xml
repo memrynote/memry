@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Przestań powtarzać</string>
+    <string name="tasks_repeat_keep">Zachowaj to zadanie, zatrzymaj przyszłe wystąpienia</string>
+    <string name="tasks_repeat_delete">Usuń to i wszystkie przyszłe wystąpienia</string>
+    <string name="tasks_repeat_edit">Edytuj zadanie cykliczne</string>
+    <string name="tasks_repeat_message">Edytujesz zadanie cykliczne. Zastosuj zmiany do:</string>
+    <string name="tasks_repeat_one">Tylko to wystąpienie</string>
+    <string name="tasks_repeat_future">To i wszystkie przyszłe wystąpienia</string>
+    <string name="tasks_repeat_never">Nigdy</string>
+    <string name="tasks_repeat_custom">Niestandardowe…</string>
+    <string name="tasks_repeat_from">Powtarzaj od</string>
+    <string name="tasks_repeat_completion">Data ukończenia</string>
+    <string name="tasks_repeat_freq">Częstotliwość</string>
+    <string name="tasks_repeat_ends">Kończy się</string>
+    <string name="tasks_repeat_on">W dniu</string>
+    <string name="tasks_repeat_after">Po</string>
+    <string name="tasks_repeat_preview">Podgląd</string>
+    <string name="tasks_repeat_weekdays">W każdy dzień powszedni (pon.–pt.)</string>
+    <string name="tasks_repeat_day">Codziennie</string>
+    <string name="tasks_repeat_last">ostatni</string>
+    <string name="tasks_repeat_first">pierwszy</string>
+    <string name="tasks_repeat_second">drugi</string>
+    <string name="tasks_repeat_third">trzeci</string>
+    <string name="tasks_repeat_fourth">czwarty</string>
+    <string name="tasks_repeat_month">Co miesiąc dnia %1$s</string>
+    <string name="tasks_repeat_year">Co roku %1$s</string>
+    <string name="tasks_repeat_on_days">W te dni</string>
+    <string name="tasks_repeat_repeat_on">Powtarzaj w</string>
+</resources>

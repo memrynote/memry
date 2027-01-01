@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Interrompi ripetizione</string>
+    <string name="tasks_repeat_keep">Mantieni questa attività, interrompi le ricorrenze future</string>
+    <string name="tasks_repeat_delete">Elimina questa e tutte le ricorrenze future</string>
+    <string name="tasks_repeat_edit">Modifica attività ricorrente</string>
+    <string name="tasks_repeat_message">Stai modificando un\'attività ricorrente. Applica modifiche a:</string>
+    <string name="tasks_repeat_one">Solo questa ricorrenza</string>
+    <string name="tasks_repeat_future">Questa e tutte le ricorrenze future</string>
+    <string name="tasks_repeat_never">Mai</string>
+    <string name="tasks_repeat_custom">Personalizzato…</string>
+    <string name="tasks_repeat_from">Ripeti da</string>
+    <string name="tasks_repeat_completion">Data di completamento</string>
+    <string name="tasks_repeat_freq">Frequenza</string>
+    <string name="tasks_repeat_ends">Termina</string>
+    <string name="tasks_repeat_on">In data</string>
+    <string name="tasks_repeat_after">Dopo</string>
+    <string name="tasks_repeat_preview">Anteprima</string>
+    <string name="tasks_repeat_weekdays">Ogni giorno feriale (lun-ven)</string>
+    <string name="tasks_repeat_day">Ogni giorno</string>
+    <string name="tasks_repeat_last">ultimo</string>
+    <string name="tasks_repeat_first">primo</string>
+    <string name="tasks_repeat_second">secondo</string>
+    <string name="tasks_repeat_third">terzo</string>
+    <string name="tasks_repeat_fourth">quarto</string>
+    <string name="tasks_repeat_month">Ogni mese il %1$s</string>
+    <string name="tasks_repeat_year">Ogni anno il %1$s</string>
+    <string name="tasks_repeat_on_days">In questi giorni</string>
+    <string name="tasks_repeat_repeat_on">Ripeti il</string>
+</resources>

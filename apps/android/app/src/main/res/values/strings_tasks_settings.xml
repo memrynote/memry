@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Task Settings</string>
+    <string name="tasks_settings_loading">Loading settings…</string>
+    <string name="tasks_settings_project">Default Project</string>
+    <string name="tasks_settings_missing">Project not found</string>
+    <string name="tasks_settings_none">No default (use %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (archived)</string>
+    <string name="tasks_settings_sort">Default Sort Order</string>
+    <string name="tasks_settings_manual">Manual (drag &amp; drop)</string>
+    <string name="tasks_settings_created">Date Created</string>
+    <string name="tasks_settings_view">Default View</string>
+    <string name="tasks_settings_nested">Subtasks inside subtasks</string>
+    <string name="tasks_settings_nested_help">Nest subtasks at any depth. Devices on older versions only show the first level until they update.</string>
+    <string name="tasks_settings_stale">Stale Inbox Threshold</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Other devices keep their own task settings, so changes here do not appear there. Default View applies to this device only.</string>
+</resources>

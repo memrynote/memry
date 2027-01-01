@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Suodatin</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="one">%1$d aktiivinen suodatin</item>
+        <item quantity="other">%1$d aktiivista suodatinta</item>
+    </plurals>
+    <string name="tasks_filter_save">Tallenna näkymänä</string>
+    <string name="tasks_filter_saved">Tallennetut suodattimet</string>
+    <string name="tasks_filter_rename">Nimeä suodatin uudelleen</string>
+    <string name="tasks_filter_name">Suodattimen nimi</string>
+    <string name="tasks_filter_rule">Suodattimen nimessä on 1–100 merkkiä.</string>
+    <string name="tasks_filter_confirm">Tallenna</string>
+    <string name="tasks_filter_star">Lisää tähti: %1$s</string>
+    <string name="tasks_filter_unstar">Poista tähti suodattimesta %1$s</string>
+    <string name="tasks_filter_cleared">Suodattimet tyhjennetty</string>
+    <string name="tasks_filter_deleted">Suodatin poistettu</string>
+    <string name="tasks_filter_created">Suodatin tallennettu</string>
+    <string name="tasks_filter_applied">Suodatin ”%1$s” otettu käyttöön</string>
+    <string name="tasks_filter_high">Korkea prioriteetti</string>
+    <string name="tasks_filter_week">Erääntyy tällä viikolla</string>
+    <string name="tasks_filter_repeating">Toistuvat</string>
+    <string name="tasks_filter_any">Mikä tahansa</string>
+    <string name="tasks_filter_month">Tässä kuussa</string>
+    <string name="tasks_filter_custom">Mukautettu aikaväli</string>
+    <string name="tasks_filter_once">Kertaluonteiset</string>
+    <string name="tasks_filter_time">Aika</string>
+    <string name="tasks_filter_timed">Kellonaika asetettu</string>
+    <string name="tasks_filter_untimed">Ei kellonaikaa</string>
+    <string name="tasks_filter_show">Näytä</string>
+    <string name="tasks_filter_active">Aktiivinen</string>
+    <string name="tasks_filter_completed">Valmis</string>
+    <string name="tasks_filter_location">Sijainti</string>
+    <string name="tasks_filter_locations">Hae kansioita ja muistiinpanoja</string>
+    <string name="tasks_filter_empty_location">Missään kansiossa tai muistiinpanossa ei ole vielä tehtäviä</string>
+    <string name="tasks_filter_advanced">Tarkennettu suodatin</string>
+    <string name="tasks_filter_match">Ehdot</string>
+    <string name="tasks_filter_add_rule">Lisää sääntö</string>
+    <string name="tasks_filter_add_group">Lisää ryhmä</string>
+    <string name="tasks_filter_clear_rules">Tyhjennä säännöt</string>
+    <string name="tasks_filter_remove">Poista sääntö</string>
+    <string name="tasks_filter_unknown">Sääntö uudemmasta versiosta</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="one">%1$d tehtävä vastaa</item>
+        <item quantity="other">%1$d tehtävää vastaa</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="one">%1$d sääntö ohitettu</item>
+        <item quantity="other">%1$d sääntöä ohitettu</item>
+    </plurals>
+    <string name="tasks_filter_all">kaikki</string>
+    <string name="tasks_filter_any_match">mikä tahansa</string>
+    <string name="tasks_filter_none">ei mitään</string>
+    <string name="tasks_filter_contains">sisältää</string>
+    <string name="tasks_filter_not_contains">ei sisällä</string>
+    <string name="tasks_filter_is_any">on jokin näistä</string>
+    <string name="tasks_filter_is_none">ei ole mikään näistä</string>
+    <string name="tasks_filter_has_all">sisältää kaikki</string>
+    <string name="tasks_filter_empty">on tyhjä</string>
+    <string name="tasks_filter_not_empty">ei ole tyhjä</string>
+    <string name="tasks_filter_is">on</string>
+    <string name="tasks_filter_is_not">ei ole</string>
+    <string name="tasks_filter_reorder">Järjestä tallennetut suodattimet</string>
+    <string name="tasks_filter_tags">Hae…</string>
+    <string name="tasks_filter_repeat">Toista</string>
+    <string name="tasks_filter_and">ja</string>
+    <string name="tasks_filter_or">tai</string>
+    <string name="tasks_filter_not">ei %1$s</string>
+</resources>

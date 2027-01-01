@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Aktiviti</string>
+    <string name="tasks_activity_empty">Belum ada rekod. Perubahan pada tugas ini dipaparkan di sini.</string>
+    <string name="tasks_activity_loading">Memuatkan aktiviti…</string>
+    <string name="tasks_activity_error">Tidak dapat memuatkan aktiviti.</string>
+    <string name="tasks_activity_more">Muatkan lagi</string>
+    <string name="tasks_activity_filter">Tapis mengikut jenis perubahan</string>
+    <string name="tasks_activity_all">Semua perubahan</string>
+    <string name="tasks_activity_you">Anda</string>
+    <string name="tasks_activity_another">Peranti lain</string>
+    <string name="tasks_activity_superseded">Diganti oleh peranti lain</string>
+    <string name="tasks_activity_same">ditulis semula</string>
+    <string name="tasks_activity_blank">kosong</string>
+    <string name="tasks_activity_changed">diubah</string>
+    <string name="tasks_activity_undated">Tiada tarikh</string>
+    <string name="tasks_activity_created">Dibuat</string>
+    <string name="tasks_activity_updated">Dikemas kini</string>
+    <string name="tasks_activity_reopened">Dibuka semula</string>
+    <string name="tasks_activity_moved">Dialihkan</string>
+    <string name="tasks_activity_deleted">Dipadam</string>
+    <string name="tasks_activity_replaced">Diganti</string>
+    <string name="tasks_activity_time">Masa akhir</string>
+    <string name="tasks_activity_related">Item berkaitan</string>
+    <string name="tasks_activity_completion">Penyelesaian</string>
+    <string name="tasks_activity_source">Nota sumber</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="other">Aktiviti yang lebih lama daripada %1$d hari akan dialih keluar.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="other">%1$d aksara</item>
+    </plurals>
+</resources>

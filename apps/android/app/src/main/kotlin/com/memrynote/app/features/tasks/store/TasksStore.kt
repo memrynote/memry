@@ -9,7 +9,6 @@ import com.memrynote.app.core.UiText
 import com.memrynote.app.core.UserFacingError
 import com.memrynote.core.ProjectItem
 import com.memrynote.core.TaskChange
-import com.memrynote.core.TaskItem
 import com.memrynote.core.TaskTreeEntry
 import com.memrynote.core.TasksInterface
 import com.memrynote.core.TasksPageSnapshot
@@ -34,7 +33,7 @@ class TasksStore(
     val vaultId: String,
     val scope: CoroutineScope,
     private val mapping: () -> ErrorMapping,
-    private val telemetry: TasksTelemetry? = null,
+    internal val telemetry: TasksTelemetry? = null,
     initialViewState: TasksViewState? = null,
     initialRestoredState: Boolean = false,
     var clock: () -> ZonedDateTime = { ZonedDateTime.now() },
@@ -71,7 +70,11 @@ class TasksStore(
     /** 0 Sunday, 1 Monday (default). */
     val weekStartsOn: MutableStateFlow<Int> = MutableStateFlow(1)
 
-    internal var activeSavedFilterId: String? = null
+    internal var activeSavedFilterId: String?
+        get() = _data.value.activeSavedFilterId
+        set(value) {
+            _data.value = _data.value.copy(activeSavedFilterId = value)
+        }
 
     private var lastQueriedDay: String? = null
     private var lastQueriedZone: ZoneId? = null
@@ -145,6 +148,9 @@ class TasksStore(
             }
             applySnapshot(snapshot, now)
             _failure.value = null
+            if (!_hasLoaded.value && !restoredState) {
+                openingTab(_view.value, snapshot.settings.defaultView)?.let { tab -> update { it.copy(tab = tab) } }
+            }
             _hasLoaded.value = true
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -298,6 +304,7 @@ class TasksStore(
     }
 
     internal fun showPlainToast(message: UiText) {
+        _undoable.value = null
         _toast.value = TasksToastKey(message = message, change = null)
     }
 
@@ -320,17 +327,6 @@ class TasksStore(
 
     fun project(id: String?): ProjectItem? = id?.let { _data.value.projectsById[it] }
 
-    fun dueLabel(task: TaskItem, is24Hour: Boolean = false): TaskDueLabel? {
-        val due = task.dueDate ?: return null
-        return TaskDueLabel.make(
-            date = due,
-            time = task.dueTime,
-            today = today(),
-            isDone = task.isDone,
-            is24Hour = is24Hour
-        )
-    }
-
     internal fun report(error: Throwable) {
         val mapped = mapping().userFacing(error)
         log.error("a task operation failed", LogDetail.Code(mapped.code))
@@ -351,6 +347,7 @@ class TasksStore(
             projects = snapshot.projects,
             projectsById = projectsById,
             savedFilters = snapshot.savedFilters,
+            activeSavedFilterId = activeSavedFilterId?.takeIf { id -> snapshot.savedFilters.any { it.id == id } },
             settings = snapshot.settings,
             result = snapshot.view,
             tree = treeById,

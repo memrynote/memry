@@ -46,6 +46,7 @@ internal fun WhenRootContent(
     onAddTime: () -> Unit,
     onPickTime: () -> Unit,
     onClearTime: () -> Unit,
+    onOpenRepeat: () -> Unit,
     onOpenStart: () -> Unit,
     onRemoveDate: () -> Unit
 ) {
@@ -77,6 +78,10 @@ internal fun WhenRootContent(
             onPickTime = onPickTime,
             onClearTime = onClearTime
         )
+        TextButton(onClick = onOpenRepeat, modifier = Modifier.testTag("tasks.when.repeat")) {
+            val summary = draft.rule?.let { repeatSummary(it) } ?: stringResource(R.string.tasks_repeat_never)
+            Text(stringResource(R.string.tasks_filter_repeat) + ": " + summary)
+        }
         val startValue =
             draft.startDate?.let { start ->
                 TaskDueLabel.make(

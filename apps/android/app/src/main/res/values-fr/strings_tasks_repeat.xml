@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Arrêter la répétition</string>
+    <string name="tasks_repeat_keep">Garder cette tâche, arrêter les occurrences suivantes</string>
+    <string name="tasks_repeat_delete">Supprimer cette occurrence et les suivantes</string>
+    <string name="tasks_repeat_edit">Modifier la tâche récurrente</string>
+    <string name="tasks_repeat_message">Vous modifiez une tâche récurrente. Appliquer les modifications à :</string>
+    <string name="tasks_repeat_one">Cette occurrence uniquement</string>
+    <string name="tasks_repeat_future">Cette occurrence et les suivantes</string>
+    <string name="tasks_repeat_never">Jamais</string>
+    <string name="tasks_repeat_custom">Personnalisé…</string>
+    <string name="tasks_repeat_from">Répéter à partir de</string>
+    <string name="tasks_repeat_completion">Date d\'achèvement</string>
+    <string name="tasks_repeat_freq">Fréquence</string>
+    <string name="tasks_repeat_ends">Se termine</string>
+    <string name="tasks_repeat_on">À une date</string>
+    <string name="tasks_repeat_after">Après</string>
+    <string name="tasks_repeat_preview">Aperçu</string>
+    <string name="tasks_repeat_weekdays">Tous les jours ouvrables (lun.-ven.)</string>
+    <string name="tasks_repeat_day">Tous les jours</string>
+    <string name="tasks_repeat_last">dernier</string>
+    <string name="tasks_repeat_first">premier</string>
+    <string name="tasks_repeat_second">deuxième</string>
+    <string name="tasks_repeat_third">troisième</string>
+    <string name="tasks_repeat_fourth">quatrième</string>
+    <string name="tasks_repeat_month">Tous les mois le %1$s</string>
+    <string name="tasks_repeat_year">Chaque année le %1$s</string>
+    <string name="tasks_repeat_on_days">Les jours suivants</string>
+    <string name="tasks_repeat_repeat_on">Répéter le</string>
+</resources>

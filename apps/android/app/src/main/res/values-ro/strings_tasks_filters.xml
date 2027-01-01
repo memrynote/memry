@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Filtru</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="one">%1$d filtru activ</item>
+        <item quantity="few">%1$d filtre active</item>
+        <item quantity="other">%1$d de filtre active</item>
+    </plurals>
+    <string name="tasks_filter_save">Salvează ca vizualizare</string>
+    <string name="tasks_filter_saved">Filtre salvate</string>
+    <string name="tasks_filter_rename">Redenumește filtrul</string>
+    <string name="tasks_filter_name">Nume filtru</string>
+    <string name="tasks_filter_rule">Numele unui filtru are între 1 și 100 de caractere.</string>
+    <string name="tasks_filter_confirm">Salvează</string>
+    <string name="tasks_filter_star">Marchează cu stea %1$s</string>
+    <string name="tasks_filter_unstar">Elimină steaua de la %1$s</string>
+    <string name="tasks_filter_cleared">Filtre șterse</string>
+    <string name="tasks_filter_deleted">Filtru șters</string>
+    <string name="tasks_filter_created">Filtru salvat</string>
+    <string name="tasks_filter_applied">S-a aplicat „%1$s”</string>
+    <string name="tasks_filter_high">Prioritate ridicată</string>
+    <string name="tasks_filter_week">Cu termen săptămâna aceasta</string>
+    <string name="tasks_filter_repeating">Recurente</string>
+    <string name="tasks_filter_any">Oricare</string>
+    <string name="tasks_filter_month">Luna aceasta</string>
+    <string name="tasks_filter_custom">Interval personalizat</string>
+    <string name="tasks_filter_once">Nerecurente</string>
+    <string name="tasks_filter_time">Oră</string>
+    <string name="tasks_filter_timed">Are oră setată</string>
+    <string name="tasks_filter_untimed">Fără oră setată</string>
+    <string name="tasks_filter_show">Afișează</string>
+    <string name="tasks_filter_active">Activ</string>
+    <string name="tasks_filter_completed">Finalizat</string>
+    <string name="tasks_filter_location">Locație</string>
+    <string name="tasks_filter_locations">Caută dosare și notițe</string>
+    <string name="tasks_filter_empty_location">Încă niciun dosar sau notiță nu conține sarcini</string>
+    <string name="tasks_filter_advanced">Filtru avansat</string>
+    <string name="tasks_filter_match">Potrivește</string>
+    <string name="tasks_filter_add_rule">Adaugă regulă</string>
+    <string name="tasks_filter_add_group">Adaugă un grup</string>
+    <string name="tasks_filter_clear_rules">Golește regulile</string>
+    <string name="tasks_filter_remove">Elimină regula</string>
+    <string name="tasks_filter_unknown">Regulă dintr-o versiune mai nouă</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="one">%1$d sarcină corespunde</item>
+        <item quantity="few">%1$d sarcini corespund</item>
+        <item quantity="other">%1$d de sarcini corespund</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="one">%1$d regulă omisă</item>
+        <item quantity="few">%1$d reguli omise</item>
+        <item quantity="other">%1$d de reguli omise</item>
+    </plurals>
+    <string name="tasks_filter_all">toate</string>
+    <string name="tasks_filter_any_match">oricare</string>
+    <string name="tasks_filter_none">niciuna</string>
+    <string name="tasks_filter_contains">conține</string>
+    <string name="tasks_filter_not_contains">nu conține</string>
+    <string name="tasks_filter_is_any">este unul dintre</string>
+    <string name="tasks_filter_is_none">nu este niciunul dintre</string>
+    <string name="tasks_filter_has_all">are toate</string>
+    <string name="tasks_filter_empty">este gol</string>
+    <string name="tasks_filter_not_empty">nu este gol</string>
+    <string name="tasks_filter_is">este</string>
+    <string name="tasks_filter_is_not">nu este</string>
+    <string name="tasks_filter_reorder">Reordonează filtrele salvate</string>
+    <string name="tasks_filter_tags">Caută…</string>
+    <string name="tasks_filter_repeat">Repetare</string>
+    <string name="tasks_filter_and">și</string>
+    <string name="tasks_filter_or">sau</string>
+    <string name="tasks_filter_not">nu %1$s</string>
+</resources>

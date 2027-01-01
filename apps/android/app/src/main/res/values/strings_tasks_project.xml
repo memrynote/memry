@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_project_projects_title">Projects</string>
+    <string name="tasks_project_new_project">New project</string>
+    <string name="tasks_project_reorder_projects">Reorder</string>
+    <string name="tasks_project_edit_project">Edit project</string>
+    <string name="tasks_project_inbox_locked">The Inbox cannot be archived or deleted</string>
+    <string name="tasks_project_create">Create</string>
+    <string name="tasks_project_remove_icon">Remove icon</string>
+    <string name="tasks_project_emoji_field">Emoji</string>
+    <string name="tasks_project_project_name">Project name</string>
+    <string name="tasks_project_color">Color</string>
+    <string name="tasks_project_description_optional">Description (optional)</string>
+    <string name="tasks_project_statuses">Statuses</string>
+    <string name="tasks_project_statuses_hint">Configure the workflow stages for this project.</string>
+    <string name="tasks_project_delete_project">Delete Project</string>
+    <string name="tasks_project_unsaved_changes">Unsaved changes</string>
+    <string name="tasks_project_discard">Discard</string>
+    <string name="tasks_project_status_name">Status name</string>
+    <string name="tasks_project_status_type">Status type</string>
+    <string name="tasks_project_add_status">Add status</string>
+    <string name="tasks_project_delete_status">Delete status</string>
+    <string name="tasks_project_name_required">Project name is required</string>
+    <string name="tasks_project_min_statuses">Projects need at least 2 statuses</string>
+    <string name="tasks_project_status_name_required">All statuses must have a name</string>
+    <string name="tasks_project_status_names_unique">Status names must be unique</string>
+    <string name="tasks_project_needs_todo_status">Projects need at least one \'To Do\' status</string>
+    <string name="tasks_project_needs_done_status">Projects need at least one \'Done\' status</string>
+    <string name="tasks_project_move_tasks_to_inbox">Move tasks to Inbox</string>
+    <string name="tasks_project_delete_all_tasks">Delete all tasks permanently</string>
+    <string name="tasks_project_project_has_no_tasks">This project has no tasks and will be permanently deleted.</string>
+    <string name="tasks_project_cannot_be_undone">This action cannot be undone.</string>
+    <string name="tasks_project_project_created">Project created</string>
+    <string name="tasks_project_project_updated">Project updated</string>
+    <string name="tasks_project_project_archived">Project archived</string>
+    <string name="tasks_project_project_unarchived">Project restored</string>
+    <string name="tasks_project_project_deleted">Project deleted</string>
+    <string name="tasks_project_project_actions">Project actions</string>
+    <string name="tasks_project_hub_tasks">Tasks</string>
+    <string name="tasks_project_overview_note">Overview</string>
+    <string name="tasks_project_choose_overview_note">Choose overview note</string>
+    <string name="tasks_project_clear_overview">Clear overview</string>
+    <string name="tasks_project_add_note">Add note</string>
+    <string name="tasks_project_add_file">Add file</string>
+    <string name="tasks_project_pin">Pin to overview</string>
+    <string name="tasks_project_unpin">Unpin</string>
+    <string name="tasks_project_unlink">Remove from project</string>
+    <string name="tasks_project_calendar_event">Calendar event</string>
+    <string name="tasks_project_item_missing">Not on this device</string>
+    <string name="tasks_project_search_notes">Search notes</string>
+    <string name="tasks_project_no_results">No matches</string>
+    <plurals name="tasks_project_count">
+        <item quantity="one">This project has %1$d task.</item>
+        <item quantity="other">This project has %1$d tasks.</item>
+    </plurals>
+    <string name="tasks_project_linked">Linked</string>
+</resources>

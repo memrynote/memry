@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_project_projects_title">プロジェクト</string>
+    <string name="tasks_project_new_project">新規プロジェクト</string>
+    <string name="tasks_project_reorder_projects">並べ替え</string>
+    <string name="tasks_project_edit_project">プロジェクトを編集</string>
+    <string name="tasks_project_inbox_locked">インボックスはアーカイブも削除もできません</string>
+    <string name="tasks_project_create">作成</string>
+    <string name="tasks_project_remove_icon">アイコンを削除</string>
+    <string name="tasks_project_emoji_field">絵文字</string>
+    <string name="tasks_project_project_name">プロジェクト名</string>
+    <string name="tasks_project_color">色</string>
+    <string name="tasks_project_description_optional">説明（任意）</string>
+    <string name="tasks_project_statuses">ステータス</string>
+    <string name="tasks_project_statuses_hint">このプロジェクトのワークフローの段階を設定します。</string>
+    <string name="tasks_project_delete_project">プロジェクトを削除</string>
+    <string name="tasks_project_unsaved_changes">未保存の変更</string>
+    <string name="tasks_project_discard">破棄</string>
+    <string name="tasks_project_status_name">ステータス名</string>
+    <string name="tasks_project_status_type">ステータスの種類</string>
+    <string name="tasks_project_add_status">ステータスを追加</string>
+    <string name="tasks_project_delete_status">ステータスを削除</string>
+    <string name="tasks_project_name_required">プロジェクト名を入力してください</string>
+    <string name="tasks_project_min_statuses">プロジェクトには少なくとも 2 つのステータスが必要です</string>
+    <string name="tasks_project_status_name_required">すべてのステータスに名前が必要です</string>
+    <string name="tasks_project_status_names_unique">ステータス名は重複できません</string>
+    <string name="tasks_project_needs_todo_status">プロジェクトには「未着手」ステータスが少なくとも 1 つ必要です</string>
+    <string name="tasks_project_needs_done_status">プロジェクトには「完了」ステータスが少なくとも 1 つ必要です</string>
+    <string name="tasks_project_move_tasks_to_inbox">タスクをインボックスに移動</string>
+    <string name="tasks_project_delete_all_tasks">すべてのタスクを完全に削除</string>
+    <string name="tasks_project_project_has_no_tasks">このプロジェクトにはタスクがないため、完全に削除されます。</string>
+    <string name="tasks_project_cannot_be_undone">この操作は元に戻すことができません。</string>
+    <string name="tasks_project_project_created">プロジェクトを作成しました</string>
+    <string name="tasks_project_project_updated">プロジェクトを更新しました</string>
+    <string name="tasks_project_project_archived">プロジェクトをアーカイブしました</string>
+    <string name="tasks_project_project_unarchived">プロジェクトを復元しました</string>
+    <string name="tasks_project_project_deleted">プロジェクトを削除しました</string>
+    <string name="tasks_project_project_actions">プロジェクトの操作</string>
+    <string name="tasks_project_hub_tasks">タスク</string>
+    <string name="tasks_project_overview_note">概要</string>
+    <string name="tasks_project_choose_overview_note">概要ノートを選択</string>
+    <string name="tasks_project_clear_overview">概要をクリア</string>
+    <string name="tasks_project_add_note">ノートを追加</string>
+    <string name="tasks_project_add_file">ファイルを追加</string>
+    <string name="tasks_project_pin">概要にピン留め</string>
+    <string name="tasks_project_unpin">ピン留めを解除</string>
+    <string name="tasks_project_unlink">プロジェクトから削除</string>
+    <string name="tasks_project_calendar_event">カレンダーの予定</string>
+    <string name="tasks_project_item_missing">このデバイスにはありません</string>
+    <string name="tasks_project_search_notes">ノートを検索</string>
+    <string name="tasks_project_no_results">一致する項目はありません</string>
+    <plurals name="tasks_project_count">
+        <item quantity="other">このプロジェクトには %1$d 件のタスクがあります。</item>
+    </plurals>
+    <string name="tasks_project_linked">リンク済み</string>
+</resources>

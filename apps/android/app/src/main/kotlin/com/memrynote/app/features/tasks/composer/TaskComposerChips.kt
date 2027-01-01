@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +34,7 @@ import com.memrynote.app.design.MemryIcons
 import com.memrynote.app.design.Tokens
 import com.memrynote.app.features.tasks.dates.TaskWhenActions
 import com.memrynote.app.features.tasks.dates.TaskWhenMenuContent
+import com.memrynote.app.features.tasks.projects.ProjectEditor
 import com.memrynote.app.features.tasks.store.TaskDueLabel
 import com.memrynote.app.features.tasks.store.TaskListRules
 import com.memrynote.app.features.tasks.store.TasksStore
@@ -43,6 +45,7 @@ import com.memrynote.app.features.tasks.ui.TaskPillTone
 import com.memrynote.app.features.tasks.ui.TaskPriorityIcon
 import com.memrynote.app.features.tasks.ui.TaskProjectDot
 import com.memrynote.app.features.tasks.ui.dueToneChipColor
+import com.memrynote.core.RepeatRule
 
 private val CHIP_ICON_SIZE = 14.dp
 private val PRIORITY_LEVELS = listOf(4L, 3L, 2L, 1L, 0L)
@@ -52,6 +55,7 @@ private val PRIORITY_LEVELS = listOf(4L, 3L, 2L, 1L, 0L)
 fun TaskComposerChips(
     store: TasksStore,
     values: TaskComposerValues,
+    onSetRule: (RepeatRule?) -> Unit,
     onSetDueDate: (String?) -> Unit,
     onOpenWhenSheet: () -> Unit,
     onSetPriority: (Long) -> Unit,
@@ -94,7 +98,8 @@ fun TaskComposerChips(
                 store = store,
                 dueDate = values.dueDate,
                 dueLabel = dueLabel,
-                hasRepeat = values.rule != null,
+                rule = values.rule,
+                onSetRule = onSetRule,
                 onSetDueDate = onSetDueDate,
                 onOpenWhenSheet = onOpenWhenSheet
             )
@@ -142,7 +147,8 @@ private fun DateChip(
     store: TasksStore,
     dueDate: String?,
     dueLabel: TaskDueLabel?,
-    hasRepeat: Boolean,
+    rule: RepeatRule?,
+    onSetRule: (RepeatRule?) -> Unit,
     onSetDueDate: (String?) -> Unit,
     onOpenWhenSheet: () -> Unit
 ) {
@@ -171,7 +177,7 @@ private fun DateChip(
                     .testTag("tasks.addTask.date")
         ) {
             TaskPillIcon(icon = MemryIcons.calendar, tint = if (dueLabel != null) tone.foreground() else null)
-            if (hasRepeat) {
+            if (rule != null) {
                 Icon(
                     imageVector = MemryIcons.repeat,
                     contentDescription = null,
@@ -190,6 +196,8 @@ private fun DateChip(
                 actions =
                     TaskWhenActions(
                         date = dueDate,
+                        rule = rule,
+                        setRule = onSetRule,
                         setDate = { picked -> onSetDueDate(picked) },
                         removeDate = { onSetDueDate(null) },
                         pickDateTime = onOpenWhenSheet
@@ -257,6 +265,10 @@ private fun ProjectChip(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val targets = store.rowMoveTargets()
+    var creating by rememberSaveable { mutableStateOf(false) }
+    if (creating) {
+        ProjectEditor(store, null, close = { creating = false }, saved = onSelectProject)
+    }
 
     Box {
         TaskComposerChip(
@@ -277,6 +289,13 @@ private fun ProjectChip(
             onDismissRequest = { expanded = false },
             containerColor = Tokens.Canvas.background.color
         ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.tasks_project_new_project)) },
+                onClick = {
+                    expanded = false
+                    creating = true
+                }
+            )
             for (target in targets) {
                 DropdownMenuItem(
                     text = { Text(target.name) },

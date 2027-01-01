@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Oprește repetarea</string>
+    <string name="tasks_repeat_keep">Păstrează această sarcină, oprește aparițiile viitoare</string>
+    <string name="tasks_repeat_delete">Șterge aceasta și toate aparițiile viitoare</string>
+    <string name="tasks_repeat_edit">Editați sarcina recurentă</string>
+    <string name="tasks_repeat_message">Editați o sarcină recurentă. Aplicați modificările pentru:</string>
+    <string name="tasks_repeat_one">Doar această apariție</string>
+    <string name="tasks_repeat_future">Aceasta și toate aparițiile viitoare</string>
+    <string name="tasks_repeat_never">Niciodată</string>
+    <string name="tasks_repeat_custom">Personalizat…</string>
+    <string name="tasks_repeat_from">Repetare de la</string>
+    <string name="tasks_repeat_completion">Data finalizării</string>
+    <string name="tasks_repeat_freq">Frecvență</string>
+    <string name="tasks_repeat_ends">Se termină</string>
+    <string name="tasks_repeat_on">La data</string>
+    <string name="tasks_repeat_after">După</string>
+    <string name="tasks_repeat_preview">Previzualizare</string>
+    <string name="tasks_repeat_weekdays">În fiecare zi lucrătoare (luni–vineri)</string>
+    <string name="tasks_repeat_day">Zilnic</string>
+    <string name="tasks_repeat_last">ultima</string>
+    <string name="tasks_repeat_first">prima</string>
+    <string name="tasks_repeat_second">a doua</string>
+    <string name="tasks_repeat_third">a treia</string>
+    <string name="tasks_repeat_fourth">a patra</string>
+    <string name="tasks_repeat_month">Lunar, pe %1$s</string>
+    <string name="tasks_repeat_year">În fiecare an pe %1$s</string>
+    <string name="tasks_repeat_on_days">În aceste zile</string>
+    <string name="tasks_repeat_repeat_on">Repetă în</string>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Отключить повтор</string>
+    <string name="tasks_repeat_keep">Оставить задачу, отключить будущие повторения</string>
+    <string name="tasks_repeat_delete">Удалить это и все будущие повторения</string>
+    <string name="tasks_repeat_edit">Изменить повторяющуюся задачу</string>
+    <string name="tasks_repeat_message">Вы изменяете повторяющуюся задачу. Применить изменения:</string>
+    <string name="tasks_repeat_one">Только к этому повторению</string>
+    <string name="tasks_repeat_future">К этому и всем следующим повторениям</string>
+    <string name="tasks_repeat_never">Никогда</string>
+    <string name="tasks_repeat_custom">Настроить…</string>
+    <string name="tasks_repeat_from">Отсчёт повтора</string>
+    <string name="tasks_repeat_completion">Дата выполнения</string>
+    <string name="tasks_repeat_freq">Частота</string>
+    <string name="tasks_repeat_ends">Заканчивается</string>
+    <string name="tasks_repeat_on">В дату</string>
+    <string name="tasks_repeat_after">После</string>
+    <string name="tasks_repeat_preview">Предпросмотр</string>
+    <string name="tasks_repeat_weekdays">Каждый будний день (Пн–Пт)</string>
+    <string name="tasks_repeat_day">Каждый день</string>
+    <string name="tasks_repeat_last">последний</string>
+    <string name="tasks_repeat_first">первый</string>
+    <string name="tasks_repeat_second">второй</string>
+    <string name="tasks_repeat_third">третий</string>
+    <string name="tasks_repeat_fourth">четвёртый</string>
+    <string name="tasks_repeat_month">Каждый месяц %1$s числа</string>
+    <string name="tasks_repeat_year">Каждый год %1$s</string>
+    <string name="tasks_repeat_on_days">В эти дни</string>
+    <string name="tasks_repeat_repeat_on">Дни повтора</string>
+</resources>

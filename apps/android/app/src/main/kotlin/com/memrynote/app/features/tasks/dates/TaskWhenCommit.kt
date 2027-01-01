@@ -2,9 +2,10 @@ package com.memrynote.app.features.tasks.dates
 
 import com.memrynote.app.features.tasks.composer.TaskComposerDraft
 import com.memrynote.app.features.tasks.composer.TaskComposerValues
+import com.memrynote.app.features.tasks.store.RepeatingEdit
+import com.memrynote.app.features.tasks.store.TasksPrompt
 import com.memrynote.app.features.tasks.store.TasksStore
-import com.memrynote.app.features.tasks.store.detailSetDue
-import com.memrynote.app.features.tasks.store.detailSetStartDate
+import com.memrynote.app.features.tasks.store.requestEdits
 import com.memrynote.core.RepeatRule
 import com.memrynote.core.TaskItem
 
@@ -60,25 +61,21 @@ fun TaskComposerDraft.applyWhen(whenDraft: TaskWhenDraft, original: TaskWhenDraf
     return copy(due = nextDue, rule = nextRule, startDate = whenDraft.startDate)
 }
 
-/**
- * Commits edits from [TaskWhenSheet] to a live task. Step 32 (#4582) adds the
- * Repeat page and repeating-task prompts; until then due and start edits write
- * directly to the task.
- */
 object TaskWhenCommit {
     suspend fun write(store: TasksStore, task: TaskItem, original: TaskWhenDraft, draft: TaskWhenDraft) {
-        val dueChanged = draft.date != original.date || draft.time != original.time
-        val startChanged = draft.startDate != original.startDate
-        if (dueChanged) {
-            store.detailSetDue(
-                task = task,
-                date = draft.date,
-                time = if (draft.date == null) null else draft.time
-            )
+        if (task.isRepeating && original.rule != null && draft.rule == null) {
+            store.prompt.value = TasksPrompt.StopRepeating(task.id)
+            return
         }
-        if (startChanged) {
-            val latest = store.data.value.items[task.id] ?: task
-            store.detailSetStartDate(task = latest, date = draft.startDate)
+        val edits = buildList {
+            if (draft.date != original.date || draft.time != original.time) {
+                add(RepeatingEdit.Due(draft.date, draft.time.takeIf { draft.date != null }))
+            }
+            if (draft.startDate != original.startDate) add(RepeatingEdit.Start(draft.startDate))
+            if (draft.rule != null && (draft.rule != original.rule || draft.repeatFrom != original.repeatFrom)) {
+                add(RepeatingEdit.Rule(draft.rule, draft.repeatFrom))
+            }
         }
+        store.requestEdits(task, edits)
     }
 }

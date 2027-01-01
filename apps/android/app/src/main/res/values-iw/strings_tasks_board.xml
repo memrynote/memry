@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">רשימה</string>
+    <string name="tasks_board_board">לוח</string>
+    <string name="tasks_board_columns">עמודות</string>
+    <string name="tasks_board_title">כותרת המשימה…</string>
+    <string name="tasks_board_fewer">הצגת פחות</string>
+    <plurals name="tasks_board_more">
+        <item quantity="one">עוד %1$d שהושלמו</item>
+        <item quantity="two">עוד %1$d שהושלמו</item>
+        <item quantity="other">עוד %1$d שהושלמו</item>
+    </plurals>
+    <string name="tasks_board_add">הוספת משימה אל %1$s</string>
+    <string name="tasks_board_empty">אין משימות</string>
+    <string name="tasks_board_done">אין משימות שהושלמו</string>
+    <string name="tasks_board_scheduled">שום דבר לא מתוזמן</string>
+    <string name="tasks_board_drop">שחרור כאן</string>
+    <string name="tasks_board_move">העברה אל %1$s</string>
+    <string name="tasks_board_completed">הושלם %1$s</string>
+    <string name="tasks_board_by">לפי %1$s</string>
+</resources>

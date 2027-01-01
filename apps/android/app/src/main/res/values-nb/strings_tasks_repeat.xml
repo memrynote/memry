@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Slutt å gjenta</string>
+    <string name="tasks_repeat_keep">Behold denne oppgaven, stopp fremtidige forekomster</string>
+    <string name="tasks_repeat_delete">Slett denne og alle fremtidige forekomster</string>
+    <string name="tasks_repeat_edit">Rediger gjentakende oppgave</string>
+    <string name="tasks_repeat_message">Du redigerer en gjentakende oppgave. Bruk endringene på:</string>
+    <string name="tasks_repeat_one">Bare denne forekomsten</string>
+    <string name="tasks_repeat_future">Denne og alle fremtidige forekomster</string>
+    <string name="tasks_repeat_never">Aldri</string>
+    <string name="tasks_repeat_custom">Egendefinert …</string>
+    <string name="tasks_repeat_from">Gjenta fra</string>
+    <string name="tasks_repeat_completion">Fullføringsdato</string>
+    <string name="tasks_repeat_freq">Frekvens</string>
+    <string name="tasks_repeat_ends">Slutter</string>
+    <string name="tasks_repeat_on">På dato</string>
+    <string name="tasks_repeat_after">Etter</string>
+    <string name="tasks_repeat_preview">Forhåndsvisning</string>
+    <string name="tasks_repeat_weekdays">Hver ukedag (man.–fre.)</string>
+    <string name="tasks_repeat_day">Hver dag</string>
+    <string name="tasks_repeat_last">siste</string>
+    <string name="tasks_repeat_first">første</string>
+    <string name="tasks_repeat_second">andre</string>
+    <string name="tasks_repeat_third">tredje</string>
+    <string name="tasks_repeat_fourth">fjerde</string>
+    <string name="tasks_repeat_month">Hver måned den %1$s</string>
+    <string name="tasks_repeat_year">Hvert år den %1$s</string>
+    <string name="tasks_repeat_on_days">På disse dagene</string>
+    <string name="tasks_repeat_repeat_on">Gjenta på</string>
+</resources>

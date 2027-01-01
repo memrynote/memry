@@ -156,6 +156,9 @@ Search, backlinks, link targets and unlinked mentions read the search index. `Va
 
 ## Tasks
 
+- Edit advanced task filters by path through `TaskFilterNode`. Keep unknown JSON keys, rules, and value types intact when another rule changes.
+- Count a project's tasks from `TasksStore.data` before offering deletion. A separate asynchronous count can show an occupied project as empty and hide the option to move its tasks to the Inbox.
+
 - `TasksStore` (`features/tasks/store/`, owned by `VaultGraph`) is the single owner for task snapshots, view state (`tasks.preferences_pb` DataStore), undo/toast state, prompts, and mutations. Every write runs on `TasksStore.scope` (`VaultGraph.scope`) — never `rememberCoroutineScope()` — and calls `VaultGraph.requestSync()`.
 - Every task completion checkbox and delete control routes through `TasksStore.requestComplete` and `TasksStore.requestDelete` so parent/subtask prompts (`CompleteParent`, `AllSubtasksDone`, `DeleteParent`) fire consistently across lists, detail, branch screens, and swipes.
 - Detail title and description edits commit through one `DraftCommits` owner (`design/DraftCommits.kt`): stale reloads never clobber an active draft, a failed write retains the typed draft and re-arms the base for retry, and `DisposableEffect` flushes on `TasksStore.scope` so rapid Back never drops edits.

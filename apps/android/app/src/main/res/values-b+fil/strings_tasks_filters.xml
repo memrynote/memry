@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Filter</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="one">%1$d aktibong filter</item>
+        <item quantity="other">%1$d aktibong filter</item>
+    </plurals>
+    <string name="tasks_filter_save">I-save bilang view</string>
+    <string name="tasks_filter_saved">Mga naka-save na filter</string>
+    <string name="tasks_filter_rename">Palitan ang pangalan ng filter</string>
+    <string name="tasks_filter_name">Pangalan ng filter</string>
+    <string name="tasks_filter_rule">1 hanggang 100 character ang pangalan ng filter.</string>
+    <string name="tasks_filter_confirm">I-save</string>
+    <string name="tasks_filter_star">I-star ang %1$s</string>
+    <string name="tasks_filter_unstar">I-unstar ang %1$s</string>
+    <string name="tasks_filter_cleared">Na-clear ang mga filter</string>
+    <string name="tasks_filter_deleted">Tinanggal ang filter</string>
+    <string name="tasks_filter_created">Na-save ang filter</string>
+    <string name="tasks_filter_applied">Ginamit ang “%1$s”</string>
+    <string name="tasks_filter_high">Mataas na priyoridad</string>
+    <string name="tasks_filter_week">Takda ngayong linggo</string>
+    <string name="tasks_filter_repeating">Umuulit</string>
+    <string name="tasks_filter_any">Alinman</string>
+    <string name="tasks_filter_month">Ngayong buwan</string>
+    <string name="tasks_filter_custom">Custom na saklaw</string>
+    <string name="tasks_filter_once">Isang beses</string>
+    <string name="tasks_filter_time">Oras</string>
+    <string name="tasks_filter_timed">May nakatakdang oras</string>
+    <string name="tasks_filter_untimed">Walang nakatakdang oras</string>
+    <string name="tasks_filter_show">Ipakita</string>
+    <string name="tasks_filter_active">Aktibo</string>
+    <string name="tasks_filter_completed">Tapos na</string>
+    <string name="tasks_filter_location">Lokasyon</string>
+    <string name="tasks_filter_locations">Hanapin sa mga folder at tala</string>
+    <string name="tasks_filter_empty_location">Wala pang folder o tala na may gawain</string>
+    <string name="tasks_filter_advanced">Advanced na filter</string>
+    <string name="tasks_filter_match">Tumugma sa</string>
+    <string name="tasks_filter_add_rule">Magdagdag ng panuntunan</string>
+    <string name="tasks_filter_add_group">Magdagdag ng grupo</string>
+    <string name="tasks_filter_clear_rules">I-clear ang mga panuntunan</string>
+    <string name="tasks_filter_remove">Alisin ang panuntunan</string>
+    <string name="tasks_filter_unknown">Panuntunan mula sa mas bagong bersyon</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="one">%1$d gawain ang tugma</item>
+        <item quantity="other">%1$d gawain ang tugma</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="one">%1$d panuntunan ang nilaktawan</item>
+        <item quantity="other">%1$d panuntunan ang nilaktawan</item>
+    </plurals>
+    <string name="tasks_filter_all">lahat</string>
+    <string name="tasks_filter_any_match">alinman</string>
+    <string name="tasks_filter_none">wala</string>
+    <string name="tasks_filter_contains">naglalaman ng</string>
+    <string name="tasks_filter_not_contains">hindi naglalaman ng</string>
+    <string name="tasks_filter_is_any">ay alinman sa</string>
+    <string name="tasks_filter_is_none">ay wala sa</string>
+    <string name="tasks_filter_has_all">may lahat ng</string>
+    <string name="tasks_filter_empty">walang laman</string>
+    <string name="tasks_filter_not_empty">may laman</string>
+    <string name="tasks_filter_is">ay</string>
+    <string name="tasks_filter_is_not">ay hindi</string>
+    <string name="tasks_filter_reorder">Ayusin ulit ang mga naka-save na filter</string>
+    <string name="tasks_filter_tags">Maghanap…</string>
+    <string name="tasks_filter_repeat">Ulitin</string>
+    <string name="tasks_filter_and">at</string>
+    <string name="tasks_filter_or">o</string>
+    <string name="tasks_filter_not">hindi %1$s</string>
+</resources>

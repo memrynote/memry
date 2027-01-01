@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">Senarai</string>
+    <string name="tasks_board_board">Papan</string>
+    <string name="tasks_board_columns">Lajur</string>
+    <string name="tasks_board_title">Tajuk tugas…</string>
+    <string name="tasks_board_fewer">Tunjukkan lebih sedikit</string>
+    <plurals name="tasks_board_more">
+        <item quantity="other">%1$d lagi diselesaikan</item>
+    </plurals>
+    <string name="tasks_board_add">Tambah tugas ke %1$s</string>
+    <string name="tasks_board_empty">Tiada tugas</string>
+    <string name="tasks_board_done">Tiada tugas yang selesai</string>
+    <string name="tasks_board_scheduled">Tiada apa-apa dijadualkan</string>
+    <string name="tasks_board_drop">Lepaskan di sini</string>
+    <string name="tasks_board_move">Alihkan ke %1$s</string>
+    <string name="tasks_board_completed">Selesai %1$s</string>
+    <string name="tasks_board_by">Mengikut %1$s</string>
+</resources>

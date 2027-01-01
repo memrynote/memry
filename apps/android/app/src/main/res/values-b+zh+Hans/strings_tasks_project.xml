@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_project_projects_title">项目</string>
+    <string name="tasks_project_new_project">新建项目</string>
+    <string name="tasks_project_reorder_projects">重新排序</string>
+    <string name="tasks_project_edit_project">编辑项目</string>
+    <string name="tasks_project_inbox_locked">收件箱无法归档或删除</string>
+    <string name="tasks_project_create">创建</string>
+    <string name="tasks_project_remove_icon">移除图标</string>
+    <string name="tasks_project_emoji_field">表情符号</string>
+    <string name="tasks_project_project_name">项目名称</string>
+    <string name="tasks_project_color">颜色</string>
+    <string name="tasks_project_description_optional">描述（可选）</string>
+    <string name="tasks_project_statuses">状态</string>
+    <string name="tasks_project_statuses_hint">配置此项目的工作流程阶段。</string>
+    <string name="tasks_project_delete_project">删除项目</string>
+    <string name="tasks_project_unsaved_changes">未保存的更改</string>
+    <string name="tasks_project_discard">放弃</string>
+    <string name="tasks_project_status_name">状态名称</string>
+    <string name="tasks_project_status_type">状态类型</string>
+    <string name="tasks_project_add_status">添加状态</string>
+    <string name="tasks_project_delete_status">删除状态</string>
+    <string name="tasks_project_name_required">项目名称为必填</string>
+    <string name="tasks_project_min_statuses">项目至少需要 2 个状态</string>
+    <string name="tasks_project_status_name_required">所有状态都必须有名称</string>
+    <string name="tasks_project_status_names_unique">状态名称必须唯一</string>
+    <string name="tasks_project_needs_todo_status">项目至少需要一个“待办”状态</string>
+    <string name="tasks_project_needs_done_status">项目至少需要一个“已完成”状态</string>
+    <string name="tasks_project_move_tasks_to_inbox">将任务移到收件箱</string>
+    <string name="tasks_project_delete_all_tasks">永久删除所有任务</string>
+    <string name="tasks_project_project_has_no_tasks">此项目没有任务，将被永久删除。</string>
+    <string name="tasks_project_cannot_be_undone">此操作无法撤销。</string>
+    <string name="tasks_project_project_created">项目已创建</string>
+    <string name="tasks_project_project_updated">项目已更新</string>
+    <string name="tasks_project_project_archived">项目已归档</string>
+    <string name="tasks_project_project_unarchived">项目已恢复</string>
+    <string name="tasks_project_project_deleted">项目已删除</string>
+    <string name="tasks_project_project_actions">项目操作</string>
+    <string name="tasks_project_hub_tasks">任务</string>
+    <string name="tasks_project_overview_note">概览</string>
+    <string name="tasks_project_choose_overview_note">选择概览笔记</string>
+    <string name="tasks_project_clear_overview">清除概览</string>
+    <string name="tasks_project_add_note">添加笔记</string>
+    <string name="tasks_project_add_file">添加文件</string>
+    <string name="tasks_project_pin">固定到概览</string>
+    <string name="tasks_project_unpin">取消固定</string>
+    <string name="tasks_project_unlink">从项目中移除</string>
+    <string name="tasks_project_calendar_event">日历日程</string>
+    <string name="tasks_project_item_missing">不在此设备上</string>
+    <string name="tasks_project_search_notes">搜索笔记</string>
+    <string name="tasks_project_no_results">没有匹配项</string>
+    <plurals name="tasks_project_count">
+        <item quantity="other">此项目有 %1$d 个任务。</item>
+    </plurals>
+    <string name="tasks_project_linked">已链接</string>
+</resources>

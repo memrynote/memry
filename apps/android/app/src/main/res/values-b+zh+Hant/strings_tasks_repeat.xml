@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">停止重複</string>
+    <string name="tasks_repeat_keep">保留此任務，停止之後的重複</string>
+    <string name="tasks_repeat_delete">刪除這一次及之後的每一次</string>
+    <string name="tasks_repeat_edit">編輯重複任務</string>
+    <string name="tasks_repeat_message">你正在編輯重複任務。將變更套用至：</string>
+    <string name="tasks_repeat_one">僅這一次</string>
+    <string name="tasks_repeat_future">這一次及之後的每一次</string>
+    <string name="tasks_repeat_never">從不</string>
+    <string name="tasks_repeat_custom">自訂…</string>
+    <string name="tasks_repeat_from">重複基準</string>
+    <string name="tasks_repeat_completion">完成日期</string>
+    <string name="tasks_repeat_freq">頻率</string>
+    <string name="tasks_repeat_ends">結束</string>
+    <string name="tasks_repeat_on">指定日期</string>
+    <string name="tasks_repeat_after">重複</string>
+    <string name="tasks_repeat_preview">預覽</string>
+    <string name="tasks_repeat_weekdays">每個工作日（週一至週五）</string>
+    <string name="tasks_repeat_day">每天</string>
+    <string name="tasks_repeat_last">最後一個</string>
+    <string name="tasks_repeat_first">第一個</string>
+    <string name="tasks_repeat_second">第二個</string>
+    <string name="tasks_repeat_third">第三個</string>
+    <string name="tasks_repeat_fourth">第四個</string>
+    <string name="tasks_repeat_month">每月%1$s</string>
+    <string name="tasks_repeat_year">每年的 %1$s</string>
+    <string name="tasks_repeat_on_days">重複的日子</string>
+    <string name="tasks_repeat_repeat_on">重複於</string>
+</resources>

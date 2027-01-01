@@ -115,6 +115,10 @@ fun TasksStore.listSubtitleParts(locale: Locale = Locale.getDefault()): List<UiT
             }
         }
     }
+    if (currentView.showsBoard) {
+        val field = currentView.kanbanColumns.takeIf { it in boardModes } ?: "status"
+        parts.add(UiText.Resource(R.string.tasks_board_by, TaskListRules.sortFieldLabel(field)))
+    }
     if (activeFilter == null && currentView.filters.isActive) {
         parts.add(UiText.Resource(R.string.tasks_subtitle_filtered))
     }
@@ -218,31 +222,48 @@ suspend fun TasksStore.openProjectScopeLink(projectId: String) {
 }
 
 suspend fun TasksStore.openSavedFilterLink(filterId: String) {
+    if (data.value.savedFilters.none { it.id == filterId }) refresh()
     val filter = data.value.savedFilters.firstOrNull { it.id == filterId } ?: return
-    val config = SavedFilterConfig.decode(filter.configJson)
-    val expression =
-        filter.expressionJson?.let { raw ->
-            runCatching { TasksSpecJson.parseToJsonElement(raw) }.getOrNull()
-        }
     activeSavedFilterId = filter.id
-    update { state ->
-        state.copy(
-            tab = TasksTab.ALL,
-            projectId = null,
-            filters = config.filters.copy(expression = expression),
-            sort = config.sort ?: state.sort
-        )
+    update { it.copy(tab = TasksTab.ALL, projectId = null).applying(filter) }
+}
+
+suspend fun TasksStore.toggleSavedFilter(filter: SavedFilterItem) {
+    if (activeSavedFilterId == filter.id) {
+        clearListFilters()
+    } else {
+        activeSavedFilterId = filter.id
+        update { it.applying(filter) }
+        showPlainToast(UiText.Resource(R.string.tasks_filter_applied, filter.name))
     }
 }
 
+private fun TasksViewState.applying(filter: SavedFilterItem): TasksViewState {
+    val config = SavedFilterConfig.decode(filter.configJson)
+    val expression = filter.expressionJson?.let { raw ->
+        runCatching { TasksSpecJson.parseToJsonElement(raw) }.getOrNull()
+    }
+    return copy(filters = config.filters.copy(expression = expression), sort = config.sort ?: sort)
+}
+
+fun TasksStore.dueLabel(task: TaskItem, is24Hour: Boolean = false): TaskDueLabel? {
+    val due = task.dueDate ?: return null
+    return TaskDueLabel.make(
+        date = due,
+        time = task.dueTime,
+        today = today(),
+        isDone = task.isDone,
+        is24Hour = is24Hour
+    )
+}
+
 suspend fun TasksStore.selectProject(projectId: String?) {
-    activeSavedFilterId = null
     update { it.copy(projectId = projectId) }
 }
 
 suspend fun TasksStore.clearListFilters() {
-    activeSavedFilterId = null
-    update { it.copy(filters = TaskFilterSpec()) }
+    editFilters { TaskFilterSpec() }
+    showPlainToast(UiText.Resource(R.string.tasks_filter_cleared))
 }
 
 suspend fun TasksStore.setSortField(field: String) {

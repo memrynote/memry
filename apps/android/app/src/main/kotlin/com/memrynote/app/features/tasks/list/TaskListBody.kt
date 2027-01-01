@@ -61,6 +61,7 @@ private val LIST_BOTTOM_CLEARANCE = 88.dp
 fun TaskListBody(
     store: TasksStore,
     listState: LazyListState,
+    onOpenProjects: () -> Unit,
     onOpenScopeSheet: () -> Unit,
     onOpenTask: (String) -> Unit,
     onOpenBranch: (String) -> Unit,
@@ -103,6 +104,7 @@ fun TaskListBody(
                 item(key = "header.title") {
                     TaskListTitleHeader(
                         store = store,
+                        onOpenProjects = onOpenProjects,
                         onOpenScopeSheet = onOpenScopeSheet,
                         modifier =
                             Modifier.padding(

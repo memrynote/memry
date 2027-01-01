@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Sluta upprepa</string>
+    <string name="tasks_repeat_keep">Behåll den här uppgiften, stoppa framtida tillfällen</string>
+    <string name="tasks_repeat_delete">Radera den här och alla framtida tillfällen</string>
+    <string name="tasks_repeat_edit">Redigera återkommande uppgift</string>
+    <string name="tasks_repeat_message">Du redigerar en återkommande uppgift. Ändringarna gäller:</string>
+    <string name="tasks_repeat_one">Bara det här tillfället</string>
+    <string name="tasks_repeat_future">Det här och alla framtida tillfällen</string>
+    <string name="tasks_repeat_never">Aldrig</string>
+    <string name="tasks_repeat_custom">Anpassad…</string>
+    <string name="tasks_repeat_from">Upprepa från</string>
+    <string name="tasks_repeat_completion">Slutförandedatum</string>
+    <string name="tasks_repeat_freq">Frekvens</string>
+    <string name="tasks_repeat_ends">Slutar</string>
+    <string name="tasks_repeat_on">På datum</string>
+    <string name="tasks_repeat_after">Efter</string>
+    <string name="tasks_repeat_preview">Förhandsvisning</string>
+    <string name="tasks_repeat_weekdays">Varje vardag (mån–fre)</string>
+    <string name="tasks_repeat_day">Varje dag</string>
+    <string name="tasks_repeat_last">sista</string>
+    <string name="tasks_repeat_first">första</string>
+    <string name="tasks_repeat_second">andra</string>
+    <string name="tasks_repeat_third">tredje</string>
+    <string name="tasks_repeat_fourth">fjärde</string>
+    <string name="tasks_repeat_month">Varje månad den %1$s</string>
+    <string name="tasks_repeat_year">Varje år den %1$s</string>
+    <string name="tasks_repeat_on_days">På de här dagarna</string>
+    <string name="tasks_repeat_repeat_on">Upprepa på</string>
+</resources>

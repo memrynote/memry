@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">Popis</string>
+    <string name="tasks_board_board">Ploča</string>
+    <string name="tasks_board_columns">Stupci</string>
+    <string name="tasks_board_title">Naslov zadatka…</string>
+    <string name="tasks_board_fewer">Prikaži manje</string>
+    <plurals name="tasks_board_more">
+        <item quantity="one">Još %1$d dovršen</item>
+        <item quantity="few">Još %1$d dovršena</item>
+        <item quantity="other">Još %1$d dovršenih</item>
+    </plurals>
+    <string name="tasks_board_add">Dodaj zadatak u %1$s</string>
+    <string name="tasks_board_empty">Nema zadataka</string>
+    <string name="tasks_board_done">Nema dovršenih zadataka</string>
+    <string name="tasks_board_scheduled">Ništa nije planirano</string>
+    <string name="tasks_board_drop">Ispusti ovdje</string>
+    <string name="tasks_board_move">Premjesti u %1$s</string>
+    <string name="tasks_board_completed">Dovršeno %1$s</string>
+    <string name="tasks_board_by">Grupiranje: %1$s</string>
+</resources>

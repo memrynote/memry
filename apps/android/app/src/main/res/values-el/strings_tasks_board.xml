@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">Λίστα</string>
+    <string name="tasks_board_board">Πίνακας Kanban</string>
+    <string name="tasks_board_columns">Στήλες</string>
+    <string name="tasks_board_title">Τίτλος εργασίας…</string>
+    <string name="tasks_board_fewer">Εμφάνιση λιγότερων</string>
+    <plurals name="tasks_board_more">
+        <item quantity="one">%1$d ακόμα ολοκληρωμένη</item>
+        <item quantity="other">%1$d ακόμα ολοκληρωμένες</item>
+    </plurals>
+    <string name="tasks_board_add">Προσθήκη εργασίας στο «%1$s»</string>
+    <string name="tasks_board_empty">Καμία εργασία</string>
+    <string name="tasks_board_done">Καμία ολοκληρωμένη εργασία</string>
+    <string name="tasks_board_scheduled">Τίποτα προγραμματισμένο</string>
+    <string name="tasks_board_drop">Απόθεση εδώ</string>
+    <string name="tasks_board_move">Μετακίνηση σε %1$s</string>
+    <string name="tasks_board_completed">Ολοκληρώθηκε %1$s</string>
+    <string name="tasks_board_by">Κατά %1$s</string>
+</resources>

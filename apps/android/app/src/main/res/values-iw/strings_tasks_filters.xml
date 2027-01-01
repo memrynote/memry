@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">מסנן</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="one">מסנן %1$d פעיל</item>
+        <item quantity="two">%1$d מסננים פעילים</item>
+        <item quantity="other">%1$d מסננים פעילים</item>
+    </plurals>
+    <string name="tasks_filter_save">שמירה כתצוגה</string>
+    <string name="tasks_filter_saved">מסננים שמורים</string>
+    <string name="tasks_filter_rename">שינוי שם המסנן</string>
+    <string name="tasks_filter_name">שם מסנן</string>
+    <string name="tasks_filter_rule">שם מסנן הוא בין 1 ל-100 תווים.</string>
+    <string name="tasks_filter_confirm">שמירה</string>
+    <string name="tasks_filter_star">סימון %1$s בכוכב</string>
+    <string name="tasks_filter_unstar">הסרת הכוכב מ-%1$s</string>
+    <string name="tasks_filter_cleared">המסננים נוקו</string>
+    <string name="tasks_filter_deleted">המסנן נמחק</string>
+    <string name="tasks_filter_created">המסנן נשמר</string>
+    <string name="tasks_filter_applied">המסנן \"%1$s\" הוחל</string>
+    <string name="tasks_filter_high">עדיפות גבוהה</string>
+    <string name="tasks_filter_week">עד סוף השבוע</string>
+    <string name="tasks_filter_repeating">חוזרת</string>
+    <string name="tasks_filter_any">אחד לפחות</string>
+    <string name="tasks_filter_month">החודש</string>
+    <string name="tasks_filter_custom">טווח מותאם</string>
+    <string name="tasks_filter_once">חד-פעמית</string>
+    <string name="tasks_filter_time">שעה</string>
+    <string name="tasks_filter_timed">עם שעה מוגדרת</string>
+    <string name="tasks_filter_untimed">ללא שעה מוגדרת</string>
+    <string name="tasks_filter_show">הצגה</string>
+    <string name="tasks_filter_active">פעיל</string>
+    <string name="tasks_filter_completed">הושלם</string>
+    <string name="tasks_filter_location">מיקום</string>
+    <string name="tasks_filter_locations">חיפוש תיקיות ופתקים</string>
+    <string name="tasks_filter_empty_location">עדיין אין תיקיות או פתקים עם משימות</string>
+    <string name="tasks_filter_advanced">מסנן מתקדם</string>
+    <string name="tasks_filter_match">התאמה ל</string>
+    <string name="tasks_filter_add_rule">הוספת כלל</string>
+    <string name="tasks_filter_add_group">הוספת קבוצה</string>
+    <string name="tasks_filter_clear_rules">ניקוי כללים</string>
+    <string name="tasks_filter_remove">הסרת כלל</string>
+    <string name="tasks_filter_unknown">כלל מגרסה חדשה יותר</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="one">משימה %1$d תואמת</item>
+        <item quantity="two">%1$d משימות תואמות</item>
+        <item quantity="other">%1$d משימות תואמות</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="one">כלל %1$d דולג</item>
+        <item quantity="two">%1$d כללים דולגו</item>
+        <item quantity="other">%1$d כללים דולגו</item>
+    </plurals>
+    <string name="tasks_filter_all">כל</string>
+    <string name="tasks_filter_any_match">אחד</string>
+    <string name="tasks_filter_none">אף אחד</string>
+    <string name="tasks_filter_contains">מכיל</string>
+    <string name="tasks_filter_not_contains">לא מכיל</string>
+    <string name="tasks_filter_is_any">הוא אחד מ</string>
+    <string name="tasks_filter_is_none">אינו אף אחד מ</string>
+    <string name="tasks_filter_has_all">יש את כל</string>
+    <string name="tasks_filter_empty">ריק</string>
+    <string name="tasks_filter_not_empty">לא ריק</string>
+    <string name="tasks_filter_is">הוא</string>
+    <string name="tasks_filter_is_not">אינו</string>
+    <string name="tasks_filter_reorder">שינוי סדר המסננים השמורים</string>
+    <string name="tasks_filter_tags">חיפוש…</string>
+    <string name="tasks_filter_repeat">חזרה</string>
+    <string name="tasks_filter_and">וגם</string>
+    <string name="tasks_filter_or">או</string>
+    <string name="tasks_filter_not">לא %1$s</string>
+</resources>

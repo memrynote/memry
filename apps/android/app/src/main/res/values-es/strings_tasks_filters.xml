@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Filtro</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="one">%1$d filtro activo</item>
+        <item quantity="many">%1$d filtros activos</item>
+        <item quantity="other">%1$d filtros activos</item>
+    </plurals>
+    <string name="tasks_filter_save">Guardar como vista</string>
+    <string name="tasks_filter_saved">Filtros guardados</string>
+    <string name="tasks_filter_rename">Renombrar filtro</string>
+    <string name="tasks_filter_name">Nombre del filtro</string>
+    <string name="tasks_filter_rule">El nombre de un filtro tiene de 1 a 100 caracteres.</string>
+    <string name="tasks_filter_confirm">Guardar</string>
+    <string name="tasks_filter_star">Destacar %1$s</string>
+    <string name="tasks_filter_unstar">Quitar la estrella a %1$s</string>
+    <string name="tasks_filter_cleared">Filtros quitados</string>
+    <string name="tasks_filter_deleted">Filtro eliminado</string>
+    <string name="tasks_filter_created">Filtro guardado</string>
+    <string name="tasks_filter_applied">Filtro «%1$s» aplicado</string>
+    <string name="tasks_filter_high">Prioridad alta</string>
+    <string name="tasks_filter_week">Vencen esta semana</string>
+    <string name="tasks_filter_repeating">Recurrentes</string>
+    <string name="tasks_filter_any">Cualquiera</string>
+    <string name="tasks_filter_month">Este mes</string>
+    <string name="tasks_filter_custom">Rango personalizado</string>
+    <string name="tasks_filter_once">Únicas</string>
+    <string name="tasks_filter_time">Hora</string>
+    <string name="tasks_filter_timed">Con hora</string>
+    <string name="tasks_filter_untimed">Sin hora</string>
+    <string name="tasks_filter_show">Mostrar</string>
+    <string name="tasks_filter_active">Activo</string>
+    <string name="tasks_filter_completed">Completado</string>
+    <string name="tasks_filter_location">Ubicación</string>
+    <string name="tasks_filter_locations">Buscar carpetas y notas</string>
+    <string name="tasks_filter_empty_location">Aún no hay carpetas ni notas con tareas</string>
+    <string name="tasks_filter_advanced">Filtro avanzado</string>
+    <string name="tasks_filter_match">Cumplir</string>
+    <string name="tasks_filter_add_rule">Añadir regla</string>
+    <string name="tasks_filter_add_group">Añadir grupo</string>
+    <string name="tasks_filter_clear_rules">Borrar reglas</string>
+    <string name="tasks_filter_remove">Quitar regla</string>
+    <string name="tasks_filter_unknown">Regla de una versión más reciente</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="one">%1$d tarea coincide</item>
+        <item quantity="many">%1$d tareas coinciden</item>
+        <item quantity="other">%1$d tareas coinciden</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="one">%1$d regla omitida</item>
+        <item quantity="many">%1$d reglas omitidas</item>
+        <item quantity="other">%1$d reglas omitidas</item>
+    </plurals>
+    <string name="tasks_filter_all">todas</string>
+    <string name="tasks_filter_any_match">cualquiera</string>
+    <string name="tasks_filter_none">ninguna</string>
+    <string name="tasks_filter_contains">contiene</string>
+    <string name="tasks_filter_not_contains">no contiene</string>
+    <string name="tasks_filter_is_any">es alguno de</string>
+    <string name="tasks_filter_is_none">no es ninguno de</string>
+    <string name="tasks_filter_has_all">tiene todos</string>
+    <string name="tasks_filter_empty">está vacío</string>
+    <string name="tasks_filter_not_empty">no está vacío</string>
+    <string name="tasks_filter_is">es</string>
+    <string name="tasks_filter_is_not">no es</string>
+    <string name="tasks_filter_reorder">Reordenar filtros guardados</string>
+    <string name="tasks_filter_tags">Buscar…</string>
+    <string name="tasks_filter_repeat">Repetir</string>
+    <string name="tasks_filter_and">y</string>
+    <string name="tasks_filter_or">o</string>
+    <string name="tasks_filter_not">no %1$s</string>
+</resources>

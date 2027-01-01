@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">タスクの設定</string>
+    <string name="tasks_settings_loading">設定を読み込み中…</string>
+    <string name="tasks_settings_project">デフォルトのプロジェクト</string>
+    <string name="tasks_settings_missing">プロジェクトが見つかりません</string>
+    <string name="tasks_settings_none">デフォルトなし（%1$sを使用）</string>
+    <string name="tasks_settings_archived">%1$s（アーカイブ済み）</string>
+    <string name="tasks_settings_sort">デフォルトの並べ替え順序</string>
+    <string name="tasks_settings_manual">手動（ドラッグ＆ドロップ）</string>
+    <string name="tasks_settings_created">作成日</string>
+    <string name="tasks_settings_view">デフォルトのビュー</string>
+    <string name="tasks_settings_nested">サブタスク内のサブタスク</string>
+    <string name="tasks_settings_nested_help">サブタスクを何階層でもネストできます。古いバージョンのデバイスは、アップデートするまで最初の階層のみ表示されます。</string>
+    <string name="tasks_settings_stale">インボックス滞留のしきい値</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="other">%1$d 日</item>
+    </plurals>
+    <string name="tasks_settings_footnote">他のデバイスはそれぞれ独自のタスク設定を保持するため、ここでの変更はそちらには反映されません。デフォルトの表示はこのデバイスにのみ適用されます。</string>
+</resources>

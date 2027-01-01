@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Ρυθμίσεις εργασιών</string>
+    <string name="tasks_settings_loading">Φόρτωση ρυθμίσεων…</string>
+    <string name="tasks_settings_project">Προεπιλεγμένο έργο</string>
+    <string name="tasks_settings_missing">Το έργο δεν βρέθηκε</string>
+    <string name="tasks_settings_none">Χωρίς προεπιλογή (χρήση %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (αρχειοθετημένο)</string>
+    <string name="tasks_settings_sort">Προεπιλεγμένη σειρά ταξινόμησης</string>
+    <string name="tasks_settings_manual">Χειροκίνητα (μεταφορά και απόθεση)</string>
+    <string name="tasks_settings_created">Ημερομηνία δημιουργίας</string>
+    <string name="tasks_settings_view">Προεπιλεγμένη προβολή</string>
+    <string name="tasks_settings_nested">Υποεργασίες μέσα σε υποεργασίες</string>
+    <string name="tasks_settings_nested_help">Φωλιάστε υποεργασίες σε οποιοδήποτε βάθος. Οι συσκευές με παλαιότερες εκδόσεις δείχνουν μόνο το πρώτο επίπεδο μέχρι να ενημερωθούν.</string>
+    <string name="tasks_settings_stale">Όριο αδρανών στοιχείων εισερχομένων</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d ημέρες</item>
+        <item quantity="other">%1$d ημέρες</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Οι άλλες συσκευές κρατούν τις δικές τους ρυθμίσεις εργασιών, οπότε οι αλλαγές εδώ δεν εμφανίζονται εκεί. Η Προεπιλεγμένη προβολή ισχύει μόνο για αυτή τη συσκευή.</string>
+</resources>

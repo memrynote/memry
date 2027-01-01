@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Ismétlés leállítása</string>
+    <string name="tasks_repeat_keep">Feladat megtartása, a későbbi előfordulások leállítása</string>
+    <string name="tasks_repeat_delete">Ez és az összes későbbi előfordulás törlése</string>
+    <string name="tasks_repeat_edit">Ismétlődő feladat szerkesztése</string>
+    <string name="tasks_repeat_message">Ismétlődő feladatot szerkeszt. Módosítások alkalmazása a következőkre:</string>
+    <string name="tasks_repeat_one">Csak ez az előfordulás</string>
+    <string name="tasks_repeat_future">Ez és az összes későbbi előfordulás</string>
+    <string name="tasks_repeat_never">Soha</string>
+    <string name="tasks_repeat_custom">Egyéni…</string>
+    <string name="tasks_repeat_from">Ismétlés alapja</string>
+    <string name="tasks_repeat_completion">Befejezés dátuma</string>
+    <string name="tasks_repeat_freq">Gyakoriság</string>
+    <string name="tasks_repeat_ends">Véget ér</string>
+    <string name="tasks_repeat_on">Ekkor</string>
+    <string name="tasks_repeat_after">Ennyi után:</string>
+    <string name="tasks_repeat_preview">Előnézet</string>
+    <string name="tasks_repeat_weekdays">Minden hétköznap (H–P)</string>
+    <string name="tasks_repeat_day">Minden nap</string>
+    <string name="tasks_repeat_last">utolsó</string>
+    <string name="tasks_repeat_first">első</string>
+    <string name="tasks_repeat_second">második</string>
+    <string name="tasks_repeat_third">harmadik</string>
+    <string name="tasks_repeat_fourth">negyedik</string>
+    <string name="tasks_repeat_month">Minden hónap %1$s napján</string>
+    <string name="tasks_repeat_year">Minden évben ekkor: %1$s</string>
+    <string name="tasks_repeat_on_days">Ezeken a napokon</string>
+    <string name="tasks_repeat_repeat_on">Ismétlés napja</string>
+</resources>

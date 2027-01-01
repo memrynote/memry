@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">قائمة</string>
+    <string name="tasks_board_board">لوحة</string>
+    <string name="tasks_board_columns">الأعمدة</string>
+    <string name="tasks_board_title">عنوان المهمة…</string>
+    <string name="tasks_board_fewer">عرض أقل</string>
+    <plurals name="tasks_board_more">
+        <item quantity="zero">مكتملة أخرى: %1$d</item>
+        <item quantity="one">مكتملة أخرى: %1$d</item>
+        <item quantity="two">مكتملة أخرى: %1$d</item>
+        <item quantity="few">مكتملة أخرى: %1$d</item>
+        <item quantity="many">مكتملة أخرى: %1$d</item>
+        <item quantity="other">مكتملة أخرى: %1$d</item>
+    </plurals>
+    <string name="tasks_board_add">إضافة مهمة إلى %1$s</string>
+    <string name="tasks_board_empty">لا توجد مهام</string>
+    <string name="tasks_board_done">لا توجد مهام مكتملة</string>
+    <string name="tasks_board_scheduled">لا شيء مجدول</string>
+    <string name="tasks_board_drop">أفلِت هنا</string>
+    <string name="tasks_board_move">نقل إلى %1$s</string>
+    <string name="tasks_board_completed">اكتملت %1$s</string>
+    <string name="tasks_board_by">التجميع: %1$s</string>
+</resources>

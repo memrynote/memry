@@ -15,6 +15,10 @@ import java.io.IOException
 import kotlinx.coroutines.flow.first
 
 sealed interface TasksPrompt {
+    data class StopRepeating(val taskId: String) : TasksPrompt
+
+    data class EditRepeating(val taskId: String, val edits: List<RepeatingEdit>) : TasksPrompt
+
     data class CompleteParent(val taskId: String) : TasksPrompt
 
     data class AllSubtasksDone(val parentId: String) : TasksPrompt
@@ -32,6 +36,7 @@ data class TasksData(
     val projects: List<ProjectItem> = emptyList(),
     val projectsById: Map<String, ProjectItem> = emptyMap(),
     val savedFilters: List<SavedFilterItem> = emptyList(),
+    val activeSavedFilterId: String? = null,
     val settings: TaskSettingsItem? = null,
     val result: TaskViewResult? = null,
     val tree: Map<String, TaskTreeEntry> = emptyMap(),

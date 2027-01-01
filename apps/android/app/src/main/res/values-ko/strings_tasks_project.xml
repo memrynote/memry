@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_project_projects_title">프로젝트</string>
+    <string name="tasks_project_new_project">새 프로젝트</string>
+    <string name="tasks_project_reorder_projects">재정렬</string>
+    <string name="tasks_project_edit_project">프로젝트 편집</string>
+    <string name="tasks_project_inbox_locked">수신함은 보관하거나 삭제할 수 없습니다</string>
+    <string name="tasks_project_create">만들기</string>
+    <string name="tasks_project_remove_icon">아이콘 제거</string>
+    <string name="tasks_project_emoji_field">이모티콘</string>
+    <string name="tasks_project_project_name">프로젝트 이름</string>
+    <string name="tasks_project_color">색상</string>
+    <string name="tasks_project_description_optional">설명(선택 사항)</string>
+    <string name="tasks_project_statuses">상태</string>
+    <string name="tasks_project_statuses_hint">이 프로젝트의 워크플로 단계를 구성합니다.</string>
+    <string name="tasks_project_delete_project">프로젝트 삭제</string>
+    <string name="tasks_project_unsaved_changes">저장되지 않은 변경 사항</string>
+    <string name="tasks_project_discard">버리기</string>
+    <string name="tasks_project_status_name">상태 이름</string>
+    <string name="tasks_project_status_type">상태 유형</string>
+    <string name="tasks_project_add_status">상태 추가</string>
+    <string name="tasks_project_delete_status">상태 삭제</string>
+    <string name="tasks_project_name_required">프로젝트 이름을 입력하세요</string>
+    <string name="tasks_project_min_statuses">프로젝트에는 상태가 2개 이상 필요합니다</string>
+    <string name="tasks_project_status_name_required">모든 상태에는 이름이 있어야 합니다</string>
+    <string name="tasks_project_status_names_unique">상태 이름은 서로 달라야 합니다</string>
+    <string name="tasks_project_needs_todo_status">프로젝트에는 “할 일” 상태가 하나 이상 필요합니다</string>
+    <string name="tasks_project_needs_done_status">프로젝트에는 “완료” 상태가 하나 이상 필요합니다</string>
+    <string name="tasks_project_move_tasks_to_inbox">작업을 수신함으로 이동</string>
+    <string name="tasks_project_delete_all_tasks">모든 작업 영구 삭제</string>
+    <string name="tasks_project_project_has_no_tasks">이 프로젝트에는 작업이 없으며 영구적으로 삭제됩니다.</string>
+    <string name="tasks_project_cannot_be_undone">되돌릴 수 없습니다.</string>
+    <string name="tasks_project_project_created">프로젝트를 만들었습니다.</string>
+    <string name="tasks_project_project_updated">프로젝트를 업데이트했습니다.</string>
+    <string name="tasks_project_project_archived">프로젝트를 보관했습니다.</string>
+    <string name="tasks_project_project_unarchived">프로젝트 복원됨</string>
+    <string name="tasks_project_project_deleted">프로젝트를 삭제했습니다.</string>
+    <string name="tasks_project_project_actions">프로젝트 메뉴</string>
+    <string name="tasks_project_hub_tasks">작업</string>
+    <string name="tasks_project_overview_note">개요</string>
+    <string name="tasks_project_choose_overview_note">개요 노트 선택</string>
+    <string name="tasks_project_clear_overview">개요 지우기</string>
+    <string name="tasks_project_add_note">노트 추가</string>
+    <string name="tasks_project_add_file">파일 추가</string>
+    <string name="tasks_project_pin">개요에 고정</string>
+    <string name="tasks_project_unpin">고정 해제</string>
+    <string name="tasks_project_unlink">프로젝트에서 제거</string>
+    <string name="tasks_project_calendar_event">캘린더 이벤트</string>
+    <string name="tasks_project_item_missing">이 기기에 없음</string>
+    <string name="tasks_project_search_notes">노트 검색</string>
+    <string name="tasks_project_no_results">일치하는 항목 없음</string>
+    <plurals name="tasks_project_count">
+        <item quantity="other">이 프로젝트에 작업이 %1$d개 있습니다.</item>
+    </plurals>
+    <string name="tasks_project_linked">연결됨</string>
+</resources>

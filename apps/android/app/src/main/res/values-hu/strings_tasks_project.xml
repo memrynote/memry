@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_project_projects_title">Projektek</string>
+    <string name="tasks_project_new_project">Új projekt</string>
+    <string name="tasks_project_reorder_projects">Átrendezés</string>
+    <string name="tasks_project_edit_project">Projekt szerkesztése</string>
+    <string name="tasks_project_inbox_locked">A Beérkezők nem archiválható és nem törölhető</string>
+    <string name="tasks_project_create">Létrehozás</string>
+    <string name="tasks_project_remove_icon">Ikon eltávolítása</string>
+    <string name="tasks_project_emoji_field">Emoji</string>
+    <string name="tasks_project_project_name">Projekt neve</string>
+    <string name="tasks_project_color">Szín</string>
+    <string name="tasks_project_description_optional">Leírás (nem kötelező)</string>
+    <string name="tasks_project_statuses">Állapotok</string>
+    <string name="tasks_project_statuses_hint">Konfigurálja a munkafolyamat szakaszait ehhez a projekthez.</string>
+    <string name="tasks_project_delete_project">Projekt törlése</string>
+    <string name="tasks_project_unsaved_changes">Nem mentett módosítások</string>
+    <string name="tasks_project_discard">Elvetés</string>
+    <string name="tasks_project_status_name">Állapot neve</string>
+    <string name="tasks_project_status_type">Állapottípus</string>
+    <string name="tasks_project_add_status">Állapot hozzáadása</string>
+    <string name="tasks_project_delete_status">Állapot törlése</string>
+    <string name="tasks_project_name_required">A projekt neve kötelező</string>
+    <string name="tasks_project_min_statuses">A projektekhez legalább 2 állapot szükséges</string>
+    <string name="tasks_project_status_name_required">Minden állapotnak nevet kell adni</string>
+    <string name="tasks_project_status_names_unique">Az állapotneveknek egyedieknek kell lenniük</string>
+    <string name="tasks_project_needs_todo_status">A projektekhez legalább egy „Teendő” állapot szükséges</string>
+    <string name="tasks_project_needs_done_status">A projektekhez legalább egy „Kész” állapot szükséges</string>
+    <string name="tasks_project_move_tasks_to_inbox">Feladatok áthelyezése a Beérkezőkbe</string>
+    <string name="tasks_project_delete_all_tasks">Minden feladat végleges törlése</string>
+    <string name="tasks_project_project_has_no_tasks">Ennek a projektnek nincsenek feladatai, ezért véglegesen töröljük.</string>
+    <string name="tasks_project_cannot_be_undone">Ez a művelet nem vonható vissza.</string>
+    <string name="tasks_project_project_created">Projekt létrehozva</string>
+    <string name="tasks_project_project_updated">Projekt frissítve</string>
+    <string name="tasks_project_project_archived">Projekt archiválva</string>
+    <string name="tasks_project_project_unarchived">Projekt visszaállítva</string>
+    <string name="tasks_project_project_deleted">Projekt törölve</string>
+    <string name="tasks_project_project_actions">Projektműveletek</string>
+    <string name="tasks_project_hub_tasks">Feladatok</string>
+    <string name="tasks_project_overview_note">Áttekintés</string>
+    <string name="tasks_project_choose_overview_note">Áttekintő jegyzet kiválasztása</string>
+    <string name="tasks_project_clear_overview">Áttekintés törlése</string>
+    <string name="tasks_project_add_note">Jegyzet hozzáadása</string>
+    <string name="tasks_project_add_file">Fájl hozzáadása</string>
+    <string name="tasks_project_pin">Rögzítés az áttekintőn</string>
+    <string name="tasks_project_unpin">Kitűzés megszüntetése</string>
+    <string name="tasks_project_unlink">Eltávolítás a projektből</string>
+    <string name="tasks_project_calendar_event">Naptáresemény</string>
+    <string name="tasks_project_item_missing">Nincs ezen az eszközön</string>
+    <string name="tasks_project_search_notes">Jegyzetek keresése</string>
+    <string name="tasks_project_no_results">Nincs találat</string>
+    <plurals name="tasks_project_count">
+        <item quantity="one">Ebben a projektben %1$d feladat van.</item>
+        <item quantity="other">Ebben a projektben %1$d feladat van.</item>
+    </plurals>
+    <string name="tasks_project_linked">Összekapcsolva</string>
+</resources>

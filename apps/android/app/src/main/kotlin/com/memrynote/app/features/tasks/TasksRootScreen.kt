@@ -75,10 +75,10 @@ fun TasksRootScreen(
 
     LaunchedEffect(requestedFilter) {
         if (requestedFilter != null) {
-            val filterId = navigator.takeTasksFilterRequest()
-            if (filterId != null) {
-                store.loadIfNeeded()
+            store.loadIfNeeded()
+            requestedFilter?.let { filterId ->
                 store.openSavedFilterLink(filterId)
+                if (navigator.requestedTasksFilterId.value == filterId) navigator.takeTasksFilterRequest()
             }
         }
     }
@@ -96,6 +96,8 @@ fun TasksRootScreen(
         onExternalComposerConsumed = { pendingComposer = null },
         onOpenTask = onOpenTask,
         onOpenBranch = onOpenBranch,
+        onOpenProjects = { navigator.push(ProjectsRoute) },
+        onOpenSettings = { navigator.push(TaskSettingsRoute) },
         onOpenPathTask = onOpenPathTask
     )
 }

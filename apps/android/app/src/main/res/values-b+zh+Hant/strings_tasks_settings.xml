@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">任務設定</string>
+    <string name="tasks_settings_loading">正在載入設定…</string>
+    <string name="tasks_settings_project">預設專案</string>
+    <string name="tasks_settings_missing">找不到專案</string>
+    <string name="tasks_settings_none">無預設（使用 %1$s）</string>
+    <string name="tasks_settings_archived">%1$s（已封存）</string>
+    <string name="tasks_settings_sort">預設排序方式</string>
+    <string name="tasks_settings_manual">手動（拖放）</string>
+    <string name="tasks_settings_created">建立日期</string>
+    <string name="tasks_settings_view">預設檢視</string>
+    <string name="tasks_settings_nested">子任務中的子任務</string>
+    <string name="tasks_settings_nested_help">子任務可巢狀至任意層級。使用舊版的裝置在更新前只會顯示第一層。</string>
+    <string name="tasks_settings_stale">收件匣久未處理門檻</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
+    <string name="tasks_settings_footnote">其他裝置會保留自己的任務設定，因此在此所做的變更不會出現在那裡。預設檢視僅適用於這部裝置。</string>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">הפסקת החזרה</string>
+    <string name="tasks_repeat_keep">שמירת המשימה הזו והפסקת המופעים הבאים</string>
+    <string name="tasks_repeat_delete">מחיקת המופע הזה וכל המופעים הבאים</string>
+    <string name="tasks_repeat_edit">עריכת משימה חוזרת</string>
+    <string name="tasks_repeat_message">זו משימה חוזרת. החלת השינויים על:</string>
+    <string name="tasks_repeat_one">רק המופע הזה</string>
+    <string name="tasks_repeat_future">המופע הזה וכל המופעים הבאים</string>
+    <string name="tasks_repeat_never">אף פעם</string>
+    <string name="tasks_repeat_custom">מותאם אישית…</string>
+    <string name="tasks_repeat_from">חזרה לפי</string>
+    <string name="tasks_repeat_completion">תאריך השלמה</string>
+    <string name="tasks_repeat_freq">תדירות</string>
+    <string name="tasks_repeat_ends">סיום</string>
+    <string name="tasks_repeat_on">בתאריך</string>
+    <string name="tasks_repeat_after">אחרי</string>
+    <string name="tasks_repeat_preview">תצוגה מקדימה</string>
+    <string name="tasks_repeat_weekdays">כל יום חול (שני-שישי)</string>
+    <string name="tasks_repeat_day">כל יום</string>
+    <string name="tasks_repeat_last">האחרון</string>
+    <string name="tasks_repeat_first">הראשון</string>
+    <string name="tasks_repeat_second">השני</string>
+    <string name="tasks_repeat_third">השלישי</string>
+    <string name="tasks_repeat_fourth">הרביעי</string>
+    <string name="tasks_repeat_month">כל חודש ב-%1$s</string>
+    <string name="tasks_repeat_year">כל שנה ב-%1$s</string>
+    <string name="tasks_repeat_on_days">בימים אלו</string>
+    <string name="tasks_repeat_repeat_on">חזרה בימים</string>
+</resources>

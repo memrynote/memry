@@ -17,6 +17,9 @@ import com.memrynote.app.design.Tokens
 import com.memrynote.app.features.settings.WeekStart
 import com.memrynote.app.features.tasks.detail.TaskDetailScreen
 import com.memrynote.app.features.tasks.list.TaskBranchScreen
+import com.memrynote.app.features.tasks.projects.ProjectHubScreen
+import com.memrynote.app.features.tasks.projects.ProjectsScreen
+import com.memrynote.app.features.tasks.settings.TaskSettingsScreen
 import com.memrynote.app.features.tasks.store.TasksStore
 import com.memrynote.app.features.tasks.store.TasksSync
 import com.memrynote.app.features.tasks.store.openProjectScopeLink
@@ -26,6 +29,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+
+@Serializable
+data object ProjectsRoute : ShellRoute
+
+@Serializable
+data class ProjectRoute(val id: String) : ShellRoute
+
+@Serializable
+data object TaskSettingsRoute : ShellRoute
 
 @Serializable
 data class TaskDetailRoute(val id: String) : ShellRoute
@@ -57,6 +69,7 @@ internal class VaultGraphTasksSync(private val graph: VaultGraph) : TasksSync {
 fun registerTasksFeature(graph: VaultGraph) {
     registerTasksRoot(graph)
     registerTasksEntries(graph)
+    registerProjectsEntries(graph)
     registerTasksNewTask(graph)
 }
 
@@ -77,8 +90,45 @@ private fun registerTasksRoot(graph: VaultGraph) {
     }
 }
 
+private fun registerProjectsEntries(graph: VaultGraph) {
+    graph.shell.entries { navigator ->
+        entry<ProjectsRoute> {
+            val store = graph.tasksStore
+            if (store == null) {
+                TasksUnavailableNotice(graph.tasksInitFailure)
+            } else {
+                ProjectsScreen(store, { navigator.back() }, { id -> navigator.push(ProjectRoute(id)) })
+            }
+        }
+        entry<ProjectRoute> { route ->
+            val store = graph.tasksStore
+            if (store == null) {
+                TasksUnavailableNotice(graph.tasksInitFailure)
+            } else {
+                ProjectHubScreen(
+                    store = store,
+                    id = route.id,
+                    events = graph.projectEventLinks,
+                    back = { navigator.back() },
+                    openNote = { navigator.openNote(it) },
+                    openTask = { navigator.push(TaskDetailRoute(it)) },
+                    openBranch = { navigator.push(TaskBranchRoute(it)) }
+                )
+            }
+        }
+    }
+}
+
 private fun registerTasksEntries(graph: VaultGraph) {
     graph.shell.entries { navigator ->
+        entry<TaskSettingsRoute> {
+            val store = graph.tasksStore
+            if (store == null) {
+                TasksUnavailableNotice(graph.tasksInitFailure)
+            } else {
+                TaskSettingsScreen(store) { navigator.back() }
+            }
+        }
         entry<TaskDetailRoute> { route ->
             val store = graph.tasksStore
             if (store == null) {

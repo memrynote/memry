@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_project_projects_title">Projektit</string>
+    <string name="tasks_project_new_project">Uusi projekti</string>
+    <string name="tasks_project_reorder_projects">Järjestä uudelleen</string>
+    <string name="tasks_project_edit_project">Muokkaa projektia</string>
+    <string name="tasks_project_inbox_locked">Saapuneita ei voi arkistoida eikä poistaa</string>
+    <string name="tasks_project_create">Luo</string>
+    <string name="tasks_project_remove_icon">Poista kuvake</string>
+    <string name="tasks_project_emoji_field">Emoji</string>
+    <string name="tasks_project_project_name">Projektin nimi</string>
+    <string name="tasks_project_color">Väri</string>
+    <string name="tasks_project_description_optional">Kuvaus (valinnainen)</string>
+    <string name="tasks_project_statuses">Tilat</string>
+    <string name="tasks_project_statuses_hint">Määritä tämän projektin työnkulun vaiheet.</string>
+    <string name="tasks_project_delete_project">Poista projekti</string>
+    <string name="tasks_project_unsaved_changes">Tallentamattomat muutokset</string>
+    <string name="tasks_project_discard">Hylkää</string>
+    <string name="tasks_project_status_name">Tilan nimi</string>
+    <string name="tasks_project_status_type">Tilan tyyppi</string>
+    <string name="tasks_project_add_status">Lisää tila</string>
+    <string name="tasks_project_delete_status">Poista tila</string>
+    <string name="tasks_project_name_required">Projektin nimi vaaditaan</string>
+    <string name="tasks_project_min_statuses">Projekteissa on oltava vähintään 2 tilaa</string>
+    <string name="tasks_project_status_name_required">Kaikilla tiloilla on oltava nimi</string>
+    <string name="tasks_project_status_names_unique">Tilojen nimien on oltava yksilöllisiä</string>
+    <string name="tasks_project_needs_todo_status">Projekteissa on oltava vähintään yksi ”Tekemättä”-tila</string>
+    <string name="tasks_project_needs_done_status">Projekteissa on oltava vähintään yksi ”Valmis”-tila</string>
+    <string name="tasks_project_move_tasks_to_inbox">Siirrä tehtävät Saapuneisiin</string>
+    <string name="tasks_project_delete_all_tasks">Poista kaikki tehtävät pysyvästi</string>
+    <string name="tasks_project_project_has_no_tasks">Tällä projektilla ei ole tehtäviä, ja se poistetaan pysyvästi.</string>
+    <string name="tasks_project_cannot_be_undone">Tätä ei voi kumota.</string>
+    <string name="tasks_project_project_created">Projekti luotu</string>
+    <string name="tasks_project_project_updated">Projekti päivitetty</string>
+    <string name="tasks_project_project_archived">Projekti arkistoitu</string>
+    <string name="tasks_project_project_unarchived">Projekti palautettu</string>
+    <string name="tasks_project_project_deleted">Projekti poistettu</string>
+    <string name="tasks_project_project_actions">Projektin toiminnot</string>
+    <string name="tasks_project_hub_tasks">Tehtävät</string>
+    <string name="tasks_project_overview_note">Yleiskatsaus</string>
+    <string name="tasks_project_choose_overview_note">Valitse yleiskatsausmuistiinpano</string>
+    <string name="tasks_project_clear_overview">Tyhjennä yleiskatsaus</string>
+    <string name="tasks_project_add_note">Lisää muistiinpano</string>
+    <string name="tasks_project_add_file">Lisää tiedosto</string>
+    <string name="tasks_project_pin">Kiinnitä yleiskatsaukseen</string>
+    <string name="tasks_project_unpin">Irrota</string>
+    <string name="tasks_project_unlink">Poista projektista</string>
+    <string name="tasks_project_calendar_event">Kalenteritapahtuma</string>
+    <string name="tasks_project_item_missing">Ei tällä laitteella</string>
+    <string name="tasks_project_search_notes">Hae muistiinpanoja</string>
+    <string name="tasks_project_no_results">Ei osumia</string>
+    <plurals name="tasks_project_count">
+        <item quantity="one">Tässä projektissa on %1$d tehtävä.</item>
+        <item quantity="other">Tässä projektissa on %1$d tehtävää.</item>
+    </plurals>
+    <string name="tasks_project_linked">Linkitetty</string>
+</resources>

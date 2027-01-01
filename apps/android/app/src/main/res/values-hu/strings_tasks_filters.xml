@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Szűrő</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="one">%1$d aktív szűrő</item>
+        <item quantity="other">%1$d aktív szűrő</item>
+    </plurals>
+    <string name="tasks_filter_save">Mentés nézetként</string>
+    <string name="tasks_filter_saved">Mentett szűrők</string>
+    <string name="tasks_filter_rename">Szűrő átnevezése</string>
+    <string name="tasks_filter_name">Szűrő neve</string>
+    <string name="tasks_filter_rule">A szűrő neve 1–100 karakter lehet.</string>
+    <string name="tasks_filter_confirm">Mentés</string>
+    <string name="tasks_filter_star">%1$s csillagozása</string>
+    <string name="tasks_filter_unstar">Csillag eltávolítása: %1$s</string>
+    <string name="tasks_filter_cleared">Szűrők törölve</string>
+    <string name="tasks_filter_deleted">Szűrő törölve</string>
+    <string name="tasks_filter_created">Szűrő mentve</string>
+    <string name="tasks_filter_applied">Alkalmazva: „%1$s”</string>
+    <string name="tasks_filter_high">Magas prioritás</string>
+    <string name="tasks_filter_week">Ezen a héten esedékes</string>
+    <string name="tasks_filter_repeating">Ismétlődő</string>
+    <string name="tasks_filter_any">Bármelyik</string>
+    <string name="tasks_filter_month">Ebben a hónapban</string>
+    <string name="tasks_filter_custom">Egyéni időszak</string>
+    <string name="tasks_filter_once">Egyszeri</string>
+    <string name="tasks_filter_time">Idő</string>
+    <string name="tasks_filter_timed">Van időpont</string>
+    <string name="tasks_filter_untimed">Nincs időpont</string>
+    <string name="tasks_filter_show">Megjelenítés</string>
+    <string name="tasks_filter_active">Aktív</string>
+    <string name="tasks_filter_completed">Befejezve</string>
+    <string name="tasks_filter_location">Hely</string>
+    <string name="tasks_filter_locations">Mappák és jegyzetek keresése</string>
+    <string name="tasks_filter_empty_location">Még egy mappa vagy jegyzet sem tartalmaz feladatot</string>
+    <string name="tasks_filter_advanced">Speciális szűrő</string>
+    <string name="tasks_filter_match">Egyezés</string>
+    <string name="tasks_filter_add_rule">Szabály hozzáadása</string>
+    <string name="tasks_filter_add_group">Csoport hozzáadása</string>
+    <string name="tasks_filter_clear_rules">Szabályok törlése</string>
+    <string name="tasks_filter_remove">Szabály eltávolítása</string>
+    <string name="tasks_filter_unknown">Újabb verzióból származó szabály</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="one">%1$d feladat egyezik</item>
+        <item quantity="other">%1$d feladat egyezik</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="one">%1$d szabály kihagyva</item>
+        <item quantity="other">%1$d szabály kihagyva</item>
+    </plurals>
+    <string name="tasks_filter_all">mind</string>
+    <string name="tasks_filter_any_match">bármelyik</string>
+    <string name="tasks_filter_none">egyik sem</string>
+    <string name="tasks_filter_contains">tartalmazza</string>
+    <string name="tasks_filter_not_contains">nem tartalmazza</string>
+    <string name="tasks_filter_is_any">ezek egyike</string>
+    <string name="tasks_filter_is_none">ezek egyike sem</string>
+    <string name="tasks_filter_has_all">mindegyiket tartalmazza</string>
+    <string name="tasks_filter_empty">üres</string>
+    <string name="tasks_filter_not_empty">nem üres</string>
+    <string name="tasks_filter_is">egyezik</string>
+    <string name="tasks_filter_is_not">nem egyenlő</string>
+    <string name="tasks_filter_reorder">Mentett szűrők átrendezése</string>
+    <string name="tasks_filter_tags">Keresés…</string>
+    <string name="tasks_filter_repeat">Ismétlés</string>
+    <string name="tasks_filter_and">és</string>
+    <string name="tasks_filter_or">vagy</string>
+    <string name="tasks_filter_not">nem %1$s</string>
+</resources>

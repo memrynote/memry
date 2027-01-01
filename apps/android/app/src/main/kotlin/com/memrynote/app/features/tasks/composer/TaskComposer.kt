@@ -276,6 +276,10 @@ fun TaskComposerSheet(
                 TaskComposerChips(
                     store = store,
                     values = values,
+                    onSetRule = { rule ->
+                        val next = rule?.let { TaskComposerDraft.Rule.Set(it, values.repeatFrom) }
+                        draft = draft.copy(rule = next ?: TaskComposerDraft.Rule.Cleared)
+                    },
                     onSetDueDate = { picked ->
                         draft =
                             draft.copy(

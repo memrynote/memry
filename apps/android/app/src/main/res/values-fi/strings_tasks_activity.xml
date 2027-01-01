@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Toiminta</string>
+    <string name="tasks_activity_empty">Ei vielä merkintöjä. Tämän tehtävän muutokset näkyvät tässä.</string>
+    <string name="tasks_activity_loading">Ladataan toimintahistoriaa…</string>
+    <string name="tasks_activity_error">Toimintahistorian lataaminen epäonnistui.</string>
+    <string name="tasks_activity_more">Lataa lisää</string>
+    <string name="tasks_activity_filter">Suodata muutostyypin mukaan</string>
+    <string name="tasks_activity_all">Kaikki muutokset</string>
+    <string name="tasks_activity_you">Sinä</string>
+    <string name="tasks_activity_another">Toinen laite</string>
+    <string name="tasks_activity_superseded">Korvattu toisen laitteen muutoksella</string>
+    <string name="tasks_activity_same">muotoiltu uudelleen</string>
+    <string name="tasks_activity_blank">tyhjä</string>
+    <string name="tasks_activity_changed">muutettu</string>
+    <string name="tasks_activity_undated">Ei päivämäärää</string>
+    <string name="tasks_activity_created">Luotu</string>
+    <string name="tasks_activity_updated">Päivitetty</string>
+    <string name="tasks_activity_reopened">Avattu uudelleen</string>
+    <string name="tasks_activity_moved">Siirretty</string>
+    <string name="tasks_activity_deleted">Poistettu</string>
+    <string name="tasks_activity_replaced">Korvattu</string>
+    <string name="tasks_activity_time">Erääntymisaika</string>
+    <string name="tasks_activity_related">Liittyvät kohteet</string>
+    <string name="tasks_activity_completion">Valmistuminen</string>
+    <string name="tasks_activity_source">Lähdemuistiinpano</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">Yli %1$d päivää vanha toimintahistoria poistetaan.</item>
+        <item quantity="other">Yli %1$d päivää vanha toimintahistoria poistetaan.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d merkkiä</item>
+        <item quantity="other">%1$d merkkiä</item>
+    </plurals>
+</resources>

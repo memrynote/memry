@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">Zoznam</string>
+    <string name="tasks_board_board">Tabuľa</string>
+    <string name="tasks_board_columns">Stĺpce</string>
+    <string name="tasks_board_title">Názov úlohy…</string>
+    <string name="tasks_board_fewer">Zobraziť menej</string>
+    <plurals name="tasks_board_more">
+        <item quantity="one">Ďalšia dokončená: %1$d</item>
+        <item quantity="few">Ďalšie dokončené: %1$d</item>
+        <item quantity="many">Ďalšie dokončené: %1$d</item>
+        <item quantity="other">Ďalšie dokončené: %1$d</item>
+    </plurals>
+    <string name="tasks_board_add">Pridať úlohu do %1$s</string>
+    <string name="tasks_board_empty">Žiadne úlohy</string>
+    <string name="tasks_board_done">Žiadne dokončené úlohy</string>
+    <string name="tasks_board_scheduled">Nič naplánované</string>
+    <string name="tasks_board_drop">Pustite sem</string>
+    <string name="tasks_board_move">Presunúť do %1$s</string>
+    <string name="tasks_board_completed">Dokončené %1$s</string>
+    <string name="tasks_board_by">Zoskupenie: %1$s</string>
+</resources>

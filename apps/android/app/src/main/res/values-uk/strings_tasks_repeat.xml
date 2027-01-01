@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Припинити повторення</string>
+    <string name="tasks_repeat_keep">Залишити це завдання, припинити майбутні повторення</string>
+    <string name="tasks_repeat_delete">Видалити це та всі майбутні повторення</string>
+    <string name="tasks_repeat_edit">Редагувати повторюване завдання</string>
+    <string name="tasks_repeat_message">Ви редагуєте повторюване завдання. Застосувати зміни до:</string>
+    <string name="tasks_repeat_one">Лише це повторення</string>
+    <string name="tasks_repeat_future">Це й усі наступні повторення</string>
+    <string name="tasks_repeat_never">Ніколи</string>
+    <string name="tasks_repeat_custom">Власний…</string>
+    <string name="tasks_repeat_from">Повторювати від</string>
+    <string name="tasks_repeat_completion">Дата виконання</string>
+    <string name="tasks_repeat_freq">Частота</string>
+    <string name="tasks_repeat_ends">Закінчується</string>
+    <string name="tasks_repeat_on">У дату</string>
+    <string name="tasks_repeat_after">Після</string>
+    <string name="tasks_repeat_preview">Перегляд</string>
+    <string name="tasks_repeat_weekdays">Щодня в будні (Пн–Пт)</string>
+    <string name="tasks_repeat_day">Щодня</string>
+    <string name="tasks_repeat_last">останній</string>
+    <string name="tasks_repeat_first">перший</string>
+    <string name="tasks_repeat_second">другий</string>
+    <string name="tasks_repeat_third">третій</string>
+    <string name="tasks_repeat_fourth">четвертий</string>
+    <string name="tasks_repeat_month">Щомісяця %1$s числа</string>
+    <string name="tasks_repeat_year">Щороку %1$s</string>
+    <string name="tasks_repeat_on_days">У ці дні</string>
+    <string name="tasks_repeat_repeat_on">Повторювати</string>
+</resources>

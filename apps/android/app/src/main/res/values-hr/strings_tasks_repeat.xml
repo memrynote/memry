@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Zaustavi ponavljanje</string>
+    <string name="tasks_repeat_keep">Zadrži ovaj zadatak, zaustavi buduća ponavljanja</string>
+    <string name="tasks_repeat_delete">Izbriši ovo i sva buduća ponavljanja</string>
+    <string name="tasks_repeat_edit">Uredi ponavljajući zadatak</string>
+    <string name="tasks_repeat_message">Uređujete zadatak koji se ponavlja. Primijenite promjene na:</string>
+    <string name="tasks_repeat_one">Samo ovo ponavljanje</string>
+    <string name="tasks_repeat_future">Ovo i sva buduća ponavljanja</string>
+    <string name="tasks_repeat_never">Nikad</string>
+    <string name="tasks_repeat_custom">Prilagođeno…</string>
+    <string name="tasks_repeat_from">Ponavljanje od</string>
+    <string name="tasks_repeat_completion">Datum dovršetka</string>
+    <string name="tasks_repeat_freq">Učestalost</string>
+    <string name="tasks_repeat_ends">Završava</string>
+    <string name="tasks_repeat_on">Na datum</string>
+    <string name="tasks_repeat_after">Nakon</string>
+    <string name="tasks_repeat_preview">Pretpregled</string>
+    <string name="tasks_repeat_weekdays">Svaki radni dan (pon.–pet.)</string>
+    <string name="tasks_repeat_day">Svaki dan</string>
+    <string name="tasks_repeat_last">zadnji</string>
+    <string name="tasks_repeat_first">prvi</string>
+    <string name="tasks_repeat_second">drugi</string>
+    <string name="tasks_repeat_third">treći</string>
+    <string name="tasks_repeat_fourth">četvrti</string>
+    <string name="tasks_repeat_month">Svaki mjesec, %1$s</string>
+    <string name="tasks_repeat_year">Svake godine %1$s</string>
+    <string name="tasks_repeat_on_days">U ove dane</string>
+    <string name="tasks_repeat_repeat_on">Ponavljaj</string>
+</resources>

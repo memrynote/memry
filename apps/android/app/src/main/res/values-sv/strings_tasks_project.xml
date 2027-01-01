@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_project_projects_title">Projekt</string>
+    <string name="tasks_project_new_project">Nytt projekt</string>
+    <string name="tasks_project_reorder_projects">Ordna om</string>
+    <string name="tasks_project_edit_project">Redigera projekt</string>
+    <string name="tasks_project_inbox_locked">Inkorgen kan inte arkiveras eller raderas</string>
+    <string name="tasks_project_create">Skapa</string>
+    <string name="tasks_project_remove_icon">Ta bort ikon</string>
+    <string name="tasks_project_emoji_field">Emoji</string>
+    <string name="tasks_project_project_name">Projektnamn</string>
+    <string name="tasks_project_color">Färg</string>
+    <string name="tasks_project_description_optional">Beskrivning (valfritt)</string>
+    <string name="tasks_project_statuses">Statusar</string>
+    <string name="tasks_project_statuses_hint">Ställ in arbetsflödets steg för det här projektet.</string>
+    <string name="tasks_project_delete_project">Radera projekt</string>
+    <string name="tasks_project_unsaved_changes">Osparade ändringar</string>
+    <string name="tasks_project_discard">Kassera</string>
+    <string name="tasks_project_status_name">Statusnamn</string>
+    <string name="tasks_project_status_type">Statustyp</string>
+    <string name="tasks_project_add_status">Lägg till status</string>
+    <string name="tasks_project_delete_status">Radera status</string>
+    <string name="tasks_project_name_required">Projektnamn krävs</string>
+    <string name="tasks_project_min_statuses">Projekt behöver minst 2 statusar</string>
+    <string name="tasks_project_status_name_required">Alla statusar måste ha ett namn</string>
+    <string name="tasks_project_status_names_unique">Statusnamn måste vara unika</string>
+    <string name="tasks_project_needs_todo_status">Projekt behöver minst en status av typen ”Att göra”</string>
+    <string name="tasks_project_needs_done_status">Projekt behöver minst en status av typen ”Klar”</string>
+    <string name="tasks_project_move_tasks_to_inbox">Flytta uppgifter till Inkorgen</string>
+    <string name="tasks_project_delete_all_tasks">Radera alla uppgifter permanent</string>
+    <string name="tasks_project_project_has_no_tasks">Det här projektet har inga uppgifter och raderas permanent.</string>
+    <string name="tasks_project_cannot_be_undone">Den här åtgärden kan inte ångras.</string>
+    <string name="tasks_project_project_created">Projekt skapat</string>
+    <string name="tasks_project_project_updated">Projekt uppdaterat</string>
+    <string name="tasks_project_project_archived">Projekt arkiverat</string>
+    <string name="tasks_project_project_unarchived">Projekt återställt</string>
+    <string name="tasks_project_project_deleted">Projekt raderat</string>
+    <string name="tasks_project_project_actions">Projektåtgärder</string>
+    <string name="tasks_project_hub_tasks">Uppgifter</string>
+    <string name="tasks_project_overview_note">Översikt</string>
+    <string name="tasks_project_choose_overview_note">Välj översiktsanteckning</string>
+    <string name="tasks_project_clear_overview">Rensa översikten</string>
+    <string name="tasks_project_add_note">Lägg till anteckning</string>
+    <string name="tasks_project_add_file">Lägg till fil</string>
+    <string name="tasks_project_pin">Fäst i översikten</string>
+    <string name="tasks_project_unpin">Lossa</string>
+    <string name="tasks_project_unlink">Ta bort från projekt</string>
+    <string name="tasks_project_calendar_event">Kalenderhändelse</string>
+    <string name="tasks_project_item_missing">Inte på den här enheten</string>
+    <string name="tasks_project_search_notes">Sök anteckningar</string>
+    <string name="tasks_project_no_results">Inga träffar</string>
+    <plurals name="tasks_project_count">
+        <item quantity="one">Projektet har %1$d uppgift.</item>
+        <item quantity="other">Projektet har %1$d uppgifter.</item>
+    </plurals>
+    <string name="tasks_project_linked">Länkad</string>
+</resources>

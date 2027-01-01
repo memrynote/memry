@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Aktivität</string>
+    <string name="tasks_activity_empty">Noch nichts aufgezeichnet. Änderungen an dieser Aufgabe erscheinen hier.</string>
+    <string name="tasks_activity_loading">Aktivität wird geladen…</string>
+    <string name="tasks_activity_error">Aktivität konnte nicht geladen werden.</string>
+    <string name="tasks_activity_more">Mehr laden</string>
+    <string name="tasks_activity_filter">Nach Art der Änderung filtern</string>
+    <string name="tasks_activity_all">Alle Änderungen</string>
+    <string name="tasks_activity_you">Du</string>
+    <string name="tasks_activity_another">Anderes Gerät</string>
+    <string name="tasks_activity_superseded">Von einem anderen Gerät ersetzt</string>
+    <string name="tasks_activity_same">umformuliert</string>
+    <string name="tasks_activity_blank">leer</string>
+    <string name="tasks_activity_changed">geändert</string>
+    <string name="tasks_activity_undated">Ohne Datum</string>
+    <string name="tasks_activity_created">Erstellt</string>
+    <string name="tasks_activity_updated">Aktualisiert</string>
+    <string name="tasks_activity_reopened">Wieder geöffnet</string>
+    <string name="tasks_activity_moved">Verschoben</string>
+    <string name="tasks_activity_deleted">Gelöscht</string>
+    <string name="tasks_activity_replaced">Ersetzt</string>
+    <string name="tasks_activity_time">Fälligkeitszeit</string>
+    <string name="tasks_activity_related">Verknüpfte Elemente</string>
+    <string name="tasks_activity_completion">Erledigung</string>
+    <string name="tasks_activity_source">Quellnotiz</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">Aktivitäten, die älter als %1$d Tage sind, werden entfernt.</item>
+        <item quantity="other">Aktivitäten, die älter als %1$d Tage sind, werden entfernt.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d Zeichen</item>
+        <item quantity="other">%1$d Zeichen</item>
+    </plurals>
+</resources>

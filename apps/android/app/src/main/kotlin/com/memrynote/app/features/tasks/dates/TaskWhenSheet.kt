@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,6 +27,7 @@ import com.memrynote.app.features.tasks.store.TasksStore
 
 private enum class WhenSheetPage {
     ROOT,
+    REPEAT,
     START
 }
 
@@ -49,8 +51,8 @@ fun TaskWhenSheet(
                 is TaskWhenTarget.Task -> TaskWhenDraft.from(target.task)
             }
         }
-    var draft by remember(original) { mutableStateOf(original) }
-    var page by remember { mutableStateOf(WhenSheetPage.ROOT) }
+    var draft by rememberSaveable(original, stateSaver = whenSaver) { mutableStateOf(original) }
+    var page by rememberSaveable { mutableStateOf(WhenSheetPage.ROOT) }
     var showTimePicker by remember { mutableStateOf(false) }
 
     fun applyReading(reading: TaskWhenReading) {
@@ -88,15 +90,16 @@ fun TaskWhenSheet(
     val sheetTitle =
         when (page) {
             WhenSheetPage.ROOT -> stringResource(R.string.tasks_when_title)
+            WhenSheetPage.REPEAT -> stringResource(R.string.tasks_filter_repeat)
             WhenSheetPage.START -> stringResource(R.string.tasks_detail_field_start_date)
         }
 
     MemrySheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (page == WhenSheetPage.ROOT) onDismiss() else page = WhenSheetPage.ROOT },
         title = sheetTitle,
         skipPartiallyExpanded = true,
         confirm = {
-            if (page == WhenSheetPage.START) {
+            if (page != WhenSheetPage.ROOT) {
                 TextButton(
                     onClick = { page = WhenSheetPage.ROOT },
                     modifier =
@@ -150,9 +153,14 @@ fun TaskWhenSheet(
                     },
                     onPickTime = { showTimePicker = true },
                     onClearTime = { draft = draft.copy(time = null) },
+                    onOpenRepeat = { page = WhenSheetPage.REPEAT },
                     onOpenStart = { page = WhenSheetPage.START },
                     onRemoveDate = { draft = draft.copy(date = null, time = null) }
                 )
+            }
+
+            WhenSheetPage.REPEAT -> RepeatPage(store, original, draft) { next ->
+                draft = next
             }
 
             WhenSheetPage.START -> {

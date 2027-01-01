@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">반복 중지</string>
+    <string name="tasks_repeat_keep">이 작업은 유지하고 이후 반복 중지</string>
+    <string name="tasks_repeat_delete">이번 및 이후 모든 회차 삭제</string>
+    <string name="tasks_repeat_edit">반복 작업 편집</string>
+    <string name="tasks_repeat_message">반복 작업을 편집하고 있습니다. 변경 사항 적용 대상:</string>
+    <string name="tasks_repeat_one">이번 회차만</string>
+    <string name="tasks_repeat_future">이번 및 이후 모든 회차</string>
+    <string name="tasks_repeat_never">없음</string>
+    <string name="tasks_repeat_custom">사용자 지정…</string>
+    <string name="tasks_repeat_from">반복 기준</string>
+    <string name="tasks_repeat_completion">완료일</string>
+    <string name="tasks_repeat_freq">빈도</string>
+    <string name="tasks_repeat_ends">종료</string>
+    <string name="tasks_repeat_on">날짜 지정</string>
+    <string name="tasks_repeat_after">횟수</string>
+    <string name="tasks_repeat_preview">미리보기</string>
+    <string name="tasks_repeat_weekdays">평일마다(월~금)</string>
+    <string name="tasks_repeat_day">매일</string>
+    <string name="tasks_repeat_last">마지막 주</string>
+    <string name="tasks_repeat_first">첫째 주</string>
+    <string name="tasks_repeat_second">둘째 주</string>
+    <string name="tasks_repeat_third">셋째 주</string>
+    <string name="tasks_repeat_fourth">넷째 주</string>
+    <string name="tasks_repeat_month">매월 %1$s</string>
+    <string name="tasks_repeat_year">매년 %1$s</string>
+    <string name="tasks_repeat_on_days">반복 요일</string>
+    <string name="tasks_repeat_repeat_on">반복</string>
+</resources>

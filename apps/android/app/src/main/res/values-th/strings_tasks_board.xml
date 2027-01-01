@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">รายการ</string>
+    <string name="tasks_board_board">บอร์ด</string>
+    <string name="tasks_board_columns">คอลัมน์</string>
+    <string name="tasks_board_title">หัวข้องาน…</string>
+    <string name="tasks_board_fewer">แสดงน้อยลง</string>
+    <plurals name="tasks_board_more">
+        <item quantity="other">เสร็จแล้วอีก %1$d รายการ</item>
+    </plurals>
+    <string name="tasks_board_add">เพิ่มงานไปยัง %1$s</string>
+    <string name="tasks_board_empty">ไม่มีงาน</string>
+    <string name="tasks_board_done">ไม่มีงานที่เสร็จแล้ว</string>
+    <string name="tasks_board_scheduled">ยังไม่มีสิ่งที่จัดตารางไว้</string>
+    <string name="tasks_board_drop">วางที่นี่</string>
+    <string name="tasks_board_move">ย้ายไปที่ %1$s</string>
+    <string name="tasks_board_completed">เสร็จเมื่อ %1$s</string>
+    <string name="tasks_board_by">ตาม %1$s</string>
+</resources>

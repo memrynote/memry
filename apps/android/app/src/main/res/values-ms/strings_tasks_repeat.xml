@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Hentikan ulangan</string>
+    <string name="tasks_repeat_keep">Kekalkan tugas ini, hentikan ulangan akan datang</string>
+    <string name="tasks_repeat_delete">Padam ini dan semua ulangan akan datang</string>
+    <string name="tasks_repeat_edit">Edit tugas berulang</string>
+    <string name="tasks_repeat_message">Anda sedang mengedit tugas berulang. Gunakan perubahan pada:</string>
+    <string name="tasks_repeat_one">Hanya ulangan ini</string>
+    <string name="tasks_repeat_future">Ini dan semua ulangan akan datang</string>
+    <string name="tasks_repeat_never">Tidak pernah</string>
+    <string name="tasks_repeat_custom">Tersuai…</string>
+    <string name="tasks_repeat_from">Ulang daripada</string>
+    <string name="tasks_repeat_completion">Tarikh selesai</string>
+    <string name="tasks_repeat_freq">Kekerapan</string>
+    <string name="tasks_repeat_ends">Tamat</string>
+    <string name="tasks_repeat_on">Pada tarikh</string>
+    <string name="tasks_repeat_after">Selepas</string>
+    <string name="tasks_repeat_preview">Pratonton</string>
+    <string name="tasks_repeat_weekdays">Setiap hari bekerja (Isn-Jum)</string>
+    <string name="tasks_repeat_day">Setiap hari</string>
+    <string name="tasks_repeat_last">terakhir</string>
+    <string name="tasks_repeat_first">pertama</string>
+    <string name="tasks_repeat_second">kedua</string>
+    <string name="tasks_repeat_third">ketiga</string>
+    <string name="tasks_repeat_fourth">keempat</string>
+    <string name="tasks_repeat_month">Setiap bulan pada %1$s</string>
+    <string name="tasks_repeat_year">Setiap tahun pada %1$s</string>
+    <string name="tasks_repeat_on_days">Pada hari berikut</string>
+    <string name="tasks_repeat_repeat_on">Ulang pada</string>
+</resources>

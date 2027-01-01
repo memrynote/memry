@@ -1,5 +1,9 @@
 package com.memrynote.app.features.tasks
 
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,13 +15,18 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.memrynote.app.R
 import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.ErrorStrings
@@ -90,6 +99,74 @@ class TasksUiTest {
             )
         runBlocking { store.load() }
         return store
+    }
+
+    @Test
+    fun draggingACardToThePeekingColumnChangesItsStatus() {
+        val store = buildStore()
+        val id = runBlocking { store.createTask(TaskDraft(title = "Move this card"))!! }
+        compose.setContent {
+            MemryTheme { TaskListScreen(store, null, {}, {}, {}, { _, _ -> }) }
+        }
+        compose.onNodeWithTag("tasks.more").performClick()
+        compose.onNodeWithTag("tasks.more.board").performClick()
+        compose.waitUntil(timeoutMillis = 5_000L) {
+            compose.onAllNodesWithTag("tasks.kanban.card.$id").fetchSemanticsNodes().isNotEmpty()
+        }
+        val start = compose.onNodeWithTag("tasks.kanban.card.$id").fetchSemanticsNode().boundsInWindow.center
+        val peek = compose.onNodeWithTag("tasks.kanban.column.in_progress").fetchSemanticsNode().boundsInWindow
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        compose.waitUntil(timeoutMillis = 5_000L) { compose.activity.hasWindowFocus() }
+        val down = SystemClock.uptimeMillis()
+        fun send(action: Int, x: Float) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, start.y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            instrumentation.uiAutomation.injectInputEvent(event, true)
+            event.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, start.x)
+        val hold = ViewConfiguration.getLongPressTimeout().toLong() + 150L
+        compose.mainClock.advanceTimeBy(hold)
+        SystemClock.sleep(hold)
+        val end = peek.center.x
+        val dropLabel = compose.activity.getString(R.string.tasks_board_drop)
+        for (step in 1..20) {
+            send(MotionEvent.ACTION_MOVE, start.x + (end - start.x) * step / 20)
+            SystemClock.sleep(16)
+        }
+        try {
+            compose.waitUntil(timeoutMillis = 5_000L) {
+                compose.onAllNodesWithText(dropLabel).fetchSemanticsNodes().isNotEmpty()
+            }
+        } finally {
+            send(MotionEvent.ACTION_UP, end)
+        }
+        compose.waitUntil(timeoutMillis = 5_000L) { store.data.value.items[id]?.statusType == "in_progress" }
+    }
+
+    @Test
+    fun filterCanBeSavedClearedAndReapplied() {
+        val store = buildStore()
+        compose.setContent {
+            MemryTheme {
+                TaskListScreen(store, null, {}, {}, {}, { _, _ -> })
+            }
+        }
+        fun tap(label: Int) {
+            compose.onNodeWithText(compose.activity.getString(label), substring = true).performScrollTo().performClick()
+        }
+        compose.onNodeWithTag("tasks.filterButton").performClick()
+        tap(R.string.tasks_filter_high)
+        tap(R.string.tasks_filter_save)
+        compose.onNodeWithTag("tasks.filter.saveName").performTextInput("Priority view")
+        compose.onNodeWithTag("tasks.filter.saveConfirm").performClick()
+        compose.waitUntil(timeoutMillis = 5_000L) { store.data.value.activeSavedFilterId != null }
+        tap(R.string.tasks_empty_clear_all_filters)
+        compose.waitUntil(timeoutMillis = 5_000L) { !store.view.value.filters.isActive }
+        tap(R.string.tasks_filter_saved)
+        compose.onNodeWithTag("tasks.filter.saved.${store.data.value.savedFilters.single().id}").performClick()
+        compose.waitUntil(timeoutMillis = 5_000L) { store.view.value.filters.priorities.size == 2 }
+        compose.onNodeWithText("Priority view").assertIsDisplayed()
     }
 
     @OptIn(ExperimentalTestApi::class)

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Bộ lọc</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="other">%1$d bộ lọc đang bật</item>
+    </plurals>
+    <string name="tasks_filter_save">Lưu thành chế độ xem</string>
+    <string name="tasks_filter_saved">Bộ lọc đã lưu</string>
+    <string name="tasks_filter_rename">Đổi tên bộ lọc</string>
+    <string name="tasks_filter_name">Tên bộ lọc</string>
+    <string name="tasks_filter_rule">Tên bộ lọc dài từ 1 đến 100 ký tự.</string>
+    <string name="tasks_filter_confirm">Lưu</string>
+    <string name="tasks_filter_star">Gắn dấu sao %1$s</string>
+    <string name="tasks_filter_unstar">Bỏ gắn sao %1$s</string>
+    <string name="tasks_filter_cleared">Đã xóa bộ lọc</string>
+    <string name="tasks_filter_deleted">Đã xóa bộ lọc</string>
+    <string name="tasks_filter_created">Đã lưu bộ lọc</string>
+    <string name="tasks_filter_applied">Đã áp dụng “%1$s”</string>
+    <string name="tasks_filter_high">Ưu tiên cao</string>
+    <string name="tasks_filter_week">Đến hạn tuần này</string>
+    <string name="tasks_filter_repeating">Định kỳ</string>
+    <string name="tasks_filter_any">Bất kỳ</string>
+    <string name="tasks_filter_month">Tháng này</string>
+    <string name="tasks_filter_custom">Khoảng tùy chỉnh</string>
+    <string name="tasks_filter_once">Một lần</string>
+    <string name="tasks_filter_time">Giờ</string>
+    <string name="tasks_filter_timed">Có đặt giờ</string>
+    <string name="tasks_filter_untimed">Không đặt giờ</string>
+    <string name="tasks_filter_show">Hiển thị</string>
+    <string name="tasks_filter_active">Đang hoạt động</string>
+    <string name="tasks_filter_completed">Đã hoàn thành</string>
+    <string name="tasks_filter_location">Vị trí</string>
+    <string name="tasks_filter_locations">Tìm thư mục và ghi chú</string>
+    <string name="tasks_filter_empty_location">Chưa có thư mục hay ghi chú nào chứa công việc</string>
+    <string name="tasks_filter_advanced">Bộ lọc nâng cao</string>
+    <string name="tasks_filter_match">Khớp</string>
+    <string name="tasks_filter_add_rule">Thêm quy tắc</string>
+    <string name="tasks_filter_add_group">Thêm nhóm</string>
+    <string name="tasks_filter_clear_rules">Xóa quy tắc</string>
+    <string name="tasks_filter_remove">Gỡ quy tắc</string>
+    <string name="tasks_filter_unknown">Quy tắc từ phiên bản mới hơn</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="other">%1$d công việc khớp</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="other">Đã bỏ qua %1$d quy tắc</item>
+    </plurals>
+    <string name="tasks_filter_all">tất cả</string>
+    <string name="tasks_filter_any_match">bất kỳ</string>
+    <string name="tasks_filter_none">không có</string>
+    <string name="tasks_filter_contains">chứa</string>
+    <string name="tasks_filter_not_contains">không chứa</string>
+    <string name="tasks_filter_is_any">là một trong</string>
+    <string name="tasks_filter_is_none">không là cái nào trong</string>
+    <string name="tasks_filter_has_all">có tất cả</string>
+    <string name="tasks_filter_empty">trống</string>
+    <string name="tasks_filter_not_empty">không trống</string>
+    <string name="tasks_filter_is">là</string>
+    <string name="tasks_filter_is_not">không là</string>
+    <string name="tasks_filter_reorder">Sắp xếp lại bộ lọc đã lưu</string>
+    <string name="tasks_filter_tags">Tìm kiếm…</string>
+    <string name="tasks_filter_repeat">Lặp lại</string>
+    <string name="tasks_filter_and">và</string>
+    <string name="tasks_filter_or">hoặc</string>
+    <string name="tasks_filter_not">không %1$s</string>
+</resources>

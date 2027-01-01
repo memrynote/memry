@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">หยุดทำซ้ำ</string>
+    <string name="tasks_repeat_keep">เก็บงานนี้ไว้ และหยุดทำซ้ำในรอบถัดไป</string>
+    <string name="tasks_repeat_delete">ลบรอบนี้และรอบถัดไปทั้งหมด</string>
+    <string name="tasks_repeat_edit">แก้ไขงานที่ทำซ้ำ</string>
+    <string name="tasks_repeat_message">คุณกำลังแก้ไขงานที่ทำซ้ำ ใช้การเปลี่ยนแปลงกับ:</string>
+    <string name="tasks_repeat_one">เฉพาะรอบนี้</string>
+    <string name="tasks_repeat_future">รอบนี้และรอบถัดไปทั้งหมด</string>
+    <string name="tasks_repeat_never">ไม่เคย</string>
+    <string name="tasks_repeat_custom">กำหนดเอง…</string>
+    <string name="tasks_repeat_from">ทำซ้ำจาก</string>
+    <string name="tasks_repeat_completion">วันที่ทำเสร็จ</string>
+    <string name="tasks_repeat_freq">ความถี่</string>
+    <string name="tasks_repeat_ends">สิ้นสุด</string>
+    <string name="tasks_repeat_on">ในวันที่</string>
+    <string name="tasks_repeat_after">หลังจาก</string>
+    <string name="tasks_repeat_preview">ตัวอย่าง</string>
+    <string name="tasks_repeat_weekdays">ทุกวันธรรมดา (จ.-ศ.)</string>
+    <string name="tasks_repeat_day">ทุกวัน</string>
+    <string name="tasks_repeat_last">สุดท้าย</string>
+    <string name="tasks_repeat_first">ที่หนึ่ง</string>
+    <string name="tasks_repeat_second">ที่สอง</string>
+    <string name="tasks_repeat_third">ที่สาม</string>
+    <string name="tasks_repeat_fourth">ที่สี่</string>
+    <string name="tasks_repeat_month">ทุกเดือน ในวันที่ %1$s</string>
+    <string name="tasks_repeat_year">ทุกปีในวันที่ %1$s</string>
+    <string name="tasks_repeat_on_days">ในวันเหล่านี้</string>
+    <string name="tasks_repeat_repeat_on">ทำซ้ำใน</string>
+</resources>

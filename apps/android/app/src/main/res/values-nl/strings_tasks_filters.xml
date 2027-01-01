@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Filter</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="one">%1$d actief filter</item>
+        <item quantity="other">%1$d actieve filters</item>
+    </plurals>
+    <string name="tasks_filter_save">Bewaar als weergave</string>
+    <string name="tasks_filter_saved">Bewaarde filters</string>
+    <string name="tasks_filter_rename">Filter hernoemen</string>
+    <string name="tasks_filter_name">Filternaam</string>
+    <string name="tasks_filter_rule">Een filternaam heeft 1 tot 100 tekens.</string>
+    <string name="tasks_filter_confirm">Bewaar</string>
+    <string name="tasks_filter_star">%1$s markeren met ster</string>
+    <string name="tasks_filter_unstar">Ster van %1$s verwijderen</string>
+    <string name="tasks_filter_cleared">Filters gewist</string>
+    <string name="tasks_filter_deleted">Filter verwijderd</string>
+    <string name="tasks_filter_created">Filter opgeslagen</string>
+    <string name="tasks_filter_applied">“%1$s” toegepast</string>
+    <string name="tasks_filter_high">Hoge prioriteit</string>
+    <string name="tasks_filter_week">Vervalt deze week</string>
+    <string name="tasks_filter_repeating">Herhalend</string>
+    <string name="tasks_filter_any">Minstens één</string>
+    <string name="tasks_filter_month">Deze maand</string>
+    <string name="tasks_filter_custom">Aangepaste periode</string>
+    <string name="tasks_filter_once">Eenmalig</string>
+    <string name="tasks_filter_time">Tijd</string>
+    <string name="tasks_filter_timed">Met tijd</string>
+    <string name="tasks_filter_untimed">Zonder tijd</string>
+    <string name="tasks_filter_show">Toon</string>
+    <string name="tasks_filter_active">Actief</string>
+    <string name="tasks_filter_completed">Voltooid</string>
+    <string name="tasks_filter_location">Locatie</string>
+    <string name="tasks_filter_locations">Zoek mappen en notities</string>
+    <string name="tasks_filter_empty_location">Nog geen mappen of notities met taken</string>
+    <string name="tasks_filter_advanced">Geavanceerd filter</string>
+    <string name="tasks_filter_match">Voldoet aan</string>
+    <string name="tasks_filter_add_rule">Regel toevoegen</string>
+    <string name="tasks_filter_add_group">Groep toevoegen</string>
+    <string name="tasks_filter_clear_rules">Regels wissen</string>
+    <string name="tasks_filter_remove">Regel verwijderen</string>
+    <string name="tasks_filter_unknown">Regel uit een nieuwere versie</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="one">%1$d taak komt overeen</item>
+        <item quantity="other">%1$d taken komen overeen</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="one">%1$d regel overgeslagen</item>
+        <item quantity="other">%1$d regels overgeslagen</item>
+    </plurals>
+    <string name="tasks_filter_all">alle</string>
+    <string name="tasks_filter_any_match">een van</string>
+    <string name="tasks_filter_none">geen</string>
+    <string name="tasks_filter_contains">bevat</string>
+    <string name="tasks_filter_not_contains">bevat niet</string>
+    <string name="tasks_filter_is_any">is een van</string>
+    <string name="tasks_filter_is_none">is geen van</string>
+    <string name="tasks_filter_has_all">heeft alle</string>
+    <string name="tasks_filter_empty">is leeg</string>
+    <string name="tasks_filter_not_empty">is niet leeg</string>
+    <string name="tasks_filter_is">is</string>
+    <string name="tasks_filter_is_not">is niet</string>
+    <string name="tasks_filter_reorder">Bewaarde filters ordenen</string>
+    <string name="tasks_filter_tags">Zoek…</string>
+    <string name="tasks_filter_repeat">Herhaal</string>
+    <string name="tasks_filter_and">en</string>
+    <string name="tasks_filter_or">of</string>
+    <string name="tasks_filter_not">niet %1$s</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">작업 설정</string>
+    <string name="tasks_settings_loading">설정 불러오는 중…</string>
+    <string name="tasks_settings_project">기본 프로젝트</string>
+    <string name="tasks_settings_missing">프로젝트를 찾을 수 없습니다</string>
+    <string name="tasks_settings_none">기본값 없음(%1$s 사용)</string>
+    <string name="tasks_settings_archived">%1$s(보관됨)</string>
+    <string name="tasks_settings_sort">기본 정렬 순서</string>
+    <string name="tasks_settings_manual">수동(드래그 앤 드롭)</string>
+    <string name="tasks_settings_created">생성일</string>
+    <string name="tasks_settings_view">기본 보기</string>
+    <string name="tasks_settings_nested">하위 작업 안의 하위 작업</string>
+    <string name="tasks_settings_nested_help">하위 작업을 원하는 깊이로 중첩합니다. 이전 버전의 기기는 업데이트하기 전까지 첫 단계만 표시합니다.</string>
+    <string name="tasks_settings_stale">오래된 항목 기준</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="other">%1$d일</item>
+    </plurals>
+    <string name="tasks_settings_footnote">다른 기기는 자체 작업 설정을 유지하므로 여기서 변경한 내용은 그곳에 나타나지 않습니다. 기본 보기는 이 기기에만 적용됩니다.</string>
+</resources>

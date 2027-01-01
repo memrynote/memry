@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">Lijst</string>
+    <string name="tasks_board_board">Bord</string>
+    <string name="tasks_board_columns">Kolommen</string>
+    <string name="tasks_board_title">Taaktitel…</string>
+    <string name="tasks_board_fewer">Minder tonen</string>
+    <plurals name="tasks_board_more">
+        <item quantity="one">Nog %1$d voltooid</item>
+        <item quantity="other">Nog %1$d voltooid</item>
+    </plurals>
+    <string name="tasks_board_add">Taak toevoegen aan %1$s</string>
+    <string name="tasks_board_empty">Geen taken</string>
+    <string name="tasks_board_done">Geen voltooide taken</string>
+    <string name="tasks_board_scheduled">Niets gepland</string>
+    <string name="tasks_board_drop">Hier neerzetten</string>
+    <string name="tasks_board_move">Verplaats naar %1$s</string>
+    <string name="tasks_board_completed">%1$s voltooid</string>
+    <string name="tasks_board_by">Groeperen: %1$s</string>
+</resources>

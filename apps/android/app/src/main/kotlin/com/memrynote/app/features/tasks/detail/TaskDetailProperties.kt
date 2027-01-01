@@ -34,6 +34,7 @@ import com.memrynote.app.features.tasks.store.TaskListRules
 import com.memrynote.app.features.tasks.store.TasksStore
 import com.memrynote.app.features.tasks.store.detailSetDue
 import com.memrynote.app.features.tasks.store.detailSetPriority
+import com.memrynote.app.features.tasks.store.detailSetRepeat
 import com.memrynote.app.features.tasks.store.detailSetStatus
 import com.memrynote.app.features.tasks.store.rowCanBecomeSubtask
 import com.memrynote.app.features.tasks.store.rowStatus
@@ -276,6 +277,7 @@ private fun DueDatePropertyRow(
         icon = MemryIcons.schedule
     ) {
         Box {
+            val trigger = Modifier.clickable(role = Role.Button) { expanded = true }.testTag("tasks.detail.dueDate")
             if (dueLabel != null) {
                 val day = dueLabel.day.resolve()
                 val text = if (dueLabel.time != null) "$day ${dueLabel.time}" else day
@@ -283,18 +285,10 @@ private fun DueDatePropertyRow(
                     text = text,
                     tone = TaskPillTone.Inked(dueToneChipColor(dueLabel.tone)),
                     trailingIcons = trailingIcons,
-                    modifier =
-                        Modifier
-                            .clickable(role = Role.Button) { expanded = true }
-                            .testTag("tasks.detail.dueDate")
+                    modifier = trigger
                 )
             } else {
-                TaskPropertyEmpty(
-                    modifier =
-                        Modifier
-                            .clickable(role = Role.Button) { expanded = true }
-                            .testTag("tasks.detail.dueDate")
-                )
+                TaskPropertyEmpty(modifier = trigger)
             }
             DropdownMenu(
                 expanded = expanded,
@@ -306,6 +300,8 @@ private fun DueDatePropertyRow(
                     actions =
                         TaskWhenActions(
                             date = task.dueDate,
+                            rule = task.repeat,
+                            setRule = { rule -> store.launchAction { detailSetRepeat(task, rule, task.repeatFrom) } },
                             setDate = { date -> store.launchAction { detailSetDue(task, date, task.dueTime) } },
                             removeDate = { store.launchAction { detailSetDue(task, null, null) } },
                             pickDateTime = onOpenWhenSheet
