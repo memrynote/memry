@@ -159,9 +159,8 @@ class AuthStartupDeviceTest {
             val billing = request.url.endsWith("/auth/billing")
             val refresh = request.url.endsWith("/auth/refresh")
             if (offline || !(billing || refresh)) throw TransportException.Offline()
-            if ((billing && failure == BillingFailure.BILLING_REVOKED) ||
-                (refresh && failure == BillingFailure.REFRESH_REVOKED)
-            ) {
+            val revocation = if (billing) BillingFailure.BILLING_REVOKED else BillingFailure.REFRESH_REVOKED
+            if (failure == revocation) {
                 return HttpResponse(403u, emptyMap(), """{"error":{"code":"AUTH_DEVICE_REVOKED"}}""".toByteArray())
             }
             return HttpResponse(401u, emptyMap(), """{"error":{"code":"AUTH_TOKEN_EXPIRED"}}""".toByteArray())
