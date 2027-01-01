@@ -28,6 +28,8 @@ const mocks = vi.hoisted(() => {
   return {
     authState,
     finalizedListeners,
+    pickVaultFolder: vi.fn(),
+    finalizeVaultChoice: vi.fn(),
     dismissEncryptionPrompt: vi.fn(),
     markEncryptionReady: vi.fn(),
     markEncryptionUnlockNeeded: vi.fn(),
@@ -218,21 +220,11 @@ vi.mock('./linking-pending', () => ({
   )
 }))
 
-vi.mock('./vault-picker-step', () => ({
-  VaultPickerStep: ({
-    sessionId,
-    onError
-  }: {
-    sessionId: string
-    onError: (error: string) => void
-  }) => (
-    <div>
-      <span>picker:{sessionId}</span>
-      <button type="button" onClick={() => onError('folder write denied')}>
-        fail-vault-picker
-      </button>
-    </div>
-  )
+vi.mock('@/services/linking-service', () => ({
+  linkingService: {
+    pickVaultFolder: mocks.pickVaultFolder,
+    finalizeVaultChoice: mocks.finalizeVaultChoice
+  }
 }))
 
 vi.mock('./qr-linking', () => ({
@@ -253,6 +245,8 @@ describe('EncryptionSetupModal', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.finalizedListeners.clear()
+    mocks.pickVaultFolder.mockResolvedValue({ path: '/tmp/parent' })
+    mocks.finalizeVaultChoice.mockResolvedValue({ success: true })
     mocks.authState.encryptionState = 'setup-needed'
     mocks.authState.billingPlan = 'pro'
     mocks.beginEncryptionSetup.mockResolvedValue({ success: true, phrase })
@@ -421,10 +415,36 @@ describe('EncryptionSetupModal', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('session expired')
 
     fireEvent.click(screen.getByRole('button', { name: 'pick-vaults' }))
-    expect(screen.getByText('picker:sess-1')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'fail-vault-picker' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('folder write denied')
+    mocks.finalizeVaultChoice.mockResolvedValueOnce({
+      success: false,
+      error: 'folder write denied'
+    })
+    fireEvent.click(screen.getByText('setup.linking.vaultPickerChooseFolder'))
+    await screen.findByText('/tmp/parent')
+    fireEvent.click(screen.getByText('setup.linking.vaultPickerConfirm'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('folder write denied')
+    fireEvent.keyDown(screen.getByTestId('encryption-setup-modal'), { key: 'Escape' })
+    expect(mocks.dismissEncryptionPrompt).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the vault picker open until native finalization reports its outcome', async () => {
+    mocks.authState.encryptionState = 'unlock-needed'
+    render(<EncryptionSetupModal />)
+    fireEvent.click(screen.getByTestId('encryption-unlock-qr'))
+    fireEvent.click(screen.getByText('submit-qr-code'))
+    fireEvent.click(screen.getByText('pick-vaults'))
+    fireEvent.click(screen.getByText('setup.linking.vaultPickerChooseFolder'))
+    await screen.findByText('/tmp/parent')
+    fireEvent.click(screen.getByText('setup.linking.vaultPickerConfirm'))
+    await screen.findByText('setup.linking.finishing')
+    fireEvent.keyDown(screen.getByTestId('encryption-setup-modal'), { key: 'Escape' })
+    expect(mocks.dismissEncryptionPrompt).not.toHaveBeenCalled()
+
+    act(() => emitLinkingFinalized({ deviceId: null, error: 'keychain locked' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('keychain locked')
+    fireEvent.keyDown(screen.getByTestId('encryption-setup-modal'), { key: 'Escape' })
+    expect(mocks.dismissEncryptionPrompt).toHaveBeenCalledTimes(1)
   })
 
   it('calls dismissEncryptionPrompt on Not now and blocks Escape while submitting', async () => {

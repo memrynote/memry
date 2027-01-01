@@ -12,6 +12,7 @@ import type { WizardVaultSummary } from '@/contexts/auth-context'
 interface VaultPickerStepProps {
   sessionId: string
   vaults: WizardVaultSummary[]
+  onSubmit?: () => void
   onError: (error: string) => void
 }
 
@@ -28,6 +29,7 @@ const formatDate = (createdAt?: number | null): string =>
 export function VaultPickerStep({
   sessionId,
   vaults,
+  onSubmit,
   onError
 }: VaultPickerStepProps): React.JSX.Element {
   const { t } = useT('settings')
@@ -69,6 +71,7 @@ export function VaultPickerStep({
       .map((vault) => vault.vaultUuid)
       .filter((vaultUuid) => selected.includes(vaultUuid))
     if (!folderPath || ordered.length === 0 || submitting) return
+    onSubmit?.()
     setSubmitting(true)
     setError(null)
     try {
@@ -90,7 +93,7 @@ export function VaultPickerStep({
       setError(message)
       onError(message)
     }
-  }, [folderPath, selected, vaults, submitting, sessionId, onError, t])
+  }, [folderPath, selected, vaults, submitting, sessionId, onSubmit, onError, t])
 
   if (submitting) {
     return (
