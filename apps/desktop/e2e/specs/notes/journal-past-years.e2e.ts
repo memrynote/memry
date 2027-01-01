@@ -2,9 +2,9 @@
 // years, today's entry lists the other two, newest first. All years shows each of them in full
 // and read-only, and the choice is a device setting that survives a restart.
 import { navigateTo, waitForAppReady } from '../../harness/app-helpers'
+import { test, expect } from '../../harness/empty-vault'
 import { restart } from '../../harness/tauri-lifecycle'
 import type { Page } from '../../harness/pw-compat/page'
-import { test, expect } from '../../harness/test'
 import { vaultStatus } from '../../harness/vault-commands'
 import { pollUntil } from '../../harness/wait'
 
