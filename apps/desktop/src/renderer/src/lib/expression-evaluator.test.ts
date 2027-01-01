@@ -365,6 +365,10 @@ describe('Date Functions', () => {
       expect(result).toBeInstanceOf(Date)
       expect(result.getTime()).toBe(new Date('2026-01-14T10:30:00Z').getTime())
     })
+
+    it('converts the current date to an ISO string', () => {
+      expect(evaluateFormula('string(now())', createMockNote())).toBe('2026-01-14T10:30:00.000Z')
+    })
   })
 
   describe('dateDiff()', () => {
@@ -973,13 +977,6 @@ describe('Type Conversion Functions', () => {
     it('should convert boolean to string', () => {
       const note = createMockNote()
       expect(evaluateFormula('string(true)', note)).toBe('true')
-    })
-
-    it('should convert Date to ISO string', () => {
-      const note = createMockNote()
-      const result = evaluateFormula('string(now())', note)
-      expect(typeof result).toBe('string')
-      expect((result as string).includes('2026')).toBe(true)
     })
 
     it('should return null for null input', () => {
