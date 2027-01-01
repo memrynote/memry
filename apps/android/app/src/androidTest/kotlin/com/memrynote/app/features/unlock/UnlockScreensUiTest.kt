@@ -199,9 +199,11 @@ class UnlockScreensUiTest {
         }
 
         compose.onNodeWithTag("unlock.phrase.counter")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertContentDescriptionEquals("3 of 24 words entered")
         compose.onNodeWithTag("unlock.phrase.word.2")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertContentDescriptionEquals("Word 2, blorp, not in the word list")
     }

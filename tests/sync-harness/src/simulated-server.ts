@@ -52,7 +52,7 @@ export class SimulatedServer {
 
   /** `bindings` add to or override the Worker's, such as R2 presign credentials. */
   async start(options: { bindings?: Record<string, string> } = {}): Promise<void> {
-    const workerPath = await buildWorker()
+    const workerPath = process.env.MEMRY_HARNESS_WORKER ?? (await buildWorker())
 
     this.keys = await this.generateJwtKeys()
 
