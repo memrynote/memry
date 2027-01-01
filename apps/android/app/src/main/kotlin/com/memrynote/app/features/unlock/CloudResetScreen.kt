@@ -126,24 +126,26 @@ private fun Countdown(store: CloudResetStore) {
             remaining = store.deadline - Instant.now().epochSecond
         }
     }
-    if (remaining <= 0) {
-        Progress(store)
-        return
-    }
     val deadline = DateFormat.getDateTimeInstance().format(Date.from(Instant.ofEpochSecond(store.deadline)))
     Text(stringResource(R.string.cloud_reset_scheduled), style = Tokens.Typography.screenTitle.style)
     Text(stringResource(R.string.cloud_reset_deadline, deadline))
     Text(
-        remaining.seconds.toComponents { hours, minutes, seconds, _ ->
+        remaining.coerceAtLeast(0).seconds.toComponents { hours, minutes, seconds, _ ->
             listOf(hours, minutes, seconds).joinToString(":") { it.toString().padStart(2, '0') }
         }
     )
     Action(R.string.cloud_reset_cancel, !store.busy, onClick = store::cancel)
+    if (remaining <= 0) StatusActions(store)
 }
 
 @Composable
 private fun Progress(store: CloudResetStore) {
     Heading(R.string.cloud_reset_progress, R.string.cloud_reset_progress_detail)
+    StatusActions(store)
+}
+
+@Composable
+private fun StatusActions(store: CloudResetStore) {
     Action(R.string.cloud_reset_check, !store.busy, onClick = store::checkStatus)
     if (store.error != null) {
         Action(R.string.auth_action_start_over, !store.busy) { store.checkStatus(reconnect = true) }

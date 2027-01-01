@@ -98,25 +98,24 @@ struct CloudResetView: View {
                 step = .code(id)
             }
         case let .waiting(id, date):
+            heading("Reset scheduled", "Nothing has been deleted yet. You can cancel until \(date.formatted()).")
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 if context.date < date {
-                    VStack(alignment: .leading, spacing: Tokens.Space.section) {
-                        heading("Reset scheduled", "Nothing has been deleted yet. You can cancel until \(date.formatted()).")
-                        Text(date, style: .timer).monospacedDigit().font(Tokens.Typography.screenTitle.font)
-                        Button("Cancel reset") {
-                            Task {
-                                await perform("Could not cancel the reset. Check the status and try again.") {
-                                    try await session.cancelCloudReset(requestId: id)
-                                }
-                            }
-                        }.memryPrimaryAction()
-                    }
+                    Text(date, style: .timer).monospacedDigit().font(Tokens.Typography.screenTitle.font)
                 } else {
-                    progress
+                    statusActions
                 }
             }
+            Button("Cancel reset") {
+                Task {
+                    await perform("Could not cancel the reset. Check the status and try again.") {
+                        try await session.cancelCloudReset(requestId: id)
+                    }
+                }
+            }.memryPrimaryAction()
         case .deleting:
-            progress
+            heading("Checking cloud deletion", "Sign in again after the reset to set up sync with a new recovery phrase.")
+            statusActions
         case .canceled:
             heading("Reset canceled", "Your encrypted cloud data is safe. No devices were disconnected.")
             Button("Back to recovery") { dismiss() }.memryPrimaryAction()
@@ -144,8 +143,7 @@ struct CloudResetView: View {
         }
     }
 
-    @ViewBuilder private var progress: some View {
-        heading("Checking cloud deletion", "Sign in again after the reset to set up sync with a new recovery phrase.")
+    @ViewBuilder private var statusActions: some View {
         Button("Check status") { Task { await check() } }.memryPrimaryAction()
         if failure != nil {
             Button("Sign in again") { Task { await reconnect() } }.memrySecondaryAction()

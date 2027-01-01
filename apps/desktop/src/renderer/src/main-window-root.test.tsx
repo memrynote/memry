@@ -109,12 +109,12 @@ describe('MainWindowRoot', () => {
     expect(await screen.findByText('setup.cloudReset.canceled')).toBeVisible()
   })
 
-  it('lets a signed-in user cancel during first-run onboarding without opening setup', async () => {
+  it('lets a signed-in user cancel during onboarding even when the local clock is ahead', async () => {
     act(() => startFirstRunWizard())
     vi.spyOn(commands, 'cloudResetStatus').mockResolvedValue({
       state: 'scheduled',
       requestId: 'first-run',
-      deleteAt: Math.floor(Date.now() / 1000) + 3600
+      deleteAt: Math.floor(Date.now() / 1000) - 600
     })
     const cancel = vi.spyOn(commands, 'cancelCloudReset').mockResolvedValue({ state: 'none' })
     render(<MainWindowRoot />)

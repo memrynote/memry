@@ -114,10 +114,8 @@ export function CloudResetFlow({
     )
   }
 
-  function progress() {
-    return screen(
-      t('setup.cloudReset.progress'),
-      t('setup.cloudReset.progressDetail'),
+  function statusActions() {
+    return (
       <>
         <Button
           onClick={() => void run(commands.cloudResetStatus, t('setup.cloudReset.checkError'))}
@@ -252,33 +250,31 @@ export function CloudResetFlow({
       )
     case 'scheduled': {
       const seconds = Math.max(0, Math.ceil((step.deleteAt * 1000 - now) / 1000))
-      if (seconds > 0) {
-        return screen(
-          t('setup.cloudReset.scheduled'),
-          t('setup.cloudReset.deadline', {
-            deadline: new Date(step.deleteAt * 1000).toLocaleString()
-          }),
-          <>
-            <div role="timer" className="font-mono text-3xl tabular-nums">
-              {[Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
-                .map((part) => String(part).padStart(2, '0'))
-                .join(':')}
-            </div>
-            <Button
-              onClick={() =>
-                void run(async () => {
-                  const status = await commands.cancelCloudReset(step.requestId)
-                  if (status.state === 'scheduled') setError(t('setup.cloudReset.cancelError'))
-                  return status.state === 'none' ? { state: 'canceled' } : status
-                }, t('setup.cloudReset.cancelError'))
-              }
-            >
-              {t('setup.cloudReset.cancel')}
-            </Button>
-          </>
-        )
-      }
-      return progress()
+      return screen(
+        t('setup.cloudReset.scheduled'),
+        t('setup.cloudReset.deadline', {
+          deadline: new Date(step.deleteAt * 1000).toLocaleString()
+        }),
+        <>
+          <div role="timer" className="font-mono text-3xl tabular-nums">
+            {[Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+              .map((part) => String(part).padStart(2, '0'))
+              .join(':')}
+          </div>
+          <Button
+            onClick={() =>
+              void run(async () => {
+                const status = await commands.cancelCloudReset(step.requestId)
+                if (status.state === 'scheduled') setError(t('setup.cloudReset.cancelError'))
+                return status.state === 'none' ? { state: 'canceled' } : status
+              }, t('setup.cloudReset.cancelError'))
+            }
+          >
+            {t('setup.cloudReset.cancel')}
+          </Button>
+          {seconds === 0 && statusActions()}
+        </>
+      )
     }
     case 'canceled':
       return screen(
@@ -287,7 +283,11 @@ export function CloudResetFlow({
         onLink && <Button onClick={onLink}>{t('setup.cloudReset.link')}</Button>
       )
     case 'deleting':
-      break
+      return screen(
+        t('setup.cloudReset.progress'),
+        t('setup.cloudReset.progressDetail'),
+        statusActions()
+      )
     case 'needsVault':
       if (!canCreateVault) {
         return screen(t('setup.cloudReset.complete'), t('setup.cloudReset.completeDetail'), null)
@@ -319,6 +319,7 @@ export function CloudResetFlow({
         t('setup.cloudReset.completeDetail'),
         <Button onClick={resetAuthState}>{t('setup.cloudReset.start')}</Button>
       )
+    default:
+      throw new Error(`Unexpected cloud reset step: ${String(step satisfies never)}`)
   }
-  return progress()
 }

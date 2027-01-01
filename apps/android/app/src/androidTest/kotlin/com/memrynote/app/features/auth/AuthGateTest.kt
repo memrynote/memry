@@ -106,8 +106,7 @@ class AuthGateTest {
 
         override suspend fun mobileVaults(history: String?): Nothing = error("unexpected mobileVaults")
 
-        override suspend fun cloudResetStatus(): CloudResetStatus =
-            CloudResetStatus.Scheduled("pending", 4_102_444_800L)
+        override suspend fun cloudResetStatus(): CloudResetStatus = CloudResetStatus.Scheduled("pending", 1L)
 
         override suspend fun requestCloudResetCode(): Nothing = error("unexpected requestCloudResetCode")
 
@@ -221,7 +220,7 @@ class AuthGateTest {
     }
 
     @Test
-    fun freePlanCanStillCancelScheduledDeletionWithoutEnablingSync() {
+    fun freePlanCanCancelAfterTheLocalCountdownEndsWithoutEnablingSync() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val executor = CoreExecutor(threadName = "ui-test-free-reset")
@@ -256,6 +255,8 @@ class AuthGateTest {
                 }
             }
             compose.waitUntil { compose.onAllNodesWithText("Cancel reset").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("00:00:00").assertIsDisplayed()
+            compose.onNodeWithText("Check status").assertExists()
             compose.onNodeWithText("Cancel reset").performClick()
             compose.waitUntil { compose.onAllNodesWithText("Reset canceled").fetchSemanticsNodes().isNotEmpty() }
             assertFalse(gate.allowsSync)
