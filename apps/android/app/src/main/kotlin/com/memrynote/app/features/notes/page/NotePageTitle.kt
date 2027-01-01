@@ -8,6 +8,8 @@ import com.memrynote.app.editor.metadata.NoteMetadataModel
 import com.memrynote.app.editor.metadata.NoteMetadataSection
 import com.memrynote.app.editor.metadata.NoteNamesLine
 import com.memrynote.app.editor.metadata.NoteTitleField
+import com.memrynote.app.features.notes.cover.NoteCoverMenu
+import com.memrynote.app.features.notes.cover.NoteCoverSheets
 import com.memrynote.core.NoteDetail
 
 internal fun registerNoteMetadata(graph: VaultGraph) {
@@ -26,8 +28,12 @@ internal fun registerNoteMetadata(graph: VaultGraph) {
             }
         }
     }
+    slots.menuCover += NoteMenuEntry("cover") { page, dismiss ->
+        NoteCoverMenu(page, graph.metadataEditor(page), dismiss)
+    }
     slots.pageOverlays.add { page ->
         val model = graph.metadataEditor(page)
+        NoteCoverSheets(page, model, graph.syncPasses, uploader = null)
         val failure by model.failure.collectAsStateWithLifecycle()
         failure?.let { ActionFailureDialog(it, model::dismissFailure) }
     }

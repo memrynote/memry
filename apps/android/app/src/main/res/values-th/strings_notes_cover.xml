@@ -1,0 +1,19 @@
+<resources>
+    <string name="notes_cover_change">เปลี่ยนภาพหน้าปก</string>
+    <string name="notes_cover_reposition_menu">จัดตำแหน่งภาพหน้าปก</string>
+    <string name="notes_cover_title">ภาพหน้าปกโน้ต</string>
+    <string name="notes_cover_photos">เลือกจากรูปภาพ</string>
+    <string name="notes_cover_files">เลือกจากไฟล์</string>
+    <string name="notes_cover_uploading">กำลังอัปโหลดภาพหน้าปก</string>
+    <string name="notes_cover_unreadable">ไฟล์นั้นไม่ใช่รูปภาพที่ Memry ใช้เป็นภาพหน้าปกได้</string>
+    <string name="notes_cover_washes">สีพื้น</string>
+    <string name="notes_cover_wash">สีจาง %1$s</string>
+    <string name="notes_cover_remove">ลบภาพหน้าปก</string>
+    <string name="notes_cover_reposition">ปรับตำแหน่ง</string>
+    <string name="notes_cover_position">ตำแหน่งแนวตั้งของภาพหน้าปก</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="other">%1$d เปอร์เซ็นต์จากด้านบน</item>
+    </plurals>
+    <string name="notes_cover_top">บนสุด</string>
+    <string name="notes_cover_bottom">ด้านล่าง</string>
+</resources>

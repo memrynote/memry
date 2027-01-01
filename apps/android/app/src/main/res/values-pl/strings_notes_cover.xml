@@ -1,0 +1,22 @@
+<resources>
+    <string name="notes_cover_change">Zmień okładkę</string>
+    <string name="notes_cover_reposition_menu">Zmień położenie okładki</string>
+    <string name="notes_cover_title">Okładka notatki</string>
+    <string name="notes_cover_photos">Wybierz ze Zdjęć</string>
+    <string name="notes_cover_files">Wybierz z Plików</string>
+    <string name="notes_cover_uploading">Przesyłanie okładki</string>
+    <string name="notes_cover_unreadable">Tego pliku Memry nie może użyć jako okładki.</string>
+    <string name="notes_cover_washes">Odcienie</string>
+    <string name="notes_cover_wash">Odcień: %1$s</string>
+    <string name="notes_cover_remove">Usuń okładkę</string>
+    <string name="notes_cover_reposition">Zmień położenie</string>
+    <string name="notes_cover_position">Pozycja pionowa okładki</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">%1$d procent od góry</item>
+        <item quantity="few">%1$d procent od góry</item>
+        <item quantity="many">%1$d procent od góry</item>
+        <item quantity="other">%1$d procent od góry</item>
+    </plurals>
+    <string name="notes_cover_top">Góra</string>
+    <string name="notes_cover_bottom">Dół</string>
+</resources>

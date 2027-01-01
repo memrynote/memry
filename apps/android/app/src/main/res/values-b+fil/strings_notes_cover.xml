@@ -1,0 +1,20 @@
+<resources>
+    <string name="notes_cover_change">Palitan ang cover</string>
+    <string name="notes_cover_reposition_menu">Iposisyon ulit ang cover</string>
+    <string name="notes_cover_title">Cover ng tala</string>
+    <string name="notes_cover_photos">Pumili mula sa Photos</string>
+    <string name="notes_cover_files">Pumili mula sa Files</string>
+    <string name="notes_cover_uploading">Ina-upload ang cover</string>
+    <string name="notes_cover_unreadable">Hindi larawang magagamit ng Memry bilang cover ang file na iyon.</string>
+    <string name="notes_cover_washes">Mga kulay</string>
+    <string name="notes_cover_wash">Kulay na %1$s</string>
+    <string name="notes_cover_remove">Alisin ang cover</string>
+    <string name="notes_cover_reposition">Iayos ang posisyon</string>
+    <string name="notes_cover_position">Patayong posisyon ng cover</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">%1$d porsiyento mula sa itaas</item>
+        <item quantity="other">%1$d porsiyento mula sa itaas</item>
+    </plurals>
+    <string name="notes_cover_top">Itaas</string>
+    <string name="notes_cover_bottom">Ibaba</string>
+</resources>

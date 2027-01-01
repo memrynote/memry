@@ -1,0 +1,19 @@
+<resources>
+    <string name="notes_cover_change">Ubah sampul</string>
+    <string name="notes_cover_reposition_menu">Atur ulang posisi sampul</string>
+    <string name="notes_cover_title">Sampul catatan</string>
+    <string name="notes_cover_photos">Pilih dari Foto</string>
+    <string name="notes_cover_files">Pilih dari File</string>
+    <string name="notes_cover_uploading">Mengunggah sampul</string>
+    <string name="notes_cover_unreadable">File itu bukan gambar yang dapat digunakan Memry sebagai sampul.</string>
+    <string name="notes_cover_washes">Warna</string>
+    <string name="notes_cover_wash">Sapuan %1$s</string>
+    <string name="notes_cover_remove">Hapus sampul</string>
+    <string name="notes_cover_reposition">Ubah posisi</string>
+    <string name="notes_cover_position">Posisi vertikal sampul</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="other">%1$d persen dari atas</item>
+    </plurals>
+    <string name="notes_cover_top">Atas</string>
+    <string name="notes_cover_bottom">Bawah</string>
+</resources>

@@ -1,0 +1,20 @@
+<resources>
+    <string name="notes_cover_change">Skift cover</string>
+    <string name="notes_cover_reposition_menu">Flyt forside</string>
+    <string name="notes_cover_title">Notens cover</string>
+    <string name="notes_cover_photos">Vælg fra Fotos</string>
+    <string name="notes_cover_files">Vælg fra Filer</string>
+    <string name="notes_cover_uploading">Uploader forsiden</string>
+    <string name="notes_cover_unreadable">Den fil er ikke et billede, Memry kan bruge som forside.</string>
+    <string name="notes_cover_washes">Nuancer</string>
+    <string name="notes_cover_wash">%1$s nedtonet</string>
+    <string name="notes_cover_remove">Fjern cover</string>
+    <string name="notes_cover_reposition">Justér placering</string>
+    <string name="notes_cover_position">Coverets lodrette position</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">%1$d procent fra toppen</item>
+        <item quantity="other">%1$d procent fra toppen</item>
+    </plurals>
+    <string name="notes_cover_top">Top</string>
+    <string name="notes_cover_bottom">Bund</string>
+</resources>

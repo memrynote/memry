@@ -304,7 +304,9 @@ data class NoteCoverRead(val picture: NoteCoverPicture, val binding: NoteCoverBi
             shown: NoteCoverPicture?,
             held: NoteCoverBinding?
         ): Pair<NoteCoverPicture, NoteCoverBinding?> {
-            if (read == null) {
+            val waitingForPeer = shown is NoteCoverPicture.Local &&
+                (read?.picture is NoteCoverPicture.Waiting || read?.picture is NoteCoverPicture.Unbound)
+            if (read == null || waitingForPeer) {
                 val kept =
                     when (shown) {
                         NoteCoverPicture.Pending -> NoteCoverPicture.Waiting

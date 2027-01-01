@@ -283,7 +283,7 @@ private fun NoteMenuExportAndDeleteEntries(
 
 @Suppress("LongParameterList")
 @Composable
-private fun NoteMenuRow(
+internal fun NoteMenuRow(
     label: String,
     icon: ImageVector,
     tag: String,

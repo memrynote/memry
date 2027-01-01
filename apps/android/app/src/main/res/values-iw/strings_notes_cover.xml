@@ -1,0 +1,21 @@
+<resources>
+    <string name="notes_cover_change">שינוי תמונת השער</string>
+    <string name="notes_cover_reposition_menu">מיקום הכריכה מחדש</string>
+    <string name="notes_cover_title">תמונת השער של הפתק</string>
+    <string name="notes_cover_photos">בחירה מהתמונות</string>
+    <string name="notes_cover_files">בחירה מ\'קבצים\'</string>
+    <string name="notes_cover_uploading">מעלה את הכריכה</string>
+    <string name="notes_cover_unreadable">הקובץ הזה אינו תמונה ש-Memry יכול להשתמש בה ככריכה.</string>
+    <string name="notes_cover_washes">גוונים</string>
+    <string name="notes_cover_wash">גוון %1$s</string>
+    <string name="notes_cover_remove">הסרת תמונת השער</string>
+    <string name="notes_cover_reposition">מיקום מחדש</string>
+    <string name="notes_cover_position">המיקום האנכי של הכריכה</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="one">%1$d אחוז מלמעלה</item>
+        <item quantity="two">%1$d אחוז מלמעלה</item>
+        <item quantity="other">%1$d אחוז מלמעלה</item>
+    </plurals>
+    <string name="notes_cover_top">למעלה</string>
+    <string name="notes_cover_bottom">למטה</string>
+</resources>

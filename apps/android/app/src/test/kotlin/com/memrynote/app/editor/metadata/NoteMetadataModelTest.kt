@@ -1,10 +1,15 @@
 package com.memrynote.app.editor.metadata
 
+import android.net.Uri
+import androidx.compose.runtime.Composable
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.ErrorStrings
 import com.memrynote.app.core.Log
+import com.memrynote.app.core.UserFacingError
 import com.memrynote.app.features.notes.NoteRoute
 import com.memrynote.app.features.notes.NotesReading
+import com.memrynote.app.features.notes.cover.NoteCoverUpload
+import com.memrynote.app.features.notes.cover.NoteCoverUploader
 import com.memrynote.app.features.notes.page.NotePageStore
 import com.memrynote.app.features.notes.page.VaultLinkIndexStore
 import com.memrynote.core.FolderSummary
@@ -15,7 +20,9 @@ import com.memrynote.core.NoteProperty
 import com.memrynote.core.NoteSummary
 import com.memrynote.core.ProjectItem
 import com.memrynote.core.StorageException
+import java.io.File
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -55,7 +62,9 @@ class NoteMetadataModelTest {
         override suspend fun setAliases(id: String, aliases: List<String>) {
             log += "aliases $aliases"
         }
-        override suspend fun setCover(id: String, url: String?, offsetY: Double) = error("unexpected cover")
+        override suspend fun setCover(id: String, url: String?, offsetY: Double) {
+            log += "cover $url $offsetY"
+        }
         override suspend fun setProperty(id: String, name: String, valueJson: String) {
             if (failure) throw StorageException.NotFound("note")
             log += "$name=$valueJson"
@@ -88,6 +97,45 @@ class NoteMetadataModelTest {
         linkIndexStore = VaultLinkIndexStore(scope = this, buildDispatcher = StandardTestDispatcher(testScheduler)),
         mapping = { ErrorMapping(ErrorStrings { id, _ -> id.toString() }, log) }
     )
+
+    @Test
+    fun coverWaitsForStoredFilenameAndKeepsPickerOnFailure() = runTest {
+        val model = NoteMetadataModel(page(), script, { syncs++ })
+        val stored = CompletableDeferred<String?>()
+        val uploader = object : NoteCoverUploader {
+            override val busy = MutableStateFlow(false)
+            override val failure = MutableStateFlow<UserFacingError?>(null)
+
+            @Composable
+            override fun rememberPhotoLauncher(onPicked: (Uri?) -> Unit): () -> Unit = error("not picking")
+
+            @Composable
+            override fun rememberFileLauncher(onPicked: (Uri?) -> Unit): () -> Unit = error("not picking")
+
+            override suspend fun upload(prepared: NoteCoverUpload.Prepared): String? {
+                script.log += "upload ${prepared.filename}"
+                return if (prepared.filename == "bad.jpg") null else stored.await()
+            }
+        }
+        val image = NoteCoverUpload.Prepared("a.jpg", "image/jpeg", File("a.jpg"))
+        model.showCoverPicker()
+        model.pickCover(uploader) { null }
+        testScheduler.runCurrent()
+        assertEquals(true, model.coverUnreadable.value)
+        model.pickCover(uploader) { image.copy(filename = "bad.jpg") }
+        testScheduler.runCurrent()
+        assertFalse(model.coverUnreadable.value)
+        assertEquals(NoteMetadataModel.CoverSheet.Picker, model.coverSheet.value)
+        model.pickCover(uploader) { image }
+        testScheduler.runCurrent()
+        assertEquals(listOf("upload bad.jpg", "upload a.jpg"), script.log)
+        assertEquals(0, syncs)
+        stored.complete("prefix-a.jpg")
+        testScheduler.advanceUntilIdle()
+        assertEquals("cover attachments/n1/prefix-a.jpg 0.5", script.log.last())
+        assertEquals(1, syncs)
+        assertNull(model.coverSheet.value)
+    }
 
     @Test
     fun queuedAddsReReadTheWholeListAndSkipNoOps() = runTest {

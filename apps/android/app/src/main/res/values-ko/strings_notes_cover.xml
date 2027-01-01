@@ -1,0 +1,19 @@
+<resources>
+    <string name="notes_cover_change">커버 변경</string>
+    <string name="notes_cover_reposition_menu">커버 위치 조정</string>
+    <string name="notes_cover_title">노트 커버</string>
+    <string name="notes_cover_photos">사진에서 선택</string>
+    <string name="notes_cover_files">파일에서 선택</string>
+    <string name="notes_cover_uploading">커버 업로드 중</string>
+    <string name="notes_cover_unreadable">해당 파일은 Memry가 커버로 사용할 수 있는 사진이 아닙니다.</string>
+    <string name="notes_cover_washes">색상</string>
+    <string name="notes_cover_wash">%1$s 워시</string>
+    <string name="notes_cover_remove">커버 제거</string>
+    <string name="notes_cover_reposition">위치 조정</string>
+    <string name="notes_cover_position">커버의 세로 위치</string>
+    <plurals name="notes_cover_position_value">
+        <item quantity="other">위에서 %1$d퍼센트</item>
+    </plurals>
+    <string name="notes_cover_top">맨 위</string>
+    <string name="notes_cover_bottom">아래</string>
+</resources>
