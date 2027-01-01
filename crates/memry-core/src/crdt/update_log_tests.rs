@@ -1,8 +1,8 @@
 //! Tests of [`super`]: the two-namespace log against a real `data.db`.
 
 use super::*;
-use crate::storage::nested_tx;
-use crate::storage::{Db, open_data, test_support::temp_dir};
+use crate::domain::note_files;
+use crate::storage::{Db, migrations, nested_tx, open_data, test_support::temp_dir};
 
 fn db(label: &str) -> (crate::storage::test_support::TempDir, Db) {
     let dir = temp_dir(label);
@@ -120,6 +120,40 @@ fn a_fold_prunes_and_the_next_local_sequence_still_moves_forward() {
         Ok(())
     })
     .expect("fold");
+}
+
+#[test]
+fn replacing_a_snapshot_while_the_file_is_behind_preserves_the_latest_body() {
+    let db = Db::open_in_memory().unwrap();
+    db.call_blocking(|conn| {
+        migrations::run(conn, &migrations::DATA_MIGRATIONS[..67])?;
+        let id = "abc123def456";
+        conn.execute(
+            "INSERT INTO note_files (note_id, path, file_type, content_hash, indexed_at)
+             VALUES (?1, 'note.md', 'markdown', 'hash', 10)",
+            [id],
+        )
+        .unwrap();
+        put_server_snapshot(conn, id, b"first", 1, Some("r1"), 20).unwrap();
+        assert_eq!(note_files::behind_bodies(conn)?, [id]);
+
+        migrations::run_data(conn)?;
+        assert_eq!(note_files::behind_bodies(conn)?, [id]);
+        put_server_snapshot(conn, id, b"second", 2, Some("r2"), 30).unwrap();
+        assert_eq!(load_plan(conn, id).unwrap().blobs(), [b"second".as_slice()]);
+        assert_eq!(note_files::behind_bodies(conn)?, [id]);
+
+        conn.execute(
+            "UPDATE note_files SET indexed_at = 30 WHERE note_id = ?1",
+            [id],
+        )
+        .unwrap();
+        assert!(note_files::behind_bodies(conn)?.is_empty());
+        put_server_snapshot(conn, id, b"third", 3, Some("r3"), 40).unwrap();
+        assert_eq!(note_files::behind_bodies(conn)?, [id]);
+        Ok(())
+    })
+    .unwrap();
 }
 
 #[test]
