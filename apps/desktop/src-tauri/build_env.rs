@@ -101,10 +101,19 @@ pub fn resolve(inputs: &Inputs) -> Result<Vec<(String, String)>, String> {
         .map(|text| parse_env_file(&text))
         .unwrap_or_default();
     let mut out = vec![("MEMRY_BUILD_ENV".to_owned(), env.clone())];
+    let rehearsal = env == "staging" && feed.is_some();
     if let Some(feed) = feed {
         out.push((format!("MEMRY_BUILD_{UPDATE_FEED}"), feed));
     }
     for name in NAMES {
+        // The rehearsal runners have no .env.staging. A missing URL defaults to production at launch.
+        if rehearsal && name == "SYNC_SERVER_URL" {
+            out.push((
+                format!("MEMRY_BUILD_{name}"),
+                "https://sync-staging.memrynote.com".to_owned(),
+            ));
+            continue;
+        }
         let value = (inputs.process_env)(name)
             .filter(|v| !v.trim().is_empty())
             .or_else(|| file.get(name).cloned().filter(|v| !v.trim().is_empty()));

@@ -129,7 +129,28 @@ fn a_production_build_with_a_rehearsal_feed_fails_and_a_staging_one_keeps_it() {
     assert!(run("release", false, &complete, None).is_err());
     let mut staging = complete.to_vec();
     staging.push(("MEMRY_ENV", "staging"));
-    assert!(run("release", false, &staging, None).is_ok());
+    let pairs = run("release", false, &staging, None).unwrap();
+    assert!(pairs.iter().any(|(key, value)| {
+        key == "MEMRY_BUILD_SYNC_SERVER_URL" && value == "https://sync-staging.memrynote.com"
+    }));
+}
+
+#[test]
+fn a_rehearsal_build_pairs_the_test_feed_with_staging_sync_without_an_env_file() {
+    let feed = "https://github.com/memrynote/memry-update-rehearsal";
+    let process = [("MEMRY_ENV", "staging"), ("MEMRY_UPDATE_FEED_URL", feed)];
+    let pairs = run("release", false, &process, None).unwrap();
+    let compiled = |name: &str| {
+        pairs
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
+    };
+    assert_eq!(compiled("MEMRY_BUILD_MEMRY_UPDATE_FEED_URL"), Some(feed));
+    assert_eq!(
+        compiled("MEMRY_BUILD_SYNC_SERVER_URL"),
+        Some("https://sync-staging.memrynote.com")
+    );
 }
 
 #[test]
