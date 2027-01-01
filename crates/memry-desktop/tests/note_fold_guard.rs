@@ -101,6 +101,39 @@ async fn sustained_validation_failures_pause_dispatch_and_survive_restart() {
     assert_eq!(w.get(&id).await.status, FoldStatus::Ready);
 }
 
+#[test]
+fn closing_before_the_settings_worker_runs_preserves_the_observed_pause() {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap()
+        .block_on(async {
+            let mut w = world(&[("a.md", &sectioned(4, "close"))], IDLE);
+            let id = w.id_of("a.md");
+            w.summarize(true);
+            w.hold_runs();
+            w.fake.reply([Reply::Err("quota exhausted".into())]);
+            assert_eq!(w.get(&id).await.status, FoldStatus::Writing);
+            w.next_start().await;
+
+            // Queue the settings write behind other blocking work until the vault closes.
+            let (release, gate) = std::sync::mpsc::channel();
+            let worker = tokio::task::spawn_blocking(move || gate.recv());
+            w.release(1);
+            w.replied.recv().await.unwrap();
+            assert_eq!(w.fold.last_run().status, LastRunStatus::Paused);
+            w.e.close();
+            release.send(()).unwrap();
+            worker.await.unwrap().unwrap();
+            // Let the finished job release its index handle on this single-thread runtime.
+            assert_eq!(w.next_update().await, id);
+
+            w.e.open();
+            assert_eq!(w.get(&id).await.status, FoldStatus::Paused);
+        });
+}
+
 /// A quota/rate-limit/auth error trips the circuit breaker on the very first failure.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn quota_or_rate_limit_error_pauses_on_first_failure() {
