@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -81,13 +82,13 @@ class NoteMetadataTest {
         scope.cancel()
     }
 
-    private fun open() {
+    private fun open(title: String = "") {
         val vault = scratch.vault
         val writer = CoreNoteMetadataWriter(vault, scratch.secureStore, executor, NotesTelemetry(null))
         val reader = CoreNotesReader(vault, executor)
         val mapping = ErrorMapping(AndroidErrorStrings(compose.activity))
         runBlocking {
-            val id = CoreNotesWriter(vault, scratch.secureStore, executor).create("", null)
+            val id = CoreNotesWriter(vault, scratch.secureStore, executor).create(title, null)
             page = NotePageStore(NoteRoute(id), reader, mapping = { mapping }, scope = scope)
             page.reload()
         }
@@ -208,6 +209,42 @@ class NoteMetadataTest {
         val saved = runBlocking { page.reader.list().single().title }
         assertEquals("F1 paragraph" to listOf("xy"), saved to received)
         compose.onNodeWithTag("note.title").assertTextContains("F1 paragraph")
+    }
+
+    @Test
+    fun returnWithoutBodyKeepsBothSidesAndOnlyWritesTypedEdits() {
+        val stored = "F1 paragraph"
+        open(stored)
+        lateinit var host: View
+        compose.setContent {
+            host = LocalView.current
+            MemryTheme { NoteTitleField(model, stored, null, null, false, {}, true, null) }
+        }
+        val title = compose.onNodeWithTag("note.title")
+        fun submit(offset: Int, separator: String, edit: String = "") {
+            title.performClick().assertIsFocused()
+            compose.runOnIdle {
+                val connection = requireNotNull(host.onCreateInputConnection(EditorInfo()))
+                assertTrue(connection.setSelection(offset, offset))
+                if (edit.isNotEmpty()) assertTrue(connection.commitText(edit, 1))
+                assertTrue(connection.commitText(separator, 1))
+            }
+            title.assertIsNotFocused()
+        }
+
+        for (separator in listOf("\n", "\r", "\r\n")) {
+            for (offset in listOf(7, 0, stored.length)) {
+                submit(offset, separator)
+                val saved = runBlocking { page.reader.list().single().title }
+                assertEquals(stored to 0, saved to compose.runOnIdle { syncs })
+                title.assertTextContains(stored)
+            }
+        }
+        submit(7, "\r\n", "X")
+        compose.runOnIdle { model.close() }
+        compose.waitUntil(5000) { page.title == "F1 paraXgraph" }
+        assertEquals("F1 paraXgraph", runBlocking { page.reader.list().single().title })
+        assertEquals(1, syncs)
     }
 
     @Test
