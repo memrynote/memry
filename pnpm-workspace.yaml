@@ -66,7 +66,7 @@ overrides:
   # glob 13 bundles minimatch; updating only its lockfile edge leaves the old copy in use.
   '@wdio/config@9.32.0>glob': 14.0.8
   '@vercel/nft@1.5.0>glob': 14.0.8
-  'react-email@6.1.5>glob': 14.0.8
+  'react-email@6.1.5>glob': 15.0.14
   'archiver@8.0.0>readdir-glob': 4.0.1
   # These Python builders only use the named match() export, retained in v11.
   '@vercel/python-analysis@0.11.0>minimatch': 11.0.10
