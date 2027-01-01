@@ -29,6 +29,7 @@ final class DeviceLinkingViewModel {
         case submitting
         /// The SAS is on screen and the timer is polling.
         case confirming
+        case finalizing
         /// §3.4's window closed. Its own state, not a failure of the user's
         /// eyesight, and not something a retry of the same code can fix.
         case expired
@@ -62,6 +63,7 @@ final class DeviceLinkingViewModel {
     private(set) var vaults: [VaultSummary] = []
     private(set) var error: UserFacingError?
     /// Set only once the master key is in the secure store.
+    var onRecoveryFailure: (() -> Void)?
     private(set) var isLinked = false
     /// Set while the camera is paused mid-scan (#4344): another app shares
     /// the screen or holds the camera. The scan keeps running and picks up
@@ -307,38 +309,34 @@ final class DeviceLinkingViewModel {
         }
     }
 
-    /// One `POST /auth/linking/complete`, and how long to wait before the
-    /// next. `nil` ends the loop.
-    ///
-    /// Separate from the loop so the cadence is assertable without a clock: a
-    /// test reads the returned wait rather than measuring one.
     func pollTick() async -> Duration? {
         guard phase == .confirming else { return nil }
+        let attempt = submission
         do {
             let answer = try await link.pollOnce()
-            guard !Task.isCancelled, phase == .confirming else { return nil }
+            guard !Task.isCancelled, phase == .confirming, submission == attempt else { return nil }
+            let rows: [VaultSummary]
             switch answer {
-            case .awaitingApproval:
-                return Self.pollInterval
-            case let .linked(vaults):
-                guard let key = try secureStore.get(key: .masterKey) else {
-                    throw RecoveryError.VerifierMismatch
-                }
-                keyConfirmation.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: key))
-                self.vaults = vaults
-                isLinked = true
-                phase = .linked
-                Log.auth.notice("vault unlocked by device linking", .count(vaults.count))
-                return nil
+            case .awaitingApproval: return Self.pollInterval
+            case let .linked(vaults): rows = vaults
+            case let .recoveryReady(sessionId, vaults):
+                phase = .finalizing
+                try await link.finalizeRecovery(sessionId: sessionId)
+                rows = vaults
             }
-        } catch let raised as LinkingError {
-            guard !Task.isCancelled, phase == .confirming else { return nil }
-            return waitAfter(raised)
+            guard let key = try secureStore.get(key: .masterKey) else { throw RecoveryError.VerifierMismatch }
+            keyConfirmation.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: key))
+            vaults = rows
+            isLinked = true
+            phase = .linked
+            Log.auth.notice("vault unlocked by device linking", .count(rows.count))
         } catch {
-            guard !Task.isCancelled, phase == .confirming else { return nil }
+            guard !Task.isCancelled, submission == attempt else { return nil }
+            if phase == .confirming, let raised = error as? LinkingError { return waitAfter(raised) }
+            if phase == .finalizing { onRecoveryFailure?() }
             record(error, phase: .failed)
-            return nil
         }
+        return nil
     }
 
     /// §3.4's budget refusal waits what the core computed. A rate limit or a
@@ -368,6 +366,7 @@ final class DeviceLinkingViewModel {
     /// a session this has already cleared.
     @discardableResult
     func stop() -> Task<Void, Never> {
+        guard phase != .finalizing else { return Task {} }
         submission += 1
         pollTask?.cancel()
         pollTask = nil

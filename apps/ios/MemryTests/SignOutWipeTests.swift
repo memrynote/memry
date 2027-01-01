@@ -251,7 +251,7 @@ extension RealKeychainSuite {
         /// read below still answers "absent" — which is why the planting is done
         /// with raw `SecItem*` too. What is asserted is the state of the **system**
         /// keychain, not of anything this task wrote.
-        @Test("every one of data-model §B's five entries is gone afterwards")
+        @Test("sign-out removes every keychain entry, including pending recovery")
         @MainActor
         func noKeychainEntryRemains() async throws {
             // The write's own status, not a read-back: a read-back is racy against
@@ -288,12 +288,12 @@ extension RealKeychainSuite {
 
             #expect(wipe.state == .signedOut)
             #expect(wipe.isComplete)
-            // **Nothing is left under §B's five identities**, and the bytes this
+            // **Nothing is left under the account identities**, and the bytes this
             // test planted are among the things not left.
             //
             // The absence form used to be unsafe here and now is not, which is
             // the whole of spec-defect 131: `KeychainRealStoreTests` writes these
-            // same five production identities (data-model §B fixes the names),
+            // same production identities (data-model §B fixes the names),
             // Swift Testing runs sibling suites concurrently, and a full-plan run
             // caught a **32-byte** value where this test had planted 14 — the
             // other suite's master key, not a sign-out that failed. Both suites
@@ -314,7 +314,7 @@ extension RealKeychainSuite {
         /// rename there would then rename the thing being asserted, and these
         /// strings are the cross-client contract.
         private static let accounts = [
-            "master-key", "device-signing-key", "access-token", "refresh-token", "setup-token"
+            "master-key", "device-signing-key", "access-token", "refresh-token", "setup-token", "pending-recovery"
         ]
 
         private func identity(_ account: String) -> [String: Any] {

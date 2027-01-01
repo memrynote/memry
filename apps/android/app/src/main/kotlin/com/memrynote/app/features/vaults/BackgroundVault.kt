@@ -7,6 +7,7 @@ import com.memrynote.app.features.auth.AuthPhase
 import com.memrynote.app.features.sync.VaultFillerMinting
 import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
 import com.memrynote.app.features.unlock.EncryptionGateState
+import com.memrynote.app.features.unlock.hasPendingRecovery
 import com.memrynote.core.AuthSessionInterface
 import com.memrynote.core.AuthState
 import com.memrynote.core.SecureStore
@@ -38,7 +39,7 @@ internal class BackgroundVault(
             if (!unlocked()) throw SecureStoreException.Locked()
             val last = snapshot.lastVaultSummary ?: return@withContext false
             if (expectedId != null && expectedId != last.id) return@withContext false
-            if (!executor.run { opener.hasLocalData(last.id) }) return@withContext false
+            if (!executor.run { !store.hasPendingRecovery() && opener.hasLocalData(last.id) }) return@withContext false
             val target = resolve(last, expectedId == null) ?: return@withContext false
             val valid = suspend { isCurrent(target, generation) }
             owner.background(app, opener, target, valid) { graph ->
@@ -56,7 +57,9 @@ internal class BackgroundVault(
 
     private suspend fun isCurrent(target: Target, generation: Long): Boolean {
         val id = target.summary.id
-        val permitted = target.session == null || executor.run { target.session.state() is AuthState.Registered }
+        val permitted = executor.run {
+            !store.hasPendingRecovery() && (target.session == null || target.session.state() is AuthState.Registered)
+        }
         currentCoroutineContext().ensureActive()
         return permitted && generation == owner.generation && snapshot.lastVault == id &&
             local.isUnattached(id) == (target.session == null) && unlocked() &&

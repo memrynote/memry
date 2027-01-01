@@ -19,15 +19,15 @@ data class AccountKeyMaterial(val kdfSalt: ByteArray, val keyVerifier: String, v
 fun interface AccountKeyMaterialSource {
     suspend fun accountKeyMaterial(): AccountKeyMaterial
 
-    suspend fun cancelCloudReset(requestId: String) {
+    suspend fun recoverPendingReset(masterKey: ByteArray, requestId: String) {
         error("No session available to cancel the reset")
     }
 }
 
 class CoreAccountKeyMaterial(private val session: AuthSessionInterface, private val executor: CoreExecutor) :
     AccountKeyMaterialSource {
-    override suspend fun cancelCloudReset(requestId: String) {
-        executor.await { session.cancelCloudReset(requestId) }
+    override suspend fun recoverPendingReset(masterKey: ByteArray, requestId: String) {
+        executor.await { session.recoverPendingReset(masterKey, requestId) }
     }
 
     override suspend fun accountKeyMaterial(): AccountKeyMaterial {

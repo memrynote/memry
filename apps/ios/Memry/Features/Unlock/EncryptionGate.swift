@@ -40,6 +40,8 @@ final class EncryptionGateCoordinator {
 
     private let fetchBilling: @Sendable () async throws -> BillingStatus
     private let fetchKeyMaterial: @Sendable () async throws -> KeyMaterial?
+    private let hasPendingRecovery: @MainActor () -> Bool
+    private let retryRecovery: @MainActor () async throws -> Void
     private let readMasterKey: @MainActor () -> Data?
     private let deleteMasterKey: @MainActor () throws -> Void
     private let keyConfirmation: AccountKeyConfirmationStore
@@ -54,11 +56,15 @@ final class EncryptionGateCoordinator {
         fetchKeyMaterial: @escaping @Sendable () async throws -> KeyMaterial?,
         readMasterKey: @escaping @MainActor () -> Data?,
         deleteMasterKey: @escaping @MainActor () throws -> Void,
+        hasPendingRecovery: @escaping @MainActor () -> Bool = { false },
+        retryRecovery: @escaping @MainActor () async throws -> Void = {},
         keyConfirmation: AccountKeyConfirmationStore = .shared,
         now: @escaping () -> Date = { .now }
     ) {
         self.fetchBilling = fetchBilling
         self.fetchKeyMaterial = fetchKeyMaterial
+        self.hasPendingRecovery = hasPendingRecovery
+        self.retryRecovery = retryRecovery
         self.readMasterKey = readMasterKey
         self.deleteMasterKey = deleteMasterKey
         self.keyConfirmation = keyConfirmation
@@ -80,7 +86,7 @@ final class EncryptionGateCoordinator {
             return .checking
         case let .resolved(gate):
             switch gate {
-            case .verificationRequired:
+            case .verificationRequired, .recoveryRequired:
                 return .verificationRequired
             case .notRequired, .offlineConfirmed:
                 return .vaults(allowsSync: false)
@@ -98,9 +104,17 @@ final class EncryptionGateCoordinator {
         }
     }
 
+    func checkRecovery() {
+        guard hasPendingRecovery() else { return }
+        cancelVerification()
+        phase = .resolved(.recoveryRequired)
+    }
+
     /// Cold-launch / sign-in resolution. Runs once while in `.checking`.
     func checkInitial() async {
         guard phase == .checking, !isRefreshing else { return }
+        checkRecovery()
+        guard phase == .checking else { return }
         isRefreshing = true
         defer { isRefreshing = false }
         lastRefreshAt = now()
@@ -110,6 +124,8 @@ final class EncryptionGateCoordinator {
         } catch {
             let mapped = ErrorMapping.userFacing(error)
             Log.auth.error("could not check billing for encryption gate", .code(mapped.code))
+            checkRecovery()
+            guard phase == .checking else { return }
             resolutionGeneration += 1
             let masterKey = readMasterKey()
             if keyConfirmation.awaitingVerification {
@@ -144,6 +160,10 @@ final class EncryptionGateCoordinator {
         defer { isRefreshing = false }
         lastRefreshAt = now()
         do {
+            if state == .recoveryRequired {
+                guard force else { return }
+                try await retryRecovery()
+            }
             let billing = try await fetchBilling()
             await applyBilling(billing)
         } catch {
@@ -259,6 +279,7 @@ final class EncryptionGateCoordinator {
     /// Resolves cases that require no `/auth/key-verifier` round trip; returns
     /// `nil` when the session needs live verification.
     private func resolveImmediate(_ billing: BillingStatus) -> EncryptionGateState? {
+        if hasPendingRecovery() { return .recoveryRequired }
         if billing.encryptionKeyState == .unconfigured {
             keyConfirmation.clear()
         }

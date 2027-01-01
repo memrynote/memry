@@ -77,6 +77,8 @@ fun SasConfirmScreen(
 
                     LinkPhase.LINKED -> SasLinkedSection()
 
+                    LinkPhase.FINALIZING -> ProgressRow(label = stringResource(R.string.unlock_phrase_working))
+
                     LinkPhase.IDLE,
                     LinkPhase.SCANNING,
                     LinkPhase.SUBMITTING,

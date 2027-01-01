@@ -23,6 +23,7 @@ import com.memrynote.app.features.unlock.EncryptionGateCoordinator
 import com.memrynote.app.features.unlock.FakeQrScanner
 import com.memrynote.app.features.unlock.FakeRecoveryCrypto
 import com.memrynote.app.features.unlock.UnlockFlow
+import com.memrynote.app.features.unlock.hasPendingRecovery
 import com.memrynote.app.seams.StoragePaths
 import com.memrynote.app.testing.MainDispatcherRule
 import com.memrynote.core.AccountDevice
@@ -182,6 +183,11 @@ class AppFlowTest {
 
         override suspend fun scheduleCloudReset(challengeId: String, code: String, confirmation: String): Nothing =
             error("unexpected scheduleCloudReset")
+
+        override suspend fun recoverPendingReset(masterKey: ByteArray, requestId: String): Nothing =
+            error("unexpected recoverPendingReset")
+
+        override suspend fun retryPendingRecovery(): Nothing = error("unexpected retryPendingRecovery")
 
         override suspend fun cancelCloudReset(requestId: String): Nothing = error("unexpected cancelCloudReset")
 
@@ -373,7 +379,8 @@ class AppFlowTest {
         log = testLog
     )
 
-    private fun TestScope.makeAppFlow(fx: Fixtures, factory: VaultStoreFactory) = AppFlow(
+    private fun TestScope.makeAppFlow(fx: Fixtures, factory: CountingFactory) = AppFlow(
+        recoveryPending = { factory.keys.hasPendingRecovery() },
         authPhase = fx.authPhase,
         unlockFlow = fx.unlockFlow,
         prefs = fx.prefs,
@@ -536,6 +543,47 @@ class AppFlowTest {
         other.load()
         assertFalse(fx.snapshot.lastVault == "known")
         assertFalse(other.syncable("known"))
+    }
+
+    @Test
+    fun pendingRecoveryBlocksEvenAConfirmedOfflineVaultOnRestart() = runTest(mainDispatcherRule.dispatcher) {
+        val fx = buildFixtures(initialAuth = AuthState.Registered)
+        val factory = CountingFactory(fx, this)
+        val crypto = FakeRecoveryCrypto()
+        val key = ByteArray(32) { 7 }
+        val confirmation = AccountKeyConfirmationStore(fx.prefs, crypto)
+        confirmation.markConfirmed(crypto.verifier(key), "test@example.com")
+        factory.keys.set(SecureStoreKey.MASTER_KEY, key)
+        factory.keys.set(SecureStoreKey.PENDING_RECOVERY, byteArrayOf(1))
+        fx.snapshot.vaultOpened(VaultSummary("known", "Work"), verifier = "7-known")
+        val flow = makeAppFlow(fx, factory)
+        flow.start()
+        val gate = EncryptionGateCoordinator(
+            fetchBilling = { throw ApiException.Transport(TransportException.Offline()) },
+            fetchKeyMaterial = { error("offline") },
+            secureStore = factory.keys,
+            keyConfirmation = confirmation,
+            executor = fx.executor,
+            mapping = fx.mapping,
+            crypto = crypto,
+            scope = backgroundScope,
+            ioDispatcher = fx.dispatcher,
+            authLog = testLog
+        )
+        val childScope = CoroutineScope(SupervisorJob(backgroundScope.coroutineContext[Job]) + fx.dispatcher)
+        val unlock = UnlockFlow(gate, { error("no setup") }, { error("no unlock") }, { null }, childScope)
+        fx.unlockFlow.value = unlock
+        unlock.start()
+        gate.checkInitial()
+        advanceUntilIdle()
+        assertFalse(gate.allowsSync)
+        assertNull(flow.accountVaults.value)
+        assertEquals("known", fx.snapshot.lastVault)
+        assertEquals(0, factory.syncedCreated)
+        val expired = makeSignIn(AuthState.SessionExpired, fx.executor, fx.mapping, fx.telemetry)
+        fx.authPhase.value = AuthPhase.Ready(expired)
+        advanceUntilIdle()
+        assertNull(flow.accountVaults.value)
     }
 
     @Test

@@ -507,6 +507,57 @@ struct EncryptionGateCoordinatorTests {
         #expect(!phone.keyConfirmation.requiresLiveCheck)
     }
 
+    @Test("pending cancellation blocks a verified vault after relaunch, including background opens")
+    func pendingRecoveryOnRestart() async throws {
+        let phone = OpenerFixture()
+        defer {
+            phone.defaults.removePersistentDomain(forName: phone.suite)
+            do { try FileManager.default.removeItem(at: phone.root) }
+            catch { Issue.record("Could not remove the test vault: \(error)") }
+        }
+        let opened = try await phone.shared.open(phone.id, named: "Work", mint: nil)
+        phone.shared.release(opened.lease)
+        phone.recordVerifiedLastVault()
+        let store = testKeychain(phone.items)
+        try store.set(key: .pendingRecovery, value: Data([1]))
+        let key = try #require(try store.get(key: .masterKey))
+        let billing = makeBilling(plan: "pro", status: "active", encryptionKeyState: .configured)
+        let lookup = ScriptedBilling(.failure(ApiError.Transport(source: .Offline)))
+        let verifier = try accountKeyVerifier(masterKey: key)
+        let gate = EncryptionGateCoordinator(
+            fetchBilling: { try await lookup.fetch() },
+            fetchKeyMaterial: { KeyMaterial(kdfSalt: "salt", keyVerifier: verifier, encryptionKeyState: .configured) },
+            readMasterKey: { try? store.get(key: .masterKey) },
+            deleteMasterKey: { try store.delete(key: .masterKey) },
+            hasPendingRecovery: { store.hasPendingRecovery },
+            retryRecovery: { try store.delete(key: .pendingRecovery) },
+            keyConfirmation: phone.keyConfirmation
+        )
+        await gate.checkInitial()
+        #expect(!gate.allowsSync)
+        #expect(gate.presentation == .verificationRequired)
+        let background = await phone.background(mint: TallyMint()).open(state: .registered)
+        defer { background?.end() }
+        #expect(background == nil)
+        #expect(gate.state == .recoveryRequired)
+        try recordRetryView(gate, name: "recovery-retry.png")
+        lookup.set(.success(billing))
+        await gate.refreshIfNeeded(force: true)
+        #expect(gate.allowsSync)
+    }
+
+    private func recordRetryView(_ gate: EncryptionGateCoordinator, name: String) throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: VerificationRetryView(gate: gate))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        Attachment.record(try #require(image.pngData()), named: name)
+    }
+
     @Test("a legacy confirmation without account identity cannot restart sync after a verifier outage")
     func legacyConfirmationStaysOnHold() async throws {
         let key = Data(repeating: 0x55, count: 32)
@@ -532,15 +583,7 @@ struct EncryptionGateCoordinatorTests {
         #expect(!restart.allowsSync)
         #expect(restart.presentation == .verificationRequired)
         #expect(keys.masterKey == key)
-        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: VerificationRetryView(gate: restart))
-        window.makeKeyAndVisible()
-        defer { window.isHidden = true }
-        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
-        }
-        Attachment.record(try #require(image.pngData()), named: "verification-retry.png")
+        try recordRetryView(restart, name: "verification-retry.png")
         lookup.set(.success(KeyMaterial(kdfSalt: "salt", keyVerifier: verifier, encryptionKeyState: .configured)))
         offline.set(.success(billing))
         await restart.refreshIfNeeded(force: true)

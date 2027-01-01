@@ -54,7 +54,7 @@ struct CoreAccountKeyMaterial: AccountKeyMaterialSource {
         )
     }
 
-    func cancelCloudReset(requestId: String) async throws {
-        _ = try await session.cancelCloudReset(requestId: requestId)
+    func recoverPendingReset(masterKey: Data, requestId: String) async throws {
+        try await session.recoverPendingReset(masterKey: masterKey, requestId: requestId)
     }
 }

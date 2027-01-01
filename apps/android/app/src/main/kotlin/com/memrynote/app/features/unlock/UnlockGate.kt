@@ -39,12 +39,15 @@ fun UnlockGate(
         CloudResetScreen(notice, onLink = null)
         return
     }
-    if (vaults?.gateState is EncryptionGateState.VerificationRequired) {
+    if (vaults?.gateState is EncryptionGateState.Held) {
+        val recovery = vaults.gateState is EncryptionGateState.RecoveryRequired
         val scope = rememberCoroutineScope()
         NoticeScreen(
             icon = MemryIcons.warning,
-            title = stringResource(R.string.vaults_offline_title),
-            detail = stringResource(R.string.unlock_setup_failed_fallback_detail),
+            title = stringResource(if (recovery) R.string.cloud_reset_progress else R.string.vaults_offline_title),
+            detail = stringResource(
+                if (recovery) R.string.cloud_reset_cancel_error else R.string.unlock_setup_failed_fallback_detail
+            ),
             modifier = modifier
         ) {
             MemryButton(

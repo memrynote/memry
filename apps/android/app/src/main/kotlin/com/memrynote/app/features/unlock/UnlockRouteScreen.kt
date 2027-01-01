@@ -57,7 +57,7 @@ fun UnlockRouteScreen(
 
     val recovering by phrase.isWorking.collectAsStateWithLifecycle()
     BackHandler(enabled = recovering || (route != null && link != null)) {
-        if (phrase.isWorking.value) return@BackHandler
+        if (phrase.isWorking.value || link?.phase?.value == LinkPhase.FINALIZING) return@BackHandler
         if (route == UnlockRoute.LINK) link?.requestStop()
         route = null
     }

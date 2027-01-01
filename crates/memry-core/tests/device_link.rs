@@ -114,8 +114,7 @@ fn link_named(
     )
 }
 
-/// A link built beside a signed-in session, as the phone builds it (#6319).
-fn link_signed_in(transport: Arc<FakeTransport>, store: Arc<FakeSecureStore>) -> Arc<DeviceLink> {
+fn restored_phone(transport: Arc<FakeTransport>, store: Arc<FakeSecureStore>) -> AuthSession {
     let refresh = http_fakes::jwt(serde_json::json!({
         "sub": "user-1", "exp": 4_102_444_800u64, "type": "refresh"
     }));
@@ -138,6 +137,12 @@ fn link_signed_in(transport: Arc<FakeTransport>, store: Arc<FakeSecureStore>) ->
     )
     .expect("a session");
     session.restore().expect("restore the signed-in phone");
+    session
+}
+
+/// A link built beside a signed-in session, as the phone builds it (#6319).
+fn link_signed_in(transport: Arc<FakeTransport>, store: Arc<FakeSecureStore>) -> Arc<DeviceLink> {
+    let session = restored_phone(transport.clone(), store.clone());
     Arc::new(
         DeviceLink::new(
             transport,

@@ -34,6 +34,7 @@ struct SASConfirmView: View {
                 switch model.phase {
                 case .expired: expired
                 case .linked: linked
+                case .finalizing: ProgressView("Checking cloud deletion")
                 default: comparison
                 }
                 if let error = model.error {

@@ -43,7 +43,8 @@ class EncryptionGateCoordinator(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val authLog: Log = Log.auth,
     private val secureStoreLog: Log = Log.secureStore,
-    private val reconnectIfExpired: suspend () -> Boolean = { false }
+    private val reconnectIfExpired: suspend () -> Boolean = { false },
+    private val retryRecovery: suspend () -> Unit = {}
 ) {
     private val _phase = MutableStateFlow<GatePhase>(GatePhase.Checking)
     val phase: StateFlow<GatePhase> = _phase.asStateFlow()
@@ -80,12 +81,11 @@ class EncryptionGateCoordinator(
         isRefreshing = true
         lastRefreshAt = clock()
         try {
-            val billing = fetchBilling()
-            applyBilling(billing)
+            if (!checkRecovery()) applyBilling(fetchBilling())
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (t: Throwable) {
-            if (reconnectIfExpired()) return
+            if (reconnectIfExpired() || checkRecovery()) return
             val mapped = mapping.userFacing(t)
             authLog.error("could not check billing for encryption gate", LogDetail.Code(mapped.code))
             resolutionGeneration += 1
@@ -121,8 +121,8 @@ class EncryptionGateCoordinator(
         isRefreshing = true
         lastRefreshAt = clock()
         try {
-            val billing = fetchBilling()
-            applyBilling(billing)
+            if (force && state is EncryptionGateState.RecoveryRequired) retryRecovery()
+            if (!checkRecovery()) applyBilling(fetchBilling())
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (t: Throwable) {
@@ -142,33 +142,32 @@ class EncryptionGateCoordinator(
         return !alreadyConfirmedOnline && !throttled && !isRefreshing
     }
 
-    suspend fun applyBilling(billing: BillingStatus) {
+    internal suspend fun checkRecovery(): Boolean {
+        if (!withContext(ioDispatcher) { secureStore.hasPendingRecovery() }) return false
         cancelVerification()
-        val generation = resolutionGeneration
-        val immediate = resolveImmediate(billing)
-        if (immediate != null) {
-            commit(immediate, billing)
-            return
-        }
-        val resolved = resolveWithServerCheck(billing)
-        if (generation != resolutionGeneration) return
-        commit(resolved, billing)
+        setPhase(GatePhase.Resolved(EncryptionGateState.RecoveryRequired))
+        return true
     }
 
-    /**
-     * Single entry point for billing/entitlement updates (such as Play Billing in #4597).
-     */
+    suspend fun applyBilling(billing: BillingStatus) {
+        cancelVerification()
+        resolveBilling(billing)
+    }
+
     fun receiveBillingUpdate(billing: BillingStatus) {
         cancelVerification()
+        verificationJob = scope.launch {
+            if (resolveBilling(billing)) _entitlementRevision.value += 1
+        }
+    }
+
+    private suspend fun resolveBilling(billing: BillingStatus): Boolean {
         val generation = resolutionGeneration
-        verificationJob =
-            scope.launch {
-                val immediate = resolveImmediate(billing)
-                val resolved = immediate ?: resolveWithServerCheck(billing)
-                if (generation != resolutionGeneration) return@launch
-                commit(resolved, billing)
-                _entitlementRevision.value += 1
-            }
+        if (checkRecovery()) return false
+        val resolved = resolveImmediate(billing) ?: resolveWithServerCheck(billing)
+        val current = generation == resolutionGeneration
+        if (current) commit(resolved, billing)
+        return current
     }
 
     suspend fun waitForVerification() {
@@ -192,14 +191,8 @@ class EncryptionGateCoordinator(
     }
 
     fun markSetupCompleted() {
-        cancelVerification()
-        val current = _lastBilling.value
-        if (current != null) {
-            _lastBilling.value = current.copy(encryptionKeyState = EncryptionKeyState.CONFIGURED)
-        }
-        _setupDismissedForSession.value = false
-        _userRequestedGate.value = false
-        setPhase(GatePhase.Resolved(EncryptionGateState.Ready))
+        _lastBilling.value = _lastBilling.value?.copy(encryptionKeyState = EncryptionKeyState.CONFIGURED)
+        markUnlocked()
     }
 
     fun markUnlocked() {

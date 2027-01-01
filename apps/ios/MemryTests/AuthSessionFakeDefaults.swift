@@ -29,6 +29,14 @@ extension AuthSessionProtocol {
         throw UnscriptedSettingsCall()
     }
 
+    func recoverPendingReset(masterKey _: Data, requestId _: String) async throws {
+        throw UnscriptedSettingsCall()
+    }
+
+    func retryPendingRecovery() async throws {
+        throw UnscriptedSettingsCall()
+    }
+
     func cancelCloudReset(requestId _: String) async throws -> CloudResetStatus {
         throw UnscriptedSettingsCall()
     }

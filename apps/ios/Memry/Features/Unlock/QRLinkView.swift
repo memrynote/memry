@@ -30,7 +30,7 @@ struct QRLinkView: View {
     var body: some View {
         ZStack {
             switch model.phase {
-            case .confirming, .expired, .linked:
+            case .confirming, .finalizing, .expired, .linked:
                 SASConfirmView(model: model)
             case .alreadyLinked:
                 AlreadyLinkedNotice()

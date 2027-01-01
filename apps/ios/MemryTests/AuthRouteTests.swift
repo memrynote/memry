@@ -133,7 +133,7 @@ struct AuthRouteTests {
             })
             .environment(\.scenePhase, .active))
         window.rootViewController = host
-        window.makeKeyAndVisible()
+        window.isHidden = false
         defer { window.isHidden = true }
         try await wait { host.presentedViewController != nil }
         #expect(host.presentedViewController != nil)

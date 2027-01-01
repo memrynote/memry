@@ -11,6 +11,7 @@ import com.memrynote.app.features.auth.SignInStore
 import com.memrynote.app.features.unlock.EncryptionGateState
 import com.memrynote.app.features.unlock.UnlockFlow
 import com.memrynote.app.features.unlock.UnlockPhase
+import com.memrynote.app.features.unlock.hasPendingRecovery
 import com.memrynote.app.features.vaults.AppVaultStoreFactory
 import com.memrynote.app.features.vaults.LocalVaultStore
 import com.memrynote.app.features.vaults.OpenVaultHost
@@ -60,6 +61,7 @@ class AppFlow internal constructor(
     private val telemetry: Telemetry,
     private val openVaultHost: OpenVaultHost,
     private val vaultFactory: VaultStoreFactory,
+    private val recoveryPending: suspend () -> Boolean,
     private val reachability: StateFlow<Reachable>? = null,
     parentScope: CoroutineScope
 ) {
@@ -71,6 +73,7 @@ class AppFlow internal constructor(
         telemetry = app.telemetry,
         openVaultHost = app,
         vaultFactory = AppVaultStoreFactory(app),
+        recoveryPending = { app.executor.run { app.secureStore.hasPendingRecovery() } },
         reachability = app.reachability.state,
         parentScope = app.scope
     )
@@ -304,6 +307,8 @@ class AppFlow internal constructor(
     }
 
     private suspend fun handleSessionExpired() {
+        if (recoveryPending()) return clearAccountVaults()
+        if (latestRootState !is AuthState.SessionExpired) return
         accountVaultsGate = null
         val existing = _accountVaults.value
         if (existing != null) {
@@ -338,7 +343,7 @@ class AppFlow internal constructor(
     }
 
     private suspend fun switchAccountVaults(phase: UnlockPhase.Vaults, preferred: String?) {
-        if (phase.gateState is EncryptionGateState.VerificationRequired) return clearAccountVaults()
+        if (phase.gateState is EncryptionGateState.Held) return clearAccountVaults()
         if (_accountVaults.value != null && accountVaultsGate == phase.gateState) return
         val created =
             if (phase.allowsSync) {

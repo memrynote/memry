@@ -266,6 +266,7 @@ impl FileSecureStore {
             SecureStoreKey::AccessToken => "access-token",
             SecureStoreKey::RefreshToken => "refresh-token",
             SecureStoreKey::SetupToken => "setup-token",
+            SecureStoreKey::PendingRecovery => "pending-recovery",
         })
     }
 }
@@ -316,6 +317,7 @@ impl SecureStore for FileSecureStore {
             SecureStoreKey::AccessToken,
             SecureStoreKey::RefreshToken,
             SecureStoreKey::SetupToken,
+            SecureStoreKey::PendingRecovery,
         ] {
             self.delete(key)?;
         }

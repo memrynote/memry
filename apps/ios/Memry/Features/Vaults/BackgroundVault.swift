@@ -49,6 +49,7 @@ struct BackgroundVaultOpen {
         // device identity needs the same keychain.
         let masterKey: Data?
         do {
+            guard try secureStore.get(key: .pendingRecovery) == nil else { return nil }
             masterKey = try secureStore.get(key: .masterKey)
         } catch {
             Log.secureStore.notice(

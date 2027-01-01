@@ -274,6 +274,11 @@ class RecoveryPhraseStoreTest {
         override suspend fun scheduleCloudReset(challengeId: String, code: String, confirmation: String): Nothing =
             error("unexpected scheduleCloudReset")
 
+        override suspend fun recoverPendingReset(masterKey: ByteArray, requestId: String): Nothing =
+            error("unexpected recoverPendingReset")
+
+        override suspend fun retryPendingRecovery(): Nothing = error("unexpected retryPendingRecovery")
+
         override suspend fun cancelCloudReset(requestId: String): Nothing = error("unexpected cancelCloudReset")
 
         override suspend fun renameDevice(id: String, name: String) = error("unused")

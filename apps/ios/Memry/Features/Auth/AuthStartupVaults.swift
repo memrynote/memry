@@ -26,7 +26,7 @@ extension AuthStartup {
         switch state {
         case .registered: break
         case .sessionExpired:
-            guard session.state() == .sessionExpired, let key = readMasterKey(),
+            guard session.state() == .sessionExpired, !hasPendingRecovery, let key = readMasterKey(),
                   keyConfirmation.isConfirmed(for: key) else { return nil }
         default: return nil
         }
@@ -85,6 +85,7 @@ extension AuthStartup {
     /// setup, unlock, local-only mode, or synced vaults.
     func encryptionGate(for state: AuthState) -> EncryptionGateCoordinator? {
         guard state == .registered, let session else { return nil }
+        let store = Keychain(emitter: emitter, items: keychainItems)
         return EncryptionGateCoordinator(
             fetchBilling: { try await session.billing() },
             fetchKeyMaterial: { try await session.keyMaterialIfConfigured() },
@@ -92,8 +93,14 @@ extension AuthStartup {
             deleteMasterKey: { [emitter, keychainItems] in
                 try Keychain(emitter: emitter, items: keychainItems).delete(key: .masterKey)
             },
+            hasPendingRecovery: { store.hasPendingRecovery },
+            retryRecovery: { try await session.retryPendingRecovery() },
             keyConfirmation: keyConfirmation
         )
+    }
+
+    var hasPendingRecovery: Bool {
+        Keychain(emitter: emitter, items: keychainItems).hasPendingRecovery
     }
 
     func readMasterKey() -> Data? {

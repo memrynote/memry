@@ -73,7 +73,8 @@ struct RecoveryPhraseUnlockTests {
             var material = Self.material
             material.pendingResetId = "observed-reset"
             var source = StubKeyMaterialSource(material: material)
-            source.onCancel = { id in
+            source.onRecovery = { key, id in
+                #expect(key == Data(hex: Self.masterKeyHex))
                 #expect(id == "observed-reset")
                 canceled()
             }
@@ -346,7 +347,7 @@ final class RecordingSecureStore: SecureStore, @unchecked Sendable {
 
 /// Stands in for band B3's account tier: one answer, or one failure.
 struct StubKeyMaterialSource: AccountKeyMaterialSource, @unchecked Sendable {
-    var onCancel: ((String) -> Void)?
+    var onRecovery: ((Data, String) -> Void)?
     var material: AccountKeyMaterial?
     var failure: (any Error)?
 
@@ -358,12 +359,12 @@ struct StubKeyMaterialSource: AccountKeyMaterialSource, @unchecked Sendable {
         self.failure = failure
     }
 
-    func cancelCloudReset(requestId: String) async throws {
-        guard let onCancel else {
+    func recoverPendingReset(masterKey: Data, requestId: String) async throws {
+        guard let onRecovery else {
             Issue.record("Unexpected reset cancellation")
             return
         }
-        onCancel(requestId)
+        onRecovery(masterKey, requestId)
     }
 
     func accountKeyMaterial() async throws -> AccountKeyMaterial {

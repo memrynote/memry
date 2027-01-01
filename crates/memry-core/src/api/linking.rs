@@ -24,7 +24,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use zeroize::Zeroizing;
 
-use self::confirmation::confirm_link;
+use self::confirmation::{ApprovedRecovery, verify_link};
 use crate::api::auth::{AuthSession, AuthState};
 use crate::api::errors::{ApiError, AuthError};
 use crate::protocol::account::VaultSummary;
@@ -79,6 +79,11 @@ pub struct LinkingScan {
 pub enum LinkingPoll {
     /// The desktop has not approved yet. Poll again.
     AwaitingApproval,
+    /// The visible receiver must enter its non-dismissible step before committing.
+    RecoveryReady {
+        session_id: String,
+        vaults: Vec<VaultSummary>,
+    },
     /// The master key is in the secure store. `vaults` is §3.10's transferred
     /// list, and is **empty** when the initiator sent no block — which is not a
     /// failure, and not "this account has no vaults": the client fetches
@@ -90,6 +95,7 @@ pub enum LinkingPoll {
 struct ScanState {
     generation: u64,
     pending: Option<Pending>,
+    recovery: Option<ApprovedRecovery>,
 }
 
 /// What one pending link holds between `scan` and the poll that completes it.
@@ -251,6 +257,7 @@ impl DeviceLink {
             if pending.is_some() {
                 return Err(LinkingError::AlreadyScanned);
             }
+            scans.recovery = None;
             scans.generation += 1;
             scans.generation
         };
@@ -333,11 +340,13 @@ impl DeviceLink {
     /// session, so the next poll says [`LinkingError::NotScanned`] rather than
     /// retrying against a secret that did not agree.
     pub async fn poll_once(&self) -> Result<LinkingPoll, LinkingError> {
-        Ok(match self.poll_transfer().await? {
-            None => LinkingPoll::AwaitingApproval,
-            Some(rows) => LinkingPoll::Linked {
-                vaults: rows.into_iter().map(|row| row.summary).collect(),
-            },
+        let Some((rows, recovery)) = self.poll_approval().await? else {
+            return Ok(LinkingPoll::AwaitingApproval);
+        };
+        let vaults = rows.into_iter().map(|row| row.summary).collect();
+        Ok(match recovery {
+            Some(session_id) => LinkingPoll::RecoveryReady { session_id, vaults },
+            None => LinkingPoll::Linked { vaults },
         })
     }
 
@@ -349,6 +358,7 @@ impl DeviceLink {
         let mut scans = self.scans.lock().unwrap_or_else(|e| e.into_inner());
         scans.generation += 1;
         scans.pending = None;
+        scans.recovery = None;
     }
 
     /// Whether a scanned session is still pending. Blocking.
@@ -366,6 +376,16 @@ impl DeviceLink {
     /// for the desktop's vault picker: `None` until the approval. Rust-only, so the FFI record
     /// stays as iOS reads it.
     pub async fn poll_transfer(&self) -> Result<Option<Vec<TransferredVault>>, LinkingError> {
+        match self.poll_approval().await? {
+            None => Ok(None),
+            Some((rows, None)) => Ok(Some(rows)),
+            Some((_, Some(_))) => Err(LinkingError::NotScanned),
+        }
+    }
+
+    async fn poll_approval(
+        &self,
+    ) -> Result<Option<(Vec<TransferredVault>, Option<String>)>, LinkingError> {
         let (session_id, subkeys) = {
             let mut guard = self.scans.lock().unwrap_or_else(|e| e.into_inner());
             let pending = guard.pending.as_mut().ok_or(LinkingError::NotScanned)?;
@@ -413,9 +433,18 @@ impl DeviceLink {
             return Err(LinkingError::NotScanned);
         }
         *pending = None;
-        let (key, vaults) = result?;
+        let (key, vaults, reset) = result?;
+        if let Some((owner, request_id)) = reset {
+            scans.recovery = Some(ApprovedRecovery {
+                session_id: session_id.clone(),
+                owner,
+                request_id,
+                key,
+            });
+            return Ok(Some((vaults, Some(session_id))));
+        }
         self.store.set(SecureStoreKey::MasterKey, key.to_vec())?;
-        Ok(Some(vaults))
+        Ok(Some((vaults, None)))
     }
 
     /// Opens §3.10's provider-auth block on the next approval. Rust-only: the desktop shell uses
@@ -463,7 +492,14 @@ impl DeviceLink {
         session_id: &str,
         link: &routes::ApprovedLink,
         subkeys: &LinkingSubkeys,
-    ) -> Result<(Zeroizing<Vec<u8>>, Vec<TransferredVault>), LinkingError> {
+    ) -> Result<
+        (
+            Zeroizing<Vec<u8>>,
+            Vec<TransferredVault>,
+            Option<(String, String)>,
+        ),
+        LinkingError,
+    > {
         let master_key = linking::receive_master_key(
             session_id,
             &link.master_key,
@@ -488,14 +524,16 @@ impl DeviceLink {
         }
 
         // Desktop uses an in-memory store and verifies the key in finalize_link.
-        if matches!(
+        let reset = if matches!(
             self.device_platform,
             DevicePlatform::Ios | DevicePlatform::Android
         ) && let Some(session) = &self.session
         {
-            confirm_link(self, session_id, session, &master_key).await?;
-        }
-        Ok((master_key, vaults))
+            verify_link(session, &master_key).await?
+        } else {
+            None
+        };
+        Ok((master_key, vaults, reset))
     }
 }
 
@@ -518,76 +556,4 @@ fn now_epoch_s() -> u64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn pending() -> Pending {
-        Pending {
-            session_id: "s".into(),
-            expires_at_s: 0,
-            subkeys: LinkingSubkeys {
-                encryption: Zeroizing::new(vec![0u8; 32]),
-                mac: Zeroizing::new(vec![0u8; 32]),
-                sas: Zeroizing::new(vec![0u8; 32]),
-            },
-            polls: VecDeque::new(),
-        }
-    }
-
-    /// §3.4's budget, at its edge: the thirtieth request is inside it and the
-    /// thirty-first is not.
-    #[test]
-    fn the_thirty_first_poll_in_a_window_is_refused() {
-        let mut pending = pending();
-        let now = Instant::now();
-        for _ in 0..POLL_BUDGET_REQUESTS {
-            pending.charge_poll(now).expect("inside the budget");
-        }
-        assert!(matches!(
-            pending.charge_poll(now),
-            Err(LinkingError::PollBudgetExhausted { retry_in_ms })
-                if retry_in_ms == POLL_BUDGET_WINDOW_MS
-        ));
-    }
-
-    /// The window slides; it does not latch. A session that spent its budget
-    /// must be pollable again a minute later, because §3.4's 300 s window
-    /// outlives five of these.
-    #[test]
-    fn the_budget_window_slides() {
-        let mut pending = pending();
-        let start = Instant::now();
-        for _ in 0..POLL_BUDGET_REQUESTS {
-            pending.charge_poll(start).expect("inside the budget");
-        }
-        let later = start + std::time::Duration::from_millis(POLL_BUDGET_WINDOW_MS);
-        assert_eq!(pending.charge_poll(later), Ok(()));
-    }
-
-    /// A rate limit and a dropped connection are the only two answers worth
-    /// polling through; §3.12's permanent refusals are not.
-    #[test]
-    fn only_a_rate_limit_or_a_transport_failure_keeps_the_session() {
-        use crate::api::errors::TransportError;
-        assert!(!is_terminal(&LinkingError::Api {
-            source: ApiError::RateLimited {
-                retry_after_s: Some(2),
-                message: String::new()
-            }
-        }));
-        assert!(!is_terminal(&LinkingError::Api {
-            source: ApiError::Transport {
-                source: TransportError::Offline
-            }
-        }));
-        // §3.11.3, and §3.12's 404 and 410.
-        assert!(is_terminal(&LinkingError::Api {
-            source: ApiError::Status {
-                status: 403,
-                code: Some("LINKING_IP_MISMATCH".into()),
-                message: String::new()
-            }
-        }));
-        assert!(is_terminal(&LinkingError::ConfirmMacInvalid));
-    }
-}
+mod tests;

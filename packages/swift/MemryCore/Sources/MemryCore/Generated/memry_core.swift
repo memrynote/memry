@@ -890,6 +890,16 @@ public protocol AuthSessionProtocol: AnyObject, Sendable {
      */
     func abandonSetup() throws  -> AuthState
     
+    /**
+     * Phrase recovery. Only the reset observed by the matching account may be canceled.
+     */
+    func recoverPendingReset(masterKey: Data, requestId: String) async throws 
+    
+    /**
+     * Explicit retry after a lost response. Never cancel a replacement request.
+     */
+    func retryPendingRecovery() async throws 
+    
     func cancelCloudReset(requestId: String) async throws  -> CloudResetStatus
     
     func cloudResetStatus() async throws  -> CloudResetStatus
@@ -1591,6 +1601,44 @@ open func abandonSetup()throws  -> AuthState  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Phrase recovery. Only the reset observed by the matching account may be canceled.
+     */
+open func recoverPendingReset(masterKey: Data, requestId: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_authsession_recover_pending_reset(
+                        self.uniffiCloneHandle(),FfiConverterData.lower(masterKey),FfiConverterString.lower(requestId)
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_void,
+            completeFunc: ffi_memry_core_rust_future_complete_void,
+            freeFunc: ffi_memry_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeAuthError_lift
+        )
+}
+    
+    /**
+     * Explicit retry after a lost response. Never cancel a replacement request.
+     */
+open func retryPendingRecovery()async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_authsession_retry_pending_recovery(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_void,
+            completeFunc: ffi_memry_core_rust_future_complete_void,
+            freeFunc: ffi_memry_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeAuthError_lift
+        )
 }
     
 open func cancelCloudReset(requestId: String)async throws  -> CloudResetStatus  {
@@ -3134,6 +3182,11 @@ public protocol DeviceLinkProtocol: AnyObject, Sendable {
      */
     func scan(qrPayload: String) async throws  -> LinkingScan
     
+    /**
+     * Once accepted, Stop cannot interrupt the durable handoff to recovery.
+     */
+    func finalizeRecovery(sessionId: String) async throws 
+    
 }
 /**
  * The new device's side of chapter 03.
@@ -3328,6 +3381,25 @@ open func scan(qrPayload: String)async throws  -> LinkingScan  {
             completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
             liftFunc: FfiConverterTypeLinkingScan_lift,
+            errorHandler: FfiConverterTypeLinkingError_lift
+        )
+}
+    
+    /**
+     * Once accepted, Stop cannot interrupt the durable handoff to recovery.
+     */
+open func finalizeRecovery(sessionId: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_devicelink_finalize_recovery(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(sessionId)
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_void,
+            completeFunc: ffi_memry_core_rust_future_complete_void,
+            freeFunc: ffi_memry_core_rust_future_free_void,
+            liftFunc: { $0 },
             errorHandler: FfiConverterTypeLinkingError_lift
         )
 }
@@ -36909,6 +36981,11 @@ public enum LinkingPoll: Equatable, Hashable {
      */
     case awaitingApproval
     /**
+     * The visible receiver must enter its non-dismissible step before committing.
+     */
+    case recoveryReady(sessionId: String, vaults: [VaultSummary]
+    )
+    /**
      * The master key is in the secure store. `vaults` is §3.10's transferred
      * list, and is **empty** when the initiator sent no block — which is not a
      * failure, and not "this account has no vaults": the client fetches
@@ -36939,7 +37016,10 @@ public struct FfiConverterTypeLinkingPoll: FfiConverterRustBuffer {
         
         case 1: return .awaitingApproval
         
-        case 2: return .linked(vaults: try FfiConverterSequenceTypeVaultSummary.read(from: &buf)
+        case 2: return .recoveryReady(sessionId: try FfiConverterString.read(from: &buf), vaults: try FfiConverterSequenceTypeVaultSummary.read(from: &buf)
+        )
+        
+        case 3: return .linked(vaults: try FfiConverterSequenceTypeVaultSummary.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -36954,8 +37034,14 @@ public struct FfiConverterTypeLinkingPoll: FfiConverterRustBuffer {
             writeInt(&buf, Int32(1))
         
         
-        case let .linked(vaults):
+        case let .recoveryReady(sessionId,vaults):
             writeInt(&buf, Int32(2))
+            FfiConverterString.write(sessionId, into: &buf)
+            FfiConverterSequenceTypeVaultSummary.write(vaults, into: &buf)
+            
+        
+        case let .linked(vaults):
+            writeInt(&buf, Int32(3))
             FfiConverterSequenceTypeVaultSummary.write(vaults, into: &buf)
             
         }
@@ -38320,10 +38406,7 @@ public func FfiConverterTypeSecureStoreError_lower(_ value: SecureStoreError) ->
 
 
 /**
- * The five entries chapter 01 §1.8 defines. The keychain service is each shell's own (§1.8).
- *
- * An enum rather than a string key, so a typo is a compile error and so the
- * shell cannot invent a sixth entry the core does not know about.
+ * The keychain service is each shell's own (§1.8).
  */
 
 public enum SecureStoreKey: Equatable, Hashable {
@@ -38341,6 +38424,10 @@ public enum SecureStoreKey: Equatable, Hashable {
     case accessToken
     case refreshToken
     case setupToken
+    /**
+     * Mobile only. Never read as a master key until cloud deletion is disarmed.
+     */
+    case pendingRecovery
 
 
 
@@ -38372,6 +38459,8 @@ public struct FfiConverterTypeSecureStoreKey: FfiConverterRustBuffer {
         
         case 5: return .setupToken
         
+        case 6: return .pendingRecovery
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -38398,6 +38487,10 @@ public struct FfiConverterTypeSecureStoreKey: FfiConverterRustBuffer {
         
         case .setupToken:
             writeInt(&buf, Int32(5))
+        
+        
+        case .pendingRecovery:
+            writeInt(&buf, Int32(6))
         
         }
     }
@@ -44522,6 +44615,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_authsession_abandon_setup() != 9884) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_authsession_recover_pending_reset() != 50751) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_authsession_retry_pending_recovery() != 3828) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_authsession_cancel_cloud_reset() != 48074) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -44997,6 +45096,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_devicelink_scan() != 64888) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_devicelink_finalize_recovery() != 60589) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_deviceapprover_approve() != 11288) {

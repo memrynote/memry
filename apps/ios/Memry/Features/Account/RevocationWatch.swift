@@ -142,6 +142,14 @@ final class RevocationWatch: AuthSessionProtocol, @unchecked Sendable {
         try await watching { try await session.cancelCloudReset(requestId: requestId) }
     }
 
+    func recoverPendingReset(masterKey: Data, requestId: String) async throws {
+        try await watching { try await session.recoverPendingReset(masterKey: masterKey, requestId: requestId) }
+    }
+
+    func retryPendingRecovery() async throws {
+        try await watching { try await session.retryPendingRecovery() }
+    }
+
     func keyMaterial() async throws -> KeyMaterial {
         try await watching { try await session.keyMaterial() }
     }

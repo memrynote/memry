@@ -34,7 +34,7 @@ sealed interface GatePresentation {
                     val gate = phase.state
                     val showGate = !dismissedForSession || userRequestedGate
                     when (gate) {
-                        EncryptionGateState.VerificationRequired,
+                        is EncryptionGateState.Held,
                         EncryptionGateState.OfflineConfirmed,
                         EncryptionGateState.NotRequired -> Vaults(allowsSync = false, gateState = gate)
 
@@ -64,7 +64,11 @@ sealed interface GatePresentation {
  * before cloud sync may run.
  */
 sealed interface EncryptionGateState {
-    data object VerificationRequired : EncryptionGateState
+    sealed interface Held : EncryptionGateState
+
+    data object VerificationRequired : Held
+
+    data object RecoveryRequired : Held
 
     data object OfflineConfirmed : EncryptionGateState
 
@@ -91,7 +95,7 @@ sealed interface EncryptionGateState {
 
                 NotRequired,
                 OfflineConfirmed,
-                VerificationRequired,
+                is Held,
                 Ready -> null
             }
 

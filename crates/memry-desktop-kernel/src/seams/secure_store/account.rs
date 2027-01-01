@@ -36,6 +36,7 @@ fn base_account(key: SecureStoreKey) -> &'static str {
         SecureStoreKey::AccessToken => "access-token",
         SecureStoreKey::RefreshToken => "refresh-token",
         SecureStoreKey::SetupToken => "setup-token",
+        SecureStoreKey::PendingRecovery => "pending-recovery",
     }
 }
 

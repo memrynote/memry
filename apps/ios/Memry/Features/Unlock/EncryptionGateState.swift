@@ -31,6 +31,7 @@ enum EncryptionGateState: Equatable, Sendable {
     /// no recovery key setup or sync required.
     case notRequired
     case verificationRequired
+    case recoveryRequired
     case offlineConfirmed
     /// Active paid plan AND server reports `encryptionKeyState == .unconfigured`
     /// (or an older server returns 400 / no keys configured).
@@ -74,7 +75,7 @@ enum EncryptionGateState: Equatable, Sendable {
                 actionIdentifier: "settings.account.unlockSyncGate",
                 linkFooter: SettingsCopy.linkNeedsUnlock
             )
-        case .notRequired, .verificationRequired, .offlineConfirmed, .ready:
+        case .notRequired, .verificationRequired, .recoveryRequired, .offlineConfirmed, .ready:
             nil
         }
     }

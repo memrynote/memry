@@ -80,6 +80,7 @@ struct AuthRootView: View {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active, model.state == .registered else { return }
+                    guard unlock?.isWorking != true, link?.phase != .finalizing else { return }
                     Task { await gate?.refreshIfNeeded() }
                 }
                 // T155. The phrase screen's success is what ends it: the master
@@ -215,7 +216,7 @@ struct AuthRootView: View {
             gate = nil
             unlock = nil
             link = nil
-            if state == .sessionExpired {
+            if state == .sessionExpired, !startup.hasPendingRecovery {
                 if vaults == nil { vaults = startup.vaultModel(for: state) }
                 if vaults == nil, localVaultId != nil {
                     vaults = startup.localVaultModel()
@@ -290,6 +291,8 @@ struct AuthRootView: View {
             if unlock == nil {
                 unlock = startup.unlockModel(for: state)
                 link = startup.linkModel(for: state)
+                unlock?.onRecoveryFailure = { [weak gate] in gate?.checkRecovery() }
+                link?.onRecoveryFailure = { [weak gate] in gate?.checkRecovery() }
             }
         case let .vaults(allowsSync):
             setup = nil
@@ -309,12 +312,17 @@ struct AuthRootView: View {
 
 struct VerificationRetryView: View {
     let gate: EncryptionGateCoordinator
+    private var recovery: Bool { gate.state == .recoveryRequired }
 
     var body: some View {
         NoticeScreen(
             symbol: "wifi.exclamationmark",
-            title: String(localized: "Connect to the internet to load your vaults"),
-            detail: String(localized: "Nothing was changed on your account. Try again when you have a connection.")
+            title: recovery
+                ? String(localized: "Checking cloud deletion")
+                : String(localized: "Connect to the internet to load your vaults"),
+            detail: recovery
+                ? String(localized: "Could not cancel the reset. Check the status and try again.")
+                : String(localized: "Nothing was changed on your account. Try again when you have a connection.")
         ) {
             Button("Try again") { Task { await gate.refreshIfNeeded(force: true) } }
                 .memryPrimaryAction()

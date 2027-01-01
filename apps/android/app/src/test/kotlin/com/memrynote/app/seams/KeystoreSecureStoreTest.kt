@@ -73,7 +73,7 @@ class KeystoreSecureStoreTest {
     }
 
     @Test
-    fun roundTripsAllFiveContractedAccountsIncluding32And64ByteKeys() {
+    fun roundTripsAllContractedAccountsIncluding32And64ByteKeys() {
         val keys = MemoryWrappingKeyStore()
         val files = MemorySecretFiles()
         val events = mutableListOf<CoreEvent>()
@@ -85,7 +85,8 @@ class KeystoreSecureStoreTest {
                 SecureStoreKey.DEVICE_SIGNING_KEY to "device-signing-key",
                 SecureStoreKey.ACCESS_TOKEN to "access-token",
                 SecureStoreKey.REFRESH_TOKEN to "refresh-token",
-                SecureStoreKey.SETUP_TOKEN to "setup-token"
+                SecureStoreKey.SETUP_TOKEN to "setup-token",
+                SecureStoreKey.PENDING_RECOVERY to "pending-recovery"
             )
         val payloads =
             mapOf(
@@ -93,7 +94,8 @@ class KeystoreSecureStoreTest {
                 SecureStoreKey.DEVICE_SIGNING_KEY to ByteArray(64) { (it * 13 + 3).toByte() },
                 SecureStoreKey.ACCESS_TOKEN to byteArrayOf(0, 1, 2, -1, -128, 127),
                 SecureStoreKey.REFRESH_TOKEN to "refresh-token-bytes".toByteArray(),
-                SecureStoreKey.SETUP_TOKEN to ByteArray(0)
+                SecureStoreKey.SETUP_TOKEN to ByteArray(0),
+                SecureStoreKey.PENDING_RECOVERY to byteArrayOf(1, 2, 3)
             )
 
         for ((key, expectedAccount) in expectedAccounts) {
@@ -168,7 +170,7 @@ class KeystoreSecureStoreTest {
     }
 
     @Test
-    fun clearRemovesAllFiveAndDestroysKeyWhenAllSucceedOrKeepsKeyOnPartialFailure() {
+    fun clearRemovesAllEntriesAndDestroysKeyWhenAllSucceedOrKeepsKeyOnPartialFailure() {
         val keys = MemoryWrappingKeyStore()
         val files = MemorySecretFiles()
         val store = KeystoreSecureStore(CoreEventEmitter { }, KeystoreSecretBox(keys), files) { true }
@@ -177,7 +179,7 @@ class KeystoreSecureStoreTest {
         store.clear()
         assertEquals(1, keys.destroyCount)
 
-        // Write all five, fail on the third delete (access-token).
+        // Write all entries, fail on the third delete (access-token).
         for (key in KeystoreSecureStore.ALL_ENTRIES) {
             store.set(key, byteArrayOf(1, 2, 3))
         }
@@ -192,7 +194,7 @@ class KeystoreSecureStoreTest {
             assertEquals("keystore clear failed, IOException", e.what)
         }
 
-        // The other four files are gone and the wrapping key is kept.
+        // The other files are gone and the wrapping key is kept.
         assertEquals(setOf("access-token"), files.entries.keys)
         assertEquals(keyBefore, keys.key)
         assertEquals(1, keys.destroyCount)

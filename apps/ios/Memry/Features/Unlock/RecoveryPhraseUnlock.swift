@@ -47,7 +47,7 @@ struct AccountKeyMaterial: Sendable, Equatable {
 
 protocol AccountKeyMaterialSource: Sendable {
     func accountKeyMaterial() async throws -> AccountKeyMaterial
-    func cancelCloudReset(requestId: String) async throws
+    func recoverPendingReset(masterKey: Data, requestId: String) async throws
 }
 
 @MainActor
@@ -62,6 +62,7 @@ final class RecoveryPhraseViewModel {
     /// user's cursor is how a paste that was fine comes back looking broken.
     var phrase = ""
 
+    var onRecoveryFailure: (() -> Void)?
     private(set) var isWorking = false
     /// Set only after the master key is in the secure store.
     private(set) var isUnlocked = false
@@ -150,6 +151,7 @@ final class RecoveryPhraseViewModel {
             Log.auth.notice("vault unlocked by recovery phrase")
         } catch {
             record(error)
+            onRecoveryFailure?()
         }
     }
 
@@ -159,7 +161,6 @@ final class RecoveryPhraseViewModel {
         return try await executor.run { try derive(canonical, salt) }
     }
 
-    /// The gate. Throws before it writes, or writes exactly one entry.
     private func store(_ masterKey: Data, matching material: AccountKeyMaterial) async throws {
         let local = try await executor.run { try accountKeyVerifier(masterKey: masterKey) }
         let server = material.keyVerifier
@@ -173,16 +174,10 @@ final class RecoveryPhraseViewModel {
         let current = material.pendingResetId == nil ? try await source.accountKeyMaterial() : material
         guard current.keyVerifier == material.keyVerifier else { throw RecoveryError.VerifierMismatch }
         if let id = current.pendingResetId {
-            try await source.cancelCloudReset(requestId: id)
+            try await source.recoverPendingReset(masterKey: masterKey, requestId: id)
+        } else {
+            try secureStore.set(key: .masterKey, value: masterKey)
         }
-        // Chapter 01 §1.6: the **master key** is what a client stores, one per
-        // account, and the vault key is never persisted. Deriving the vault key
-        // and binding the local vault key verifier is T155's, at the vault it
-        // is opening — there is no vault id here to bind one to.
-        //
-        // Not on the executor: a `SecItemAdd` is not a core call, and
-        // `CoreExecutor` is the path into the core and nothing else.
-        try secureStore.set(key: .masterKey, value: masterKey)
         keyConfirmation.markConfirmed(keyVerifier: material.keyVerifier)
     }
 

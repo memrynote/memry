@@ -114,6 +114,11 @@ class AuthGateTest {
         override suspend fun scheduleCloudReset(challengeId: String, code: String, confirmation: String): Nothing =
             error("unexpected scheduleCloudReset")
 
+        override suspend fun recoverPendingReset(masterKey: ByteArray, requestId: String): Nothing =
+            error("unexpected recoverPendingReset")
+
+        override suspend fun retryPendingRecovery(): Nothing = error("unexpected retryPendingRecovery")
+
         override suspend fun cancelCloudReset(requestId: String): CloudResetStatus {
             check(requestId == "pending")
             return CloudResetStatus.None
@@ -158,15 +163,22 @@ class AuthGateTest {
     }
 
     @Test
-    fun legacyConfirmationRequiresLiveVerificationBeforeOpeningVaults() {
+    fun legacyConfirmationRequiresLiveVerificationBeforeOpeningVaults() = verificationRetry(false)
+
+    @Test
+    fun pendingDeletionBlocksVaultsUntilCancellationSucceeds() = verificationRetry(true)
+
+    private fun verificationRetry(recovering: Boolean) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val executor = CoreExecutor(threadName = "ui-test-legacy-key")
         val key = ByteArray(32) { 7 }
         val keys = MemorySecureStore().apply { set(SecureStoreKey.MASTER_KEY, key) }
+        if (recovering) keys.set(SecureStoreKey.PENDING_RECOVERY, byteArrayOf(1))
         val confirmation = AccountKeyConfirmationStore(Confirmation()).apply { markConfirmed() }
         var offline = true
         val gate = EncryptionGateCoordinator(
+            retryRecovery = { keys.delete(SecureStoreKey.PENDING_RECOVERY) },
             fetchBilling = {
                 BillingStatus(
                     "test@example.com", "pro", "active", null, 0L, 0L, 0L, 0L, 0L,
@@ -191,9 +203,14 @@ class AuthGateTest {
                     UnlockGate(flow, unlocked = { sync, _, _ -> check(sync) })
                 }
             }
-            val title = "Connect to the internet to load your vaults"
+            val title = if (recovering) "Checking cloud deletion" else "Connect to the internet to load your vaults"
             compose.waitUntil { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(title).assertIsDisplayed()
+            assertFalse(gate.allowsSync)
+            if (recovering) {
+                val detail = "Could not cancel the reset. Check the status and try again."
+                compose.onNodeWithText(detail).assertIsDisplayed()
+            }
             compose.runOnIdle { offline = false }
             compose.onNodeWithText("Try again").assertIsDisplayed().performClick()
             compose.waitUntil { gate.allowsSync }

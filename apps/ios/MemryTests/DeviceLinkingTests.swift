@@ -38,6 +38,7 @@ private final class ScriptedDeviceLink: DeviceLinkProtocol, @unchecked Sendable 
     let cancels = Mutex<Int>(0)
     private let scanAnswer: @Sendable () throws -> LinkingScan
     private let store: MemoryStore?
+    var beforeFinalize: (@Sendable (String) async -> Void)?
     var beforePoll: (@Sendable () async -> Void)?
     private let pollAnswers: Mutex<[Result<LinkingPoll, LinkingError>]>
 
@@ -56,6 +57,11 @@ private final class ScriptedDeviceLink: DeviceLinkProtocol, @unchecked Sendable 
     func scan(qrPayload: String) async throws -> LinkingScan {
         scans.withLock { $0.append(Scanned(payload: qrPayload)) }
         return try scanAnswer()
+    }
+
+    func finalizeRecovery(sessionId: String) async throws {
+        await beforeFinalize?(sessionId)
+        try store?.set(key: .masterKey, value: Data(repeating: 7, count: 32))
     }
 
     func pollOnce() async throws -> LinkingPoll {
@@ -102,6 +108,7 @@ private final class StalledDeviceLink: DeviceLinkProtocol, @unchecked Sendable {
         waiting?.resume()
     }
 
+    func finalizeRecovery(sessionId _: String) async throws { throw UnscriptedSettingsCall() }
     func pollOnce() async throws -> LinkingPoll { .awaitingApproval }
     func cancel() { cancels.withLock { $0 += 1 } }
     func isPending() -> Bool { true }
@@ -155,6 +162,7 @@ private final class MemoryStore: SecureStore, @unchecked Sendable {
         case .accessToken: "access-token"
         case .refreshToken: "refresh-token"
         case .setupToken: "setup-token"
+        case .pendingRecovery: "pending-recovery"
         }
     }
 }
@@ -420,6 +428,30 @@ struct DeviceLinkingTests {
         #expect(model.sasCode == nil)
         // And a poll after a stop makes no request at all.
         #expect(await model.pollTick() == nil)
+    }
+
+    @Test("Stop cannot abandon accepted recovery during reset cancellation", .timeLimit(.minutes(1)))
+    @MainActor
+    func stopDuringRecovery() async throws {
+        let started = AsyncGate()
+        let finish = AsyncGate()
+        let store = MemoryStore()
+        let link = ScriptedDeviceLink(store: store, polls: [.success(.recoveryReady(sessionId: "session", vaults: []))])
+        link.beforeFinalize = { id in
+            #expect(id == "session")
+            started.open()
+            await finish.wait()
+        }
+        let model = makeModel(link: link, store: store)
+        model.typedPayload = "payload"
+        await model.submitTypedPayload()
+        await started.wait()
+        await model.stop().value
+        #expect(link.cancels.withLock { $0 } == 0)
+        #expect(!model.isLinked)
+        finish.open()
+        try await wait { model.isLinked }
+        #expect(model.phase == .linked)
     }
 
     @Test("removing the QR screen while approval is pending abandons the session", .timeLimit(.minutes(1)))

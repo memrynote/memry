@@ -19,6 +19,7 @@ enum class LinkPhase {
     SCANNING,
     SUBMITTING,
     CONFIRMING,
+    FINALIZING,
     EXPIRED,
     FAILED,
     LINKED,

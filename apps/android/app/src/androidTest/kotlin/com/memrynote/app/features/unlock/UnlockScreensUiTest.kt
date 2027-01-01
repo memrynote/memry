@@ -87,6 +87,8 @@ class UnlockScreensUiTest {
             return LinkingPoll.AwaitingApproval
         }
 
+        override suspend fun finalizeRecovery(sessionId: String): Nothing = error("unexpected finalizeRecovery")
+
         override fun cancel() {
             if (!pending) return
             pending = false

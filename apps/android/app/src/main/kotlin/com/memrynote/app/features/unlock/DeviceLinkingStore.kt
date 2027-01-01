@@ -47,7 +47,8 @@ class DeviceLinkingStore(
     private val waitForAnswerTimeout: suspend () -> Unit = { delay(ANSWER_TIMEOUT_MS) },
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val authLog: Log = Log.auth,
-    secureStoreLog: Log = Log.secureStore
+    secureStoreLog: Log = Log.secureStore,
+    private val onRecoveryFailure: suspend () -> Unit = {}
 ) {
     private val _phase = MutableStateFlow(LinkPhase.IDLE)
     val phase: StateFlow<LinkPhase> = _phase.asStateFlow()
@@ -73,10 +74,7 @@ class DeviceLinkingStore(
     val surfaceRequest: StateFlow<SurfaceRequest?> = capture.surfaceRequest
     val interruption: StateFlow<CameraInterruption?> = capture.interruption
 
-    /**
-     * Held in store memory only (never persisted to `rememberSaveable`,
-     * `SavedStateHandle`, or `DevicePrefs`) and submitted verbatim.
-     */
+    // In memory only; never persist QR payloads across process death.
     var typedPayload by mutableStateOf("")
 
     private val keys =
@@ -111,9 +109,7 @@ class DeviceLinkingStore(
 
     fun start(): Job {
         val current = beginJob
-        if (_phase.value != LinkPhase.IDLE || (current != null && current.isActive)) {
-            return current ?: scope.launch {}
-        }
+        if (_phase.value != LinkPhase.IDLE || current?.isActive == true) return current ?: scope.launch {}
         return scope.launch { begin() }.also { beginJob = it }
     }
 
@@ -121,9 +117,7 @@ class DeviceLinkingStore(
 
     fun startSubmitTypedPayload(): Job {
         val current = submitJob
-        if (!canSubmitTypedPayload || (current != null && current.isActive)) {
-            return current ?: scope.launch {}
-        }
+        if (!canSubmitTypedPayload || current?.isActive == true) return current ?: scope.launch {}
         return scope.launch { submitTypedPayload() }.also { submitJob = it }
     }
 
@@ -180,9 +174,7 @@ class DeviceLinkingStore(
             }
         scanJob = currentJob
         currentJob.join()
-        if (scanJob === currentJob) {
-            scanJob = null
-        }
+        if (scanJob === currentJob) scanJob = null
     }
 
     fun stopScanning() {
@@ -291,43 +283,54 @@ class DeviceLinkingStore(
         if (_phase.value != LinkPhase.CONFIRMING) return null
         updateMinutesRemaining()
         return try {
-            when (val result = executor.await { link.pollOnce() }) {
-                LinkingPoll.AwaitingApproval -> POLL_INTERVAL_MS
-
-                is LinkingPoll.Linked -> {
-                    keys.confirmLinkedKey()
-                    _vaults.value = result.vaults
-                    _isLinked.value = true
-                    setPhase(LinkPhase.LINKED)
-                    authLog.notice("vault unlocked by device linking", LogDetail.Count(result.vaults.size))
-                    null
-                }
-            }
+            val attempt = submissionGeneration
+            val result = executor.await { link.pollOnce() }
+            if (closed.get() || attempt != submissionGeneration) null else accept(result)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (raised: LinkingException) {
-            when (val decision = DeviceLinkingRules.pollFailureDecision(raised)) {
-                is PollFailureDecision.RetryAfter -> {
-                    authLog.notice(
-                        "device linking poll deferred",
-                        LogDetail.Code(mapping.userFacing(raised).code)
-                    )
-                    decision.waitMs
-                }
-
-                is PollFailureDecision.End -> {
-                    record(raised, decision.phase)
-                    null
-                }
+            val decision = DeviceLinkingRules.pollFailureDecision(raised)
+            if (_phase.value == LinkPhase.FINALIZING) {
+                onRecoveryFailure()
+                record(raised, LinkPhase.FAILED)
+                null
+            } else if (decision is PollFailureDecision.RetryAfter) {
+                authLog.notice("device linking poll deferred", LogDetail.Code(mapping.userFacing(raised).code))
+                decision.waitMs
+            } else {
+                record(raised, (decision as PollFailureDecision.End).phase)
+                null
             }
         } catch (t: Throwable) {
+            if (_phase.value == LinkPhase.FINALIZING) onRecoveryFailure()
             record(t, LinkPhase.FAILED)
             null
         }
     }
 
+    private suspend fun accept(result: LinkingPoll): Long? {
+        val vaults = when (result) {
+            LinkingPoll.AwaitingApproval -> return POLL_INTERVAL_MS
+
+            is LinkingPoll.Linked -> result.vaults
+
+            is LinkingPoll.RecoveryReady -> {
+                setPhase(LinkPhase.FINALIZING)
+                executor.await { link.finalizeRecovery(result.sessionId) }
+                result.vaults
+            }
+        }
+        keys.confirmLinkedKey()
+        _vaults.value = vaults
+        _isLinked.value = true
+        setPhase(LinkPhase.LINKED)
+        authLog.notice("vault unlocked by device linking", LogDetail.Count(vaults.size))
+        return null
+    }
+
     @Suppress("TooGenericExceptionCaught")
     suspend fun stop() {
+        if (_phase.value == LinkPhase.FINALIZING) return
         // Let executeScan discard a late answer from the non-cancellable core call.
         stopJobs(cancelSubmission = _phase.value != LinkPhase.SUBMITTING)
         try {
@@ -356,11 +359,7 @@ class DeviceLinkingStore(
         stopJobs(cancelSubmission = true)
         beginJob?.cancel()
         beginJob = null
-        if (shouldCancelSession) {
-            executor.enqueue {
-                runCatching { link.cancel() }
-            }
-        }
+        if (shouldCancelSession) executor.enqueue { runCatching { link.cancel() } }
     }
 
     private fun stopJobs(cancelSubmission: Boolean) {

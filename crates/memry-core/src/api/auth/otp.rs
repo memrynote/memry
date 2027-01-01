@@ -264,6 +264,7 @@ impl AuthSession {
             SecureStoreKey::AccessToken,
             SecureStoreKey::RefreshToken,
             SecureStoreKey::SetupToken,
+            SecureStoreKey::PendingRecovery,
             SecureStoreKey::DeviceSigningKey,
         ]
         .into_iter()

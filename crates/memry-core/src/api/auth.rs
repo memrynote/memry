@@ -37,6 +37,7 @@ mod identity;
 mod machine;
 mod oauth;
 mod otp;
+mod pending_recovery;
 mod recovery;
 mod reset;
 pub use reset::{CloudResetChallenge, CloudResetStatus};

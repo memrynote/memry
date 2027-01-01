@@ -67,6 +67,7 @@ class UnlockFlow internal constructor(
     }
 
     fun onForeground() {
+        if (phraseStore?.isWorking?.value == true || linkStore?.phase?.value == LinkPhase.FINALIZING) return
         flowScope.launch {
             gate.refreshIfNeeded()
         }
@@ -174,6 +175,7 @@ class UnlockFlow internal constructor(
             val mapping: ErrorMapping,
             val scope: CoroutineScope,
             val onSessionExpired: () -> Unit,
+            val onRecoveryFailure: suspend () -> Unit,
             val accountEmail: () -> String?,
             val crypto: RecoveryCrypto,
             val clock: () -> Instant,
@@ -202,6 +204,7 @@ class UnlockFlow internal constructor(
             val gate =
                 EncryptionGateCoordinator(
                     fetchBilling = { executor.await { session.billing() } },
+                    retryRecovery = { executor.await { session.retryPendingRecovery() } },
                     reconnectIfExpired = {
                         val expired = executor.run { session.state() } is AuthState.SessionExpired
                         if (expired) onSessionExpired()
@@ -226,6 +229,7 @@ class UnlockFlow internal constructor(
                     mapping = mapping,
                     scope = childScope,
                     onSessionExpired = onSessionExpired,
+                    onRecoveryFailure = { gate.checkRecovery() },
                     accountEmail = { gate.lastBilling.value?.email },
                     crypto = crypto,
                     clock = clock,
@@ -263,6 +267,7 @@ class UnlockFlow internal constructor(
             val keyMaterialSource = CoreAccountKeyMaterial(session = deps.session, executor = deps.executor)
             return {
                 RecoveryPhraseStore(
+                    onRecoveryFailure = deps.onRecoveryFailure,
                     reset = CloudResetStore(deps.session, deps.executor, deps.scope, deps.onSessionExpired),
                     executor = deps.executor,
                     source = keyMaterialSource,
@@ -285,6 +290,7 @@ class UnlockFlow internal constructor(
             deviceLink?.let { link ->
                 DeviceLinkingStore(
                     link = link,
+                    onRecoveryFailure = deps.onRecoveryFailure,
                     capture = scanner,
                     secureStore = deps.secureStore,
                     keyConfirmation = deps.keyConfirmation,

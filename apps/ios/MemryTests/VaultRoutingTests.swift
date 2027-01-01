@@ -31,7 +31,7 @@ private struct ScriptedKeychainItems: KeychainItemStore {
 /// The account read the unlock screen needs. Never called by these tests — the
 /// routing decision is taken before a phrase is entered — so it traps.
 private struct UnusedKeyMaterial: AccountKeyMaterialSource {
-    func cancelCloudReset(requestId: String) async throws {
+    func recoverPendingReset(masterKey: Data, requestId: String) async throws {
         Issue.record("Routing must not cancel a cloud reset")
     }
 
