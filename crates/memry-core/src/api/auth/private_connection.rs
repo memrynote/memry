@@ -11,7 +11,7 @@ use crate::seams::transport::Transport;
 use super::private_store::{Pin, PrivateScope, Selection};
 use super::private_transport::{PrivateTransport, logout, read_identity};
 use super::server_identity::{IdentityChange, ServerIdentity, proposed_origin};
-use super::{AuthSession, DeviceDescriptor};
+use super::{AuthSession, DeviceDescriptor, PrivateLocalDevice};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]
 pub enum ConnectionError {
@@ -212,6 +212,19 @@ impl PrivateSyncConnection {
     /// Local display and lifecycle state only. Call `restore` before resuming work.
     pub fn selected_server(&self) -> Result<ServerIdentity, ConnectionError> {
         Ok(Selection::selected(self.store.as_ref())?.identity)
+    }
+
+    /// Reopen the selected device for local edits only. This neither restores a session nor
+    /// creates a signing identity when the existing one is missing.
+    pub fn local_device(&self) -> Result<Arc<PrivateLocalDevice>, ConnectionError> {
+        let pin = Selection::selected(self.store.as_ref())?;
+        let scope = Arc::new(PrivateScope::new(pin, self.store.clone()));
+        PrivateLocalDevice::open(scope)
+            .map(Arc::new)
+            .map_err(|error| match error {
+                AuthError::SecureStore { source } => source.into(),
+                _ => ConnectionError::InvalidSession,
+            })
     }
 
     /// Revalidates the protected pin before restoring grants or returning a

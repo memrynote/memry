@@ -8516,6 +8516,221 @@ public func FfiConverterTypeNotifications_lower(_ value: Notifications) -> UInt6
 
 
 
+/**
+ * A selection-scoped writer factory. The writers it opens keep their original database
+ * and clock author. They never follow a switch to a different vault or account.
+ */
+public protocol PrivateLocalDeviceProtocol: AnyObject, Sendable {
+    
+    func calendar(vault: Vault) throws  -> VaultCalendar
+    
+    func canvases(vault: Vault) throws  -> Canvases
+    
+    /**
+     * Pass this clock author to Vault.createLocal. It is not a registered device ID.
+     */
+    func deviceId() throws  -> String
+    
+    func inbox(vault: Vault) throws  -> Inbox
+    
+    func journal(vault: Vault) throws  -> Journal
+    
+    func notesWriter(vault: Vault) throws  -> NotesWriter
+    
+    func settings(vault: Vault) throws  -> Settings
+    
+    func tasks(vault: Vault) throws  -> Tasks
+    
+}
+/**
+ * A selection-scoped writer factory. The writers it opens keep their original database
+ * and clock author. They never follow a switch to a different vault or account.
+ */
+open class PrivateLocalDevice: PrivateLocalDeviceProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_memry_core_fn_clone_privatelocaldevice(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_memry_core_fn_free_privatelocaldevice(handle, $0) }
+    }
+
+    
+
+    
+open func calendar(vault: Vault)throws  -> VaultCalendar  {
+    return try  FfiConverterTypeVaultCalendar_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_privatelocaldevice_calendar(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeVault_lower(vault),uniffiCallStatus
+    )
+})
+}
+    
+open func canvases(vault: Vault)throws  -> Canvases  {
+    return try  FfiConverterTypeCanvases_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_privatelocaldevice_canvases(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeVault_lower(vault),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Pass this clock author to Vault.createLocal. It is not a registered device ID.
+     */
+open func deviceId()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeAuthError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_privatelocaldevice_device_id(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func inbox(vault: Vault)throws  -> Inbox  {
+    return try  FfiConverterTypeInbox_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_privatelocaldevice_inbox(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeVault_lower(vault),uniffiCallStatus
+    )
+})
+}
+    
+open func journal(vault: Vault)throws  -> Journal  {
+    return try  FfiConverterTypeJournal_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_privatelocaldevice_journal(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeVault_lower(vault),uniffiCallStatus
+    )
+})
+}
+    
+open func notesWriter(vault: Vault)throws  -> NotesWriter  {
+    return try  FfiConverterTypeNotesWriter_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_privatelocaldevice_notes_writer(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeVault_lower(vault),uniffiCallStatus
+    )
+})
+}
+    
+open func settings(vault: Vault)throws  -> Settings  {
+    return try  FfiConverterTypeSettings_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_privatelocaldevice_settings(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeVault_lower(vault),uniffiCallStatus
+    )
+})
+}
+    
+open func tasks(vault: Vault)throws  -> Tasks  {
+    return try  FfiConverterTypeTasks_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_privatelocaldevice_tasks(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeVault_lower(vault),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePrivateLocalDevice: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = PrivateLocalDevice
+
+    public static func lift(_ handle: UInt64) throws -> PrivateLocalDevice {
+        return PrivateLocalDevice(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: PrivateLocalDevice) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PrivateLocalDevice {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PrivateLocalDevice, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrivateLocalDevice_lift(_ handle: UInt64) throws -> PrivateLocalDevice {
+    return try FfiConverterTypePrivateLocalDevice.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePrivateLocalDevice_lower(_ value: PrivateLocalDevice) -> UInt64 {
+    return FfiConverterTypePrivateLocalDevice.lower(value)
+}
+
+
+
+
+
+
 public protocol PrivateOwnerSessionProtocol: AnyObject, Sendable {
     
     func access() async throws  -> OwnerAccess
@@ -9037,6 +9252,12 @@ public protocol PrivateSyncConnectionProtocol: AnyObject, Sendable {
     func disconnect() async throws  -> DisconnectOutcome
     
     /**
+     * Reopen the selected device for local edits only. This neither restores a session nor
+     * creates a signing identity when the existing one is missing.
+     */
+    func localDevice() throws  -> PrivateLocalDevice
+    
+    /**
      * The user has consented to probe this exact address. No secrets are read.
      */
     func probe(proposal: ConnectionProposal) async throws  -> ProbedServer
@@ -9178,6 +9399,19 @@ open func disconnect()async throws  -> DisconnectOutcome  {
             liftFunc: FfiConverterTypeDisconnectOutcome_lift,
             errorHandler: FfiConverterTypeConnectionError_lift
         )
+}
+    
+    /**
+     * Reopen the selected device for local edits only. This neither restores a session nor
+     * creates a signing identity when the existing one is missing.
+     */
+open func localDevice()throws  -> PrivateLocalDevice  {
+    return try  FfiConverterTypePrivateLocalDevice_lift(try rustCallWithError(FfiConverterTypeConnectionError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_privatesyncconnection_local_device(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -45809,6 +46043,30 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_authsession_send_telemetry() != 21711) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_privatelocaldevice_calendar() != 12866) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privatelocaldevice_canvases() != 35458) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privatelocaldevice_device_id() != 21357) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privatelocaldevice_inbox() != 59689) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privatelocaldevice_journal() != 41306) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privatelocaldevice_notes_writer() != 19221) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privatelocaldevice_settings() != 60822) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privatelocaldevice_tasks() != 56344) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_connectionproposal_origin() != 21344) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -45819,6 +46077,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_privatesyncconnection_disconnect() != 6087) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_privatesyncconnection_local_device() != 34121) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_privatesyncconnection_probe() != 35155) {

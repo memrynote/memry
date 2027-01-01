@@ -7,13 +7,18 @@
 //! mint-or-reuse rule both paths share, so the clocks written offline carry
 //! the id of the key that later registers (chapter 02 §2.5).
 
+use std::sync::Arc;
+
 use zeroize::Zeroizing;
 
 use super::AuthSession;
-use crate::api::errors::AuthError;
+use super::private_store::PrivateScope;
+use crate::api::errors::{AuthError, SyncError};
+use crate::api::vault::Vault;
 use crate::crypto::{keys, sodium};
 use crate::protocol::account;
 use crate::seams::secure_store::{SecureStore, SecureStoreKey};
+use crate::sync::account_binding::{self, Target, VaultEligibility};
 
 const ACCOUNT_SECRETS: [SecureStoreKey; 5] = [
     SecureStoreKey::AccessToken,
@@ -136,5 +141,110 @@ impl LocalDevice {
 
     pub fn device_id(&self) -> &str {
         &self.device_id
+    }
+}
+
+/// A selection-scoped writer factory. The writers it opens keep their original database
+/// and clock author. They never follow a switch to a different vault or account.
+#[derive(uniffi::Object)]
+pub struct PrivateLocalDevice {
+    scope: Arc<PrivateScope>,
+    device: LocalDevice,
+}
+
+impl PrivateLocalDevice {
+    pub(super) fn open(scope: Arc<PrivateScope>) -> Result<Self, AuthError> {
+        let device = LocalDevice::from_store(scope.as_ref())?;
+        Ok(Self { scope, device })
+    }
+
+    fn current(&self) -> Result<&LocalDevice, AuthError> {
+        if LocalDevice::from_store(self.scope.as_ref())? != self.device {
+            return Err(AuthError::InvalidState {
+                action: "open a local writer".into(),
+                state: "the selected device changed".into(),
+            });
+        }
+        Ok(&self.device)
+    }
+
+    /// Desktop uses the same local writer constructors as the command line.
+    pub fn for_vault(&self, vault: &Vault) -> Result<&LocalDevice, SyncError> {
+        let device = self.current()?;
+        let id = vault.server_vault_id()?.unwrap_or_else(|| vault.id());
+        let scope = self.scope.local_scope(device.device_id(), &id)?;
+        match vault.folder_eligibility(&Target::Local(device.clone(), scope), &id)? {
+            VaultEligibility::Current | VaultEligibility::NeedsConsent => Ok(device),
+            _ => Err(account_binding::refused(
+                "This folder does not belong to the selected device.",
+            )
+            .into()),
+        }
+    }
+
+    #[cfg(feature = "markdown")]
+    pub fn editor(&self, vault: &Vault) -> Result<Arc<crate::api::editor::Editor>, SyncError> {
+        self.for_vault(vault)?;
+        Ok(vault.editor(self.scope.clone())?)
+    }
+}
+
+#[uniffi::export]
+impl PrivateLocalDevice {
+    /// Pass this clock author to Vault.createLocal. It is not a registered device ID.
+    pub fn device_id(&self) -> Result<String, AuthError> {
+        Ok(self.current()?.device_id().to_owned())
+    }
+
+    pub fn notes_writer(
+        &self,
+        vault: Arc<Vault>,
+    ) -> Result<Arc<crate::api::notes_write::NotesWriter>, SyncError> {
+        Ok(vault.notes_writer_for(self.for_vault(&vault)?))
+    }
+
+    pub fn tasks(&self, vault: Arc<Vault>) -> Result<Arc<crate::api::tasks::Tasks>, SyncError> {
+        Ok(vault.tasks_for(self.for_vault(&vault)?))
+    }
+
+    pub fn settings(
+        &self,
+        vault: Arc<Vault>,
+    ) -> Result<Arc<crate::api::settings::Settings>, SyncError> {
+        Ok(vault.settings_for(self.for_vault(&vault)?))
+    }
+
+    pub fn journal(
+        &self,
+        vault: Arc<Vault>,
+    ) -> Result<Arc<crate::api::journal::Journal>, SyncError> {
+        Ok(vault.journal_for(self.for_vault(&vault)?))
+    }
+
+    pub fn calendar(
+        &self,
+        vault: Arc<Vault>,
+    ) -> Result<Arc<crate::api::calendar::VaultCalendar>, SyncError> {
+        Ok(vault.calendar_for(self.for_vault(&vault)?))
+    }
+
+    pub fn canvases(
+        &self,
+        vault: Arc<Vault>,
+    ) -> Result<Arc<crate::api::canvas::Canvases>, SyncError> {
+        Ok(vault.canvases_for(self.for_vault(&vault)?))
+    }
+
+    pub fn inbox(&self, vault: Arc<Vault>) -> Result<Arc<crate::api::inbox::Inbox>, SyncError> {
+        Ok(vault.inbox_for(self.for_vault(&vault)?))
+    }
+}
+
+impl AuthSession {
+    pub(crate) fn remember_local_scope(&self, id: &str, scope: &str) -> Result<(), SyncError> {
+        let private = self.private_scope.as_ref().ok_or(SyncError::Locked)?;
+        let device = LocalDevice::from_store(private.as_ref())?;
+        private.remember_scope(device.device_id(), id, scope)?;
+        Ok(())
     }
 }

@@ -9,7 +9,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::api::auth::AuthSession;
+use crate::api::auth::{AuthSession, LocalDevice};
 use crate::api::errors::{StorageError, SyncError};
 use crate::domain::projects;
 use crate::domain::reminders::fire::FIRE_ACTOR;
@@ -58,7 +58,7 @@ pub enum VaultEligibility {
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct PrivateBinding {
-    scope: String,
+    pub(crate) scope: String,
     pub(crate) generation: String,
     pub(crate) vault_id: String,
     pub(crate) reconciling: Option<String>,
@@ -68,6 +68,7 @@ pub(crate) struct PrivateBinding {
 pub(crate) enum Target {
     Cloud { owner: Option<String> },
     Private(PrivateBinding),
+    Local(LocalDevice, Option<String>),
 }
 
 pub(crate) fn refused(what: &str) -> StorageError {
@@ -209,10 +210,17 @@ pub(crate) fn decide(
         if legacy.as_ref() != Some(&record.guard()) || bound.as_ref() != Some(&record.vault_id) {
             return Ok(Uncertain);
         }
-        let Target::Private(want) = target else {
+        if record.vault_id != id {
             return Ok(Foreign);
+        }
+        let want = match target {
+            Target::Local(_, Some(scope)) if scope == &record.scope => {
+                return Ok(Current);
+            }
+            Target::Private(want) => want,
+            _ => return Ok(Foreign),
         };
-        return Ok(if record.scope != want.scope || record.vault_id != id {
+        return Ok(if record.scope != want.scope {
             Foreign
         } else if record.generation != want.generation || record.reconciling.is_some() {
             ReconciliationRequired
@@ -251,6 +259,7 @@ pub(crate) fn decide(
     if creation.vault != id
         || creation.folder != folder(db)?
         || creation.device.is_empty()
+        || matches!(target, Target::Local(device, _) if device.device_id() != creation.device)
         || history::prior_sync(conn)?
         || has_foreign_history(conn, &[creation.device])?
         || has_checkpoints(db)
@@ -311,16 +320,13 @@ pub(crate) fn attach(db: &Db, session: &AuthSession, id: &str) -> Result<(), Syn
         server_vault::bind(&tx, id)?;
         want.save(&tx)?;
         write_meta(&tx, REGISTERING, "1")?;
-        write_meta(
-            &tx,
-            META_ACCOUNT_BINDING,
-            &serde_json::to_string(&want.guard()).expect("guard serializes"),
-        )?;
+        let guard = serde_json::to_string(&want.guard()).expect("guard serializes");
+        write_meta(&tx, META_ACCOUNT_BINDING, &guard)?;
         tx.execute("DELETE FROM meta WHERE key=?1", [LOCAL])
             .map_err(failed)?;
         tx.commit().map_err(failed)
     })?;
-    Ok(())
+    session.remember_local_scope(id, &want.scope)
 }
 
 pub(crate) fn registered(db: &Db, session: &AuthSession, id: &str) -> Result<(), SyncError> {
@@ -399,11 +405,8 @@ pub fn bind_cloud(conn: &Connection, id: &str, user: &str) -> Result<(), Storage
         user_id: user.to_owned(),
         mode: BindingMode::Sync,
     };
-    write_meta(
-        &tx,
-        META_ACCOUNT_BINDING,
-        &serde_json::to_string(&binding).expect("binding serializes"),
-    )?;
+    let json = serde_json::to_string(&binding).expect("binding serializes");
+    write_meta(&tx, META_ACCOUNT_BINDING, &json)?;
     tx.commit().map_err(failed)
 }
 

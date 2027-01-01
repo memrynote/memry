@@ -174,6 +174,45 @@ impl PrivateScope {
         .write(self.store.as_ref())
     }
 
+    // The verified folder scope is a local ownership check, never a grant. Replacing the
+    // selection invalidates it even on a return to the same server and device.
+    fn local_entry(&self, device: &str, vault: &str) -> String {
+        let server = &self.pin.identity;
+        format!(
+            "private-sync.v1/{}/{}/local/{device}/{vault}",
+            server.origin, server.instance_id
+        )
+    }
+
+    pub(super) fn local_scope(
+        &self,
+        device: &str,
+        vault: &str,
+    ) -> Result<Option<String>, SecureStoreError> {
+        let entry = self.local_entry(device, vault);
+        let proof = self.with_store(|store| store.read(entry))?;
+        Ok(proof.and_then(|bytes| {
+            let (slot, scope) = std::str::from_utf8(&bytes).ok()?.split_once(':')?;
+            (slot == self.pin.slot).then(|| scope.to_owned())
+        }))
+    }
+
+    pub(super) fn remember_scope(
+        &self,
+        device: &str,
+        vault: &str,
+        scope: &str,
+    ) -> Result<(), SecureStoreError> {
+        let entry = self.local_entry(device, vault);
+        let proof = format!("{}:{scope}", self.pin.slot).into_bytes();
+        self.with_store(|store| {
+            if store.read(entry.clone())?.as_ref() != Some(&proof) {
+                store.write(entry, proof)?;
+            }
+            Ok(())
+        })
+    }
+
     fn with_store<T>(
         &self,
         op: impl FnOnce(&dyn PrivateSessionStore) -> Result<T, SecureStoreError>,

@@ -3,6 +3,8 @@
 
 use std::sync::Arc;
 
+use zeroize::Zeroizing;
+
 use crate::api::auth::{AuthSession, AuthState};
 use crate::api::errors::{AuthError, StorageError, SyncError};
 use crate::api::sync::VaultSync;
@@ -35,11 +37,23 @@ impl Vault {
         &self,
         session: Arc<AuthSession>,
     ) -> Result<account_binding::VaultEligibility, SyncError> {
-        let id = self.server_vault_id()?.unwrap_or_else(|| self.id.clone());
-        let target = account_binding::Target::for_session(&session, &id)?;
-        Ok(self
-            .db
-            .call_blocking(|conn| account_binding::decide(conn, &target, &id, &self.db))?)
+        let bound = self.server_vault_id()?;
+        let id = bound.as_deref().unwrap_or(&self.id);
+        let target = account_binding::Target::for_session(&session, id)?;
+        let decision = self.folder_eligibility(&target, id)?;
+        // Backfill the protected local proof after an upgrade, interrupted attach or repin.
+        if bound.is_some()
+            && let account_binding::Target::Private(binding) = target
+            && matches!(
+                decision,
+                account_binding::VaultEligibility::Current
+                    | account_binding::VaultEligibility::ReconciliationRequired
+                    | account_binding::VaultEligibility::NeedsConsent
+            )
+        {
+            session.remember_local_scope(id, &binding.scope)?;
+        }
+        Ok(decision)
     }
 
     /// The existing mobile Cloud adoption and merge flows must not move, forget or register
@@ -76,7 +90,7 @@ impl Vault {
             .await;
         let id = self.server_vault_id()?.unwrap_or_else(|| self.id.clone());
         account_binding::attach(&self.db, &session, &id)?;
-        let key = zeroize::Zeroizing::new(session.master_key()?.ok_or(SyncError::Locked)?);
+        let key = Zeroizing::new(session.master_key()?.ok_or(SyncError::Locked)?);
         crate::protocol::billing::register_vault(&session.http(), &key, &id, &name).await?;
         account_binding::registered(&self.db, &session, &id)?;
         Ok(())
@@ -97,6 +111,36 @@ impl AuthSession {
 }
 
 impl Vault {
+    pub(crate) fn folder_eligibility(
+        &self,
+        target: &account_binding::Target,
+        id: &str,
+    ) -> Result<account_binding::VaultEligibility, StorageError> {
+        self.db
+            .call_blocking(|conn| account_binding::decide(conn, target, id, &self.db))
+    }
+
+    /// Desktop only. Install through the existing verifier, never rebind it.
+    pub fn install_private_at_rest_key(
+        &self,
+        session: &AuthSession,
+    ) -> Result<crate::domain::agent_records::Sealed, SyncError> {
+        if session.private_server().is_none() {
+            return Err(account_binding::refused("Select a private server first.").into());
+        }
+        account_binding::authorized_vault(&self.db, session)?;
+        let master = Zeroizing::new(session.master_key()?.ok_or(SyncError::Locked)?);
+        let derived = crate::crypto::keys::derive_vault_key(&master)?;
+        let key = derived.as_slice().try_into().map_err(|_| {
+            crate::api::errors::CryptoError::InvalidLength {
+                what: "vault key".into(),
+                expected: 32,
+                actual: derived.len() as u64,
+            }
+        })?;
+        Ok(self.set_at_rest_key(Some(Zeroizing::new(key)))?)
+    }
+
     /// Binds this vault to the server's vault `id` (decision K1 of #3534): the
     /// one op the sign-in binding calls, and the id every later request and
     /// socket of a driver carries. Rebinding the same id is a no-op; another

@@ -5,6 +5,9 @@ use memry_core::seams::secure_store::PrivateSessionStore;
 
 use super::*;
 
+#[path = "private/local.rs"]
+mod local;
+
 const SELECTION: &str = "private-sync.selection";
 
 impl PrivateSessionStore for DeviceStore {
