@@ -3,8 +3,8 @@
 //! (process environment, then `.env.<MEMRY_ENV>`); no env file ships in the bundle.
 //!
 //! A launch switch (`MEMRY_ENV`, `SYNC_SERVER_URL`, `TELEMETRY_ENDPOINT`) overrides the
-//! compiled value only when the build is not production, so a released app cannot be
-//! pointed elsewhere by its environment. [`RuntimeConfig::sync_server_url`] is the one place
+//! compiled value except in production and staging rehearsal builds, which must keep their
+//! own endpoints. [`RuntimeConfig::sync_server_url`] is the one place
 //! the server URL is read; nothing else reads `SYNC_SERVER_URL`.
 
 use crate::launch_env::LaunchEnv;
@@ -43,6 +43,7 @@ impl MemryEnv {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Compiled {
     pub env: Option<&'static str>,
+    pub update_feed_url: Option<&'static str>,
     pub sync_server_url: Option<&'static str>,
     pub google_calendar_client_id: Option<&'static str>,
     pub google_calendar_client_secret: Option<&'static str>,
@@ -84,7 +85,8 @@ impl RuntimeConfig {
             .env
             .and_then(MemryEnv::parse)
             .unwrap_or(MemryEnv::Production);
-        let overridable = compiled_env != MemryEnv::Production;
+        let rehearsal = compiled_env == MemryEnv::Staging && compiled.update_feed_url.is_some();
+        let overridable = compiled_env != MemryEnv::Production && !rehearsal;
         let launch = |name: &str| {
             if overridable {
                 non_empty(env.get(name))
@@ -206,6 +208,36 @@ mod tests {
             config.telemetry_batch_endpoint(),
             "https://sync.example.com/telemetry/batch"
         );
+    }
+
+    #[test]
+    fn a_staging_build_ignores_launch_overrides_only_with_a_rehearsal_feed() {
+        let mut compiled = Compiled {
+            env: Some("staging"),
+            sync_server_url: Some("https://sync-staging.memrynote.com"),
+            update_feed_url: Some("https://github.com/memrynote/memry-update-rehearsal"),
+            ..Compiled::default()
+        };
+        let inherited = launch(&[
+            ("MEMRY_ENV", "production"),
+            ("SYNC_SERVER_URL", PRODUCTION_SYNC_URL),
+            (
+                "TELEMETRY_ENDPOINT",
+                "https://sync.memrynote.com/telemetry/batch",
+            ),
+        ]);
+        let config = RuntimeConfig::resolve(&compiled, &inherited);
+        assert_eq!(config.env, MemryEnv::Staging);
+        assert_eq!(config.sync_server_url, "https://sync-staging.memrynote.com");
+        assert_eq!(
+            config.telemetry_batch_endpoint(),
+            "https://sync-staging.memrynote.com/telemetry/batch"
+        );
+
+        compiled.update_feed_url = None;
+        let local = launch(&[("SYNC_SERVER_URL", "http://127.0.0.1:8787")]);
+        let config = RuntimeConfig::resolve(&compiled, &local);
+        assert_eq!(config.sync_server_url, "http://127.0.0.1:8787");
     }
 
     #[test]
