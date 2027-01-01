@@ -218,7 +218,8 @@ class NoteMetadataTest {
         lateinit var host: View
         compose.setContent {
             host = LocalView.current
-            MemryTheme { NoteTitleField(model, stored, null, null, false, {}, true, null) }
+            // In keyboard mode, clearing focus returns it to the first focusable control.
+            MemryTheme { NoteTitleField(model, stored, "icon:Home01Icon", null, false, {}, true, null) }
         }
         val title = compose.onNodeWithTag("note.title")
         fun submit(offset: Int, action: InputConnection.() -> Unit) {
