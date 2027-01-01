@@ -36,21 +36,15 @@ env:
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
-  # The one check name a ruleset requires for this workflow (#3517). It is the only
-  # job: it detects changed paths, then runs the work or skips it. A job with no work steps run
-  # still passes, so a PR that touches no protected path reports green. Every trigger runs it, so
-  # both PRs and pushes see the same check name.
-  gate:
-    name: Sync Server CI gate
+  paths:
     runs-on: ubuntu-latest
-    # 40: the job builds the core device (memry-cli) for the harness.
-    timeout-minutes: 40
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.paths.outputs.changed }}
     permissions:
       contents: read
       pull-requests: read
     steps:
-      # The paths action lives in the repo, so a minimal checkout comes first. The full checkout
-      # below runs only when the pull request touches a protected path.
       - name: Checkout the paths action
         uses: actions/checkout@v6
         with:
@@ -65,8 +59,17 @@ jobs:
           token: ${{ github.token }}
           include: '^(apps/sync-server/|packages/(contracts|shared)/|tests/sync-harness/|crates/(memry-core|memry-cli)/|crates/Cargo\.[^/]+$|rust-toolchain\.toml$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|turbo\.json$|\.github/workflows/sync-server-ci\.yml$)'
 
+  checks:
+    needs: paths
+    if: needs.paths.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [server, protocol]
+    steps:
       - name: Checkout
-        if: steps.paths.outputs.changed == 'true'
         uses: actions/checkout@v6
         with:
           # Bounded checkout: a blob filter plus sparse patterns, no history. Of the ~2 GB of blobs,
@@ -99,53 +102,74 @@ jobs:
             /marketing/**/*.html
 
       - name: Setup pnpm
-        if: steps.paths.outputs.changed == 'true'
         uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           run_install: false
 
       - name: Setup Node.js
-        if: steps.paths.outputs.changed == 'true'
         uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
 
       - name: Install dependencies
-        if: steps.paths.outputs.changed == 'true'
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Typecheck shared packages
-        if: steps.paths.outputs.changed == 'true'
+        if: matrix.suite == 'server'
         run: pnpm typecheck:packages
 
       - name: Typecheck sync-server
-        if: steps.paths.outputs.changed == 'true'
+        if: matrix.suite == 'server'
         run: pnpm typecheck:sync-server
 
       - name: Test sync-server
-        if: steps.paths.outputs.changed == 'true'
+        if: matrix.suite == 'server'
         run: pnpm test:sync-server
 
+      - name: Typecheck sync harness
+        if: matrix.suite == 'server'
+        run: pnpm --filter @memry/sync-harness exec tsc --noEmit
+
+      - name: Validate Worker bundle
+        if: matrix.suite == 'server'
+        run: pnpm --filter @memry/sync-server exec wrangler deploy --dry-run --outdir .wrangler/ci --env staging
+
       - name: Build sync-harness worker
-        if: steps.paths.outputs.changed == 'true'
+        if: matrix.suite == 'protocol'
         run: pnpm --filter @memry/sync-harness build:worker
 
       # The core device the harness drives (`crates/memry-cli`, #5232). Same
       # toolchain pin as rust-ci.yml.
       - name: Setup Rust
-        if: steps.paths.outputs.changed == 'true'
+        if: matrix.suite == 'protocol'
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: '1.98.1'
 
       - name: Build the core device
-        if: steps.paths.outputs.changed == 'true'
+        if: matrix.suite == 'protocol'
         run: pnpm --filter @memry/sync-harness build:core
 
       - name: Run sync protocol harness
-        if: steps.paths.outputs.changed == 'true'
+        if: matrix.suite == 'protocol'
+        env:
+          MEMRY_HARNESS_WORKER: ${{ github.workspace }}/tests/sync-harness/dist/worker.mjs
         run: pnpm --filter @memry/sync-harness test
 
-      - name: Validate Worker bundle
-        if: steps.paths.outputs.changed == 'true'
-        run: pnpm --filter @memry/sync-server exec wrangler deploy --dry-run --outdir .wrangler/ci --env staging
+  gate:
+    name: Sync Server CI gate
+    needs: [paths, checks]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require both suites when sync inputs changed
+        env:
+          PATHS: ${{ needs.paths.result }}
+          CHANGED: ${{ needs.paths.outputs.changed }}
+          CHECKS: ${{ needs.checks.result }}
+        run: |
+          case "$PATHS:$CHANGED:$CHECKS" in
+            success:true:success|success:false:skipped) exit 0 ;;
+            *) echo "::error::Unexpected sync results: paths=$PATHS changed=$CHANGED checks=$CHECKS"; exit 1 ;;
+          esac
