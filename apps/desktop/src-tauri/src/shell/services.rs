@@ -63,6 +63,7 @@ macro_rules! built {
 fn compiled() -> Compiled {
     Compiled {
         env: built!(ENV),
+        update_feed_url: built!(MEMRY_UPDATE_FEED_URL),
         sync_server_url: built!(SYNC_SERVER_URL),
         google_calendar_client_id: built!(GOOGLE_CALENDAR_CLIENT_ID),
         google_calendar_client_secret: built!(GOOGLE_CALENDAR_CLIENT_SECRET),
