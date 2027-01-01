@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   readFileSync,
   readdirSync,
@@ -9,9 +10,12 @@ import {
   writeFileSync
 } from 'node:fs'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { DeviceListResponseSchema } from '@memry/contracts/auth-api'
 import { UploadInitResponseSchema } from '@memry/contracts/blob-api'
 import { expect, it } from 'vitest'
+import { openObjectStore } from '../../../apps/sync-server/src/standalone/objects'
+import { encryptCrdtPacked } from '../src/crypto'
 import { PrivateProtocolDriver, readPrivateIdentity } from '../src/private-protocol'
 import { createRecoveryKey, recoverVaultKey } from '../src/private-recovery'
 import { SimulatedDevice } from '../src/simulated-device'
@@ -55,7 +59,7 @@ async function setup(resources: AsyncDisposableStack) {
   const id = crypto.randomUUID()
   await device.createItem('note', id, { title: 'Cold archive synthetic title' })
   expect((await device.push()).accepted).toEqual([id])
-  return { ...host, owner, phrase, archive: join(host.volume.root, 'snapshot') }
+  return { ...host, owner, phrase, id, device, archive: join(host.volume.root, 'snapshot') }
 }
 
 it('refuses a live writer, verifies before staging and requires intact data and explicit activation', async () => {
@@ -111,11 +115,100 @@ it('refuses a live writer, verifies before staging and requires intact data and 
     expect((await boot(target, options)).ready).toBe(false)
     renameSync(outside, path)
   }
+  // #8594: reject non-writable storage before consuming the staged activation.
+  for (const [path, mode] of [
+    [join(target.dir, 'objects'), 0o700],
+    [target.file, 0o600]
+  ] as const) {
+    chmodSync(path, mode & ~0o200)
+    try {
+      expect(activate()).toBeNull()
+      expect((await boot(target, options)).ready).toBe(false)
+    } finally {
+      chmodSync(path, mode)
+    }
+  }
   expect(activate()).toBeTruthy()
   expect(activate()).toBeNull()
   const server = await start(target, options)
   expect((await boot(target, options)).ready).toBe(false)
   await server.stop()
+})
+
+// #8594: an internally intact object can still belong to a different row.
+it('checks record and snapshot identities before publishing, including legacy keys', async () => {
+  await using resources = new AsyncDisposableStack()
+  const { volume, origin, stop, archive, device, id } = await setup(resources)
+  const other = crypto.randomUUID()
+  await device.createItem('note', other, { title: 'Cold archive synthetic other' })
+  expect((await device.push()).accepted).toEqual([other])
+  const { vaultKey, signingSecretKey, accessToken } = device.identity
+  const snapshot = encryptCrdtPacked(Buffer.from('body'), vaultKey, id, signingSecretKey)
+  const sent = await fetch(origin + '/sync/crdt/snapshot', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ noteId: id, snapshot: Buffer.from(snapshot).toString('base64') })
+  })
+  expect(sent.ok).toBe(true)
+  await stop()
+  const backup = (path: string) => command(volume, origin, 'backup', path)
+  expect(backup(archive)).toBeTruthy()
+  const pristine = join(archive, 'sync.sqlite')
+  {
+    using db = new DatabaseSync(pristine, { readOnly: true })
+    expect(
+      db
+        .prepare(
+          'SELECT COUNT(DISTINCT size_bytes) AS sizes, COUNT(DISTINCT content_hash) AS hashes FROM sync_items'
+        )
+        .get()
+    ).toMatchObject({ sizes: 1, hashes: 2 })
+  }
+  for (const [name, sql] of Object.entries({
+    record:
+      'UPDATE sync_items SET blob_key = (SELECT blob_key FROM sync_items WHERE item_id <> ?1) WHERE item_id = ?1',
+    type: "UPDATE sync_items SET item_type = 'task' WHERE item_id = ?1",
+    scope: "UPDATE sync_items SET vault_id = 'other' WHERE item_id = ?1",
+    envelope:
+      'UPDATE crdt_snapshots SET (blob_key, size_bytes) = (SELECT blob_key, size_bytes FROM sync_items WHERE item_id = ?1)',
+    note: "UPDATE crdt_snapshots SET note_id = 'other' WHERE note_id = ?1",
+    vault: "UPDATE crdt_snapshots SET vault_id = 'other' WHERE note_id = ?1",
+    revision: "UPDATE crdt_snapshots SET revision = 'other' WHERE note_id = ?1"
+  })) {
+    copyFileSync(pristine, volume.file)
+    {
+      using db = new DatabaseSync(volume.file)
+      expect(db.prepare(sql).run({ '?1': id }).changes).toBe(1)
+    }
+    expect.soft(backup(archive + name) === null, name).toBe(true)
+  }
+  copyFileSync(pristine, volume.file)
+  {
+    using db = new DatabaseSync(volume.file)
+    await using store = await openObjectStore(join(volume.dir, 'objects'), 'open')
+    const prefix = device.identity.userId + '/vaults/default/'
+    for (const [item, key] of [
+      [id, prefix + 'items/' + id],
+      [other, prefix + 'items-v2/note/' + other]
+    ]) {
+      const row = db.prepare('SELECT blob_key FROM sync_items WHERE item_id = ?').get(item)
+      const payload = await store.get(String(row?.blob_key))
+      if (!payload) throw new Error('Missing record')
+      await store.put(key, await payload.arrayBuffer())
+      db.prepare('UPDATE sync_items SET blob_key = ? WHERE item_id = ?').run(key, item)
+    }
+    const fixed = prefix + 'crdt/' + id + '/snapshot'
+    await store.put(fixed, snapshot)
+    db.prepare("UPDATE crdt_snapshots SET blob_key = ?, revision = ''").run(fixed)
+  }
+  expect(backup(archive + '-legacy')).toBeTruthy()
+  {
+    using db = new DatabaseSync(volume.file)
+    db.prepare(
+      'UPDATE sync_items SET content_hash = (SELECT content_hash FROM sync_items WHERE item_id = ?) WHERE item_id = ?'
+    ).run(other, id)
+  }
+  expect(backup(archive + '-hash')).toBeNull()
 })
 
 it('retires captured credentials, grants, revoked devices and unfinished uploads before readiness', async () => {
@@ -150,6 +243,11 @@ it('retires captured credentials, grants, revoked devices and unfinished uploads
   const checksum = command(volume, origin, 'backup', archive)
   if (!checksum) throw new Error('Backup failed')
   const options = { MEMRY_SYNC_ORIGIN: origin, NODE_OPTIONS: clock(0) }
+  // #8594: a private read-only archive must restore into a writable installation.
+  for (const name of ['sync.sqlite', 'server.json', 'objects/.index-v1']) {
+    chmodSync(join(archive, name), 0o400)
+  }
+  expect(command(volume, origin, 'verify', archive, checksum)).toBeTruthy()
   const old = await start(volume, options)
   proxy.forwardTo(old.port)
   expect(
