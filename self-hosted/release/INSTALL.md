@@ -35,7 +35,8 @@ Docker Engine 28 or newer, Compose 2.20.2 or newer, jq and a trusted HTTPS proxy
 Keep the host and proxy online for sync. Use `docker compose stop` to stop.
 Protect the data volume. Never delete it or run a second writer.
 Changing a recommendation does not upgrade this installation. Back up before
-changing versions. Never run an incompatible binary on migrated storage.
+changing versions. Follow `BACKUP.md` for cold backup, verification, and restore.
+Never run an incompatible binary on migrated storage.
 See `protocol.md` for compatibility and recovery rules.
 
 The server is AGPL-3.0-only. See `LICENSE` and the exact corresponding source

@@ -155,7 +155,8 @@ def make_kit(src, image, platforms, revision, version):
     require(pin[1] == 1, "Expected one Compose image")
     (kit / "compose.yaml").write_text(pin[0])
     for path in ("LICENSE", "self-hosted/.env.example", "self-hosted/nginx.conf",
-                 "self-hosted/protocol.md", "self-hosted/release/INSTALL.md"):
+                 "self-hosted/protocol.md", "self-hosted/release/INSTALL.md",
+                 "self-hosted/backup/BACKUP.md"):
         (kit / Path(path).name).write_bytes((src / path).read_bytes())
     record = {"version": version, "revision": revision, "source": SOURCE + "/tree/" + revision,
               "image": image, "platforms": platforms, "dependencies": inventory(src)}

@@ -26,21 +26,21 @@ const instanceSchema = z.object({
   publicKey: z.string()
 })
 
-function checkPrivate(path: string, directory: boolean) {
+export function checkPrivate(path: string, directory: boolean, readOnly = false) {
   const stat = lstatSync(path)
   if (
     (directory ? !stat.isDirectory() : !stat.isFile() || stat.nlink !== 1) ||
     stat.uid !== process.getuid?.() ||
     stat.mode & 0o077 ||
-    !(stat.mode & 0o200)
+    (!readOnly && !(stat.mode & 0o200))
   ) {
     throw new Error('Expected private writable storage')
   }
-  accessSync(path, constants.R_OK | constants.W_OK)
+  accessSync(path, readOnly ? constants.R_OK : constants.R_OK | constants.W_OK)
 }
 
-function readInstance(path: string, origin: string) {
-  checkPrivate(path, false)
+export function readInstance(path: string, origin: string, readOnly = false) {
+  checkPrivate(path, false, readOnly)
   const instance = instanceSchema.parse(JSON.parse(readFileSync(path, 'utf8')))
   const key = createPrivateKey(instance.privateKey)
   if (
@@ -78,14 +78,15 @@ export async function openVolume(
   root: string,
   origin: string,
   migrationsDir: string,
-  resources: AsyncDisposableStack
+  resources: AsyncDisposableStack,
+  purpose: 'serve' | 'backup' = 'serve'
 ) {
   if (realpathSync(root) !== root) throw new Error('Expected canonical data directory')
   checkPrivate(root, true)
   const file = join(root, 'sync.sqlite')
   const objects = join(root, 'objects')
   const path = join(root, 'instance.json')
-  const mode = readdirSync(root).length === 0 ? 'create' : 'open'
+  const mode = purpose === 'serve' && readdirSync(root).length === 0 ? 'create' : 'open'
   const existing = mode === 'open' ? readInstance(path, origin) : undefined
   if (existing) {
     checkPrivate(file, false)
@@ -97,7 +98,7 @@ export async function openVolume(
 
   // SQLite exclusively creates the first file and holds the writer lock through object recovery.
   // Publish identity last. A partially initialized volume must never become a new instance.
-  const sql = openSqliteStore({ file, mode, migrationsDir })
+  const sql = openSqliteStore({ file, mode: purpose === 'backup' ? 'cold' : mode, migrationsDir })
   resources.defer(sql.close)
   if (!existing) mkdirSync(objects, { mode: 0o700 })
   const STORAGE = resources.use(await openObjectStore(objects, mode))
