@@ -69,7 +69,7 @@ overrides:
   'react-email@6.1.5>glob': 14.0.8
   'archiver@8.0.0>readdir-glob': 4.0.1
   # These Python builders only use the named match() export, retained in v11.
-  '@vercel/python-analysis@0.11.0>minimatch': 11.0.10
+  '@vercel/python-analysis@0.11.0>minimatch': 11.0.25
   '@vercel/python-analysis@0.11.1>minimatch': 11.0.10
   'glob@14.0.8>minimatch': 11.0.10
   'readdir-glob@4.0.1>minimatch': 11.0.10
