@@ -6,7 +6,10 @@ import { useAuth } from '@/contexts/auth-context'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AlertTriangle, KeyRound } from '@/lib/icons'
+import { createLogger } from '@/lib/logger'
 import { commands, type ResetView } from '../../../../generated/bindings'
+
+const log = createLogger('CloudResetFlow')
 
 type InitialStatus = ResetView | { state: 'unconfirmed'; warning: string }
 
@@ -40,6 +43,7 @@ export function CloudResetFlow({
   const [step, setStep] = useState<Step>(initialStatus ?? { state: 'none' })
   const [busy, setBusy] = useState(!initialStatus)
   const [error, setError] = useState('')
+  const [canSignIn, setCanSignIn] = useState(false)
   const [input, setInput] = useState('')
   const [now, setNow] = useState(() => Date.now())
 
@@ -68,14 +72,26 @@ export function CloudResetFlow({
     return () => window.clearInterval(timer)
   }, [step.state])
 
-  async function run(action: () => Promise<Step>, message: string) {
+  async function run(action: () => Promise<Step>, message?: string) {
     setError('')
+    setCanSignIn(false)
     setBusy(true)
     try {
       setStep(await action())
       setInput('')
     } catch {
-      setError(message)
+      let reconnect = false
+      if (step.state === 'scheduled' || step.state === 'deleting') {
+        try {
+          reconnect = !(await commands.accountGetInfo()).signedIn
+        } catch (cause) {
+          log.warn('Could not determine whether the device can sign in again', cause)
+        }
+      }
+      setCanSignIn(reconnect)
+      setError(
+        message ?? t(reconnect ? 'setup.cloudReset.checkError' : 'setup.cloudReset.statusError')
+      )
     } finally {
       setBusy(false)
     }
@@ -117,12 +133,10 @@ export function CloudResetFlow({
   function statusActions() {
     return (
       <>
-        <Button
-          onClick={() => void run(commands.cloudResetStatus, t('setup.cloudReset.checkError'))}
-        >
+        <Button onClick={() => void run(commands.cloudResetStatus)}>
           {t('setup.cloudReset.check')}
         </Button>
-        {error && <Button onClick={resetAuthState}>{t('setup.steps.signIn')}</Button>}
+        {canSignIn && <Button onClick={resetAuthState}>{t('setup.steps.signIn')}</Button>}
       </>
     )
   }

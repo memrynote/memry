@@ -59,6 +59,61 @@ describe('MainWindowRoot', () => {
     act(() => finishFirstRunWizard())
   })
 
+  async function failedResetCheck(signedIn: boolean) {
+    const scheduled = { state: 'scheduled' as const, requestId: 'pending', deleteAt: 1 }
+    vi.spyOn(commands, 'cloudResetStatus')
+      .mockResolvedValueOnce(scheduled)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ state: 'deleting' })
+    vi.spyOn(commands, 'accountGetInfo').mockResolvedValue({
+      signedIn,
+      email: null,
+      deviceId: 'registered',
+      needsRecoveryConfirmation: false,
+      encryptionState: 'ready',
+      plan: null
+    })
+    render(<MainWindowRoot />)
+    await userEvent.click(await screen.findByRole('button', { name: 'setup.cloudReset.check' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      signedIn ? 'setup.cloudReset.statusError' : 'setup.cloudReset.checkError'
+    )
+    return screen.queryByRole('button', { name: 'setup.steps.signIn' })
+  }
+
+  it('keeps a registered device signed in after an offline reset check', async () => {
+    expect(await failedResetCheck(true)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'setup.cloudReset.check' }))
+    expect(await screen.findByText('setup.cloudReset.progress')).toBeVisible()
+  })
+
+  it('offers sign-in after a failed check outside a registered session', async () => {
+    expect(await failedResetCheck(false)).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'setup.cloudReset.check' }))
+    expect(await screen.findByText('setup.cloudReset.progress')).toBeVisible()
+  })
+
+  it('keeps the cancellation warning when the reset service cannot be reached', async () => {
+    vi.spyOn(commands, 'cloudResetStatus').mockResolvedValue({
+      state: 'scheduled',
+      requestId: 'pending',
+      deleteAt: 1
+    })
+    vi.spyOn(commands, 'cancelCloudReset').mockRejectedValue(new Error('offline'))
+    vi.spyOn(commands, 'accountGetInfo').mockResolvedValue({
+      signedIn: false,
+      email: null,
+      deviceId: null,
+      needsRecoveryConfirmation: false,
+      encryptionState: 'unlock-needed',
+      plan: null
+    })
+    render(<MainWindowRoot />)
+    await userEvent.click(await screen.findByRole('button', { name: 'setup.cloudReset.cancel' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('setup.cloudReset.cancelError')
+    expect(screen.getByRole('button', { name: 'setup.steps.signIn' })).toBeVisible()
+  })
+
   it('still offers cancellation after the paid plan expires without opening sync setup', async () => {
     authState.encryptionPromptOpen = false
     authState.encryptionState = 'not-required'

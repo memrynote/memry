@@ -41,6 +41,7 @@ export const commands = {
 
   clipboardWriteSensitive: vi.fn(async () => null),
   clipboardClearSensitive: vi.fn(async () => null),
+  accountGetInfo: unconfigured('accountGetInfo'),
   cloudResetStatus: unconfigured('cloudResetStatus'),
   createFreshVault: unconfigured('createFreshVault'),
   requestCloudResetCode: unconfigured('requestCloudResetCode'),
