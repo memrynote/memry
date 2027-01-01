@@ -157,6 +157,82 @@ async fn enrolled_peers_wake_both_consumers_over_wss() {
     result.unwrap();
 }
 
+struct Refusals {
+    wire: Arc<Wire>,
+    pending: Mutex<Vec<u16>>,
+}
+
+#[async_trait]
+impl Transport for Refusals {
+    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+        if request.url.ends_with("/auth/instance")
+            && let Some(status) = self.pending.lock().unwrap().pop()
+        {
+            return Ok(HttpResponse {
+                status,
+                headers: [("retry-after".into(), "1".into())].into(),
+                body: Vec::new(),
+            });
+        }
+        self.wire.send(request).await
+    }
+
+    fn open_socket(
+        &self,
+        request: SocketRequest,
+        listener: Arc<dyn SocketListener>,
+    ) -> Result<Arc<dyn SocketHandle>, TransportError> {
+        self.wire.open_socket(request, listener)
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn desktop_reconnect_requires_fresh_discovery_after_transient_refusals() {
+    let root = tempfile::tempdir().unwrap();
+    let mut server = Server::launch_with(SCRIPT, &[root.path().to_str().unwrap(), "0"]);
+    let (tls, interrupt) = tls_wire(&server).await;
+    let refusals = Arc::new(Refusals {
+        wire: tls.clone(),
+        pending: Mutex::default(),
+    });
+    let mut wire = Wire::new(&server);
+    let route = Arc::get_mut(&mut wire).unwrap();
+    route.origin = tls.origin.clone();
+    route.inner = refusals.clone();
+    route.discovery_limited = Some(AtomicBool::new(false));
+    let phrase = generate_recovery_phrase();
+    let (_connection, auth, _) = enroll(&mut server, wire, root.path(), &phrase, true).await;
+    let reader = create(&root.path().join("reader"), &auth);
+    attach(&reader, &auth).await.unwrap();
+    reader.sync(auth.clone()).first_sync(None).await.unwrap();
+    let driver = driver(&reader, &auth).await.unwrap();
+    let (tx, _changes) = mpsc::unbounded_channel();
+    let connected = Arc::new(Notify::new());
+    let opened = connected.clone();
+    let desktop = driver.realtime(
+        Arc::new(Changes(tx)),
+        Arc::default(),
+        Arc::new(move || opened.notify_one()),
+    );
+    let run = desktop.clone();
+    let mut running = tokio::spawn(async move { run.run().await });
+    timeout(DEADLINE, connected.notified()).await.unwrap();
+    for status in [503, 408, 500, 502, 504, 429] {
+        *refusals.pending.lock().unwrap() = vec![status; if status == 429 { 2 } else { 1 }];
+        let valid = tls.hold(|request| request.url.ends_with("/auth/instance"));
+        interrupt.notify_waiters();
+        tokio::select! {
+            end = &mut running => panic!("{status} ended desktop realtime: {end:?}"),
+            () = connected.notified() => panic!("opened without rediscovery after {status}"),
+            reached = timeout(DEADLINE, valid.reached()) => reached.expect("retry discovery"),
+        }
+        valid.release();
+        timeout(DEADLINE, connected.notified()).await.unwrap();
+    }
+    desktop.stop();
+    assert_eq!(running.await.unwrap(), SocketEnd::Stopped);
+}
+
 // Keep enrollment and discovery real. Only the socket is under the test's control.
 struct Callbacks {
     server: Mutex<Arc<Wire>>,
