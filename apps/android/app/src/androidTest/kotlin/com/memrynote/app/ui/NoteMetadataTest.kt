@@ -261,14 +261,19 @@ class NoteMetadataTest {
     fun immediateTitleSurvivesBackgroundThenBackAndUnchangedEndsDoNotWrite() {
         open()
         var visible by mutableStateOf(true)
+        lateinit var host: View
         compose.setContent {
+            host = LocalView.current
             MemryTheme {
                 if (visible) NoteTitleField(model, "", null, null, true, {}, false, null)
             }
         }
         val title = compose.onNodeWithTag("note.title").assertIsFocused()
-        title.performTextInput("Immediate")
-        compose.runOnIdle { phase.value = AppPhase.BACKGROUND }
+        compose.runOnIdle {
+            val connection = requireNotNull(host.onCreateInputConnection(EditorInfo()))
+            assertTrue(connection.commitText("Immediate", 1))
+            phase.value = AppPhase.BACKGROUND
+        }
         compose.waitUntil(5000) { page.title == "Immediate" }
         compose.runOnIdle { phase.value = AppPhase.FOREGROUND }
         title.performTextInput(" title")
