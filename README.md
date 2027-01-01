@@ -1,3 +1,3 @@
 # Android Tasks walkthrough
 
-Local scratch vault on API 37. The mineditor, minfilter and dark large-text captures use API 31.
+Synthetic local records only. Files with the 31 suffix, mineditor, minfilter, darkboard and darkfilter use API 31. Other screenshots use API 37.
