@@ -882,6 +882,14 @@ async fn c3_atomic_set_billing_and_cold_cache_attach_gate_hold_pending() {
 }
 
 async fn approved_qr(s: &Signed, reset: Option<&str>) -> &'static str {
+    approved_qr_with_resets(s, reset, reset).await
+}
+
+async fn approved_qr_with_resets(
+    s: &Signed,
+    reset: Option<&str>,
+    at_finalize: Option<&str>,
+) -> &'static str {
     // Build an approver's ephemeral keypair + QR payload.
     let (approver_pub, approver_sec) = linking::ephemeral_keypair().unwrap();
     let session_id = "2b2ad7c7-c177-4c89-bae7-8d01ec853224";
@@ -942,9 +950,32 @@ async fn approved_qr(s: &Signed, reset: Option<&str>) -> &'static str {
         }),
     );
     s.script.answer(200, key_material.clone());
-    s.script.answer(200, key_material);
+    let mut current = key_material;
+    current["pendingResetId"] = json!(at_finalize);
+    s.script.answer(200, current);
 
     session_id
+}
+
+#[tokio::test]
+async fn finalizing_a_qr_does_not_cancel_a_replacement_reset() {
+    let s = signed_in();
+    s.keychain.delete(SecureStoreKey::MasterKey).unwrap();
+    let id = approved_qr_with_resets(&s, Some("original"), Some("replacement")).await;
+    s.account.complete_linking_qr(&s.session, id).await.unwrap();
+    s.script.answer(409, json!({ "error": "Reset changed" }));
+    assert!(matches!(
+        s.account.finalize_linking_qr(id, None).await,
+        Err(AccountError::ResetCancellationUnconfirmed)
+    ));
+    let requests = s.script.requests();
+    let ids: Vec<_> = requests
+        .iter()
+        .filter(|(_, path, _)| path == "/auth/reset/cancel")
+        .map(|(_, _, body)| &body["requestId"])
+        .collect();
+    assert_eq!(ids, [&json!("original")]);
+    assert!(s.keychain.has(SecureStoreKey::MasterKey));
 }
 
 #[tokio::test]

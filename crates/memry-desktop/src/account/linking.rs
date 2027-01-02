@@ -118,6 +118,7 @@ struct NewDevice {
 struct PendingChoice {
     session_id: String,
     master: Zeroizing<Vec<u8>>,
+    pending_reset_id: Option<String>,
     /// The approver's Google tokens, imported with the finalize and dropped with the choice.
     provider_auth: Option<Zeroizing<Vec<u8>>>,
     target: LinkTarget,
@@ -325,10 +326,13 @@ impl AccountService {
         let ids: Vec<String> = vaults.iter().map(|v| v.summary.id.clone()).collect();
         let open = session.current();
         // Before the choice: a wrong key must not provision, bind or open a vault.
-        if let Err(error) = self.check_linked_key(&master).await {
-            *guard = None;
-            return Err(error);
-        }
+        let (_, pending_reset_id) = match self.check_linked_key(&master).await {
+            Ok(material) => material,
+            Err(error) => {
+                *guard = None;
+                return Err(error);
+            }
+        };
         // A single remote vault is not consent to upload an existing local folder.
         let needs_folder = match (open, ids.as_slice()) {
             (Some(current), [target]) => {
@@ -363,6 +367,7 @@ impl AccountService {
             PendingChoice {
                 session_id: session_id.to_owned(),
                 master,
+                pending_reset_id,
                 provider_auth,
                 target,
                 expires_at: pending.expires_at,
@@ -453,19 +458,20 @@ impl AccountService {
     ) -> Result<String, AccountError> {
         let PendingChoice {
             master,
+            pending_reset_id,
             provider_auth,
             target,
             ..
         } = pending;
         let result = async {
             let _key_op = self.key_op.lock().await;
-            let (verifier, pending_reset_id) = self.check_linked_key(&master).await?;
+            let (verifier, current_reset_id) = self.check_linked_key(&master).await?;
             let registered = self
                 .is_registered_session()
                 .then(|| self.session.registered_device_id())
                 .transpose()?;
             let (device_id, pending) = self
-                .recovery_device(&verifier, registered, pending_reset_id)
+                .recovery_device(&verifier, registered, pending_reset_id.or(current_reset_id))
                 .await?;
             if let LinkTarget::AccountOnly(session) = target {
                 // An omitted directory is not permission to upload the open folder.

@@ -34,6 +34,7 @@ async fn an_unpicked_choice_is_forgotten_when_it_expires() {
     let choice = |id: &str, ttl: i64| PendingChoice {
         session_id: id.into(),
         master: Zeroizing::new(vec![1; 32]),
+        pending_reset_id: None,
         provider_auth: None,
         target: LinkTarget::Pick(vec![]),
         expires_at: now_s() + ttl,
@@ -61,6 +62,7 @@ async fn a_failed_choice_comes_back_only_while_its_session_lives() {
     let choice = |expires_at: i64| PendingChoice {
         session_id: "s".into(),
         master: Zeroizing::new(vec![1; 32]),
+        pending_reset_id: None,
         provider_auth: None,
         target: LinkTarget::Pick(vec![]),
         expires_at,
@@ -91,6 +93,7 @@ async fn a_new_sign_in_forgets_the_pending_choice() {
         PendingChoice {
             session_id: "s".into(),
             master: Zeroizing::new(vec![1; 32]),
+            pending_reset_id: None,
             provider_auth: None,
             target: LinkTarget::Pick(vec!["v".into()]),
             expires_at: now_s() + 600,
