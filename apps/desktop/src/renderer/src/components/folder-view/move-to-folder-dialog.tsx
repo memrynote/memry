@@ -373,7 +373,7 @@ function MoveToFolderDialogSession({
         ? `Move "${noteTitle}"`
         : 'Move to Folder'
 
-  const isLoading = isLoadingFolders || (aiEnabled && isLoadingSuggestions)
+  const isLoading = isLoadingFolders || (!searchQuery && aiEnabled && isLoadingSuggestions)
   const currentFolderBadge = tPhaseF(
     'phaseF.componentsFolderViewMoveToFolderDialog.currentFolderBadge'
   )

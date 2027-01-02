@@ -113,6 +113,31 @@ describe('MoveToFolderDialog', () => {
     expect(suggest).toHaveBeenCalledWith('note-1')
   })
 
+  it.each([
+    ['ARCHIVE', 'Archive', 'Archive'],
+    ['Area/Sub', 'createFolderNamed:Area/Sub', 'Area/Sub']
+  ])('moves to %s while folder suggestions are pending', async (query, button, destination) => {
+    const user = userEvent.setup()
+    const onMove = vi.fn()
+    vi.mocked(commands.folderViewGetFolderSuggestions).mockReturnValue(
+      Promise.withResolvers<never>().promise
+    )
+
+    renderWithProviders(
+      <MoveToFolderDialog
+        open
+        onOpenChange={vi.fn()}
+        noteIds={['note-1']}
+        currentFolder="Writing"
+        onMove={onMove}
+      />
+    )
+
+    await user.type(screen.getByPlaceholderText('searchFolders'), query)
+    await user.click(await screen.findByRole('button', { name: button }))
+    expect(onMove).toHaveBeenCalledWith(destination)
+  })
+
   it('does not request or render AI folder suggestions when AI is disabled', async () => {
     vi.mocked(commands.settingsGetAi).mockResolvedValue({
       enabled: false,
