@@ -24,7 +24,9 @@ class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: 
     VaultStoreFactory {
     private val opener: VaultOpening by lazy {
         IdentityEnsuringOpener(
-            inner = CoreVaultOpener(files = app.vaultFiles, executor = app.executor),
+            inner = CoreVaultOpener(app.vaultFiles, app.executor) { id ->
+                app.secureStore.takeIf { app.localVaultStore.isUnattached(id) }
+            },
             secureStore = app.secureStore,
             executor = app.executor
         )
@@ -103,7 +105,7 @@ class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: 
     private fun buildAccountSelection(session: AuthSessionInterface): VaultSelectionStore {
         val local = app.localVaultStore
         val coreSession: AuthSession? = app.authStartup.coreSession
-        val content = coreSession?.let { LocalVaultContent(app.vaultFiles, it, app.executor) }
+        val content = coreSession?.let { LocalVaultContent(opener, it, app.executor) }
         val registry = buildAccountRegistry(session, local, content)
         val merge = content?.let { buildLocalMerge(it) }
         return VaultSelectionStore(
@@ -140,17 +142,17 @@ class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: 
                 executor = app.executor,
                 readMasterKey = ::readMasterKey
             )
+        if (content == null) return coreRegistry
         val attach =
             LocalVaultAttach(
-                session = session,
-                executor = app.executor,
+                register = content::register,
                 store = local,
                 snapshot = app.launchSnapshot,
                 mapping = app.errorMapping,
                 deriveVerifier = { vaultId ->
                     withContext(ioDispatcher) { LaunchSnapshot.deriveVerifier(vaultId, app.secureStore) }
                 },
-                isEmpty = { vaultId -> content?.isEmpty(vaultId) ?: false }
+                isEmpty = content::isEmpty
             )
         return AttachingVaultRegistry(inner = coreRegistry, attach = attach)
     }
@@ -158,6 +160,7 @@ class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: 
     private fun buildLocalMerge(content: LocalVaultContent): LocalVaultMerge = LocalVaultMerge(
         files = app.vaultFiles,
         hasPending = { vaultId -> !content.isEmpty(vaultId) },
+        confirm = content::confirmMerge,
         labelText = { summary ->
             when (val label = VaultLabel.of(summary)) {
                 is VaultLabel.Named -> label.name

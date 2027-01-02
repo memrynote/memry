@@ -71,6 +71,7 @@ class LocalVaultMergeBlocked(val targetName: String) : Exception("Target vault h
 class LocalVaultMerge(
     private val files: VaultFiles,
     private val hasPending: suspend (String) -> Boolean,
+    private val confirm: suspend (String, String) -> Unit,
     private val labelText: (VaultSummary) -> String = { VaultLabel.of(it).fallbackText },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val log: Log = Log.storage
@@ -88,6 +89,7 @@ class LocalVaultMerge(
                 throw LocalVaultMergeBlocked(labelText(into))
             }
         }
+        confirm(localId, into.id)
         withContext(ioDispatcher) {
             if (destination.exists()) {
                 val aside = File(files.vaultsDirectory(), ".replaced-${UUID.randomUUID()}")
@@ -119,7 +121,7 @@ class LocalVaultMerge(
 @Suppress("TooGenericExceptionCaught")
 internal suspend fun VaultSelectionStore.runLocalVaultMerge(prompt: LocalVaultPrompt) {
     val merge = localVaultMerge ?: return
-    if (isMergingLocalVault.value) return
+    if (isMergingLocalVault.value || localPrompt.value != prompt || local.id != prompt.id) return
     setMergingLocalVault(true)
     try {
         dropVault()

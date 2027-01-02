@@ -17,7 +17,6 @@ import com.memrynote.app.seams.GoogleSignInFlow
 import com.memrynote.core.AuthSession
 import com.memrynote.core.AuthSessionInterface
 import com.memrynote.core.AuthState
-import com.memrynote.core.ConnectionException
 import com.memrynote.core.ConnectionProposal
 import com.memrynote.core.DeviceDescriptor
 import com.memrynote.core.DeviceLinkInterface
@@ -169,6 +168,7 @@ class AuthStartup internal constructor(
         _phase.value = AuthPhase.Starting
         signInStateJob?.cancel()
         signInLifetime.cancel()
+        telemetry.attach(null)
         closeUnlockFlow()
         googleFlow = null
         val previous = graph
@@ -236,6 +236,7 @@ class AuthStartup internal constructor(
         }
     }
 
+    @Suppress("TooGenericExceptionCaught")
     internal fun retryOffline() {
         val phase = _phase.value as? AuthPhase.Private ?: return
         scope.launch {
@@ -261,7 +262,9 @@ class AuthStartup internal constructor(
                         privateVaults?.retire()
                     }
                     _phase.value = online
-                } catch (error: ConnectionException) {
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
                     privateVaults?.retire()
                     _phase.value = AuthPhase.Unavailable(errorMapping.userFacing(error))
                 }
@@ -346,7 +349,7 @@ class AuthStartup internal constructor(
             session = built.session
             telemetry.attach(
                 TelemetrySending { batch ->
-                    if (graph === built) {
+                    if (allowsCloud && graph === built) {
                         executor.await { built.session.sendTelemetry(batch) }
                     } else {
                         TelemetryDelivery.RETRY_LATER

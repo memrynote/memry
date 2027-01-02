@@ -40,6 +40,7 @@ class Telemetry(
     private var enabled = false
     private var context: TelemetryContext? = null
     private var sender: TelemetrySending? = null
+    private var paused = false
     private var authState: TelemetryAuthState = TelemetryAuthState.ANONYMOUS
     private var syncState: TelemetrySyncState = TelemetrySyncState.UNKNOWN
     private var flushing = false
@@ -80,7 +81,9 @@ class Telemetry(
             }
         }
 
-    suspend fun attach(sender: TelemetrySending) = withContext(dispatcher) {
+    suspend fun attach(sender: TelemetrySending?) = withContext(dispatcher) {
+        paused = sender == null
+        activeSinceMs = activeSinceMs?.let { clock.nowMs() }
         this@Telemetry.sender = sender
     }
 
@@ -100,7 +103,7 @@ class Telemetry(
     }
 
     suspend fun setSyncState(state: TelemetrySyncState) = withContext(dispatcher) {
-        syncState = state
+        if (!paused) syncState = state
     }
 
     @Suppress("LongParameterList")
@@ -250,7 +253,7 @@ class Telemetry(
     }
 
     private fun recordInternal(event: TelemetryEvent) {
-        if (!enabled) return
+        if (!enabled || paused) return
         queue.addLast(event)
         while (queue.size > QUEUE_LIMIT) {
             queue.removeFirst()

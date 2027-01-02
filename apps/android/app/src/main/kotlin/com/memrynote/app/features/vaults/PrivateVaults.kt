@@ -3,9 +3,11 @@ package com.memrynote.app.features.vaults
 import com.memrynote.app.app.AppGraph
 import com.memrynote.app.features.auth.AuthPhase
 import com.memrynote.app.features.auth.PrivateServer
+import com.memrynote.app.seams.StoragePaths
 import com.memrynote.app.seams.SystemFileAttributes
 import com.memrynote.app.seams.VaultFiles
 import com.memrynote.core.AuthState
+import com.memrynote.core.OwnerKeyState
 import com.memrynote.core.VaultEligibility
 import com.memrynote.core.VaultSummary
 import kotlinx.coroutines.CoroutineDispatcher
@@ -14,6 +16,7 @@ import kotlinx.coroutines.withContext
 
 internal class PrivateVaults(
     private val app: AppGraph,
+    private val paths: StoragePaths = app.paths,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
     suspend fun retire() {
@@ -26,6 +29,14 @@ internal class PrivateVaults(
 
     suspend fun reopen(server: PrivateServer, phase: AuthPhase.Private) {
         val id = server.rememberedVault(phase.server) ?: return
+        val account = phase.account
+        if (account?.state is AuthState.Registered) {
+            val access = app.executor.await { account.owner.access() }
+            if (access.key != OwnerKeyState.VERIFIED) {
+                app.closeVaultGraph()
+                return
+            }
+        }
         val summary = VaultSummary(id, null, null, null)
         open(server, phase, summary, restoring = true)
     }
@@ -34,7 +45,7 @@ internal class PrivateVaults(
         val device = server.localDevice()
         val files = VaultFiles(
             app.shell.emitter,
-            app.paths.privateServer(phase.server),
+            paths.privateServer(phase.server),
             SystemFileAttributes(app.appContext)
         )
         val opener = CoreVaultOpener(files, app.executor)

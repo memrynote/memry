@@ -6,12 +6,10 @@ import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.Log
 import com.memrynote.app.core.LogDetail
 import com.memrynote.app.core.UserFacingError
-import com.memrynote.app.seams.VaultFiles
 import com.memrynote.core.ApiException
 import com.memrynote.core.AuthException
 import com.memrynote.core.AuthSession
-import com.memrynote.core.AuthSessionInterface
-import com.memrynote.core.Vault
+import com.memrynote.core.SyncException
 import com.memrynote.core.VaultSummary
 import kotlinx.coroutines.CancellationException
 
@@ -28,23 +26,26 @@ sealed interface LocalVaultAttachOutcome {
 }
 
 class LocalVaultContent(
-    private val files: VaultFiles,
+    private val opener: VaultOpening,
     private val session: AuthSession,
     private val executor: CoreExecutor
 ) {
-    suspend fun isEmpty(vaultId: String): Boolean = files.openingVault(vaultId) { directory ->
-        executor.run {
-            Vault.open(vaultId = vaultId, directory = directory.path).use { vault ->
-                vault.cloudAdoptionIsEmpty(session = session)
-            }
-        }
+    suspend fun isEmpty(vaultId: String): Boolean = opener.open(vaultId).vault.use { vault ->
+        executor.run { vault.cloudAdoptionIsEmpty(session) }
+    }
+
+    suspend fun register(id: String, name: String) = opener.open(id).vault.use { vault ->
+        executor.await { vault.registerCloudVault(session, name) }
+    }
+
+    suspend fun confirmMerge(id: String, target: String) = opener.open(id).vault.use { vault ->
+        executor.run { vault.confirmCloudAdoption(session, target) }
     }
 }
 
 @Suppress("LongParameterList")
 class LocalVaultAttach(
-    private val session: AuthSessionInterface,
-    private val executor: CoreExecutor,
+    private val register: suspend (String, String) -> Unit,
     val store: LocalVaultStore,
     private val snapshot: LaunchSnapshot,
     private val mapping: ErrorMapping,
@@ -55,9 +56,10 @@ class LocalVaultAttach(
     @Suppress("TooGenericExceptionCaught")
     suspend fun run(accountVaults: List<VaultSummary>): LocalVaultAttachOutcome {
         val id = store.id
-        return if (id == null || store.isAttached) {
+        return if (id == null || store.isAttached || store.isKeptLocal) {
             LocalVaultAttachOutcome.None
         } else {
+            if (store.isRefusedByLimit) store.markRefusedByLimit(false)
             val emptyOutcome = checkEmpty(id, accountVaults.any { it.id != id })
             emptyOutcome ?: registerLocal(id)
         }
@@ -83,7 +85,7 @@ class LocalVaultAttach(
     @Suppress("TooGenericExceptionCaught")
     private suspend fun registerLocal(id: String): LocalVaultAttachOutcome = try {
         val verifier = deriveVerifier(id)
-        executor.await { session.registerVault(vaultId = id, name = store.name) }
+        register(id, store.name)
         if (verifier != null) {
             snapshot.vaultRegistered(id, verifier)
         }
@@ -128,6 +130,7 @@ class LocalVaultAttach(
         private fun unwrapApi(error: Throwable): ApiException? = when (error) {
             is ApiException -> error
             is AuthException.Api -> error.source
+            is SyncException.Api -> error.source
             else -> null
         }
     }

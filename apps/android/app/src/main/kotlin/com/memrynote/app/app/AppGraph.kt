@@ -26,6 +26,7 @@ import com.memrynote.app.core.telemetry.Telemetry
 import com.memrynote.app.core.telemetry.TelemetryLaunch
 import com.memrynote.app.core.telemetry.TelemetryQueueStore
 import com.memrynote.app.design.AppearanceState
+import com.memrynote.app.features.auth.AuthPhase
 import com.memrynote.app.features.auth.AuthStartup
 import com.memrynote.app.features.auth.PrivateServer
 import com.memrynote.app.features.auth.ShellErrors
@@ -90,6 +91,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class AppGraph(
@@ -335,6 +337,7 @@ class AppGraph(
             localSettings.reload()
             tabOrder.reload()
             appFlow.reloadPrefs()
+            authStartup.phase.first { it is AuthPhase.Ready }
             TelemetryLaunch.start(
                 prefs = prefs,
                 versionName = BuildConfig.VERSION_NAME,

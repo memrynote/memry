@@ -435,6 +435,7 @@ class VaultSelectionStoreTest {
                 LocalVaultMerge(
                     files = files,
                     hasPending = { targetHasPending },
+                    confirm = { source, target -> assertEquals(localId to accountSummary.id, source to target) },
                     ioDispatcher = mainDispatcherRule.dispatcher,
                     log = testLog
                 )
