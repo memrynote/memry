@@ -526,7 +526,12 @@ class AppFlowTest {
         val childScope = CoroutineScope(SupervisorJob(backgroundScope.coroutineContext[Job]) + fx.dispatcher)
         val gate = EncryptionGateCoordinator(
             fetchBilling = { billing },
-            fetchKeyMaterial = { throw ApiException.Transport(TransportException.Offline()) },
+            fetchKeyMaterial = {
+                if (fx.reachability.value == Reachable.OFFLINE) {
+                    throw ApiException.Transport(TransportException.Offline())
+                }
+                KeyMaterial("salt", crypto.verifier(key), EncryptionKeyState.CONFIGURED)
+            },
             secureStore = factory.keys,
             keyConfirmation = confirmed,
             executor = fx.executor,
@@ -548,6 +553,13 @@ class AppFlowTest {
         assertFalse(picker.syncable("known"))
         assertEquals(0, factory.syncedCreated)
         assertTrue(AccountKeyConfirmationStore(fx.prefs, crypto).requiresLiveCheck)
+        fx.reachability.value = Reachable.WIFI
+        flow.accountVaults.first { it?.syncable("known") == true }
+        assertTrue(gate.allowsSync)
+        assertEquals(1, factory.syncedCreated)
+        assertFalse(confirmed.requiresLiveCheck)
+        fx.reachability.value = Reachable.OFFLINE
+        advanceUntilIdle()
         gate.applyBilling(billing.copy(email = "other@example.com"))
         advanceUntilIdle()
         val other = requireNotNull(flow.accountVaults.value)

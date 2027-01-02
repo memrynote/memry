@@ -70,6 +70,12 @@ class UnlockFlow internal constructor(
         }
     }
 
+    fun onNetworkRestored() {
+        if (gate.state is EncryptionGateState.OfflineConfirmed) {
+            flowScope.launch { gate.refreshIfNeeded(force = true) }
+        }
+    }
+
     fun onForeground() {
         if (phraseStore?.isWorking?.value == true || linkStore?.phase?.value == LinkPhase.FINALIZING) return
         phraseStore?.reset?.checkStatus(CloudResetStore.Check.UNLOCK)
@@ -327,6 +333,7 @@ class UnlockFlow internal constructor(
             deviceLink?.let { link ->
                 DeviceLinkingStore(
                     link = link,
+                    reconcileFailure = deps.reconcileFailure,
                     onRecoveryFailure = deps.onRecoveryFailure,
                     capture = scanner,
                     secureStore = deps.secureStore,

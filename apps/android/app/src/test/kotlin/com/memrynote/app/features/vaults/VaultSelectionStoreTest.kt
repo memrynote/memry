@@ -665,6 +665,24 @@ class VaultSelectionStoreTest {
     }
 
     @Test
+    fun reconnectBackoffStillOpensTheLocalVaultWithoutSync() = runTest(mainDispatcherRule.dispatcher) {
+        val fx = buildFixtures()
+        val row = VaultSummary(id = "v1", name = "Work")
+        val store = makeStore(
+            fx = fx,
+            registry = ScriptedRegistry(result = { listOf(row) }),
+            account = VaultAccountSupport(session = StubSession(AuthState.Refreshing))
+        )
+
+        store.open(row)
+
+        assertEquals(VaultSelectionPhase.Opened(row), store.phase.value)
+        assertEquals(row, fx.host.openedSummary)
+        assertNull(fx.host.openedFiller)
+        store.close()
+    }
+
+    @Test
     fun expiryWhileOpeningStillShowsTheVaultWithoutSync() = runTest(mainDispatcherRule.dispatcher) {
         val fx = buildFixtures()
         val session = StubSession()

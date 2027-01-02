@@ -130,6 +130,7 @@ class AppFlow internal constructor(
                     val prev = previousReachable
                     previousReachable = next
                     if (prev == Reachable.OFFLINE && next != Reachable.OFFLINE) {
+                        unlockFlow.value?.onNetworkRestored()
                         _accountVaults.value?.requestRegistryRecheck()
                     }
                 }

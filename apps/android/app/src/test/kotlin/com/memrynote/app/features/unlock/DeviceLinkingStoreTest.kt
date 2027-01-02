@@ -66,6 +66,21 @@ class DeviceLinkingStoreTest {
     }
 
     @Test
+    fun revokedVerifierReachesTheSessionBeforeLinkingCanContinue() = runTest {
+        val revoked = ApiException.DeviceRevoked("phone")
+        val link = ScriptedDeviceLink(polls = listOf(Result.failure(LinkingException.Api(revoked))))
+        var observed: Throwable? = null
+        val store = makeStore(link, RecordingSecureStore(), newConfirmation(), this, reconcileFailure = {
+            observed = it
+            true
+        })
+        store.submit("payload")
+        store.pollTick()
+        assertEquals(revoked, observed)
+        assertFalse(store.isLinked.value)
+    }
+
+    @Test
     fun stopCannotAbandonAnAcceptedRecoveryWhileCancellationIsInFlight() = runTest {
         val link = ScriptedDeviceLink(polls = listOf(Result.success(LinkingPoll.RecoveryReady("s", emptyList()))))
         val started = CompletableDeferred<String>()
@@ -494,10 +509,12 @@ class DeviceLinkingStoreTest {
         confirmation: AccountKeyConfirmationStore,
         scope: kotlinx.coroutines.test.TestScope,
         capture: FakeQrScanner = FakeQrScanner(),
+        reconcileFailure: suspend (Throwable) -> Boolean = { false },
         waitForAnswerTimeout: suspend () -> Unit = { awaitCancellation() }
     ): DeviceLinkingStore = DeviceLinkingStore(
         link = link,
         capture = capture,
+        reconcileFailure = reconcileFailure,
         secureStore = secureStore,
         keyConfirmation = confirmation,
         executor = executor,

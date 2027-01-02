@@ -48,6 +48,7 @@ class DeviceLinkingStore(
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val authLog: Log = Log.auth,
     secureStoreLog: Log = Log.secureStore,
+    private val reconcileFailure: suspend (Throwable) -> Boolean = { false },
     private val onRecoveryFailure: suspend () -> Unit = {}
 ) {
     private val _phase = MutableStateFlow(LinkPhase.IDLE)
@@ -55,10 +56,8 @@ class DeviceLinkingStore(
 
     private val _sasCode = MutableStateFlow<String?>(null)
     val sasCode: StateFlow<String?> = _sasCode.asStateFlow()
-
     private val _expiresAt = MutableStateFlow<Long?>(null)
     val expiresAt: StateFlow<Long?> = _expiresAt.asStateFlow()
-
     private val _vaults = MutableStateFlow<List<VaultSummary>>(emptyList())
     val vaults: StateFlow<List<VaultSummary>> = _vaults.asStateFlow()
 
@@ -289,8 +288,11 @@ class DeviceLinkingStore(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (raised: LinkingException) {
+            val source = (raised as? LinkingException.Api)?.source
             val decision = DeviceLinkingRules.pollFailureDecision(raised)
-            if (_phase.value == LinkPhase.FINALIZING) {
+            if (source != null && reconcileFailure(source)) {
+                null
+            } else if (_phase.value == LinkPhase.FINALIZING) {
                 onRecoveryFailure()
                 record(raised, LinkPhase.FAILED)
                 null

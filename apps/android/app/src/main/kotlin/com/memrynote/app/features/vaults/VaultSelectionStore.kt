@@ -169,14 +169,15 @@ class VaultSelectionStore(
                 suspend fun accept(opened: OpenedVault, filler: VaultFilling?): Boolean {
                     val epoch = owner.generation
                     val state = currentAuthState()
-                    retryOffline = filler != null && state is AuthState.SessionExpired
+                    val offline = state.isLocalOnly()
+                    retryOffline = filler != null && offline
                     if (!canPublish(generation, epoch, state, retryOffline)) return false
                     snapshot.vaultOpened(summary, verifier = verifier)
                     openVaultHost.openVaultGraph(summary, opened.vault, opened.directory, filler)
                     hasOpenFiller = filler != null
                     _phase.value = VaultSelectionPhase.Opened(summary)
                     _localPrompt.value =
-                        if (preferCachedVault || state is AuthState.SessionExpired) {
+                        if (preferCachedVault || offline) {
                             null
                         } else {
                             LocalVaultPrompt.of(summary, local)
@@ -203,8 +204,10 @@ class VaultSelectionStore(
 
     private fun isOpening(generation: Int) = generation == loadGeneration && storeScope.isActive
 
+    private fun AuthState?.isLocalOnly() = this is AuthState.SessionExpired || this is AuthState.Refreshing
+
     private fun canPublish(generation: Int, epoch: Long, state: AuthState?, retryOffline: Boolean): Boolean {
-        val eligible = state == null || state is AuthState.Registered || state is AuthState.SessionExpired
+        val eligible = state == null || state is AuthState.Registered || state.isLocalOnly()
         val current = epoch == vaultOwner.generation && isOpening(generation)
         return eligible && !retryOffline && current
     }
