@@ -26,7 +26,7 @@ async fn only_a_definitive_cloud_limit_leaves_the_merge_choice_open() {
             .await
             .unwrap();
     }
-    for kind in ["ordinary", "legacy"] {
+    for kind in ["ordinary", "legacy", "interrupted"] {
         let path = root.path().join(kind);
         let vault = if kind == "legacy" {
             fs::create_dir(&path).unwrap();
@@ -44,14 +44,42 @@ async fn only_a_definitive_cloud_limit_leaves_the_merge_choice_open() {
         writer.edit_block(id.clone(), paragraph()).unwrap();
         let pending = vault.sync(session.clone()).pending_changes().unwrap();
         assert!(pending >= 2);
-        vault
-            .confirm_cloud_adoption(session.clone(), VAULT_ID.into())
-            .unwrap();
-        let result = session
-            .register_vault(VAULT_ID.into(), "Local".into())
+        if kind == "interrupted" {
+            client
+                .wire
+                .cut(|request| request.url.ends_with("/sync/vaults"));
+            assert!(
+                vault
+                    .register_cloud_vault(session.clone(), "Local".into())
+                    .await
+                    .is_err()
+            );
+            client.wire.cut(|_| false);
+            drop((writer, vault));
+            let retry = open(&path);
+            assert!(!retry.cloud_adoption_is_empty(session.clone()).unwrap());
+            assert!(matches!(
+                retry
+                    .register_cloud_vault(session.clone(), "Local".into())
+                    .await,
+                Err(SyncError::Storage { .. })
+            ));
+            assert!(
+                retry
+                    .confirm_cloud_adoption(session.clone(), "owned0".into())
+                    .is_err()
+            );
+            assert_eq!(
+                retry.sync(session.clone()).pending_changes().unwrap(),
+                pending
+            );
+            continue;
+        }
+        let result = vault
+            .register_cloud_vault(session.clone(), "Local".into())
             .await;
         assert!(
-            matches!(result, Err(ApiError::PaymentRequired { code: Some(ref code), .. }) if code == "SYNC_VAULT_LIMIT_EXCEEDED"),
+            matches!(result, Err(SyncError::Api { source: ApiError::PaymentRequired { code: Some(ref code), .. } }) if code == "SYNC_VAULT_LIMIT_EXCEEDED"),
             "{result:?}"
         );
         drop((writer, vault));
@@ -186,6 +214,32 @@ async fn ordinary_offline_work_goes_only_to_the_confirmed_server() {
     assert!(choose_cloud(&foreign).is_err());
     assert!(foreign.confirm_local_only(cloud.clone()).is_err());
     assert!(attach(&foreign, &private).await.is_err());
+    for (name, sql) in [
+        (
+            "foreign",
+            "UPDATE sync_tombstone_clocks SET clock='{\"peer\":2}'",
+        ),
+        ("empty", "UPDATE sync_tombstone_clocks SET clock='{}'"),
+        ("broken", "UPDATE sync_tombstone_clocks SET clock='bad'"),
+        ("orphan", "DELETE FROM outbox WHERE op='delete'"),
+        (
+            "sent",
+            "UPDATE outbox SET attempt_count=1 WHERE op='delete'",
+        ),
+        (
+            "remote",
+            "UPDATE sync_items SET server_cursor='9' WHERE deleted_at IS NOT NULL",
+        ),
+    ] {
+        let vault = create(name);
+        let writer = vault.notes_writer(client.store.clone()).unwrap();
+        writer
+            .delete(writer.create("Trash".into(), None).unwrap())
+            .unwrap();
+        seed(&vault, sql);
+        assert!(choose_cloud(&vault).is_err(), "{name}");
+        assert!(attach(&vault, &private).await.is_err(), "{name}");
+    }
     let private_only = super::create(&root.path().join("private-only"), &private);
     assert!(choose_cloud(&private_only).is_err());
     let opt_out = create("opt-out");
@@ -205,6 +259,7 @@ async fn ordinary_offline_work_goes_only_to_the_confirmed_server() {
         writer.create_folder("Old".into(), None).unwrap();
         writer.rename_folder("Old".into(), "New".into()).unwrap();
         writer.delete_folder("New".into()).unwrap();
+        writer.create_folder("Old".into(), None).unwrap();
         let journal = vault.journal(client.store.clone()).unwrap();
         journal.edit_day("2026-01-01".into(), paragraph()).unwrap();
         assert!(journal.delete_day("2026-01-01".into()).unwrap());
@@ -268,21 +323,49 @@ async fn ordinary_offline_work_goes_only_to_the_confirmed_server() {
 
         let vault = open(&path);
         if name == "cloud" {
-            choose_cloud(&vault).unwrap();
-            cloud
-                .register_vault(VAULT_ID.into(), name.into())
+            client
+                .wire
+                .cut(|request| request.url.ends_with("/sync/vaults"));
+            assert!(
+                vault
+                    .register_cloud_vault(cloud.clone(), name.into())
+                    .await
+                    .is_err()
+            );
+            drop(vault);
+            client.wire.cut(|_| false);
+            let retry = open(&path);
+            assert!(!retry.cloud_adoption_is_empty(cloud.clone()).unwrap());
+            assert!(retry.sync(cloud.clone()).sync_now().await.is_err());
+            assert!(
+                retry
+                    .confirm_cloud_adoption(cloud.clone(), "other".into())
+                    .is_err()
+            );
+            assert!(attach(&retry, &private).await.is_err());
+            retry
+                .register_cloud_vault(cloud.clone(), name.into())
                 .await
                 .unwrap();
         } else {
             attach(&vault, &private).await.unwrap();
+            drop(vault);
         }
-        drop(vault);
         let vault = open(&path);
         assert_eq!(vault.server_vault_id().unwrap().as_deref(), Some(VAULT_ID));
         assert_eq!(vault.notes().read(id).unwrap().unwrap().summary.title, name);
         assert!(vault.sync(rejected.clone()).sync_now().await.is_err());
         if name == "cloud" {
+            vault
+                .register_cloud_vault(cloud.clone(), name.into())
+                .await
+                .unwrap();
             assert!(attach(&vault, &private).await.is_err());
+            assert!(
+                vault
+                    .confirm_cloud_adoption(cloud.clone(), "other".into())
+                    .is_err()
+            );
         } else {
             assert!(choose_cloud(&vault).is_err());
             assert!(vault.cloud_adoption_is_empty(cloud.clone()).is_err());

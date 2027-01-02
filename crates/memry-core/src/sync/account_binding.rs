@@ -22,6 +22,7 @@ use super::first_sync_store::{read_meta, write_meta};
 use super::pause::META_SYNC_PAUSED;
 use super::server_vault;
 
+pub(crate) mod cloud;
 pub(crate) mod history;
 pub(crate) use history::no_pending_work;
 
@@ -223,7 +224,7 @@ pub(crate) fn decide(
     db: &Db,
 ) -> Result<VaultEligibility, StorageError> {
     use VaultEligibility::*;
-    if id.trim().is_empty() {
+    if id.trim().is_empty() || read_meta(conn, cloud::REGISTERING)?.is_some() {
         return Ok(Uncertain);
     }
     let legacy = stored(conn)?;
@@ -296,7 +297,7 @@ pub(crate) fn decide(
             Target::Cloud { device: None, .. } => true,
             Target::Private(_) => false,
         }
-        || history::prior_sync(conn)?
+        || history::prior_sync(conn, &creation.device)?
         || has_foreign_history(conn, &[creation.device])?
         || has_checkpoints(db)
     {
@@ -446,6 +447,7 @@ pub fn read(conn: &Connection) -> Result<Option<String>, StorageError> {
 
 fn require_cloud(conn: &Connection) -> Result<(), StorageError> {
     if private(conn)?.is_some()
+        || read_meta(conn, cloud::REGISTERING)?.is_some()
         || read_meta(conn, LOCAL)?.is_some()
         || stored(conn)?.is_some_and(|binding| binding.user_id.starts_with(RESERVED))
     {

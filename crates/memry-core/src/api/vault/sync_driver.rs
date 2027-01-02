@@ -50,8 +50,21 @@ impl Vault {
         )?)
     }
 
-    /// Commit a proven local folder to Cloud before registering it or moving it for
-    /// merge. Legacy Cloud folders keep their existing adoption flow.
+    /// Register this local vault as its own Cloud vault. Retry interruptions with
+    /// the same account and ID. Only a definitive vault limit permits a merge.
+    pub async fn register_cloud_vault(
+        &self,
+        session: Arc<AuthSession>,
+        name: String,
+    ) -> Result<(), SyncError> {
+        let _gate = crate::api::sync::pass_gate(&self.directory)
+            .lock_owned()
+            .await;
+        account_binding::cloud::register(&self.db, &session, &self.id, name).await
+    }
+
+    /// Commit a final Cloud target before moving for merge or starting desktop sync.
+    /// For mobile registration use registerCloudVault instead.
     pub fn confirm_cloud_adoption(
         &self,
         session: Arc<AuthSession>,
@@ -86,12 +99,18 @@ impl Vault {
     /// The existing mobile Cloud adoption and merge flows must not move, forget or register
     /// a private folder, even when its outbox is empty.
     pub fn cloud_adoption_is_empty(&self, session: Arc<AuthSession>) -> Result<bool, SyncError> {
-        if self.sync_eligibility(session)? != account_binding::VaultEligibility::LegacyCloud {
-            return Err(
-                account_binding::refused("This folder cannot join the Cloud account.").into(),
-            );
+        use account_binding::VaultEligibility;
+        match self.sync_eligibility(session.clone())? {
+            VaultEligibility::LegacyCloud => {
+                Ok(self.db.read_blocking(account_binding::no_pending_work)?)
+            }
+            VaultEligibility::Uncertain
+                if account_binding::cloud::pending(&self.db, &session, &self.id)? =>
+            {
+                Ok(false)
+            }
+            _ => Err(account_binding::refused("This folder cannot join the Cloud account.").into()),
         }
-        Ok(self.db.read_blocking(account_binding::no_pending_work)?)
     }
 
     /// After re-enrollment and unlock, restart a restored generation from the beginning.
