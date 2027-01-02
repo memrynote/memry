@@ -261,12 +261,11 @@ final class DeviceLinkingViewModel {
             phase = .confirming
             Log.auth.notice("device linking scan accepted")
             startPolling()
-        } catch let raised as LinkingError {
-            guard submission == mine else { return }
-            record(raised, phase: phaseAfterScanFailure(raised))
         } catch {
+            await revocationWatch?.observeLinkFailure(error)
             guard submission == mine else { return }
-            record(error, phase: .failed)
+            let next = (error as? LinkingError).map(phaseAfterScanFailure) ?? .failed
+            record(error, phase: next)
         }
     }
 

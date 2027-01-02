@@ -66,6 +66,20 @@ class DeviceLinkingStoreTest {
     }
 
     @Test
+    fun revokedScanEndsTheSessionBeforePolling() = runTest {
+        val revoked = ApiException.DeviceRevoked("phone")
+        val link = ScriptedDeviceLink(scanAnswer = { throw LinkingException.Api(revoked) })
+        var observed: Throwable? = null
+        val store = makeStore(link, RecordingSecureStore(), newConfirmation(), this, reconcileFailure = {
+            observed = it
+            true
+        })
+        store.submit("payload")
+        assertEquals(revoked, observed)
+        assertFalse(store.isLinked.value)
+    }
+
+    @Test
     fun revokedVerifierReachesTheSessionBeforeLinkingCanContinue() = runTest {
         val revoked = ApiException.DeviceRevoked("phone")
         val link = ScriptedDeviceLink(polls = listOf(Result.failure(LinkingException.Api(revoked))))

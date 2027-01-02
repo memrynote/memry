@@ -222,10 +222,13 @@ struct DeviceLinkingTests {
 
     // MARK: - The poll, and §3.4's budget
 
-    @Test("a revoked account verifier ends the session before presenting the link failure")
+    @Test("revocation during scan or verification ends the session before presenting failure", arguments: [true, false])
     @MainActor
-    func verifierRevocation() async throws {
-        let link = ScriptedDeviceLink(polls: [.failure(.Api(source: .DeviceRevoked(message: "phone")))])
+    func verifierRevocation(duringScan: Bool) async throws {
+        let revoked = LinkingError.Api(source: .DeviceRevoked(message: "phone"))
+        let link = duringScan
+            ? ScriptedDeviceLink(scan: { throw revoked })
+            : ScriptedDeviceLink(polls: [.failure(revoked)])
         let model = makeModel(link: link)
         let wiped = Mutex(false)
         model.revocationWatch = RevocationWatch(session: FakeAuthSession(from: .registered), onSessionExpired: {}) {

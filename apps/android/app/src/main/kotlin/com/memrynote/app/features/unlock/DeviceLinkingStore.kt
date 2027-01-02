@@ -235,15 +235,16 @@ class DeviceLinkingStore(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (raised: LinkingException) {
-            if (submissionGeneration == attempt) {
+            if (!reconcile(raised) && submissionGeneration == attempt) {
                 record(raised, DeviceLinkingRules.phaseAfterScanFailure(raised))
             }
         } catch (t: Throwable) {
-            if (submissionGeneration == attempt) {
-                record(t, LinkPhase.FAILED)
-            }
+            if (submissionGeneration == attempt) record(t, LinkPhase.FAILED)
         }
     }
+
+    private suspend fun reconcile(raised: LinkingException): Boolean =
+        (raised as? LinkingException.Api)?.let { reconcileFailure(it.source) } == true
 
     private fun giveUp(attempt: Int) {
         if (submissionGeneration != attempt || _phase.value != LinkPhase.SUBMITTING) return
@@ -288,9 +289,8 @@ class DeviceLinkingStore(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (raised: LinkingException) {
-            val source = (raised as? LinkingException.Api)?.source
             val decision = DeviceLinkingRules.pollFailureDecision(raised)
-            if (source != null && reconcileFailure(source)) {
+            if (reconcile(raised)) {
                 null
             } else if (_phase.value == LinkPhase.FINALIZING) {
                 onRecoveryFailure()
