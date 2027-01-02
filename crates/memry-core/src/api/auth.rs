@@ -89,6 +89,7 @@ pub struct AuthSession {
     pub(crate) store: Arc<dyn SecureStore>,
     device: DeviceDescriptor,
     state: Mutex<AuthState>,
+    explicit_refresh: tokio::sync::Mutex<()>,
     pending: Mutex<PendingSignIn>,
     /// Set when the user signs out, cleared when a device registers, kept across a restart: a
     /// refresh token a refused keychain delete left behind never restores the session the user
@@ -355,6 +356,7 @@ impl AuthSession {
             store: secure_store,
             device,
             state: Mutex::new(AuthState::SignedOut),
+            explicit_refresh: tokio::sync::Mutex::new(()),
             pending: Mutex::new(PendingSignIn::default()),
             sign_out_marker: SignOutMarker::new(sign_out_marker),
             manifest_not_found: NotFoundMemory::default(),
@@ -496,10 +498,18 @@ impl AuthSession {
     /// Also the `SessionExpired -> Registered` edge: a later refresh that
     /// succeeds brings the session back without a new sign-in.
     pub async fn refresh(&self) -> Result<AuthState, AuthError> {
+        // A transport failure or a dropped future can leave Refreshing without a live caller.
+        let _flight = self
+            .explicit_refresh
+            .try_lock()
+            .map_err(|_| AuthError::InvalidState {
+                action: "refresh".to_string(),
+                state: state_name(&self.state_now()),
+            })?;
         let entering = self.state_now();
         if entering == AuthState::Registered {
             self.apply(AuthEvent::RefreshStarted, "refresh")?;
-        } else if entering != AuthState::SessionExpired {
+        } else if !matches!(entering, AuthState::SessionExpired | AuthState::Refreshing) {
             return Err(AuthError::InvalidState {
                 action: "refresh".to_string(),
                 state: state_name(&entering),

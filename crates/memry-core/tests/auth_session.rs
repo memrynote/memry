@@ -14,7 +14,7 @@ use memry_core::api::auth::{
     AuthEvent, AuthProvider, AuthSession, AuthState, DeviceDescriptor, EncryptionKeyState,
     transition,
 };
-use memry_core::api::errors::{ApiError, AuthError};
+use memry_core::api::errors::{ApiError, AuthError, TransportError};
 use memry_core::crypto::sodium;
 use memry_core::protocol::auth::{
     DeviceFormFactor, DevicePlatform, REFRESH_REJECT_BACKOFF_MS, TokenClaims, TokenManager,
@@ -755,6 +755,23 @@ async fn a_refresh_replaces_the_pair_and_returns_to_registered() {
         store.text(SecureStoreKey::RefreshToken).as_deref(),
         Some("refresh-2")
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn reconnect_retries_after_an_offline_refresh() {
+    let mut script = vec![Err(TransportError::Offline); 4];
+    script.push(response(
+        200,
+        r#"{"accessToken":"access-2","refreshToken":"refresh-2","expiresIn":900}"#,
+    ));
+    let (session, transport, _) = registered(script).await;
+
+    assert!(matches!(
+        session.refresh().await,
+        Err(AuthError::Api { .. })
+    ));
+    assert_eq!(session.refresh().await.unwrap(), AuthState::Registered);
+    assert_eq!(transport.calls_to("/auth/refresh").len(), 5);
 }
 
 /// A 401 that carries neither of the server's verdicts on the token, as an
