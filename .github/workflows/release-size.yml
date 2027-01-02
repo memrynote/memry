@@ -104,7 +104,7 @@ jobs:
       matrix:
         include:
           - { target: osx-arm64, os: macos-15, triple: aarch64-apple-darwin }
-          - { target: osx-x64, os: macos-15-intel, triple: x86_64-apple-darwin }
+          - { target: osx-x64, os: macos-15, triple: x86_64-apple-darwin }
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/setup-pnpm

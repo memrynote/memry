@@ -280,7 +280,6 @@ describe('Rust CI gate', () => {
           ...Object.entries({
             full: 'false',
             macos: 'false',
-            intel: 'false',
             post_merge: 'false',
             win: 'none',
             mac: 'none',
@@ -346,7 +345,6 @@ describe('Rust CI gate', () => {
     const prArgs = Object.entries({
       full: 'false',
       macos: 'true',
-      intel: 'false',
       post_merge: 'false',
       win: 'none',
       mac: 'none',
@@ -535,7 +533,6 @@ describe('Rust CI gate', () => {
           Object.entries({
             full,
             macos: 'true',
-            intel: 'false',
             post_merge: postMerge,
             win,
             mac,

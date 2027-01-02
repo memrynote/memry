@@ -1,6 +1,6 @@
-# Rust CI's OS matrix, from the plan job's tier outputs ($full, $macos, $intel, $post_merge, and $win
-# and $mac, the rust_windows and rust_macos legs), $event and optional --arg ref and
-# --arg budget. scripts/ci-tier.test.mjs runs it for each event.
+# Rust CI's OS matrix, from the plan job's tier outputs ($full, $macos, $post_merge, and $win
+# and $mac, the rust_windows and rust_macos legs), $event and optional --arg budget.
+# scripts/ci-tier.test.mjs runs it for each event.
 # The optional --arg warm (daily cache-warm run, warm dispatch, or main push after a cache-key
 # change or eviction) adds the legs that save a cargo entry PRs restore (#7682), marked `writer`:
 # - ubuntu-22.04 `seams` (the Linux checks entry), also building the sync harness. On a full
@@ -11,14 +11,13 @@
 #   serves all seven Linux test legs (#7683);
 # - windows-2022 and macos-15 `seams` (their checks entries) and partition 1 of their suites, which
 #   brings in test-archive, the writer of their archive entries (#7734).
-# windows-11-arm and macos-15-intel have no writer: they run only on the full tier, cold.
+# windows-11-arm has no writer: it runs only on the full tier, cold.
 # No other leg saves one.
 #
 # `covered`: ordinary main pushes and covered schedules run no legs except requested warm writers.
 #
 # Fast tier: Linux, plus Windows x64 and Apple Silicon when the diff can break them. Full adds
 # Windows x64, Windows ARM, Apple Silicon and the Linux perf budgets.
-# Nightly proptest runs the Intel suite; Rust dispatches on main leave Intel to it.
 #
 # Linux and Windows legs split in jobs that run in parallel: `lint` (fmt, clippy, doctests, the
 # iOS feature check, line ceilings), `seams` (the live OS seams, the read pool release test, the
@@ -37,7 +36,7 @@
 # with no queue wait over a minute (27 Nov, 02:14 to 13:40 UTC). A dispatch splits it the same way:
 # as one `all` job it ran 77 minutes (run 47541696952: clippy 14, clippy e2e 7.7, the suite 54.6)
 # while every other leg ended by 37. Scheduled and promoted runs also split Apple Silicon: the
-# serial job exceeded two hours (#7791). Intel keeps one `all` job.
+# serial job exceeded two hours (#7791).
 # rust-ci.yml's plan job moves the partitions (the legs with a `partition`) out of lint-and-test: the
 # Linux ones to rust-tests-linux, the others to the test-partitions job of their OS, which runs them
 # from the nextest archive that test-archive builds once per OS.
@@ -85,7 +84,6 @@ def leg($os): if $os == "macos-15" and split_mac then (lint($os), seams($os), ma
   else (lint($os), seams($os), budget($os), partitions($os; if $os == "windows-2022" then 10 else 6 end)) end;
 def with_models: ($ARGS.named.models // "true") == "true";
 def with_budget: ($ARGS.named.budget // "true") == "true";
-def with_intel: $intel == "true" and ($event != "workflow_dispatch" or ($ARGS.named.ref // "") != "refs/heads/main");
 def full_leg($os): if ($os | startswith("macos")) then
     leg($os) | if .part == "seams" or .part == "all" then . + {models: true} else . end
   elif $os == "windows-11-arm" or with_models then (leg($os), models($os))
@@ -106,7 +104,6 @@ def warm_legs: [leg("ubuntu-22.04") | select(.part == "seams" or .part == "budge
 elif $full == "true" then
   [(["ubuntu-22.04"]
     + (if $macos == "true" then ["macos-15"] else [] end)
-    + (if with_intel then ["macos-15-intel"] else [] end)
     + ["windows-2022", "windows-11-arm"])[] | full_leg(.)]
   + [perf_leg]
 else

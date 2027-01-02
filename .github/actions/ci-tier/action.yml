@@ -7,7 +7,7 @@ description: >-
 
   The main schedule tests HEAD unless that SHA already passed a full run. A main push
   runs the full scheduled matrix when due, and warms caches when inputs change or a key
-  is missing. Intel is covered by Nightly proptest and Desktop dispatches.
+  is missing. Only Desktop dispatches build macOS x64.
 inputs:
   token:
     description: Token that can read the pull request's files
@@ -55,7 +55,7 @@ outputs:
     description: The diff can change the UniFFI surface or the iOS app, so the Swift bindings check runs
     value: ${{ steps.tier.outputs.swift }}
   intel:
-    description: Intel macOS legs run (false on PRs and on a main push or schedule)
+    description: The Tauri macos-x64 build runs (false on PRs and on a main push or schedule)
     value: ${{ steps.tier.outputs.intel }}
   macos:
     description: Apple Silicon macOS jobs run (false on a `covered` run only)

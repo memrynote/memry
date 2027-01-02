@@ -198,7 +198,7 @@ jobs:
             arch: arm64
             lipo: arm64
           - target: osx-x64
-            os: macos-15-intel
+            os: macos-15
             triple: x86_64-apple-darwin
             arch: x64
             lipo: x86_64
@@ -250,6 +250,7 @@ jobs:
         with:
           token: ${{ github.token }}
           repository: memrynote/memry
+          triple: ${{ matrix.triple }}
 
       - uses: ./.github/actions/tesseract-sources
         with:

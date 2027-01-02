@@ -77,12 +77,11 @@ const platform = {
   'ubuntu-22.04': 'Linux-x64',
   'windows-2022': 'Windows_NT-x64',
   'windows-11-arm': 'Windows_NT-arm64',
-  'macos-15': 'Darwin-arm64',
-  'macos-15-intel': 'Darwin-x64'
+  'macos-15': 'Darwin-arm64'
 }
 
 function rustLegs(args) {
-  const all = { full: 'false', macos: 'false', intel: 'false', post_merge: 'false', ...args }
+  const all = { full: 'false', macos: 'false', post_merge: 'false', ...args }
   const result = spawnSync(
     'jq',
     [
@@ -168,7 +167,7 @@ it('saves each cargo entry from one warm writer, restored by its PR legs and loo
     'v0-rust-windows-2022-tests-test-archive-Windows_NT-x64-'
   ])
   // The legs of a PR restore the entries the writers save and save nothing: a fast-tier PR with every
-  // optional leg, a `full-ci` PR and a full dispatch on another branch (Intel). A leg writes only when marked `writer`,
+  // optional leg, a `full-ci` PR and a full dispatch on another branch. A leg writes only when marked `writer`,
   // so the same legs of a warm full run of main save nothing either; an archive job writes
   // on any warm run of main, where it runs once per OS.
   const pr = { event: 'pull_request', budget: 'true' }
@@ -181,7 +180,6 @@ it('saves each cargo entry from one warm writer, restored by its PR legs and loo
       ref: 'refs/heads/topic/dispatch',
       full: 'true',
       macos: 'true',
-      intel: 'true',
       win: 'none',
       mac: 'none'
     })
@@ -205,10 +203,7 @@ it('saves each cargo entry from one warm writer, restored by its PR legs and loo
         read.add(entry(cache, leg))
       }
   // Only the full-tier-only runners stay cold: no warm run writes for them.
-  const cold = [
-    'v0-rust-macos-15-intel-checks-lint-lint-and-test-Darwin-x64-',
-    'v0-rust-windows-11-arm-checks-lint-lint-and-test-Windows_NT-arm64-'
-  ]
+  const cold = ['v0-rust-windows-11-arm-checks-lint-lint-and-test-Windows_NT-arm64-']
   const byName = (a, b) => a.localeCompare(b)
   assert.deepEqual([...read].toSorted(byName), [...writers, ...cold].toSorted(byName))
   // The plan job looks up every entry a writer saves.

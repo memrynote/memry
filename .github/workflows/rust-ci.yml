@@ -66,7 +66,6 @@ jobs:
       post_merge: ${{ steps.tier.outputs.post_merge }}
       tauri: ${{ steps.tier.outputs.tauri }}
       swift: ${{ steps.tier.outputs.swift }}
-      intel: ${{ steps.tier.outputs.intel }}
       macos: ${{ steps.tier.outputs.macos }}
       linux_arm64: ${{ steps.tier.outputs.rust_linux_arm64 }}
       legs: ${{ steps.matrix.outputs.legs }}
@@ -158,17 +157,15 @@ jobs:
         env:
           FULL: ${{ steps.tier.outputs.full }}
           MACOS: ${{ steps.tier.outputs.macos }}
-          INTEL: ${{ steps.tier.outputs.intel }}
           WINDOWS_LEGS: ${{ steps.tier.outputs.rust_windows }}
           MACOS_LEGS: ${{ steps.tier.outputs.rust_macos }}
           MODELS: ${{ steps.tier.outputs.rust_models }}
           POST_MERGE: ${{ github.event_name == 'workflow_dispatch' && inputs.warm && 'covered' || steps.tier.outputs.post_merge }}
           EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
           BUDGET: ${{ steps.tier.outputs.rust_budget }}
           WARM: ${{ (github.event_name == 'schedule' && github.event.schedule == '27 3 * * *') || (github.event_name == 'workflow_dispatch' && inputs.warm) || steps.tier.outputs.warm == 'true' }}
         run: |
-          all=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg post_merge "$POST_MERGE" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" --arg models "$MODELS" --arg event "$EVENT" --arg ref "$REF" --arg budget "$BUDGET" --arg warm "$WARM" \
+          all=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg post_merge "$POST_MERGE" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" --arg models "$MODELS" --arg event "$EVENT" --arg budget "$BUDGET" --arg warm "$WARM" \
             -f .github/actions/ci-tier/rust-legs.jq)
           legs=$(jq -c 'map(select(.partition | not))' <<<"$all")
           partitions=$(jq -c 'map(select(.partition))' <<<"$all")
@@ -435,10 +432,8 @@ jobs:
         if: matrix.lint && runner.os == 'Linux'
         run: cargo fmt --all --check
 
-      # macos-15-intel runs tests only: the Apple Silicon runner already lints the same macOS
-      # code, and Intel Mac runner slots are the scarcest.
       - name: Clippy
-        if: matrix.lint && (runner.os != 'Windows' && matrix.os != 'macos-15-intel')
+        if: matrix.lint && runner.os != 'Windows'
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       # `crates/memry-cli/src/session.rs` imports `std::os::unix`, so memry-cli never builds on
@@ -450,7 +445,7 @@ jobs:
       # The e2e build (cargo feature `e2e`) is compiled only by Desktop Tauri CI, which does not
       # lint it; an unused import sat in its test commands unseen (#3933).
       - name: Clippy (memry-tauri, e2e feature)
-        if: matrix.lint && matrix.os != 'macos-15-intel'
+        if: matrix.lint
         run: cargo clippy -p memry-tauri --features e2e --all-targets -- -D warnings
 
       # Type-checks memry-core's ONNX Runtime binding (`semantic`), which host builds leave out.
@@ -508,9 +503,7 @@ jobs:
         if: matrix.seams && env.LIVE_SEAMS == 'true' && runner.os != 'Linux'
         timeout-minutes: 30
         run: |
-          if [ "${{ matrix.os }}" != "macos-15-intel" ]; then
-            cargo clippy -p memry-desktop --features live-os-secrets --test electron_secrets_live -- -D warnings
-          fi
+          cargo clippy -p memry-desktop --features live-os-secrets --test electron_secrets_live -- -D warnings
           cargo nextest run -p memry-desktop --features live-os-secrets --test electron_secrets_live --no-run
 
       - name: Electron profile readers, live OS secrets (macOS, Windows)
@@ -590,9 +583,7 @@ jobs:
         # A keychain access prompt never answers on a runner: fail fast instead of at the job limit.
         timeout-minutes: 10
         run: |
-          if [ "${{ matrix.os }}" != "macos-15-intel" ]; then
-            cargo clippy -p memry-desktop --features live-os-secrets --test keyring_live -- -D warnings
-          fi
+          cargo clippy -p memry-desktop --features live-os-secrets --test keyring_live -- -D warnings
           cargo nextest run --profile live --no-capture -p memry-desktop --features live-os-secrets --test keyring_live
 
       # Linux: an unlocked gnome-keyring under a private session bus; then a bus with no Secret
@@ -661,7 +652,7 @@ jobs:
       # without the shipping profile's fat LTO and single codegen unit: the test asserts liveness,
       # not speed, and that link took 3 to 7 minutes of every run.
       - name: Test (memry-core, read pool contention, release)
-        if: matrix.seams && env.LIVE_SEAMS == 'true' && matrix.os != 'macos-15-intel'
+        if: matrix.seams && env.LIVE_SEAMS == 'true'
         env:
           CARGO_PROFILE_RELEASE_LTO: 'false'
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
@@ -806,7 +797,7 @@ jobs:
       # of it. The workspace clippy above only builds it where memry-desktop turns it on, so
       # the core is linted and tested with the feature explicitly.
       - name: Clippy (memry-core, markdown feature)
-        if: matrix.lint && matrix.os != 'macos-15-intel'
+        if: matrix.lint
         run: cargo clippy -p memry-core --all-targets --features markdown -- -D warnings
 
       # Builds the ONNX Runtime environment, so a target whose library is missing or does not link
