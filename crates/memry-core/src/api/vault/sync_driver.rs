@@ -5,13 +5,14 @@ use std::sync::Arc;
 
 use zeroize::Zeroizing;
 
-use crate::api::auth::{AuthSession, AuthState};
+use crate::api::auth::{AuthSession, AuthState, LocalDevice, ensure_device_identity};
 use crate::api::errors::{AuthError, StorageError, SyncError};
 use crate::api::sync::VaultSync;
 use crate::api::vault::Vault;
 use crate::protocol::auth::TokenClaims;
 use crate::protocol::types::Declaration;
 use crate::seams::reachability::Reachability;
+use crate::seams::secure_store::SecureStore;
 use crate::sync::driver::{ApplyObserver, DriverConfig, DriverParts, SyncDriver};
 use crate::sync::engine::PassSeed;
 use crate::sync::{account_binding, server_vault};
@@ -33,13 +34,52 @@ impl Vault {
         Ok(vault)
     }
 
+    /// Create a fresh offline folder with the same author as the ordinary writers.
+    #[uniffi::constructor]
+    pub fn create_local_with_store(
+        vault_id: String,
+        directory: String,
+        store: Arc<dyn SecureStore>,
+    ) -> Result<Self, SyncError> {
+        ensure_device_identity(store.clone())?;
+        let author = LocalDevice::from_store(store.as_ref())?;
+        Ok(Self::create_local(
+            vault_id,
+            directory,
+            author.device_id().to_owned(),
+        )?)
+    }
+
+    /// Register this local vault as its own Cloud vault. Retry interruptions with
+    /// the same account and ID. Only a definitive vault limit permits a merge.
+    pub async fn register_cloud_vault(
+        &self,
+        session: Arc<AuthSession>,
+        name: String,
+    ) -> Result<(), SyncError> {
+        let _gate = crate::api::sync::pass_gate(&self.directory)
+            .lock_owned()
+            .await;
+        account_binding::cloud::register(&self.db, &session, &self.id, name).await
+    }
+
+    /// Commit a final Cloud target before moving for merge or starting desktop sync.
+    /// For mobile registration use registerCloudVault instead.
+    pub fn confirm_cloud_adoption(
+        &self,
+        session: Arc<AuthSession>,
+        server_vault_id: String,
+    ) -> Result<(), SyncError> {
+        account_binding::choose_cloud_mode(&self.db, &session, &self.id, Some(&server_vault_id))
+    }
+
     pub fn sync_eligibility(
         &self,
         session: Arc<AuthSession>,
     ) -> Result<account_binding::VaultEligibility, SyncError> {
         let bound = self.server_vault_id()?;
         let id = bound.as_deref().unwrap_or(&self.id);
-        let target = account_binding::Target::for_session(&session, id)?;
+        let target = account_binding::Target::for_adoption(&self.db, &session, id)?;
         let decision = self.folder_eligibility(&target, id)?;
         // Backfill the protected local proof after an upgrade, interrupted attach or repin.
         if bound.is_some()
@@ -59,12 +99,18 @@ impl Vault {
     /// The existing mobile Cloud adoption and merge flows must not move, forget or register
     /// a private folder, even when its outbox is empty.
     pub fn cloud_adoption_is_empty(&self, session: Arc<AuthSession>) -> Result<bool, SyncError> {
-        if self.sync_eligibility(session)? != account_binding::VaultEligibility::LegacyCloud {
-            return Err(
-                account_binding::refused("This folder cannot join the Cloud account.").into(),
-            );
+        use account_binding::VaultEligibility;
+        match self.sync_eligibility(session.clone())? {
+            VaultEligibility::LegacyCloud => {
+                Ok(self.db.read_blocking(account_binding::no_pending_work)?)
+            }
+            VaultEligibility::Uncertain
+                if account_binding::cloud::pending(&self.db, &session, &self.id)? =>
+            {
+                Ok(false)
+            }
+            _ => Err(account_binding::refused("This folder cannot join the Cloud account.").into()),
         }
-        Ok(self.db.read_blocking(account_binding::no_pending_work)?)
     }
 
     /// After re-enrollment and unlock, restart a restored generation from the beginning.
@@ -150,6 +196,11 @@ impl Vault {
         let id = id.to_owned();
         self.db
             .call_blocking(move |conn| account_binding::bind_cloud_id(conn, &id))
+    }
+
+    /// Desktop's explicit Local choice survives restart. Cancellation never calls this.
+    pub fn confirm_local_only(&self, session: Arc<AuthSession>) -> Result<(), SyncError> {
+        account_binding::choose_cloud_mode(&self.db, &session, &self.id, None)
     }
 
     /// Desktop's Cloud adoption writes the verified account and the server ID together.
