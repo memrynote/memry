@@ -92,15 +92,17 @@ choice stays available, so you can pick a different folder and try again without
 
 ## Signing In Without Linking
 
-You can also set up a second machine with just your email code and **recovery phrase**, without a
-linking code from the first device. The folder open on that machine then joins the vault your
-account already syncs — memrynote binds it to the account vault instead of registering the folder
-as a new one, so notes from both sides merge into one vault and sync starts immediately.
+You can also sign in on a second machine with your email code and **recovery phrase**.
+You don’t need a linking code from the first device.
 
-This matters on plans with a **one vault limit**: a second vault would be refused by the server,
-and sync would keep failing until the vault was switched by hand.
+If the open folder is empty and unlinked, memrynote can connect it to an existing account
+vault without using another vault slot. If you have several vaults, it picks the one with
+the most items. A folder kept local or owned by another account stays separate.
 
-If your account holds several vaults, this path picks the largest one. Use the vault switcher
+If the unlinked folder already contains notes or other data, signing in does **not** merge
+them automatically. Choose how to connect the folder before syncing, or leave it local.
+
+Use the vault switcher
 (**In your account**) to download or open a different vault afterwards, and see
 [Settings → Vault](/user-guide/settings#vault) to check which vault the open folder belongs to.
 
