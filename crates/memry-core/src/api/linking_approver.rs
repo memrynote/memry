@@ -256,9 +256,9 @@ impl DeviceApprover {
 }
 
 impl DeviceApprover {
-    /// [`Self::approve`], sending `fallback` as the vault list when the account lists none or
-    /// the list cannot be read (Electron's `collectVaultTransfer`): the desktop sends its open
-    /// vault's server id. `provider_auth` is the desktop's Google token plaintext, sealed into
+    /// [`Self::approve`], sending a bound vault only when the account explicitly lists none.
+    /// An unreadable directory links the device without choosing a vault.
+    /// `provider_auth` is the desktop's Google token plaintext, sealed into
     /// §3.10's provider-auth block. Not exported over UniFFI: no token crosses the FFI.
     pub async fn approve_with_fallback(
         &self,
@@ -285,25 +285,23 @@ impl DeviceApprover {
             )?);
             // Each row with its item count and creation time (`buildVaultTransfer`,
             // `vault-transfer.ts:57-66`), which the new device's picker shows.
-            let listed: Vec<TransferredVault> = account::vault_directory(&self.http)
-                .await
-                .map(|rows| {
-                    rows.into_iter()
-                        .map(|row| TransferredVault {
-                            summary: row.summary,
-                            item_count: Some(row.item_count),
-                            created_at: row.created_at,
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            let vaults = if listed.is_empty() {
-                fallback
+            let vaults: Vec<TransferredVault> = match account::vault_directory(&self.http).await {
+                Ok(rows) if rows.is_empty() => fallback
                     .into_iter()
                     .map(TransferredVault::id_only)
-                    .collect()
-            } else {
-                listed
+                    .collect(),
+                Ok(rows) => rows
+                    .into_iter()
+                    .map(|row| TransferredVault {
+                        summary: row.summary,
+                        item_count: Some(row.item_count),
+                        created_at: row.created_at,
+                    })
+                    .collect(),
+                Err(_) => {
+                    tracing::warn!("vault directory unavailable during linking; sending no vaults");
+                    Vec::new()
+                }
             };
             let body = approval_body(
                 &session_id,

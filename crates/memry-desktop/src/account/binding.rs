@@ -213,6 +213,18 @@ pub fn local_vault_uuid(vault: &Vault) -> Result<String, AccountError> {
         .unwrap_or_else(|| vault.id()))
 }
 
+pub(super) fn bound_server_vault(
+    vault: &Vault,
+    owner: &str,
+) -> Result<Option<String>, AccountError> {
+    match read_binding(vault)? {
+        Some(binding) if binding.mode == BindingMode::Sync && binding.user_id == owner => {
+            vault.server_vault_id().map_err(storage)
+        }
+        _ => Ok(None),
+    }
+}
+
 fn storage(error: memry_core::api::errors::StorageError) -> AccountError {
     AccountError::VaultChoice(error.to_string())
 }

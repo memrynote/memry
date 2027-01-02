@@ -306,11 +306,16 @@ async fn a_missing_vault_transfer_preserves_another_accounts_local_binding() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_missing_vault_transfer_cannot_adopt_an_unbound_folder() {
     let mut server = Server::start();
-    let (_a_dir, a, _) = approver(&mut server, &[]).await;
+    let (a_dir, a, _) = approver(&mut server, &[]).await;
+    let a_session = Session::new(VaultRegistry::new(Arc::new(AppConfig::load(
+        a_dir.path().join("vaults.json"),
+    ))));
+    a_session.create(a_dir.path(), "Local").unwrap();
+    let a_open = a_session.current().unwrap();
     let (_b_dir, b, store, session) = new_device(&mut server, true).await;
     let local = session.current().unwrap();
 
-    let (id, poll) = link(&a, None, &b, &session).await;
+    let (id, poll) = link(&a, Some(&a_open), &b, &session).await;
     assert_eq!(poll, LinkPoll::Linked { vaults: None });
     a.session()
         .register_vault(HOME.to_owned(), "Home".to_owned())
@@ -340,6 +345,11 @@ async fn an_account_with_no_vault_listed_sends_the_approvers_open_vault() {
     a_session.create(a_dir.path(), "Approver").expect("a vault");
     let a_open = a_session.current().unwrap();
     a_open.vault.bind_server_vault(WORK).unwrap();
+    let owner = StoredBinding {
+        user_id: a.session().account_user_id().unwrap(),
+        mode: BindingMode::Sync,
+    };
+    write_binding(&a_open, a_session.registry(), &owner, Some(WORK)).unwrap();
     let (b_dir, b, _b_store, session) = new_device(&mut server, true).await;
 
     let (session_id, poll) = link(&a, Some(&a_open), &b, &session).await;
