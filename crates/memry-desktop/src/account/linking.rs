@@ -481,7 +481,15 @@ impl AccountService {
                 tokio::task::spawn_blocking(move || {
                     session
                         .with_current(|open| {
-                            if read_binding(&open.vault)?.is_some() {
+                            if let Some(binding) = read_binding(&open.vault)?
+                                && (binding.user_id != user_id
+                                    || binding.mode == BindingMode::Local
+                                    || open
+                                        .vault
+                                        .server_vault_id()
+                                        .map_err(|e| AccountError::VaultChoice(e.to_string()))?
+                                        .is_some())
+                            {
                                 return Ok(());
                             }
                             write_binding(

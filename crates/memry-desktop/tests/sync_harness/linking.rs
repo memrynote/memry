@@ -304,6 +304,28 @@ async fn a_missing_vault_transfer_preserves_another_accounts_local_binding() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_missing_vault_transfer_keeps_an_import_without_a_server_id_local() {
+    let mut server = Server::start();
+    let (_a_dir, a, _) = approver(&mut server, &[]).await;
+    let (_b_dir, b, store, session) = new_device(&mut server, true).await;
+    let local = session.current().unwrap();
+    let owner = StoredBinding {
+        user_id: a.session().account_user_id().unwrap(),
+        mode: BindingMode::Sync,
+    };
+    write_binding(&local, session.registry(), &owner, None).unwrap();
+
+    let (id, poll) = link(&a, None, &b, &session).await;
+    assert_eq!(poll, LinkPoll::Linked { vaults: None });
+    b.finalize_linking_qr(&id, None).await.unwrap();
+    let (wiring, changes) = binding::wiring(&b, &store, &session);
+    binding::attach(&session, &wiring).await;
+    binding::wait_for_binding(&changes, &BindingState::LocalOnly).await;
+    binding::detach(&session).await;
+    assert_eq!(bound(&session), None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_missing_vault_transfer_cannot_adopt_an_unbound_folder() {
     let mut server = Server::start();
     let (a_dir, a, _) = approver(&mut server, &[]).await;
