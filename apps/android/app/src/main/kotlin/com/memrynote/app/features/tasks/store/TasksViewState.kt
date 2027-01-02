@@ -127,6 +127,9 @@ data class TasksViewState(
     val kanbanColumns: String = "status",
     val hidesCompleted: Boolean? = null
 ) {
+    val isArchivedScope: Boolean
+        get() = tab == TasksTab.ARCHIVED || filters.completion == "archived"
+
     val showsCompleted: Boolean
         get() = hidesCompleted != true
 

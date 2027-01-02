@@ -29,7 +29,8 @@ class NoteMetadataModel(
     private val writer: NoteMetadataWriting?,
     private val onWrite: () -> Unit,
     phase: StateFlow<AppPhase>? = null
-) : AutoCloseable {
+) : AutoCloseable,
+    PropertyEditing {
     private val id = page.route.id
     private val writes = Mutex()
     private val _failure = MutableStateFlow<UserFacingError?>(null)
@@ -63,7 +64,7 @@ class NoteMetadataModel(
         _failure.value = null
     }
 
-    fun propertyDraft(property: NoteProperty, kind: NotePropertyKind): MetadataDraft {
+    override fun propertyDraft(property: NoteProperty, kind: NotePropertyKind): MetadataDraft {
         propertyKinds[property.name] = kind
         return drafts.getOrPut(property.name) { MetadataDraft(NotePropertyJson.decode(property.valueJson)) }
     }
@@ -113,7 +114,7 @@ class NoteMetadataModel(
         }
     }
 
-    fun commitProperty(name: String, keepFocus: Boolean = false) {
+    override fun commitProperty(name: String, keepFocus: Boolean) {
         val draft = drafts[name] ?: return
         val attempt = draft.take(keepFocus) ?: return
         val kind = propertyKinds.getValue(name)
@@ -224,7 +225,7 @@ class NoteMetadataModel(
         true
     }
 
-    fun renameProperty(name: String, typed: String) {
+    override fun renameProperty(name: String, typed: String) {
         val next = typed.trim()
         if (next.isEmpty() || next == name) return
         commitProperty(name)
@@ -240,7 +241,7 @@ class NoteMetadataModel(
         }
     }
 
-    fun reorderProperties(order: List<String>) = submit {
+    override fun reorderProperties(order: List<String>) = submit {
         val names = current().properties.map { it.name }
         val next = order.filter { it in names } + (names - order.toSet())
         if (next == names) return@submit false
@@ -248,27 +249,27 @@ class NoteMetadataModel(
         true
     }
 
-    fun clear(name: String, kind: NotePropertyKind) = submit {
+    override fun clear(name: String, kind: NotePropertyKind) = submit {
         clearProperty(id, name)
         rememberKind(name, kind)
         drafts.remove(name)
         true
     }
 
-    fun choose(name: String, value: String) = submit {
+    override fun choose(name: String, value: String) = submit {
         val json = NotePropertyJson.encode(value, NotePropertyKind.TEXT) ?: return@submit false
         if (current().properties.any { it.name == name && it.valueJson == json }) return@submit false
         setProperty(id, name, json)
         true
     }
 
-    fun toggleCheck(name: String) = submit {
+    override fun toggleCheck(name: String) = submit {
         val checked = current().properties.find { it.name == name }?.valueJson == "true"
         setProperty(id, name, (!checked).toString())
         true
     }
 
-    fun changeList(name: String, kind: NotePropertyKind, value: String, add: Boolean? = null) = submit {
+    override fun changeList(name: String, kind: NotePropertyKind, value: String, add: Boolean?) = submit {
         val raw = current().properties.find { it.name == name }?.valueJson
         val values = raw?.let(NotePropertyJson::strings).orEmpty()
         val matches = { item: String -> item.equals(value, ignoreCase = kind == NotePropertyKind.PROJECT) }

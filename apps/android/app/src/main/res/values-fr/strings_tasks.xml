@@ -367,4 +367,61 @@
         <item quantity="many">« %1$s » a %2$d sous-tâches non terminées :</item>
         <item quantity="other">« %1$s » a %2$d sous-tâches non terminées :</item>
     </plurals>
+    <string name="tasks_select_all">Tout sélectionner</string>
+    <string name="tasks_deselect_all">Tout désélectionner</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">%1$d sélectionné(s)</string>
+    <string name="tasks_done_selecting">Sélection terminée</string>
+    <string name="tasks_tap_select">Touchez des tâches pour les sélectionner</string>
+    <string name="tasks_drag_one">Faites glisser la ligne sélectionnée pour la déplacer</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="many">Faites glisser une ligne sélectionnée pour déplacer les %1$d</item>
+        <item quantity="one">Faites glisser une ligne sélectionnée pour déplacer la ligne (%1$d)</item>
+        <item quantity="other">Faites glisser une ligne sélectionnée pour déplacer les %1$d</item>
+    </plurals>
+    <string name="tasks_move">Déplacer</string>
+    <string name="tasks_pick_date">Choisir une date…</string>
+    <string name="tasks_remove_due">Supprimer la date d\'échéance</string>
+    <string name="tasks_remove_priority">Retirer la priorité</string>
+    <string name="tasks_set_due_for">Définir la date d\'échéance pour %1$s</string>
+    <string name="tasks_delete_title">Supprimer « %1$s » ?</string>
+    <string name="tasks_delete_confirm">Supprimer %1$s</string>
+    <string name="tasks_undo_hint">Cette action peut être annulée pendant une courte période après la suppression.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="many">… et %1$d autres tâches</item>
+        <item quantity="one">… et %1$d autre tâche</item>
+        <item quantity="other">… et %1$d autres tâches</item>
+    </plurals>
+    <string name="tasks_one_more">… et 1 autre tâche</string>
+    <string name="tasks_already_complete">Toutes les tâches sélectionnées sont déjà terminées</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="many">%1$d tâches terminées</item>
+        <item quantity="one">%1$d tâche terminée</item>
+        <item quantity="other">%1$d tâches terminées</item>
+    </plurals>
+    <string name="tasks_bulk_due">Date d\'échéance définie pour %1$s</string>
+    <string name="tasks_bulk_clear">Date d\'échéance retirée de %1$s</string>
+    <string name="tasks_bulk_move">%1$s déplacé vers %2$s</string>
+    <string name="tasks_bulk_archive">%1$s archivé</string>
+    <string name="tasks_bulk_unarchive">%1$s restauré depuis les archives</string>
+    <string name="tasks_bulk_delete">%1$s supprimé</string>
+    <string name="tasks_bulk_priority">Priorité définie sur %1$s pour %2$s</string>
+    <string name="tasks_bulk_unpriority">Priorité retirée pour %1$s</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">%1$d tâches reportées au %2$s</string>
+    <string name="tasks_no_reminder">Aucun rappel</string>
+    <string name="tasks_reminder_set">Rappel défini</string>
+    <string name="tasks_reminder_deleted">Rappel supprimé</string>
+    <string name="tasks_reminder_updated">Rappel mis à jour</string>
+    <string name="tasks_reminder_snoozed">Rappel reporté</string>
+    <string name="tasks_reminder_dismissed">Rappel ignoré</string>
+    <string name="tasks_delete_reminder">Supprimer le rappel</string>
+    <string name="tasks_past_due">Paiement en retard</string>
+    <string name="tasks_snoozed">Reporté</string>
+    <string name="tasks_snooze">Reporter</string>
+    <string name="tasks_reminder_actions">Actions du rappel</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="many">%1$d définis</item>
+        <item quantity="one">%1$d défini</item>
+        <item quantity="other">%1$d définis</item>
+    </plurals>
+    <string name="tasks_custom">Personnalisé…</string>
 </resources>

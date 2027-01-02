@@ -40,6 +40,7 @@ import com.memrynote.app.R
 import com.memrynote.app.core.resolve
 import com.memrynote.app.design.ErrorNotice
 import com.memrynote.app.design.MemryIcons
+import com.memrynote.app.design.ReorderItem
 import com.memrynote.app.design.Tokens
 import com.memrynote.app.features.tasks.store.TaskListSection
 import com.memrynote.app.features.tasks.store.TasksStore
@@ -62,6 +63,7 @@ fun TaskListBody(
     store: TasksStore,
     listState: LazyListState,
     onOpenProjects: () -> Unit,
+    selection: TaskSelection,
     onOpenScopeSheet: () -> Unit,
     onOpenTask: (String) -> Unit,
     onOpenBranch: (String) -> Unit,
@@ -75,7 +77,10 @@ fun TaskListBody(
     val failure by store.failure.collectAsStateWithLifecycle()
     var refreshing by remember { mutableStateOf(false) }
 
-    val sections = remember(data.version, view) { store.listSections() }
+    val orders by store.orders.collectAsStateWithLifecycle()
+    val sections = remember(data.version, view, orders) { store.listSections() }
+    val drag = remember(sections) { TaskListDrag(sections) }
+    val reorder = drag.state(listState, store, selection)
     val emptyState = remember(data.version, view, hasLoaded) { if (hasLoaded) store.listEmptyState() else null }
     val emptyNext = remember(data.version, view, emptyState) { if (emptyState != null) store.listEmptyNext() else null }
     val showsProject = view.projectId == null
@@ -102,16 +107,20 @@ fun TaskListBody(
                 contentPadding = PaddingValues(bottom = LIST_BOTTOM_CLEARANCE)
             ) {
                 item(key = "header.title") {
-                    TaskListTitleHeader(
-                        store = store,
-                        onOpenProjects = onOpenProjects,
-                        onOpenScopeSheet = onOpenScopeSheet,
-                        modifier =
-                            Modifier.padding(
-                                horizontal = Tokens.Space.screenInline,
-                                vertical = Tokens.Space.small
-                            )
-                    )
+                    if (selection.selecting) {
+                        SelectionHeader(selection.ids.size)
+                    } else {
+                        TaskListTitleHeader(
+                            store = store,
+                            onOpenProjects = onOpenProjects,
+                            onOpenScopeSheet = onOpenScopeSheet,
+                            modifier =
+                                Modifier.padding(
+                                    horizontal = Tokens.Space.screenInline,
+                                    vertical = Tokens.Space.small
+                                )
+                        )
+                    }
                 }
 
                 val activeFailure = failure
@@ -134,7 +143,7 @@ fun TaskListBody(
                     }
                 }
 
-                if (emptyState != null && sections.isEmpty()) {
+                if (emptyState != null && sections.isEmpty() && !selection.selecting) {
                     item(key = "empty") {
                         TaskListEmptyView(
                             state = emptyState,
@@ -145,38 +154,36 @@ fun TaskListBody(
                         )
                     }
                 } else {
-                    for (section in sections) {
-                        val headerTitle = section.title
-                        if (headerTitle != null) {
-                            item(key = "header:${section.id}") {
-                                TaskGroupHeader(
-                                    section = section,
-                                    title = headerTitle.resolve(),
-                                    onToggle = { store.toggleGroup(section.id) }
+                    items(drag.items, key = { it.key }) { item ->
+                        val section = item.section
+                        val row = item.row
+                        if (row == null) {
+                            TaskGroupHeader(
+                                section = section,
+                                title = section.title?.resolve().orEmpty(),
+                                onToggle = { store.toggleGroup(section.id) }
+                            )
+                        } else {
+                            val task = data.items[row.id] ?: return@items
+                            ReorderItem(reorder, item.key, enabled = row.depth == 0) {
+                                TaskRow(
+                                    task = task,
+                                    depth = row.depth,
+                                    store = store,
+                                    showsProject = showsProject,
+                                    omitsDueDay = store.sectionNamesDay(section),
+                                    onOpenTask = onOpenTask,
+                                    onOpenBranch = onOpenBranch,
+                                    onOpenPathTask = onOpenPathTask,
+                                    selection = selection,
+                                    drag = if (row.depth == 0) this else null,
+                                    moves = drag.moveActions(item, store, selection)
+                                )
+                                HorizontalDivider(
+                                    color = Tokens.Line.border.color,
+                                    modifier = Modifier.padding(start = Tokens.Space.screenInline)
                                 )
                             }
-                        }
-                        val omitsDueDay = store.sectionNamesDay(section)
-                        items(
-                            items = section.rows,
-                            key = { row -> "row:${section.id}:${row.id}" }
-                        ) { row ->
-                            val task = data.items[row.id] ?: return@items
-                            TaskRow(
-                                task = task,
-                                depth = row.depth,
-                                store = store,
-                                showsProject = showsProject,
-                                omitsDueDay = omitsDueDay,
-                                onOpenTask = onOpenTask,
-                                onOpenBranch = onOpenBranch,
-                                onOpenPathTask = onOpenPathTask,
-                                modifier = Modifier.animateItem()
-                            )
-                            HorizontalDivider(
-                                color = Tokens.Line.border.color,
-                                modifier = Modifier.padding(start = Tokens.Space.screenInline)
-                            )
                         }
                     }
                 }

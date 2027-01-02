@@ -47,6 +47,8 @@ internal fun WhenRootContent(
     onPickTime: () -> Unit,
     onClearTime: () -> Unit,
     onOpenRepeat: () -> Unit,
+    reminder: String,
+    onRemind: () -> Unit,
     onOpenStart: () -> Unit,
     onRemoveDate: () -> Unit
 ) {
@@ -118,6 +120,10 @@ internal fun WhenRootContent(
                 contentDescription = null,
                 tint = Tokens.Text.tertiary.color
             )
+        }
+        TextButton(onClick = onRemind, modifier = Modifier.fillMaxWidth().testTag("tasks.when.reminders")) {
+            Text(stringResource(R.string.reminders_remind_me), Modifier.weight(1f))
+            Text(reminder)
         }
         if (draft.date != null) {
             HorizontalDivider(color = Tokens.Line.border.color)

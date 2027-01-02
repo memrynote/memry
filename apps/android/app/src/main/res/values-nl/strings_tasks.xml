@@ -347,4 +347,57 @@
         <item quantity="one">“%1$s” heeft %2$d onvoltooide subtaken:</item>
         <item quantity="other">“%1$s” heeft %2$d onvoltooide subtaken:</item>
     </plurals>
+    <string name="tasks_select_all">Alles selecteren</string>
+    <string name="tasks_deselect_all">Alles deselecteren</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">%1$d geselecteerd</string>
+    <string name="tasks_done_selecting">Klaar met selecteren</string>
+    <string name="tasks_tap_select">Tik op taken om ze te selecteren</string>
+    <string name="tasks_drag_one">Sleep de geselecteerde rij om hem te verplaatsen</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Sleep een geselecteerde rij om alle %1$d te verplaatsen</item>
+        <item quantity="other">Sleep een geselecteerde rij om alle %1$d te verplaatsen</item>
+    </plurals>
+    <string name="tasks_move">Verplaats</string>
+    <string name="tasks_pick_date">Datum kiezen…</string>
+    <string name="tasks_remove_due">Vervaldatum verwijderen</string>
+    <string name="tasks_remove_priority">Prioriteit verwijderen</string>
+    <string name="tasks_set_due_for">Vervaldatum instellen voor %1$s</string>
+    <string name="tasks_delete_title">%1$s verwijderen?</string>
+    <string name="tasks_delete_confirm">%1$s verwijderen</string>
+    <string name="tasks_undo_hint">Deze actie kan na het verwijderen korte tijd ongedaan worden gemaakt.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="one">… en nog %1$d taak</item>
+        <item quantity="other">… en nog %1$d taken</item>
+    </plurals>
+    <string name="tasks_one_more">… en nog 1 taak</string>
+    <string name="tasks_already_complete">Alle geselecteerde taken zijn al voltooid</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="one">%1$d taak voltooid</item>
+        <item quantity="other">%1$d taken voltooid</item>
+    </plurals>
+    <string name="tasks_bulk_due">Vervaldatum ingesteld voor %1$s</string>
+    <string name="tasks_bulk_clear">Vervaldatum verwijderd van %1$s</string>
+    <string name="tasks_bulk_move">%1$s verplaatst naar %2$s</string>
+    <string name="tasks_bulk_archive">%1$s gearchiveerd</string>
+    <string name="tasks_bulk_unarchive">%1$s hersteld uit archief</string>
+    <string name="tasks_bulk_delete">%1$s verwijderd</string>
+    <string name="tasks_bulk_priority">Prioriteit ingesteld op %1$s voor %2$s</string>
+    <string name="tasks_bulk_unpriority">Prioriteit verwijderd voor %1$s</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">%1$d taken verplaatst naar %2$s</string>
+    <string name="tasks_no_reminder">Geen herinnering</string>
+    <string name="tasks_reminder_set">Herinnering ingesteld</string>
+    <string name="tasks_reminder_deleted">Herinnering verwijderd</string>
+    <string name="tasks_reminder_updated">Herinnering bijgewerkt</string>
+    <string name="tasks_reminder_snoozed">Herinnering uitgesteld</string>
+    <string name="tasks_reminder_dismissed">Herinnering gesloten</string>
+    <string name="tasks_delete_reminder">Herinnering verwijderen</string>
+    <string name="tasks_past_due">Achterstallig</string>
+    <string name="tasks_snoozed">Uitgesteld</string>
+    <string name="tasks_snooze">Stel uit</string>
+    <string name="tasks_reminder_actions">Herinneringsacties</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="one">%1$d ingesteld</item>
+        <item quantity="other">%1$d ingesteld</item>
+    </plurals>
+    <string name="tasks_custom">Aangepast…</string>
 </resources>

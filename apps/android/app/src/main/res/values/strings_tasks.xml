@@ -347,4 +347,57 @@
         <item quantity="one">“%1$s” has %2$d incomplete subtask:</item>
         <item quantity="other">“%1$s” has %2$d incomplete subtasks:</item>
     </plurals>
+    <string name="tasks_select_all">Select all</string>
+    <string name="tasks_deselect_all">Deselect all</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">%1$d selected</string>
+    <string name="tasks_done_selecting">Done selecting</string>
+    <string name="tasks_tap_select">Tap tasks to select them</string>
+    <string name="tasks_drag_one">Drag the selected row to move it</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Drag a selected row to move all %1$d</item>
+        <item quantity="other">Drag a selected row to move all %1$d</item>
+    </plurals>
+    <string name="tasks_move">Move</string>
+    <string name="tasks_pick_date">Pick a date…</string>
+    <string name="tasks_remove_due">Remove due date</string>
+    <string name="tasks_remove_priority">Remove priority</string>
+    <string name="tasks_set_due_for">Set due date for %1$s</string>
+    <string name="tasks_delete_title">Delete %1$s?</string>
+    <string name="tasks_delete_confirm">Delete %1$s</string>
+    <string name="tasks_undo_hint">This action can be undone for a short time after deletion.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="one">… and %1$d more tasks</item>
+        <item quantity="other">… and %1$d more tasks</item>
+    </plurals>
+    <string name="tasks_one_more">… and 1 more task</string>
+    <string name="tasks_already_complete">All selected tasks are already complete</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="other">%1$d tasks completed</item>
+        <item quantity="one">%1$d task completed</item>
+    </plurals>
+    <string name="tasks_bulk_due">Due date set for %1$s</string>
+    <string name="tasks_bulk_clear">Due date removed from %1$s</string>
+    <string name="tasks_bulk_move">%1$s moved to %2$s</string>
+    <string name="tasks_bulk_archive">%1$s archived</string>
+    <string name="tasks_bulk_unarchive">%1$s restored from archive</string>
+    <string name="tasks_bulk_delete">%1$s deleted</string>
+    <string name="tasks_bulk_priority">Priority set to %1$s for %2$s</string>
+    <string name="tasks_bulk_unpriority">Priority removed for %1$s</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">%1$d tasks rescheduled to %2$s</string>
+    <string name="tasks_no_reminder">No reminder</string>
+    <string name="tasks_reminder_set">Reminder set</string>
+    <string name="tasks_reminder_deleted">Reminder deleted</string>
+    <string name="tasks_reminder_updated">Reminder updated</string>
+    <string name="tasks_reminder_snoozed">Reminder snoozed</string>
+    <string name="tasks_reminder_dismissed">Reminder dismissed</string>
+    <string name="tasks_delete_reminder">Delete reminder</string>
+    <string name="tasks_past_due">Past due</string>
+    <string name="tasks_snoozed">Snoozed</string>
+    <string name="tasks_snooze">Snooze</string>
+    <string name="tasks_reminder_actions">Reminder actions</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="one">%1$d set</item>
+        <item quantity="other">%1$d set</item>
+    </plurals>
+    <string name="tasks_custom">Custom…</string>
 </resources>

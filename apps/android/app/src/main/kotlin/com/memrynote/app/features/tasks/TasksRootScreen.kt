@@ -74,13 +74,10 @@ fun TasksRootScreen(
     }
 
     LaunchedEffect(requestedFilter) {
-        if (requestedFilter != null) {
-            store.loadIfNeeded()
-            requestedFilter?.let { filterId ->
-                store.openSavedFilterLink(filterId)
-                if (navigator.requestedTasksFilterId.value == filterId) navigator.takeTasksFilterRequest()
-            }
-        }
+        val filterId = requestedFilter ?: return@LaunchedEffect
+        store.loadIfNeeded()
+        store.openSavedFilterLink(filterId)
+        if (navigator.requestedTasksFilterId.value == filterId) navigator.takeTasksFilterRequest()
     }
 
     LaunchedEffect(composerFlag) {
@@ -93,6 +90,7 @@ fun TasksRootScreen(
     TaskListScreen(
         store = store,
         externalComposerRequest = pendingComposer,
+        hideBar = navigator::hideNavigationBar,
         onExternalComposerConsumed = { pendingComposer = null },
         onOpenTask = onOpenTask,
         onOpenBranch = onOpenBranch,

@@ -30,7 +30,12 @@ import com.memrynote.app.features.tasks.store.showsBoard
 
 @Suppress("LongMethod")
 @Composable
-fun TaskListMoreMenu(store: TasksStore, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
+fun TaskListMoreMenu(
+    store: TasksStore,
+    onSelect: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val view by store.view.collectAsStateWithLifecycle()
     var expanded by remember { mutableStateOf(false) }
 
@@ -47,6 +52,7 @@ fun TaskListMoreMenu(store: TasksStore, onOpenSettings: () -> Unit, modifier: Mo
     val descLabel = stringResource(R.string.tasks_sort_descending)
     val currentDirectionLabel = if (view.sort.direction == "desc") descLabel else ascLabel
     val groupLabels = TaskFilterOptions.groupFields.associateWith { TaskListRules.sortFieldLabel(it).resolve() }
+    val select = stringResource(R.string.tasks_date_natural_select)
     val groupIcon = MemryIcons.list
     val sortIcon = MemryIcons.sort
 
@@ -69,6 +75,8 @@ fun TaskListMoreMenu(store: TasksStore, onOpenSettings: () -> Unit, modifier: Mo
             onDismiss = { expanded = false }
         ) {
             page("root") {
+                if (!view.showsBoard) item(label = select, testTag = "tasks.select", onClick = onSelect)
+                divider()
                 item(
                     label = listLabel,
                     selected = !view.showsBoard,

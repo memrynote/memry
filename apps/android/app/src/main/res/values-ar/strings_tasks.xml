@@ -427,4 +427,73 @@
         <item quantity="many">“%1$s” لديها مهام فرعية غير مكتملة (%2$d):</item>
         <item quantity="other">“%1$s” لديها مهام فرعية غير مكتملة (%2$d):</item>
     </plurals>
+    <string name="tasks_select_all">تحديد الكل</string>
+    <string name="tasks_deselect_all">إلغاء تحديد الكل</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">%1$d محدّدة</string>
+    <string name="tasks_done_selecting">انتهى التحديد</string>
+    <string name="tasks_tap_select">اضغط المهام لتحديدها</string>
+    <string name="tasks_drag_one">اسحب الصف المحدد لنقله</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">اسحب صفًا محددًا لنقل الكل (%1$d)</item>
+        <item quantity="one">اسحب صفًا محددًا لنقل الكل (%1$d)</item>
+        <item quantity="two">اسحب صفًا محددًا لنقل الكل (%1$d)</item>
+        <item quantity="few">اسحب صفًا محددًا لنقل الكل (%1$d)</item>
+        <item quantity="many">اسحب صفًا محددًا لنقل الكل (%1$d)</item>
+        <item quantity="other">اسحب صفًا محددًا لنقل الكل (%1$d)</item>
+    </plurals>
+    <string name="tasks_move">نقل</string>
+    <string name="tasks_pick_date">اختيار تاريخ…</string>
+    <string name="tasks_remove_due">إزالة تاريخ الاستحقاق</string>
+    <string name="tasks_remove_priority">إزالة الأولوية</string>
+    <string name="tasks_set_due_for">تعيين تاريخ الاستحقاق لـ %1$s</string>
+    <string name="tasks_delete_title">هل تريد حذف %1$s؟</string>
+    <string name="tasks_delete_confirm">حذف %1$s</string>
+    <string name="tasks_undo_hint">يمكن التراجع عن هذا الإجراء لفترة قصيرة بعد الحذف.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">… ومهام أخرى: %1$d</item>
+        <item quantity="one">… ومهام أخرى: %1$d</item>
+        <item quantity="two">… ومهام أخرى: %1$d</item>
+        <item quantity="few">… ومهام أخرى: %1$d</item>
+        <item quantity="many">… ومهام أخرى: %1$d</item>
+        <item quantity="other">… ومهام أخرى: %1$d</item>
+    </plurals>
+    <string name="tasks_one_more">… ومهمة أخرى واحدة</string>
+    <string name="tasks_already_complete">جميع المهام المحددة مكتملة بالفعل</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">المهام المكتملة: %1$d</item>
+        <item quantity="one">المهام المكتملة: %1$d</item>
+        <item quantity="two">المهام المكتملة: %1$d</item>
+        <item quantity="few">المهام المكتملة: %1$d</item>
+        <item quantity="many">المهام المكتملة: %1$d</item>
+        <item quantity="other">المهام المكتملة: %1$d</item>
+    </plurals>
+    <string name="tasks_bulk_due">تم تعيين تاريخ الاستحقاق لـ %1$s</string>
+    <string name="tasks_bulk_clear">أُزيل تاريخ الاستحقاق من %1$s</string>
+    <string name="tasks_bulk_move">نُقل %1$s إلى %2$s</string>
+    <string name="tasks_bulk_archive">أُرشف %1$s</string>
+    <string name="tasks_bulk_unarchive">تمت استعادة %1$s من الأرشيف</string>
+    <string name="tasks_bulk_delete">حُذف %1$s</string>
+    <string name="tasks_bulk_priority">تم تعيين الأولوية إلى %1$s لـ %2$s</string>
+    <string name="tasks_bulk_unpriority">أُزيلت الأولوية لـ %1$s</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">المهام المُعاد جدولتها: %1$d إلى %2$s</string>
+    <string name="tasks_no_reminder">بلا تذكير</string>
+    <string name="tasks_reminder_set">تم ضبط التذكير</string>
+    <string name="tasks_reminder_deleted">تم حذف التذكير</string>
+    <string name="tasks_reminder_updated">تم تحديث التذكير</string>
+    <string name="tasks_reminder_snoozed">تم تأجيل التذكير</string>
+    <string name="tasks_reminder_dismissed">تم تجاهل التذكير</string>
+    <string name="tasks_delete_reminder">حذف التذكير</string>
+    <string name="tasks_past_due">متأخر السداد</string>
+    <string name="tasks_snoozed">مؤجَّل</string>
+    <string name="tasks_snooze">تأجيل</string>
+    <string name="tasks_reminder_actions">إجراءات التذكير</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="zero">المعيّنة: %1$d</item>
+        <item quantity="one">المعيّنة: %1$d</item>
+        <item quantity="two">المعيّنة: %1$d</item>
+        <item quantity="few">المعيّنة: %1$d</item>
+        <item quantity="many">المعيّنة: %1$d</item>
+        <item quantity="other">المعيّنة: %1$d</item>
+    </plurals>
+    <string name="tasks_custom">مخصص…</string>
 </resources>

@@ -327,4 +327,53 @@
     <plurals name="tasks_subtask_complete_parent_header">
         <item quantity="other">「%1$s」には未完了のサブタスクが %2$d 件あります：</item>
     </plurals>
+    <string name="tasks_select_all">すべて選択</string>
+    <string name="tasks_deselect_all">すべての選択を解除</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">%1$d 件選択中</string>
+    <string name="tasks_done_selecting">選択を終了</string>
+    <string name="tasks_tap_select">タップしてタスクを選択</string>
+    <string name="tasks_drag_one">選択した行をドラッグして移動</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="other">選択した行をドラッグして %1$d 件すべてを移動</item>
+    </plurals>
+    <string name="tasks_move">移動</string>
+    <string name="tasks_pick_date">日付を選択…</string>
+    <string name="tasks_remove_due">期限を削除</string>
+    <string name="tasks_remove_priority">優先度を削除</string>
+    <string name="tasks_set_due_for">%1$s の期限を設定</string>
+    <string name="tasks_delete_title">%1$s を削除しますか？</string>
+    <string name="tasks_delete_confirm">%1$s を削除</string>
+    <string name="tasks_undo_hint">この操作は、削除後しばらくの間は元に戻すことができます。</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="other">…ほか %1$d 件のタスク</item>
+    </plurals>
+    <string name="tasks_one_more">…ほか 1 件のタスク</string>
+    <string name="tasks_already_complete">選択したタスクはすべてすでに完了しています</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="other">%1$d 件のタスクを完了しました</item>
+    </plurals>
+    <string name="tasks_bulk_due">%1$s の期限を設定しました</string>
+    <string name="tasks_bulk_clear">%1$s の期限を削除しました</string>
+    <string name="tasks_bulk_move">%1$s を %2$s に移動しました</string>
+    <string name="tasks_bulk_archive">%1$s をアーカイブしました</string>
+    <string name="tasks_bulk_unarchive">%1$s をアーカイブから復元しました</string>
+    <string name="tasks_bulk_delete">%1$s を削除しました</string>
+    <string name="tasks_bulk_priority">%2$s の優先度を %1$s に設定しました</string>
+    <string name="tasks_bulk_unpriority">%1$s の優先度を削除しました</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">%1$d 件のタスクを %2$s に再スケジュールしました</string>
+    <string name="tasks_no_reminder">リマインダーなし</string>
+    <string name="tasks_reminder_set">リマインダー設定済み</string>
+    <string name="tasks_reminder_deleted">リマインダーを削除しました</string>
+    <string name="tasks_reminder_updated">リマインダーを更新しました</string>
+    <string name="tasks_reminder_snoozed">リマインダーをスヌーズしました</string>
+    <string name="tasks_reminder_dismissed">リマインダーを閉じました</string>
+    <string name="tasks_delete_reminder">リマインダーを削除</string>
+    <string name="tasks_past_due">支払い期限切れ</string>
+    <string name="tasks_snoozed">スヌーズ中</string>
+    <string name="tasks_snooze">スヌーズ</string>
+    <string name="tasks_reminder_actions">リマインダーの操作</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="other">%1$d 件設定済み</item>
+    </plurals>
+    <string name="tasks_custom">カスタム…</string>
 </resources>

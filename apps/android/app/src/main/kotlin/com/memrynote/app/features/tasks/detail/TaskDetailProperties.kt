@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -27,11 +28,15 @@ import com.memrynote.app.R
 import com.memrynote.app.core.resolve
 import com.memrynote.app.design.MemryIcons
 import com.memrynote.app.design.Tokens
+import com.memrynote.app.features.reminders.ReminderPickerMode
+import com.memrynote.app.features.tasks.dates.TaskReminderPicker
 import com.memrynote.app.features.tasks.dates.TaskWhenActions
 import com.memrynote.app.features.tasks.dates.TaskWhenMenuContent
+import com.memrynote.app.features.tasks.dates.activeTaskReminders
 import com.memrynote.app.features.tasks.store.TaskDueLabel
 import com.memrynote.app.features.tasks.store.TaskListRules
 import com.memrynote.app.features.tasks.store.TasksStore
+import com.memrynote.app.features.tasks.store.addReminder
 import com.memrynote.app.features.tasks.store.detailSetDue
 import com.memrynote.app.features.tasks.store.detailSetPriority
 import com.memrynote.app.features.tasks.store.detailSetRepeat
@@ -73,18 +78,35 @@ fun TaskDetailProperties(
         StatusPropertyRow(task = task, store = store)
         PriorityPropertyRow(task = task, store = store)
         StartDatePropertyRow(task = task, store = store, locale = locale, onClick = onOpenStartDate)
+        val count = activeTaskReminders(store, task.id).size
+        var adding by remember(task.id) { mutableStateOf(false) }
         DueDatePropertyRow(
+            count = count,
+            add = { adding = true },
             task = task,
             store = store,
             is24Hour = is24Hour,
             locale = locale,
             onOpenWhenSheet = onOpenWhenSheet
         )
+        TaskPropertyRow(stringResource(R.string.reminders_note_menu_item), MemryIcons.notifications) {
+            val trigger = Modifier.clickable { adding = true }.testTag("tasks.detail.reminder")
+            if (count == 0) {
+                TaskPropertyEmpty(trigger)
+            } else {
+                TaskPillLabel(
+                    text = pluralStringResource(R.plurals.tasks_reminders_count, count, count),
+                    modifier = trigger
+                )
+            }
+        }
+        if (adding) TaskReminderPicker(store, task.id, ReminderPickerMode.Add) { adding = false }
         ProjectPropertyRow(task = task, store = store)
         if (task.parentId != null || store.rowCanBecomeSubtask(task)) {
             ParentPropertyRow(task = task, store = store, onOpenParent = onOpenParent)
         }
         TagsPropertyRow(task = task, store = store, onOpenTagsSheet = onOpenTagsSheet)
+        if (task.tags.isNotEmpty()) TaskDetailTagFields(store, task.id)
         TaskPropertyRow(
             title = stringResource(R.string.tasks_detail_linked),
             icon = MemryIcons.link
@@ -251,7 +273,10 @@ private fun StartDatePropertyRow(task: TaskItem, store: TasksStore, locale: java
 }
 
 @Composable
+@Suppress("LongParameterList", "LongMethod")
 private fun DueDatePropertyRow(
+    count: Int,
+    add: () -> Unit,
     task: TaskItem,
     store: TasksStore,
     is24Hour: Boolean,
@@ -270,7 +295,11 @@ private fun DueDatePropertyRow(
                 locale = locale
             )
         }
-    val trailingIcons = if (task.isRepeating) listOf(MemryIcons.repeat) else emptyList()
+    val trailingIcons = listOfNotNull(
+        MemryIcons.repeat.takeIf { task.isRepeating },
+        MemryIcons.notifications.takeIf { count > 0 }
+    )
+    val reminderLabel = pluralStringResource(R.plurals.tasks_reminders_count, count, count)
 
     TaskPropertyRow(
         title = stringResource(R.string.tasks_detail_field_due_date),
@@ -285,7 +314,13 @@ private fun DueDatePropertyRow(
                     text = text,
                     tone = TaskPillTone.Inked(dueToneChipColor(dueLabel.tone)),
                     trailingIcons = trailingIcons,
-                    modifier = trigger
+                    modifier = trigger.semantics { if (count > 0) contentDescription = "$text, $reminderLabel" }
+                )
+            } else if (count > 0) {
+                TaskPillLabel(
+                    text = reminderLabel,
+                    trailingIcons = trailingIcons,
+                    modifier = Modifier.clickable { expanded = true }.testTag("tasks.detail.dueDate")
                 )
             } else {
                 TaskPropertyEmpty(modifier = trigger)
@@ -304,6 +339,8 @@ private fun DueDatePropertyRow(
                             setRule = { rule -> store.launchAction { detailSetRepeat(task, rule, task.repeatFrom) } },
                             setDate = { date -> store.launchAction { detailSetDue(task, date, task.dueTime) } },
                             removeDate = { store.launchAction { detailSetDue(task, null, null) } },
+                            setReminder = { store.launchAction { addReminder(task.id, it) } },
+                            customReminder = add,
                             pickDateTime = onOpenWhenSheet
                         ),
                     onDismiss = { expanded = false }

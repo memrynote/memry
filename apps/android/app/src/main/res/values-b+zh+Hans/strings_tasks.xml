@@ -327,4 +327,53 @@
     <plurals name="tasks_subtask_complete_parent_header">
         <item quantity="other">“%1$s”有 %2$d 个未完成的子任务：</item>
     </plurals>
+    <string name="tasks_select_all">全选</string>
+    <string name="tasks_deselect_all">取消全选</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">已选 %1$d 个</string>
+    <string name="tasks_done_selecting">完成选择</string>
+    <string name="tasks_tap_select">轻点任务以选择</string>
+    <string name="tasks_drag_one">拖动选中的行以移动它</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="other">拖动选中的行以移动全部 %1$d 个</item>
+    </plurals>
+    <string name="tasks_move">移动</string>
+    <string name="tasks_pick_date">选择日期…</string>
+    <string name="tasks_remove_due">移除截止日期</string>
+    <string name="tasks_remove_priority">移除优先级</string>
+    <string name="tasks_set_due_for">为 %1$s 设置截止日期</string>
+    <string name="tasks_delete_title">删除“%1$s”？</string>
+    <string name="tasks_delete_confirm">删除 %1$s</string>
+    <string name="tasks_undo_hint">此操作在删除后短时间内可撤销。</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="other">……以及另外 %1$d 个任务</item>
+    </plurals>
+    <string name="tasks_one_more">……以及另外 1 个任务</string>
+    <string name="tasks_already_complete">所有选中的任务已完成</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="other">已完成 %1$d 个任务</item>
+    </plurals>
+    <string name="tasks_bulk_due">已为 %1$s 设置截止日期</string>
+    <string name="tasks_bulk_clear">已移除 %1$s 的截止日期</string>
+    <string name="tasks_bulk_move">%1$s 已移至 %2$s</string>
+    <string name="tasks_bulk_archive">%1$s 已归档</string>
+    <string name="tasks_bulk_unarchive">已从归档中恢复 %1$s</string>
+    <string name="tasks_bulk_delete">%1$s 已删除</string>
+    <string name="tasks_bulk_priority">已将 %2$s 的优先级设为%1$s</string>
+    <string name="tasks_bulk_unpriority">已移除 %1$s 的优先级</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">已将 %1$d 个任务改期到%2$s</string>
+    <string name="tasks_no_reminder">无提醒</string>
+    <string name="tasks_reminder_set">已设置提醒</string>
+    <string name="tasks_reminder_deleted">提醒已删除</string>
+    <string name="tasks_reminder_updated">已更新提醒</string>
+    <string name="tasks_reminder_snoozed">已延后提醒</string>
+    <string name="tasks_reminder_dismissed">提醒已解除</string>
+    <string name="tasks_delete_reminder">删除提醒</string>
+    <string name="tasks_past_due">已逾期</string>
+    <string name="tasks_snoozed">已推迟</string>
+    <string name="tasks_snooze">稍后提醒</string>
+    <string name="tasks_reminder_actions">提醒操作</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="other">已设 %1$d 个</item>
+    </plurals>
+    <string name="tasks_custom">自定…</string>
 </resources>

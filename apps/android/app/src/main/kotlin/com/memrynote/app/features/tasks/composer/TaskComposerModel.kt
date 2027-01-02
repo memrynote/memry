@@ -1,10 +1,12 @@
 package com.memrynote.app.features.tasks.composer
 
 import androidx.compose.runtime.saveable.Saver
+import com.memrynote.app.features.tasks.store.DraftReminder
 import com.memrynote.app.features.tasks.store.QuickAddPicks
 import com.memrynote.app.features.tasks.store.TaskDraft
 import com.memrynote.app.features.tasks.store.TasksSpecJson
 import com.memrynote.app.features.tasks.store.TasksStore
+import com.memrynote.app.features.tasks.store.addReminder
 import com.memrynote.app.features.tasks.store.createTask
 import com.memrynote.app.features.tasks.store.noteIdsForTitles
 import com.memrynote.core.QuickAddParse
@@ -44,7 +46,8 @@ data class TaskComposerDraft(
     val parentId: String? = null,
     val tags: List<String> = emptyList(),
     val rule: Rule? = null,
-    val startDate: String? = null
+    val startDate: String? = null,
+    val reminder: DraftReminder? = null
 ) {
     sealed interface Due {
         data class Set(val date: String, val time: String?) : Due
@@ -73,7 +76,8 @@ data class TaskComposerDraft(
         priority = null,
         tags = emptyList(),
         rule = null,
-        startDate = null
+        startDate = null,
+        reminder = null
     )
 
     companion object {
@@ -166,7 +170,8 @@ private data class SavedComposerDraft(
     val ruleKind: String? = null,
     val rule: SavedRepeatRule? = null,
     val repeatFrom: String? = null,
-    val startDate: String? = null
+    val startDate: String? = null,
+    val reminder: DraftReminder? = null
 ) {
     fun toDraft(): TaskComposerDraft = TaskComposerDraft(
         notes = notes,
@@ -187,7 +192,8 @@ private data class SavedComposerDraft(
                 ruleKind == "set" && rule != null -> TaskComposerDraft.Rule.Set(rule.toCore(), repeatFrom)
                 else -> null
             },
-        startDate = startDate
+        startDate = startDate,
+        reminder = reminder
     )
 
     companion object {
@@ -217,7 +223,8 @@ private data class SavedComposerDraft(
                     },
                 rule = ruleSet?.let { SavedRepeatRule.from(it.rule) },
                 repeatFrom = ruleSet?.repeatFrom,
-                startDate = draft.startDate
+                startDate = draft.startDate,
+                reminder = draft.reminder
             )
         }
     }
@@ -234,7 +241,8 @@ data class TaskComposerValues(
     val tags: List<String>,
     val rule: RepeatRule?,
     val repeatFrom: String?,
-    val startDate: String?
+    val startDate: String?,
+    val reminder: DraftReminder? = null
 ) {
     val canSubmit: Boolean
         get() = title.isNotEmpty() && projectId != null
@@ -286,7 +294,8 @@ data class TaskComposerValues(
                 tags = tags,
                 rule = rule,
                 repeatFrom = if (rule == null) null else repeatFrom,
-                startDate = draft.startDate
+                startDate = draft.startDate,
+                reminder = draft.reminder
             )
         }
     }
@@ -321,5 +330,7 @@ suspend fun TasksStore.createComposedTask(
             tags = values.tags,
             linkedNoteIds = noteIdsForTitles(noteTitles, picks)
         )
-    return createTask(draft)
+    return createTask(draft)?.also { id ->
+        values.reminder?.let { addReminder(id, it, composing = true) }
+    }
 }

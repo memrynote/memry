@@ -347,4 +347,57 @@
         <item quantity="one">Tehtävällä ”%1$s” on %2$d keskeneräistä alitehtävää:</item>
         <item quantity="other">Tehtävällä ”%1$s” on %2$d keskeneräistä alitehtävää:</item>
     </plurals>
+    <string name="tasks_select_all">Valitse kaikki</string>
+    <string name="tasks_deselect_all">Poista kaikki valinnat</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">%1$d valittu</string>
+    <string name="tasks_done_selecting">Valinta valmis</string>
+    <string name="tasks_tap_select">Valitse tehtäviä napauttamalla</string>
+    <string name="tasks_drag_one">Vedä valittua riviä siirtääksesi sen</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Vedä valittua riviä siirtääksesi kaikki %1$d</item>
+        <item quantity="other">Vedä valittua riviä siirtääksesi kaikki %1$d</item>
+    </plurals>
+    <string name="tasks_move">Siirrä</string>
+    <string name="tasks_pick_date">Valitse päivämäärä…</string>
+    <string name="tasks_remove_due">Poista eräpäivä</string>
+    <string name="tasks_remove_priority">Poista prioriteetti</string>
+    <string name="tasks_set_due_for">Aseta eräpäivä: %1$s</string>
+    <string name="tasks_delete_title">Poistetaanko %1$s?</string>
+    <string name="tasks_delete_confirm">Poista %1$s</string>
+    <string name="tasks_undo_hint">Poiston voi kumota vielä hetken ajan.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="one">… ja %1$d muu tehtävä</item>
+        <item quantity="other">… ja %1$d muuta tehtävää</item>
+    </plurals>
+    <string name="tasks_one_more">… ja 1 muu tehtävä</string>
+    <string name="tasks_already_complete">Kaikki valitut tehtävät ovat jo valmiita</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="one">%1$d tehtävä valmis</item>
+        <item quantity="other">%1$d tehtävää valmiina</item>
+    </plurals>
+    <string name="tasks_bulk_due">Eräpäivä asetettu: %1$s</string>
+    <string name="tasks_bulk_clear">Eräpäivä poistettu: %1$s</string>
+    <string name="tasks_bulk_move">%1$s siirretty kohteeseen %2$s</string>
+    <string name="tasks_bulk_archive">%1$s arkistoitu</string>
+    <string name="tasks_bulk_unarchive">%1$s palautettu arkistosta</string>
+    <string name="tasks_bulk_delete">%1$s poistettu</string>
+    <string name="tasks_bulk_priority">Prioriteetiksi asetettu %1$s: %2$s</string>
+    <string name="tasks_bulk_unpriority">Prioriteetti poistettu: %1$s</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">%1$d tehtävää siirretty: %2$s</string>
+    <string name="tasks_no_reminder">Ei muistutusta</string>
+    <string name="tasks_reminder_set">Muistutus asetettu</string>
+    <string name="tasks_reminder_deleted">Muistutus poistettu</string>
+    <string name="tasks_reminder_updated">Muistutus päivitetty</string>
+    <string name="tasks_reminder_snoozed">Muistutus torkutettu</string>
+    <string name="tasks_reminder_dismissed">Muistutus hylätty</string>
+    <string name="tasks_delete_reminder">Poista muistutus</string>
+    <string name="tasks_past_due">Erääntynyt</string>
+    <string name="tasks_snoozed">Torkutettu</string>
+    <string name="tasks_snooze">Torkuta</string>
+    <string name="tasks_reminder_actions">Muistutuksen toiminnot</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="one">%1$d asetettu</item>
+        <item quantity="other">%1$d asetettu</item>
+    </plurals>
+    <string name="tasks_custom">Mukautettu…</string>
 </resources>

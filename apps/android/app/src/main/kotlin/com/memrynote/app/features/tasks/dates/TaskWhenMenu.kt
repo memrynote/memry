@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,6 +34,7 @@ import com.memrynote.app.R
 import com.memrynote.app.core.resolve
 import com.memrynote.app.design.MemryIcons
 import com.memrynote.app.design.Tokens
+import com.memrynote.app.features.tasks.store.DraftReminder
 import com.memrynote.app.features.tasks.store.TaskDateSuggestion
 import com.memrynote.app.features.tasks.store.TaskDates
 import com.memrynote.app.features.tasks.store.TaskRescheduleOption
@@ -49,6 +51,8 @@ data class TaskWhenActions(
     val removeDate: () -> Unit,
     val rule: RepeatRule?,
     val setRule: (RepeatRule?) -> Unit,
+    val setReminder: (DraftReminder) -> Unit,
+    val customReminder: () -> Unit,
     val pickDateTime: () -> Unit
 )
 
@@ -79,6 +83,26 @@ fun TaskWhenMenuContent(
             onDismiss()
             actions.pickDateTime()
         })
+        return
+    }
+    val reminderPage = remember { mutableStateOf(false) }
+    if (reminderPage.value) {
+        for (preset in standardReminderPresets()) {
+            DropdownMenuItem(
+                text = { Text(listOfNotNull(preset.label, preset.detail).joinToString(" · ")) },
+                onClick = {
+                    onDismiss()
+                    actions.setReminder(DraftReminder(preset.instant.toEpochMilli(), preset.id))
+                }
+            )
+        }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.tasks_custom)) },
+            onClick = {
+                onDismiss()
+                actions.customReminder()
+            }
+        )
         return
     }
     val quickTargets =
@@ -187,6 +211,11 @@ fun TaskWhenMenuContent(
             },
             onClick = { repeating = true },
             modifier = Modifier.testTag("tasks.when.menu.repeat")
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.reminders_remind_me)) },
+            leadingIcon = { Icon(MemryIcons.notifications, null) },
+            onClick = { reminderPage.value = true }
         )
         if (actions.date != null) {
             HorizontalDivider(color = Tokens.Line.border.color)

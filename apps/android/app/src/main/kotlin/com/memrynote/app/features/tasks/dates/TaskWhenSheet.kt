@@ -28,6 +28,7 @@ import com.memrynote.app.features.tasks.store.TasksStore
 private enum class WhenSheetPage {
     ROOT,
     REPEAT,
+    REMINDERS,
     START
 }
 
@@ -38,6 +39,7 @@ fun TaskWhenSheet(
     store: TasksStore,
     target: TaskWhenTarget,
     onDismiss: () -> Unit,
+    reminderPage: Boolean = false,
     onCommitDraft: (draft: TaskWhenDraft, original: TaskWhenDraft) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
@@ -51,8 +53,12 @@ fun TaskWhenSheet(
                 is TaskWhenTarget.Task -> TaskWhenDraft.from(target.task)
             }
         }
+    val taskId = (target as? TaskWhenTarget.Task)?.task?.id
+    val reminders = activeTaskReminders(store, taskId)
     var draft by rememberSaveable(original, stateSaver = whenSaver) { mutableStateOf(original) }
-    var page by rememberSaveable { mutableStateOf(WhenSheetPage.ROOT) }
+    var page by rememberSaveable {
+        mutableStateOf(if (reminderPage) WhenSheetPage.REMINDERS else WhenSheetPage.ROOT)
+    }
     var showTimePicker by remember { mutableStateOf(false) }
 
     fun applyReading(reading: TaskWhenReading) {
@@ -91,6 +97,7 @@ fun TaskWhenSheet(
         when (page) {
             WhenSheetPage.ROOT -> stringResource(R.string.tasks_when_title)
             WhenSheetPage.REPEAT -> stringResource(R.string.tasks_filter_repeat)
+            WhenSheetPage.REMINDERS -> stringResource(R.string.reminders_remind_me)
             WhenSheetPage.START -> stringResource(R.string.tasks_detail_field_start_date)
         }
 
@@ -155,12 +162,25 @@ fun TaskWhenSheet(
                     onClearTime = { draft = draft.copy(time = null) },
                     onOpenRepeat = { page = WhenSheetPage.REPEAT },
                     onOpenStart = { page = WhenSheetPage.START },
+                    reminder = reminderSummary(reminders, draft.reminder),
+                    onRemind = { page = WhenSheetPage.REMINDERS },
                     onRemoveDate = { draft = draft.copy(date = null, time = null) }
                 )
             }
 
             WhenSheetPage.REPEAT -> RepeatPage(store, original, draft) { next ->
                 draft = next
+            }
+
+            WhenSheetPage.REMINDERS -> {
+                if (taskId != null) {
+                    TaskRemindersSection(store, taskId, reminders)
+                } else {
+                    DraftRemindersPage(draft.reminder) {
+                        draft = draft.copy(reminder = it)
+                        page = WhenSheetPage.ROOT
+                    }
+                }
             }
 
             WhenSheetPage.START -> {

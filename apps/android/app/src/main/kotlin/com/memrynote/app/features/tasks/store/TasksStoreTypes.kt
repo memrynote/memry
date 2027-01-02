@@ -43,6 +43,19 @@ data class TasksData(
     val version: Long = 0L
 )
 
+internal fun com.memrynote.core.TasksPageSnapshot.toTasksData(version: Long, activeFilterId: String?) = TasksData(
+    items = tasks.associateBy { it.id },
+    ordered = tasks,
+    projects = projects,
+    projectsById = projects.associateBy { it.id },
+    savedFilters = savedFilters,
+    activeSavedFilterId = activeFilterId?.takeIf { id -> savedFilters.any { it.id == id } },
+    settings = settings,
+    result = view,
+    tree = tree.associateBy { it.id },
+    version = version
+)
+
 class DataStoreTasksViewStateStorage(private val prefs: DataStore<Preferences>, private val log: Log = Log.storage) :
     TasksViewStateStorage {
     override suspend fun read(vaultId: String): TasksViewState? {

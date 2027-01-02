@@ -24,6 +24,8 @@ import com.memrynote.app.design.CascadingMenu
 import com.memrynote.app.design.MemryDefaults
 import com.memrynote.app.design.MemryIcons
 import com.memrynote.app.design.Tokens
+import com.memrynote.app.features.tasks.dates.standardReminderPresets
+import com.memrynote.app.features.tasks.store.DraftReminder
 import com.memrynote.app.features.tasks.store.TasksStore
 import com.memrynote.app.features.tasks.store.tagSuggestions
 import com.memrynote.app.features.tasks.ui.TaskComposerChip
@@ -108,10 +110,12 @@ internal fun MoreChip(
     currentStatusId: String?,
     parentTitle: String?,
     startDate: String?,
+    reminder: DraftReminder?,
+    onReminder: (DraftReminder?) -> Unit,
     onSelectStatus: (String) -> Unit,
     onOpenParentPicker: () -> Unit,
     onOpenStartDate: () -> Unit,
-    onOpenWhenSheet: () -> Unit,
+    onOpenWhenSheet: (Boolean) -> Unit,
     onOpenHelp: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -121,6 +125,10 @@ internal fun MoreChip(
     val moreFieldsLabel = stringResource(R.string.tasks_composer_more_fields)
     val helpLabel = stringResource(R.string.tasks_quick_add_help)
     val moreA11y = stringResource(R.string.tasks_composer_more)
+    val reminderTitle = stringResource(R.string.reminders_note_menu_item)
+    val custom = stringResource(R.string.tasks_custom)
+    val clear = stringResource(R.string.tasks_no_reminder)
+    val presets = standardReminderPresets()
     val helpIcon = MemryIcons.help
 
     Box {
@@ -138,7 +146,17 @@ internal fun MoreChip(
             expanded = expanded,
             onDismiss = { expanded = false }
         ) {
+            page("reminder", reminderTitle) {
+                for (preset in presets) {
+                    item(preset.label, value = preset.detail) {
+                        onReminder(DraftReminder(preset.instant.toEpochMilli(), preset.id))
+                    }
+                }
+                item(custom) { onOpenWhenSheet(true) }
+                if (reminder != null) item(clear) { onReminder(null) }
+            }
             page("root") {
+                item(reminderTitle, opens = "reminder")
                 if (statuses.isNotEmpty()) {
                     item(label = statusTitle, value = currentStatusName, opens = "status")
                 }
@@ -156,7 +174,7 @@ internal fun MoreChip(
                 )
                 item(
                     label = moreFieldsLabel,
-                    onClick = onOpenWhenSheet,
+                    onClick = { onOpenWhenSheet(false) },
                     testTag = "tasks.addTask.more.fields"
                 )
                 divider()

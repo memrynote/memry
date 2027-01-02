@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -41,12 +43,14 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.memrynote.app.R
 import com.memrynote.app.design.MemryIcons
+import com.memrynote.app.design.ReorderItemScope
 import com.memrynote.app.design.Tokens
 import com.memrynote.app.features.tasks.store.TaskMeta
 import com.memrynote.app.features.tasks.store.TaskRescheduleOption
@@ -85,7 +89,10 @@ fun TaskRow(
     onOpenTask: (String) -> Unit,
     onOpenBranch: (String) -> Unit,
     onOpenPathTask: (parentId: String, taskId: String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selection: TaskSelection? = null,
+    drag: ReorderItemScope? = null,
+    moves: List<CustomAccessibilityAction> = emptyList()
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -94,9 +101,13 @@ fun TaskRow(
     val fontScale = LocalDensity.current.fontScale
     var showSheet by remember { mutableStateOf(false) }
 
+    val selecting = selection?.selecting == true
+    val checked = selection?.ids?.contains(task.id) == true
+    val sheet = { if (!selecting) showSheet = true }
+    val handle = drag?.run { Modifier.reorderOnLongPress(sheet) } ?: Modifier
     val status = store.rowStatus(task)
     val statusColor = status?.color?.let { Tokens.Palette.color(it) }
-    val showBranchChip = store.pushesBranch(task.id, depth = depth)
+    val showBranchChip = !selecting && store.pushesBranch(task.id, depth = depth)
     val (subtasksDone, subtasksTotal) = store.rowSubtaskCounts(task)
     val meta =
         store.meta(
@@ -122,8 +133,8 @@ fun TaskRow(
 
     SwipeToDismissBox(
         state = dismissState,
-        enableDismissFromStartToEnd = true,
-        enableDismissFromEndToStart = true,
+        enableDismissFromStartToEnd = !selecting,
+        enableDismissFromEndToStart = !selecting,
         onDismiss = { direction ->
             when (direction) {
                 SwipeToDismissBoxValue.StartToEnd -> {
@@ -175,9 +186,10 @@ fun TaskRow(
                 Modifier
                     .fillMaxWidth()
                     .background(Tokens.Canvas.background.color)
+                    .then(handle)
                     .combinedClickable(
-                        onClick = { onOpenTask(task.id) },
-                        onLongClick = { showSheet = true }
+                        onClick = { if (selecting) selection.toggle(task.id) else onOpenTask(task.id) },
+                        onLongClick = if (drag == null) sheet else null
                     )
                     .padding(
                         start = Tokens.Space.screenInline + INDENT_PER_DEPTH * depth - Tokens.Space.small,
@@ -187,6 +199,11 @@ fun TaskRow(
                     )
                     .semantics {
                         contentDescription = rowA11y
+                        if (selecting) {
+                            selected = checked
+                            customActions = moves
+                            return@semantics
+                        }
                         val actions = ArrayList<CustomAccessibilityAction>(4)
                         actions.add(
                             CustomAccessibilityAction(toggleLabel) {
@@ -214,29 +231,47 @@ fun TaskRow(
                                 true
                             }
                         )
-                        customActions = actions
+                        customActions = actions + moves
                     }
                     .testTag("tasks.row.${task.id}"),
             horizontalArrangement = Arrangement.spacedBy(Tokens.Space.tight),
             verticalAlignment = Alignment.Top
         ) {
-            IconButton(
-                onClick = {
-                    if (!task.isDone) {
-                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+            if (selecting) {
+                Box(Modifier.size(Tokens.Size.minimumHitArea), contentAlignment = Alignment.Center) {
+                    if (checked) {
+                        Icon(
+                            MemryIcons.check,
+                            contentDescription = null,
+                            modifier = Modifier.background(
+                                Tokens.Tint.base.color,
+                                CircleShape
+                            ).padding(Tokens.Space.tight),
+                            tint = Tokens.Tint.foreground.color
+                        )
+                    } else {
+                        RadioButton(false, onClick = null)
                     }
-                    store.launchAction { requestComplete(task) }
-                },
-                modifier =
-                    Modifier
-                        .sizeIn(minWidth = Tokens.Size.minimumHitArea, minHeight = Tokens.Size.minimumHitArea)
-                        .testTag("tasks.row.toggle.${task.id}")
-            ) {
-                TaskStatusIcon(
-                    statusType = status?.statusType,
-                    isDone = task.isDone,
-                    color = statusColor
-                )
+                }
+            } else {
+                IconButton(
+                    onClick = {
+                        if (!task.isDone) {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        }
+                        store.launchAction { requestComplete(task) }
+                    },
+                    modifier =
+                        Modifier
+                            .sizeIn(minWidth = Tokens.Size.minimumHitArea, minHeight = Tokens.Size.minimumHitArea)
+                            .testTag("tasks.row.toggle.${task.id}")
+                ) {
+                    TaskStatusIcon(
+                        statusType = status?.statusType,
+                        isDone = task.isDone,
+                        color = statusColor
+                    )
+                }
             }
 
             Column(
@@ -247,7 +282,7 @@ fun TaskRow(
                         .alpha(if (task.isDone) DONE_ALPHA else 1f),
                 verticalArrangement = Arrangement.spacedBy(Tokens.Space.tight)
             ) {
-                if (pathParts != null && task.parentId != null) {
+                if (!selecting && pathParts != null && task.parentId != null) {
                     val pathText = pathParts.joinToString(separator = " › ")
                     val pathA11y = stringResource(R.string.tasks_row_open_path, pathText)
                     Text(
@@ -311,6 +346,7 @@ fun TaskRow(
         TaskRowSheet(
             task = task,
             store = store,
+            onSelect = selection?.let { { it.begin(task.id) } },
             onDismiss = { showSheet = false }
         )
     }

@@ -1,5 +1,7 @@
 package com.memrynote.app.features.tasks.store
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import com.memrynote.app.R
 import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.ErrorMapping
@@ -7,9 +9,10 @@ import com.memrynote.app.core.Log
 import com.memrynote.app.core.LogDetail
 import com.memrynote.app.core.UiText
 import com.memrynote.app.core.UserFacingError
+import com.memrynote.app.features.reminders.ReminderScheduler
+import com.memrynote.app.seams.LocalNotificationCenter
 import com.memrynote.core.ProjectItem
 import com.memrynote.core.TaskChange
-import com.memrynote.core.TaskTreeEntry
 import com.memrynote.core.TasksInterface
 import com.memrynote.core.TasksPageSnapshot
 import java.time.ZoneId
@@ -34,11 +37,17 @@ class TasksStore(
     val scope: CoroutineScope,
     private val mapping: () -> ErrorMapping,
     internal val telemetry: TasksTelemetry? = null,
+    internal val preferences: DataStore<Preferences>? = null,
+    val notesReader: com.memrynote.app.features.notes.NotesReading? = null,
+    val scheduler: ReminderScheduler? = null,
+    val notificationCenter: LocalNotificationCenter? = null,
     initialViewState: TasksViewState? = null,
     initialRestoredState: Boolean = false,
     var clock: () -> ZonedDateTime = { ZonedDateTime.now() },
     private val log: Log = Log.core
 ) {
+    internal val orders = MutableStateFlow(TaskListOrders())
+    internal val reorderLock = kotlinx.coroutines.sync.Mutex()
     private val _data = MutableStateFlow(TasksData())
     val data: StateFlow<TasksData> = _data.asStateFlow()
 
@@ -130,6 +139,9 @@ class TasksStore(
     private suspend fun performLoad() {
         _isLoading.value = true
         try {
+            preferences?.let { prefs ->
+                orders.value = TaskListOrders.read(prefs, vaultId)
+            }
             if (!viewStateHydrated && storage != null) {
                 viewStateHydrated = true
                 storage.read(vaultId)?.let { saved ->
@@ -336,23 +348,9 @@ class TasksStore(
     }
 
     private fun applySnapshot(snapshot: TasksPageSnapshot, now: ZonedDateTime) {
-        val itemsById = snapshot.tasks.associateByTo(LinkedHashMap(snapshot.tasks.size)) { it.id }
-        val projectsById = snapshot.projects.associateByTo(LinkedHashMap(snapshot.projects.size)) { it.id }
-        val treeById = snapshot.tree.associateByTo(LinkedHashMap(snapshot.tree.size)) { it.id }
         lastQueriedDay = TaskDates.key(now)
         lastQueriedZone = now.zone
-        _data.value = TasksData(
-            items = itemsById,
-            ordered = snapshot.tasks,
-            projects = snapshot.projects,
-            projectsById = projectsById,
-            savedFilters = snapshot.savedFilters,
-            activeSavedFilterId = activeSavedFilterId?.takeIf { id -> snapshot.savedFilters.any { it.id == id } },
-            settings = snapshot.settings,
-            result = snapshot.view,
-            tree = treeById,
-            version = _data.value.version + 1L
-        )
+        _data.value = snapshot.toTasksData(_data.value.version + 1L, activeSavedFilterId)
     }
 
     companion object {

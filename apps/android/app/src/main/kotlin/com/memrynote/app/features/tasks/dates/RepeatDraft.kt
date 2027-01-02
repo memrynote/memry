@@ -2,6 +2,7 @@ package com.memrynote.app.features.tasks.dates
 
 import androidx.compose.runtime.saveable.Saver
 import com.memrynote.app.features.tasks.composer.SavedRepeatRule
+import com.memrynote.app.features.tasks.store.DraftReminder
 import com.memrynote.core.RepeatRule
 import java.time.LocalDate
 import kotlinx.serialization.Serializable
@@ -98,16 +99,17 @@ private data class SavedWhen(
     val time: String?,
     val rule: SavedRepeatRule?,
     val from: String?,
-    val start: String?
+    val start: String?,
+    val reminder: DraftReminder? = null
 )
 
 internal val whenSaver = Saver<TaskWhenDraft, String>(
     save = {
         val rule = it.rule?.let(SavedRepeatRule::from)
-        Json.encodeToString(SavedWhen(it.date, it.time, rule, it.repeatFrom, it.startDate))
+        Json.encodeToString(SavedWhen(it.date, it.time, rule, it.repeatFrom, it.startDate, it.reminder))
     },
     restore = {
         val saved = Json.decodeFromString<SavedWhen>(it)
-        TaskWhenDraft(saved.date, saved.time, saved.rule?.toCore(), saved.from, saved.start)
+        TaskWhenDraft(saved.date, saved.time, saved.rule?.toCore(), saved.from, saved.start, saved.reminder)
     }
 )

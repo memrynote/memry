@@ -28,7 +28,7 @@ fun TasksStore.listSections(): List<TaskListSection> {
             if (collapsed) {
                 emptyList()
             } else {
-                section.ids.flatMap { id ->
+                orders.value.ordered(section.ids, section.id).flatMap { id ->
                     if (isDateWindow) listOf(TaskListRow(id = id, depth = 0)) else treeRows(id)
                 }
             }

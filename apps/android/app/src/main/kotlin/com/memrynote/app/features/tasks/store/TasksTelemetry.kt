@@ -85,6 +85,39 @@ class TasksTelemetry(private val telemetry: Telemetry) {
         }
     }
 
+    fun reminderCreated(preset: String?) {
+        if (preset == null) {
+            telemetry.track(
+                name = TelemetryEventName.REMINDER_CREATED,
+                surface = TelemetrySurface.TASKS,
+                action = "created",
+                objectType = "reminder",
+                source = "custom",
+                result = TelemetryResult.SUCCESS
+            )
+        } else {
+            telemetry.track(
+                name = TelemetryEventName.REMINDER_CREATED,
+                surface = TelemetrySurface.TASKS,
+                action = "created",
+                objectType = "reminder",
+                source = "preset",
+                dimension = TelemetryDimensionKey.VALUE to preset,
+                result = TelemetryResult.SUCCESS
+            )
+        }
+    }
+
+    fun reminderDeleted() {
+        telemetry.track(
+            name = TelemetryEventName.REMINDER_DELETED,
+            surface = TelemetrySurface.TASKS,
+            action = "deleted",
+            objectType = "reminder",
+            result = TelemetryResult.SUCCESS
+        )
+    }
+
     private fun trackPriorChange(prior: TaskPrior) {
         val fields = prior.fields.map { it.field }.filterTo(HashSet()) { it in EDITABLE_FIELDS }
         if (fields.isEmpty()) return

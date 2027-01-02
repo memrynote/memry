@@ -332,6 +332,8 @@ class TasksUiTest {
                 id
             }
         val subtaskId = store.subtasks(parentId).first().id
+        // The fixture's “Subtask added” snackbar can cover the first toggle on compact screens.
+        store.toast.value?.let(store::dismissToast)
 
         compose.setContent {
             MemryTheme {
@@ -346,7 +348,7 @@ class TasksUiTest {
             }
         }
 
-        compose.onNodeWithTag("tasks.subtask.toggle.$subtaskId").performClick()
+        compose.onNodeWithTag("tasks.subtask.toggle.$subtaskId").assertIsDisplayed().performClick()
         compose.waitUntil(timeoutMillis = 5_000L) {
             compose.onAllNodesWithTag("tasks.prompt.completeParentNow")
                 .fetchSemanticsNodes()
