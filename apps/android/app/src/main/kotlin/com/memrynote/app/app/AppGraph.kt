@@ -26,8 +26,11 @@ import com.memrynote.app.core.telemetry.Telemetry
 import com.memrynote.app.core.telemetry.TelemetryLaunch
 import com.memrynote.app.core.telemetry.TelemetryQueueStore
 import com.memrynote.app.design.AppearanceState
+import com.memrynote.app.features.auth.AuthPhase
 import com.memrynote.app.features.auth.AuthStartup
+import com.memrynote.app.features.auth.PrivateServer
 import com.memrynote.app.features.auth.ShellErrors
+import com.memrynote.app.features.auth.SyncEnvironment
 import com.memrynote.app.features.reminders.ColdNotificationActions
 import com.memrynote.app.features.reminders.CoreColdVaultActionExecutor
 import com.memrynote.app.features.reminders.NotificationResponseRouter
@@ -68,6 +71,10 @@ import com.memrynote.app.seams.StoragePaths
 import com.memrynote.app.seams.SystemFileAttributes
 import com.memrynote.app.seams.VaultFiles
 import com.memrynote.app.seams.WebFetching
+import com.memrynote.core.AuthSession
+import com.memrynote.core.DeviceDescriptor
+import com.memrynote.core.PrivateLocalDevice
+import com.memrynote.core.Reachable
 import com.memrynote.core.RuntimeHost
 import com.memrynote.core.Vault
 import com.memrynote.core.VaultSummary
@@ -83,12 +90,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class AppGraph(
     application: Application,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    workSchedulerOverride: VaultWorkScheduler? = null
+    private val workSchedulerOverride: VaultWorkScheduler? = null
 ) : OpenVaultHost {
     val appContext: Context = application.applicationContext
     val syncEnvironmentName: String = BuildConfig.MEMRY_SYNC_ENVIRONMENT
@@ -134,11 +143,8 @@ class AppGraph(
     }
     val attachmentRefusals: AttachmentRefusals by lazy { AttachmentRefusals() }
 
-    @Volatile
-    private var processWorkScheduler: VaultWorkScheduler? = workSchedulerOverride
-
     val workScheduler: VaultWorkScheduler?
-        get() = processWorkScheduler
+        get() = workSchedulerOverride ?: if (isStarted) WorkManagerVaultWorkScheduler(appContext) else null
 
     private val secretBox: SecretBox by lazy { KeystoreSecretBox() }
     private val secretFiles: SecretFiles by lazy { AtomicSecretFiles(paths.secureStore) }
@@ -187,12 +193,33 @@ class AppGraph(
             }
         )
     }
-    val transport: OkHttpTransport by lazy {
-        OkHttpTransport(
+    internal val privateEntries by lazy {
+        KeystoreSecureStore(
             emitter = shell.emitter,
-            exchangeHold = exchangeHold
+            box = KeystoreSecretBox("com.memry.sync.private.wrap.v1"),
+            files = secretFiles,
+            userUnlocked = userUnlocked
+        ).privateEntries
+    }
+
+    internal val privateServer: (DeviceDescriptor) -> PrivateServer = { device ->
+        PrivateServer(
+            executor,
+            privateEntries,
+            { origin ->
+                require(origin != SyncEnvironment.PRODUCTION.baseUrl && origin != SyncEnvironment.STAGING.baseUrl)
+                syncTransport(origin)
+            },
+            device
         )
     }
+
+    internal fun syncTransport(origin: String) = OkHttpTransport(
+        emitter = shell.emitter,
+        exchangeHold = exchangeHold,
+        origin = origin
+    )
+
     val webFetch: WebFetching by lazy { OkHttpWebFetch() }
     val keyConfirmation: AccountKeyConfirmationStore by lazy { AccountKeyConfirmationStore(prefs) }
     val cameraPermission: CameraPermission by lazy {
@@ -283,9 +310,6 @@ class AppGraph(
 
     fun start(application: Application) {
         if (!started.compareAndSet(false, true)) return
-        if (processWorkScheduler == null) {
-            processWorkScheduler = WorkManagerVaultWorkScheduler(appContext)
-        }
 
         // Read smallestScreenWidthDp on the main thread once at launch.
         thisDevice
@@ -299,7 +323,11 @@ class AppGraph(
         runtimeHost.start()
         // Start network reachability tracking and the event-hub consumer off the main thread
         // so ConnectivityManager IPC, HandlerThread startup, and StoragePaths do not block onCreate.
-        scope.launch(ioDispatcher) { reachability }
+        scope.launch(ioDispatcher) {
+            reachability.state.drop(1).collect { path ->
+                if (path != Reachable.OFFLINE) authStartup.retryOffline()
+            }
+        }
         scope.launch(ioDispatcher) { shell.consume() }
 
         // Load DevicePrefs, restore launch snapshot, start telemetry, and report prior exits off the main thread.
@@ -309,6 +337,7 @@ class AppGraph(
             localSettings.reload()
             tabOrder.reload()
             appFlow.reloadPrefs()
+            authStartup.phase.first { it is AuthPhase.Ready }
             TelemetryLaunch.start(
                 prefs = prefs,
                 versionName = BuildConfig.VERSION_NAME,
@@ -361,7 +390,7 @@ class AppGraph(
         )
     }
 
-    fun backgroundVault(): VaultGraph? = openVault.value
+    fun backgroundVault(activation: String): VaultGraph? = openVault.value?.takeIf { it.workActivation == activation }
 
     fun launchIo(block: suspend CoroutineScope.() -> Unit) {
         scope.launch(ioDispatcher) { block() }
@@ -369,12 +398,14 @@ class AppGraph(
 
     fun handleNotificationTap(tap: NotificationTap) {
         scope.launch {
-            NotificationResponseRouter.handleTap(
-                tap = tap,
-                scheduler = openVault.value?.reminderScheduler,
-                center = notificationCenter,
-                appLinks = appLinks
-            )
+            authStartup.withCloudAction {
+                NotificationResponseRouter.handleTap(
+                    tap = tap,
+                    scheduler = openVault.value?.reminderScheduler,
+                    center = notificationCenter,
+                    appLinks = appLinks
+                )
+            }
         }
     }
 
@@ -383,12 +414,14 @@ class AppGraph(
         tap: NotificationTap,
         sourceNotification: ArmedNotification? = null
     ) {
-        coldNotificationActions.handle(
-            action = action,
-            tap = tap,
-            sourceNotification = sourceNotification,
-            openVault = { openVault.value }
-        )
+        authStartup.withCloudAction {
+            coldNotificationActions.handle(
+                action = action,
+                tap = tap,
+                sourceNotification = sourceNotification,
+                openVault = { openVault.value }
+            )
+        }
     }
 
     fun fillerMint(): VaultFillerMinting? {
@@ -409,12 +442,28 @@ class AppGraph(
         )
     }
 
+    internal suspend fun openPrivateGraph(
+        summary: VaultSummary,
+        vault: Vault,
+        directory: File,
+        device: PrivateLocalDevice,
+        session: AuthSession?
+    ) {
+        val filler = session?.let {
+            CoreVaultFillerMint(it, executor, ::VaultSignals, syncTelemetry, AttachmentRefusals())
+                .filler(vault, summary.id, summary.name.orEmpty())
+        }
+        closeVaultGraph()
+        _openVault.value = VaultGraph(this, summary, vault, directory, filler, privateDevice = device)
+    }
+
     override fun openVaultGraph(
         summary: VaultSummary,
         vault: Vault,
         directory: File,
         filler: VaultFilling?
     ): VaultGraph {
+        check(!isStarted || authStartup.allowsCloud)
         closeVaultGraph()
         val next =
             VaultGraph(

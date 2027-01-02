@@ -227,7 +227,13 @@ class AppFlow internal constructor(
         signInWatchJob = null
         when (phase) {
             AuthPhase.Starting,
-            is AuthPhase.Unavailable -> Unit
+            is AuthPhase.Unavailable -> {
+                latestRootState = null
+                closeLocalVaults()
+                clearAccountVaults()
+            }
+
+            is AuthPhase.Private -> Unit
 
             is AuthPhase.Ready -> {
                 reloadPrefs()

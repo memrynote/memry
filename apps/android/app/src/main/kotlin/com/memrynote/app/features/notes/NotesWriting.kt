@@ -4,6 +4,7 @@ import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.Log
 import com.memrynote.core.BlockEdit
 import com.memrynote.core.NotesWriter
+import com.memrynote.core.PrivateLocalDevice
 import com.memrynote.core.SecureStore
 import com.memrynote.core.Vault
 import java.util.Locale
@@ -60,9 +61,10 @@ class CoreNotesWriter(
     private val vault: Vault,
     private val store: SecureStore,
     private val executor: CoreExecutor,
-    private val storageLog: Log = Log.storage
+    private val storageLog: Log = Log.storage,
+    private val privateDevice: PrivateLocalDevice? = null
 ) : NotesWriting {
-    private fun writer(): NotesWriter = vault.notesWriter(store)
+    private fun writer(): NotesWriter = privateDevice?.notesWriter(vault) ?: vault.notesWriter(store)
 
     @Suppress("TooGenericExceptionCaught")
     override suspend fun create(title: String, folderPath: String?): String = executor.run {

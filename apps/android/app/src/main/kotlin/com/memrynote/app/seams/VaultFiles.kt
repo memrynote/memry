@@ -108,9 +108,16 @@ class VaultFiles(
         return File(paths.vaults, vaultId)
     }
 
-    suspend fun <T> openingVault(vaultId: String, open: suspend (File) -> T): T {
-        val directory = prepareVault(vaultId)
-        val opened = open(directory)
+    suspend fun <T> openingVault(vaultId: String, create: (suspend (File) -> T)? = null, open: suspend (File) -> T): T {
+        val directory = vaultDirectory(vaultId)
+        val opened = if (create != null && !attributes.exists(directory)) {
+            hardenDirectory(paths.root)
+            hardenDirectory(paths.vaults)
+            // Rust creates the leaf exclusively; an existing folder must never acquire creation proof.
+            create(directory).also { prepareVault(vaultId) }
+        } else {
+            open(prepareVault(vaultId))
+        }
         val dataDb = File(directory, DATA_DATABASE_NAME)
         val indexDb = File(directory, INDEX_DATABASE_NAME)
         val hasDataDb = attributes.exists(dataDb)

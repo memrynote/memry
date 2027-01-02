@@ -4,6 +4,7 @@ import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.Log
 import com.memrynote.app.core.LogDetail
+import com.memrynote.core.PrivateLocalDevice
 import com.memrynote.core.ReminderNotificationSettings
 import com.memrynote.core.SecureStore
 import com.memrynote.core.UpcomingCalendarAlert
@@ -27,12 +28,13 @@ class CoreReminderSettingsSource(
     private val store: SecureStore,
     private val executor: CoreExecutor,
     private val mapping: () -> ErrorMapping,
-    private val log: Log = Log.core
+    private val log: Log = Log.core,
+    private val privateDevice: PrivateLocalDevice? = null
 ) : ReminderSettingsSource {
     @Suppress("TooGenericExceptionCaught")
     override suspend fun reminderNotifications(): ReminderNotificationSettings? = try {
         executor.run {
-            val settings = vault.settings(store)
+            val settings = privateDevice?.settings(vault) ?: vault.settings(store)
             try {
                 settings.reminderNotifications()
             } finally {

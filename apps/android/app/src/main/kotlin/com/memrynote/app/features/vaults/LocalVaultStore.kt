@@ -74,8 +74,8 @@ class LocalVaultStore(private val prefs: DevicePrefs, private val telemetry: Tel
         prefs.set(DevicePrefs.Keys.localVaultRefusedByLimit, null)
     }
 
-    fun markRefusedByLimit() {
-        prefs.set(DevicePrefs.Keys.localVaultRefusedByLimit, true)
+    fun markRefusedByLimit(refused: Boolean = true) {
+        prefs.set(DevicePrefs.Keys.localVaultRefusedByLimit, refused)
     }
 
     fun setKeptLocal(kept: Boolean) {

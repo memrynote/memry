@@ -4,11 +4,18 @@ import android.app.Application
 import android.os.UserManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.memrynote.app.BuildConfig
 import com.memrynote.app.app.AppGraph
 import com.memrynote.app.core.CoreEventEmitter
 import com.memrynote.app.core.CoreExecutor
+import com.memrynote.app.core.ThisDevice
+import com.memrynote.app.device.auth.PrivateOrigins
+import com.memrynote.app.features.auth.AuthComposition
+import com.memrynote.app.features.auth.CLIENT_PLATFORM
 import com.memrynote.app.features.vaults.CoreVaultOpener
 import com.memrynote.app.features.vaults.IdentityEnsuringOpener
+import com.memrynote.app.features.vaults.LocalVaultAttach
+import com.memrynote.app.features.vaults.LocalVaultContent
 import com.memrynote.app.features.vaults.LocalVaultMerge
 import com.memrynote.app.features.vaults.LocalVaultMergeBlocked
 import com.memrynote.app.seams.AtomicSecretFiles
@@ -17,12 +24,16 @@ import com.memrynote.app.seams.KeystoreSecureStore
 import com.memrynote.app.seams.StoragePaths
 import com.memrynote.app.seams.SystemFileAttributes
 import com.memrynote.app.seams.VaultFiles
+import com.memrynote.core.AuthSession
+import com.memrynote.core.SecureStoreKey
+import com.memrynote.core.SyncException
 import com.memrynote.core.VaultSummary
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import mockwebserver3.MockResponse
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -110,6 +121,68 @@ class VaultOpenDeviceTest {
     }
 
     @Test
+    fun limitThenExplicitMergePreservesOfflineDeletionAndQueuedNote() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val paths = StoragePaths(scratchRoot)
+        val emitter = CoreEventEmitter {}
+        val files = VaultFiles(emitter, paths, SystemFileAttributes(context))
+        val secrets = AtomicSecretFiles(paths.secureStore)
+        val store = KeystoreSecureStore(emitter, KeystoreSecretBox(keyAlias), secrets) { true }
+        val executor = CoreExecutor()
+        val local = UUID.randomUUID().toString()
+        val target = VaultSummary(UUID.randomUUID().toString(), "Account")
+        val opener = IdentityEnsuringOpener(
+            CoreVaultOpener(files, executor) { id -> store.takeIf { local == id } },
+            store,
+            executor
+        )
+        val note = opener.open(local).vault.use { vault ->
+            executor.run {
+                vault.notesWriter(store).use { writer ->
+                    writer.delete(writer.create("Trash", null))
+                    writer.create("Keep", null)
+                }
+            }
+        }
+        PrivateOrigins().use { origins ->
+            val server = origins.first
+            val url = origins.origin(server)
+            store.set(SecureStoreKey.ACCESS_TOKEN, origins.accessToken)
+            store.set(SecureStoreKey.REFRESH_TOKEN, "fixture".toByteArray())
+            store.set(SecureStoreKey.MASTER_KEY, ByteArray(32) { 1 })
+            val device = AuthComposition.device(BuildConfig.VERSION_NAME, ThisDevice(context))
+            val session = executor.run {
+                AuthSession(origins.transport(url), store, url, CLIENT_PLATFORM, device, null)
+            }
+            session.use { auth ->
+                val content = LocalVaultContent(opener, auth, executor)
+                assertFalse(content.isEmpty(local))
+                val limit = """{"error":{"code":"SYNC_VAULT_LIMIT_EXCEEDED","message":"full"}}"""
+                server.enqueue(MockResponse.Builder().code(402).body(limit).build())
+                try {
+                    content.register(local, "Local")
+                    fail("expected limit")
+                } catch (error: SyncException.Api) {
+                    assertTrue(LocalVaultAttach.isVaultLimit(error))
+                }
+                val pending = opener.open(local).vault.use { vault ->
+                    executor.run { vault.sync(auth).use { it.pendingChanges() } }
+                }
+                assertEquals(2u, pending)
+                opener.open(target.id).vault.close()
+                LocalVaultMerge(files, { !content.isEmpty(it) }, content::confirmMerge).run(local, target)
+                opener.open(target.id).vault.use { vault ->
+                    executor.run {
+                        assertEquals(pending, vault.sync(auth).use { it.pendingChanges() })
+                        assertEquals("Keep", vault.notes().read(note)?.summary?.title)
+                    }
+                }
+                assertEquals(1, server.requestCount)
+            }
+        }
+    }
+
+    @Test
     fun localVaultMergePreservesItemIdsAndContentsAfterBlockedRetryAndSuccess() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val paths = StoragePaths(scratchRoot)
@@ -149,7 +222,7 @@ class VaultOpenDeviceTest {
         accountOpened.vault.close()
 
         // Blocked merge leaves both vaults' items and contents untouched.
-        val blockedMerge = LocalVaultMerge(files = files, hasPending = { true })
+        val blockedMerge = LocalVaultMerge(files, { true }, { _, _ -> error("blocked") })
         try {
             blockedMerge.run(localId = localId, into = accountSummary)
             fail("expected LocalVaultMergeBlocked")
@@ -164,7 +237,7 @@ class VaultOpenDeviceTest {
         checkAcct.vault.close()
 
         // Retry after pending changes clear merges local database into account vault id.
-        val cleanMerge = LocalVaultMerge(files = files, hasPending = { false })
+        val cleanMerge = LocalVaultMerge(files, { false }, { _, _ -> })
         cleanMerge.run(localId = localId, into = accountSummary)
         assertFalse(files.vaultDirectory(localId).exists())
 

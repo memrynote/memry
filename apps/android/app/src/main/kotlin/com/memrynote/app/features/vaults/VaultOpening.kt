@@ -8,6 +8,7 @@ import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.features.sync.VaultFilling
 import com.memrynote.app.seams.VaultFiles
 import com.memrynote.core.AuthSessionInterface
+import com.memrynote.core.SecureStore
 import com.memrynote.core.Vault
 import com.memrynote.core.VaultSummary
 import com.memrynote.core.decryptVaultName
@@ -117,10 +118,21 @@ interface VaultOpening {
     fun hasLocalData(vaultId: String): Boolean = true
 }
 
-class CoreVaultOpener(private val files: VaultFiles, private val executor: CoreExecutor) : VaultOpening {
-    override suspend fun open(vaultId: String): OpenedVault = files.openingVault(vaultId) { directory ->
-        val vault = executor.run { Vault.open(vaultId = vaultId, directory = directory.path) }
-        OpenedVault(vault = vault, directory = directory)
+class CoreVaultOpener(
+    private val files: VaultFiles,
+    private val executor: CoreExecutor,
+    private val localStore: (String) -> SecureStore? = { null }
+) : VaultOpening {
+    override suspend fun open(vaultId: String): OpenedVault {
+        val create: (suspend (File) -> OpenedVault)? = localStore(vaultId)?.let { store ->
+            { directory ->
+                val vault = executor.run { Vault.createLocalWithStore(vaultId, directory.path, store) }
+                OpenedVault(vault, directory)
+            }
+        }
+        return files.openingVault(vaultId, create) { directory ->
+            OpenedVault(executor.run { Vault.open(vaultId, directory.path) }, directory)
+        }
     }
 
     @Suppress("TooGenericExceptionCaught")

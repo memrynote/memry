@@ -37,7 +37,8 @@ class OkHttpTransport(
     private val emitter: CoreEventEmitter,
     private val exchangeHold: ExchangeHold = ExchangeHold.None,
     private val base: OkHttpClient = defaultClient(),
-    private val log: Log = Log.transport
+    private val log: Log = Log.transport,
+    private val origin: String? = null
 ) : Transport {
     private val socketsLock = Any()
     private val liveSockets = mutableListOf<WeakReference<SocketConnection>>()
@@ -47,6 +48,7 @@ class OkHttpTransport(
             request.url.toHttpUrlOrNull()
                 ?: throw TransportException.Failed("the request URL could not be parsed")
 
+        checkDestination(url, request.headers)
         val okRequest = buildHttpRequest(url, request)
         val timeoutMs = request.timeoutMs.coerceAtMost(Long.MAX_VALUE.toULong()).toLong()
         val call =
@@ -68,9 +70,16 @@ class OkHttpTransport(
     }
 
     override fun openSocket(request: SocketRequest, listener: SocketListener): SocketHandle {
-        val url =
-            request.url.toHttpUrlOrNull()
-                ?: throw TransportException.Failed("the socket URL could not be parsed")
+        // OkHttp's HttpUrl parses HTTP(S); the core supplies WS(S) for the upgrade.
+        val address = when {
+            request.url.startsWith("wss://") -> "https://" + request.url.removePrefix("wss://")
+            request.url.startsWith("ws://") -> "http://" + request.url.removePrefix("ws://")
+            origin == null -> request.url
+            else -> throw TransportException.Failed("expected a WebSocket URL")
+        }
+        val url = address.toHttpUrlOrNull()
+            ?: throw TransportException.Failed("the socket URL could not be parsed")
+        checkDestination(url, request.headers)
 
         val builder = Request.Builder().url(url)
         for ((name, value) in request.headers) {
@@ -90,6 +99,16 @@ class OkHttpTransport(
         connection.attach(webSocket, cleanup)
         log.info("realtime socket opening")
         return handle
+    }
+
+    private fun checkDestination(url: okhttp3.HttpUrl, headers: Map<String, String>) {
+        val target = origin ?: return
+        val actual = url.newBuilder().encodedPath("/").query(null).fragment(null).build()
+        if (actual != target.toHttpUrlOrNull() || url.fragment != null ||
+            headers.keys.any { it.equals("Host", true) }
+        ) {
+            throw TransportException.Failed("unexpected sync destination")
+        }
     }
 
     fun phaseChanged(phase: AppPhase) {

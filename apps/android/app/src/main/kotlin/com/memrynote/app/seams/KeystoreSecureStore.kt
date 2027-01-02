@@ -7,9 +7,12 @@ import android.security.keystore.UserNotAuthenticatedException
 import com.memrynote.app.core.CoreEvent
 import com.memrynote.app.core.CoreEventEmitter
 import com.memrynote.app.core.CoreEventTopic
+import com.memrynote.core.PrivateSessionStore
 import com.memrynote.core.SecureStore
 import com.memrynote.core.SecureStoreException
 import com.memrynote.core.SecureStoreKey
+import java.security.MessageDigest
+import java.util.Base64
 
 class KeystoreSecureStore internal constructor(
     private val emitter: CoreEventEmitter,
@@ -33,9 +36,10 @@ class KeystoreSecureStore internal constructor(
         isUserNotAuthenticated = ::hasUserNotAuthenticatedCause
     )
 
-    override fun get(key: SecureStoreKey): ByteArray? = synchronized(PROCESS_LOCK) {
+    override fun get(key: SecureStoreKey): ByteArray? = readSecret(accountFor(key))
+
+    private fun readSecret(account: String): ByteArray? = synchronized(PROCESS_LOCK) {
         runOp(OP_GET) {
-            val account = accountFor(key)
             val sealed = files.read(account) ?: return@runOp null
             require(sealed.size >= KeystoreSecretBox.MIN_SEALED_BYTES) {
                 "sealed payload shorter than minimum"
@@ -47,22 +51,39 @@ class KeystoreSecureStore internal constructor(
         }
     }
 
-    override fun set(key: SecureStoreKey, value: ByteArray) {
+    override fun set(key: SecureStoreKey, value: ByteArray) = writeSecret(accountFor(key), value)
+
+    private fun writeSecret(account: String, value: ByteArray) {
         synchronized(PROCESS_LOCK) {
             runOp(OP_SET) {
-                val account = accountFor(key)
                 val sealed = box.seal(aadFor(account), value)
                 files.write(account, sealed)
             }
         }
     }
 
-    override fun delete(key: SecureStoreKey) {
+    override fun delete(key: SecureStoreKey) = deleteSecret(accountFor(key))
+
+    private fun deleteSecret(account: String) {
         synchronized(PROCESS_LOCK) {
             runOp(OP_DELETE) {
-                files.delete(accountFor(key))
+                files.delete(account)
             }
         }
+    }
+
+    // Rust owns entry names, grants and pin format. Hash for bounded, path-safe filenames.
+    internal val privateEntries: PrivateSessionStore = object : PrivateSessionStore {
+        private fun account(entry: String): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(entry.toByteArray())
+            return "private-" + Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
+        }
+
+        override fun read(entry: String): ByteArray? = readSecret(account(entry))
+
+        override fun write(entry: String, value: ByteArray) = writeSecret(account(entry), value)
+
+        override fun remove(entry: String) = deleteSecret(account(entry))
     }
 
     override fun clear() {
