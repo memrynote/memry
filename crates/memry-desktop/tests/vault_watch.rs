@@ -712,23 +712,33 @@ fn an_edit_that_returns_a_file_to_its_indexed_content_is_still_reported() {
 
 #[test]
 fn a_new_file_seen_before_its_removal_still_pairs_into_one_rename() {
-    let e = env_unwatched();
-    e.write("a.md", "body");
-    e.index("n1", "a.md", "body");
-    let (mut r, log) = reconciler(&e, memry_desktop::vault::walk::Limits::DEFAULT);
-    fs::rename(e.root.join("a.md"), e.root.join("b.md")).unwrap();
-    let t0 = Instant::now();
-    // The OS delivered the new name first and the old one 100 ms later.
-    r.batch(vec!["b.md".into()], t0);
-    r.batch(vec!["a.md".into()], t0 + Duration::from_millis(100));
-    r.settle_expired(t0 + Duration::from_millis(200));
-    r.settle_expired(t0 + Duration::from_secs(2));
-    let events = log.lock().unwrap().clone();
-    assert!(
-        matches!(events.as_slice(), [VaultEvent::Renamed { note_id, old_path, new_path, .. }]
-            if note_id == "n1" && old_path == "a.md" && new_path == "b.md"),
-        "{events:?}"
-    );
+    for (first, repeat) in [
+        ("sub/b.md", None),
+        ("sub", Some("sub/b.md")),
+        ("sub/b.md", Some("sub")),
+    ] {
+        let e = env_unwatched();
+        e.write("a.md", "body");
+        e.index("n1", "a.md", "body");
+        let (mut r, log) = reconciler(&e, memry_desktop::vault::walk::Limits::DEFAULT);
+        fs::create_dir(e.root.join("sub")).unwrap();
+        fs::rename(e.root.join("a.md"), e.root.join("sub/b.md")).unwrap();
+        let t0 = Instant::now();
+        // A folder walk and a file event can discover the same destination in separate batches.
+        r.batch(vec![first.into()], t0);
+        let mut next = vec!["a.md".into()];
+        next.extend(repeat.map(String::from));
+        r.batch(next, t0 + Duration::from_millis(100));
+        r.settle_expired(t0 + Duration::from_millis(200));
+        r.settle_expired(t0 + Duration::from_secs(2));
+        let mut events = log.lock().unwrap().clone();
+        events.retain(|ev| !matches!(ev, VaultEvent::FolderFound { path } if path == "sub"));
+        assert!(
+            matches!(events.as_slice(), [VaultEvent::Renamed { note_id, old_path, new_path, .. }]
+                if note_id == "n1" && old_path == "a.md" && new_path == "sub/b.md"),
+            "{first} then {repeat:?}: {events:?}"
+        );
+    }
 }
 
 #[test]
