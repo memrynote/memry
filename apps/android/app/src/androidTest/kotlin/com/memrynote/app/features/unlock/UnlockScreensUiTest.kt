@@ -21,7 +21,6 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
-import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.memrynote.app.core.AndroidErrorStrings
 import com.memrynote.app.core.CoreExecutor
@@ -212,8 +211,7 @@ class UnlockScreensUiTest {
         val field = compose.onNodeWithTag("unlock.phrase.field")
         field.performTextInput(words)
         field.performImeAction()
-        Espresso.closeSoftKeyboard()
-        compose.waitForIdle()
+        compose.waitForPhraseKeyboardDismissal()
         compose.onNodeWithTag("unlock.phrase.working").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
