@@ -26,8 +26,8 @@ extension AuthStartup {
         switch state {
         case .registered: break
         case .sessionExpired:
-            guard session.state() == .sessionExpired, !hasPendingRecovery, let key = readMasterKey(),
-                  keyConfirmation.isConfirmed(for: key) else { return nil }
+            guard session.state() == .sessionExpired, !hasPendingRecovery, !keyConfirmation.awaitingVerification,
+                  let key = readMasterKey(), keyConfirmation.isConfirmed(for: key) else { return nil }
         default: return nil
         }
         let secureStore = Keychain(emitter: emitter, items: keychainItems)

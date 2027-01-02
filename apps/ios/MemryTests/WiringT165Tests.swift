@@ -501,6 +501,21 @@ struct T165WiringTests {
             #expect(account.devices.isEmpty)
         }
 
+        @Test("Expiry before gate resolution cannot reopen an ownerless confirmation")
+        @MainActor
+        func legacyConfirmationAtExpiry() async throws {
+            let phone = try Phone()
+            defer { phone.remove() }
+            let key = Data(repeating: 1, count: 32)
+            let startup = try await phone.launch(key)
+            phone.confirmation.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: key))
+            T165StubURLProtocol.reset(status: 401, body: #"{"error":{"code":"AUTH_TOKEN_EXPIRED","message":"expired"}}"#)
+            let core = try #require(startup.coreSession)
+            await #expect(throws: ApiError.self) { _ = try await core.billing() }
+            try #require(core.state() == .sessionExpired)
+            #expect(startup.vaultModel(for: .sessionExpired, snapshot: phone.snapshot, local: phone.local) == nil)
+        }
+
         @Test("Expiry during the launch billing check keeps only a confirmed vault eligible to reopen", arguments: [true, false])
         @MainActor
         func expiredBeforeVaultSelection(confirmed: Bool) async throws {

@@ -146,6 +146,9 @@ class EncryptionGateTest {
         val legacy = confirmation()
         legacy.markConfirmed(keyVerifier = verifierA)
         assertTrue(legacy.awaitingVerification)
+        assertFalse(legacy.isConfirmed(keyA))
+        legacy.markConfirmed(accountEmail = "alice@example.com")
+        assertFalse(legacy.isConfirmed(keyA))
 
         store.clear()
         assertFalse(store.isConfirmed)

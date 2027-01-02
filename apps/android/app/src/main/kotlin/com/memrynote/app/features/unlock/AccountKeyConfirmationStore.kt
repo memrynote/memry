@@ -90,12 +90,12 @@ class AccountKeyConfirmationStore(
 
     fun isConfirmed(masterKey: ByteArray, accountEmail: String? = null): Boolean {
         val storedEmail = confirmedAccountEmail
-        val emailMatches =
-            accountEmail == null || storedEmail == null || accountEmail.equals(storedEmail, ignoreCase = true)
         val storedVerifier = confirmedVerifier
         return isConfirmed &&
-            emailMatches &&
-            (storedVerifier == null || verifierMatches(masterKey, storedVerifier))
+            !storedEmail.isNullOrBlank() &&
+            !storedVerifier.isNullOrBlank() &&
+            (accountEmail == null || accountEmail.equals(storedEmail, ignoreCase = true)) &&
+            verifierMatches(masterKey, storedVerifier)
     }
 
     @Suppress("TooGenericExceptionCaught")
