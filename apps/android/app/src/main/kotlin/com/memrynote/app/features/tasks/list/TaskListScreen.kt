@@ -1,5 +1,7 @@
 package com.memrynote.app.features.tasks.list
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -10,6 +12,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -18,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -35,6 +40,7 @@ import com.memrynote.app.features.tasks.composer.TaskComposerRequest
 import com.memrynote.app.features.tasks.composer.TaskComposerSheet
 import com.memrynote.app.features.tasks.store.TasksStore
 import com.memrynote.app.features.tasks.store.emptyStateDue
+import com.memrynote.app.features.tasks.store.listSections
 import com.memrynote.app.features.tasks.subtasks.TasksPrompts
 import com.memrynote.app.features.tasks.ui.TasksToastEffect
 import com.memrynote.app.features.tasks.ui.isUndoKeyEvent
@@ -50,7 +56,8 @@ fun TaskListScreen(
     onExternalComposerConsumed: () -> Unit,
     onOpenTask: (String) -> Unit,
     onOpenBranch: (String) -> Unit,
-    onOpenPathTask: (parentId: String, taskId: String) -> Unit
+    onOpenPathTask: (parentId: String, taskId: String) -> Unit,
+    hideBar: (Any, Boolean) -> Unit = { _, _ -> }
 ) {
     val hasLoaded by store.hasLoaded.collectAsStateWithLifecycle()
     val listState = rememberRestoredLazyListState(name = "tasks.list", ready = hasLoaded)
@@ -68,8 +75,29 @@ fun TaskListScreen(
     var composerDraftText by rememberSaveable { mutableStateOf("") }
     var showScopeSheet by rememberSaveable { mutableStateOf(false) }
 
+    val view by store.view.collectAsStateWithLifecycle()
+    val data by store.data.collectAsStateWithLifecycle()
+    val scope = view.copy(collapsedGroups = emptySet())
+    val selection = rememberSaveable(store.vaultId, scope, saver = TaskSelection.saver(store.vaultId)) {
+        TaskSelection(store.vaultId)
+    }
+    val visible = data.result?.taskIds.orEmpty()
+    LaunchedEffect(data.version, hasLoaded) {
+        if (hasLoaded) selection.retain(data.items.keys)
+    }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(selection.selecting) {
+        if (selection.selecting) composerRequest = null
+        focus.requestFocus()
+    }
+    DisposableEffect(selection, selection.selecting) {
+        if (selection.selecting) hideBar(selection, true)
+        onDispose { hideBar(selection, false) }
+    }
+    BackHandler(selection.selecting) { selection.finish() }
     LaunchedEffect(externalComposerRequest) {
         if (externalComposerRequest != null) {
+            selection.finish()
             composerRequest = externalComposerRequest
             onExternalComposerConsumed()
         }
@@ -82,6 +110,9 @@ fun TaskListScreen(
         modifier =
             Modifier
                 .fillMaxSize()
+                .taskSelectionKeys(selection, store, visible)
+                .focusRequester(focus)
+                .focusable()
                 .onPreviewKeyEvent { event ->
                     if (isUndoKeyEvent(event)) {
                         store.launchAction { undoFromToast(viaKeyboard = true) }
@@ -94,40 +125,50 @@ fun TaskListScreen(
         containerColor = Tokens.Canvas.background.color,
         snackbarHost = { UndoSnackbarHost(hostState = snackbarHostState, tag = "tasks.toast") },
         topBar = {
-            TopAppBar(
-                title = {
-                    if (collapsed) {
-                        TaskListCollapsedTitle(
-                            store = store,
-                            onOpenScopeSheet = { showScopeSheet = true }
-                        )
-                    }
-                },
-                navigationIcon = { SwitchVaultToolbarButton() },
-                actions = {
-                    QuickCaptureToolbarButton()
-                    TaskListMoreMenu(store = store)
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Tokens.Canvas.background.color)
-            )
+            if (selection.selecting) {
+                SelectionTopBar(selection, visible)
+            } else {
+                TopAppBar(
+                    title = {
+                        if (collapsed) {
+                            TaskListCollapsedTitle(
+                                store = store,
+                                onOpenScopeSheet = { showScopeSheet = true }
+                            )
+                        }
+                    },
+                    navigationIcon = { SwitchVaultToolbarButton() },
+                    actions = {
+                        QuickCaptureToolbarButton()
+                        TaskListMoreMenu(store = store, onSelect = { selection.begin() })
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Tokens.Canvas.background.color)
+                )
+            }
+        },
+        bottomBar = {
+            if (selection.selecting) TaskSelectionBar(selection, store)
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { composerRequest = TaskComposerRequest() },
-                containerColor = Tokens.Tint.base.color,
-                contentColor = Tokens.Tint.foreground.color,
-                modifier = Modifier.testTag("tasks.addButton")
-            ) {
-                Icon(
-                    imageVector = MemryIcons.add,
-                    contentDescription = stringResource(R.string.tasks_add_task)
-                )
+            if (!selection.selecting) {
+                FloatingActionButton(
+                    onClick = { composerRequest = TaskComposerRequest() },
+                    containerColor = Tokens.Tint.base.color,
+                    contentColor = Tokens.Tint.foreground.color,
+                    modifier = Modifier.testTag("tasks.addButton")
+                ) {
+                    Icon(
+                        imageVector = MemryIcons.add,
+                        contentDescription = stringResource(R.string.tasks_add_task)
+                    )
+                }
             }
         }
     ) { padding ->
         TaskListBody(
             store = store,
             listState = listState,
+            selection = selection,
             onOpenScopeSheet = { showScopeSheet = true },
             onOpenTask = onOpenTask,
             onOpenBranch = onOpenBranch,

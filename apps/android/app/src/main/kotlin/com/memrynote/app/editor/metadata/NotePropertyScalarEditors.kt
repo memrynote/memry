@@ -52,7 +52,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-internal fun PropertyText(property: NoteProperty, kind: NotePropertyKind, model: NoteMetadataModel) {
+internal fun PropertyText(property: NoteProperty, kind: NotePropertyKind, model: PropertyEditing) {
     val draft = model.propertyDraft(property, kind)
     val focus = LocalFocusManager.current
     val keyboard = when {
@@ -105,7 +105,7 @@ internal fun EmptyProperty() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PropertyDate(property: NoteProperty, model: NoteMetadataModel) {
+internal fun PropertyDate(property: NoteProperty, model: PropertyEditing) {
     var open by rememberSaveable { mutableStateOf(false) }
     val value = NotePropertyJson.decode(property.valueJson)
     val day = NotePropertyDate.parse(value)
@@ -154,7 +154,7 @@ internal fun ChoiceEditor(
     property: NoteProperty,
     kind: NotePropertyKind,
     options: List<NotePropertyOption>,
-    model: NoteMetadataModel
+    model: PropertyEditing
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     val multi = kind == NotePropertyKind.MULTISELECT

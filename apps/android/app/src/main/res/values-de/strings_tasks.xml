@@ -347,4 +347,57 @@
         <item quantity="one">„%1$s“ hat %2$d unerledigte Teilaufgaben:</item>
         <item quantity="other">„%1$s“ hat %2$d unerledigte Teilaufgaben:</item>
     </plurals>
+    <string name="tasks_select_all">Alle auswählen</string>
+    <string name="tasks_deselect_all">Alle abwählen</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">%1$d ausgewählt</string>
+    <string name="tasks_done_selecting">Auswahl beenden</string>
+    <string name="tasks_tap_select">Tippe auf Aufgaben, um sie auszuwählen</string>
+    <string name="tasks_drag_one">Ziehe die ausgewählte Zeile, um sie zu verschieben</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Ziehe eine ausgewählte Zeile, um alle %1$d zu verschieben</item>
+        <item quantity="other">Ziehe eine ausgewählte Zeile, um alle %1$d zu verschieben</item>
+    </plurals>
+    <string name="tasks_move">Verschieben</string>
+    <string name="tasks_pick_date">Datum auswählen…</string>
+    <string name="tasks_remove_due">Fälligkeitsdatum entfernen</string>
+    <string name="tasks_remove_priority">Priorität entfernen</string>
+    <string name="tasks_set_due_for">Fälligkeitsdatum für %1$s festlegen</string>
+    <string name="tasks_delete_title">%1$s löschen?</string>
+    <string name="tasks_delete_confirm">%1$s löschen</string>
+    <string name="tasks_undo_hint">Diese Aktion kann nach dem Löschen für kurze Zeit rückgängig gemacht werden.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="one">… und %1$d weitere Aufgabe</item>
+        <item quantity="other">… und %1$d weitere Aufgaben</item>
+    </plurals>
+    <string name="tasks_one_more">… und 1 weitere Aufgabe</string>
+    <string name="tasks_already_complete">Alle ausgewählten Aufgaben sind bereits erledigt</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="one">%1$d Aufgabe erledigt</item>
+        <item quantity="other">%1$d Aufgaben erledigt</item>
+    </plurals>
+    <string name="tasks_bulk_due">Fälligkeitsdatum für %1$s festgelegt</string>
+    <string name="tasks_bulk_clear">Fälligkeitsdatum von %1$s entfernt</string>
+    <string name="tasks_bulk_move">%1$s nach %2$s verschoben</string>
+    <string name="tasks_bulk_archive">%1$s archiviert</string>
+    <string name="tasks_bulk_unarchive">%1$s aus dem Archiv wiederhergestellt</string>
+    <string name="tasks_bulk_delete">%1$s gelöscht</string>
+    <string name="tasks_bulk_priority">Priorität für %2$s auf %1$s gesetzt</string>
+    <string name="tasks_bulk_unpriority">Priorität für %1$s entfernt</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">%1$d Aufgaben auf %2$s verschoben</string>
+    <string name="tasks_no_reminder">Keine Erinnerung</string>
+    <string name="tasks_reminder_set">Erinnerung festgelegt</string>
+    <string name="tasks_reminder_deleted">Erinnerung gelöscht</string>
+    <string name="tasks_reminder_updated">Erinnerung aktualisiert</string>
+    <string name="tasks_reminder_snoozed">Erinnerung zurückgestellt</string>
+    <string name="tasks_reminder_dismissed">Erinnerung verworfen</string>
+    <string name="tasks_delete_reminder">Erinnerung löschen</string>
+    <string name="tasks_past_due">Zahlung überfällig</string>
+    <string name="tasks_snoozed">Zurückgestellt</string>
+    <string name="tasks_snooze">Zurückstellen</string>
+    <string name="tasks_reminder_actions">Erinnerungsaktionen</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="one">%1$d festgelegt</item>
+        <item quantity="other">%1$d festgelegt</item>
+    </plurals>
+    <string name="tasks_custom">Benutzerdefiniert…</string>
 </resources>

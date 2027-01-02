@@ -53,7 +53,7 @@ import com.memrynote.core.NoteSummary
 import com.memrynote.core.ProjectItem
 
 internal data class PropertyContext(
-    val model: NoteMetadataModel,
+    val model: PropertyEditing,
     val notes: List<NoteSummary>,
     val projects: List<ProjectItem>,
     val hints: Map<String, NotePropertyKind>

@@ -367,4 +367,61 @@
         <item quantity="many">“%1$s” ha %2$d sottoattività non completate:</item>
         <item quantity="other">“%1$s” ha %2$d sottoattività non completate:</item>
     </plurals>
+    <string name="tasks_select_all">Seleziona tutto</string>
+    <string name="tasks_deselect_all">Deseleziona tutto</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">%1$d selezionati</string>
+    <string name="tasks_done_selecting">Fine selezione</string>
+    <string name="tasks_tap_select">Tocca le attività per selezionarle</string>
+    <string name="tasks_drag_one">Trascina la riga selezionata per spostarla</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="many">Trascina una riga selezionata per spostarle tutte e %1$d</item>
+        <item quantity="one">Trascina una riga selezionata per spostare %1$d riga</item>
+        <item quantity="other">Trascina una riga selezionata per spostarle tutte e %1$d</item>
+    </plurals>
+    <string name="tasks_move">Sposta</string>
+    <string name="tasks_pick_date">Scegli una data…</string>
+    <string name="tasks_remove_due">Rimuovi la data di scadenza</string>
+    <string name="tasks_remove_priority">Rimuovi priorità</string>
+    <string name="tasks_set_due_for">Imposta data di scadenza per %1$s</string>
+    <string name="tasks_delete_title">Eliminare %1$s?</string>
+    <string name="tasks_delete_confirm">Elimina %1$s</string>
+    <string name="tasks_undo_hint">Questa azione può essere annullata per un breve periodo dopo l\'eliminazione.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="many">… e altre %1$d attività</item>
+        <item quantity="one">… e %1$d altra attività</item>
+        <item quantity="other">… e altre %1$d attività</item>
+    </plurals>
+    <string name="tasks_one_more">… e 1 altra attività</string>
+    <string name="tasks_already_complete">Tutte le attività selezionate sono già completate</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="many">%1$d attività completate</item>
+        <item quantity="one">%1$d attività completata</item>
+        <item quantity="other">%1$d attività completate</item>
+    </plurals>
+    <string name="tasks_bulk_due">Data di scadenza impostata per %1$s</string>
+    <string name="tasks_bulk_clear">Data di scadenza rimossa da %1$s</string>
+    <string name="tasks_bulk_move">%1$s spostato in %2$s</string>
+    <string name="tasks_bulk_archive">%1$s archiviato</string>
+    <string name="tasks_bulk_unarchive">%1$s ripristinato dall\'archivio</string>
+    <string name="tasks_bulk_delete">%1$s eliminato</string>
+    <string name="tasks_bulk_priority">Priorità impostata su %1$s per %2$s</string>
+    <string name="tasks_bulk_unpriority">Priorità rimossa per %1$s</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">%1$d attività riprogrammate a %2$s</string>
+    <string name="tasks_no_reminder">Nessun promemoria</string>
+    <string name="tasks_reminder_set">Promemoria impostato</string>
+    <string name="tasks_reminder_deleted">Promemoria eliminato</string>
+    <string name="tasks_reminder_updated">Promemoria aggiornato</string>
+    <string name="tasks_reminder_snoozed">Promemoria posticipato</string>
+    <string name="tasks_reminder_dismissed">Promemoria ignorato</string>
+    <string name="tasks_delete_reminder">Elimina promemoria</string>
+    <string name="tasks_past_due">Pagamento in ritardo</string>
+    <string name="tasks_snoozed">Posticipato</string>
+    <string name="tasks_snooze">Posticipa</string>
+    <string name="tasks_reminder_actions">Azioni promemoria</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="many">%1$d impostati</item>
+        <item quantity="one">%1$d impostato</item>
+        <item quantity="other">%1$d impostati</item>
+    </plurals>
+    <string name="tasks_custom">Personalizza…</string>
 </resources>

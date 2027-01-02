@@ -347,4 +347,57 @@
         <item quantity="one">May %2$d hindi pa tapos na subtask ang “%1$s”:</item>
         <item quantity="other">May %2$d hindi pa tapos na subtask ang “%1$s”:</item>
     </plurals>
+    <string name="tasks_select_all">Piliin lahat</string>
+    <string name="tasks_deselect_all">Alisin sa pagkakapili ang lahat</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">%1$d ang napili</string>
+    <string name="tasks_done_selecting">Tapos nang pumili</string>
+    <string name="tasks_tap_select">I-tap ang mga gawain para piliin ang mga ito</string>
+    <string name="tasks_drag_one">I-drag ang napiling row para ilipat ito</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="one">I-drag ang napiling row para ilipat ang lahat ng %1$d</item>
+        <item quantity="other">I-drag ang napiling row para ilipat ang lahat ng %1$d</item>
+    </plurals>
+    <string name="tasks_move">Ilipat</string>
+    <string name="tasks_pick_date">Pumili ng petsa…</string>
+    <string name="tasks_remove_due">Alisin ang takdang petsa</string>
+    <string name="tasks_remove_priority">Alisin ang priyoridad</string>
+    <string name="tasks_set_due_for">Itakda ang takdang petsa para sa %1$s</string>
+    <string name="tasks_delete_title">Tanggalin ang %1$s?</string>
+    <string name="tasks_delete_confirm">Tanggalin ang %1$s</string>
+    <string name="tasks_undo_hint">Maaaring i-undo ang pagkilos na ito sa loob ng maikling panahon pagkatapos ng pagtanggal.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="one">… at %1$d pang gawain</item>
+        <item quantity="other">… at %1$d pang gawain</item>
+    </plurals>
+    <string name="tasks_one_more">… at 1 pang gawain</string>
+    <string name="tasks_already_complete">Tapos na ang lahat ng napiling gawain</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="one">%1$d gawain ang natapos</item>
+        <item quantity="other">%1$d gawain ang natapos</item>
+    </plurals>
+    <string name="tasks_bulk_due">Itinakda ang takdang petsa para sa %1$s</string>
+    <string name="tasks_bulk_clear">Inalis ang takdang petsa sa %1$s</string>
+    <string name="tasks_bulk_move">Inilipat ang %1$s sa %2$s</string>
+    <string name="tasks_bulk_archive">Na-archive ang %1$s</string>
+    <string name="tasks_bulk_unarchive">Naibalik ang %1$s mula sa archive</string>
+    <string name="tasks_bulk_delete">Natanggal ang %1$s</string>
+    <string name="tasks_bulk_priority">Itinakda ang priyoridad sa %1$s para sa %2$s</string>
+    <string name="tasks_bulk_unpriority">Inalis ang priyoridad para sa %1$s</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">%1$d gawain ang inilipat sa %2$s</string>
+    <string name="tasks_no_reminder">Walang paalala</string>
+    <string name="tasks_reminder_set">Naitakda ang paalala</string>
+    <string name="tasks_reminder_deleted">Tinanggal ang paalala</string>
+    <string name="tasks_reminder_updated">Na-update ang paalala</string>
+    <string name="tasks_reminder_snoozed">Na-snooze ang paalala</string>
+    <string name="tasks_reminder_dismissed">Na-dismiss ang paalala</string>
+    <string name="tasks_delete_reminder">Tanggalin ang paalala</string>
+    <string name="tasks_past_due">Atrasado ang bayad</string>
+    <string name="tasks_snoozed">Naka-snooze</string>
+    <string name="tasks_snooze">I-snooze</string>
+    <string name="tasks_reminder_actions">Mga aksyon sa paalala</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="one">%1$d naitakda</item>
+        <item quantity="other">%1$d naitakda</item>
+    </plurals>
+    <string name="tasks_custom">Custom…</string>
 </resources>

@@ -387,4 +387,65 @@
         <item quantity="many">«%1$s» має невиконані підзавдання (%2$d):</item>
         <item quantity="other">«%1$s» має невиконані підзавдання (%2$d):</item>
     </plurals>
+    <string name="tasks_select_all">Вибрати все</string>
+    <string name="tasks_deselect_all">Скасувати вибір</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">Вибрано: %1$d</string>
+    <string name="tasks_done_selecting">Завершити вибір</string>
+    <string name="tasks_tap_select">Торкайтеся завдань, щоб вибрати їх</string>
+    <string name="tasks_drag_one">Перетягніть вибраний рядок, щоб перемістити його</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="few">Перетягніть вибраний рядок, щоб перемістити всі %1$d</item>
+        <item quantity="many">Перетягніть вибраний рядок, щоб перемістити всі %1$d</item>
+        <item quantity="one">Перетягніть вибраний рядок, щоб перемістити %1$d</item>
+        <item quantity="other">Перетягніть вибраний рядок, щоб перемістити всі %1$d</item>
+    </plurals>
+    <string name="tasks_move">Перемістити</string>
+    <string name="tasks_pick_date">Вибрати дату…</string>
+    <string name="tasks_remove_due">Прибрати термін</string>
+    <string name="tasks_remove_priority">Вилучити пріоритет</string>
+    <string name="tasks_set_due_for">Встановити термін для %1$s</string>
+    <string name="tasks_delete_title">Видалити «%1$s»?</string>
+    <string name="tasks_delete_confirm">Видалити «%1$s»</string>
+    <string name="tasks_undo_hint">Цю дію можна скасувати протягом короткого часу після видалення.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="few">… і ще %1$d завдання</item>
+        <item quantity="many">… і ще %1$d завдань</item>
+        <item quantity="one">… і ще %1$d завдання</item>
+        <item quantity="other">… і ще %1$d завдання</item>
+    </plurals>
+    <string name="tasks_one_more">… і ще 1 завдання</string>
+    <string name="tasks_already_complete">Усі вибрані завдання вже виконані</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="few">%1$d завдання виконано</item>
+        <item quantity="many">%1$d завдань виконано</item>
+        <item quantity="one">%1$d завдання виконано</item>
+        <item quantity="other">%1$d завдання виконано</item>
+    </plurals>
+    <string name="tasks_bulk_due">Термін встановлено для %1$s</string>
+    <string name="tasks_bulk_clear">Термін вилучено з %1$s</string>
+    <string name="tasks_bulk_move">%1$s переміщено до %2$s</string>
+    <string name="tasks_bulk_archive">%1$s архівовано</string>
+    <string name="tasks_bulk_unarchive">%1$s відновлено з архіву</string>
+    <string name="tasks_bulk_delete">%1$s видалено</string>
+    <string name="tasks_bulk_priority">Пріоритет «%1$s» встановлено для %2$s</string>
+    <string name="tasks_bulk_unpriority">Пріоритет вилучено для %1$s</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">Завдань перенесено на %2$s: %1$d</string>
+    <string name="tasks_no_reminder">Без нагадування</string>
+    <string name="tasks_reminder_set">Нагадування встановлено</string>
+    <string name="tasks_reminder_deleted">Нагадування видалено</string>
+    <string name="tasks_reminder_updated">Нагадування оновлено</string>
+    <string name="tasks_reminder_snoozed">Нагадування відкладено</string>
+    <string name="tasks_reminder_dismissed">Нагадування закрито</string>
+    <string name="tasks_delete_reminder">Видалити нагадування</string>
+    <string name="tasks_past_due">Прострочено</string>
+    <string name="tasks_snoozed">Відкладено</string>
+    <string name="tasks_snooze">Відкласти</string>
+    <string name="tasks_reminder_actions">Дії з нагадуванням</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Встановлено: %1$d</item>
+        <item quantity="few">Встановлено: %1$d</item>
+        <item quantity="many">Встановлено: %1$d</item>
+        <item quantity="other">Встановлено: %1$d</item>
+    </plurals>
+    <string name="tasks_custom">Власний…</string>
 </resources>

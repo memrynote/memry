@@ -327,4 +327,53 @@
     <plurals name="tasks_subtask_complete_parent_header">
         <item quantity="other">“%1$s” memiliki %2$d subtugas yang belum selesai:</item>
     </plurals>
+    <string name="tasks_select_all">Pilih semua</string>
+    <string name="tasks_deselect_all">Batalkan semua pilihan</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">%1$d dipilih</string>
+    <string name="tasks_done_selecting">Selesai memilih</string>
+    <string name="tasks_tap_select">Ketuk tugas untuk memilihnya</string>
+    <string name="tasks_drag_one">Seret baris yang dipilih untuk memindahkannya</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Seret baris yang dipilih untuk memindahkan semua %1$d</item>
+    </plurals>
+    <string name="tasks_move">Pindahkan</string>
+    <string name="tasks_pick_date">Pilih tanggal…</string>
+    <string name="tasks_remove_due">Hapus tenggat</string>
+    <string name="tasks_remove_priority">Hapus prioritas</string>
+    <string name="tasks_set_due_for">Atur tenggat untuk %1$s</string>
+    <string name="tasks_delete_title">Hapus %1$s?</string>
+    <string name="tasks_delete_confirm">Hapus %1$s</string>
+    <string name="tasks_undo_hint">Tindakan ini masih dapat diurungkan sesaat setelah dihapus.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="other">… dan %1$d tugas lainnya</item>
+    </plurals>
+    <string name="tasks_one_more">… dan 1 tugas lainnya</string>
+    <string name="tasks_already_complete">Semua tugas yang dipilih sudah selesai</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="other">%1$d tugas diselesaikan</item>
+    </plurals>
+    <string name="tasks_bulk_due">Tenggat diatur untuk %1$s</string>
+    <string name="tasks_bulk_clear">Tenggat dihapus dari %1$s</string>
+    <string name="tasks_bulk_move">%1$s dipindahkan ke %2$s</string>
+    <string name="tasks_bulk_archive">%1$s diarsipkan</string>
+    <string name="tasks_bulk_unarchive">%1$s dipulihkan dari arsip</string>
+    <string name="tasks_bulk_delete">%1$s dihapus</string>
+    <string name="tasks_bulk_priority">Prioritas diatur ke %1$s untuk %2$s</string>
+    <string name="tasks_bulk_unpriority">Prioritas dihapus untuk %1$s</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">%1$d tugas dijadwalkan ulang ke %2$s</string>
+    <string name="tasks_no_reminder">Tanpa pengingat</string>
+    <string name="tasks_reminder_set">Pengingat disetel</string>
+    <string name="tasks_reminder_deleted">Pengingat dihapus</string>
+    <string name="tasks_reminder_updated">Pengingat diperbarui</string>
+    <string name="tasks_reminder_snoozed">Pengingat ditunda</string>
+    <string name="tasks_reminder_dismissed">Pengingat ditutup</string>
+    <string name="tasks_delete_reminder">Hapus pengingat</string>
+    <string name="tasks_past_due">Terlambat bayar</string>
+    <string name="tasks_snoozed">Ditunda</string>
+    <string name="tasks_snooze">Tunda</string>
+    <string name="tasks_reminder_actions">Tindakan pengingat</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="other">%1$d diatur</item>
+    </plurals>
+    <string name="tasks_custom">Kustom…</string>
 </resources>

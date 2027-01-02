@@ -33,6 +33,7 @@ import com.memrynote.app.features.tasks.dates.TaskDateSheet
 import com.memrynote.app.features.tasks.dates.TaskWhenDraft
 import com.memrynote.app.features.tasks.dates.TaskWhenSheet
 import com.memrynote.app.features.tasks.dates.TaskWhenTarget
+import com.memrynote.app.features.tasks.dates.applyWhen
 import com.memrynote.app.features.tasks.store.TasksStore
 import com.memrynote.app.features.tasks.store.parentCandidates
 import com.memrynote.app.features.tasks.ui.TaskProjectDot
@@ -212,6 +213,7 @@ internal fun TaskComposerOverlays(
     draft: TaskComposerDraft,
     onDraftChange: (TaskComposerDraft) -> Unit,
     showWhenSheet: Boolean,
+    reminderPage: Boolean,
     onDismissWhenSheet: () -> Unit,
     showStartSheet: Boolean,
     onDismissStartSheet: () -> Unit,
@@ -221,37 +223,12 @@ internal fun TaskComposerOverlays(
     onDismissHelpSheet: () -> Unit
 ) {
     if (showWhenSheet) {
-        val initial =
-            TaskWhenDraft(
-                date = values.dueDate,
-                time = values.dueTime,
-                startDate = values.startDate,
-                rule = values.rule,
-                repeatFrom = values.repeatFrom
-            )
         TaskWhenSheet(
             store = store,
-            target = TaskWhenTarget.Draft(initial),
+            target = TaskWhenTarget.Draft(TaskWhenDraft.from(values)),
+            reminderPage = reminderPage,
             onDismiss = onDismissWhenSheet,
-            onCommitDraft = { next, _ ->
-                onDraftChange(
-                    draft.copy(
-                        due =
-                            if (next.date == null) {
-                                TaskComposerDraft.Due.Cleared
-                            } else {
-                                TaskComposerDraft.Due.Set(next.date, next.time)
-                            },
-                        startDate = next.startDate,
-                        rule =
-                            if (next.rule == null) {
-                                TaskComposerDraft.Rule.Cleared
-                            } else {
-                                TaskComposerDraft.Rule.Set(next.rule, next.repeatFrom)
-                            }
-                    )
-                )
-            }
+            onCommitDraft = { next, original -> onDraftChange(draft.applyWhen(next, original)) }
         )
     }
 

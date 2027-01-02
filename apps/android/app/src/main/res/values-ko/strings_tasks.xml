@@ -327,4 +327,53 @@
     <plurals name="tasks_subtask_complete_parent_header">
         <item quantity="other">“%1$s”에 완료되지 않은 하위 작업 %2$d개가 있습니다:</item>
     </plurals>
+    <string name="tasks_select_all">모두 선택</string>
+    <string name="tasks_deselect_all">모두 선택 취소</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">%1$d개 선택됨</string>
+    <string name="tasks_done_selecting">선택 완료</string>
+    <string name="tasks_tap_select">작업을 탭해 선택하세요</string>
+    <string name="tasks_drag_one">선택한 행을 끌어 이동</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="other">선택한 행을 끌어 %1$d개를 모두 이동</item>
+    </plurals>
+    <string name="tasks_move">이동</string>
+    <string name="tasks_pick_date">날짜 선택…</string>
+    <string name="tasks_remove_due">마감일 삭제</string>
+    <string name="tasks_remove_priority">우선순위 제거</string>
+    <string name="tasks_set_due_for">%1$s의 마감일 설정</string>
+    <string name="tasks_delete_title">%1$s 카테고리를 삭제하시겠습니까?</string>
+    <string name="tasks_delete_confirm">%1$s 삭제</string>
+    <string name="tasks_undo_hint">삭제 후 잠시 동안 실행 취소할 수 있습니다.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="other">… 외 작업 %1$d개</item>
+    </plurals>
+    <string name="tasks_one_more">… 외 작업 1개</string>
+    <string name="tasks_already_complete">선택한 작업이 모두 이미 완료되었습니다.</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="other">작업 %1$d개 완료됨</item>
+    </plurals>
+    <string name="tasks_bulk_due">%1$s의 마감일 설정됨</string>
+    <string name="tasks_bulk_clear">%1$s에서 마감일 제거됨</string>
+    <string name="tasks_bulk_move">%1$s을(를) %2$s(으)로 이동함</string>
+    <string name="tasks_bulk_archive">%1$s 보관됨</string>
+    <string name="tasks_bulk_unarchive">%1$s 보관에서 복원됨</string>
+    <string name="tasks_bulk_delete">%1$s 삭제됨</string>
+    <string name="tasks_bulk_priority">%2$s의 우선순위를 %1$s(으)로 설정함</string>
+    <string name="tasks_bulk_unpriority">%1$s의 우선순위 제거됨</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">작업 %1$d개의 일정을 %2$s(으)로 변경함</string>
+    <string name="tasks_no_reminder">리마인더 없음</string>
+    <string name="tasks_reminder_set">리마인더를 설정했습니다</string>
+    <string name="tasks_reminder_deleted">리마인더를 삭제했습니다</string>
+    <string name="tasks_reminder_updated">리마인더를 업데이트했습니다</string>
+    <string name="tasks_reminder_snoozed">리마인더를 다시 알림으로 설정했습니다</string>
+    <string name="tasks_reminder_dismissed">리마인더를 닫았습니다</string>
+    <string name="tasks_delete_reminder">리마인더 삭제</string>
+    <string name="tasks_past_due">결제 연체</string>
+    <string name="tasks_snoozed">다시 알림 설정됨</string>
+    <string name="tasks_snooze">다시 알림</string>
+    <string name="tasks_reminder_actions">리마인더 작업</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="other">%1$d개 설정됨</item>
+    </plurals>
+    <string name="tasks_custom">사용자 지정…</string>
 </resources>

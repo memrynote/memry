@@ -347,4 +347,57 @@
         <item quantity="one">«%1$s» har %2$d ufullførte deloppgaver:</item>
         <item quantity="other">«%1$s» har %2$d ufullførte deloppgaver:</item>
     </plurals>
+    <string name="tasks_select_all">Merk alle</string>
+    <string name="tasks_deselect_all">Fjern markeringen av alle</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">%1$d valgt</string>
+    <string name="tasks_done_selecting">Ferdig med valg</string>
+    <string name="tasks_tap_select">Trykk på oppgaver for å velge dem</string>
+    <string name="tasks_drag_one">Dra den valgte raden for å flytte den</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Dra en valgt rad for å flytte alle %1$d</item>
+        <item quantity="other">Dra en valgt rad for å flytte alle %1$d</item>
+    </plurals>
+    <string name="tasks_move">Flytt</string>
+    <string name="tasks_pick_date">Velg en dato …</string>
+    <string name="tasks_remove_due">Fjern forfallsdato</string>
+    <string name="tasks_remove_priority">Fjern prioritet</string>
+    <string name="tasks_set_due_for">Angi forfallsdato for %1$s</string>
+    <string name="tasks_delete_title">Slette %1$s?</string>
+    <string name="tasks_delete_confirm">Slett %1$s</string>
+    <string name="tasks_undo_hint">Denne handlingen kan angres i en kort stund etter sletting.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="one">… og %1$d oppgave til</item>
+        <item quantity="other">… og %1$d oppgaver til</item>
+    </plurals>
+    <string name="tasks_one_more">… og 1 oppgave til</string>
+    <string name="tasks_already_complete">Alle valgte oppgaver er allerede fullført</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="one">%1$d oppgave fullført</item>
+        <item quantity="other">%1$d oppgaver fullført</item>
+    </plurals>
+    <string name="tasks_bulk_due">Forfallsdato angitt for %1$s</string>
+    <string name="tasks_bulk_clear">Forfallsdato fjernet fra %1$s</string>
+    <string name="tasks_bulk_move">%1$s flyttet til %2$s</string>
+    <string name="tasks_bulk_archive">%1$s arkivert</string>
+    <string name="tasks_bulk_unarchive">%1$s gjenopprettet fra arkivet</string>
+    <string name="tasks_bulk_delete">%1$s slettet</string>
+    <string name="tasks_bulk_priority">Prioritet satt til %1$s for %2$s</string>
+    <string name="tasks_bulk_unpriority">Prioritet fjernet for %1$s</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">%1$d oppgaver flyttet til %2$s</string>
+    <string name="tasks_no_reminder">Ingen påminnelse</string>
+    <string name="tasks_reminder_set">Påminnelse angitt</string>
+    <string name="tasks_reminder_deleted">Påminnelse slettet</string>
+    <string name="tasks_reminder_updated">Påminnelsen er oppdatert</string>
+    <string name="tasks_reminder_snoozed">Påminnelsen er slumret</string>
+    <string name="tasks_reminder_dismissed">Påminnelse avvist</string>
+    <string name="tasks_delete_reminder">Slett påminnelse</string>
+    <string name="tasks_past_due">Betaling forfalt</string>
+    <string name="tasks_snoozed">Utsatt</string>
+    <string name="tasks_snooze">Slumre</string>
+    <string name="tasks_reminder_actions">Påminnelseshandlinger</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="one">%1$d angitt</item>
+        <item quantity="other">%1$d angitt</item>
+    </plurals>
+    <string name="tasks_custom">Egendefinert …</string>
 </resources>

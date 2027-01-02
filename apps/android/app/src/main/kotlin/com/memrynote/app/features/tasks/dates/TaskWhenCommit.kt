@@ -2,6 +2,7 @@ package com.memrynote.app.features.tasks.dates
 
 import com.memrynote.app.features.tasks.composer.TaskComposerDraft
 import com.memrynote.app.features.tasks.composer.TaskComposerValues
+import com.memrynote.app.features.tasks.store.DraftReminder
 import com.memrynote.app.features.tasks.store.TasksStore
 import com.memrynote.app.features.tasks.store.detailSetDue
 import com.memrynote.app.features.tasks.store.detailSetStartDate
@@ -15,7 +16,8 @@ data class TaskWhenDraft(
     val time: String? = null,
     val rule: RepeatRule? = null,
     val repeatFrom: String? = null,
-    val startDate: String? = null
+    val startDate: String? = null,
+    val reminder: DraftReminder? = null
 ) {
     companion object {
         fun from(values: TaskComposerValues): TaskWhenDraft = TaskWhenDraft(
@@ -23,7 +25,8 @@ data class TaskWhenDraft(
             time = if (values.dueDate == null) null else values.dueTime,
             rule = values.rule,
             repeatFrom = values.repeatFrom,
-            startDate = values.startDate
+            startDate = values.startDate,
+            reminder = values.reminder
         )
 
         fun from(task: TaskItem): TaskWhenDraft = TaskWhenDraft(
@@ -57,7 +60,7 @@ fun TaskComposerDraft.applyWhen(whenDraft: TaskWhenDraft, original: TaskWhenDraf
         } else {
             rule
         }
-    return copy(due = nextDue, rule = nextRule, startDate = whenDraft.startDate)
+    return copy(due = nextDue, rule = nextRule, startDate = whenDraft.startDate, reminder = whenDraft.reminder)
 }
 
 /**

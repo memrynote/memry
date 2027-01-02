@@ -42,7 +42,7 @@ class RemindersStoreIntegrationTest {
     @get:Rule
     val scratch = ScratchVault()
 
-    private class MemoryCenter : LocalNotificationCenter {
+    internal class MemoryCenter : LocalNotificationCenter {
         val armed = LinkedHashMap<String, ArmedNotification>()
         val delivered = LinkedHashSet<String>()
         val removedDelivered = ArrayList<String>()
@@ -77,7 +77,7 @@ class RemindersStoreIntegrationTest {
         }
     }
 
-    private class MemoryAccess(var current: ReminderAuthorization = ReminderAuthorization.ALLOWED) :
+    internal class MemoryAccess(var current: ReminderAuthorization = ReminderAuthorization.ALLOWED) :
         NotificationAccessChecking {
         override fun status(): ReminderAuthorization = current
 

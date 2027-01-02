@@ -93,6 +93,7 @@ fun TasksRootScreen(
     TaskListScreen(
         store = store,
         externalComposerRequest = pendingComposer,
+        hideBar = navigator::hideNavigationBar,
         onExternalComposerConsumed = { pendingComposer = null },
         onOpenTask = onOpenTask,
         onOpenBranch = onOpenBranch,

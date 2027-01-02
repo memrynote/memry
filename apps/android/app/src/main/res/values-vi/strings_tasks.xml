@@ -327,4 +327,53 @@
     <plurals name="tasks_subtask_complete_parent_header">
         <item quantity="other">“%1$s” có %2$d công việc con chưa hoàn thành:</item>
     </plurals>
+    <string name="tasks_select_all">Chọn tất cả</string>
+    <string name="tasks_deselect_all">Bỏ chọn tất cả</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">Đã chọn %1$d</string>
+    <string name="tasks_done_selecting">Xong chọn</string>
+    <string name="tasks_tap_select">Chạm vào công việc để chọn</string>
+    <string name="tasks_drag_one">Kéo hàng đã chọn để di chuyển</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Kéo một hàng đã chọn để di chuyển cả %1$d</item>
+    </plurals>
+    <string name="tasks_move">Di chuyển</string>
+    <string name="tasks_pick_date">Chọn một ngày…</string>
+    <string name="tasks_remove_due">Gỡ ngày đến hạn</string>
+    <string name="tasks_remove_priority">Gỡ mức ưu tiên</string>
+    <string name="tasks_set_due_for">Đặt ngày đến hạn cho %1$s</string>
+    <string name="tasks_delete_title">Xóa %1$s?</string>
+    <string name="tasks_delete_confirm">Xóa %1$s</string>
+    <string name="tasks_undo_hint">Có thể hoàn tác thao tác này trong thời gian ngắn sau khi xóa.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="other">… và %1$d công việc khác</item>
+    </plurals>
+    <string name="tasks_one_more">… và 1 công việc khác</string>
+    <string name="tasks_already_complete">Tất cả công việc đã chọn đều đã hoàn thành</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Đã hoàn thành %1$d công việc</item>
+    </plurals>
+    <string name="tasks_bulk_due">Đã đặt ngày đến hạn cho %1$s</string>
+    <string name="tasks_bulk_clear">Đã gỡ ngày đến hạn khỏi %1$s</string>
+    <string name="tasks_bulk_move">Đã chuyển %1$s đến %2$s</string>
+    <string name="tasks_bulk_archive">Đã lưu trữ %1$s</string>
+    <string name="tasks_bulk_unarchive">Đã khôi phục %1$s từ mục lưu trữ</string>
+    <string name="tasks_bulk_delete">Đã xóa %1$s</string>
+    <string name="tasks_bulk_priority">Đã đặt mức ưu tiên %1$s cho %2$s</string>
+    <string name="tasks_bulk_unpriority">Đã gỡ mức ưu tiên cho %1$s</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">Đã lên lịch lại %1$d công việc sang %2$s</string>
+    <string name="tasks_no_reminder">Không có lời nhắc</string>
+    <string name="tasks_reminder_set">Đã đặt lời nhắc</string>
+    <string name="tasks_reminder_deleted">Đã xóa lời nhắc</string>
+    <string name="tasks_reminder_updated">Đã cập nhật lời nhắc</string>
+    <string name="tasks_reminder_snoozed">Đã hoãn lời nhắc</string>
+    <string name="tasks_reminder_dismissed">Đã bỏ qua lời nhắc</string>
+    <string name="tasks_delete_reminder">Xóa lời nhắc</string>
+    <string name="tasks_past_due">Quá hạn thanh toán</string>
+    <string name="tasks_snoozed">Đã tạm ẩn</string>
+    <string name="tasks_snooze">Tạm ẩn</string>
+    <string name="tasks_reminder_actions">Thao tác lời nhắc</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="other">Đã đặt %1$d</item>
+    </plurals>
+    <string name="tasks_custom">Tùy chỉnh…</string>
 </resources>

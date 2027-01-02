@@ -27,7 +27,7 @@ import com.memrynote.app.features.tasks.store.setSortField
 
 @Suppress("LongMethod")
 @Composable
-fun TaskListMoreMenu(store: TasksStore, modifier: Modifier = Modifier) {
+fun TaskListMoreMenu(store: TasksStore, onSelect: () -> Unit, modifier: Modifier = Modifier) {
     val view by store.view.collectAsStateWithLifecycle()
     var expanded by remember { mutableStateOf(false) }
 
@@ -39,6 +39,7 @@ fun TaskListMoreMenu(store: TasksStore, modifier: Modifier = Modifier) {
     val descLabel = stringResource(R.string.tasks_sort_descending)
     val currentDirectionLabel = if (view.sort.direction == "desc") descLabel else ascLabel
     val groupLabels = TaskFilterOptions.groupFields.associateWith { TaskListRules.sortFieldLabel(it).resolve() }
+    val select = stringResource(R.string.tasks_date_natural_select)
     val groupIcon = MemryIcons.list
     val sortIcon = MemryIcons.sort
 
@@ -61,6 +62,8 @@ fun TaskListMoreMenu(store: TasksStore, modifier: Modifier = Modifier) {
             onDismiss = { expanded = false }
         ) {
             page("root") {
+                item(label = select, testTag = "tasks.select", onClick = onSelect)
+                divider()
                 item(
                     label = groupByLabel,
                     value = currentGroupLabel,

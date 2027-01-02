@@ -74,6 +74,7 @@ fun TaskComposerSheet(
     var noteMatches by remember(request.id) { mutableStateOf<List<RelatedItemRecord>>(emptyList()) }
     var submitting by remember(request.id) { mutableStateOf(false) }
 
+    var reminderPage by rememberSaveable(request.id) { mutableStateOf(false) }
     var showWhenSheet by rememberSaveable(request.id) { mutableStateOf(false) }
     var showStartSheet by rememberSaveable(request.id) { mutableStateOf(false) }
     var showParentPicker by rememberSaveable(request.id) { mutableStateOf(false) }
@@ -276,6 +277,7 @@ fun TaskComposerSheet(
                 TaskComposerChips(
                     store = store,
                     values = values,
+                    onReminder = { draft = draft.copy(reminder = it) },
                     onSetDueDate = { picked ->
                         draft =
                             draft.copy(
@@ -287,7 +289,10 @@ fun TaskComposerSheet(
                                     }
                             )
                     },
-                    onOpenWhenSheet = { showWhenSheet = true },
+                    onOpenWhenSheet = { remind ->
+                        reminderPage = remind
+                        showWhenSheet = true
+                    },
                     onSetPriority = { level -> draft = draft.copy(priority = level) },
                     onSelectProject = { projectId -> draft = draft.copy(projectId = projectId, statusId = null) },
                     onSelectStatus = { statusId -> draft = draft.copy(statusId = statusId) },
@@ -337,6 +342,7 @@ fun TaskComposerSheet(
         draft = draft,
         onDraftChange = { draft = it },
         showWhenSheet = showWhenSheet,
+        reminderPage = reminderPage,
         onDismissWhenSheet = { showWhenSheet = false },
         showStartSheet = showStartSheet,
         onDismissStartSheet = { showStartSheet = false },

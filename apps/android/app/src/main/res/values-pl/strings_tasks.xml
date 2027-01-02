@@ -387,4 +387,65 @@
         <item quantity="many">„%1$s” ma nieukończone podzadania (%2$d):</item>
         <item quantity="other">„%1$s” ma nieukończone podzadania (%2$d):</item>
     </plurals>
+    <string name="tasks_select_all">Zaznacz wszystko</string>
+    <string name="tasks_deselect_all">Odznacz wszystko</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">Wybrano: %1$d</string>
+    <string name="tasks_done_selecting">Zakończ zaznaczanie</string>
+    <string name="tasks_tap_select">Stuknij zadania, aby je zaznaczyć</string>
+    <string name="tasks_drag_one">Przeciągnij zaznaczony wiersz, aby go przenieść</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="few">Przeciągnij zaznaczony wiersz, aby przenieść wszystkie %1$d</item>
+        <item quantity="many">Przeciągnij zaznaczony wiersz, aby przenieść wszystkie %1$d</item>
+        <item quantity="one">Przeciągnij zaznaczony wiersz, aby przenieść %1$d</item>
+        <item quantity="other">Przeciągnij zaznaczony wiersz, aby przenieść wszystkie %1$d</item>
+    </plurals>
+    <string name="tasks_move">Przenieś</string>
+    <string name="tasks_pick_date">Wybierz datę…</string>
+    <string name="tasks_remove_due">Usuń termin</string>
+    <string name="tasks_remove_priority">Usuń priorytet</string>
+    <string name="tasks_set_due_for">Ustaw termin dla: %1$s</string>
+    <string name="tasks_delete_title">Usunąć kategorię „%1$s”?</string>
+    <string name="tasks_delete_confirm">Usuń %1$s</string>
+    <string name="tasks_undo_hint">Tę operację można cofnąć przez krótki czas po usunięciu.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="few">… i jeszcze %1$d zadania</item>
+        <item quantity="many">… i jeszcze %1$d zadań</item>
+        <item quantity="one">… i jeszcze %1$d zadanie</item>
+        <item quantity="other">… i jeszcze %1$d zadań</item>
+    </plurals>
+    <string name="tasks_one_more">… i jeszcze 1 zadanie</string>
+    <string name="tasks_already_complete">Wszystkie wybrane zadania są już ukończone</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="few">Ukończono %1$d zadania</item>
+        <item quantity="many">Ukończono %1$d zadań</item>
+        <item quantity="one">Ukończono %1$d zadanie</item>
+        <item quantity="other">Ukończono %1$d zadań</item>
+    </plurals>
+    <string name="tasks_bulk_due">Ustawiono termin dla: %1$s</string>
+    <string name="tasks_bulk_clear">Usunięto termin z: %1$s</string>
+    <string name="tasks_bulk_move">%1$s przeniesiono do %2$s</string>
+    <string name="tasks_bulk_archive">Zarchiwizowano: %1$s</string>
+    <string name="tasks_bulk_unarchive">Przywrócono %1$s z archiwum</string>
+    <string name="tasks_bulk_delete">Usunięto: %1$s</string>
+    <string name="tasks_bulk_priority">Ustawiono priorytet %1$s dla: %2$s</string>
+    <string name="tasks_bulk_unpriority">Usunięto priorytet dla: %1$s</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">Przełożono zadania (%1$d) na %2$s</string>
+    <string name="tasks_no_reminder">Brak przypomnienia</string>
+    <string name="tasks_reminder_set">Ustawiono przypomnienie</string>
+    <string name="tasks_reminder_deleted">Usunięto przypomnienie</string>
+    <string name="tasks_reminder_updated">Zaktualizowano przypomnienie</string>
+    <string name="tasks_reminder_snoozed">Odłożono przypomnienie</string>
+    <string name="tasks_reminder_dismissed">Odrzucono przypomnienie</string>
+    <string name="tasks_delete_reminder">Usuń przypomnienie</string>
+    <string name="tasks_past_due">Po terminie</string>
+    <string name="tasks_snoozed">Odłożone</string>
+    <string name="tasks_snooze">Odłóż</string>
+    <string name="tasks_reminder_actions">Czynności przypomnienia</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Ustawione: %1$d</item>
+        <item quantity="few">Ustawione: %1$d</item>
+        <item quantity="many">Ustawione: %1$d</item>
+        <item quantity="other">Ustawione: %1$d</item>
+    </plurals>
+    <string name="tasks_custom">Własne…</string>
 </resources>

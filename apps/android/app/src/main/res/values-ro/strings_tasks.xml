@@ -367,4 +367,61 @@
         <item quantity="few">„%1$s” are %2$d subsarcini nefinalizate:</item>
         <item quantity="other">„%1$s” are %2$d subsarcini nefinalizate:</item>
     </plurals>
+    <string name="tasks_select_all">Selectează tot</string>
+    <string name="tasks_deselect_all">Deselectează tot</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">%1$d selectate</string>
+    <string name="tasks_done_selecting">Selecție gata</string>
+    <string name="tasks_tap_select">Atingeți sarcinile pentru a le selecta</string>
+    <string name="tasks_drag_one">Trageți rândul selectat pentru a-l muta</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="few">Trageți un rând selectat pentru a muta toate cele %1$d</item>
+        <item quantity="one">Trageți un rând selectat pentru a muta %1$d rând</item>
+        <item quantity="other">Trageți un rând selectat pentru a muta toate cele %1$d</item>
+    </plurals>
+    <string name="tasks_move">Mută</string>
+    <string name="tasks_pick_date">Alege o dată…</string>
+    <string name="tasks_remove_due">Elimină termenul</string>
+    <string name="tasks_remove_priority">Elimină prioritatea</string>
+    <string name="tasks_set_due_for">Setează termenul pentru %1$s</string>
+    <string name="tasks_delete_title">Ștergeți %1$s?</string>
+    <string name="tasks_delete_confirm">Șterge %1$s</string>
+    <string name="tasks_undo_hint">Această acțiune poate fi anulată pentru o perioadă scurtă de timp după ștergere.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="few">… și încă %1$d sarcini</item>
+        <item quantity="one">… și încă %1$d sarcină</item>
+        <item quantity="other">… și încă %1$d de sarcini</item>
+    </plurals>
+    <string name="tasks_one_more">… și încă 1 sarcină</string>
+    <string name="tasks_already_complete">Toate sarcinile selectate sunt deja finalizate</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="few">%1$d sarcini finalizate</item>
+        <item quantity="one">%1$d sarcină finalizată</item>
+        <item quantity="other">%1$d de sarcini finalizate</item>
+    </plurals>
+    <string name="tasks_bulk_due">Termen setat pentru %1$s</string>
+    <string name="tasks_bulk_clear">Termen eliminat pentru %1$s</string>
+    <string name="tasks_bulk_move">%1$s mutat în %2$s</string>
+    <string name="tasks_bulk_archive">%1$s arhivat</string>
+    <string name="tasks_bulk_unarchive">%1$s restaurat din arhivă</string>
+    <string name="tasks_bulk_delete">%1$s șters</string>
+    <string name="tasks_bulk_priority">Prioritate setată la %1$s pentru %2$s</string>
+    <string name="tasks_bulk_unpriority">Prioritate eliminată pentru %1$s</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">%1$d sarcini reprogramate pentru %2$s</string>
+    <string name="tasks_no_reminder">Fără memento</string>
+    <string name="tasks_reminder_set">Memento setat</string>
+    <string name="tasks_reminder_deleted">Memento șters</string>
+    <string name="tasks_reminder_updated">Memento actualizat</string>
+    <string name="tasks_reminder_snoozed">Memento amânat</string>
+    <string name="tasks_reminder_dismissed">Memento închis</string>
+    <string name="tasks_delete_reminder">Șterge mementoul</string>
+    <string name="tasks_past_due">Plată restantă</string>
+    <string name="tasks_snoozed">Amânat</string>
+    <string name="tasks_snooze">Amână</string>
+    <string name="tasks_reminder_actions">Acțiuni memento</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="few">%1$d setate</item>
+        <item quantity="one">%1$d setat</item>
+        <item quantity="other">%1$d de setate</item>
+    </plurals>
+    <string name="tasks_custom">Personalizat…</string>
 </resources>

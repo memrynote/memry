@@ -387,4 +387,65 @@
         <item quantity="many">„%1$s“ má nedokončené dílčí úkoly (%2$d):</item>
         <item quantity="other">„%1$s“ má nedokončené dílčí úkoly (%2$d):</item>
     </plurals>
+    <string name="tasks_select_all">Vybrat vše</string>
+    <string name="tasks_deselect_all">Zrušit výběr</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">Vybráno: %1$d</string>
+    <string name="tasks_done_selecting">Hotovo s výběrem</string>
+    <string name="tasks_tap_select">Klepnutím vyberete úkoly</string>
+    <string name="tasks_drag_one">Přetažením vybraného řádku ho přesunete</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="few">Přetažením vybraného řádku přesunete všechny %1$d</item>
+        <item quantity="many">Přetažením vybraného řádku přesunete všech %1$d</item>
+        <item quantity="one">Přetažením vybraného řádku přesunete %1$d</item>
+        <item quantity="other">Přetažením vybraného řádku přesunete všech %1$d</item>
+    </plurals>
+    <string name="tasks_move">Přesunout</string>
+    <string name="tasks_pick_date">Vybrat datum…</string>
+    <string name="tasks_remove_due">Odebrat termín</string>
+    <string name="tasks_remove_priority">Odebrat prioritu</string>
+    <string name="tasks_set_due_for">Nastavit termín: %1$s</string>
+    <string name="tasks_delete_title">Smazat kategorii %1$s?</string>
+    <string name="tasks_delete_confirm">Smazat %1$s</string>
+    <string name="tasks_undo_hint">Tuto akci lze po smazání na krátkou dobu vrátit zpět.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="few">… a %1$d další úkoly</item>
+        <item quantity="many">… a %1$d dalších úkolů</item>
+        <item quantity="one">… a %1$d další úkol</item>
+        <item quantity="other">… a %1$d dalších úkolů</item>
+    </plurals>
+    <string name="tasks_one_more">… a 1 další úkol</string>
+    <string name="tasks_already_complete">Všechny vybrané úkoly jsou již dokončeny</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="few">%1$d úkoly dokončeny</item>
+        <item quantity="many">%1$d úkolů dokončeno</item>
+        <item quantity="one">%1$d úkol dokončen</item>
+        <item quantity="other">%1$d úkolů dokončeno</item>
+    </plurals>
+    <string name="tasks_bulk_due">Termín nastaven: %1$s</string>
+    <string name="tasks_bulk_clear">Termín odebrán: %1$s</string>
+    <string name="tasks_bulk_move">%1$s přesunuto do %2$s</string>
+    <string name="tasks_bulk_archive">%1$s archivováno</string>
+    <string name="tasks_bulk_unarchive">%1$s obnoveno z archivu</string>
+    <string name="tasks_bulk_delete">%1$s smazáno</string>
+    <string name="tasks_bulk_priority">Priorita nastavena na %1$s: %2$s</string>
+    <string name="tasks_bulk_unpriority">Priorita odebrána: %1$s</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">Úkoly přeplánované na %2$s: %1$d</string>
+    <string name="tasks_no_reminder">Bez připomenutí</string>
+    <string name="tasks_reminder_set">Připomenutí nastaveno</string>
+    <string name="tasks_reminder_deleted">Připomenutí bylo smazáno</string>
+    <string name="tasks_reminder_updated">Připomenutí aktualizováno</string>
+    <string name="tasks_reminder_snoozed">Připomenutí odloženo</string>
+    <string name="tasks_reminder_dismissed">Připomenutí zavřeno</string>
+    <string name="tasks_delete_reminder">Smazat připomenutí</string>
+    <string name="tasks_past_due">Po splatnosti</string>
+    <string name="tasks_snoozed">Odloženo</string>
+    <string name="tasks_snooze">Odložit</string>
+    <string name="tasks_reminder_actions">Akce připomínky</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="few">%1$d nastavena</item>
+        <item quantity="many">%1$d nastaveno</item>
+        <item quantity="one">%1$d nastaveno</item>
+        <item quantity="other">%1$d nastaveno</item>
+    </plurals>
+    <string name="tasks_custom">Vlastní…</string>
 </resources>

@@ -367,4 +367,61 @@
         <item quantity="two">ל-„%1$s” יש %2$d תת-משימות שלא הושלמו:</item>
         <item quantity="other">ל-„%1$s” יש %2$d תת-משימות שלא הושלמו:</item>
     </plurals>
+    <string name="tasks_select_all">בחירת הכול</string>
+    <string name="tasks_deselect_all">ביטול בחירת הכול</string>
+    <string name="tasks_selected" tools:ignore="PluralsCandidate">%1$d נבחרו</string>
+    <string name="tasks_done_selecting">סיום הבחירה</string>
+    <string name="tasks_tap_select">הקשה על משימות בוחרת אותן</string>
+    <string name="tasks_drag_one">גרירת השורה הנבחרת מזיזה אותה</string>
+    <plurals name="tasks_drag_many" tools:ignore="ImpliedQuantity">
+        <item quantity="one">גרירת שורה נבחרת מזיזה את כל %1$d</item>
+        <item quantity="two">גרירת שורה נבחרת מזיזה את כל %1$d</item>
+        <item quantity="other">גרירת שורה נבחרת מזיזה את כל %1$d</item>
+    </plurals>
+    <string name="tasks_move">העברה</string>
+    <string name="tasks_pick_date">בחירת תאריך…</string>
+    <string name="tasks_remove_due">הסרת תאריך היעד</string>
+    <string name="tasks_remove_priority">הסרת העדיפות</string>
+    <string name="tasks_set_due_for">קביעת תאריך יעד ל-%1$s</string>
+    <string name="tasks_delete_title">למחוק את %1$s?</string>
+    <string name="tasks_delete_confirm">מחיקת %1$s</string>
+    <string name="tasks_undo_hint">ניתן לבטל פעולה זו לזמן קצר לאחר המחיקה.</string>
+    <plurals name="tasks_more_tasks" tools:ignore="ImpliedQuantity">
+        <item quantity="one">… ועוד משימה %1$d</item>
+        <item quantity="other">… ועוד %1$d משימות</item>
+        <item quantity="two">… ועוד %1$d משימות</item>
+    </plurals>
+    <string name="tasks_one_more">… ועוד משימה אחת</string>
+    <string name="tasks_already_complete">כל המשימות שנבחרו כבר הושלמו</string>
+    <plurals name="tasks_bulk_complete" tools:ignore="ImpliedQuantity">
+        <item quantity="one">משימה %1$d הושלמה</item>
+        <item quantity="other">%1$d משימות הושלמו</item>
+        <item quantity="two">%1$d משימות הושלמו</item>
+    </plurals>
+    <string name="tasks_bulk_due">נקבע תאריך יעד ל-%1$s</string>
+    <string name="tasks_bulk_clear">תאריך היעד הוסר מ-%1$s</string>
+    <string name="tasks_bulk_move">%1$s הועבר אל %2$s</string>
+    <string name="tasks_bulk_archive">%1$s הועבר לארכיון</string>
+    <string name="tasks_bulk_unarchive">%1$s שוחזר מהארכיון</string>
+    <string name="tasks_bulk_delete">%1$s נמחק</string>
+    <string name="tasks_bulk_priority">העדיפות נקבעה ל-%1$s עבור %2$s</string>
+    <string name="tasks_bulk_unpriority">העדיפות הוסרה מ-%1$s</string>
+    <string name="tasks_bulk_reschedule" tools:ignore="PluralsCandidate">%1$d משימות נדחו ל-%2$s</string>
+    <string name="tasks_no_reminder">ללא תזכורת</string>
+    <string name="tasks_reminder_set">התזכורת הוגדרה</string>
+    <string name="tasks_reminder_deleted">התזכורת נמחקה</string>
+    <string name="tasks_reminder_updated">התזכורת עודכנה</string>
+    <string name="tasks_reminder_snoozed">התזכורת הושהתה</string>
+    <string name="tasks_reminder_dismissed">התזכורת נסגרה</string>
+    <string name="tasks_delete_reminder">מחיקת תזכורת</string>
+    <string name="tasks_past_due">בפיגור</string>
+    <string name="tasks_snoozed">מושהה</string>
+    <string name="tasks_snooze">השהיה</string>
+    <string name="tasks_reminder_actions">פעולות תזכורת</string>
+    <plurals name="tasks_reminders_count" tools:ignore="ImpliedQuantity">
+        <item quantity="one">%1$d מוגדרת</item>
+        <item quantity="other">%1$d מוגדרות</item>
+        <item quantity="two">%1$d מוגדרות</item>
+    </plurals>
+    <string name="tasks_custom">מותאם אישית…</string>
 </resources>
