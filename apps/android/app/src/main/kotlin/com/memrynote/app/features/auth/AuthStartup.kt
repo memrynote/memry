@@ -10,6 +10,7 @@ import com.memrynote.app.core.UserFacingError
 import com.memrynote.app.core.telemetry.Telemetry
 import com.memrynote.app.core.telemetry.TelemetryAuthState
 import com.memrynote.app.core.telemetry.TelemetrySending
+import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
 import com.memrynote.app.features.unlock.UnlockFlow
 import com.memrynote.app.seams.GoogleSignInFlow
 import com.memrynote.core.AuthSession
@@ -46,7 +47,7 @@ class AuthStartup internal constructor(
     private val scope: CoroutineScope,
     private val google: () -> GoogleSignInFlow?,
     private val awaitPrefsLoaded: suspend () -> Unit = {},
-    private val clearKeyConfirmation: () -> Unit = {},
+    private val keyConfirmation: AccountKeyConfirmationStore? = null,
     private val createUnlockFlow: ((AuthGraph, (AuthState) -> Unit) -> UnlockFlow)? = null,
     private val log: Log = Log.app
 ) {
@@ -67,7 +68,7 @@ class AuthStartup internal constructor(
         scope = app.scope,
         google = google,
         awaitPrefsLoaded = { app.prefs.loaded.await() },
-        clearKeyConfirmation = { app.keyConfirmation.clear() },
+        keyConfirmation = app.keyConfirmation,
         createUnlockFlow = { graph, onSessionEnded ->
             UnlockFlow.create(
                 session = graph.session,
@@ -135,7 +136,7 @@ class AuthStartup internal constructor(
                 initial = state,
                 google = googleFlow,
                 telemetry = telemetry,
-                clearKeyConfirmation = clearKeyConfirmation,
+                keyConfirmation = keyConfirmation,
                 scope = scope
             )
         _phase.value = AuthPhase.Ready(signIn)
@@ -167,7 +168,7 @@ class AuthStartup internal constructor(
         }
         closeUnlockFlow()
         if (state is AuthState.SignedOut || state is AuthState.Revoked) {
-            clearKeyConfirmation()
+            keyConfirmation?.clear()
         }
     }
 

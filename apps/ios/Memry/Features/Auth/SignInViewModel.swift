@@ -216,7 +216,7 @@ final class SignInViewModel {
         await perform(.registerDevice) {
             _ = try await $0.registerDevice()
             // Offline billing must not authorize a new registration with an old confirmation.
-            keyConfirmation.clear()
+            keyConfirmation.clearForRegistration()
         }
     }
 

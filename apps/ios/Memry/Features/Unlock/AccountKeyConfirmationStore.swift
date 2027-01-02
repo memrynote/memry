@@ -86,11 +86,20 @@ struct AccountKeyConfirmationStore: @unchecked Sendable {
         defaults.set(true, forKey: Key.confirmed)
     }
 
+    func clearForRegistration() {
+        requiresLiveCheck = awaitingVerification
+        clearIdentity()
+    }
+
     func clear() {
+        clearIdentity()
+        defaults.removeObject(forKey: Key.requiresLiveCheck)
+    }
+
+    private func clearIdentity() {
         defaults.removeObject(forKey: Key.confirmed)
         defaults.removeObject(forKey: Key.verifier)
         defaults.removeObject(forKey: Key.email)
-        defaults.removeObject(forKey: Key.requiresLiveCheck)
     }
 
     private enum Key {

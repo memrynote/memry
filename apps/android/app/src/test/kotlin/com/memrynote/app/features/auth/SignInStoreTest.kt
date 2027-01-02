@@ -14,6 +14,9 @@ import com.memrynote.app.core.telemetry.TelemetryEvent
 import com.memrynote.app.core.telemetry.TelemetryJson
 import com.memrynote.app.core.telemetry.TelemetryQueueStorage
 import com.memrynote.app.core.telemetry.TelemetrySending
+import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
+import com.memrynote.app.features.unlock.EncryptionGateState
+import com.memrynote.app.features.unlock.FakeKeyConfirmationStorage
 import com.memrynote.app.seams.GoogleSignInFailure
 import com.memrynote.app.seams.GoogleSignInFailureKind
 import com.memrynote.app.seams.GoogleSignInFlow
@@ -245,7 +248,7 @@ class SignInStoreTest {
         session: FakeSession,
         google: GoogleSignInFlow? = null,
         telemetry: Telemetry? = null,
-        clearKeyConfirmation: () -> Unit = {},
+        keyConfirmation: AccountKeyConfirmationStore? = null,
         logs: MutableList<Pair<LogLevel, String>> = mutableListOf()
     ): SignInStore {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -258,7 +261,7 @@ class SignInStoreTest {
             initial = session.currentState,
             google = google,
             telemetry = actualTelemetry,
-            clearKeyConfirmation = clearKeyConfirmation,
+            keyConfirmation = keyConfirmation,
             scope = this,
             log = Log.capturing { level, line -> logs.add(level to line) }
         )
@@ -335,18 +338,20 @@ class SignInStoreTest {
     fun renewSetupAutoRegistersAndFailedRegisterStaysOnSetupPending() = runTest {
         val session = FakeSession(AuthState.SetupExpired)
         session.onRegisterDevice = { throw ApiException.Transport(TransportException.Offline()) }
-        var confirmed = true
-        val store = makeStore(session, clearKeyConfirmation = { confirmed = false })
+        val confirmation = AccountKeyConfirmationStore(FakeKeyConfirmationStorage())
+        confirmation.markConfirmed(keyVerifier = "legacy")
+        val store = makeStore(session, keyConfirmation = confirmation)
 
         store.execute(SignInAction.RENEW_SETUP)
-        assertTrue(confirmed)
+        assertTrue(confirmation.isConfirmed)
         assertEquals(AuthState.SetupPending, store.state.value)
         assertEquals(ErrorCode("transport.offline"), store.error.value?.code)
 
         session.onRegisterDevice = { AuthState.Registered.also { session.currentState = it } }
         store.execute(SignInAction.REGISTER_DEVICE)
         assertEquals(AuthState.Registered, store.state.value)
-        assertFalse(confirmed)
+        assertFalse(confirmation.isConfirmed)
+        assertEquals(EncryptionGateState.VerificationRequired, confirmation.verificationFallback(ByteArray(32), null))
         assertNull(store.error.value)
     }
 

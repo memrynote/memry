@@ -340,6 +340,7 @@ struct SignInViewModelTests {
         await model.run(.registerDevice)
         #expect(model.state == .registered)
         #expect(!confirmation.isConfirmed)
+        #expect(confirmation.verificationFallback(for: Data(repeating: 1, count: 32), email: nil) == .verificationRequired)
     }
 
     /// #2940: the core keeps `AwaitingOtp` on a 429, so the code screen, the

@@ -118,9 +118,17 @@ class AccountKeyConfirmationStore(
         requiresLiveCheck = false
     }
 
+    fun clearForRegistration() {
+        clear(awaitingVerification)
+    }
+
     fun clear() {
+        clear(false)
+    }
+
+    private fun clear(keepVerification: Boolean) {
+        requiresLiveCheck = keepVerification
         storage.isConfirmed = false
-        requiresLiveCheck = false
         storage.confirmedVerifier = null
         storage.confirmedAccountEmail = null
     }
