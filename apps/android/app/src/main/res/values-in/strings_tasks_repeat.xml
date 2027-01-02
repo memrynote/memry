@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Hentikan pengulangan</string>
+    <string name="tasks_repeat_keep">Pertahankan tugas ini, hentikan pengulangan berikutnya</string>
+    <string name="tasks_repeat_delete">Hapus tugas ini dan semua pengulangan berikutnya</string>
+    <string name="tasks_repeat_edit">Edit tugas berulang</string>
+    <string name="tasks_repeat_message">Anda sedang mengedit tugas berulang. Terapkan perubahan pada:</string>
+    <string name="tasks_repeat_one">Hanya kali ini</string>
+    <string name="tasks_repeat_future">Kali ini dan semua berikutnya</string>
+    <string name="tasks_repeat_never">Tidak pernah</string>
+    <string name="tasks_repeat_custom">Khusus…</string>
+    <string name="tasks_repeat_from">Ulangi dari</string>
+    <string name="tasks_repeat_completion">Tanggal selesai</string>
+    <string name="tasks_repeat_freq">Frekuensi</string>
+    <string name="tasks_repeat_ends">Berakhir</string>
+    <string name="tasks_repeat_on">Pada tanggal</string>
+    <string name="tasks_repeat_after">Setelah</string>
+    <string name="tasks_repeat_preview">Pratinjau</string>
+    <string name="tasks_repeat_weekdays">Setiap hari kerja (Sen-Jum)</string>
+    <string name="tasks_repeat_day">Setiap hari</string>
+    <string name="tasks_repeat_last">terakhir</string>
+    <string name="tasks_repeat_first">pertama</string>
+    <string name="tasks_repeat_second">kedua</string>
+    <string name="tasks_repeat_third">ketiga</string>
+    <string name="tasks_repeat_fourth">keempat</string>
+    <string name="tasks_repeat_month">Setiap bulan pada tanggal %1$s</string>
+    <string name="tasks_repeat_year">Setiap tahun pada %1$s</string>
+    <string name="tasks_repeat_on_days">Pada hari berikut</string>
+    <string name="tasks_repeat_repeat_on">Ulangi pada</string>
+    <string name="tasks_repeat_week">Setiap minggu</string>
+    <string name="tasks_repeat_weekday">Setiap hari kerja</string>
+    <string name="tasks_repeat_weekend">Setiap akhir pekan</string>
+    <string name="tasks_repeat_week_on">Setiap minggu pada %1$s</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="other">Setiap %1$d minggu pada %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="other">Setiap %1$d minggu pada hari kerja</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="other">Setiap %1$d minggu pada akhir pekan</item>
+    </plurals>
+    <string name="tasks_repeat_month_plain">Setiap bulan</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="other">Setiap %1$d bulan pada tanggal %2$s</item>
+    </plurals>
+    <string name="tasks_repeat_month_pattern">Setiap bulan pada %1$s %2$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="other">Setiap %1$d bulan pada %2$s %3$s</item>
+    </plurals>
+    <string name="tasks_repeat_year_plain">Setiap tahun</string>
+    <string name="tasks_repeat_from_value">Dari: %1$s</string>
+    <string name="tasks_repeat_ends_never">Berakhir: Tidak pernah</string>
+    <string name="tasks_repeat_ends_date">Berakhir: %1$s</string>
+    <string name="tasks_repeat_ends_count">Berakhir: Setelah %1$d kali</string>
+    <string name="tasks_repeat_done_count">Selesai: %1$d×</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="other">%1$d dari %2$d selesai</item>
+    </plurals>
+</resources>

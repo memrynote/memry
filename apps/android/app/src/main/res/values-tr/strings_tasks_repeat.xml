@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Tekrarlamayı durdur</string>
+    <string name="tasks_repeat_keep">Bu görevi koru, sonraki tekrarları durdur</string>
+    <string name="tasks_repeat_delete">Bu ve sonraki tüm tekrarları sil</string>
+    <string name="tasks_repeat_edit">Tekrarlanan görevi düzenle</string>
+    <string name="tasks_repeat_message">Tekrarlanan bir görevi düzenliyorsunuz. Değişiklikler şunlara uygulansın:</string>
+    <string name="tasks_repeat_one">Yalnızca bu görev</string>
+    <string name="tasks_repeat_future">Bu ve sonraki tüm görevler</string>
+    <string name="tasks_repeat_never">Hiçbir zaman</string>
+    <string name="tasks_repeat_custom">Özel…</string>
+    <string name="tasks_repeat_from">Tekrar ölçütü</string>
+    <string name="tasks_repeat_completion">Tamamlanma tarihi</string>
+    <string name="tasks_repeat_freq">Sıklık</string>
+    <string name="tasks_repeat_ends">Bitiş</string>
+    <string name="tasks_repeat_on">Tarihte</string>
+    <string name="tasks_repeat_after">Toplam</string>
+    <string name="tasks_repeat_preview">Önizleme</string>
+    <string name="tasks_repeat_weekdays">Her hafta içi (Pzt-Cum)</string>
+    <string name="tasks_repeat_day">Her gün</string>
+    <string name="tasks_repeat_last">son</string>
+    <string name="tasks_repeat_first">ilk</string>
+    <string name="tasks_repeat_second">ikinci</string>
+    <string name="tasks_repeat_third">üçüncü</string>
+    <string name="tasks_repeat_fourth">dördüncü</string>
+    <string name="tasks_repeat_month">Her ay, ayın %1$s günü</string>
+    <string name="tasks_repeat_year">Her yıl %1$s tarihinde</string>
+    <string name="tasks_repeat_on_days">Şu günlerde</string>
+    <string name="tasks_repeat_repeat_on">Tekrar günü</string>
+    <string name="tasks_repeat_week">Her hafta</string>
+    <string name="tasks_repeat_weekday">Her hafta içi</string>
+    <string name="tasks_repeat_weekend">Her hafta sonu</string>
+    <string name="tasks_repeat_week_on">Her hafta %1$s</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">Her %1$d haftada bir, %2$s</item>
+        <item quantity="other">Her %1$d haftada bir, %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">%1$d haftada bir, hafta içi günlerde</item>
+        <item quantity="other">%1$d haftada bir, hafta içi günlerde</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">%1$d haftada bir, hafta sonlarında</item>
+        <item quantity="other">%1$d haftada bir, hafta sonlarında</item>
+    </plurals>
+    <string name="tasks_repeat_month_plain">Her ay</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">%1$d ayda bir, ayın %2$s günü</item>
+        <item quantity="other">%1$d ayda bir, ayın %2$s günü</item>
+    </plurals>
+    <string name="tasks_repeat_month_pattern">Her ay, ayın %1$s %2$s günü</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">%1$d ayda bir, ayın %2$s %3$s günü</item>
+        <item quantity="other">%1$d ayda bir, ayın %2$s %3$s günü</item>
+    </plurals>
+    <string name="tasks_repeat_year_plain">Her yıl</string>
+    <string name="tasks_repeat_from_value">Kimden: %1$s</string>
+    <string name="tasks_repeat_ends_never">Bitiş: Hiçbir zaman</string>
+    <string name="tasks_repeat_ends_date">Bitiş: %1$s</string>
+    <string name="tasks_repeat_ends_count">Bitiş: %1$d tekrardan sonra</string>
+    <string name="tasks_repeat_done_count">Tamamlanan: %1$d×</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">%1$d / %2$d tamamlandı</item>
+        <item quantity="other">%1$d / %2$d tamamlandı</item>
+    </plurals>
+</resources>

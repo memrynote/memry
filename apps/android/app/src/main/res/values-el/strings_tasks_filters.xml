@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Φίλτρο</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="one">%1$d ενεργό φίλτρο</item>
+        <item quantity="other">%1$d ενεργά φίλτρα</item>
+    </plurals>
+    <string name="tasks_filter_save">Αποθήκευση ως προβολή</string>
+    <string name="tasks_filter_saved">Αποθηκευμένα φίλτρα</string>
+    <string name="tasks_filter_rename">Μετονομασία φίλτρου</string>
+    <string name="tasks_filter_name">Όνομα φίλτρου</string>
+    <string name="tasks_filter_rule">Το όνομα φίλτρου έχει 1 έως 100 χαρακτήρες.</string>
+    <string name="tasks_filter_confirm">Αποθήκευση</string>
+    <string name="tasks_filter_star">Αστέρι σε %1$s</string>
+    <string name="tasks_filter_unstar">Αφαίρεση αστεριού από το «%1$s»</string>
+    <string name="tasks_filter_cleared">Τα φίλτρα εκκαθαρίστηκαν</string>
+    <string name="tasks_filter_deleted">Το φίλτρο διαγράφηκε</string>
+    <string name="tasks_filter_created">Το φίλτρο αποθηκεύτηκε</string>
+    <string name="tasks_filter_applied">Εφαρμόστηκε το «%1$s»</string>
+    <string name="tasks_filter_high">Υψηλή προτεραιότητα</string>
+    <string name="tasks_filter_week">Λήγουν αυτήν την εβδομάδα</string>
+    <string name="tasks_filter_repeating">Επαναλαμβανόμενες</string>
+    <string name="tasks_filter_any">Οποιαδήποτε</string>
+    <string name="tasks_filter_month">Αυτόν τον μήνα</string>
+    <string name="tasks_filter_custom">Προσαρμοσμένο διάστημα</string>
+    <string name="tasks_filter_once">Μίας φοράς</string>
+    <string name="tasks_filter_time">Ώρα</string>
+    <string name="tasks_filter_timed">Έχει οριστεί ώρα</string>
+    <string name="tasks_filter_untimed">Δεν έχει οριστεί ώρα</string>
+    <string name="tasks_filter_show">Εμφάνιση</string>
+    <string name="tasks_filter_active">Ενεργό</string>
+    <string name="tasks_filter_completed">Ολοκληρώθηκε</string>
+    <string name="tasks_filter_location">Τοποθεσία</string>
+    <string name="tasks_filter_locations">Αναζήτηση φακέλων και σημειώσεων</string>
+    <string name="tasks_filter_empty_location">Δεν υπάρχουν ακόμα φάκελοι ή σημειώσεις με εργασίες</string>
+    <string name="tasks_filter_advanced">Σύνθετο φίλτρο</string>
+    <string name="tasks_filter_match">Αντιστοίχιση</string>
+    <string name="tasks_filter_add_rule">Προσθήκη κανόνα</string>
+    <string name="tasks_filter_add_group">Προσθήκη ομάδας</string>
+    <string name="tasks_filter_clear_rules">Εκκαθάριση κανόνων</string>
+    <string name="tasks_filter_remove">Αφαίρεση κανόνα</string>
+    <string name="tasks_filter_unknown">Κανόνας από νεότερη έκδοση</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="one">%1$d εργασία ταιριάζει</item>
+        <item quantity="other">%1$d εργασίες ταιριάζουν</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="one">Παραλείφθηκε %1$d κανόνας</item>
+        <item quantity="other">Παραλείφθηκαν %1$d κανόνες</item>
+    </plurals>
+    <string name="tasks_filter_all">όλους</string>
+    <string name="tasks_filter_any_match">οποιονδήποτε</string>
+    <string name="tasks_filter_none">κανέναν</string>
+    <string name="tasks_filter_contains">περιέχει</string>
+    <string name="tasks_filter_not_contains">δεν περιέχει</string>
+    <string name="tasks_filter_is_any">είναι οποιοδήποτε από</string>
+    <string name="tasks_filter_is_none">δεν είναι κανένα από</string>
+    <string name="tasks_filter_has_all">έχει όλα από</string>
+    <string name="tasks_filter_empty">είναι κενό</string>
+    <string name="tasks_filter_not_empty">δεν είναι κενό</string>
+    <string name="tasks_filter_is">είναι</string>
+    <string name="tasks_filter_is_not">δεν είναι</string>
+    <string name="tasks_filter_reorder">Αναδιάταξη αποθηκευμένων φίλτρων</string>
+    <string name="tasks_filter_tags">Αναζήτηση…</string>
+    <string name="tasks_filter_repeat">Επανάληψη</string>
+    <string name="tasks_filter_and">και</string>
+    <string name="tasks_filter_or">ή</string>
+    <string name="tasks_filter_not">όχι %1$s</string>
+</resources>

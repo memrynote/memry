@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Filter</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="one">%1$d aktivt filter</item>
+        <item quantity="other">%1$d aktive filtre</item>
+    </plurals>
+    <string name="tasks_filter_save">Lagre som visning</string>
+    <string name="tasks_filter_saved">Lagrede filtre</string>
+    <string name="tasks_filter_rename">Gi filteret nytt navn</string>
+    <string name="tasks_filter_name">Filternavn</string>
+    <string name="tasks_filter_rule">Et filternavn er 1 til 100 tegn.</string>
+    <string name="tasks_filter_confirm">Lagre</string>
+    <string name="tasks_filter_star">Stjernemerk %1$s</string>
+    <string name="tasks_filter_unstar">Fjern stjernen fra %1$s</string>
+    <string name="tasks_filter_cleared">Filtrene er tømt</string>
+    <string name="tasks_filter_deleted">Filteret er slettet</string>
+    <string name="tasks_filter_created">Filteret er lagret</string>
+    <string name="tasks_filter_applied">Filteret «%1$s» er tatt i bruk</string>
+    <string name="tasks_filter_high">Høy prioritet</string>
+    <string name="tasks_filter_week">Forfaller denne uken</string>
+    <string name="tasks_filter_repeating">Gjentakende</string>
+    <string name="tasks_filter_any">Minst én</string>
+    <string name="tasks_filter_month">Denne måneden</string>
+    <string name="tasks_filter_custom">Egendefinert periode</string>
+    <string name="tasks_filter_once">Enkeltstående</string>
+    <string name="tasks_filter_time">Tid</string>
+    <string name="tasks_filter_timed">Har klokkeslett</string>
+    <string name="tasks_filter_untimed">Uten klokkeslett</string>
+    <string name="tasks_filter_show">Vis</string>
+    <string name="tasks_filter_active">Aktiv</string>
+    <string name="tasks_filter_completed">Fullført</string>
+    <string name="tasks_filter_location">Plassering</string>
+    <string name="tasks_filter_locations">Søk i mapper og notater</string>
+    <string name="tasks_filter_empty_location">Ingen mapper eller notater har oppgaver ennå</string>
+    <string name="tasks_filter_advanced">Avansert filter</string>
+    <string name="tasks_filter_match">Samsvar</string>
+    <string name="tasks_filter_add_rule">Legg til regel</string>
+    <string name="tasks_filter_add_group">Legg til gruppe</string>
+    <string name="tasks_filter_clear_rules">Tøm regler</string>
+    <string name="tasks_filter_remove">Fjern regel</string>
+    <string name="tasks_filter_unknown">Regel fra en nyere versjon</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="one">%1$d oppgave samsvarer</item>
+        <item quantity="other">%1$d oppgaver samsvarer</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="one">%1$d regel hoppet over</item>
+        <item quantity="other">%1$d regler hoppet over</item>
+    </plurals>
+    <string name="tasks_filter_all">alle</string>
+    <string name="tasks_filter_any_match">hvilken som helst</string>
+    <string name="tasks_filter_none">ingen</string>
+    <string name="tasks_filter_contains">inneholder</string>
+    <string name="tasks_filter_not_contains">inneholder ikke</string>
+    <string name="tasks_filter_is_any">er en av</string>
+    <string name="tasks_filter_is_none">er ingen av</string>
+    <string name="tasks_filter_has_all">har alle</string>
+    <string name="tasks_filter_empty">er tom</string>
+    <string name="tasks_filter_not_empty">er ikke tom</string>
+    <string name="tasks_filter_is">er</string>
+    <string name="tasks_filter_is_not">er ikke</string>
+    <string name="tasks_filter_reorder">Endre rekkefølge på lagrede filtre</string>
+    <string name="tasks_filter_tags">Søk …</string>
+    <string name="tasks_filter_repeat">Gjenta</string>
+    <string name="tasks_filter_and">og</string>
+    <string name="tasks_filter_or">eller</string>
+    <string name="tasks_filter_not">ikke %1$s</string>
+</resources>

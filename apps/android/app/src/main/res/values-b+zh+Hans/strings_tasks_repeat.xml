@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">停止重复</string>
+    <string name="tasks_repeat_keep">保留此任务，停止后续重复</string>
+    <string name="tasks_repeat_delete">删除此任务及所有后续重复</string>
+    <string name="tasks_repeat_edit">编辑重复任务</string>
+    <string name="tasks_repeat_message">你正在编辑重复任务。将更改应用于：</string>
+    <string name="tasks_repeat_one">仅此一次</string>
+    <string name="tasks_repeat_future">此任务及所有后续任务</string>
+    <string name="tasks_repeat_never">永不</string>
+    <string name="tasks_repeat_custom">自定义…</string>
+    <string name="tasks_repeat_from">重复基准</string>
+    <string name="tasks_repeat_completion">完成日期</string>
+    <string name="tasks_repeat_freq">频率</string>
+    <string name="tasks_repeat_ends">结束</string>
+    <string name="tasks_repeat_on">指定日期</string>
+    <string name="tasks_repeat_after">之后</string>
+    <string name="tasks_repeat_preview">预览</string>
+    <string name="tasks_repeat_weekdays">每个工作日（周一至周五）</string>
+    <string name="tasks_repeat_day">每天</string>
+    <string name="tasks_repeat_last">最后一个</string>
+    <string name="tasks_repeat_first">第一个</string>
+    <string name="tasks_repeat_second">第二个</string>
+    <string name="tasks_repeat_third">第三个</string>
+    <string name="tasks_repeat_fourth">第四个</string>
+    <string name="tasks_repeat_month">每月%1$s</string>
+    <string name="tasks_repeat_year">每年 %1$s</string>
+    <string name="tasks_repeat_on_days">在以下几天</string>
+    <string name="tasks_repeat_repeat_on">重复于</string>
+    <string name="tasks_repeat_week">每周</string>
+    <string name="tasks_repeat_weekday">每个工作日</string>
+    <string name="tasks_repeat_weekend">每个周末</string>
+    <string name="tasks_repeat_week_on">每周%1$s</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="other">每 %1$d 周的%2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="other">每 %1$d 周的工作日</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="other">每 %1$d 周的周末</item>
+    </plurals>
+    <string name="tasks_repeat_month_plain">每月</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="other">每 %1$d 个月的%2$s</item>
+    </plurals>
+    <string name="tasks_repeat_month_pattern">每月的%1$s%2$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="other">每 %1$d 个月的%2$s%3$s</item>
+    </plurals>
+    <string name="tasks_repeat_year_plain">每年</string>
+    <string name="tasks_repeat_from_value">来自：%1$s</string>
+    <string name="tasks_repeat_ends_never">结束：永不</string>
+    <string name="tasks_repeat_ends_date">结束：%1$s</string>
+    <string name="tasks_repeat_ends_count">结束：%1$d 次后</string>
+    <string name="tasks_repeat_done_count">完成：%1$d 次</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="other">已完成 %1$d / %2$d</item>
+    </plurals>
+</resources>

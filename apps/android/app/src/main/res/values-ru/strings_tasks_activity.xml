@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Занятия</string>
+    <string name="tasks_activity_empty">Пока ничего нет. Здесь появятся изменения этой задачи.</string>
+    <string name="tasks_activity_loading">Загрузка истории…</string>
+    <string name="tasks_activity_error">Не удалось загрузить историю изменений.</string>
+    <string name="tasks_activity_more">Загрузить ещё</string>
+    <string name="tasks_activity_filter">Фильтр по типу изменений</string>
+    <string name="tasks_activity_all">Все изменения</string>
+    <string name="tasks_activity_you">Вы</string>
+    <string name="tasks_activity_another">Другое устройство</string>
+    <string name="tasks_activity_superseded">Заменено изменением с другого устройства</string>
+    <string name="tasks_activity_same">переформулировано</string>
+    <string name="tasks_activity_blank">пусто</string>
+    <string name="tasks_activity_changed">изменено</string>
+    <string name="tasks_activity_undated">Без даты</string>
+    <string name="tasks_activity_created">Создано</string>
+    <string name="tasks_activity_updated">Изменена</string>
+    <string name="tasks_activity_reopened">Открыта снова</string>
+    <string name="tasks_activity_moved">Перемещена</string>
+    <string name="tasks_activity_deleted">Удалено</string>
+    <string name="tasks_activity_replaced">Заменена</string>
+    <string name="tasks_activity_time">Время срока</string>
+    <string name="tasks_activity_related">Связанные элементы</string>
+    <string name="tasks_activity_completion">Выполнение</string>
+    <string name="tasks_activity_source">Исходная заметка</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">Активность старше %1$d дня удаляется.</item>
+        <item quantity="few">Активность старше %1$d дней удаляется.</item>
+        <item quantity="many">Активность старше %1$d дней удаляется.</item>
+        <item quantity="other">Активность старше %1$d дней удаляется.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d симв.</item>
+        <item quantity="few">%1$d симв.</item>
+        <item quantity="many">%1$d симв.</item>
+        <item quantity="other">%1$d симв.</item>
+    </plurals>
+</resources>

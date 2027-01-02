@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Cài đặt công việc</string>
+    <string name="tasks_settings_loading">Đang tải cài đặt…</string>
+    <string name="tasks_settings_project">Dự án mặc định</string>
+    <string name="tasks_settings_missing">Không tìm thấy dự án</string>
+    <string name="tasks_settings_none">Không có mặc định (dùng %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (đã lưu trữ)</string>
+    <string name="tasks_settings_sort">Thứ tự sắp xếp mặc định</string>
+    <string name="tasks_settings_manual">Thủ công (kéo &amp; thả)</string>
+    <string name="tasks_settings_created">Ngày tạo</string>
+    <string name="tasks_settings_view">Chế độ xem mặc định</string>
+    <string name="tasks_settings_nested">Công việc con trong công việc con</string>
+    <string name="tasks_settings_nested_help">Lồng công việc con ở bất kỳ độ sâu nào. Các thiết bị dùng phiên bản cũ hơn chỉ hiện cấp đầu tiên cho đến khi cập nhật.</string>
+    <string name="tasks_settings_stale">Ngưỡng mục tồn đọng</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="other">%1$d ngày</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Các thiết bị khác giữ cài đặt công việc riêng, nên thay đổi ở đây không xuất hiện ở đó. Chế độ xem mặc định chỉ áp dụng cho thiết bị này.</string>
+</resources>

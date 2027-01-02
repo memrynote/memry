@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Filtr</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="one">%1$d aktivní filtr</item>
+        <item quantity="few">%1$d aktivní filtry</item>
+        <item quantity="many">%1$d aktivních filtrů</item>
+        <item quantity="other">%1$d aktivních filtrů</item>
+    </plurals>
+    <string name="tasks_filter_save">Uložit jako pohled</string>
+    <string name="tasks_filter_saved">Uložené filtry</string>
+    <string name="tasks_filter_rename">Přejmenovat filtr</string>
+    <string name="tasks_filter_name">Název filtru</string>
+    <string name="tasks_filter_rule">Název filtru má 1 až 100 znaků.</string>
+    <string name="tasks_filter_confirm">Uložit</string>
+    <string name="tasks_filter_star">Označit hvězdičkou %1$s</string>
+    <string name="tasks_filter_unstar">Odebrat hvězdičku z filtru %1$s</string>
+    <string name="tasks_filter_cleared">Filtry vymazány</string>
+    <string name="tasks_filter_deleted">Filtr smazán</string>
+    <string name="tasks_filter_created">Filtr uložen</string>
+    <string name="tasks_filter_applied">Použit filtr „%1$s“</string>
+    <string name="tasks_filter_high">Vysoká priorita</string>
+    <string name="tasks_filter_week">Termín tento týden</string>
+    <string name="tasks_filter_repeating">Opakující se</string>
+    <string name="tasks_filter_any">Kteroukoli</string>
+    <string name="tasks_filter_month">Tento měsíc</string>
+    <string name="tasks_filter_custom">Vlastní rozsah</string>
+    <string name="tasks_filter_once">Jednorázové</string>
+    <string name="tasks_filter_time">Čas</string>
+    <string name="tasks_filter_timed">Má nastavený čas</string>
+    <string name="tasks_filter_untimed">Bez času</string>
+    <string name="tasks_filter_show">Zobrazit</string>
+    <string name="tasks_filter_active">Aktivní</string>
+    <string name="tasks_filter_completed">Dokončeno</string>
+    <string name="tasks_filter_location">Umístění</string>
+    <string name="tasks_filter_locations">Hledat složky a poznámky</string>
+    <string name="tasks_filter_empty_location">Zatím žádné složky ani poznámky neobsahují úkoly</string>
+    <string name="tasks_filter_advanced">Pokročilý filtr</string>
+    <string name="tasks_filter_match">Splňuje</string>
+    <string name="tasks_filter_add_rule">Přidat pravidlo</string>
+    <string name="tasks_filter_add_group">Přidat skupinu</string>
+    <string name="tasks_filter_clear_rules">Vymazat pravidla</string>
+    <string name="tasks_filter_remove">Odebrat pravidlo</string>
+    <string name="tasks_filter_unknown">Pravidlo z novější verze</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="one">Odpovídá %1$d úkol</item>
+        <item quantity="few">Odpovídají %1$d úkoly</item>
+        <item quantity="many">Odpovídá %1$d úkolů</item>
+        <item quantity="other">Odpovídá %1$d úkolů</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="one">%1$d pravidlo přeskočeno</item>
+        <item quantity="few">%1$d pravidla přeskočena</item>
+        <item quantity="many">%1$d pravidel přeskočeno</item>
+        <item quantity="other">%1$d pravidel přeskočeno</item>
+    </plurals>
+    <string name="tasks_filter_all">všem</string>
+    <string name="tasks_filter_any_match">kterémukoli</string>
+    <string name="tasks_filter_none">žádnému</string>
+    <string name="tasks_filter_contains">obsahuje</string>
+    <string name="tasks_filter_not_contains">neobsahuje</string>
+    <string name="tasks_filter_is_any">je některé z</string>
+    <string name="tasks_filter_is_none">není žádné z</string>
+    <string name="tasks_filter_has_all">má všechny z</string>
+    <string name="tasks_filter_empty">je prázdné</string>
+    <string name="tasks_filter_not_empty">není prázdné</string>
+    <string name="tasks_filter_is">je</string>
+    <string name="tasks_filter_is_not">není</string>
+    <string name="tasks_filter_reorder">Změnit pořadí uložených filtrů</string>
+    <string name="tasks_filter_tags">Hledat…</string>
+    <string name="tasks_filter_repeat">Opakování</string>
+    <string name="tasks_filter_and">a</string>
+    <string name="tasks_filter_or">nebo</string>
+    <string name="tasks_filter_not">ne %1$s</string>
+</resources>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Активність</string>
+    <string name="tasks_activity_empty">Поки нічого не записано. Тут з’являтимуться зміни цього завдання.</string>
+    <string name="tasks_activity_loading">Завантаження активності…</string>
+    <string name="tasks_activity_error">Не вдалося завантажити активність.</string>
+    <string name="tasks_activity_more">Завантажити ще</string>
+    <string name="tasks_activity_filter">Фільтрувати за типом зміни</string>
+    <string name="tasks_activity_all">Усі зміни</string>
+    <string name="tasks_activity_you">Ви</string>
+    <string name="tasks_activity_another">Інший пристрій</string>
+    <string name="tasks_activity_superseded">Замінено іншим пристроєм</string>
+    <string name="tasks_activity_same">переформульовано</string>
+    <string name="tasks_activity_blank">порожньо</string>
+    <string name="tasks_activity_changed">змінено</string>
+    <string name="tasks_activity_undated">Без дати</string>
+    <string name="tasks_activity_created">Створено</string>
+    <string name="tasks_activity_updated">Оновлено</string>
+    <string name="tasks_activity_reopened">Знову відкрито</string>
+    <string name="tasks_activity_moved">Переміщено</string>
+    <string name="tasks_activity_deleted">Видалено</string>
+    <string name="tasks_activity_replaced">Замінено</string>
+    <string name="tasks_activity_time">Час виконання</string>
+    <string name="tasks_activity_related">Пов’язані елементи</string>
+    <string name="tasks_activity_completion">Виконання</string>
+    <string name="tasks_activity_source">Нотатка-джерело</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">Активність, старша за %1$d день, видаляється.</item>
+        <item quantity="few">Активність, старша за %1$d дні, видаляється.</item>
+        <item quantity="many">Активність, старша за %1$d днів, видаляється.</item>
+        <item quantity="other">Активність, старша за %1$d дня, видаляється.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">символів: %1$d</item>
+        <item quantity="few">символів: %1$d</item>
+        <item quantity="many">символів: %1$d</item>
+        <item quantity="other">символів: %1$d</item>
+    </plurals>
+</resources>

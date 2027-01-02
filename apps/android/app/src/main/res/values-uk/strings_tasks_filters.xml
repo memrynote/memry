@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Фільтр</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="one">%1$d активний фільтр</item>
+        <item quantity="few">%1$d активні фільтри</item>
+        <item quantity="many">%1$d активних фільтрів</item>
+        <item quantity="other">%1$d активного фільтра</item>
+    </plurals>
+    <string name="tasks_filter_save">Зберегти як подання</string>
+    <string name="tasks_filter_saved">Збережені фільтри</string>
+    <string name="tasks_filter_rename">Перейменувати фільтр</string>
+    <string name="tasks_filter_name">Назва фільтра</string>
+    <string name="tasks_filter_rule">Назва фільтра має містити від 1 до 100 символів.</string>
+    <string name="tasks_filter_confirm">Зберегти</string>
+    <string name="tasks_filter_star">Позначити зірочкою %1$s</string>
+    <string name="tasks_filter_unstar">Зняти зірку з «%1$s»</string>
+    <string name="tasks_filter_cleared">Фільтри очищено</string>
+    <string name="tasks_filter_deleted">Фільтр видалено</string>
+    <string name="tasks_filter_created">Фільтр збережено</string>
+    <string name="tasks_filter_applied">Застосовано «%1$s»</string>
+    <string name="tasks_filter_high">Високий пріоритет</string>
+    <string name="tasks_filter_week">Термін — цього тижня</string>
+    <string name="tasks_filter_repeating">Повторювані</string>
+    <string name="tasks_filter_any">Будь-яка</string>
+    <string name="tasks_filter_month">Цього місяця</string>
+    <string name="tasks_filter_custom">Власний період</string>
+    <string name="tasks_filter_once">Одноразові</string>
+    <string name="tasks_filter_time">Час</string>
+    <string name="tasks_filter_timed">Час встановлено</string>
+    <string name="tasks_filter_untimed">Час не встановлено</string>
+    <string name="tasks_filter_show">Показати</string>
+    <string name="tasks_filter_active">Активний</string>
+    <string name="tasks_filter_completed">Виконано</string>
+    <string name="tasks_filter_location">Розташування</string>
+    <string name="tasks_filter_locations">Пошук папок і нотаток</string>
+    <string name="tasks_filter_empty_location">Ще жодна папка чи нотатка не містить завдань</string>
+    <string name="tasks_filter_advanced">Розширений фільтр</string>
+    <string name="tasks_filter_match">Збіг з</string>
+    <string name="tasks_filter_add_rule">Додати правило</string>
+    <string name="tasks_filter_add_group">Додати групу</string>
+    <string name="tasks_filter_clear_rules">Очистити правила</string>
+    <string name="tasks_filter_remove">Видалити правило</string>
+    <string name="tasks_filter_unknown">Правило з новішої версії</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="one">%1$d завдання відповідає</item>
+        <item quantity="few">%1$d завдання відповідають</item>
+        <item quantity="many">%1$d завдань відповідають</item>
+        <item quantity="other">%1$d завдання відповідають</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="one">Пропущено %1$d правило</item>
+        <item quantity="few">Пропущено %1$d правила</item>
+        <item quantity="many">Пропущено %1$d правил</item>
+        <item quantity="other">Пропущено %1$d правила</item>
+    </plurals>
+    <string name="tasks_filter_all">усім</string>
+    <string name="tasks_filter_any_match">будь-якому</string>
+    <string name="tasks_filter_none">жодному</string>
+    <string name="tasks_filter_contains">містить</string>
+    <string name="tasks_filter_not_contains">не містить</string>
+    <string name="tasks_filter_is_any">одне з</string>
+    <string name="tasks_filter_is_none">жодне з</string>
+    <string name="tasks_filter_has_all">має всі</string>
+    <string name="tasks_filter_empty">порожнє</string>
+    <string name="tasks_filter_not_empty">не порожнє</string>
+    <string name="tasks_filter_is">є</string>
+    <string name="tasks_filter_is_not">не дорівнює</string>
+    <string name="tasks_filter_reorder">Змінити порядок збережених фільтрів</string>
+    <string name="tasks_filter_tags">Пошук…</string>
+    <string name="tasks_filter_repeat">Повтор</string>
+    <string name="tasks_filter_and">і</string>
+    <string name="tasks_filter_or">або</string>
+    <string name="tasks_filter_not">не %1$s</string>
+</resources>

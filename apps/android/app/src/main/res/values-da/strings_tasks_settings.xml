@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Opgaveindstillinger</string>
+    <string name="tasks_settings_loading">Indlæser indstillinger…</string>
+    <string name="tasks_settings_project">Standardprojekt</string>
+    <string name="tasks_settings_missing">Projekt ikke fundet</string>
+    <string name="tasks_settings_none">Ingen standard (brug %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (arkiveret)</string>
+    <string name="tasks_settings_sort">Standardsortering</string>
+    <string name="tasks_settings_manual">Manuel (træk og slip)</string>
+    <string name="tasks_settings_created">Oprettelsesdato</string>
+    <string name="tasks_settings_view">Standardvisning</string>
+    <string name="tasks_settings_nested">Underopgaver i underopgaver</string>
+    <string name="tasks_settings_nested_help">Indlejr underopgaver i vilkårlig dybde. Enheder med ældre versioner viser kun det første niveau, indtil de opdateres.</string>
+    <string name="tasks_settings_stale">Grænse for forældede opgaver i indbakken</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d dage</item>
+        <item quantity="other">%1$d dage</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Andre enheder beholder deres egne opgaveindstillinger, så ændringer her vises ikke der. Standardvisning gælder kun for denne enhed.</string>
+</resources>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Réglages des tâches</string>
+    <string name="tasks_settings_loading">Chargement des réglages…</string>
+    <string name="tasks_settings_project">Projet par défaut</string>
+    <string name="tasks_settings_missing">Projet introuvable</string>
+    <string name="tasks_settings_none">Aucun par défaut (utiliser %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (archivé)</string>
+    <string name="tasks_settings_sort">Ordre de tri par défaut</string>
+    <string name="tasks_settings_manual">Manuel (glisser-déposer)</string>
+    <string name="tasks_settings_created">Date de création</string>
+    <string name="tasks_settings_view">Vue par défaut</string>
+    <string name="tasks_settings_nested">Sous-tâches dans les sous-tâches</string>
+    <string name="tasks_settings_nested_help">Imbriquez les sous-tâches à n\'importe quelle profondeur. Les appareils sur des versions plus anciennes n\'affichent que le premier niveau jusqu\'à leur mise à jour.</string>
+    <string name="tasks_settings_stale">Seuil d\'ancienneté de la boîte de réception</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d jours</item>
+        <item quantity="many">%1$d jours</item>
+        <item quantity="other">%1$d jours</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Les autres appareils gardent leurs propres réglages de tâches : les modifications faites ici n’y apparaissent pas. La vue par défaut s’applique à cet appareil uniquement.</string>
+</resources>

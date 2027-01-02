@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Taakinstellingen</string>
+    <string name="tasks_settings_loading">Instellingen laden…</string>
+    <string name="tasks_settings_project">Standaardproject</string>
+    <string name="tasks_settings_missing">Project niet gevonden</string>
+    <string name="tasks_settings_none">Geen standaard (gebruik %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (gearchiveerd)</string>
+    <string name="tasks_settings_sort">Standaard sorteervolgorde</string>
+    <string name="tasks_settings_manual">Handmatig (slepen en neerzetten)</string>
+    <string name="tasks_settings_created">Aanmaakdatum</string>
+    <string name="tasks_settings_view">Standaardweergave</string>
+    <string name="tasks_settings_nested">Subtaken in subtaken</string>
+    <string name="tasks_settings_nested_help">Nest subtaken op elke diepte. Apparaten met een oudere versie tonen alleen het eerste niveau totdat ze zijn bijgewerkt.</string>
+    <string name="tasks_settings_stale">Drempel voor verouderde inboxitems</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d dagen</item>
+        <item quantity="other">%1$d dagen</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Andere apparaten houden hun eigen taakinstellingen, dus wijzigingen hier verschijnen daar niet. Standaardweergave geldt alleen voor dit apparaat.</string>
+</resources>

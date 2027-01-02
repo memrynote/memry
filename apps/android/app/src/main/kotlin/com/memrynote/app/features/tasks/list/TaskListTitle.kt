@@ -36,17 +36,25 @@ import com.memrynote.app.features.tasks.store.listSubtitleParts
 import com.memrynote.app.features.tasks.store.listTitle
 import com.memrynote.app.features.tasks.store.selectTab
 import com.memrynote.app.features.tasks.store.tabCount
+import com.memrynote.app.features.tasks.store.toggleSavedFilter
 import com.memrynote.app.features.tasks.ui.TaskProjectDot
 
 private val MENU_ICON_SIZE = 18.dp
 
 @Composable
-fun TaskListTitleHeader(store: TasksStore, onOpenScopeSheet: () -> Unit, modifier: Modifier = Modifier) {
+fun TaskListTitleHeader(
+    store: TasksStore,
+    onOpenScopeSheet: () -> Unit,
+    onOpenProjects: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val data by store.data.collectAsStateWithLifecycle()
     val view by store.view.collectAsStateWithLifecycle()
     val locale = LocalLocale.current.platformLocale
-    val title = remember(data.version, view) { store.listTitle() }.resolve()
-    val subtitleParts = remember(data.version, view, locale) { store.listSubtitleParts(locale) }
+    val title = remember(data.version, view, data.activeSavedFilterId) { store.listTitle() }.resolve()
+    val subtitleParts = remember(data.version, view, locale, data.activeSavedFilterId) {
+        store.listSubtitleParts(locale)
+    }
     val subtitle = subtitleParts.map { it.resolve() }.joinToString(separator = " · ")
     val project =
         if (view.tab == TasksTab.ALL && store.activeSavedFilter() == null) {
@@ -65,6 +73,8 @@ fun TaskListTitleHeader(store: TasksStore, onOpenScopeSheet: () -> Unit, modifie
         menu = { dismiss ->
             TaskTitleMenuContent(
                 store = store,
+                dismiss = dismiss,
+                onOpenProjects = onOpenProjects,
                 onSelectTab = { tab ->
                     dismiss()
                     store.launchAction { selectTab(tab) }
@@ -79,10 +89,15 @@ fun TaskListTitleHeader(store: TasksStore, onOpenScopeSheet: () -> Unit, modifie
 }
 
 @Composable
-fun TaskListCollapsedTitle(store: TasksStore, onOpenScopeSheet: () -> Unit, modifier: Modifier = Modifier) {
+fun TaskListCollapsedTitle(
+    store: TasksStore,
+    onOpenScopeSheet: () -> Unit,
+    onOpenProjects: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val data by store.data.collectAsStateWithLifecycle()
     val view by store.view.collectAsStateWithLifecycle()
-    val title = remember(data.version, view) { store.listTitle() }.resolve()
+    val title = remember(data.version, view, data.activeSavedFilterId) { store.listTitle() }.resolve()
     val project =
         if (view.tab == TasksTab.ALL && store.activeSavedFilter() == null) {
             data.projectsById[view.projectId]
@@ -99,6 +114,8 @@ fun TaskListCollapsedTitle(store: TasksStore, onOpenScopeSheet: () -> Unit, modi
         menu = { dismiss ->
             TaskTitleMenuContent(
                 store = store,
+                dismiss = dismiss,
+                onOpenProjects = onOpenProjects,
                 onSelectTab = { tab ->
                     dismiss()
                     store.launchAction { selectTab(tab) }
@@ -116,6 +133,8 @@ fun TaskListCollapsedTitle(store: TasksStore, onOpenScopeSheet: () -> Unit, modi
 @Composable
 private fun ColumnScope.TaskTitleMenuContent(
     store: TasksStore,
+    dismiss: () -> Unit,
+    onOpenProjects: () -> Unit,
     onSelectTab: (TasksTab) -> Unit,
     onOpenScopeSheet: () -> Unit
 ) {
@@ -176,6 +195,32 @@ private fun ColumnScope.TaskTitleMenuContent(
 
     HorizontalDivider(color = Tokens.Line.border.color)
 
+    for (filter in data.savedFilters.filter { it.starred }) {
+        DropdownMenuItem(
+            text = { Text(filter.name) },
+            leadingIcon = {
+                Icon(
+                    if (data.activeSavedFilterId == filter.id) MemryIcons.check else MemryIcons.star,
+                    contentDescription = null
+                )
+            },
+            onClick = {
+                dismiss()
+                store.launchAction { toggleSavedFilter(filter) }
+            },
+            modifier = Modifier.testTag("tasks.filter.${filter.id}")
+        )
+    }
+
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.tasks_project_projects_title)) },
+        leadingIcon = { Icon(MemryIcons.folder, null) },
+        onClick = {
+            dismiss()
+            onOpenProjects()
+        },
+        modifier = Modifier.testTag("tasks.projects")
+    )
     val projectValue = currentProject?.name ?: stringResource(R.string.tasks_all_projects)
     DropdownMenuItem(
         text = {

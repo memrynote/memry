@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Tetapan Tugas</string>
+    <string name="tasks_settings_loading">Memuatkan tetapan…</string>
+    <string name="tasks_settings_project">Projek lalai</string>
+    <string name="tasks_settings_missing">Projek tidak ditemui</string>
+    <string name="tasks_settings_none">Tiada lalai (guna %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (diarkibkan)</string>
+    <string name="tasks_settings_sort">Susunan isih lalai</string>
+    <string name="tasks_settings_manual">Manual (seret &amp; lepas)</string>
+    <string name="tasks_settings_created">Tarikh dibuat</string>
+    <string name="tasks_settings_view">Paparan lalai</string>
+    <string name="tasks_settings_nested">Subtugas dalam subtugas</string>
+    <string name="tasks_settings_nested_help">Sarangkan subtugas pada sebarang kedalaman. Peranti dengan versi lama hanya menunjukkan peringkat pertama sehingga dikemas kini.</string>
+    <string name="tasks_settings_stale">Ambang peti masuk lapuk</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="other">%1$d hari</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Peranti lain menyimpan tetapan tugas masing-masing, jadi perubahan di sini tidak muncul di sana. Paparan Lalai hanya terpakai pada peranti ini.</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">リスト</string>
+    <string name="tasks_board_board">ボード</string>
+    <string name="tasks_board_columns">列</string>
+    <string name="tasks_board_title">タスクのタイトル…</string>
+    <string name="tasks_board_fewer">表示数を減らす</string>
+    <plurals name="tasks_board_more">
+        <item quantity="other">ほか %1$d 件の完了済み</item>
+    </plurals>
+    <string name="tasks_board_add">%1$s にタスクを追加</string>
+    <string name="tasks_board_empty">タスクはありません</string>
+    <string name="tasks_board_done">完了したタスクはありません</string>
+    <string name="tasks_board_scheduled">日付が設定されたタスクはありません</string>
+    <string name="tasks_board_drop">ここにドロップ</string>
+    <string name="tasks_board_move">%1$s に移動</string>
+    <string name="tasks_board_completed">%1$s を完了</string>
+    <string name="tasks_board_by">グループ：%1$s</string>
+</resources>

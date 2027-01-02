@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Ismétlés leállítása</string>
+    <string name="tasks_repeat_keep">Feladat megtartása, a későbbi előfordulások leállítása</string>
+    <string name="tasks_repeat_delete">Ez és az összes későbbi előfordulás törlése</string>
+    <string name="tasks_repeat_edit">Ismétlődő feladat szerkesztése</string>
+    <string name="tasks_repeat_message">Ismétlődő feladatot szerkeszt. Módosítások alkalmazása a következőkre:</string>
+    <string name="tasks_repeat_one">Csak ez az előfordulás</string>
+    <string name="tasks_repeat_future">Ez és az összes későbbi előfordulás</string>
+    <string name="tasks_repeat_never">Soha</string>
+    <string name="tasks_repeat_custom">Egyéni…</string>
+    <string name="tasks_repeat_from">Ismétlés alapja</string>
+    <string name="tasks_repeat_completion">Befejezés dátuma</string>
+    <string name="tasks_repeat_freq">Gyakoriság</string>
+    <string name="tasks_repeat_ends">Véget ér</string>
+    <string name="tasks_repeat_on">Ekkor</string>
+    <string name="tasks_repeat_after">Ennyi után:</string>
+    <string name="tasks_repeat_preview">Előnézet</string>
+    <string name="tasks_repeat_weekdays">Minden hétköznap (H–P)</string>
+    <string name="tasks_repeat_day">Minden nap</string>
+    <string name="tasks_repeat_last">utolsó</string>
+    <string name="tasks_repeat_first">első</string>
+    <string name="tasks_repeat_second">második</string>
+    <string name="tasks_repeat_third">harmadik</string>
+    <string name="tasks_repeat_fourth">negyedik</string>
+    <string name="tasks_repeat_month">Minden hónap %1$s napján</string>
+    <string name="tasks_repeat_year">Minden évben ekkor: %1$s</string>
+    <string name="tasks_repeat_on_days">Ezeken a napokon</string>
+    <string name="tasks_repeat_repeat_on">Ismétlés napja</string>
+    <string name="tasks_repeat_week">Minden héten</string>
+    <string name="tasks_repeat_weekday">Minden hétköznap</string>
+    <string name="tasks_repeat_weekend">Minden hétvégén</string>
+    <string name="tasks_repeat_week_on">Minden héten: %1$s</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">%1$d hetente, ezeken a napokon: %2$s</item>
+        <item quantity="other">%1$d hetente, ezeken a napokon: %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">%1$d hetente hétköznap</item>
+        <item quantity="other">%1$d hetente hétköznap</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">%1$d hetente hétvégén</item>
+        <item quantity="other">%1$d hetente hétvégén</item>
+    </plurals>
+    <string name="tasks_repeat_month_plain">Minden hónapban</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">%1$d havonta, a(z) %2$s napon</item>
+        <item quantity="other">%1$d havonta, a(z) %2$s napon</item>
+    </plurals>
+    <string name="tasks_repeat_month_pattern">Minden hónapban a(z) %1$s %2$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">%1$d havonta, a(z) %2$s %3$s</item>
+        <item quantity="other">%1$d havonta, a(z) %2$s %3$s</item>
+    </plurals>
+    <string name="tasks_repeat_year_plain">Minden évben</string>
+    <string name="tasks_repeat_from_value">Feladó: %1$s</string>
+    <string name="tasks_repeat_ends_never">Vége: soha</string>
+    <string name="tasks_repeat_ends_date">Vége: %1$s</string>
+    <string name="tasks_repeat_ends_count">Vége: %1$d alkalom után</string>
+    <string name="tasks_repeat_done_count">Kész: %1$d×</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">%1$d / %2$d befejezve</item>
+        <item quantity="other">%1$d / %2$d befejezve</item>
+    </plurals>
+</resources>

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Filtre</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="one">%1$d etkin filtre</item>
+        <item quantity="other">%1$d etkin filtre</item>
+    </plurals>
+    <string name="tasks_filter_save">Görünüm olarak kaydet</string>
+    <string name="tasks_filter_saved">Kayıtlı filtreler</string>
+    <string name="tasks_filter_rename">Filtreyi yeniden adlandır</string>
+    <string name="tasks_filter_name">Filtre adı</string>
+    <string name="tasks_filter_rule">Filtre adı 1 ile 100 karakter arasında olmalıdır.</string>
+    <string name="tasks_filter_confirm">Kaydet</string>
+    <string name="tasks_filter_star">%1$s yıldızla</string>
+    <string name="tasks_filter_unstar">%1$s filtresinin yıldızını kaldır</string>
+    <string name="tasks_filter_cleared">Filtreler temizlendi</string>
+    <string name="tasks_filter_deleted">Filtre silindi</string>
+    <string name="tasks_filter_created">Filtre kaydedildi</string>
+    <string name="tasks_filter_applied">“%1$s” uygulandı</string>
+    <string name="tasks_filter_high">Yüksek öncelik</string>
+    <string name="tasks_filter_week">Son tarihi bu hafta</string>
+    <string name="tasks_filter_repeating">Tekrarlanan</string>
+    <string name="tasks_filter_any">Herhangi biri</string>
+    <string name="tasks_filter_month">Bu ay</string>
+    <string name="tasks_filter_custom">Özel aralık</string>
+    <string name="tasks_filter_once">Tek seferlik</string>
+    <string name="tasks_filter_time">Saat</string>
+    <string name="tasks_filter_timed">Saati ayarlı</string>
+    <string name="tasks_filter_untimed">Saat ayarlı değil</string>
+    <string name="tasks_filter_show">Göster</string>
+    <string name="tasks_filter_active">Etkin</string>
+    <string name="tasks_filter_completed">Tamamlandı</string>
+    <string name="tasks_filter_location">Konum</string>
+    <string name="tasks_filter_locations">Klasörlerde ve notlarda ara</string>
+    <string name="tasks_filter_empty_location">Henüz görev içeren klasör veya not yok</string>
+    <string name="tasks_filter_advanced">Gelişmiş filtre</string>
+    <string name="tasks_filter_match">Eşleşme</string>
+    <string name="tasks_filter_add_rule">Kural ekle</string>
+    <string name="tasks_filter_add_group">Grup ekle</string>
+    <string name="tasks_filter_clear_rules">Kuralları temizle</string>
+    <string name="tasks_filter_remove">Kuralı kaldır</string>
+    <string name="tasks_filter_unknown">Daha yeni bir sürümden kural</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="one">%1$d görev eşleşiyor</item>
+        <item quantity="other">%1$d görev eşleşiyor</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="one">%1$d kural atlandı</item>
+        <item quantity="other">%1$d kural atlandı</item>
+    </plurals>
+    <string name="tasks_filter_all">tümü</string>
+    <string name="tasks_filter_any_match">herhangi biri</string>
+    <string name="tasks_filter_none">hiçbiri</string>
+    <string name="tasks_filter_contains">içerir</string>
+    <string name="tasks_filter_not_contains">içermez</string>
+    <string name="tasks_filter_is_any">şunlardan biri</string>
+    <string name="tasks_filter_is_none">şunlardan hiçbiri</string>
+    <string name="tasks_filter_has_all">şunların tümü</string>
+    <string name="tasks_filter_empty">boş</string>
+    <string name="tasks_filter_not_empty">boş değil</string>
+    <string name="tasks_filter_is">eşittir</string>
+    <string name="tasks_filter_is_not">eşit değil</string>
+    <string name="tasks_filter_reorder">Kayıtlı filtreleri yeniden sırala</string>
+    <string name="tasks_filter_tags">Ara…</string>
+    <string name="tasks_filter_repeat">Tekrar</string>
+    <string name="tasks_filter_and">ve</string>
+    <string name="tasks_filter_or">veya</string>
+    <string name="tasks_filter_not">%1$s değil</string>
+</resources>

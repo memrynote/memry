@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Postavke zadataka</string>
+    <string name="tasks_settings_loading">Učitavanje postavki…</string>
+    <string name="tasks_settings_project">Zadani projekt</string>
+    <string name="tasks_settings_missing">Projekt nije pronađen</string>
+    <string name="tasks_settings_none">Bez zadanog (koristi %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (arhivirano)</string>
+    <string name="tasks_settings_sort">Zadani redoslijed sortiranja</string>
+    <string name="tasks_settings_manual">Ručno (povuci i ispusti)</string>
+    <string name="tasks_settings_created">Datum stvaranja</string>
+    <string name="tasks_settings_view">Zadani prikaz</string>
+    <string name="tasks_settings_nested">Podzadaci unutar podzadataka</string>
+    <string name="tasks_settings_nested_help">Ugniježdite podzadatke na bilo kojoj dubini. Uređaji sa starijim verzijama prikazuju samo prvu razinu dok se ne ažuriraju.</string>
+    <string name="tasks_settings_stale">Prag zapostavljenosti</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d dana</item>
+        <item quantity="few">%1$d dana</item>
+        <item quantity="other">%1$d dana</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Drugi uređaji imaju vlastite postavke zadataka pa se promjene ovdje ondje ne prikazuju. Zadani prikaz vrijedi samo za ovaj uređaj.</string>
+</resources>

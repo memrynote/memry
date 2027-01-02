@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Aktivitet</string>
+    <string name="tasks_activity_empty">Inget har registrerats än. Ändringar av den här uppgiften visas här.</string>
+    <string name="tasks_activity_loading">Läser in aktivitet…</string>
+    <string name="tasks_activity_error">Det gick inte att läsa in aktiviteten.</string>
+    <string name="tasks_activity_more">Läs in fler</string>
+    <string name="tasks_activity_filter">Filtrera efter typ av ändring</string>
+    <string name="tasks_activity_all">Alla ändringar</string>
+    <string name="tasks_activity_you">Du</string>
+    <string name="tasks_activity_another">En annan enhet</string>
+    <string name="tasks_activity_superseded">Ersatt av en annan enhet</string>
+    <string name="tasks_activity_same">omformulerad</string>
+    <string name="tasks_activity_blank">tomt</string>
+    <string name="tasks_activity_changed">ändrat</string>
+    <string name="tasks_activity_undated">Utan datum</string>
+    <string name="tasks_activity_created">Skapad</string>
+    <string name="tasks_activity_updated">Uppdaterad</string>
+    <string name="tasks_activity_reopened">Återöppnad</string>
+    <string name="tasks_activity_moved">Flyttad</string>
+    <string name="tasks_activity_deleted">Raderad</string>
+    <string name="tasks_activity_replaced">Ersatt</string>
+    <string name="tasks_activity_time">Förfallotid</string>
+    <string name="tasks_activity_related">Relaterade objekt</string>
+    <string name="tasks_activity_completion">Slutförande</string>
+    <string name="tasks_activity_source">Källanteckning</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">Aktivitet som är äldre än %1$d dagar tas bort.</item>
+        <item quantity="other">Aktivitet som är äldre än %1$d dagar tas bort.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d tecken</item>
+        <item quantity="other">%1$d tecken</item>
+    </plurals>
+</resources>

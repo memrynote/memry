@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_project_projects_title">Mga proyekto</string>
+    <string name="tasks_project_new_project">Bagong proyekto</string>
+    <string name="tasks_project_reorder_projects">Muling ayusin</string>
+    <string name="tasks_project_edit_project">I-edit ang proyekto</string>
+    <string name="tasks_project_inbox_locked">Hindi maaaring i-archive o tanggalin ang Inbox</string>
+    <string name="tasks_project_create">Gumawa</string>
+    <string name="tasks_project_remove_icon">Alisin ang icon</string>
+    <string name="tasks_project_emoji_field">Emoji</string>
+    <string name="tasks_project_project_name">Pangalan ng proyekto</string>
+    <string name="tasks_project_color">Kulay</string>
+    <string name="tasks_project_description_optional">Paglalarawan (opsyonal)</string>
+    <string name="tasks_project_statuses">Mga katayuan</string>
+    <string name="tasks_project_statuses_hint">I-configure ang mga yugto ng daloy ng trabaho para sa proyektong ito.</string>
+    <string name="tasks_project_delete_project">Tanggalin ang proyekto</string>
+    <string name="tasks_project_unsaved_changes">Mga hindi na-save na pagbabago</string>
+    <string name="tasks_project_discard">Itapon</string>
+    <string name="tasks_project_status_name">Pangalan ng katayuan</string>
+    <string name="tasks_project_status_type">Uri ng katayuan</string>
+    <string name="tasks_project_add_status">Magdagdag ng katayuan</string>
+    <string name="tasks_project_delete_status">Tanggalin ang katayuan</string>
+    <string name="tasks_project_name_required">Kailangan ang pangalan ng proyekto</string>
+    <string name="tasks_project_min_statuses">Kailangan ng mga proyekto ng hindi bababa sa 2 katayuan</string>
+    <string name="tasks_project_status_name_required">Dapat may pangalan ang lahat ng katayuan</string>
+    <string name="tasks_project_status_names_unique">Dapat natatangi ang mga pangalan ng katayuan</string>
+    <string name="tasks_project_needs_todo_status">Kailangan ng mga proyekto ng kahit isang katayuang “Gagawin”</string>
+    <string name="tasks_project_needs_done_status">Kailangan ng mga proyekto ng kahit isang katayuang “Tapos na”</string>
+    <string name="tasks_project_move_tasks_to_inbox">Ilipat ang mga gawain sa Inbox</string>
+    <string name="tasks_project_delete_all_tasks">Permanenteng tanggalin ang lahat ng gawain</string>
+    <string name="tasks_project_project_has_no_tasks">Walang gawain ang proyektong ito at permanente itong tatanggalin.</string>
+    <string name="tasks_project_cannot_be_undone">Hindi na ito maibabalik.</string>
+    <string name="tasks_project_project_created">Nagawa ang proyekto</string>
+    <string name="tasks_project_project_updated">Na-update ang proyekto</string>
+    <string name="tasks_project_project_archived">Na-archive ang proyekto</string>
+    <string name="tasks_project_project_unarchived">Naibalik ang proyekto</string>
+    <string name="tasks_project_project_deleted">Tinanggal ang proyekto</string>
+    <string name="tasks_project_project_actions">Mga aksyon sa proyekto</string>
+    <string name="tasks_project_hub_tasks">Mga gawain</string>
+    <string name="tasks_project_overview_note">Buod</string>
+    <string name="tasks_project_choose_overview_note">Pumili ng overview na tala</string>
+    <string name="tasks_project_clear_overview">I-clear ang buod</string>
+    <string name="tasks_project_add_note">Magdagdag ng tala</string>
+    <string name="tasks_project_add_file">Magdagdag ng file</string>
+    <string name="tasks_project_pin">I-pin sa overview</string>
+    <string name="tasks_project_unpin">I-unpin</string>
+    <string name="tasks_project_unlink">Alisin sa proyekto</string>
+    <string name="tasks_project_calendar_event">Kaganapan sa kalendaryo</string>
+    <string name="tasks_project_item_missing">Wala sa device na ito</string>
+    <string name="tasks_project_search_notes">Maghanap ng mga tala</string>
+    <string name="tasks_project_no_results">Walang tugma</string>
+    <plurals name="tasks_project_count">
+        <item quantity="one">May %1$d gawain ang proyektong ito.</item>
+        <item quantity="other">May %1$d gawain ang proyektong ito.</item>
+    </plurals>
+    <string name="tasks_project_linked">Naka-link</string>
+</resources>

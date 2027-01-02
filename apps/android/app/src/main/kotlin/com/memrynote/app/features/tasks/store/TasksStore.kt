@@ -13,7 +13,6 @@ import com.memrynote.app.features.reminders.ReminderScheduler
 import com.memrynote.app.seams.LocalNotificationCenter
 import com.memrynote.core.ProjectItem
 import com.memrynote.core.TaskChange
-import com.memrynote.core.TaskItem
 import com.memrynote.core.TasksInterface
 import com.memrynote.core.TasksPageSnapshot
 import java.time.ZoneId
@@ -80,7 +79,11 @@ class TasksStore(
     /** 0 Sunday, 1 Monday (default). */
     val weekStartsOn: MutableStateFlow<Int> = MutableStateFlow(1)
 
-    internal var activeSavedFilterId: String? = null
+    internal var activeSavedFilterId: String?
+        get() = _data.value.activeSavedFilterId
+        set(value) {
+            _data.value = _data.value.copy(activeSavedFilterId = value)
+        }
 
     private var lastQueriedDay: String? = null
     private var lastQueriedZone: ZoneId? = null
@@ -157,6 +160,9 @@ class TasksStore(
             }
             applySnapshot(snapshot, now)
             _failure.value = null
+            if (!_hasLoaded.value && !restoredState) {
+                openingTab(_view.value, snapshot.settings.defaultView)?.let { tab -> update { it.copy(tab = tab) } }
+            }
             _hasLoaded.value = true
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -333,17 +339,6 @@ class TasksStore(
 
     fun project(id: String?): ProjectItem? = id?.let { _data.value.projectsById[it] }
 
-    fun dueLabel(task: TaskItem, is24Hour: Boolean = false): TaskDueLabel? {
-        val due = task.dueDate ?: return null
-        return TaskDueLabel.make(
-            date = due,
-            time = task.dueTime,
-            today = today(),
-            isDone = task.isDone,
-            is24Hour = is24Hour
-        )
-    }
-
     internal fun report(error: Throwable) {
         val mapped = mapping().userFacing(error)
         log.error("a task operation failed", LogDetail.Code(mapped.code))
@@ -355,7 +350,7 @@ class TasksStore(
     private fun applySnapshot(snapshot: TasksPageSnapshot, now: ZonedDateTime) {
         lastQueriedDay = TaskDates.key(now)
         lastQueriedZone = now.zone
-        _data.value = snapshot.toTasksData(_data.value.version + 1L)
+        _data.value = snapshot.toTasksData(_data.value.version + 1L, activeSavedFilterId)
     }
 
     companion object {

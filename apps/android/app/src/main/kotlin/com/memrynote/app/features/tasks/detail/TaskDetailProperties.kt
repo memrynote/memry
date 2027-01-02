@@ -39,6 +39,7 @@ import com.memrynote.app.features.tasks.store.TasksStore
 import com.memrynote.app.features.tasks.store.addReminder
 import com.memrynote.app.features.tasks.store.detailSetDue
 import com.memrynote.app.features.tasks.store.detailSetPriority
+import com.memrynote.app.features.tasks.store.detailSetRepeat
 import com.memrynote.app.features.tasks.store.detailSetStatus
 import com.memrynote.app.features.tasks.store.rowCanBecomeSubtask
 import com.memrynote.app.features.tasks.store.rowStatus
@@ -305,6 +306,7 @@ private fun DueDatePropertyRow(
         icon = MemryIcons.schedule
     ) {
         Box {
+            val trigger = Modifier.clickable(role = Role.Button) { expanded = true }.testTag("tasks.detail.dueDate")
             if (dueLabel != null) {
                 val day = dueLabel.day.resolve()
                 val text = if (dueLabel.time != null) "$day ${dueLabel.time}" else day
@@ -312,11 +314,7 @@ private fun DueDatePropertyRow(
                     text = text,
                     tone = TaskPillTone.Inked(dueToneChipColor(dueLabel.tone)),
                     trailingIcons = trailingIcons,
-                    modifier =
-                        Modifier
-                            .clickable(role = Role.Button) { expanded = true }
-                            .semantics { if (count > 0) contentDescription = "$text, $reminderLabel" }
-                            .testTag("tasks.detail.dueDate")
+                    modifier = trigger.semantics { if (count > 0) contentDescription = "$text, $reminderLabel" }
                 )
             } else if (count > 0) {
                 TaskPillLabel(
@@ -325,12 +323,7 @@ private fun DueDatePropertyRow(
                     modifier = Modifier.clickable { expanded = true }.testTag("tasks.detail.dueDate")
                 )
             } else {
-                TaskPropertyEmpty(
-                    modifier =
-                        Modifier
-                            .clickable(role = Role.Button) { expanded = true }
-                            .testTag("tasks.detail.dueDate")
-                )
+                TaskPropertyEmpty(modifier = trigger)
             }
             DropdownMenu(
                 expanded = expanded,
@@ -342,6 +335,8 @@ private fun DueDatePropertyRow(
                     actions =
                         TaskWhenActions(
                             date = task.dueDate,
+                            rule = task.repeat,
+                            setRule = { rule -> store.launchAction { detailSetRepeat(task, rule, task.repeatFrom) } },
                             setDate = { date -> store.launchAction { detailSetDue(task, date, task.dueTime) } },
                             removeDate = { store.launchAction { detailSetDue(task, null, null) } },
                             setReminder = { store.launchAction { addReminder(task.id, it) } },

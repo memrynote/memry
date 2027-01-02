@@ -6,8 +6,11 @@ import com.memrynote.app.features.notes.FolderRoute
 import com.memrynote.app.features.notes.NoteRoute
 import com.memrynote.app.features.notes.TagListRoute
 import com.memrynote.app.features.notes.TagRoute
+import com.memrynote.app.features.tasks.ProjectRoute
+import com.memrynote.app.features.tasks.ProjectsRoute
 import com.memrynote.app.features.tasks.TaskBranchRoute
 import com.memrynote.app.features.tasks.TaskDetailRoute
+import com.memrynote.app.features.tasks.TaskSettingsRoute
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
@@ -36,6 +39,9 @@ object ShellRoutes {
                 subclass(BookmarkListRoute::class)
                 subclass(TaskDetailRoute::class)
                 subclass(TaskBranchRoute::class)
+                subclass(TaskSettingsRoute::class)
+                subclass(ProjectRoute::class)
+                subclass(ProjectsRoute::class)
             }
         }
 

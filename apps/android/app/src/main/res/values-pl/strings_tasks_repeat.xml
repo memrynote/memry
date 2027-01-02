@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Przestań powtarzać</string>
+    <string name="tasks_repeat_keep">Zachowaj to zadanie, zatrzymaj przyszłe wystąpienia</string>
+    <string name="tasks_repeat_delete">Usuń to i wszystkie przyszłe wystąpienia</string>
+    <string name="tasks_repeat_edit">Edytuj zadanie cykliczne</string>
+    <string name="tasks_repeat_message">Edytujesz zadanie cykliczne. Zastosuj zmiany do:</string>
+    <string name="tasks_repeat_one">Tylko to wystąpienie</string>
+    <string name="tasks_repeat_future">To i wszystkie przyszłe wystąpienia</string>
+    <string name="tasks_repeat_never">Nigdy</string>
+    <string name="tasks_repeat_custom">Niestandardowe…</string>
+    <string name="tasks_repeat_from">Powtarzaj od</string>
+    <string name="tasks_repeat_completion">Data ukończenia</string>
+    <string name="tasks_repeat_freq">Częstotliwość</string>
+    <string name="tasks_repeat_ends">Kończy się</string>
+    <string name="tasks_repeat_on">W dniu</string>
+    <string name="tasks_repeat_after">Po</string>
+    <string name="tasks_repeat_preview">Podgląd</string>
+    <string name="tasks_repeat_weekdays">W każdy dzień powszedni (pon.–pt.)</string>
+    <string name="tasks_repeat_day">Codziennie</string>
+    <string name="tasks_repeat_last">ostatni</string>
+    <string name="tasks_repeat_first">pierwszy</string>
+    <string name="tasks_repeat_second">drugi</string>
+    <string name="tasks_repeat_third">trzeci</string>
+    <string name="tasks_repeat_fourth">czwarty</string>
+    <string name="tasks_repeat_month">Co miesiąc dnia %1$s</string>
+    <string name="tasks_repeat_year">Co roku %1$s</string>
+    <string name="tasks_repeat_on_days">W te dni</string>
+    <string name="tasks_repeat_repeat_on">Powtarzaj w</string>
+    <string name="tasks_repeat_week">Co tydzień</string>
+    <string name="tasks_repeat_weekday">W każdy dzień roboczy</string>
+    <string name="tasks_repeat_weekend">W każdy weekend</string>
+    <string name="tasks_repeat_week_on">Co tydzień: %1$s</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">Co %1$d tyg. w dni: %2$s</item>
+        <item quantity="few">Co %1$d tyg. w dni: %2$s</item>
+        <item quantity="many">Co %1$d tyg. w dni: %2$s</item>
+        <item quantity="other">Co %1$d tyg. w dni: %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">Co %1$d tydzień w dni robocze</item>
+        <item quantity="few">Co %1$d tygodnie w dni robocze</item>
+        <item quantity="many">Co %1$d tygodni w dni robocze</item>
+        <item quantity="other">Co %1$d tygodni w dni robocze</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">Co %1$d tydzień w weekendy</item>
+        <item quantity="few">Co %1$d tygodnie w weekendy</item>
+        <item quantity="many">Co %1$d tygodni w weekendy</item>
+        <item quantity="other">Co %1$d tygodni w weekendy</item>
+    </plurals>
+    <string name="tasks_repeat_month_plain">Co miesiąc</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">Co %1$d mies. dnia %2$s</item>
+        <item quantity="few">Co %1$d mies. dnia %2$s</item>
+        <item quantity="many">Co %1$d mies. dnia %2$s</item>
+        <item quantity="other">Co %1$d mies. dnia %2$s</item>
+    </plurals>
+    <string name="tasks_repeat_month_pattern">Co miesiąc w %1$s %2$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">Co %1$d mies. w %2$s %3$s</item>
+        <item quantity="few">Co %1$d mies. w %2$s %3$s</item>
+        <item quantity="many">Co %1$d mies. w %2$s %3$s</item>
+        <item quantity="other">Co %1$d mies. w %2$s %3$s</item>
+    </plurals>
+    <string name="tasks_repeat_year_plain">Co rok</string>
+    <string name="tasks_repeat_from_value">Od: %1$s</string>
+    <string name="tasks_repeat_ends_never">Koniec: nigdy</string>
+    <string name="tasks_repeat_ends_date">Koniec: %1$s</string>
+    <string name="tasks_repeat_ends_count">Koniec: po %1$d×</string>
+    <string name="tasks_repeat_done_count">Wykonano: %1$d×</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">Ukończono %1$d z %2$d</item>
+        <item quantity="few">Ukończono %1$d z %2$d</item>
+        <item quantity="many">Ukończono %1$d z %2$d</item>
+        <item quantity="other">Ukończono %1$d z %2$d</item>
+    </plurals>
+</resources>

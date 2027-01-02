@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Aktibidad</string>
+    <string name="tasks_activity_empty">Wala pang naka-record. Lalabas dito ang mga pag-edit sa gawaing ito.</string>
+    <string name="tasks_activity_loading">Nilo-load ang aktibidad…</string>
+    <string name="tasks_activity_error">Hindi ma-load ang aktibidad.</string>
+    <string name="tasks_activity_more">Mag-load pa</string>
+    <string name="tasks_activity_filter">I-filter ayon sa uri ng pagbabago</string>
+    <string name="tasks_activity_all">Lahat ng pagbabago</string>
+    <string name="tasks_activity_you">Ikaw</string>
+    <string name="tasks_activity_another">Ibang device</string>
+    <string name="tasks_activity_superseded">Pinalitan ng ibang device</string>
+    <string name="tasks_activity_same">binago ang pagkakasulat</string>
+    <string name="tasks_activity_blank">walang laman</string>
+    <string name="tasks_activity_changed">binago</string>
+    <string name="tasks_activity_undated">Walang petsa</string>
+    <string name="tasks_activity_created">Ginawa</string>
+    <string name="tasks_activity_updated">In-update</string>
+    <string name="tasks_activity_reopened">Binuksan ulit</string>
+    <string name="tasks_activity_moved">Inilipat</string>
+    <string name="tasks_activity_deleted">Tinanggal</string>
+    <string name="tasks_activity_replaced">Pinalitan</string>
+    <string name="tasks_activity_time">Takdang oras</string>
+    <string name="tasks_activity_related">Mga kaugnay na item</string>
+    <string name="tasks_activity_completion">Petsa ng pagtatapos</string>
+    <string name="tasks_activity_source">Pinagmulang tala</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">Inaalis ang aktibidad na mas luma sa %1$d araw.</item>
+        <item quantity="other">Inaalis ang aktibidad na mas luma sa %1$d araw.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d karakter</item>
+        <item quantity="other">%1$d karakter</item>
+    </plurals>
+</resources>

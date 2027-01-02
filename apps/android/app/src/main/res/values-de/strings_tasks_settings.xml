@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Aufgabeneinstellungen</string>
+    <string name="tasks_settings_loading">Einstellungen werden geladen…</string>
+    <string name="tasks_settings_project">Standardprojekt</string>
+    <string name="tasks_settings_missing">Projekt nicht gefunden</string>
+    <string name="tasks_settings_none">Kein Standard (%1$s verwenden)</string>
+    <string name="tasks_settings_archived">%1$s (archiviert)</string>
+    <string name="tasks_settings_sort">Standardsortierung</string>
+    <string name="tasks_settings_manual">Manuell (Drag &amp; Drop)</string>
+    <string name="tasks_settings_created">Erstellungsdatum</string>
+    <string name="tasks_settings_view">Standardansicht</string>
+    <string name="tasks_settings_nested">Teilaufgaben in Teilaufgaben</string>
+    <string name="tasks_settings_nested_help">Teilaufgaben beliebig tief verschachteln. Geräte mit älteren Versionen zeigen bis zum Update nur die erste Ebene.</string>
+    <string name="tasks_settings_stale">Schwellenwert für veraltete Elemente im Eingang</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d Tage</item>
+        <item quantity="other">%1$d Tage</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Andere Geräte behalten ihre eigenen Aufgabeneinstellungen, daher erscheinen Änderungen hier dort nicht. Die Standardansicht gilt nur für dieses Gerät.</string>
+</resources>

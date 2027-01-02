@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Aktivnost</string>
+    <string name="tasks_activity_empty">Još ništa nije zabilježeno. Ovdje se prikazuju izmjene ovog zadatka.</string>
+    <string name="tasks_activity_loading">Učitavanje aktivnosti…</string>
+    <string name="tasks_activity_error">Nije moguće učitati aktivnost.</string>
+    <string name="tasks_activity_more">Učitaj više</string>
+    <string name="tasks_activity_filter">Filtriraj po vrsti promjene</string>
+    <string name="tasks_activity_all">Sve promjene</string>
+    <string name="tasks_activity_you">Vi</string>
+    <string name="tasks_activity_another">Drugi uređaj</string>
+    <string name="tasks_activity_superseded">Zamijenjeno izmjenom s drugog uređaja</string>
+    <string name="tasks_activity_same">preformulirano</string>
+    <string name="tasks_activity_blank">prazno</string>
+    <string name="tasks_activity_changed">promijenjeno</string>
+    <string name="tasks_activity_undated">Bez datuma</string>
+    <string name="tasks_activity_created">Stvoreno</string>
+    <string name="tasks_activity_updated">Ažurirano</string>
+    <string name="tasks_activity_reopened">Ponovno otvoreno</string>
+    <string name="tasks_activity_moved">Premješteno</string>
+    <string name="tasks_activity_deleted">Izbrisano</string>
+    <string name="tasks_activity_replaced">Zamijenjeno</string>
+    <string name="tasks_activity_time">Vrijeme roka</string>
+    <string name="tasks_activity_related">Povezane stavke</string>
+    <string name="tasks_activity_completion">Dovršenje</string>
+    <string name="tasks_activity_source">Izvorna bilješka</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">Aktivnost starija od %1$d dana uklanja se.</item>
+        <item quantity="few">Aktivnost starija od %1$d dana uklanja se.</item>
+        <item quantity="other">Aktivnost starija od %1$d dana uklanja se.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d znak</item>
+        <item quantity="few">%1$d znaka</item>
+        <item quantity="other">%1$d znakova</item>
+    </plurals>
+</resources>

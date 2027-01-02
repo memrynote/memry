@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">활동</string>
+    <string name="tasks_activity_empty">아직 변경 내역이 없습니다. 이 작업을 편집하면 여기에 표시됩니다.</string>
+    <string name="tasks_activity_loading">활동 불러오는 중…</string>
+    <string name="tasks_activity_error">활동을 불러오지 못했습니다.</string>
+    <string name="tasks_activity_more">더 불러오기</string>
+    <string name="tasks_activity_filter">변경 유형별 필터</string>
+    <string name="tasks_activity_all">전체 변경 사항</string>
+    <string name="tasks_activity_you">나</string>
+    <string name="tasks_activity_another">다른 기기</string>
+    <string name="tasks_activity_superseded">다른 기기의 변경으로 대체됨</string>
+    <string name="tasks_activity_same">표현 수정</string>
+    <string name="tasks_activity_blank">비어 있음</string>
+    <string name="tasks_activity_changed">변경됨</string>
+    <string name="tasks_activity_undated">날짜 없음</string>
+    <string name="tasks_activity_created">만든 날짜</string>
+    <string name="tasks_activity_updated">수정됨</string>
+    <string name="tasks_activity_reopened">다시 열림</string>
+    <string name="tasks_activity_moved">이동됨</string>
+    <string name="tasks_activity_deleted">삭제됨</string>
+    <string name="tasks_activity_replaced">대체됨</string>
+    <string name="tasks_activity_time">마감 시간</string>
+    <string name="tasks_activity_related">관련 항목</string>
+    <string name="tasks_activity_completion">완료</string>
+    <string name="tasks_activity_source">원본 노트</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="other">%1$d일이 지난 활동은 삭제됩니다.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="other">%1$d자</item>
+    </plurals>
+</resources>

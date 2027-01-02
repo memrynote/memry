@@ -1,5 +1,6 @@
 package com.memrynote.app.features.tasks.detail
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,7 +38,7 @@ import com.memrynote.app.features.tasks.store.subtasks
 import com.memrynote.core.TaskItem
 
 @Composable
-fun TaskDetailFooter(task: TaskItem, store: TasksStore, modifier: Modifier = Modifier) {
+fun TaskDetailFooter(task: TaskItem, store: TasksStore, onActivity: () -> Unit, modifier: Modifier = Modifier) {
     val locale = LocalLocale.current.platformLocale
     val now = store.clock()
     val parts = ArrayList<String>(3)
@@ -61,7 +62,10 @@ fun TaskDetailFooter(task: TaskItem, store: TasksStore, modifier: Modifier = Mod
         text = parts.joinToString(separator = " · "),
         style = Tokens.Typography.caption.style,
         color = Tokens.Text.tertiary.color,
-        modifier = modifier.fillMaxWidth().padding(vertical = Tokens.Space.medium).testTag("tasks.detail.footer")
+        modifier = modifier.fillMaxWidth().clickable(
+            onClickLabel = stringResource(R.string.tasks_activity_title),
+            onClick = onActivity
+        ).padding(vertical = Tokens.Space.medium).testTag("tasks.detail.footer")
     )
 }
 
@@ -70,6 +74,7 @@ fun TaskDetailFooter(task: TaskItem, store: TasksStore, modifier: Modifier = Mod
 fun TaskDetailMenu(
     task: TaskItem,
     store: TasksStore,
+    onActivity: () -> Unit,
     onDeleteRequested: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -96,6 +101,14 @@ fun TaskDetailMenu(
             onDismissRequest = { expanded = false },
             containerColor = Tokens.Canvas.background.color
         ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.tasks_activity_title)) },
+                onClick = {
+                    expanded = false
+                    onActivity()
+                },
+                modifier = Modifier.testTag("tasks.detail.menu.activity")
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.tasks_row_duplicate)) },
                 leadingIcon = { Icon(MemryIcons.duplicate, contentDescription = null) },

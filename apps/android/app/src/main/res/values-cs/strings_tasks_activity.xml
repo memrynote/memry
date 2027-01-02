@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Aktivity</string>
+    <string name="tasks_activity_empty">Zatím nic nezaznamenáno. Úpravy tohoto úkolu se zobrazí zde.</string>
+    <string name="tasks_activity_loading">Načítání aktivity…</string>
+    <string name="tasks_activity_error">Aktivitu se nepodařilo načíst.</string>
+    <string name="tasks_activity_more">Načíst další</string>
+    <string name="tasks_activity_filter">Filtrovat podle typu změny</string>
+    <string name="tasks_activity_all">Všechny změny</string>
+    <string name="tasks_activity_you">Vy</string>
+    <string name="tasks_activity_another">Jiné zařízení</string>
+    <string name="tasks_activity_superseded">Nahrazeno jiným zařízením</string>
+    <string name="tasks_activity_same">přeformulováno</string>
+    <string name="tasks_activity_blank">prázdné</string>
+    <string name="tasks_activity_changed">změněno</string>
+    <string name="tasks_activity_undated">Bez data</string>
+    <string name="tasks_activity_created">Vytvořeno</string>
+    <string name="tasks_activity_updated">Aktualizováno</string>
+    <string name="tasks_activity_reopened">Znovu otevřeno</string>
+    <string name="tasks_activity_moved">Přesunuto</string>
+    <string name="tasks_activity_deleted">Smazáno</string>
+    <string name="tasks_activity_replaced">Nahrazeno</string>
+    <string name="tasks_activity_time">Čas termínu</string>
+    <string name="tasks_activity_related">Související položky</string>
+    <string name="tasks_activity_completion">Dokončení</string>
+    <string name="tasks_activity_source">Zdrojová poznámka</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">Aktivita starší než %1$d den se odstraňuje.</item>
+        <item quantity="few">Aktivita starší než %1$d dny se odstraňuje.</item>
+        <item quantity="many">Aktivita starší než %1$d dní se odstraňuje.</item>
+        <item quantity="other">Aktivita starší než %1$d dní se odstraňuje.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d znak</item>
+        <item quantity="few">%1$d znaky</item>
+        <item quantity="many">%1$d znaků</item>
+        <item quantity="other">%1$d znaků</item>
+    </plurals>
+</resources>

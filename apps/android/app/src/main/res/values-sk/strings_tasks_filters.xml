@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Filter</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="one">%1$d aktívny filter</item>
+        <item quantity="few">%1$d aktívne filtre</item>
+        <item quantity="many">%1$d aktívnych filtrov</item>
+        <item quantity="other">%1$d aktívnych filtrov</item>
+    </plurals>
+    <string name="tasks_filter_save">Uložiť ako zobrazenie</string>
+    <string name="tasks_filter_saved">Uložené filtre</string>
+    <string name="tasks_filter_rename">Premenovať filter</string>
+    <string name="tasks_filter_name">Názov filtra</string>
+    <string name="tasks_filter_rule">Názov filtra má 1 až 100 znakov.</string>
+    <string name="tasks_filter_confirm">Uložiť</string>
+    <string name="tasks_filter_star">Označiť hviezdičkou %1$s</string>
+    <string name="tasks_filter_unstar">Odstrániť hviezdičku: %1$s</string>
+    <string name="tasks_filter_cleared">Filtre vymazané</string>
+    <string name="tasks_filter_deleted">Filter odstránený</string>
+    <string name="tasks_filter_created">Filter uložený</string>
+    <string name="tasks_filter_applied">Použité: „%1$s“</string>
+    <string name="tasks_filter_high">Vysoká priorita</string>
+    <string name="tasks_filter_week">Termín tento týždeň</string>
+    <string name="tasks_filter_repeating">Opakujúca sa</string>
+    <string name="tasks_filter_any">Ktorákoľvek</string>
+    <string name="tasks_filter_month">Tento mesiac</string>
+    <string name="tasks_filter_custom">Vlastný rozsah</string>
+    <string name="tasks_filter_once">Jednorazová</string>
+    <string name="tasks_filter_time">Čas</string>
+    <string name="tasks_filter_timed">Má nastavený čas</string>
+    <string name="tasks_filter_untimed">Bez nastaveného času</string>
+    <string name="tasks_filter_show">Zobraziť</string>
+    <string name="tasks_filter_active">Aktívny</string>
+    <string name="tasks_filter_completed">Dokončené</string>
+    <string name="tasks_filter_location">Umiestnenie</string>
+    <string name="tasks_filter_locations">Hľadať priečinky a poznámky</string>
+    <string name="tasks_filter_empty_location">Zatiaľ žiadne priečinky ani poznámky neobsahujú úlohy</string>
+    <string name="tasks_filter_advanced">Rozšírený filter</string>
+    <string name="tasks_filter_match">Zhoda</string>
+    <string name="tasks_filter_add_rule">Pridať pravidlo</string>
+    <string name="tasks_filter_add_group">Pridať skupinu</string>
+    <string name="tasks_filter_clear_rules">Vymazať pravidlá</string>
+    <string name="tasks_filter_remove">Odstrániť pravidlo</string>
+    <string name="tasks_filter_unknown">Pravidlo z novšej verzie</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="one">Zhoduje sa %1$d úloha</item>
+        <item quantity="few">Zhodujú sa %1$d úlohy</item>
+        <item quantity="many">Zhoduje sa %1$d úloh</item>
+        <item quantity="other">Zhoduje sa %1$d úloh</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="one">%1$d pravidlo preskočené</item>
+        <item quantity="few">%1$d pravidlá preskočené</item>
+        <item quantity="many">%1$d pravidiel preskočených</item>
+        <item quantity="other">%1$d pravidiel preskočených</item>
+    </plurals>
+    <string name="tasks_filter_all">všetky</string>
+    <string name="tasks_filter_any_match">ktorékoľvek</string>
+    <string name="tasks_filter_none">žiadne</string>
+    <string name="tasks_filter_contains">obsahuje</string>
+    <string name="tasks_filter_not_contains">neobsahuje</string>
+    <string name="tasks_filter_is_any">je niektoré z</string>
+    <string name="tasks_filter_is_none">nie je žiadne z</string>
+    <string name="tasks_filter_has_all">má všetky z</string>
+    <string name="tasks_filter_empty">je prázdne</string>
+    <string name="tasks_filter_not_empty">nie je prázdne</string>
+    <string name="tasks_filter_is">je</string>
+    <string name="tasks_filter_is_not">nie je</string>
+    <string name="tasks_filter_reorder">Zmeniť poradie uložených filtrov</string>
+    <string name="tasks_filter_tags">Hľadať…</string>
+    <string name="tasks_filter_repeat">Opakovať</string>
+    <string name="tasks_filter_and">a</string>
+    <string name="tasks_filter_or">alebo</string>
+    <string name="tasks_filter_not">nie %1$s</string>
+</resources>

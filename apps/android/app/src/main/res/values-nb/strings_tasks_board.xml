@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">Liste</string>
+    <string name="tasks_board_board">Tavle</string>
+    <string name="tasks_board_columns">Kolonner</string>
+    <string name="tasks_board_title">Oppgavetittel …</string>
+    <string name="tasks_board_fewer">Vis færre</string>
+    <plurals name="tasks_board_more">
+        <item quantity="one">%1$d til fullført</item>
+        <item quantity="other">%1$d til fullført</item>
+    </plurals>
+    <string name="tasks_board_add">Legg til oppgave i %1$s</string>
+    <string name="tasks_board_empty">Ingen oppgaver</string>
+    <string name="tasks_board_done">Ingen fullførte oppgaver</string>
+    <string name="tasks_board_scheduled">Ingenting planlagt</string>
+    <string name="tasks_board_drop">Slipp her</string>
+    <string name="tasks_board_move">Flytt til %1$s</string>
+    <string name="tasks_board_completed">Fullført %1$s</string>
+    <string name="tasks_board_by">Gruppering: %1$s</string>
+</resources>

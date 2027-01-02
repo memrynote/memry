@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Δραστηριότητες</string>
+    <string name="tasks_activity_empty">Δεν έχει καταγραφεί τίποτα ακόμη. Οι αλλαγές σε αυτήν την εργασία εμφανίζονται εδώ.</string>
+    <string name="tasks_activity_loading">Φόρτωση δραστηριότητας…</string>
+    <string name="tasks_activity_error">Δεν ήταν δυνατή η φόρτωση της δραστηριότητας.</string>
+    <string name="tasks_activity_more">Φόρτωση περισσότερων</string>
+    <string name="tasks_activity_filter">Φιλτράρισμα κατά τύπο αλλαγής</string>
+    <string name="tasks_activity_all">Όλες οι αλλαγές</string>
+    <string name="tasks_activity_you">Εσείς</string>
+    <string name="tasks_activity_another">Άλλη συσκευή</string>
+    <string name="tasks_activity_superseded">Αντικαταστάθηκε από άλλη συσκευή</string>
+    <string name="tasks_activity_same">αναδιατυπώθηκε</string>
+    <string name="tasks_activity_blank">κενό</string>
+    <string name="tasks_activity_changed">άλλαξε</string>
+    <string name="tasks_activity_undated">Χωρίς ημερομηνία</string>
+    <string name="tasks_activity_created">Δημιουργήθηκε</string>
+    <string name="tasks_activity_updated">Ενημερώθηκε</string>
+    <string name="tasks_activity_reopened">Άνοιξε ξανά</string>
+    <string name="tasks_activity_moved">Μετακινήθηκε</string>
+    <string name="tasks_activity_deleted">Διαγράφηκε</string>
+    <string name="tasks_activity_replaced">Αντικαταστάθηκε</string>
+    <string name="tasks_activity_time">Ώρα λήξης</string>
+    <string name="tasks_activity_related">Σχετικά στοιχεία</string>
+    <string name="tasks_activity_completion">Ολοκλήρωση</string>
+    <string name="tasks_activity_source">Σημείωση προέλευσης</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">Η δραστηριότητα που είναι παλαιότερη από %1$d ημέρες διαγράφεται.</item>
+        <item quantity="other">Η δραστηριότητα που είναι παλαιότερη από %1$d ημέρες διαγράφεται.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d χαρακτήρες</item>
+        <item quantity="other">%1$d χαρακτήρες</item>
+    </plurals>
+</resources>

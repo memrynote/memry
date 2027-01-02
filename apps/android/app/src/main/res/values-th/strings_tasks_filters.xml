@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">ตัวกรอง</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="other">ตัวกรองที่ใช้งานอยู่ %1$d รายการ</item>
+    </plurals>
+    <string name="tasks_filter_save">บันทึกเป็นมุมมอง</string>
+    <string name="tasks_filter_saved">ตัวกรองที่บันทึกไว้</string>
+    <string name="tasks_filter_rename">เปลี่ยนชื่อตัวกรอง</string>
+    <string name="tasks_filter_name">ชื่อตัวกรอง</string>
+    <string name="tasks_filter_rule">ชื่อตัวกรองต้องมี 1 ถึง 100 ตัวอักษร</string>
+    <string name="tasks_filter_confirm">บันทึก</string>
+    <string name="tasks_filter_star">ติดดาว %1$s</string>
+    <string name="tasks_filter_unstar">เลิกติดดาว %1$s</string>
+    <string name="tasks_filter_cleared">ล้างตัวกรองแล้ว</string>
+    <string name="tasks_filter_deleted">ลบตัวกรองแล้ว</string>
+    <string name="tasks_filter_created">บันทึกตัวกรองแล้ว</string>
+    <string name="tasks_filter_applied">ใช้ “%1$s” แล้ว</string>
+    <string name="tasks_filter_high">ความสำคัญสูง</string>
+    <string name="tasks_filter_week">ครบกำหนดสัปดาห์นี้</string>
+    <string name="tasks_filter_repeating">งานที่ทำซ้ำ</string>
+    <string name="tasks_filter_any">ข้อใดข้อหนึ่ง</string>
+    <string name="tasks_filter_month">เดือนนี้</string>
+    <string name="tasks_filter_custom">ช่วงที่กำหนดเอง</string>
+    <string name="tasks_filter_once">ครั้งเดียว</string>
+    <string name="tasks_filter_time">เวลา</string>
+    <string name="tasks_filter_timed">ตั้งเวลาไว้</string>
+    <string name="tasks_filter_untimed">ไม่ได้ตั้งเวลา</string>
+    <string name="tasks_filter_show">แสดง</string>
+    <string name="tasks_filter_active">ใช้งานอยู่</string>
+    <string name="tasks_filter_completed">เสร็จแล้ว</string>
+    <string name="tasks_filter_location">ตำแหน่ง</string>
+    <string name="tasks_filter_locations">ค้นหาโฟลเดอร์และโน้ต</string>
+    <string name="tasks_filter_empty_location">ยังไม่มีโฟลเดอร์หรือโน้ตที่มีงาน</string>
+    <string name="tasks_filter_advanced">ตัวกรองขั้นสูง</string>
+    <string name="tasks_filter_match">ตรงตามเงื่อนไข</string>
+    <string name="tasks_filter_add_rule">เพิ่มกฎ</string>
+    <string name="tasks_filter_add_group">เพิ่มกลุ่ม</string>
+    <string name="tasks_filter_clear_rules">ล้างกฎ</string>
+    <string name="tasks_filter_remove">ลบกฎ</string>
+    <string name="tasks_filter_unknown">กฎจากเวอร์ชันที่ใหม่กว่า</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="other">งานที่ตรงกัน %1$d รายการ</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="other">ข้ามกฎ %1$d ข้อ</item>
+    </plurals>
+    <string name="tasks_filter_all">ทั้งหมด</string>
+    <string name="tasks_filter_any_match">ข้อใดก็ได้</string>
+    <string name="tasks_filter_none">ไม่มีข้อใด</string>
+    <string name="tasks_filter_contains">มีคำว่า</string>
+    <string name="tasks_filter_not_contains">ไม่มีคำว่า</string>
+    <string name="tasks_filter_is_any">เป็นข้อใดข้อหนึ่งของ</string>
+    <string name="tasks_filter_is_none">ไม่ใช่ข้อใดเลยของ</string>
+    <string name="tasks_filter_has_all">มีทั้งหมดของ</string>
+    <string name="tasks_filter_empty">ว่างเปล่า</string>
+    <string name="tasks_filter_not_empty">ไม่ว่าง</string>
+    <string name="tasks_filter_is">คือ</string>
+    <string name="tasks_filter_is_not">ไม่ใช่</string>
+    <string name="tasks_filter_reorder">เรียงลำดับตัวกรองที่บันทึกไว้ใหม่</string>
+    <string name="tasks_filter_tags">ค้นหา…</string>
+    <string name="tasks_filter_repeat">ทำซ้ำ</string>
+    <string name="tasks_filter_and">และ</string>
+    <string name="tasks_filter_or">หรือ</string>
+    <string name="tasks_filter_not">ไม่ใช่ %1$s</string>
+</resources>

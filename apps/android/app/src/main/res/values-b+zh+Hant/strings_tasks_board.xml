@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">清單</string>
+    <string name="tasks_board_board">看板</string>
+    <string name="tasks_board_columns">欄</string>
+    <string name="tasks_board_title">任務標題…</string>
+    <string name="tasks_board_fewer">顯示較少</string>
+    <plurals name="tasks_board_more">
+        <item quantity="other">還有 %1$d 項已完成</item>
+    </plurals>
+    <string name="tasks_board_add">新增任務到 %1$s</string>
+    <string name="tasks_board_empty">沒有任務</string>
+    <string name="tasks_board_done">沒有已完成的任務</string>
+    <string name="tasks_board_scheduled">沒有排定的項目</string>
+    <string name="tasks_board_drop">拖放到此處</string>
+    <string name="tasks_board_move">移至%1$s</string>
+    <string name="tasks_board_completed">已完成 %1$s</string>
+    <string name="tasks_board_by">依%1$s</string>
+</resources>

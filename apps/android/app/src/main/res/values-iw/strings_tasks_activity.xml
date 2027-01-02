@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">פעילות</string>
+    <string name="tasks_activity_empty">עדיין לא נרשם כלום. שינויים במשימה הזו יופיעו כאן.</string>
+    <string name="tasks_activity_loading">טוען פעילות…</string>
+    <string name="tasks_activity_error">טעינת הפעילות נכשלה.</string>
+    <string name="tasks_activity_more">טעינת עוד</string>
+    <string name="tasks_activity_filter">סינון לפי סוג שינוי</string>
+    <string name="tasks_activity_all">כל השינויים</string>
+    <string name="tasks_activity_you">המכשיר הזה</string>
+    <string name="tasks_activity_another">מכשיר אחר</string>
+    <string name="tasks_activity_superseded">הוחלף בשינוי ממכשיר אחר</string>
+    <string name="tasks_activity_same">נוסח מחדש</string>
+    <string name="tasks_activity_blank">ריק</string>
+    <string name="tasks_activity_changed">השתנה</string>
+    <string name="tasks_activity_undated">ללא תאריך</string>
+    <string name="tasks_activity_created">נוצר</string>
+    <string name="tasks_activity_updated">עודכנה</string>
+    <string name="tasks_activity_reopened">נפתחה מחדש</string>
+    <string name="tasks_activity_moved">הועברה</string>
+    <string name="tasks_activity_deleted">נמחק</string>
+    <string name="tasks_activity_replaced">הוחלף</string>
+    <string name="tasks_activity_time">שעת יעד</string>
+    <string name="tasks_activity_related">פריטים קשורים</string>
+    <string name="tasks_activity_completion">השלמה</string>
+    <string name="tasks_activity_source">פתק מקור</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">פעילות מלפני יותר מ-%1$d ימים נמחקת.</item>
+        <item quantity="two">פעילות מלפני יותר מ-%1$d ימים נמחקת.</item>
+        <item quantity="other">פעילות מלפני יותר מ-%1$d ימים נמחקת.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d תווים</item>
+        <item quantity="two">%1$d תווים</item>
+        <item quantity="other">%1$d תווים</item>
+    </plurals>
+</resources>

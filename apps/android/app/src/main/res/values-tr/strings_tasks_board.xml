@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">Liste</string>
+    <string name="tasks_board_board">Pano</string>
+    <string name="tasks_board_columns">Sütunlar</string>
+    <string name="tasks_board_title">Görev başlığı…</string>
+    <string name="tasks_board_fewer">Daha azını göster</string>
+    <plurals name="tasks_board_more">
+        <item quantity="one">%1$d tamamlanan daha</item>
+        <item quantity="other">%1$d tamamlanan daha</item>
+    </plurals>
+    <string name="tasks_board_add">%1$s projesine görev ekle</string>
+    <string name="tasks_board_empty">Görev yok</string>
+    <string name="tasks_board_done">Tamamlanmış görev yok</string>
+    <string name="tasks_board_scheduled">Planlanmış bir şey yok</string>
+    <string name="tasks_board_drop">Buraya bırak</string>
+    <string name="tasks_board_move">%1$s konumuna taşı</string>
+    <string name="tasks_board_completed">Tamamlandı: %1$s</string>
+    <string name="tasks_board_by">Gruplama: %1$s</string>
+</resources>

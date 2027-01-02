@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">목록</string>
+    <string name="tasks_board_board">보드</string>
+    <string name="tasks_board_columns">열</string>
+    <string name="tasks_board_title">작업 제목…</string>
+    <string name="tasks_board_fewer">간략히 표시</string>
+    <plurals name="tasks_board_more">
+        <item quantity="other">완료된 항목 %1$d개 더</item>
+    </plurals>
+    <string name="tasks_board_add">%1$s에 작업 추가</string>
+    <string name="tasks_board_empty">작업 없음</string>
+    <string name="tasks_board_done">완료된 작업 없음</string>
+    <string name="tasks_board_scheduled">예정된 작업 없음</string>
+    <string name="tasks_board_drop">여기에 놓기</string>
+    <string name="tasks_board_move">%1$s(으)로 이동</string>
+    <string name="tasks_board_completed">%1$s 완료</string>
+    <string name="tasks_board_by">%1$s별</string>
+</resources>

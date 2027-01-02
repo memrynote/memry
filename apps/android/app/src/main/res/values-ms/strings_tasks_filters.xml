@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Penapis</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="other">%1$d penapis aktif</item>
+    </plurals>
+    <string name="tasks_filter_save">Simpan sebagai paparan</string>
+    <string name="tasks_filter_saved">Penapis disimpan</string>
+    <string name="tasks_filter_rename">Namakan Semula Penapis</string>
+    <string name="tasks_filter_name">Nama penapis</string>
+    <string name="tasks_filter_rule">Nama penapis ialah 1 hingga 100 aksara.</string>
+    <string name="tasks_filter_confirm">Simpan</string>
+    <string name="tasks_filter_star">Bintangkan %1$s</string>
+    <string name="tasks_filter_unstar">Nyahbintang %1$s</string>
+    <string name="tasks_filter_cleared">Penapis dikosongkan</string>
+    <string name="tasks_filter_deleted">Penapis dipadam</string>
+    <string name="tasks_filter_created">Penapis disimpan</string>
+    <string name="tasks_filter_applied">“%1$s” digunakan</string>
+    <string name="tasks_filter_high">Keutamaan tinggi</string>
+    <string name="tasks_filter_week">Perlu disiapkan minggu ini</string>
+    <string name="tasks_filter_repeating">Berulang</string>
+    <string name="tasks_filter_any">Mana-mana</string>
+    <string name="tasks_filter_month">Bulan ini</string>
+    <string name="tasks_filter_custom">Julat tersuai</string>
+    <string name="tasks_filter_once">Sekali sahaja</string>
+    <string name="tasks_filter_time">Masa</string>
+    <string name="tasks_filter_timed">Mempunyai masa ditetapkan</string>
+    <string name="tasks_filter_untimed">Tiada masa ditetapkan</string>
+    <string name="tasks_filter_show">Tunjukkan</string>
+    <string name="tasks_filter_active">Aktif</string>
+    <string name="tasks_filter_completed">Selesai</string>
+    <string name="tasks_filter_location">Lokasi</string>
+    <string name="tasks_filter_locations">Cari folder dan nota</string>
+    <string name="tasks_filter_empty_location">Belum ada folder atau nota yang mengandungi tugas</string>
+    <string name="tasks_filter_advanced">Penapis lanjutan</string>
+    <string name="tasks_filter_match">Padankan</string>
+    <string name="tasks_filter_add_rule">Tambah peraturan</string>
+    <string name="tasks_filter_add_group">Tambah kumpulan</string>
+    <string name="tasks_filter_clear_rules">Kosongkan peraturan</string>
+    <string name="tasks_filter_remove">Alih keluar peraturan</string>
+    <string name="tasks_filter_unknown">Peraturan daripada versi lebih baharu</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="other">%1$d tugas sepadan</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="other">%1$d peraturan dilangkau</item>
+    </plurals>
+    <string name="tasks_filter_all">semua</string>
+    <string name="tasks_filter_any_match">mana-mana</string>
+    <string name="tasks_filter_none">tiada</string>
+    <string name="tasks_filter_contains">mengandungi</string>
+    <string name="tasks_filter_not_contains">tidak mengandungi</string>
+    <string name="tasks_filter_is_any">salah satu daripada</string>
+    <string name="tasks_filter_is_none">bukan mana-mana daripada</string>
+    <string name="tasks_filter_has_all">ada semua</string>
+    <string name="tasks_filter_empty">kosong</string>
+    <string name="tasks_filter_not_empty">tidak kosong</string>
+    <string name="tasks_filter_is">ialah</string>
+    <string name="tasks_filter_is_not">bukan</string>
+    <string name="tasks_filter_reorder">Susun semula penapis disimpan</string>
+    <string name="tasks_filter_tags">Cari…</string>
+    <string name="tasks_filter_repeat">Ulang</string>
+    <string name="tasks_filter_and">dan</string>
+    <string name="tasks_filter_or">atau</string>
+    <string name="tasks_filter_not">bukan %1$s</string>
+</resources>

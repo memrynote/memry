@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Nastavení úkolů</string>
+    <string name="tasks_settings_loading">Načítání nastavení…</string>
+    <string name="tasks_settings_project">Výchozí projekt</string>
+    <string name="tasks_settings_missing">Projekt nenalezen</string>
+    <string name="tasks_settings_none">Bez výchozího (použít %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (archivováno)</string>
+    <string name="tasks_settings_sort">Výchozí pořadí řazení</string>
+    <string name="tasks_settings_manual">Ručně (přetažením)</string>
+    <string name="tasks_settings_created">Datum vytvoření</string>
+    <string name="tasks_settings_view">Výchozí zobrazení</string>
+    <string name="tasks_settings_nested">Podúkoly v podúkolech</string>
+    <string name="tasks_settings_nested_help">Vnořujte podúkoly do libovolné hloubky. Zařízení se staršími verzemi zobrazí do aktualizace jen první úroveň.</string>
+    <string name="tasks_settings_stale">Limit stáří položek v Doručených</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d den</item>
+        <item quantity="few">%1$d dny</item>
+        <item quantity="many">%1$d dní</item>
+        <item quantity="other">%1$d dní</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Ostatní zařízení si ponechávají vlastní nastavení úkolů, takže se tam změny provedené zde neprojeví. Výchozí zobrazení platí jen pro toto zařízení.</string>
+</resources>

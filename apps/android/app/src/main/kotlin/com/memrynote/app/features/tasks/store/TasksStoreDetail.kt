@@ -55,16 +55,12 @@ suspend fun TasksStore.detailSetPriority(task: TaskItem, priority: Long) {
 suspend fun TasksStore.detailSetDue(task: TaskItem, date: String?, time: String?) {
     val effectiveTime = if (date == null) null else time
     if (date == task.dueDate && effectiveTime == task.dueTime) return
-    val id = task.id
-    perform(UiText.Resource(R.string.tasks_detail_due_date_changed)) {
-        it.setDue(id = id, date = date, time = effectiveTime)
-    }
+    requestDue(task, date, effectiveTime, UiText.Resource(R.string.tasks_detail_due_date_changed))
 }
 
 suspend fun TasksStore.detailSetStartDate(task: TaskItem, date: String?) {
     if (date == task.startDate) return
-    val id = task.id
-    perform(null) { it.setStartDate(id = id, date = date) }
+    requestEdits(task, listOf(RepeatingEdit.Start(date)))
 }
 
 suspend fun TasksStore.detailMove(task: TaskItem, projectId: String) {
@@ -76,8 +72,11 @@ suspend fun TasksStore.detailMove(task: TaskItem, projectId: String) {
 }
 
 suspend fun TasksStore.detailSetRepeat(task: TaskItem, rule: RepeatRule?, repeatFrom: String?) {
-    val id = task.id
-    perform(null) { it.setRepeat(id = id, rule = rule, repeatFrom = repeatFrom) }
+    if (rule == null) {
+        if (task.isRepeating) prompt.value = TasksPrompt.StopRepeating(task.id)
+    } else if (task.repeat != rule || task.repeatFrom != repeatFrom) {
+        requestEdits(task, listOf(RepeatingEdit.Rule(rule, repeatFrom)))
+    }
 }
 
 suspend fun TasksStore.detailSetDescription(taskId: String, text: String): Boolean {

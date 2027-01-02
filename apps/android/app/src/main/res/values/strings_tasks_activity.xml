@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Activity</string>
+    <string name="tasks_activity_empty">Nothing recorded yet. Edits to this task appear here.</string>
+    <string name="tasks_activity_loading">Loading activity…</string>
+    <string name="tasks_activity_error">Activity could not be loaded.</string>
+    <string name="tasks_activity_more">Load more</string>
+    <string name="tasks_activity_filter">Filter by change type</string>
+    <string name="tasks_activity_all">All changes</string>
+    <string name="tasks_activity_you">You</string>
+    <string name="tasks_activity_another">Another device</string>
+    <string name="tasks_activity_superseded">Replaced by another device</string>
+    <string name="tasks_activity_same">reworded</string>
+    <string name="tasks_activity_blank">empty</string>
+    <string name="tasks_activity_changed">changed</string>
+    <string name="tasks_activity_undated">Undated</string>
+    <string name="tasks_activity_created">Created</string>
+    <string name="tasks_activity_updated">Updated</string>
+    <string name="tasks_activity_reopened">Reopened</string>
+    <string name="tasks_activity_moved">Moved</string>
+    <string name="tasks_activity_deleted">Deleted</string>
+    <string name="tasks_activity_replaced">Replaced</string>
+    <string name="tasks_activity_time">Due time</string>
+    <string name="tasks_activity_related">Related items</string>
+    <string name="tasks_activity_completion">Completion</string>
+    <string name="tasks_activity_source">Source note</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">Activity older than %1$d day is removed.</item>
+        <item quantity="other">Activity older than %1$d days is removed.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d char</item>
+        <item quantity="other">%1$d chars</item>
+    </plurals>
+</resources>

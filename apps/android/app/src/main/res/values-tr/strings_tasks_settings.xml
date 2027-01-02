@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Görev ayarları</string>
+    <string name="tasks_settings_loading">Ayarlar yükleniyor…</string>
+    <string name="tasks_settings_project">Varsayılan proje</string>
+    <string name="tasks_settings_missing">Proje bulunamadı</string>
+    <string name="tasks_settings_none">Varsayılan yok (%1$s kullan)</string>
+    <string name="tasks_settings_archived">%1$s (arşivlendi)</string>
+    <string name="tasks_settings_sort">Varsayılan sıralama düzeni</string>
+    <string name="tasks_settings_manual">Manuel (sürükle ve bırak)</string>
+    <string name="tasks_settings_created">Oluşturulma tarihi</string>
+    <string name="tasks_settings_view">Varsayılan görünüm</string>
+    <string name="tasks_settings_nested">Alt görevlerin içinde alt görevler</string>
+    <string name="tasks_settings_nested_help">Alt görevleri istediğiniz derinlikte iç içe koyun. Eski sürümlerdeki cihazlar güncellenene kadar yalnızca ilk düzeyi gösterir.</string>
+    <string name="tasks_settings_stale">Gelen kutusu eskime eşiği</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d gün</item>
+        <item quantity="other">%1$d gün</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Diğer cihazlar kendi görev ayarlarını tutar, bu yüzden buradaki değişiklikler orada görünmez. Varsayılan Görünüm yalnızca bu cihaz için geçerlidir.</string>
+</resources>

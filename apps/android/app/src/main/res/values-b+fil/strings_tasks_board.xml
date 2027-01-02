@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">Listahan</string>
+    <string name="tasks_board_board">Board</string>
+    <string name="tasks_board_columns">Mga column</string>
+    <string name="tasks_board_title">Pamagat ng gawain…</string>
+    <string name="tasks_board_fewer">Magpakita ng mas kaunti</string>
+    <plurals name="tasks_board_more">
+        <item quantity="one">%1$d pang natapos</item>
+        <item quantity="other">%1$d pang natapos</item>
+    </plurals>
+    <string name="tasks_board_add">Magdagdag ng gawain sa %1$s</string>
+    <string name="tasks_board_empty">Walang gawain</string>
+    <string name="tasks_board_done">Walang natapos na gawain</string>
+    <string name="tasks_board_scheduled">Walang nakaiskedyul</string>
+    <string name="tasks_board_drop">I-drop dito</string>
+    <string name="tasks_board_move">Ilipat sa %1$s</string>
+    <string name="tasks_board_completed">Natapos %1$s</string>
+    <string name="tasks_board_by">Ayon sa %1$s</string>
+</resources>

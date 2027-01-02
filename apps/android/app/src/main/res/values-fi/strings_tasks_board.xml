@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">Luettelo</string>
+    <string name="tasks_board_board">Taulu</string>
+    <string name="tasks_board_columns">Sarakkeet</string>
+    <string name="tasks_board_title">Tehtävän otsikko…</string>
+    <string name="tasks_board_fewer">Näytä vähemmän</string>
+    <plurals name="tasks_board_more">
+        <item quantity="one">%1$d muu valmis</item>
+        <item quantity="other">%1$d muuta valmista</item>
+    </plurals>
+    <string name="tasks_board_add">Lisää tehtävä: %1$s</string>
+    <string name="tasks_board_empty">Ei tehtäviä</string>
+    <string name="tasks_board_done">Ei valmiita tehtäviä</string>
+    <string name="tasks_board_scheduled">Ei mitään ajoitettuna</string>
+    <string name="tasks_board_drop">Pudota tänne</string>
+    <string name="tasks_board_move">Siirrä kohteeseen %1$s</string>
+    <string name="tasks_board_completed">Valmis %1$s</string>
+    <string name="tasks_board_by">Ryhmittely: %1$s</string>
+</resources>

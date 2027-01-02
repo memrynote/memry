@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">Listă</string>
+    <string name="tasks_board_board">Panou</string>
+    <string name="tasks_board_columns">Coloane</string>
+    <string name="tasks_board_title">Titlul sarcinii…</string>
+    <string name="tasks_board_fewer">Arată mai puține</string>
+    <plurals name="tasks_board_more">
+        <item quantity="one">Încă %1$d finalizată</item>
+        <item quantity="few">Încă %1$d finalizate</item>
+        <item quantity="other">Încă %1$d de finalizate</item>
+    </plurals>
+    <string name="tasks_board_add">Adaugă o sarcină în %1$s</string>
+    <string name="tasks_board_empty">Nicio sarcină</string>
+    <string name="tasks_board_done">Nicio sarcină finalizată</string>
+    <string name="tasks_board_scheduled">Nimic programat</string>
+    <string name="tasks_board_drop">Plasează aici</string>
+    <string name="tasks_board_move">Mută în %1$s</string>
+    <string name="tasks_board_completed">Finalizat: %1$s</string>
+    <string name="tasks_board_by">După %1$s</string>
+</resources>

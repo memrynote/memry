@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">活動</string>
+    <string name="tasks_activity_empty">尚無記錄。這項任務的編輯內容會顯示在這裡。</string>
+    <string name="tasks_activity_loading">正在載入活動記錄…</string>
+    <string name="tasks_activity_error">無法載入活動記錄。</string>
+    <string name="tasks_activity_more">載入更多</string>
+    <string name="tasks_activity_filter">依變更類型篩選</string>
+    <string name="tasks_activity_all">所有變更</string>
+    <string name="tasks_activity_you">你</string>
+    <string name="tasks_activity_another">另一部裝置</string>
+    <string name="tasks_activity_superseded">已由另一部裝置取代</string>
+    <string name="tasks_activity_same">已改寫</string>
+    <string name="tasks_activity_blank">空白</string>
+    <string name="tasks_activity_changed">已變更</string>
+    <string name="tasks_activity_undated">無日期</string>
+    <string name="tasks_activity_created">建立時間</string>
+    <string name="tasks_activity_updated">已更新</string>
+    <string name="tasks_activity_reopened">已重新開啟</string>
+    <string name="tasks_activity_moved">已移動</string>
+    <string name="tasks_activity_deleted">已刪除</string>
+    <string name="tasks_activity_replaced">已取代</string>
+    <string name="tasks_activity_time">到期時間</string>
+    <string name="tasks_activity_related">相關項目</string>
+    <string name="tasks_activity_completion">完成時間</string>
+    <string name="tasks_activity_source">來源筆記</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="other">超過 %1$d 天的活動記錄會被移除。</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="other">%1$d 字元</item>
+    </plurals>
+</resources>

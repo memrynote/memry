@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Oppgaveinnstillinger</string>
+    <string name="tasks_settings_loading">Laster inn innstillinger …</string>
+    <string name="tasks_settings_project">Standardprosjekt</string>
+    <string name="tasks_settings_missing">Finner ikke prosjektet</string>
+    <string name="tasks_settings_none">Ingen standard (bruk %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (arkivert)</string>
+    <string name="tasks_settings_sort">Standard sorteringsrekkefølge</string>
+    <string name="tasks_settings_manual">Manuell (dra og slipp)</string>
+    <string name="tasks_settings_created">Opprettelsesdato</string>
+    <string name="tasks_settings_view">Standardvisning</string>
+    <string name="tasks_settings_nested">Deloppgaver i deloppgaver</string>
+    <string name="tasks_settings_nested_help">Neste deloppgaver på vilkårlig dybde. Enheter med eldre versjoner viser bare første nivå til de oppdateres.</string>
+    <string name="tasks_settings_stale">Grense for gamle innbokselementer</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d dager</item>
+        <item quantity="other">%1$d dager</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Andre enheter har egne oppgaveinnstillinger, så endringer her vises ikke der. Standardvisning gjelder bare denne enheten.</string>
+</resources>

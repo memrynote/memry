@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Uppgiftsinställningar</string>
+    <string name="tasks_settings_loading">Läser in inställningar…</string>
+    <string name="tasks_settings_project">Standardprojekt</string>
+    <string name="tasks_settings_missing">Projektet hittades inte</string>
+    <string name="tasks_settings_none">Ingen standard (använd %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (arkiverad)</string>
+    <string name="tasks_settings_sort">Standardsortering</string>
+    <string name="tasks_settings_manual">Manuell (dra och släpp)</string>
+    <string name="tasks_settings_created">Skapandedatum</string>
+    <string name="tasks_settings_view">Standardvy</string>
+    <string name="tasks_settings_nested">Deluppgifter i deluppgifter</string>
+    <string name="tasks_settings_nested_help">Nästla deluppgifter på valfritt djup. Enheter med äldre versioner visar bara första nivån tills de uppdateras.</string>
+    <string name="tasks_settings_stale">Gräns för inaktuella uppgifter i inkorgen</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d dagar</item>
+        <item quantity="other">%1$d dagar</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Andra enheter har egna uppgiftsinställningar, så ändringar här syns inte där. Standardvy gäller bara den här enheten.</string>
+</resources>

@@ -2,33 +2,34 @@ package com.memrynote.app.device.tasks
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.memrynote.app.core.CoreExecutor
-import com.memrynote.app.core.ErrorMapping
-import com.memrynote.app.core.ErrorStrings
-import com.memrynote.app.core.Log
-import com.memrynote.app.core.UserFacingError
 import com.memrynote.app.features.tasks.composer.TaskComposerDraft
 import com.memrynote.app.features.tasks.composer.TaskComposerRequest
 import com.memrynote.app.features.tasks.composer.TaskComposerValues
 import com.memrynote.app.features.tasks.composer.createComposedTask
 import com.memrynote.app.features.tasks.dates.TaskWhenCommit
 import com.memrynote.app.features.tasks.dates.TaskWhenDraft
+import com.memrynote.app.features.tasks.dates.repeatPresets
+import com.memrynote.app.features.tasks.store.ProjectForm
 import com.memrynote.app.features.tasks.store.QuickAddPicks
 import com.memrynote.app.features.tasks.store.TaskDraft
 import com.memrynote.app.features.tasks.store.TaskListSection
 import com.memrynote.app.features.tasks.store.TaskRescheduleOption
 import com.memrynote.app.features.tasks.store.TasksPrompt
 import com.memrynote.app.features.tasks.store.TasksStore
-import com.memrynote.app.features.tasks.store.TasksSync
 import com.memrynote.app.features.tasks.store.TasksTab
 import com.memrynote.app.features.tasks.store.TasksViewState
 import com.memrynote.app.features.tasks.store.TasksViewStateStorage
+import com.memrynote.app.features.tasks.store.activeSavedFilter
 import com.memrynote.app.features.tasks.store.addSubtask
+import com.memrynote.app.features.tasks.store.applyEdits
+import com.memrynote.app.features.tasks.store.cards
 import com.memrynote.app.features.tasks.store.completeAllSubtasks
 import com.memrynote.app.features.tasks.store.completeParent
 import com.memrynote.app.features.tasks.store.completeParentAfterSubtasks
 import com.memrynote.app.features.tasks.store.createTask
 import com.memrynote.app.features.tasks.store.deleteAllSubtasks
 import com.memrynote.app.features.tasks.store.deleteParent
+import com.memrynote.app.features.tasks.store.deleteProject
 import com.memrynote.app.features.tasks.store.detailAddRelated
 import com.memrynote.app.features.tasks.store.detailAddTag
 import com.memrynote.app.features.tasks.store.detailLinkedItems
@@ -39,8 +40,10 @@ import com.memrynote.app.features.tasks.store.detailSearchRelated
 import com.memrynote.app.features.tasks.store.detailSetDescription
 import com.memrynote.app.features.tasks.store.detailSetDue
 import com.memrynote.app.features.tasks.store.detailSetPriority
+import com.memrynote.app.features.tasks.store.editFilters
 import com.memrynote.app.features.tasks.store.ensureTaskLoaded
 import com.memrynote.app.features.tasks.store.indent
+import com.memrynote.app.features.tasks.store.listCounts
 import com.memrynote.app.features.tasks.store.listSections
 import com.memrynote.app.features.tasks.store.listSubtitleParts
 import com.memrynote.app.features.tasks.store.makeSubtask
@@ -57,16 +60,20 @@ import com.memrynote.app.features.tasks.store.requestComplete
 import com.memrynote.app.features.tasks.store.requestDelete
 import com.memrynote.app.features.tasks.store.resolveProjectId
 import com.memrynote.app.features.tasks.store.rowReschedule
+import com.memrynote.app.features.tasks.store.saveFilter
+import com.memrynote.app.features.tasks.store.saveProject
 import com.memrynote.app.features.tasks.store.selectTab
 import com.memrynote.app.features.tasks.store.setDueForAllSubtasks
 import com.memrynote.app.features.tasks.store.setPriorityForAllSubtasks
 import com.memrynote.app.features.tasks.store.setShowsCompleted
 import com.memrynote.app.features.tasks.store.subtasks
+import com.memrynote.app.features.tasks.store.toggleSavedFilter
 import com.memrynote.app.testing.ScratchVault
 import com.memrynote.core.ProjectDraft
 import com.memrynote.core.Tasks
 import com.memrynote.core.TasksInterface
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
@@ -75,85 +82,124 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
-class TasksStoreDeviceTest {
-    @get:Rule
-    val scratch = ScratchVault()
-
-    private class FakeSync : TasksSync {
-        val passesFlow = MutableStateFlow(0)
-        override val passes: StateFlow<Int> = passesFlow
-        override val isSyncing: StateFlow<Boolean> = MutableStateFlow(false)
-        override val failures: SharedFlow<UserFacingError> = MutableSharedFlow()
-        var requestCount = 0
-        var syncNowCount = 0
-
-        override fun request() {
-            requestCount += 1
-        }
-
-        override suspend fun syncNow() {
-            syncNowCount += 1
-        }
+class TasksStoreDeviceTest : TasksStoreFixture() {
+    @Test
+    fun projectRenamePreservesStatusAndDeletionMovesTasksToInbox() = withStore { store, _, _, _, _ ->
+        val form = ProjectForm.from(null).copy(name = "Draft")
+        val id = store.saveProject(null, form.draft(null))!!
+        store.openProjectScopeLink(id)
+        val task = store.createTask(TaskDraft(title = "Keep me"))!!
+        val status = store.data.value.items.getValue(task).statusId
+        val editing = ProjectForm.from(store.project(id))
+        store.saveProject(id, editing.copy(name = "Published").draft(editing))
+        assertEquals("Published", store.project(id)?.name)
+        assertEquals(status, store.data.value.items.getValue(task).statusId)
+        assertTrue(store.deleteProject(id, move = true))
+        assertNull(store.view.value.projectId)
+        val inbox = store.data.value.projects.single { it.isInbox }
+        assertEquals(inbox.id, store.data.value.items.getValue(task).projectId)
+        assertFalse(store.deleteProject(inbox.id, move = false))
     }
 
-    private class MemoryStorage : TasksViewStateStorage {
-        private val map = HashMap<String, TasksViewState>()
-
-        override suspend fun read(vaultId: String): TasksViewState? = map[vaultId]
-
-        override suspend fun write(vaultId: String, state: TasksViewState) {
-            map[vaultId] = state
-        }
+    @Test
+    fun savedRulesStayBesideConfigThroughRename() = withStore { store, core, _, _, _ ->
+        val expression = Json.parseToJsonElement(
+            """{"match":"all","rules":[{"field":"priority","op":"any","values":["urgent"],"future":true}]}"""
+        )
+        store.editFilters { it.copy(expression = expression, tags = listOf("work")) }
+        assertTrue(store.saveFilter("Travel", null))
+        val id = store.activeSavedFilter()!!.id
+        assertTrue(store.saveFilter("Trip", id))
+        val saved = core.savedFilters().single()
+        assertEquals("Trip", saved.name)
+        assertFalse(saved.configJson.contains("expression"))
+        assertEquals(expression, Json.parseToJsonElement(saved.expressionJson!!))
+        store.editFilters { it.copy(tags = emptyList()) }
+        assertNull(store.activeSavedFilter())
     }
 
-    private fun testMapping(): ErrorMapping = ErrorMapping(
-        strings = ErrorStrings { id, _ -> "res:$id" },
-        log = Log.capturing { _, _ -> }
-    )
+    @Test
+    fun recurringEditDetachesOnceAndUndoRestoresTheSeries() = withStore { store, _, _, _, _ ->
+        val daily = repeatPresets(store.clock().toLocalDate()).first()
+        val id = store.createTask(TaskDraft(title = "Series", dueDate = store.today(), rule = daily))!!
+        val task = store.data.value.items.getValue(id)
+        val original = TaskWhenDraft.from(task)
+        TaskWhenCommit.write(store, task, original, original.copy(date = "2026-01-20", startDate = "2026-01-18"))
+        val prompt = store.prompt.value as TasksPrompt.EditRepeating
+        assertEquals(original, TaskWhenDraft.from(store.data.value.items.getValue(id)))
+        store.applyEdits(id, prompt.edits, onlyThis = true)
+        val detached = store.data.value.items.getValue(id)
+        assertFalse(detached.isRepeating)
+        assertEquals("2026-01-20", detached.dueDate)
+        assertEquals("2026-01-18", detached.startDate)
+        store.undo()
+        assertEquals(original, TaskWhenDraft.from(store.data.value.items.getValue(id)))
+        TaskWhenCommit.write(store, task, original, original.copy(rule = null))
+        assertEquals(TasksPrompt.StopRepeating(id), store.prompt.value)
+    }
 
-    private fun withStore(
-        initialNow: ZonedDateTime = ZonedDateTime.of(2026, 1, 14, 12, 0, 0, 0, ZoneId.of("UTC")),
-        block: suspend (TasksStore, Tasks, FakeSync, MemoryStorage, (ZonedDateTime) -> Unit) -> Unit
-    ) = runTest {
-        val core = scratch.vault.tasks(scratch.secureStore)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        val sync = FakeSync()
-        val storage = MemoryStorage()
-        var currentNow = initialNow
-        val store =
-            TasksStore(
-                core = core,
-                executor = CoreExecutor(),
-                sync = sync,
-                storage = storage,
-                vaultId = ScratchVault.VAULT_ID,
-                scope = scope,
-                mapping = ::testMapping,
-                clock = { currentNow }
-            )
-        try {
-            store.load()
-            block(store, core, sync, storage) { nextNow -> currentNow = nextNow }
-        } finally {
-            scope.cancel()
-            core.close()
-        }
+    @Test
+    fun recurringCompletionCrossesLocalMidnightWithoutDuplicatingCard() = withStore { store, core, _, _, setNow ->
+        // Core stamps completion in real UTC. Place that instant just after local midnight.
+        val utc = ZonedDateTime.now(ZoneOffset.UTC)
+        val offset = ZoneOffset.ofHours(if (utc.hour < 12) -utc.hour else 24 - utc.hour)
+        val local = utc.withZoneSameInstant(offset)
+        val day = local.toLocalDate()
+        setNow(local.minusHours(1))
+        val daily = repeatPresets(day).first()
+        val id = store.createTask(TaskDraft(title = "Travel", dueDate = day.toString(), rule = daily))!!
+        setNow(local)
+        store.refreshIfDayOrZoneChanged()
+        store.requestComplete(store.data.value.items.getValue(id))
+        store.selectTab(TasksTab.TODAY)
+        assertEquals(0 to 1, store.listCounts())
+        setNow(local.withZoneSameInstant(ZoneOffset.ofTotalSeconds(offset.totalSeconds - 3600)))
+        store.refreshIfDayOrZoneChanged()
+        assertEquals(0 to 1, store.listCounts())
+        store.selectTab(TasksTab.ALL)
+        val snapshot = store.data.value
+        val cards = store.view.value.cards(snapshot, emptyMap(), store.today())
+        assertEquals(day.plusDays(1).toString(), cards.getValue("todo").single().dueDate)
+        assertEquals(id, cards.getValue("done").single().id)
+        assertEquals(1 to 1, store.listCounts())
+        assertTrue(core.activity(id, emptyList(), 50u, 0u).entries.isNotEmpty())
+    }
+
+    @Test
+    fun savedFilterLinkResolvesFreshIdsAndTracksPeerChanges() = withStore { store, core, _, _, _ ->
+        val config = """{"filters":{"priorities":["high"]},"sort":{"field":"title","direction":"desc"}}"""
+        val id = core.createSavedFilter("First", config, null)
+        val second = core.createSavedFilter("Second", config, null)
+        store.openSavedFilterLink(id)
+        assertEquals("First", store.activeSavedFilter()?.name)
+        assertEquals("desc", store.view.value.sort.direction)
+        store.openSavedFilterLink(id)
+        assertEquals(listOf("high"), store.view.value.filters.priorities)
+        store.toggleSavedFilter(store.data.value.savedFilters.single { it.id == second })
+        assertEquals("Second", store.activeSavedFilter()?.name)
+        core.updateSavedFilter(second, "Renamed", null)
+        store.refresh()
+        assertEquals("Renamed", store.activeSavedFilter()?.name)
+        core.deleteSavedFilter(second)
+        store.refresh()
+        assertNull(store.activeSavedFilter())
+        store.selectTab(TasksTab.TODAY)
+        assertEquals(listOf("high"), store.view.value.filters.priorities)
+        store.openSavedFilterLink(id)
+        store.selectTab(TasksTab.TOMORROW)
+        assertFalse(store.view.value.filters.isActive)
     }
 
     @Test

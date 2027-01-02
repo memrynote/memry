@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Sluta upprepa</string>
+    <string name="tasks_repeat_keep">Behåll den här uppgiften, stoppa framtida tillfällen</string>
+    <string name="tasks_repeat_delete">Radera den här och alla framtida tillfällen</string>
+    <string name="tasks_repeat_edit">Redigera återkommande uppgift</string>
+    <string name="tasks_repeat_message">Du redigerar en återkommande uppgift. Ändringarna gäller:</string>
+    <string name="tasks_repeat_one">Bara det här tillfället</string>
+    <string name="tasks_repeat_future">Det här och alla framtida tillfällen</string>
+    <string name="tasks_repeat_never">Aldrig</string>
+    <string name="tasks_repeat_custom">Anpassad…</string>
+    <string name="tasks_repeat_from">Upprepa från</string>
+    <string name="tasks_repeat_completion">Slutförandedatum</string>
+    <string name="tasks_repeat_freq">Frekvens</string>
+    <string name="tasks_repeat_ends">Slutar</string>
+    <string name="tasks_repeat_on">På datum</string>
+    <string name="tasks_repeat_after">Efter</string>
+    <string name="tasks_repeat_preview">Förhandsvisning</string>
+    <string name="tasks_repeat_weekdays">Varje vardag (mån–fre)</string>
+    <string name="tasks_repeat_day">Varje dag</string>
+    <string name="tasks_repeat_last">sista</string>
+    <string name="tasks_repeat_first">första</string>
+    <string name="tasks_repeat_second">andra</string>
+    <string name="tasks_repeat_third">tredje</string>
+    <string name="tasks_repeat_fourth">fjärde</string>
+    <string name="tasks_repeat_month">Varje månad den %1$s</string>
+    <string name="tasks_repeat_year">Varje år den %1$s</string>
+    <string name="tasks_repeat_on_days">På de här dagarna</string>
+    <string name="tasks_repeat_repeat_on">Upprepa på</string>
+    <string name="tasks_repeat_week">Varje vecka</string>
+    <string name="tasks_repeat_weekday">Varje vardag</string>
+    <string name="tasks_repeat_weekend">Varje helg</string>
+    <string name="tasks_repeat_week_on">Varje vecka på %1$s</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">Var %1$d:e vecka på %2$s</item>
+        <item quantity="other">Var %1$d:e vecka på %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">Var %1$d:e vecka på vardagar</item>
+        <item quantity="other">Var %1$d:e vecka på vardagar</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">Var %1$d:e vecka på helger</item>
+        <item quantity="other">Var %1$d:e vecka på helger</item>
+    </plurals>
+    <string name="tasks_repeat_month_plain">Varje månad</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">Var %1$d:e månad den %2$s</item>
+        <item quantity="other">Var %1$d:e månad den %2$s</item>
+    </plurals>
+    <string name="tasks_repeat_month_pattern">Varje månad den %1$s %2$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">Var %1$d:e månad den %2$s %3$s</item>
+        <item quantity="other">Var %1$d:e månad den %2$s %3$s</item>
+    </plurals>
+    <string name="tasks_repeat_year_plain">Varje år</string>
+    <string name="tasks_repeat_from_value">Från: %1$s</string>
+    <string name="tasks_repeat_ends_never">Slutar: aldrig</string>
+    <string name="tasks_repeat_ends_date">Slutar: %1$s</string>
+    <string name="tasks_repeat_ends_count">Slutar: efter %1$d gånger</string>
+    <string name="tasks_repeat_done_count">Klar: %1$d ggr</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">%1$d av %2$d klara</item>
+        <item quantity="other">%1$d av %2$d klara</item>
+    </plurals>
+</resources>

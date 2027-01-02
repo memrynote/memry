@@ -11,6 +11,56 @@ import com.memrynote.core.TaskPrior
 private const val MAX_CHANGED_FIELDS_LENGTH = 64
 
 class TasksTelemetry(private val telemetry: Telemetry) {
+    fun projectCreated() {
+        telemetry.track(
+            name = TelemetryEventName.PROJECT_CREATED,
+            surface = TelemetrySurface.TASKS,
+            action = "created",
+            objectType = "project",
+            result = TelemetryResult.SUCCESS
+        )
+    }
+
+    fun projectUpdated(fields: Set<String>) {
+        telemetry.track(
+            name = TelemetryEventName.PROJECT_UPDATED,
+            surface = TelemetrySurface.TASKS,
+            action = "updated",
+            objectType = "project",
+            result = TelemetryResult.SUCCESS,
+            dimension = TelemetryDimensionKey.CHANGED_FIELDS to changedFields(fields)
+        )
+    }
+
+    fun projectArchived() {
+        telemetry.track(
+            name = TelemetryEventName.PROJECT_ARCHIVED,
+            surface = TelemetrySurface.TASKS,
+            action = "archived",
+            objectType = "project",
+            result = TelemetryResult.SUCCESS,
+            dimension = TelemetryDimensionKey.CHANGED_FIELDS to "archivedAt"
+        )
+    }
+
+    fun projectDeleted() {
+        telemetry.track(
+            name = TelemetryEventName.PROJECT_DELETED,
+            surface = TelemetrySurface.TASKS,
+            action = "deleted",
+            objectType = "project",
+            result = TelemetryResult.SUCCESS
+        )
+    }
+
+    fun projectOpened() {
+        telemetry.track(
+            name = TelemetryEventName.PROJECT_OPENED,
+            surface = TelemetrySurface.PROJECTS,
+            action = "opened"
+        )
+    }
+
     fun record(change: TaskChange) {
         repeat(change.created.size) {
             telemetry.track(

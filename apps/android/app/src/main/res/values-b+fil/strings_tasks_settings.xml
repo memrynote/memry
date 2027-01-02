@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Mga setting ng gawain</string>
+    <string name="tasks_settings_loading">Nilo-load ang mga setting…</string>
+    <string name="tasks_settings_project">Default na proyekto</string>
+    <string name="tasks_settings_missing">Hindi nahanap ang proyekto</string>
+    <string name="tasks_settings_none">Walang default (gamitin ang %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (naka-archive)</string>
+    <string name="tasks_settings_sort">Default na pagkakasunod</string>
+    <string name="tasks_settings_manual">Manwal (i-drag at i-drop)</string>
+    <string name="tasks_settings_created">Petsa ng paggawa</string>
+    <string name="tasks_settings_view">Default na view</string>
+    <string name="tasks_settings_nested">Mga subtask sa loob ng mga subtask</string>
+    <string name="tasks_settings_nested_help">Mag-nest ng mga subtask sa anumang lalim. Ang unang antas lang ang makikita ng mga device na may mas lumang bersyon hanggang sa mag-update ang mga ito.</string>
+    <string name="tasks_settings_stale">Threshold ng lipas na inbox</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d araw</item>
+        <item quantity="other">%1$d araw</item>
+    </plurals>
+    <string name="tasks_settings_footnote">May sarili nilang setting ng gawain ang ibang device, kaya hindi lalabas doon ang mga pagbabago rito. Sa device na ito lang nalalapat ang Default View.</string>
+</resources>

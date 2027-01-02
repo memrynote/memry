@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">Lista</string>
+    <string name="tasks_board_board">Tábla</string>
+    <string name="tasks_board_columns">Oszlopok</string>
+    <string name="tasks_board_title">Feladat címe…</string>
+    <string name="tasks_board_fewer">Kevesebb megjelenítése</string>
+    <plurals name="tasks_board_more">
+        <item quantity="one">%1$d további befejezett</item>
+        <item quantity="other">%1$d további befejezett</item>
+    </plurals>
+    <string name="tasks_board_add">Feladat hozzáadása ide: %1$s</string>
+    <string name="tasks_board_empty">Nincsenek feladatok</string>
+    <string name="tasks_board_done">Nincsenek befejezett feladatok</string>
+    <string name="tasks_board_scheduled">Nincs semmi ütemezve</string>
+    <string name="tasks_board_drop">Húzza ide</string>
+    <string name="tasks_board_move">Áthelyezés ide: %1$s</string>
+    <string name="tasks_board_completed">Befejezve: %1$s</string>
+    <string name="tasks_board_by">Csoportosítás: %1$s</string>
+</resources>

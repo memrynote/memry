@@ -94,6 +94,7 @@ fun TaskDetailScreen(
 
     var showStartDate by rememberSaveable(taskId) { mutableStateOf(false) }
     var showWhenSheet by rememberSaveable(taskId) { mutableStateOf(false) }
+    var showActivity by rememberSaveable(taskId) { mutableStateOf(false) }
     var showTagsSheet by rememberSaveable(taskId) { mutableStateOf(false) }
     var showRelatedPicker by rememberSaveable(taskId) { mutableStateOf(false) }
 
@@ -136,6 +137,7 @@ fun TaskDetailScreen(
                         TaskDetailMenu(
                             task = task,
                             store = store,
+                            onActivity = { showActivity = true },
                             onDeleteRequested = { deleteRequested = it }
                         )
                     }
@@ -177,6 +179,7 @@ fun TaskDetailScreen(
                         onOpenStartDate = { showStartDate = true },
                         onOpenWhenSheet = { showWhenSheet = true },
                         onOpenTagsSheet = { showTagsSheet = true },
+                        onActivity = { showActivity = true },
                         onOpenRelatedPicker = { showRelatedPicker = true }
                     )
                 }
@@ -185,6 +188,7 @@ fun TaskDetailScreen(
     }
 
     if (task != null) {
+        if (showActivity) TaskActivitySheet(store, task) { showActivity = false }
         if (showStartDate) {
             TaskDateSheet(
                 title = stringResource(R.string.tasks_detail_field_start_date),
@@ -243,6 +247,7 @@ private fun TaskDetailBody(
     onOpenStartDate: () -> Unit,
     onOpenWhenSheet: () -> Unit,
     onOpenTagsSheet: () -> Unit,
+    onActivity: () -> Unit,
     onOpenRelatedPicker: () -> Unit
 ) {
     val listState = rememberRestoredLazyListState(name = "tasks.detail.${task.id}", ready = hasLoaded)
@@ -328,7 +333,7 @@ private fun TaskDetailBody(
                 color = Tokens.Line.border.color,
                 modifier = Modifier.fillMaxWidth().padding(top = Tokens.Space.medium)
             )
-            TaskDetailFooter(task = task, store = store)
+            TaskDetailFooter(task = task, store = store, onActivity = onActivity)
         }
     }
 }

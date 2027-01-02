@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Filtre</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="one">%1$d filtre actif</item>
+        <item quantity="many">%1$d filtres actifs</item>
+        <item quantity="other">%1$d filtres actifs</item>
+    </plurals>
+    <string name="tasks_filter_save">Enregistrer comme vue</string>
+    <string name="tasks_filter_saved">Filtres enregistrés</string>
+    <string name="tasks_filter_rename">Renommer le filtre</string>
+    <string name="tasks_filter_name">Nom du filtre</string>
+    <string name="tasks_filter_rule">Un nom de filtre compte de 1 à 100 caractères.</string>
+    <string name="tasks_filter_confirm">Enregistrer</string>
+    <string name="tasks_filter_star">Ajouter %1$s aux favoris</string>
+    <string name="tasks_filter_unstar">Retirer l\'étoile de « %1$s »</string>
+    <string name="tasks_filter_cleared">Filtres effacés</string>
+    <string name="tasks_filter_deleted">Filtre supprimé</string>
+    <string name="tasks_filter_created">Filtre enregistré</string>
+    <string name="tasks_filter_applied">Filtre « %1$s » appliqué</string>
+    <string name="tasks_filter_high">Priorité haute</string>
+    <string name="tasks_filter_week">Échéance cette semaine</string>
+    <string name="tasks_filter_repeating">Récurrentes</string>
+    <string name="tasks_filter_any">Au moins une</string>
+    <string name="tasks_filter_month">Ce mois-ci</string>
+    <string name="tasks_filter_custom">Période personnalisée</string>
+    <string name="tasks_filter_once">Ponctuelles</string>
+    <string name="tasks_filter_time">Heure</string>
+    <string name="tasks_filter_timed">Heure définie</string>
+    <string name="tasks_filter_untimed">Sans heure</string>
+    <string name="tasks_filter_show">Afficher</string>
+    <string name="tasks_filter_active">Actif</string>
+    <string name="tasks_filter_completed">Terminé</string>
+    <string name="tasks_filter_location">Emplacement</string>
+    <string name="tasks_filter_locations">Rechercher des dossiers et des notes</string>
+    <string name="tasks_filter_empty_location">Aucun dossier ni aucune note ne contient de tâches pour l\'instant</string>
+    <string name="tasks_filter_advanced">Filtre avancé</string>
+    <string name="tasks_filter_match">Correspond à</string>
+    <string name="tasks_filter_add_rule">Ajouter une règle</string>
+    <string name="tasks_filter_add_group">Ajouter un groupe</string>
+    <string name="tasks_filter_clear_rules">Effacer les règles</string>
+    <string name="tasks_filter_remove">Supprimer la règle</string>
+    <string name="tasks_filter_unknown">Règle d\'une version plus récente</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="one">%1$d tâche correspond</item>
+        <item quantity="many">%1$d tâches correspondent</item>
+        <item quantity="other">%1$d tâches correspondent</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="one">%1$d règle ignorée</item>
+        <item quantity="many">%1$d règles ignorées</item>
+        <item quantity="other">%1$d règles ignorées</item>
+    </plurals>
+    <string name="tasks_filter_all">toutes</string>
+    <string name="tasks_filter_any_match">n\'importe laquelle</string>
+    <string name="tasks_filter_none">aucune</string>
+    <string name="tasks_filter_contains">contient</string>
+    <string name="tasks_filter_not_contains">ne contient pas</string>
+    <string name="tasks_filter_is_any">est l\'un de</string>
+    <string name="tasks_filter_is_none">n\'est aucun de</string>
+    <string name="tasks_filter_has_all">a tous</string>
+    <string name="tasks_filter_empty">est vide</string>
+    <string name="tasks_filter_not_empty">n\'est pas vide</string>
+    <string name="tasks_filter_is">est</string>
+    <string name="tasks_filter_is_not">n\'est pas</string>
+    <string name="tasks_filter_reorder">Réordonner les filtres enregistrés</string>
+    <string name="tasks_filter_tags">Rechercher…</string>
+    <string name="tasks_filter_repeat">Répétition</string>
+    <string name="tasks_filter_and">et</string>
+    <string name="tasks_filter_or">ou</string>
+    <string name="tasks_filter_not">pas %1$s</string>
+</resources>

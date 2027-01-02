@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">Lista</string>
+    <string name="tasks_board_board">Tavla</string>
+    <string name="tasks_board_columns">Kolumner</string>
+    <string name="tasks_board_title">Uppgiftstitel…</string>
+    <string name="tasks_board_fewer">Visa färre</string>
+    <plurals name="tasks_board_more">
+        <item quantity="one">%1$d slutförd till</item>
+        <item quantity="other">%1$d slutförda till</item>
+    </plurals>
+    <string name="tasks_board_add">Lägg till uppgift i %1$s</string>
+    <string name="tasks_board_empty">Inga uppgifter</string>
+    <string name="tasks_board_done">Inga slutförda uppgifter</string>
+    <string name="tasks_board_scheduled">Inget schemalagt</string>
+    <string name="tasks_board_drop">Släpp här</string>
+    <string name="tasks_board_move">Flytta till %1$s</string>
+    <string name="tasks_board_completed">Slutförd %1$s</string>
+    <string name="tasks_board_by">Gruppering: %1$s</string>
+</resources>

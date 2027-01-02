@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Configurações de tarefas</string>
+    <string name="tasks_settings_loading">Carregando configurações…</string>
+    <string name="tasks_settings_project">Projeto padrão</string>
+    <string name="tasks_settings_missing">Projeto não encontrado</string>
+    <string name="tasks_settings_none">Sem padrão (usar %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (arquivado)</string>
+    <string name="tasks_settings_sort">Ordenação padrão</string>
+    <string name="tasks_settings_manual">Manual (arrastar e soltar)</string>
+    <string name="tasks_settings_created">Data de criação</string>
+    <string name="tasks_settings_view">Visualização padrão</string>
+    <string name="tasks_settings_nested">Subtarefas dentro de subtarefas</string>
+    <string name="tasks_settings_nested_help">Aninhe subtarefas em qualquer profundidade. Dispositivos em versões mais antigas só mostram o primeiro nível até atualizarem.</string>
+    <string name="tasks_settings_stale">Limite de itens parados na caixa de entrada</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d dias</item>
+        <item quantity="many">%1$d dias</item>
+        <item quantity="other">%1$d dias</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Outros dispositivos mantêm suas próprias configurações de tarefas, então as alterações feitas aqui não aparecem lá. A visualização padrão vale só para este dispositivo.</string>
+</resources>

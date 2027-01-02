@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">Elenco</string>
+    <string name="tasks_board_board">Bacheca</string>
+    <string name="tasks_board_columns">Colonne</string>
+    <string name="tasks_board_title">Titolo dell\'attività…</string>
+    <string name="tasks_board_fewer">Mostra meno</string>
+    <plurals name="tasks_board_more">
+        <item quantity="one">Altra %1$d completata</item>
+        <item quantity="many">Altre %1$d completate</item>
+        <item quantity="other">Altre %1$d completate</item>
+    </plurals>
+    <string name="tasks_board_add">Aggiungi attività a %1$s</string>
+    <string name="tasks_board_empty">Nessuna attività</string>
+    <string name="tasks_board_done">Nessuna attività completata</string>
+    <string name="tasks_board_scheduled">Niente in programma</string>
+    <string name="tasks_board_drop">Rilascia qui</string>
+    <string name="tasks_board_move">Sposta in %1$s</string>
+    <string name="tasks_board_completed">Completato %1$s</string>
+    <string name="tasks_board_by">Raggruppa: %1$s</string>
+</resources>

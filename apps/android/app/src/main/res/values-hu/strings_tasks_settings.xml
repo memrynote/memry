@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Feladatbeállítások</string>
+    <string name="tasks_settings_loading">Beállítások betöltése…</string>
+    <string name="tasks_settings_project">Alapértelmezett projekt</string>
+    <string name="tasks_settings_missing">Projekt nem található</string>
+    <string name="tasks_settings_none">Nincs alapértelmezett (%1$s használata)</string>
+    <string name="tasks_settings_archived">%1$s (archivált)</string>
+    <string name="tasks_settings_sort">Alapértelmezett rendezési sorrend</string>
+    <string name="tasks_settings_manual">Kézi (fogd és vidd)</string>
+    <string name="tasks_settings_created">Létrehozás dátuma</string>
+    <string name="tasks_settings_view">Alapértelmezett nézet</string>
+    <string name="tasks_settings_nested">Részfeladatok a részfeladatokban</string>
+    <string name="tasks_settings_nested_help">A részfeladatok tetszőleges mélységig egymásba ágyazhatók. A régebbi verziójú eszközök a frissítésig csak az első szintet mutatják.</string>
+    <string name="tasks_settings_stale">Elavult elemek küszöbe a Beérkezőkben</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d nap</item>
+        <item quantity="other">%1$d nap</item>
+    </plurals>
+    <string name="tasks_settings_footnote">A többi eszköz saját feladatbeállításokat tart, így az itteni módosítások ott nem jelennek meg. Az Alapértelmezett nézet csak erre az eszközre vonatkozik.</string>
+</resources>

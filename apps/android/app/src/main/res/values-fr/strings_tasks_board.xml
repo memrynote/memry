@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">Liste</string>
+    <string name="tasks_board_board">Tableau</string>
+    <string name="tasks_board_columns">Colonnes</string>
+    <string name="tasks_board_title">Titre de la tâche…</string>
+    <string name="tasks_board_fewer">Afficher moins</string>
+    <plurals name="tasks_board_more">
+        <item quantity="one">%1$d autre terminée</item>
+        <item quantity="many">%1$d autres terminées</item>
+        <item quantity="other">%1$d autres terminées</item>
+    </plurals>
+    <string name="tasks_board_add">Ajouter une tâche à %1$s</string>
+    <string name="tasks_board_empty">Aucune tâche</string>
+    <string name="tasks_board_done">Aucune tâche terminée</string>
+    <string name="tasks_board_scheduled">Rien de prévu</string>
+    <string name="tasks_board_drop">Déposez ici</string>
+    <string name="tasks_board_move">Déplacer vers %1$s</string>
+    <string name="tasks_board_completed">Terminé %1$s</string>
+    <string name="tasks_board_by">Par %1$s</string>
+</resources>

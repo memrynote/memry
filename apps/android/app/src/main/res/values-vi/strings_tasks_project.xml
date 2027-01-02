@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_project_projects_title">Dự án</string>
+    <string name="tasks_project_new_project">Dự án mới</string>
+    <string name="tasks_project_reorder_projects">Sắp xếp lại</string>
+    <string name="tasks_project_edit_project">Chỉnh sửa dự án</string>
+    <string name="tasks_project_inbox_locked">Không thể lưu trữ hoặc xóa Hộp thư đến</string>
+    <string name="tasks_project_create">Tạo</string>
+    <string name="tasks_project_remove_icon">Gỡ biểu tượng</string>
+    <string name="tasks_project_emoji_field">Emoji</string>
+    <string name="tasks_project_project_name">Tên dự án</string>
+    <string name="tasks_project_color">Màu</string>
+    <string name="tasks_project_description_optional">Mô tả (tùy chọn)</string>
+    <string name="tasks_project_statuses">Trạng thái</string>
+    <string name="tasks_project_statuses_hint">Cấu hình các giai đoạn quy trình cho dự án này.</string>
+    <string name="tasks_project_delete_project">Xóa dự án</string>
+    <string name="tasks_project_unsaved_changes">Thay đổi chưa lưu</string>
+    <string name="tasks_project_discard">Loại bỏ</string>
+    <string name="tasks_project_status_name">Tên trạng thái</string>
+    <string name="tasks_project_status_type">Loại trạng thái</string>
+    <string name="tasks_project_add_status">Thêm trạng thái</string>
+    <string name="tasks_project_delete_status">Xóa trạng thái</string>
+    <string name="tasks_project_name_required">Cần có tên dự án</string>
+    <string name="tasks_project_min_statuses">Dự án cần ít nhất 2 trạng thái</string>
+    <string name="tasks_project_status_name_required">Mọi trạng thái đều phải có tên</string>
+    <string name="tasks_project_status_names_unique">Tên trạng thái phải là duy nhất</string>
+    <string name="tasks_project_needs_todo_status">Dự án cần ít nhất một trạng thái “Cần làm”</string>
+    <string name="tasks_project_needs_done_status">Dự án cần ít nhất một trạng thái “Đã xong”</string>
+    <string name="tasks_project_move_tasks_to_inbox">Chuyển công việc vào Hộp thư đến</string>
+    <string name="tasks_project_delete_all_tasks">Xóa vĩnh viễn tất cả công việc</string>
+    <string name="tasks_project_project_has_no_tasks">Dự án này không có công việc nào và sẽ bị xóa vĩnh viễn.</string>
+    <string name="tasks_project_cannot_be_undone">Không thể hoàn tác thao tác này.</string>
+    <string name="tasks_project_project_created">Đã tạo dự án</string>
+    <string name="tasks_project_project_updated">Đã cập nhật dự án</string>
+    <string name="tasks_project_project_archived">Đã lưu trữ dự án</string>
+    <string name="tasks_project_project_unarchived">Đã khôi phục dự án</string>
+    <string name="tasks_project_project_deleted">Đã xóa dự án</string>
+    <string name="tasks_project_project_actions">Thao tác dự án</string>
+    <string name="tasks_project_hub_tasks">Công việc</string>
+    <string name="tasks_project_overview_note">Tổng quan</string>
+    <string name="tasks_project_choose_overview_note">Chọn ghi chú tổng quan</string>
+    <string name="tasks_project_clear_overview">Xóa tổng quan</string>
+    <string name="tasks_project_add_note">Thêm ghi chú</string>
+    <string name="tasks_project_add_file">Thêm tệp</string>
+    <string name="tasks_project_pin">Ghim vào tổng quan</string>
+    <string name="tasks_project_unpin">Bỏ ghim</string>
+    <string name="tasks_project_unlink">Gỡ khỏi dự án</string>
+    <string name="tasks_project_calendar_event">Sự kiện lịch</string>
+    <string name="tasks_project_item_missing">Không có trên thiết bị này</string>
+    <string name="tasks_project_search_notes">Tìm ghi chú</string>
+    <string name="tasks_project_no_results">Không có kết quả phù hợp</string>
+    <plurals name="tasks_project_count">
+        <item quantity="other">Dự án này có %1$d công việc.</item>
+    </plurals>
+    <string name="tasks_project_linked">Đã liên kết</string>
+</resources>

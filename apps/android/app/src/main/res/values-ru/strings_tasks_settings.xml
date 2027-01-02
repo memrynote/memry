@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Настройки задач</string>
+    <string name="tasks_settings_loading">Загрузка настроек…</string>
+    <string name="tasks_settings_project">Проект по умолчанию</string>
+    <string name="tasks_settings_missing">Проект не найден</string>
+    <string name="tasks_settings_none">Не задано (используется %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (в архиве)</string>
+    <string name="tasks_settings_sort">Порядок сортировки по умолчанию</string>
+    <string name="tasks_settings_manual">Ручной (перетаскивание)</string>
+    <string name="tasks_settings_created">Дата создания</string>
+    <string name="tasks_settings_view">Вид по умолчанию</string>
+    <string name="tasks_settings_nested">Подзадачи внутри подзадач</string>
+    <string name="tasks_settings_nested_help">Вкладывайте подзадачи на любую глубину. Устройства со старыми версиями показывают только первый уровень, пока не обновятся.</string>
+    <string name="tasks_settings_stale">Порог для залежавшихся входящих</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d дн.</item>
+        <item quantity="few">%1$d дн.</item>
+        <item quantity="many">%1$d дн.</item>
+        <item quantity="other">%1$d дн.</item>
+    </plurals>
+    <string name="tasks_settings_footnote">На других устройствах свои настройки задач, поэтому изменения здесь там не появятся. «Вид по умолчанию» действует только на этом устройстве.</string>
+</resources>

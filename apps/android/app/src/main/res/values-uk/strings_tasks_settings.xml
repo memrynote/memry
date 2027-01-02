@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Налаштування завдань</string>
+    <string name="tasks_settings_loading">Завантаження налаштувань…</string>
+    <string name="tasks_settings_project">Проєкт за замовчуванням</string>
+    <string name="tasks_settings_missing">Проєкт не знайдено</string>
+    <string name="tasks_settings_none">Немає за замовчуванням (використовується %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (в архіві)</string>
+    <string name="tasks_settings_sort">Порядок сортування за замовчуванням</string>
+    <string name="tasks_settings_manual">Вручну (перетягуванням)</string>
+    <string name="tasks_settings_created">Дата створення</string>
+    <string name="tasks_settings_view">Вигляд за замовчуванням</string>
+    <string name="tasks_settings_nested">Підзавдання всередині підзавдань</string>
+    <string name="tasks_settings_nested_help">Вкладайте підзавдання на будь-яку глибину. Пристрої зі старішими версіями показують лише перший рівень, доки не оновляться.</string>
+    <string name="tasks_settings_stale">Поріг застарілих елементів</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d день</item>
+        <item quantity="few">%1$d дні</item>
+        <item quantity="many">%1$d днів</item>
+        <item quantity="other">%1$d днів</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Інші пристрої мають власні налаштування завдань, тож зміни тут там не з’являться. Типовий вигляд застосовується лише до цього пристрою.</string>
+</resources>

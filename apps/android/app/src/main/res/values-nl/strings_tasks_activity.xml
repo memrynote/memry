@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Activiteiten</string>
+    <string name="tasks_activity_empty">Nog geen activiteit. Wijzigingen aan deze taak verschijnen hier.</string>
+    <string name="tasks_activity_loading">Activiteit laden…</string>
+    <string name="tasks_activity_error">Kan de activiteit niet laden.</string>
+    <string name="tasks_activity_more">Meer laden</string>
+    <string name="tasks_activity_filter">Filteren op type wijziging</string>
+    <string name="tasks_activity_all">Alle wijzigingen</string>
+    <string name="tasks_activity_you">Jij</string>
+    <string name="tasks_activity_another">Ander apparaat</string>
+    <string name="tasks_activity_superseded">Vervangen door een ander apparaat</string>
+    <string name="tasks_activity_same">herschreven</string>
+    <string name="tasks_activity_blank">leeg</string>
+    <string name="tasks_activity_changed">gewijzigd</string>
+    <string name="tasks_activity_undated">Zonder datum</string>
+    <string name="tasks_activity_created">Gemaakt</string>
+    <string name="tasks_activity_updated">Bijgewerkt</string>
+    <string name="tasks_activity_reopened">Heropend</string>
+    <string name="tasks_activity_moved">Verplaatst</string>
+    <string name="tasks_activity_deleted">Verwijderd</string>
+    <string name="tasks_activity_replaced">Vervangen</string>
+    <string name="tasks_activity_time">Vervaltijd</string>
+    <string name="tasks_activity_related">Gerelateerde items</string>
+    <string name="tasks_activity_completion">Voltooiing</string>
+    <string name="tasks_activity_source">Bronnotitie</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">Activiteit ouder dan %1$d dagen wordt verwijderd.</item>
+        <item quantity="other">Activiteit ouder dan %1$d dagen wordt verwijderd.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d tekens</item>
+        <item quantity="other">%1$d tekens</item>
+    </plurals>
+</resources>

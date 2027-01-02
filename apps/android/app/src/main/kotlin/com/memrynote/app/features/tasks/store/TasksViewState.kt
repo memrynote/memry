@@ -151,6 +151,10 @@ data class TasksViewState(
     }
 }
 
+internal fun openingTab(state: TasksViewState, defaultView: String): TasksTab? = TasksTab.fromRaw(defaultView)?.takeIf {
+    state == TasksViewState() && it != TasksTab.ARCHIVED && it != state.tab
+}
+
 object TaskFilterOptions {
     val groupFields: List<String> =
         listOf("priority", "status", "dueDate", "createdAt", "title", "project", "folder", "note")

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Aktivitet</string>
+    <string name="tasks_activity_empty">Intet registreret endnu. Ændringer af denne opgave vises her.</string>
+    <string name="tasks_activity_loading">Indlæser aktivitet…</string>
+    <string name="tasks_activity_error">Kunne ikke indlæse aktiviteten.</string>
+    <string name="tasks_activity_more">Indlæs flere</string>
+    <string name="tasks_activity_filter">Filtrér efter ændringstype</string>
+    <string name="tasks_activity_all">Alle ændringer</string>
+    <string name="tasks_activity_you">Dig</string>
+    <string name="tasks_activity_another">En anden enhed</string>
+    <string name="tasks_activity_superseded">Erstattet af en anden enhed</string>
+    <string name="tasks_activity_same">omformuleret</string>
+    <string name="tasks_activity_blank">tom</string>
+    <string name="tasks_activity_changed">ændret</string>
+    <string name="tasks_activity_undated">Uden dato</string>
+    <string name="tasks_activity_created">Oprettet</string>
+    <string name="tasks_activity_updated">Opdateret</string>
+    <string name="tasks_activity_reopened">Genåbnet</string>
+    <string name="tasks_activity_moved">Flyttet</string>
+    <string name="tasks_activity_deleted">Slettet</string>
+    <string name="tasks_activity_replaced">Erstattet</string>
+    <string name="tasks_activity_time">Forfaldstidspunkt</string>
+    <string name="tasks_activity_related">Relaterede elementer</string>
+    <string name="tasks_activity_completion">Fuldførelse</string>
+    <string name="tasks_activity_source">Kildenote</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">Aktivitet, der er ældre end %1$d dage, fjernes.</item>
+        <item quantity="other">Aktivitet, der er ældre end %1$d dage, fjernes.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d tegn</item>
+        <item quantity="other">%1$d tegn</item>
+    </plurals>
+</resources>

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_project_projects_title">Projeler</string>
+    <string name="tasks_project_new_project">Yeni proje</string>
+    <string name="tasks_project_reorder_projects">Yeniden sırala</string>
+    <string name="tasks_project_edit_project">Projeyi düzenle</string>
+    <string name="tasks_project_inbox_locked">Gelen kutusu arşivlenemez veya silinemez</string>
+    <string name="tasks_project_create">Oluştur</string>
+    <string name="tasks_project_remove_icon">Simgeyi kaldır</string>
+    <string name="tasks_project_emoji_field">Emoji</string>
+    <string name="tasks_project_project_name">Proje adı</string>
+    <string name="tasks_project_color">Renk</string>
+    <string name="tasks_project_description_optional">Açıklama (isteğe bağlı)</string>
+    <string name="tasks_project_statuses">Durumlar</string>
+    <string name="tasks_project_statuses_hint">Bu proje için iş akışı aşamalarını yapılandırın.</string>
+    <string name="tasks_project_delete_project">Projeyi sil</string>
+    <string name="tasks_project_unsaved_changes">Kaydedilmemiş değişiklikler</string>
+    <string name="tasks_project_discard">At</string>
+    <string name="tasks_project_status_name">Durum adı</string>
+    <string name="tasks_project_status_type">Durum türü</string>
+    <string name="tasks_project_add_status">Durum ekle</string>
+    <string name="tasks_project_delete_status">Durumu sil</string>
+    <string name="tasks_project_name_required">Proje adı gerekli</string>
+    <string name="tasks_project_min_statuses">Projeler en az 2 durum gerektirir</string>
+    <string name="tasks_project_status_name_required">Tüm durumların bir adı olmalıdır</string>
+    <string name="tasks_project_status_names_unique">Durum adları benzersiz olmalıdır</string>
+    <string name="tasks_project_needs_todo_status">Projede en az bir “Yapılacak” durumu olmalıdır</string>
+    <string name="tasks_project_needs_done_status">Projede en az bir “Tamamlandı” durumu olmalıdır</string>
+    <string name="tasks_project_move_tasks_to_inbox">Görevleri Gelen kutusuna taşı</string>
+    <string name="tasks_project_delete_all_tasks">Tüm görevleri kalıcı olarak sil</string>
+    <string name="tasks_project_project_has_no_tasks">Bu projenin hiçbir görevi yok ve kalıcı olarak silinecek.</string>
+    <string name="tasks_project_cannot_be_undone">Bu eylem geri alınamaz.</string>
+    <string name="tasks_project_project_created">Proje oluşturuldu</string>
+    <string name="tasks_project_project_updated">Proje güncellendi</string>
+    <string name="tasks_project_project_archived">Proje arşivlendi</string>
+    <string name="tasks_project_project_unarchived">Proje geri yüklendi</string>
+    <string name="tasks_project_project_deleted">Proje silindi</string>
+    <string name="tasks_project_project_actions">Proje işlemleri</string>
+    <string name="tasks_project_hub_tasks">Görevler</string>
+    <string name="tasks_project_overview_note">Genel bakış</string>
+    <string name="tasks_project_choose_overview_note">Genel bakış notunu seç</string>
+    <string name="tasks_project_clear_overview">Genel bakışı temizle</string>
+    <string name="tasks_project_add_note">Not ekle</string>
+    <string name="tasks_project_add_file">Dosya ekle</string>
+    <string name="tasks_project_pin">Genel bakışa sabitle</string>
+    <string name="tasks_project_unpin">Sabitlemeyi kaldır</string>
+    <string name="tasks_project_unlink">Projeden kaldır</string>
+    <string name="tasks_project_calendar_event">Takvim etkinliği</string>
+    <string name="tasks_project_item_missing">Bu cihazda değil</string>
+    <string name="tasks_project_search_notes">Notlarda ara</string>
+    <string name="tasks_project_no_results">Eşleşme yok</string>
+    <plurals name="tasks_project_count">
+        <item quantity="one">Bu projede %1$d görev var.</item>
+        <item quantity="other">Bu projede %1$d görev var.</item>
+    </plurals>
+    <string name="tasks_project_linked">Bağlandı</string>
+</resources>

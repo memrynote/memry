@@ -33,6 +33,7 @@ import com.memrynote.app.design.Tokens
 import com.memrynote.app.features.tasks.store.TasksStore
 import com.memrynote.app.features.tasks.store.rowMoveTargets
 import com.memrynote.app.features.tasks.store.selectProject
+import com.memrynote.app.features.tasks.store.toggleSavedFilter
 import com.memrynote.app.features.tasks.ui.TaskProjectDot
 import java.util.Locale
 
@@ -99,8 +100,30 @@ fun TaskListScopeSheet(store: TasksStore, onDismiss: () -> Unit) {
                             color = Tokens.Text.primary.color,
                             modifier = Modifier.weight(1f)
                         )
-                        if (selectedProjectId == null) {
+                        if (selectedProjectId == null && data.activeSavedFilterId == null) {
                             Icon(MemryIcons.check, contentDescription = null, tint = Tokens.Text.primary.color)
+                        }
+                    }
+                }
+                val starred = data.savedFilters.filter { it.starred && it.name.contains(needle, ignoreCase = true) }
+                items(starred, key = { "filter:${it.id}" }) { filter ->
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = Tokens.Size.minimumHitArea)
+                                .clickable(role = Role.Button) {
+                                    onDismiss()
+                                    store.launchAction { toggleSavedFilter(filter) }
+                                }
+                                .testTag("tasks.scope.filter.${filter.id}"),
+                        horizontalArrangement = Arrangement.spacedBy(Tokens.Space.small),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(MemryIcons.star, contentDescription = null)
+                        Text(filter.name, modifier = Modifier.weight(1f))
+                        if (data.activeSavedFilterId == filter.id) {
+                            Icon(MemryIcons.check, contentDescription = null)
                         }
                     }
                 }
@@ -136,7 +159,7 @@ fun TaskListScopeSheet(store: TasksStore, onDismiss: () -> Unit) {
                             }
                         }
                     }
-                } else {
+                } else if (starred.isEmpty()) {
                     item(key = "empty") {
                         Text(
                             text = stringResource(R.string.tasks_no_projects),

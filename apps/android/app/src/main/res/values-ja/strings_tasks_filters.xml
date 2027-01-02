@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">フィルター</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="other">有効なフィルター %1$d 件</item>
+    </plurals>
+    <string name="tasks_filter_save">ビューとして保存</string>
+    <string name="tasks_filter_saved">保存したフィルター</string>
+    <string name="tasks_filter_rename">フィルター名を変更</string>
+    <string name="tasks_filter_name">フィルター名</string>
+    <string name="tasks_filter_rule">フィルター名は1〜100文字で入力してください。</string>
+    <string name="tasks_filter_confirm">保存</string>
+    <string name="tasks_filter_star">%1$s にスター</string>
+    <string name="tasks_filter_unstar">%1$s のスターを解除</string>
+    <string name="tasks_filter_cleared">フィルターをクリアしました</string>
+    <string name="tasks_filter_deleted">フィルターを削除しました</string>
+    <string name="tasks_filter_created">フィルターを保存しました</string>
+    <string name="tasks_filter_applied">「%1$s」を適用しました</string>
+    <string name="tasks_filter_high">高優先度</string>
+    <string name="tasks_filter_week">今週が期限</string>
+    <string name="tasks_filter_repeating">繰り返し</string>
+    <string name="tasks_filter_any">いずれかに一致</string>
+    <string name="tasks_filter_month">今月</string>
+    <string name="tasks_filter_custom">カスタム期間</string>
+    <string name="tasks_filter_once">単発</string>
+    <string name="tasks_filter_time">時刻</string>
+    <string name="tasks_filter_timed">時刻あり</string>
+    <string name="tasks_filter_untimed">時刻なし</string>
+    <string name="tasks_filter_show">表示</string>
+    <string name="tasks_filter_active">有効</string>
+    <string name="tasks_filter_completed">完了</string>
+    <string name="tasks_filter_location">場所</string>
+    <string name="tasks_filter_locations">フォルダーとノートを検索</string>
+    <string name="tasks_filter_empty_location">タスクを含むフォルダーやノートはまだありません</string>
+    <string name="tasks_filter_advanced">詳細フィルター</string>
+    <string name="tasks_filter_match">次のルール</string>
+    <string name="tasks_filter_add_rule">ルールを追加</string>
+    <string name="tasks_filter_add_group">グループを追加</string>
+    <string name="tasks_filter_clear_rules">ルールをクリア</string>
+    <string name="tasks_filter_remove">ルールを削除</string>
+    <string name="tasks_filter_unknown">新しいバージョンのルール</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="other">%1$d 件のタスクが一致</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="other">%1$d 件のルールをスキップ</item>
+    </plurals>
+    <string name="tasks_filter_all">すべて</string>
+    <string name="tasks_filter_any_match">いずれか</string>
+    <string name="tasks_filter_none">なし</string>
+    <string name="tasks_filter_contains">を含む</string>
+    <string name="tasks_filter_not_contains">を含まない</string>
+    <string name="tasks_filter_is_any">のいずれか</string>
+    <string name="tasks_filter_is_none">のいずれでもない</string>
+    <string name="tasks_filter_has_all">のすべてを持つ</string>
+    <string name="tasks_filter_empty">空</string>
+    <string name="tasks_filter_not_empty">空ではない</string>
+    <string name="tasks_filter_is">次のいずれか</string>
+    <string name="tasks_filter_is_not">ではない</string>
+    <string name="tasks_filter_reorder">保存したフィルターを並べ替え</string>
+    <string name="tasks_filter_tags">検索…</string>
+    <string name="tasks_filter_repeat">繰り返し</string>
+    <string name="tasks_filter_and">かつ</string>
+    <string name="tasks_filter_or">または</string>
+    <string name="tasks_filter_not">%1$s ではない</string>
+</resources>

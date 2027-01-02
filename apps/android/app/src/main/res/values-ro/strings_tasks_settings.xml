@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Setări sarcini</string>
+    <string name="tasks_settings_loading">Se încarcă setările…</string>
+    <string name="tasks_settings_project">Proiect implicit</string>
+    <string name="tasks_settings_missing">Proiectul nu a fost găsit</string>
+    <string name="tasks_settings_none">Fără implicit (folosește %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (arhivat)</string>
+    <string name="tasks_settings_sort">Ordine de sortare implicită</string>
+    <string name="tasks_settings_manual">Manual (glisare și plasare)</string>
+    <string name="tasks_settings_created">Data creării</string>
+    <string name="tasks_settings_view">Vizualizare implicită</string>
+    <string name="tasks_settings_nested">Subsarcini în subsarcini</string>
+    <string name="tasks_settings_nested_help">Imbrică subsarcinile la orice adâncime. Dispozitivele cu versiuni mai vechi afișează doar primul nivel până se actualizează.</string>
+    <string name="tasks_settings_stale">Pragul de vechime pentru inbox</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d zi</item>
+        <item quantity="few">%1$d zile</item>
+        <item quantity="other">%1$d de zile</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Celelalte dispozitive își păstrează propriile setări pentru sarcini, deci modificările de aici nu apar acolo. Vizualizarea implicită se aplică doar acestui dispozitiv.</string>
+</resources>

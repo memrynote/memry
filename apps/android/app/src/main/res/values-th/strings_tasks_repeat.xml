@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">หยุดทำซ้ำ</string>
+    <string name="tasks_repeat_keep">เก็บงานนี้ไว้ และหยุดทำซ้ำในรอบถัดไป</string>
+    <string name="tasks_repeat_delete">ลบรอบนี้และรอบถัดไปทั้งหมด</string>
+    <string name="tasks_repeat_edit">แก้ไขงานที่ทำซ้ำ</string>
+    <string name="tasks_repeat_message">คุณกำลังแก้ไขงานที่ทำซ้ำ ใช้การเปลี่ยนแปลงกับ:</string>
+    <string name="tasks_repeat_one">เฉพาะรอบนี้</string>
+    <string name="tasks_repeat_future">รอบนี้และรอบถัดไปทั้งหมด</string>
+    <string name="tasks_repeat_never">ไม่เคย</string>
+    <string name="tasks_repeat_custom">กำหนดเอง…</string>
+    <string name="tasks_repeat_from">ทำซ้ำจาก</string>
+    <string name="tasks_repeat_completion">วันที่ทำเสร็จ</string>
+    <string name="tasks_repeat_freq">ความถี่</string>
+    <string name="tasks_repeat_ends">สิ้นสุด</string>
+    <string name="tasks_repeat_on">ในวันที่</string>
+    <string name="tasks_repeat_after">หลังจาก</string>
+    <string name="tasks_repeat_preview">ตัวอย่าง</string>
+    <string name="tasks_repeat_weekdays">ทุกวันธรรมดา (จ.-ศ.)</string>
+    <string name="tasks_repeat_day">ทุกวัน</string>
+    <string name="tasks_repeat_last">สุดท้าย</string>
+    <string name="tasks_repeat_first">ที่หนึ่ง</string>
+    <string name="tasks_repeat_second">ที่สอง</string>
+    <string name="tasks_repeat_third">ที่สาม</string>
+    <string name="tasks_repeat_fourth">ที่สี่</string>
+    <string name="tasks_repeat_month">ทุกเดือน ในวันที่ %1$s</string>
+    <string name="tasks_repeat_year">ทุกปีในวันที่ %1$s</string>
+    <string name="tasks_repeat_on_days">ในวันเหล่านี้</string>
+    <string name="tasks_repeat_repeat_on">ทำซ้ำใน</string>
+    <string name="tasks_repeat_week">ทุกสัปดาห์</string>
+    <string name="tasks_repeat_weekday">ทุกวันธรรมดา</string>
+    <string name="tasks_repeat_weekend">ทุกวันหยุดสุดสัปดาห์</string>
+    <string name="tasks_repeat_week_on">ทุกสัปดาห์ ใน%1$s</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="other">ทุก %1$d สัปดาห์ ในวัน%2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="other">ทุก %1$d สัปดาห์ ในวันธรรมดา</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="other">ทุก %1$d สัปดาห์ ในวันหยุดสุดสัปดาห์</item>
+    </plurals>
+    <string name="tasks_repeat_month_plain">ทุกเดือน</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="other">ทุก %1$d เดือน ในวันที่ %2$s</item>
+    </plurals>
+    <string name="tasks_repeat_month_pattern">ทุกเดือน ใน%2$s%1$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="other">ทุก %1$d เดือน ใน%3$s%2$s</item>
+    </plurals>
+    <string name="tasks_repeat_year_plain">ทุกปี</string>
+    <string name="tasks_repeat_from_value">จาก: %1$s</string>
+    <string name="tasks_repeat_ends_never">สิ้นสุด: ไม่มี</string>
+    <string name="tasks_repeat_ends_date">สิ้นสุด: %1$s</string>
+    <string name="tasks_repeat_ends_count">สิ้นสุด: หลังจาก %1$d ครั้ง</string>
+    <string name="tasks_repeat_done_count">เสร็จแล้ว: %1$d ครั้ง</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="other">เสร็จแล้ว %1$d จาก %2$d</item>
+    </plurals>
+</resources>

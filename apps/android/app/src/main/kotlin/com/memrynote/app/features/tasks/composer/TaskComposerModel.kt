@@ -109,7 +109,7 @@ private data class SavedQuickAddPicks(
 )
 
 @Serializable
-private data class SavedRepeatRule(
+internal data class SavedRepeatRule(
     val frequency: String,
     val interval: Long,
     val daysOfWeek: List<Long>? = null,

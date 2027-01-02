@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Tevékenység</string>
+    <string name="tasks_activity_empty">Még nincs semmi feljegyezve. A feladat módosításai itt jelennek meg.</string>
+    <string name="tasks_activity_loading">Tevékenység betöltése…</string>
+    <string name="tasks_activity_error">Nem sikerült betölteni a tevékenységet.</string>
+    <string name="tasks_activity_more">Továbbiak betöltése</string>
+    <string name="tasks_activity_filter">Szűrés módosítástípus szerint</string>
+    <string name="tasks_activity_all">Összes változás</string>
+    <string name="tasks_activity_you">Ön</string>
+    <string name="tasks_activity_another">Másik eszköz</string>
+    <string name="tasks_activity_superseded">Egy másik eszköz lecserélte</string>
+    <string name="tasks_activity_same">átfogalmazva</string>
+    <string name="tasks_activity_blank">üres</string>
+    <string name="tasks_activity_changed">módosítva</string>
+    <string name="tasks_activity_undated">Dátum nélkül</string>
+    <string name="tasks_activity_created">Létrehozva</string>
+    <string name="tasks_activity_updated">Módosítva</string>
+    <string name="tasks_activity_reopened">Újranyitva</string>
+    <string name="tasks_activity_moved">Áthelyezve</string>
+    <string name="tasks_activity_deleted">Törölve</string>
+    <string name="tasks_activity_replaced">Lecserélve</string>
+    <string name="tasks_activity_time">Határidő időpontja</string>
+    <string name="tasks_activity_related">Kapcsolódó elemek</string>
+    <string name="tasks_activity_completion">Befejezés</string>
+    <string name="tasks_activity_source">Forrásjegyzet</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">A(z) %1$d napnál régebbi tevékenységek törlődnek.</item>
+        <item quantity="other">A(z) %1$d napnál régebbi tevékenységek törlődnek.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d karakter</item>
+        <item quantity="other">%1$d karakter</item>
+    </plurals>
+</resources>

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Atividades</string>
+    <string name="tasks_activity_empty">Nada registrado ainda. As edições desta tarefa aparecem aqui.</string>
+    <string name="tasks_activity_loading">Carregando atividade…</string>
+    <string name="tasks_activity_error">Não foi possível carregar a atividade.</string>
+    <string name="tasks_activity_more">Carregar mais</string>
+    <string name="tasks_activity_filter">Filtrar por tipo de alteração</string>
+    <string name="tasks_activity_all">Todas as alterações</string>
+    <string name="tasks_activity_you">Você</string>
+    <string name="tasks_activity_another">Outro dispositivo</string>
+    <string name="tasks_activity_superseded">Substituída por outro dispositivo</string>
+    <string name="tasks_activity_same">reformulada</string>
+    <string name="tasks_activity_blank">vazio</string>
+    <string name="tasks_activity_changed">alterado</string>
+    <string name="tasks_activity_undated">Sem data</string>
+    <string name="tasks_activity_created">Criado</string>
+    <string name="tasks_activity_updated">Atualizada</string>
+    <string name="tasks_activity_reopened">Reaberta</string>
+    <string name="tasks_activity_moved">Movida</string>
+    <string name="tasks_activity_deleted">Excluído</string>
+    <string name="tasks_activity_replaced">Substituída</string>
+    <string name="tasks_activity_time">Hora do prazo</string>
+    <string name="tasks_activity_related">Itens relacionados</string>
+    <string name="tasks_activity_completion">Conclusão</string>
+    <string name="tasks_activity_source">Nota de origem</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">Atividades com mais de %1$d dias são removidas.</item>
+        <item quantity="many">Atividades com mais de %1$d dias são removidas.</item>
+        <item quantity="other">Atividades com mais de %1$d dias são removidas.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d caracteres</item>
+        <item quantity="many">%1$d caracteres</item>
+        <item quantity="other">%1$d caracteres</item>
+    </plurals>
+</resources>

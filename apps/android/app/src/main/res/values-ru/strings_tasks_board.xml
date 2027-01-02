@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">Список</string>
+    <string name="tasks_board_board">Доска</string>
+    <string name="tasks_board_columns">Колонки</string>
+    <string name="tasks_board_title">Название задачи…</string>
+    <string name="tasks_board_fewer">Показать меньше</string>
+    <plurals name="tasks_board_more">
+        <item quantity="one">Ещё %1$d выполненная</item>
+        <item quantity="few">Ещё %1$d выполненные</item>
+        <item quantity="many">Ещё %1$d выполненных</item>
+        <item quantity="other">Ещё %1$d выполненные</item>
+    </plurals>
+    <string name="tasks_board_add">Добавить задачу в %1$s</string>
+    <string name="tasks_board_empty">Нет задач</string>
+    <string name="tasks_board_done">Нет выполненных задач</string>
+    <string name="tasks_board_scheduled">Ничего не запланировано</string>
+    <string name="tasks_board_drop">Перетащите сюда</string>
+    <string name="tasks_board_move">Переместить в %1$s</string>
+    <string name="tasks_board_completed">Выполнено %1$s</string>
+    <string name="tasks_board_by">Группировка: %1$s</string>
+</resources>

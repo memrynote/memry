@@ -15,6 +15,10 @@ import java.io.IOException
 import kotlinx.coroutines.flow.first
 
 sealed interface TasksPrompt {
+    data class StopRepeating(val taskId: String) : TasksPrompt
+
+    data class EditRepeating(val taskId: String, val edits: List<RepeatingEdit>) : TasksPrompt
+
     data class CompleteParent(val taskId: String) : TasksPrompt
 
     data class AllSubtasksDone(val parentId: String) : TasksPrompt
@@ -32,18 +36,20 @@ data class TasksData(
     val projects: List<ProjectItem> = emptyList(),
     val projectsById: Map<String, ProjectItem> = emptyMap(),
     val savedFilters: List<SavedFilterItem> = emptyList(),
+    val activeSavedFilterId: String? = null,
     val settings: TaskSettingsItem? = null,
     val result: TaskViewResult? = null,
     val tree: Map<String, TaskTreeEntry> = emptyMap(),
     val version: Long = 0L
 )
 
-internal fun com.memrynote.core.TasksPageSnapshot.toTasksData(version: Long) = TasksData(
+internal fun com.memrynote.core.TasksPageSnapshot.toTasksData(version: Long, activeFilterId: String?) = TasksData(
     items = tasks.associateBy { it.id },
     ordered = tasks,
     projects = projects,
     projectsById = projects.associateBy { it.id },
     savedFilters = savedFilters,
+    activeSavedFilterId = activeFilterId?.takeIf { id -> savedFilters.any { it.id == id } },
     settings = settings,
     result = view,
     tree = tree.associateBy { it.id },

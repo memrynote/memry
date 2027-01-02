@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Attività</string>
+    <string name="tasks_activity_empty">Nessuna modifica registrata finora. Le modifiche a questa attività compaiono qui.</string>
+    <string name="tasks_activity_loading">Caricamento della cronologia…</string>
+    <string name="tasks_activity_error">Impossibile caricare la cronologia.</string>
+    <string name="tasks_activity_more">Carica altro</string>
+    <string name="tasks_activity_filter">Filtra per tipo di modifica</string>
+    <string name="tasks_activity_all">Tutte le modifiche</string>
+    <string name="tasks_activity_you">Tu</string>
+    <string name="tasks_activity_another">Un altro dispositivo</string>
+    <string name="tasks_activity_superseded">Sostituita da un altro dispositivo</string>
+    <string name="tasks_activity_same">riformulata</string>
+    <string name="tasks_activity_blank">vuoto</string>
+    <string name="tasks_activity_changed">modificato</string>
+    <string name="tasks_activity_undated">Senza data</string>
+    <string name="tasks_activity_created">Creato</string>
+    <string name="tasks_activity_updated">Aggiornata</string>
+    <string name="tasks_activity_reopened">Riaperta</string>
+    <string name="tasks_activity_moved">Spostata</string>
+    <string name="tasks_activity_deleted">Eliminato</string>
+    <string name="tasks_activity_replaced">Sostituita</string>
+    <string name="tasks_activity_time">Ora di scadenza</string>
+    <string name="tasks_activity_related">Elementi correlati</string>
+    <string name="tasks_activity_completion">Completamento</string>
+    <string name="tasks_activity_source">Nota di origine</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">Le modifiche più vecchie di %1$d giorni vengono rimosse.</item>
+        <item quantity="many">Le modifiche più vecchie di %1$d giorni vengono rimosse.</item>
+        <item quantity="other">Le modifiche più vecchie di %1$d giorni vengono rimosse.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d caratteri</item>
+        <item quantity="many">%1$d caratteri</item>
+        <item quantity="other">%1$d caratteri</item>
+    </plurals>
+</resources>

@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -38,14 +39,59 @@ import com.memrynote.app.design.Tokens
 import com.memrynote.app.design.UndoSnackbarHost
 import com.memrynote.app.features.tasks.composer.TaskComposerRequest
 import com.memrynote.app.features.tasks.composer.TaskComposerSheet
+import com.memrynote.app.features.tasks.filters.TaskFilterButton
+import com.memrynote.app.features.tasks.kanban.TaskBoard
 import com.memrynote.app.features.tasks.store.TasksStore
 import com.memrynote.app.features.tasks.store.emptyStateDue
 import com.memrynote.app.features.tasks.store.listSections
+import com.memrynote.app.features.tasks.store.showsBoard
 import com.memrynote.app.features.tasks.subtasks.TasksPrompts
 import com.memrynote.app.features.tasks.ui.TasksToastEffect
 import com.memrynote.app.features.tasks.ui.isUndoKeyEvent
 
 private val COLLAPSE_SCROLL_THRESHOLD = 48.dp
+
+@Composable
+private fun SelectionNavigation(selection: TaskSelection, hideBar: (Any, Boolean) -> Unit) {
+    DisposableEffect(selection, selection.selecting) {
+        if (selection.selecting) hideBar(selection, true)
+        onDispose { hideBar(selection, false) }
+    }
+    BackHandler(selection.selecting) { selection.finish() }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LazyListState.ListToolbar(
+    store: TasksStore,
+    scope: () -> Unit,
+    projects: () -> Unit,
+    settings: () -> Unit,
+    select: () -> Unit
+) {
+    val view by store.view.collectAsStateWithLifecycle()
+    val density = LocalDensity.current
+    val collapseThresholdPx = with(density) { COLLAPSE_SCROLL_THRESHOLD.roundToPx() }
+    val collapsed by remember(this, collapseThresholdPx) {
+        derivedStateOf {
+            firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > collapseThresholdPx
+        }
+    }
+    TopAppBar(
+        title = {
+            if (collapsed && !view.showsBoard) {
+                TaskListCollapsedTitle(store = store, onOpenProjects = projects, onOpenScopeSheet = scope)
+            }
+        },
+        navigationIcon = { SwitchVaultToolbarButton() },
+        actions = {
+            QuickCaptureToolbarButton()
+            TaskFilterButton(store)
+            TaskListMoreMenu(store, select, settings)
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = Tokens.Canvas.background.color)
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("LongParameterList", "LongMethod")
@@ -57,17 +103,12 @@ fun TaskListScreen(
     onOpenTask: (String) -> Unit,
     onOpenBranch: (String) -> Unit,
     onOpenPathTask: (parentId: String, taskId: String) -> Unit,
+    onOpenProjects: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     hideBar: (Any, Boolean) -> Unit = { _, _ -> }
 ) {
     val hasLoaded by store.hasLoaded.collectAsStateWithLifecycle()
     val listState = rememberRestoredLazyListState(name = "tasks.list", ready = hasLoaded)
-    val density = LocalDensity.current
-    val collapseThresholdPx = with(density) { COLLAPSE_SCROLL_THRESHOLD.roundToPx() }
-    val collapsed by remember(listState, collapseThresholdPx) {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > collapseThresholdPx
-        }
-    }
 
     var composerRequest by rememberSaveable(stateSaver = TaskComposerRequest.NullableSaver) {
         mutableStateOf(null)
@@ -90,11 +131,7 @@ fun TaskListScreen(
         if (selection.selecting) composerRequest = null
         focus.requestFocus()
     }
-    DisposableEffect(selection, selection.selecting) {
-        if (selection.selecting) hideBar(selection, true)
-        onDispose { hideBar(selection, false) }
-    }
-    BackHandler(selection.selecting) { selection.finish() }
+    SelectionNavigation(selection, hideBar)
     LaunchedEffect(externalComposerRequest) {
         if (externalComposerRequest != null) {
             selection.finish()
@@ -110,7 +147,7 @@ fun TaskListScreen(
         modifier =
             Modifier
                 .fillMaxSize()
-                .taskSelectionKeys(selection, store, visible)
+                .then(if (view.showsBoard) Modifier else Modifier.taskSelectionKeys(selection, store, visible))
                 .focusRequester(focus)
                 .focusable()
                 .onPreviewKeyEvent { event ->
@@ -128,22 +165,9 @@ fun TaskListScreen(
             if (selection.selecting) {
                 SelectionTopBar(selection, visible)
             } else {
-                TopAppBar(
-                    title = {
-                        if (collapsed) {
-                            TaskListCollapsedTitle(
-                                store = store,
-                                onOpenScopeSheet = { showScopeSheet = true }
-                            )
-                        }
-                    },
-                    navigationIcon = { SwitchVaultToolbarButton() },
-                    actions = {
-                        QuickCaptureToolbarButton()
-                        TaskListMoreMenu(store = store, onSelect = { selection.begin() })
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Tokens.Canvas.background.color)
-                )
+                listState.ListToolbar(store, { showScopeSheet = true }, onOpenProjects, onOpenSettings) {
+                    selection.begin()
+                }
             }
         },
         bottomBar = {
@@ -165,19 +189,24 @@ fun TaskListScreen(
             }
         }
     ) { padding ->
-        TaskListBody(
-            store = store,
-            listState = listState,
-            selection = selection,
-            onOpenScopeSheet = { showScopeSheet = true },
-            onOpenTask = onOpenTask,
-            onOpenBranch = onOpenBranch,
-            onOpenPathTask = onOpenPathTask,
-            onAddTaskFromEmpty = {
-                composerRequest = TaskComposerRequest(dueDate = store.emptyStateDue())
-            },
-            modifier = Modifier.padding(padding)
-        )
+        if (view.showsBoard) {
+            TaskBoard(store, { showScopeSheet = true }, onOpenProjects, onOpenTask, Modifier.padding(padding))
+        } else {
+            TaskListBody(
+                store = store,
+                listState = listState,
+                selection = selection,
+                onOpenProjects = onOpenProjects,
+                onOpenScopeSheet = { showScopeSheet = true },
+                onOpenTask = onOpenTask,
+                onOpenBranch = onOpenBranch,
+                onOpenPathTask = onOpenPathTask,
+                onAddTaskFromEmpty = {
+                    composerRequest = TaskComposerRequest(dueDate = store.emptyStateDue())
+                },
+                modifier = Modifier.padding(padding)
+            )
+        }
     }
 
     val activeComposer = composerRequest

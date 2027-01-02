@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Activitate</string>
+    <string name="tasks_activity_empty">Nimic înregistrat încă. Modificările aduse acestei sarcini apar aici.</string>
+    <string name="tasks_activity_loading">Se încarcă activitatea…</string>
+    <string name="tasks_activity_error">Nu s-a putut încărca activitatea.</string>
+    <string name="tasks_activity_more">Încarcă mai multe</string>
+    <string name="tasks_activity_filter">Filtrează după tipul modificării</string>
+    <string name="tasks_activity_all">Toate modificările</string>
+    <string name="tasks_activity_you">Dvs.</string>
+    <string name="tasks_activity_another">Alt dispozitiv</string>
+    <string name="tasks_activity_superseded">Înlocuită de pe alt dispozitiv</string>
+    <string name="tasks_activity_same">reformulată</string>
+    <string name="tasks_activity_blank">gol</string>
+    <string name="tasks_activity_changed">modificat</string>
+    <string name="tasks_activity_undated">Fără dată</string>
+    <string name="tasks_activity_created">Creat</string>
+    <string name="tasks_activity_updated">Actualizată</string>
+    <string name="tasks_activity_reopened">Redeschisă</string>
+    <string name="tasks_activity_moved">Mutată</string>
+    <string name="tasks_activity_deleted">Șters</string>
+    <string name="tasks_activity_replaced">Înlocuită</string>
+    <string name="tasks_activity_time">Ora termenului</string>
+    <string name="tasks_activity_related">Elemente asociate</string>
+    <string name="tasks_activity_completion">Finalizare</string>
+    <string name="tasks_activity_source">Notiță sursă</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">Activitatea mai veche de %1$d zi este eliminată.</item>
+        <item quantity="few">Activitatea mai veche de %1$d zile este eliminată.</item>
+        <item quantity="other">Activitatea mai veche de %1$d de zile este eliminată.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d caracter</item>
+        <item quantity="few">%1$d caractere</item>
+        <item quantity="other">%1$d de caractere</item>
+    </plurals>
+</resources>

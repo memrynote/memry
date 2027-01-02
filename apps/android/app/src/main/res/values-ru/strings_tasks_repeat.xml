@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Отключить повтор</string>
+    <string name="tasks_repeat_keep">Оставить задачу, отключить будущие повторения</string>
+    <string name="tasks_repeat_delete">Удалить это и все будущие повторения</string>
+    <string name="tasks_repeat_edit">Изменить повторяющуюся задачу</string>
+    <string name="tasks_repeat_message">Вы изменяете повторяющуюся задачу. Применить изменения:</string>
+    <string name="tasks_repeat_one">Только к этому повторению</string>
+    <string name="tasks_repeat_future">К этому и всем следующим повторениям</string>
+    <string name="tasks_repeat_never">Никогда</string>
+    <string name="tasks_repeat_custom">Настроить…</string>
+    <string name="tasks_repeat_from">Отсчёт повтора</string>
+    <string name="tasks_repeat_completion">Дата выполнения</string>
+    <string name="tasks_repeat_freq">Частота</string>
+    <string name="tasks_repeat_ends">Заканчивается</string>
+    <string name="tasks_repeat_on">В дату</string>
+    <string name="tasks_repeat_after">После</string>
+    <string name="tasks_repeat_preview">Предпросмотр</string>
+    <string name="tasks_repeat_weekdays">Каждый будний день (Пн–Пт)</string>
+    <string name="tasks_repeat_day">Каждый день</string>
+    <string name="tasks_repeat_last">последний</string>
+    <string name="tasks_repeat_first">первый</string>
+    <string name="tasks_repeat_second">второй</string>
+    <string name="tasks_repeat_third">третий</string>
+    <string name="tasks_repeat_fourth">четвёртый</string>
+    <string name="tasks_repeat_month">Каждый месяц %1$s числа</string>
+    <string name="tasks_repeat_year">Каждый год %1$s</string>
+    <string name="tasks_repeat_on_days">В эти дни</string>
+    <string name="tasks_repeat_repeat_on">Дни повтора</string>
+    <string name="tasks_repeat_week">Каждую неделю</string>
+    <string name="tasks_repeat_weekday">Каждый будний день</string>
+    <string name="tasks_repeat_weekend">Каждые выходные</string>
+    <string name="tasks_repeat_week_on">Каждую неделю: %1$s</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">Каждые %1$d нед. по %2$s</item>
+        <item quantity="few">Каждые %1$d нед. по %2$s</item>
+        <item quantity="many">Каждые %1$d нед. по %2$s</item>
+        <item quantity="other">Каждые %1$d нед. по %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">Каждую %1$d неделю по будням</item>
+        <item quantity="few">Каждые %1$d недели по будням</item>
+        <item quantity="many">Каждые %1$d недель по будням</item>
+        <item quantity="other">Каждые %1$d недели по будням</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">Каждую %1$d неделю по выходным</item>
+        <item quantity="few">Каждые %1$d недели по выходным</item>
+        <item quantity="many">Каждые %1$d недель по выходным</item>
+        <item quantity="other">Каждые %1$d недели по выходным</item>
+    </plurals>
+    <string name="tasks_repeat_month_plain">Каждый месяц</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">Каждые %1$d мес. %2$s числа</item>
+        <item quantity="few">Каждые %1$d мес. %2$s числа</item>
+        <item quantity="many">Каждые %1$d мес. %2$s числа</item>
+        <item quantity="other">Каждые %1$d мес. %2$s числа</item>
+    </plurals>
+    <string name="tasks_repeat_month_pattern">Каждый месяц в %1$s %2$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">Каждые %1$d мес. в %2$s %3$s</item>
+        <item quantity="few">Каждые %1$d мес. в %2$s %3$s</item>
+        <item quantity="many">Каждые %1$d мес. в %2$s %3$s</item>
+        <item quantity="other">Каждые %1$d мес. в %2$s %3$s</item>
+    </plurals>
+    <string name="tasks_repeat_year_plain">Каждый год</string>
+    <string name="tasks_repeat_from_value">С: %1$s</string>
+    <string name="tasks_repeat_ends_never">Окончание: никогда</string>
+    <string name="tasks_repeat_ends_date">Окончание: %1$s</string>
+    <string name="tasks_repeat_ends_count">Окончание: после %1$d раза</string>
+    <string name="tasks_repeat_done_count">Выполнено: %1$d раз</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">Выполнено %1$d из %2$d</item>
+        <item quantity="few">Выполнено %1$d из %2$d</item>
+        <item quantity="many">Выполнено %1$d из %2$d</item>
+        <item quantity="other">Выполнено %1$d из %2$d</item>
+    </plurals>
+</resources>

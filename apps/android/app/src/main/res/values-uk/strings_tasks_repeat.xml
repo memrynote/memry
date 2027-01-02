@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Припинити повторення</string>
+    <string name="tasks_repeat_keep">Залишити це завдання, припинити майбутні повторення</string>
+    <string name="tasks_repeat_delete">Видалити це та всі майбутні повторення</string>
+    <string name="tasks_repeat_edit">Редагувати повторюване завдання</string>
+    <string name="tasks_repeat_message">Ви редагуєте повторюване завдання. Застосувати зміни до:</string>
+    <string name="tasks_repeat_one">Лише це повторення</string>
+    <string name="tasks_repeat_future">Це й усі наступні повторення</string>
+    <string name="tasks_repeat_never">Ніколи</string>
+    <string name="tasks_repeat_custom">Власний…</string>
+    <string name="tasks_repeat_from">Повторювати від</string>
+    <string name="tasks_repeat_completion">Дата виконання</string>
+    <string name="tasks_repeat_freq">Частота</string>
+    <string name="tasks_repeat_ends">Закінчується</string>
+    <string name="tasks_repeat_on">У дату</string>
+    <string name="tasks_repeat_after">Після</string>
+    <string name="tasks_repeat_preview">Перегляд</string>
+    <string name="tasks_repeat_weekdays">Щодня в будні (Пн–Пт)</string>
+    <string name="tasks_repeat_day">Щодня</string>
+    <string name="tasks_repeat_last">останній</string>
+    <string name="tasks_repeat_first">перший</string>
+    <string name="tasks_repeat_second">другий</string>
+    <string name="tasks_repeat_third">третій</string>
+    <string name="tasks_repeat_fourth">четвертий</string>
+    <string name="tasks_repeat_month">Щомісяця %1$s числа</string>
+    <string name="tasks_repeat_year">Щороку %1$s</string>
+    <string name="tasks_repeat_on_days">У ці дні</string>
+    <string name="tasks_repeat_repeat_on">Повторювати</string>
+    <string name="tasks_repeat_week">Щотижня</string>
+    <string name="tasks_repeat_weekday">Кожного буднього дня</string>
+    <string name="tasks_repeat_weekend">Кожних вихідних</string>
+    <string name="tasks_repeat_week_on">Щотижня: %1$s</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">Кожні %1$d тиж. у: %2$s</item>
+        <item quantity="few">Кожні %1$d тиж. у: %2$s</item>
+        <item quantity="many">Кожні %1$d тиж. у: %2$s</item>
+        <item quantity="other">Кожні %1$d тиж. у: %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">Кожен %1$d тиждень у будні</item>
+        <item quantity="few">Кожні %1$d тижні в будні</item>
+        <item quantity="many">Кожні %1$d тижнів у будні</item>
+        <item quantity="other">Кожні %1$d тижня в будні</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">Кожен %1$d тиждень у вихідні</item>
+        <item quantity="few">Кожні %1$d тижні у вихідні</item>
+        <item quantity="many">Кожні %1$d тижнів у вихідні</item>
+        <item quantity="other">Кожні %1$d тижня у вихідні</item>
+    </plurals>
+    <string name="tasks_repeat_month_plain">Щомісяця</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">Кожні %1$d міс. %2$s числа</item>
+        <item quantity="few">Кожні %1$d міс. %2$s числа</item>
+        <item quantity="many">Кожні %1$d міс. %2$s числа</item>
+        <item quantity="other">Кожні %1$d міс. %2$s числа</item>
+    </plurals>
+    <string name="tasks_repeat_month_pattern">Щомісяця в %1$s %2$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">Кожні %1$d міс. у %2$s %3$s</item>
+        <item quantity="few">Кожні %1$d міс. у %2$s %3$s</item>
+        <item quantity="many">Кожні %1$d міс. у %2$s %3$s</item>
+        <item quantity="other">Кожні %1$d міс. у %2$s %3$s</item>
+    </plurals>
+    <string name="tasks_repeat_year_plain">Щороку</string>
+    <string name="tasks_repeat_from_value">Від: %1$s</string>
+    <string name="tasks_repeat_ends_never">Завершення: ніколи</string>
+    <string name="tasks_repeat_ends_date">Закінчується: %1$s</string>
+    <string name="tasks_repeat_ends_count">Завершення: після %1$d раз</string>
+    <string name="tasks_repeat_done_count">Виконано: %1$d×</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">Виконано %1$d з %2$d</item>
+        <item quantity="few">Виконано %1$d з %2$d</item>
+        <item quantity="many">Виконано %1$d з %2$d</item>
+        <item quantity="other">Виконано %1$d з %2$d</item>
+    </plurals>
+</resources>

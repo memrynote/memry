@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Aktivitet</string>
+    <string name="tasks_activity_empty">Ingenting registrert ennå. Endringer i denne oppgaven vises her.</string>
+    <string name="tasks_activity_loading">Laster inn aktivitet …</string>
+    <string name="tasks_activity_error">Kunne ikke laste inn aktiviteten.</string>
+    <string name="tasks_activity_more">Last inn flere</string>
+    <string name="tasks_activity_filter">Filtrer etter endringstype</string>
+    <string name="tasks_activity_all">Alle endringer</string>
+    <string name="tasks_activity_you">Du</string>
+    <string name="tasks_activity_another">En annen enhet</string>
+    <string name="tasks_activity_superseded">Erstattet av en annen enhet</string>
+    <string name="tasks_activity_same">omformulert</string>
+    <string name="tasks_activity_blank">tom</string>
+    <string name="tasks_activity_changed">endret</string>
+    <string name="tasks_activity_undated">Udatert</string>
+    <string name="tasks_activity_created">Opprettet</string>
+    <string name="tasks_activity_updated">Oppdatert</string>
+    <string name="tasks_activity_reopened">Gjenåpnet</string>
+    <string name="tasks_activity_moved">Flyttet</string>
+    <string name="tasks_activity_deleted">Slettet</string>
+    <string name="tasks_activity_replaced">Erstattet</string>
+    <string name="tasks_activity_time">Forfallstid</string>
+    <string name="tasks_activity_related">Relaterte elementer</string>
+    <string name="tasks_activity_completion">Fullføring</string>
+    <string name="tasks_activity_source">Kildenotat</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">Aktivitet eldre enn %1$d dager fjernes.</item>
+        <item quantity="other">Aktivitet eldre enn %1$d dager fjernes.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d tegn</item>
+        <item quantity="other">%1$d tegn</item>
+    </plurals>
+</resources>

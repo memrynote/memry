@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Actividad</string>
+    <string name="tasks_activity_empty">Aún no hay nada registrado. Los cambios en esta tarea aparecen aquí.</string>
+    <string name="tasks_activity_loading">Cargando actividad…</string>
+    <string name="tasks_activity_error">No se pudo cargar la actividad.</string>
+    <string name="tasks_activity_more">Cargar más</string>
+    <string name="tasks_activity_filter">Filtrar por tipo de cambio</string>
+    <string name="tasks_activity_all">Todos los cambios</string>
+    <string name="tasks_activity_you">Tú</string>
+    <string name="tasks_activity_another">Otro dispositivo</string>
+    <string name="tasks_activity_superseded">Reemplazado por otro dispositivo</string>
+    <string name="tasks_activity_same">reformulada</string>
+    <string name="tasks_activity_blank">vacío</string>
+    <string name="tasks_activity_changed">modificado</string>
+    <string name="tasks_activity_undated">Sin fecha</string>
+    <string name="tasks_activity_created">Creado</string>
+    <string name="tasks_activity_updated">Actualizada</string>
+    <string name="tasks_activity_reopened">Reabierta</string>
+    <string name="tasks_activity_moved">Movida</string>
+    <string name="tasks_activity_deleted">Eliminado</string>
+    <string name="tasks_activity_replaced">Reemplazado</string>
+    <string name="tasks_activity_time">Hora de vencimiento</string>
+    <string name="tasks_activity_related">Elementos relacionados</string>
+    <string name="tasks_activity_completion">Finalización</string>
+    <string name="tasks_activity_source">Nota de origen</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="one">La actividad con más de %1$d días se elimina.</item>
+        <item quantity="many">La actividad con más de %1$d días se elimina.</item>
+        <item quantity="other">La actividad con más de %1$d días se elimina.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="one">%1$d caracteres</item>
+        <item quantity="many">%1$d caracteres</item>
+        <item quantity="other">%1$d caracteres</item>
+    </plurals>
+</resources>

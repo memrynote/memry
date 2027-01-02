@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_project_projects_title">Projecten</string>
+    <string name="tasks_project_new_project">Nieuw project</string>
+    <string name="tasks_project_reorder_projects">Volgorde wijzigen</string>
+    <string name="tasks_project_edit_project">Project bewerken</string>
+    <string name="tasks_project_inbox_locked">De Inbox kan niet worden gearchiveerd of verwijderd</string>
+    <string name="tasks_project_create">Maken</string>
+    <string name="tasks_project_remove_icon">Pictogram verwijderen</string>
+    <string name="tasks_project_emoji_field">Emoji</string>
+    <string name="tasks_project_project_name">Projectnaam</string>
+    <string name="tasks_project_color">Kleur</string>
+    <string name="tasks_project_description_optional">Beschrijving (optioneel)</string>
+    <string name="tasks_project_statuses">Statussen</string>
+    <string name="tasks_project_statuses_hint">Configureer de workflowfasen voor dit project.</string>
+    <string name="tasks_project_delete_project">Project verwijderen</string>
+    <string name="tasks_project_unsaved_changes">Niet-opgeslagen wijzigingen</string>
+    <string name="tasks_project_discard">Weggooien</string>
+    <string name="tasks_project_status_name">Statusnaam</string>
+    <string name="tasks_project_status_type">Statustype</string>
+    <string name="tasks_project_add_status">Status toevoegen</string>
+    <string name="tasks_project_delete_status">Status verwijderen</string>
+    <string name="tasks_project_name_required">Projectnaam is vereist</string>
+    <string name="tasks_project_min_statuses">Projecten hebben minstens 2 statussen nodig</string>
+    <string name="tasks_project_status_name_required">Alle statussen moeten een naam hebben</string>
+    <string name="tasks_project_status_names_unique">Statusnamen moeten uniek zijn</string>
+    <string name="tasks_project_needs_todo_status">Projecten hebben minstens één status “Te doen” nodig</string>
+    <string name="tasks_project_needs_done_status">Projecten hebben minstens één status “Klaar” nodig</string>
+    <string name="tasks_project_move_tasks_to_inbox">Taken naar Inbox verplaatsen</string>
+    <string name="tasks_project_delete_all_tasks">Alle taken definitief verwijderen</string>
+    <string name="tasks_project_project_has_no_tasks">Dit project heeft geen taken en wordt definitief verwijderd.</string>
+    <string name="tasks_project_cannot_be_undone">Deze actie kan niet ongedaan worden gemaakt.</string>
+    <string name="tasks_project_project_created">Project gemaakt</string>
+    <string name="tasks_project_project_updated">Project bijgewerkt</string>
+    <string name="tasks_project_project_archived">Project gearchiveerd</string>
+    <string name="tasks_project_project_unarchived">Project hersteld</string>
+    <string name="tasks_project_project_deleted">Project verwijderd</string>
+    <string name="tasks_project_project_actions">Projectacties</string>
+    <string name="tasks_project_hub_tasks">Taken</string>
+    <string name="tasks_project_overview_note">Overzicht</string>
+    <string name="tasks_project_choose_overview_note">Kies overzichtsnotitie</string>
+    <string name="tasks_project_clear_overview">Overzicht wissen</string>
+    <string name="tasks_project_add_note">Notitie toevoegen</string>
+    <string name="tasks_project_add_file">Bestand toevoegen</string>
+    <string name="tasks_project_pin">Vastzetten in overzicht</string>
+    <string name="tasks_project_unpin">Losmaken</string>
+    <string name="tasks_project_unlink">Uit project verwijderen</string>
+    <string name="tasks_project_calendar_event">Agenda-afspraak</string>
+    <string name="tasks_project_item_missing">Niet op dit apparaat</string>
+    <string name="tasks_project_search_notes">Notities zoeken</string>
+    <string name="tasks_project_no_results">Geen resultaten</string>
+    <plurals name="tasks_project_count">
+        <item quantity="one">Dit project heeft %1$d taak.</item>
+        <item quantity="other">Dit project heeft %1$d taken.</item>
+    </plurals>
+    <string name="tasks_project_linked">Gekoppeld</string>
+</resources>

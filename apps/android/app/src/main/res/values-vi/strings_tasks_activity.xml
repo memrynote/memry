@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">Hoạt động</string>
+    <string name="tasks_activity_empty">Chưa có gì được ghi nhận. Các chỉnh sửa đối với công việc này sẽ hiển thị ở đây.</string>
+    <string name="tasks_activity_loading">Đang tải hoạt động…</string>
+    <string name="tasks_activity_error">Không thể tải hoạt động.</string>
+    <string name="tasks_activity_more">Tải thêm</string>
+    <string name="tasks_activity_filter">Lọc theo loại thay đổi</string>
+    <string name="tasks_activity_all">Tất cả thay đổi</string>
+    <string name="tasks_activity_you">Bạn</string>
+    <string name="tasks_activity_another">Thiết bị khác</string>
+    <string name="tasks_activity_superseded">Đã bị thiết bị khác thay thế</string>
+    <string name="tasks_activity_same">đã diễn đạt lại</string>
+    <string name="tasks_activity_blank">trống</string>
+    <string name="tasks_activity_changed">đã thay đổi</string>
+    <string name="tasks_activity_undated">Không có ngày</string>
+    <string name="tasks_activity_created">Ngày tạo</string>
+    <string name="tasks_activity_updated">Đã cập nhật</string>
+    <string name="tasks_activity_reopened">Đã mở lại</string>
+    <string name="tasks_activity_moved">Đã di chuyển</string>
+    <string name="tasks_activity_deleted">Đã xóa</string>
+    <string name="tasks_activity_replaced">Đã thay thế</string>
+    <string name="tasks_activity_time">Giờ đến hạn</string>
+    <string name="tasks_activity_related">Mục liên quan</string>
+    <string name="tasks_activity_completion">Hoàn thành</string>
+    <string name="tasks_activity_source">Ghi chú nguồn</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="other">Hoạt động cũ hơn %1$d ngày sẽ bị xóa.</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="other">%1$d ký tự</item>
+    </plurals>
+</resources>

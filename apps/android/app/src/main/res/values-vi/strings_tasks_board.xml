@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_board_list">Danh sách</string>
+    <string name="tasks_board_board">Bảng Kanban</string>
+    <string name="tasks_board_columns">Cột</string>
+    <string name="tasks_board_title">Tiêu đề công việc…</string>
+    <string name="tasks_board_fewer">Hiển thị ít hơn</string>
+    <plurals name="tasks_board_more">
+        <item quantity="other">%1$d công việc đã hoàn thành khác</item>
+    </plurals>
+    <string name="tasks_board_add">Thêm công việc vào %1$s</string>
+    <string name="tasks_board_empty">Không có công việc</string>
+    <string name="tasks_board_done">Chưa có công việc hoàn thành</string>
+    <string name="tasks_board_scheduled">Chưa có gì được lên lịch</string>
+    <string name="tasks_board_drop">Thả vào đây</string>
+    <string name="tasks_board_move">Chuyển đến %1$s</string>
+    <string name="tasks_board_completed">Đã hoàn thành %1$s</string>
+    <string name="tasks_board_by">Theo %1$s</string>
+</resources>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_activity_title">アクティビティ</string>
+    <string name="tasks_activity_empty">まだ記録はありません。このタスクを編集すると、ここに表示されます。</string>
+    <string name="tasks_activity_loading">アクティビティを読み込み中…</string>
+    <string name="tasks_activity_error">アクティビティを読み込めませんでした。</string>
+    <string name="tasks_activity_more">さらに読み込む</string>
+    <string name="tasks_activity_filter">変更の種類で絞り込み</string>
+    <string name="tasks_activity_all">すべての変更点</string>
+    <string name="tasks_activity_you">自分</string>
+    <string name="tasks_activity_another">別のデバイス</string>
+    <string name="tasks_activity_superseded">別のデバイスでの変更に置き換えられました</string>
+    <string name="tasks_activity_same">表現を変更</string>
+    <string name="tasks_activity_blank">空</string>
+    <string name="tasks_activity_changed">変更あり</string>
+    <string name="tasks_activity_undated">日付なし</string>
+    <string name="tasks_activity_created">作成日</string>
+    <string name="tasks_activity_updated">更新</string>
+    <string name="tasks_activity_reopened">未完了に変更</string>
+    <string name="tasks_activity_moved">移動</string>
+    <string name="tasks_activity_deleted">削除済み</string>
+    <string name="tasks_activity_replaced">置き換え</string>
+    <string name="tasks_activity_time">期限の時刻</string>
+    <string name="tasks_activity_related">関連項目</string>
+    <string name="tasks_activity_completion">完了</string>
+    <string name="tasks_activity_source">元のノート</string>
+    <plurals name="tasks_activity_retention">
+        <item quantity="other">%1$d 日より前のアクティビティは削除されます。</item>
+    </plurals>
+    <plurals name="tasks_activity_chars">
+        <item quantity="other">%1$d 文字</item>
+    </plurals>
+</resources>

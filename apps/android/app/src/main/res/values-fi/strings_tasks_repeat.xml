@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Lopeta toisto</string>
+    <string name="tasks_repeat_keep">Säilytä tämä tehtävä, lopeta tulevat toistot</string>
+    <string name="tasks_repeat_delete">Poista tämä ja kaikki tulevat kerrat</string>
+    <string name="tasks_repeat_edit">Muokkaa toistuvaa tehtävää</string>
+    <string name="tasks_repeat_message">Muokkaat toistuvaa tehtävää. Muutokset koskevat:</string>
+    <string name="tasks_repeat_one">Vain tämä kerta</string>
+    <string name="tasks_repeat_future">Tämä ja kaikki tulevat kerrat</string>
+    <string name="tasks_repeat_never">Ei koskaan</string>
+    <string name="tasks_repeat_custom">Mukautettu…</string>
+    <string name="tasks_repeat_from">Toiston peruste</string>
+    <string name="tasks_repeat_completion">Valmistumispäivä</string>
+    <string name="tasks_repeat_freq">Tiheys</string>
+    <string name="tasks_repeat_ends">Päättyy</string>
+    <string name="tasks_repeat_on">Päivämääränä</string>
+    <string name="tasks_repeat_after">Kun on toistunut</string>
+    <string name="tasks_repeat_preview">Esikatselu</string>
+    <string name="tasks_repeat_weekdays">Joka arkipäivä (ma–pe)</string>
+    <string name="tasks_repeat_day">Joka päivä</string>
+    <string name="tasks_repeat_last">viimeinen</string>
+    <string name="tasks_repeat_first">ensimmäinen</string>
+    <string name="tasks_repeat_second">toinen</string>
+    <string name="tasks_repeat_third">kolmas</string>
+    <string name="tasks_repeat_fourth">neljäs</string>
+    <string name="tasks_repeat_month">Joka kuukauden %1$s päivä</string>
+    <string name="tasks_repeat_year">Joka vuosi %1$s</string>
+    <string name="tasks_repeat_on_days">Näinä päivinä</string>
+    <string name="tasks_repeat_repeat_on">Toistopäivät</string>
+    <string name="tasks_repeat_week">Joka viikko</string>
+    <string name="tasks_repeat_weekday">Joka arkipäivä</string>
+    <string name="tasks_repeat_weekend">Joka viikonloppu</string>
+    <string name="tasks_repeat_week_on">Joka viikko: %1$s</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">%1$d viikon välein: %2$s</item>
+        <item quantity="other">%1$d viikon välein: %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">%1$d viikon välein arkipäivinä</item>
+        <item quantity="other">%1$d viikon välein arkipäivinä</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">%1$d viikon välein viikonloppuisin</item>
+        <item quantity="other">%1$d viikon välein viikonloppuisin</item>
+    </plurals>
+    <string name="tasks_repeat_month_plain">Joka kuukausi</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">%1$d kuukauden välein, %2$s päivä</item>
+        <item quantity="other">%1$d kuukauden välein, %2$s päivä</item>
+    </plurals>
+    <string name="tasks_repeat_month_pattern">Joka kuukausi: %1$s %2$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">%1$d kuukauden välein: %2$s %3$s</item>
+        <item quantity="other">%1$d kuukauden välein: %2$s %3$s</item>
+    </plurals>
+    <string name="tasks_repeat_year_plain">Joka vuosi</string>
+    <string name="tasks_repeat_from_value">Lähettäjä: %1$s</string>
+    <string name="tasks_repeat_ends_never">Päättyy: ei koskaan</string>
+    <string name="tasks_repeat_ends_date">Päättyy: %1$s</string>
+    <string name="tasks_repeat_ends_count">Päättyy: %1$d kerran jälkeen</string>
+    <string name="tasks_repeat_done_count">Tehty: %1$d×</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">%1$d/%2$d valmiina</item>
+        <item quantity="other">%1$d/%2$d valmiina</item>
+    </plurals>
+</resources>

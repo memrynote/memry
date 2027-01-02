@@ -16,19 +16,50 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memrynote.app.R
 import com.memrynote.app.design.Tokens
+import com.memrynote.app.features.tasks.dates.repeatSummary
 import com.memrynote.app.features.tasks.store.TasksPrompt
 import com.memrynote.app.features.tasks.store.TasksStore
+import com.memrynote.app.features.tasks.store.applyEdits
 import com.memrynote.app.features.tasks.store.completeParent
 import com.memrynote.app.features.tasks.store.completeParentAfterSubtasks
 import com.memrynote.app.features.tasks.store.deleteParent
 import com.memrynote.app.features.tasks.store.duplicateTask
 import com.memrynote.app.features.tasks.store.keepParentOpen
 import com.memrynote.app.features.tasks.store.openSubtasks
+import com.memrynote.app.features.tasks.store.stopRepeating
 import com.memrynote.app.features.tasks.store.subtasks
 
 private const val MAX_PREVIEW_SUBTASKS = 3
 
-@Suppress("LongMethod")
+@Composable
+private fun RepeatQuestion(
+    title: Int,
+    message: String,
+    choices: List<Int>,
+    dismiss: () -> Unit,
+    choose: (Boolean) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(title)) },
+        text = {
+            Column {
+                Text(message)
+                for (choice in choices) {
+                    TextButton(onClick = {
+                        dismiss()
+                        choose(choice == choices.first())
+                    }) { Text(stringResource(choice)) }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = dismiss) { Text(stringResource(R.string.tasks_row_cancel)) }
+        }
+    )
+}
+
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun TasksPrompts(store: TasksStore, onDeleteParentConfirmed: ((String) -> Unit)? = null) {
     val active by store.prompt.collectAsStateWithLifecycle()
@@ -42,6 +73,23 @@ fun TasksPrompts(store: TasksStore, onDeleteParentConfirmed: ((String) -> Unit)?
 
     when (val prompt = active) {
         null -> Unit
+
+        is TasksPrompt.EditRepeating -> RepeatQuestion(
+            title = R.string.tasks_repeat_edit,
+            message = stringResource(R.string.tasks_repeat_message),
+            choices = listOf(R.string.tasks_repeat_one, R.string.tasks_repeat_future),
+            dismiss = { dismissIfUnchanged(prompt) }
+        ) { first -> store.launchAction { applyEdits(prompt.taskId, prompt.edits, onlyThis = first) } }
+
+        is TasksPrompt.StopRepeating -> {
+            val task = data.items[prompt.taskId]
+            RepeatQuestion(
+                title = R.string.tasks_repeat_stop,
+                message = listOfNotNull(task?.title, task?.repeat?.let { repeatSummary(it) }).joinToString(" · "),
+                choices = listOf(R.string.tasks_repeat_keep, R.string.tasks_repeat_delete),
+                dismiss = { dismissIfUnchanged(prompt) }
+            ) { first -> store.launchAction { stopRepeating(prompt.taskId, delete = !first) } }
+        }
 
         is TasksPrompt.CompleteParent -> {
             data.items[prompt.taskId]?.let { task ->

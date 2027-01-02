@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_project_projects_title">Prosjekter</string>
+    <string name="tasks_project_new_project">Nytt prosjekt</string>
+    <string name="tasks_project_reorder_projects">Endre rekkefølge</string>
+    <string name="tasks_project_edit_project">Rediger prosjekt</string>
+    <string name="tasks_project_inbox_locked">Innboksen kan ikke arkiveres eller slettes</string>
+    <string name="tasks_project_create">Opprett</string>
+    <string name="tasks_project_remove_icon">Fjern ikon</string>
+    <string name="tasks_project_emoji_field">Emoji</string>
+    <string name="tasks_project_project_name">Prosjektnavn</string>
+    <string name="tasks_project_color">Farge</string>
+    <string name="tasks_project_description_optional">Beskrivelse (valgfritt)</string>
+    <string name="tasks_project_statuses">Statuser</string>
+    <string name="tasks_project_statuses_hint">Konfigurer arbeidsflytstadiene for dette prosjektet.</string>
+    <string name="tasks_project_delete_project">Slett prosjekt</string>
+    <string name="tasks_project_unsaved_changes">Ulagrede endringer</string>
+    <string name="tasks_project_discard">Forkast</string>
+    <string name="tasks_project_status_name">Statusnavn</string>
+    <string name="tasks_project_status_type">Statustype</string>
+    <string name="tasks_project_add_status">Legg til status</string>
+    <string name="tasks_project_delete_status">Slett status</string>
+    <string name="tasks_project_name_required">Prosjektnavn er påkrevd</string>
+    <string name="tasks_project_min_statuses">Prosjekter trenger minst 2 statuser</string>
+    <string name="tasks_project_status_name_required">Alle statuser må ha et navn</string>
+    <string name="tasks_project_status_names_unique">Statusnavn må være unike</string>
+    <string name="tasks_project_needs_todo_status">Prosjekter trenger minst én «Å gjøre»-status</string>
+    <string name="tasks_project_needs_done_status">Prosjekter trenger minst én «Ferdig»-status</string>
+    <string name="tasks_project_move_tasks_to_inbox">Flytt oppgaver til Innboks</string>
+    <string name="tasks_project_delete_all_tasks">Slett alle oppgaver permanent</string>
+    <string name="tasks_project_project_has_no_tasks">Dette prosjektet har ingen oppgaver og vil bli permanent slettet.</string>
+    <string name="tasks_project_cannot_be_undone">Denne handlingen kan ikke angres.</string>
+    <string name="tasks_project_project_created">Prosjektet er opprettet</string>
+    <string name="tasks_project_project_updated">Prosjektet er oppdatert</string>
+    <string name="tasks_project_project_archived">Prosjektet er arkivert</string>
+    <string name="tasks_project_project_unarchived">Prosjektet er gjenopprettet</string>
+    <string name="tasks_project_project_deleted">Prosjektet er slettet</string>
+    <string name="tasks_project_project_actions">Prosjekthandlinger</string>
+    <string name="tasks_project_hub_tasks">Oppgaver</string>
+    <string name="tasks_project_overview_note">Oversikt</string>
+    <string name="tasks_project_choose_overview_note">Velg oversiktsnotat</string>
+    <string name="tasks_project_clear_overview">Fjern oversikten</string>
+    <string name="tasks_project_add_note">Legg til notat</string>
+    <string name="tasks_project_add_file">Legg til fil</string>
+    <string name="tasks_project_pin">Fest til oversikten</string>
+    <string name="tasks_project_unpin">Løsne</string>
+    <string name="tasks_project_unlink">Fjern fra prosjektet</string>
+    <string name="tasks_project_calendar_event">Kalenderhendelse</string>
+    <string name="tasks_project_item_missing">Ikke på denne enheten</string>
+    <string name="tasks_project_search_notes">Søk i notater</string>
+    <string name="tasks_project_no_results">Ingen treff</string>
+    <plurals name="tasks_project_count">
+        <item quantity="one">Dette prosjektet har %1$d oppgave.</item>
+        <item quantity="other">Dette prosjektet har %1$d oppgaver.</item>
+    </plurals>
+    <string name="tasks_project_linked">Lenket</string>
+</resources>

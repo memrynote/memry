@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_settings_title">Ajustes de tareas</string>
+    <string name="tasks_settings_loading">Cargando ajustes…</string>
+    <string name="tasks_settings_project">Proyecto predeterminado</string>
+    <string name="tasks_settings_missing">Proyecto no encontrado</string>
+    <string name="tasks_settings_none">Sin valor predeterminado (usar %1$s)</string>
+    <string name="tasks_settings_archived">%1$s (archivado)</string>
+    <string name="tasks_settings_sort">Orden predeterminado</string>
+    <string name="tasks_settings_manual">Manual (arrastrar y soltar)</string>
+    <string name="tasks_settings_created">Fecha de creación</string>
+    <string name="tasks_settings_view">Vista predeterminada</string>
+    <string name="tasks_settings_nested">Subtareas dentro de subtareas</string>
+    <string name="tasks_settings_nested_help">Anida subtareas a cualquier profundidad. Los dispositivos con versiones antiguas solo muestran el primer nivel hasta que se actualicen.</string>
+    <string name="tasks_settings_stale">Antigüedad de elementos sin procesar</string>
+    <plurals name="tasks_settings_days">
+        <item quantity="one">%1$d días</item>
+        <item quantity="many">%1$d días</item>
+        <item quantity="other">%1$d días</item>
+    </plurals>
+    <string name="tasks_settings_footnote">Los demás dispositivos mantienen sus propios ajustes de tareas, así que los cambios de aquí no aparecen allí. La vista predeterminada solo se aplica a este dispositivo.</string>
+</resources>

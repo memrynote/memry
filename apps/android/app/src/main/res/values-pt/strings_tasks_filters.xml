@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Filtro</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="one">%1$d filtro ativo</item>
+        <item quantity="many">%1$d filtros ativos</item>
+        <item quantity="other">%1$d filtros ativos</item>
+    </plurals>
+    <string name="tasks_filter_save">Salvar como visualização</string>
+    <string name="tasks_filter_saved">Filtros salvos</string>
+    <string name="tasks_filter_rename">Renomear filtro</string>
+    <string name="tasks_filter_name">Nome do filtro</string>
+    <string name="tasks_filter_rule">O nome do filtro tem de 1 a 100 caracteres.</string>
+    <string name="tasks_filter_confirm">Salvar</string>
+    <string name="tasks_filter_star">Favoritar %1$s</string>
+    <string name="tasks_filter_unstar">Remover estrela de %1$s</string>
+    <string name="tasks_filter_cleared">Filtros limpos</string>
+    <string name="tasks_filter_deleted">Filtro excluído</string>
+    <string name="tasks_filter_created">Filtro salvo</string>
+    <string name="tasks_filter_applied">“%1$s” aplicado</string>
+    <string name="tasks_filter_high">Prioridade alta</string>
+    <string name="tasks_filter_week">Vencem esta semana</string>
+    <string name="tasks_filter_repeating">Recorrentes</string>
+    <string name="tasks_filter_any">Qualquer</string>
+    <string name="tasks_filter_month">Este mês</string>
+    <string name="tasks_filter_custom">Período personalizado</string>
+    <string name="tasks_filter_once">Únicas</string>
+    <string name="tasks_filter_time">Horário</string>
+    <string name="tasks_filter_timed">Com horário definido</string>
+    <string name="tasks_filter_untimed">Sem horário definido</string>
+    <string name="tasks_filter_show">Mostrar</string>
+    <string name="tasks_filter_active">Ativo</string>
+    <string name="tasks_filter_completed">Concluído</string>
+    <string name="tasks_filter_location">Local</string>
+    <string name="tasks_filter_locations">Pesquisar pastas e notas</string>
+    <string name="tasks_filter_empty_location">Nenhuma pasta ou nota contém tarefas ainda</string>
+    <string name="tasks_filter_advanced">Filtro avançado</string>
+    <string name="tasks_filter_match">Corresponder a</string>
+    <string name="tasks_filter_add_rule">Adicionar regra</string>
+    <string name="tasks_filter_add_group">Adicionar grupo</string>
+    <string name="tasks_filter_clear_rules">Limpar regras</string>
+    <string name="tasks_filter_remove">Remover regra</string>
+    <string name="tasks_filter_unknown">Regra de uma versão mais recente</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="one">%1$d tarefa corresponde</item>
+        <item quantity="many">%1$d tarefas correspondem</item>
+        <item quantity="other">%1$d tarefas correspondem</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="one">%1$d regra ignorada</item>
+        <item quantity="many">%1$d regras ignoradas</item>
+        <item quantity="other">%1$d regras ignoradas</item>
+    </plurals>
+    <string name="tasks_filter_all">todas</string>
+    <string name="tasks_filter_any_match">qualquer uma</string>
+    <string name="tasks_filter_none">nenhuma</string>
+    <string name="tasks_filter_contains">contém</string>
+    <string name="tasks_filter_not_contains">não contém</string>
+    <string name="tasks_filter_is_any">é um de</string>
+    <string name="tasks_filter_is_none">não é nenhum de</string>
+    <string name="tasks_filter_has_all">tem todos</string>
+    <string name="tasks_filter_empty">está vazio</string>
+    <string name="tasks_filter_not_empty">não está vazio</string>
+    <string name="tasks_filter_is">é</string>
+    <string name="tasks_filter_is_not">não é</string>
+    <string name="tasks_filter_reorder">Reordenar filtros salvos</string>
+    <string name="tasks_filter_tags">Pesquisar…</string>
+    <string name="tasks_filter_repeat">Repetir</string>
+    <string name="tasks_filter_and">e</string>
+    <string name="tasks_filter_or">ou</string>
+    <string name="tasks_filter_not">não %1$s</string>
+</resources>

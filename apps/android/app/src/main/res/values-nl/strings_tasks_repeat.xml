@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Herhaling stoppen</string>
+    <string name="tasks_repeat_keep">Deze taak behouden, volgende herhalingen stoppen</string>
+    <string name="tasks_repeat_delete">Deze en alle volgende herhalingen verwijderen</string>
+    <string name="tasks_repeat_edit">Herhalende taak bewerken</string>
+    <string name="tasks_repeat_message">Je bewerkt een herhalende taak. Wijzigingen toepassen op:</string>
+    <string name="tasks_repeat_one">Alleen deze herhaling</string>
+    <string name="tasks_repeat_future">Deze en alle volgende herhalingen</string>
+    <string name="tasks_repeat_never">Nooit</string>
+    <string name="tasks_repeat_custom">Aangepast…</string>
+    <string name="tasks_repeat_from">Herhalen vanaf</string>
+    <string name="tasks_repeat_completion">Voltooiingsdatum</string>
+    <string name="tasks_repeat_freq">Frequentie</string>
+    <string name="tasks_repeat_ends">Eindigt</string>
+    <string name="tasks_repeat_on">Op datum</string>
+    <string name="tasks_repeat_after">Na</string>
+    <string name="tasks_repeat_preview">Voorbeeld</string>
+    <string name="tasks_repeat_weekdays">Elke weekdag (ma-vr)</string>
+    <string name="tasks_repeat_day">Elke dag</string>
+    <string name="tasks_repeat_last">laatste</string>
+    <string name="tasks_repeat_first">eerste</string>
+    <string name="tasks_repeat_second">tweede</string>
+    <string name="tasks_repeat_third">derde</string>
+    <string name="tasks_repeat_fourth">vierde</string>
+    <string name="tasks_repeat_month">Elke maand op de %1$s</string>
+    <string name="tasks_repeat_year">Elk jaar op %1$s</string>
+    <string name="tasks_repeat_on_days">Op deze dagen</string>
+    <string name="tasks_repeat_repeat_on">Herhalen op</string>
+    <string name="tasks_repeat_week">Elke week</string>
+    <string name="tasks_repeat_weekday">Elke weekdag</string>
+    <string name="tasks_repeat_weekend">Elk weekend</string>
+    <string name="tasks_repeat_week_on">Elke week op %1$s</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">Elke %1$d weken op %2$s</item>
+        <item quantity="other">Elke %1$d weken op %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">Elke %1$d week op weekdagen</item>
+        <item quantity="other">Elke %1$d weken op weekdagen</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">Elke %1$d week in het weekend</item>
+        <item quantity="other">Elke %1$d weken in het weekend</item>
+    </plurals>
+    <string name="tasks_repeat_month_plain">Elke maand</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">Elke %1$d maanden op de %2$s</item>
+        <item quantity="other">Elke %1$d maanden op de %2$s</item>
+    </plurals>
+    <string name="tasks_repeat_month_pattern">Elke maand op de %1$s %2$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">Elke %1$d maanden op de %2$s %3$s</item>
+        <item quantity="other">Elke %1$d maanden op de %2$s %3$s</item>
+    </plurals>
+    <string name="tasks_repeat_year_plain">Elk jaar</string>
+    <string name="tasks_repeat_from_value">Van: %1$s</string>
+    <string name="tasks_repeat_ends_never">Eindigt: nooit</string>
+    <string name="tasks_repeat_ends_date">Eindigt: %1$s</string>
+    <string name="tasks_repeat_ends_count">Eindigt: na %1$d keer</string>
+    <string name="tasks_repeat_done_count">Klaar: %1$d×</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">%1$d van %2$d voltooid</item>
+        <item quantity="other">%1$d van %2$d voltooid</item>
+    </plurals>
+</resources>

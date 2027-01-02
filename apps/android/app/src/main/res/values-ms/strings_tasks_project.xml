@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_project_projects_title">Projek</string>
+    <string name="tasks_project_new_project">Projek baharu</string>
+    <string name="tasks_project_reorder_projects">Susun semula</string>
+    <string name="tasks_project_edit_project">Edit projek</string>
+    <string name="tasks_project_inbox_locked">Peti masuk tidak boleh diarkibkan atau dipadam</string>
+    <string name="tasks_project_create">Buat</string>
+    <string name="tasks_project_remove_icon">Alih keluar ikon</string>
+    <string name="tasks_project_emoji_field">Emoji</string>
+    <string name="tasks_project_project_name">Nama projek</string>
+    <string name="tasks_project_color">Warna</string>
+    <string name="tasks_project_description_optional">Penerangan (pilihan)</string>
+    <string name="tasks_project_statuses">Status</string>
+    <string name="tasks_project_statuses_hint">Konfigurasikan peringkat aliran kerja untuk projek ini.</string>
+    <string name="tasks_project_delete_project">Padam projek</string>
+    <string name="tasks_project_unsaved_changes">Perubahan yang belum disimpan</string>
+    <string name="tasks_project_discard">Buang</string>
+    <string name="tasks_project_status_name">Nama status</string>
+    <string name="tasks_project_status_type">Jenis status</string>
+    <string name="tasks_project_add_status">Tambah status</string>
+    <string name="tasks_project_delete_status">Padam status</string>
+    <string name="tasks_project_name_required">Nama projek diperlukan</string>
+    <string name="tasks_project_min_statuses">Projek memerlukan sekurang-kurangnya 2 status</string>
+    <string name="tasks_project_status_name_required">Semua status mesti mempunyai nama</string>
+    <string name="tasks_project_status_names_unique">Nama status mestilah unik</string>
+    <string name="tasks_project_needs_todo_status">Projek memerlukan sekurang-kurangnya satu status “Perlu dibuat”</string>
+    <string name="tasks_project_needs_done_status">Projek memerlukan sekurang-kurangnya satu status “Selesai”</string>
+    <string name="tasks_project_move_tasks_to_inbox">Alihkan tugas ke Peti masuk</string>
+    <string name="tasks_project_delete_all_tasks">Padam semua tugas secara kekal</string>
+    <string name="tasks_project_project_has_no_tasks">Projek ini tiada tugas dan akan dipadam secara kekal.</string>
+    <string name="tasks_project_cannot_be_undone">Tindakan ini tidak boleh dibuat asal.</string>
+    <string name="tasks_project_project_created">Projek dibuat</string>
+    <string name="tasks_project_project_updated">Projek dikemas kini</string>
+    <string name="tasks_project_project_archived">Projek diarkibkan</string>
+    <string name="tasks_project_project_unarchived">Projek dipulihkan</string>
+    <string name="tasks_project_project_deleted">Projek dipadam</string>
+    <string name="tasks_project_project_actions">Tindakan projek</string>
+    <string name="tasks_project_hub_tasks">Tugas</string>
+    <string name="tasks_project_overview_note">Gambaran keseluruhan</string>
+    <string name="tasks_project_choose_overview_note">Pilih nota gambaran keseluruhan</string>
+    <string name="tasks_project_clear_overview">Kosongkan gambaran keseluruhan</string>
+    <string name="tasks_project_add_note">Tambah nota</string>
+    <string name="tasks_project_add_file">Tambah fail</string>
+    <string name="tasks_project_pin">Sematkan pada gambaran keseluruhan</string>
+    <string name="tasks_project_unpin">Nyahsemat</string>
+    <string name="tasks_project_unlink">Alih keluar daripada projek</string>
+    <string name="tasks_project_calendar_event">Acara kalendar</string>
+    <string name="tasks_project_item_missing">Tiada pada peranti ini</string>
+    <string name="tasks_project_search_notes">Cari nota</string>
+    <string name="tasks_project_no_results">Tiada padanan</string>
+    <plurals name="tasks_project_count">
+        <item quantity="other">Projek ini mempunyai %1$d tugas.</item>
+    </plurals>
+    <string name="tasks_project_linked">Dipautkan</string>
+</resources>

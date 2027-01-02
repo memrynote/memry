@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_project_projects_title">Projekte</string>
+    <string name="tasks_project_new_project">Neues Projekt</string>
+    <string name="tasks_project_reorder_projects">Neu anordnen</string>
+    <string name="tasks_project_edit_project">Projekt bearbeiten</string>
+    <string name="tasks_project_inbox_locked">Der Eingang kann nicht archiviert oder gelöscht werden</string>
+    <string name="tasks_project_create">Erstellen</string>
+    <string name="tasks_project_remove_icon">Symbol entfernen</string>
+    <string name="tasks_project_emoji_field">Emoji</string>
+    <string name="tasks_project_project_name">Projektname</string>
+    <string name="tasks_project_color">Farbe</string>
+    <string name="tasks_project_description_optional">Beschreibung (optional)</string>
+    <string name="tasks_project_statuses">Status</string>
+    <string name="tasks_project_statuses_hint">Lege die Workflow-Phasen für dieses Projekt fest.</string>
+    <string name="tasks_project_delete_project">Projekt löschen</string>
+    <string name="tasks_project_unsaved_changes">Nicht gespeicherte Änderungen</string>
+    <string name="tasks_project_discard">Verwerfen</string>
+    <string name="tasks_project_status_name">Statusname</string>
+    <string name="tasks_project_status_type">Statustyp</string>
+    <string name="tasks_project_add_status">Status hinzufügen</string>
+    <string name="tasks_project_delete_status">Status löschen</string>
+    <string name="tasks_project_name_required">Ein Projektname ist erforderlich</string>
+    <string name="tasks_project_min_statuses">Projekte brauchen mindestens 2 Status</string>
+    <string name="tasks_project_status_name_required">Alle Status müssen einen Namen haben</string>
+    <string name="tasks_project_status_names_unique">Statusnamen müssen eindeutig sein</string>
+    <string name="tasks_project_needs_todo_status">Projekte brauchen mindestens einen Status „Zu erledigen“</string>
+    <string name="tasks_project_needs_done_status">Projekte brauchen mindestens einen Status „Erledigt“</string>
+    <string name="tasks_project_move_tasks_to_inbox">Aufgaben in den Eingang verschieben</string>
+    <string name="tasks_project_delete_all_tasks">Alle Aufgaben endgültig löschen</string>
+    <string name="tasks_project_project_has_no_tasks">Dieses Projekt hat keine Aufgaben und wird dauerhaft gelöscht.</string>
+    <string name="tasks_project_cannot_be_undone">Diese Aktion kann nicht rückgängig gemacht werden.</string>
+    <string name="tasks_project_project_created">Projekt erstellt</string>
+    <string name="tasks_project_project_updated">Projekt aktualisiert</string>
+    <string name="tasks_project_project_archived">Projekt archiviert</string>
+    <string name="tasks_project_project_unarchived">Projekt wiederhergestellt</string>
+    <string name="tasks_project_project_deleted">Projekt gelöscht</string>
+    <string name="tasks_project_project_actions">Projektaktionen</string>
+    <string name="tasks_project_hub_tasks">Aufgaben</string>
+    <string name="tasks_project_overview_note">Übersicht</string>
+    <string name="tasks_project_choose_overview_note">Übersichtsnotiz auswählen</string>
+    <string name="tasks_project_clear_overview">Übersicht entfernen</string>
+    <string name="tasks_project_add_note">Notiz hinzufügen</string>
+    <string name="tasks_project_add_file">Datei hinzufügen</string>
+    <string name="tasks_project_pin">An Übersicht anheften</string>
+    <string name="tasks_project_unpin">Lösen</string>
+    <string name="tasks_project_unlink">Aus Projekt entfernen</string>
+    <string name="tasks_project_calendar_event">Kalendertermin</string>
+    <string name="tasks_project_item_missing">Nicht auf diesem Gerät</string>
+    <string name="tasks_project_search_notes">Notizen durchsuchen</string>
+    <string name="tasks_project_no_results">Keine Treffer</string>
+    <plurals name="tasks_project_count">
+        <item quantity="one">Dieses Projekt hat %1$d Aufgabe.</item>
+        <item quantity="other">Dieses Projekt hat %1$d Aufgaben.</item>
+    </plurals>
+    <string name="tasks_project_linked">Verlinkt</string>
+</resources>

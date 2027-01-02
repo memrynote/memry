@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_project_projects_title">Proyek</string>
+    <string name="tasks_project_new_project">Proyek baru</string>
+    <string name="tasks_project_reorder_projects">Susun ulang</string>
+    <string name="tasks_project_edit_project">Edit proyek</string>
+    <string name="tasks_project_inbox_locked">Kotak masuk tidak dapat diarsipkan atau dihapus</string>
+    <string name="tasks_project_create">Buat</string>
+    <string name="tasks_project_remove_icon">Hapus ikon</string>
+    <string name="tasks_project_emoji_field">Emoji</string>
+    <string name="tasks_project_project_name">Nama proyek</string>
+    <string name="tasks_project_color">Warna</string>
+    <string name="tasks_project_description_optional">Deskripsi (opsional)</string>
+    <string name="tasks_project_statuses">Status</string>
+    <string name="tasks_project_statuses_hint">Konfigurasikan tahapan alur kerja untuk proyek ini.</string>
+    <string name="tasks_project_delete_project">Hapus proyek</string>
+    <string name="tasks_project_unsaved_changes">Perubahan yang belum disimpan</string>
+    <string name="tasks_project_discard">Buang</string>
+    <string name="tasks_project_status_name">Nama status</string>
+    <string name="tasks_project_status_type">Jenis status</string>
+    <string name="tasks_project_add_status">Tambahkan status</string>
+    <string name="tasks_project_delete_status">Hapus status</string>
+    <string name="tasks_project_name_required">Nama proyek wajib diisi</string>
+    <string name="tasks_project_min_statuses">Proyek memerlukan minimal 2 status</string>
+    <string name="tasks_project_status_name_required">Semua status harus memiliki nama</string>
+    <string name="tasks_project_status_names_unique">Nama status harus unik</string>
+    <string name="tasks_project_needs_todo_status">Proyek memerlukan minimal satu status “Perlu dikerjakan”</string>
+    <string name="tasks_project_needs_done_status">Proyek memerlukan minimal satu status “Selesai”</string>
+    <string name="tasks_project_move_tasks_to_inbox">Pindahkan tugas ke Kotak masuk</string>
+    <string name="tasks_project_delete_all_tasks">Hapus semua tugas secara permanen</string>
+    <string name="tasks_project_project_has_no_tasks">Proyek ini tidak memiliki tugas dan akan dihapus secara permanen.</string>
+    <string name="tasks_project_cannot_be_undone">Tindakan ini tidak dapat dibatalkan.</string>
+    <string name="tasks_project_project_created">Proyek dibuat</string>
+    <string name="tasks_project_project_updated">Proyek diperbarui</string>
+    <string name="tasks_project_project_archived">Proyek diarsipkan</string>
+    <string name="tasks_project_project_unarchived">Proyek dipulihkan</string>
+    <string name="tasks_project_project_deleted">Proyek dihapus</string>
+    <string name="tasks_project_project_actions">Tindakan proyek</string>
+    <string name="tasks_project_hub_tasks">Tugas</string>
+    <string name="tasks_project_overview_note">Ikhtisar</string>
+    <string name="tasks_project_choose_overview_note">Pilih catatan ikhtisar</string>
+    <string name="tasks_project_clear_overview">Lepas ikhtisar</string>
+    <string name="tasks_project_add_note">Tambahkan catatan</string>
+    <string name="tasks_project_add_file">Tambahkan file</string>
+    <string name="tasks_project_pin">Sematkan ke ikhtisar</string>
+    <string name="tasks_project_unpin">Lepas sematan</string>
+    <string name="tasks_project_unlink">Hapus dari proyek</string>
+    <string name="tasks_project_calendar_event">Acara kalender</string>
+    <string name="tasks_project_item_missing">Tidak ada di perangkat ini</string>
+    <string name="tasks_project_search_notes">Cari catatan</string>
+    <string name="tasks_project_no_results">Tidak ada yang cocok</string>
+    <plurals name="tasks_project_count">
+        <item quantity="other">Proyek ini memiliki %1$d tugas.</item>
+    </plurals>
+    <string name="tasks_project_linked">Tertaut</string>
+</resources>

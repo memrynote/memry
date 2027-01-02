@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_project_projects_title">โปรเจกต์</string>
+    <string name="tasks_project_new_project">โปรเจกต์ใหม่</string>
+    <string name="tasks_project_reorder_projects">เรียงลำดับใหม่</string>
+    <string name="tasks_project_edit_project">แก้ไขโปรเจกต์</string>
+    <string name="tasks_project_inbox_locked">เก็บถาวรหรือลบกล่องขาเข้าไม่ได้</string>
+    <string name="tasks_project_create">สร้าง</string>
+    <string name="tasks_project_remove_icon">นำไอคอนออก</string>
+    <string name="tasks_project_emoji_field">อีโมจิ</string>
+    <string name="tasks_project_project_name">ชื่อโปรเจกต์</string>
+    <string name="tasks_project_color">สี</string>
+    <string name="tasks_project_description_optional">คำอธิบาย (ไม่บังคับ)</string>
+    <string name="tasks_project_statuses">สถานะ</string>
+    <string name="tasks_project_statuses_hint">กำหนดขั้นตอนการทำงานของโปรเจกต์นี้</string>
+    <string name="tasks_project_delete_project">ลบโปรเจกต์</string>
+    <string name="tasks_project_unsaved_changes">การเปลี่ยนแปลงที่ยังไม่ได้บันทึก</string>
+    <string name="tasks_project_discard">ละทิ้ง</string>
+    <string name="tasks_project_status_name">ชื่อสถานะ</string>
+    <string name="tasks_project_status_type">ประเภทสถานะ</string>
+    <string name="tasks_project_add_status">เพิ่มสถานะ</string>
+    <string name="tasks_project_delete_status">ลบสถานะ</string>
+    <string name="tasks_project_name_required">ต้องระบุชื่อโปรเจกต์</string>
+    <string name="tasks_project_min_statuses">โปรเจกต์ต้องมีสถานะอย่างน้อย 2 สถานะ</string>
+    <string name="tasks_project_status_name_required">ทุกสถานะต้องมีชื่อ</string>
+    <string name="tasks_project_status_names_unique">ชื่อสถานะต้องไม่ซ้ำกัน</string>
+    <string name="tasks_project_needs_todo_status">โปรเจกต์ต้องมีสถานะ “ต้องทำ” อย่างน้อยหนึ่งสถานะ</string>
+    <string name="tasks_project_needs_done_status">โปรเจกต์ต้องมีสถานะ “เสร็จแล้ว” อย่างน้อยหนึ่งสถานะ</string>
+    <string name="tasks_project_move_tasks_to_inbox">ย้ายงานไปที่กล่องขาเข้า</string>
+    <string name="tasks_project_delete_all_tasks">ลบงานทั้งหมดถาวร</string>
+    <string name="tasks_project_project_has_no_tasks">โปรเจกต์นี้ไม่มีงานและจะถูกลบอย่างถาวร</string>
+    <string name="tasks_project_cannot_be_undone">การกระทำนี้เลิกทำไม่ได้</string>
+    <string name="tasks_project_project_created">สร้างโปรเจกต์แล้ว</string>
+    <string name="tasks_project_project_updated">อัปเดตโปรเจกต์แล้ว</string>
+    <string name="tasks_project_project_archived">เก็บถาวรโปรเจกต์แล้ว</string>
+    <string name="tasks_project_project_unarchived">กู้คืนโปรเจกต์แล้ว</string>
+    <string name="tasks_project_project_deleted">ลบโปรเจกต์แล้ว</string>
+    <string name="tasks_project_project_actions">การดำเนินการกับโปรเจกต์</string>
+    <string name="tasks_project_hub_tasks">งาน</string>
+    <string name="tasks_project_overview_note">ภาพรวม</string>
+    <string name="tasks_project_choose_overview_note">เลือกโน้ตภาพรวม</string>
+    <string name="tasks_project_clear_overview">ล้างภาพรวม</string>
+    <string name="tasks_project_add_note">เพิ่มโน้ต</string>
+    <string name="tasks_project_add_file">เพิ่มไฟล์</string>
+    <string name="tasks_project_pin">ปักหมุดไว้ที่ภาพรวม</string>
+    <string name="tasks_project_unpin">เลิกปักหมุด</string>
+    <string name="tasks_project_unlink">นำออกจากโปรเจกต์</string>
+    <string name="tasks_project_calendar_event">กิจกรรมในปฏิทิน</string>
+    <string name="tasks_project_item_missing">ไม่มีบนอุปกรณ์นี้</string>
+    <string name="tasks_project_search_notes">ค้นหาโน้ต</string>
+    <string name="tasks_project_no_results">ไม่พบรายการที่ตรงกัน</string>
+    <plurals name="tasks_project_count">
+        <item quantity="other">โปรเจกต์นี้มีงาน %1$d รายการ</item>
+    </plurals>
+    <string name="tasks_project_linked">ลิงก์แล้ว</string>
+</resources>

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_filter_title">Filtr</string>
+    <plurals name="tasks_filter_count">
+        <item quantity="one">%1$d aktywny filtr</item>
+        <item quantity="few">%1$d aktywne filtry</item>
+        <item quantity="many">%1$d aktywnych filtrów</item>
+        <item quantity="other">%1$d aktywnych filtrów</item>
+    </plurals>
+    <string name="tasks_filter_save">Zapisz jako widok</string>
+    <string name="tasks_filter_saved">Zapisane filtry</string>
+    <string name="tasks_filter_rename">Zmień nazwę filtra</string>
+    <string name="tasks_filter_name">Nazwa filtra</string>
+    <string name="tasks_filter_rule">Nazwa filtra musi mieć od 1 do 100 znaków.</string>
+    <string name="tasks_filter_confirm">Zapisz</string>
+    <string name="tasks_filter_star">Oznacz gwiazdką: %1$s</string>
+    <string name="tasks_filter_unstar">Usuń gwiazdkę: %1$s</string>
+    <string name="tasks_filter_cleared">Wyczyszczono filtry</string>
+    <string name="tasks_filter_deleted">Usunięto filtr</string>
+    <string name="tasks_filter_created">Zapisano filtr</string>
+    <string name="tasks_filter_applied">Zastosowano „%1$s”</string>
+    <string name="tasks_filter_high">Wysoki priorytet</string>
+    <string name="tasks_filter_week">Termin w tym tygodniu</string>
+    <string name="tasks_filter_repeating">Cykliczne</string>
+    <string name="tasks_filter_any">Co najmniej jeden</string>
+    <string name="tasks_filter_month">Ten miesiąc</string>
+    <string name="tasks_filter_custom">Własny zakres</string>
+    <string name="tasks_filter_once">Jednorazowe</string>
+    <string name="tasks_filter_time">Godzina</string>
+    <string name="tasks_filter_timed">Ma ustawioną godzinę</string>
+    <string name="tasks_filter_untimed">Brak godziny</string>
+    <string name="tasks_filter_show">Pokaż</string>
+    <string name="tasks_filter_active">Aktywny</string>
+    <string name="tasks_filter_completed">Ukończone</string>
+    <string name="tasks_filter_location">Lokalizacja</string>
+    <string name="tasks_filter_locations">Szukaj folderów i notatek</string>
+    <string name="tasks_filter_empty_location">Żadne foldery ani notatki nie zawierają jeszcze zadań</string>
+    <string name="tasks_filter_advanced">Filtr zaawansowany</string>
+    <string name="tasks_filter_match">Warunki:</string>
+    <string name="tasks_filter_add_rule">Dodaj regułę</string>
+    <string name="tasks_filter_add_group">Dodaj grupę</string>
+    <string name="tasks_filter_clear_rules">Wyczyść reguły</string>
+    <string name="tasks_filter_remove">Usuń regułę</string>
+    <string name="tasks_filter_unknown">Reguła z nowszej wersji</string>
+    <plurals name="tasks_filter_matches">
+        <item quantity="one">%1$d zadanie pasuje</item>
+        <item quantity="few">%1$d zadania pasują</item>
+        <item quantity="many">%1$d zadań pasuje</item>
+        <item quantity="other">%1$d zadań pasuje</item>
+    </plurals>
+    <plurals name="tasks_filter_skipped">
+        <item quantity="one">Pominięto %1$d regułę</item>
+        <item quantity="few">Pominięto %1$d reguły</item>
+        <item quantity="many">Pominięto %1$d reguł</item>
+        <item quantity="other">Pominięto %1$d reguł</item>
+    </plurals>
+    <string name="tasks_filter_all">wszystkie</string>
+    <string name="tasks_filter_any_match">dowolną</string>
+    <string name="tasks_filter_none">żadnej</string>
+    <string name="tasks_filter_contains">zawiera</string>
+    <string name="tasks_filter_not_contains">nie zawiera</string>
+    <string name="tasks_filter_is_any">jest jednym z</string>
+    <string name="tasks_filter_is_none">nie jest żadnym z</string>
+    <string name="tasks_filter_has_all">ma wszystkie z</string>
+    <string name="tasks_filter_empty">jest puste</string>
+    <string name="tasks_filter_not_empty">nie jest puste</string>
+    <string name="tasks_filter_is">jest</string>
+    <string name="tasks_filter_is_not">nie jest</string>
+    <string name="tasks_filter_reorder">Zmień kolejność zapisanych filtrów</string>
+    <string name="tasks_filter_tags">Szukaj…</string>
+    <string name="tasks_filter_repeat">Powtarzanie</string>
+    <string name="tasks_filter_and">i</string>
+    <string name="tasks_filter_or">lub</string>
+    <string name="tasks_filter_not">nie %1$s</string>
+</resources>

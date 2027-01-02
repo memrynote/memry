@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tasks_repeat_stop">Διακοπή επανάληψης</string>
+    <string name="tasks_repeat_keep">Διατήρηση αυτής της εργασίας, διακοπή μελλοντικών επαναλήψεων</string>
+    <string name="tasks_repeat_delete">Διαγραφή αυτής και όλων των μελλοντικών επαναλήψεων</string>
+    <string name="tasks_repeat_edit">Επεξεργασία επαναλαμβανόμενης εργασίας</string>
+    <string name="tasks_repeat_message">Επεξεργάζεστε μια επαναλαμβανόμενη εργασία. Εφαρμογή αλλαγών σε:</string>
+    <string name="tasks_repeat_one">Μόνο αυτή η επανάληψη</string>
+    <string name="tasks_repeat_future">Αυτή και όλες οι μελλοντικές επαναλήψεις</string>
+    <string name="tasks_repeat_never">Ποτέ</string>
+    <string name="tasks_repeat_custom">Προσαρμογή…</string>
+    <string name="tasks_repeat_from">Επανάληψη από</string>
+    <string name="tasks_repeat_completion">Ημερομηνία ολοκλήρωσης</string>
+    <string name="tasks_repeat_freq">Συχνότητα</string>
+    <string name="tasks_repeat_ends">Τελειώνει</string>
+    <string name="tasks_repeat_on">Σε ημερομηνία</string>
+    <string name="tasks_repeat_after">Μετά από</string>
+    <string name="tasks_repeat_preview">Προεπισκόπηση</string>
+    <string name="tasks_repeat_weekdays">Κάθε καθημερινή (Δευ-Παρ)</string>
+    <string name="tasks_repeat_day">Κάθε ημέρα</string>
+    <string name="tasks_repeat_last">τελευταία</string>
+    <string name="tasks_repeat_first">πρώτη</string>
+    <string name="tasks_repeat_second">δεύτερη</string>
+    <string name="tasks_repeat_third">τρίτη</string>
+    <string name="tasks_repeat_fourth">τέταρτη</string>
+    <string name="tasks_repeat_month">Κάθε μήνα στις %1$s</string>
+    <string name="tasks_repeat_year">Κάθε χρόνο στις %1$s</string>
+    <string name="tasks_repeat_on_days">Τις εξής ημέρες</string>
+    <string name="tasks_repeat_repeat_on">Επανάληψη</string>
+    <string name="tasks_repeat_week">Κάθε εβδομάδα</string>
+    <string name="tasks_repeat_weekday">Κάθε καθημερινή</string>
+    <string name="tasks_repeat_weekend">Κάθε Σαββατοκύριακο</string>
+    <string name="tasks_repeat_week_on">Κάθε εβδομάδα: %1$s</string>
+    <plurals name="tasks_repeat_weeks_on">
+        <item quantity="one">Κάθε %1$d εβδ. τις %2$s</item>
+        <item quantity="other">Κάθε %1$d εβδ. τις %2$s</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekdays">
+        <item quantity="one">Κάθε %1$d εβδομάδα τις καθημερινές</item>
+        <item quantity="other">Κάθε %1$d εβδομάδες τις καθημερινές</item>
+    </plurals>
+    <plurals name="tasks_repeat_weeks_weekends">
+        <item quantity="one">Κάθε %1$d εβδομάδα τα Σαββατοκύριακα</item>
+        <item quantity="other">Κάθε %1$d εβδομάδες τα Σαββατοκύριακα</item>
+    </plurals>
+    <string name="tasks_repeat_month_plain">Κάθε μήνα</string>
+    <plurals name="tasks_repeat_months_day">
+        <item quantity="one">Κάθε %1$d μήνα στις %2$s</item>
+        <item quantity="other">Κάθε %1$d μήνες στις %2$s</item>
+    </plurals>
+    <string name="tasks_repeat_month_pattern">Κάθε μήνα την %1$s %2$s</string>
+    <plurals name="tasks_repeat_months_pattern">
+        <item quantity="one">Κάθε %1$d μήνα την %2$s %3$s</item>
+        <item quantity="other">Κάθε %1$d μήνες την %2$s %3$s</item>
+    </plurals>
+    <string name="tasks_repeat_year_plain">Κάθε έτος</string>
+    <string name="tasks_repeat_from_value">Από: %1$s</string>
+    <string name="tasks_repeat_ends_never">Λήξη: Ποτέ</string>
+    <string name="tasks_repeat_ends_date">Λήξη: %1$s</string>
+    <string name="tasks_repeat_ends_count">Λήξη: Μετά από %1$d φορές</string>
+    <string name="tasks_repeat_done_count">Ολοκληρώθηκε: %1$d×</string>
+    <plurals name="tasks_repeat_progress">
+        <item quantity="one">%1$d από %2$d ολοκληρώθηκαν</item>
+        <item quantity="other">%1$d από %2$d ολοκληρώθηκαν</item>
+    </plurals>
+</resources>
