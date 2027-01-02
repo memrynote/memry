@@ -39,12 +39,15 @@ import { fileURLToPath } from 'node:url'
 
 import { appVersionFromReleaseTag } from '../release-utils.mjs'
 import { buildOsslsigncodeVerifyArgs, isSignatureVerified } from '../velopack-release-utils.mjs'
+import { MINIMUM_SYSTEM_VERSION, parseManifest } from '../validate-mac-update-manifest.mjs'
 import { candidateFiles } from './candidate-files.mjs'
 import { isMain } from '../release/is-main.mjs'
 import {
   BRIDGES_WIN_LINUX,
-  buildBridgeFeeds,
+  buildLatestLinuxYml,
+  buildLatestYml,
   describeFile,
+  renderFeed,
   setupExeName
 } from '../release/bridge-feeds.mjs'
 import { assertPublishable, assetNames, buildPackArgs } from '../release/vpk-args.mjs'
@@ -517,42 +520,53 @@ function cmdAssemble(version, argv) {
     copyPackOutputs(outputDir, assets)
   }
 
-  const dirOf = (target) => path.join(artifactDir, `rehearsal-${target}`)
-  for (const target of ['osx-arm64', 'osx-x64', 'linux-x64']) {
-    copyPackOutputs(dirOf(target), assets)
+  for (const target of ['osx-arm64', 'linux-x64']) {
+    copyPackOutputs(path.join(artifactDir, `rehearsal-${target}`), assets)
   }
-
-  const squirrel = (arch) => assetNames(`osx-${arch}`, version).squirrelZip
-  const portable = (arch) => assetNames(`osx-${arch}`, version).portable
-  for (const arch of ['arm64', 'x64']) {
-    copyFileSync(path.join(dirOf(`osx-${arch}`), portable(arch)), path.join(assets, squirrel(arch)))
-    rmSync(path.join(assets, portable(arch)), { force: true })
-  }
+  const mac = assetNames('osx-arm64', version)
+  copyFileSync(path.join(assets, mac.portable), path.join(assets, mac.squirrelZip))
+  rmSync(path.join(assets, mac.portable))
   const linux = assetNames('linux-x64', version)
   copyFileSync(path.join(assets, linux.portable), path.join(assets, linux.appImage))
-
-  // Feeds hash the exact bytes that get uploaded.
-  const bridgeSetup = BRIDGES_WIN_LINUX && windows.latestYml
-  if (bridgeSetup) {
-    const winSetup = path.join(assets, assetNames('win-x64', version).setup)
-    copyFileSync(winSetup, path.join(assets, setupExeName(version)))
-  }
-  const entry = (name) => describeFile(path.join(assets, name))
-  const feeds = buildBridgeFeeds({
-    version,
-    releaseDate,
-    mac: { arm64Zip: entry(squirrel('arm64')), x64Zip: entry(squirrel('x64')) },
-    linux: { appImage: entry(linux.appImage) },
-    ...(bridgeSetup && { setup: entry(setupExeName(version)) })
-  })
-  for (const [name, text] of Object.entries(feeds)) writeFileSync(path.join(assets, name), text)
-
-  run('node', [
-    'scripts/validate-mac-update-manifest.mjs',
-    path.join(assets, 'latest-mac.yml'),
-    '--require-minimum-system-version'
-  ])
+  writeRehearsalFeeds(assets, version, releaseDate, windows.latestYml)
   console.log(`Assets ready: ${assets}\n${readdirSync(assets).join('\n')}`)
+}
+
+export function writeRehearsalFeeds(assets, version, releaseDate, includeSetup) {
+  parseRehearsalVersion(version)
+  const entry = (name) => describeFile(path.join(assets, name))
+  const common = { version, releaseDate }
+  const zip = entry(assetNames('osx-arm64', version).squirrelZip)
+  const manifest = path.join(assets, 'latest-mac.yml')
+  writeFileSync(
+    manifest,
+    renderFeed({ ...common, files: [zip], minimumSystemVersion: MINIMUM_SYSTEM_VERSION })
+  )
+
+  // Only the 2099 rehearsal is ARM64-only. Production still requires both Mac architectures.
+  const mac = parseManifest(readFileSync(manifest, 'utf8'))
+  if (
+    mac.version !== version ||
+    mac.minimumSystemVersion !== MINIMUM_SYSTEM_VERSION ||
+    mac.files.length !== 1 ||
+    mac.files[0].url !== zip.url ||
+    mac.files[0].sha512 !== zip.sha512 ||
+    Number(mac.files[0].size) !== zip.size
+  ) {
+    throw new Error('Invalid ARM64 rehearsal manifest')
+  }
+
+  if (!BRIDGES_WIN_LINUX) return
+  const appImage = entry(assetNames('linux-x64', version).appImage)
+  writeFileSync(path.join(assets, 'latest-linux.yml'), buildLatestLinuxYml({ ...common, appImage }))
+  if (includeSetup) {
+    const setup = setupExeName(version)
+    copyFileSync(path.join(assets, assetNames('win-x64', version).setup), path.join(assets, setup))
+    writeFileSync(
+      path.join(assets, 'latest.yml'),
+      buildLatestYml({ ...common, setup: entry(setup) })
+    )
+  }
 }
 
 function copyPackOutputs(from, to) {
