@@ -143,8 +143,10 @@ impl AuthSession {
             return Err(unconfirmed());
         }
         match response.status {
-            CloudResetStatus::Completed | CloudResetStatus::NeedsVault => return retire(),
-            CloudResetStatus::None | CloudResetStatus::Scheduled { .. } => {}
+            CloudResetStatus::Completed => return retire(),
+            CloudResetStatus::None
+            | CloudResetStatus::NeedsVault
+            | CloudResetStatus::Scheduled { .. } => {}
             CloudResetStatus::Deleting => return Err(unconfirmed()),
         }
         let current = self.key_material().await?;
@@ -152,10 +154,12 @@ impl AuthSession {
             &keys::account_key_verifier(&recovery.key)?,
             &current.key_verifier,
         ) {
-            // After the first new vault, status is "none" again. A different valid
-            // verifier plus the server's reset marker distinguishes that from cancellation.
-            if matches!(response.status, CloudResetStatus::None)
-                && response.new_vault_only
+            // Canceling a second reset before the first vault also returns NeedsVault.
+            // Only a changed verifier distinguishes a replacement key from that cancellation.
+            if matches!(
+                response.status,
+                CloudResetStatus::None | CloudResetStatus::NeedsVault
+            ) && response.new_vault_only
                 && current.pending_reset_id.is_none()
                 && STANDARD
                     .decode(&current.key_verifier)
@@ -166,7 +170,7 @@ impl AuthSession {
             return Err(unconfirmed());
         }
         let cancel = match (response.status, current.pending_reset_id) {
-            (CloudResetStatus::None, None) => false,
+            (CloudResetStatus::None | CloudResetStatus::NeedsVault, None) => false,
             (CloudResetStatus::Scheduled { request_id, .. }, Some(id))
                 if request_id == recovery.request_id && id == request_id =>
             {

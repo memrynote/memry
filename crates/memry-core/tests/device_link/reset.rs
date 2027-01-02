@@ -161,6 +161,15 @@ async fn interrupted_cancellation_leaves_no_linked_key_for_the_next_launch() {
 
 #[tokio::test]
 async fn a_restart_after_a_lost_cancel_reply_requires_live_proof_before_unlocking() {
+    retry_canceled_reset(r#"{"state":"none"}"#).await;
+}
+
+#[tokio::test]
+async fn a_lost_cancel_reply_before_the_first_replacement_vault_preserves_the_verified_key() {
+    retry_canceled_reset(r#"{"state":"needsVault","newVaultOnly":true}"#).await;
+}
+
+async fn retry_canceled_reset(status: &str) {
     let transport = FakeTransport::new(vec![response(200, r#"{"success":true}"#)]);
     let store = FakeSecureStore::new();
     let link = approved_phone(&transport, &store, &MASTER_KEY).await;
@@ -172,7 +181,7 @@ async fn a_restart_after_a_lost_cancel_reply_requires_live_proof_before_unlockin
     transport.push(Err(TransportError::Cancelled));
     assert!(phone.retry_pending_recovery().await.is_err());
     assert!(store.get(SecureStoreKey::MasterKey).unwrap().is_none());
-    transport.push(response(200, r#"{"state":"none"}"#));
+    transport.push(response(200, status));
     transport.push(response(
         200,
         &serde_json::json!({
