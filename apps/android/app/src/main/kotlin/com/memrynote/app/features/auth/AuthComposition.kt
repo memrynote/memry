@@ -22,7 +22,7 @@ object AuthComposition {
     fun makeGraph(env: SyncEnvironment, device: DeviceDescriptor, app: AppGraph): AuthGraph = makeGraph(
         env = env,
         device = device,
-        transport = app.transport,
+        transport = app.syncTransport(env.baseUrl),
         secureStore = app.secureStore,
         signOutMarker = app.vaultFiles.signOutMarker().path
     )

@@ -113,6 +113,31 @@ class VaultBackgroundWorkerTest {
             graph.close()
         }
 
+    @Test
+    fun completionAfterRetirementCannotRunTasksForEitherOpening() = runTest(mainDispatcherRule.dispatcher) {
+        var active: VaultGraph? = null
+        val replacement = buildSyncableGraph(FakeVaultFilling(), backgroundScope)
+        val filler = FakeVaultFilling().apply {
+            isFirstSyncCompleteFn = { true }
+            syncNowFn = {
+                active = replacement
+                emptySyncPassSummary()
+            }
+        }
+        val original = buildSyncableGraph(filler, backgroundScope)
+        original.fill?.runBegin()
+        active = original
+        var tasks = 0
+        original.backgroundTasks.register("old") { tasks++ }
+        replacement.backgroundTasks.register("replacement") { tasks++ }
+        val runner = VaultBackgroundRunner({ active }, { Reachable.WIFI }, { testErrorMapping() }, {})
+        runner.run(null)
+        assertTrue(active === replacement)
+        assertEquals(0, tasks)
+        original.close()
+        replacement.close()
+    }
+
     private suspend fun buildSyncableGraph(
         filler: VaultFilling,
         bgScope: kotlinx.coroutines.CoroutineScope

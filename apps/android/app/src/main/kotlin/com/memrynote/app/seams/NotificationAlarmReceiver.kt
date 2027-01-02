@@ -17,10 +17,10 @@ class NotificationAlarmReceiver : BroadcastReceiver() {
             }
         val graph = (context.applicationContext as? MemryApplication)?.graph
         if (notification != null && graph != null) {
-            graph.notificationCenter.postNow(notification)
             val pendingResult = goAsync()
             graph.launchIo {
                 try {
+                    graph.authStartup.withCloudAction { graph.notificationCenter.postNow(notification) }
                     graph.notificationCenter.dropFromLedger(notification.identifier)
                 } finally {
                     pendingResult.finish()

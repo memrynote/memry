@@ -49,6 +49,7 @@ import com.memrynote.app.features.sync.VaultFilling
 import com.memrynote.app.features.sync.VaultSignals
 import com.memrynote.app.features.sync.VaultSyncScheduler
 import com.memrynote.app.features.sync.VaultWorkScheduler
+import com.memrynote.app.features.sync.WorkManagerVaultWorkScheduler
 import com.memrynote.app.features.tasks.VaultGraphTasksSync
 import com.memrynote.app.features.tasks.observeTasksSignals
 import com.memrynote.app.features.tasks.registerTasksFeature
@@ -58,6 +59,7 @@ import com.memrynote.app.features.tasks.store.TasksStore
 import com.memrynote.app.features.tasks.store.TasksTelemetry
 import com.memrynote.app.seams.VaultFiles
 import com.memrynote.core.AppPhase
+import com.memrynote.core.PrivateLocalDevice
 import com.memrynote.core.Reachable
 import com.memrynote.core.Vault
 import com.memrynote.core.VaultSummary
@@ -95,8 +97,11 @@ class VaultGraph(
     syncLog: Log = Log.sync,
     coreLog: Log = Log.core,
     private val wireLifecycleTriggers: Boolean = filler != null || phaseFlow != null || reachabilityFlow != null,
-    private val wireReminderScheduling: Boolean = app.isStarted
+    internal val privateDevice: PrivateLocalDevice? = null,
+    private val wireReminderScheduling: Boolean = app.isStarted && privateDevice == null
 ) : AutoCloseable {
+    internal val workActivation = (workScheduler as? WorkManagerVaultWorkScheduler)?.activation
+
     val vaultId: String
         get() = summary.id
 
@@ -207,7 +212,7 @@ class VaultGraph(
     }
 
     val notesWriter: NotesWriting? by lazy {
-        CoreNotesWriter(vault = vault, store = app.secureStore, executor = app.executor)
+        CoreNotesWriter(vault, app.secureStore, app.executor, privateDevice = privateDevice)
     }
 
     val tagAdmin: TagAdmin? by lazy {
@@ -215,6 +220,7 @@ class VaultGraph(
             vault = vault,
             store = app.secureStore,
             executor = app.executor,
+            privateDevice = privateDevice,
             requestSync = ::requestSync,
             onVaultChanged = vaultLinkIndex::invalidate,
             mapping = errorMappingProvider
@@ -259,7 +265,7 @@ class VaultGraph(
     private val tasksHandle: Pair<TasksStore?, UserFacingError?> by lazy {
         @Suppress("TooGenericExceptionCaught")
         try {
-            val core = vault.tasks(app.secureStore)
+            val core = privateDevice?.tasks(vault) ?: vault.tasks(app.secureStore)
             shell.onClose { core.close() }
             val store =
                 TasksStore(
@@ -295,6 +301,7 @@ class VaultGraph(
     val reminderSettingsSource: ReminderSettingsSource by lazy {
         CoreReminderSettingsSource(
             vault = vault,
+            privateDevice = privateDevice,
             store = app.secureStore,
             executor = app.executor,
             mapping = errorMappingProvider,
@@ -441,7 +448,7 @@ class VaultGraph(
 
         syncWiringScope.launch {
             signals.syncPassSucceeded.collect {
-                app.appFlow.onSyncPassSucceeded()
+                if (privateDevice == null) app.appFlow.onSyncPassSucceeded()
             }
         }
     }

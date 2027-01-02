@@ -17,6 +17,7 @@ import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.Log
 import com.memrynote.app.core.LogDetail
 import com.memrynote.core.Reachable
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -46,15 +47,19 @@ interface VaultWorkScheduler {
 }
 
 class WorkManagerVaultWorkScheduler(private val context: Context) : VaultWorkScheduler {
+    internal val activation = UUID.randomUUID().toString()
+
     override fun enqueuePeriodic() {
         val request =
             PeriodicWorkRequestBuilder<VaultBackgroundWorker>(
                 PERIODIC_INTERVAL_MINUTES,
                 TimeUnit.MINUTES
-            ).build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            ).setInputData(workDataOf(KEY_ACTIVATION to activation)).build()
+        val manager = WorkManager.getInstance(context)
+        manager.cancelUniqueWork(UNIQUE_FINISH_WORK)
+        manager.enqueueUniquePeriodicWork(
             UNIQUE_PERIODIC_WORK,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE,
             request
         )
     }
@@ -63,7 +68,7 @@ class WorkManagerVaultWorkScheduler(private val context: Context) : VaultWorkSch
         val request =
             OneTimeWorkRequestBuilder<VaultBackgroundWorker>()
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-                .setInputData(workDataOf(KEY_KIND to KIND_FINISH))
+                .setInputData(workDataOf(KEY_KIND to KIND_FINISH, KEY_ACTIVATION to activation))
                 .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             UNIQUE_FINISH_WORK,
@@ -81,6 +86,7 @@ class WorkManagerVaultWorkScheduler(private val context: Context) : VaultWorkSch
     companion object {
         const val UNIQUE_PERIODIC_WORK = "vault-background"
         const val UNIQUE_FINISH_WORK = "vault-sync-finish"
+        internal const val KEY_ACTIVATION = "activation"
         const val KEY_KIND = "kind"
         const val KIND_FINISH = "finish"
         private const val PERIODIC_INTERVAL_MINUTES = 15L
@@ -113,6 +119,7 @@ internal class VaultBackgroundRunner(
             graph.sync.syncNow()
         }
         for ((_, task) in graph.backgroundTasks.snapshot()) {
+            if (vaultProvider() !== graph) return
             try {
                 task(graph)
             } catch (cancelled: CancellationException) {
@@ -162,7 +169,8 @@ class VaultBackgroundWorker private constructor(
 
     private fun defaultRunner(): VaultBackgroundRunner {
         val app = (applicationContext as? MemryApplication)?.graph
-        return if (app == null) {
+        val activation = inputData.getString(WorkManagerVaultWorkScheduler.KEY_ACTIVATION)
+        return if (app == null || activation == null) {
             VaultBackgroundRunner(
                 vaultProvider = { null },
                 reachability = { Reachable.OFFLINE },
@@ -171,12 +179,14 @@ class VaultBackgroundWorker private constructor(
             )
         } else {
             VaultBackgroundRunner(
-                vaultProvider = { app.backgroundVault() },
+                vaultProvider = { app.backgroundVault(activation) },
                 reachability = { app.reachability.current() },
                 mapping = { app.errorMapping },
                 notifyExpiring = {
                     val host = app.runtimeHost.await()
-                    app.executor.run { host.onExpiring() }
+                    app.executor.run {
+                        if (app.backgroundVault(activation) != null) host.onExpiring()
+                    }
                 }
             )
         }

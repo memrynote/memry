@@ -1,7 +1,10 @@
 package com.memrynote.app.seams
 
 import android.content.Context
+import com.memrynote.core.ServerIdentity
 import java.io.File
+import java.security.MessageDigest
+import java.util.Base64
 
 class StoragePaths(val noBackupDir: File) {
     constructor(context: Context) : this(context.noBackupFilesDir)
@@ -13,6 +16,13 @@ class StoragePaths(val noBackupDir: File) {
     val notifications: File = File(noBackupDir, NOTIFICATIONS_DIR)
     val notificationLedger: File = File(notifications, NOTIFICATION_LEDGER_FILE)
     val pendingNotificationActions: File = File(notifications, PENDING_NOTIFICATION_ACTIONS_FILE)
+
+    fun privateServer(server: ServerIdentity): StoragePaths {
+        val identity = "${server.origin}/${server.instanceId}"
+        val digest = MessageDigest.getInstance("SHA-256").digest(identity.toByteArray())
+        val scope = Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
+        return StoragePaths(File(root, "private/$scope"))
+    }
 
     fun dataStore(name: String): File = File(File(noBackupDir, DATASTORE_DIR), name)
 

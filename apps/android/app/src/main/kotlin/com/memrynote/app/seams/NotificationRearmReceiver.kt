@@ -14,8 +14,10 @@ class NotificationRearmReceiver : BroadcastReceiver() {
             val pendingResult = goAsync()
             graph.launchIo {
                 try {
-                    graph.notificationCenter.rearmAll(ZonedDateTime.now())
-                    graph.openVault.value?.reminderScheduler?.scheduleRefill()
+                    graph.authStartup.withCloudAction {
+                        graph.notificationCenter.rearmAll(ZonedDateTime.now())
+                        graph.openVault.value?.reminderScheduler?.scheduleRefill()
+                    }
                 } finally {
                     pendingResult.finish()
                 }

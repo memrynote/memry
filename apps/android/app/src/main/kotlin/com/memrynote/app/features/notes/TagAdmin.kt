@@ -5,6 +5,7 @@ import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.core.Log
 import com.memrynote.app.core.LogDetail
 import com.memrynote.app.core.UserFacingError
+import com.memrynote.core.PrivateLocalDevice
 import com.memrynote.core.SecureStore
 import com.memrynote.core.TagItem
 import com.memrynote.core.Vault
@@ -38,24 +39,26 @@ class CoreTagAdmin(
     private val requestSync: () -> Unit,
     private val onVaultChanged: () -> Unit = {},
     private val mapping: () -> ErrorMapping,
-    private val storageLog: Log = Log.storage
+    private val storageLog: Log = Log.storage,
+    private val privateDevice: PrivateLocalDevice? = null
 ) : TagAdmin {
-    override suspend fun tagList(): TagAdminResult<List<TagItem>> = read { vault.tasks(store).tagList() }
+    private fun tasks() = privateDevice?.tasks(vault) ?: vault.tasks(store)
+
+    override suspend fun tagList(): TagAdminResult<List<TagItem>> = read { tasks().tagList() }
 
     override suspend fun renameTag(old: String, new: String): TagAdminResult<UInt> =
-        write { vault.tasks(store).renameTag(oldName = old, newName = new) }
+        write { tasks().renameTag(oldName = old, newName = new) }
 
     override suspend fun mergeTag(source: String, target: String): TagAdminResult<UInt> =
-        write { vault.tasks(store).mergeTag(source = source, target = target) }
+        write { tasks().mergeTag(source = source, target = target) }
 
-    override suspend fun deleteTag(tag: String): TagAdminResult<UInt> =
-        write { vault.tasks(store).deleteTag(tag = tag) }
+    override suspend fun deleteTag(tag: String): TagAdminResult<UInt> = write { tasks().deleteTag(tag = tag) }
 
     override suspend fun setTagColor(tag: String, color: String): TagAdminResult<Unit> =
-        write { vault.tasks(store).setTagColor(tag = tag, color = color) }
+        write { tasks().setTagColor(tag = tag, color = color) }
 
     override suspend fun setTagIcon(tag: String, icon: String?): TagAdminResult<Unit> =
-        write { vault.tasks(store).setTagIcon(tag = tag, icon = icon) }
+        write { tasks().setTagIcon(tag = tag, icon = icon) }
 
     @Suppress("TooGenericExceptionCaught")
     private suspend fun <T> read(block: () -> T): TagAdminResult<T> = try {

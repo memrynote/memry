@@ -30,6 +30,7 @@ class AtomicSecretFiles(private val directory: File) : SecretFiles {
         try {
             stream.write(bytes)
             atomicFile.finishWrite(stream)
+            if (!bytes.contentEquals(atomicFile.readFully())) throw IOException("secret commit failed")
             committed = true
         } finally {
             if (!committed) {

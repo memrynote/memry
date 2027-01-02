@@ -57,6 +57,8 @@ internal fun AuthPhaseContent(
             )
         }
 
+        is AuthPhase.Private -> PrivateStatus(phase, modifier)
+
         is AuthPhase.Ready -> {
             val store = phase.signIn
             val state by store.state.collectAsStateWithLifecycle()
@@ -88,4 +90,16 @@ internal fun AuthPhaseContent(
             }
         }
     }
+}
+
+@Composable
+internal fun PrivateStatus(phase: AuthPhase.Private, modifier: Modifier) {
+    NoticeScreen(
+        icon = MemryIcons.warning,
+        title = phase.server.origin,
+        detail = phase.account?.let { SignInStep.of(it.state).title.asString() }
+            ?: stringResource(R.string.auth_unavailable_fallback_guidance),
+        modifier = modifier,
+        actions = {}
+    )
 }

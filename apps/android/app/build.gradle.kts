@@ -235,6 +235,7 @@ dependencies {
     androidTestImplementation(libs.kotlinx.serialization.json)
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.okhttp.mockwebserver)
+    androidTestImplementation(libs.okhttp.tls)
     androidTestImplementation(libs.zxing.core)
     androidTestUtil(libs.androidx.test.orchestrator)
 }

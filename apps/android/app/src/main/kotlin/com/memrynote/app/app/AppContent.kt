@@ -20,6 +20,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.memrynote.app.R
+import com.memrynote.app.app.shell.VaultShell
 import com.memrynote.app.core.ThisDevice
 import com.memrynote.app.design.MemryButton
 import com.memrynote.app.design.MemryButtonKind
@@ -31,10 +32,12 @@ import com.memrynote.app.design.calmSpec
 import com.memrynote.app.features.auth.AuthPhase
 import com.memrynote.app.features.auth.AuthStartup
 import com.memrynote.app.features.auth.LaunchScreen
+import com.memrynote.app.features.auth.PrivateStatus
 import com.memrynote.app.features.auth.SignInScreen
 import com.memrynote.app.features.auth.SignInStore
 import com.memrynote.app.features.onboarding.StartChoiceScreen
 import com.memrynote.app.features.onboarding.WelcomeScreen
+import com.memrynote.app.features.sync.VaultFillContainer
 import com.memrynote.app.features.unlock.UnlockFlow
 import com.memrynote.app.features.unlock.UnlockGate
 import com.memrynote.app.features.vaults.VaultListScreen
@@ -87,6 +90,17 @@ fun AppContent(
                 modifier = modifier.testTag("auth.unavailable"),
                 actions = {}
             )
+        }
+
+        is AuthPhase.Private -> {
+            val active = openVaultGraph
+            if (active?.privateDevice != null) {
+                VaultFillContainer(active.fill, registryOutage = false, topStatusBarPadding = true) {
+                    VaultShell(graph = active, modifier = modifier)
+                }
+            } else {
+                PrivateStatus(phase, modifier)
+            }
         }
 
         is AuthPhase.Ready -> {
