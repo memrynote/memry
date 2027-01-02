@@ -508,7 +508,12 @@ struct T165WiringTests {
                 status: 401, body: #"{"error":{"code":"AUTH_TOKEN_EXPIRED","message":"expired"}}"#
             )
             let confirmation = AccountKeyConfirmationStore(defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
-            if confirmed { confirmation.markConfirmed() }
+            if confirmed {
+                confirmation.markConfirmed(
+                    keyVerifier: try accountKeyVerifier(masterKey: Data(repeating: 107, count: 32)),
+                    accountEmail: "owner@example.com"
+                )
+            }
             let startup = AuthStartup(
                 emitter: CoreEvents().emitter,
                 transportConfiguration: stubbedConfiguration(),
@@ -556,7 +561,9 @@ struct T165WiringTests {
                 try store.set(key: .masterKey, value: key)
                 try store.set(key: .accessToken, value: Data(UUID().uuidString.utf8))
                 try store.set(key: .refreshToken, value: Data(UUID().uuidString.utf8))
-                confirmation.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: key))
+                confirmation.markConfirmed(
+                    keyVerifier: try accountKeyVerifier(masterKey: key), accountEmail: "owner\(key.first ?? 0)@example.com"
+                )
                 if offline { T165StubURLProtocol.reset(status: nil, body: "") }
                 let startup = AuthStartup(
                     emitter: events.emitter, transportConfiguration: stubbedConfiguration(), keychainItems: items,
@@ -564,6 +571,21 @@ struct T165WiringTests {
                 )
                 await startup.begin()
                 return startup
+            }
+
+            func verifyBeforeRegistryOutage(_ gate: EncryptionGateCoordinator) async throws {
+                await gate.checkInitial()
+                try #require(gate.state == .offlineConfirmed)
+                #expect(!gate.allowsSync)
+                let email = try #require(confirmation.accountEmail)
+                let verifier = try #require(confirmation.confirmedVerifier)
+                T165StubURLProtocol.reset(status: 200, body: #"""
+                {"email":"\#(email)","plan":"plus","status":"active","limits":{"storageLimit":1},
+                 "usage":{"storageUsed":0},"encryptionKeyState":"configured",
+                 "kdfSalt":"c2FsdHNhbHRzYWx0c2FsdA==","keyVerifier":"\#(verifier)"}
+                """#)
+                await gate.refreshIfNeeded(force: true)
+                T165StubURLProtocol.reset(status: nil, body: "")
             }
 
             func picker(_ startup: AuthStartup, state: AuthState = .registered) throws -> VaultSelectionViewModel {
@@ -797,7 +819,7 @@ struct T165WiringTests {
             let key = Data(repeating: 1, count: 32)
             let startup = try await phone.launch(key, offline: true)
             let gate = try #require(startup.encryptionGate(for: .registered))
-            await gate.checkInitial()
+            try await phone.verifyBeforeRegistryOutage(gate)
             try #require(gate.allowsSync)
             let picker = try phone.picker(startup)
             await picker.load()
@@ -821,7 +843,7 @@ struct T165WiringTests {
                 state = try await phone.expire(cold).state
             } else {
                 let offlineGate = try #require(cold.encryptionGate(for: .registered))
-                await offlineGate.checkInitial()
+                try await phone.verifyBeforeRegistryOutage(offlineGate)
                 try #require(offlineGate.allowsSync)
                 state = .registered
             }
