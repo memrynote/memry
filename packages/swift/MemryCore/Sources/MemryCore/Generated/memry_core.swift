@@ -3131,7 +3131,7 @@ public func FfiConverterTypeDeviceApprover_lower(_ value: DeviceApprover) -> UIn
 /**
  * The new device's side of chapter 03.
  *
- * The shell owns the poll timer. Each poll makes one completion request.
+ * The shell owns the poll timer. Polls stop requesting completion once approved.
  * On approval, a signed-in phone checks the account key and cancels any
  * pending reset before storing the key.
  */
@@ -3191,7 +3191,7 @@ public protocol DeviceLinkProtocol: AnyObject, Sendable {
 /**
  * The new device's side of chapter 03.
  *
- * The shell owns the poll timer. Each poll makes one completion request.
+ * The shell owns the poll timer. Polls stop requesting completion once approved.
  * On approval, a signed-in phone checks the account key and cancels any
  * pending reset before storing the key.
  */

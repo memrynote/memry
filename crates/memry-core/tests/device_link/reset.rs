@@ -25,6 +25,47 @@ async fn approved_phone(
 }
 
 #[tokio::test(start_paused = true)]
+async fn retrying_verification_does_not_consume_the_approval_twice() {
+    let transport = FakeTransport::new(vec![response(200, r#"{"success":true}"#)]);
+    let store = FakeSecureStore::new();
+    let desktop = Desktop::new();
+    let link = link_signed_in(transport.clone(), store.clone());
+    link.scan(desktop.qr()).await.unwrap();
+    let subkeys = desktop.subkeys(&text(&scan_body(&transport), "newDevicePublicKey"));
+    transport.push(response(
+        200,
+        &approved_body(SESSION, &subkeys, &MASTER_KEY, None),
+    ));
+    for _ in 0..=memry_core::protocol::http::DEFAULT_MAX_RETRIES {
+        transport.push(error_response(429, "RATE_LIMITED", "slow down"));
+    }
+    assert!(matches!(
+        link.poll_once().await,
+        Err(LinkingError::Api {
+            source: ApiError::RateLimited { .. }
+        })
+    ));
+    assert!(store.get(SecureStoreKey::MasterKey).unwrap().is_none());
+    let material = serde_json::json!({
+        "kdfSalt": "salt",
+        "keyVerifier": account_key_verifier(&MASTER_KEY).unwrap(),
+        "pendingResetId": "reset-1"
+    });
+    transport.push(response(200, &material.to_string()));
+    assert!(matches!(
+        link.poll_once().await,
+        Ok(LinkingPoll::RecoveryReady { .. })
+    ));
+    assert_eq!(transport.calls_to("/auth/linking/complete").len(), 1);
+    assert_eq!(
+        transport.calls_to("/auth/key-verifier").len(),
+        memry_core::protocol::http::DEFAULT_MAX_RETRIES as usize + 2
+    );
+    assert!(transport.calls_to("/auth/reset/cancel").is_empty());
+    assert!(store.get(SecureStoreKey::MasterKey).unwrap().is_none());
+}
+
+#[tokio::test(start_paused = true)]
 async fn leaving_during_key_verification_does_not_cancel_the_reset() {
     let transport = FakeTransport::slow(vec![response(200, r#"{"success":true}"#)], 100);
     let store = FakeSecureStore::new();

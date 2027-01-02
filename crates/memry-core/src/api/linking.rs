@@ -103,7 +103,9 @@ struct Pending {
     session_id: String,
     expires_at_s: u64,
     subkeys: LinkingSubkeys,
-    /// One entry per `complete` request, for §3.4's budget.
+    // The server consumes approval once. Retain only the sealed response while verification retries.
+    approval: Arc<tokio::sync::Mutex<Option<Box<routes::ApprovedLink>>>>,
+    /// One entry per poll, for §3.4's budget.
     polls: VecDeque<Instant>,
 }
 
@@ -137,7 +139,7 @@ impl Pending {
 
 /// The new device's side of chapter 03.
 ///
-/// The shell owns the poll timer. Each poll makes one completion request.
+/// The shell owns the poll timer. Polls stop requesting completion once approved.
 /// On approval, a signed-in phone checks the account key and cancels any
 /// pending reset before storing the key.
 #[derive(uniffi::Object)]
@@ -321,6 +323,7 @@ impl DeviceLink {
             session_id: invitation.session_id,
             expires_at_s: invitation.expires_at_s,
             subkeys,
+            approval: Arc::default(),
             polls: VecDeque::new(),
         });
         Ok(scanned)
@@ -386,7 +389,7 @@ impl DeviceLink {
     async fn poll_approval(
         &self,
     ) -> Result<Option<(Vec<TransferredVault>, Option<String>)>, LinkingError> {
-        let (session_id, subkeys) = {
+        let (session_id, subkeys, mut sealed, generation) = {
             let mut guard = self.scans.lock().unwrap_or_else(|e| e.into_inner());
             let pending = guard.pending.as_mut().ok_or(LinkingError::NotScanned)?;
             if linking::assert_not_expired(pending.expires_at_s, now_epoch_s()).is_err() {
@@ -395,44 +398,43 @@ impl DeviceLink {
                 guard.pending = None;
                 return Err(LinkingError::SessionExpired);
             }
+            let Ok(sealed) = pending.approval.clone().try_lock_owned() else {
+                return Ok(None);
+            };
             pending.charge_poll(Instant::now())?;
-            (pending.session_id.clone(), pending.subkey_copy())
+            (
+                pending.session_id.clone(),
+                pending.subkey_copy(),
+                sealed,
+                guard.generation,
+            )
         };
 
-        let outcome = match routes::complete(&self.http, &session_id).await {
-            Ok(outcome) => outcome,
-            Err(error) => {
-                if is_terminal(&error) {
-                    // §3.11.3: on `LINKING_IP_MISMATCH` a client MUST zero the
-                    // linking subkeys and MUST NOT retry. The same holds for
-                    // every other permanent refusal — §3.12's 403, 404 and 410
-                    // all mean this session is over — and only a rate limit or
-                    // a transport failure is worth polling through. Describing
-                    // a permanent refusal as transient is what burns the rest
-                    // of a 300 s window on a session the server has forgotten.
-                    self.scans
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .pending
-                        .take_if(|p| p.session_id == session_id);
+        let link: &routes::ApprovedLink = match sealed.as_deref() {
+            Some(link) => link,
+            None => match routes::complete(&self.http, &session_id).await {
+                Ok(CompleteOutcome::NotYetApproved) => return Ok(None),
+                Ok(CompleteOutcome::Approved(link)) => sealed.insert(link),
+                Err(error) => {
+                    if is_terminal(&error) {
+                        let mut scans = self.scans.lock().unwrap_or_else(|e| e.into_inner());
+                        if scans.generation == generation {
+                            scans.pending = None;
+                        }
+                    }
+                    return Err(error);
                 }
-                return Err(error);
-            }
+            },
         };
 
-        let CompleteOutcome::Approved(link) = outcome else {
-            return Ok(None);
-        };
-
-        // Everything below fails the link rather than half-completing it, so
-        // the session is cleared on the way out either way.
-        let result = self.open_approval(&session_id, &link, &subkeys).await;
+        let result = self.open_approval(&session_id, link, &subkeys).await;
         let mut scans = self.scans.lock().unwrap_or_else(|e| e.into_inner());
-        let pending = &mut scans.pending;
-        if pending.as_ref().is_none_or(|p| p.session_id != session_id) {
+        if scans.generation != generation || scans.pending.is_none() {
             return Err(LinkingError::NotScanned);
         }
-        *pending = None;
+        if result.as_ref().err().is_none_or(is_terminal) {
+            scans.pending = None;
+        }
         let (key, vaults, reset) = result?;
         if let Some((owner, request_id)) = reset {
             scans.recovery = Some(ApprovedRecovery {

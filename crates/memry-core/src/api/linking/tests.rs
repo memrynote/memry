@@ -9,6 +9,7 @@ fn pending() -> Pending {
             mac: Zeroizing::new(vec![0u8; 32]),
             sas: Zeroizing::new(vec![0u8; 32]),
         },
+        approval: Arc::default(),
         polls: VecDeque::new(),
     }
 }
