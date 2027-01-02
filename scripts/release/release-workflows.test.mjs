@@ -298,11 +298,12 @@ for (const file of ['update-bridge-rehearsal.yml', 'publish-release.yml']) {
   })
 }
 
-it('allows a cold 100-minute Intel sidecar build before the rehearsal bundle (#7591)', () => {
+it('leaves the macOS rehearsal 10 minutes to sign and pack when both builds reach their limits (#7591)', () => {
   const mac = block(workflow('update-bridge-rehearsal.yml'), 'macos:').join('\n')
-  const step = block(mac, '- name: Build the sidecars and fetch pdfium')
-  const minutes = Number(step.join('\n').match(/timeout-minutes: (\d+)/)?.[1])
-  assert.ok(minutes > 100, `sidecars time out after ${minutes} minutes`)
+  const [job, ...steps] = [...mac.matchAll(/timeout-minutes: (\d+)/g)].map((m) => Number(m[1]))
+  assert.equal(steps.length, 2)
+  const builds = steps.reduce((sum, minutes) => sum + minutes, 0)
+  assert.ok(job >= builds + 10, `the job stops after ${job} minutes, its builds after ${builds}`)
 })
 
 for (const name of [

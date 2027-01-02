@@ -2,7 +2,7 @@
 //!
 //! - Apple Silicon: links the compiler runtime's `__isPlatformVersionAtLeast`. The CoreML
 //!   provider in ort-sys's prebuilt archive calls it (an `@available` check). Rust's std defines
-//!   it too, but fat LTO, the release profile, drops that definition and the link fails.
+//!   it too, but fat LTO drops that definition and the link fails.
 //! - Windows: ort-sys 2.0.0-rc.15 misses two libraries of a Visual Studio build tree, which keeps
 //!   each library in a `Release` folder: it looks for `model_package` under `Release/` and for
 //!   `utf8_validity.lib`, where protobuf names it `libutf8_validity.lib`. This links them from

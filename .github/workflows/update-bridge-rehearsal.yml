@@ -164,9 +164,9 @@ jobs:
     if: inputs.tauri_base == ''
     name: macOS pack (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
-    # Intel sidecars reached 100 min (#7591). Allow 10 more, leaving 100 for the bundle
-    # and 10 for setup, signing, notarization and packing at both step limits.
-    timeout-minutes: 220
+    # 10 min for setup, signing, notarization and packing when both build steps reach their limits
+    # (#7591).
+    timeout-minutes: 160
     strategy:
       fail-fast: false
       matrix:
@@ -207,7 +207,7 @@ jobs:
         with:
           save: ${{ github.ref == 'refs/heads/main' }}
       - name: Build the sidecars and fetch pdfium
-        timeout-minutes: 110
+        timeout-minutes: 50
         run: node apps/desktop/scripts/build-sidecars.mjs --target ${{ matrix.triple }}
       - name: Build bundle (unsigned)
         timeout-minutes: 100

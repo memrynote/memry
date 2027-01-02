@@ -5,7 +5,7 @@
 #   it and are left out to keep the job short.
 # - Linux: the AppImage as the rehearsal and the release pack it (sidecars, pdfium, vpk), against
 #   the Linux installer budget (`scripts/perf/check-installer-size.mjs --set linux`).
-# These are release builds of the whole app, an hour or more each, so this runs only when a change
+# These are release builds of the whole app, half an hour or more each, so this runs only when a change
 # can move the sizes by itself: the release profile, the Rust flags, the Tauri configs, the packing
 # scripts and the limits. Code growth shows up in the rehearsal, which runs the same checks.
 name: Release sizes

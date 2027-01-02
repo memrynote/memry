@@ -649,7 +649,7 @@ jobs:
 
       # Proves reads through the pool do not wait behind a held write transaction, at the release
       # build's data volume (the test seeds 25x more rows without debug assertions). Optimised but
-      # without the shipping profile's fat LTO and single codegen unit: the test asserts liveness,
+      # without the shipping profile's LTO and single codegen unit: the test asserts liveness,
       # not speed, and that link took 3 to 7 minutes of every run.
       - name: Test (memry-core, read pool contention, release)
         if: matrix.seams && env.LIVE_SEAMS == 'true'
@@ -1031,7 +1031,7 @@ jobs:
           MEMRY_ML_MODEL_DIR: ${{ runner.temp }}/models/onnx-community/embeddinggemma-2-ONNX
         run: cargo test -p memry-ml-worker --test embed_audio -- --ignored
 
-      # The shipping profile (fat LTO): the smoke test embeds with the downloaded model, then the
+      # The shipping profile: the smoke test embeds with the downloaded model, then the
       # test binary's size and its shared-library dependencies are printed. No ONNX Runtime or
       # DirectML library may be among them: ONNX Runtime is linked in, CPU only. On Windows
       # memry-tauri's tests/ml_link.rs embeds through the app's link (tauri-build's static VC
@@ -1069,8 +1069,8 @@ jobs:
           cargo test -p memry-ml --release --test smoke -- --ignored
           check_dependencies -p memry-ml --release --test smoke
           if [ "$RUNNER_OS" = Windows ]; then
-            # Dev profile: the link arguments are the release build's, and fat LTO over Tauri would
-            # add a long build for no other difference.
+            # Dev profile: the link arguments are the release build's, and a release build of
+            # Tauri would add a long build for no other difference.
             cargo test -p memry-tauri --test ml_link -- --ignored
             check_dependencies -p memry-tauri --test ml_link
           fi

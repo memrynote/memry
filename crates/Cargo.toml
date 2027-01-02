@@ -81,8 +81,12 @@ velopack = "=1.2.161"
 # 150 MiB per-file payload cap (scripts/release/payload-manifest.json, #7383). Without it 143.0 MB.
 # Panic backtraces in release logs lose their function names (Windows, which ships no PDB, never had
 # them); the panic message keeps its file and line.
+# Thin LTO: fat LTO optimises the whole app as one module on one core. Its binaries are smaller
+# (macOS arm64 104.5 MiB against 125.8, Windows x64 138.3 against 141.8), and its builds took up to
+# 87 minutes on CI. One codegen unit: with 4 in our largest crates, the macOS arm64 and Linux x64
+# binaries went over the cap.
 [profile.release]
-lto = true
+lto = "thin"
 codegen-units = 1
 strip = "symbols"
 # `opt-level = "s"` (Kaan, 10 Dec, #7414): the Windows x64 `Memrynote.exe` was 166.8 MB, over
@@ -137,6 +141,12 @@ opt-level = 3
 opt-level = 3
 # iOS's semantic search (memry-core `semantic`) tokenizes every query.
 [profile.release.package.tokenizers]
+opt-level = 3
+# `generate_context!()` compresses the embedded frontend (brotli 11) inside rustc, and cargo builds
+# proc macros and their dependencies at 0 by default, which took 5 to 8 minutes of each app build.
+[profile.release.package.tauri-codegen]
+opt-level = 3
+[profile.release.package.brotli]
 opt-level = 3
 
 # Dev and test builds carry no debug info. With Cargo's default (full), DWARF
