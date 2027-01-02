@@ -18,6 +18,7 @@ class CloudResetStore(
     private val session: AuthSessionInterface,
     private val executor: CoreExecutor,
     private val scope: CoroutineScope,
+    private val forRecovery: Boolean = false,
     private val reconcileFailure: suspend (Throwable) -> Boolean
 ) {
     enum class Step { CHECKING, OPTIONS, REVIEW, CODE, CONFIRM, WAITING, DELETING, CANCELED, COMPLETED, NEEDS_VAULT }
@@ -116,7 +117,7 @@ class CloudResetStore(
 
             CloudResetStatus.Completed -> Step.COMPLETED
 
-            CloudResetStatus.NeedsVault -> Step.NEEDS_VAULT
+            CloudResetStatus.NeedsVault -> if (forRecovery) Step.OPTIONS else Step.NEEDS_VAULT
         }
     }
 

@@ -713,6 +713,17 @@ class AppFlowTest {
             assertTrue(notice.visible)
             assertEquals(CloudResetStore.Step.DELETING, notice.step)
             assertFalse(unlock.gate.allowsSync)
+
+            notice.close()
+            session.resetStatus = CloudResetStatus.NeedsVault
+            notice.open()
+            advanceUntilIdle()
+            assertTrue(notice.visible)
+            assertEquals(CloudResetStore.Step.OPTIONS, notice.step)
+            val unlockedNotice = requireNotNull(unlock.resetNotice)
+            unlockedNotice.checkStatus(CloudResetStore.Check.VAULTS)
+            advanceUntilIdle()
+            assertEquals(CloudResetStore.Step.NEEDS_VAULT, unlockedNotice.step)
         } finally {
             unlock.close()
         }

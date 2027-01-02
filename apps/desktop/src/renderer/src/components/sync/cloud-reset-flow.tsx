@@ -33,14 +33,16 @@ export function CloudResetFlow({
   onBack,
   onLink,
   onOffline,
-  canCreateVault = true,
+  canCreateVault = false,
   initialStatus
 }: Props): React.JSX.Element {
   const { t } = useT('settings')
   const { t: common } = useT('common')
   const { resetAuthState } = useAuth()
   const { downloadVault } = useVault()
-  const [step, setStep] = useState<Step>(initialStatus ?? { state: 'none' })
+  const [current, setStep] = useState<Step>(initialStatus ?? { state: 'none' })
+  // The recovery panel has no verified key, even if the server is ready for a first vault.
+  const step: Step = !initialStatus && current.state === 'needsVault' ? { state: 'none' } : current
   const [busy, setBusy] = useState(!initialStatus)
   const [error, setError] = useState('')
   const [canSignIn, setCanSignIn] = useState(false)

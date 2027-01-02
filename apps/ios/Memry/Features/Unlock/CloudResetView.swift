@@ -198,7 +198,7 @@ struct CloudResetView: View {
                 step = .waiting(id, Date(timeIntervalSince1970: TimeInterval(deleteAt)))
             case .deleting: step = .deleting
             case .completed: step = .completed
-            case .needsVault: step = .needsVault
+            case .needsVault: step = allowsSync && onVaultCreated == nil ? .options : .needsVault
             }
         } catch {
             failure = message

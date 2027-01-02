@@ -246,7 +246,7 @@ class UnlockFlow internal constructor(
                 createPhraseStore = createPhraseFactory(deps),
                 createLinkStore = createLinkFactory(deviceLink, scanner, deps),
                 flowScope = childScope,
-                resetNotice = CloudResetStore(session, executor, childScope, reconcileFailure)
+                resetNotice = CloudResetStore(session, executor, childScope, reconcileFailure = reconcileFailure)
             )
         }
 
@@ -299,7 +299,13 @@ class UnlockFlow internal constructor(
             return {
                 RecoveryPhraseStore(
                     onRecoveryFailure = deps.onRecoveryFailure,
-                    reset = CloudResetStore(deps.session, deps.executor, deps.scope, deps.reconcileFailure),
+                    reset = CloudResetStore(
+                        deps.session,
+                        deps.executor,
+                        deps.scope,
+                        forRecovery = true,
+                        reconcileFailure = deps.reconcileFailure
+                    ),
                     executor = deps.executor,
                     source = keyMaterialSource,
                     secureStore = deps.secureStore,

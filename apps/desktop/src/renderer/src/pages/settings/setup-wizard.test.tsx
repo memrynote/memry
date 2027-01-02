@@ -413,24 +413,23 @@ describe('SetupWizard', () => {
     expect(auth.setWizardStep).toHaveBeenCalledWith('linking-scan')
   })
 
-  it('creates an empty cloud vault only after the explicit action, without a local vault id', async () => {
+  it('offers another reset when the new phrase is lost before the first vault is created', async () => {
     const user = userEvent.setup()
     mockAuth({ wizardStep: 'recovery-input' })
     vi.spyOn(commands, 'cloudResetStatus').mockResolvedValue({ state: 'needsVault' })
-    const create = vi.spyOn(commands, 'createFreshVault').mockResolvedValue('fresh-server-id')
-    const fresh = { vaultUuid: 'fresh-server-id', suggestedPath: '/vaults/new' }
-    vaultMock.listAccount.mockResolvedValue([{ vaultUuid: 'old' }, fresh])
-    vaultMock.downloadVault.mockResolvedValue({ success: true })
+    const create = vi.spyOn(commands, 'createFreshVault')
+    const request = vi.spyOn(commands, 'requestCloudResetCode').mockResolvedValue('challenge')
     render(<SetupWizard />)
     await user.click(screen.getByRole('button', { name: 'setup.startFresh.trigger' }))
-    const button = await screen.findByRole('button', {
-      name: 'phaseF.componentsVaultOnboarding.createNewVault'
-    })
+    const review = await screen.findByRole('button', { name: 'setup.cloudReset.review' })
+    expect(
+      screen.queryByRole('button', { name: 'phaseF.componentsVaultOnboarding.createNewVault' })
+    ).not.toBeInTheDocument()
+    await user.click(review)
+    await user.click(screen.getByRole('button', { name: 'setup.cloudReset.send' }))
+    expect(await screen.findByLabelText('setup.cloudReset.codeLabel')).toBeVisible()
+    expect(request).toHaveBeenCalledOnce()
     expect(create).not.toHaveBeenCalled()
-    await user.click(button)
-    expect(create).toHaveBeenCalledWith()
-    await waitFor(() => expect(vaultMock.downloadVault).toHaveBeenCalledWith(fresh))
-    expect(await screen.findByRole('button', { name: 'setup.startFresh.trigger' })).toBeVisible()
   })
 
   it('returns to sign-in after reset without signing out or removing local keys', async () => {

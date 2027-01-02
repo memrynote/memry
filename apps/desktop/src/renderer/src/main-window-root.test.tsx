@@ -6,7 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { commands, events } from '../../generated/bindings'
 
 vi.mock('@memry/i18n/renderer', () => ({ useT: () => ({ t: (key: string) => key }) }))
-vi.mock('@/hooks/use-vault', () => ({ useVault: () => ({ downloadVault: vi.fn() }) }))
+const vaultMock = vi.hoisted(() => ({ listAccount: vi.fn(), downloadVault: vi.fn() }))
+vi.mock('@/hooks/use-vault', () => ({
+  useVault: () => ({ downloadVault: vaultMock.downloadVault })
+}))
+vi.mock('@/services/vault-service', () => ({
+  vaultService: { listAccount: vaultMock.listAccount }
+}))
 
 const authState = vi.hoisted(() => ({
   status: 'authenticated' as 'unauthenticated' | 'authenticated',
@@ -210,9 +216,19 @@ describe('MainWindowRoot', () => {
     authState.encryptionPromptOpen = false
     rerender(<MainWindowRoot />)
     expect(screen.queryByText('setup.cloudReset.completeDetail')).not.toBeInTheDocument()
-    expect(
-      await screen.findByRole('button', { name: 'phaseF.componentsVaultOnboarding.createNewVault' })
-    ).toBeVisible()
+    const create = vi.spyOn(commands, 'createFreshVault').mockResolvedValue('fresh-server-id')
+    const fresh = { vaultUuid: 'fresh-server-id', suggestedPath: '/vaults/new' }
+    vaultMock.listAccount.mockResolvedValue([{ vaultUuid: 'old' }, fresh])
+    vaultMock.downloadVault.mockResolvedValue({ success: true })
+    const button = await screen.findByRole('button', {
+      name: 'phaseF.componentsVaultOnboarding.createNewVault'
+    })
+    expect(button).toBeVisible()
+    expect(create).not.toHaveBeenCalled()
+    await userEvent.click(button)
+    expect(create).toHaveBeenCalledWith()
+    expect(vaultMock.downloadVault).toHaveBeenCalledWith(fresh)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('mounts EncryptionSetupModal inside SyncProvider and suppresses it during first-run onboarding', () => {
