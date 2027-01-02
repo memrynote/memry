@@ -53,7 +53,11 @@ struct AccountKeyConfirmationStore: @unchecked Sendable {
         nonmutating set { defaults.set(newValue, forKey: Key.requiresLiveCheck) }
     }
 
-    var awaitingVerification: Bool { requiresLiveCheck && !isConfirmed }
+    var awaitingVerification: Bool {
+        guard isConfirmed else { return requiresLiveCheck }
+        return accountEmail?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false
+            || confirmedVerifier?.isEmpty != false
+    }
 
     func requireVerification() {
         requiresLiveCheck = true
@@ -63,8 +67,7 @@ struct AccountKeyConfirmationStore: @unchecked Sendable {
     func verificationFallback(for masterKey: Data, email: String?) -> EncryptionGateState {
         if awaitingVerification { return .verificationRequired }
         guard isConfirmed else { return .notRequired }
-        guard let email, !email.isEmpty, let accountEmail, !accountEmail.isEmpty, confirmedVerifier != nil
-        else { return .verificationRequired }
+        guard let email, !email.isEmpty, let accountEmail else { return .verificationRequired }
         guard accountEmail.caseInsensitiveCompare(email) == .orderedSame, isConfirmed(for: masterKey)
         else { return .notRequired }
         return .offlineConfirmed

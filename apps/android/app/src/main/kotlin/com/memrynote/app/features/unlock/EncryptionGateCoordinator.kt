@@ -122,23 +122,13 @@ class EncryptionGateCoordinator(
     private suspend fun resolveOffline(): EncryptionGateState {
         if (keyConfirmation.awaitingVerification) return EncryptionGateState.VerificationRequired
         val key = readMasterKey()
-        return try {
-            // Registration clears the previous session's confirmation. Older records may lack its owner.
-            val incomplete =
-                keyConfirmation.confirmedAccountEmail.isNullOrBlank() || keyConfirmation.confirmedVerifier == null
-            when {
-                key == null -> EncryptionGateState.NotRequired
-
-                keyConfirmation.isConfirmed && incomplete -> EncryptionGateState.VerificationRequired
-
-                else -> {
-                    val confirmed = executor.run { keyConfirmation.isConfirmed(key) }
-                    EncryptionGateState.resolve(null, hasMasterKey = true, isMasterKeyConfirmed = confirmed)
-                }
+        val confirmed =
+            try {
+                key != null && executor.run { keyConfirmation.isConfirmed(key) }
+            } finally {
+                key?.fill(0)
             }
-        } finally {
-            key?.fill(0)
-        }
+        return EncryptionGateState.resolve(null, hasMasterKey = key != null, isMasterKeyConfirmed = confirmed)
     }
 
     private fun canRefresh(force: Boolean): Boolean {

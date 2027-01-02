@@ -139,9 +139,7 @@ final class EncryptionGateCoordinator {
             guard phase == .checking else { return }
             resolutionGeneration += 1
             let masterKey = readMasterKey()
-            // Registration clears the previous session's confirmation. Older records may lack its owner.
-            let incomplete = keyConfirmation.accountEmail?.isEmpty != false || keyConfirmation.confirmedVerifier == nil
-            if keyConfirmation.awaitingVerification || (masterKey != nil && keyConfirmation.isConfirmed && incomplete) {
+            if keyConfirmation.awaitingVerification {
                 commit(.verificationRequired, billing: nil)
                 return
             }
