@@ -222,6 +222,24 @@ struct DeviceLinkingTests {
 
     // MARK: - The poll, and §3.4's budget
 
+    @Test("a revoked account verifier ends the session before presenting the link failure")
+    @MainActor
+    func verifierRevocation() async throws {
+        let link = ScriptedDeviceLink(polls: [.failure(.Api(source: .DeviceRevoked(message: "phone")))])
+        let model = makeModel(link: link)
+        let wiped = Mutex(false)
+        model.revocationWatch = RevocationWatch(session: FakeAuthSession(from: .registered), onSessionExpired: {}) {
+            wiped.withLock { $0 = true }
+            return true
+        }
+        model.typedPayload = "payload"
+        await model.submitTypedPayload()
+        try await wait { model.phase == .failed }
+        #expect(model.phase == .failed)
+        #expect(wiped.withLock { $0 })
+        #expect(!model.isLinked)
+    }
+
     /// Desktop polls every 3 s, which is 20 requests per 60 s against a cap of
     /// 30. The cadence is asserted as the value the loop waits, not measured.
     @Test("an unapproved poll waits three seconds, which is inside §3.4's budget")

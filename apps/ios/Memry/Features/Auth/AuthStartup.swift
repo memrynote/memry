@@ -189,13 +189,15 @@ final class AuthStartup {
     /// drives it, handing the decoded string to the core unread.
     func linkModel(for state: AuthState) -> DeviceLinkingViewModel? {
         guard state == .registered, let deviceLink else { return nil }
-        return DeviceLinkingViewModel(
+        let model = DeviceLinkingViewModel(
             link: deviceLink,
             capture: QRCodeScanner(emitter: emitter),
             secureStore: Keychain(emitter: emitter, items: keychainItems),
             executor: executor,
             keyConfirmation: keyConfirmation
         )
+        model.revocationWatch = session as? RevocationWatch
+        return model
     }
 
     /// Whether this device has nothing left to unlock — T155's half of the

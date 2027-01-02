@@ -62,8 +62,9 @@ final class DeviceLinkingViewModel {
     /// §3.10's transferred list, empty when the computer sent no block.
     private(set) var vaults: [VaultSummary] = []
     private(set) var error: UserFacingError?
-    /// Set only once the master key is in the secure store.
+    var revocationWatch: RevocationWatch?
     var onRecoveryFailure: (() -> Void)?
+    /// Set only once the master key is in the secure store.
     private(set) var isLinked = false
     /// Set while the camera is paused mid-scan (#4344): another app shares
     /// the screen or holds the camera. The scan keeps running and picks up
@@ -297,8 +298,6 @@ final class DeviceLinkingViewModel {
         }
     }
 
-    // MARK: - The poll
-
     private func startPolling() {
         pollTask?.cancel()
         pollTask = Task { [weak self] in
@@ -314,6 +313,7 @@ final class DeviceLinkingViewModel {
         let attempt = submission
         let answer: LinkingPoll
         do { answer = try await link.pollOnce() } catch {
+            await revocationWatch?.observeLinkFailure(error)
             guard !Task.isCancelled, phase == .confirming, submission == attempt else { return nil }
             if let raised = error as? LinkingError { return waitAfter(raised) }
             record(error, phase: .failed)
@@ -337,6 +337,7 @@ final class DeviceLinkingViewModel {
             phase = .linked
             Log.auth.notice("vault unlocked by device linking", .count(rows.count))
         } catch {
+            await revocationWatch?.observeLinkFailure(error)
             guard !Task.isCancelled, submission == attempt else { return nil }
             if phase == .finalizing { onRecoveryFailure?() }
             record(error, phase: .failed)
