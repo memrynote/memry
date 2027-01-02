@@ -4,6 +4,7 @@ import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.seams.QrScanner
 import com.memrynote.core.ApiException
+import com.memrynote.core.AuthException
 import com.memrynote.core.AuthSessionInterface
 import com.memrynote.core.AuthState
 import com.memrynote.core.DeviceLinkInterface
@@ -179,7 +180,7 @@ class UnlockFlow internal constructor(
             val executor: CoreExecutor,
             val mapping: ErrorMapping,
             val scope: CoroutineScope,
-            val onSessionExpired: () -> Unit,
+            val reconcileFailure: suspend (Throwable) -> Boolean,
             val onRecoveryFailure: suspend () -> Unit,
             val accountEmail: () -> String?,
             val crypto: RecoveryCrypto,
@@ -206,14 +207,14 @@ class UnlockFlow internal constructor(
                 CoroutineScope(
                     SupervisorJob(parentScope.coroutineContext[Job]) + Dispatchers.Main.immediate
                 )
-            val onSessionExpired = { onSessionEnded(AuthState.SessionExpired) }
+            val reconcileFailure: suspend (Throwable) -> Boolean = { failure ->
+                reconcileSessionFailure(session, executor, failure, onSessionEnded)
+            }
             val gate =
                 EncryptionGateCoordinator(
                     fetchBilling = { executor.await { session.billing() } },
                     retryRecovery = { executor.await { session.retryPendingRecovery() } },
-                    reconcileSessionFailure = { failure ->
-                        reconcileSessionFailure(session, executor, failure, onSessionEnded)
-                    },
+                    reconcileSessionFailure = reconcileFailure,
                     fetchKeyMaterial = { executor.await { session.keyMaterialIfConfigured() } },
                     secureStore = secureStore,
                     keyConfirmation = keyConfirmation,
@@ -232,7 +233,7 @@ class UnlockFlow internal constructor(
                     executor = executor,
                     mapping = mapping,
                     scope = childScope,
-                    onSessionExpired = onSessionExpired,
+                    reconcileFailure = reconcileFailure,
                     onRecoveryFailure = { gate.checkRecovery() },
                     accountEmail = { gate.lastBilling.value?.email },
                     crypto = crypto,
@@ -245,7 +246,7 @@ class UnlockFlow internal constructor(
                 createPhraseStore = createPhraseFactory(deps),
                 createLinkStore = createLinkFactory(deviceLink, scanner, deps),
                 flowScope = childScope,
-                resetNotice = CloudResetStore(session, executor, childScope, onSessionExpired)
+                resetNotice = CloudResetStore(session, executor, childScope, reconcileFailure)
             )
         }
 
@@ -259,7 +260,9 @@ class UnlockFlow internal constructor(
             val state = executor.run {
                 // Refresh latches expiry, but billing and refresh can report revocation without changing state.
                 val current = session.state()
-                if (failure is ApiException.DeviceRevoked && current is AuthState.Registered) {
+                val cause = (failure as? AuthException.Api)?.source ?: failure
+                val registered = current is AuthState.Registered || current is AuthState.Refreshing
+                if (cause is ApiException.DeviceRevoked && registered) {
                     session.markRevoked()
                 } else {
                     current
@@ -296,7 +299,7 @@ class UnlockFlow internal constructor(
             return {
                 RecoveryPhraseStore(
                     onRecoveryFailure = deps.onRecoveryFailure,
-                    reset = CloudResetStore(deps.session, deps.executor, deps.scope, deps.onSessionExpired),
+                    reset = CloudResetStore(deps.session, deps.executor, deps.scope, deps.reconcileFailure),
                     executor = deps.executor,
                     source = keyMaterialSource,
                     secureStore = deps.secureStore,

@@ -30,6 +30,7 @@ import com.memrynote.app.seams.StoragePaths
 import com.memrynote.app.testing.MainDispatcherRule
 import com.memrynote.core.AccountDevice
 import com.memrynote.core.ApiException
+import com.memrynote.core.AuthException
 import com.memrynote.core.AuthProvider
 import com.memrynote.core.AuthSessionInterface
 import com.memrynote.core.AuthState
@@ -50,6 +51,7 @@ import com.memrynote.core.TransportException
 import com.memrynote.core.Vault
 import com.memrynote.core.VaultSummary
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -159,6 +161,7 @@ class AppFlowTest {
         var expireOnBilling = false
         var plan = freeBilling()
         var resetStatus: CloudResetStatus? = null
+        var resetFailure: AuthException? = null
 
         override suspend fun billing(): BillingStatus {
             if (expireOnBilling) {
@@ -182,7 +185,10 @@ class AppFlowTest {
 
         override suspend fun mobileVaults(history: String?): Nothing = error("unexpected mobileVaults")
 
-        override suspend fun cloudResetStatus(): CloudResetStatus = checkNotNull(resetStatus)
+        override suspend fun cloudResetStatus(): CloudResetStatus {
+            resetFailure?.let { throw it }
+            return checkNotNull(resetStatus)
+        }
 
         override suspend fun requestCloudResetCode(): Nothing = error("unexpected requestCloudResetCode")
 
@@ -192,7 +198,7 @@ class AppFlowTest {
         override suspend fun recoverPendingReset(masterKey: ByteArray, requestId: String): Nothing =
             error("unexpected recoverPendingReset")
 
-        override suspend fun retryPendingRecovery(): Nothing = error("unexpected retryPendingRecovery")
+        override suspend fun retryPendingRecovery(): Nothing = throw checkNotNull(resetFailure)
 
         override suspend fun cancelCloudReset(requestId: String): Nothing = error("unexpected cancelCloudReset")
 
@@ -630,6 +636,47 @@ class AppFlowTest {
         assertNull(flow.accountVaults.value)
         assertEquals("known", fx.snapshot.lastVault)
         assertEquals(0, factory.syncedCreated)
+    }
+
+    @Test
+    fun revokedPendingRecoveryLeavesTheRetryScreen() = runTest(mainDispatcherRule.dispatcher) {
+        assertRevocationEndsSession { it.gate.refreshIfNeeded(force = true) }
+    }
+
+    @Test
+    fun revokedResetCheckEndsTheSession() = runTest(mainDispatcherRule.dispatcher) {
+        assertRevocationEndsSession { requireNotNull(it.resetNotice).checkStatus() }
+    }
+
+    private suspend fun TestScope.assertRevocationEndsSession(check: suspend (UnlockFlow) -> Unit) {
+        val fx = buildFixtures(initialAuth = AuthState.Registered)
+        val session = StubSession(AuthState.Registered).apply {
+            resetFailure = AuthException.Api(ApiException.DeviceRevoked("phone"))
+        }
+        val keys = MemorySecureStore()
+        keys.set(SecureStoreKey.PENDING_RECOVERY, byteArrayOf(1))
+        val ended = CompletableDeferred<AuthState>()
+        val unlock = UnlockFlow.create(
+            session = session,
+            deviceLink = null,
+            secureStore = keys,
+            keyConfirmation = AccountKeyConfirmationStore(fx.prefs),
+            scanner = FakeQrScanner(),
+            executor = CoreExecutor(awaitDispatcher = fx.dispatcher),
+            mapping = fx.mapping,
+            parentScope = backgroundScope,
+            onSessionEnded = { ended.complete(it) },
+            ioDispatcher = fx.dispatcher
+        )
+        try {
+            unlock.gate.checkInitial()
+            assertFalse(ended.isCompleted)
+            check(unlock)
+            assertEquals(AuthState.Revoked, ended.await())
+            assertFalse(unlock.gate.allowsSync)
+        } finally {
+            unlock.close()
+        }
     }
 
     @Test

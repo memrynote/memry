@@ -5,8 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.memrynote.app.R
 import com.memrynote.app.core.CoreExecutor
+import com.memrynote.core.AuthException
 import com.memrynote.core.AuthSessionInterface
-import com.memrynote.core.AuthState
 import com.memrynote.core.CloudResetStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -18,7 +18,7 @@ class CloudResetStore(
     private val session: AuthSessionInterface,
     private val executor: CoreExecutor,
     private val scope: CoroutineScope,
-    private val onSessionExpired: () -> Unit
+    private val reconcileFailure: suspend (Throwable) -> Boolean
 ) {
     enum class Step { CHECKING, OPTIONS, REVIEW, CODE, CONFIRM, WAITING, DELETING, CANCELED, COMPLETED, NEEDS_VAULT }
 
@@ -129,12 +129,8 @@ class CloudResetStore(
                 action()
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (_: com.memrynote.core.AuthException) {
-                if (executor.run { session.state() } is AuthState.SessionExpired) {
-                    onSessionExpired()
-                } else {
-                    error = message
-                }
+            } catch (failure: AuthException) {
+                if (!reconcileFailure(failure)) error = message
             } finally {
                 busy = false
             }
