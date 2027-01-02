@@ -30,6 +30,8 @@ use serde_json::Value;
 use super::{CONTENT, NAME, SCRIPT, check_markers};
 use crate::{Server, VAULT_ID, Wire};
 
+#[path = "enrolled/mobile.rs"]
+mod mobile;
 #[path = "enrolled/ownership.rs"]
 mod ownership;
 #[path = "enrolled/publication.rs"]

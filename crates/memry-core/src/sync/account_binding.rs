@@ -66,7 +66,10 @@ pub(crate) struct PrivateBinding {
 
 #[derive(Clone)]
 pub(crate) enum Target {
-    Cloud { owner: Option<String> },
+    Cloud {
+        owner: Option<String>,
+        device: Option<LocalDevice>,
+    },
     Private(PrivateBinding),
     Local(LocalDevice, Option<String>),
 }
@@ -78,10 +81,29 @@ pub(crate) fn refused(what: &str) -> StorageError {
 }
 
 impl Target {
+    // A sync pass must never authorize a still-local vault. Only the adoption flow
+    // supplies an ordinary author, and only when this folder has creation proof.
+    pub(crate) fn for_adoption(
+        db: &Db,
+        session: &AuthSession,
+        id: &str,
+    ) -> Result<Self, SyncError> {
+        let mut target = Self::for_session(session, id)?;
+        if let Self::Cloud { device, .. } = &mut target
+            && db.call_blocking(|conn| Ok(read_meta(conn, LOCAL)?.is_some()))?
+        {
+            *device = Some(LocalDevice::from_store(session.store.as_ref())?);
+        }
+        Ok(target)
+    }
+
     pub(crate) fn for_session(session: &AuthSession, id: &str) -> Result<Self, SyncError> {
         let user = session.account_user_id();
         let Some(server) = session.private_server() else {
-            return Ok(Self::Cloud { owner: user });
+            return Ok(Self::Cloud {
+                owner: user,
+                device: None,
+            });
         };
         let owner = user.ok_or(SyncError::Locked)?;
         session.registered_device_id()?;
@@ -236,12 +258,20 @@ pub(crate) fn decide(
     {
         return Ok(Uncertain);
     }
-    if let Target::Cloud { owner } = target {
+    if matches!(target, Target::Cloud { .. })
+        && legacy
+            .as_ref()
+            .is_some_and(|b| b.mode == BindingMode::Local)
+    {
+        return Ok(Uncertain);
+    }
+    let local = read_meta(conn, LOCAL)?;
+    if let Target::Cloud { owner, .. } = target
+        && local.is_none()
+    {
         return Ok(match legacy {
             Some(b) if b.mode == BindingMode::Sync && Some(&b.user_id) != owner.as_ref() => Foreign,
-            Some(b) if b.mode == BindingMode::Local => Uncertain,
             _ if bound.as_deref().is_some_and(|v| v != id) => Foreign,
-            _ if read_meta(conn, LOCAL)?.is_some() => Uncertain,
             // A server ID routes requests. It does not identify the account or origin,
             // even before the first pass or the first scan of offline files.
             None if bound.is_some() || history::missing_owner(conn)? => Uncertain,
@@ -251,22 +281,84 @@ pub(crate) fn decide(
     if legacy.is_some() || bound.is_some() {
         return Ok(Foreign);
     }
-    let Some(creation) =
-        read_meta(conn, LOCAL)?.and_then(|s| serde_json::from_str::<Creation>(&s).ok())
-    else {
+    let Some(creation) = local.and_then(|s| serde_json::from_str::<Creation>(&s).ok()) else {
         return Ok(Uncertain);
     };
     if creation.vault != id
         || creation.folder != folder(db)?
         || creation.device.is_empty()
-        || matches!(target, Target::Local(device, _) if device.device_id() != creation.device)
+        || match target {
+            Target::Cloud {
+                device: Some(device),
+                ..
+            }
+            | Target::Local(device, _) => device.device_id() != creation.device,
+            Target::Cloud { device: None, .. } => true,
+            Target::Private(_) => false,
+        }
         || history::prior_sync(conn)?
         || has_foreign_history(conn, &[creation.device])?
         || has_checkpoints(db)
     {
         return Ok(Uncertain);
     }
-    Ok(NeedsConsent)
+    Ok(if matches!(target, Target::Cloud { .. }) {
+        LegacyCloud
+    } else {
+        NeedsConsent
+    })
+}
+
+pub(crate) fn choose_cloud_mode(
+    db: &Db,
+    session: &AuthSession,
+    local: &str,
+    server_id: Option<&str>,
+) -> Result<(), SyncError> {
+    let target = Target::for_adoption(db, session, local)?;
+    let Target::Cloud {
+        owner: Some(user), ..
+    } = &target
+    else {
+        return Err(refused("Sign in to Cloud first.").into());
+    };
+    if server_id.is_some_and(|id| id.len() > 128 || segment(id).is_err()) {
+        return Err(refused("Invalid server vault ID.").into());
+    }
+    db.call_blocking(|conn| {
+        let tx = nested_tx::begin(conn).map_err(failed)?;
+        let bound = server_vault::bound(&tx)?;
+        if let Some(binding) = stored(&tx)? {
+            if binding.mode == BindingMode::Local {
+                if binding.user_id != *user || bound.is_some() {
+                    return Err(refused(
+                        "This local choice belongs to another account or vault.",
+                    ));
+                }
+                // Recheck the original creation proof without counting the opt-out
+                // itself as sync history. A refusal rolls back the removal.
+                tx.execute("DELETE FROM meta WHERE key=?1", [META_ACCOUNT_BINDING])
+                    .map_err(failed)?;
+            } else if server_id.is_none() {
+                return Err(refused("This vault already belongs to Cloud."));
+            }
+        }
+        if bound.as_deref().is_some_and(|held| Some(held) != server_id)
+            || decide(&tx, &target, bound.as_deref().unwrap_or(local), db)?
+                != VaultEligibility::LegacyCloud
+        {
+            return Err(refused("This folder cannot join the Cloud account."));
+        }
+        if let Some(id) = server_id {
+            tx.execute("DELETE FROM meta WHERE key=?1", [LOCAL])
+                .map_err(failed)?;
+            bind_cloud(&tx, id, user)?;
+        } else {
+            save_cloud_choice(&tx, user, BindingMode::Local)?;
+        }
+        tx.commit().map_err(failed)
+    })?;
+    Ok(())
 }
 
 fn has_checkpoints(db: &Db) -> bool {
@@ -386,9 +478,6 @@ pub(crate) fn bind_cloud_id(conn: &Connection, id: &str) -> Result<(), StorageEr
 
 /// A Cloud selection is one write: a crash must not leave a registered ID without its owner.
 pub fn bind_cloud(conn: &Connection, id: &str, user: &str) -> Result<(), StorageError> {
-    if user.trim().is_empty() || user.starts_with(RESERVED) {
-        return Err(refused("A Cloud account is required."));
-    }
     let tx = nested_tx::begin(conn).map_err(failed)?;
     require_cloud(&tx)?;
     match stored(&tx)? {
@@ -401,13 +490,20 @@ pub fn bind_cloud(conn: &Connection, id: &str, user: &str) -> Result<(), Storage
         _ => (),
     }
     server_vault::bind(&tx, id)?;
+    save_cloud_choice(&tx, user, BindingMode::Sync)?;
+    tx.commit().map_err(failed)
+}
+
+fn save_cloud_choice(conn: &Connection, user: &str, mode: BindingMode) -> Result<(), StorageError> {
+    if user.trim().is_empty() || user.starts_with(RESERVED) {
+        return Err(refused("A Cloud account is required."));
+    }
     let binding = StoredBinding {
         user_id: user.to_owned(),
-        mode: BindingMode::Sync,
+        mode,
     };
     let json = serde_json::to_string(&binding).expect("binding serializes");
-    write_meta(&tx, META_ACCOUNT_BINDING, &json)?;
-    tx.commit().map_err(failed)
+    write_meta(conn, META_ACCOUNT_BINDING, &json)
 }
 
 pub fn write(conn: &Connection, json: &str) -> Result<(), StorageError> {
@@ -475,124 +571,4 @@ fn failed(error: rusqlite::Error) -> StorageError {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::domain::saved_filters;
-    use crate::storage::{open_data, test_support::temp_dir};
-    use crate::sync::outbox;
-
-    fn db() -> (crate::storage::test_support::TempDir, crate::storage::Db) {
-        let dir = temp_dir("account-binding");
-        let db = open_data(&dir.path().join("data.db")).expect("open");
-        (dir, db)
-    }
-
-    fn item(conn: &Connection, id: &str, clock: &str) {
-        conn.execute(
-            "INSERT INTO sync_items (item_type, item_id, payload_state, clock, updated_at)
-             VALUES ('task', ?1, 'full', ?2, 0)",
-            params![id, clock],
-        )
-        .unwrap();
-    }
-
-    #[test]
-    fn only_the_untouched_inbox_is_automatic_even_when_queued() {
-        let (_dir, db) = db();
-        db.call_blocking(|conn| {
-            assert!(!has_local_rows(conn)?);
-            projects::ensure_inbox(conn, 1)?;
-            assert!(!has_local_rows(conn)?);
-            projects::seed_unclocked(conn, "me", 2)?;
-            assert!(!has_local_rows(conn)?);
-            let edit = projects::ProjectEdit {
-                description: Some(Some("Trip ideas")),
-                ..Default::default()
-            };
-            projects::update(conn, projects::INBOX_ID, &edit, "me", 3)?;
-            assert!(has_local_rows(conn)?);
-            Ok(())
-        })
-        .unwrap();
-    }
-
-    #[test]
-    fn a_saved_filter_counts_even_without_a_pending_push() {
-        let (_dir, db) = db();
-        db.call_blocking(|conn| {
-            let filter = saved_filters::NewSavedFilter {
-                id: None,
-                name: "Trip ideas",
-                config: &serde_json::json!({"filters": {}}),
-                expression: None,
-            };
-            let written = saved_filters::create(conn, &filter, "me", 1)?;
-            outbox::ack(conn, &[written.outbox_id().unwrap()])?;
-            assert_eq!(outbox::depth(conn)?, 0);
-            assert!(has_local_rows(conn)?);
-            Ok(())
-        })
-        .unwrap();
-    }
-
-    #[test]
-    fn the_binding_round_trips_and_survives_a_reopen() {
-        let dir = temp_dir("account-binding");
-        let path = dir.path().join("data.db");
-        let db = open_data(&path).unwrap();
-        db.call_blocking(|conn| {
-            assert_eq!(read(conn)?, None);
-            write(conn, r#"{"userId":"u1","mode":"sync"}"#)
-        })
-        .unwrap();
-        drop(db);
-        let db = open_data(&path).unwrap();
-        let json = db.call_blocking(|conn| read(conn)).unwrap();
-        assert_eq!(json.as_deref(), Some(r#"{"userId":"u1","mode":"sync"}"#));
-    }
-
-    #[test]
-    fn only_another_devices_tick_is_foreign_history() {
-        let (_dir, db) = db();
-        db.call_blocking(|conn| {
-            let own = vec!["me-local".to_owned(), "me-server".to_owned()];
-            assert!(!has_foreign_history(conn, &own)?);
-            item(conn, "a", r#"{"me-local":3,"_offline":1}"#);
-            item(conn, "b", r#"{"me-server":1}"#);
-            item(conn, "r", r#"{"reminder-fire":1}"#);
-            assert!(
-                !has_foreign_history(conn, &own)?,
-                "own, offline and firing ticks"
-            );
-            item(conn, "c", r#"{"me-local":1,"other":2}"#);
-            assert!(has_foreign_history(conn, &own)?);
-            Ok(())
-        })
-        .unwrap();
-    }
-
-    #[test]
-    fn a_sign_out_clears_history_and_pause_and_keeps_the_outbox_and_the_server_vault() {
-        let (_dir, db) = db();
-        db.call_blocking(|conn| {
-            conn.execute_batch(
-                "INSERT INTO sync_history (id, kind, item_count, created_at) VALUES ('h1', 'push', 1, 1);
-                 INSERT INTO outbox (item_type, item_id, op, enqueued_at) VALUES ('task', 't', 'upsert', 1);
-                 INSERT INTO outbox (item_type, item_id, op, enqueued_at) VALUES ('note', 'n', 'crdt', 1);",
-            )
-            .unwrap();
-            write_meta(conn, META_SYNC_PAUSED, "1")?;
-            super::super::server_vault::bind(conn, "vault-1")?;
-            write(conn, r#"{"userId":"u1","mode":"sync"}"#)?;
-            clear_session_state(conn)?;
-            let count = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
-            assert_eq!(count("SELECT COUNT(*) FROM sync_history"), 0);
-            assert_eq!(count("SELECT COUNT(*) FROM outbox"), 2, "every queued row stays");
-            assert_eq!(read_meta(conn, META_SYNC_PAUSED)?, None);
-            assert_eq!(super::super::server_vault::bound(conn)?.as_deref(), Some("vault-1"));
-            assert!(read(conn)?.is_some(), "the binding stays with the folder");
-            Ok(())
-        })
-        .unwrap();
-    }
-}
+mod tests;

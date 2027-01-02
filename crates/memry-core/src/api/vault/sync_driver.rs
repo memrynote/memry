@@ -5,13 +5,14 @@ use std::sync::Arc;
 
 use zeroize::Zeroizing;
 
-use crate::api::auth::{AuthSession, AuthState};
+use crate::api::auth::{AuthSession, AuthState, LocalDevice, ensure_device_identity};
 use crate::api::errors::{AuthError, StorageError, SyncError};
 use crate::api::sync::VaultSync;
 use crate::api::vault::Vault;
 use crate::protocol::auth::TokenClaims;
 use crate::protocol::types::Declaration;
 use crate::seams::reachability::Reachability;
+use crate::seams::secure_store::SecureStore;
 use crate::sync::driver::{ApplyObserver, DriverConfig, DriverParts, SyncDriver};
 use crate::sync::engine::PassSeed;
 use crate::sync::{account_binding, server_vault};
@@ -33,13 +34,39 @@ impl Vault {
         Ok(vault)
     }
 
+    /// Create a fresh offline folder with the same author as the ordinary writers.
+    #[uniffi::constructor]
+    pub fn create_local_with_store(
+        vault_id: String,
+        directory: String,
+        store: Arc<dyn SecureStore>,
+    ) -> Result<Self, SyncError> {
+        ensure_device_identity(store.clone())?;
+        let author = LocalDevice::from_store(store.as_ref())?;
+        Ok(Self::create_local(
+            vault_id,
+            directory,
+            author.device_id().to_owned(),
+        )?)
+    }
+
+    /// Commit a proven local folder to Cloud before registering it or moving it for
+    /// merge. Legacy Cloud folders keep their existing adoption flow.
+    pub fn confirm_cloud_adoption(
+        &self,
+        session: Arc<AuthSession>,
+        server_vault_id: String,
+    ) -> Result<(), SyncError> {
+        account_binding::choose_cloud_mode(&self.db, &session, &self.id, Some(&server_vault_id))
+    }
+
     pub fn sync_eligibility(
         &self,
         session: Arc<AuthSession>,
     ) -> Result<account_binding::VaultEligibility, SyncError> {
         let bound = self.server_vault_id()?;
         let id = bound.as_deref().unwrap_or(&self.id);
-        let target = account_binding::Target::for_session(&session, id)?;
+        let target = account_binding::Target::for_adoption(&self.db, &session, id)?;
         let decision = self.folder_eligibility(&target, id)?;
         // Backfill the protected local proof after an upgrade, interrupted attach or repin.
         if bound.is_some()
@@ -150,6 +177,11 @@ impl Vault {
         let id = id.to_owned();
         self.db
             .call_blocking(move |conn| account_binding::bind_cloud_id(conn, &id))
+    }
+
+    /// Desktop's explicit Local choice survives restart. Cancellation never calls this.
+    pub fn confirm_local_only(&self, session: Arc<AuthSession>) -> Result<(), SyncError> {
+        account_binding::choose_cloud_mode(&self.db, &session, &self.id, None)
     }
 
     /// Desktop's Cloud adoption writes the verified account and the server ID together.

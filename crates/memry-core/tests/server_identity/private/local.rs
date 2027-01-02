@@ -10,19 +10,34 @@ async fn ordinary_local_cloud_adoption_checks_the_queue_without_claiming_it() {
     let path = |name: &str| dir.path().join(name).display().to_string();
     let server = Server::start().await;
     let store = Arc::new(DeviceStore::default());
-    ensure_device_identity(store.clone()).unwrap();
+    let vault =
+        Vault::create_local_with_store("same".into(), path("local"), store.clone()).unwrap();
     let session = Arc::new(cloud(&server, store.clone()));
     std::fs::create_dir(path("legacy")).unwrap();
     let legacy = Vault::open("same".into(), path("legacy")).unwrap();
     assert!(legacy.cloud_adoption_is_empty(session.clone()).unwrap());
     let author = legacy.notes_writer(store.clone()).unwrap().device_id();
-    let vault = Vault::create_local("same".into(), path("local"), author.clone()).unwrap();
+    assert!(Vault::create_local_with_store("same".into(), path("legacy"), store.clone()).is_err());
+    assert!(Vault::create_local_with_store("same".into(), path("local"), store.clone()).is_err());
     assert!(vault.cloud_adoption_is_empty(session.clone()).unwrap());
     let writer = vault.notes_writer(store.clone()).unwrap();
+    assert_eq!(writer.device_id(), author);
     writer.create("Offline".into(), None).unwrap();
     drop((writer, vault));
     let vault = Vault::open("same".into(), path("local")).unwrap();
-    assert!(!vault.cloud_adoption_is_empty(session).unwrap());
+    assert!(!vault.cloud_adoption_is_empty(session.clone()).unwrap());
+    let other = Arc::new(DeviceStore::default());
+    ensure_device_identity(other.clone()).unwrap();
+    assert!(
+        vault
+            .cloud_adoption_is_empty(Arc::new(cloud(&server, other)))
+            .is_err()
+    );
+    assert!(
+        vault
+            .confirm_cloud_adoption(session, "same".into())
+            .is_err()
+    );
     assert!(!vault.has_foreign_history(vec![author]).unwrap());
     assert!(vault.account_binding().unwrap().is_none());
     assert!(vault.server_vault_id().unwrap().is_none());

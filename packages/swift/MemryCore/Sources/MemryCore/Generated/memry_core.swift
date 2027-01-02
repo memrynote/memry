@@ -15231,6 +15231,12 @@ public protocol VaultProtocol: AnyObject, Sendable {
     func cloudAdoptionIsEmpty(session: AuthSession) throws  -> Bool
     
     /**
+     * Commit a proven local folder to Cloud before registering it or moving it for
+     * merge. Legacy Cloud folders keep their existing adoption flow.
+     */
+    func confirmCloudAdoption(session: AuthSession, serverVaultId: String) throws 
+    
+    /**
      * Call only on an affirmative choice. Retrying a failed registration cannot change the target.
      */
     func confirmPrivateSync(session: AuthSession, name: String) async throws 
@@ -15339,6 +15345,20 @@ public static func createLocal(vaultId: String, directory: String, deviceId: Str
         FfiConverterString.lower(vaultId),
         FfiConverterString.lower(directory),
         FfiConverterString.lower(deviceId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Create a fresh offline folder with the same author as the ordinary writers.
+     */
+public static func createLocalWithStore(vaultId: String, directory: String, store: SecureStore)throws  -> Vault  {
+    return try  FfiConverterTypeVault_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_constructor_vault_create_local_with_store(
+        FfiConverterString.lower(vaultId),
+        FfiConverterString.lower(directory),
+        FfiConverterTypeSecureStore_lower(store),uniffiCallStatus
     )
 })
 }
@@ -15587,6 +15607,20 @@ open func cloudAdoptionIsEmpty(session: AuthSession)throws  -> Bool  {
         FfiConverterTypeAuthSession_lower(session),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Commit a proven local folder to Cloud before registering it or moving it for
+     * merge. Legacy Cloud folders keep their existing adoption flow.
+     */
+open func confirmCloudAdoption(session: AuthSession, serverVaultId: String)throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_vault_confirm_cloud_adoption(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeAuthSession_lower(session),
+        FfiConverterString.lower(serverVaultId),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -47297,6 +47331,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_vault_cloud_adoption_is_empty() != 15736) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_vault_confirm_cloud_adoption() != 24258) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_vault_confirm_private_sync() != 48330) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -47445,6 +47482,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_constructor_vault_create_local() != 9669) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_constructor_vault_create_local_with_store() != 293) {
         return InitializationResult.apiChecksumMismatch
     }
 
