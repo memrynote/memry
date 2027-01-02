@@ -89,23 +89,7 @@ class EncryptionGateCoordinator(
             val mapped = mapping.userFacing(t)
             authLog.error("could not check billing for encryption gate", LogDetail.Code(mapped.code))
             resolutionGeneration += 1
-            val masterKey = readMasterKey()
-            val resolved =
-                try {
-                    when {
-                        keyConfirmation.awaitingVerification -> EncryptionGateState.VerificationRequired
-
-                        masterKey == null || !executor.run { keyConfirmation.isConfirmed(masterKey) } ->
-                            EncryptionGateState.NotRequired
-
-                        keyConfirmation.requiresLiveCheck -> EncryptionGateState.OfflineConfirmed
-
-                        else -> EncryptionGateState.Ready
-                    }
-                } finally {
-                    masterKey?.fill(0)
-                }
-            setPhase(GatePhase.Resolved(resolved))
+            commit(resolveOffline(), null)
         } finally {
             isRefreshing = false
         }
@@ -132,6 +116,28 @@ class EncryptionGateCoordinator(
             }
         } finally {
             isRefreshing = false
+        }
+    }
+
+    private suspend fun resolveOffline(): EncryptionGateState {
+        if (keyConfirmation.awaitingVerification) return EncryptionGateState.VerificationRequired
+        val key = readMasterKey()
+        return try {
+            // Registration clears the previous session's confirmation. Older records may lack its owner.
+            val incomplete =
+                keyConfirmation.confirmedAccountEmail.isNullOrBlank() || keyConfirmation.confirmedVerifier == null
+            when {
+                key == null -> EncryptionGateState.NotRequired
+
+                keyConfirmation.isConfirmed && incomplete -> EncryptionGateState.VerificationRequired
+
+                else -> {
+                    val confirmed = executor.run { keyConfirmation.isConfirmed(key) }
+                    EncryptionGateState.resolve(null, hasMasterKey = true, isMasterKeyConfirmed = confirmed)
+                }
+            }
+        } finally {
+            key?.fill(0)
         }
     }
 
@@ -349,7 +355,7 @@ class EncryptionGateCoordinator(
         }
     }
 
-    private fun commit(resolved: EncryptionGateState, billing: BillingStatus) {
+    private fun commit(resolved: EncryptionGateState, billing: BillingStatus?) {
         val previous = state
         _lastBilling.value = billing
         lastRefreshAt = clock()

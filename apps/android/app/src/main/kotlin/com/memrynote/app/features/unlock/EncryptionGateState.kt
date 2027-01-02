@@ -106,7 +106,7 @@ sealed interface EncryptionGateState {
             isMasterKeyConfirmed: Boolean,
             now: Instant = Instant.now()
         ): EncryptionGateState = when {
-            billing == null -> if (hasMasterKey && isMasterKeyConfirmed) Ready else NotRequired
+            billing == null -> if (hasMasterKey && isMasterKeyConfirmed) OfflineConfirmed else NotRequired
 
             !isPaidActive(billing, now) -> NotRequired
 

@@ -112,7 +112,7 @@ class EncryptionGateTest {
         }
 
         assertEquals(
-            EncryptionGateState.Ready,
+            EncryptionGateState.OfflineConfirmed,
             EncryptionGateState.resolve(null, hasMasterKey = true, isMasterKeyConfirmed = true, now = now)
         )
         assertEquals(
@@ -263,6 +263,28 @@ class EncryptionGateTest {
         offlineGate.checkInitial()
         assertTrue(offlineStore.deleted.isEmpty())
         assertEquals(EncryptionGateState.NotRequired, offlineGate.state)
+    }
+
+    @Test
+    fun coldBillingOutageNeverEnablesSyncAndHoldsLegacyConfirmations() = runTest {
+        val key = ByteArray(32) { 7 }
+        for (email in listOf("alice@example.com", null)) {
+            val confirmed = confirmation()
+            confirmed.markConfirmed(crypto.verifier(key), email)
+            val gate =
+                makeCoordinator(
+                    scope = this,
+                    fetchBilling = { throw ApiException.Transport(TransportException.Offline()) },
+                    secureStore = RecordingSecureStore(seed = mapOf(SecureStoreKey.MASTER_KEY to key)),
+                    keyConfirmation = confirmed
+                )
+            gate.checkInitial()
+            val expected =
+                if (email == null) EncryptionGateState.VerificationRequired else EncryptionGateState.OfflineConfirmed
+            assertEquals(expected, gate.state)
+            assertFalse(gate.allowsSync)
+            assertTrue(confirmed.requiresLiveCheck)
+        }
     }
 
     @Test
