@@ -40,7 +40,13 @@ export function describeFile(filePath, url = path.basename(filePath)) {
   return describeBytes(url, readFileSync(filePath))
 }
 
-function renderFeed({ version, files, releaseDate, minimumSystemVersion, stagingPercentage }) {
+export function renderFeed({
+  version,
+  files,
+  releaseDate,
+  minimumSystemVersion,
+  stagingPercentage
+}) {
   if (!version) {
     throw new Error('version is required')
   }
