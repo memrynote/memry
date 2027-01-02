@@ -1,3 +1,5 @@
+import { RETIRED_VAULT_SQL } from './retired-vault'
+
 /**
  * Reserves `count` server cursors for one user inside the D1 batch that
  * commits the rows carrying them (#2282).
@@ -24,6 +26,7 @@ export interface CursorReservation {
 export const reserveCursors = (
   db: D1Database,
   userId: string,
+  vaultId: string,
   count: number
 ): CursorReservation => {
   if (count < 1) {
@@ -33,9 +36,13 @@ export const reserveCursors = (
   const reservation = [
     db
       .prepare(
-        'INSERT INTO server_cursor_sequence (user_id, current_cursor) VALUES (?, 0) ON CONFLICT (user_id) DO NOTHING'
+        // A missing or retired vault yields NULL. The cursor's NOT NULL constraint
+        // aborts the whole D1 transaction, even when a new cursor row already exists.
+        `INSERT INTO server_cursor_sequence (user_id, current_cursor)
+         VALUES (?, (SELECT 0 FROM users WHERE id = ? AND NOT ${RETIRED_VAULT_SQL}))
+         ON CONFLICT (user_id) DO NOTHING`
       )
-      .bind(userId),
+      .bind(userId, userId, vaultId),
     db
       .prepare(
         'UPDATE server_cursor_sequence SET current_cursor = current_cursor + ? WHERE user_id = ? RETURNING current_cursor'

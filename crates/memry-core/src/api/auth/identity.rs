@@ -15,11 +15,12 @@ use crate::crypto::{keys, sodium};
 use crate::protocol::account;
 use crate::seams::secure_store::{SecureStore, SecureStoreKey};
 
-const ACCOUNT_SECRETS: [SecureStoreKey; 5] = [
+const ACCOUNT_SECRETS: [SecureStoreKey; 6] = [
     SecureStoreKey::AccessToken,
     SecureStoreKey::RefreshToken,
     SecureStoreKey::SetupToken,
     SecureStoreKey::MasterKey,
+    SecureStoreKey::PendingRecovery,
     SecureStoreKey::DeviceSigningKey,
 ];
 

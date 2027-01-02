@@ -4,7 +4,7 @@ import Observation
 import SwiftUI
 
 /// Owns the signed-in account's encryption gate for the current app session:
-/// resolves billing + key state, verifies unconfirmed local keys live against
+/// resolves billing + key state, verifies local keys each session against
 /// `/auth/key-verifier`, throttles foreground re-checks, tracks session-scoped
 /// "Not now" dismissal, and handles StoreKit entitlement updates.
 @MainActor
@@ -22,6 +22,7 @@ final class EncryptionGateCoordinator {
         case checking
         case setup(planName: String?)
         case unlock
+        case verificationRequired
         case vaults(allowsSync: Bool)
     }
 
@@ -39,6 +40,8 @@ final class EncryptionGateCoordinator {
 
     private let fetchBilling: @Sendable () async throws -> BillingStatus
     private let fetchKeyMaterial: @Sendable () async throws -> KeyMaterial?
+    private let hasPendingRecovery: @MainActor () -> Bool
+    private let retryRecovery: @MainActor () async throws -> Void
     private let readMasterKey: @MainActor () -> Data?
     private let deleteMasterKey: @MainActor () throws -> Void
     private let keyConfirmation: AccountKeyConfirmationStore
@@ -53,11 +56,15 @@ final class EncryptionGateCoordinator {
         fetchKeyMaterial: @escaping @Sendable () async throws -> KeyMaterial?,
         readMasterKey: @escaping @MainActor () -> Data?,
         deleteMasterKey: @escaping @MainActor () throws -> Void,
+        hasPendingRecovery: @escaping @MainActor () -> Bool = { false },
+        retryRecovery: @escaping @MainActor () async throws -> Void = {},
         keyConfirmation: AccountKeyConfirmationStore = .shared,
         now: @escaping () -> Date = { .now }
     ) {
         self.fetchBilling = fetchBilling
         self.fetchKeyMaterial = fetchKeyMaterial
+        self.hasPendingRecovery = hasPendingRecovery
+        self.retryRecovery = retryRecovery
         self.readMasterKey = readMasterKey
         self.deleteMasterKey = deleteMasterKey
         self.keyConfirmation = keyConfirmation
@@ -79,7 +86,9 @@ final class EncryptionGateCoordinator {
             return .checking
         case let .resolved(gate):
             switch gate {
-            case .notRequired:
+            case .verificationRequired, .recoveryRequired:
+                return .verificationRequired
+            case .notRequired, .offlineConfirmed:
                 return .vaults(allowsSync: false)
             case .ready:
                 return .vaults(allowsSync: true)
@@ -95,9 +104,28 @@ final class EncryptionGateCoordinator {
         }
     }
 
+    func checkRecovery() {
+        guard hasPendingRecovery() else { return }
+        cancelVerification()
+        phase = .resolved(.recoveryRequired)
+    }
+
+    func checkAndWatchConnectivity(_ center: NotificationCenter = .default) async {
+        let changes = center.notifications(named: PathReachability.attachmentPathChanged)
+        await checkInitial()
+        for await _ in changes {
+            guard !Task.isCancelled else { return }
+            if state == .offlineConfirmed {
+                await refreshIfNeeded(force: true)
+            }
+        }
+    }
+
     /// Cold-launch / sign-in resolution. Runs once while in `.checking`.
     func checkInitial() async {
         guard phase == .checking, !isRefreshing else { return }
+        checkRecovery()
+        guard phase == .checking else { return }
         isRefreshing = true
         defer { isRefreshing = false }
         lastRefreshAt = now()
@@ -107,8 +135,14 @@ final class EncryptionGateCoordinator {
         } catch {
             let mapped = ErrorMapping.userFacing(error)
             Log.auth.error("could not check billing for encryption gate", .code(mapped.code))
+            checkRecovery()
+            guard phase == .checking else { return }
             resolutionGeneration += 1
             let masterKey = readMasterKey()
+            if keyConfirmation.awaitingVerification {
+                commit(.verificationRequired, billing: nil)
+                return
+            }
             let confirmed = masterKey.map { keyConfirmation.isConfirmed(for: $0) } ?? false
             let resolved = EncryptionGateState.resolve(
                 billing: nil,
@@ -116,7 +150,7 @@ final class EncryptionGateCoordinator {
                 isMasterKeyConfirmed: confirmed,
                 now: now()
             )
-            phase = .resolved(resolved)
+            commit(resolved, billing: nil)
         }
     }
 
@@ -137,6 +171,10 @@ final class EncryptionGateCoordinator {
         defer { isRefreshing = false }
         lastRefreshAt = now()
         do {
+            if state == .recoveryRequired {
+                guard force else { return }
+                try await retryRecovery()
+            }
             let billing = try await fetchBilling()
             await applyBilling(billing)
         } catch {
@@ -147,7 +185,7 @@ final class EncryptionGateCoordinator {
 
     /// Applies a fresh `BillingStatus` from initial check, foreground refresh,
     /// or Settings account refresh. Performs live server key verification when
-    /// local key material is unconfirmed or an older server omits `encryptionKeyState`.
+    /// this session has not verified the local key or an older server omits `encryptionKeyState`.
     func applyBilling(_ billing: BillingStatus) async {
         verificationTask?.cancel()
         verificationTask = nil
@@ -210,6 +248,7 @@ final class EncryptionGateCoordinator {
 
     /// Recovery key setup succeeded and the new `.masterKey` is in keychain.
     func markSetupCompleted() {
+        keyConfirmation.accountEmail = lastBilling?.email
         cancelVerification()
         if var billing = lastBilling {
             billing.encryptionKeyState = .configured
@@ -222,6 +261,7 @@ final class EncryptionGateCoordinator {
 
     /// Unlock by recovery phrase or device linking succeeded.
     func markUnlocked() {
+        keyConfirmation.accountEmail = lastBilling?.email
         cancelVerification()
         setupDismissedForSession = false
         userRequestedGate = false
@@ -248,9 +288,9 @@ final class EncryptionGateCoordinator {
     }
 
     /// Resolves cases that require no `/auth/key-verifier` round trip; returns
-    /// `nil` when live verification (unconfirmed local key or older server
-    /// omitting `encryptionKeyState` without a local key) is required.
+    /// `nil` when the session needs live verification.
     private func resolveImmediate(_ billing: BillingStatus) -> EncryptionGateState? {
+        if hasPendingRecovery() { return .recoveryRequired }
         if billing.encryptionKeyState == .unconfigured {
             keyConfirmation.clear()
         }
@@ -261,6 +301,8 @@ final class EncryptionGateCoordinator {
             return .setupNeeded(planName: EncryptionGateState.displayPlanName(billing.plan))
         }
         if let masterKey = readMasterKey() {
+            // Another device may have reset the account since the last session.
+            guard state == .ready, let lastBilling, lastBilling.email == billing.email else { return nil }
             return keyConfirmation.isConfirmed(for: masterKey) ? .ready : nil
         }
         return billing.encryptionKeyState == .configured ? .unlockNeeded : nil
@@ -277,7 +319,7 @@ final class EncryptionGateCoordinator {
                 }
                 let localVerifier = try? accountKeyVerifier(masterKey: masterKey)
                 if let localVerifier, accountKeyVerifierMatches(local: localVerifier, server: material.keyVerifier) {
-                    keyConfirmation.markConfirmed(keyVerifier: material.keyVerifier)
+                    keyConfirmation.markConfirmed(keyVerifier: material.keyVerifier, accountEmail: billing.email)
                     return .ready
                 }
                 Log.auth.notice("local master key did not match server verifier; removing stale key")
@@ -292,7 +334,8 @@ final class EncryptionGateCoordinator {
             } catch {
                 let mapped = ErrorMapping.userFacing(error)
                 Log.auth.error("could not verify local master key against server", .code(mapped.code))
-                return .notRequired
+                guard VaultSelectionViewModel.localFirstCodes.contains(mapped.code) else { return .notRequired }
+                return keyConfirmation.verificationFallback(for: masterKey, email: billing.email)
             }
         }
         // Older sync-server (`billing.encryptionKeyState == nil`) with no local key:
@@ -312,14 +355,16 @@ final class EncryptionGateCoordinator {
         }
     }
 
-    private func commit(_ resolved: EncryptionGateState, billing: BillingStatus) {
+    private func commit(_ resolved: EncryptionGateState, billing: BillingStatus?) {
         let previous = state
         lastBilling = billing
         lastRefreshAt = now()
         if previous == .notRequired, resolved.isPending {
             setupDismissedForSession = false
         }
-        if resolved == .ready || resolved == .notRequired {
+        if resolved == .offlineConfirmed { keyConfirmation.requiresLiveCheck = true }
+        if resolved == .verificationRequired { keyConfirmation.requireVerification() }
+        if !resolved.isPending {
             setupDismissedForSession = false
             userRequestedGate = false
         }

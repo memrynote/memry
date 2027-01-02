@@ -29,6 +29,7 @@ final class DeviceLinkingViewModel {
         case submitting
         /// The SAS is on screen and the timer is polling.
         case confirming
+        case finalizing
         /// §3.4's window closed. Its own state, not a failure of the user's
         /// eyesight, and not something a retry of the same code can fix.
         case expired
@@ -61,6 +62,8 @@ final class DeviceLinkingViewModel {
     /// §3.10's transferred list, empty when the computer sent no block.
     private(set) var vaults: [VaultSummary] = []
     private(set) var error: UserFacingError?
+    var revocationWatch: RevocationWatch?
+    var onRecoveryFailure: (() -> Void)?
     /// Set only once the master key is in the secure store.
     private(set) var isLinked = false
     /// Set while the camera is paused mid-scan (#4344): another app shares
@@ -258,12 +261,11 @@ final class DeviceLinkingViewModel {
             phase = .confirming
             Log.auth.notice("device linking scan accepted")
             startPolling()
-        } catch let raised as LinkingError {
-            guard submission == mine else { return }
-            record(raised, phase: phaseAfterScanFailure(raised))
         } catch {
+            await revocationWatch?.observeLinkFailure(error)
             guard submission == mine else { return }
-            record(error, phase: .failed)
+            let next = (error as? LinkingError).map(phaseAfterScanFailure) ?? .failed
+            record(error, phase: next)
         }
     }
 
@@ -295,8 +297,6 @@ final class DeviceLinkingViewModel {
         }
     }
 
-    // MARK: - The poll
-
     private func startPolling() {
         pollTask?.cancel()
         pollTask = Task { [weak self] in
@@ -307,39 +307,45 @@ final class DeviceLinkingViewModel {
         }
     }
 
-    /// One `POST /auth/linking/complete`, and how long to wait before the
-    /// next. `nil` ends the loop.
-    ///
-    /// Separate from the loop so the cadence is assertable without a clock: a
-    /// test reads the returned wait rather than measuring one.
     func pollTick() async -> Duration? {
         guard phase == .confirming else { return nil }
-        do {
-            switch try await link.pollOnce() {
-            case .awaitingApproval:
-                return Self.pollInterval
-            case let .linked(vaults):
-                let verifier = (try? secureStore.get(key: .masterKey))
-                    .flatMap { try? accountKeyVerifier(masterKey: $0) }
-                keyConfirmation.markConfirmed(keyVerifier: verifier)
-                self.vaults = vaults
-                isLinked = true
-                phase = .linked
-                Log.auth.notice("vault unlocked by device linking", .count(vaults.count))
-                return nil
-            }
-        } catch let raised as LinkingError {
-            return waitAfter(raised)
-        } catch {
+        let attempt = submission
+        let answer: LinkingPoll
+        do { answer = try await link.pollOnce() } catch {
+            await revocationWatch?.observeLinkFailure(error)
+            guard !Task.isCancelled, phase == .confirming, submission == attempt else { return nil }
+            if let raised = error as? LinkingError { return waitAfter(raised) }
             record(error, phase: .failed)
             return nil
         }
+        guard !Task.isCancelled, phase == .confirming, submission == attempt else { return nil }
+        do {
+            let rows: [VaultSummary]
+            switch answer {
+            case .awaitingApproval: return Self.pollInterval
+            case let .linked(vaults): rows = vaults
+            case let .recoveryReady(sessionId, vaults):
+                phase = .finalizing
+                try await link.finalizeRecovery(sessionId: sessionId)
+                rows = vaults
+            }
+            guard let key = try secureStore.get(key: .masterKey) else { throw RecoveryError.VerifierMismatch }
+            keyConfirmation.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: key))
+            vaults = rows
+            isLinked = true
+            phase = .linked
+            Log.auth.notice("vault unlocked by device linking", .count(rows.count))
+        } catch {
+            await revocationWatch?.observeLinkFailure(error)
+            guard !Task.isCancelled, submission == attempt else { return nil }
+            if phase == .finalizing { onRecoveryFailure?() }
+            record(error, phase: .failed)
+        }
+        return nil
     }
 
-    /// §3.4's budget refusal waits what the core computed. A rate limit or a
-    /// dropped connection keeps the core's session (`is_terminal`), so the poll
-    /// goes on: ending it left a session no screen showed, and the core refused
-    /// every later code. Not failures, so logged, not shown. The rest end it.
+    /// Rate limits and transport failures leave the core session pending.
+    /// Keep polling so an invisible session cannot block the next scan.
     private func waitAfter(_ raised: LinkingError) -> Duration? {
         let wait: Duration
         switch raised {
@@ -361,22 +367,27 @@ final class DeviceLinkingViewModel {
     /// flight: `rust_future_cancel` appears zero times in the bindings, so a
     /// `pollOnce` already suspended runs to completion and its answer lands on
     /// a session this has already cleared.
-    func stop() async {
+    @discardableResult
+    func stop() -> Task<Void, Never> {
+        guard phase != .finalizing else { return Task {} }
+        submission += 1
         pollTask?.cancel()
         pollTask = nil
-        // Blocking, so the executor, not the main actor (spec-defect 90).
-        try? await executor.run { [link] in link.cancel() }
         sasCode = nil
         expiresAt = nil
         phase = .idle
         Log.auth.notice("device linking abandoned")
+        return Task { [executor, link] in
+            do { try await executor.run { link.cancel() } }
+            catch { Log.auth.error("could not cancel linking", .code(ErrorMapping.userFacing(error).code)) }
+        }
     }
 
     /// Back to a scannable state after a refusal or an expiry, with the reason
     /// cleared. The session, if any, is dropped rather than left pending.
     func startOver() async {
         error = nil
-        await stop()
+        await stop().value
     }
 
     private func record(_ raised: any Error, phase next: Phase) {

@@ -1,0 +1,37 @@
+<resources>
+    <string name="cloud_reset_forgot">Har du glemt gjenopprettingsfrasen?</string>
+    <string name="cloud_reset_back">Tilbake til gjenoppretting</string>
+    <string name="cloud_reset_options_title">Kan du åpne notatene dine på en annen enhet?</string>
+    <string name="cloud_reset_options_detail">En tilknyttet enhet kan gi deg tilgang igjen uten gjenopprettingsfrasen. Prøv det først.</string>
+    <string name="cloud_reset_link">Koble til via en annen enhet</string>
+    <string name="cloud_reset_review">Se alternativer for tilbakestilling</string>
+    <string name="cloud_reset_review_title">Tilbakestille krypterte data?</string>
+    <string name="cloud_reset_review_detail">Etter 24 timer slettes alle synkroniserte notater, oppgaver og vedlegg permanent fra skyen. Tilknyttede enheter kobles fra.</string>
+    <string name="cloud_reset_keep">Du beholder kontoen, abonnementet og de lokale filene dine. Du kan avbryte i løpet av ventetiden på 24 timer.</string>
+    <string name="cloud_reset_send">Send bekreftelseskode</string>
+    <string name="cloud_reset_code_title">Sjekk e-posten din</string>
+    <string name="cloud_reset_code_detail">Skriv inn den sekssifrede tilbakestillingskoden. Den utløper om 10 minutter.</string>
+    <string name="cloud_reset_code_label">Tilbakestillingskode</string>
+    <string name="cloud_reset_next">Fortsett</string>
+    <string name="cloud_reset_resend">Send koden på nytt</string>
+    <string name="cloud_reset_confirm_title">Planlegge sletting fra skyen?</string>
+    <string name="cloud_reset_confirm_detail">Skriv RESET for å bekrefte. Dataene dine i skyen slettes om 24 timer hvis du ikke avbryter.</string>
+    <string name="cloud_reset_confirm_label">Skriv RESET for å bekrefte</string>
+    <string name="cloud_reset_schedule">Planlegg tilbakestilling om 24 timer</string>
+    <string name="cloud_reset_scheduled">Tilbakestilling planlagt</string>
+    <string name="cloud_reset_deadline">Ingenting er slettet ennå. Du kan avbryte frem til %1$s.</string>
+    <string name="cloud_reset_cancel">Avbryt tilbakestilling</string>
+    <string name="cloud_reset_canceled">Tilbakestilling avbrutt</string>
+    <string name="cloud_reset_canceled_detail">De krypterte dataene dine i skyen er trygge. Ingen enheter ble koblet fra.</string>
+    <string name="cloud_reset_complete">Dataene dine i skyen er tilbakestilt</string>
+    <string name="cloud_reset_complete_detail">Logg inn igjen for å opprette en ny gjenopprettingsfrase. De lokale notatene dine er fortsatt på denne enheten.</string>
+    <string name="cloud_reset_progress">Sjekker status for sletting fra skyen</string>
+    <string name="cloud_reset_progress_detail">Logg inn igjen etter tilbakestillingen for å sette opp synkronisering med en ny gjenopprettingsfrase.</string>
+    <string name="cloud_reset_check">Sjekk status</string>
+    <string name="cloud_reset_status_error">Kunne ikke sjekke status for tilbakestillingen. Koble til på nytt eller logg inn igjen.</string>
+    <string name="cloud_reset_send_error">Kunne ikke sende en bekreftelseskode. Vent et minutt og prøv igjen.</string>
+    <string name="cloud_reset_confirm_error">Kunne ikke bekrefte tilbakestillingen. Sjekk koden eller gå tilbake for å sjekke status.</string>
+    <string name="cloud_reset_cancel_error">Kunne ikke avbryte tilbakestillingen. Sjekk status og prøv igjen.</string>
+    <string name="cloud_reset_create_vault">Opprett nytt hvelv</string>
+    <string name="cloud_reset_offline">Frakoblet</string>
+</resources>

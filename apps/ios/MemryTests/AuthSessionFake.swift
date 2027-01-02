@@ -91,7 +91,10 @@ final class FakeAuthSession: AuthSessionProtocol, @unchecked Sendable {
 
     private let tape: Mutex<Tape>
 
-    init(from state: AuthState, replies: [AuthReply] = []) {
+    private let directory: MobileVaultDirectory?
+
+    init(from state: AuthState, replies: [AuthReply] = [], directory: MobileVaultDirectory? = nil) {
+        self.directory = directory
         tape = Mutex(Tape(current: state, replies: replies))
     }
 
@@ -168,7 +171,29 @@ final class FakeAuthSession: AuthSessionProtocol, @unchecked Sendable {
         let _: KeyMaterial = try trap(.keyMaterial)
     }
 
-    func vaults() async throws -> [VaultSummary] { try trap(.vaults) }
+    private let vaultReply = Mutex<Result<[VaultSummary], ApiError>?>(nil)
+
+    private let resetReply = Mutex<CloudResetStatus?>(nil)
+
+    func scriptVaults(_ result: Result<[VaultSummary], ApiError>, reset: CloudResetStatus = .none) {
+        vaultReply.withLock { $0 = result }
+        resetReply.withLock { $0 = reset }
+    }
+
+    func cloudResetStatus() async throws -> CloudResetStatus {
+        guard let status = resetReply.withLock({ $0 }) else { throw UnscriptedSettingsCall() }
+        return status
+    }
+
+    func vaults() async throws -> [VaultSummary] {
+        guard let reply = vaultReply.withLock({ $0 }) else { return try trap(.vaults) }
+        return try reply.get()
+    }
+
+    func mobileVaults(history: String?) async throws -> MobileVaultDirectory {
+        guard let directory else { throw UnscriptedCall() }
+        return directory
+    }
 
     /// What `registerVault` throws; `nil` answers success.
     private let registerVaultError = Mutex<(any Error)?>(nil)
@@ -177,9 +202,10 @@ final class FakeAuthSession: AuthSessionProtocol, @unchecked Sendable {
         registerVaultError.withLock { $0 = error }
     }
 
-    func registerVault(vaultId: String, name: String) async throws {
+    func registerMobileVault(vaultId: String, name: String, history: String?) async throws -> String? {
         tape.withLock { $0.calls.append(.registerVault(vaultId, name)) }
         if let error = registerVaultError.withLock({ $0 }) { throw error }
+        return history.map { "\($0):\(vaultId)" }
     }
 
     /// What `billing` answers; `nil` traps like any unscripted call.

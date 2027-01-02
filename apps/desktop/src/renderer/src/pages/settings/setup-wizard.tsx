@@ -69,7 +69,6 @@ export function SetupWizard({
     cancelOAuth,
     confirmRecoveryPhrase,
     linkViaRecovery,
-    linkingCompleted,
     logout,
     setWizardStep,
     setWizardError,
@@ -151,8 +150,10 @@ export function SetupWizard({
       requestOtp(submittedEmail)
         .then((result) => {
           setIsLoading(false)
+          const receivedAt = Date.now()
+          setNow(receivedAt)
           setWizardStep('otp-verification', {
-            expiresAt: Date.now() + (result.expiresIn ?? 60) * 1000
+            expiresAt: receivedAt + (result.expiresIn ?? 60) * 1000
           })
         })
         .catch((err: unknown) => {
@@ -390,6 +391,11 @@ export function SetupWizard({
         </div>
       )}
 
+      {wizardStep === 'linking-choice' && wizardError && (
+        <p role="alert" className="mb-3 text-sm text-destructive">
+          {wizardError}
+        </p>
+      )}
       {wizardStep === 'linking-choice' && (
         <LinkingChoiceStep
           onChooseQr={() => setWizardStep('linking-scan')}
@@ -414,9 +420,6 @@ export function SetupWizard({
         <LinkingPending
           sessionId={wizardLinkingSessionId}
           verificationCode={wizardVerificationCode ?? undefined}
-          onComplete={() => {
-            linkingCompleted()
-          }}
           onPickVaults={(vaults) => setWizardStep('linking-vault-picker', { vaults })}
           onError={(error) => setWizardError(error)}
           onCancel={() => setWizardStep('linking-choice')}
@@ -427,7 +430,10 @@ export function SetupWizard({
         <VaultPickerStep
           sessionId={wizardLinkingSessionId}
           vaults={wizardVaults ?? []}
-          onError={(error) => setWizardError(error)}
+          onError={(error, expired) => {
+            if (expired) setWizardStep('linking-choice')
+            setWizardError(error)
+          }}
         />
       )}
 
@@ -435,6 +441,10 @@ export function SetupWizard({
         (isStartingFresh ? (
           <StartFreshPanel
             onConfirm={handleStartFresh}
+            onLink={() => {
+              setIsStartingFresh(false)
+              setWizardStep('linking-scan')
+            }}
             onCancel={() => setIsStartingFresh(false)}
           />
         ) : (

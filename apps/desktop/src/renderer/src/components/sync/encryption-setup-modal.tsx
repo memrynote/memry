@@ -126,6 +126,7 @@ export function EncryptionSetupModal(): React.JSX.Element {
         handleUnlockComplete(deviceId)
         return
       }
+      setIsUnlocking(false)
       setUnlockError(error ?? t('setup.linking.deviceFailed'))
       setStep('unlock-qr-finalizing')
     })
@@ -435,7 +436,7 @@ export function EncryptionSetupModal(): React.JSX.Element {
                   className="size-8 animate-spin text-[var(--tint)] motion-reduce:animate-none"
                   aria-hidden="true"
                 />
-                <p className="text-sm text-text-secondary">{t('setup.linking.pendingSuccess')}</p>
+                <p className="text-sm text-text-secondary">{t('setup.linking.finishing')}</p>
               </output>
             )}
           </div>
@@ -447,11 +448,17 @@ export function EncryptionSetupModal(): React.JSX.Element {
             <DialogDescription className="sr-only">
               {t('setup.linking.vaultPickerDescription')}
             </DialogDescription>
-            {unlockError && <UnlockErrorAlert error={unlockError} />}
             <VaultPickerStep
               sessionId={linkingSession.sessionId}
               vaults={linkingVaults}
-              onError={setUnlockError}
+              onSubmit={() => setIsUnlocking(true)}
+              onError={(error, expired) => {
+                setIsUnlocking(false)
+                if (expired) {
+                  setUnlockError(error)
+                  setStep('unlock-qr-finalizing')
+                }
+              }}
             />
           </div>
         )}

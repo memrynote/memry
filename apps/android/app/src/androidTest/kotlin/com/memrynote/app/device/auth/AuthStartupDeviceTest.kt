@@ -177,6 +177,7 @@ class AuthStartupDeviceTest {
     ): AuthStartup {
         val confirmation = object : KeyConfirmationStorage {
             override var isConfirmed = true
+            override var requiresLiveCheck = false
             override var confirmedVerifier: String? = null
             override var confirmedAccountEmail: String? = null
         }
@@ -200,11 +201,11 @@ class AuthStartupDeviceTest {
             telemetry = Telemetry(store = MemoryQueue(), scope = scope),
             scope = scope,
             google = { null },
-            createUnlockFlow = { graph, fetchBilling ->
+            createUnlockFlow = { graph, onSessionEnded ->
                 UnlockFlow.create(
                     session = graph.session,
                     deviceLink = graph.deviceLink,
-                    fetchBilling = fetchBilling,
+                    onSessionEnded = onSessionEnded,
                     secureStore = graph.secureStore,
                     keyConfirmation = AccountKeyConfirmationStore(confirmation),
                     scanner = (context.applicationContext as MemryApplication).graph.qrScanner,

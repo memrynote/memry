@@ -34,7 +34,9 @@ class RecoveryPhraseStore(
     private val accountEmail: () -> String? = { null },
     private val crypto: RecoveryCrypto = CoreRecoveryCrypto,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val log: Log = Log.auth
+    private val log: Log = Log.auth,
+    val reset: CloudResetStore? = null,
+    private val onRecoveryFailure: suspend () -> Unit = {}
 ) {
     /**
      * Held raw in store memory only (never in `rememberSaveable`, `SavedStateHandle`,
@@ -109,11 +111,14 @@ class RecoveryPhraseStore(
                     val local = crypto.verifier(derived)
                     crypto.matches(local, material.keyVerifier)
                 }
-            if (!matches) {
+            val current = if (matches && material.pendingResetId == null) source.accountKeyMaterial() else material
+            if (!matches || current.keyVerifier != material.keyVerifier) {
                 throw RecoveryException.VerifierMismatch()
             }
-            withContext(ioDispatcher) {
-                secureStore.set(SecureStoreKey.MASTER_KEY, derived)
+            if (current.pendingResetId != null) {
+                source.recoverPendingReset(derived, current.pendingResetId)
+            } else {
+                withContext(ioDispatcher) { secureStore.set(SecureStoreKey.MASTER_KEY, derived) }
             }
             keyConfirmation.markConfirmed(
                 keyVerifier = material.keyVerifier,
@@ -126,6 +131,7 @@ class RecoveryPhraseStore(
             throw cancelled
         } catch (t: Throwable) {
             record(t)
+            onRecoveryFailure()
         } finally {
             masterKey?.fill(0)
             _isWorking.value = false

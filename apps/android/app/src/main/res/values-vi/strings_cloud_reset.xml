@@ -1,0 +1,37 @@
+<resources>
+    <string name="cloud_reset_forgot">Bạn quên cụm từ khôi phục?</string>
+    <string name="cloud_reset_back">Quay lại phần khôi phục</string>
+    <string name="cloud_reset_options_title">Bạn có thể mở ghi chú trên thiết bị khác không?</string>
+    <string name="cloud_reset_options_detail">Bạn có thể dùng thiết bị đã liên kết để khôi phục quyền truy cập mà không cần cụm từ khôi phục. Hãy thử cách này trước.</string>
+    <string name="cloud_reset_link">Liên kết từ thiết bị khác</string>
+    <string name="cloud_reset_review">Xem các tùy chọn đặt lại</string>
+    <string name="cloud_reset_review_title">Đặt lại dữ liệu đã mã hóa?</string>
+    <string name="cloud_reset_review_detail">Sau 24 giờ, tất cả ghi chú, công việc và tệp đính kèm đã đồng bộ sẽ bị xóa vĩnh viễn khỏi đám mây. Các thiết bị đã liên kết sẽ bị ngắt kết nối.</string>
+    <string name="cloud_reset_keep">Tài khoản, gói đăng ký và các tệp trên thiết bị của bạn vẫn được giữ nguyên. Bạn có thể hủy trong thời gian chờ 24 giờ.</string>
+    <string name="cloud_reset_send">Gửi mã xác minh</string>
+    <string name="cloud_reset_code_title">Kiểm tra email của bạn</string>
+    <string name="cloud_reset_code_detail">Nhập mã đặt lại gồm sáu chữ số. Mã sẽ hết hạn sau 10 phút.</string>
+    <string name="cloud_reset_code_label">Mã đặt lại</string>
+    <string name="cloud_reset_next">Tiếp tục</string>
+    <string name="cloud_reset_resend">Gửi lại mã</string>
+    <string name="cloud_reset_confirm_title">Lên lịch xóa dữ liệu trên đám mây?</string>
+    <string name="cloud_reset_confirm_detail">Nhập RESET để xác nhận. Dữ liệu của bạn trên đám mây sẽ bị xóa sau 24 giờ nếu bạn không hủy.</string>
+    <string name="cloud_reset_confirm_label">Nhập RESET để xác nhận</string>
+    <string name="cloud_reset_schedule">Lên lịch đặt lại sau 24 giờ</string>
+    <string name="cloud_reset_scheduled">Đã lên lịch đặt lại</string>
+    <string name="cloud_reset_deadline">Chưa có dữ liệu nào bị xóa. Bạn có thể hủy đến %1$s.</string>
+    <string name="cloud_reset_cancel">Hủy yêu cầu đặt lại</string>
+    <string name="cloud_reset_canceled">Đã hủy yêu cầu đặt lại</string>
+    <string name="cloud_reset_canceled_detail">Dữ liệu đã mã hóa của bạn trên đám mây vẫn an toàn. Không có thiết bị nào bị ngắt kết nối.</string>
+    <string name="cloud_reset_complete">Đã đặt lại dữ liệu của bạn trên đám mây</string>
+    <string name="cloud_reset_complete_detail">Đăng nhập lại để tạo cụm từ khôi phục mới. Các ghi chú lưu trên thiết bị này vẫn còn nguyên.</string>
+    <string name="cloud_reset_progress">Đang kiểm tra trạng thái xóa dữ liệu trên đám mây</string>
+    <string name="cloud_reset_progress_detail">Sau khi đặt lại xong, hãy đăng nhập lại để thiết lập đồng bộ hóa bằng cụm từ khôi phục mới.</string>
+    <string name="cloud_reset_check">Kiểm tra trạng thái</string>
+    <string name="cloud_reset_status_error">Không thể kiểm tra trạng thái đặt lại. Hãy kết nối lại hoặc đăng nhập lại.</string>
+    <string name="cloud_reset_send_error">Không thể gửi mã xác minh. Hãy đợi một phút rồi thử lại.</string>
+    <string name="cloud_reset_confirm_error">Không thể xác nhận yêu cầu đặt lại. Hãy kiểm tra mã hoặc quay lại để xem trạng thái.</string>
+    <string name="cloud_reset_cancel_error">Không thể hủy yêu cầu đặt lại. Hãy kiểm tra trạng thái rồi thử lại.</string>
+    <string name="cloud_reset_create_vault">Tạo kho mới</string>
+    <string name="cloud_reset_offline">Ngoại tuyến</string>
+</resources>

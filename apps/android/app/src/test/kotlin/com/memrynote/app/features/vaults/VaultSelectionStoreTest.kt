@@ -3,6 +3,7 @@ package com.memrynote.app.features.vaults
 import com.memrynote.app.app.LaunchSnapshot
 import com.memrynote.app.app.VaultGraph
 import com.memrynote.app.core.CoreEventEmitter
+import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.DevicePrefs
 import com.memrynote.app.core.ErrorCode
 import com.memrynote.app.core.ErrorMapping
@@ -17,6 +18,7 @@ import com.memrynote.app.features.sync.FakeVaultFilling
 import com.memrynote.app.features.sync.SyncTelemetry
 import com.memrynote.app.features.sync.VaultFillerMinting
 import com.memrynote.app.features.sync.VaultFilling
+import com.memrynote.app.features.unlock.RecordingSecureStore
 import com.memrynote.app.seams.FileAttributes
 import com.memrynote.app.seams.StoragePaths
 import com.memrynote.app.seams.VaultFiles
@@ -28,10 +30,13 @@ import com.memrynote.core.AuthSessionInterface
 import com.memrynote.core.AuthState
 import com.memrynote.core.BillingStatus
 import com.memrynote.core.CheckoutToken
+import com.memrynote.core.CloudResetStatus
 import com.memrynote.core.DeviceApprover
 import com.memrynote.core.KeyMaterial
+import com.memrynote.core.MobileVaultDirectory
 import com.memrynote.core.NoHandle
 import com.memrynote.core.ProviderSignInOutcome
+import com.memrynote.core.SecureStoreKey
 import com.memrynote.core.StorageException
 import com.memrynote.core.StorageUsage
 import com.memrynote.core.TelemetryDelivery
@@ -186,13 +191,37 @@ class VaultSelectionStoreTest {
 
         override suspend fun keyMaterialIfConfigured(): KeyMaterial? = null
 
+        override suspend fun createFreshVault(): Nothing = error("unexpected createFreshVault")
+
+        var directory: MobileVaultDirectory? = null
+
+        override suspend fun mobileVaults(history: String?): MobileVaultDirectory = checkNotNull(directory)
+
+        var resetStatus: CloudResetStatus? = null
+
+        override suspend fun cloudResetStatus(): CloudResetStatus = checkNotNull(resetStatus)
+
+        override suspend fun requestCloudResetCode(): Nothing = error("unexpected requestCloudResetCode")
+
+        override suspend fun scheduleCloudReset(challengeId: String, code: String, confirmation: String): Nothing =
+            error("unexpected scheduleCloudReset")
+
+        override suspend fun recoverPendingReset(masterKey: ByteArray, requestId: String): Nothing =
+            error("unexpected recoverPendingReset")
+
+        override suspend fun retryPendingRecovery(): Nothing = error("unexpected retryPendingRecovery")
+
+        override suspend fun cancelCloudReset(requestId: String): Nothing = error("unexpected cancelCloudReset")
+
         override suspend fun renameDevice(id: String, name: String) = Unit
 
         override suspend fun revokeDevice(id: String) = Unit
 
         override suspend fun storage(): StorageUsage = error("unused")
 
-        override suspend fun vaults(): List<VaultSummary> = emptyList()
+        var cloudVaults: () -> List<VaultSummary> = { emptyList() }
+
+        override suspend fun vaults(): List<VaultSummary> = cloudVaults()
 
         override suspend fun billingPortalUrl(): String = error("unused")
 
@@ -200,7 +229,7 @@ class VaultSelectionStoreTest {
 
         override suspend fun refreshBilling(): BillingStatus = error("unused")
 
-        override suspend fun registerVault(vaultId: String, name: String) = Unit
+        override suspend fun registerMobileVault(vaultId: String, name: String, history: String?) = history
 
         override suspend fun submitAppStoreTransaction(signedTransactionInfo: String): BillingStatus = error("unused")
 
@@ -213,6 +242,7 @@ class VaultSelectionStoreTest {
 
     private data class Fixtures(
         val noBackup: File,
+        val prefs: DevicePrefs,
         val telemetry: Telemetry,
         val snapshot: LaunchSnapshot,
         val local: LocalVaultStore,
@@ -250,6 +280,7 @@ class VaultSelectionStoreTest {
         }
         return Fixtures(
             noBackup = noBackup,
+            prefs = prefs,
             telemetry = telemetry,
             snapshot = LaunchSnapshot(prefs),
             local = LocalVaultStore(prefs, telemetry),
@@ -323,6 +354,64 @@ class VaultSelectionStoreTest {
         assertEquals(1, openedEvents.size)
         assertEquals("auto", openedEvents.single().source)
         store.close()
+    }
+
+    @Test
+    fun freshVaultTakesPrecedenceOverTheRememberedLocalVault() = runTest(mainDispatcherRule.dispatcher) {
+        val fx = buildFixtures()
+        val old = VaultSummary(id = "old", name = "Local")
+        val fresh = VaultSummary(id = "fresh", name = "New")
+        fx.snapshot.vaultOpened(old)
+        val opener = ScriptedOpener(fx.noBackup, localDataIds = setOf(old.id, "unverified"))
+        val copies = ResetVaultCopies(fx.prefs, opener, "Offline")
+        val session = StubSession()
+        session.directory = MobileVaultDirectory(listOf(fresh), listOf(old.id, "missing"), "membership", true)
+        val store = makeStore(
+            fx = fx,
+            registry = CoreVaultRegistry(session, CoreExecutor(), copies = copies),
+            opener = opener,
+            account = VaultAccountSupport(
+                session = session,
+                syncablePredicate = { !fx.local.isOfflineCopy(it) },
+                deriveVerifier = { "verified-$it" }
+            )
+        )
+        store.load(preferredId = fresh.id)
+        assertEquals(VaultSelectionPhase.Opened(fresh), store.phase.value)
+        assertEquals(fresh.id, fx.snapshot.lastVault)
+        val rows = store.accountVaults()
+        assertEquals(listOf(fresh.id, old.id), rows.map { it.id })
+        store.open(rows.last())
+        assertEquals(VaultSelectionPhase.Opened(rows.last()), store.phase.value)
+        assertFalse(store.syncable(old.id))
+        assertTrue(store.syncable(fresh.id))
+        store.close()
+
+        val restarted = LocalVaultStore(fx.prefs, fx.telemetry)
+        val snapshot = LaunchSnapshot(fx.prefs)
+        val keys = RecordingSecureStore(mapOf(SecureStoreKey.MASTER_KEY to byteArrayOf(1)))
+        val offline = makeStore(
+            fx = fx.copy(snapshot = snapshot, local = restarted),
+            registry = ScriptedRegistry(result = { throw TransportException.Offline() }),
+            opener = opener,
+            account = VaultAccountSupport(
+                session = session,
+                syncablePredicate = { !restarted.isOfflineCopy(it) },
+                deriveVerifier = { "verified-$it" },
+                lookupAccountVault = {
+                    snapshot.accountVault(
+                        keys,
+                        deriveVerifier = { _, id -> "verified-$id" },
+                        decryptName = { _, _ -> null },
+                        verifierMatches = { a, b -> a == b }
+                    )
+                }
+            )
+        )
+        offline.load()
+        assertEquals(old.id, (offline.phase.value as? VaultSelectionPhase.Opened)?.vault?.id)
+        assertFalse(offline.syncable(old.id))
+        offline.close()
     }
 
     @Test
@@ -421,6 +510,59 @@ class VaultSelectionStoreTest {
         }
 
     @Test
+    fun resetCopyCannotBeReplacedByAWaitingPhoneVaultEvenWithAnOldPrompt() = runTest(mainDispatcherRule.dispatcher) {
+        val fx = buildFixtures()
+        val id = fx.local.create()
+        fx.local.markRefusedByLimit()
+        val target = VaultSummary(id = "old", name = "Work")
+        val files = VaultFiles(CoreEventEmitter {}, StoragePaths(fx.noBackup), FakeFileAttributes(), testLog)
+        val source = File(files.prepareVault(id), "data.db").apply { writeText("phone") }
+        val copy = File(files.prepareVault(target.id), "data.db").apply { writeText("only remaining copy") }
+        val session = StubSession().apply {
+            cloudVaults = { listOf(target) }
+            resetStatus = CloudResetStatus.None
+        }
+        val store = makeStore(
+            fx = fx,
+            registry = ScriptedRegistry(result = { listOf(target, requireNotNull(fx.local.summary)) }),
+            account = VaultAccountSupport(
+                session = session,
+                executor = CoreExecutor(),
+                syncablePredicate = { !fx.local.isOfflineCopy(it) },
+                localMerge = LocalVaultMerge(files, hasPending = { false }, log = testLog)
+            )
+        )
+        store.load()
+        val prompt = requireNotNull(store.localPrompt.value)
+        session.cloudVaults = { throw TransportException.Offline() }
+        store.mergeLocalVault(prompt)
+        assertEquals("only remaining copy", copy.readText())
+        assertEquals("phone", source.readText())
+        assertNotNull(store.localPrompt.value?.failure)
+
+        session.cloudVaults = { emptyList() }
+        store.mergeLocalVault(prompt)
+        assertEquals("only remaining copy", copy.readText())
+        assertEquals("phone", source.readText())
+
+        session.cloudVaults = { listOf(target) }
+        session.resetStatus = CloudResetStatus.Scheduled("pending", 1234L)
+        store.mergeLocalVault(prompt)
+        assertEquals("only remaining copy", copy.readText())
+        assertEquals("phone", source.readText())
+
+        session.resetStatus = CloudResetStatus.None
+        fx.prefs.set(DevicePrefs.Keys.offlineCopies, setOf(target.id))
+        store.mergeLocalVault(prompt)
+
+        assertEquals("only remaining copy", copy.readText())
+        assertEquals("phone", source.readText())
+        assertEquals(id, fx.local.id)
+        assertNull(store.localPrompt.value)
+        store.close()
+    }
+
+    @Test
     fun fullQuotaOpensAccountVaultOffersPromptKeepsFailedMergeRetryableAndMergesOnSuccess() =
         runTest(mainDispatcherRule.dispatcher) {
             val fx = buildFixtures()
@@ -447,7 +589,11 @@ class VaultSelectionStoreTest {
                     registry = registry,
                     account =
                         VaultAccountSupport(
-                            session = StubSession(AuthState.Registered),
+                            session = StubSession().apply {
+                                cloudVaults = { listOf(accountSummary) }
+                                resetStatus = CloudResetStatus.None
+                            },
+                            executor = CoreExecutor(),
                             syncablePredicate = { !fx.local.isUnattached(it) },
                             localMerge = merge
                         )
@@ -515,6 +661,24 @@ class VaultSelectionStoreTest {
         assertFalse(secondVault.uniffiIsDestroyed)
         assertEquals(VaultSelectionPhase.Opened(v2), store.phase.value)
         assertEquals(listOf("open:v2"), fx.host.events)
+        store.close()
+    }
+
+    @Test
+    fun reconnectBackoffStillOpensTheLocalVaultWithoutSync() = runTest(mainDispatcherRule.dispatcher) {
+        val fx = buildFixtures()
+        val row = VaultSummary(id = "v1", name = "Work")
+        val store = makeStore(
+            fx = fx,
+            registry = ScriptedRegistry(result = { listOf(row) }),
+            account = VaultAccountSupport(session = StubSession(AuthState.Refreshing))
+        )
+
+        store.open(row)
+
+        assertEquals(VaultSelectionPhase.Opened(row), store.phase.value)
+        assertEquals(row, fx.host.openedSummary)
+        assertNull(fx.host.openedFiller)
         store.close()
     }
 

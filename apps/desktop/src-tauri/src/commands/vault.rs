@@ -6,9 +6,11 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use memry_desktop::account::AccountService;
 use memry_desktop::i18n;
 use memry_desktop::locale::LocaleService;
 use memry_desktop::notes::error::NotesError;
+use memry_desktop::registry::create::is_valid_folder_name;
 use memry_desktop::vault::obsidian_copy::{Choice, CopyTarget, resolve_obsidian_open};
 
 use memry_desktop::registry::GetVaultsResponse;
@@ -212,8 +214,33 @@ pub async fn vault_create(
     name: String,
 ) -> Result<SelectVaultResponse, CommandError> {
     let session = session(&app);
+    let parent = PathBuf::from(parent_path);
+    let target = parent.join(name.trim());
+    let account = app.state::<Arc<AccountService>>().inner().clone();
+    let fresh = if account.sync_facts() == (true, true)
+        && is_valid_folder_name(name.trim())
+        && matches!(target.try_exists(), Ok(false))
+    {
+        account
+            .reserve_new_vault(&target)
+            .await
+            .map_err(|error| CommandError::from_core(&error))?
+    } else {
+        None
+    };
     blocking("vault_create", move || {
-        let response = create_response(session.create(&PathBuf::from(parent_path), &name));
+        let response = if let Some(id) = fresh {
+            open_response(
+                session
+                    .provision_new_dormant(&target, &id, Some(name.trim()))
+                    .and_then(|()| {
+                        account.finish_vault_creation(&target);
+                        session.switch(&target)
+                    }),
+            )
+        } else {
+            create_response(session.create(&parent, &name))
+        };
         if !response.success {
             log_soft_failure(
                 "vault_create",

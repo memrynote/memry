@@ -12,20 +12,19 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use memry_core::api::auth::{AuthState, EncryptionKeyState};
+use memry_core::api::auth::AuthState;
 use memry_core::api::errors::{ApiError, SecureStoreError};
 use memry_core::api::linking::{DeviceLink, ProviderAuthOutcome};
 use memry_core::api::linking_approver::DeviceApprover;
-use memry_core::api::vault::Vault;
 use memry_core::crypto::keys;
 use memry_core::protocol::linking::LinkingError;
 use memry_core::protocol::linking::transfer::{self, TransferredVault};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
-use serde_json::Value;
 use zeroize::Zeroizing;
 
+use super::binding::{BindingMode, StoredBinding, read_binding, write_binding};
 use super::linking_issuer::Issuer;
-use super::recovery::setup_expired;
+use super::recovery::{RecoveryMethod, setup_expired};
 use super::{AccountError, AccountService};
 use crate::calendar_providers::google_sync::GoogleRunner;
 use crate::session::Session;
@@ -52,10 +51,7 @@ pub enum LinkPoll {
     /// Not approved yet (`409`), or the poll was refused for the rate limit: poll again.
     Waiting,
     RateLimited,
-    /// Approved. The finalize runs in the background and reports through the callback, unless
-    /// the account has two or more vaults: then `vaults` lists them, with the item count and
-    /// creation time the picker shows, and [`AccountService::finalize_vault_choice`] finishes
-    /// after the user picks.
+    /// Approved, not committed. The active screen either picks a vault or accepts the link.
     Linked {
         vaults: Option<Vec<TransferredVault>>,
     },
@@ -121,10 +117,17 @@ struct NewDevice {
 struct PendingChoice {
     session_id: String,
     master: Zeroizing<Vec<u8>>,
+    pending_reset_id: Option<String>,
     /// The approver's Google tokens, imported with the finalize and dropped with the choice.
     provider_auth: Option<Zeroizing<Vec<u8>>>,
-    vaults: Vec<String>,
+    target: LinkTarget,
     expires_at: i64,
+}
+
+enum LinkTarget {
+    Pick(Vec<String>),
+    Automatic,
+    AccountOnly(Session),
 }
 
 pub(super) struct Linking {
@@ -141,6 +144,12 @@ impl Linking {
             new_device: tokio::sync::Mutex::new(None),
             choice: Arc::default(),
         }
+    }
+
+    pub(super) async fn abandon(&self, session_id: &str) {
+        let mut pending = self.new_device.lock().await;
+        pending.take_if(|p| p.session_id == session_id);
+        lock(&self.choice).take_if(|p| p.session_id == session_id);
     }
 
     /// Ends both halves of linking and the vault choice, with their keys.
@@ -276,18 +285,11 @@ impl AccountService {
         })
     }
 
-    /// `COMPLETE_LINKING_QR` (`linking-service.ts:309-552`), one poll. With no vault open the
-    /// device registers on its own; with one account vault the open vault is bound to it first;
-    /// with two or more the key waits in memory for the user's pick. The approver's Google tokens
-    /// are imported through `google`'s keychain once the device is registered, and its runner
-    /// starts on them, before `on_finalized`, which gets the background finalize's device id or
-    /// error (`sync:linking-finalized`).
+    /// A poll can outlive the screen. Hold the key until the receiver accepts the reply.
     pub async fn complete_linking_qr(
-        self: &Arc<Self>,
+        &self,
         session: &Session,
         session_id: &str,
-        google: Option<Arc<GoogleRunner>>,
-        on_finalized: impl FnOnce(Result<String, AccountError>) + Send + 'static,
     ) -> Result<LinkPoll, AccountError> {
         let mut guard = self.linking.new_device.lock().await;
         let pending = guard
@@ -321,11 +323,30 @@ impl AccountService {
         let master = pending.key.take().ok_or(AccountError::Derive)?;
         let provider_auth = received_provider_auth(pending.link.take_provider_auth());
         let ids: Vec<String> = vaults.iter().map(|v| v.summary.id.clone()).collect();
-        let open = session.current().map(|open| open.vault);
+        let open = session.current();
         // Before the choice: a wrong key must not provision, bind or open a vault.
-        let checked = self.check_linked_key(&master).await;
-        let outcome = if checked.is_ok() && open.is_some() && ids.len() >= 2 {
-            // The approver's sealed names, opened with the checked key (§3.10).
+        let (_, pending_reset_id) = match self.check_linked_key(&master).await {
+            Ok(material) => material,
+            Err(error) => {
+                *guard = None;
+                return Err(error);
+            }
+        };
+        // A single remote vault is not consent to upload an existing local folder.
+        let needs_folder = match (open, ids.as_slice()) {
+            (Some(current), [target]) => {
+                let vault = current.vault;
+                let target = target.clone();
+                tokio::task::spawn_blocking(
+                    move || !matches!(vault.server_vault_id(), Ok(Some(bound)) if bound == target),
+                )
+                .await
+                .unwrap_or(true)
+            }
+            (Some(_), [_, _, ..]) => true,
+            _ => false,
+        };
+        let (target, vaults) = if needs_folder {
             let unreadable = transfer::open_names(&mut vaults, &master);
             if !unreadable.is_empty() {
                 tracing::warn!(
@@ -334,48 +355,40 @@ impl AccountService {
                     "vault names did not open"
                 );
             }
-            hold_choice(
-                &self.linking.choice,
-                PendingChoice {
-                    session_id: session_id.to_owned(),
-                    master,
-                    provider_auth,
-                    vaults: ids,
-                    expires_at: pending.expires_at,
-                },
-            );
-            tracing::info!(
-                scope = "DeviceLinking",
-                count = vaults.len(),
-                "several account vaults: waiting for the user's choice"
-            );
-            LinkPoll::Linked {
-                vaults: Some(vaults),
-            }
+            (LinkTarget::Pick(ids), Some(vaults))
+        } else if ids.is_empty() {
+            (LinkTarget::AccountOnly(session.clone()), None)
         } else {
-            let adopt = open.zip(ids.into_iter().next());
-            let service = self.clone();
-            tokio::spawn(async move {
-                let outcome = match checked {
-                    Ok(_) => {
-                        service
-                            .finalize_link(master, adopt, provider_auth, google)
-                            .await
-                    }
-                    Err(error) => {
-                        tracing::error!(
-                            scope = "DeviceLinking",
-                            "linking finalization failed: {error}"
-                        );
-                        Err(error)
-                    }
-                };
-                on_finalized(outcome);
-            });
-            LinkPoll::Linked { vaults: None }
+            (LinkTarget::Automatic, None)
         };
+        hold_choice(
+            &self.linking.choice,
+            PendingChoice {
+                session_id: session_id.to_owned(),
+                master,
+                pending_reset_id,
+                provider_auth,
+                target,
+                expires_at: pending.expires_at,
+            },
+        );
+        let outcome = LinkPoll::Linked { vaults };
         pending.done = Some(outcome.clone());
         Ok(outcome)
+    }
+
+    pub async fn finalize_linking_qr(
+        &self,
+        session_id: &str,
+        google: Option<Arc<GoogleRunner>>,
+    ) -> Result<String, AccountError> {
+        let pending = lock(&self.linking.choice)
+            .take_if(|p| p.session_id == session_id && !matches!(p.target, LinkTarget::Pick(_)))
+            .ok_or(AccountError::NoPendingLink)?;
+        if now_s() > pending.expires_at {
+            return Err(AccountError::LinkSessionExpired);
+        }
+        self.finalize_link(pending, google).await
     }
 
     /// `FINALIZE_VAULT_CHOICE` (`linking-service.ts:579-647`): provisions the primary vault in
@@ -398,7 +411,7 @@ impl AccountService {
                 return Err(AccountError::LinkSessionExpired);
             }
             if !choice.selected.contains(&choice.primary)
-                || !pending.vaults.contains(&choice.primary)
+                || !matches!(&pending.target, LinkTarget::Pick(ids) if ids.contains(&choice.primary))
             {
                 *slot = Some(pending);
                 return Err(AccountError::VaultChoice(
@@ -418,76 +431,91 @@ impl AccountService {
             let session = session.clone();
             let primary = choice.primary.clone();
             tokio::task::spawn_blocking(move || {
-                session.provision_dormant(&folder, &primary)?;
+                let folder =
+                    super::vault_directory::provision_download(&session, &folder, &primary, None)?;
                 session.switch(&folder)
             })
             .await
             .map_err(|e| e.to_string())
             .and_then(|opened| opened.map_err(|e| e.to_string()))
         };
-        let opened = match opened {
-            Ok(opened) => opened,
-            Err(error) => {
-                tracing::error!(
-                    scope = "DeviceLinking",
-                    "finalizeVaultChoice failed: {error}"
-                );
-                restore_choice(&self.linking.choice, pending);
-                return Err(AccountError::VaultChoice(error));
-            }
-        };
-        let PendingChoice {
-            master,
-            provider_auth,
-            ..
-        } = pending;
-        Ok(self
-            .finalize_link(
-                master,
-                Some((opened.vault.vault, choice.primary)),
-                provider_auth,
-                google,
-            )
-            .await)
+        if let Err(error) = opened {
+            tracing::error!(
+                scope = "DeviceLinking",
+                "finalizeVaultChoice failed: {error}"
+            );
+            restore_choice(&self.linking.choice, pending);
+            return Err(AccountError::VaultChoice(error));
+        }
+        Ok(self.finalize_link(pending, google).await)
     }
 
-    /// `finalizeLinking` (`linking-service.ts:494-552`): the key is checked against the account's
-    /// verifier before anything is registered (Electron trusts the SAS alone; a key of another
-    /// account fails here instead of being stored under this one), the open vault is bound to the
-    /// account's vault, the device registered, and the key stored. Then the approver's Google
-    /// tokens go into the keychain (`linking-service.ts:537-546`), before the caller attaches sync,
-    /// and the Google runner starts on them (`device-registration.ts:272`); a failed finalize
-    /// imports none.
     async fn finalize_link(
         &self,
-        master: Zeroizing<Vec<u8>>,
-        adopt: Option<(Arc<Vault>, String)>,
-        provider_auth: Option<Zeroizing<Vec<u8>>>,
+        pending: PendingChoice,
         google: Option<Arc<GoogleRunner>>,
     ) -> Result<String, AccountError> {
+        let PendingChoice {
+            master,
+            pending_reset_id,
+            provider_auth,
+            target,
+            ..
+        } = pending;
         let result = async {
-            let _key_op = self.key_op.lock().await;
-            let verifier = self.check_linked_key(&master).await?;
-            if let Some((vault, server_id)) = adopt {
-                bind(vault, server_id).await;
+            let mut deferred = self.key_op.lock().await;
+            let (verifier, current_reset_id) = self.check_linked_key(&master).await?;
+            let registered = self
+                .is_registered_session()
+                .then(|| self.session.registered_device_id())
+                .transpose()?;
+            let (device_id, pending) = self
+                .recovery_device(&verifier, registered, pending_reset_id.or(current_reset_id))
+                .await?;
+            if let LinkTarget::AccountOnly(session) = target {
+                // An omitted directory is not permission to upload the open folder.
+                let user_id = self
+                    .session
+                    .account_user_id()
+                    .ok_or(AccountError::SetupSessionExpired)?;
+                tokio::task::spawn_blocking(move || {
+                    session
+                        .with_current(|open| {
+                            if let Some(binding) = read_binding(&open.vault)?
+                                && (binding.user_id != user_id
+                                    || binding.mode == BindingMode::Local
+                                    || open
+                                        .vault
+                                        .server_vault_id()
+                                        .map_err(|e| AccountError::VaultChoice(e.to_string()))?
+                                        .is_some())
+                            {
+                                return Ok(());
+                            }
+                            write_binding(
+                                open,
+                                session.registry(),
+                                &StoredBinding {
+                                    user_id,
+                                    mode: BindingMode::Local,
+                                },
+                                None,
+                            )
+                        })
+                        .transpose()
+                })
+                .await
+                .map_err(|e| AccountError::VaultChoice(e.to_string()))??;
             }
-            let device_id = if self.is_registered_session() {
-                self.session.registered_device_id()?
-            } else {
-                self.register().await?
-            };
-            self.keep_master_key(&master, &verifier, &device_id, true)?;
-            if let Err(error) = self.write_sync(|sync| {
-                sync.insert("recoveryPhraseConfirmed".into(), Value::Bool(true));
-            }) {
-                tracing::warn!(
-                    scope = "DeviceLinking",
-                    "could not record recoveryPhraseConfirmed after link: {error}"
-                );
-            }
-            self.at_rest_keys.clear();
-            self.at_rest_keys.notify_key_changed();
-            self.publish_encryption_key_state(EncryptionKeyState::Configured);
+            self.keep_recovered_key(
+                &master,
+                &verifier,
+                &device_id,
+                pending,
+                RecoveryMethod::Qr,
+                &mut deferred,
+            )
+            .await?;
             match (provider_auth, google) {
                 (Some(plaintext), Some(google)) => {
                     google.import_linked(&plaintext).await;
@@ -514,7 +542,10 @@ impl AccountService {
     /// The linked key against the account's verifier (`/auth/key-verifier` when already
     /// registered, `/auth/recovery-info` during setup); returns the key's verifier. Electron
     /// trusts the SAS alone, which proves the channel, not the key.
-    async fn check_linked_key(&self, master: &[u8]) -> Result<String, AccountError> {
+    async fn check_linked_key(
+        &self,
+        master: &[u8],
+    ) -> Result<(String, Option<String>), AccountError> {
         let material = if self.is_registered_session() {
             self.session.key_material().await?
         } else {
@@ -525,25 +556,10 @@ impl AccountService {
         if !keys::account_key_verifier_matches(&verifier, &material.key_verifier) {
             return Err(AccountError::LinkedKeyMismatch);
         }
-        Ok(verifier)
+        Ok((verifier, material.pending_reset_id))
     }
 }
 
-/// `adoptVaultLocally` on the open vault. A vault already bound to another server vault keeps
-/// its binding (the account binding decides about it, lane A4); the device still registers.
-async fn bind(vault: Arc<Vault>, server_id: String) {
-    match tokio::task::spawn_blocking(move || vault.bind_server_vault(&server_id)).await {
-        Ok(Ok(())) => {}
-        Ok(Err(error)) => tracing::warn!(
-            scope = "DeviceLinking",
-            "the open vault was not bound to the account's vault: {error}"
-        ),
-        Err(error) => tracing::warn!(scope = "DeviceLinking", "vault bind task failed: {error}"),
-    }
-}
-
-/// The provider-auth block the approval carried: a block the core could not open is dropped with
-/// a warning, and the link goes on (§3.10, `linking-service.ts:384-404`).
 fn received_provider_auth(outcome: Option<ProviderAuthOutcome>) -> Option<Zeroizing<Vec<u8>>> {
     match outcome? {
         Ok(plaintext) => Some(plaintext),

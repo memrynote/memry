@@ -61,10 +61,11 @@ class CoreVaultRegistry(
     private val session: AuthSessionInterface,
     private val executor: CoreExecutor,
     private val readMasterKey: suspend () -> ByteArray? = { null },
+    private val copies: ResetVaultCopies? = null,
     private val decryptName: (ByteArray, String, String, String) -> String? = ::decryptVaultName
 ) : VaultRegistry {
     override suspend fun vaults(): List<VaultSummary> {
-        val rows = executor.await { session.vaults() }
+        val rows = copies?.load(session, executor) ?: executor.await { session.vaults() }
         return openSealedNames(rows)
     }
 

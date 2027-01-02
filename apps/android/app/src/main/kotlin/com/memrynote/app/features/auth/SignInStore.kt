@@ -11,6 +11,7 @@ import com.memrynote.app.core.LogDetail
 import com.memrynote.app.core.UserFacingError
 import com.memrynote.app.core.telemetry.Telemetry
 import com.memrynote.app.core.telemetry.TelemetryAuthState
+import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
 import com.memrynote.app.seams.GoogleSignInFailure
 import com.memrynote.app.seams.GoogleSignInFailureKind
 import com.memrynote.app.seams.GoogleSignInFlow
@@ -36,6 +37,7 @@ class SignInStore(
     private val google: GoogleSignInFlow?,
     private val telemetry: Telemetry,
     private val scope: CoroutineScope,
+    private val keyConfirmation: AccountKeyConfirmationStore? = null,
     private val log: Log = Log.auth
 ) {
     private val startedExpired: Boolean = initial is AuthState.SessionExpired
@@ -178,6 +180,8 @@ class SignInStore(
     private suspend fun registerDevice() {
         perform(SignInAction.REGISTER_DEVICE) { current ->
             executor.await { current.registerDevice() }
+            // Offline billing must not authorize this registration with the previous session's key.
+            keyConfirmation?.clearForRegistration()
         }
     }
 

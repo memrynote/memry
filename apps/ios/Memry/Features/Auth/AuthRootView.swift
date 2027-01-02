@@ -29,7 +29,9 @@ struct AuthRootView: View {
     @AppStorage("onboarding.welcomeSeen") private var welcomeSeen = false
     /// The free path's vault id, observed so choosing it re-renders. Owned by
     /// `LocalVaultStore`; the key is the same.
-    @AppStorage("localVault.id") private var localVaultId: String?
+    @AppStorage("localVault.id") private var storedVaultId: String?
+    @AppStorage("localVault.attached") private var attached = false
+    private var localVaultId: String? { attached ? nil : storedVaultId }
     /// The user asked to sign in from a screen that has something behind it.
     @State private var wantsSignIn = false
     @State private var reconnecting = false
@@ -55,19 +57,30 @@ struct AuthRootView: View {
                         .interactiveDismissDisabled(model.isWorking)
                 }
                 .environment(\.encryptionGate, gate)
+                .modifier(AccountResetNotice(
+                    session: startup.session,
+                    vaultsAllowSync: model.state == .registered ? vaultsAllowSync : nil
+                ) { id in
+                    vaults = startup.vaultModel(for: model.state)
+                    vaults?.preferredVaultID = id
+                })
                 .onChange(of: model.rootState, initial: true) { _, state in
                     route(for: state)
                 }
                 .onChange(of: gate?.presentation) { _, _ in
                     syncPresentation(for: model.state)
                 }
+                .onChange(of: gate?.state == .offlineConfirmed) { _, _ in
+                    syncPresentation(for: model.state)
+                }
                 .task(id: model.state == .registered) {
                     guard model.state == .registered else { return }
                     ensureGate(for: model.state)
-                    await gate?.checkInitial()
+                    await gate?.checkAndWatchConnectivity()
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active, model.state == .registered else { return }
+                    guard unlock?.isWorking != true, link?.phase != .finalizing else { return }
                     Task { await gate?.refreshIfNeeded() }
                 }
                 // T155. The phrase screen's success is what ends it: the master
@@ -109,7 +122,9 @@ struct AuthRootView: View {
 
     @ViewBuilder
     private func registeredContent(for model: SignInViewModel) -> some View {
-        if let setup {
+        if let gate, gate.presentation == .verificationRequired {
+            VerificationRetryView(gate: gate)
+        } else if let setup {
             AccountSetupView(
                 model: setup,
                 onEstablished: { gate?.markSetupCompleted() },
@@ -119,6 +134,7 @@ struct AuthRootView: View {
         } else if let unlock {
             UnlockRouteView(
                 phrase: unlock,
+                session: startup.session,
                 link: link,
                 onDismiss: gate?.state == .unlockNeeded ? { gate?.dismissSetupForSession() } : nil
             )
@@ -154,7 +170,7 @@ struct AuthRootView: View {
         case .choice:
             StartChoiceView(
                 onLocal: {
-                    localVaultId = LocalVaultStore().create()
+                    LocalVaultStore().create()
                     Telemetry.shared.track(.onboardingCompleted, surface: .onboarding, action: "new", result: .success)
                 },
                 onSync: {
@@ -200,9 +216,9 @@ struct AuthRootView: View {
             gate = nil
             unlock = nil
             link = nil
-            if state == .sessionExpired {
+            if state == .sessionExpired, !startup.hasPendingRecovery {
                 if vaults == nil { vaults = startup.vaultModel(for: state) }
-                if vaults == nil, let localVaultId, LocalVaultStore().isUnattached(localVaultId) {
+                if vaults == nil, localVaultId != nil {
                     vaults = startup.localVaultModel()
                 }
                 vaults?.pauseSync()
@@ -254,6 +270,12 @@ struct AuthRootView: View {
             link = nil
             vaults = nil
             vaultsAllowSync = nil
+        case .verificationRequired:
+            setup = nil
+            unlock = nil
+            link = nil
+            vaults = nil
+            vaultsAllowSync = false
         case let .setup(planName):
             unlock = nil
             link = nil
@@ -269,18 +291,79 @@ struct AuthRootView: View {
             if unlock == nil {
                 unlock = startup.unlockModel(for: state)
                 link = startup.linkModel(for: state)
+                unlock?.onRecoveryFailure = { [weak gate] in gate?.checkRecovery() }
+                link?.onRecoveryFailure = { [weak gate] in gate?.checkRecovery() }
             }
         case let .vaults(allowsSync):
             setup = nil
             unlock = nil
             link = nil
-            if vaults == nil || vaultsAllowSync != allowsSync {
+            let cached = gate.state == .offlineConfirmed
+            if vaults?.preferCachedVault != cached || vaultsAllowSync != allowsSync {
                 vaults = allowsSync
                     ? startup.vaultModel(for: state)
                     : startup.signedInLocalVaultModel(for: state)
+                vaults?.preferCachedVault = cached
                 vaultsAllowSync = allowsSync
             }
         }
+    }
+}
+
+struct VerificationRetryView: View {
+    let gate: EncryptionGateCoordinator
+    private var recovery: Bool { gate.state == .recoveryRequired }
+
+    var body: some View {
+        NoticeScreen(
+            symbol: "wifi.exclamationmark",
+            title: recovery
+                ? String(localized: "Check status")
+                : String(localized: "Connect to the internet to load your vaults"),
+            detail: recovery
+                ? String(localized: "Could not cancel the reset. Check the status and try again.")
+                : String(localized: "Nothing was changed on your account. Try again when you have a connection.")
+        ) {
+            Button("Try again") { Task { await gate.refreshIfNeeded(force: true) } }
+                .memryPrimaryAction()
+        }
+    }
+}
+
+struct AccountResetNotice: ViewModifier {
+    let session: (any AuthSessionProtocol)?
+    let vaultsAllowSync: Bool?
+    var onVaultCreated: ((String) -> Void)?
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var showCloudReset = false
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: scenePhase == .active ? vaultsAllowSync : nil) {
+                guard let vaultsAllowSync, let session else {
+                    showCloudReset = false
+                    return
+                }
+                do {
+                    guard scenePhase == .active, !showCloudReset else { return }
+                    let status = try await session.cloudResetStatus()
+                    guard !Task.isCancelled else { return }
+                    switch status {
+                    case .scheduled, .deleting: showCloudReset = true
+                    case .needsVault, .completed: showCloudReset = vaultsAllowSync
+                    case .none: break
+                    }
+                } catch {
+                    Log.auth.notice("cloud reset status unavailable")
+                }
+            }
+            .sheet(isPresented: $showCloudReset) {
+                if let session, let vaultsAllowSync {
+                    CloudResetView(
+                        session: session, onLink: nil, allowsSync: vaultsAllowSync, onVaultCreated: onVaultCreated
+                    )
+                }
+            }
     }
 }
 

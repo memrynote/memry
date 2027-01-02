@@ -661,19 +661,18 @@ final class CoreVaultSearchLifecycleTests {
             index = VaultSearchIndex(search: held, debounce: .zero)
         }
 
+        let cancel = Task { [weak index] in
+            for await _ in entered { break }
+            index?.cancel()
+        }
         index?.schedule()
-        for await _ in entered { break }
-
-        index?.cancel()
+        // Join the scheduled task before cancel clears the index's task handles.
         await index?.settle()
+        await cancel.value
         #expect(index?.failure == nil, "cancelled reindex must not record a user-facing failure")
         #expect(index?.completed == 0)
 
         index = nil
-        // Allow cancelled task teardown to finish releasing its closures.
-        for _ in 0 ..< 20 where weakSearch != nil {
-            await Task.yield()
-        }
         #expect(weakSearch == nil, "cancelling and dropping VaultSearchIndex must release CoreVaultSearch")
     }
 }

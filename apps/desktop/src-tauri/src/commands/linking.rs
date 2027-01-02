@@ -52,7 +52,7 @@ pub struct LinkVaultView {
 /// One poll of the new device's link. `waiting`: not approved yet, poll again. `rateLimited`: the
 /// server refused the poll for its rate limit, poll again later. `linked`: approved; `vaults`
 /// lists the account's vaults when the user picks one (`sync_finalize_vault_choice`), otherwise
-/// the finalize reports through `SyncLinkingFinalizedEvent`.
+/// the receiver continues with `sync_finalize_linking_qr`.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum LinkPollView {
@@ -104,13 +104,15 @@ fn report_finalized(app: &AppHandle<Wry>, session_id: &str, outcome: Result<Stri
     let event = match outcome {
         Ok(device_id) => {
             telemetry_hooks::track_pairing_completed(app, session_id, "complete");
-            crate::shell::account_sync::after_sign_in(app.clone());
+            // QR linking already resolved the destination. Never adopt a different open folder.
+            crate::shell::account_sync::attach_if_signed_in(app.clone());
             SyncLinkingFinalizedEvent {
                 device_id: Some(device_id),
                 error: None,
             }
         }
         Err(error) => {
+            super::account::warn_if_reset_pending(app, &error);
             let mapped = CommandError::from_core(&error);
             telemetry_hooks::track_pairing_failed(app, Some(session_id), "complete", &mapped.code);
             SyncLinkingFinalizedEvent {
@@ -223,12 +225,8 @@ pub async fn sync_complete_linking_qr(
     session_id: String,
 ) -> Result<LinkPollView, CommandError> {
     let session = app.state::<Session>().inner().clone();
-    let reporter = app.clone();
-    let final_session = session_id.clone();
     let poll = account(&app)
-        .complete_linking_qr(&session, &session_id, google(&app), move |outcome| {
-            report_finalized(&reporter, &final_session, outcome);
-        })
+        .complete_linking_qr(&session, &session_id)
         .await
         .map_err(|e| {
             let mapped = map_error(&app, "sync_complete_linking_qr", &e);
@@ -256,6 +254,15 @@ pub async fn sync_complete_linking_qr(
             }),
         },
     })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_finalize_linking_qr(app: AppHandle<Wry>, session_id: String) {
+    let outcome = account(&app)
+        .finalize_linking_qr(&session_id, google(&app))
+        .await;
+    report_finalized(&app, &session_id, outcome);
 }
 
 /// `sync:finalize-vault-choice`: opens the picked account vault, then registers the device. A

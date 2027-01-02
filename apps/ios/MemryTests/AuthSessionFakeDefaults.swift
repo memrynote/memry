@@ -9,6 +9,38 @@ import MemryCore
 struct UnscriptedSettingsCall: Error {}
 
 extension AuthSessionProtocol {
+    func mobileVaults(history: String?) async throws -> MobileVaultDirectory {
+        MobileVaultDirectory(vaults: try await vaults(), localOnlyIds: [], history: history, afterReset: false)
+    }
+
+    func createFreshVault() async throws -> String {
+        throw UnscriptedSettingsCall()
+    }
+
+    func cloudResetStatus() async throws -> CloudResetStatus {
+        throw UnscriptedSettingsCall()
+    }
+
+    func requestCloudResetCode() async throws -> CloudResetChallenge {
+        throw UnscriptedSettingsCall()
+    }
+
+    func scheduleCloudReset(challengeId _: String, code _: String, confirmation _: String) async throws -> CloudResetStatus {
+        throw UnscriptedSettingsCall()
+    }
+
+    func recoverPendingReset(masterKey _: Data, requestId _: String) async throws {
+        throw UnscriptedSettingsCall()
+    }
+
+    func retryPendingRecovery() async throws {
+        throw UnscriptedSettingsCall()
+    }
+
+    func cancelCloudReset(requestId _: String) async throws -> CloudResetStatus {
+        throw UnscriptedSettingsCall()
+    }
+
     func abandonEmailSignIn() throws -> AuthState { throw UnscriptedSettingsCall() }
     func abandonSetup() throws -> AuthState { throw UnscriptedSettingsCall() }
     func devices() async throws -> [AccountDevice] { throw UnscriptedSettingsCall() }
@@ -17,7 +49,9 @@ extension AuthSessionProtocol {
     func storage() async throws -> StorageUsage { throw UnscriptedSettingsCall() }
     func billing() async throws -> BillingStatus { throw UnscriptedSettingsCall() }
     func deleteVault(vaultId _: String) async throws { throw UnscriptedSettingsCall() }
-    func registerVault(vaultId _: String, name _: String) async throws { throw UnscriptedSettingsCall() }
+    func registerMobileVault(vaultId _: String, name _: String, history _: String?) async throws -> String? {
+        throw UnscriptedSettingsCall()
+    }
     func submitAppStoreTransaction(signedTransactionInfo _: String) async throws -> BillingStatus {
         throw UnscriptedSettingsCall()
     }

@@ -3,7 +3,13 @@ import { PACK_REPLACED_GRACE_SECONDS } from '@memry/contracts/sync-api'
 import { createLogger } from '../lib/logger'
 import { markPackKindDirty } from './pack-dirty'
 import type { PackKindName } from './pack-format'
-import { ALWAYS, packKeyRange, type Guard, type VaultScope } from './pack-index-write'
+import {
+  ALWAYS,
+  livePackGuard,
+  packKeyRange,
+  type Guard,
+  type VaultScope
+} from './pack-index-write'
 
 const logger = createLogger('PackReplacedObjects')
 
@@ -49,8 +55,9 @@ export const packKindReset = (
   db: D1Database,
   scope: VaultScope,
   kind: PackKindName,
-  when: Guard
+  condition: Guard
 ): D1PreparedStatement[] => {
+  const when = livePackGuard(scope, condition)
   const vault = [scope.userId, scope.vaultId]
   const now = Math.floor(Date.now() / 1000)
   return [

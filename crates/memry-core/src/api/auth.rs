@@ -37,7 +37,10 @@ mod identity;
 mod machine;
 mod oauth;
 mod otp;
+mod pending_recovery;
 mod recovery;
+mod reset;
+pub use reset::{CloudResetChallenge, CloudResetStatus};
 mod restore;
 mod sign_out_marker;
 mod token;
@@ -86,6 +89,7 @@ pub struct AuthSession {
     pub(crate) store: Arc<dyn SecureStore>,
     device: DeviceDescriptor,
     state: Mutex<AuthState>,
+    explicit_refresh: tokio::sync::Mutex<()>,
     pending: Mutex<PendingSignIn>,
     /// Set when the user signs out, cleared when a device registers, kept across a restart: a
     /// refresh token a refused keychain delete left behind never restores the session the user
@@ -189,8 +193,7 @@ impl AuthSession {
         self.sign_out_marker.store_cleared();
     }
 
-    // A terminal refusal stays latched until registration or explicit sign-out. A temporary
-    // backoff also reads as SessionExpired, but the old session can still refresh in that case.
+    // A terminal refusal stays latched until registration or explicit sign-out.
     fn next_state(&self, state: &AuthState, event: &AuthEvent) -> Option<AuthState> {
         let next = transition(state, event)?;
         match event {
@@ -352,6 +355,7 @@ impl AuthSession {
             store: secure_store,
             device,
             state: Mutex::new(AuthState::SignedOut),
+            explicit_refresh: tokio::sync::Mutex::new(()),
             pending: Mutex::new(PendingSignIn::default()),
             sign_out_marker: SignOutMarker::new(sign_out_marker),
             manifest_not_found: NotFoundMemory::default(),
@@ -493,10 +497,18 @@ impl AuthSession {
     /// Also the `SessionExpired -> Registered` edge: a later refresh that
     /// succeeds brings the session back without a new sign-in.
     pub async fn refresh(&self) -> Result<AuthState, AuthError> {
+        // A transport failure or a dropped future can leave Refreshing without a live caller.
+        let _flight = self
+            .explicit_refresh
+            .try_lock()
+            .map_err(|_| AuthError::InvalidState {
+                action: "refresh".to_string(),
+                state: state_name(&self.state_now()),
+            })?;
         let entering = self.state_now();
         if entering == AuthState::Registered {
             self.apply(AuthEvent::RefreshStarted, "refresh")?;
-        } else if entering != AuthState::SessionExpired {
+        } else if !matches!(entering, AuthState::SessionExpired | AuthState::Refreshing) {
             return Err(AuthError::InvalidState {
                 action: "refresh".to_string(),
                 state: state_name(&entering),
@@ -506,17 +518,12 @@ impl AuthSession {
         match self.tokens.refresh(None).await {
             Ok(_) => self.apply(AuthEvent::RefreshSucceeded, "finish a refresh"),
             Err(error) => {
-                // Only a refusal moves the machine. A transport failure leaves
-                // a `Refreshing` session refreshing: the token is still good
-                // and the next attempt is the ordinary one.
-                let refused = matches!(
-                    error,
-                    AuthError::SessionExpired | AuthError::RefreshBlocked { .. }
-                );
-                // A session already in `SessionExpired` stays there: §C.1 draws
-                // no self-edge, and reporting the absent edge would mask the
-                // refusal the caller actually needs to see.
-                if refused && self.state_now() != AuthState::SessionExpired {
+                // A backoff or transport failure keeps reconnect available. Only a
+                // terminal refusal sends the shell to sign-in. The latch may have
+                // already applied this edge when reading the state.
+                if matches!(error, AuthError::SessionExpired)
+                    && self.state_now() != AuthState::SessionExpired
+                {
                     self.apply(AuthEvent::RefreshRefused, "refuse a refresh")?;
                 }
                 Err(error)

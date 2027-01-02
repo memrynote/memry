@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 class LocalVaultStore(private val prefs: DevicePrefs, private val telemetry: Telemetry, isTablet: Boolean = false) {
     private val defaultDeviceName: String = if (isTablet) TABLET_DEFAULT_NAME else PHONE_DEFAULT_NAME
 
-    private val _idFlow = MutableStateFlow(prefs.get(DevicePrefs.Keys.localVaultId))
+    private val _idFlow = MutableStateFlow(unattachedId)
     val idFlow: StateFlow<String?> = _idFlow.asStateFlow()
 
     val id: String?
@@ -26,6 +26,10 @@ class LocalVaultStore(private val prefs: DevicePrefs, private val telemetry: Tel
 
     val name: String
         get() = prefs.get(DevicePrefs.Keys.localVaultName) ?: PHONE_DEFAULT_NAME
+
+    var membership: String?
+        get() = prefs.get(DevicePrefs.Keys.vaultMembership)
+        set(value) = prefs.set(DevicePrefs.Keys.vaultMembership, value)
 
     val isAttached: Boolean
         get() = prefs.get(DevicePrefs.Keys.localVaultAttached) == true
@@ -39,13 +43,21 @@ class LocalVaultStore(private val prefs: DevicePrefs, private val telemetry: Tel
     val summary: VaultSummary?
         get() = id?.let { VaultSummary(id = it, name = name, encryptedName = null, nameNonce = null) }
 
+    private val unattachedId: String?
+        get() = if (isAttached) null else id
+
     fun reload() {
-        _idFlow.value = id
+        _idFlow.value = unattachedId
     }
 
     fun isUnattached(vaultId: String): Boolean = vaultId == id && !isAttached
 
+    fun isOfflineCopy(vaultId: String): Boolean = vaultId in prefs.get(DevicePrefs.Keys.offlineCopies).orEmpty()
+
     fun create(): String {
+        // An attachment belongs to the account directory. Retire only the device slot,
+        // not the folder or the membership history used to recover offline copies.
+        if (isAttached) forget()
         val existing = id
         if (existing != null) {
             _idFlow.value = existing
@@ -71,6 +83,7 @@ class LocalVaultStore(private val prefs: DevicePrefs, private val telemetry: Tel
 
     fun markAttached() {
         prefs.set(DevicePrefs.Keys.localVaultAttached, true)
+        _idFlow.value = null
         prefs.set(DevicePrefs.Keys.localVaultRefusedByLimit, null)
     }
 
@@ -99,7 +112,8 @@ class LocalVaultStore(private val prefs: DevicePrefs, private val telemetry: Tel
 }
 
 class LocalVaultRegistry(private val store: LocalVaultStore) : VaultRegistry {
-    override suspend fun vaults(): List<VaultSummary> = listOfNotNull(store.summary)
+    override suspend fun vaults(): List<VaultSummary> =
+        if (store.isAttached) emptyList() else listOfNotNull(store.summary)
 
     override suspend fun named(row: VaultSummary): VaultSummary {
         val local = store.summary
@@ -109,9 +123,7 @@ class LocalVaultRegistry(private val store: LocalVaultStore) : VaultRegistry {
 
 class EnsuringLocalVaultRegistry(private val store: LocalVaultStore) : VaultRegistry {
     override suspend fun vaults(): List<VaultSummary> {
-        if (store.id == null) {
-            store.create()
-        }
+        store.create()
         return listOfNotNull(store.summary)
     }
 

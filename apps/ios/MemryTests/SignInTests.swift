@@ -22,7 +22,8 @@ import Testing
 private func makeModel(
     from state: AuthState,
     _ replies: [AuthReply],
-    google: GoogleSignInFlow? = nil
+    google: GoogleSignInFlow? = nil,
+    confirmation: AccountKeyConfirmationStore = AccountKeyConfirmationStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
 ) -> (SignInViewModel, FakeAuthSession) {
     let session = FakeAuthSession(from: state, replies: replies)
     // A private executor, so a test never shares a backlog with another.
@@ -30,7 +31,8 @@ private func makeModel(
         session: session,
         executor: CoreExecutor(label: "t147.tests"),
         state: state,
-        google: google
+        google: google,
+        keyConfirmation: confirmation
     )
     return (model, session)
 }
@@ -320,16 +322,25 @@ struct SignInViewModelTests {
 
     @Test("a failed registration leaves the step offering it again")
     func registrationCanBeRetried() async {
+        let confirmation = AccountKeyConfirmationStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        confirmation.markConfirmed()
         let (model, _) = makeModel(from: .awaitingOtp(email: "kaan@example.com"), [
             .ok(.setupPending),
-            .fails(AuthError.NoSetupToken, leaving: .setupPending)
-        ])
+            .fails(AuthError.NoSetupToken, leaving: .setupPending),
+            .ok(.registered)
+        ], confirmation: confirmation)
         model.code = "123456"
         await model.run(.verify)
 
         #expect(model.state == .setupPending)
         #expect(model.step.primary == .registerDevice)
         #expect(model.error?.title == "Memry could not finish setting up this \(ThisDevice.noun).")
+        #expect(confirmation.isConfirmed)
+
+        await model.run(.registerDevice)
+        #expect(model.state == .registered)
+        #expect(!confirmation.isConfirmed)
+        #expect(confirmation.verificationFallback(for: Data(repeating: 1, count: 32), email: nil) == .verificationRequired)
     }
 
     /// #2940: the core keeps `AwaitingOtp` on a 429, so the code screen, the

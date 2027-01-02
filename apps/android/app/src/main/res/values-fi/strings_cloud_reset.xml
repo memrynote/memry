@@ -1,0 +1,37 @@
+<resources>
+    <string name="cloud_reset_forgot">Unohditko palautuslauseesi?</string>
+    <string name="cloud_reset_back">Takaisin palautukseen</string>
+    <string name="cloud_reset_options_title">Voitko avata muistiinpanosi toisella laitteella?</string>
+    <string name="cloud_reset_options_detail">Voit palauttaa käyttöoikeutesi linkitetyllä laitteella ilman palautuslausetta. Kokeile sitä ensin.</string>
+    <string name="cloud_reset_link">Linkitä toisella laitteella</string>
+    <string name="cloud_reset_review">Katso nollausvaihtoehdot</string>
+    <string name="cloud_reset_review_title">Nollataanko salatut tiedot?</string>
+    <string name="cloud_reset_review_detail">Kaikki synkronoidut muistiinpanot, tehtävät ja liitteet poistetaan pilvestä pysyvästi 24 tunnin kuluttua. Linkitettyjen laitteiden yhteys katkaistaan.</string>
+    <string name="cloud_reset_keep">Tilisi, tilauksesi ja paikalliset tiedostosi säilyvät. Voit perua nollauksen 24 tunnin odotusaikana.</string>
+    <string name="cloud_reset_send">Lähetä vahvistuskoodi</string>
+    <string name="cloud_reset_code_title">Tarkista sähköpostisi</string>
+    <string name="cloud_reset_code_detail">Anna kuusinumeroinen nollauskoodi. Se vanhenee 10 minuutin kuluttua.</string>
+    <string name="cloud_reset_code_label">Nollauskoodi</string>
+    <string name="cloud_reset_next">Jatka</string>
+    <string name="cloud_reset_resend">Lähetä koodi uudelleen</string>
+    <string name="cloud_reset_confirm_title">Ajastetaanko tietojen poisto pilvestä?</string>
+    <string name="cloud_reset_confirm_detail">Vahvista kirjoittamalla RESET. Tietosi poistetaan pilvestä 24 tunnin kuluttua, ellet peru nollausta.</string>
+    <string name="cloud_reset_confirm_label">Vahvista kirjoittamalla RESET</string>
+    <string name="cloud_reset_schedule">Ajasta nollaus 24 tunnin päähän</string>
+    <string name="cloud_reset_scheduled">Nollaus ajastettu</string>
+    <string name="cloud_reset_deadline">Mitään ei ole vielä poistettu. Voit perua nollauksen viimeistään %1$s.</string>
+    <string name="cloud_reset_cancel">Peru nollaus</string>
+    <string name="cloud_reset_canceled">Nollaus peruttu</string>
+    <string name="cloud_reset_canceled_detail">Salatut tietosi ovat turvassa pilvessä. Yhdenkään laitteen yhteyttä ei katkaistu.</string>
+    <string name="cloud_reset_complete">Pilvessä olevat tietosi on nollattu</string>
+    <string name="cloud_reset_complete_detail">Luo uusi palautuslause kirjautumalla uudelleen sisään. Paikalliset muistiinpanosi ovat edelleen tällä laitteella.</string>
+    <string name="cloud_reset_progress">Tarkistetaan pilvitietojen poiston tilaa</string>
+    <string name="cloud_reset_progress_detail">Kirjaudu nollauksen jälkeen uudelleen sisään ja ota synkronointi käyttöön uudella palautuslauseella.</string>
+    <string name="cloud_reset_check">Tarkista tila</string>
+    <string name="cloud_reset_status_error">Nollauksen tilaa ei voitu tarkistaa. Muodosta yhteys uudelleen tai kirjaudu uudelleen sisään.</string>
+    <string name="cloud_reset_send_error">Vahvistuskoodia ei voitu lähettää. Odota minuutti ja yritä uudelleen.</string>
+    <string name="cloud_reset_confirm_error">Nollausta ei voitu vahvistaa. Tarkista koodi tai palaa takaisin tarkistamaan nollauksen tila.</string>
+    <string name="cloud_reset_cancel_error">Nollausta ei voitu perua. Tarkista tila ja yritä uudelleen.</string>
+    <string name="cloud_reset_create_vault">Luo uusi holvi</string>
+    <string name="cloud_reset_offline">Ei yhteyttä</string>
+</resources>

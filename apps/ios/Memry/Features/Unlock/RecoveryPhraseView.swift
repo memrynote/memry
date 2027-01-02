@@ -41,6 +41,7 @@ struct RecoveryPhraseView: View {
     /// make — with no `DeviceLink` this screen is the whole route, and a Back
     /// leading to a one-item picker is a step that undoes nothing.
     var onBack: (() -> Void)?
+    var onForgot: (() -> Void)?
 
     @FocusState private var focused: Bool
 
@@ -138,6 +139,10 @@ struct RecoveryPhraseView: View {
                     .memryPrimaryAction()
                     .frame(maxWidth: .infinity)
                     .disabled(!model.canSubmit)
+                if let onForgot {
+                    Button("Forgot your recovery phrase?", action: onForgot)
+                        .frame(maxWidth: .infinity)
+                }
                 if let onBack {
                     Button("Unlock with a nearby device instead", action: onBack)
                         .memrySecondaryAction()

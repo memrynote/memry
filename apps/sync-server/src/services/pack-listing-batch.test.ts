@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createMemoryR2, createSqliteD1, type SqliteD1 } from '../__tests__/d1-sqlite'
+import { finishReset } from '../__tests__/finish-reset'
 import { compactOneRange } from './pack-compaction'
 import { packSha256 } from './pack-format'
 import { ALWAYS } from './pack-index-write'
@@ -142,6 +143,32 @@ afterEach(() => {
   harness.close()
   vi.restoreAllMocks()
   vi.useRealTimers()
+})
+
+it('discards a rollup that lands between the last empty R2 list and the D1 purge (#8722)', async () => {
+  await buildRecordPacks(8)
+  const put = storage.put.bind(storage)
+  const list = storage.list.bind(storage)
+  vi.spyOn(storage, 'put').mockImplementationOnce(async (key, value, options) => {
+    harness.raw
+      .prepare(`INSERT INTO encrypted_data_resets
+      (user_id, request_id, scheduled_at, delete_at, started_at) VALUES (?, 'due', 1, 86401, 86401)`)
+      .run(USER)
+    await storage.delete((await list()).objects.map((object) => object.key))
+    return put(key, value, options)
+  })
+
+  await rollupKind(harness.db, storage, SCOPE, 'record')
+  expect(await packKeys()).toEqual([])
+})
+
+it('a delayed pack rebuild cannot restart a retired watermark (#8722)', async () => {
+  await buildRecordPacks(1)
+  const rebuild = packKindReset(harness.db, SCOPE, 'record', ALWAYS)
+  await finishReset(harness.db, storage, USER)
+  await harness.db.batch(rebuild)
+  expect(harness.raw.prepare('SELECT * FROM pack_watermarks').all()).toEqual([])
+  expect(harness.raw.prepare('SELECT * FROM pack_backfill_dirty').all()).toEqual([])
 })
 
 describe('a listing batch that throws (REVIEW-5277 P3)', () => {

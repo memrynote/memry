@@ -34,6 +34,8 @@ sealed interface GatePresentation {
                     val gate = phase.state
                     val showGate = !dismissedForSession || userRequestedGate
                     when (gate) {
+                        is EncryptionGateState.Held,
+                        EncryptionGateState.OfflineConfirmed,
                         EncryptionGateState.NotRequired -> Vaults(allowsSync = false, gateState = gate)
 
                         EncryptionGateState.Ready -> Vaults(allowsSync = true, gateState = gate)
@@ -62,6 +64,14 @@ sealed interface GatePresentation {
  * before cloud sync may run.
  */
 sealed interface EncryptionGateState {
+    sealed interface Held : EncryptionGateState
+
+    data object VerificationRequired : Held
+
+    data object RecoveryRequired : Held
+
+    data object OfflineConfirmed : EncryptionGateState
+
     data object NotRequired : EncryptionGateState
 
     data class SetupNeeded(val planName: String?) : EncryptionGateState
@@ -84,6 +94,8 @@ sealed interface EncryptionGateState {
                 UnlockNeeded -> GatePendingKind.UNLOCK
 
                 NotRequired,
+                OfflineConfirmed,
+                is Held,
                 Ready -> null
             }
 
@@ -94,7 +106,7 @@ sealed interface EncryptionGateState {
             isMasterKeyConfirmed: Boolean,
             now: Instant = Instant.now()
         ): EncryptionGateState = when {
-            billing == null -> if (hasMasterKey && isMasterKeyConfirmed) Ready else NotRequired
+            billing == null -> if (hasMasterKey && isMasterKeyConfirmed) OfflineConfirmed else NotRequired
 
             !isPaidActive(billing, now) -> NotRequired
 

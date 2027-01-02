@@ -346,7 +346,8 @@ const transitionToApproved = async (
 // the X25519 keyConfirm MAC already bind complete to the scanner. See #2184.
 const transitionToCompleted = async (
   db: D1Database,
-  sessionId: string
+  sessionId: string,
+  resetAware = false
 ): Promise<{
   encryptedMasterKey: string
   encryptedKeyNonce: string
@@ -372,9 +373,14 @@ const transitionToCompleted = async (
       `UPDATE linking_sessions
        SET status = 'completed', completed_at = ?
        WHERE id = ? AND status = 'approved'
+       AND (? = 1 OR (NOT EXISTS (
+         SELECT 1 FROM encrypted_data_resets WHERE user_id = linking_sessions.user_id AND completed_at IS NULL
+       ) AND NOT EXISTS (
+         SELECT 1 FROM users WHERE id = linking_sessions.user_id AND sync_reset_at IS NOT NULL
+       )))
        RETURNING *`
     )
-    .bind(now, sessionId)
+    .bind(now, sessionId, resetAware ? 1 : 0)
     .first<LinkingSessionRow>()
 
   if (!completed) {
@@ -384,6 +390,13 @@ const transitionToCompleted = async (
         ErrorCodes.LINKING_SESSION_NOT_FOUND,
         'This linking session has expired or was cancelled',
         404
+      )
+    }
+    if (!resetAware && session.status === 'approved' && current.status === 'approved') {
+      throw new AppError(
+        ErrorCodes.CLIENT_UPGRADE_REQUIRED,
+        'Update MemryNote to link during or after a cloud reset.',
+        426
       )
     }
     if (current.status === 'completed') {

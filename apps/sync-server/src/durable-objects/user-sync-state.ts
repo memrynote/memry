@@ -100,6 +100,11 @@ export class UserSyncState extends DurableObject<Bindings> {
         return this.handleConnect(request)
       case '/broadcast':
         return this.handleBroadcast(request)
+      case '/expire-sessions':
+        for (const socket of this.ctx.getWebSockets()) {
+          socket.close(CLOSE_CODE_TOKEN_EXPIRED, 'Session expired')
+        }
+        return new Response(null, { status: 204 })
       case '/revoke-device':
         return this.handleRevokeDevice(request)
       case '/notify-linking':
@@ -160,6 +165,19 @@ export class UserSyncState extends DurableObject<Bindings> {
       .bind(claims.deviceId, claims.userId)
       .first<{ revoked_at: number | null; app_version: string | null }>()
 
+    if (!device) {
+      const reset = await this.env.DB.prepare(
+        'SELECT 1 FROM users WHERE id = ? AND (sync_reset_at IS NOT NULL OR EXISTS (SELECT 1 FROM encrypted_data_resets WHERE user_id = users.id AND started_at IS NOT NULL))'
+      )
+        .bind(claims.userId)
+        .first()
+      if (reset) {
+        return Response.json(
+          { error: { code: ErrorCodes.AUTH_DEVICE_NOT_FOUND, message: 'Session expired' } },
+          { status: 401 }
+        )
+      }
+    }
     if (!device || device.revoked_at) {
       return Response.json(
         { error: { code: ErrorCodes.AUTH_DEVICE_REVOKED, message: 'Device revoked' } },

@@ -26,24 +26,26 @@ extension AuthStartup {
         switch state {
         case .registered: break
         case .sessionExpired:
-            guard session.state() == .sessionExpired, let key = readMasterKey(),
-                  keyConfirmation.isConfirmed(for: key) else { return nil }
+            guard session.state() == .sessionExpired, !hasPendingRecovery, !keyConfirmation.awaitingVerification,
+                  let key = readMasterKey(), keyConfirmation.isConfirmed(for: key) else { return nil }
         default: return nil
         }
         let secureStore = Keychain(emitter: emitter, items: keychainItems)
+        let copies = ResetVaultCopies(local: local) { [vaultHandles] in vaultHandles.hasLocalData($0) }
         let content = coreSession.map { LocalVaultContent(files: vaultFiles, session: $0, executor: executor) }
         return VaultSelectionViewModel(
             // The free path's vault joins the account here, as a vault of its
             // own, and stays listed and local while the account cannot take it.
             registry: AttachingVaultRegistry(
-                inner: CoreVaultRegistry(session: session) { [emitter, keychainItems] in
+                inner: CoreVaultRegistry(session: session, copies: copies) { [emitter, keychainItems] in
                     // A read that throws is a locked phone, and the list then
                     // shows placeholders rather than failing.
                     try? Keychain(emitter: emitter, items: keychainItems).get(key: .masterKey)
                 },
                 attach: LocalVaultAttach(
                     session: session, store: local, snapshot: snapshot, secureStore: secureStore
-                ) { try await content?.isEmpty($0) ?? false }
+                ) { try await content?.isEmpty($0) ?? false },
+                copies: copies
             ),
             opener: vaultHandles,
             mint: accountMint,
@@ -53,10 +55,10 @@ extension AuthStartup {
             secureStore: secureStore,
             session: session,
             snapshot: snapshot,
-            syncable: { !local.isUnattached($0) },
+            syncable: { !local.isUnattached($0) && !local.isOfflineCopy($0) },
             local: local,
             localMerge: content.map { content in
-                LocalVaultMerge(files: vaultFiles) { try await !content.isEmpty($0) }
+                LocalVaultMerge(files: vaultFiles, store: local) { try await !content.isEmpty($0) }
             }
         )
     }
@@ -83,6 +85,7 @@ extension AuthStartup {
     /// setup, unlock, local-only mode, or synced vaults.
     func encryptionGate(for state: AuthState) -> EncryptionGateCoordinator? {
         guard state == .registered, let session else { return nil }
+        let store = Keychain(emitter: emitter, items: keychainItems)
         return EncryptionGateCoordinator(
             fetchBilling: { try await session.billing() },
             fetchKeyMaterial: { try await session.keyMaterialIfConfigured() },
@@ -90,8 +93,14 @@ extension AuthStartup {
             deleteMasterKey: { [emitter, keychainItems] in
                 try Keychain(emitter: emitter, items: keychainItems).delete(key: .masterKey)
             },
+            hasPendingRecovery: { store.hasPendingRecovery },
+            retryRecovery: { try await session.retryPendingRecovery() },
             keyConfirmation: keyConfirmation
         )
+    }
+
+    var hasPendingRecovery: Bool {
+        Keychain(emitter: emitter, items: keychainItems).hasPendingRecovery
     }
 
     func readMasterKey() -> Data? {

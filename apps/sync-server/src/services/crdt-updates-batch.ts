@@ -171,13 +171,13 @@ export const storeUpdatesBatch = async (
 
   // Phase 2: single atomic storage reservation for all new bytes in the batch.
   if (reservedBytes > 0) {
-    await reserveStorage(db, userId, reservedBytes)
+    await reserveStorage(db, userId, vaultId, reservedBytes)
   }
 
   // Phase 3: single transactional db.batch() with cursor reservation, scalar-MAX
   // INSERT OR IGNORE + SELECT per update, and one pack dirty stamp.
   const now = Math.floor(Date.now() / 1000)
-  const cursors = reserveCursors(db, userId, totalUpdatesToWrite)
+  const cursors = reserveCursors(db, userId, vaultId, totalUpdatesToWrite)
   const statements: D1PreparedStatement[] = []
   const noteOffsets: Array<{ note: HashedNote; startPos: number; startStmt: number }> = []
 
@@ -269,7 +269,7 @@ export const storeUpdatesBatch = async (
     })
   } else if (storedBytes > reservedBytes) {
     try {
-      await adjustStorageUsed(db, userId, storedBytes - reservedBytes)
+      await adjustStorageUsed(db, userId, vaultId, storedBytes - reservedBytes)
     } catch (chargeError) {
       logger.error('storage charge failed', {
         operation: 'storeUpdatesBatch',

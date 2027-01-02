@@ -1,0 +1,37 @@
+<resources>
+    <string name="cloud_reset_forgot">ลืมวลีกู้คืนใช่ไหม</string>
+    <string name="cloud_reset_back">กลับไปหน้ากู้คืน</string>
+    <string name="cloud_reset_options_title">คุณเปิดโน้ตบนอุปกรณ์อื่นได้ไหม</string>
+    <string name="cloud_reset_options_detail">หากมีอุปกรณ์ที่เชื่อมโยงไว้ คุณจะกลับมาเข้าถึงโน้ตได้โดยไม่ต้องใช้วลีกู้คืน ลองวิธีนี้ก่อน</string>
+    <string name="cloud_reset_link">เชื่อมโยงจากอุปกรณ์อื่น</string>
+    <string name="cloud_reset_review">ดูตัวเลือกการรีเซ็ต</string>
+    <string name="cloud_reset_review_title">รีเซ็ตข้อมูลที่เข้ารหัสไว้ไหม</string>
+    <string name="cloud_reset_review_detail">อีก 24 ชั่วโมง ระบบจะลบโน้ต งาน และไฟล์แนบทั้งหมดที่ซิงค์ไว้จากคลาวด์อย่างถาวร และตัดการเชื่อมต่ออุปกรณ์ทุกเครื่องที่เชื่อมโยงไว้</string>
+    <string name="cloud_reset_keep">บัญชี การสมัครสมาชิก และไฟล์ในเครื่องจะยังคงอยู่ คุณยกเลิกได้ระหว่างช่วงรอ 24 ชั่วโมง</string>
+    <string name="cloud_reset_send">ส่งรหัสยืนยัน</string>
+    <string name="cloud_reset_code_title">ตรวจสอบอีเมลของคุณ</string>
+    <string name="cloud_reset_code_detail">ป้อนรหัสรีเซ็ต 6 หลัก รหัสจะหมดอายุใน 10 นาที</string>
+    <string name="cloud_reset_code_label">รหัสรีเซ็ต</string>
+    <string name="cloud_reset_next">ดำเนินการต่อ</string>
+    <string name="cloud_reset_resend">ส่งรหัสอีกครั้ง</string>
+    <string name="cloud_reset_confirm_title">กำหนดเวลาลบข้อมูลบนคลาวด์ไหม</string>
+    <string name="cloud_reset_confirm_detail">พิมพ์ RESET เพื่อยืนยัน หากไม่ยกเลิก ระบบจะลบข้อมูลบนคลาวด์ในอีก 24 ชั่วโมง</string>
+    <string name="cloud_reset_confirm_label">พิมพ์ RESET เพื่อยืนยัน</string>
+    <string name="cloud_reset_schedule">ตั้งเวลารีเซ็ตในอีก 24 ชั่วโมง</string>
+    <string name="cloud_reset_scheduled">กำหนดเวลารีเซ็ตแล้ว</string>
+    <string name="cloud_reset_deadline">ยังไม่มีการลบข้อมูลใด ๆ คุณยกเลิกได้จนถึง %1$s</string>
+    <string name="cloud_reset_cancel">ยกเลิกการรีเซ็ต</string>
+    <string name="cloud_reset_canceled">ยกเลิกการรีเซ็ตแล้ว</string>
+    <string name="cloud_reset_canceled_detail">ข้อมูลที่เข้ารหัสไว้บนคลาวด์ยังปลอดภัย อุปกรณ์ทุกเครื่องยังเชื่อมต่ออยู่</string>
+    <string name="cloud_reset_complete">รีเซ็ตข้อมูลบนคลาวด์แล้ว</string>
+    <string name="cloud_reset_complete_detail">เข้าสู่ระบบอีกครั้งเพื่อสร้างวลีกู้คืนใหม่ โน้ตในเครื่องยังอยู่ในอุปกรณ์นี้</string>
+    <string name="cloud_reset_progress">กำลังตรวจสอบสถานะการลบข้อมูลบนคลาวด์</string>
+    <string name="cloud_reset_progress_detail">เมื่อรีเซ็ตเสร็จแล้ว ให้เข้าสู่ระบบอีกครั้งเพื่อตั้งค่าการซิงค์ด้วยวลีกู้คืนใหม่</string>
+    <string name="cloud_reset_check">ตรวจสอบสถานะ</string>
+    <string name="cloud_reset_status_error">ตรวจสอบสถานะการรีเซ็ตไม่ได้ โปรดเชื่อมต่ออินเทอร์เน็ตอีกครั้งหรือเข้าสู่ระบบใหม่</string>
+    <string name="cloud_reset_send_error">ส่งรหัสยืนยันไม่ได้ โปรดรอ 1 นาทีแล้วลองอีกครั้ง</string>
+    <string name="cloud_reset_confirm_error">ยืนยันการรีเซ็ตไม่ได้ โปรดตรวจสอบรหัสหรือย้อนกลับไปดูสถานะการรีเซ็ต</string>
+    <string name="cloud_reset_cancel_error">ยกเลิกการรีเซ็ตไม่ได้ โปรดตรวจสอบสถานะแล้วลองอีกครั้ง</string>
+    <string name="cloud_reset_create_vault">สร้างคลังข้อมูลใหม่</string>
+    <string name="cloud_reset_offline">ออฟไลน์</string>
+</resources>

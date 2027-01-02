@@ -40,7 +40,6 @@ function mockAuthState(overrides: Partial<typeof baseAuthState> = {}) {
     initOAuth: vi.fn().mockResolvedValue({ state: 'oauth-state' }),
     confirmRecoveryPhrase: vi.fn().mockResolvedValue(undefined),
     linkViaRecovery: vi.fn().mockResolvedValue({ deviceId: 'device-1' }),
-    linkingCompleted: vi.fn(),
     logout: vi.fn().mockResolvedValue(undefined),
     clearError: vi.fn(),
     resetAuthState: vi.fn(),

@@ -39,7 +39,8 @@ struct LocalVaultPrompt: Identifiable, Equatable {
 
     /// The prompt for a just-opened vault, or `nil` when there is nothing to ask.
     static func of(opened: VaultSummary, local: LocalVaultStore) -> LocalVaultPrompt? {
-        guard let summary = local.summary, summary.id == waitingId(local), opened.id != summary.id else { return nil }
+        guard !local.isOfflineCopy(opened.id), let summary = local.summary,
+              summary.id == waitingId(local), opened.id != summary.id else { return nil }
         return LocalVaultPrompt(local: summary, target: opened, failure: nil)
     }
 
@@ -70,6 +71,11 @@ extension VaultSelectionViewModel {
         dropVault()
         opener.releaseAll()
         do {
+            // The picker includes local copies and can predate a reset on another device.
+            guard let session, try await session.vaults().contains(where: { $0.id == prompt.target.id }),
+                  try await session.cloudResetStatus() == .none else {
+                throw LocalVaultMergeBlocked(targetName: VaultLabel(prompt.target).text)
+            }
             try await localMerge.run(local: prompt.local.id, into: prompt.target)
             local.forget()
             await load()
@@ -82,8 +88,7 @@ extension VaultSelectionViewModel {
     }
 }
 
-/// The account vault's copy on this device has changes it has not pushed, so
-/// replacing it would lose them.
+/// Replacing the destination would lose offline or unpushed data.
 struct LocalVaultMergeBlocked: Error, Equatable {
     let targetName: String
 }
@@ -114,6 +119,7 @@ extension ErrorMapping {
 /// so it is replaced, but only when it has nothing left to push.
 struct LocalVaultMerge: Sendable {
     let files: VaultFiles
+    let store: LocalVaultStore
     /// Whether the vault's database holds outbox rows. Production passes
     /// `LocalVaultContent.isEmpty`, negated.
     let hasPending: @Sendable (String) async throws -> Bool
@@ -123,10 +129,14 @@ struct LocalVaultMerge: Sendable {
         let source = try files.vaultDirectory(local)
         let destination = try files.vaultDirectory(target.id)
         let manager = FileManager.default
-        if manager.fileExists(atPath: destination.path) {
-            if try await hasPending(target.id) {
-                throw LocalVaultMergeBlocked(targetName: VaultLabel(target).text)
-            }
+        let exists = manager.fileExists(atPath: destination.path)
+        if exists, try await hasPending(target.id) {
+            throw LocalVaultMergeBlocked(targetName: VaultLabel(target).text)
+        }
+        guard !store.isOfflineCopy(target.id) else {
+            throw LocalVaultMergeBlocked(targetName: VaultLabel(target).text)
+        }
+        if exists {
             // Moved aside before it goes: a sync still running over the old
             // copy keeps writing to the moved files, never to the merged ones.
             let aside = try files.vaultsDirectory()

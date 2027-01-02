@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createMemoryR2, createSqliteD1, type SqliteD1 } from '../__tests__/d1-sqlite'
+import { finishReset } from '../__tests__/finish-reset'
 import { encodeSignaturePayload } from '../lib/cbor'
 import { errorHandler } from '../lib/errors'
 import type { AppContext, Bindings } from '../types'
@@ -281,6 +282,23 @@ describe('record packs carry the pull item (#5227)', () => {
     const tombstone = packed.find(({ item }) => item.id === 'task-gone')!.item
     expect(tombstone.operation).toBe('delete')
     expect(tombstone.deletedAt).toBeGreaterThan(0)
+  })
+
+  it('discards a pack whose upload lands after the last reset sweep (#8722)', async () => {
+    await push(buildApp(), [{ id: 'task-a', operation: 'create', clock: { [DEVICE_ID]: 1 } }])
+    settleRecords()
+    const put = storage.put.bind(storage)
+    vi.spyOn(storage, 'put').mockImplementationOnce(async (key, value, options) => {
+      await finishReset(harness.db, storage, USER_ID)
+      return put(key, value, options)
+    })
+
+    const result = await compactOneRange(harness.db, storage, SCOPE, 'record')
+
+    expect(result.reason).toBe('unlisted')
+    expect(harness.raw.prepare('SELECT id FROM pack_index').all()).toEqual([])
+    expect(recordWatermark()).toBeNull()
+    expect((await storage.list()).objects).toEqual([])
   })
 
   it('a push racing compaction leaves the entry out, and its new version above the pack', async () => {

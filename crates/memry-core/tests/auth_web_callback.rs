@@ -467,6 +467,7 @@ async fn recovery_info_reads_electrons_shape_with_the_setup_token() {
         KeyMaterial {
             kdf_salt: "c2FsdHNhbHRzYWx0c2FsdA==".to_string(),
             key_verifier: "dmVyaWZpZXI=".to_string(),
+            pending_reset_id: None,
             encryption_key_state: None,
         }
     );

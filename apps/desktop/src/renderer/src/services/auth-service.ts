@@ -13,7 +13,10 @@ import { syncAccountService } from './sync-account-service'
 type Failure = {
   success: false
   error: string
-  errorCode?: typeof LINK_FAILURE_SETUP_SESSION_EXPIRED | typeof SETUP_CONFLICT
+  errorCode?:
+    | typeof LINK_FAILURE_SETUP_SESSION_EXPIRED
+    | typeof SETUP_CONFLICT
+    | 'linking_session_expired'
 }
 
 /** `setupNewAccount`: another device set the account up first, so its phrase links this one. */

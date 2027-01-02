@@ -189,13 +189,15 @@ final class AuthStartup {
     /// drives it, handing the decoded string to the core unread.
     func linkModel(for state: AuthState) -> DeviceLinkingViewModel? {
         guard state == .registered, let deviceLink else { return nil }
-        return DeviceLinkingViewModel(
+        let model = DeviceLinkingViewModel(
             link: deviceLink,
             capture: QRCodeScanner(emitter: emitter),
             secureStore: Keychain(emitter: emitter, items: keychainItems),
             executor: executor,
             keyConfirmation: keyConfirmation
         )
+        model.revocationWatch = session as? RevocationWatch
+        return model
     }
 
     /// Whether this device has nothing left to unlock — T155's half of the
@@ -227,7 +229,9 @@ final class AuthStartup {
         guard let session else { return }
         let telemetryState = TelemetryAuthState(state)
         Task { await Telemetry.shared.setAuthState(telemetryState) }
-        phase = .ready(SignInViewModel(session: session, executor: executor, state: state, google: google))
+        phase = .ready(SignInViewModel(
+            session: session, executor: executor, state: state, google: google, keyConfirmation: keyConfirmation
+        ))
     }
 
     /// `RevocationWatch`'s handler for a session the core ended. Published

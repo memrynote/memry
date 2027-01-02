@@ -14,6 +14,9 @@ import com.memrynote.app.core.telemetry.TelemetryEvent
 import com.memrynote.app.core.telemetry.TelemetryJson
 import com.memrynote.app.core.telemetry.TelemetryQueueStorage
 import com.memrynote.app.core.telemetry.TelemetrySending
+import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
+import com.memrynote.app.features.unlock.EncryptionGateState
+import com.memrynote.app.features.unlock.FakeKeyConfirmationStorage
 import com.memrynote.app.seams.GoogleSignInFailure
 import com.memrynote.app.seams.GoogleSignInFailureKind
 import com.memrynote.app.seams.GoogleSignInFlow
@@ -175,6 +178,24 @@ class SignInStoreTest {
 
         override suspend fun keyMaterialIfConfigured(): KeyMaterial? = error("unused")
 
+        override suspend fun createFreshVault(): Nothing = error("unexpected createFreshVault")
+
+        override suspend fun mobileVaults(history: String?): Nothing = error("unexpected mobileVaults")
+
+        override suspend fun cloudResetStatus(): Nothing = error("unexpected cloudResetStatus")
+
+        override suspend fun requestCloudResetCode(): Nothing = error("unexpected requestCloudResetCode")
+
+        override suspend fun scheduleCloudReset(challengeId: String, code: String, confirmation: String): Nothing =
+            error("unexpected scheduleCloudReset")
+
+        override suspend fun recoverPendingReset(masterKey: ByteArray, requestId: String): Nothing =
+            error("unexpected recoverPendingReset")
+
+        override suspend fun retryPendingRecovery(): Nothing = error("unexpected retryPendingRecovery")
+
+        override suspend fun cancelCloudReset(requestId: String): Nothing = error("unexpected cancelCloudReset")
+
         override suspend fun renameDevice(id: String, name: String) = error("unused")
 
         override suspend fun revokeDevice(id: String) = error("unused")
@@ -189,7 +210,7 @@ class SignInStoreTest {
 
         override suspend fun refreshBilling(): BillingStatus = error("unused")
 
-        override suspend fun registerVault(vaultId: String, name: String) = error("unused")
+        override suspend fun registerMobileVault(vaultId: String, name: String, history: String?) = error("unused")
 
         override suspend fun submitAppStoreTransaction(signedTransactionInfo: String): BillingStatus = error("unused")
 
@@ -227,6 +248,7 @@ class SignInStoreTest {
         session: FakeSession,
         google: GoogleSignInFlow? = null,
         telemetry: Telemetry? = null,
+        keyConfirmation: AccountKeyConfirmationStore? = null,
         logs: MutableList<Pair<LogLevel, String>> = mutableListOf()
     ): SignInStore {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -239,6 +261,7 @@ class SignInStoreTest {
             initial = session.currentState,
             google = google,
             telemetry = actualTelemetry,
+            keyConfirmation = keyConfirmation,
             scope = this,
             log = Log.capturing { level, line -> logs.add(level to line) }
         )
@@ -315,15 +338,20 @@ class SignInStoreTest {
     fun renewSetupAutoRegistersAndFailedRegisterStaysOnSetupPending() = runTest {
         val session = FakeSession(AuthState.SetupExpired)
         session.onRegisterDevice = { throw ApiException.Transport(TransportException.Offline()) }
-        val store = makeStore(session)
+        val confirmation = AccountKeyConfirmationStore(FakeKeyConfirmationStorage())
+        confirmation.markConfirmed(keyVerifier = "legacy")
+        val store = makeStore(session, keyConfirmation = confirmation)
 
         store.execute(SignInAction.RENEW_SETUP)
+        assertTrue(confirmation.isConfirmed)
         assertEquals(AuthState.SetupPending, store.state.value)
         assertEquals(ErrorCode("transport.offline"), store.error.value?.code)
 
         session.onRegisterDevice = { AuthState.Registered.also { session.currentState = it } }
         store.execute(SignInAction.REGISTER_DEVICE)
         assertEquals(AuthState.Registered, store.state.value)
+        assertFalse(confirmation.isConfirmed)
+        assertEquals(EncryptionGateState.VerificationRequired, confirmation.verificationFallback(ByteArray(32), null))
         assertNull(store.error.value)
     }
 

@@ -2,6 +2,7 @@ import type { Context } from 'hono'
 
 import { BOOTSTRAP_TOKEN_HEADER } from '@memry/contracts/bootstrap-api'
 import { AppError, ErrorCodes } from '../lib/errors'
+import { ACTIVE_DEVICE_USER_SQL } from './active-device'
 import { createLogger } from '../lib/logger'
 import type { GetElevatedLimits } from '../middleware/rate-limit'
 
@@ -388,7 +389,7 @@ export const openBootstrapSession = async (
       .prepare(
         `INSERT INTO bootstrap_sessions (jti, user_id, device_id, vault_id, expires_at, created_at)
        SELECT ?, ?, ?, ?, ?, ?
-       WHERE (
+       WHERE ? = ${ACTIVE_DEVICE_USER_SQL} AND (
          SELECT COUNT(*) FROM bootstrap_sessions
          WHERE user_id = ? AND expires_at > ?
        ) < ${MAX_CONCURRENT_BOOTSTRAP_SESSIONS}`
@@ -401,10 +402,18 @@ export const openBootstrapSession = async (
         session.expiresAt,
         now,
         identity.userId,
+        identity.deviceId,
+        identity.userId,
         now
       )
   ])
   if ((inserted?.meta.changes ?? 0) === 0) {
+    const active = await db
+      .prepare(`SELECT ${ACTIVE_DEVICE_USER_SQL} AS owner`)
+      .bind(identity.deviceId)
+      .first<string>('owner')
+    if (active !== identity.userId)
+      throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Device session ended', 401)
     logger.warn('Bootstrap open denied — session limit', {
       userId: identity.userId,
       deviceId: identity.deviceId

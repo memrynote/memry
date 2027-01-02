@@ -68,7 +68,8 @@ private let contract: [(key: SecureStoreKey, account: String)] = [
     (.deviceSigningKey, "device-signing-key"),
     (.accessToken, "access-token"),
     (.refreshToken, "refresh-token"),
-    (.setupToken, "setup-token")
+    (.setupToken, "setup-token"),
+    (.pendingRecovery, "pending-recovery")
 ]
 
 /// 32 bytes that are **not** valid UTF-8, so a `String` round trip anywhere in
@@ -103,7 +104,7 @@ extension RealKeychainSuite {
             #expect(stored.flatMap { String(data: $0, encoding: .utf8) } == nil)
         }
 
-        @Test("each of the five sits under §B's service and account, after first unlock, this device only")
+        @Test("each entry sits under §B's service and account, after first unlock, this device only")
         func storesEveryEntryUnderTheContractedIdentity() throws {
             for (index, entry) in contract.enumerated() {
                 let value = Data([UInt8(index), 0xFF, 0x00])
@@ -175,7 +176,7 @@ extension RealKeychainSuite {
             #expect(rawData("refresh-token") == nil)
         }
 
-        @Test("clear removes every one of the five, with nothing left behind")
+        @Test("clear removes every entry, with nothing left behind")
         func clearRemovesEveryEntry() throws {
             for entry in contract {
                 try keychain.set(key: entry.key, value: Data([0x42]))
@@ -328,7 +329,7 @@ struct KeychainStatusMappingTests {
         #expect(throws: SecureStoreError.Locked) { try locked.delete(key: .setupToken) }
     }
 
-    @Test("clear attempts all five even after one fails, then reports the failure")
+    @Test("clear attempts all entries even after one fails, then reports the failure")
     func clearIsBestEffortAndHonest() {
         let built = keychain(.init(
             delete: errSecSuccess,

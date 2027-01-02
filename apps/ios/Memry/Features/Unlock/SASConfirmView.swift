@@ -34,6 +34,7 @@ struct SASConfirmView: View {
                 switch model.phase {
                 case .expired: expired
                 case .linked: linked
+                case .finalizing: ProgressView("Connecting…")
                 default: comparison
                 }
                 if let error = model.error {
@@ -83,7 +84,7 @@ struct SASConfirmView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Tokens.Canvas.surface.color, in: .rect(cornerRadius: Tokens.Radius.panel))
 
-            Button("Stop") { Task { await model.stop() } }
+            Button("Stop") { model.stop() }
                 .memrySecondaryAction()
         }
     }

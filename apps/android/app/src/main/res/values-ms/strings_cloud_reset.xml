@@ -1,0 +1,37 @@
+<resources>
+    <string name="cloud_reset_forgot">Terlupa frasa pemulihan anda?</string>
+    <string name="cloud_reset_back">Kembali ke pemulihan</string>
+    <string name="cloud_reset_options_title">Bolehkah anda membuka nota pada peranti lain?</string>
+    <string name="cloud_reset_options_detail">Peranti yang dipautkan boleh memulihkan akses tanpa frasa pemulihan anda. Cuba cara ini dahulu.</string>
+    <string name="cloud_reset_link">Pautkan daripada peranti lain</string>
+    <string name="cloud_reset_review">Semak pilihan penetapan semula</string>
+    <string name="cloud_reset_review_title">Tetapkan semula data yang disulitkan?</string>
+    <string name="cloud_reset_review_detail">Selepas 24 jam, semua nota, tugasan dan lampiran yang telah disegerakkan akan dipadamkan secara kekal daripada storan awan. Sambungan ke peranti yang dipautkan akan diputuskan.</string>
+    <string name="cloud_reset_keep">Akaun, langganan dan fail setempat anda akan dikekalkan. Anda boleh membatalkan penetapan semula dalam tempoh menunggu 24 jam.</string>
+    <string name="cloud_reset_send">Hantar kod pengesahan</string>
+    <string name="cloud_reset_code_title">Semak e-mel anda</string>
+    <string name="cloud_reset_code_detail">Masukkan kod penetapan semula enam digit. Kod ini akan tamat tempoh dalam 10 minit.</string>
+    <string name="cloud_reset_code_label">Kod penetapan semula</string>
+    <string name="cloud_reset_next">Teruskan</string>
+    <string name="cloud_reset_resend">Hantar semula kod</string>
+    <string name="cloud_reset_confirm_title">Jadualkan pemadaman data dalam storan awan?</string>
+    <string name="cloud_reset_confirm_detail">Taip RESET untuk mengesahkan. Data anda dalam storan awan akan dipadamkan dalam 24 jam melainkan anda membatalkannya.</string>
+    <string name="cloud_reset_confirm_label">Taip RESET untuk mengesahkan</string>
+    <string name="cloud_reset_schedule">Jadualkan penetapan semula 24 jam dari sekarang</string>
+    <string name="cloud_reset_scheduled">Penetapan semula telah dijadualkan</string>
+    <string name="cloud_reset_deadline">Belum ada data yang dipadamkan. Anda boleh membatalkannya sehingga %1$s.</string>
+    <string name="cloud_reset_cancel">Batalkan penetapan semula</string>
+    <string name="cloud_reset_canceled">Penetapan semula dibatalkan</string>
+    <string name="cloud_reset_canceled_detail">Data anda yang disulitkan dalam storan awan selamat. Tiada sambungan peranti yang diputuskan.</string>
+    <string name="cloud_reset_complete">Data anda dalam storan awan telah ditetapkan semula</string>
+    <string name="cloud_reset_complete_detail">Log masuk semula untuk mencipta frasa pemulihan baharu. Nota setempat anda masih ada pada peranti ini.</string>
+    <string name="cloud_reset_progress">Menyemak status pemadaman data dalam storan awan</string>
+    <string name="cloud_reset_progress_detail">Selepas penetapan semula selesai, log masuk semula untuk menyediakan penyegerakan dengan frasa pemulihan baharu.</string>
+    <string name="cloud_reset_check">Semak status</string>
+    <string name="cloud_reset_status_error">Status penetapan semula tidak dapat disemak. Sambung semula ke Internet atau log masuk semula.</string>
+    <string name="cloud_reset_send_error">Kod pengesahan tidak dapat dihantar. Tunggu satu minit dan cuba lagi.</string>
+    <string name="cloud_reset_confirm_error">Penetapan semula tidak dapat disahkan. Semak kod anda atau kembali untuk menyemak status.</string>
+    <string name="cloud_reset_cancel_error">Penetapan semula tidak dapat dibatalkan. Semak status dan cuba lagi.</string>
+    <string name="cloud_reset_create_vault">Buat bilik kebal baharu</string>
+    <string name="cloud_reset_offline">Luar talian</string>
+</resources>

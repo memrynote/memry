@@ -1,0 +1,37 @@
+<resources>
+    <string name="cloud_reset_forgot">Phrase de récupération oubliée ?</string>
+    <string name="cloud_reset_back">Retour à la récupération</string>
+    <string name="cloud_reset_options_title">Pouvez-vous ouvrir vos notes sur un autre appareil ?</string>
+    <string name="cloud_reset_options_detail">Un appareil associé vous permet de retrouver l’accès à vos notes sans votre phrase de récupération. Essayez d’abord cette option.</string>
+    <string name="cloud_reset_link">Associer depuis un autre appareil</string>
+    <string name="cloud_reset_review">Voir les options de réinitialisation</string>
+    <string name="cloud_reset_review_title">Réinitialiser les données chiffrées ?</string>
+    <string name="cloud_reset_review_detail">Au bout de 24 heures, toutes les notes, tâches et pièces jointes synchronisées seront définitivement supprimées du cloud. Les appareils associés seront déconnectés.</string>
+    <string name="cloud_reset_keep">Vous conserverez votre compte, votre abonnement et vos fichiers locaux. Vous pouvez annuler pendant les 24 heures d’attente.</string>
+    <string name="cloud_reset_send">Envoyer le code de vérification</string>
+    <string name="cloud_reset_code_title">Consultez votre boîte mail</string>
+    <string name="cloud_reset_code_detail">Saisissez le code de réinitialisation à six chiffres. Il expire dans 10 minutes.</string>
+    <string name="cloud_reset_code_label">Code de réinitialisation</string>
+    <string name="cloud_reset_next">Continuer</string>
+    <string name="cloud_reset_resend">Renvoyer le code</string>
+    <string name="cloud_reset_confirm_title">Programmer la suppression des données du cloud ?</string>
+    <string name="cloud_reset_confirm_detail">Saisissez RESET pour confirmer. Vos données seront supprimées du cloud dans 24 heures, sauf si vous annulez l’opération.</string>
+    <string name="cloud_reset_confirm_label">Saisissez RESET pour confirmer</string>
+    <string name="cloud_reset_schedule">Programmer la réinitialisation dans 24 heures</string>
+    <string name="cloud_reset_scheduled">Réinitialisation programmée</string>
+    <string name="cloud_reset_deadline">Rien n’a encore été supprimé. Vous avez jusqu’au %1$s pour annuler.</string>
+    <string name="cloud_reset_cancel">Annuler la réinitialisation</string>
+    <string name="cloud_reset_canceled">Réinitialisation annulée</string>
+    <string name="cloud_reset_canceled_detail">Vos données chiffrées dans le cloud sont en sécurité. Aucun appareil n’a été déconnecté.</string>
+    <string name="cloud_reset_complete">Vos données dans le cloud ont été réinitialisées</string>
+    <string name="cloud_reset_complete_detail">Reconnectez-vous pour créer une nouvelle phrase de récupération. Vos notes locales sont toujours sur cet appareil.</string>
+    <string name="cloud_reset_progress">Vérification de la suppression des données du cloud</string>
+    <string name="cloud_reset_progress_detail">Après la réinitialisation, reconnectez-vous pour configurer la synchronisation avec une nouvelle phrase de récupération.</string>
+    <string name="cloud_reset_check">Vérifier l’état</string>
+    <string name="cloud_reset_status_error">Impossible de vérifier l’état de la réinitialisation. Rétablissez la connexion ou reconnectez-vous à votre compte.</string>
+    <string name="cloud_reset_send_error">Impossible d’envoyer le code de vérification. Attendez une minute avant de réessayer.</string>
+    <string name="cloud_reset_confirm_error">Impossible de confirmer la réinitialisation. Vérifiez votre code ou revenez en arrière pour consulter l’état de la réinitialisation.</string>
+    <string name="cloud_reset_cancel_error">Impossible d’annuler la réinitialisation. Vérifiez son état et réessayez.</string>
+    <string name="cloud_reset_create_vault">Créer un nouveau coffre</string>
+    <string name="cloud_reset_offline">Hors ligne</string>
+</resources>

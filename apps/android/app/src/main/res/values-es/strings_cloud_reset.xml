@@ -1,0 +1,37 @@
+<resources>
+    <string name="cloud_reset_forgot">¿Has olvidado tu frase de recuperación?</string>
+    <string name="cloud_reset_back">Volver a la recuperación</string>
+    <string name="cloud_reset_options_title">¿Puedes abrir tus notas en otro dispositivo?</string>
+    <string name="cloud_reset_options_detail">Con un dispositivo vinculado puedes recuperar el acceso sin tu frase de recuperación. Prueba primero esa opción.</string>
+    <string name="cloud_reset_link">Vincular desde otro dispositivo</string>
+    <string name="cloud_reset_review">Ver opciones de restablecimiento</string>
+    <string name="cloud_reset_review_title">¿Restablecer los datos cifrados?</string>
+    <string name="cloud_reset_review_detail">Pasadas 24 horas, todas las notas, tareas y archivos adjuntos sincronizados se eliminarán de la nube de forma permanente. Los dispositivos vinculados se desconectarán.</string>
+    <string name="cloud_reset_keep">Conservarás tu cuenta, tu suscripción y tus archivos locales. Puedes cancelar el proceso durante las 24 horas de espera.</string>
+    <string name="cloud_reset_send">Enviar código de verificación</string>
+    <string name="cloud_reset_code_title">Revisa tu correo</string>
+    <string name="cloud_reset_code_detail">Introduce el código de restablecimiento de seis dígitos. Caduca en 10 minutos.</string>
+    <string name="cloud_reset_code_label">Código de restablecimiento</string>
+    <string name="cloud_reset_next">Continuar</string>
+    <string name="cloud_reset_resend">Reenviar código</string>
+    <string name="cloud_reset_confirm_title">¿Programar la eliminación de los datos de la nube?</string>
+    <string name="cloud_reset_confirm_detail">Escribe RESET para confirmar. Tus datos de la nube se eliminarán en 24 horas a menos que canceles el proceso.</string>
+    <string name="cloud_reset_confirm_label">Escribe RESET para confirmar</string>
+    <string name="cloud_reset_schedule">Programar el restablecimiento para dentro de 24 horas</string>
+    <string name="cloud_reset_scheduled">Restablecimiento programado</string>
+    <string name="cloud_reset_deadline">Aún no se ha eliminado nada. Puedes cancelar el proceso hasta %1$s.</string>
+    <string name="cloud_reset_cancel">Cancelar restablecimiento</string>
+    <string name="cloud_reset_canceled">Restablecimiento cancelado</string>
+    <string name="cloud_reset_canceled_detail">Tus datos cifrados en la nube están a salvo. No se ha desconectado ningún dispositivo.</string>
+    <string name="cloud_reset_complete">Se han restablecido tus datos de la nube</string>
+    <string name="cloud_reset_complete_detail">Vuelve a iniciar sesión para crear una nueva frase de recuperación. Tus notas locales siguen en este dispositivo.</string>
+    <string name="cloud_reset_progress">Comprobando la eliminación de los datos de la nube</string>
+    <string name="cloud_reset_progress_detail">Tras el restablecimiento, vuelve a iniciar sesión para configurar la sincronización con una nueva frase de recuperación.</string>
+    <string name="cloud_reset_check">Comprobar estado</string>
+    <string name="cloud_reset_status_error">No se pudo comprobar el estado del restablecimiento. Vuelve a conectarte o inicia sesión de nuevo.</string>
+    <string name="cloud_reset_send_error">No se pudo enviar el código de verificación. Espera un minuto y vuelve a intentarlo.</string>
+    <string name="cloud_reset_confirm_error">No se pudo confirmar el restablecimiento. Comprueba el código o vuelve atrás para consultar el estado.</string>
+    <string name="cloud_reset_cancel_error">No se pudo cancelar el restablecimiento. Comprueba el estado y vuelve a intentarlo.</string>
+    <string name="cloud_reset_create_vault">Crear nueva bóveda</string>
+    <string name="cloud_reset_offline">Sin conexión</string>
+</resources>

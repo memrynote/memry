@@ -621,9 +621,23 @@ async fn a_fired_reminder_does_not_make_an_unbound_vault_foreign() {
     );
 }
 
+fn signed_in_empty() -> Signed {
+    let s = signed_in();
+    s.open
+        .vault
+        .db_handle()
+        .call_blocking(|conn| {
+            conn.execute_batch("DELETE FROM outbox; DELETE FROM sync_history;")
+                .unwrap();
+            Ok(())
+        })
+        .unwrap();
+    s
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_empty_unbound_vault_binds_to_its_own_id_and_mirrors_the_registry() {
-    let s = signed_in();
+    let s = signed_in_empty();
     s.open.vault.set_account_binding("not json").unwrap();
     let registry = VaultRegistry::new(s.config.clone());
 
@@ -695,20 +709,42 @@ async fn a_clear_that_fails_once_signs_out_without_a_warning() {
     assert_eq!(result.keychain_warning(), None);
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_note_saved_during_adoption_requires_a_binding_choice() {
+    let s = signed_in_empty();
+    let open = &s.open;
+    let vaults =
+        json!({ "vaults": [{ "vaultUuid": "server-vault-a", "itemCount": 3, "createdAt": 1 }] });
+    let held = s.script.held_answer(200, vaults.clone());
+    let capture = async {
+        while !s.script.called("/sync/vaults") {
+            tokio::task::yield_now().await;
+        }
+        std::fs::write(open.path.join("capture.md"), "# private\n").unwrap();
+        held.notify_one();
+    };
+    let (adopted, ()) = tokio::join!(s.account.adopt_account_vault_if_absent(open), capture);
+    adopted.unwrap();
+
+    s.script.answer(200, vaults);
+    let applied = s
+        .account
+        .apply_open_vault_binding(open, s.session.registry())
+        .await
+        .unwrap();
+    assert!(
+        matches!(applied, Applied::Held(BindingState::NeedsDecision { .. })),
+        "{applied:?}"
+    );
+    assert_eq!(open.vault.server_vault_id().unwrap(), None);
+}
+
 /// A sign-out while adoption waits on the account's vault list binds nothing: the next account
 /// would otherwise find the vault bound to this one's server vault.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_sign_out_during_adoption_binds_nothing() {
-    let s = signed_in();
+    let s = signed_in_empty();
     let open = &s.open;
-    open.vault
-        .db_handle()
-        .call_blocking(|conn| {
-            conn.execute_batch("DELETE FROM outbox; DELETE FROM sync_history;")
-                .unwrap();
-            Ok(())
-        })
-        .unwrap();
     let held = s.script.held_answer(
         200,
         json!({ "vaults": [{ "vaultUuid": "server-vault-a", "itemCount": 3, "createdAt": 1 }] }),
@@ -927,16 +963,8 @@ async fn a_refused_delete_in_a_repair_stays_signed_out_after_a_relaunch() {
 /// nothing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_repair_that_signs_out_during_adoption_binds_nothing() {
-    let s = signed_in();
+    let s = signed_in_empty();
     let open = &s.open;
-    open.vault
-        .db_handle()
-        .call_blocking(|conn| {
-            conn.execute_batch("DELETE FROM outbox; DELETE FROM sync_history;")
-                .unwrap();
-            Ok(())
-        })
-        .unwrap();
     let held = s.script.held_answer(
         200,
         json!({ "vaults": [{ "vaultUuid": "server-vault-a", "itemCount": 3, "createdAt": 1 }] }),

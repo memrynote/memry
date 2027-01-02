@@ -112,6 +112,7 @@ private final class HeldCapture: CodeCapture, @unchecked Sendable {
 
 private final class UnusedLink: DeviceLinkProtocol, @unchecked Sendable {
     func scan(qrPayload: String) async throws -> LinkingScan { throw LinkingError.SessionExpired }
+    func finalizeRecovery(sessionId _: String) async throws { throw UnscriptedSettingsCall() }
     func pollOnce() async throws -> LinkingPoll { .awaitingApproval }
     func cancel() {}
     func isPending() -> Bool { false }

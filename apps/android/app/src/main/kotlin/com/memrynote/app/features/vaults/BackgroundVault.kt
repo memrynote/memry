@@ -7,6 +7,7 @@ import com.memrynote.app.features.auth.AuthPhase
 import com.memrynote.app.features.sync.VaultFillerMinting
 import com.memrynote.app.features.unlock.AccountKeyConfirmationStore
 import com.memrynote.app.features.unlock.EncryptionGateState
+import com.memrynote.app.features.unlock.readPendingRecoveryFlag
 import com.memrynote.core.AuthSessionInterface
 import com.memrynote.core.AuthState
 import com.memrynote.core.SecureStore
@@ -38,7 +39,8 @@ internal class BackgroundVault(
             if (!unlocked()) throw SecureStoreException.Locked()
             val last = snapshot.lastVaultSummary ?: return@withContext false
             if (expectedId != null && expectedId != last.id) return@withContext false
-            if (!executor.run { opener.hasLocalData(last.id) }) return@withContext false
+            val canOpen = executor.run { !store.readPendingRecoveryFlag() && opener.hasLocalData(last.id) }
+            if (!canOpen) return@withContext false
             val target = resolve(last, expectedId == null) ?: return@withContext false
             val valid = suspend { isCurrent(target, generation) }
             owner.background(app, opener, target, valid) { graph ->
@@ -56,11 +58,15 @@ internal class BackgroundVault(
 
     private suspend fun isCurrent(target: Target, generation: Long): Boolean {
         val id = target.summary.id
-        val permitted = target.session == null || executor.run { target.session.state() is AuthState.Registered }
+        val permitted = executor.run {
+            !store.readPendingRecoveryFlag() &&
+                (target.session == null || target.session.state() is AuthState.Registered)
+        }
         currentCoroutineContext().ensureActive()
         return permitted && generation == owner.generation && snapshot.lastVault == id &&
             local.isUnattached(id) == (target.session == null) && unlocked() &&
-            (target.mint == null || (confirmation.isConfirmed && gateAllowsSync()))
+            (target.session == null || !confirmation.awaitingVerification) &&
+            (target.mint == null || (!local.isOfflineCopy(id) && confirmation.isConfirmed && gateAllowsSync()))
     }
 
     @Suppress("ReturnCount")
@@ -68,13 +74,15 @@ internal class BackgroundVault(
         val key = executor.run { store.get(SecureStoreKey.MASTER_KEY) }
         try {
             if (local.isUnattached(last.id)) return Target(last)
-            if (key == null) return null
+            if (key == null || confirmation.awaitingVerification) return null
             val session = restore() ?: return null
             val verified = executor.run {
                 if (session.state() is AuthState.Registered) snapshot.accountVault(store) else null
             } ?: return null
             if (verified.id != last.id) return null
-            if (!refresh && app.openVault.value?.filler == null) return Target(verified, session)
+            if (local.isOfflineCopy(last.id) || (!refresh && app.openVault.value?.filler == null)) {
+                return Target(verified, session)
+            }
             return accountTarget(verified, session, key)
         } finally {
             key?.fill(0)
@@ -90,7 +98,7 @@ internal class BackgroundVault(
         return if (confirmed) Target(summary, session, if (permission.allowsSync) app.fillerMint() else null) else null
     }
 
-    private fun gateAllowsSync(): Boolean = when (app.authStartup.phase.value) {
+    private fun gateAllowsSync(): Boolean = !confirmation.requiresLiveCheck && when (app.authStartup.phase.value) {
         AuthPhase.Starting -> true
         is AuthPhase.Ready -> app.authStartup.unlock.value?.gate?.allowsSync == true
         is AuthPhase.Unavailable -> false

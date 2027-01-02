@@ -19,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -53,11 +54,66 @@ class DeviceLinkingStoreTest {
             return next.getOrThrow()
         }
 
+        var finalize: suspend (String) -> Unit = { error("unexpected finalizeRecovery") }
+
+        override suspend fun finalizeRecovery(sessionId: String) = finalize(sessionId)
+
         override fun cancel() {
             cancels += 1
         }
 
         override fun isPending(): Boolean = true
+    }
+
+    @Test
+    fun revokedScanEndsTheSessionBeforePolling() = runTest {
+        val revoked = ApiException.DeviceRevoked("phone")
+        val link = ScriptedDeviceLink(scanAnswer = { throw LinkingException.Api(revoked) })
+        var observed: Throwable? = null
+        val store = makeStore(link, RecordingSecureStore(), newConfirmation(), this, reconcileFailure = {
+            observed = it
+            true
+        })
+        store.submit("payload")
+        assertEquals(revoked, observed)
+        assertFalse(store.isLinked.value)
+    }
+
+    @Test
+    fun revokedVerifierReachesTheSessionBeforeLinkingCanContinue() = runTest {
+        val revoked = ApiException.DeviceRevoked("phone")
+        val link = ScriptedDeviceLink(polls = listOf(Result.failure(LinkingException.Api(revoked))))
+        var observed: Throwable? = null
+        val store = makeStore(link, RecordingSecureStore(), newConfirmation(), this, reconcileFailure = {
+            observed = it
+            true
+        })
+        store.submit("payload")
+        store.pollTick()
+        assertEquals(revoked, observed)
+        assertFalse(store.isLinked.value)
+    }
+
+    @Test
+    fun stopCannotAbandonAnAcceptedRecoveryWhileCancellationIsInFlight() = runTest {
+        val link = ScriptedDeviceLink(polls = listOf(Result.success(LinkingPoll.RecoveryReady("s", emptyList()))))
+        val started = CompletableDeferred<String>()
+        val finish = CompletableDeferred<Unit>()
+        val keys = RecordingSecureStore()
+        link.finalize = {
+            started.complete(it)
+            finish.await()
+            keys.set(SecureStoreKey.MASTER_KEY, ByteArray(32) { 7 })
+        }
+        val store = makeStore(link, keys, newConfirmation(), this)
+        store.submit("payload")
+        assertEquals("s", started.await())
+        store.stop()
+        assertEquals(0, link.cancels)
+        assertFalse(store.isLinked.value)
+        finish.complete(Unit)
+        store.phase.first { it == LinkPhase.LINKED }
+        assertTrue(store.isLinked.value)
     }
 
     @Test
@@ -347,6 +403,8 @@ class DeviceLinkingStoreTest {
 
                 override suspend fun pollOnce(): LinkingPoll = LinkingPoll.AwaitingApproval
 
+                override suspend fun finalizeRecovery(sessionId: String): Nothing = error("unexpected finalize")
+
                 override fun cancel() {
                     cancelGate.complete(Unit)
                 }
@@ -434,6 +492,8 @@ class DeviceLinkingStoreTest {
 
                 override suspend fun pollOnce(): LinkingPoll = LinkingPoll.AwaitingApproval
 
+                override suspend fun finalizeRecovery(sessionId: String): Nothing = error("unexpected finalize")
+
                 override fun cancel() {
                     if (scanFinished) {
                         cancelAfterScan.complete(Unit)
@@ -463,10 +523,12 @@ class DeviceLinkingStoreTest {
         confirmation: AccountKeyConfirmationStore,
         scope: kotlinx.coroutines.test.TestScope,
         capture: FakeQrScanner = FakeQrScanner(),
+        reconcileFailure: suspend (Throwable) -> Boolean = { false },
         waitForAnswerTimeout: suspend () -> Unit = { awaitCancellation() }
     ): DeviceLinkingStore = DeviceLinkingStore(
         link = link,
         capture = capture,
+        reconcileFailure = reconcileFailure,
         secureStore = secureStore,
         keyConfirmation = confirmation,
         executor = executor,

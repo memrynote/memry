@@ -4,6 +4,7 @@ import com.memrynote.app.core.DevicePrefs
 
 interface KeyConfirmationStorage {
     var isConfirmed: Boolean
+    var requiresLiveCheck: Boolean
     var confirmedVerifier: String?
     var confirmedAccountEmail: String?
 }
@@ -13,6 +14,12 @@ class DevicePrefsKeyConfirmationStorage(private val prefs: DevicePrefs) : KeyCon
         get() = prefs.get(DevicePrefs.Keys.encryptionKeyConfirmed) == true
         set(value) {
             prefs.set(DevicePrefs.Keys.encryptionKeyConfirmed, if (value) true else null)
+        }
+
+    override var requiresLiveCheck: Boolean
+        get() = prefs.get(DevicePrefs.Keys.encryptionKeyRequiresLiveCheck) == true
+        set(value) {
+            prefs.set(DevicePrefs.Keys.encryptionKeyRequiresLiveCheck, if (value) true else null)
         }
 
     override var confirmedVerifier: String?
@@ -52,21 +59,43 @@ class AccountKeyConfirmationStore(
     val isConfirmed: Boolean
         get() = storage.isConfirmed
 
+    var requiresLiveCheck: Boolean by storage::requiresLiveCheck
+
     val confirmedVerifier: String?
         get() = storage.confirmedVerifier
 
     val confirmedAccountEmail: String?
         get() = storage.confirmedAccountEmail
 
-    @Suppress("TooGenericExceptionCaught")
+    val awaitingVerification: Boolean
+        get() =
+            if (isConfirmed) {
+                confirmedAccountEmail.isNullOrBlank() || confirmedVerifier.isNullOrBlank()
+            } else {
+                requiresLiveCheck
+            }
+
+    fun requireVerification() {
+        requiresLiveCheck = true
+        storage.isConfirmed = false
+    }
+
+    fun verificationFallback(masterKey: ByteArray, accountEmail: String?): EncryptionGateState = when {
+        awaitingVerification -> EncryptionGateState.VerificationRequired
+        !isConfirmed -> EncryptionGateState.NotRequired
+        accountEmail.isNullOrBlank() -> EncryptionGateState.VerificationRequired
+        isConfirmed(masterKey, accountEmail) -> EncryptionGateState.OfflineConfirmed
+        else -> EncryptionGateState.NotRequired
+    }
+
     fun isConfirmed(masterKey: ByteArray, accountEmail: String? = null): Boolean {
         val storedEmail = confirmedAccountEmail
-        val emailMatches =
-            accountEmail == null || storedEmail == null || accountEmail.equals(storedEmail, ignoreCase = true)
         val storedVerifier = confirmedVerifier
         return isConfirmed &&
-            emailMatches &&
-            (storedVerifier == null || verifierMatches(masterKey, storedVerifier))
+            !storedEmail.isNullOrBlank() &&
+            !storedVerifier.isNullOrBlank() &&
+            (accountEmail == null || accountEmail.equals(storedEmail, ignoreCase = true)) &&
+            verifierMatches(masterKey, storedVerifier)
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -84,13 +113,21 @@ class AccountKeyConfirmationStore(
         // Write verifier and email before the boolean flag so an observer reading
         // `isConfirmed == true` sees the matching confirmation metadata.
         storage.confirmedVerifier = keyVerifier
-        if (accountEmail != null) {
-            storage.confirmedAccountEmail = accountEmail
-        }
+        storage.confirmedAccountEmail = accountEmail
         storage.isConfirmed = true
+        requiresLiveCheck = false
+    }
+
+    fun clearForRegistration() {
+        clear(awaitingVerification)
     }
 
     fun clear() {
+        clear(false)
+    }
+
+    private fun clear(keepVerification: Boolean) {
+        requiresLiveCheck = keepVerification
         storage.isConfirmed = false
         storage.confirmedVerifier = null
         storage.confirmedAccountEmail = null

@@ -42,21 +42,12 @@ struct AccountKeyMaterial: Sendable, Equatable {
     /// over the base64 strings, and decoding here would throw away the only
     /// thing the constant-time comparison is defined over.
     let keyVerifier: String
+    var pendingResetId: String?
 }
 
-/// Where ``AccountKeyMaterial`` comes from.
-///
-/// **Nothing in this build implements this.** The two routes that answer it are
-/// chapter 02 §2.7's, and neither band B1 nor `AuthSession` exports them — the
-/// generated Swift has no `recovery-info` and no `key-verifier` call, and
-/// `contracts/core-api.md` puts the account tier in band B3 (`Client`/`Vault`),
-/// which does not exist yet. The shell must not fetch them itself: that is the
-/// protocol, with an access token, a 401 and a refresh behind it, and all of
-/// that lives in the core. So this stays a one-method dependency, the screen is
-/// complete behind it, and the task that supplies one is the band B3 export
-/// T155's vault work depends on. Reported to the orchestrator as a gap.
 protocol AccountKeyMaterialSource: Sendable {
     func accountKeyMaterial() async throws -> AccountKeyMaterial
+    func recoverPendingReset(masterKey: Data, requestId: String) async throws
 }
 
 @MainActor
@@ -71,6 +62,7 @@ final class RecoveryPhraseViewModel {
     /// user's cursor is how a paste that was fine comes back looking broken.
     var phrase = ""
 
+    var onRecoveryFailure: (() -> Void)?
     private(set) var isWorking = false
     /// Set only after the master key is in the secure store.
     private(set) var isUnlocked = false
@@ -159,6 +151,7 @@ final class RecoveryPhraseViewModel {
             Log.auth.notice("vault unlocked by recovery phrase")
         } catch {
             record(error)
+            onRecoveryFailure?()
         }
     }
 
@@ -168,7 +161,6 @@ final class RecoveryPhraseViewModel {
         return try await executor.run { try derive(canonical, salt) }
     }
 
-    /// The gate. Throws before it writes, or writes exactly one entry.
     private func store(_ masterKey: Data, matching material: AccountKeyMaterial) async throws {
         let local = try await executor.run { try accountKeyVerifier(masterKey: masterKey) }
         let server = material.keyVerifier
@@ -179,14 +171,13 @@ final class RecoveryPhraseViewModel {
             // Nothing has been written, so there is nothing to undo.
             throw RecoveryError.VerifierMismatch
         }
-        // Chapter 01 §1.6: the **master key** is what a client stores, one per
-        // account, and the vault key is never persisted. Deriving the vault key
-        // and binding the local vault key verifier is T155's, at the vault it
-        // is opening — there is no vault id here to bind one to.
-        //
-        // Not on the executor: a `SecItemAdd` is not a core call, and
-        // `CoreExecutor` is the path into the core and nothing else.
-        try secureStore.set(key: .masterKey, value: masterKey)
+        let current = material.pendingResetId == nil ? try await source.accountKeyMaterial() : material
+        guard current.keyVerifier == material.keyVerifier else { throw RecoveryError.VerifierMismatch }
+        if let id = current.pendingResetId {
+            try await source.recoverPendingReset(masterKey: masterKey, requestId: id)
+        } else {
+            try secureStore.set(key: .masterKey, value: masterKey)
+        }
         keyConfirmation.markConfirmed(keyVerifier: material.keyVerifier)
     }
 

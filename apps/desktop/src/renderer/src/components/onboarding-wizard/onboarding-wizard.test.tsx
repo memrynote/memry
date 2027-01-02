@@ -47,12 +47,15 @@ vi.mock('@/components/traffic-lights', () => ({
 const authState = vi.hoisted(() => ({
   status: 'unauthenticated',
   wizardStep: 'idle',
+  wizardLinkingSessionId: 'approved',
+  wizardVaults: [{ vaultUuid: 'home' }],
   email: '',
   encryptionState: 'not-required' as 'not-required' | 'setup-needed' | 'unlock-needed' | 'ready',
   billingPlan: null as string | null
 }))
 
 const authActions = vi.hoisted(() => ({
+  setWizardError: vi.fn(),
   dismissEncryptionPrompt: vi.fn(),
   markEncryptionReady: vi.fn(),
   markEncryptionUnlockNeeded: vi.fn(),
@@ -274,6 +277,32 @@ describe('first-run wizard', () => {
     expect(commands.vaultDownloadRemote).toHaveBeenCalledWith('cloud-a', '/mnt/work/notes')
     expect(await screen.findByRole('alert')).toHaveTextContent(diagnostic)
   })
+
+  it.each(['linking-pending', 'linking-vault-picker'])(
+    'keeps the first-run account step open during %s finalization, but allows Back after failure',
+    async (step) => {
+      authState.wizardStep = step
+      const native = Promise.withResolvers<never>()
+      linking.completeLinkingQr = vi.fn().mockResolvedValue({ success: true })
+      linking.finalizeLinkingQr = vi.fn().mockReturnValue(native.promise)
+      linking.pickVaultFolder = vi.fn().mockResolvedValue({ path: '/chosen' })
+      linking.finalizeVaultChoice = vi.fn().mockReturnValue(native.promise)
+      render(<FirstRunGate />)
+      await press(/welcome\.signIn/)
+      if (step === 'linking-vault-picker') {
+        await press(/vaultPickerChooseFolder/)
+        await press(/vaultPickerConfirm/)
+      }
+      expect(await screen.findByText('setup.linking.finishing')).toBeVisible()
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(screen.getByText('setup.linking.finishing')).toBeVisible()
+      expect(screen.queryByRole('button', { name: /keys\.back/ })).not.toBeInTheDocument()
+
+      await act(async () => native.reject(new Error('Link failed')))
+      await press(/keys\.back/)
+      expect(screen.getByRole('button', { name: /welcome\.signIn/ })).toBeVisible()
+    }
+  )
 
   it('lists the account vaults once a QR link finalizes, after an empty first read', async () => {
     authState.status = 'authenticated'

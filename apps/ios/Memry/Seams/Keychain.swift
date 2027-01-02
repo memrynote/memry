@@ -31,16 +31,24 @@ import Security
 /// typed error carries an `OSStatus` number and nothing else; rendering it for
 /// a human is `ErrorMapping.swift`'s job and only its job (Constitution II).
 final class Keychain: SecureStore {
-    /// data-model §B. One service for all five entries, shared with desktop so
+    /// data-model §B. One service for all entries, shared with desktop so
     /// a future tool reads a phone and a Mac with the same vocabulary.
     static let service = "com.memry.sync"
 
-    /// The five, for ``clear()``. Adding a sixth variant to `SecureStoreKey`
+    var hasPendingRecovery: Bool {
+        do { return try get(key: .pendingRecovery) != nil }
+        catch {
+            Log.secureStore.error("could not rule out a pending recovery", .code(ErrorMapping.userFacing(error).code))
+            return true
+        }
+    }
+
+    /// Entries for ``clear()``. Adding a variant to `SecureStoreKey`
     /// breaks ``account(for:)`` at compile time, which is the point of the enum;
     /// remembering to extend this list is the part the compiler cannot do, so
-    /// `clearRemovesEveryEntry` writes all five and reads all five back.
+    /// `clearRemovesEveryEntry` writes and reads every entry.
     static let allEntries: [SecureStoreKey] = [
-        .masterKey, .deviceSigningKey, .accessToken, .refreshToken, .setupToken
+        .masterKey, .deviceSigningKey, .accessToken, .refreshToken, .setupToken, .pendingRecovery
     ]
 
     private let items: any KeychainItemStore
@@ -178,6 +186,7 @@ final class Keychain: SecureStore {
         case .accessToken: return "access-token"
         case .refreshToken: return "refresh-token"
         case .setupToken: return "setup-token"
+        case .pendingRecovery: return "pending-recovery"
         }
     }
 

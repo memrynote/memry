@@ -368,6 +368,44 @@ async fn a_known_device_signs_back_in_without_the_phrase_and_records_its_server_
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn retrying_an_unacknowledged_new_vault_reuses_its_slot() {
+    let f = fixture(Keychain::holding_keys(Some(MASTER)));
+    f.answer_recovery_info(MASTER);
+    f.answer_registration("server-device-1");
+    f.verify(known()).await.unwrap();
+    let target = f._dir.path().join("Private");
+    for status in [502, 200, 200] {
+        f.script
+            .answer(200, json!({"state": "none", "newVaultOnly": true}));
+        if status == 502 {
+            for _ in 0..=memry_core::protocol::http::DEFAULT_MAX_RETRIES {
+                f.script.answer(502, json!({}));
+            }
+        } else {
+            f.script.answer(200, json!({"vaultUuid": "new"}));
+        }
+        let reserved = f.service.reserve_new_vault(&target).await;
+        if status == 502 {
+            assert!(reserved.is_err());
+        } else {
+            assert_eq!(reserved.unwrap().as_deref(), Some("new"));
+            f.service.finish_vault_creation(&target);
+        }
+    }
+    let ids: Vec<_> = f
+        .script
+        .requests()
+        .into_iter()
+        .filter(|(_, path, _)| path == "/auth/reset/new-vault")
+        .map(|(_, _, body)| body["creationId"].as_str().unwrap().to_owned())
+        .collect();
+    let (next, retries) = ids.split_last().unwrap();
+    assert!(retries.len() >= 2);
+    assert!(retries.iter().all(|id| id == &retries[0]));
+    assert_ne!(next, &retries[0]);
+}
+
 /// A device registration ends what an integrity sign-out marked: the device has an account again.
 #[tokio::test]
 async fn a_registration_clears_the_integrity_sign_out_mark() {
@@ -567,8 +605,10 @@ async fn a_verifier_cache_the_config_refuses_keeps_the_master_key() {
     let f = fixture(Keychain::default());
     f.verify(json!({ "needsSetup": false })).await.unwrap();
     let (phrase, material) = account_phrase();
-    f.script.answer(200, material);
+    f.script.answer(200, material.clone());
+    f.script.answer(200, material.clone());
     f.answer_registration("server-device-1");
+    f.script.answer(200, material);
     std::fs::write(f._dir.path().join("memry-config.json"), "[]").unwrap();
 
     let device = f.service.link_via_recovery(phrase).await.unwrap();
@@ -770,6 +810,7 @@ async fn a_setup_another_device_finished_first_links_with_the_accounts_phrase() 
 
     let (phrase, material) = account_phrase();
     f.script.answer(200, material.clone());
+    f.script.answer(200, material.clone());
     let device = f.service.link_via_recovery(phrase).await.unwrap();
 
     assert_eq!(device, "server-device-1");
@@ -815,8 +856,10 @@ async fn a_setup_token_that_aged_out_is_renewed_before_the_phrase_is_checked() {
     let (phrase, material) = account_phrase();
     f.script
         .answer(200, json!({ "success": true, "setupToken": setup_token() }));
-    f.script.answer(200, material);
+    f.script.answer(200, material.clone());
+    f.script.answer(200, material.clone());
     f.answer_registration("server-device-1");
+    f.script.answer(200, material);
 
     let device = f.service.link_via_recovery(phrase).await.unwrap();
 
@@ -827,7 +870,9 @@ async fn a_setup_token_that_aged_out_is_renewed_before_the_phrase_is_checked() {
         [
             "/auth/setup-token/renew",
             "/auth/recovery-info",
-            "/auth/devices"
+            "/auth/recovery-info",
+            "/auth/devices",
+            "/auth/key-verifier"
         ]
     );
 }
@@ -896,8 +941,10 @@ async fn linking_with_the_accounts_phrase_clears_a_stale_unconfirmed_flag() {
         .unwrap();
     f.verify(json!({ "needsSetup": false })).await.unwrap();
     let (phrase, material) = account_phrase();
-    f.script.answer(200, material);
+    f.script.answer(200, material.clone());
+    f.script.answer(200, material.clone());
     f.answer_registration("server-device-1");
+    f.script.answer(200, material);
 
     f.service.link_via_recovery(phrase).await.unwrap();
 
@@ -905,6 +952,126 @@ async fn linking_with_the_accounts_phrase_clears_a_stale_unconfirmed_flag() {
     assert!(f.service.info().signed_in);
     assert!(!f.service.info().needs_recovery_confirmation);
     assert_eq!(f.service.sync_facts(), (true, true));
+}
+
+#[tokio::test]
+async fn failed_phrase_registration_or_key_storage_leaves_the_reset_scheduled() {
+    let (phrase, mut material) = account_phrase();
+    material["pendingResetId"] = json!("pending");
+    for device_limit in [true, false] {
+        let f = fixture(Keychain::default());
+        f.verify(json!({ "needsSetup": false })).await.unwrap();
+        f.script.answer(200, material.clone());
+        if device_limit {
+            f.script
+                .answer(403, json!({ "error": "DEVICE_LIMIT_REACHED" }));
+        } else {
+            f.answer_registration("new-device");
+            f.keychain.refuse_set(&[SecureStoreKey::MasterKey]);
+        }
+        assert!(f.service.link_via_recovery(phrase.clone()).await.is_err());
+        assert!(!f.script.called("/auth/reset/cancel"));
+        assert!(f.script.called("/auth/devices"));
+        assert!(!f.keychain.has(SecureStoreKey::MasterKey));
+    }
+}
+
+#[tokio::test]
+async fn unconfirmed_phrase_reset_cancellation_preserves_the_key_and_allows_retry() {
+    let f = fixture(Keychain::default());
+    f.config
+        .update(|c| {
+            c.insert("sync".into(), json!({ "recoveryPhraseConfirmed": false }));
+            Ok::<_, ConfigError>(())
+        })
+        .unwrap();
+    f.verify(json!({ "needsSetup": false })).await.unwrap();
+    let (phrase, mut material) = account_phrase();
+    material["pendingResetId"] = json!("pending");
+    f.script.answer(200, material.clone());
+    f.answer_registration("new-device");
+    f.script.answer(409, json!({ "error": "RESET_CONFLICT" }));
+    assert!(matches!(
+        f.service.link_via_recovery(phrase).await,
+        Err(AccountError::ResetCancellationUnconfirmed)
+    ));
+    assert!(f.keychain.has(SecureStoreKey::MasterKey));
+    assert!(f.script.called("/auth/reset/cancel"));
+    f.script.answer(200, json!({ "state": "none" }));
+    material["pendingResetId"] = Value::Null;
+    f.script.answer(200, material);
+    let (_, recovered) = f
+        .service
+        .resolve_cloud_reset(Some("pending".into()))
+        .await
+        .unwrap();
+    assert_eq!(recovered.as_deref(), Some("new-device"));
+    assert!(!f.service.info().needs_recovery_confirmation);
+    assert_eq!(f.sync("recoveryPhraseConfirmed"), Value::Null);
+}
+
+#[tokio::test]
+async fn a_reset_scheduled_during_phrase_derivation_is_canceled_after_registration() {
+    let f = fixture(Keychain::default());
+    f.verify(json!({ "needsSetup": false })).await.unwrap();
+    let (phrase, mut material) = account_phrase();
+    f.script.answer(200, material.clone());
+    material["pendingResetId"] = json!("scheduled-during-recovery");
+    f.script.answer(200, material);
+    f.answer_registration("new-device");
+    f.script.answer(200, json!({ "state": "none" }));
+    f.service.link_via_recovery(phrase).await.unwrap();
+    let requests = f.script.requests();
+    let (_, path, body) = &requests[requests.len() - 1];
+    assert_eq!(path, "/auth/reset/cancel");
+    assert_eq!(body["requestId"], "scheduled-during-recovery");
+}
+
+#[tokio::test]
+async fn recovery_cancels_a_reset_scheduled_while_device_registration_was_in_flight() {
+    let f = fixture(Keychain::default());
+    f.verify(json!({ "needsSetup": false })).await.unwrap();
+    let (phrase, mut material) = account_phrase();
+    f.script.answer(200, material.clone());
+    f.script.answer(200, material.clone());
+    f.answer_registration("new-device");
+    material["pendingResetId"] = json!("during-registration");
+    f.script.answer(200, material);
+    f.script.answer(200, json!({ "state": "none" }));
+
+    f.service.link_via_recovery(phrase).await.unwrap();
+
+    let requests = f.script.requests();
+    let (_, path, body) = requests.last().unwrap();
+    assert_eq!(path, "/auth/reset/cancel");
+    assert_eq!(body["requestId"], "during-registration");
+}
+
+#[tokio::test]
+async fn only_the_matching_phrase_cancels_the_observed_reset_after_registration() {
+    let f = fixture(Keychain::default());
+    f.verify(json!({ "needsSetup": false })).await.unwrap();
+    let (phrase, mut material) = account_phrase();
+    material["pendingResetId"] = json!("observed");
+    f.script.answer(200, material.clone());
+    let wrong = memry_core::crypto::recovery::generate_phrase().to_string();
+    assert!(matches!(
+        f.service.link_via_recovery(wrong).await,
+        Err(AccountError::PhraseMismatch)
+    ));
+    assert!(!f.script.called("/auth/reset/cancel"));
+
+    f.script.answer(200, material);
+    f.answer_registration("new-device");
+    f.script.answer(200, json!({ "state": "none" }));
+    assert_eq!(
+        f.service.link_via_recovery(phrase).await.unwrap(),
+        "new-device"
+    );
+    let requests = f.script.requests();
+    let (_, path, body) = &requests[requests.len() - 1];
+    assert_eq!(path, "/auth/reset/cancel");
+    assert_eq!(body, &json!({ "requestId": "observed" }));
 }
 
 #[tokio::test]
@@ -1079,6 +1246,34 @@ async fn signed_in(entitlement: Option<bool>) -> Fixture {
             .unwrap();
     }
     f
+}
+
+#[tokio::test]
+async fn reset_status_allows_sign_in_only_after_a_permanent_refresh_refusal() {
+    for (code, permanent) in [("AUTH_INVALID_TOKEN", true), ("UNAUTHORIZED", false)] {
+        let f = signed_in(Some(true)).await;
+        f.script.answer(
+            401,
+            json!({ "error": { "code": "AUTH_TOKEN_EXPIRED", "message": "expired" } }),
+        );
+        f.script.answer(
+            401,
+            json!({ "error": { "code": code, "message": "refresh refused" } }),
+        );
+        assert!(f.service.session().cloud_reset_status().await.is_err());
+        assert_eq!(f.script.count("/auth/refresh"), 1);
+        assert_eq!(f.service.info().signed_in, !permanent);
+        assert!(f.keychain.has(SecureStoreKey::MasterKey));
+
+        f.script
+            .answer(200, json!({ "success": true, "expiresIn": 600 }));
+        let retry = f.service.request_otp("kaan@example.com".into()).await;
+        assert_eq!(retry.is_ok(), permanent);
+        assert_eq!(
+            f.script.count("/auth/otp/request"),
+            if permanent { 2 } else { 1 }
+        );
+    }
 }
 
 fn storage_answer() -> Value {

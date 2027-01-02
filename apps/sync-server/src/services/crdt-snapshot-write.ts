@@ -1,5 +1,6 @@
 import { CRDT_SNAPSHOT_NOT_COVERED } from '@memry/contracts/sync-api'
 import { deleteBlobs, generateCrdtSnapshotKey, putBlob } from './blob'
+import { isRetiredVault } from './retired-vault'
 import { reserveCursors, type CursorReservation } from './cursor'
 import { markPackKindDirty } from './pack-dirty'
 import { adjustStorageUsed, reserveStorage } from './quota'
@@ -389,7 +390,7 @@ const writeSnapshots = async (
   // Stage 2: one reservation for the summed growth; quota is a property of
   // the call and throws the typed 413 a single push gives.
   const totalReserved = planned.reduce((sum, entry) => sum + entry.reservedBytes, 0)
-  if (totalReserved > 0) await reserveStorage(db, userId, totalReserved)
+  if (totalReserved > 0) await reserveStorage(db, userId, vaultId, totalReserved)
 
   let refundBytes = 0
   const orphanKeys: string[] = []
@@ -407,6 +408,14 @@ const writeSnapshots = async (
       })
     )
   }
+  if (planned.length > 0 && (await isRetiredVault(db, userId, vaultId))) {
+    await deleteBlobs(
+      storage,
+      planned.map((entry) => entry.blobKey),
+      userId
+    )
+    throw new AppError(ErrorCodes.SYNC_VAULT_NOT_FOUND, 'Vault no longer exists', 403)
+  }
   const stored = planned.filter((entry) => results[entry.index] === undefined)
 
   // Stage 4: one transactional batch. Per note: previous key, upsert, and for a
@@ -415,7 +424,7 @@ const writeSnapshots = async (
   const refused: PlannedWrite[] = []
   if (stored.length > 0) {
     const now = Math.floor(Date.now() / 1000)
-    const cursors = reserveCursors(db, userId, stored.length)
+    const cursors = reserveCursors(db, userId, vaultId, stored.length)
     const statements: D1PreparedStatement[] = []
     const layout: Array<{ previous: number; upsert: number; sum?: number; prune?: number }> = []
     for (const [position, entry] of stored.entries()) {
@@ -566,7 +575,7 @@ const writeSnapshots = async (
   }
 
   if (storageDelta !== 0) {
-    await adjustStorageUsed(db, userId, storageDelta).catch((error: unknown) =>
+    await adjustStorageUsed(db, userId, vaultId, storageDelta).catch((error: unknown) =>
       logger.error('snapshot storage adjustment failed', {
         vaultId,
         storageDelta,

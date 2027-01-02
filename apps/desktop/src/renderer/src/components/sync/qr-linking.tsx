@@ -137,7 +137,7 @@ export function QrLinking({ onCancel }: QrLinkingProps): React.JSX.Element {
             onApprove={(sessionId) => {
               if (activeSession.current !== sessionId) return
               onCancel()
-              toast.success(t('account.toasts.deviceLinked'))
+              toast.success(t('account.toasts.linkApproved'))
             }}
             onReject={() => {
               if (activeSession.current === scan.sessionId) onCancel()

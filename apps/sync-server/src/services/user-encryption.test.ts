@@ -1,10 +1,11 @@
 import { Hono } from 'hono'
 import { exportPKCS8, exportSPKI, generateKeyPair } from 'jose'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { RecoveryDataResponseSchema, VerifyOtpResponseSchema } from '@memry/contracts/auth-api'
 
-import { createSqliteD1, type SqliteD1 } from '../__tests__/d1-sqlite'
+import { finishReset } from '../__tests__/finish-reset'
+import { createMemoryR2, createSqliteD1, type SqliteD1 } from '../__tests__/d1-sqlite'
 import { errorHandler } from '../lib/errors'
 import { auth } from '../routes/auth'
 import { issueTokens, signSetupToken } from './auth'
@@ -276,6 +277,37 @@ describe('hasAnySyncedCloudData & resolveEncryptionKeyState', () => {
 })
 
 describe('deferred recovery key setup over real SQLite & auth routes', () => {
+  it.each([true, false])(
+    'rejects setup admitted before reset (confirmed=%s) (#8722)',
+    async (confirmed) => {
+      const { accessToken } = await issueTokens(harness.db, USER_ID, DEVICE_ID, privatePem)
+      const request = new Request('https://local/auth/setup', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kdfSalt: 'old', keyVerifier: 'old', confirmed })
+      })
+      // The route reads the body after the device passed authentication.
+      const read = request.text.bind(request)
+      vi.spyOn(request, 'text').mockImplementationOnce(async () => {
+        await finishReset(harness.db, createMemoryR2(), USER_ID)
+        return read()
+      })
+      const stale = await app.request(request, undefined, makeEnv())
+      expect(stale.status).toBe(409)
+      expect((await getUserById(harness.db, USER_ID))?.kdf_salt).toBeNull()
+
+      insertDevice('fresh', USER_ID)
+      const fresh = await issueTokens(harness.db, USER_ID, 'fresh', privatePem)
+      const setup = await sendAuthed('/auth/setup', fresh.accessToken, {
+        kdfSalt: 'new',
+        keyVerifier: 'new',
+        confirmed: true
+      })
+      expect(setup.status).toBe(200)
+      expect((await getUserById(harness.db, USER_ID))?.kdf_salt).toBe('new')
+    }
+  )
+
   it('legacy POST /auth/setup leaves key_confirmed_at NULL and billing reports unconfigured while cloud is empty', async () => {
     const { accessToken } = await issueTokens(harness.db, USER_ID, DEVICE_ID, privatePem)
 
@@ -394,6 +426,7 @@ describe('deferred recovery key setup over real SQLite & auth routes', () => {
       const { accessToken } = await issueTokens(harness.db, USER_ID, DEVICE_ID, privatePem)
       expect(
         await setupUserEncryptionKey(harness.db, {
+          deviceId: DEVICE_ID,
           userId: USER_ID,
           kdfSalt: 'original-salt',
           keyVerifier: 'original-verifier'
@@ -459,6 +492,7 @@ describe('deferred recovery key setup over real SQLite & auth routes', () => {
 
     // 2. Legacy free key (unconfirmed, 0 cloud rows): needsSetup=false (compat!), encryptionKeyState='unconfigured'
     await setupUserEncryptionKey(harness.db, {
+      deviceId: DEVICE_ID,
       userId: USER_ID,
       kdfSalt: 'legacy-salt',
       keyVerifier: 'legacy-verifier'
@@ -478,6 +512,7 @@ describe('deferred recovery key setup over real SQLite & auth routes', () => {
       source: 'paddle'
     })
     await setupUserEncryptionKey(harness.db, {
+      deviceId: DEVICE_ID,
       userId: USER_ID,
       kdfSalt: 'confirmed-salt',
       keyVerifier: 'confirmed-verifier',
@@ -495,6 +530,7 @@ describe('deferred recovery key setup over real SQLite & auth routes', () => {
 
     // Legacy free key (key_confirmed_at = NULL, zero synced cloud rows) -> unconfigured
     await setupUserEncryptionKey(harness.db, {
+      deviceId: DEVICE_ID,
       userId: USER_ID,
       kdfSalt: 'legacy-salt',
       keyVerifier: 'legacy-verifier'
@@ -519,6 +555,7 @@ describe('deferred recovery key setup over real SQLite & auth routes', () => {
 
     // Confirmed key on a separate account with zero cloud rows -> configured
     await setupUserEncryptionKey(harness.db, {
+      deviceId: 'device-other',
       userId: OTHER_USER_ID,
       kdfSalt: 'confirmed-salt',
       keyVerifier: 'confirmed-verifier',

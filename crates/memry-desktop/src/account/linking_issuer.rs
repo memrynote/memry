@@ -9,6 +9,7 @@ use tokio::task::AbortHandle;
 use tokio::time::{Instant, sleep, sleep_until, timeout_at};
 use zeroize::Zeroizing;
 
+use super::binding::bound_server_vault;
 use super::linking::{LinkingQr, now_s};
 use super::session_events::AccountEvent;
 use super::{AccountError, AccountService};
@@ -185,6 +186,7 @@ impl AccountService {
     }
 
     pub async fn cancel_linking_qr(&self, session_id: &str) {
+        self.linking.abandon(session_id).await;
         let issuer = &self.linking.issuer;
         let _operation = issuer.operation.lock().await;
         issuer.retire(session_id);
@@ -222,16 +224,22 @@ impl AccountService {
         // Consume the local invitation before awaiting approval. Core drops the ephemeral key
         // when the approval returns, including a refusal.
         lock(&issuer.invite).take();
-        let fallback = match open.map(|open| open.vault.clone()) {
-            Some(vault) => {
-                tokio::task::spawn_blocking(move || super::binding::local_vault_uuid(&vault))
-                    .await
-                    .ok()
-                    .and_then(Result::ok)
-                    .into_iter()
-                    .collect()
+        let fallback = match (open, self.session.account_user_id()) {
+            (Some(open), Some(owner)) => {
+                let vault = open.vault.clone();
+                match tokio::task::spawn_blocking(move || bound_server_vault(&vault, &owner)).await
+                {
+                    Ok(Ok(id)) => id.into_iter().collect(),
+                    _ => {
+                        tracing::warn!(
+                            scope = "DeviceLinking",
+                            "could not read the open vault binding"
+                        );
+                        Vec::new()
+                    }
+                }
             }
-            None => Vec::new(),
+            _ => Vec::new(),
         };
         issuer
             .approver

@@ -1,0 +1,37 @@
+<resources>
+    <string name="cloud_reset_forgot">Elfelejtetted a helyreállító kifejezést?</string>
+    <string name="cloud_reset_back">Vissza a helyreállításhoz</string>
+    <string name="cloud_reset_options_title">Meg tudod nyitni a jegyzeteidet egy másik eszközön?</string>
+    <string name="cloud_reset_options_detail">Egy összekapcsolt eszközzel a helyreállító kifejezés nélkül is visszaszerezheted a hozzáférést. Először ezt próbáld meg.</string>
+    <string name="cloud_reset_link">Összekapcsolás másik eszközről</string>
+    <string name="cloud_reset_review">Alaphelyzetbe állítási lehetőségek áttekintése</string>
+    <string name="cloud_reset_review_title">Alaphelyzetbe állítod a titkosított adatokat?</string>
+    <string name="cloud_reset_review_detail">24 óra múlva az összes szinkronizált jegyzet, feladat és melléklet végleg törlődik a felhőből. Az összekapcsolt eszközök kapcsolata megszakad.</string>
+    <string name="cloud_reset_keep">A fiókod, az előfizetésed és a helyi fájljaid megmaradnak. A 24 órás várakozási idő alatt visszavonhatod az alaphelyzetbe állítást.</string>
+    <string name="cloud_reset_send">Ellenőrző kód küldése</string>
+    <string name="cloud_reset_code_title">Nézd meg az e-mailjeidet</string>
+    <string name="cloud_reset_code_detail">Add meg az alaphelyzetbe állításhoz kapott hatjegyű kódot. A kód 10 perc múlva lejár.</string>
+    <string name="cloud_reset_code_label">Alaphelyzetbe állítási kód</string>
+    <string name="cloud_reset_next">Folytatás</string>
+    <string name="cloud_reset_resend">Kód újraküldése</string>
+    <string name="cloud_reset_confirm_title">Ütemezed a felhőben tárolt adatok törlését?</string>
+    <string name="cloud_reset_confirm_detail">A megerősítéshez írd be a RESET szót. Ha nem vonod vissza a törlést, a felhőben tárolt adataid 24 óra múlva törlődnek.</string>
+    <string name="cloud_reset_confirm_label">A megerősítéshez írd be a RESET szót</string>
+    <string name="cloud_reset_schedule">Alaphelyzetbe állítás 24 óra múlva</string>
+    <string name="cloud_reset_scheduled">Alaphelyzetbe állítás ütemezve</string>
+    <string name="cloud_reset_deadline">Még semmi sem törlődött. A visszavonás határideje: %1$s.</string>
+    <string name="cloud_reset_cancel">Alaphelyzetbe állítás visszavonása</string>
+    <string name="cloud_reset_canceled">Alaphelyzetbe állítás visszavonva</string>
+    <string name="cloud_reset_canceled_detail">A felhőben tárolt titkosított adataid biztonságban vannak. Egyetlen eszköz kapcsolata sem szakadt meg.</string>
+    <string name="cloud_reset_complete">A felhőben tárolt adataid alaphelyzetbe álltak</string>
+    <string name="cloud_reset_complete_detail">Új helyreállító kifejezés létrehozásához jelentkezz be újra. A helyi jegyzeteid továbbra is ezen az eszközön vannak.</string>
+    <string name="cloud_reset_progress">A felhőből való törlés ellenőrzése</string>
+    <string name="cloud_reset_progress_detail">Az alaphelyzetbe állítás után jelentkezz be újra, és állítsd be a szinkronizálást egy új helyreállító kifejezéssel.</string>
+    <string name="cloud_reset_check">Állapot ellenőrzése</string>
+    <string name="cloud_reset_status_error">Nem sikerült ellenőrizni az alaphelyzetbe állítás állapotát. Csatlakozz újra az internethez, vagy jelentkezz be újra.</string>
+    <string name="cloud_reset_send_error">Nem sikerült elküldeni az ellenőrző kódot. Várj egy percet, majd próbáld újra.</string>
+    <string name="cloud_reset_confirm_error">Nem sikerült megerősíteni az alaphelyzetbe állítást. Ellenőrizd a kódot, vagy lépj vissza, és ellenőrizd az állapotot.</string>
+    <string name="cloud_reset_cancel_error">Nem sikerült visszavonni az alaphelyzetbe állítást. Ellenőrizd az állapotot, majd próbáld újra.</string>
+    <string name="cloud_reset_create_vault">Új széf létrehozása</string>
+    <string name="cloud_reset_offline">Offline</string>
+</resources>

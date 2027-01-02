@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.memrynote.app.seams.StoragePaths
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -92,11 +93,14 @@ class DevicePrefs(
         val captureCameraAsked: Preferences.Key<Boolean> = booleanPreferencesKey("capture.cameraAsked")
         val remindersNotificationsAsked: Preferences.Key<Boolean> =
             booleanPreferencesKey("reminders.notificationsAsked")
+        val encryptionKeyRequiresLiveCheck = booleanPreferencesKey("encryptionKey.requiresLiveCheck")
         val encryptionKeyConfirmed: Preferences.Key<Boolean> = booleanPreferencesKey("encryptionKey.confirmed")
         val encryptionKeyVerifier: Preferences.Key<String> = stringPreferencesKey("encryptionKey.verifier")
         val encryptionKeyAccountEmail: Preferences.Key<String> = stringPreferencesKey("encryptionKey.accountEmail")
         val onboardingWelcomeSeen: Preferences.Key<Boolean> = booleanPreferencesKey("onboarding.welcomeSeen")
         val accountEverSignedIn: Preferences.Key<Boolean> = booleanPreferencesKey("account.everSignedIn")
+        val offlineCopies = stringSetPreferencesKey("vaultOfflineCopies.v1")
+        val vaultMembership: Preferences.Key<String> = stringPreferencesKey("vaultMembership.v1")
         val localVaultId: Preferences.Key<String> = stringPreferencesKey("localVault.id")
         val localVaultName: Preferences.Key<String> = stringPreferencesKey("localVault.name")
         val localVaultAttached: Preferences.Key<Boolean> = booleanPreferencesKey("localVault.attached")

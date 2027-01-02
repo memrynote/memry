@@ -64,6 +64,24 @@ class CoreVaultRegistryTest {
 
         override suspend fun keyMaterialIfConfigured(): KeyMaterial? = null
 
+        override suspend fun createFreshVault(): Nothing = error("unexpected createFreshVault")
+
+        override suspend fun mobileVaults(history: String?): Nothing = error("unexpected mobileVaults")
+
+        override suspend fun cloudResetStatus(): Nothing = error("unexpected cloudResetStatus")
+
+        override suspend fun requestCloudResetCode(): Nothing = error("unexpected requestCloudResetCode")
+
+        override suspend fun scheduleCloudReset(challengeId: String, code: String, confirmation: String): Nothing =
+            error("unexpected scheduleCloudReset")
+
+        override suspend fun recoverPendingReset(masterKey: ByteArray, requestId: String): Nothing =
+            error("unexpected recoverPendingReset")
+
+        override suspend fun retryPendingRecovery(): Nothing = error("unexpected retryPendingRecovery")
+
+        override suspend fun cancelCloudReset(requestId: String): Nothing = error("unexpected cancelCloudReset")
+
         override suspend fun renameDevice(id: String, name: String) = Unit
 
         override suspend fun revokeDevice(id: String) = Unit
@@ -78,7 +96,7 @@ class CoreVaultRegistryTest {
 
         override suspend fun refreshBilling(): BillingStatus = error("unused")
 
-        override suspend fun registerVault(vaultId: String, name: String) = Unit
+        override suspend fun registerMobileVault(vaultId: String, name: String, history: String?) = history
 
         override suspend fun submitAppStoreTransaction(signedTransactionInfo: String): BillingStatus = error("unused")
 

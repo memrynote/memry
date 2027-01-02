@@ -149,7 +149,8 @@ class KeystoreSecureStore internal constructor(
                 SecureStoreKey.DEVICE_SIGNING_KEY,
                 SecureStoreKey.ACCESS_TOKEN,
                 SecureStoreKey.REFRESH_TOKEN,
-                SecureStoreKey.SETUP_TOKEN
+                SecureStoreKey.SETUP_TOKEN,
+                SecureStoreKey.PENDING_RECOVERY
             )
 
         fun accountFor(key: SecureStoreKey): String = when (key) {
@@ -158,6 +159,7 @@ class KeystoreSecureStore internal constructor(
             SecureStoreKey.ACCESS_TOKEN -> "access-token"
             SecureStoreKey.REFRESH_TOKEN -> "refresh-token"
             SecureStoreKey.SETUP_TOKEN -> "setup-token"
+            SecureStoreKey.PENDING_RECOVERY -> "pending-recovery"
         }
 
         internal fun aadFor(account: String): ByteArray = "$SERVICE/$account".toByteArray(Charsets.UTF_8)

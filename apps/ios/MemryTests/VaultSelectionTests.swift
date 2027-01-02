@@ -66,6 +66,58 @@ func summary(_ id: String, _ name: String?) -> VaultSummary {
 @MainActor
 @Suite("T155 vault selection")
 struct VaultSelectionTests {
+    @Test("after reset the new vault opens first and only downloaded account copies stay available offline")
+    func resetKeepsVerifiedDownloads() async throws {
+        let localDefaults = UserDefaults(suiteName: UUID().uuidString)!
+        let local = LocalVaultStore(defaults: localDefaults)
+        let copies = ResetVaultCopies(local: local) { ["old", "unverified"].contains($0) }
+        let fresh = summary("fresh", "New")
+        let session = FakeAuthSession(from: .registered, directory: MobileVaultDirectory(
+            vaults: [fresh], localOnlyIds: ["old", "missing"], history: "membership", afterReset: true
+        ))
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let snapshot = LaunchSnapshot(defaults: defaults)
+        let keys = TaskTestKeychain()
+        try keys.set(key: .masterKey, value: Data(repeating: 7, count: 32))
+        snapshot.vaultOpened(summary("old", nil))
+        let selection = VaultSelectionViewModel(
+            registry: CoreVaultRegistry(session: session, copies: copies),
+            opener: SharedVaultOpener(inner: ScriptedOpener()),
+            secureStore: keys,
+            session: session,
+            snapshot: snapshot,
+            syncable: { !local.isOfflineCopy($0) },
+            local: local
+        )
+        selection.preferredVaultID = fresh.id
+        await selection.load()
+        #expect(selection.phase == .opened(fresh))
+        let rows = try await selection.accountVaults()
+        #expect(rows.map(\.id) == ["fresh", "old"])
+        let old = try #require(rows.last)
+        await selection.open(old)
+        #expect(selection.phase == .opened(old))
+        #expect(local.isOfflineCopy(old.id))
+        #expect(!local.isOfflineCopy(fresh.id))
+
+        let restarted = LocalVaultStore(defaults: localDefaults)
+        let opener = ScriptedOpener()
+        let offline = VaultSelectionViewModel(
+            registry: ScriptedRegistry(answer: .failure(ApiError.Transport(source: .Offline))),
+            opener: SharedVaultOpener(inner: opener),
+            secureStore: keys,
+            session: session,
+            snapshot: LaunchSnapshot(defaults: defaults),
+            syncable: { !restarted.isOfflineCopy($0) },
+            local: restarted
+        )
+        await offline.load()
+        #expect(opener.openedVaultIds == [old.id])
+        #expect(restarted.isOfflineCopy(old.id))
+        try keys.set(key: .masterKey, value: Data(repeating: 8, count: 32))
+        #expect(LaunchSnapshot(defaults: defaults).accountVault(store: keys) == nil)
+    }
+
     private func model(
         _ answer: Result<[VaultSummary], any Error>,
         opener: ScriptedOpener = ScriptedOpener(),

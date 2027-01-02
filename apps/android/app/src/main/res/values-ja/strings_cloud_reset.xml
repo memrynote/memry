@@ -1,0 +1,37 @@
+<resources>
+    <string name="cloud_reset_forgot">復旧フレーズをお忘れですか？</string>
+    <string name="cloud_reset_back">復旧画面に戻る</string>
+    <string name="cloud_reset_options_title">別のデバイスでノートを開けますか？</string>
+    <string name="cloud_reset_options_detail">連携済みのデバイスがあれば、復旧フレーズなしでアクセスを復旧できます。まずはこちらをお試しください。</string>
+    <string name="cloud_reset_link">別のデバイスから連携する</string>
+    <string name="cloud_reset_review">リセット方法を確認</string>
+    <string name="cloud_reset_review_title">暗号化されたデータをリセットしますか？</string>
+    <string name="cloud_reset_review_detail">24時間後に、同期済みのノート、タスク、添付ファイルがすべてクラウドから完全に削除されます。デバイスの連携もすべて解除されます。</string>
+    <string name="cloud_reset_keep">アカウント、サブスクリプション、ローカルファイルはそのまま残ります。24時間の待機中はキャンセルできます。</string>
+    <string name="cloud_reset_send">確認コードを送信</string>
+    <string name="cloud_reset_code_title">メールをご確認ください</string>
+    <string name="cloud_reset_code_detail">6桁のリセットコードを入力してください。有効期限は10分です。</string>
+    <string name="cloud_reset_code_label">リセットコード</string>
+    <string name="cloud_reset_next">続ける</string>
+    <string name="cloud_reset_resend">コードを再送信</string>
+    <string name="cloud_reset_confirm_title">クラウドデータの削除を予約しますか？</string>
+    <string name="cloud_reset_confirm_detail">確認のため、RESET と入力してください。キャンセルしない限り、24時間後にクラウドのデータが削除されます。</string>
+    <string name="cloud_reset_confirm_label">確認のため RESET と入力</string>
+    <string name="cloud_reset_schedule">24時間後のリセットを予約</string>
+    <string name="cloud_reset_scheduled">リセットを予約しました</string>
+    <string name="cloud_reset_deadline">まだ何も削除されていません。%1$sまでキャンセルできます。</string>
+    <string name="cloud_reset_cancel">リセットをキャンセル</string>
+    <string name="cloud_reset_canceled">リセットをキャンセルしました</string>
+    <string name="cloud_reset_canceled_detail">クラウドの暗号化データはそのまま残っています。デバイスの連携も解除されていません。</string>
+    <string name="cloud_reset_complete">クラウドのデータをリセットしました</string>
+    <string name="cloud_reset_complete_detail">もう一度サインインして、新しい復旧フレーズを作成してください。ローカルのノートはこのデバイスに残っています。</string>
+    <string name="cloud_reset_progress">クラウドデータの削除状況を確認中</string>
+    <string name="cloud_reset_progress_detail">リセット後にもう一度サインインし、新しい復旧フレーズで同期を設定してください。</string>
+    <string name="cloud_reset_check">状況を確認</string>
+    <string name="cloud_reset_status_error">リセットの状況を確認できませんでした。ネットワークに再接続するか、もう一度サインインしてください。</string>
+    <string name="cloud_reset_send_error">確認コードを送信できませんでした。1分待ってからもう一度お試しください。</string>
+    <string name="cloud_reset_confirm_error">リセットを確定できませんでした。コードを確認するか、前の画面に戻ってリセットの状況を確認してください。</string>
+    <string name="cloud_reset_cancel_error">リセットをキャンセルできませんでした。状況を確認してからもう一度お試しください。</string>
+    <string name="cloud_reset_create_vault">新しい保管庫を作成</string>
+    <string name="cloud_reset_offline">オフライン</string>
+</resources>

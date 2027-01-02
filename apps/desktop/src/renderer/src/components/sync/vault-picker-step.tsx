@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react'
+import { useLinkingNavigationLock } from '@/contexts/linking-navigation'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { getActiveLocale } from '@/lib/active-locale'
@@ -12,7 +13,8 @@ import type { WizardVaultSummary } from '@/contexts/auth-context'
 interface VaultPickerStepProps {
   sessionId: string
   vaults: WizardVaultSummary[]
-  onError: (error: string) => void
+  onSubmit?: () => void
+  onError: (error: string, expired?: boolean) => void
 }
 
 const formatDate = (createdAt?: number | null): string =>
@@ -28,6 +30,7 @@ const formatDate = (createdAt?: number | null): string =>
 export function VaultPickerStep({
   sessionId,
   vaults,
+  onSubmit,
   onError
 }: VaultPickerStepProps): React.JSX.Element {
   const { t } = useT('settings')
@@ -36,6 +39,7 @@ export function VaultPickerStep({
     vaults.length > 0 ? [vaults[0].vaultUuid] : []
   )
   const [submitting, setSubmitting] = useState(false)
+  useLinkingNavigationLock(submitting)
   // The wizard only renders `wizardError` on the sign-in/OTP/recovery steps, so
   // this step keeps its own copy — otherwise a failed pull looks like a dead
   // button (the error reached onError and was never shown).
@@ -69,6 +73,7 @@ export function VaultPickerStep({
       .map((vault) => vault.vaultUuid)
       .filter((vaultUuid) => selected.includes(vaultUuid))
     if (!folderPath || ordered.length === 0 || submitting) return
+    onSubmit?.()
     setSubmitting(true)
     setError(null)
     try {
@@ -82,7 +87,8 @@ export function VaultPickerStep({
         const message = result.error ?? t('setup.linking.deviceFailed')
         setSubmitting(false)
         setError(message)
-        onError(message)
+        if (result.errorCode === 'linking_session_expired') onError(message, true)
+        else onError(message)
       }
     } catch (err) {
       const message = extractErrorMessage(err, t('setup.linking.deviceFailed'))
@@ -90,7 +96,7 @@ export function VaultPickerStep({
       setError(message)
       onError(message)
     }
-  }, [folderPath, selected, vaults, submitting, sessionId, onError, t])
+  }, [folderPath, selected, vaults, submitting, sessionId, onSubmit, onError, t])
 
   if (submitting) {
     return (
@@ -100,7 +106,7 @@ export function VaultPickerStep({
       >
         <Loader2 className="w-10 h-10 animate-spin text-[var(--tint)]" aria-hidden="true" />
         <p className="font-serif text-[15px] text-muted-foreground">
-          {t('setup.linking.pendingSuccess')}
+          {t('setup.linking.finishing')}
         </p>
       </output>
     )

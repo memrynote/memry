@@ -9,7 +9,7 @@ import MemryCore
 // chose the free path has neither, and reads as "no local vault".
 //
 // **Attaching never merges.** Signing in registers this vault on the account
-// as a vault of its own (`AuthSession.registerVault`), unless it is empty and
+// as a vault of its own (`AuthSession.registerMobileVault`), unless it is empty and
 // the account already has vaults: then it is forgotten (#4158). Until the
 // register succeeds the vault stays local: listed beside the account's vaults, opened with no sync,
 // and kept through a sign-out. Only the user merges it, from the prompt a
@@ -31,10 +31,23 @@ struct LocalVaultStore: @unchecked Sendable {
     /// "iPhone", and keeps that name.
     var name: String { defaults.string(forKey: Key.name) ?? "iPhone" }
 
+    func isOfflineCopy(_ id: String) -> Bool {
+        defaults.stringArray(forKey: "vaultOfflineCopies.v1")?.contains(id) == true
+    }
+
+    func rememberOfflineCopies(_ ids: [String]) {
+        defaults.set(ids, forKey: "vaultOfflineCopies.v1")
+    }
+
+    var membership: String? {
+        get { defaults.string(forKey: "vaultMembership.v1") }
+        nonmutating set { defaults.set(newValue, forKey: "vaultMembership.v1") }
+    }
+
     /// The vault's id, once the user chose to start on this device.
     var id: String? { defaults.string(forKey: Key.id) }
 
-    /// `true` once `registerVault` succeeded for this id.
+    /// `true` once `registerMobileVault` succeeded for this id.
     var isAttached: Bool { defaults.bool(forKey: Key.attached) }
 
     /// Whether this id is the local vault and the account does not hold it, so
@@ -43,10 +56,11 @@ struct LocalVaultStore: @unchecked Sendable {
         vaultId == id && !isAttached
     }
 
-    /// Mints the id the first time and returns the existing one after that, so
-    /// a second tap never strands the first vault.
+    /// Reuse only a device-only vault. An attached vault lives in the account
+    /// directory; freeing its device slot leaves the folder and membership intact.
     @discardableResult
     func create() -> String {
+        if isAttached { forget() }
         if let id { return id }
         let minted = UUID().uuidString.lowercased()
         // The name lands first: whatever observes the id reads the name.
@@ -78,9 +92,7 @@ struct LocalVaultStore: @unchecked Sendable {
         defaults.set(kept, forKey: Key.keptLocal)
     }
 
-    /// Forgets the vault. Only after its content went with an account
-    /// sign-out, or when it is empty and the account has vaults of its own;
-    /// an unattached vault with content is never forgotten.
+    /// Clears the device slot. Never forget an unattached vault with content.
     func forget() {
         defaults.removeObject(forKey: Key.id)
         defaults.removeObject(forKey: Key.attached)
@@ -108,7 +120,7 @@ struct LocalVaultRegistry: VaultRegistry {
     let store: LocalVaultStore
 
     func vaults() async throws -> [VaultSummary] {
-        store.summary.map { [$0] } ?? []
+        store.isAttached ? [] : store.summary.map { [$0] } ?? []
     }
 }
 
@@ -119,7 +131,7 @@ struct EnsuringLocalVaultRegistry: VaultRegistry {
     let store: LocalVaultStore
 
     func vaults() async throws -> [VaultSummary] {
-        if store.id == nil { store.create() }
+        store.create()
         return store.summary.map { [$0] } ?? []
     }
 }
@@ -208,7 +220,9 @@ struct LocalVaultAttach: Sendable {
         do {
             // Reconnect can replace the key while registration is in flight.
             let verifier = LaunchSnapshot.verifier(for: id, store: secureStore)
-            try await session.registerVault(vaultId: id, name: store.name)
+            store.membership = try await session.registerMobileVault(
+                vaultId: id, name: store.name, history: store.membership
+            )
             if let verifier { snapshot.vaultRegistered(id, verifier: verifier) }
             store.markAttached()
             Log.sync.notice("the local vault was added to the account")
@@ -251,11 +265,13 @@ struct LocalVaultAttach: Sendable {
 struct AttachingVaultRegistry: VaultRegistry {
     let inner: any VaultRegistry
     let attach: LocalVaultAttach
+    var copies: ResetVaultCopies?
 
     func vaults() async throws -> [VaultSummary] {
         var rows = try await inner.vaults()
-        if rows.isEmpty { attach.store.create() }
-        let outcome = await attach.run(accountVaults: rows)
+        let afterReset = copies?.afterReset == true
+        if rows.isEmpty && !afterReset && attach.store.id == nil { attach.store.create() }
+        let outcome: LocalVaultAttachOutcome = afterReset ? .none : await attach.run(accountVaults: rows)
         // A previous attachment may belong to another account. Only this registration
         // can add an attached vault missing from the server's list.
         if let local = attach.store.summary, !rows.contains(where: { $0.id == local.id }),

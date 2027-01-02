@@ -1,4 +1,5 @@
 import type { PackKindName } from './pack-format'
+import { RETIRED_VAULT_SQL } from './retired-vault'
 
 /**
  * The D1 statements that list a pack and move its kind's watermark, shared by
@@ -17,6 +18,11 @@ export interface Guard {
 }
 
 export const ALWAYS: Guard = { sql: '1', bind: [] }
+
+export const livePackGuard = (scope: VaultScope, guard: Guard): Guard => ({
+  sql: `EXISTS (SELECT 1 FROM users WHERE id = ? AND NOT ${RETIRED_VAULT_SQL}) AND (${guard.sql})`,
+  bind: [scope.userId, scope.vaultId, ...guard.bind]
+})
 
 /** True while all `count` entries of a `*Live` join still match their rows. */
 export const allLive = (live: Guard, count: number): Guard => ({
@@ -81,9 +87,10 @@ export const packIndexInsert = (
   db: D1Database,
   scope: VaultScope,
   row: PackIndexRow,
-  guard: Guard = ALWAYS
-): D1PreparedStatement =>
-  db
+  condition: Guard = ALWAYS
+): D1PreparedStatement => {
+  const guard = livePackGuard(scope, condition)
+  return db
     .prepare(
       `INSERT INTO pack_index (id, user_id, vault_id, pack_key, item_kind, min_cursor, max_cursor, item_count, byte_size, created_at, cover_from, cover_through, documents)
        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guard.sql}
@@ -105,6 +112,7 @@ export const packIndexInsert = (
       row.documents ? JSON.stringify(row.documents) : null,
       ...guard.bind
     )
+}
 
 /** Exported so tests can drive the INSERT path past compactOneRange's pre-read gate. */
 export const insertPackIndexRow = async (
@@ -141,9 +149,10 @@ export const watermarkUpsert = (
   kind: PackKindName,
   sortValue: number,
   tiebreak: string,
-  guard: Guard = ALWAYS,
+  condition: Guard = ALWAYS,
   coveredThrough?: number | null
 ): D1PreparedStatement => {
+  const guard = livePackGuard(scope, condition)
   const setsAnchor = coveredThrough !== undefined
   return db
     .prepare(

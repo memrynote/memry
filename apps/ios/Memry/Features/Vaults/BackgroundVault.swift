@@ -49,6 +49,7 @@ struct BackgroundVaultOpen {
         // device identity needs the same keychain.
         let masterKey: Data?
         do {
+            guard try secureStore.get(key: .pendingRecovery) == nil else { return nil }
             masterKey = try secureStore.get(key: .masterKey)
         } catch {
             Log.secureStore.notice(
@@ -74,14 +75,17 @@ struct BackgroundVaultOpen {
             // before opening or syncing in the background (matching
             // `VaultSelectionViewModel.cachedVault`). Never mutate unverified
             // cache state here.
-            guard let verified = snapshot.accountVault(store: secureStore) else {
+            guard !keyConfirmation.awaitingVerification,
+                  let verified = snapshot.accountVault(store: secureStore) else {
                 Log.auth.notice("cached vault ownership is unverified, no vault opened in the background")
                 return nil
             }
             target = verified
         }
-        let allowsSync = !unattached && masterKey.map { keyConfirmation.isConfirmed(for: $0) } == true
-        if !unattached, !allowsSync {
+        let eligible = !unattached && !local.isOfflineCopy(target.id)
+        let allowsSync = eligible && !keyConfirmation.requiresLiveCheck
+            && masterKey.map { keyConfirmation.isConfirmed(for: $0) } == true
+        if eligible, !allowsSync {
             Log.auth.notice("local master key is unconfirmed; background vault opened without sync")
         }
         let named = unattached

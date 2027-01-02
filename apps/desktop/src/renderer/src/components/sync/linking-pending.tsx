@@ -1,8 +1,9 @@
-import { useEffect, useRef, useCallback, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useLinkingNavigationLock } from '@/contexts/linking-navigation'
 import { Button } from '@/components/ui/button'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { linkingService } from '@/services/linking-service'
-import { Loader2, X, CheckCircle, AlertCircle } from '@/lib/icons'
+import { Loader2, X, AlertCircle } from '@/lib/icons'
 import { useT } from '@memry/i18n/renderer'
 
 const POLL_INTERVAL_MS = 3000
@@ -20,7 +21,7 @@ interface LinkingVaultSummary {
 interface LinkingPendingProps {
   sessionId: string
   verificationCode?: string
-  onComplete: () => void
+  onComplete?: () => void
   onPickVaults: (vaults: LinkingVaultSummary[]) => void
   onError: (error: string) => void
   onCancel: () => void
@@ -38,69 +39,84 @@ export function LinkingPending({
   const { t: tCommon } = useT('common')
   const [status, setStatus] = useState<'waiting' | 'completing' | 'error'>('waiting')
   const [error, setError] = useState<string | null>(null)
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
-  const cancelledRef = useRef(false)
-
-  const poll = useCallback(async () => {
-    if (cancelledRef.current) return
-
-    try {
-      const result = await linkingService.completeLinkingQr({ sessionId })
-
-      if (cancelledRef.current) return
-
-      if (result.success) {
-        if (intervalRef.current) clearInterval(intervalRef.current)
-        if (result.vaults && result.vaults.length >= 2) {
-          onPickVaults(result.vaults)
-          return
-        }
-        setStatus('completing')
-        onComplete()
-        return
-      }
-
-      if (result.error && result.error !== 'Session not yet approved') {
-        if (result.error.includes('Too many requests')) return
-        setStatus('error')
-        setError(result.error)
-        if (intervalRef.current) clearInterval(intervalRef.current)
-        onError(result.error)
-      }
-    } catch (err) {
-      if (cancelledRef.current) return
-      const msg = extractErrorMessage(err, t('setup.linking.deviceFailed'))
-      if (msg.includes('Too many requests')) return
-      setStatus('error')
-      setError(msg)
-      if (intervalRef.current) clearInterval(intervalRef.current)
-      onError(msg)
+  useLinkingNavigationLock(status === 'completing')
+  const cancelPoll = useRef<() => void>(() => {})
+  const accept = useEffectEvent((vaults?: LinkingVaultSummary[]) => {
+    if (vaults?.length) {
+      onPickVaults(vaults)
+      return
     }
-  }, [sessionId, onComplete, onPickVaults, onError, t])
+    setStatus('completing')
+    onComplete?.()
+    void linkingService.finalizeLinkingQr(sessionId).catch((err: unknown) => {
+      const message = extractErrorMessage(err, t('setup.linking.deviceFailed'))
+      setStatus('error')
+      setError(message)
+      onError(message)
+    })
+  })
+  const fail = useEffectEvent((err: unknown) => {
+    const message = extractErrorMessage(err, t('setup.linking.deviceFailed'))
+    setStatus('error')
+    setError(message)
+    onError(message)
+  })
 
   useEffect(() => {
-    cancelledRef.current = false
-
-    const initialTimer = setTimeout(() => void poll(), 0)
-    intervalRef.current = setInterval(() => void poll(), POLL_INTERVAL_MS)
-
-    return () => {
-      cancelledRef.current = true
-      clearTimeout(initialTimer)
-      if (intervalRef.current) clearInterval(intervalRef.current)
+    let active = true
+    let started = false
+    let timer = setTimeout(() => void poll(), 0)
+    async function poll() {
+      started = true
+      try {
+        const result = await linkingService.completeLinkingQr({ sessionId })
+        if (!active) return
+        if (result.success) {
+          active = false
+          accept(result.vaults)
+          return
+        }
+        if (
+          result.error &&
+          result.error !== 'Session not yet approved' &&
+          !result.error.includes('Too many requests')
+        ) {
+          fail(result.error)
+          return
+        }
+      } catch (err) {
+        if (!active) return
+        if (!extractErrorMessage(err, '').includes('Too many requests')) {
+          fail(err)
+          return
+        }
+      }
+      timer = setTimeout(() => void poll(), POLL_INTERVAL_MS)
     }
-  }, [poll])
+    cancelPoll.current = () => {
+      clearTimeout(timer)
+      if (active && started) void linkingService.cancelLinkingQr(sessionId)
+      active = false
+    }
+    return cancelPoll.current
+  }, [sessionId])
+
+  const cancel = () => {
+    cancelPoll.current()
+    onCancel()
+  }
 
   if (status === 'completing') {
     return (
-      <div className="wizard-step-enter flex flex-col items-center justify-center py-12 gap-4">
-        <div className="w-14 h-14 rounded-2xl bg-green-500/10 dark:bg-green-400/10 flex items-center justify-center">
-          <CheckCircle className="w-7 h-7 text-green-600 dark:text-green-400" />
-        </div>
+      <output className="wizard-step-enter flex flex-col items-center justify-center py-12 gap-4">
+        <Loader2
+          className="size-8 animate-spin text-[var(--tint)] motion-reduce:animate-none"
+          aria-hidden="true"
+        />
         <p className="font-serif text-[15px] text-muted-foreground">
-          {t('setup.linking.pendingSuccess')}
+          {t('setup.linking.finishing')}
         </p>
-      </div>
+      </output>
     )
   }
 
@@ -111,7 +127,7 @@ export function LinkingPending({
           <AlertCircle className="w-7 h-7 text-destructive" />
         </div>
         <p className="text-sm text-destructive">{error}</p>
-        <Button variant="outline" size="sm" onClick={onCancel}>
+        <Button variant="outline" size="sm" onClick={cancel}>
           {t('setup.linking.goBack')}
         </Button>
       </div>
@@ -146,7 +162,7 @@ export function LinkingPending({
       <Button
         variant="ghost"
         size="sm"
-        onClick={onCancel}
+        onClick={cancel}
         className="gap-1.5 text-muted-foreground mt-2"
       >
         <X className="w-3.5 h-3.5" />

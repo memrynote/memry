@@ -37,14 +37,19 @@ private final class ScriptedDeviceLink: DeviceLinkProtocol, @unchecked Sendable 
     let scans = Mutex<[Scanned]>([])
     let cancels = Mutex<Int>(0)
     private let scanAnswer: @Sendable () throws -> LinkingScan
+    private let store: MemoryStore?
+    var beforeFinalize: (@Sendable (String) async -> Void)?
+    var beforePoll: (@Sendable () async -> Void)?
     private let pollAnswers: Mutex<[Result<LinkingPoll, LinkingError>]>
 
     init(
         scan: @escaping @Sendable () throws -> LinkingScan = {
             LinkingScan(sessionId: "session", sasCode: "246801", expiresAt: 4_102_444_800)
         },
+        store: MemoryStore? = nil,
         polls: [Result<LinkingPoll, LinkingError>] = [.success(.awaitingApproval)]
     ) {
+        self.store = store
         scanAnswer = scan
         pollAnswers = Mutex(polls)
     }
@@ -54,11 +59,21 @@ private final class ScriptedDeviceLink: DeviceLinkProtocol, @unchecked Sendable 
         return try scanAnswer()
     }
 
+    func finalizeRecovery(sessionId: String) async throws {
+        await beforeFinalize?(sessionId)
+        try store?.set(key: .masterKey, value: Data(repeating: 7, count: 32))
+    }
+
     func pollOnce() async throws -> LinkingPoll {
+        await beforePoll?()
         let next = pollAnswers.withLock { answers -> Result<LinkingPoll, LinkingError> in
             answers.count > 1 ? answers.removeFirst() : (answers.first ?? .success(.awaitingApproval))
         }
-        return try next.get()
+        let result = try next.get()
+        if case .linked = result {
+            try store?.set(key: .masterKey, value: Data(repeating: 7, count: 32))
+        }
+        return result
     }
 
     func cancel() { cancels.withLock { $0 += 1 } }
@@ -93,6 +108,7 @@ private final class StalledDeviceLink: DeviceLinkProtocol, @unchecked Sendable {
         waiting?.resume()
     }
 
+    func finalizeRecovery(sessionId _: String) async throws { throw UnscriptedSettingsCall() }
     func pollOnce() async throws -> LinkingPoll { .awaitingApproval }
     func cancel() { cancels.withLock { $0 += 1 } }
     func isPending() -> Bool { true }
@@ -146,6 +162,7 @@ private final class MemoryStore: SecureStore, @unchecked Sendable {
         case .accessToken: "access-token"
         case .refreshToken: "refresh-token"
         case .setupToken: "setup-token"
+        case .pendingRecovery: "pending-recovery"
         }
     }
 }
@@ -205,6 +222,27 @@ struct DeviceLinkingTests {
 
     // MARK: - The poll, and §3.4's budget
 
+    @Test("revocation during scan or verification ends the session before presenting failure", arguments: [true, false])
+    @MainActor
+    func verifierRevocation(duringScan: Bool) async throws {
+        let revoked = LinkingError.Api(source: .DeviceRevoked(message: "phone"))
+        let link = duringScan
+            ? ScriptedDeviceLink(scan: { throw revoked })
+            : ScriptedDeviceLink(polls: [.failure(revoked)])
+        let model = makeModel(link: link)
+        let wiped = Mutex(false)
+        model.revocationWatch = RevocationWatch(session: FakeAuthSession(from: .registered), onSessionExpired: {}) {
+            wiped.withLock { $0 = true }
+            return true
+        }
+        model.typedPayload = "payload"
+        await model.submitTypedPayload()
+        try await wait { model.phase == .failed }
+        #expect(model.phase == .failed)
+        #expect(wiped.withLock { $0 })
+        #expect(!model.isLinked)
+    }
+
     /// Desktop polls every 3 s, which is 20 requests per 60 s against a cap of
     /// 30. The cadence is asserted as the value the loop waits, not measured.
     @Test("an unapproved poll waits three seconds, which is inside §3.4's budget")
@@ -261,11 +299,12 @@ struct DeviceLinkingTests {
     @MainActor
     func anApprovalEndsTheFlow() async throws {
         let vault = VaultSummary(id: "v1", name: "Work")
-        let link = ScriptedDeviceLink(polls: [.success(.linked(vaults: [vault]))])
+        let store = MemoryStore()
+        let link = ScriptedDeviceLink(store: store, polls: [.success(.linked(vaults: [vault]))])
         let confirmation = AccountKeyConfirmationStore(
             defaults: try #require(UserDefaults(suiteName: "link-confirm-\(UUID().uuidString)"))
         )
-        let model = makeModel(link: link, keyConfirmation: confirmation)
+        let model = makeModel(link: link, store: store, keyConfirmation: confirmation)
         model.typedPayload = "payload"
         await model.submitTypedPayload()
 
@@ -333,15 +372,37 @@ struct DeviceLinkingTests {
 
     /// An expiry reported by the poll rather than by the scan: still its own
     /// state, and still not a failure of the user's eyesight.
-    @Test("a session that expires while waiting reaches its own state")
+    @Test("a session that expires while waiting reaches its own state", .timeLimit(.minutes(1)))
     @MainActor
-    func anExpiryWhileWaitingIsItsOwnState() async {
+    func anExpiryWhileWaitingIsItsOwnState() async throws {
         let link = ScriptedDeviceLink(polls: [.failure(.SessionExpired)])
+        let timerStarted = AsyncGate()
+        let overlap = AsyncGate()
+        let releaseLatePoll = AsyncGate()
+        let calls = Mutex(0)
+        link.beforePoll = {
+            let number = calls.withLock { count in
+                count += 1
+                return count
+            }
+            if number == 1 {
+                timerStarted.open()
+                await overlap.wait()
+            } else {
+                overlap.open()
+                await releaseLatePoll.wait()
+            }
+        }
         let model = makeModel(link: link)
         model.typedPayload = "payload"
         await model.submitTypedPayload()
-
-        #expect(await model.pollTick() == nil)
+        await timerStarted.wait()
+        let latePoll = Task { await model.pollTick() }
+        try await wait { model.phase != .confirming }
+        #expect(model.phase == .expired)
+        releaseLatePoll.open()
+        let next = await latePoll.value
+        #expect(next == nil)
         #expect(model.phase == .expired)
         #expect(model.error?.code == "linking.sessionExpired")
     }
@@ -403,13 +464,88 @@ struct DeviceLinkingTests {
         await model.submitTypedPayload()
         #expect(model.phase == .confirming)
 
-        await model.stop()
+        await model.stop().value
 
         #expect(link.cancels.withLock { $0 } == 1)
         #expect(model.phase == .idle)
         #expect(model.sasCode == nil)
         // And a poll after a stop makes no request at all.
         #expect(await model.pollTick() == nil)
+    }
+
+    @Test("Stop cannot abandon accepted recovery during reset cancellation", .timeLimit(.minutes(1)))
+    @MainActor
+    func stopDuringRecovery() async throws {
+        let started = AsyncGate()
+        let finish = AsyncGate()
+        let store = MemoryStore()
+        let link = ScriptedDeviceLink(store: store, polls: [.success(.recoveryReady(sessionId: "session", vaults: []))])
+        link.beforeFinalize = { id in
+            #expect(id == "session")
+            started.open()
+            await finish.wait()
+        }
+        let model = makeModel(link: link, store: store)
+        model.typedPayload = "payload"
+        await model.submitTypedPayload()
+        await started.wait()
+        await model.stop().value
+        #expect(link.cancels.withLock { $0 } == 0)
+        #expect(!model.isLinked)
+        finish.open()
+        try await wait { model.isLinked }
+        #expect(model.phase == .linked)
+    }
+
+    @Test("a locked phone shows scheduled deletion before the user chooses how to unlock", .timeLimit(.minutes(1)))
+    @MainActor
+    func lockedResetNotice() async throws {
+        let session = FakeAuthSession(from: .registered)
+        session.scriptVaults(.success([]), reset: .scheduled(requestId: "pending", deleteAt: 4_102_444_800))
+        let phrase = RecoveryPhraseUnlockTests.model(store: RecordingSecureStore())
+        let link = makeModel()
+        let screen = UnlockRouteView(phrase: phrase, session: session, link: link)
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        let host = UIHostingController(rootView: screen.environment(\.scenePhase, .active))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await wait { host.presentedViewController != nil }
+        #expect(host.presentedViewController != nil)
+        #expect(!phrase.isUnlocked && !link.isLinked)
+    }
+
+    @Test("removing the QR screen while approval is pending abandons the session", .timeLimit(.minutes(1)))
+    @MainActor
+    func dismissedDuringApproval() async throws {
+        let polling = AsyncGate()
+        let answer = AsyncGate()
+        let link = ScriptedDeviceLink()
+        link.beforePoll = {
+            polling.open()
+            await answer.wait()
+        }
+        let model = makeModel(link: link)
+        let host = UIHostingController(rootView: AnyView(QRLinkView(model: model, onUsePhrase: {})))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true; answer.open() }
+        window.layoutIfNeeded()
+        model.typedPayload = "payload"
+        await model.submitTypedPayload()
+        await polling.wait()
+        host.view.layoutIfNeeded()
+        #expect(model.phase == .confirming)
+        #expect(link.cancels.withLock { $0 } == 0)
+        host.rootView = AnyView(EmptyView())
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+        try await wait { link.cancels.withLock { $0 } == 1 && model.phase == .idle }
+        #expect(link.cancels.withLock { $0 } == 1)
+        #expect(model.phase == .idle)
+        #expect(model.sasCode == nil)
     }
 
     // MARK: - The camera, and the fallback that is not one

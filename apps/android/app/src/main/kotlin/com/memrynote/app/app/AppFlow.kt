@@ -8,8 +8,10 @@ import com.memrynote.app.core.telemetry.TelemetrySurface
 import com.memrynote.app.features.auth.AuthPhase
 import com.memrynote.app.features.auth.SignInAction
 import com.memrynote.app.features.auth.SignInStore
+import com.memrynote.app.features.unlock.EncryptionGateState
 import com.memrynote.app.features.unlock.UnlockFlow
 import com.memrynote.app.features.unlock.UnlockPhase
+import com.memrynote.app.features.unlock.hasPendingRecovery
 import com.memrynote.app.features.vaults.AppVaultStoreFactory
 import com.memrynote.app.features.vaults.LocalVaultStore
 import com.memrynote.app.features.vaults.OpenVaultHost
@@ -25,6 +27,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 sealed interface EntryRoute {
@@ -57,6 +61,7 @@ class AppFlow internal constructor(
     private val telemetry: Telemetry,
     private val openVaultHost: OpenVaultHost,
     private val vaultFactory: VaultStoreFactory,
+    private val recoveryPending: suspend () -> Boolean,
     private val reachability: StateFlow<Reachable>? = null,
     parentScope: CoroutineScope
 ) {
@@ -68,6 +73,7 @@ class AppFlow internal constructor(
         telemetry = app.telemetry,
         openVaultHost = app,
         vaultFactory = AppVaultStoreFactory(app),
+        recoveryPending = { app.executor.run { app.secureStore.hasPendingRecovery() } },
         reachability = app.reachability.state,
         parentScope = app.scope
     )
@@ -97,7 +103,7 @@ class AppFlow internal constructor(
     private val _localVaults = MutableStateFlow<VaultSelectionStore?>(null)
     val localVaults: StateFlow<VaultSelectionStore?> = _localVaults.asStateFlow()
 
-    private var accountVaultsAllowSync: Boolean? = null
+    private var accountVaultsGate: EncryptionGateState? = null
     private var started = false
     private var signInWatchJob: Job? = null
     private var unlockPhaseWatchJob: Job? = null
@@ -124,6 +130,7 @@ class AppFlow internal constructor(
                     val prev = previousReachable
                     previousReachable = next
                     if (prev == Reachable.OFFLINE && next != Reachable.OFFLINE) {
+                        unlockFlow.value?.onNetworkRestored()
                         _accountVaults.value?.requestRegistryRecheck()
                     }
                 }
@@ -217,7 +224,7 @@ class AppFlow internal constructor(
     }
 
     fun ensureLocalVaults() {
-        if (_localVaults.value == null && localVaultStore.id != null) {
+        if (_localVaults.value == null && localVaultId.value != null) {
             _localVaults.value = vaultFactory.localSelection()
         }
     }
@@ -253,9 +260,14 @@ class AppFlow internal constructor(
         }
         unlockPhaseWatchJob =
             flowScope.launch {
-                unlock.phase.collect { phase ->
+                var opened: String? = null
+                val created = unlock.resetNotice?.createdVault ?: flowOf(null)
+                unlock.phase.combine(created, ::Pair).collect { (phase, fresh) ->
                     latestUnlockPhase = phase
-                    reconcileRegisteredPresentation(phase)
+                    val preferred = fresh?.takeIf { it != opened && phase is UnlockPhase.Vaults && phase.allowsSync }
+                    if (preferred != null) clearAccountVaults()
+                    reconcileRegisteredPresentation(phase, preferred)
+                    if (preferred != null && _accountVaults.value != null) opened = preferred
                 }
             }
     }
@@ -284,7 +296,7 @@ class AppFlow internal constructor(
             is AuthState.SetupExpired,
             is AuthState.Refreshing -> {
                 val everSignedIn = prefs.get(DevicePrefs.Keys.accountEverSignedIn) == true
-                if (everSignedIn && localVaultStore.id == null) {
+                if (everSignedIn && localVaultId.value == null) {
                     _wantsSignIn.value = true
                 }
                 if (rootState is AuthState.Revoked || rootState is AuthState.SignedOut) {
@@ -296,7 +308,9 @@ class AppFlow internal constructor(
     }
 
     private suspend fun handleSessionExpired() {
-        accountVaultsAllowSync = null
+        if (recoveryPending()) return clearAccountVaults()
+        if (latestRootState !is AuthState.SessionExpired) return
+        accountVaultsGate = null
         val existing = _accountVaults.value
         if (existing != null) {
             existing.pauseSync()
@@ -308,8 +322,7 @@ class AppFlow internal constructor(
                 reopened.pauseSync()
                 _accountVaults.value = reopened
             } else {
-                val localId = localVaultStore.id
-                if (localId != null && localVaultStore.isUnattached(localId)) {
+                if (localVaultId.value != null) {
                     val localOnly = vaultFactory.localSelection()
                     localOnly.pauseSync()
                     _accountVaults.value = localOnly
@@ -318,7 +331,7 @@ class AppFlow internal constructor(
         }
     }
 
-    private suspend fun reconcileRegisteredPresentation(phase: UnlockPhase) {
+    private suspend fun reconcileRegisteredPresentation(phase: UnlockPhase, preferred: String? = null) {
         if (latestRootState !is AuthState.Registered) return
         when (phase) {
             UnlockPhase.Checking -> if (_accountVaults.value != null) clearAccountVaults()
@@ -326,24 +339,29 @@ class AppFlow internal constructor(
             is UnlockPhase.Setup,
             is UnlockPhase.Unlock -> clearAccountVaults()
 
-            is UnlockPhase.Vaults -> switchAccountVaults(phase)
+            is UnlockPhase.Vaults -> switchAccountVaults(phase, preferred)
         }
     }
 
-    private suspend fun switchAccountVaults(phase: UnlockPhase.Vaults) {
-        if (_accountVaults.value != null && accountVaultsAllowSync == phase.allowsSync) return
+    private suspend fun switchAccountVaults(phase: UnlockPhase.Vaults, preferred: String?) {
+        if (phase.gateState is EncryptionGateState.Held) return clearAccountVaults()
+        if (_accountVaults.value != null && accountVaultsGate == phase.gateState) return
         val created =
             if (phase.allowsSync) {
                 vaultFactory.accountSelection(AuthState.Registered)
             } else {
-                vaultFactory.signedInLocalSelection(AuthState.Registered)
+                vaultFactory.signedInLocalSelection(
+                    AuthState.Registered,
+                    preferCachedVault = phase.gateState is EncryptionGateState.OfflineConfirmed
+                )
             }
+        if (preferred != null) created?.load(preferred)
         if (latestRootState !is AuthState.Registered || latestUnlockPhase != phase) {
             created?.close()
         } else {
             val previous = _accountVaults.value
             _accountVaults.value = created
-            accountVaultsAllowSync = if (created != null) phase.allowsSync else null
+            accountVaultsGate = if (created != null) phase.gateState else null
             previous?.close()
         }
     }
@@ -351,7 +369,7 @@ class AppFlow internal constructor(
     private fun clearAccountVaults() {
         val previous = _accountVaults.value
         _accountVaults.value = null
-        accountVaultsAllowSync = null
+        accountVaultsGate = null
         previous?.close()
         if (_localVaults.value == null) {
             openVaultHost.closeVaultGraph()

@@ -78,7 +78,9 @@ class LocalVaultAttach(
     @Suppress("TooGenericExceptionCaught")
     private suspend fun registerLocal(id: String): LocalVaultAttachOutcome = try {
         val verifier = deriveVerifier(id)
-        executor.await { session.registerVault(vaultId = id, name = store.name) }
+        store.membership = executor.await {
+            session.registerMobileVault(vaultId = id, name = store.name, history = store.membership)
+        }
         if (verifier != null) {
             snapshot.vaultRegistered(id, verifier)
         }
@@ -128,13 +130,18 @@ class LocalVaultAttach(
     }
 }
 
-class AttachingVaultRegistry(private val inner: VaultRegistry, private val attach: LocalVaultAttach) : VaultRegistry {
+class AttachingVaultRegistry(
+    private val inner: VaultRegistry,
+    private val attach: LocalVaultAttach,
+    private val copies: ResetVaultCopies? = null
+) : VaultRegistry {
     override suspend fun vaults(): List<VaultSummary> {
         val rows = inner.vaults().toMutableList()
-        if (rows.isEmpty()) {
+        val afterReset = copies?.afterReset == true
+        if (rows.isEmpty() && !afterReset && attach.store.id == null) {
             attach.store.create()
         }
-        val outcome = attach.run(accountVaults = rows)
+        val outcome = if (afterReset) LocalVaultAttachOutcome.None else attach.run(accountVaults = rows)
         val local = attach.store.summary
         if (local != null && shouldAppendLocal(rows, local, outcome)) {
             rows.add(local)

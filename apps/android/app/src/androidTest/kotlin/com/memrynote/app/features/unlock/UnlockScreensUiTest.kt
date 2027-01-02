@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -25,14 +26,18 @@ import com.memrynote.app.core.AndroidErrorStrings
 import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.design.MemryTheme
+import com.memrynote.app.features.auth.AuthGateTest.NoopSession
 import com.memrynote.app.seams.CameraInterruption
 import com.memrynote.app.seams.QrScanner
 import com.memrynote.app.testing.MemorySecureStore
+import com.memrynote.core.BillingStatus
 import com.memrynote.core.CaptureException
 import com.memrynote.core.CapturePermission
 import com.memrynote.core.DeviceLinkInterface
+import com.memrynote.core.EncryptionKeyState
 import com.memrynote.core.LinkingPoll
 import com.memrynote.core.LinkingScan
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,6 +45,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -66,41 +72,98 @@ class UnlockScreensUiTest {
     }
 
     private class DummyLink : DeviceLinkInterface {
-        override suspend fun scan(qrPayload: String): LinkingScan = LinkingScan("s", "246801", 4_102_444_800L)
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val settled = CompletableDeferred<Unit>()
 
-        override suspend fun pollOnce(): LinkingPoll = LinkingPoll.AwaitingApproval
+        @Volatile private var pending = false
 
-        override fun cancel() = Unit
+        override suspend fun scan(qrPayload: String): LinkingScan {
+            started.complete(Unit)
+            release.await()
+            pending = true
+            return LinkingScan("s", "246801", 4_102_444_800L)
+        }
 
-        override fun isPending(): Boolean = false
+        override suspend fun pollOnce(): LinkingPoll {
+            settled.complete(Unit)
+            return LinkingPoll.AwaitingApproval
+        }
+
+        override suspend fun finalizeRecovery(sessionId: String): Nothing = error("unexpected finalizeRecovery")
+
+        override fun cancel() {
+            if (!pending) return
+            pending = false
+            settled.complete(Unit)
+        }
+
+        override fun isPending(): Boolean = pending
     }
 
     private class MemoryConfirmationStorage : KeyConfirmationStorage {
         override var isConfirmed: Boolean = false
         override var confirmedVerifier: String? = null
         override var confirmedAccountEmail: String? = null
+        override var requiresLiveCheck = false
+    }
+
+    @Test
+    fun lockedAccountCanCancelDeletionBeforeChoosingAnUnlockMethod() {
+        val plan = BillingStatus(
+            "test@example.com", "pro", "active", null, 0L, 0L, 0L, 0L, 0L,
+            null, null, null, null, null, null, EncryptionKeyState.CONFIGURED
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val flow = UnlockFlow.create(
+            session = NoopSession(plan),
+            deviceLink = DummyLink(),
+            secureStore = MemorySecureStore(),
+            keyConfirmation = AccountKeyConfirmationStore(MemoryConfirmationStorage()),
+            scanner = DummyScanner(),
+            executor = CoreExecutor(threadName = "ui-test-locked-reset"),
+            mapping = ErrorMapping(AndroidErrorStrings(compose.activity)),
+            parentScope = scope,
+            onSessionEnded = { error("unexpected session end") }
+        )
+        try {
+            compose.runOnIdle { flow.start() }
+            compose.setContent {
+                MemryTheme {
+                    UnlockGate(flow, unlocked = { _, _, _ -> error("still locked") })
+                }
+            }
+            compose.waitUntil { compose.onAllNodesWithText("Cancel reset").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Cancel reset").performScrollTo().performClick()
+            compose.waitUntil { compose.onAllNodesWithText("Reset canceled").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Back to recovery").performScrollTo().performClick()
+            compose.onNodeWithTag("unlock.chooser").assertIsDisplayed()
+        } finally {
+            compose.runOnIdle { flow.close() }
+            scope.cancel()
+        }
     }
 
     @Test
     fun chooserRoutesToScanAndPhraseWithBackAndNotNowAndSkipsChooserWithoutLink() {
-        val context = compose.activity
-        val strings = AndroidErrorStrings(context)
-        val mapping = ErrorMapping(strings)
+        val mapping = ErrorMapping(AndroidErrorStrings(compose.activity))
         val executor = CoreExecutor(threadName = "ui-test-chooser")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val confirmation = AccountKeyConfirmationStore(MemoryConfirmationStorage())
+        val material = CompletableDeferred<AccountKeyMaterial>()
         val phraseStore =
             RecoveryPhraseStore(
                 executor = executor,
-                source = { AccountKeyMaterial(ByteArray(16), "v") },
+                source = { material.await() },
                 secureStore = MemorySecureStore(),
                 keyConfirmation = confirmation,
                 mapping = mapping,
                 scope = scope
             )
+        val link = DummyLink()
         val linkStore =
             DeviceLinkingStore(
-                link = DummyLink(),
+                link = link,
                 capture = DummyScanner(),
                 secureStore = MemorySecureStore(),
                 keyConfirmation = confirmation,
@@ -113,11 +176,7 @@ class UnlockScreensUiTest {
         try {
             compose.setContent {
                 MemryTheme {
-                    UnlockRouteScreen(
-                        phrase = phraseStore,
-                        link = linkStore,
-                        onDismiss = { dismissed += 1 }
-                    )
+                    UnlockRouteScreen(phrase = phraseStore, link = linkStore, onDismiss = { dismissed += 1 })
                 }
             }
 
@@ -125,15 +184,14 @@ class UnlockScreensUiTest {
             compose.onNodeWithTag("unlock.chooser.scan").assertIsDisplayed().performClick()
             compose.waitForIdle()
             compose.onNodeWithTag("unlock.link").assertIsDisplayed()
-
-            compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-            compose.waitForIdle()
-            compose.onNodeWithTag("unlock.chooser").assertIsDisplayed()
+            leaveDuringSubmission(link, linkStore)
 
             compose.onNodeWithTag("unlock.chooser.phrase").performScrollTo().performClick()
             compose.waitForIdle()
             compose.onNodeWithTag("unlock.phrase").assertIsDisplayed()
-            compose.onNodeWithTag("unlock.phrase.backToLink").performScrollTo().performClick()
+            backDuringPhraseVerification(executor, material, phraseStore)
+            compose.onNodeWithTag("unlock.phrase.backToLink")
+                .performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
             compose.waitForIdle()
             compose.onNodeWithTag("unlock.chooser").assertIsDisplayed()
 
@@ -142,6 +200,39 @@ class UnlockScreensUiTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    private fun backDuringPhraseVerification(
+        executor: CoreExecutor,
+        material: CompletableDeferred<AccountKeyMaterial>,
+        phraseStore: RecoveryPhraseStore
+    ) {
+        val words = runBlocking { executor.run { CoreRecoveryCrypto.generatePhrase() } }
+        val field = compose.onNodeWithTag("unlock.phrase.field")
+        field.performTextInput(words)
+        field.performImeAction()
+        compose.waitForPhraseKeyboardDismissal()
+        compose.onNodeWithTag("unlock.phrase.working").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("unlock.phrase.working").assertIsDisplayed()
+        compose.onNodeWithTag("unlock.chooser").assertDoesNotExist()
+        material.completeExceptionally(java.io.IOException("offline"))
+        compose.waitUntil { !phraseStore.isWorking.value }
+    }
+
+    private fun leaveDuringSubmission(link: DummyLink, linkStore: DeviceLinkingStore) {
+        compose.onNodeWithTag("unlock.link.codeField").performScrollTo().performTextInput("payload")
+        compose.onNodeWithTag("unlock.link.continue").assertIsEnabled()
+        compose.onNodeWithTag("unlock.link.codeField").performImeAction()
+        compose.waitUntil { link.started.isCompleted }
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("unlock.chooser").assertIsDisplayed()
+        link.release.complete(Unit)
+        compose.waitUntil { link.settled.isCompleted }
+        assertEquals(LinkPhase.IDLE, linkStore.phase.value)
+        assertEquals(false, link.isPending())
     }
 
     @Test
@@ -176,41 +267,6 @@ class UnlockScreensUiTest {
         } finally {
             scope.cancel()
         }
-    }
-
-    @Test
-    fun phraseCounterAndUnknownWordReviewSemanticsRenderCorrectly() {
-        var phrase by mutableStateOf("")
-        var highlightedWord by mutableStateOf<Int?>(null)
-        compose.setContent {
-            MemryTheme {
-                val words = phrase.split(Regex("\\s+")).filter(String::isNotEmpty)
-                RecoveryPhraseScreen(
-                    phrase = phrase,
-                    typedWords = words,
-                    typedWordCount = words.size,
-                    isWorking = false,
-                    canSubmit = words.isNotEmpty(),
-                    error = null,
-                    visibleCode = null,
-                    highlightedWord = highlightedWord,
-                    onPhraseChange = { phrase = it },
-                    onSubmit = { highlightedWord = 1 }
-                )
-            }
-        }
-
-        val field = compose.onNodeWithTag("unlock.phrase.field")
-        field.performTextInput("abandon blorp about")
-        field.performImeAction()
-        compose.onNodeWithTag("unlock.phrase.counter")
-            .performScrollTo()
-            .assertIsDisplayed()
-            .assertContentDescriptionEquals("3 of 24 words entered")
-        compose.onNodeWithTag("unlock.phrase.word.2")
-            .performScrollTo()
-            .assertIsDisplayed()
-            .assertContentDescriptionEquals("Word 2, blorp, not in the word list")
     }
 
     @Test

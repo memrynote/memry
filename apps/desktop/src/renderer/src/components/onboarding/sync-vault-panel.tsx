@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { AccountVaultInfo } from '@memry/contracts/vault-api'
 import { Loader2 } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/auth-context'
+import { LinkingNavigationLock } from '@/contexts/linking-navigation'
 import { SetupWizard } from '@/pages/settings/setup-wizard'
 import { cn } from '@/lib/utils'
 import { sharedNameVaultIds } from '@/lib/vault-short-ids'
@@ -30,6 +31,11 @@ export function SyncVaultPanel({
   onCreateVault
 }: SyncVaultPanelProps): React.JSX.Element {
   const { state } = useAuth()
+  const [linking, setLinking] = useState(false)
+  const lockNavigation = useCallback(() => {
+    setLinking(true)
+    return () => setLinking(false)
+  }, [])
 
   if (state.status === 'authenticated') {
     return (
@@ -43,13 +49,15 @@ export function SyncVaultPanel({
   }
 
   return (
-    <OnboardingStep onBack={onBack}>
+    <OnboardingStep onBack={linking ? undefined : onBack}>
       {state.status === 'checking' || state.status === 'idle' ? (
         <div className="flex justify-center py-10">
           <Loader2 className="size-4 animate-spin text-text-tertiary" />
         </div>
       ) : (
-        <SetupWizard />
+        <LinkingNavigationLock value={lockNavigation}>
+          <SetupWizard />
+        </LinkingNavigationLock>
       )}
     </OnboardingStep>
   )

@@ -165,8 +165,9 @@ final class VaultSelectionViewModel {
     /// Whether a second vault exists to switch to. The switch is offered only
     /// when it would do something.
     private(set) var isSwitchable = false
+    var preferredVaultID: String?
+    var preferCachedVault = false
 
-    /// Reads the registry unless the account session has already ended.
     func load() async {
         guard !isLoading else { return }
         isLoading = true
@@ -176,16 +177,17 @@ final class VaultSelectionViewModel {
         dropVault()
         phase = .loading
         if session?.state() == .sessionExpired {
-            if !(await reopenAfterExpiry()) { phase = .unreadable(ErrorMapping.userFacing(AuthError.SessionExpired)) }
+            if !(await reopenLocalCopy()) { phase = .unreadable(ErrorMapping.userFacing(AuthError.SessionExpired)) }
             return
         }
+        if preferCachedVault, await reopenLocalCopy() { return }
         let summaries: [VaultSummary]
         do {
             summaries = try await readRegistry()
         } catch {
             let mapped = ErrorMapping.userFacing(error)
             Log.sync.error("the vault registry could not be read", .code(mapped.code))
-            if session?.state() == .sessionExpired, await reopenAfterExpiry() { return }
+            if session?.state() == .sessionExpired, await reopenLocalCopy() { return }
             // A network fault is not a refusal. Revocation, version gates and
             // other account refusals still keep their own handling.
             if Self.localFirstCodes.contains(mapped.code), let last = cachedVault {
@@ -206,9 +208,9 @@ final class VaultSelectionViewModel {
             return
         }
         snapshot.prune(keeping: Set(summaries.map(\.id)))
-        // The vault open when the app was last used opens again without
-        // asking. "Switch vault" clears it, so the list still shows then.
-        guard let pick = VaultAutoOpen.pick(summaries, last: snapshot.lastVault, local: local) else {
+        let preferred = preferredVaultID ?? snapshot.lastVault
+        preferredVaultID = nil
+        guard let pick = VaultAutoOpen.pick(summaries, last: preferred, local: local) else {
             phase = .choosing(summaries)
             return
         }
@@ -221,8 +223,7 @@ final class VaultSelectionViewModel {
         return snapshot.accountVault(store: secureStore)
     }
 
-    /// Never mint a new account vault or reopen another account's copy on expiry.
-    private func reopenAfterExpiry() async -> Bool {
+    private func reopenLocalCopy() async -> Bool {
         if let last = cachedVault, opener.hasLocalData(last.id) {
             await open(registry.named(last), source: "auto")
         } else if let localVault = local.summary, !local.isAttached {
@@ -330,7 +331,7 @@ final class VaultSelectionViewModel {
             let state = session?.state()
             let canSync = state != .sessionExpired && syncable(summary.id)
             // Reconnect can replace the key while the open is suspended.
-            let verifier = canSync && state == .registered
+            let verifier = (canSync || local.isOfflineCopy(summary.id)) && state == .registered
                 ? LaunchSnapshot.verifier(for: summary.id, store: secureStore) : nil
             let opened = try await opener.open(summary.id, named: VaultLabel(summary).text, mint: canSync ? mint : nil)
             filler = session?.state() == .sessionExpired ? nil : opened.filler
@@ -343,7 +344,8 @@ final class VaultSelectionViewModel {
             // at the vault it opens; the shell's vault is the one shown.
             if let images = opener.imagesDirectory(summary.id) { AttachmentPaths.imagesDirectory = images }
             phase = .opened(summary)
-            localPrompt = session?.state() == .sessionExpired ? nil : LocalVaultPrompt.of(opened: summary, local: local)
+            localPrompt = preferCachedVault || session?.state() == .sessionExpired
+                ? nil : LocalVaultPrompt.of(opened: summary, local: local)
             Log.storage.notice("a vault was opened")
             Telemetry.shared.track(.vaultOpened, surface: .vault, action: "opened", source: source, result: .success)
             SyncTelemetry.vaultOpened(syncs: filler != nil)

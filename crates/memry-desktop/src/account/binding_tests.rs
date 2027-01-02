@@ -153,13 +153,13 @@ fn the_binding_table() {
             }),
         ),
         (
-            "another account only kept it local",
+            "another account kept it local, even empty",
             BindingInputs {
                 binding: bound("user-a", BindingMode::Local),
                 has_local_content: false,
                 ..base()
             },
-            BIND,
+            Decision::Hold(BindingState::Foreign),
         ),
     ];
     for (name, input, want) in cases {

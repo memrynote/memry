@@ -112,7 +112,7 @@ class EncryptionGateTest {
         }
 
         assertEquals(
-            EncryptionGateState.Ready,
+            EncryptionGateState.OfflineConfirmed,
             EncryptionGateState.resolve(null, hasMasterKey = true, isMasterKeyConfirmed = true, now = now)
         )
         assertEquals(
@@ -141,6 +141,14 @@ class EncryptionGateTest {
         assertTrue(store.isConfirmed(keyA, "ALICE@example.com"))
         assertFalse(store.isConfirmed(keyB, "alice@example.com"))
         assertFalse(store.isConfirmed(keyA, "bob@example.com"))
+        assertFalse(store.awaitingVerification)
+
+        val legacy = confirmation()
+        legacy.markConfirmed(keyVerifier = verifierA)
+        assertTrue(legacy.awaitingVerification)
+        assertFalse(legacy.isConfirmed(keyA))
+        legacy.markConfirmed(accountEmail = "alice@example.com")
+        assertFalse(legacy.isConfirmed(keyA))
 
         store.clear()
         assertFalse(store.isConfirmed)
@@ -238,6 +246,7 @@ class EncryptionGateTest {
 
         val mismatchStore = RecordingSecureStore(seed = mapOf(SecureStoreKey.MASTER_KEY to staleKey))
         val mismatchConfirm = confirmation()
+        mismatchConfirm.markConfirmed(crypto.verifier(staleKey), paidConfigured.email)
         val mismatchGate =
             makeCoordinator(
                 scope = this,
@@ -262,6 +271,28 @@ class EncryptionGateTest {
         offlineGate.checkInitial()
         assertTrue(offlineStore.deleted.isEmpty())
         assertEquals(EncryptionGateState.NotRequired, offlineGate.state)
+    }
+
+    @Test
+    fun coldBillingOutageNeverEnablesSyncAndHoldsLegacyConfirmations() = runTest {
+        val key = ByteArray(32) { 7 }
+        for (email in listOf("alice@example.com", null)) {
+            val confirmed = confirmation()
+            confirmed.markConfirmed(crypto.verifier(key), email)
+            val gate =
+                makeCoordinator(
+                    scope = this,
+                    fetchBilling = { throw ApiException.Transport(TransportException.Offline()) },
+                    secureStore = RecordingSecureStore(seed = mapOf(SecureStoreKey.MASTER_KEY to key)),
+                    keyConfirmation = confirmed
+                )
+            gate.checkInitial()
+            val expected =
+                if (email == null) EncryptionGateState.VerificationRequired else EncryptionGateState.OfflineConfirmed
+            assertEquals(expected, gate.state)
+            assertFalse(gate.allowsSync)
+            assertTrue(confirmed.requiresLiveCheck)
+        }
     }
 
     @Test

@@ -1,0 +1,37 @@
+<resources>
+    <string name="cloud_reset_forgot">忘記復原短語了嗎？</string>
+    <string name="cloud_reset_back">返回復原畫面</string>
+    <string name="cloud_reset_options_title">你能在其他裝置上開啟筆記嗎？</string>
+    <string name="cloud_reset_options_detail">如果有已連結的裝置，不用復原短語也能重新存取筆記。請先試試這個方法。</string>
+    <string name="cloud_reset_link">從其他裝置建立連結</string>
+    <string name="cloud_reset_review">查看重設選項</string>
+    <string name="cloud_reset_review_title">要重設加密資料嗎？</string>
+    <string name="cloud_reset_review_detail">24 小時後，所有已同步的筆記、任務和附件都會從雲端永久刪除。所有已連結的裝置都會中斷連線。</string>
+    <string name="cloud_reset_keep">你的帳號、訂閱和本機檔案都會保留。在 24 小時的等候期間，你可以隨時取消重設。</string>
+    <string name="cloud_reset_send">傳送驗證碼</string>
+    <string name="cloud_reset_code_title">請查看電子郵件</string>
+    <string name="cloud_reset_code_detail">請輸入 6 位數的重設碼。重設碼會在 10 分鐘後失效。</string>
+    <string name="cloud_reset_code_label">重設碼</string>
+    <string name="cloud_reset_next">繼續</string>
+    <string name="cloud_reset_resend">重新傳送驗證碼</string>
+    <string name="cloud_reset_confirm_title">要排定刪除雲端資料的時間嗎？</string>
+    <string name="cloud_reset_confirm_detail">請輸入 RESET 以確認。若未取消，雲端資料會在 24 小時後刪除。</string>
+    <string name="cloud_reset_confirm_label">輸入 RESET 以確認</string>
+    <string name="cloud_reset_schedule">排定於 24 小時後重設</string>
+    <string name="cloud_reset_scheduled">已排定重設時間</string>
+    <string name="cloud_reset_deadline">尚未刪除任何資料。你可以在 %1$s 前取消重設。</string>
+    <string name="cloud_reset_cancel">取消重設</string>
+    <string name="cloud_reset_canceled">已取消重設</string>
+    <string name="cloud_reset_canceled_detail">雲端加密資料完好無損，所有裝置仍保持連線。</string>
+    <string name="cloud_reset_complete">雲端資料已重設</string>
+    <string name="cloud_reset_complete_detail">請重新登入以建立新的復原短語。本機筆記仍保存在這部裝置上。</string>
+    <string name="cloud_reset_progress">正在查看雲端資料刪除進度</string>
+    <string name="cloud_reset_progress_detail">重設完成後，請重新登入，並使用新的復原短語設定同步。</string>
+    <string name="cloud_reset_check">查看狀態</string>
+    <string name="cloud_reset_status_error">無法查看重設狀態。請重新連上網路或重新登入。</string>
+    <string name="cloud_reset_send_error">無法傳送驗證碼。請等 1 分鐘後再試一次。</string>
+    <string name="cloud_reset_confirm_error">無法確認重設。請核對重設碼，或返回上一頁查看重設狀態。</string>
+    <string name="cloud_reset_cancel_error">無法取消重設。請查看重設狀態後再試一次。</string>
+    <string name="cloud_reset_create_vault">建立新儲存庫</string>
+    <string name="cloud_reset_offline">離線</string>
+</resources>

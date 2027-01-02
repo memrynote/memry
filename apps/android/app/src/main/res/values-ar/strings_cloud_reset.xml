@@ -1,0 +1,37 @@
+<resources>
+    <string name="cloud_reset_forgot">هل نسيت عبارة الاسترداد؟</string>
+    <string name="cloud_reset_back">العودة إلى الاسترداد</string>
+    <string name="cloud_reset_options_title">هل يمكنك فتح ملاحظاتك على جهاز آخر؟</string>
+    <string name="cloud_reset_options_detail">يمكنك استعادة الوصول من جهاز مرتبط دون الحاجة إلى عبارة الاسترداد. جرّب ذلك أولًا.</string>
+    <string name="cloud_reset_link">الربط عبر جهاز آخر</string>
+    <string name="cloud_reset_review">مراجعة خيارات إعادة الضبط</string>
+    <string name="cloud_reset_review_title">هل تريد إعادة ضبط البيانات المشفّرة؟</string>
+    <string name="cloud_reset_review_detail">بعد 24 ساعة، ستُحذف من السحابة نهائيًا جميع الملاحظات والمهام والمرفقات التي تمت مزامنتها. وسيُقطع اتصال الأجهزة المرتبطة.</string>
+    <string name="cloud_reset_keep">ستحتفظ بحسابك واشتراكك وملفاتك المحلية. يمكنك الإلغاء خلال فترة الانتظار البالغة 24 ساعة.</string>
+    <string name="cloud_reset_send">إرسال رمز التحقق</string>
+    <string name="cloud_reset_code_title">تفقّد بريدك الإلكتروني</string>
+    <string name="cloud_reset_code_detail">أدخل رمز إعادة الضبط المكوّن من ستة أرقام. تنتهي صلاحيته بعد 10 دقائق.</string>
+    <string name="cloud_reset_code_label">رمز إعادة الضبط</string>
+    <string name="cloud_reset_next">متابعة</string>
+    <string name="cloud_reset_resend">إعادة إرسال الرمز</string>
+    <string name="cloud_reset_confirm_title">هل تريد جدولة حذف البيانات من السحابة؟</string>
+    <string name="cloud_reset_confirm_detail">اكتب RESET للتأكيد. ستُحذف بياناتك من السحابة بعد 24 ساعة ما لم تُلغِ العملية.</string>
+    <string name="cloud_reset_confirm_label">اكتب RESET للتأكيد</string>
+    <string name="cloud_reset_schedule">جدولة إعادة الضبط بعد 24 ساعة</string>
+    <string name="cloud_reset_scheduled">تمت جدولة إعادة الضبط</string>
+    <string name="cloud_reset_deadline">لم يُحذف أي شيء بعد. يمكنك الإلغاء حتى %1$s.</string>
+    <string name="cloud_reset_cancel">إلغاء إعادة الضبط</string>
+    <string name="cloud_reset_canceled">تم إلغاء إعادة الضبط</string>
+    <string name="cloud_reset_canceled_detail">بياناتك المشفّرة في السحابة بأمان. لم ينقطع اتصال أي جهاز.</string>
+    <string name="cloud_reset_complete">تمت إعادة ضبط بياناتك في السحابة</string>
+    <string name="cloud_reset_complete_detail">سجّل الدخول مجددًا لإنشاء عبارة استرداد جديدة. لا تزال ملاحظاتك المحلية على هذا الجهاز.</string>
+    <string name="cloud_reset_progress">جارٍ التحقق من حالة الحذف من السحابة</string>
+    <string name="cloud_reset_progress_detail">بعد إعادة الضبط، سجّل الدخول مجددًا لإعداد المزامنة باستخدام عبارة استرداد جديدة.</string>
+    <string name="cloud_reset_check">التحقق من الحالة</string>
+    <string name="cloud_reset_status_error">تعذّر التحقق من حالة إعادة الضبط. أعد الاتصال بالشبكة أو سجّل الدخول مجددًا.</string>
+    <string name="cloud_reset_send_error">تعذّر إرسال رمز التحقق. انتظر دقيقة ثم حاول مجددًا.</string>
+    <string name="cloud_reset_confirm_error">تعذّر تأكيد إعادة الضبط. تحقّق من الرمز أو ارجع للتحقق من الحالة.</string>
+    <string name="cloud_reset_cancel_error">تعذّر إلغاء إعادة الضبط. تحقّق من الحالة ثم حاول مجددًا.</string>
+    <string name="cloud_reset_create_vault">إنشاء خزنة جديدة</string>
+    <string name="cloud_reset_offline">غير متصل</string>
+</resources>

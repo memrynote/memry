@@ -52,13 +52,15 @@ extension VaultRegistry {
 /// The production registry: the core's own `GET /sync/vaults`.
 struct CoreVaultRegistry: VaultRegistry {
     private let session: any AuthSessionProtocol
+    private let copies: ResetVaultCopies?
     /// The account's master key, read when the list arrives. The registry
     /// holds every vault name sealed under the vault key, so without it a
     /// vault is shown by its placeholder rather than by ciphertext.
     private let masterKey: @Sendable () -> Data?
 
-    init(session: any AuthSessionProtocol, masterKey: @escaping @Sendable () -> Data? = { nil }) {
+    init(session: any AuthSessionProtocol, copies: ResetVaultCopies? = nil, masterKey: @escaping @Sendable () -> Data? = { nil }) {
         self.session = session
+        self.copies = copies
         self.masterKey = masterKey
     }
 
@@ -69,7 +71,12 @@ struct CoreVaultRegistry: VaultRegistry {
         // Thrown onward unchanged so `ErrorMapping` sees the real `ApiError`.
         // A 401 the refresh could not rescue must read as an expired session,
         // never as an account with no vaults.
-        let rows = try await session.vaults()
+        let rows: [VaultSummary]
+        if let copies {
+            rows = try await copies.load(session)
+        } else {
+            rows = try await session.vaults()
+        }
         return Self.opened(rows, masterKey: masterKey())
     }
 

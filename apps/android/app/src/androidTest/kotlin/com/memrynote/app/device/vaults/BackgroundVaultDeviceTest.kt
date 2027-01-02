@@ -364,6 +364,11 @@ class BackgroundVaultDeviceTest {
         secrets.set(SecureStoreKey.MASTER_KEY, key)
         assertEquals(ListenableWorker.Result.success(), wake(check))
         assertEquals(1, visits)
+        val legacy = app.executor.run { com.memrynote.core.accountKeyVerifier(key) }
+        app.keyConfirmation.markConfirmed(keyVerifier = legacy)
+        assertEquals(ListenableWorker.Result.success(), wake(check))
+        assertEquals(1, visits)
+        app.keyConfirmation.clear()
         app.executor.run { session.markRevoked() }
         wake(check)
         assertEquals(1, visits)

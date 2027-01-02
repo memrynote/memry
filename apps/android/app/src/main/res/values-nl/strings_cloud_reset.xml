@@ -1,0 +1,37 @@
+<resources>
+    <string name="cloud_reset_forgot">Herstelzin vergeten?</string>
+    <string name="cloud_reset_back">Terug naar herstel</string>
+    <string name="cloud_reset_options_title">Kun je je notities op een ander apparaat openen?</string>
+    <string name="cloud_reset_options_detail">Met een gekoppeld apparaat kun je weer toegang krijgen zonder je herstelzin. Probeer dat eerst.</string>
+    <string name="cloud_reset_link">Koppelen vanaf een ander apparaat</string>
+    <string name="cloud_reset_review">Resetopties bekijken</string>
+    <string name="cloud_reset_review_title">Versleutelde gegevens resetten?</string>
+    <string name="cloud_reset_review_detail">Na 24 uur worden alle gesynchroniseerde notities, taken en bijlagen definitief uit de cloud verwijderd. De verbinding met gekoppelde apparaten wordt verbroken.</string>
+    <string name="cloud_reset_keep">Je behoudt je account, abonnement en lokale bestanden. Tijdens de wachttijd van 24 uur kun je de reset annuleren.</string>
+    <string name="cloud_reset_send">Verificatiecode verzenden</string>
+    <string name="cloud_reset_code_title">Controleer je e-mail</string>
+    <string name="cloud_reset_code_detail">Voer de zescijferige resetcode in. De code verloopt over 10 minuten.</string>
+    <string name="cloud_reset_code_label">Resetcode</string>
+    <string name="cloud_reset_next">Doorgaan</string>
+    <string name="cloud_reset_resend">Code opnieuw verzenden</string>
+    <string name="cloud_reset_confirm_title">Verwijdering van cloudgegevens plannen?</string>
+    <string name="cloud_reset_confirm_detail">Typ RESET om te bevestigen. Je cloudgegevens worden over 24 uur verwijderd, tenzij je de reset annuleert.</string>
+    <string name="cloud_reset_confirm_label">Typ RESET om te bevestigen</string>
+    <string name="cloud_reset_schedule">Reset over 24 uur plannen</string>
+    <string name="cloud_reset_scheduled">Reset gepland</string>
+    <string name="cloud_reset_deadline">Er is nog niets verwijderd. Je kunt de reset annuleren tot %1$s.</string>
+    <string name="cloud_reset_cancel">Reset annuleren</string>
+    <string name="cloud_reset_canceled">Reset geannuleerd</string>
+    <string name="cloud_reset_canceled_detail">Je versleutelde cloudgegevens zijn veilig. Alle apparaten zijn nog verbonden.</string>
+    <string name="cloud_reset_complete">Je cloudgegevens zijn gereset</string>
+    <string name="cloud_reset_complete_detail">Meld je opnieuw aan om een nieuwe herstelzin te maken. Je lokale notities staan nog op dit apparaat.</string>
+    <string name="cloud_reset_progress">Verwijdering van cloudgegevens wordt gecontroleerd</string>
+    <string name="cloud_reset_progress_detail">Meld je na de reset opnieuw aan om de synchronisatie met een nieuwe herstelzin in te stellen.</string>
+    <string name="cloud_reset_check">Status controleren</string>
+    <string name="cloud_reset_status_error">De status van de reset kon niet worden gecontroleerd. Maak opnieuw verbinding of meld je opnieuw aan.</string>
+    <string name="cloud_reset_send_error">De verificatiecode kon niet worden verzonden. Wacht een minuut en probeer het opnieuw.</string>
+    <string name="cloud_reset_confirm_error">De reset kon niet worden bevestigd. Controleer je code of ga terug om de status te bekijken.</string>
+    <string name="cloud_reset_cancel_error">De reset kon niet worden geannuleerd. Controleer de status en probeer het opnieuw.</string>
+    <string name="cloud_reset_create_vault">Nieuwe kluis maken</string>
+    <string name="cloud_reset_offline">Offline</string>
+</resources>

@@ -422,7 +422,7 @@ describe('linking routes', () => {
     )
 
     expect(res.status).toBe(200)
-    expect(transitionToCompleted).toHaveBeenCalledWith(env.DB, SESSION_ID)
+    expect(transitionToCompleted).toHaveBeenCalledWith(env.DB, SESSION_ID, false)
     expect(await res.json()).toEqual({
       success: true,
       encryptedMasterKey: 'emk',

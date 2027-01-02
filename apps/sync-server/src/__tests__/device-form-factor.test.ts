@@ -36,12 +36,12 @@ const rateLimiter = {
   })
 }
 
-const send = (path: string, token: string, body?: unknown) =>
+const send = (path: string, token: string, body?: unknown, headers: Record<string, string> = {}) =>
   app.request(
     path,
     {
       method: body === undefined ? 'GET' : 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...headers },
       body: body === undefined ? undefined : JSON.stringify(body)
     },
     {
@@ -62,7 +62,11 @@ const deviceKey = async (): Promise<CryptoKeyPair> =>
   (await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify'])) as CryptoKeyPair
 
 /** POST /auth/devices with a fresh setup token, as a client does after sign-in. */
-const register = async (key: CryptoKeyPair, extra: Record<string, unknown>) => {
+const registration = async (
+  key: CryptoKeyPair,
+  extra: Record<string, unknown>,
+  headers?: Record<string, string>
+) => {
   const setupToken = await signSetupToken(USER_ID, privatePem)
   const jti = String(decodeJwt(setupToken).jti)
   const nonce = crypto.randomUUID()
@@ -73,15 +77,24 @@ const register = async (key: CryptoKeyPair, extra: Record<string, unknown>) => {
   )
   const publicKey = await crypto.subtle.exportKey('raw', key.publicKey)
   if (!(publicKey instanceof ArrayBuffer)) throw new Error('raw export is bytes')
-  const res = await send('/auth/devices', setupToken, {
-    name: 'Kaan iPad',
-    platform: 'ios',
-    appVersion: '1.0.0',
-    authPublicKey: toBase64(publicKey),
-    challengeSignature: toBase64(signature),
-    challengeNonce: nonce,
-    ...extra
-  })
+  return send(
+    '/auth/devices',
+    setupToken,
+    {
+      name: 'Kaan iPad',
+      platform: 'ios',
+      appVersion: '1.0.0',
+      authPublicKey: toBase64(publicKey),
+      challengeSignature: toBase64(signature),
+      challengeNonce: nonce,
+      ...extra
+    },
+    headers
+  )
+}
+
+const register = async (key: CryptoKeyPair, extra: Record<string, unknown>) => {
+  const res = await registration(key, extra)
   expect(res.status).toBe(200)
   return (await res.json()) as { deviceId: string; accessToken: string }
 }
@@ -111,6 +124,37 @@ beforeEach(async () => {
 
 afterEach(() => {
   harness.close()
+})
+
+it.each(['ios', 'android', 'macos', 'windows', 'linux'])(
+  'requires a reset-aware %s client to register after a reset',
+  async (platform) => {
+    const key = await deviceKey()
+    harness.raw.exec('UPDATE users SET sync_reset_at = 1')
+    const legacy = await registration(key, { platform })
+    expect(legacy.status).toBe(426)
+    expect(await legacy.json()).toMatchObject({ error: { code: 'CLIENT_UPGRADE_REQUIRED' } })
+    expect(harness.raw.prepare('SELECT id FROM devices').all()).toEqual([])
+    const current = await registration(key, { platform }, { 'X-Memry-Reset-Aware': '1' })
+    expect(current.status).toBe(200)
+  }
+)
+
+// #8722: the account site manages billing without recovering a vault key.
+it('allows web sign-in during the cancellation window but not during deletion', async () => {
+  const key = await deviceKey()
+  harness.raw
+    .prepare(
+      `INSERT INTO encrypted_data_resets (user_id, request_id, scheduled_at, delete_at)
+     VALUES (?, 'pending', 1, 4102444800)`
+    )
+    .run(USER_ID)
+  expect((await registration(key, { platform: 'ios' })).status).toBe(426)
+  const web = { platform: 'web', appVersion: 'web-1.0.0', vaultId: 'default' }
+  const { accessToken } = await register(key, web)
+  expect(await listed(accessToken)).toMatchObject([{ platform: 'web' }])
+  harness.raw.exec('UPDATE encrypted_data_resets SET delete_at = 2, started_at = 2')
+  expect((await registration(key, web)).status).toBe(401)
 })
 
 describe('device form factor (#4375)', () => {

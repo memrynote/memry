@@ -81,22 +81,25 @@ final class RevocationWatch: AuthSessionProtocol, @unchecked Sendable {
         do {
             return try await call()
         } catch {
-            guard RevocationSignal.isRevocation(error) else {
-                // The overwhelmingly common path, and the one that must stay
-                // boring: a 503, a dropped connection, a rejected code. Nothing
-                // is deleted for any of them. A refresh the server refused
-                // moved the core to `SessionExpired` (chapter 02 §2.10), and
-                // only that state is published: the core decided it.
-                _ = await observedState()
-                throw error
-            }
-            if claim() {
-                Log.auth.error("the server reports this device as revoked", .code("api.deviceRevoked"))
-                if await onRevoked() == false { release() }
-            }
-            // Unchanged, and still an error: the caller's own failure path is
-            // what it was, and this type is not a place a state is decided.
+            await observeFailure(error)
             throw error
+        }
+    }
+
+    func observeLinkFailure(_ error: any Error) async {
+        if let failure = error as? LinkingError, case let .Api(source) = failure {
+            await observeFailure(source)
+        }
+    }
+
+    private func observeFailure(_ error: any Error) async {
+        guard RevocationSignal.isRevocation(error) else {
+            _ = await observedState()
+            return
+        }
+        if claim() {
+            Log.auth.error("the server reports this device as revoked", .code("api.deviceRevoked"))
+            if await onRevoked() == false { release() }
         }
     }
 
@@ -122,6 +125,34 @@ final class RevocationWatch: AuthSessionProtocol, @unchecked Sendable {
     // one line each and means a method added to the protocol is watched unless
     // somebody deliberately puts it in the section below.
 
+    func createFreshVault() async throws -> String {
+        try await watching { try await session.createFreshVault() }
+    }
+
+    func cloudResetStatus() async throws -> CloudResetStatus {
+        try await watching { try await session.cloudResetStatus() }
+    }
+
+    func requestCloudResetCode() async throws -> CloudResetChallenge {
+        try await watching { try await session.requestCloudResetCode() }
+    }
+
+    func scheduleCloudReset(challengeId: String, code: String, confirmation: String) async throws -> CloudResetStatus {
+        try await watching { try await session.scheduleCloudReset(challengeId: challengeId, code: code, confirmation: confirmation) }
+    }
+
+    func cancelCloudReset(requestId: String) async throws -> CloudResetStatus {
+        try await watching { try await session.cancelCloudReset(requestId: requestId) }
+    }
+
+    func recoverPendingReset(masterKey: Data, requestId: String) async throws {
+        try await watching { try await session.recoverPendingReset(masterKey: masterKey, requestId: requestId) }
+    }
+
+    func retryPendingRecovery() async throws {
+        try await watching { try await session.retryPendingRecovery() }
+    }
+
     func keyMaterial() async throws -> KeyMaterial {
         try await watching { try await session.keyMaterial() }
     }
@@ -143,6 +174,10 @@ final class RevocationWatch: AuthSessionProtocol, @unchecked Sendable {
                 keyVerifier: keyVerifier
             )
         }
+    }
+
+    func mobileVaults(history: String?) async throws -> MobileVaultDirectory {
+        try await watching { try await session.mobileVaults(history: history) }
     }
 
     func vaults() async throws -> [VaultSummary] {
@@ -190,8 +225,8 @@ final class RevocationWatch: AuthSessionProtocol, @unchecked Sendable {
 
     // The free path and billing.
 
-    func registerVault(vaultId: String, name: String) async throws {
-        try await watching { try await session.registerVault(vaultId: vaultId, name: name) }
+    func registerMobileVault(vaultId: String, name: String, history: String?) async throws -> String? {
+        try await watching { try await session.registerMobileVault(vaultId: vaultId, name: name, history: history) }
     }
 
     func submitAppStoreTransaction(signedTransactionInfo: String) async throws -> BillingStatus {

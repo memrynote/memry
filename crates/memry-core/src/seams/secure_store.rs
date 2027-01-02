@@ -11,10 +11,7 @@
 
 use crate::api::errors::SecureStoreError;
 
-/// The five entries chapter 01 §1.8 defines. The keychain service is each shell's own (§1.8).
-///
-/// An enum rather than a string key, so a typo is a compile error and so the
-/// shell cannot invent a sixth entry the core does not know about.
+/// The keychain service is each shell's own (§1.8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
 pub enum SecureStoreKey {
     /// 32 raw bytes. The one secret that must survive, because everything else
@@ -26,6 +23,8 @@ pub enum SecureStoreKey {
     AccessToken,
     RefreshToken,
     SetupToken,
+    /// Mobile only. Never read as a master key until cloud deletion is disarmed.
+    PendingRecovery,
 }
 
 /// Platform secure storage.

@@ -63,7 +63,6 @@ interface AuthContextValue {
   }) => Promise<SetupFirstDeviceResult | null>
   confirmRecoveryPhrase: () => Promise<void>
   linkViaRecovery: (phrase: string) => Promise<{ deviceId?: string }>
-  linkingCompleted: (deviceId?: string) => void
   openEncryptionPrompt: () => void
   dismissEncryptionPrompt: () => void
   markEncryptionReady: (deviceId?: string, options?: { keepPromptOpen?: boolean }) => void
@@ -587,10 +586,6 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
     }
   }, [])
 
-  const linkingCompleted = useCallback((deviceId?: string) => {
-    dispatch({ type: 'LINKING_COMPLETED', deviceId })
-  }, [])
-
   const openEncryptionPrompt = useCallback(() => {
     dispatch({ type: 'OPEN_ENCRYPTION_PROMPT' })
   }, [])
@@ -686,7 +681,6 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
       setupFirstDevice,
       confirmRecoveryPhrase,
       linkViaRecovery,
-      linkingCompleted,
       openEncryptionPrompt,
       dismissEncryptionPrompt,
       markEncryptionReady,
@@ -714,7 +708,6 @@ export const AuthProvider = ({ children }: AuthProviderProps): React.JSX.Element
       setupFirstDevice,
       confirmRecoveryPhrase,
       linkViaRecovery,
-      linkingCompleted,
       openEncryptionPrompt,
       dismissEncryptionPrompt,
       markEncryptionReady,

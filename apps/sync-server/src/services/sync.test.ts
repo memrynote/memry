@@ -2023,7 +2023,7 @@ describe('processRecordPushBatch', () => {
 
     // #then
     expect(mockedReserveStorage).toHaveBeenCalledTimes(1)
-    expect(mockedReserveStorage).toHaveBeenCalledWith(db, 'user-1', totalBytes)
+    expect(mockedReserveStorage).toHaveBeenCalledWith(db, 'user-1', 'default', totalBytes)
   })
 
   it('should fall back to per-item reservation on quota breach so outcomes match the serial code', async () => {
@@ -2088,7 +2088,12 @@ describe('processRecordPushBatch', () => {
     expect(result.accepted).toEqual(['item-a', 'item-c'])
     expect(result.rejected).toEqual([{ id: 'item-b', reason: 'STORAGE_UPLOAD_FAILED' }])
     expect(reservedCursorCounts(batches)).toEqual([2])
-    expect(mockedAdjustStorageUsed).toHaveBeenCalledWith(db, 'user-1', -payloadBytesOf(items[1]))
+    expect(mockedAdjustStorageUsed).toHaveBeenCalledWith(
+      db,
+      'user-1',
+      'default',
+      -payloadBytesOf(items[1])
+    )
   })
 
   it('should reject every item of a failed write batch and refund the whole reservation', async () => {
@@ -2112,7 +2117,7 @@ describe('processRecordPushBatch', () => {
       { id: 'item-a', reason: 'INTERNAL_ERROR' },
       { id: 'item-b', reason: 'INTERNAL_ERROR' }
     ])
-    expect(mockedAdjustStorageUsed).toHaveBeenCalledWith(db, 'user-1', -totalBytes)
+    expect(mockedAdjustStorageUsed).toHaveBeenCalledWith(db, 'user-1', 'default', -totalBytes)
   })
 
   it('should process duplicate (type, id) pushes in waves that see each other, like the serial loop', async () => {

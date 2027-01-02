@@ -49,6 +49,12 @@ struct CoreAccountKeyMaterial: AccountKeyMaterialSource {
         }
         // The verifier is **not** decoded. Chapter 01 §1.4.1 compares the
         // base64 strings, and `accountKeyVerifierMatches` is what does it.
-        return AccountKeyMaterial(kdfSalt: kdfSalt, keyVerifier: material.keyVerifier)
+        return AccountKeyMaterial(
+            kdfSalt: kdfSalt, keyVerifier: material.keyVerifier, pendingResetId: material.pendingResetId
+        )
+    }
+
+    func recoverPendingReset(masterKey: Data, requestId: String) async throws {
+        try await session.recoverPendingReset(masterKey: masterKey, requestId: requestId)
     }
 }

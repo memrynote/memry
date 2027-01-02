@@ -19,6 +19,7 @@ import { chunkHeldSql, holdChunks, releaseHolds } from '../services/chunk-holds'
 import { assertFileSizeAllowed } from '../services/entitlements'
 import { reclaimUnusedPresignedChunks } from '../services/presigned-chunk-reclaim'
 import { adjustStorageUsed, reserveStorage } from '../services/quota'
+import { isRetiredVault, RETIRED_VAULT_SQL } from '../services/retired-vault'
 import {
   collectReleasableSessionChunkKeys,
   deleteReleasableSessionChunkObjects
@@ -61,12 +62,13 @@ const logger = createLogger('BlobRoutes')
 const refundReservation = async (
   db: D1Database,
   userId: string,
+  vaultId: string,
   reservedBytes: number,
   context: Record<string, unknown>
 ): Promise<void> => {
   if (reservedBytes <= 0) return
   try {
-    await adjustStorageUsed(db, userId, -reservedBytes)
+    await adjustStorageUsed(db, userId, vaultId, -reservedBytes)
   } catch (refundError) {
     logger.error('storage refund failed', {
       ...context,
@@ -274,7 +276,7 @@ blob.delete('/blob/:blob_key', blobUploadLimit, async (c) => {
 
   const size = existing.size
   await deleteBlob(c.env.STORAGE, key, userId)
-  await adjustStorageUsed(c.env.DB, userId, -size)
+  await adjustStorageUsed(c.env.DB, userId, vaultId, -size)
 
   return new Response(null, { status: 204 })
 })
@@ -326,7 +328,7 @@ blob.post('/attachments/upload/initiate', uploadSessionLimit, async (c) => {
   await checkFileSizeAllowed(c, userId, totalSize)
 
   const expectedEncrypted = expectedEncryptedTotal(totalSize, chunkCount, encryptedSize ?? null)
-  await reserveStorage(c.env.DB, userId, expectedEncrypted)
+  await reserveStorage(c.env.DB, userId, vaultId, expectedEncrypted)
 
   // Direct-to-R2 opt-in (#1836): the client finished encrypting BEFORE
   // initiating, so it already knows every ciphertext hash and can be handed
@@ -340,7 +342,7 @@ blob.post('/attachments/upload/initiate', uploadSessionLimit, async (c) => {
   let presignedChunks: string | null = null
   if (chunkHashes && chunkHashes.length > 0) {
     if (chunkHashes.length !== chunkCount || new Set(chunkHashes).size !== chunkHashes.length) {
-      await refundReservation(c.env.DB, userId, expectedEncrypted, {
+      await refundReservation(c.env.DB, userId, vaultId, expectedEncrypted, {
         operation: 'uploadInitiate',
         userId
       })
@@ -386,9 +388,13 @@ blob.post('/attachments/upload/initiate', uploadSessionLimit, async (c) => {
   const expiresAt = now + UPLOAD_SESSION_TTL
 
   try {
-    await c.env.DB.prepare(
+    // Stop issuing PUTs at the deadline, even while the reset claim is queued in D1.
+    const admitted = await c.env.DB.prepare(
       `INSERT INTO upload_sessions (id, user_id, vault_id, attachment_id, filename, total_size, chunk_count, encrypted_size, uploaded_chunks, presigned_chunks, expires_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?)`
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ? FROM users
+         WHERE id = ? AND NOT ${RETIRED_VAULT_SQL}
+           AND NOT EXISTS (SELECT 1 FROM encrypted_data_resets
+             WHERE user_id = users.id AND completed_at IS NULL AND delete_at <= ?)`
     )
       .bind(
         sessionId,
@@ -401,14 +407,20 @@ blob.post('/attachments/upload/initiate', uploadSessionLimit, async (c) => {
         expectedEncrypted,
         presignedChunks,
         expiresAt,
+        now,
+        userId,
+        vaultId,
         now
       )
       .run()
+    if (!admitted.meta.changes) {
+      throw new AppError(ErrorCodes.SYNC_VAULT_NOT_FOUND, 'Vault no longer exists', 403)
+    }
   } catch (error) {
     // main's refundReservation (swallows a failed refund so it never masks the
     // real error) with #740's corrected amount: refund exactly what initiate
     // reserved — the encrypted total, not the plaintext totalSize.
-    await refundReservation(c.env.DB, userId, expectedEncrypted, {
+    await refundReservation(c.env.DB, userId, vaultId, expectedEncrypted, {
       operation: 'uploadInitiate',
       userId,
       sessionId
@@ -486,13 +498,21 @@ blob.put('/attachments/upload/:session_id/chunk/:chunk_index', chunkUploadLimit,
   await putBlob(c.env.STORAGE, chunkR2Key, chunkData, userId)
 
   const now = Math.floor(Date.now() / 1000)
-  await c.env.DB.prepare(
-    `INSERT INTO blob_chunks (id, hash, user_id, vault_id, r2_key, size_bytes, ref_count, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, 1, ?)
-     ON CONFLICT (user_id, vault_id, hash) DO UPDATE SET ref_count = ref_count + 1`
-  )
-    .bind(crypto.randomUUID(), chunkHash, userId, vaultId, chunkR2Key, chunkData.byteLength, now)
+  // The body and R2 write can both outlive a reset. Claim the reference only
+  // while its original upload session still exists, in the insert itself.
+  const stored = await c.env.DB.prepare(REGISTER_CHUNK)
+    .bind(
+      crypto.randomUUID(),
+      chunkHash,
+      chunkR2Key,
+      chunkData.byteLength,
+      now,
+      sessionId,
+      userId,
+      vaultId
+    )
     .run()
+  if (!stored.meta.changes) await rejectClosedUpload(c.env, userId, vaultId, chunkR2Key)
 
   // Append atomically in one statement. Clients upload up to MAX_CONCURRENT_CHUNKS
   // chunks in parallel, so a read-modify-write of the whole array here loses
@@ -602,7 +622,7 @@ blob.post('/attachments/upload/:session_id/complete', chunkUploadLimit, async (c
   }
 
   if (manifestDeltaBytes > 0) {
-    await reserveStorage(c.env.DB, userId, manifestDeltaBytes)
+    await reserveStorage(c.env.DB, userId, vaultId, manifestDeltaBytes)
   }
 
   if (manifestKey && manifestBytes) {
@@ -610,7 +630,7 @@ blob.post('/attachments/upload/:session_id/complete', chunkUploadLimit, async (c
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- narrowing cast at a trust boundary; the type cannot express the runtime value without a behavior-changing parser
       await putBlob(c.env.STORAGE, manifestKey, manifestBytes.buffer as ArrayBuffer, userId)
     } catch (error) {
-      await refundReservation(c.env.DB, userId, manifestDeltaBytes, {
+      await refundReservation(c.env.DB, userId, vaultId, manifestDeltaBytes, {
         operation: 'uploadComplete',
         userId,
         key: manifestKey
@@ -620,7 +640,7 @@ blob.post('/attachments/upload/:session_id/complete', chunkUploadLimit, async (c
   }
 
   if (manifestDeltaBytes < 0) {
-    await adjustStorageUsed(c.env.DB, userId, manifestDeltaBytes)
+    await adjustStorageUsed(c.env.DB, userId, vaultId, manifestDeltaBytes)
   }
 
   // Last chance: a client can arm presigned PUTs at initiate and then upload the
@@ -630,11 +650,12 @@ blob.post('/attachments/upload/:session_id/complete', chunkUploadLimit, async (c
   // registration, so anything genuinely in use is skipped.
   await reclaimUnusedPresignedChunks(c.env.DB, c.env.STORAGE, session)
 
-  await c.env.DB.prepare(
+  const closed = await c.env.DB.prepare(
     'DELETE FROM upload_sessions WHERE id = ? AND user_id = ? AND vault_id = ?'
   )
     .bind(sessionId, userId, vaultId)
     .run()
+  if (!closed.meta.changes) await rejectClosedUpload(c.env, userId, vaultId, manifestKey)
 
   return c.json({
     attachment_id: session.attachment_id,
@@ -724,7 +745,7 @@ blob.delete('/attachments/upload/:session_id', uploadSessionLimit, async (c) => 
   // fallback is load-bearing — do not remove it, and do not add a backfill: it would
   // false-413 the last chunk of every in-flight session (see migrations/0002).
   await Promise.all([
-    adjustStorageUsed(c.env.DB, userId, -(session.encrypted_size ?? session.total_size)),
+    adjustStorageUsed(c.env.DB, userId, vaultId, -(session.encrypted_size ?? session.total_size)),
     deleteReleasableSessionChunkObjects(c.env.STORAGE, userId, vaultId, doomedKeys)
   ])
 
@@ -788,7 +809,7 @@ blob.post('/attachments/dereference', dereferenceLimit, async (c) => {
   }
 
   if (refundBytes > 0) {
-    await adjustStorageUsed(c.env.DB, userId, -refundBytes)
+    await adjustStorageUsed(c.env.DB, userId, vaultId, -refundBytes)
   }
 
   return c.json({ dereferenced }, 200)
@@ -1027,21 +1048,22 @@ blob.put('/attachments/:attachment_id/manifest', blobUploadLimit, async (c) => {
   const existing = await c.env.STORAGE.head(manifestKey)
   const deltaBytes = body.byteLength - (existing?.size ?? 0)
   if (deltaBytes > 0) {
-    await reserveStorage(c.env.DB, userId, deltaBytes)
+    await reserveStorage(c.env.DB, userId, vaultId, deltaBytes)
   }
 
   try {
     await putBlob(c.env.STORAGE, manifestKey, body, userId)
   } catch (error) {
-    await refundReservation(c.env.DB, userId, deltaBytes, {
+    await refundReservation(c.env.DB, userId, vaultId, deltaBytes, {
       operation: 'manifestPut',
       userId,
       key: manifestKey
     })
     throw error
   }
+  await rejectRetiredUpload(c.env, userId, vaultId, manifestKey)
   if (deltaBytes < 0) {
-    await adjustStorageUsed(c.env.DB, userId, deltaBytes)
+    await adjustStorageUsed(c.env.DB, userId, vaultId, deltaBytes)
   }
 
   return c.json({ manifest_key: manifestKey })
@@ -1104,6 +1126,33 @@ function readSessionChunksOrThrow(
     'Upload session state is corrupt; abort the session and retry the upload',
     500
   )
+}
+
+const REGISTER_CHUNK = `INSERT INTO blob_chunks (id, hash, user_id, vault_id, r2_key, size_bytes, ref_count, created_at)
+       SELECT ?, ?, user_id, vault_id, ?, ?, 1, ? FROM upload_sessions
+       WHERE id = ? AND user_id = ? AND vault_id = ?
+     ON CONFLICT (user_id, vault_id, hash) DO UPDATE SET ref_count = ref_count + 1`
+
+async function rejectClosedUpload(
+  env: { DB: D1Database; STORAGE: R2Bucket },
+  userId: string,
+  vaultId: string,
+  key: string | null
+): Promise<never> {
+  await rejectRetiredUpload(env, userId, vaultId, key)
+  throw new AppError(ErrorCodes.UPLOAD_SESSION_NOT_FOUND, 'Upload session not found', 404)
+}
+
+async function rejectRetiredUpload(
+  env: { DB: D1Database; STORAGE: R2Bucket },
+  userId: string,
+  vaultId: string,
+  key: string | null
+): Promise<void> {
+  if (await isRetiredVault(env.DB, userId, vaultId)) {
+    if (key) await deleteBlob(env.STORAGE, key, userId)
+    throw new AppError(ErrorCodes.ATTACHMENT_NOT_FOUND, 'Attachment not found', 404)
+  }
 }
 
 async function getUploadSession(
@@ -1257,11 +1306,16 @@ async function reconcileDirectChunks(
   }
 
   const statements: D1PreparedStatement[] = verified.map(({ entry, key }) =>
-    env.DB.prepare(
-      `INSERT INTO blob_chunks (id, hash, user_id, vault_id, r2_key, size_bytes, ref_count, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, 1, ?)
-       ON CONFLICT (user_id, vault_id, hash) DO UPDATE SET ref_count = ref_count + 1`
-    ).bind(crypto.randomUUID(), entry.h, userId, vaultId, key, entry.b, now)
+    env.DB.prepare(REGISTER_CHUNK).bind(
+      crypto.randomUUID(),
+      entry.h,
+      key,
+      entry.b,
+      now,
+      sessionId,
+      userId,
+      vaultId
+    )
   )
   for (let i = 0; i < verified.length; i += D1_JSON_INSERT_BATCH) {
     const slice = verified.slice(i, i + D1_JSON_INSERT_BATCH)

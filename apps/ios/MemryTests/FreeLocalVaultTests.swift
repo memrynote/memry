@@ -146,6 +146,7 @@ struct FreeLocalVaultTests {
     @Test("an account with no vaults gets a local vault: registered with a plan, listed and local without one", arguments: [true, false])
     func emptyAccountGetsLocalVault(hasPlan: Bool) async throws {
         let store = isolatedStore()
+        store.membership = "before"
         let session = FakeAuthSession(from: .registered)
         if !hasPlan {
             session.failRegisterVault(with: ApiError.PaymentRequired(code: nil, message: "no plan"))
@@ -162,6 +163,26 @@ struct FreeLocalVaultTests {
         #expect(session.calls.filter { if case .registerVault = $0 { true } else { false } }
             == [.registerVault(id, store.name)])
         #expect(store.isAttached == hasPlan)
+        #expect(store.membership == (hasPlan ? "before:\(id)" : "before"))
+    }
+
+    @Test("local-only startup cannot reopen the previous account's attached vault")
+    func localAfterAccountSwitch() async throws {
+        let store = isolatedStore()
+        let previous = store.create()
+        store.membership = "account-a"
+        let attach = LocalVaultAttach(session: FakeAuthSession(from: .registered), store: store, isEmpty: { _ in false })
+        try #require(await attach.run(accountVaults: []) == .attached)
+
+        let signedOut = try await LocalVaultRegistry(store: store).vaults()
+        #expect(signedOut.isEmpty)
+        let registry = EnsuringLocalVaultRegistry(store: store)
+        let rows = try await registry.vaults()
+        let opened = try #require(VaultAutoOpen.pick(rows, last: previous, local: store))
+        #expect(opened.id != previous)
+        #expect(store.isUnattached(opened.id))
+        #expect(try await registry.vaults().map(\.id) == [opened.id])
+        #expect(store.membership == "account-a:\(previous)")
     }
 
     @Test("no plan keeps the vault local and listed, and nothing is lost")

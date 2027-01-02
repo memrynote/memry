@@ -92,6 +92,24 @@ class LocalVaultAttachTest {
 
         override suspend fun keyMaterialIfConfigured(): KeyMaterial? = null
 
+        override suspend fun createFreshVault(): Nothing = error("unexpected createFreshVault")
+
+        override suspend fun mobileVaults(history: String?): Nothing = error("unexpected mobileVaults")
+
+        override suspend fun cloudResetStatus(): Nothing = error("unexpected cloudResetStatus")
+
+        override suspend fun requestCloudResetCode(): Nothing = error("unexpected requestCloudResetCode")
+
+        override suspend fun scheduleCloudReset(challengeId: String, code: String, confirmation: String): Nothing =
+            error("unexpected scheduleCloudReset")
+
+        override suspend fun recoverPendingReset(masterKey: ByteArray, requestId: String): Nothing =
+            error("unexpected recoverPendingReset")
+
+        override suspend fun retryPendingRecovery(): Nothing = error("unexpected retryPendingRecovery")
+
+        override suspend fun cancelCloudReset(requestId: String): Nothing = error("unexpected cancelCloudReset")
+
         override suspend fun renameDevice(id: String, name: String) = Unit
 
         override suspend fun revokeDevice(id: String) = Unit
@@ -106,9 +124,10 @@ class LocalVaultAttachTest {
 
         override suspend fun refreshBilling(): BillingStatus = error("unused")
 
-        override suspend fun registerVault(vaultId: String, name: String) {
+        override suspend fun registerMobileVault(vaultId: String, name: String, history: String?): String {
             registerError?.let { throw it }
             registered.add(vaultId to name)
+            return "$history:$vaultId"
         }
 
         override suspend fun submitAppStoreTransaction(signedTransactionInfo: String): BillingStatus = error("unused")
@@ -221,8 +240,28 @@ class LocalVaultAttachTest {
     }
 
     @Test
+    fun localOnlyStartupCannotReopenThePreviousAccountsAttachedVault() = runTest {
+        val fx = buildFixtures("switch")
+        val previous = fx.store.create()
+        fx.snapshot.vaultOpened(previous)
+        fx.store.membership = "account-a"
+        assertEquals(LocalVaultAttachOutcome.Attached, fx.makeAttach { false }.run(emptyList()))
+
+        assertNull(fx.store.idFlow.value)
+        val signedOut = LocalVaultRegistry(fx.store).vaults()
+        val registry = EnsuringLocalVaultRegistry(fx.store)
+        val opened = requireNotNull(VaultAutoOpen.pick(registry.vaults(), fx.snapshot.lastVault, fx.store))
+        assertFalse(opened.id == previous)
+        assertTrue(signedOut.isEmpty())
+        assertTrue(fx.store.isUnattached(opened.id))
+        assertEquals(listOf(opened), registry.vaults())
+        assertEquals("account-a:$previous", fx.store.membership)
+    }
+
+    @Test
     fun attachingRegistryCreatesVaultForEmptyAccountAndAppendsLocalOnlyWhenEligible() = runTest {
         val fx = buildFixtures("attaching-registry")
+        fx.store.membership = "before"
         val inner =
             object : VaultRegistry {
                 var rows: List<VaultSummary> = emptyList()
@@ -236,6 +275,7 @@ class LocalVaultAttachTest {
         assertEquals(1, firstRows.size)
         val createdId = requireNotNull(fx.store.id)
         assertEquals(createdId, firstRows.single().id)
+        assertEquals("before:$createdId", fx.store.membership)
         assertTrue(fx.store.isAttached)
 
         // Stale attached vault missing from server list on a subsequent read is NOT appended.

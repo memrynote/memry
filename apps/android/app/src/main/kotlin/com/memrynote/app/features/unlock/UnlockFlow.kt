@@ -3,8 +3,10 @@ package com.memrynote.app.features.unlock
 import com.memrynote.app.core.CoreExecutor
 import com.memrynote.app.core.ErrorMapping
 import com.memrynote.app.seams.QrScanner
+import com.memrynote.core.ApiException
+import com.memrynote.core.AuthException
 import com.memrynote.core.AuthSessionInterface
-import com.memrynote.core.BillingStatus
+import com.memrynote.core.AuthState
 import com.memrynote.core.DeviceLinkInterface
 import com.memrynote.core.SecureStore
 import java.time.Instant
@@ -14,6 +16,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,7 +45,8 @@ class UnlockFlow internal constructor(
     private val createSetupStore: (planName: String?) -> AccountSetupStore,
     private val createPhraseStore: () -> RecoveryPhraseStore,
     private val createLinkStore: (CoroutineScope) -> DeviceLinkingStore?,
-    private val flowScope: CoroutineScope
+    private val flowScope: CoroutineScope,
+    val resetNotice: CloudResetStore? = null
 ) : AutoCloseable {
     private val _phase = MutableStateFlow<UnlockPhase>(UnlockPhase.Checking)
     val phase: StateFlow<UnlockPhase> = _phase.asStateFlow()
@@ -65,7 +70,15 @@ class UnlockFlow internal constructor(
         }
     }
 
+    fun onNetworkRestored() {
+        if (gate.state is EncryptionGateState.OfflineConfirmed) {
+            flowScope.launch { gate.refreshIfNeeded(force = true) }
+        }
+    }
+
     fun onForeground() {
+        if (phraseStore?.isWorking?.value == true || linkStore?.phase?.value == LinkPhase.FINALIZING) return
+        phraseStore?.reset?.checkStatus(CloudResetStore.Check.UNLOCK)
         flowScope.launch {
             gate.refreshIfNeeded()
         }
@@ -103,6 +116,7 @@ class UnlockFlow internal constructor(
                 val activePhrase =
                     phraseStore ?: createPhraseStore().also { created ->
                         phraseStore = created
+                        created.reset?.checkStatus(CloudResetStore.Check.UNLOCK)
                         linkStore = createLinkStore(flowScope)
                         watchUnlockCompletion(created, linkStore)
                     }
@@ -172,6 +186,8 @@ class UnlockFlow internal constructor(
             val executor: CoreExecutor,
             val mapping: ErrorMapping,
             val scope: CoroutineScope,
+            val reconcileFailure: suspend (Throwable) -> Boolean,
+            val onRecoveryFailure: suspend () -> Unit,
             val accountEmail: () -> String?,
             val crypto: RecoveryCrypto,
             val clock: () -> Instant,
@@ -182,13 +198,13 @@ class UnlockFlow internal constructor(
         fun create(
             session: AuthSessionInterface,
             deviceLink: DeviceLinkInterface?,
-            fetchBilling: suspend () -> BillingStatus,
             secureStore: SecureStore,
             keyConfirmation: AccountKeyConfirmationStore,
             scanner: QrScanner,
             executor: CoreExecutor,
             mapping: ErrorMapping,
             parentScope: CoroutineScope,
+            onSessionEnded: (AuthState) -> Unit,
             crypto: RecoveryCrypto = CoreRecoveryCrypto,
             clock: () -> Instant = { Instant.now() },
             ioDispatcher: CoroutineDispatcher = Dispatchers.IO
@@ -197,9 +213,14 @@ class UnlockFlow internal constructor(
                 CoroutineScope(
                     SupervisorJob(parentScope.coroutineContext[Job]) + Dispatchers.Main.immediate
                 )
+            val reconcileFailure: suspend (Throwable) -> Boolean = { failure ->
+                reconcileSessionFailure(session, executor, failure, onSessionEnded)
+            }
             val gate =
                 EncryptionGateCoordinator(
-                    fetchBilling = fetchBilling,
+                    fetchBilling = { executor.await { session.billing() } },
+                    retryRecovery = { executor.await { session.retryPendingRecovery() } },
+                    reconcileSessionFailure = reconcileFailure,
                     fetchKeyMaterial = { executor.await { session.keyMaterialIfConfigured() } },
                     secureStore = secureStore,
                     keyConfirmation = keyConfirmation,
@@ -218,6 +239,8 @@ class UnlockFlow internal constructor(
                     executor = executor,
                     mapping = mapping,
                     scope = childScope,
+                    reconcileFailure = reconcileFailure,
+                    onRecoveryFailure = { gate.checkRecovery() },
                     accountEmail = { gate.lastBilling.value?.email },
                     crypto = crypto,
                     clock = clock,
@@ -228,8 +251,35 @@ class UnlockFlow internal constructor(
                 createSetupStore = createSetupFactory(deps),
                 createPhraseStore = createPhraseFactory(deps),
                 createLinkStore = createLinkFactory(deviceLink, scanner, deps),
-                flowScope = childScope
+                flowScope = childScope,
+                resetNotice = CloudResetStore(session, executor, childScope, reconcileFailure = reconcileFailure)
             )
+        }
+
+        private suspend fun reconcileSessionFailure(
+            session: AuthSessionInterface,
+            executor: CoreExecutor,
+            failure: Throwable,
+            onSessionEnded: (AuthState) -> Unit
+        ): Boolean {
+            currentCoroutineContext().ensureActive()
+            val state = executor.run {
+                // Refresh latches expiry, but billing and refresh can report revocation without changing state.
+                val current = session.state()
+                val cause = (failure as? AuthException.Api)?.source ?: failure
+                val registered = current is AuthState.Registered || current is AuthState.Refreshing
+                if (cause is ApiException.DeviceRevoked && registered) {
+                    session.markRevoked()
+                } else {
+                    current
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            if (state !is AuthState.SessionExpired && state !is AuthState.Revoked && state !is AuthState.SignedOut) {
+                return false
+            }
+            onSessionEnded(state)
+            return true
         }
 
         private fun createSetupFactory(deps: UnlockDeps): (String?) -> AccountSetupStore {
@@ -254,6 +304,14 @@ class UnlockFlow internal constructor(
             val keyMaterialSource = CoreAccountKeyMaterial(session = deps.session, executor = deps.executor)
             return {
                 RecoveryPhraseStore(
+                    onRecoveryFailure = deps.onRecoveryFailure,
+                    reset = CloudResetStore(
+                        deps.session,
+                        deps.executor,
+                        deps.scope,
+                        forRecovery = true,
+                        reconcileFailure = deps.reconcileFailure
+                    ),
                     executor = deps.executor,
                     source = keyMaterialSource,
                     secureStore = deps.secureStore,
@@ -275,6 +333,8 @@ class UnlockFlow internal constructor(
             deviceLink?.let { link ->
                 DeviceLinkingStore(
                     link = link,
+                    reconcileFailure = deps.reconcileFailure,
+                    onRecoveryFailure = deps.onRecoveryFailure,
                     capture = scanner,
                     secureStore = deps.secureStore,
                     keyConfirmation = deps.keyConfirmation,

@@ -6,6 +6,7 @@ import com.memrynote.app.core.Log
 import com.memrynote.app.core.LogDetail
 import com.memrynote.core.ApiException
 import com.memrynote.core.LinkingException
+import com.memrynote.core.RecoveryException
 import com.memrynote.core.SecureStore
 import com.memrynote.core.SecureStoreKey
 import java.time.Instant
@@ -18,6 +19,7 @@ enum class LinkPhase {
     SCANNING,
     SUBMITTING,
     CONFIRMING,
+    FINALIZING,
     EXPIRED,
     FAILED,
     LINKED,
@@ -109,22 +111,20 @@ internal class DeviceLinkingKeyHelper(
     private val secureStoreLog: Log
 ) {
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun readMasterKey(logFailure: Boolean): ByteArray? = withContext(ioDispatcher) {
+    private suspend fun readMasterKey(): ByteArray? = withContext(ioDispatcher) {
         try {
             secureStore.get(SecureStoreKey.MASTER_KEY)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (t: Throwable) {
-            if (logFailure) {
-                val mapped = mapping.userFacing(t)
-                secureStoreLog.error("could not tell whether the master key is present", LogDetail.Code(mapped.code))
-            }
+            val mapped = mapping.userFacing(t)
+            secureStoreLog.error("could not tell whether the master key is present", LogDetail.Code(mapped.code))
             null
         }
     }
 
     suspend fun holdsConfirmedMasterKey(): Boolean {
-        val key = readMasterKey(logFailure = true) ?: return false
+        val key = readMasterKey() ?: return false
         return try {
             executor.run { keyConfirmation.isConfirmed(key, accountEmail()) }
         } finally {
@@ -133,15 +133,12 @@ internal class DeviceLinkingKeyHelper(
     }
 
     suspend fun confirmLinkedKey() {
-        val key = readMasterKey(logFailure = false)
-        val verifier =
-            key?.let { bytes ->
-                try {
-                    executor.run { runCatching { crypto.verifier(bytes) }.getOrNull() }
-                } finally {
-                    bytes.fill(0)
-                }
-            }
+        val key = readMasterKey() ?: throw RecoveryException.VerifierMismatch()
+        val verifier = try {
+            executor.run { crypto.verifier(key) }
+        } finally {
+            key.fill(0)
+        }
         keyConfirmation.markConfirmed(keyVerifier = verifier, accountEmail = accountEmail())
     }
 }

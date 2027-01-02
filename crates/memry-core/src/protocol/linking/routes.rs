@@ -144,6 +144,7 @@ pub async fn complete(
     session_id: &str,
 ) -> Result<CompleteOutcome, LinkingError> {
     let request = ApiRequest::post(COMPLETE_PATH)
+        .header("X-Memry-Reset-Aware", "1")
         .json(&CompleteRequest { session_id })
         .auth(Auth::None)
         .retry(RetryPolicy::never());

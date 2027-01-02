@@ -27,11 +27,12 @@ pub fn write(conn: &Connection, json: &str) -> Result<(), StorageError> {
     write_meta(conn, META_ACCOUNT_BINDING, json)
 }
 
-/// A task or an inbox item exists (`vaultHasLocalContent`'s database half; the shell checks the
-/// folder for files).
+/// The shell checks files. Even without files, adopting another vault would publish
+/// this vault's queued writes and mix its existing records into the new account.
 pub fn has_local_rows(conn: &Connection) -> Result<bool, StorageError> {
     conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM tasks) OR EXISTS (SELECT 1 FROM inbox_items)",
+        "SELECT EXISTS (SELECT 1 FROM tasks) OR EXISTS (SELECT 1 FROM inbox_items)
+             OR EXISTS (SELECT 1 FROM outbox) OR EXISTS (SELECT 1 FROM sync_items)",
         [],
         |row| row.get::<_, bool>(0),
     )

@@ -41,6 +41,12 @@ export const commands = {
 
   clipboardWriteSensitive: vi.fn(async () => null),
   clipboardClearSensitive: vi.fn(async () => null),
+  accountGetInfo: unconfigured('accountGetInfo'),
+  cloudResetStatus: unconfigured('cloudResetStatus'),
+  createFreshVault: unconfigured('createFreshVault'),
+  requestCloudResetCode: unconfigured('requestCloudResetCode'),
+  scheduleCloudReset: unconfigured('scheduleCloudReset'),
+  cancelCloudReset: unconfigured('cancelCloudReset'),
 
   inboxBulkFile: vi.fn(async () => ({ success: true, processedCount: 0, errors: [] })),
   inboxBulkArchive: vi.fn(async () => ({ success: true, processedCount: 0, errors: [] })),
@@ -411,6 +417,8 @@ export const events = {
   bookmarkDeletedEvent: event(),
   bookmarksReorderedEvent: event(),
   vaultListChangedEvent: event(),
+  accountResumedEvent: event(),
+  resetCancellationUnconfirmedEvent: event(),
   syncLinkingFinalizedEvent: event(),
   vaultConfigChangedEvent: event(),
   vaultErrorEvent: event(),

@@ -7,6 +7,7 @@ import {
 } from '@memry/contracts/commands'
 import { toSafeToken } from '@memry/contracts/telemetry-api'
 import { useAppCommands } from '@/commands/use-command-impls'
+import { LinkingNavigationLock } from './linking-navigation'
 import { trackTelemetry } from '@/lib/telemetry'
 
 export type { SettingsSection }
@@ -73,9 +74,17 @@ export function SettingsModalProvider({ children }: { children: React.ReactNode 
     pendingVoice.current = null
   }, [])
   const contentRef = useRef<HTMLDivElement>(null)
+  const navigationLocks = useRef(0)
+  const lockNavigation = useCallback(() => {
+    navigationLocks.current += 1
+    return () => {
+      navigationLocks.current -= 1
+    }
+  }, [])
 
   const setActiveSection = useCallback(
     (section: SettingsSection, nextFocusTarget: SettingsFocusTarget | null = null) => {
+      if (navigationLocks.current > 0) return
       finishVoice(false)
       setActiveSectionState(section)
       setFocusTarget(nextFocusTarget)
@@ -88,6 +97,7 @@ export function SettingsModalProvider({ children }: { children: React.ReactNode 
 
   const open = useCallback(
     (section?: string) => {
+      if (navigationLocks.current > 0) return
       const target = parseSettingsTarget(section)
       setActiveSection(target.section, target.focusTarget)
       setIsOpen(true)
@@ -105,6 +115,7 @@ export function SettingsModalProvider({ children }: { children: React.ReactNode 
   const requestVoicePack = useCallback(
     () =>
       new Promise<boolean>((resolve) => {
+        if (navigationLocks.current > 0) return resolve(false)
         open('ai:voice-local-model')
         pendingVoice.current = resolve
       }),
@@ -112,6 +123,7 @@ export function SettingsModalProvider({ children }: { children: React.ReactNode 
   )
 
   const close = useCallback(() => {
+    if (navigationLocks.current > 0) return
     finishVoice(false)
     setIsOpen(false)
     setFocusTarget(null)
@@ -165,7 +177,11 @@ export function SettingsModalProvider({ children }: { children: React.ReactNode 
     ]
   )
 
-  return <SettingsModalContext.Provider value={value}>{children}</SettingsModalContext.Provider>
+  return (
+    <SettingsModalContext.Provider value={value}>
+      <LinkingNavigationLock value={lockNavigation}>{children}</LinkingNavigationLock>
+    </SettingsModalContext.Provider>
+  )
 }
 
 export function useSettingsModal(): SettingsModalContextValue {

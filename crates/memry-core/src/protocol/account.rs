@@ -37,7 +37,11 @@ use crate::sync::pull::RecordCipher;
 
 pub use crate::protocol::account_admin::EncryptionKeyState;
 
+mod mobile;
 mod seal;
+
+pub(crate) use mobile::registered_history;
+pub use mobile::{MobileVaultDirectory, mobile_vaults};
 
 pub use seal::{
     AccountSealer, DeviceSigner, MAX_UPDATE_BASE64_BYTES, MAX_UPDATE_BYTES, RandomEntropy,
@@ -66,6 +70,9 @@ pub struct KeyMaterial {
     /// Absent from older servers or unknown wire values read as `None`.
     #[uniffi(default = None)]
     pub encryption_key_state: Option<EncryptionKeyState>,
+    /// Older servers omit this. Only cancel the reset observed when verifying the key.
+    #[uniffi(default = None)]
+    pub pending_reset_id: Option<String>,
 }
 
 /// One row of the vault registry.
@@ -146,7 +153,11 @@ impl DeviceDirectory {
 /// where a dummy answer makes a wrong email indistinguishable from one.
 pub async fn key_material(http: &HttpClient) -> Result<KeyMaterial, ApiError> {
     let body: Json = http
-        .send_json(ApiRequest::get(KEY_VERIFIER_PATH).auth(Auth::Session))
+        .send_json(
+            ApiRequest::get(KEY_VERIFIER_PATH)
+                .header("X-Memry-Reset-Aware", "1")
+                .auth(Auth::Session),
+        )
         .await?;
     read_key_material(&body).ok_or_else(|| ApiError::MalformedResponse {
         path: KEY_VERIFIER_PATH.to_string(),
@@ -167,7 +178,11 @@ pub async fn key_material(http: &HttpClient) -> Result<KeyMaterial, ApiError> {
 /// the route's `400`, which crosses unchanged.
 pub async fn recovery_info(http: &HttpClient, setup_token: &str) -> Result<KeyMaterial, ApiError> {
     let body: Json = http
-        .send_json(ApiRequest::get(RECOVERY_INFO_PATH).auth(Auth::Bearer(setup_token.to_string())))
+        .send_json(
+            ApiRequest::get(RECOVERY_INFO_PATH)
+                .header("X-Memry-Reset-Aware", "1")
+                .auth(Auth::Bearer(setup_token.to_string())),
+        )
         .await?;
     read_key_material(&body).ok_or_else(|| ApiError::MalformedResponse {
         path: RECOVERY_INFO_PATH.to_string(),
@@ -293,6 +308,7 @@ fn read_key_material(body: &Json) -> Option<KeyMaterial> {
     Some(KeyMaterial {
         kdf_salt: body.get("kdfSalt")?.as_str()?.to_string(),
         key_verifier: body.get("keyVerifier")?.as_str()?.to_string(),
+        pending_reset_id: text(body, &["pendingResetId"]),
         encryption_key_state: read_encryption_key_state(body),
     })
 }
@@ -304,7 +320,6 @@ fn rows<'a>(body: &'a Json, key: &str) -> Option<&'a Vec<Json>> {
         .or_else(|| body.get(key).and_then(Json::as_array))
 }
 
-#[cfg(test)]
 fn read_vaults(body: &Json) -> Option<Vec<VaultSummary>> {
     Some(
         read_vault_rows(body)?

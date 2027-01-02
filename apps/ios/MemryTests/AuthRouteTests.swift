@@ -1,5 +1,6 @@
 import Foundation
 import MemryCore
+import SwiftUI
 import Testing
 
 @testable import Memry
@@ -117,6 +118,25 @@ struct AuthRouteTests {
         )
         #expect(!scopeSource.contains("StoreKitBilling"))
         #expect(scopeSource.contains("encryptionGate?.storeKitRevision"))
+    }
+
+    @MainActor
+    @Test("a scheduled reset still opens on a signed-in local-only phone after its plan expires")
+    func localOnlyResetNotice() async throws {
+        let session = FakeAuthSession(from: .registered)
+        session.scriptVaults(.success([]), reset: .scheduled(requestId: "pending", deleteAt: 4_102_444_800))
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        let host = UIHostingController(rootView: Color.clear
+            .modifier(AccountResetNotice(session: session, vaultsAllowSync: false) { _ in
+                Issue.record("Local-only mode must not create a synced vault")
+            })
+            .environment(\.scenePhase, .active))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await wait { host.presentedViewController != nil }
+        #expect(host.presentedViewController != nil)
     }
 
     /// A registry and opener that are never called: the list is only shown,

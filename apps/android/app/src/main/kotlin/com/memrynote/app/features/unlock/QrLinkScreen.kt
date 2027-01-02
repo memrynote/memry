@@ -103,6 +103,7 @@ fun QrLinkScreen(
 
     when (phase) {
         LinkPhase.CONFIRMING,
+        LinkPhase.FINALIZING,
         LinkPhase.EXPIRED,
         LinkPhase.LINKED ->
             SasConfirmScreen(

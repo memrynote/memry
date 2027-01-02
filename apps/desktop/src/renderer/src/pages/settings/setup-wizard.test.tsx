@@ -1,9 +1,17 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { commands } from '../../../../generated/bindings'
 import { SetupWizard } from './setup-wizard'
+
+const vaultMock = vi.hoisted(() => ({ listAccount: vi.fn(), downloadVault: vi.fn() }))
+vi.mock('@/hooks/use-vault', () => ({
+  useVault: () => ({ downloadVault: vaultMock.downloadVault })
+}))
+vi.mock('@/services/vault-service', () => ({
+  vaultService: { listAccount: vaultMock.listAccount }
+}))
 
 const authMock = vi.hoisted(() => ({
   useAuth: vi.fn()
@@ -130,30 +138,12 @@ vi.mock('@/components/sync/linking-code-entry', () => ({
   )
 }))
 
-vi.mock('@/components/sync/linking-pending', () => ({
-  LinkingPending: ({
-    sessionId,
-    verificationCode,
-    onComplete,
-    onError,
-    onCancel
-  }: {
-    sessionId: string
-    verificationCode?: string
-    onComplete: () => void
-    onError: (error: string) => void
-    onCancel: () => void
-  }) => (
-    <div>
-      <span>
-        pending:{sessionId}:{verificationCode}
-      </span>
-      <button onClick={onComplete}>complete link</button>
-      <button onClick={() => onError('link failed')}>pending error</button>
-      <button onClick={onCancel}>cancel link</button>
-    </div>
-  )
+const linking = vi.hoisted(() => ({
+  completeLinkingQr: vi.fn(),
+  finalizeLinkingQr: vi.fn().mockResolvedValue(undefined),
+  cancelLinkingQr: vi.fn()
 }))
+vi.mock('@/services/linking-service', () => ({ linkingService: linking }))
 
 const baseAuthState = {
   status: 'unauthenticated',
@@ -194,7 +184,6 @@ function mockAuth(
     setupFirstDevice: vi.fn().mockResolvedValue(null),
     confirmRecoveryPhrase: vi.fn().mockResolvedValue(undefined),
     linkViaRecovery: vi.fn().mockResolvedValue({ deviceId: 'device-1' }),
-    linkingCompleted: vi.fn(),
     logout: vi.fn().mockResolvedValue(undefined),
     clearError: vi.fn(),
     resetAuthState: vi.fn(),
@@ -373,12 +362,10 @@ describe('SetupWizard', () => {
         wizardVerificationCode: '654321'
       }
     })
+    linking.completeLinkingQr.mockResolvedValue({ success: false, error: 'link failed' })
     rerender(<SetupWizard />)
-    expect(screen.getByText('pending:session-1:654321')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'complete link' }))
-    await user.click(screen.getByRole('button', { name: 'pending error' }))
-    await user.click(screen.getByRole('button', { name: 'cancel link' }))
-    expect(auth.linkingCompleted).toHaveBeenCalled()
+    expect(screen.getByText('654 321')).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'setup.linking.goBack' }))
     expect(auth.setWizardError).toHaveBeenCalledWith('link failed')
     expect(auth.setWizardStep).toHaveBeenCalledWith('linking-choice')
 
@@ -393,7 +380,102 @@ describe('SetupWizard', () => {
     expect(auth.setWizardStep).toHaveBeenCalledWith('linking-choice')
   })
 
+  it('abandons the receiver before an outstanding approval can finalize', async () => {
+    const auth = mockAuth({ wizardStep: 'linking-pending', wizardLinkingSessionId: 'abandoned' })
+    const approval = Promise.withResolvers<{ success: true }>()
+    linking.completeLinkingQr.mockReturnValue(approval.promise)
+    const view = render(<SetupWizard />)
+    await waitFor(() => expect(linking.completeLinkingQr).toHaveBeenCalled())
+    await userEvent.click(screen.getByRole('button', { name: 'button.cancel' }))
+    expect(auth.setWizardStep).toHaveBeenCalledWith('linking-choice')
+    view.unmount()
+    await act(async () => approval.resolve({ success: true }))
+    expect(linking.cancelLinkingQr).toHaveBeenCalledWith('abandoned')
+    expect(linking.finalizeLinkingQr).not.toHaveBeenCalled()
+  })
+
+  it('waits for finalization when the QR poll succeeds without a vault picker', async () => {
+    const auth = mockAuth({ wizardStep: 'linking-pending', wizardLinkingSessionId: 'session-1' })
+    linking.completeLinkingQr.mockResolvedValue({ success: true })
+    render(<SetupWizard />)
+    expect(await screen.findByText('setup.linking.finishing')).toBeVisible()
+    expect(linking.finalizeLinkingQr).toHaveBeenCalledWith('session-1')
+    expect(screen.queryByRole('button', { name: 'button.cancel' })).not.toBeInTheDocument()
+    expect(auth.setWizardStep).not.toHaveBeenCalled()
+    expect(auth.setWizardError).not.toHaveBeenCalled()
+  })
+
+  it('shows the finalization failure and lets the user start another scan', async () => {
+    const auth = mockAuth({ wizardStep: 'linking-choice', wizardError: 'keychain locked' })
+    render(<SetupWizard />)
+    expect(screen.getByRole('alert')).toHaveTextContent('keychain locked')
+    await userEvent.click(screen.getByRole('button', { name: /setup.linking.qrChoice/ }))
+    expect(auth.setWizardStep).toHaveBeenCalledWith('linking-scan')
+  })
+
+  it('offers another reset when the new phrase is lost before the first vault is created', async () => {
+    const user = userEvent.setup()
+    mockAuth({ wizardStep: 'recovery-input' })
+    vi.spyOn(commands, 'cloudResetStatus').mockResolvedValue({ state: 'needsVault' })
+    const create = vi.spyOn(commands, 'createFreshVault')
+    const request = vi.spyOn(commands, 'requestCloudResetCode').mockResolvedValue('challenge')
+    render(<SetupWizard />)
+    await user.click(screen.getByRole('button', { name: 'setup.startFresh.trigger' }))
+    const review = await screen.findByRole('button', { name: 'setup.cloudReset.review' })
+    expect(
+      screen.queryByRole('button', { name: 'phaseF.componentsVaultOnboarding.createNewVault' })
+    ).not.toBeInTheDocument()
+    await user.click(review)
+    await user.click(screen.getByRole('button', { name: 'setup.cloudReset.send' }))
+    expect(await screen.findByLabelText('setup.cloudReset.codeLabel')).toBeVisible()
+    expect(request).toHaveBeenCalledOnce()
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('returns to sign-in after reset without signing out or removing local keys', async () => {
+    const user = userEvent.setup()
+    const auth = mockAuth({ wizardStep: 'recovery-input' })
+    vi.spyOn(commands, 'cloudResetStatus').mockResolvedValue({ state: 'completed' })
+    render(<SetupWizard />)
+    await user.click(screen.getByRole('button', { name: 'setup.startFresh.trigger' }))
+    await user.click(await screen.findByRole('button', { name: 'setup.cloudReset.start' }))
+    expect(auth.resetAuthState).toHaveBeenCalledOnce()
+    expect(auth.logout).not.toHaveBeenCalled()
+  })
+
+  it('schedules only after entering both confirmations and can cancel without signing out', async () => {
+    const user = userEvent.setup()
+    const auth = mockAuth({ wizardStep: 'recovery-input' })
+    vi.spyOn(commands, 'cloudResetStatus').mockResolvedValue({ state: 'none' })
+    vi.spyOn(commands, 'requestCloudResetCode').mockResolvedValue('challenge')
+    const schedule = vi.spyOn(commands, 'scheduleCloudReset').mockResolvedValue({
+      state: 'scheduled',
+      requestId: 'request',
+      deleteAt: Math.floor(Date.now() / 1000) + 86400
+    })
+    const cancel = vi.spyOn(commands, 'cancelCloudReset').mockResolvedValue({ state: 'none' })
+    render(<SetupWizard />)
+    const button = (key: string) => screen.getByRole('button', { name: 'setup.cloudReset.' + key })
+    await user.click(screen.getByRole('button', { name: 'setup.startFresh.trigger' }))
+    await waitFor(() => expect(button('review')).toBeEnabled())
+    await user.click(button('review'))
+    await user.click(button('send'))
+    await user.type(await screen.findByLabelText('setup.cloudReset.codeLabel'), '123456')
+    await user.click(button('next'))
+    expect(button('schedule')).toBeDisabled()
+    expect(schedule).not.toHaveBeenCalled()
+    await user.type(screen.getByLabelText('setup.cloudReset.confirmLabel'), 'RESET')
+    await user.click(button('schedule'))
+    expect(schedule).toHaveBeenCalledWith('challenge', '123456', 'RESET')
+    expect(await screen.findByRole('timer')).toBeVisible()
+    await user.click(button('cancel'))
+    expect(cancel).toHaveBeenCalledWith('request')
+    expect(await screen.findByText('setup.cloudReset.canceled')).toBeVisible()
+    expect(auth.logout).not.toHaveBeenCalled()
+  })
+
   it('offers a start-fresh escape from the recovery step that only signs out after confirmation', async () => {
+    vi.spyOn(commands, 'cloudResetStatus').mockResolvedValue({ state: 'none' })
     // #given
     const user = userEvent.setup()
     const auth = mockAuth({ wizardStep: 'recovery-input' })
@@ -401,6 +483,10 @@ describe('SetupWizard', () => {
 
     // #when — the escape is one subdued link away, never a default action
     await user.click(screen.getByRole('button', { name: 'setup.startFresh.trigger' }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'setup.cloudReset.offline' })).toBeEnabled()
+    )
+    await user.click(screen.getByRole('button', { name: 'setup.cloudReset.offline' }))
 
     // #then — consequences first, nothing destroyed yet
     expect(screen.getByText('setup.startFresh.consequenceKey')).toBeInTheDocument()
@@ -413,6 +499,10 @@ describe('SetupWizard', () => {
 
     // #when / #then — only the explicit confirm signs out
     await user.click(screen.getByRole('button', { name: 'setup.startFresh.trigger' }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'setup.cloudReset.offline' })).toBeEnabled()
+    )
+    await user.click(screen.getByRole('button', { name: 'setup.cloudReset.offline' }))
     await user.click(screen.getByRole('button', { name: 'setup.startFresh.confirm' }))
     expect(auth.logout).toHaveBeenCalledTimes(1)
   })

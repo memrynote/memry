@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 interface VaultStoreFactory {
     suspend fun accountSelection(state: AuthState): VaultSelectionStore?
 
-    fun signedInLocalSelection(state: AuthState): VaultSelectionStore?
+    fun signedInLocalSelection(state: AuthState, preferCachedVault: Boolean): VaultSelectionStore?
 
     fun localSelection(): VaultSelectionStore
 }
@@ -34,11 +34,12 @@ class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: 
         }
     }
 
-    override fun signedInLocalSelection(state: AuthState): VaultSelectionStore? {
+    override fun signedInLocalSelection(state: AuthState, preferCachedVault: Boolean): VaultSelectionStore? {
         val session = app.authStartup.session
         return if (state is AuthState.Registered && session != null) {
             VaultSelectionStore(
                 registry = EnsuringLocalVaultRegistry(store = app.localVaultStore),
+                preferCachedVault = preferCachedVault,
                 opener = opener,
                 openVaultHost = app,
                 snapshot = app.launchSnapshot,
@@ -98,7 +99,8 @@ class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: 
         val local = app.localVaultStore
         val coreSession: AuthSession? = app.authStartup.coreSession
         val content = coreSession?.let { LocalVaultContent(app.vaultOwner, opener, it, app.executor) }
-        val registry = buildAccountRegistry(session, local, content)
+        val copies = ResetVaultCopies(app.prefs, opener, app.appContext.getString(R.string.cloud_reset_offline))
+        val registry = buildAccountRegistry(session, local, content, copies)
         val merge = content?.let { buildLocalMerge(it) }
         return VaultSelectionStore(
             registry = registry,
@@ -113,7 +115,7 @@ class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: 
                     session = session,
                     executor = app.executor,
                     secureStore = app.secureStore,
-                    syncablePredicate = { vaultId -> !local.isUnattached(vaultId) },
+                    syncablePredicate = { vaultId -> !local.isUnattached(vaultId) && !local.isOfflineCopy(vaultId) },
                     localMerge = merge,
                     fillerMint = app.fillerMint(),
                     syncTelemetry = app.syncTelemetry
@@ -126,12 +128,14 @@ class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: 
     private fun buildAccountRegistry(
         session: AuthSessionInterface,
         local: LocalVaultStore,
-        content: LocalVaultContent?
+        content: LocalVaultContent?,
+        copies: ResetVaultCopies
     ): VaultRegistry {
         val coreRegistry =
             CoreVaultRegistry(
                 session = session,
                 executor = app.executor,
+                copies = copies,
                 readMasterKey = ::readMasterKey
             )
         val attach =
@@ -146,7 +150,7 @@ class AppVaultStoreFactory(private val app: AppGraph, private val ioDispatcher: 
                 },
                 isEmpty = { vaultId -> content?.isEmpty(vaultId) ?: false }
             )
-        return AttachingVaultRegistry(inner = coreRegistry, attach = attach)
+        return AttachingVaultRegistry(inner = coreRegistry, attach = attach, copies = copies)
     }
 
     private fun buildLocalMerge(content: LocalVaultContent): LocalVaultMerge = LocalVaultMerge(

@@ -63,6 +63,7 @@ fn session(transport: Arc<FakeTransport>, store: Arc<FakeSecureStore>) -> AuthSe
 
 fn sign_in_script() -> Script {
     let setup = jwt(json!({ "sub": "u", "jti": "jti-1", "exp": 4_102_444_800u64 }));
+    let access = jwt(json!({"sub":"u","device_id":"d","exp":4_102_444_800u64}));
     vec![
         response(200, r#"{"success":true,"expiresIn":600}"#),
         response(
@@ -71,7 +72,9 @@ fn sign_in_script() -> Script {
         ),
         response(
             200,
-            r#"{"success":true,"deviceId":"d","accessToken":"access-1","refreshToken":"refresh-1"}"#,
+            &format!(
+                r#"{{"success":true,"deviceId":"d","accessToken":"{access}","refreshToken":"refresh-1"}}"#
+            ),
         ),
     ]
 }
@@ -196,6 +199,26 @@ async fn sign_in_commits_the_key_minted_offline() {
         store.get(SecureStoreKey::DeviceSigningKey).unwrap(),
         Some(offline)
     );
+}
+
+#[tokio::test]
+async fn a_phone_attached_between_listing_and_reset_keeps_its_copy_only_for_its_owner() {
+    let (session, _) = signed_in(vec![
+        response(200, r#"{"vaults":[],"owner":"u","resetAt":0}"#),
+        response(200, r#"{"success":true}"#),
+        response(200, r#"{"vaults":[],"owner":"another","resetAt":2}"#),
+        response(200, r#"{"vaults":[],"owner":"u","resetAt":2}"#),
+    ])
+    .await;
+    let before = session.mobile_vaults(None).await.unwrap();
+    let attached = session
+        .register_mobile_vault("mine".into(), "Phone".into(), before.history)
+        .await
+        .unwrap();
+    let other = session.mobile_vaults(attached).await.unwrap();
+    assert!(other.local_only_ids.is_empty());
+    let mine = session.mobile_vaults(other.history).await.unwrap();
+    assert_eq!(mine.local_only_ids, ["mine"]);
 }
 
 #[tokio::test]

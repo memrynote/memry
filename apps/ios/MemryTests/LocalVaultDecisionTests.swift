@@ -158,7 +158,7 @@ struct LocalVaultDecisionTests {
             files = VaultFiles(emitter: CoreEventEmitter { _ in }, root: root)
             session = try LocalVaultDecisionTests.session()
             let content = LocalVaultContent(files: files, session: session, executor: CoreExecutor(label: "local-merge"))
-            merge = LocalVaultMerge(files: files) { try await !content.isEmpty($0) }
+            merge = LocalVaultMerge(files: files, store: isolatedLocal()) { try await !content.isEmpty($0) }
         }
 
         /// Opens the vault in its folder, writes the titled notes, and closes it.
@@ -175,21 +175,79 @@ struct LocalVaultDecisionTests {
         }
     }
 
+    @Test("a waiting phone vault cannot replace a retained copy, even with a pre-reset prompt")
+    func offlineCopySurvivesMerge() async throws {
+        let world = try World()
+        defer { try? FileManager.default.removeItem(at: world.root) }
+        let (local, row) = waitingLocal()
+        try world.write(row.id, notes: ["Phone"])
+        try world.write(account.id, notes: ["Only remaining copy"])
+        let session = FakeAuthSession(from: .registered)
+        let model = VaultSelectionViewModel(
+            registry: Rows(rows: [account, row]),
+            opener: SharedVaultOpener(inner: ScriptedOpener()),
+            session: session,
+            snapshot: isolatedSnapshot(),
+            local: local,
+            localMerge: LocalVaultMerge(files: world.files, store: local) { _ in false }
+        )
+        await model.load()
+        let prompt = try #require(model.localPrompt)
+        session.scriptVaults(.failure(.Transport(source: .Offline)))
+        await model.mergeLocalVault(prompt)
+        #expect(try world.open(account.id).notes().list().map(\.title) == ["Only remaining copy"])
+        #expect(try world.open(row.id).notes().list().map(\.title) == ["Phone"])
+        #expect(model.localPrompt?.failure != nil)
+
+        session.scriptVaults(.success([]))
+        await model.mergeLocalVault(prompt)
+        #expect(try world.open(account.id).notes().list().map(\.title) == ["Only remaining copy"])
+        #expect(try world.open(row.id).notes().list().map(\.title) == ["Phone"])
+
+        session.scriptVaults(.success([account]), reset: .scheduled(requestId: "pending", deleteAt: 1234))
+        await model.mergeLocalVault(prompt)
+        #expect(try world.open(account.id).notes().list().map(\.title) == ["Only remaining copy"])
+        #expect(try world.open(row.id).notes().list().map(\.title) == ["Phone"])
+
+        session.scriptVaults(.success([account]))
+        local.rememberOfflineCopies([account.id])
+        await model.mergeLocalVault(prompt)
+
+        #expect(try world.open(account.id).notes().list().map(\.title) == ["Only remaining copy"])
+        #expect(try world.open(row.id).notes().list().map(\.title) == ["Phone"])
+        #expect(local.id == row.id)
+        #expect(model.localPrompt == nil)
+    }
+
     @Test("a merge moves the local notes and their outbox to the account vault's id")
     func mergeKeepsNotesAndOutbox() async throws {
         let world = try World()
         defer { try? FileManager.default.removeItem(at: world.root) }
-        try world.write("local-vault", notes: ["Written on the iPad"])
-        // The account vault's copy on this device: opened, synced nothing, owes nothing.
+        let (local, row) = waitingLocal()
+        try world.write(row.id, notes: ["Written on the iPad"])
         try world.write(account.id, notes: [])
-
-        try await world.merge.run(local: "local-vault", into: account)
+        let session = FakeAuthSession(from: .registered)
+        let model = VaultSelectionViewModel(
+            registry: Rows(rows: [account]),
+            opener: SharedVaultOpener(inner: ScriptedOpener()),
+            session: session,
+            snapshot: isolatedSnapshot(),
+            local: local,
+            localMerge: world.merge
+        )
+        await model.load()
+        session.scriptVaults(.failure(.Transport(source: .Offline)))
+        await model.mergeLocalVault(try #require(model.localPrompt))
+        #expect(local.id == row.id)
+        session.scriptVaults(.success([account]))
+        await model.mergeLocalVault(try #require(model.localPrompt))
+        #expect(local.id == nil)
 
         let merged = try world.open(account.id)
         #expect(merged.id() == account.id)
         #expect(try merged.notes().list().map(\.title) == ["Written on the iPad"])
         #expect(try merged.sync(session: world.session).pendingChanges() > 0)
-        #expect(!FileManager.default.fileExists(atPath: try world.files.vaultDirectory("local-vault").path))
+        #expect(!FileManager.default.fileExists(atPath: try world.files.vaultDirectory(row.id).path))
     }
 
     @Test("a merge refuses to replace an account vault copy that has not pushed its changes")

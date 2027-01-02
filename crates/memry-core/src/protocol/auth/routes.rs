@@ -68,6 +68,7 @@ impl AuthRoutes {
     ) -> Result<DeviceRegisterResponse, ApiError> {
         http.send_json(
             ApiRequest::post("/auth/devices")
+                .header("X-Memry-Reset-Aware", "1")
                 .json(request)
                 .auth(Auth::Bearer(setup_token.to_string())),
         )

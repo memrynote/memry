@@ -1230,6 +1230,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_memry_core_checksum_method_authsession_key_material_if_configured(
     ): Int
+    external fun uniffi_memry_core_checksum_method_authsession_mobile_vaults(
+    ): Int
     external fun uniffi_memry_core_checksum_method_authsession_rename_device(
     ): Int
     external fun uniffi_memry_core_checksum_method_authsession_revoke_device(
@@ -1266,6 +1268,20 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_memry_core_checksum_method_authsession_abandon_setup(
     ): Int
+    external fun uniffi_memry_core_checksum_method_authsession_recover_pending_reset(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_authsession_retry_pending_recovery(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_authsession_cancel_cloud_reset(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_authsession_cloud_reset_status(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_authsession_create_fresh_vault(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_authsession_request_cloud_reset_code(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_authsession_schedule_cloud_reset(
+    ): Int
     external fun uniffi_memry_core_checksum_method_authsession_restore(
     ): Int
     external fun uniffi_memry_core_checksum_method_authsession_billing_portal_url(
@@ -1274,7 +1290,7 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_memry_core_checksum_method_authsession_refresh_billing(
     ): Int
-    external fun uniffi_memry_core_checksum_method_authsession_register_vault(
+    external fun uniffi_memry_core_checksum_method_authsession_register_mobile_vault(
     ): Int
     external fun uniffi_memry_core_checksum_method_authsession_submit_app_store_transaction(
     ): Int
@@ -1573,6 +1589,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_memry_core_checksum_method_devicelink_poll_once(
     ): Int
     external fun uniffi_memry_core_checksum_method_devicelink_scan(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_devicelink_finalize_recovery(
     ): Int
     external fun uniffi_memry_core_checksum_method_deviceapprover_approve(
     ): Int
@@ -2208,6 +2226,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_memry_core_fn_method_authsession_key_material_if_configured(`ptr`: Long,
     ): Long
+    external fun uniffi_memry_core_fn_method_authsession_mobile_vaults(`ptr`: Long,`history`: RustBuffer.ByValue,
+    ): Long
     external fun uniffi_memry_core_fn_method_authsession_rename_device(`ptr`: Long,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_memry_core_fn_method_authsession_revoke_device(`ptr`: Long,`id`: RustBuffer.ByValue,
@@ -2244,6 +2264,20 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_authsession_abandon_setup(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
+    external fun uniffi_memry_core_fn_method_authsession_recover_pending_reset(`ptr`: Long,`masterKey`: RustBuffer.ByValue,`requestId`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_memry_core_fn_method_authsession_retry_pending_recovery(`ptr`: Long,
+    ): Long
+    external fun uniffi_memry_core_fn_method_authsession_cancel_cloud_reset(`ptr`: Long,`requestId`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_memry_core_fn_method_authsession_cloud_reset_status(`ptr`: Long,
+    ): Long
+    external fun uniffi_memry_core_fn_method_authsession_create_fresh_vault(`ptr`: Long,
+    ): Long
+    external fun uniffi_memry_core_fn_method_authsession_request_cloud_reset_code(`ptr`: Long,
+    ): Long
+    external fun uniffi_memry_core_fn_method_authsession_schedule_cloud_reset(`ptr`: Long,`challengeId`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,`confirmation`: RustBuffer.ByValue,
+    ): Long
     external fun uniffi_memry_core_fn_method_authsession_restore(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
     external fun uniffi_memry_core_fn_method_authsession_billing_portal_url(`ptr`: Long,
@@ -2252,7 +2286,7 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_memry_core_fn_method_authsession_refresh_billing(`ptr`: Long,
     ): Long
-    external fun uniffi_memry_core_fn_method_authsession_register_vault(`ptr`: Long,`vaultId`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,
+    external fun uniffi_memry_core_fn_method_authsession_register_mobile_vault(`ptr`: Long,`vaultId`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`history`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_memry_core_fn_method_authsession_submit_app_store_transaction(`ptr`: Long,`signedTransactionInfo`: RustBuffer.ByValue,
     ): Long
@@ -2573,6 +2607,8 @@ internal object UniffiLib {
     external fun uniffi_memry_core_fn_method_devicelink_poll_once(`ptr`: Long,
     ): Long
     external fun uniffi_memry_core_fn_method_devicelink_scan(`ptr`: Long,`qrPayload`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_memry_core_fn_method_devicelink_finalize_recovery(`ptr`: Long,`sessionId`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_memry_core_fn_clone_deviceapprover(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
     ): Long
@@ -3637,6 +3673,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_memry_core_checksum_method_authsession_key_material_if_configured() and 0xFFFF) != 45395) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_memry_core_checksum_method_authsession_mobile_vaults() and 0xFFFF) != 33073) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_memry_core_checksum_method_authsession_rename_device() and 0xFFFF) != 2502) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3691,6 +3730,27 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_memry_core_checksum_method_authsession_abandon_setup() and 0xFFFF) != 9884) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_memry_core_checksum_method_authsession_recover_pending_reset() and 0xFFFF) != 50751) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_authsession_retry_pending_recovery() and 0xFFFF) != 3828) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_authsession_cancel_cloud_reset() and 0xFFFF) != 48074) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_authsession_cloud_reset_status() and 0xFFFF) != 20877) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_authsession_create_fresh_vault() and 0xFFFF) != 21584) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_authsession_request_cloud_reset_code() and 0xFFFF) != 33895) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_authsession_schedule_cloud_reset() and 0xFFFF) != 25860) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_memry_core_checksum_method_authsession_restore() and 0xFFFF) != 7035) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3703,7 +3763,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_memry_core_checksum_method_authsession_refresh_billing() and 0xFFFF) != 12761) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_memry_core_checksum_method_authsession_register_vault() and 0xFFFF) != 27838) {
+    if ((lib.uniffi_memry_core_checksum_method_authsession_register_mobile_vault() and 0xFFFF) != 53200) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_authsession_submit_app_store_transaction() and 0xFFFF) != 52828) {
@@ -4147,10 +4207,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_memry_core_checksum_method_devicelink_is_pending() and 0xFFFF) != 24754) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_memry_core_checksum_method_devicelink_poll_once() and 0xFFFF) != 25938) {
+    if ((lib.uniffi_memry_core_checksum_method_devicelink_poll_once() and 0xFFFF) != 14239) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_devicelink_scan() and 0xFFFF) != 64888) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_devicelink_finalize_recovery() and 0xFFFF) != 60589) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_deviceapprover_approve() and 0xFFFF) != 11288) {
@@ -5760,6 +5823,11 @@ public interface AuthSessionInterface {
     suspend fun `keyMaterialIfConfigured`(): KeyMaterial?
 
     /**
+     * The device keeps account membership locally and never sends old ids back to sync.
+     */
+    suspend fun `mobileVaults`(`history`: kotlin.String?): MobileVaultDirectory
+
+    /**
      * `PATCH /devices/:id`. The name is trimmed; empty is refused, longer
      * than 100 characters is cut on a character boundary.
      */
@@ -5918,6 +5986,26 @@ public interface AuthSessionInterface {
     fun `abandonSetup`(): AuthState
 
     /**
+     * Phrase recovery. Only the reset observed by the matching account may be canceled.
+     */
+    suspend fun `recoverPendingReset`(`masterKey`: kotlin.ByteArray, `requestId`: kotlin.String)
+
+    /**
+     * Explicit retry after a lost response. Never cancel a replacement request.
+     */
+    suspend fun `retryPendingRecovery`()
+
+    suspend fun `cancelCloudReset`(`requestId`: kotlin.String): CloudResetStatus
+
+    suspend fun `cloudResetStatus`(): CloudResetStatus
+
+    suspend fun `createFreshVault`(): kotlin.String
+
+    suspend fun `requestCloudResetCode`(): CloudResetChallenge
+
+    suspend fun `scheduleCloudReset`(`challengeId`: kotlin.String, `code`: kotlin.String, `confirmation`: kotlin.String): CloudResetStatus
+
+    /**
      * Reads the secure store and applies §C.1's restore edge if there is a
      * session to restore.
      *
@@ -5961,17 +6049,10 @@ public interface AuthSessionInterface {
     suspend fun `refreshBilling`(): BillingStatus
 
     /**
-     * `POST /sync/vaults`: adds a vault this device created locally to the
-     * account, as a vault of its own, under `name` sealed with the vault key
-     * as desktop seals it. Registering a vault already on the account is a
-     * success.
-     *
-     * `ApiError::PaymentRequired` when the account has no sync plan or no
-     * free vault slot; `ApiError::NoMasterKey` before the recovery phrase has
-     * unlocked this device. `vault_id` is the id the vault was opened under:
-     * 1 to 128 of `[A-Za-z0-9_-]`, a lowercase UUID in practice.
+     * Record the just-attached vault before a reset can retire the account's
+     * directory. Never attribute an in-flight registration to a new sign-in.
      */
-    suspend fun `registerVault`(`vaultId`: kotlin.String, `name`: kotlin.String)
+    suspend fun `registerMobileVault`(`vaultId`: kotlin.String, `name`: kotlin.String, `history`: kotlin.String?): kotlin.String?
 
     /**
      * Hands a StoreKit 2 transaction (`jwsRepresentation`) to the server,
@@ -6309,6 +6390,31 @@ open class AuthSession: Disposable, AutoCloseable, AuthSessionInterface
         { future -> UniffiLib.ffi_memry_core_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterOptionalTypeKeyMaterial.lift(it) },
+        // Error FFI converter
+        ApiException.ErrorHandler,
+    )
+    }
+
+
+    /**
+     * The device keeps account membership locally and never sends old ids back to sync.
+     */
+    @Throws(ApiException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `mobileVaults`(`history`: kotlin.String?) : MobileVaultDirectory {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_authsession_mobile_vaults(
+                uniffiHandle,
+
+        FfiConverterOptionalString.lower(`history`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeMobileVaultDirectory.lift(it) },
         // Error FFI converter
         ApiException.ErrorHandler,
     )
@@ -6783,6 +6889,167 @@ open class AuthSession: Disposable, AutoCloseable, AuthSessionInterface
 
 
     /**
+     * Phrase recovery. Only the reset observed by the matching account may be canceled.
+     */
+    @Throws(AuthException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `recoverPendingReset`(`masterKey`: kotlin.ByteArray, `requestId`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_authsession_recover_pending_reset(
+                uniffiHandle,
+
+        FfiConverterByteArray.lower(`masterKey`),
+        FfiConverterString.lower(`requestId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+
+        // Error FFI converter
+        AuthException.ErrorHandler,
+    )
+    }
+
+
+    /**
+     * Explicit retry after a lost response. Never cancel a replacement request.
+     */
+    @Throws(AuthException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `retryPendingRecovery`() {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_authsession_retry_pending_recovery(
+                uniffiHandle,
+
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+
+        // Error FFI converter
+        AuthException.ErrorHandler,
+    )
+    }
+
+
+    @Throws(AuthException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `cancelCloudReset`(`requestId`: kotlin.String) : CloudResetStatus {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_authsession_cancel_cloud_reset(
+                uniffiHandle,
+
+        FfiConverterString.lower(`requestId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeCloudResetStatus.lift(it) },
+        // Error FFI converter
+        AuthException.ErrorHandler,
+    )
+    }
+
+
+    @Throws(AuthException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `cloudResetStatus`() : CloudResetStatus {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_authsession_cloud_reset_status(
+                uniffiHandle,
+
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeCloudResetStatus.lift(it) },
+        // Error FFI converter
+        AuthException.ErrorHandler,
+    )
+    }
+
+
+    @Throws(AuthException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `createFreshVault`() : kotlin.String {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_authsession_create_fresh_vault(
+                uniffiHandle,
+
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterString.lift(it) },
+        // Error FFI converter
+        AuthException.ErrorHandler,
+    )
+    }
+
+
+    @Throws(AuthException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `requestCloudResetCode`() : CloudResetChallenge {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_authsession_request_cloud_reset_code(
+                uniffiHandle,
+
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeCloudResetChallenge.lift(it) },
+        // Error FFI converter
+        AuthException.ErrorHandler,
+    )
+    }
+
+
+    @Throws(AuthException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `scheduleCloudReset`(`challengeId`: kotlin.String, `code`: kotlin.String, `confirmation`: kotlin.String) : CloudResetStatus {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_authsession_schedule_cloud_reset(
+                uniffiHandle,
+
+        FfiConverterString.lower(`challengeId`),
+        FfiConverterString.lower(`code`),
+        FfiConverterString.lower(`confirmation`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeCloudResetStatus.lift(it) },
+        // Error FFI converter
+        AuthException.ErrorHandler,
+    )
+    }
+
+
+    /**
      * Reads the secure store and applies §C.1's restore edge if there is a
      * session to restore.
      *
@@ -6895,34 +7162,27 @@ open class AuthSession: Disposable, AutoCloseable, AuthSessionInterface
 
 
     /**
-     * `POST /sync/vaults`: adds a vault this device created locally to the
-     * account, as a vault of its own, under `name` sealed with the vault key
-     * as desktop seals it. Registering a vault already on the account is a
-     * success.
-     *
-     * `ApiError::PaymentRequired` when the account has no sync plan or no
-     * free vault slot; `ApiError::NoMasterKey` before the recovery phrase has
-     * unlocked this device. `vault_id` is the id the vault was opened under:
-     * 1 to 128 of `[A-Za-z0-9_-]`, a lowercase UUID in practice.
+     * Record the just-attached vault before a reset can retire the account's
+     * directory. Never attribute an in-flight registration to a new sign-in.
      */
     @Throws(ApiException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `registerVault`(`vaultId`: kotlin.String, `name`: kotlin.String) {
+    override suspend fun `registerMobileVault`(`vaultId`: kotlin.String, `name`: kotlin.String, `history`: kotlin.String?) : kotlin.String? {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_memry_core_fn_method_authsession_register_vault(
+            UniffiLib.uniffi_memry_core_fn_method_authsession_register_mobile_vault(
                 uniffiHandle,
 
         FfiConverterString.lower(`vaultId`),
         FfiConverterString.lower(`name`),
+        FfiConverterOptionalString.lower(`history`),
             )
         },
-        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_memry_core_rust_future_free_void(future) },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_rust_buffer(future) },
         // lift function
-        { Unit },
-
+        { FfiConverterOptionalString.lift(it) },
         // Error FFI converter
         ApiException.ErrorHandler,
     )
@@ -8871,19 +9131,9 @@ public object FfiConverterTypeDeviceApprover: FfiConverter<DeviceApprover, Long>
 /**
  * The new device's side of chapter 03.
  *
- * **Which methods suspend is contract** (spec-defect 90). `new`, `cancel` and
- * `is_pending` **block** and do no I/O at all; `scan` and `poll_once` are
- * **`async`** and each makes **exactly one** HTTP request. Nothing here loops,
- * and nothing here sleeps.
- *
- * That shape is the direct answer to spec-defect 108: an async core call
- * cannot be cancelled from Swift, because `rust_future_cancel` does not appear
- * in the bindings. A linking flow has a human in the middle and a 300 s
- * window, so a poll loop *inside* one async call would be unabandonable — the
- * user who walks away could not stop it, and the shell could not either. The
- * loop therefore belongs to the shell's timer, where a cancelled `Task` is an
- * ordinary thing, and each core call is one round trip the shell can simply
- * stop repeating.
+ * The shell owns the poll timer. Polls stop requesting completion once approved.
+ * On approval, a signed-in phone checks the account key and cancels any
+ * pending reset before storing the key.
  */
 public interface DeviceLinkInterface {
 
@@ -8901,8 +9151,7 @@ public interface DeviceLinkInterface {
     fun `isPending`(): kotlin.Boolean
 
     /**
-     * **One** `POST /auth/linking/complete`. The shell repeats it; this makes
-     * no second request and never sleeps.
+     * Poll once. Only an approved link needs the account checks.
      *
      * Three things happen before a request is sent, in this order: there must
      * be a pending session, §3.4's window must still be open against the
@@ -8933,25 +9182,20 @@ public interface DeviceLinkInterface {
      */
     suspend fun `scan`(`qrPayload`: kotlin.String): LinkingScan
 
+    /**
+     * Once accepted, Stop cannot interrupt the durable handoff to recovery.
+     */
+    suspend fun `finalizeRecovery`(`sessionId`: kotlin.String)
+
     companion object
 }
 
 /**
  * The new device's side of chapter 03.
  *
- * **Which methods suspend is contract** (spec-defect 90). `new`, `cancel` and
- * `is_pending` **block** and do no I/O at all; `scan` and `poll_once` are
- * **`async`** and each makes **exactly one** HTTP request. Nothing here loops,
- * and nothing here sleeps.
- *
- * That shape is the direct answer to spec-defect 108: an async core call
- * cannot be cancelled from Swift, because `rust_future_cancel` does not appear
- * in the bindings. A linking flow has a human in the middle and a 300 s
- * window, so a poll loop *inside* one async call would be unabandonable — the
- * user who walks away could not stop it, and the shell could not either. The
- * loop therefore belongs to the shell's timer, where a cancelled `Task` is an
- * ordinary thing, and each core call is one round trip the shell can simply
- * stop repeating.
+ * The shell owns the poll timer. Polls stop requesting completion once approved.
+ * On approval, a signed-in phone checks the account key and cancels any
+ * pending reset before storing the key.
  */
 open class DeviceLink: Disposable, AutoCloseable, DeviceLinkInterface
 {
@@ -9141,8 +9385,7 @@ open class DeviceLink: Disposable, AutoCloseable, DeviceLinkInterface
 
 
     /**
-     * **One** `POST /auth/linking/complete`. The shell repeats it; this makes
-     * no second request and never sleeps.
+     * Poll once. Only an approved link needs the account checks.
      *
      * Three things happen before a request is sent, in this order: there must
      * be a pending session, §3.4's window must still be open against the
@@ -9206,6 +9449,32 @@ open class DeviceLink: Disposable, AutoCloseable, DeviceLinkInterface
         { future -> UniffiLib.ffi_memry_core_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeLinkingScan.lift(it) },
+        // Error FFI converter
+        LinkingException.ErrorHandler,
+    )
+    }
+
+
+    /**
+     * Once accepted, Stop cannot interrupt the durable handoff to recovery.
+     */
+    @Throws(LinkingException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `finalizeRecovery`(`sessionId`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_devicelink_finalize_recovery(
+                uniffiHandle,
+
+        FfiConverterString.lower(`sessionId`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+
         // Error FFI converter
         LinkingException.ErrorHandler,
     )
@@ -30600,6 +30869,44 @@ public object FfiConverterTypeCheckoutToken: FfiConverterRustBuffer<CheckoutToke
 
 
 
+data class CloudResetChallenge (
+    val `challengeId`: kotlin.String
+    ,
+    val `expiresAt`: kotlin.Long
+
+){
+
+
+
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCloudResetChallenge: FfiConverterRustBuffer<CloudResetChallenge> {
+    override fun read(buf: ByteBuffer): CloudResetChallenge {
+        return CloudResetChallenge(
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CloudResetChallenge) = (
+            FfiConverterString.allocationSize(value.`challengeId`) +
+            FfiConverterLong.allocationSize(value.`expiresAt`)
+    )
+
+    override fun write(value: CloudResetChallenge, buf: ByteBuffer) {
+            FfiConverterString.write(value.`challengeId`, buf)
+            FfiConverterLong.write(value.`expiresAt`, buf)
+    }
+}
+
+
+
 /**
  * What `POST /auth/devices` needs that only the shell knows.
  */
@@ -33722,6 +34029,11 @@ data class KeyMaterial (
      * Absent from older servers or unknown wire values read as `None`.
      */
     val `encryptionKeyState`: EncryptionKeyState? = null
+    ,
+    /**
+     * Older servers omit this. Only cancel the reset observed when verifying the key.
+     */
+    val `pendingResetId`: kotlin.String? = null
 
 ){
 
@@ -33741,19 +34053,22 @@ public object FfiConverterTypeKeyMaterial: FfiConverterRustBuffer<KeyMaterial> {
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterOptionalTypeEncryptionKeyState.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
     override fun allocationSize(value: KeyMaterial) = (
             FfiConverterString.allocationSize(value.`kdfSalt`) +
             FfiConverterString.allocationSize(value.`keyVerifier`) +
-            FfiConverterOptionalTypeEncryptionKeyState.allocationSize(value.`encryptionKeyState`)
+            FfiConverterOptionalTypeEncryptionKeyState.allocationSize(value.`encryptionKeyState`) +
+            FfiConverterOptionalString.allocationSize(value.`pendingResetId`)
     )
 
     override fun write(value: KeyMaterial, buf: ByteBuffer) {
             FfiConverterString.write(value.`kdfSalt`, buf)
             FfiConverterString.write(value.`keyVerifier`, buf)
             FfiConverterOptionalTypeEncryptionKeyState.write(value.`encryptionKeyState`, buf)
+            FfiConverterOptionalString.write(value.`pendingResetId`, buf)
     }
 }
 
@@ -34109,6 +34424,54 @@ public object FfiConverterTypeLocalNotification: FfiConverterRustBuffer<LocalNot
             FfiConverterString.write(value.`body`, buf)
             FfiConverterLong.write(value.`fireAtEpochMs`, buf)
             FfiConverterString.write(value.`deepLink`, buf)
+    }
+}
+
+
+
+data class MobileVaultDirectory (
+    val `vaults`: List<VaultSummary>
+    ,
+    val `localOnlyIds`: List<kotlin.String>
+    ,
+    val `history`: kotlin.String?
+    ,
+    val `afterReset`: kotlin.Boolean
+
+){
+
+
+
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMobileVaultDirectory: FfiConverterRustBuffer<MobileVaultDirectory> {
+    override fun read(buf: ByteBuffer): MobileVaultDirectory {
+        return MobileVaultDirectory(
+            FfiConverterSequenceTypeVaultSummary.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MobileVaultDirectory) = (
+            FfiConverterSequenceTypeVaultSummary.allocationSize(value.`vaults`) +
+            FfiConverterSequenceString.allocationSize(value.`localOnlyIds`) +
+            FfiConverterOptionalString.allocationSize(value.`history`) +
+            FfiConverterBoolean.allocationSize(value.`afterReset`)
+    )
+
+    override fun write(value: MobileVaultDirectory, buf: ByteBuffer) {
+            FfiConverterSequenceTypeVaultSummary.write(value.`vaults`, buf)
+            FfiConverterSequenceString.write(value.`localOnlyIds`, buf)
+            FfiConverterOptionalString.write(value.`history`, buf)
+            FfiConverterBoolean.write(value.`afterReset`, buf)
     }
 }
 
@@ -42865,6 +43228,125 @@ public object FfiConverterTypeCborError : FfiConverterRustBuffer<CborException> 
 
 
 
+sealed class CloudResetStatus {
+
+    object None : CloudResetStatus()
+
+
+    data class Scheduled(
+        val `requestId`: kotlin.String,
+        val `deleteAt`: kotlin.Long) : CloudResetStatus()
+
+    {
+
+
+        companion object
+    }
+
+    object Deleting : CloudResetStatus()
+
+
+    object Completed : CloudResetStatus()
+
+
+    object NeedsVault : CloudResetStatus()
+
+
+
+
+
+
+
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCloudResetStatus : FfiConverterRustBuffer<CloudResetStatus>{
+    override fun read(buf: ByteBuffer): CloudResetStatus {
+        return when(buf.getInt()) {
+            1 -> CloudResetStatus.None
+            2 -> CloudResetStatus.Scheduled(
+                FfiConverterString.read(buf),
+                FfiConverterLong.read(buf),
+                )
+            3 -> CloudResetStatus.Deleting
+            4 -> CloudResetStatus.Completed
+            5 -> CloudResetStatus.NeedsVault
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: CloudResetStatus): ULong = when(value) {
+        is CloudResetStatus.None -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CloudResetStatus.Scheduled -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`requestId`)
+                + FfiConverterLong.allocationSize(value.`deleteAt`)
+            )
+        }
+        is CloudResetStatus.Deleting -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CloudResetStatus.Completed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CloudResetStatus.NeedsVault -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: CloudResetStatus, buf: ByteBuffer) {
+        when(value) {
+            is CloudResetStatus.None -> {
+                buf.putInt(1)
+                Unit
+            }
+            is CloudResetStatus.Scheduled -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`requestId`, buf)
+                FfiConverterLong.write(value.`deleteAt`, buf)
+                Unit
+            }
+            is CloudResetStatus.Deleting -> {
+                buf.putInt(3)
+                Unit
+            }
+            is CloudResetStatus.Completed -> {
+                buf.putInt(4)
+                Unit
+            }
+            is CloudResetStatus.NeedsVault -> {
+                buf.putInt(5)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
 /**
  * What a mark is. The four kinds the reference reader accepts, and no others:
  * an unrecognised kind is dropped rather than carried as text, because the
@@ -44748,6 +45230,19 @@ sealed class LinkingPoll {
 
 
     /**
+     * The visible receiver must enter its non-dismissible step before committing.
+     */
+    data class RecoveryReady(
+        val `sessionId`: kotlin.String,
+        val `vaults`: List<com.memrynote.core.VaultSummary>) : LinkingPoll()
+
+    {
+
+
+        companion object
+    }
+
+    /**
      * The master key is in the secure store. `vaults` is §3.10's transferred
      * list, and is **empty** when the initiator sent no block — which is not a
      * failure, and not "this account has no vaults": the client fetches
@@ -44779,7 +45274,11 @@ public object FfiConverterTypeLinkingPoll : FfiConverterRustBuffer<LinkingPoll>{
     override fun read(buf: ByteBuffer): LinkingPoll {
         return when(buf.getInt()) {
             1 -> LinkingPoll.AwaitingApproval
-            2 -> LinkingPoll.Linked(
+            2 -> LinkingPoll.RecoveryReady(
+                FfiConverterString.read(buf),
+                FfiConverterSequenceTypeVaultSummary.read(buf),
+                )
+            3 -> LinkingPoll.Linked(
                 FfiConverterSequenceTypeVaultSummary.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
@@ -44791,6 +45290,14 @@ public object FfiConverterTypeLinkingPoll : FfiConverterRustBuffer<LinkingPoll>{
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
+            )
+        }
+        is LinkingPoll.RecoveryReady -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`sessionId`)
+                + FfiConverterSequenceTypeVaultSummary.allocationSize(value.`vaults`)
             )
         }
         is LinkingPoll.Linked -> {
@@ -44808,8 +45315,14 @@ public object FfiConverterTypeLinkingPoll : FfiConverterRustBuffer<LinkingPoll>{
                 buf.putInt(1)
                 Unit
             }
-            is LinkingPoll.Linked -> {
+            is LinkingPoll.RecoveryReady -> {
                 buf.putInt(2)
+                FfiConverterString.write(value.`sessionId`, buf)
+                FfiConverterSequenceTypeVaultSummary.write(value.`vaults`, buf)
+                Unit
+            }
+            is LinkingPoll.Linked -> {
+                buf.putInt(3)
                 FfiConverterSequenceTypeVaultSummary.write(value.`vaults`, buf)
                 Unit
             }
@@ -46051,10 +46564,7 @@ public object FfiConverterTypeSecureStoreError : FfiConverterRustBuffer<SecureSt
 
 
 /**
- * The five entries chapter 01 §1.8 defines. The keychain service is each shell's own (§1.8).
- *
- * An enum rather than a string key, so a typo is a compile error and so the
- * shell cannot invent a sixth entry the core does not know about.
+ * The keychain service is each shell's own (§1.8).
  */
 
 enum class SecureStoreKey {
@@ -46071,7 +46581,11 @@ enum class SecureStoreKey {
     DEVICE_SIGNING_KEY,
     ACCESS_TOKEN,
     REFRESH_TOKEN,
-    SETUP_TOKEN;
+    SETUP_TOKEN,
+    /**
+     * Mobile only. Never read as a master key until cloud deletion is disarmed.
+     */
+    PENDING_RECOVERY;
 
 
 

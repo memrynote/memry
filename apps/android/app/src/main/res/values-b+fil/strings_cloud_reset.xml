@@ -1,0 +1,37 @@
+<resources>
+    <string name="cloud_reset_forgot">Nakalimutan mo ang recovery phrase mo?</string>
+    <string name="cloud_reset_back">Bumalik sa pag-recover</string>
+    <string name="cloud_reset_options_title">Nabubuksan mo ba ang mga tala mo sa ibang device?</string>
+    <string name="cloud_reset_options_detail">Puwede mong gamitin ang isang naka-link na device para mabawi ang access kahit wala ang recovery phrase mo. Subukan muna ito.</string>
+    <string name="cloud_reset_link">Mag-link mula sa ibang device</string>
+    <string name="cloud_reset_review">Tingnan ang mga opsyon sa pag-reset</string>
+    <string name="cloud_reset_review_title">I-reset ang naka-encrypt na data?</string>
+    <string name="cloud_reset_review_detail">Pagkalipas ng 24 na oras, permanenteng buburahin sa cloud ang lahat ng naka-sync na tala, gawain at attachment. Madidiskonekta ang mga naka-link na device.</string>
+    <string name="cloud_reset_keep">Mananatili ang account, subscription at mga lokal na file mo. Puwede mong kanselahin ang pag-reset sa loob ng 24 na oras na paghihintay.</string>
+    <string name="cloud_reset_send">Magpadala ng verification code</string>
+    <string name="cloud_reset_code_title">Tingnan ang email mo</string>
+    <string name="cloud_reset_code_detail">Ilagay ang anim na digit na reset code. Mag-e-expire ito pagkalipas ng 10 minuto.</string>
+    <string name="cloud_reset_code_label">Reset code</string>
+    <string name="cloud_reset_next">Magpatuloy</string>
+    <string name="cloud_reset_resend">Ipadala ulit ang code</string>
+    <string name="cloud_reset_confirm_title">Iiskedyul ang pagbura ng data sa cloud?</string>
+    <string name="cloud_reset_confirm_detail">I-type ang RESET para kumpirmahin. Buburahin ang data mo sa cloud pagkalipas ng 24 na oras kung hindi mo ito kakanselahin.</string>
+    <string name="cloud_reset_confirm_label">I-type ang RESET para kumpirmahin</string>
+    <string name="cloud_reset_schedule">Iiskedyul ang pag-reset pagkalipas ng 24 na oras</string>
+    <string name="cloud_reset_scheduled">Naiskedyul na ang pag-reset</string>
+    <string name="cloud_reset_deadline">Wala pang nabubura. Puwede kang magkansela hanggang %1$s.</string>
+    <string name="cloud_reset_cancel">Kanselahin ang pag-reset</string>
+    <string name="cloud_reset_canceled">Kinansela ang pag-reset</string>
+    <string name="cloud_reset_canceled_detail">Ligtas ang naka-encrypt na data mo sa cloud. Walang nadiskonektang device.</string>
+    <string name="cloud_reset_complete">Na-reset na ang data mo sa cloud</string>
+    <string name="cloud_reset_complete_detail">Mag-sign in muli para gumawa ng bagong recovery phrase. Nasa device na ito pa rin ang mga lokal na tala mo.</string>
+    <string name="cloud_reset_progress">Sinusuri ang pagbura ng data sa cloud</string>
+    <string name="cloud_reset_progress_detail">Pagkatapos ng pag-reset, mag-sign in muli para i-set up ang pag-sync gamit ang bagong recovery phrase.</string>
+    <string name="cloud_reset_check">Tingnan ang status</string>
+    <string name="cloud_reset_status_error">Hindi masuri ang status ng pag-reset. Kumonekta ulit o mag-sign in muli.</string>
+    <string name="cloud_reset_send_error">Hindi maipadala ang verification code. Maghintay ng isang minuto at subukan ulit.</string>
+    <string name="cloud_reset_confirm_error">Hindi makumpirma ang pag-reset. Suriin ang code mo o bumalik para tingnan ang status.</string>
+    <string name="cloud_reset_cancel_error">Hindi makansela ang pag-reset. Tingnan ang status at subukan ulit.</string>
+    <string name="cloud_reset_create_vault">Gumawa ng bagong vault</string>
+    <string name="cloud_reset_offline">Offline</string>
+</resources>

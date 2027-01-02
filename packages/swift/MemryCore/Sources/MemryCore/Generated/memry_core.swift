@@ -728,6 +728,11 @@ public protocol AuthSessionProtocol: AnyObject, Sendable {
     func keyMaterialIfConfigured() async throws  -> KeyMaterial?
     
     /**
+     * The device keeps account membership locally and never sends old ids back to sync.
+     */
+    func mobileVaults(history: String?) async throws  -> MobileVaultDirectory
+    
+    /**
      * `PATCH /devices/:id`. The name is trimmed; empty is refused, longer
      * than 100 characters is cut on a character boundary.
      */
@@ -886,6 +891,26 @@ public protocol AuthSessionProtocol: AnyObject, Sendable {
     func abandonSetup() throws  -> AuthState
     
     /**
+     * Phrase recovery. Only the reset observed by the matching account may be canceled.
+     */
+    func recoverPendingReset(masterKey: Data, requestId: String) async throws 
+    
+    /**
+     * Explicit retry after a lost response. Never cancel a replacement request.
+     */
+    func retryPendingRecovery() async throws 
+    
+    func cancelCloudReset(requestId: String) async throws  -> CloudResetStatus
+    
+    func cloudResetStatus() async throws  -> CloudResetStatus
+    
+    func createFreshVault() async throws  -> String
+    
+    func requestCloudResetCode() async throws  -> CloudResetChallenge
+    
+    func scheduleCloudReset(challengeId: String, code: String, confirmation: String) async throws  -> CloudResetStatus
+    
+    /**
      * Reads the secure store and applies §C.1's restore edge if there is a
      * session to restore.
      *
@@ -929,17 +954,10 @@ public protocol AuthSessionProtocol: AnyObject, Sendable {
     func refreshBilling() async throws  -> BillingStatus
     
     /**
-     * `POST /sync/vaults`: adds a vault this device created locally to the
-     * account, as a vault of its own, under `name` sealed with the vault key
-     * as desktop seals it. Registering a vault already on the account is a
-     * success.
-     *
-     * `ApiError::PaymentRequired` when the account has no sync plan or no
-     * free vault slot; `ApiError::NoMasterKey` before the recovery phrase has
-     * unlocked this device. `vault_id` is the id the vault was opened under:
-     * 1 to 128 of `[A-Za-z0-9_-]`, a lowercase UUID in practice.
+     * Record the just-attached vault before a reset can retire the account's
+     * directory. Never attribute an in-flight registration to a new sign-in.
      */
-    func registerVault(vaultId: String, name: String) async throws 
+    func registerMobileVault(vaultId: String, name: String, history: String?) async throws  -> String?
     
     /**
      * Hands a StoreKit 2 transaction (`jwsRepresentation`) to the server,
@@ -1193,6 +1211,25 @@ open func keyMaterialIfConfigured()async throws  -> KeyMaterial?  {
             completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
             liftFunc: FfiConverterOptionTypeKeyMaterial.lift,
+            errorHandler: FfiConverterTypeApiError_lift
+        )
+}
+    
+    /**
+     * The device keeps account membership locally and never sends old ids back to sync.
+     */
+open func mobileVaults(history: String?)async throws  -> MobileVaultDirectory  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_authsession_mobile_vaults(
+                        self.uniffiCloneHandle(),FfiConverterOptionString.lower(history)
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeMobileVaultDirectory_lift,
             errorHandler: FfiConverterTypeApiError_lift
         )
 }
@@ -1567,6 +1604,124 @@ open func abandonSetup()throws  -> AuthState  {
 }
     
     /**
+     * Phrase recovery. Only the reset observed by the matching account may be canceled.
+     */
+open func recoverPendingReset(masterKey: Data, requestId: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_authsession_recover_pending_reset(
+                        self.uniffiCloneHandle(),FfiConverterData.lower(masterKey),FfiConverterString.lower(requestId)
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_void,
+            completeFunc: ffi_memry_core_rust_future_complete_void,
+            freeFunc: ffi_memry_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeAuthError_lift
+        )
+}
+    
+    /**
+     * Explicit retry after a lost response. Never cancel a replacement request.
+     */
+open func retryPendingRecovery()async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_authsession_retry_pending_recovery(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_void,
+            completeFunc: ffi_memry_core_rust_future_complete_void,
+            freeFunc: ffi_memry_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeAuthError_lift
+        )
+}
+    
+open func cancelCloudReset(requestId: String)async throws  -> CloudResetStatus  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_authsession_cancel_cloud_reset(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(requestId)
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeCloudResetStatus_lift,
+            errorHandler: FfiConverterTypeAuthError_lift
+        )
+}
+    
+open func cloudResetStatus()async throws  -> CloudResetStatus  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_authsession_cloud_reset_status(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeCloudResetStatus_lift,
+            errorHandler: FfiConverterTypeAuthError_lift
+        )
+}
+    
+open func createFreshVault()async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_authsession_create_fresh_vault(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeAuthError_lift
+        )
+}
+    
+open func requestCloudResetCode()async throws  -> CloudResetChallenge  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_authsession_request_cloud_reset_code(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeCloudResetChallenge_lift,
+            errorHandler: FfiConverterTypeAuthError_lift
+        )
+}
+    
+open func scheduleCloudReset(challengeId: String, code: String, confirmation: String)async throws  -> CloudResetStatus  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_authsession_schedule_cloud_reset(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(challengeId),FfiConverterString.lower(code),FfiConverterString.lower(confirmation)
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeCloudResetStatus_lift,
+            errorHandler: FfiConverterTypeAuthError_lift
+        )
+}
+    
+    /**
      * Reads the secure store and applies §C.1's restore edge if there is a
      * session to restore.
      *
@@ -1659,28 +1814,21 @@ open func refreshBilling()async throws  -> BillingStatus  {
 }
     
     /**
-     * `POST /sync/vaults`: adds a vault this device created locally to the
-     * account, as a vault of its own, under `name` sealed with the vault key
-     * as desktop seals it. Registering a vault already on the account is a
-     * success.
-     *
-     * `ApiError::PaymentRequired` when the account has no sync plan or no
-     * free vault slot; `ApiError::NoMasterKey` before the recovery phrase has
-     * unlocked this device. `vault_id` is the id the vault was opened under:
-     * 1 to 128 of `[A-Za-z0-9_-]`, a lowercase UUID in practice.
+     * Record the just-attached vault before a reset can retire the account's
+     * directory. Never attribute an in-flight registration to a new sign-in.
      */
-open func registerVault(vaultId: String, name: String)async throws   {
+open func registerMobileVault(vaultId: String, name: String, history: String?)async throws  -> String?  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
-                uniffi_memry_core_fn_method_authsession_register_vault(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(vaultId),FfiConverterString.lower(name)
+                uniffi_memry_core_fn_method_authsession_register_mobile_vault(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(vaultId),FfiConverterString.lower(name),FfiConverterOptionString.lower(history)
                 )
             },
-            pollFunc: ffi_memry_core_rust_future_poll_void,
-            completeFunc: ffi_memry_core_rust_future_complete_void,
-            freeFunc: ffi_memry_core_rust_future_free_void,
-            liftFunc: { $0 },
+            pollFunc: ffi_memry_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterOptionString.lift,
             errorHandler: FfiConverterTypeApiError_lift
         )
 }
@@ -2983,19 +3131,9 @@ public func FfiConverterTypeDeviceApprover_lower(_ value: DeviceApprover) -> UIn
 /**
  * The new device's side of chapter 03.
  *
- * **Which methods suspend is contract** (spec-defect 90). `new`, `cancel` and
- * `is_pending` **block** and do no I/O at all; `scan` and `poll_once` are
- * **`async`** and each makes **exactly one** HTTP request. Nothing here loops,
- * and nothing here sleeps.
- *
- * That shape is the direct answer to spec-defect 108: an async core call
- * cannot be cancelled from Swift, because `rust_future_cancel` does not appear
- * in the bindings. A linking flow has a human in the middle and a 300 s
- * window, so a poll loop *inside* one async call would be unabandonable — the
- * user who walks away could not stop it, and the shell could not either. The
- * loop therefore belongs to the shell's timer, where a cancelled `Task` is an
- * ordinary thing, and each core call is one round trip the shell can simply
- * stop repeating.
+ * The shell owns the poll timer. Polls stop requesting completion once approved.
+ * On approval, a signed-in phone checks the account key and cancels any
+ * pending reset before storing the key.
  */
 public protocol DeviceLinkProtocol: AnyObject, Sendable {
     
@@ -3013,8 +3151,7 @@ public protocol DeviceLinkProtocol: AnyObject, Sendable {
     func isPending()  -> Bool
     
     /**
-     * **One** `POST /auth/linking/complete`. The shell repeats it; this makes
-     * no second request and never sleeps.
+     * Poll once. Only an approved link needs the account checks.
      *
      * Three things happen before a request is sent, in this order: there must
      * be a pending session, §3.4's window must still be open against the
@@ -3045,23 +3182,18 @@ public protocol DeviceLinkProtocol: AnyObject, Sendable {
      */
     func scan(qrPayload: String) async throws  -> LinkingScan
     
+    /**
+     * Once accepted, Stop cannot interrupt the durable handoff to recovery.
+     */
+    func finalizeRecovery(sessionId: String) async throws 
+    
 }
 /**
  * The new device's side of chapter 03.
  *
- * **Which methods suspend is contract** (spec-defect 90). `new`, `cancel` and
- * `is_pending` **block** and do no I/O at all; `scan` and `poll_once` are
- * **`async`** and each makes **exactly one** HTTP request. Nothing here loops,
- * and nothing here sleeps.
- *
- * That shape is the direct answer to spec-defect 108: an async core call
- * cannot be cancelled from Swift, because `rust_future_cancel` does not appear
- * in the bindings. A linking flow has a human in the middle and a 300 s
- * window, so a poll loop *inside* one async call would be unabandonable — the
- * user who walks away could not stop it, and the shell could not either. The
- * loop therefore belongs to the shell's timer, where a cancelled `Task` is an
- * ordinary thing, and each core call is one round trip the shell can simply
- * stop repeating.
+ * The shell owns the poll timer. Polls stop requesting completion once approved.
+ * On approval, a signed-in phone checks the account key and cancels any
+ * pending reset before storing the key.
  */
 open class DeviceLink: DeviceLinkProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -3194,8 +3326,7 @@ open func isPending() -> Bool  {
 }
     
     /**
-     * **One** `POST /auth/linking/complete`. The shell repeats it; this makes
-     * no second request and never sleeps.
+     * Poll once. Only an approved link needs the account checks.
      *
      * Three things happen before a request is sent, in this order: there must
      * be a pending session, §3.4's window must still be open against the
@@ -3250,6 +3381,25 @@ open func scan(qrPayload: String)async throws  -> LinkingScan  {
             completeFunc: ffi_memry_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_memry_core_rust_future_free_rust_buffer,
             liftFunc: FfiConverterTypeLinkingScan_lift,
+            errorHandler: FfiConverterTypeLinkingError_lift
+        )
+}
+    
+    /**
+     * Once accepted, Stop cannot interrupt the durable handoff to recovery.
+     */
+open func finalizeRecovery(sessionId: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_devicelink_finalize_recovery(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(sessionId)
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_void,
+            completeFunc: ffi_memry_core_rust_future_complete_void,
+            freeFunc: ffi_memry_core_rust_future_free_void,
+            liftFunc: { $0 },
             errorHandler: FfiConverterTypeLinkingError_lift
         )
 }
@@ -20225,6 +20375,60 @@ public func FfiConverterTypeCheckoutToken_lower(_ value: CheckoutToken) -> RustB
 }
 
 
+public struct CloudResetChallenge: Equatable, Hashable {
+    public var challengeId: String
+    public var expiresAt: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(challengeId: String, expiresAt: Int64) {
+        self.challengeId = challengeId
+        self.expiresAt = expiresAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CloudResetChallenge: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCloudResetChallenge: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CloudResetChallenge {
+        return
+            try CloudResetChallenge(
+                challengeId: FfiConverterString.read(from: &buf), 
+                expiresAt: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CloudResetChallenge, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.challengeId, into: &buf)
+        FfiConverterInt64.write(value.expiresAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCloudResetChallenge_lift(_ buf: RustBuffer) throws -> CloudResetChallenge {
+    return try FfiConverterTypeCloudResetChallenge.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCloudResetChallenge_lower(_ value: CloudResetChallenge) -> RustBuffer {
+    return FfiConverterTypeCloudResetChallenge.lower(value)
+}
+
+
 /**
  * What `POST /auth/devices` needs that only the shell knows.
  */
@@ -24200,6 +24404,10 @@ public struct KeyMaterial: Equatable, Hashable {
      * Absent from older servers or unknown wire values read as `None`.
      */
     public var encryptionKeyState: EncryptionKeyState?
+    /**
+     * Older servers omit this. Only cancel the reset observed when verifying the key.
+     */
+    public var pendingResetId: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -24207,10 +24415,14 @@ public struct KeyMaterial: Equatable, Hashable {
         /**
          * Whether the account's recovery key has been explicitly confirmed.
          * Absent from older servers or unknown wire values read as `None`.
-         */encryptionKeyState: EncryptionKeyState? = nil) {
+         */encryptionKeyState: EncryptionKeyState? = nil, 
+        /**
+         * Older servers omit this. Only cancel the reset observed when verifying the key.
+         */pendingResetId: String? = nil) {
         self.kdfSalt = kdfSalt
         self.keyVerifier = keyVerifier
         self.encryptionKeyState = encryptionKeyState
+        self.pendingResetId = pendingResetId
     }
 
     
@@ -24231,7 +24443,8 @@ public struct FfiConverterTypeKeyMaterial: FfiConverterRustBuffer {
             try KeyMaterial(
                 kdfSalt: FfiConverterString.read(from: &buf), 
                 keyVerifier: FfiConverterString.read(from: &buf), 
-                encryptionKeyState: FfiConverterOptionTypeEncryptionKeyState.read(from: &buf)
+                encryptionKeyState: FfiConverterOptionTypeEncryptionKeyState.read(from: &buf), 
+                pendingResetId: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -24239,6 +24452,7 @@ public struct FfiConverterTypeKeyMaterial: FfiConverterRustBuffer {
         FfiConverterString.write(value.kdfSalt, into: &buf)
         FfiConverterString.write(value.keyVerifier, into: &buf)
         FfiConverterOptionTypeEncryptionKeyState.write(value.encryptionKeyState, into: &buf)
+        FfiConverterOptionString.write(value.pendingResetId, into: &buf)
     }
 }
 
@@ -24737,6 +24951,68 @@ public func FfiConverterTypeLocalNotification_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypeLocalNotification_lower(_ value: LocalNotification) -> RustBuffer {
     return FfiConverterTypeLocalNotification.lower(value)
+}
+
+
+public struct MobileVaultDirectory: Equatable, Hashable {
+    public var vaults: [VaultSummary]
+    public var localOnlyIds: [String]
+    public var history: String?
+    public var afterReset: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(vaults: [VaultSummary], localOnlyIds: [String], history: String?, afterReset: Bool) {
+        self.vaults = vaults
+        self.localOnlyIds = localOnlyIds
+        self.history = history
+        self.afterReset = afterReset
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MobileVaultDirectory: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileVaultDirectory: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileVaultDirectory {
+        return
+            try MobileVaultDirectory(
+                vaults: FfiConverterSequenceTypeVaultSummary.read(from: &buf), 
+                localOnlyIds: FfiConverterSequenceString.read(from: &buf), 
+                history: FfiConverterOptionString.read(from: &buf), 
+                afterReset: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileVaultDirectory, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeVaultSummary.write(value.vaults, into: &buf)
+        FfiConverterSequenceString.write(value.localOnlyIds, into: &buf)
+        FfiConverterOptionString.write(value.history, into: &buf)
+        FfiConverterBool.write(value.afterReset, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileVaultDirectory_lift(_ buf: RustBuffer) throws -> MobileVaultDirectory {
+    return try FfiConverterTypeMobileVaultDirectory.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileVaultDirectory_lower(_ value: MobileVaultDirectory) -> RustBuffer {
+    return FfiConverterTypeMobileVaultDirectory.lower(value)
 }
 
 
@@ -34473,6 +34749,97 @@ public func FfiConverterTypeCborError_lower(_ value: CborError) -> RustBuffer {
 }
 
 
+
+public enum CloudResetStatus: Equatable, Hashable {
+    
+    case none
+    case scheduled(requestId: String, deleteAt: Int64
+    )
+    case deleting
+    case completed
+    case needsVault
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CloudResetStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCloudResetStatus: FfiConverterRustBuffer {
+    typealias SwiftType = CloudResetStatus
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CloudResetStatus {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .none
+        
+        case 2: return .scheduled(requestId: try FfiConverterString.read(from: &buf), deleteAt: try FfiConverterInt64.read(from: &buf)
+        )
+        
+        case 3: return .deleting
+        
+        case 4: return .completed
+        
+        case 5: return .needsVault
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CloudResetStatus, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .none:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .scheduled(requestId,deleteAt):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(requestId, into: &buf)
+            FfiConverterInt64.write(deleteAt, into: &buf)
+            
+        
+        case .deleting:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .completed:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .needsVault:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCloudResetStatus_lift(_ buf: RustBuffer) throws -> CloudResetStatus {
+    return try FfiConverterTypeCloudResetStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCloudResetStatus_lower(_ value: CloudResetStatus) -> RustBuffer {
+    return FfiConverterTypeCloudResetStatus.lower(value)
+}
+
+
+
 /**
  * What a mark is. The four kinds the reference reader accepts, and no others:
  * an unrecognised kind is dropped rather than carried as text, because the
@@ -36614,6 +36981,11 @@ public enum LinkingPoll: Equatable, Hashable {
      */
     case awaitingApproval
     /**
+     * The visible receiver must enter its non-dismissible step before committing.
+     */
+    case recoveryReady(sessionId: String, vaults: [VaultSummary]
+    )
+    /**
      * The master key is in the secure store. `vaults` is §3.10's transferred
      * list, and is **empty** when the initiator sent no block — which is not a
      * failure, and not "this account has no vaults": the client fetches
@@ -36644,7 +37016,10 @@ public struct FfiConverterTypeLinkingPoll: FfiConverterRustBuffer {
         
         case 1: return .awaitingApproval
         
-        case 2: return .linked(vaults: try FfiConverterSequenceTypeVaultSummary.read(from: &buf)
+        case 2: return .recoveryReady(sessionId: try FfiConverterString.read(from: &buf), vaults: try FfiConverterSequenceTypeVaultSummary.read(from: &buf)
+        )
+        
+        case 3: return .linked(vaults: try FfiConverterSequenceTypeVaultSummary.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -36659,8 +37034,14 @@ public struct FfiConverterTypeLinkingPoll: FfiConverterRustBuffer {
             writeInt(&buf, Int32(1))
         
         
-        case let .linked(vaults):
+        case let .recoveryReady(sessionId,vaults):
             writeInt(&buf, Int32(2))
+            FfiConverterString.write(sessionId, into: &buf)
+            FfiConverterSequenceTypeVaultSummary.write(vaults, into: &buf)
+            
+        
+        case let .linked(vaults):
+            writeInt(&buf, Int32(3))
             FfiConverterSequenceTypeVaultSummary.write(vaults, into: &buf)
             
         }
@@ -38025,10 +38406,7 @@ public func FfiConverterTypeSecureStoreError_lower(_ value: SecureStoreError) ->
 
 
 /**
- * The five entries chapter 01 §1.8 defines. The keychain service is each shell's own (§1.8).
- *
- * An enum rather than a string key, so a typo is a compile error and so the
- * shell cannot invent a sixth entry the core does not know about.
+ * The keychain service is each shell's own (§1.8).
  */
 
 public enum SecureStoreKey: Equatable, Hashable {
@@ -38046,6 +38424,10 @@ public enum SecureStoreKey: Equatable, Hashable {
     case accessToken
     case refreshToken
     case setupToken
+    /**
+     * Mobile only. Never read as a master key until cloud deletion is disarmed.
+     */
+    case pendingRecovery
 
 
 
@@ -38077,6 +38459,8 @@ public struct FfiConverterTypeSecureStoreKey: FfiConverterRustBuffer {
         
         case 5: return .setupToken
         
+        case 6: return .pendingRecovery
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -38103,6 +38487,10 @@ public struct FfiConverterTypeSecureStoreKey: FfiConverterRustBuffer {
         
         case .setupToken:
             writeInt(&buf, Int32(5))
+        
+        
+        case .pendingRecovery:
+            writeInt(&buf, Int32(6))
         
         }
     }
@@ -44170,6 +44558,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_authsession_key_material_if_configured() != 45395) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_authsession_mobile_vaults() != 33073) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_authsession_rename_device() != 2502) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -44224,6 +44615,27 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_authsession_abandon_setup() != 9884) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_authsession_recover_pending_reset() != 50751) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_authsession_retry_pending_recovery() != 3828) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_authsession_cancel_cloud_reset() != 48074) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_authsession_cloud_reset_status() != 20877) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_authsession_create_fresh_vault() != 21584) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_authsession_request_cloud_reset_code() != 33895) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_authsession_schedule_cloud_reset() != 25860) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_authsession_restore() != 7035) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -44236,7 +44648,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_authsession_refresh_billing() != 12761) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_register_vault() != 27838) {
+    if (uniffi_memry_core_checksum_method_authsession_register_mobile_vault() != 53200) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_submit_app_store_transaction() != 52828) {
@@ -44680,10 +45092,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_devicelink_is_pending() != 24754) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_devicelink_poll_once() != 25938) {
+    if (uniffi_memry_core_checksum_method_devicelink_poll_once() != 14239) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_devicelink_scan() != 64888) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_devicelink_finalize_recovery() != 60589) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_deviceapprover_approve() != 11288) {

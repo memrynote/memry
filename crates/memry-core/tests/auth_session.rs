@@ -14,7 +14,7 @@ use memry_core::api::auth::{
     AuthEvent, AuthProvider, AuthSession, AuthState, DeviceDescriptor, EncryptionKeyState,
     transition,
 };
-use memry_core::api::errors::{ApiError, AuthError};
+use memry_core::api::errors::{ApiError, AuthError, TransportError};
 use memry_core::crypto::sodium;
 use memry_core::protocol::auth::{
     DeviceFormFactor, DevicePlatform, REFRESH_REJECT_BACKOFF_MS, TokenClaims, TokenManager,
@@ -757,6 +757,44 @@ async fn a_refresh_replaces_the_pair_and_returns_to_registered() {
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn reconnect_retries_after_an_offline_refresh() {
+    let mut script = vec![Err(TransportError::Offline); 4];
+    script.push(response(
+        200,
+        r#"{"accessToken":"access-2","refreshToken":"refresh-2","expiresIn":900}"#,
+    ));
+    let (session, transport, _) = registered(script).await;
+
+    assert!(matches!(
+        session.refresh().await,
+        Err(AuthError::Api { .. })
+    ));
+    assert_eq!(session.refresh().await.unwrap(), AuthState::Registered);
+    assert_eq!(transport.calls_to("/auth/refresh").len(), 5);
+}
+
+#[tokio::test(start_paused = true)]
+async fn reconnect_survives_a_temporary_refresh_refusal() {
+    let (session, transport, _) = registered(vec![
+        response(401, ""),
+        response(
+            200,
+            r#"{"accessToken":"access-2","refreshToken":"refresh-2","expiresIn":900}"#,
+        ),
+    ])
+    .await;
+
+    assert!(matches!(
+        session.refresh().await,
+        Err(AuthError::RefreshBlocked { .. })
+    ));
+    assert_eq!(session.state(), AuthState::Refreshing);
+    tokio::time::sleep(Duration::from_secs(61)).await;
+    assert_eq!(session.refresh().await.unwrap(), AuthState::Registered);
+    assert_eq!(transport.calls_to("/auth/refresh").len(), 2);
+}
+
 /// A 401 that carries neither of the server's verdicts on the token, as an
 /// edge proxy might answer.
 #[tokio::test(start_paused = true)]
@@ -778,7 +816,7 @@ async fn three_401s_latch_refresh_permanently() {
             retry_in_ms: REFRESH_REJECT_BACKOFF_MS[0]
         }
     );
-    assert_eq!(session.state(), AuthState::SessionExpired);
+    assert_eq!(session.state(), AuthState::Refreshing);
     assert_eq!(transport.call_count(), before + 1);
 
     // Inside the window the client does not touch the network at all.
@@ -803,6 +841,7 @@ async fn three_401s_latch_refresh_permanently() {
     );
     assert_eq!(transport.call_count(), before + 3);
 
+    assert_eq!(session.state(), AuthState::SessionExpired);
     // Permanent: the user must sign in again, and no further request is made.
     assert_eq!(
         session.refresh().await.unwrap_err(),
@@ -1520,10 +1559,7 @@ async fn a_locked_store_is_neither_signed_out_nor_restored() {
 /// reach neither.
 #[tokio::test]
 async fn the_three_signed_out_shaped_states_stay_distinct_after_a_restore() {
-    // Expired: one refusal is enough — §2.10's first 401 already moves the
-    // machine. Reached only because the restore put it somewhere that has a
-    // `RefreshRefused` edge; from `SignedOut` there is no such edge and
-    // `refresh` is `InvalidState`.
+    // A definitive invalid-token response expires a restored session immediately.
     let (first, _t, store) = registered(vec![]).await;
     drop(first);
     let expired = session(

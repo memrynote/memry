@@ -3,6 +3,8 @@ import { cors } from 'hono/cors'
 
 import { AppError, ErrorCodes, errorHandler } from './lib/errors'
 import { auth } from './routes/auth'
+import { encryptedDataReset } from './routes/encrypted-data-reset'
+import { executeDueReset } from './services/execute-encrypted-data-reset'
 import { blob } from './routes/blob'
 import { bootstrap } from './routes/bootstrap'
 import { calendarChannels } from './routes/calendar-channels'
@@ -246,6 +248,7 @@ app.onError(errorHandler)
 
 app.get('/health', (c) => c.json({ status: 'ok' }))
 
+app.route('/auth/reset', encryptedDataReset)
 app.route('/auth', auth)
 app.route('/auth/billing/app-store', appStoreBilling)
 app.route('/auth/linking', linking)
@@ -268,6 +271,10 @@ app.route('/ocr', ocr)
 const DAILY_CRON = '0 4 * * *'
 
 const scheduled: ExportedHandlerScheduledHandler<Bindings> = async (event, env, _ctx) => {
+  if (event.cron === '* * * * *') {
+    await executeDueReset(env)
+    return
+  }
   const tasks: Array<[string, Promise<unknown>]> = [
     // Action names are verbatim here rather than prefixed at the call site: the
     // cleanups keep the `cleanup_` action names they have always emitted, while

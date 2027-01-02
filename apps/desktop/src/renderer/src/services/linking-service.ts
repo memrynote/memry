@@ -48,21 +48,29 @@ export const linkingService = {
     }
   },
 
+  finalizeLinkingQr: (sessionId: string) => commands.syncFinalizeLinkingQr(sessionId),
+
   finalizeVaultChoice: (input: {
     sessionId: string
     parentFolderPath: string
     selectedVaultUuids: string[]
     primaryVaultUuid: string
   }) =>
-    envelope(async () => {
-      await commands.syncFinalizeVaultChoice(
-        input.sessionId,
-        input.parentFolderPath,
-        input.selectedVaultUuids,
-        input.primaryVaultUuid
-      )
-      return {}
-    }),
+    envelope(
+      async () => {
+        await commands.syncFinalizeVaultChoice(
+          input.sessionId,
+          input.parentFolderPath,
+          input.selectedVaultUuids,
+          input.primaryVaultUuid
+        )
+        return {}
+      },
+      {
+        linking_no_session: 'linking_session_expired',
+        linking_session_expired: 'linking_session_expired'
+      }
+    ),
 
   pickVaultFolder: async () => ({ path: await commands.syncPickVaultFolder() }),
 

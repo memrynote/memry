@@ -12,7 +12,6 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
-use futures_util::future::BoxFuture;
 use memry_core::api::search::Search;
 use memry_core::api::vault::Vault;
 use memry_core::domain::canvas;
@@ -21,7 +20,7 @@ use memry_core::seams::secure_store::SecureStore;
 use memry_core::sync::driver::ApplyObserver;
 use tokio::sync::broadcast;
 
-use super::binding::{Applied, BindingChoice, BindingState};
+use super::binding::{Applied, BindingChoice, BindingState, read_binding};
 use super::{AccountError, AccountKeyCheck, AccountService};
 use crate::calendar_providers::pulled_push::{PulledMergePush, PushSoon};
 use crate::canvas::asset_release::DesktopCanvasAssets;
@@ -29,6 +28,7 @@ use crate::canvas::asset_sync::CanvasHolds;
 use crate::canvas::mirror::{CanvasMirror, CanvasSyncedHook};
 use crate::canvas::service::CanvasService;
 use crate::registry::VaultRegistry;
+use crate::session::at_rest_key::KeyMismatch;
 use crate::session::{OpenVault, SupervisorFactory, lock};
 use crate::shell::power::PowerEvent;
 use crate::sync::attachments::AttachmentSync;
@@ -291,15 +291,40 @@ impl SyncWiring {
         let account = Arc::downgrade(&self.account);
         self.account.at_rest_keys().confirm_with(
             self.runtime.clone(),
-            Arc::new(move |local: String| -> BoxFuture<'static, bool> {
+            Arc::new(move |vault, local| {
                 let account = account.clone();
                 Box::pin(async move {
-                    match account.upgrade() {
-                        Some(account) => {
-                            account.check_key_against_account(&local).await
-                                == AccountKeyCheck::Match
+                    let Some(account) = account.upgrade() else {
+                        return KeyMismatch::Recover;
+                    };
+                    // Agent Chat can open even when the sync gate holds a foreign vault.
+                    let (Some(epoch), Ok(Some(binding))) =
+                        (account.signed_in_epoch(), read_binding(vault))
+                    else {
+                        return KeyMismatch::Preserve;
+                    };
+                    if account.session.account_user_id().as_ref() != Some(&binding.user_id) {
+                        return KeyMismatch::Preserve;
+                    }
+                    if account.check_key_against_account(&local).await != AccountKeyCheck::Match {
+                        return KeyMismatch::Recover;
+                    }
+                    // Rebinding deletes sealed records. After a reset there is no cloud copy to pull.
+                    match account.session.mobile_vaults(None).await {
+                        Ok(directory)
+                            if !directory.after_reset
+                                && directory.history.is_some()
+                                && account.signed_in_epoch() == Some(epoch)
+                                && account.session.account_user_id().as_ref() == Some(&binding.user_id)
+                                && matches!(read_binding(vault), Ok(Some(current)) if current == binding) =>
+                        {
+                            KeyMismatch::Rebind
                         }
-                        None => false,
+                        Ok(_) => KeyMismatch::Preserve,
+                        Err(error) => {
+                            tracing::warn!(%error, "cannot check reset history; preserving local records");
+                            KeyMismatch::Preserve
+                        }
                     }
                 })
             }),

@@ -73,6 +73,8 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
     throw new AppError(ErrorCodes.AUTH_INVALID_TOKEN, 'Device challenge verification failed', 401)
   }
 
+  // Web manages billing without recovering keys or adopting local vaults.
+  const legacyApp = platform !== 'web' && c.req.header('X-Memry-Reset-Aware') !== '1'
   const candidateDeviceId = crypto.randomUUID()
   const now = Math.floor(Date.now() / 1000)
 
@@ -81,8 +83,12 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
     `INSERT INTO devices (id, user_id, name, platform, form_factor, os_version, app_version, auth_public_key, vault_id, created_at, updated_at)
      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
      WHERE EXISTS (
+       SELECT 1 FROM users WHERE id = ? AND (sync_reset_at IS NULL OR (sync_reset_at < ? AND ? = 0))
+     ) AND NOT EXISTS (
+       SELECT 1 FROM encrypted_data_resets WHERE user_id = ? AND completed_at IS NULL AND (started_at IS NOT NULL OR ? = 1)
+     ) AND (EXISTS (
        SELECT 1 FROM devices WHERE user_id = ? AND auth_public_key = ? AND revoked_at IS NULL
-     ) OR (SELECT COUNT(*) FROM devices WHERE user_id = ? AND revoked_at IS NULL) < ?
+     ) OR (SELECT COUNT(*) FROM devices WHERE user_id = ? AND revoked_at IS NULL) < ?)
      ON CONFLICT(user_id, auth_public_key) DO UPDATE SET
        -- Keep a live device's custom label on renewal; clients send their hardware name
        -- on re-registration, while explicit renames go through PATCH /devices/:id (#8106).
@@ -122,6 +128,11 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
       now,
       now,
       userId,
+      c.get('setupIssuedAt') ?? 0,
+      legacyApp ? 1 : 0,
+      userId,
+      legacyApp ? 1 : 0,
+      userId,
       authPublicKey,
       userId,
       MAX_DEVICES_PER_USER
@@ -130,6 +141,39 @@ export const registerDevice = async (c: Context<AppContext>): Promise<Response> 
 
   const device = results[0]
   if (!device) {
+    if (
+      legacyApp &&
+      (await c.env.DB.prepare(
+        `SELECT 1 FROM users WHERE id = ? AND (
+           sync_reset_at IS NOT NULL OR EXISTS (
+             SELECT 1 FROM encrypted_data_resets WHERE user_id = users.id AND completed_at IS NULL
+           )
+         )`
+      )
+        .bind(userId)
+        .first())
+    ) {
+      throw new AppError(
+        ErrorCodes.CLIENT_UPGRADE_REQUIRED,
+        'Update MemryNote to recover access during or after a cloud reset.',
+        426
+      )
+    }
+    const reset = await c.env.DB.prepare(
+      `SELECT 1 FROM users WHERE id = ? AND (sync_reset_at >= ? OR EXISTS (
+         SELECT 1 FROM encrypted_data_resets WHERE user_id = users.id
+         AND started_at IS NOT NULL AND completed_at IS NULL
+       ))`
+    )
+      .bind(userId, c.get('setupIssuedAt') ?? 0)
+      .first()
+    if (reset) {
+      throw new AppError(
+        ErrorCodes.AUTH_TOKEN_EXPIRED,
+        'Sign in again after cloud reset finishes',
+        401
+      )
+    }
     throw new AppError(
       ErrorCodes.AUTH_DEVICE_LIMIT_REACHED,
       'Maximum device limit reached. Revoke an existing device first.',

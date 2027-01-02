@@ -1,0 +1,37 @@
+<resources>
+    <string name="cloud_reset_forgot">Hai dimenticato la frase di recupero?</string>
+    <string name="cloud_reset_back">Torna al recupero</string>
+    <string name="cloud_reset_options_title">Riesci ad aprire le tue note su un altro dispositivo?</string>
+    <string name="cloud_reset_options_detail">Con un dispositivo collegato puoi riottenere l’accesso senza la frase di recupero. Prova prima questa opzione.</string>
+    <string name="cloud_reset_link">Collega da un altro dispositivo</string>
+    <string name="cloud_reset_review">Vedi le opzioni di ripristino</string>
+    <string name="cloud_reset_review_title">Ripristinare i dati crittografati?</string>
+    <string name="cloud_reset_review_detail">Dopo 24 ore, tutte le note, le attività e gli allegati sincronizzati verranno eliminati definitivamente dal cloud. I dispositivi collegati verranno disconnessi.</string>
+    <string name="cloud_reset_keep">Manterrai il tuo account, l’abbonamento e i file locali. Puoi annullare l’operazione durante le 24 ore di attesa.</string>
+    <string name="cloud_reset_send">Invia codice di verifica</string>
+    <string name="cloud_reset_code_title">Controlla la posta</string>
+    <string name="cloud_reset_code_detail">Inserisci il codice di ripristino a sei cifre. Scade tra 10 minuti.</string>
+    <string name="cloud_reset_code_label">Codice di ripristino</string>
+    <string name="cloud_reset_next">Continua</string>
+    <string name="cloud_reset_resend">Invia di nuovo il codice</string>
+    <string name="cloud_reset_confirm_title">Programmare l’eliminazione dei dati dal cloud?</string>
+    <string name="cloud_reset_confirm_detail">Digita RESET per confermare. I tuoi dati verranno eliminati dal cloud tra 24 ore, a meno che tu non annulli l’operazione.</string>
+    <string name="cloud_reset_confirm_label">Digita RESET per confermare</string>
+    <string name="cloud_reset_schedule">Programma il ripristino tra 24 ore</string>
+    <string name="cloud_reset_scheduled">Ripristino programmato</string>
+    <string name="cloud_reset_deadline">Non è ancora stato eliminato nulla. Puoi annullare l’operazione entro il %1$s.</string>
+    <string name="cloud_reset_cancel">Annulla ripristino</string>
+    <string name="cloud_reset_canceled">Ripristino annullato</string>
+    <string name="cloud_reset_canceled_detail">I tuoi dati crittografati nel cloud sono al sicuro. Nessun dispositivo è stato disconnesso.</string>
+    <string name="cloud_reset_complete">I tuoi dati nel cloud sono stati ripristinati</string>
+    <string name="cloud_reset_complete_detail">Accedi di nuovo per creare una nuova frase di recupero. Le tue note locali sono ancora su questo dispositivo.</string>
+    <string name="cloud_reset_progress">Verifica dell’eliminazione dei dati dal cloud in corso</string>
+    <string name="cloud_reset_progress_detail">Dopo il ripristino, accedi di nuovo per configurare la sincronizzazione con una nuova frase di recupero.</string>
+    <string name="cloud_reset_check">Verifica stato</string>
+    <string name="cloud_reset_status_error">Impossibile verificare lo stato del ripristino. Riconnettiti alla rete o accedi di nuovo.</string>
+    <string name="cloud_reset_send_error">Impossibile inviare il codice di verifica. Attendi un minuto e riprova.</string>
+    <string name="cloud_reset_confirm_error">Impossibile confermare il ripristino. Controlla il codice o torna indietro per verificare lo stato.</string>
+    <string name="cloud_reset_cancel_error">Impossibile annullare il ripristino. Verifica lo stato e riprova.</string>
+    <string name="cloud_reset_create_vault">Crea un nuovo vault</string>
+    <string name="cloud_reset_offline">Non in linea</string>
+</resources>

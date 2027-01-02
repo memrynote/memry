@@ -174,6 +174,7 @@ pub struct FakeSecureStore {
     locked: Mutex<bool>,
     /// `clear` removes nothing and fails, as a keychain that refuses a delete does.
     clear_fails: Mutex<bool>,
+    denied_write: Mutex<Option<SecureStoreKey>>,
 }
 
 impl FakeSecureStore {
@@ -190,6 +191,10 @@ impl FakeSecureStore {
     /// assert the retry that fact exists for.
     pub fn unlock_device(&self) {
         *self.locked.lock().unwrap() = false;
+    }
+
+    pub fn deny_write(&self, key: SecureStoreKey) {
+        *self.denied_write.lock().unwrap() = Some(key);
     }
 
     pub fn fail_clear(&self) {
@@ -223,6 +228,11 @@ impl SecureStore for FakeSecureStore {
     fn set(&self, key: SecureStoreKey, value: Vec<u8>) -> Result<(), SecureStoreError> {
         if *self.locked.lock().unwrap() {
             return Err(SecureStoreError::Locked);
+        }
+        if *self.denied_write.lock().unwrap() == Some(key) {
+            return Err(SecureStoreError::Denied {
+                what: "keychain write refused".into(),
+            });
         }
         self.entries.lock().unwrap().insert(key, value);
         Ok(())

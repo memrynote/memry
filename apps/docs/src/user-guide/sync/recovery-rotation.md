@@ -62,17 +62,38 @@ straight away, in every language memrynote supports.
 
 ### If You Can't Get Your Recovery Phrase Back
 
-The recovery screen offers **"I can't get my recovery phrase back"**. It is deliberately quiet,
-and it explains everything before it does anything:
+If you can still open your notes on another device, [link that device](/user-guide/sync/linking-devices)
+instead of resetting. Linking restores access without deleting anything. To keep working locally
+without scheduling a reset, choose **Continue offline**.
 
-- This device signs out and stops syncing.
-- The encryption key held on this device is deleted. Anything already stored in your account
-  stays encrypted under the old key, and without the recovery phrase **nothing can ever read it
-  again**. This cannot be undone.
-- Notes already saved on this computer stay in your vault folder and keep working.
+If you have no way to recover access, you can keep your account and start with an empty cloud vault.
+**A reset permanently deletes all synced vaults, notes, tasks and attachments.** It does not
+delete local files, cancel your subscription or change your billing history.
 
-Only use it when the phrase is gone for good. If there is any chance of finding it — a password
-manager, a printout, another device still signed in — recover instead.
+1. On the recovery screen, choose **Review reset options**.
+2. Choose **Send verification code**. Enter the new code from your email, not the sign-in code.
+   The reset code expires in 10 minutes.
+3. Type `RESET` and choose **Schedule reset in 24 hours**.
+
+Until the deadline shown in the app, choose **Cancel reset** to keep your cloud data. Successfully
+recovering with your phrase or linking another device during this window also cancels the reset.
+If you use an older version, update it before you recover or link. Updating alone does not
+cancel the reset.
+
+After the deadline, your devices disconnect. Wait for deletion to finish. Update older
+versions of the app on each device before signing in again. Sign in on one device, save your
+new recovery phrase and choose **Create new vault**. On other devices, use the new phrase
+or link to that device. The old phrase no longer works.
+
+Old vaults no longer use storage or vault slots. For example, if your plan allows
+three vaults, you have all three slots available before you create your first new vault.
+Local copies stay on your devices and do not upload automatically. On desktop, existing
+Agent conversations stay encrypted in the old vault. The new phrase cannot open them.
+
+On iOS and Android, open the vault picker to find downloaded copies labeled **Offline**.
+The app lists only copies it verified on that device for your account before the reset.
+If an older version didn't record which account a folder belonged to, the folder stays on
+the device but doesn't appear in the picker.
 
 ## If You Think Your Key Leaked
 
@@ -91,13 +112,11 @@ your account:
 **Sign Out** in [Settings → Account](/user-guide/settings#account) acts on this device only. It
 stops sync here and removes this device's keys; other devices stay signed in.
 
-### Known Limitation: The Vault Key Cannot Be Replaced
+### A Reset Is Not Key Rotation
 
-memrynote cannot rotate the vault key. The key derives from your recovery phrase, and nothing
-re-encrypts your synced data under a new key. A leaked recovery phrase stays valid for your
-account, and revoking a device or logging out everywhere does not change any key. Anyone who has
-the phrase and can sign in to your account can decrypt your synced data, so keep both the phrase
-and your email account secure.
+memrynote cannot re-encrypt existing cloud data under a new key. Revoking a device or logging
+out everywhere does not change the key. A reset deletes the cloud data instead. It cannot
+protect copies someone already downloaded.
 
 ## See Also
 

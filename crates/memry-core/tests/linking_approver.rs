@@ -153,6 +153,31 @@ async fn a_rejected_device_confirm_never_reads_the_master_key() {
 }
 
 #[tokio::test]
+async fn an_unavailable_registry_links_the_account_without_a_fallback_vault() {
+    let transport = FakeTransport::new(vec![]);
+    let (session, _) = signed_in(transport.clone());
+    let approver = session.device_approver();
+    scanned(&transport, &approver, |keys, public| {
+        let proof = linking_proof_message(SESSION, public).unwrap();
+        B64.encode(confirm_mac(&proof, &keys.mac).unwrap())
+    })
+    .await;
+    transport.push(response(
+        403,
+        r#"{"error":{"code":"FORBIDDEN","message":"unavailable"}}"#,
+    ));
+    transport.push(response(200, r#"{"success":true}"#));
+
+    approver
+        .approve_with_fallback(vec!["local".into()], None)
+        .await
+        .unwrap();
+    let body = body_json(&transport.calls_to("/auth/linking/approve")[0]);
+    assert!(body["encryptedMasterKey"].is_string());
+    assert!(body.get("vaultTransferConfirm").is_none());
+}
+
+#[tokio::test]
 async fn a_verified_device_gets_the_master_key_read_once_and_sealed() {
     let transport = FakeTransport::new(vec![]);
     let (session, store) = signed_in(transport.clone());

@@ -304,7 +304,11 @@ linking.post('/complete', linkingCompleteRateLimit, async (c) => {
 
   const { sessionId } = parsed.data
 
-  const keyData = await transitionToCompleted(c.env.DB, sessionId)
+  const keyData = await transitionToCompleted(
+    c.env.DB,
+    sessionId,
+    c.req.header('X-Memry-Reset-Aware') === '1'
+  )
 
   const doId = c.env.LINKING_SESSION.idFromName(sessionId)
   const stub = c.env.LINKING_SESSION.get(doId)

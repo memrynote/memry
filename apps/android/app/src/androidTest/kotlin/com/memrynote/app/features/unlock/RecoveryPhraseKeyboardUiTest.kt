@@ -1,14 +1,18 @@
 package com.memrynote.app.features.unlock
 
+import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -19,6 +23,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+
+internal fun AndroidComposeTestRule<*, ComponentActivity>.waitForPhraseKeyboardDismissal() {
+    val window = activity.window
+    runOnUiThread { window.insetsController?.hide(WindowInsets.Type.ime()) }
+    waitUntil {
+        runOnUiThread { window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == false }
+    }
+    waitForIdle()
+}
 
 @RunWith(AndroidJUnit4::class)
 class RecoveryPhraseKeyboardUiTest {
@@ -32,6 +45,42 @@ class RecoveryPhraseKeyboardUiTest {
                 (compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0
         }
         return set
+    }
+
+    @Test
+    fun phraseCounterAndUnknownWordReviewSemanticsRenderCorrectly() {
+        var phrase by mutableStateOf("")
+        var highlightedWord by mutableStateOf<Int?>(null)
+        compose.setContent {
+            MemryTheme {
+                val words = phrase.split(Regex("\\s+")).filter(String::isNotEmpty)
+                RecoveryPhraseScreen(
+                    phrase = phrase,
+                    typedWords = words,
+                    typedWordCount = words.size,
+                    isWorking = false,
+                    canSubmit = words.isNotEmpty(),
+                    error = null,
+                    visibleCode = null,
+                    highlightedWord = highlightedWord,
+                    onPhraseChange = { phrase = it },
+                    onSubmit = { highlightedWord = 1 }
+                )
+            }
+        }
+
+        val field = compose.onNodeWithTag("unlock.phrase.field")
+        field.performTextInput("abandon blorp about")
+        field.performImeAction()
+        compose.waitForPhraseKeyboardDismissal()
+        compose.onNodeWithTag("unlock.phrase.counter")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("3 of 24 words entered")
+        compose.onNodeWithTag("unlock.phrase.word.2")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("Word 2, blorp, not in the word list")
     }
 
     @Test

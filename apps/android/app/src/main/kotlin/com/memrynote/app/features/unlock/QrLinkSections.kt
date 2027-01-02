@@ -131,6 +131,7 @@ internal fun CameraSection(
             LinkPhase.IDLE,
             LinkPhase.FAILED,
             LinkPhase.CONFIRMING,
+            LinkPhase.FINALIZING,
             LinkPhase.EXPIRED,
             LinkPhase.LINKED,
             LinkPhase.ALREADY_LINKED -> {

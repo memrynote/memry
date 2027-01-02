@@ -699,7 +699,7 @@ describe('sync components coverage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'linkingApproval.approve' }))
       await act(() => vi.advanceTimersByTimeAsync(0))
       expect(onCancel).toHaveBeenCalledTimes(1)
-      expect(mocks.toast.success).toHaveBeenCalledWith('account.toasts.deviceLinked')
+      expect(mocks.toast.success).toHaveBeenCalledWith('account.toasts.linkApproved')
 
       unmount()
       await act(async () => {})

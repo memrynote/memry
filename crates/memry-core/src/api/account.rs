@@ -95,6 +95,14 @@ impl AuthSession {
         account::vaults(&self.http()).await
     }
 
+    /// The device keeps account membership locally and never sends old ids back to sync.
+    pub async fn mobile_vaults(
+        &self,
+        history: Option<String>,
+    ) -> Result<account::MobileVaultDirectory, ApiError> {
+        account::mobile_vaults(&self.http(), history).await
+    }
+
     /// `GET /devices` (spec 006 ST13), each row marked `is_current` against
     /// the access token's `device_id` claim.
     pub async fn devices(&self) -> Result<Vec<AccountDevice>, AuthError> {

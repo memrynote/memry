@@ -1,0 +1,37 @@
+<resources>
+    <string name="cloud_reset_forgot">שכחת את ביטוי השחזור?</string>
+    <string name="cloud_reset_back">חזרה לשחזור</string>
+    <string name="cloud_reset_options_title">אפשר לפתוח את ההערות שלך במכשיר אחר?</string>
+    <string name="cloud_reset_options_detail">אפשר לשחזר את הגישה דרך מכשיר מקושר גם בלי ביטוי השחזור שלך. כדאי לנסות את זה קודם.</string>
+    <string name="cloud_reset_link">קישור דרך מכשיר אחר</string>
+    <string name="cloud_reset_review">הצגת אפשרויות האיפוס</string>
+    <string name="cloud_reset_review_title">לאפס את הנתונים המוצפנים?</string>
+    <string name="cloud_reset_review_detail">לאחר 24 שעות, כל ההערות, המשימות והקבצים המצורפים שסונכרנו יימחקו מהענן לצמיתות. המכשירים המקושרים ינותקו.</string>
+    <string name="cloud_reset_keep">החשבון, המינוי והקבצים המקומיים שלך יישמרו. אפשר לבטל את האיפוס במהלך 24 שעות ההמתנה.</string>
+    <string name="cloud_reset_send">שליחת קוד אימות</string>
+    <string name="cloud_reset_code_title">כדאי לבדוק את תיבת הדואר שלך</string>
+    <string name="cloud_reset_code_detail">יש להזין את קוד האיפוס בן שש הספרות. תוקף הקוד יפוג בעוד 10 דקות.</string>
+    <string name="cloud_reset_code_label">קוד איפוס</string>
+    <string name="cloud_reset_next">המשך</string>
+    <string name="cloud_reset_resend">שליחת הקוד שוב</string>
+    <string name="cloud_reset_confirm_title">לתזמן את מחיקת הנתונים מהענן?</string>
+    <string name="cloud_reset_confirm_detail">לאישור יש להקליד RESET. אם האיפוס לא יבוטל, הנתונים שלך יימחקו מהענן בעוד 24 שעות.</string>
+    <string name="cloud_reset_confirm_label">לאישור יש להקליד RESET</string>
+    <string name="cloud_reset_schedule">תזמון איפוס לעוד 24 שעות</string>
+    <string name="cloud_reset_scheduled">האיפוס תוזמן</string>
+    <string name="cloud_reset_deadline">עדיין לא נמחק דבר. אפשר לבטל את האיפוס עד %1$s.</string>
+    <string name="cloud_reset_cancel">ביטול האיפוס</string>
+    <string name="cloud_reset_canceled">האיפוס בוטל</string>
+    <string name="cloud_reset_canceled_detail">הנתונים המוצפנים שלך בענן בטוחים. אף מכשיר לא נותק.</string>
+    <string name="cloud_reset_complete">הנתונים שלך בענן אופסו</string>
+    <string name="cloud_reset_complete_detail">כדי ליצור ביטוי שחזור חדש, יש להיכנס שוב לחשבון. ההערות המקומיות שלך עדיין שמורות במכשיר הזה.</string>
+    <string name="cloud_reset_progress">בודקים את מצב המחיקה מהענן</string>
+    <string name="cloud_reset_progress_detail">לאחר האיפוס, יש להיכנס שוב לחשבון כדי להגדיר סנכרון עם ביטוי שחזור חדש.</string>
+    <string name="cloud_reset_check">בדיקת מצב</string>
+    <string name="cloud_reset_status_error">לא ניתן היה לבדוק את מצב האיפוס. יש להתחבר מחדש לרשת או להיכנס שוב לחשבון.</string>
+    <string name="cloud_reset_send_error">לא ניתן היה לשלוח קוד אימות. יש להמתין דקה ולנסות שוב.</string>
+    <string name="cloud_reset_confirm_error">לא ניתן היה לאשר את האיפוס. יש לבדוק את הקוד או לחזור למסך הקודם כדי לבדוק את מצב האיפוס.</string>
+    <string name="cloud_reset_cancel_error">לא ניתן היה לבטל את האיפוס. יש לבדוק את מצב האיפוס ולנסות שוב.</string>
+    <string name="cloud_reset_create_vault">יצירת כספת חדשה</string>
+    <string name="cloud_reset_offline">לא מקוון</string>
+</resources>

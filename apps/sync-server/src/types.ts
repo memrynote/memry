@@ -106,6 +106,7 @@ export type AppContext = {
     userId?: string
     deviceId?: string
     tokenJti?: string
+    setupIssuedAt?: number
     sessionNonce?: string
     vaultId?: string
     syncEntitlement?: SyncEntitlement

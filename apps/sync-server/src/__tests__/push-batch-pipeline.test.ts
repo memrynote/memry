@@ -12,6 +12,7 @@ import {
   storeSnapshotBatch,
   storeUpdates
 } from '../services/crdt'
+import { storeUpdatesBatch } from '../services/crdt-updates-batch'
 import { generateItemBlobKey } from '../services/blob'
 import {
   computeContentHash,
@@ -426,6 +427,93 @@ describe('R2 put concurrency bound', () => {
     expect(result.accepted).toHaveLength(40)
     expect(maxInFlight).toBeGreaterThan(8)
     expect(maxInFlight).toBeLessThanOrEqual(25)
+  })
+
+  function resetBefore(statement: string) {
+    const prepare = harness.db.prepare.bind(harness.db)
+    let reset = false
+    vi.spyOn(harness.db, 'prepare').mockImplementation((sql) => {
+      if (!reset && sql.includes(statement)) {
+        reset = true
+        harness.raw.exec(`
+          DELETE FROM devices;
+          DELETE FROM sync_vaults;
+          UPDATE users SET sync_reset_at = 10, storage_used = 4096;
+          INSERT INTO server_cursor_sequence (user_id, current_cursor) SELECT id, 7 FROM users;
+        `)
+      }
+      return prepare(sql)
+    })
+  }
+
+  it('does not reserve fresh quota for an old record after reset', async () => {
+    const item = await buildItem({ id: 'late', clock: { [DEVICE_A]: 1 } })
+    resetBefore('SET storage_used = storage_used +')
+    const result = await push([item])
+    expect(result.accepted).toHaveLength(0)
+    expect(storageUsed()).toBe(4096)
+  })
+
+  it.each(['update', 'batch', 'snapshot'])('rejects %s at commit after reset', async (kind) => {
+    resetBefore('INSERT INTO server_cursor_sequence')
+    const bytes = new Uint8Array([1, 2, 3]).buffer
+    const write = () => {
+      if (kind === 'update')
+        return storeUpdates(harness.db, USER_ID, 'default', 'late', DEVICE_A, [bytes])
+      if (kind === 'batch')
+        return storeUpdatesBatch(harness.db, USER_ID, 'default', DEVICE_A, [
+          { noteId: 'late', updates: [bytes] }
+        ])
+      return storeSnapshot(harness.db, storage, USER_ID, 'default', 'late', DEVICE_A, bytes)
+    }
+    await expect(write()).rejects.toThrow(Error)
+    expect(harness.raw.prepare('SELECT id FROM crdt_updates').all()).toEqual([])
+    expect(harness.raw.prepare('SELECT id FROM crdt_snapshots').all()).toEqual([])
+    expect(harness.raw.prepare('SELECT current_cursor FROM server_cursor_sequence').get()).toEqual({
+      current_cursor: 7
+    })
+    expect(storageUsed()).toBe(4096)
+  })
+
+  function resetDuringWrite() {
+    let lateKey = ''
+    const delayed = {
+      // oxlint-disable-next-line typescript/no-misused-spread -- retain the in-memory bucket and intercept its write
+      ...storage,
+      put: async (key: string, value: ArrayBuffer) => {
+        lateKey = key
+        harness.raw.exec(`
+          DELETE FROM devices;
+          DELETE FROM sync_vaults;
+          UPDATE users SET sync_reset_at = 10, storage_used = 4096;
+        `)
+        return storage.put(key, value)
+      }
+    } as unknown as R2Bucket
+    return { delayed, key: () => lateKey }
+  }
+
+  it('removes a record written after reset without refunding the new vault', async () => {
+    const { delayed, key } = resetDuringWrite()
+    const item = await buildItem({ id: 'late', clock: { [DEVICE_A]: 1 } })
+    const result = await processRecordPushBatch(harness.db, delayed, USER_ID, DEVICE_A, [item])
+    expect(result.accepted).toHaveLength(0)
+    expect(itemRows()).toEqual([])
+    expect(key()).not.toBe('')
+    expect(await storage.get(key())).toBeNull()
+    expect(storageUsed()).toBe(4096)
+  })
+
+  it('removes a snapshot written after reset without refunding the new vault', async () => {
+    const { delayed, key } = resetDuringWrite()
+    const bytes = new Uint8Array([1, 2, 3]).buffer
+    await expect(
+      storeSnapshot(harness.db, delayed, USER_ID, 'default', 'note_late', DEVICE_A, bytes)
+    ).rejects.toMatchObject({ code: ErrorCodes.SYNC_VAULT_NOT_FOUND })
+    expect(harness.raw.prepare('SELECT id FROM crdt_snapshots').all()).toEqual([])
+    expect(key()).not.toBe('')
+    expect(await storage.get(key())).toBeNull()
+    expect(storageUsed()).toBe(4096)
   })
 
   it('isolates partial R2 put failures inside a 25-wide wave and refunds only failed bytes', async () => {

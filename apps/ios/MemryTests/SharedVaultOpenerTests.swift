@@ -116,7 +116,7 @@ struct OpenerFixture {
         local = LocalVaultStore(defaults: defaults, deviceNoun: "iPhone")
         keyConfirmation = AccountKeyConfirmationStore(defaults: defaults)
         let verifier = try? accountKeyVerifier(masterKey: Data(String(repeating: "k", count: 32).utf8))
-        keyConfirmation.markConfirmed(keyVerifier: verifier)
+        keyConfirmation.markConfirmed(keyVerifier: verifier, accountEmail: "owner@example.com")
     }
 
     var id: String { summary.id }
@@ -301,13 +301,25 @@ struct SharedVaultOpenerTests {
         let mismatched = AccountKeyConfirmationStore(
             defaults: try #require(UserDefaults(suiteName: "bg-mismatch-\(UUID().uuidString)"))
         )
-        mismatched.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: Data(repeating: 0x01, count: 32)))
+        mismatched.markConfirmed(
+            keyVerifier: try accountKeyVerifier(masterKey: Data(repeating: 0x01, count: 32)),
+            accountEmail: "owner@example.com"
+        )
         let openedMismatched = try #require(
             await fixture.background(mint: mint, keyConfirmation: mismatched).open(state: .registered)
         )
         #expect(openedMismatched.filler == nil)
         #expect(mint.minted == 0)
         openedMismatched.end()
+
+        let legacy = AccountKeyConfirmationStore(
+            defaults: try #require(UserDefaults(suiteName: "bg-legacy-\(UUID().uuidString)"))
+        )
+        legacy.markConfirmed(keyVerifier: try #require(fixture.keyConfirmation.confirmedVerifier))
+        let held = await fixture.background(mint: mint, keyConfirmation: legacy).open(state: .registered)
+        #expect(held == nil)
+        #expect(mint.minted == 0)
+        held?.end()
 
         // Confirmed key matching keychain bytes: mints sync filler normally.
         let openedConfirmed = try #require(
@@ -346,7 +358,9 @@ struct SharedVaultOpenerTests {
         let confirmB = AccountKeyConfirmationStore(
             defaults: try #require(UserDefaults(suiteName: "bg-8054-b-\(UUID().uuidString)"))
         )
-        confirmB.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: Data(keyB.utf8)))
+        confirmB.markConfirmed(
+            keyVerifier: try accountKeyVerifier(masterKey: Data(keyB.utf8)), accountEmail: "b@example.com"
+        )
         let callsBefore = fixture.counting.calls
         let mint = TallyMint()
 
@@ -367,7 +381,9 @@ struct SharedVaultOpenerTests {
         let confirmA = AccountKeyConfirmationStore(
             defaults: try #require(UserDefaults(suiteName: "bg-8054-a-\(UUID().uuidString)"))
         )
-        confirmA.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: Data(keyA.utf8)))
+        confirmA.markConfirmed(
+            keyVerifier: try accountKeyVerifier(masterKey: Data(keyA.utf8)), accountEmail: "a@example.com"
+        )
         fixture.snapshot.vaultClosed()
         fixture.snapshot.vaultOpened(vaultA)
         let bareIdB = await fixture.background(

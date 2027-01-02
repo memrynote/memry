@@ -106,10 +106,8 @@ pub enum Decision {
     Hold(BindingState),
 }
 
-/// `decideVaultBinding` (`vault-account-binding.ts:79-110`). Order matters: an empty vault has
-/// nothing to leak, so it binds before any network check; the account knowing the uuid proves
-/// ownership; history from another device on a vault the account does not know means another
-/// account synced it.
+/// A stored owner takes precedence over the content scan: even an apparently empty
+/// local folder can hold Agent history sealed by the previous account.
 ///
 /// Electron's server vault id is the vault's own uuid, so its sync binding never lacks one. Ours
 /// can (#7489: an Electron vault imported by a build before the import bound it), and sync refuses
@@ -124,10 +122,8 @@ pub fn decide(input: &BindingInputs) -> Decision {
             BindingMode::Sync => true,
             BindingMode::Local => return Decision::Hold(BindingState::LocalOnly),
         },
-        Some(binding) if binding.mode == BindingMode::Sync => {
-            return Decision::Hold(BindingState::Foreign);
-        }
-        _ => false,
+        Some(_) => return Decision::Hold(BindingState::Foreign),
+        None => false,
     };
     if !input.has_local_content {
         return Decision::Start { bind: true };
@@ -217,6 +213,18 @@ pub fn local_vault_uuid(vault: &Vault) -> Result<String, AccountError> {
         .unwrap_or_else(|| vault.id()))
 }
 
+pub(super) fn bound_server_vault(
+    vault: &Vault,
+    owner: &str,
+) -> Result<Option<String>, AccountError> {
+    match read_binding(vault)? {
+        Some(binding) if binding.mode == BindingMode::Sync && binding.user_id == owner => {
+            vault.server_vault_id().map_err(storage)
+        }
+        _ => Ok(None),
+    }
+}
+
 fn storage(error: memry_core::api::errors::StorageError) -> AccountError {
     AccountError::VaultChoice(error.to_string())
 }
@@ -279,7 +287,7 @@ impl AccountService {
         let binding = read_binding(&open.vault)?;
         let server_vault_bound = open.vault.server_vault_id().map_err(storage)?.is_some();
         let settled = binding.as_ref().is_some_and(|b| {
-            b.user_id == user_id && (b.mode == BindingMode::Local || server_vault_bound)
+            b.user_id != user_id || b.mode == BindingMode::Local || server_vault_bound
         });
         let has_local_content = settled || {
             let vault = open.vault.clone();
@@ -290,10 +298,7 @@ impl AccountService {
             .await
             .unwrap_or(true)
         };
-        let foreign = binding
-            .as_ref()
-            .is_some_and(|b| b.user_id != user_id && b.mode == BindingMode::Sync);
-        let needs_server = !settled && !foreign && has_local_content;
+        let needs_server = !settled && has_local_content;
         let has_foreign_history = needs_server && self.has_foreign_history(&open.vault)?;
         let account_vaults = if needs_server {
             self.account_vaults().await
@@ -345,6 +350,9 @@ impl AccountService {
                 "Sign in to sync this vault".into(),
             ));
         };
+        if read_binding(&open.vault)?.is_some_and(|binding| binding.user_id != user_id) {
+            return Ok(BindingState::Foreign);
+        }
         match choice {
             BindingChoice::Local => {
                 write_binding(

@@ -1,0 +1,37 @@
+<resources>
+    <string name="cloud_reset_forgot">Forgot your recovery phrase?</string>
+    <string name="cloud_reset_back">Back to recovery</string>
+    <string name="cloud_reset_options_title">Can you open your notes on another device?</string>
+    <string name="cloud_reset_options_detail">A linked device can restore access without your recovery phrase. Try that first.</string>
+    <string name="cloud_reset_link">Link from another device</string>
+    <string name="cloud_reset_review">Review reset options</string>
+    <string name="cloud_reset_review_title">Reset encrypted data?</string>
+    <string name="cloud_reset_review_detail">After 24 hours, all synced notes, tasks and attachments will be permanently deleted from the cloud. Linked devices will disconnect.</string>
+    <string name="cloud_reset_keep">Your account, subscription and local files stay. You can cancel during the 24-hour wait.</string>
+    <string name="cloud_reset_send">Send verification code</string>
+    <string name="cloud_reset_code_title">Check your email</string>
+    <string name="cloud_reset_code_detail">Enter the six-digit reset code. It expires in 10 minutes.</string>
+    <string name="cloud_reset_code_label">Reset code</string>
+    <string name="cloud_reset_next">Continue</string>
+    <string name="cloud_reset_resend">Resend code</string>
+    <string name="cloud_reset_confirm_title">Schedule cloud deletion?</string>
+    <string name="cloud_reset_confirm_detail">Type RESET to confirm. Your cloud data will be deleted in 24 hours unless you cancel.</string>
+    <string name="cloud_reset_confirm_label">Type RESET to confirm</string>
+    <string name="cloud_reset_schedule">Schedule reset in 24 hours</string>
+    <string name="cloud_reset_scheduled">Reset scheduled</string>
+    <string name="cloud_reset_deadline">Nothing has been deleted yet. You can cancel until %1$s.</string>
+    <string name="cloud_reset_cancel">Cancel reset</string>
+    <string name="cloud_reset_canceled">Reset canceled</string>
+    <string name="cloud_reset_canceled_detail">Your encrypted cloud data is safe. No devices were disconnected.</string>
+    <string name="cloud_reset_complete">Your cloud data was reset</string>
+    <string name="cloud_reset_complete_detail">Sign in again to create a new recovery phrase. Your local notes are still on this device.</string>
+    <string name="cloud_reset_progress">Checking cloud deletion</string>
+    <string name="cloud_reset_progress_detail">Sign in again after the reset to set up sync with a new recovery phrase.</string>
+    <string name="cloud_reset_check">Check status</string>
+    <string name="cloud_reset_status_error">Could not check your reset status. Reconnect or sign in again.</string>
+    <string name="cloud_reset_send_error">Could not send a verification code. Wait a minute and try again.</string>
+    <string name="cloud_reset_confirm_error">Could not confirm the reset. Check your code or go back to check the status.</string>
+    <string name="cloud_reset_cancel_error">Could not cancel the reset. Check the status and try again.</string>
+    <string name="cloud_reset_create_vault">Create new vault</string>
+    <string name="cloud_reset_offline">Offline</string>
+</resources>

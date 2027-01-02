@@ -67,6 +67,27 @@ struct RecoveryPhraseUnlockTests {
 
     // MARK: - The whole chain, against the committed vectors
 
+    @Test("only a matching phrase cancels the observed cloud reset before unlock")
+    func recoveryCancelsPendingReset() async {
+        await confirmation("canceled once") { canceled in
+            var material = Self.material
+            material.pendingResetId = "observed-reset"
+            var source = StubKeyMaterialSource(material: material)
+            source.onRecovery = { key, id in
+                #expect(key == Data(hex: Self.masterKeyHex))
+                #expect(id == "observed-reset")
+                canceled()
+            }
+            let model = Self.model(store: RecordingSecureStore(), source: source)
+            model.phrase = Self.wrongAccountPhrase
+            await model.unlock()
+            #expect(!model.isUnlocked)
+            model.phrase = Self.phrase
+            await model.unlock()
+            #expect(model.isUnlocked)
+        }
+    }
+
     @Test("the right phrase stores the vector's master key, once, marks key confirmation, and nothing else")
     func correctPhraseStoresTheMasterKey() async throws {
         let store = RecordingSecureStore()
@@ -326,6 +347,7 @@ final class RecordingSecureStore: SecureStore, @unchecked Sendable {
 
 /// Stands in for band B3's account tier: one answer, or one failure.
 struct StubKeyMaterialSource: AccountKeyMaterialSource, @unchecked Sendable {
+    var onRecovery: ((Data, String) -> Void)?
     var material: AccountKeyMaterial?
     var failure: (any Error)?
 
@@ -335,6 +357,14 @@ struct StubKeyMaterialSource: AccountKeyMaterialSource, @unchecked Sendable {
 
     init(failure: any Error) {
         self.failure = failure
+    }
+
+    func recoverPendingReset(masterKey: Data, requestId: String) async throws {
+        guard let onRecovery else {
+            Issue.record("Unexpected reset cancellation")
+            return
+        }
+        onRecovery(masterKey, requestId)
     }
 
     func accountKeyMaterial() async throws -> AccountKeyMaterial {
