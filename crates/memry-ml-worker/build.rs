@@ -13,7 +13,7 @@
 use std::path::{Path, PathBuf};
 
 /// Bump when a cmake option below changes, so every machine and CI cache builds again.
-const BUILD_KEY: &str = "b3";
+const BUILD_KEY: &str = "b4";
 const LEPTONICA: &str = "leptonica-1.87.0";
 const TESSERACT: &str = "tesseract-5.5.2";
 
@@ -140,6 +140,9 @@ fn tesseract(target_os: &str, msvc: bool) {
             .define("BUILD_TRAINING_TOOLS", "OFF")
             .define("BUILD_TESTS", "OFF")
             .define("DISABLE_TIFF", "ON")
+            // Tesseract runs a probe for TIFF in Leptonica, which a cross build (macOS x64 on Apple
+            // Silicon) cannot run. Its answer, nonzero: the Leptonica above has no TIFF.
+            .define("LEPT_TIFF_RESULT", "1")
             .define("DISABLE_ARCHIVE", "ON")
             .define("DISABLE_CURL", "ON")
             .define("INSTALL_CONFIGS", "OFF")
