@@ -19,7 +19,7 @@ use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
 
 use super::engine::prepare;
-use super::guard::{FoldLimits, PauseState, load_pause};
+use super::guard::{FoldLimits, load_pause};
 use super::invalid_chunks::load_invalid_chunks;
 use super::lookup::{Folded, blocking, fold, source};
 use super::queue::{
@@ -145,7 +145,7 @@ impl FoldService {
             }),
         );
         let service = self.clone();
-        session.on_close("note-fold-stop", Arc::new(move |_| service.stop()));
+        session.on_close("note-fold-stop", Arc::new(move |vault| service.stop(vault)));
     }
 
     /// `startNoteFold`: binds the service to `vault`, forgets the agent detection, restores any
@@ -155,7 +155,7 @@ impl FoldService {
         let cutoff = self.now_ms() - CHUNK_RETENTION.as_millis() as i64;
         let persisted = load_pause(&self.settings, vault);
         let invalid = load_invalid_chunks(&self.settings, vault, cutoff);
-        self.reset(Some(vault.clone()), persisted, invalid);
+        lock(&self.state).reset(Some(vault.clone()), persisted, invalid);
         self.backend.forget();
         match vault.search.prune_fold_chunks(cutoff) {
             Ok(removed) => tracing::debug!(scope = SCOPE, removed, "pruned old fold chunks"),
@@ -164,45 +164,50 @@ impl FoldService {
     }
 
     /// `stopNoteFold`: lets go of the vault, so its databases close with it.
-    pub fn stop(&self) {
-        self.reset(None, None, Default::default());
-    }
-
-    fn reset(
-        &self,
-        open: Option<OpenVault>,
-        paused: Option<PauseState>,
-        invalid_chunks: std::collections::HashMap<String, i64>,
-    ) {
-        lock(&self.state).reset(open, paused, invalid_chunks);
-    }
-
-    /// Clears persisted pause state and failure memory (called on explicit AI settings changes).
-    pub fn clear_pause(&self) {
-        let cleared = lock(&self.state).clear_pause();
-        if let Some((generation, flags)) = cleared {
-            self.persist_current_sync(generation, flags);
-        }
-    }
-
-    fn persist_current_sync(&self, generation: u64, flags: PersistFlags) {
-        if !flags.any() {
-            return;
-        }
+    fn stop(&self, closing: &OpenVault) {
+        // The hook can outlive its deadline. Detach only this open before waiting on a writer.
+        let snapshot = {
+            let mut state = lock(&self.state);
+            if state
+                .open
+                .as_ref()
+                .is_none_or(|open| !Arc::ptr_eq(&open.vault, &closing.vault))
+            {
+                return;
+            }
+            let generation = state.generation;
+            let snapshot = state.take_pending(generation);
+            state.reset(None, None, Default::default());
+            snapshot
+        };
         let _persist = lock(&self.persist_lock);
-        let snapshot = lock(&self.state).persist_snapshot(generation, flags);
         if let Some(snapshot) = snapshot {
             snapshot.write(&self.settings);
         }
     }
 
-    async fn persist_current(self: &Arc<Self>, generation: u64, flags: PersistFlags) {
-        if !flags.any() {
+    /// Clears persisted pause state and failure memory (called on explicit AI settings changes).
+    pub fn clear_pause(&self) {
+        let cleared = lock(&self.state).clear_pause();
+        if let Some(generation) = cleared {
+            self.persist_current_sync(generation);
+        }
+    }
+
+    fn persist_current_sync(&self, generation: u64) {
+        let _persist = lock(&self.persist_lock);
+        let snapshot = lock(&self.state).take_pending(generation);
+        if let Some(snapshot) = snapshot {
+            snapshot.write(&self.settings);
+        }
+    }
+
+    async fn persist_current(self: &Arc<Self>, generation: u64, changed: bool) {
+        if !changed {
             return;
         }
         let this = self.clone();
-        let _ =
-            tokio::task::spawn_blocking(move || this.persist_current_sync(generation, flags)).await;
+        let _ = tokio::task::spawn_blocking(move || this.persist_current_sync(generation)).await;
     }
 
     /// `note-fold:get` for a reader who asked for `level`, which only goes into the failure log.
@@ -328,7 +333,7 @@ impl FoldService {
             status,
             pause_reason,
             pause_detail,
-            persist: PersistFlags::default(),
+            persist: false,
             notify: NoteIds::default(),
         };
         if state.generation != generation {
@@ -400,7 +405,7 @@ impl FoldService {
             status,
             pause_reason,
             pause_detail,
-            persist,
+            persist: state.mark_pending(persist),
             notify,
         })
     }
@@ -442,7 +447,7 @@ impl FoldService {
                                 notified.extend_from(&budget_notified);
                                 persist.pause |= budget_paused;
                             }
-                            (notified, persist)
+                            (notified, state.mark_pending(persist))
                         };
                         this.persist_current(generation, persist).await;
                         for note_id in notified.iter() {
@@ -466,23 +471,17 @@ impl FoldService {
             return Ok(None);
         };
         self.persist_current(generation, persist).await;
-        let pause_only = PersistFlags {
-            pause: true,
-            invalid_chunks: false,
-        };
         match target {
             Some(target) => {
                 let layers = self.get(&target).await?;
                 let restore = matches!(layers.status, FoldStatus::Off | FoldStatus::NoAgent);
-                if lock(&self.state).settle_empty_probe(generation, restore, false) {
-                    self.persist_current(generation, pause_only).await;
-                }
+                let changed = lock(&self.state).settle_empty_probe(generation, restore, false);
+                self.persist_current(generation, changed).await;
                 Ok(Some(layers))
             }
             None => {
-                if lock(&self.state).settle_empty_probe(generation, false, true) {
-                    self.persist_current(generation, pause_only).await;
-                }
+                let changed = lock(&self.state).settle_empty_probe(generation, false, true);
+                self.persist_current(generation, changed).await;
                 if was_paused {
                     self.refresh();
                 }

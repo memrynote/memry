@@ -26,6 +26,7 @@ pub(super) struct State {
     pub opened: HashSet<String>,
     pub timers: HashMap<String, AbortHandle>,
     pub queue: Queue,
+    pub pending: PersistFlags,
 }
 
 impl State {
@@ -52,7 +53,14 @@ impl State {
         };
     }
 
-    pub fn clear_pause(&mut self) -> Option<(u64, PersistFlags)> {
+    /// Record changes before releasing the state lock so close can flush queued writes.
+    pub fn mark_pending(&mut self, flags: PersistFlags) -> bool {
+        self.pending.pause |= flags.pause;
+        self.pending.invalid_chunks |= flags.invalid_chunks;
+        flags.any()
+    }
+
+    pub fn clear_pause(&mut self) -> Option<u64> {
         let flags = PersistFlags {
             pause: self.queue.guard.has_persisted_pause(),
             invalid_chunks: self.queue.invalid_chunks.clear(),
@@ -60,13 +68,13 @@ impl State {
         self.queue.guard.clear_pause();
         self.queue.failed.clear();
         self.queue.last_failure = None;
-        flags.any().then_some((self.generation, flags))
+        self.mark_pending(flags).then_some(self.generation)
     }
 
     pub fn begin_retry(
         &mut self,
         note_id: Option<String>,
-    ) -> Option<(Option<String>, PersistFlags, u64, bool)> {
+    ) -> Option<(Option<String>, bool, u64, bool)> {
         let was_paused = self.queue.guard.is_paused();
         let paused_note = self
             .queue
@@ -93,7 +101,12 @@ impl State {
             pause: pause_changed,
             invalid_chunks: invalid_changed,
         };
-        Some((target, persist, self.generation, was_paused))
+        Some((
+            target,
+            self.mark_pending(persist),
+            self.generation,
+            was_paused,
+        ))
     }
 
     pub fn settle_empty_probe(
@@ -110,7 +123,9 @@ impl State {
         } else {
             self.queue.running == 0 && self.queue.waiting.is_empty()
         };
-        idle && self.queue.guard.finish_empty_probe(restore)
+        let changed = idle && self.queue.guard.finish_empty_probe(restore);
+        self.pending.pause |= changed;
+        changed
     }
 
     pub fn timer_fired(&mut self, note_id: &str, task: tokio::task::Id) {
@@ -129,15 +144,12 @@ impl State {
         }
     }
 
-    pub fn persist_snapshot(
-        &self,
-        generation: u64,
-        flags: PersistFlags,
-    ) -> Option<PersistSnapshot> {
-        if self.generation != generation || !flags.any() {
+    pub fn take_pending(&mut self, generation: u64) -> Option<PersistSnapshot> {
+        if self.generation != generation || !self.pending.any() {
             return None;
         }
         let vault = self.open.clone()?;
+        let flags = std::mem::take(&mut self.pending);
         Some(PersistSnapshot {
             vault,
             pause: flags
@@ -172,7 +184,7 @@ pub(super) struct QueueDecision {
     pub status: FoldStatus,
     pub pause_reason: Option<PauseReason>,
     pub pause_detail: Option<String>,
-    pub persist: PersistFlags,
+    pub persist: bool,
     pub notify: NoteIds,
 }
 
