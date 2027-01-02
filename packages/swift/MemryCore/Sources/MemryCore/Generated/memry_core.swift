@@ -15231,6 +15231,12 @@ public protocol VaultProtocol: AnyObject, Sendable {
     func cloudAdoptionIsEmpty(session: AuthSession) throws  -> Bool
     
     /**
+     * Commit a final Cloud target before moving for merge or starting desktop sync.
+     * For mobile registration use registerCloudVault instead.
+     */
+    func confirmCloudAdoption(session: AuthSession, serverVaultId: String) throws 
+    
+    /**
      * Call only on an affirmative choice. Retrying a failed registration cannot change the target.
      */
     func confirmPrivateSync(session: AuthSession, name: String) async throws 
@@ -15239,6 +15245,12 @@ public protocol VaultProtocol: AnyObject, Sendable {
      * After re-enrollment and unlock, restart a restored generation from the beginning.
      */
     func reconcileRestoredServer(session: AuthSession) async throws 
+    
+    /**
+     * Register this local vault as its own Cloud vault. Retry interruptions with
+     * the same account and ID. Only a definitive vault limit permits a merge.
+     */
+    func registerCloudVault(session: AuthSession, name: String) async throws 
     
     func syncEligibility(session: AuthSession) throws  -> VaultEligibility
     
@@ -15339,6 +15351,20 @@ public static func createLocal(vaultId: String, directory: String, deviceId: Str
         FfiConverterString.lower(vaultId),
         FfiConverterString.lower(directory),
         FfiConverterString.lower(deviceId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Create a fresh offline folder with the same author as the ordinary writers.
+     */
+public static func createLocalWithStore(vaultId: String, directory: String, store: SecureStore)throws  -> Vault  {
+    return try  FfiConverterTypeVault_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_constructor_vault_create_local_with_store(
+        FfiConverterString.lower(vaultId),
+        FfiConverterString.lower(directory),
+        FfiConverterTypeSecureStore_lower(store),uniffiCallStatus
     )
 })
 }
@@ -15590,6 +15616,20 @@ open func cloudAdoptionIsEmpty(session: AuthSession)throws  -> Bool  {
 }
     
     /**
+     * Commit a final Cloud target before moving for merge or starting desktop sync.
+     * For mobile registration use registerCloudVault instead.
+     */
+open func confirmCloudAdoption(session: AuthSession, serverVaultId: String)throws   {try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_vault_confirm_cloud_adoption(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeAuthSession_lower(session),
+        FfiConverterString.lower(serverVaultId),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Call only on an affirmative choice. Retrying a failed registration cannot change the target.
      */
 open func confirmPrivateSync(session: AuthSession, name: String)async throws   {
@@ -15617,6 +15657,26 @@ open func reconcileRestoredServer(session: AuthSession)async throws   {
             rustFutureFunc: {
                 uniffi_memry_core_fn_method_vault_reconcile_restored_server(
                         self.uniffiCloneHandle(),FfiConverterTypeAuthSession_lower(session)
+                )
+            },
+            pollFunc: ffi_memry_core_rust_future_poll_void,
+            completeFunc: ffi_memry_core_rust_future_complete_void,
+            freeFunc: ffi_memry_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeSyncError_lift
+        )
+}
+    
+    /**
+     * Register this local vault as its own Cloud vault. Retry interruptions with
+     * the same account and ID. Only a definitive vault limit permits a merge.
+     */
+open func registerCloudVault(session: AuthSession, name: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_memry_core_fn_method_vault_register_cloud_vault(
+                        self.uniffiCloneHandle(),FfiConverterTypeAuthSession_lower(session),FfiConverterString.lower(name)
                 )
             },
             pollFunc: ffi_memry_core_rust_future_poll_void,
@@ -47297,10 +47357,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_vault_cloud_adoption_is_empty() != 15736) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_vault_confirm_cloud_adoption() != 17256) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_vault_confirm_private_sync() != 48330) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vault_reconcile_restored_server() != 35321) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_vault_register_cloud_vault() != 62103) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vault_sync_eligibility() != 40454) {
@@ -47445,6 +47511,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_constructor_vault_create_local() != 9669) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_constructor_vault_create_local_with_store() != 293) {
         return InitializationResult.apiChecksumMismatch
     }
 

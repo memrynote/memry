@@ -2154,9 +2154,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_memry_core_checksum_method_vault_cloud_adoption_is_empty(
     ): Int
+    external fun uniffi_memry_core_checksum_method_vault_confirm_cloud_adoption(
+    ): Int
     external fun uniffi_memry_core_checksum_method_vault_confirm_private_sync(
     ): Int
     external fun uniffi_memry_core_checksum_method_vault_reconcile_restored_server(
+    ): Int
+    external fun uniffi_memry_core_checksum_method_vault_register_cloud_vault(
     ): Int
     external fun uniffi_memry_core_checksum_method_vault_sync_eligibility(
     ): Int
@@ -2253,6 +2257,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_memry_core_checksum_constructor_vault_open(
     ): Int
     external fun uniffi_memry_core_checksum_constructor_vault_create_local(
+    ): Int
+    external fun uniffi_memry_core_checksum_constructor_vault_create_local_with_store(
     ): Int
     external fun ffi_memry_core_uniffi_contract_version(
     ): Int
@@ -3283,6 +3289,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_memry_core_fn_constructor_vault_create_local(`vaultId`: RustBuffer.ByValue,`directory`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): Long
+    external fun uniffi_memry_core_fn_constructor_vault_create_local_with_store(`vaultId`: RustBuffer.ByValue,`directory`: RustBuffer.ByValue,`store`: Long,uniffi_out_err: UniffiRustCallStatus,
+    ): Long
     external fun uniffi_memry_core_fn_method_vault_calendar(`ptr`: Long,`store`: Long,uniffi_out_err: UniffiRustCallStatus,
     ): Long
     external fun uniffi_memry_core_fn_method_vault_canvases(`ptr`: Long,`store`: Long,uniffi_out_err: UniffiRustCallStatus,
@@ -3313,9 +3321,13 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_memry_core_fn_method_vault_cloud_adoption_is_empty(`ptr`: Long,`session`: Long,uniffi_out_err: UniffiRustCallStatus,
     ): Byte
+    external fun uniffi_memry_core_fn_method_vault_confirm_cloud_adoption(`ptr`: Long,`session`: Long,`serverVaultId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    ): Unit
     external fun uniffi_memry_core_fn_method_vault_confirm_private_sync(`ptr`: Long,`session`: Long,`name`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_memry_core_fn_method_vault_reconcile_restored_server(`ptr`: Long,`session`: Long,
+    ): Long
+    external fun uniffi_memry_core_fn_method_vault_register_cloud_vault(`ptr`: Long,`session`: Long,`name`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_memry_core_fn_method_vault_sync_eligibility(`ptr`: Long,`session`: Long,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
@@ -5157,10 +5169,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_memry_core_checksum_method_vault_cloud_adoption_is_empty() and 0xFFFF) != 15736) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_memry_core_checksum_method_vault_confirm_cloud_adoption() and 0xFFFF) != 17256) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_memry_core_checksum_method_vault_confirm_private_sync() and 0xFFFF) != 48330) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_vault_reconcile_restored_server() and 0xFFFF) != 35321) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_method_vault_register_cloud_vault() and 0xFFFF) != 62103) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_method_vault_sync_eligibility() and 0xFFFF) != 40454) {
@@ -5305,6 +5323,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_memry_core_checksum_constructor_vault_create_local() and 0xFFFF) != 9669) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_memry_core_checksum_constructor_vault_create_local_with_store() and 0xFFFF) != 293) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -26765,6 +26786,12 @@ public interface VaultInterface {
     fun `cloudAdoptionIsEmpty`(`session`: AuthSession): kotlin.Boolean
 
     /**
+     * Commit a final Cloud target before moving for merge or starting desktop sync.
+     * For mobile registration use registerCloudVault instead.
+     */
+    fun `confirmCloudAdoption`(`session`: AuthSession, `serverVaultId`: kotlin.String)
+
+    /**
      * Call only on an affirmative choice. Retrying a failed registration cannot change the target.
      */
     suspend fun `confirmPrivateSync`(`session`: AuthSession, `name`: kotlin.String)
@@ -26773,6 +26800,12 @@ public interface VaultInterface {
      * After re-enrollment and unlock, restart a restored generation from the beginning.
      */
     suspend fun `reconcileRestoredServer`(`session`: AuthSession)
+
+    /**
+     * Register this local vault as its own Cloud vault. Retry interruptions with
+     * the same account and ID. Only a definitive vault limit permits a merge.
+     */
+    suspend fun `registerCloudVault`(`session`: AuthSession, `name`: kotlin.String)
 
     fun `syncEligibility`(`session`: AuthSession): VaultEligibility
 
@@ -27205,6 +27238,25 @@ open class Vault: Disposable, AutoCloseable, VaultInterface
 
 
     /**
+     * Commit a final Cloud target before moving for merge or starting desktop sync.
+     * For mobile registration use registerCloudVault instead.
+     */
+    @Throws(SyncException::class)override fun `confirmCloudAdoption`(`session`: AuthSession, `serverVaultId`: kotlin.String)
+        =
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_memry_core_fn_method_vault_confirm_cloud_adoption(
+        it,
+
+        FfiConverterTypeAuthSession.lower(`session`),
+        FfiConverterString.lower(`serverVaultId`),_status)
+}
+    }
+
+
+
+
+    /**
      * Call only on an affirmative choice. Retrying a failed registration cannot change the target.
      */
     @Throws(SyncException::class)
@@ -27243,6 +27295,34 @@ open class Vault: Disposable, AutoCloseable, VaultInterface
                 uniffiHandle,
 
         FfiConverterTypeAuthSession.lower(`session`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_memry_core_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_memry_core_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+
+        // Error FFI converter
+        SyncException.ErrorHandler,
+    )
+    }
+
+
+    /**
+     * Register this local vault as its own Cloud vault. Retry interruptions with
+     * the same account and ID. Only a definitive vault limit permits a merge.
+     */
+    @Throws(SyncException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `registerCloudVault`(`session`: AuthSession, `name`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_memry_core_fn_method_vault_register_cloud_vault(
+                uniffiHandle,
+
+        FfiConverterTypeAuthSession.lower(`session`),
+        FfiConverterString.lower(`name`),
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_memry_core_rust_future_poll_void(future, callback, continuation) },
@@ -27321,6 +27401,24 @@ open class Vault: Disposable, AutoCloseable, VaultInterface
         FfiConverterString.lower(`vaultId`),
         FfiConverterString.lower(`directory`),
         FfiConverterString.lower(`deviceId`),_status)
+}
+    )
+    }
+
+
+
+    /**
+     * Create a fresh offline folder with the same author as the ordinary writers.
+     */
+    @Throws(SyncException::class) fun `createLocalWithStore`(`vaultId`: kotlin.String, `directory`: kotlin.String, `store`: SecureStore): Vault {
+            return FfiConverterTypeVault.lift(
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_memry_core_fn_constructor_vault_create_local_with_store(
+
+
+        FfiConverterString.lower(`vaultId`),
+        FfiConverterString.lower(`directory`),
+        FfiConverterTypeSecureStore.lower(`store`),_status)
 }
     )
     }
