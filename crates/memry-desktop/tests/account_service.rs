@@ -1237,6 +1237,34 @@ async fn signed_in(entitlement: Option<bool>) -> Fixture {
     f
 }
 
+#[tokio::test]
+async fn reset_status_allows_sign_in_only_after_a_permanent_refresh_refusal() {
+    for (code, permanent) in [("AUTH_INVALID_TOKEN", true), ("UNAUTHORIZED", false)] {
+        let f = signed_in(Some(true)).await;
+        f.script.answer(
+            401,
+            json!({ "error": { "code": "AUTH_TOKEN_EXPIRED", "message": "expired" } }),
+        );
+        f.script.answer(
+            401,
+            json!({ "error": { "code": code, "message": "refresh refused" } }),
+        );
+        assert!(f.service.session().cloud_reset_status().await.is_err());
+        assert_eq!(f.script.count("/auth/refresh"), 1);
+        assert_eq!(f.service.info().signed_in, !permanent);
+        assert!(f.keychain.has(SecureStoreKey::MasterKey));
+
+        f.script
+            .answer(200, json!({ "success": true, "expiresIn": 600 }));
+        let retry = f.service.request_otp("kaan@example.com".into()).await;
+        assert_eq!(retry.is_ok(), permanent);
+        assert_eq!(
+            f.script.count("/auth/otp/request"),
+            if permanent { 2 } else { 1 }
+        );
+    }
+}
+
 fn storage_answer() -> Value {
     json!({
         "used": 1536, "limit": 4096,

@@ -306,7 +306,8 @@ impl AccountService {
         self.restore();
         let (email, device_id, confirmed) = self.sync_fields();
         let signed_in = match self.session.state() {
-            AuthState::Registered | AuthState::Refreshing | AuthState::SessionExpired => true,
+            AuthState::Registered | AuthState::Refreshing => true,
+            AuthState::SessionExpired => !self.session.refresh_refused(),
             AuthState::SignedOut => {
                 device_id.is_some() && self.restore_unreadable.load(Ordering::Acquire)
             }
