@@ -13,6 +13,18 @@ use zeroize::Zeroizing;
 use super::{AccountError, AccountService, CloudResetStatus};
 use crate::billing::entitlement::{ACCOUNT_KEY_CONFIRMED, EntitlementCache};
 
+#[derive(Clone, Copy)]
+pub(super) enum RecoveryMethod {
+    Phrase,
+    Qr,
+}
+
+pub(super) struct DeferredRecovery {
+    term: u64,
+    verifier: String,
+    method: RecoveryMethod,
+}
+
 impl AccountService {
     /// Step 1 of delayed paid-time encryption setup: generates a fresh 24-word recovery phrase,
     /// holds it in memory only, and touches neither the keychain nor the server.
@@ -239,7 +251,7 @@ impl AccountService {
     /// material over its session and is not registered twice.
     pub async fn link_via_recovery(&self, phrase: String) -> Result<String, AccountError> {
         let phrase = Zeroizing::new(phrase);
-        let _key_op = self.key_op.lock().await;
+        let mut deferred = self.key_op.lock().await;
         let canonical = Zeroizing::new(
             recovery::validate_phrase(&phrase).map_err(|_| AccountError::InvalidPhrase)?,
         );
@@ -277,23 +289,15 @@ impl AccountService {
         let (device_id, pending) = self
             .recovery_device(&verifier, registered, current.pending_reset_id)
             .await?;
-        self.keep_recovered_key(&master, &verifier, &device_id, pending)
-            .await?;
-        // The user typed the account's phrase, so an unconfirmed-phrase flag left by a setup
-        // that crashed before `/auth/setup` reached the server is stale. Electron never meets
-        // one: it records the flag only after `/auth/setup` answers
-        // (`auth-device-handlers.ts:166-178`). A failed removal keeps sync closed.
-        if let Err(error) = self.write_sync(|sync| {
-            sync.remove("recoveryPhraseConfirmed");
-        }) {
-            tracing::warn!(
-                scope = "Account",
-                "the stale phrase flag could not be removed: {error}"
-            );
-        }
-        self.at_rest_keys.clear();
-        self.at_rest_keys.notify_key_changed();
-        self.publish_encryption_key_state(EncryptionKeyState::Configured);
+        self.keep_recovered_key(
+            &master,
+            &verifier,
+            &device_id,
+            pending,
+            RecoveryMethod::Phrase,
+            &mut deferred,
+        )
+        .await?;
         Ok(device_id)
     }
 
@@ -325,9 +329,17 @@ impl AccountService {
         verifier: &str,
         device_id: &str,
         pending_reset_id: Option<String>,
+        method: RecoveryMethod,
+        deferred: &mut Option<DeferredRecovery>,
     ) -> Result<(), AccountError> {
         self.keep_master_key(master, verifier, device_id, true)?;
+        *deferred = None;
         if let Some(request_id) = pending_reset_id {
+            *deferred = Some(DeferredRecovery {
+                term: self.term().ok_or(AccountError::SetupSessionExpired)?,
+                verifier: verifier.to_owned(),
+                method,
+            });
             match self.session.cancel_cloud_reset(request_id).await {
                 Ok(CloudResetStatus::None) => {}
                 Ok(_) => return Err(AccountError::ResetCancellationUnconfirmed),
@@ -340,7 +352,70 @@ impl AccountService {
                 }
             }
         }
+        self.finish_recovery(method);
+        *deferred = None;
         Ok(())
+    }
+
+    pub async fn resolve_cloud_reset(
+        &self,
+        cancel_request: Option<String>,
+    ) -> Result<(CloudResetStatus, Option<String>), AccountError> {
+        let mut pending = self.key_op.lock().await;
+        let status = match cancel_request {
+            Some(id) => self.session.cancel_cloud_reset(id).await?,
+            None => self.session.cloud_reset_status().await?,
+        };
+        let Some(recovery) = pending.as_ref() else {
+            return Ok((status, None));
+        };
+        if self.term() != Some(recovery.term) || matches!(status, CloudResetStatus::Completed) {
+            *pending = None;
+            return Ok((status, None));
+        }
+        if !matches!(
+            status,
+            CloudResetStatus::None | CloudResetStatus::NeedsVault
+        ) {
+            return Ok((status, None));
+        }
+        let master = Zeroizing::new(
+            self.store
+                .get(SecureStoreKey::MasterKey)?
+                .ok_or(AccountError::LinkedKeyMismatch)?,
+        );
+        let verifier = keys::account_key_verifier(&master).map_err(|_| AccountError::Derive)?;
+        let current = self.session.key_material().await?;
+        if current.pending_reset_id.is_some()
+            || !keys::account_key_verifier_matches(&verifier, &current.key_verifier)
+            || verifier != recovery.verifier
+            || self.term() != Some(recovery.term)
+        {
+            return Err(AccountError::ResetCancellationUnconfirmed);
+        }
+        let device_id = self.session.registered_device_id()?;
+        self.finish_recovery(recovery.method);
+        *pending = None;
+        Ok((status, Some(device_id)))
+    }
+
+    fn finish_recovery(&self, method: RecoveryMethod) {
+        if let Err(error) = self.write_sync(|sync| {
+            match method {
+                RecoveryMethod::Phrase => sync.remove("recoveryPhraseConfirmed"),
+                RecoveryMethod::Qr => {
+                    sync.insert("recoveryPhraseConfirmed".into(), Value::Bool(true))
+                }
+            };
+        }) {
+            tracing::warn!(
+                scope = "Account",
+                "could not update recoveryPhraseConfirmed: {error}"
+            );
+        }
+        self.at_rest_keys.clear();
+        self.at_rest_keys.notify_key_changed();
+        self.publish_encryption_key_state(EncryptionKeyState::Configured);
     }
 
     /// `signInKnownDevice` (`sync/device-registration.ts:285-327`): the device keeps its keys and

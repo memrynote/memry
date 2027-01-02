@@ -19,7 +19,7 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 use super::error::{CommandError, ErrorKind, log_failure};
 use crate::events::{
     AuthOauthCallbackEvent, AuthOauthErrorEvent, AuthOtpDetectedEvent, AuthSessionRefreshedEvent,
-    broadcast,
+    SyncLinkingFinalizedEvent, broadcast,
 };
 use crate::shell::account_sync::{after_sign_in, attach_if_signed_in};
 use crate::shell::external::open_url_confirmed;
@@ -323,12 +323,7 @@ impl From<CloudResetStatus> for ResetView {
 #[tauri::command]
 #[specta::specta]
 pub async fn cloud_reset_status(app: AppHandle<Wry>) -> Result<ResetView, CommandError> {
-    account(&app)
-        .session()
-        .cloud_reset_status()
-        .await
-        .map(ResetView::from)
-        .map_err(|error| map_error(&app, "cloud_reset_status", &AccountError::Auth(error)))
+    resolve_cloud_reset(app, None, "cloud_reset_status").await
 }
 
 #[tauri::command]
@@ -376,12 +371,30 @@ pub async fn cancel_cloud_reset(
     app: AppHandle<Wry>,
     request_id: String,
 ) -> Result<ResetView, CommandError> {
-    account(&app)
-        .session()
-        .cancel_cloud_reset(request_id)
+    resolve_cloud_reset(app, Some(request_id), "cancel_cloud_reset").await
+}
+
+async fn resolve_cloud_reset(
+    app: AppHandle<Wry>,
+    request: Option<String>,
+    command: &str,
+) -> Result<ResetView, CommandError> {
+    let (status, recovered) = account(&app)
+        .resolve_cloud_reset(request)
         .await
-        .map(ResetView::from)
-        .map_err(|error| map_error(&app, "cancel_cloud_reset", &AccountError::Auth(error)))
+        .map_err(|error| map_error(&app, command, &error))?;
+    if let Some(device_id) = recovered {
+        // The user may have switched folders since the original recovery.
+        attach_if_signed_in(app.clone());
+        broadcast(
+            &app,
+            SyncLinkingFinalizedEvent {
+                device_id: Some(device_id),
+                error: None,
+            },
+        );
+    }
+    Ok(status.into())
 }
 
 /// `sync:get-recovery-phrase`: the phrase of the setup, until it is confirmed.

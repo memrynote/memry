@@ -979,10 +979,16 @@ async fn failed_phrase_registration_or_key_storage_leaves_the_reset_scheduled() 
 #[tokio::test]
 async fn unconfirmed_phrase_reset_cancellation_preserves_the_key_and_allows_retry() {
     let f = fixture(Keychain::default());
+    f.config
+        .update(|c| {
+            c.insert("sync".into(), json!({ "recoveryPhraseConfirmed": false }));
+            Ok::<_, ConfigError>(())
+        })
+        .unwrap();
     f.verify(json!({ "needsSetup": false })).await.unwrap();
     let (phrase, mut material) = account_phrase();
     material["pendingResetId"] = json!("pending");
-    f.script.answer(200, material);
+    f.script.answer(200, material.clone());
     f.answer_registration("new-device");
     f.script.answer(409, json!({ "error": "RESET_CONFLICT" }));
     assert!(matches!(
@@ -992,11 +998,16 @@ async fn unconfirmed_phrase_reset_cancellation_preserves_the_key_and_allows_retr
     assert!(f.keychain.has(SecureStoreKey::MasterKey));
     assert!(f.script.called("/auth/reset/cancel"));
     f.script.answer(200, json!({ "state": "none" }));
-    f.service
-        .session()
-        .cancel_cloud_reset("pending".into())
+    material["pendingResetId"] = Value::Null;
+    f.script.answer(200, material);
+    let (_, recovered) = f
+        .service
+        .resolve_cloud_reset(Some("pending".into()))
         .await
         .unwrap();
+    assert_eq!(recovered.as_deref(), Some("new-device"));
+    assert!(!f.service.info().needs_recovery_confirmation);
+    assert_eq!(f.sync("recoveryPhraseConfirmed"), Value::Null);
 }
 
 #[tokio::test]

@@ -12,7 +12,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use memry_core::api::auth::{AuthState, EncryptionKeyState};
+use memry_core::api::auth::AuthState;
 use memry_core::api::errors::{ApiError, SecureStoreError};
 use memry_core::api::linking::{DeviceLink, ProviderAuthOutcome};
 use memry_core::api::linking_approver::DeviceApprover;
@@ -20,12 +20,11 @@ use memry_core::crypto::keys;
 use memry_core::protocol::linking::LinkingError;
 use memry_core::protocol::linking::transfer::{self, TransferredVault};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
-use serde_json::Value;
 use zeroize::Zeroizing;
 
 use super::binding::{BindingMode, StoredBinding, read_binding, write_binding};
 use super::linking_issuer::Issuer;
-use super::recovery::setup_expired;
+use super::recovery::{RecoveryMethod, setup_expired};
 use super::{AccountError, AccountService};
 use crate::calendar_providers::google_sync::GoogleRunner;
 use crate::session::Session;
@@ -464,7 +463,7 @@ impl AccountService {
             ..
         } = pending;
         let result = async {
-            let _key_op = self.key_op.lock().await;
+            let mut deferred = self.key_op.lock().await;
             let (verifier, current_reset_id) = self.check_linked_key(&master).await?;
             let registered = self
                 .is_registered_session()
@@ -500,19 +499,15 @@ impl AccountService {
                 .await
                 .map_err(|e| AccountError::VaultChoice(e.to_string()))??;
             }
-            self.keep_recovered_key(&master, &verifier, &device_id, pending)
-                .await?;
-            if let Err(error) = self.write_sync(|sync| {
-                sync.insert("recoveryPhraseConfirmed".into(), Value::Bool(true));
-            }) {
-                tracing::warn!(
-                    scope = "DeviceLinking",
-                    "could not record recoveryPhraseConfirmed after link: {error}"
-                );
-            }
-            self.at_rest_keys.clear();
-            self.at_rest_keys.notify_key_changed();
-            self.publish_encryption_key_state(EncryptionKeyState::Configured);
+            self.keep_recovered_key(
+                &master,
+                &verifier,
+                &device_id,
+                pending,
+                RecoveryMethod::Qr,
+                &mut deferred,
+            )
+            .await?;
             match (provider_auth, google) {
                 (Some(plaintext), Some(google)) => {
                     google.import_linked(&plaintext).await;

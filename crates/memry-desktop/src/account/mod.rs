@@ -201,7 +201,7 @@ pub struct AccountService {
     /// until the user confirms it.
     phrase: Mutex<Option<Zeroizing<String>>>,
     /// One key-changing operation at a time: two setups would each mint a master key.
-    key_op: tokio::sync::Mutex<()>,
+    key_op: tokio::sync::Mutex<Option<recovery::DeferredRecovery>>,
     /// The Google sign-in waiting for its browser (`oauthSessions`, `ipc/auth-oauth-state.ts`).
     oauth: Mutex<Option<oauth::OAuthAttempt>>,
     otp_cancelled: tokio::sync::Notify,
@@ -336,7 +336,7 @@ impl AccountService {
             store,
             config,
             phrase: Mutex::new(None),
-            key_op: tokio::sync::Mutex::new(()),
+            key_op: tokio::sync::Mutex::new(None),
             oauth: Mutex::new(None),
             otp_cancelled: tokio::sync::Notify::new(),
             oauth_start: tokio::sync::Mutex::new(()),

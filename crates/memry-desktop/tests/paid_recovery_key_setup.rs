@@ -979,6 +979,53 @@ async fn finalizing_a_qr_does_not_cancel_a_replacement_reset() {
 }
 
 #[tokio::test]
+async fn a_lost_qr_cancellation_reply_finishes_once_after_live_verification() {
+    let s = signed_in();
+    s.keychain.delete(SecureStoreKey::MasterKey).unwrap();
+    let id = approved_qr(&s, Some("pending")).await;
+    s.account.complete_linking_qr(&s.session, id).await.unwrap();
+    s.script.answer(409, json!({ "error": "RESET_CONFLICT" }));
+    assert!(matches!(
+        s.account.finalize_linking_qr(id, None).await,
+        Err(AccountError::ResetCancellationUnconfirmed)
+    ));
+    for key in [[17u8; 32], MASTER] {
+        s.script.answer(200, json!({ "state": "none" }));
+        s.script.answer(
+            200,
+            json!({
+                "kdfSalt": BASE64.encode([7u8; 16]),
+                "keyVerifier": verifier(key),
+                "encryptionKeyState": "configured",
+            }),
+        );
+        let result = s.account.resolve_cloud_reset(None).await;
+        if key != MASTER {
+            assert!(matches!(
+                result,
+                Err(AccountError::ResetCancellationUnconfirmed)
+            ));
+        } else {
+            assert_eq!(result.unwrap().1.as_deref(), Some("server-device"));
+        }
+    }
+    assert_eq!(
+        s.config
+            .read(|c| c["sync"]["recoveryPhraseConfirmed"].clone()),
+        json!(true)
+    );
+    s.script.answer(200, json!({ "state": "none" }));
+    assert!(
+        s.account
+            .resolve_cloud_reset(None)
+            .await
+            .unwrap()
+            .1
+            .is_none()
+    );
+}
+
+#[tokio::test]
 async fn abandoning_a_qr_poll_before_the_screen_accepts_it_keeps_the_reset() {
     let s = signed_in();
     s.keychain.delete(SecureStoreKey::MasterKey).unwrap();
