@@ -97,6 +97,13 @@ jobs:
         with:
           repository: memrynote/memry
           ref: ${{ inputs.source_ref }}
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          # ~2 GB of media that no build reads.
+          sparse-checkout: &build-tree |
+            /*
+            !/marketing/
+            !/apps/ios/SpikeEvidence/
       - uses: ./.github/actions/setup-pnpm
       - uses: actions/setup-node@v4
         with:
@@ -109,7 +116,7 @@ jobs:
       # without assembly (the btls-sys patch in crates/Cargo.toml).
       - if: runner.arch == 'X64'
         uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
-      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop..."
       # The release bundle (#3556 S1): the memry-ml-worker sidecar links ONNX Runtime and Tesseract
       # statically. The ONNX Runtime archives are releases of memrynote/memry, not of the repo the
       # rehearsal runs in.
@@ -157,20 +164,23 @@ jobs:
     if: inputs.tauri_base == ''
     name: macOS pack (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
-    # Intel sidecars reached 100 min (#7591). Allow 10 more, leaving 100 for the bundle
-    # and 10 for setup, signing, notarization and packing at both step limits.
-    timeout-minutes: 220
+    # 10 min for setup, signing, notarization and packing when both build steps reach their limits
+    # (#7591).
+    timeout-minutes: 160
     strategy:
       fail-fast: false
       matrix:
         include:
           - { target: osx-arm64, os: macos-15, triple: aarch64-apple-darwin, arch: arm64 }
-          - { target: osx-x64, os: macos-15-intel, triple: x86_64-apple-darwin, arch: x64 }
+          - { target: osx-x64, os: macos-15, triple: x86_64-apple-darwin, arch: x64 }
     steps:
       - uses: actions/checkout@v6
         with:
           repository: memrynote/memry
           ref: ${{ inputs.source_ref }}
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: *build-tree
       - uses: ./.github/actions/setup-pnpm
       - uses: actions/setup-node@v4
         with:
@@ -179,7 +189,7 @@ jobs:
         with:
           toolchain: '1.98.1'
           targets: ${{ matrix.triple }}
-      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop..."
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
@@ -192,11 +202,12 @@ jobs:
         with:
           token: ${{ github.token }}
           repository: memrynote/memry
+          triple: ${{ matrix.triple }}
       - uses: ./.github/actions/tesseract-sources
         with:
           save: ${{ github.ref == 'refs/heads/main' }}
       - name: Build the sidecars and fetch pdfium
-        timeout-minutes: 110
+        timeout-minutes: 50
         run: node apps/desktop/scripts/build-sidecars.mjs --target ${{ matrix.triple }}
       - name: Build bundle (unsigned)
         timeout-minutes: 100
@@ -319,6 +330,9 @@ jobs:
         with:
           repository: memrynote/memry
           ref: ${{ inputs.source_ref }}
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: *build-tree
       - uses: ./.github/actions/setup-pnpm
       - uses: actions/setup-node@v4
         with:
@@ -330,7 +344,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev squashfs-tools libfuse2
-      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop..."
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
@@ -406,7 +420,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel, windows-2022, ubuntu-24.04]
+        os: [macos-15, windows-2022, ubuntu-24.04]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -444,73 +458,6 @@ jobs:
 
   # Dispatch after the rehearsal release for `version` is published: the Electron rehearsal build
   # updates itself into the Tauri pack through the bridge feed.
-  proof-macos-x64:
-    name: M2 proof (macOS x64)
-    needs: [validate, build-electron-rehearsal]
-    if: ${{ !cancelled() && needs.validate.result == 'success' && inputs.electron_tag != '' }}
-    runs-on: macos-15-intel
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          repository: memrynote/memry
-          ref: ${{ inputs.source_ref }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-      - uses: actions/download-artifact@v4
-        with:
-          name: MemryNote-${{ inputs.electron_tag }}-rehearsal-macos-15-intel
-          path: electron
-      - name: Install the Electron rehearsal build
-        run: |
-          set -euo pipefail
-          ditto -x -k electron/*.zip /Applications
-          app=/Applications/MemryNote.app
-          codesign -dv "$app" 2>&1 | grep -E 'Identifier=com.memrynote.memry|TeamIdentifier'
-          spctl -a -vv "$app" 2>&1 | grep 'Notarized Developer ID'
-          cp -R "$app" "$RUNNER_TEMP/old.app"
-          mkdir -p "$HOME/Library/Application Support/MemryNote"
-          printf '00000000-0000-4000-8000-000000000000' > "$HOME/Library/Application Support/MemryNote/.updaterId"
-      - name: Designated requirement of the update bundle
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh release download "rehearsal-$VERSION" --repo "$FEED_REPO" -p "MemryNote-$VERSION-x64.zip" -D "$RUNNER_TEMP/feed"
-          ditto -x -k "$RUNNER_TEMP/feed/MemryNote-$VERSION-x64.zip" "$RUNNER_TEMP/feed/new"
-          scripts/release/check-mac-designated-requirement.sh "$RUNNER_TEMP/old.app" "$RUNNER_TEMP/feed/new/MemryNote.app"
-          spctl -a -vv "$RUNNER_TEMP/feed/new/MemryNote.app" 2>&1 | grep 'Notarized Developer ID'
-          lipo -archs "$RUNNER_TEMP/feed/new/MemryNote.app/Contents/MacOS/MemryNote" | grep -x x86_64
-      - name: Update through Squirrel.Mac
-        run: |
-          set -uo pipefail
-          open -a /Applications/MemryNote.app --args --remote-debugging-port=9222
-          sleep 30
-          node scripts/rehearsal/drive-electron-update.mjs 9222 --timeout-s 900
-          for i in $(seq 1 60); do
-            [ -f /Applications/MemryNote.app/Contents/Resources/sq.version ] && break
-            sleep 5
-          done
-          sleep 30
-          ls -la /Applications/MemryNote.app/Contents/Resources/sq.version
-          grep -E '<version>|<channel>' /Applications/MemryNote.app/Contents/Resources/sq.version
-          lipo -archs /Applications/MemryNote.app/Contents/MacOS/MemryNote
-          codesign -dv /Applications/MemryNote.app 2>&1 | grep -E 'Identifier|TeamIdentifier'
-          find "$HOME/Library/Logs" -name main.log -exec sh -c 'echo "== $1"; tail -20 "$1"' _ {} \;
-          pgrep -fl MemryNote || true
-      # The marker the Electron build wrote before Squirrel.Mac swapped the bundle (#3555 38d).
-      - name: The first Tauri launch reads the Electron install marker
-        run: |
-          set -uo pipefail
-          logs() { cat "$HOME"/Library/Logs/com.memrynote.memry/*.log 2>/dev/null || true; }
-          pgrep -x MemryNote >/dev/null || open /Applications/MemryNote.app
-          for _ in $(seq 1 60); do logs | grep -F 'applied (installer' >/dev/null && break; sleep 2; done
-          logs | grep -F 'UpdateInstallMarker' || true
-          logs | grep -F 'applied (installer electron-updater)' || { echo "::error::the Tauri launch reported no Electron install"; exit 1; }
-          left="$(find "$HOME/Library/Application Support" -name update-install-attempt.json -not -path '*com.memrynote.memry*')"
-          [ -z "$left" ] || { echo "::error::the Electron marker was not consumed: $left"; exit 1; }
-
   proof-linux:
     name: L1 proof (Linux AppImage)
     needs: [validate, build-electron-rehearsal]

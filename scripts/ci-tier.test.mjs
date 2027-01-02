@@ -859,9 +859,6 @@ function rustLegEntries(out, warm = false) {
       'macos',
       String(out.macos),
       '--arg',
-      'intel',
-      String(out.intel),
-      '--arg',
       'post_merge',
       String(out.post_merge),
       '--arg',
@@ -879,9 +876,6 @@ function rustLegEntries(out, warm = false) {
       '--arg',
       'base',
       out.base,
-      '--arg',
-      'ref',
-      out.ref ?? '',
       '--arg',
       'budget',
       String(out.rust_budget),
@@ -1138,7 +1132,6 @@ describe('ci matrices', () => {
     assert.deepEqual(modelLegs(out), [
       'ubuntu-22.04 models',
       'macos-15 all',
-      'macos-15-intel all',
       'windows-2022 models',
       'windows-11-arm models'
     ])
@@ -1303,7 +1296,6 @@ describe('ci matrices', () => {
       ...linuxRust,
       'ubuntu-22.04 models',
       'macos-15 all',
-      'macos-15-intel all',
       ...windowsRust,
       'windows-2022 models',
       ...armRust,
@@ -1317,10 +1309,9 @@ describe('ci matrices', () => {
     ])
   })
 
-  // On dispatch as one job each, Apple Silicon ran 77 minutes
-  // and Intel 75 while every other leg ended by 37 (run 47541696952). Nightly proptest runs the Intel
-  // suite on main; the Tauri macos-x64 build stays.
-  it('splits Apple Silicon and leaves Intel to the nightly on a dispatch of main', () => {
+  // On dispatch as one job, Apple Silicon ran 77 minutes while the other legs ended by 37 (run
+  // 47541696952). The Tauri macos-x64 build stays.
+  it('splits Apple Silicon and runs no macOS x64 Rust leg on a dispatch', () => {
     const dispatch = (ref) =>
       tier({ event: 'workflow_dispatch', ref, base: '', listed: false, files: [] })
     const main = dispatch('refs/heads/main')
@@ -1338,11 +1329,7 @@ describe('ci matrices', () => {
     const mac = rustLegEntries(main).filter((l) => l.os === 'macos-15')
     assert.deepEqual(mac.filter((l) => l.models).map(legName), ['macos-15 seams'])
     assert.ok(mac.filter((l) => l.tests).every((l) => l.partition && !l.lint && !l.seams))
-    // A dispatch of any other branch keeps its Intel leg.
-    assert.deepEqual(
-      rustLegs(dispatch('refs/heads/topic/dispatch')).filter((l) => l.startsWith('macos-15-intel')),
-      ['macos-15-intel all']
-    )
+    assert.deepEqual(rustLegs(dispatch('refs/heads/topic/dispatch')), rustLegs(main))
   })
 
   // The budget leg times calendar_get_range in release. A fast-tier PR runs it only for a diff that
@@ -1568,7 +1555,7 @@ describe('ci tier outside PRs into main', () => {
     assert.equal(out.warm, false)
   })
 
-  it('keeps Intel on an untiered dispatch outside main', () => {
+  it('keeps the Tauri macos-x64 build on an untiered dispatch outside main', () => {
     const out = tier({
       event: 'workflow_dispatch',
       ref: 'refs/heads/topic/standalone',

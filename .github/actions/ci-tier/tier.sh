@@ -32,8 +32,7 @@ emit() {
 tiered=false
 if [ "$EVENT" = "pull_request" ]; then tiered=true; fi
 
-# Nightly proptest covers Intel. A dispatch keeps the Tauri macos-x64 build but Rust
-# dispatches on main leave Intel to the nightly (rust-legs.jq).
+# The Tauri macos-x64 build (tauri-builds.jq).
 intel=true
 if [ "$tiered" = true ] \
   || { { [ "$EVENT" = "push" ] || [ "$EVENT" = "schedule" ]; } && [ "$REF" = "refs/heads/main" ]; }; then

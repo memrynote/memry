@@ -183,11 +183,9 @@ jobs:
     name: Build macOS ${{ matrix.arch }}
     needs: setup-release
     runs-on: ${{ matrix.os }}
-    # Cold, the job spends most of its time in the app's single-threaded fat-LTO link (70-85 min).
-    # With a CLI sidecar's link (25-35 min) as well it took 135 min on arm64 and 151 min on x64, and
-    # a slow macos-15-intel runner hit the old 180 min limit (#7573). The CLI now ships inside the
-    # app binary (#7590). The limit keeps a margin for a slow runner on top of that.
-    timeout-minutes: 240
+    # Cold, the app build takes most of the job: 36 min on arm64 with thin LTO. The limit leaves a
+    # wide margin, because a release that reaches it has to start over (#7573).
+    timeout-minutes: 160
     strategy:
       fail-fast: false
       matrix:
@@ -198,7 +196,7 @@ jobs:
             arch: arm64
             lipo: arm64
           - target: osx-x64
-            os: macos-15-intel
+            os: macos-15
             triple: x86_64-apple-darwin
             arch: x64
             lipo: x86_64
@@ -213,6 +211,13 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          # ~2 GB of media that no build reads.
+          sparse-checkout: &build-tree |
+            /*
+            !/marketing/
+            !/apps/ios/SpikeEvidence/
 
       - uses: ./.github/actions/setup-pnpm
 
@@ -229,7 +234,7 @@ jobs:
       - name: Install dependencies
         run: |
           for attempt in 1 2 3; do
-            pnpm install --frozen-lockfile --ignore-scripts && exit 0
+            pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop..." && exit 0
             echo "::warning::pnpm install failed (attempt $attempt/3)"
             sleep 20
           done
@@ -250,6 +255,7 @@ jobs:
         with:
           token: ${{ github.token }}
           repository: memrynote/memry
+          triple: ${{ matrix.triple }}
 
       - uses: ./.github/actions/tesseract-sources
         with:
@@ -474,6 +480,9 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: *build-tree
 
       - uses: ./.github/actions/setup-pnpm
 
@@ -490,7 +499,7 @@ jobs:
       - name: Install dependencies
         run: |
           for attempt in 1 2 3; do
-            pnpm install --frozen-lockfile --ignore-scripts && exit 0
+            pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop..." && exit 0
             echo "::warning::pnpm install failed (attempt $attempt/3)"
             sleep 20
           done
@@ -585,6 +594,9 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: *build-tree
 
       - uses: ./.github/actions/setup-pnpm
 
@@ -608,7 +620,7 @@ jobs:
       - name: Install dependencies
         run: |
           for attempt in 1 2 3; do
-            pnpm install --frozen-lockfile --ignore-scripts && exit 0
+            pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop..." && exit 0
             echo "::warning::pnpm install failed (attempt $attempt/3)"
             sleep 20
           done

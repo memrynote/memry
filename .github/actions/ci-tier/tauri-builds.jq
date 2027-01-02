@@ -25,7 +25,7 @@
 # windows-arm64 keeps one multi leg: it skips nearly every two-device spec and took 4-6 min.
 [
   {platform: "macos-arm64", os: "macos-15", triple: "aarch64-apple-darwin", on: ($macos == "true"), pr: $mac, shards: 8, multis: 4},
-  {platform: "macos-x64", os: "macos-15-intel", triple: "x86_64-apple-darwin", on: ($intel == "true"), pr: "none"},
+  {platform: "macos-x64", os: "macos-15", triple: "x86_64-apple-darwin", on: ($intel == "true"), pr: "none"},
   {platform: "windows-x64", os: "windows-2022", triple: "x86_64-pc-windows-msvc", on: true, pr: $win, shards: 8, multis: 4},
   {platform: "windows-arm64", os: "windows-11-arm", triple: "aarch64-pc-windows-msvc", on: true, pr: "none", shards: 8, multis: 1},
   {platform: "linux-x64", os: "ubuntu-22.04", triple: "x86_64-unknown-linux-gnu", on: true, pr: "tests", shards: 8, multis: 4},

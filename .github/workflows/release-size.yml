@@ -5,7 +5,7 @@
 #   it and are left out to keep the job short.
 # - Linux: the AppImage as the rehearsal and the release pack it (sidecars, pdfium, vpk), against
 #   the Linux installer budget (`scripts/perf/check-installer-size.mjs --set linux`).
-# These are release builds of the whole app, an hour or more each, so this runs only when a change
+# These are release builds of the whole app, half an hour or more each, so this runs only when a change
 # can move the sizes by itself: the release profile, the Rust flags, the Tauri configs, the packing
 # scripts and the limits. Code growth shows up in the rehearsal, which runs the same checks.
 name: Release sizes
@@ -58,6 +58,14 @@ jobs:
           - { target: win-arm64, os: windows-11-arm, triple: aarch64-pc-windows-msvc }
     steps:
       - uses: actions/checkout@v6
+        with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          # ~2 GB of media that no build reads.
+          sparse-checkout: &build-tree |
+            /*
+            !/marketing/
+            !/apps/ios/SpikeEvidence/
       - uses: ./.github/actions/setup-pnpm
       - uses: actions/setup-node@v4
         with:
@@ -74,7 +82,7 @@ jobs:
           workspaces: crates
           key: ${{ matrix.os }}
           save-if: false
-      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop..."
       - name: Build
         timeout-minutes: 150
         shell: bash
@@ -104,9 +112,13 @@ jobs:
       matrix:
         include:
           - { target: osx-arm64, os: macos-15, triple: aarch64-apple-darwin }
-          - { target: osx-x64, os: macos-15-intel, triple: x86_64-apple-darwin }
+          - { target: osx-x64, os: macos-15, triple: x86_64-apple-darwin }
     steps:
       - uses: actions/checkout@v6
+        with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: *build-tree
       - uses: ./.github/actions/setup-pnpm
       - uses: actions/setup-node@v4
         with:
@@ -120,7 +132,7 @@ jobs:
           workspaces: crates
           key: ${{ matrix.os }}
           save-if: false
-      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop..."
       - name: Build
         timeout-minutes: 150
         shell: bash
@@ -147,6 +159,10 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v6
+        with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: *build-tree
       - uses: ./.github/actions/setup-pnpm
       - uses: actions/setup-node@v4
         with:
@@ -163,7 +179,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev squashfs-tools libfuse2
-      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop..."
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x

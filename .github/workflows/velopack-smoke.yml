@@ -277,7 +277,8 @@ jobs:
             channel: osx-arm64
             arch: arm64
             lipo: arm64
-          - os: macos-15-intel
+          # The x64 app runs under Rosetta.
+          - os: macos-15
             channel: osx-x64
             arch: x64
             lipo: x86_64

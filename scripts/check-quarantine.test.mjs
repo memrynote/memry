@@ -147,7 +147,6 @@ test("the packages match rust-ci.yml's suite, and every scheduled run of it appl
       ...Object.entries({
         full: 'false',
         macos: 'false',
-        intel: 'false',
         post_merge: 'false',
         win: 'none',
         mac: 'none',
