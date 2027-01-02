@@ -75,6 +75,7 @@ use rusqlite::Connection;
 use yrs::updates::decoder::Decode as _;
 use yrs::{ReadTxn as _, StateVector};
 
+use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, StorageError};
 use crate::api::excluded_paths::ExcludedPaths;
 use crate::api::tasks_write::now_ms;
@@ -83,12 +84,10 @@ use crate::crdt::errors::CrdtError;
 use crate::crdt::markdown_seed::body_is_empty;
 use crate::crdt::registry::{Document, UpdateSink};
 use crate::crdt::{BODY_FRAGMENT, epoch};
-use crate::crypto::keys;
 use crate::domain::body_write::append_in;
 use crate::domain::notes::journal_day::body_owner;
 use crate::markdown::convert::api::Converter;
 use crate::markdown::schema::callout_types::CalloutTypes;
-use crate::seams::secure_store::{SecureStore, SecureStoreKey};
 use crate::storage::Db;
 use crate::storage::nested_tx;
 use crate::sync::body_debt;
@@ -216,31 +215,27 @@ impl Editor {
     /// Built by [`crate::api::vault::Vault::editor`]. The device identity is the
     /// one core-authored writes go under, as for
     /// [`crate::api::external_feed::ExternalFeed`].
-    pub(crate) fn over(
-        db: Db,
-        store: &Arc<dyn SecureStore>,
-        excluded: ExcludedPaths,
-    ) -> Result<Self, AuthError> {
-        let secret =
-            store
-                .get(SecureStoreKey::DeviceSigningKey)?
-                .ok_or(AuthError::MalformedToken {
-                    what: "this device has no signing key, so it has no identity to write under"
-                        .to_string(),
-                })?;
-        let public = secret.get(32..64).ok_or(AuthError::MalformedToken {
-            what: "device signing key is not 64 bytes".to_string(),
-        })?;
-        Ok(Self {
+    pub(crate) fn over(db: Db, device: &LocalDevice, excluded: ExcludedPaths) -> Self {
+        Self {
             db,
-            device_id: keys::local_device_id_hex(public)?,
+            device_id: device.device_id().to_owned(),
             resident: Mutex::new(Resident::new(EDITOR_LIFECYCLE)),
             listeners: Mutex::new(Listeners::default()),
             grown: Mutex::default(),
             committing: Mutex::default(),
             read_only: OnceLock::new(),
             excluded,
-        })
+        }
+    }
+
+    pub(crate) fn check_author(&self, device: &LocalDevice) -> Result<(), AuthError> {
+        if self.device_id != device.device_id() {
+            return Err(AuthError::InvalidState {
+                action: "open the editor".into(),
+                state: "this vault's editor belongs to another device".into(),
+            });
+        }
+        Ok(())
     }
 
     /// `holder` opens `note_id` and receives its state. A holder holds a

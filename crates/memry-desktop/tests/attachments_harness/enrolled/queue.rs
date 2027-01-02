@@ -1,10 +1,12 @@
 use std::path::PathBuf;
 
 use memry_core::api::sync::VaultSync;
+use memry_core::crypto::agent_envelope::{Purpose, SealError};
 use memry_core::domain::attachment_uploads;
-use memry_core::storage::Db;
+use memry_core::storage::{Db, OpenOptions};
 use memry_core::sync::attachments::download::DownloadTarget;
 use memry_core::sync::attachments::transfer::AttachmentTransfer;
+use memry_core::sync::outbox;
 use serde_json::json;
 
 use super::*;
@@ -22,6 +24,204 @@ struct Sender {
 fn launch(root: &Path) -> Server {
     // An explicit port skips the two pre-authorized protocol fixtures.
     Server::launch_with(SCRIPT, &[root.to_str().unwrap(), "0"])
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cold_private_edit_reaches_a_second_device_only_after_verified_reconnect() {
+    let root = tempfile::Builder::new()
+        .prefix("offline-edit")
+        .tempdir()
+        .unwrap();
+    let mut server = launch(root.path());
+    let wire = Wire::new(&server);
+    let phrase = generate_recovery_phrase();
+    let (source, auth, store) =
+        sign_in(&mut server, wire.clone(), root.path(), &phrase, true).await;
+    let author = auth.local_device_id().unwrap();
+    let path = root.path().join("sender");
+    let local = source.local_device().unwrap();
+    let vault = Arc::new(
+        Vault::create_local(
+            VAULT_ID.into(),
+            path.to_string_lossy().into_owned(),
+            local.device_id().unwrap(),
+        )
+        .unwrap(),
+    );
+    assert!(vault.install_private_at_rest_key(&auth).is_err());
+    attach(&vault, &auth).await.unwrap();
+    vault.install_private_at_rest_key(&auth).unwrap();
+    let title = Purpose::ConversationTitle;
+    let sealed = vault.at_rest_key().seal(title, "Kept").unwrap();
+    let id = local
+        .notes_writer(vault.clone())
+        .unwrap()
+        .create("Original".into(), None)
+        .unwrap();
+    let sync = vault
+        .bound_sync(auth.clone(), Declaration::desktop())
+        .unwrap();
+    assert!(sync.sync_now().await.unwrap().pushed > 0);
+    assert_eq!(sync.pending_changes().unwrap(), 0);
+    drop((local, sync, auth, vault, source));
+
+    wire.cut(|_| true);
+    let cold = connect(&server, wire.clone(), store.clone());
+    assert!(cold.restore().await.is_err());
+    wire.clear();
+    let vault = Arc::new(open(&path));
+    let local = cold.local_device().unwrap();
+    let writer = local.notes_writer(vault.clone()).unwrap();
+    assert_eq!(writer.device_id(), author);
+    writer.rename(id.clone(), "Edited offline".into()).unwrap();
+    drop((local, writer, vault, cold));
+
+    let vault = Arc::new(open(&path));
+    let queued = || {
+        vault
+            .db_handle()
+            .call_blocking(|c| outbox::queued_for(c, &id))
+            .unwrap()
+    };
+    assert_eq!(queued(), 1);
+    assert_eq!(
+        vault
+            .notes()
+            .read(id.clone())
+            .unwrap()
+            .unwrap()
+            .summary
+            .title,
+        "Edited offline"
+    );
+    assert!(!vault.has_foreign_history(vec![author]).unwrap());
+    assert!(wire.sent().is_empty());
+    let connection = connect(&server, wire.clone(), store);
+    wire.cut(|_| false);
+    let restored = connection.restore().await.unwrap();
+    assert!(matches!(
+        vault.install_private_at_rest_key(&restored),
+        Err(SyncError::Locked)
+    ));
+    assert!(matches!(
+        vault.at_rest_key().seal(title, "Locked"),
+        Err(SealError::KeyUnavailable)
+    ));
+    assert!(vault.sync(restored.clone()).sync_now().await.is_err());
+    assert_eq!(queued(), 1);
+    let owner = PrivateOwnerSession::new(restored.clone()).unwrap();
+    assert_eq!(owner.access().await.unwrap().key, OwnerKeyState::Verified);
+    assert_eq!(
+        vault.sync_eligibility(restored.clone()).unwrap(),
+        VaultEligibility::Current
+    );
+    vault.install_private_at_rest_key(&restored).unwrap();
+    assert_eq!(vault.at_rest_key().open(title, &sealed).unwrap(), "Kept");
+    let sync = vault.bound_sync(restored, Declaration::desktop()).unwrap();
+    assert!(sync.sync_now().await.unwrap().pushed > 0);
+    assert_eq!(queued(), 0);
+
+    let peer_wire = Wire::new(&server);
+    let (_peer, peer, _) = sign_in(&mut server, peer_wire, root.path(), &phrase, false).await;
+    let receiver = create(&root.path().join("peer"), &peer);
+    attach(&receiver, &peer).await.unwrap();
+    receiver
+        .bound_sync(peer, Declaration::desktop())
+        .unwrap()
+        .first_sync(None)
+        .await
+        .unwrap();
+    assert_eq!(
+        receiver.notes().read(id).unwrap().unwrap().summary.title,
+        "Edited offline"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn local_edits_outlive_grants_but_cannot_follow_an_equal_id_to_another_server() {
+    let root = tempfile::Builder::new()
+        .prefix("local-owner")
+        .tempdir()
+        .unwrap();
+    let mut server = launch(root.path());
+    let wire = Wire::new(&server);
+    let phrase = generate_recovery_phrase();
+    let (first, auth, store) = sign_in(&mut server, wire.clone(), root.path(), &phrase, true).await;
+    let user = auth.account_user_id().unwrap();
+    let path = root.path().join("sender");
+    let vault = create(&path, &auth);
+    attach(&vault, &auth).await.unwrap();
+    seed(
+        &vault,
+        "INSERT INTO meta VALUES ('vault.crypto.verifier.v1', 'prior-verifier')",
+    );
+    assert!(matches!(
+        vault.install_private_at_rest_key(&auth),
+        Err(SyncError::Storage { .. })
+    ));
+    assert!(
+        !vault
+            .db_handle()
+            .call_blocking(|c| memry_core::domain::agent_records::verifier_differs(
+                c,
+                "prior-verifier"
+            ))
+            .unwrap()
+    );
+    auth.mark_revoked().unwrap();
+    drop((auth, first, vault));
+
+    let cold = connect(&server, wire.clone(), store);
+    let signed_out = cold.restore().await.unwrap();
+    assert_eq!(
+        signed_out.state(),
+        memry_core::api::auth::AuthState::SignedOut
+    );
+    wire.clear();
+    let vault = Arc::new(
+        Vault::open_with(path.to_string_lossy().into_owned(), OpenOptions::default()).unwrap(),
+    );
+    assert_ne!(vault.id(), VAULT_ID);
+    let local = cold.local_device().unwrap();
+    let id = local
+        .notes_writer(vault.clone())
+        .unwrap()
+        .create("Kept".into(), None)
+        .unwrap();
+    assert!(vault.sync(signed_out).sync_now().await.is_err());
+    assert!(wire.sent().is_empty());
+    cold.disconnect().await.unwrap();
+    assert!(local.notes_writer(vault.clone()).is_err());
+
+    let other = tempfile::Builder::new()
+        .prefix("other-owner")
+        .tempdir()
+        .unwrap();
+    let mut second = Server::launch_with(SCRIPT, &[other.path().to_str().unwrap(), "0", &user]);
+    let other_wire = Wire::new(&second);
+    let (connection, other_auth, _) = sign_in(
+        &mut second,
+        other_wire.clone(),
+        other.path(),
+        &generate_recovery_phrase(),
+        true,
+    )
+    .await;
+    let other_vault = Arc::new(create(&other.path().join("receiver"), &other_auth));
+    attach(&other_vault, &other_auth).await.unwrap();
+    other_wire.clear();
+    let second_device = connection.local_device().unwrap();
+    assert!(second_device.notes_writer(other_vault).is_ok());
+    assert!(second_device.notes_writer(vault.clone()).is_err());
+    assert!(vault.install_private_at_rest_key(&other_auth).is_err());
+    assert!(other_wire.sent().is_empty());
+    assert_eq!(
+        vault
+            .db_handle()
+            .call_blocking(|c| outbox::queued_for(c, &id))
+            .unwrap(),
+        1
+    );
 }
 
 async fn sender(server: &mut Server, root: &Path, wire: Arc<Wire>) -> Sender {

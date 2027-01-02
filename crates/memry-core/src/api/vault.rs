@@ -41,6 +41,8 @@ use std::sync::Arc;
 use zeroize::Zeroizing;
 
 use crate::api::auth::AuthSession;
+#[cfg(feature = "markdown")]
+use crate::api::auth::LocalDevice;
 use crate::api::calendar::VaultCalendar;
 use crate::api::canvas::Canvases;
 use crate::api::errors::{AuthError, StorageError};
@@ -245,30 +247,34 @@ impl Vault {
         )
     }
 
-    /// The documents editor windows type into (desktop Step 14): one host per open vault,
-    /// shared by every caller, so an edit reaches every window and core writer of the vault.
-    /// `store` gives the device identity on the first call. Not part of the FFI surface:
-    /// iOS edits bodies through its own path.
+    /// One editor per open vault, shared by every window writing as the same device.
     #[cfg(feature = "markdown")]
     #[doc(hidden)]
     pub fn editor(
         &self,
         store: Arc<dyn SecureStore>,
     ) -> Result<Arc<crate::api::editor::Editor>, AuthError> {
-        if let Some(editor) = self.editor.get() {
-            return Ok(Arc::clone(editor));
-        }
-        let built = Arc::new(crate::api::editor::Editor::over(
-            self.db.clone(),
-            &store,
-            self.excluded.clone(),
-        )?);
-        Ok(Arc::clone(self.editor.get_or_init(|| {
+        self.editor_for(&LocalDevice::from_store(store.as_ref())?)
+    }
+
+    #[cfg(feature = "markdown")]
+    pub(crate) fn editor_for(
+        &self,
+        device: &LocalDevice,
+    ) -> Result<Arc<crate::api::editor::Editor>, AuthError> {
+        let editor = self.editor.get_or_init(|| {
+            let built = Arc::new(crate::api::editor::Editor::over(
+                self.db.clone(),
+                device,
+                self.excluded.clone(),
+            ));
             // Every other writer of a body log reaches the editor's documents.
             let observer: Arc<dyn crate::crdt::body_writes::BodyObserver> = built.clone();
             self.db.observe(Arc::downgrade(&observer));
             built
-        })))
+        });
+        editor.check_author(device)?;
+        Ok(Arc::clone(editor))
     }
 
     /// The files no write of the app reaches: the editor opens their notes read-only and

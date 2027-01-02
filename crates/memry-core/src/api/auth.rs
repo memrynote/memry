@@ -51,7 +51,7 @@ use machine::state_name;
 use sign_out_marker::SignOutMarker;
 
 pub use crate::protocol::account_admin::EncryptionKeyState;
-pub use identity::{LocalDevice, ensure_device_identity};
+pub use identity::{LocalDevice, PrivateLocalDevice, ensure_device_identity};
 pub use machine::{AuthEvent, AuthState, transition};
 pub use oauth::{AuthProvider, ProviderSignInOutcome, WebSignInOutcome};
 pub use private_connection::{
