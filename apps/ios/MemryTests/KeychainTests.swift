@@ -89,6 +89,21 @@ extension RealKeychainSuite {
             try keychain.clear()
         }
 
+        @Test("a private entry survives Cloud sign-out even with an identical account name")
+        func privateServiceIsolation() throws {
+            let store = PrivateKeychain(emitter: hub.emitter, items: SystemKeychainItemStore())
+            let entry = "master-key"
+            defer { try? store.remove(entry: entry) }
+            try keychain.set(key: .masterKey, value: rawKeyBytes)
+            try store.write(entry: entry, value: Data([1]))
+            try store.write(entry: entry, value: Data([2]))
+            #expect(try keychain.get(key: .masterKey) == rawKeyBytes)
+            try keychain.clear()
+            #expect(try store.read(entry: entry) == Data([2]))
+            try store.remove(entry: entry)
+            #expect(try store.read(entry: entry) == nil)
+        }
+
         @Test("a value round-trips byte for byte, and is stored as those bytes")
         func roundTripsRawBytes() throws {
             try keychain.set(key: .masterKey, value: rawKeyBytes)

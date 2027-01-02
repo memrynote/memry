@@ -223,6 +223,7 @@ final class URLSessionTransport: Transport, @unchecked Sendable {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.urlCredentialStorage = nil
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         // **Off.** When this is on, `URLSession` holds a request until a path

@@ -25,6 +25,17 @@ final class SocketRouter: NSObject, URLSessionWebSocketDelegate, @unchecked Send
 
     private let slots = Mutex<[Int: Slot]>([:])
 
+    // The handshake carries credentials. Only the core can authorize another destination.
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+
     func register(_ connection: WebSocketConnection, for identifier: Int) {
         slots.withLock { table in
             table = table.filter { $0.value.connection != nil }

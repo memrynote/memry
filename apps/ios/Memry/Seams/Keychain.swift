@@ -2,6 +2,31 @@ import Foundation
 import MemryCore
 import Security
 
+/// Rust owns the opaque entries. Cloud sign-out cannot enumerate or erase this service.
+final class PrivateKeychain: PrivateSessionStore {
+    private let keychain: Keychain
+
+    init(emitter: CoreEventEmitter, items: any KeychainItemStore) {
+        keychain = Keychain(emitter: emitter, items: items)
+    }
+
+    private func identity(_ entry: String) -> [String: Any] {
+        Keychain.identity(service: "com.memry.sync.private", account: entry)
+    }
+
+    func read(entry: String) throws -> Data? {
+        try keychain.read(identity(entry))
+    }
+
+    func write(entry: String, value: Data) throws {
+        try keychain.write(identity(entry), value: value)
+    }
+
+    func remove(entry: String) throws {
+        try keychain.remove(identity(entry))
+    }
+}
+
 /// T143. The `SecureStore` seam over the iOS data-protection keychain
 /// (data-model §B, research R11, `contracts/shell-seams.md` §"SecureStore takes
 /// bytes").
@@ -55,7 +80,11 @@ final class Keychain: SecureStore {
     }
 
     func get(key: SecureStoreKey) throws -> Data? {
-        var query = Self.identity(of: key)
+        try read(Self.identity(of: key))
+    }
+
+    fileprivate func read(_ identity: [String: Any]) throws -> Data? {
+        var query = identity
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
 
@@ -84,7 +113,11 @@ final class Keychain: SecureStore {
     /// entry a previous build wrote under a weaker class is corrected by the
     /// next write rather than kept forever.
     func set(key: SecureStoreKey, value: Data) throws {
-        var attributes = Self.identity(of: key)
+        try write(Self.identity(of: key), value: value)
+    }
+
+    fileprivate func write(_ identity: [String: Any], value: Data) throws {
+        var attributes = identity
         attributes[kSecAttrAccessible as String] = Self.accessibility
         attributes[kSecValueData as String] = value
 
@@ -94,7 +127,7 @@ final class Keychain: SecureStore {
             return
         case errSecDuplicateItem:
             let updated = items.update(
-                query: Self.identity(of: key),
+                query: identity,
                 attributes: [
                     kSecValueData as String: value,
                     kSecAttrAccessible as String: Self.accessibility
@@ -112,7 +145,11 @@ final class Keychain: SecureStore {
     /// asked for. Any *other* non-success is reported, because a delete that
     /// silently failed leaves key material on a device the user signed out of.
     func delete(key: SecureStoreKey) throws {
-        let status = items.delete(query: Self.identity(of: key))
+        try remove(Self.identity(of: key))
+    }
+
+    fileprivate func remove(_ identity: [String: Any]) throws {
+        let status = items.delete(query: identity)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw failure(from: status, during: "delete")
         }
@@ -158,10 +195,14 @@ final class Keychain: SecureStore {
     /// No `kSecAttrAccessGroup`: the default group is the app's own, and naming
     /// one here would make the entry unreachable the day the prefix changes.
     private static func identity(of key: SecureStoreKey) -> [String: Any] {
+        identity(service: service, account: account(for: key))
+    }
+
+    fileprivate static func identity(service: String, account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account(for: key),
+            kSecAttrAccount as String: account,
             kSecUseDataProtectionKeychain as String: true,
             // In a query this restricts the match to non-synchronizable items;
             // in the add attributes it is what keeps the entry out of iCloud.
