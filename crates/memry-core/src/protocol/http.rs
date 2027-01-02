@@ -519,7 +519,7 @@ impl HttpClient {
             // transient. Electron retries every 5xx (`retry.ts:105-111`), but
             // 501 is a capability statement (chapter 10 §10.12), and 4xx is
             // the client's own fault either way.
-            (500 | 502..=504 | 520..=527, _) if request.retry.retry_on_5xx => Outcome::Retry {
+            _ if request.retry.retry_on_5xx && retryable_status(status) => Outcome::Retry {
                 error: ApiError::Status {
                     status,
                     code: body.code,
@@ -534,6 +534,10 @@ impl HttpClient {
             }),
         }
     }
+}
+
+pub(crate) fn retryable_status(status: u16) -> bool {
+    matches!(status, 500 | 502..=504 | 520..=527)
 }
 
 /// What one attempt produced.

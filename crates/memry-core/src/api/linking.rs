@@ -29,7 +29,7 @@ use crate::api::auth::{AuthSession, AuthState};
 use crate::api::errors::{ApiError, AuthError};
 use crate::protocol::account::VaultSummary;
 use crate::protocol::auth::{DevicePlatform, TokenClaims};
-use crate::protocol::http::{Auth, ClientIdentity, HttpClient};
+use crate::protocol::http::{Auth, ClientIdentity, HttpClient, retryable_status};
 use crate::protocol::linking::provider_auth::{ProviderAuthRefused, open_provider_auth};
 use crate::protocol::linking::routes::{self, CompleteOutcome, ScanRequest};
 use crate::protocol::linking::transfer::TransferredVault;
@@ -429,8 +429,25 @@ impl DeviceLink {
 
         let result = self.open_approval(&session_id, link, &subkeys).await;
         let mut scans = self.scans.lock().unwrap_or_else(|e| e.into_inner());
-        if scans.generation != generation || scans.pending.is_none() {
+        if scans.generation != generation {
             return Err(LinkingError::NotScanned);
+        }
+        let expires_at_s = scans
+            .pending
+            .as_ref()
+            .ok_or(LinkingError::NotScanned)?
+            .expires_at_s;
+        if let Err(expired) = linking::assert_not_expired(expires_at_s, now_epoch_s()) {
+            scans.pending = None;
+            return Err(expired);
+        }
+        if let Err(LinkingError::Api {
+            source: ApiError::Status { status, .. },
+        }) = &result
+            && retryable_status(*status)
+        {
+            tracing::warn!(status, "link verification deferred until the next poll");
+            return Ok(None);
         }
         if result.as_ref().err().is_none_or(is_terminal) {
             scans.pending = None;
@@ -439,6 +456,7 @@ impl DeviceLink {
         if let Some((owner, request_id)) = reset {
             scans.recovery = Some(ApprovedRecovery {
                 session_id: session_id.clone(),
+                expires_at_s,
                 owner,
                 request_id,
                 key,

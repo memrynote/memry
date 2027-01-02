@@ -1,13 +1,14 @@
 use zeroize::Zeroizing;
 
-use super::DeviceLink;
+use super::{DeviceLink, now_epoch_s};
 use crate::api::auth::{AuthSession, AuthState};
 use crate::api::errors::{ApiError, AuthError};
 use crate::crypto::keys;
-use crate::protocol::linking::LinkingError;
+use crate::protocol::linking::{LinkingError, assert_not_expired};
 
 pub(super) struct ApprovedRecovery {
     pub session_id: String,
+    pub expires_at_s: u64,
     pub owner: String,
     pub request_id: String,
     pub key: Zeroizing<Vec<u8>>,
@@ -51,6 +52,7 @@ impl DeviceLink {
             .recovery
             .take_if(|r| r.session_id == session_id)
             .ok_or(LinkingError::NotScanned)?;
+        assert_not_expired(recovery.expires_at_s, now_epoch_s())?;
         let session = self.session.as_ref().ok_or(LinkingError::SessionExpired)?;
         session
             .save_verified_recovery(recovery.owner, recovery.request_id, recovery.key.to_vec())

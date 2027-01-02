@@ -7,7 +7,17 @@ async fn approved_phone(
     store: &Arc<FakeSecureStore>,
     account_key: &[u8],
 ) -> Arc<DeviceLink> {
-    let desktop = Desktop::new();
+    approved_until(transport, store, account_key, now_s() + 300).await
+}
+
+async fn approved_until(
+    transport: &Arc<FakeTransport>,
+    store: &Arc<FakeSecureStore>,
+    account_key: &[u8],
+    expires_at: u64,
+) -> Arc<DeviceLink> {
+    let mut desktop = Desktop::new();
+    desktop.expires_at = expires_at;
     let link = link_signed_in(transport.clone(), store.clone());
     link.scan(desktop.qr()).await.expect("scan");
     let subkeys = desktop.subkeys(&text(&scan_body(transport), "newDevicePublicKey"));
@@ -26,6 +36,11 @@ async fn approved_phone(
 
 #[tokio::test(start_paused = true)]
 async fn retrying_verification_does_not_consume_the_approval_twice() {
+    retry_verification(429).await;
+    retry_verification(503).await;
+}
+
+async fn retry_verification(status: u16) {
     let transport = FakeTransport::new(vec![response(200, r#"{"success":true}"#)]);
     let store = FakeSecureStore::new();
     let desktop = Desktop::new();
@@ -37,14 +52,23 @@ async fn retrying_verification_does_not_consume_the_approval_twice() {
         &approved_body(SESSION, &subkeys, &MASTER_KEY, None),
     ));
     for _ in 0..=memry_core::protocol::http::DEFAULT_MAX_RETRIES {
-        transport.push(error_response(429, "RATE_LIMITED", "slow down"));
+        transport.push(if status == 429 {
+            error_response(429, "RATE_LIMITED", "slow down")
+        } else {
+            error_response(status, "INTERNAL_ERROR", "unavailable")
+        });
     }
-    assert!(matches!(
-        link.poll_once().await,
-        Err(LinkingError::Api {
-            source: ApiError::RateLimited { .. }
-        })
-    ));
+    let first = link.poll_once().await;
+    if status == 429 {
+        assert!(matches!(
+            first,
+            Err(LinkingError::Api {
+                source: ApiError::RateLimited { .. }
+            })
+        ));
+    } else {
+        assert_eq!(first, Ok(LinkingPoll::AwaitingApproval));
+    }
     assert!(store.get(SecureStoreKey::MasterKey).unwrap().is_none());
     let material = serde_json::json!({
         "kdfSalt": "salt",
@@ -63,6 +87,52 @@ async fn retrying_verification_does_not_consume_the_approval_twice() {
     );
     assert!(transport.calls_to("/auth/reset/cancel").is_empty());
     assert!(store.get(SecureStoreKey::MasterKey).unwrap().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn expiry_during_key_verification_rejects_the_approval() {
+    let transport = FakeTransport::slow(vec![response(200, r#"{"success":true}"#)], 100);
+    let store = FakeSecureStore::new();
+    let deadline = now_s() + 1;
+    let link = approved_until(&transport, &store, &MASTER_KEY, deadline).await;
+    let mut poll = std::pin::pin!(link.poll_once());
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(150), &mut poll)
+            .await
+            .is_err()
+    );
+    assert_eq!(transport.calls_to("/auth/key-verifier").len(), 1);
+    tokio::time::resume();
+    wait_for_expiry(deadline).await;
+    assert_eq!(poll.await, Err(LinkingError::SessionExpired));
+    assert!(!link.is_pending());
+    assert!(store.get(SecureStoreKey::MasterKey).unwrap().is_none());
+}
+
+#[tokio::test]
+async fn expiry_before_acceptance_cannot_cancel_the_reset() {
+    let transport = FakeTransport::new(vec![response(200, r#"{"success":true}"#)]);
+    let store = FakeSecureStore::new();
+    let deadline = now_s() + 1;
+    let link = approved_until(&transport, &store, &MASTER_KEY, deadline).await;
+    let LinkingPoll::RecoveryReady { session_id, .. } = link.poll_once().await.unwrap() else {
+        panic!("expected verified approval");
+    };
+    transport.push(response(200, r#"{"state":"none"}"#));
+    wait_for_expiry(deadline).await;
+    assert_eq!(
+        link.finalize_recovery(session_id).await,
+        Err(LinkingError::SessionExpired)
+    );
+    assert!(transport.calls_to("/auth/reset/cancel").is_empty());
+    assert!(store.get(SecureStoreKey::MasterKey).unwrap().is_none());
+}
+
+async fn wait_for_expiry(deadline: u64) {
+    let end = UNIX_EPOCH + std::time::Duration::from_secs(deadline + 1);
+    if let Ok(remaining) = end.duration_since(SystemTime::now()) {
+        tokio::time::sleep(remaining).await;
+    }
 }
 
 #[tokio::test(start_paused = true)]
