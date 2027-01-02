@@ -97,6 +97,13 @@ jobs:
         with:
           repository: memrynote/memry
           ref: ${{ inputs.source_ref }}
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          # ~2 GB of media that no build reads.
+          sparse-checkout: &build-tree |
+            /*
+            !/marketing/
+            !/apps/ios/SpikeEvidence/
       - uses: ./.github/actions/setup-pnpm
       - uses: actions/setup-node@v4
         with:
@@ -109,7 +116,7 @@ jobs:
       # without assembly (the btls-sys patch in crates/Cargo.toml).
       - if: runner.arch == 'X64'
         uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
-      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop..."
       # The release bundle (#3556 S1): the memry-ml-worker sidecar links ONNX Runtime and Tesseract
       # statically. The ONNX Runtime archives are releases of memrynote/memry, not of the repo the
       # rehearsal runs in.
@@ -171,6 +178,9 @@ jobs:
         with:
           repository: memrynote/memry
           ref: ${{ inputs.source_ref }}
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: *build-tree
       - uses: ./.github/actions/setup-pnpm
       - uses: actions/setup-node@v4
         with:
@@ -179,7 +189,7 @@ jobs:
         with:
           toolchain: '1.98.1'
           targets: ${{ matrix.triple }}
-      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop..."
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
@@ -320,6 +330,9 @@ jobs:
         with:
           repository: memrynote/memry
           ref: ${{ inputs.source_ref }}
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: *build-tree
       - uses: ./.github/actions/setup-pnpm
       - uses: actions/setup-node@v4
         with:
@@ -331,7 +344,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev squashfs-tools libfuse2
-      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop..."
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
