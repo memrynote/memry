@@ -1,6 +1,81 @@
+use memry_core::api::errors::ApiError;
+use memry_core::api::projects::ProjectDraft;
+use memry_core::api::tasks_write::NewTaskInput;
+use memry_core::crdt::body_edit::BlockEdit;
 use memry_core::sync::account_binding::{BindingMode, StoredBinding};
 
 use super::*;
+
+fn paragraph() -> BlockEdit {
+    BlockEdit::InsertParagraph {
+        after_block_id: None,
+        text: "offline".into(),
+        new_block_id: "block".into(),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_definitive_cloud_limit_leaves_the_merge_choice_open() {
+    let root = tempfile::tempdir().unwrap();
+    let server = Server::launch("scripts/serve.ts");
+    let client = crate::Device::new(&server, 0);
+    let session = &client.session;
+    for n in 0..10 {
+        session
+            .register_vault(format!("owned{n}"), "Owned".into())
+            .await
+            .unwrap();
+    }
+    for kind in ["ordinary", "legacy"] {
+        let path = root.path().join(kind);
+        let vault = if kind == "legacy" {
+            fs::create_dir(&path).unwrap();
+            open(&path)
+        } else {
+            Vault::create_local_with_store(
+                VAULT_ID.into(),
+                path.display().to_string(),
+                client.store.clone(),
+            )
+            .unwrap()
+        };
+        let writer = vault.notes_writer(client.store.clone()).unwrap();
+        let id = writer.create("Keep".into(), None).unwrap();
+        writer.edit_block(id.clone(), paragraph()).unwrap();
+        let pending = vault.sync(session.clone()).pending_changes().unwrap();
+        assert!(pending >= 2);
+        vault
+            .confirm_cloud_adoption(session.clone(), VAULT_ID.into())
+            .unwrap();
+        let result = session
+            .register_vault(VAULT_ID.into(), "Local".into())
+            .await;
+        assert!(
+            matches!(result, Err(ApiError::PaymentRequired { code: Some(ref code), .. }) if code == "SYNC_VAULT_LIMIT_EXCEEDED"),
+            "{result:?}"
+        );
+        drop((writer, vault));
+        let vault = open(&path);
+        assert!(!vault.cloud_adoption_is_empty(session.clone()).unwrap());
+        vault
+            .confirm_cloud_adoption(session.clone(), "owned0".into())
+            .unwrap();
+        assert_eq!(vault.server_vault_id().unwrap().as_deref(), Some("owned0"));
+        assert!(
+            vault
+                .confirm_cloud_adoption(session.clone(), "owned1".into())
+                .is_err()
+        );
+        assert_eq!(
+            vault.sync(session.clone()).pending_changes().unwrap(),
+            pending
+        );
+        assert_eq!(
+            vault.notes().read(id).unwrap().unwrap().summary.title,
+            "Keep"
+        );
+    }
+}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn local_only_blocks_empty_adoption_until_explicit_sync() {
@@ -38,6 +113,9 @@ async fn local_only_blocks_empty_adoption_until_explicit_sync() {
         assert!(vault.sync(session.clone()).sync_now().await.is_err());
         let writer = vault.notes_writer(client.store.clone()).unwrap();
         writer.create("Kept local".into(), None).unwrap();
+        writer
+            .delete(writer.create("Trash".into(), None).unwrap())
+            .unwrap();
         let pending = vault.sync(session.clone()).pending_changes().unwrap();
         assert!(pending > 0);
         seed(
@@ -121,6 +199,48 @@ async fn ordinary_offline_work_goes_only_to_the_confirmed_server() {
         let writer = vault.notes_writer(client.store.clone()).unwrap();
         assert_eq!(writer.device_id(), client.clock_id);
         let id = writer.create(name.into(), None).unwrap();
+        let removed = writer.create("Trash".into(), None).unwrap();
+        writer.edit_block(removed.clone(), paragraph()).unwrap();
+        writer.delete(removed).unwrap();
+        writer.create_folder("Old".into(), None).unwrap();
+        writer.rename_folder("Old".into(), "New".into()).unwrap();
+        writer.delete_folder("New".into()).unwrap();
+        let journal = vault.journal(client.store.clone()).unwrap();
+        journal.edit_day("2026-01-01".into(), paragraph()).unwrap();
+        assert!(journal.delete_day("2026-01-01".into()).unwrap());
+        let tasks = vault.tasks(client.store.clone()).unwrap();
+        let project_id = tasks
+            .create_project(ProjectDraft {
+                name: "Gone".into(),
+                description: None,
+                color: None,
+                icon: None,
+                statuses: None,
+            })
+            .unwrap();
+        let task = tasks
+            .create(NewTaskInput {
+                title: "Discard".into(),
+                project_id: project_id.clone(),
+                status_id: None,
+                parent_id: None,
+                priority: 0,
+                description: None,
+                due_date: None,
+                due_time: None,
+                start_date: None,
+                repeat: None,
+                repeat_from: None,
+                tags: vec![],
+                linked_note_ids: vec![],
+                linked_canvas_ids: vec![],
+                source_note_id: None,
+                position: None,
+            })
+            .unwrap();
+        tasks.delete(task.created[0].clone(), false).unwrap();
+        tasks.delete_project(project_id, false).unwrap();
+        drop((tasks, journal));
         drop((writer, vault));
         let path = root.path().join(name);
         let vault = open(&path);
