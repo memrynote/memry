@@ -76,7 +76,7 @@ struct AuthRootView: View {
                 .task(id: model.state == .registered) {
                     guard model.state == .registered else { return }
                     ensureGate(for: model.state)
-                    await gate?.checkInitial()
+                    await gate?.checkAndWatchConnectivity()
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active, model.state == .registered else { return }

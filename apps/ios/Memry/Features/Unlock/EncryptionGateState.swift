@@ -39,8 +39,7 @@ enum EncryptionGateState: Equatable, Sendable {
     /// Active paid plan AND server has a confirmed key AND this device holds no
     /// matching `.masterKey`.
     case unlockNeeded
-    /// Active paid plan AND encryption configured AND confirmed local `.masterKey`,
-    /// or offline on cold launch with a confirmed local `.masterKey`.
+    /// Active paid plan, configured encryption and a confirmed local `.masterKey`.
     case ready
 
     /// Whether cloud sync (vault registry calls, vault attachment, sync filler)
@@ -83,7 +82,7 @@ enum EncryptionGateState: Equatable, Sendable {
     /// Pure resolution from server billing status and local master-key state.
     ///
     /// Never returns `.ready` unless `hasMasterKey && isMasterKeyConfirmed`:
-    /// - Offline (`billing == nil`) with a confirmed `.masterKey`: `.ready`.
+    /// - Offline (`billing == nil`) with a confirmed `.masterKey`: `.offlineConfirmed`.
     /// - Offline with an unconfirmed or absent `.masterKey`: `.notRequired`
     ///   (local-only with sync blocked until online verification succeeds).
     /// - Paid active with an unconfirmed `.masterKey`: `.notRequired` here so
@@ -95,7 +94,7 @@ enum EncryptionGateState: Equatable, Sendable {
         now: Date = .now
     ) -> EncryptionGateState {
         guard let billing else {
-            return (hasMasterKey && isMasterKeyConfirmed) ? .ready : .notRequired
+            return (hasMasterKey && isMasterKeyConfirmed) ? .offlineConfirmed : .notRequired
         }
         guard isPaidActive(billing, now: now) else {
             return .notRequired

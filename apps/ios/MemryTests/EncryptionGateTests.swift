@@ -129,13 +129,13 @@ struct EncryptionGateStateTests {
         }
     }
 
-    @Test("offline launch resolves ready only when local master key is confirmed")
+    @Test("offline launch never authorizes sync")
     func offlineResolutionRequiresConfirmation() {
         let confirmed = EncryptionGateState.resolve(
             billing: nil, hasMasterKey: true, isMasterKeyConfirmed: true
         )
-        #expect(confirmed == .ready)
-        #expect(confirmed.allowsSync)
+        #expect(confirmed == .offlineConfirmed)
+        #expect(!confirmed.allowsSync)
 
         let unconfirmed = EncryptionGateState.resolve(
             billing: nil, hasMasterKey: true, isMasterKeyConfirmed: false
@@ -468,12 +468,23 @@ struct EncryptionGateCoordinatorTests {
         )
         await previous.checkInitial()
         try #require(previous.allowsSync)
+        let cold = makeCoordinator(
+            billing: ScriptedBilling(.failure(ApiError.Transport(source: .Offline))),
+            keys: KeyBox(key), confirmation: phone.keyConfirmation
+        )
+        await cold.checkInitial()
+        #expect(cold.state == .offlineConfirmed)
+        #expect(!cold.allowsSync)
+        #expect(phone.keyConfirmation.requiresLiveCheck)
         probe.set(.failure(ApiError.Transport(source: .Offline)))
         let coordinator = makeCoordinator(
             billing: ScriptedBilling(.success(billing)), keyMaterial: probe,
             keys: KeyBox(key), confirmation: phone.keyConfirmation
         )
-        await coordinator.checkInitial()
+        let center = NotificationCenter()
+        let watch = Task { await coordinator.checkAndWatchConnectivity(center) }
+        defer { watch.cancel() }
+        try await wait { coordinator.state != nil }
         try #require(!coordinator.allowsSync)
         let selection = VaultSelectionViewModel(
             registry: EnsuringLocalVaultRegistry(store: phone.local),
@@ -497,6 +508,13 @@ struct EncryptionGateCoordinatorTests {
         await restart.checkInitial()
         #expect(restart.state == .offlineConfirmed)
         #expect(!restart.allowsSync)
+        probe.set(.success(material))
+        center.post(name: PathReachability.attachmentPathChanged, object: nil)
+        try await wait { coordinator.allowsSync }
+        #expect(coordinator.allowsSync)
+        #expect(!phone.keyConfirmation.requiresLiveCheck)
+
+        probe.set(.failure(ApiError.Transport(source: .Offline)))
         var other = billing
         other.email = "other@example.com"
         await coordinator.applyBilling(other)
@@ -636,7 +654,7 @@ struct EncryptionGateCoordinatorTests {
         #expect(coordinator.presentation == .setup(planName: "Plus"))
         #expect(coordinator.allowsSync == false)
 
-        // Contrast: offline launch with a confirmed local key preserves local-first ready state.
+        // Legacy confirmation lacks the account identity needed to reopen the cached vault.
         let confirmedKey = Data(repeating: 0x33, count: 32)
         let confirmedStore = isolatedConfirmation()
         confirmedStore.markConfirmed(keyVerifier: try accountKeyVerifier(masterKey: confirmedKey))
@@ -647,8 +665,9 @@ struct EncryptionGateCoordinatorTests {
             now: { clock }
         )
         await offlineConfirmed.checkInitial()
-        #expect(offlineConfirmed.state == .ready)
-        #expect(offlineConfirmed.allowsSync)
+        #expect(offlineConfirmed.state == .verificationRequired)
+        #expect(!offlineConfirmed.allowsSync)
+        #expect(confirmedStore.requiresLiveCheck)
     }
 
     @Test("H2: older sync-server omitting encryptionKeyState probes keyMaterialIfConfigured")

@@ -110,6 +110,17 @@ final class EncryptionGateCoordinator {
         phase = .resolved(.recoveryRequired)
     }
 
+    func checkAndWatchConnectivity(_ center: NotificationCenter = .default) async {
+        let changes = center.notifications(named: PathReachability.attachmentPathChanged)
+        await checkInitial()
+        for await _ in changes {
+            guard !Task.isCancelled else { return }
+            if state == .offlineConfirmed {
+                await refreshIfNeeded(force: true)
+            }
+        }
+    }
+
     /// Cold-launch / sign-in resolution. Runs once while in `.checking`.
     func checkInitial() async {
         guard phase == .checking, !isRefreshing else { return }
@@ -128,8 +139,10 @@ final class EncryptionGateCoordinator {
             guard phase == .checking else { return }
             resolutionGeneration += 1
             let masterKey = readMasterKey()
-            if keyConfirmation.awaitingVerification {
-                phase = .resolved(.verificationRequired)
+            // Registration clears the previous session's confirmation. Older records may lack its owner.
+            let incomplete = keyConfirmation.accountEmail?.isEmpty != false || keyConfirmation.confirmedVerifier == nil
+            if keyConfirmation.awaitingVerification || (masterKey != nil && keyConfirmation.isConfirmed && incomplete) {
+                commit(.verificationRequired, billing: nil)
                 return
             }
             let confirmed = masterKey.map { keyConfirmation.isConfirmed(for: $0) } ?? false
@@ -139,7 +152,7 @@ final class EncryptionGateCoordinator {
                 isMasterKeyConfirmed: confirmed,
                 now: now()
             )
-            phase = .resolved(confirmed && keyConfirmation.requiresLiveCheck ? .offlineConfirmed : resolved)
+            commit(resolved, billing: nil)
         }
     }
 
@@ -344,7 +357,7 @@ final class EncryptionGateCoordinator {
         }
     }
 
-    private func commit(_ resolved: EncryptionGateState, billing: BillingStatus) {
+    private func commit(_ resolved: EncryptionGateState, billing: BillingStatus?) {
         let previous = state
         lastBilling = billing
         lastRefreshAt = now()
