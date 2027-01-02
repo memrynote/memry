@@ -193,8 +193,7 @@ impl AuthSession {
         self.sign_out_marker.store_cleared();
     }
 
-    // A terminal refusal stays latched until registration or explicit sign-out. A temporary
-    // backoff also reads as SessionExpired, but the old session can still refresh in that case.
+    // A terminal refusal stays latched until registration or explicit sign-out.
     fn next_state(&self, state: &AuthState, event: &AuthEvent) -> Option<AuthState> {
         let next = transition(state, event)?;
         match event {
@@ -519,17 +518,12 @@ impl AuthSession {
         match self.tokens.refresh(None).await {
             Ok(_) => self.apply(AuthEvent::RefreshSucceeded, "finish a refresh"),
             Err(error) => {
-                // Only a refusal moves the machine. A transport failure leaves
-                // a `Refreshing` session refreshing: the token is still good
-                // and the next attempt is the ordinary one.
-                let refused = matches!(
-                    error,
-                    AuthError::SessionExpired | AuthError::RefreshBlocked { .. }
-                );
-                // A session already in `SessionExpired` stays there: §C.1 draws
-                // no self-edge, and reporting the absent edge would mask the
-                // refusal the caller actually needs to see.
-                if refused && self.state_now() != AuthState::SessionExpired {
+                // A backoff or transport failure keeps reconnect available. Only a
+                // terminal refusal sends the shell to sign-in. The latch may have
+                // already applied this edge when reading the state.
+                if matches!(error, AuthError::SessionExpired)
+                    && self.state_now() != AuthState::SessionExpired
+                {
                     self.apply(AuthEvent::RefreshRefused, "refuse a refresh")?;
                 }
                 Err(error)
